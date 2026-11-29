@@ -1,0 +1,18 @@
+# AGENTS.md — zuraffa_codegen (Zuraffa v8 Layer 2 — the hand-written generator)
+
+> **Authority:** `arrrrny/zuraffa#2259` (epic) defines the three-layer architecture and its hard constraints. This file restates only the rules a contributor must apply when touching THIS package.
+
+## What this package is
+The **only hand-written generator** in the Zuraffa v8 stack. It reads `zuraffa_core`'s descriptor types (`ZorphyEntityDescriptor<T>`, `@ZorphyIntent`, `ZfaTypeRegistry`) and emits **all** of `zuraffa`, `zuraffa_flutter` and every plugin as `*.zfa.dart` / `*.zorphy.dart` parts. It is a **dev-time-only** dependency for every consumer and never ships in a runtime import graph.
+
+## Non-negotiable rules
+1. **Input contract = kernel descriptors.** Resolve types through the analyzer **from `zuraffa_core`'s public API**; never regex-over-source, never re-declare a kernel type here.
+2. **100% `package:code_builder` emission, zero `StringBuffer`** (inherited from the zorphy constitution). Emitted code must pass `dart analyze --fatal-infos` with no `unnecessary_question_mark`, `unused_import`, `unnecessary_cast`.
+3. **Deterministic output.** Same input → byte-identical output. No timestamps, no absolute paths, no hash-order iteration. Golden tests pin the bytes.
+4. **Every generator ships two tests:** a golden on a checked-in fixture, and a `compiles-clean` test that runs `dart analyze` on the emitted output (`build_test`).
+5. **Output is colocated.** Like zorphy v3, a generator writes `<library>.zfa.dart` beside the input library as a plain `build_to: source` part — never a reserved `_br_/` mirror tree.
+6. **No hand-written `lib/` in Layer 3.** If a change to a generated package cannot be expressed as a generator change, the change is wrong — fix the generator.
+7. `dart analyze --fatal-infos` clean, `dart test` green, on every commit.
+
+## Version policy (prerelease-first)
+`zorphy: ^3.0.0-dev.N` and `zuraffa_core: ^8.0.0-dev.N` only. Never `^2.x` / `^7.x`. Publishes on the `8.0.0-dev.N` line through `arrrrny/zuraffa#2257`, version-locked with `zuraffa_core` and `zuraffa`.
