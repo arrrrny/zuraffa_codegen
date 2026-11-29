@@ -87,6 +87,27 @@ void main() {
     expect(dartTestAsserts("void main() { print('expect'); }"), isFalse);
     expect(dartTestAsserts('void main() { assert(true); }'), isTrue);
   });
+
+  test('criteria coverage ignores trace labels that are not real AC ids', () {
+    // A bogus / N/A trace must not count as coverage past criteria_total.
+    final list = File(p.join(featureDir, 'tdd/test-list.md'));
+    list.writeAsStringSync(
+      '${list.readAsStringSync()}\n'
+      '| A3 | Bogus trace | N/A | example | DONE | '
+      '`test/fixtures/sample-feature/a1.dart` |\n',
+    );
+    final r = runAudit(
+      repoRoot: ws.path,
+      featureDir: featureDir,
+      modifiers: (quick: true, deep: false, branch: false, noTasks: false),
+      verifiedAtOverride: 'deadbeef',
+      writeReport: false,
+      writeTasks: false,
+    );
+    expect(r.criteriaTotal, 2);
+    expect(r.criteriaCovered, 2); // only AC-1/AC-2 counted, not "N/A"
+    expect(r.criteriaCovered, lessThanOrEqualTo(r.criteriaTotal));
+  });
 }
 
 void _copyTree(Directory src, String dest) {

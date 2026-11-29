@@ -159,7 +159,7 @@ Verification runAudit({
 
   // Check 1 + 3: test-first evidence and cycle-log shape.
   for (final b in behaviors) {
-    evidence[b.id] = _classify(b, cycles, commits, touched);
+    evidence[b.id] = _classify(b, cycles, commits, touched, repoRoot);
     final c = cycles.where((e) => e.id == b.id).toList();
     if (b.state == 'DONE' && (c.isEmpty || !c.first.hasRed)) {
       findings.add((
@@ -221,7 +221,7 @@ Verification runAudit({
   }
 
   final criteriaTotal = _criteriaTotal(featureDir);
-  final criteriaCovered = _criteriaCovered(behaviors);
+  final criteriaCovered = _criteriaCovered(behaviors, featureDir);
   final suite = 'not run (auditor does not run the suite)';
   final notAudited = [
     "Mutation was scoped to the feature's files, not the whole repository.",
@@ -329,10 +329,30 @@ int _criteriaTotal(String featureDir) {
   return RegExp(r'^\s*[-*]\s+\[.\]', multiLine: true).allMatches(spec).length;
 }
 
-int _criteriaCovered(List<Behavior> behaviors) {
+/// The set of acceptance-criterion ids declared in `spec.md` (the token that
+/// follows `- [ ] ` up to a `:`), e.g. `{AC-1, AC-2}`.
+Set<String> _criteriaIds(String featureDir) {
+  final spec = _read(p.join(featureDir, 'spec.md'));
+  if (spec == null) return const {};
+  final ids = <String>{};
+  for (final m in RegExp(
+    r'^\s*[-*]\s+\[.\]\s+([^:\s]+)\s*:',
+    multiLine: true,
+  ).allMatches(spec)) {
+    ids.add(m.group(1)!);
+  }
+  return ids;
+}
+
+/// Count distinct trace labels that name a real acceptance criterion in
+/// `spec.md`, so a typo or `N/A` label cannot inflate coverage past
+/// `criteria_total` and defeat the fail-closed `cc < ct` check.
+int _criteriaCovered(List<Behavior> behaviors, String featureDir) {
+  final ids = _criteriaIds(featureDir);
   final covered = behaviors
       .where((b) => b.traces.isNotEmpty)
       .map((b) => b.traces)
+      .where(ids.contains)
       .toSet();
   return covered.length;
 }
@@ -382,6 +402,7 @@ Evidence _classify(
   List<Cycle> cycles,
   List<String> commits,
   Map<String, String> touched,
+  String repoRoot,
 ) {
   if (b.state == 'BASELINE' || b.kind == 'characterization') {
     return Evidence.notApplicable;
@@ -391,10 +412,11 @@ Evidence _classify(
   if (c.isEmpty || !c.first.hasRed) return Evidence.testAfter;
   if (commits.length <= 1) return Evidence.likely; // squashed history
   final testFirst = touched.containsKey(b.test);
-  final src = b.component;
-  final srcFirst = src != null && touched.containsKey(src);
-  if (srcFirst && testFirst) return Evidence.proven;
-  if (testFirst) return Evidence.proven;
+  if (testFirst) {
+    // Credit PROVEN only when the traced test actually asserts (AST, not regex).
+    final src = _read(p.join(repoRoot, b.test));
+    if (src != null && dartTestAsserts(src)) return Evidence.proven;
+  }
   return Evidence.likely;
 }
 
@@ -412,7 +434,8 @@ String? _profileMutation(String profile) {
 (List<Mutant>, bool) _runMutation(String root, String cmd, List<String> files) {
   if (files.isEmpty) return (const [], false);
   final substituted = cmd.replaceAll('{files}', files.join(' '));
-  final parts = substituted.split(RegExp(r'\s+'));
+  final parts = _tokenize(substituted);
+  if (parts.isEmpty) return (const [], false);
   try {
     final r = Process.runSync(
       parts.first,
@@ -439,6 +462,40 @@ String? _profileMutation(String profile) {
   } on ProcessException {
     return (const [], false);
   }
+}
+
+/// Split a command line into argv, honoring single and double quotes so a
+/// quoted `{files}` expansion stays one argument (e.g. `--mutate "a.dart
+/// b.dart"` -> `['--mutate', 'a.dart b.dart']`). Quotes are stripped; an
+/// unterminated quote keeps the remainder as the final token.
+List<String> _tokenize(String command) {
+  final args = <String>[];
+  final buf = StringBuffer();
+  var quote = '';
+  var started = false;
+  for (final ch in command.split('')) {
+    if (quote.isNotEmpty) {
+      if (ch == quote) {
+        quote = '';
+      } else {
+        buf.write(ch);
+      }
+    } else if (ch == '"' || ch == "'") {
+      quote = ch;
+      started = true;
+    } else if (ch == ' ' || ch == '\t' || ch == '\n') {
+      if (started) {
+        args.add(buf.toString());
+        buf.clear();
+        started = false;
+      }
+    } else {
+      buf.write(ch);
+      started = true;
+    }
+  }
+  if (started) args.add(buf.toString());
+  return args;
 }
 
 bool _isSource(String path) =>
