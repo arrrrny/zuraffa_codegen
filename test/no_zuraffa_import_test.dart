@@ -17,7 +17,9 @@ void main() {
       expect(libDir.existsSync(), isTrue, reason: 'lib/ must exist');
 
       final offenders = <String>[];
-      final importRe = RegExp(r"""import\s+['"]package:zuraffa/""");
+      final importRe = RegExp(
+        r'''(?:import|export)\s+[^;]*['"]package:zuraffa/''',
+      );
 
       for (final entity in libDir.listSync(recursive: true)) {
         if (entity is! File || !entity.path.endsWith('.dart')) continue;
@@ -35,6 +37,46 @@ void main() {
             'depend only on zorphy + zuraffa_core + tool packages:\n'
             '${offenders.join('\n')}',
       );
+    },
+  );
+
+  test(
+    'guard matches export, deferred, and conditional package:zuraffa/ directives',
+    () {
+      final importRe = RegExp(
+        r'''(?:import|export)\s+[^;]*['"]package:zuraffa/''',
+      );
+
+      const forbiddenDirectives = <String>[
+        "import 'package:zuraffa/foo.dart';",
+        'import "package:zuraffa/bar.dart" deferred as bar;',
+        "export 'package:zuraffa/barrel.dart';",
+        "export 'src/a.dart' if (dart.library.io) 'package:zuraffa/io.dart';",
+        "import 'dart:io' if (condition) 'package:zuraffa/x.dart';",
+      ];
+
+      for (final directive in forbiddenDirectives) {
+        expect(
+          importRe.hasMatch(directive),
+          isTrue,
+          reason: 'guard must reject directive: $directive',
+        );
+      }
+
+      const allowedDirectives = <String>[
+        "import 'dart:io';",
+        "import 'package:zuraffa_core/zuraffa_core.dart';",
+        "import 'package:zorphy/zorphy.dart';",
+        "export 'src/generated.zfa.dart';",
+      ];
+
+      for (final directive in allowedDirectives) {
+        expect(
+          importRe.hasMatch(directive),
+          isFalse,
+          reason: 'guard must allow directive: $directive',
+        );
+      }
     },
   );
 }
