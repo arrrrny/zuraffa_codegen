@@ -2,14 +2,125 @@
 ///
 /// `zfa catalog --json` is the discoverability surface an agent reads to learn
 /// what a build can emit without reverse-engineering the plugin graph. The
-/// catalog is derived from a [PluginRegistry] and is fully ordered: plugins,
-/// capabilities and contractIds are sorted, so the same registry always
-/// produces byte-identical JSON.
+/// catalog is derived from a [PluginRegistry] plus the resolved symbol inputs
+/// ([ZfaCatalogInput]) and is fully ordered: every section is sorted, so the
+/// same input always produces byte-identical JSON.
 library;
 
 import 'dart:convert';
 
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_registry.dart';
+
+/// One field of an entity, as the catalog surfaces it.
+class ZfaFieldSymbol {
+  /// A field named [name] with value type [valueType].
+  const ZfaFieldSymbol({required this.name, required this.valueType});
+
+  /// The field name, exactly as declared (e.g. `'id'`).
+  final String name;
+
+  /// The field's Dart value type (e.g. `'String'`).
+  final String valueType;
+
+  /// This field as a JSON object, tagged with its owning [entity].
+  Map<String, Object?> toJson(String entity) => {
+    'entity': entity,
+    'name': name,
+    'valueType': valueType,
+  };
+}
+
+/// One entity the build can emit, with its fields.
+class ZfaEntitySymbol {
+  /// An entity named [name] keyed by [principalKey] with [fields].
+  const ZfaEntitySymbol({
+    required this.name,
+    required this.principalKey,
+    this.fields = const [],
+  });
+
+  /// The clean entity name, e.g. `'Product'`.
+  final String name;
+
+  /// The principal-key field name, e.g. `'id'`.
+  final String principalKey;
+
+  /// The entity's fields, in declaration order.
+  final List<ZfaFieldSymbol> fields;
+
+  /// This entity as a JSON object.
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'principalKey': principalKey,
+    'fields': fields.map((f) => f.name).toList(),
+  };
+}
+
+/// One capability service the build can emit.
+class ZfaServiceSymbol {
+  /// A service for the capability named [capability].
+  const ZfaServiceSymbol({required this.capability});
+
+  /// The capability name, e.g. `'Camera'`.
+  final String capability;
+}
+
+/// One provider the build can emit.
+class ZfaProviderSymbol {
+  /// A provider named [driver] implementing [capability].
+  const ZfaProviderSymbol({required this.driver, required this.capability});
+
+  /// The driver name, e.g. `'AvFoundation'`.
+  final String driver;
+
+  /// The capability the driver implements.
+  final String capability;
+
+  /// This provider as a JSON object.
+  Map<String, Object?> toJson() => {'driver': driver, 'capability': capability};
+}
+
+/// One typed route the build can emit.
+class ZfaRouteSymbol {
+  /// A route for the view named [className] at [path].
+  const ZfaRouteSymbol({required this.className, required this.path});
+
+  /// The view's clean type name, e.g. `'ProductDetailView'`.
+  final String className;
+
+  /// The URL path pattern, e.g. `'/products/:id'`.
+  final String path;
+
+  /// This route as a JSON object.
+  Map<String, Object?> toJson() => {'className': className, 'path': path};
+}
+
+/// The resolved symbol inputs a catalog is built from.
+///
+/// Repositories and datasources are not listed here: they are derived from
+/// each [ZfaEntitySymbol] name (`<Entity>Repository`,
+/// `Remote/Local/Mock<Entity>DataSource`), exactly as the emitters derive them.
+class ZfaCatalogInput {
+  /// A catalog input over the given entities, services, providers and routes.
+  const ZfaCatalogInput({
+    this.entities = const [],
+    this.services = const [],
+    this.providers = const [],
+    this.routes = const [],
+  });
+
+  /// The entities the build can emit.
+  final List<ZfaEntitySymbol> entities;
+
+  /// The capability services the build can emit.
+  final List<ZfaServiceSymbol> services;
+
+  /// The providers the build can emit.
+  final List<ZfaProviderSymbol> providers;
+
+  /// The typed routes the build can emit.
+  final List<ZfaRouteSymbol> routes;
+}
 
 /// The full symbol set a registry can emit, in a stable order.
 class ZfaCatalog {
@@ -18,6 +129,13 @@ class ZfaCatalog {
     required this.plugins,
     required this.capabilities,
     required this.contractIds,
+    this.entities = const [],
+    this.fields = const [],
+    this.repositories = const [],
+    this.datasources = const [],
+    this.services = const [],
+    this.providers = const [],
+    this.routes = const [],
   });
 
   /// Builds a catalog from [registry], sorting every section.
@@ -47,6 +165,86 @@ class ZfaCatalog {
     );
   }
 
+  /// Builds the full symbol catalog from [registry] and [input].
+  ///
+  /// Every section is sorted so the same input always yields byte-identical
+  /// JSON: entities by name, fields by (entity, name), repositories and
+  /// datasources by name, services by capability, providers by (driver,
+  /// capability) and routes by (className, path).
+  factory ZfaCatalog.fromSymbols({
+    required PluginRegistry registry,
+    ZfaCatalogInput input = const ZfaCatalogInput(),
+  }) {
+    final base = ZfaCatalog.fromRegistry(registry);
+
+    final entities = input.entities.map((e) => e.toJson()).toList()
+      ..sort((a, b) => (a['name']! as String).compareTo(b['name']! as String));
+
+    final fields =
+        [
+          for (final entity in input.entities)
+            for (final field in entity.fields) field.toJson(entity.name),
+        ]..sort((a, b) {
+          final byEntity = (a['entity']! as String).compareTo(
+            b['entity']! as String,
+          );
+          if (byEntity != 0) return byEntity;
+          return (a['name']! as String).compareTo(b['name']! as String);
+        });
+
+    final repositories =
+        input.entities.map((e) => '${e.name}Repository').toSet().toList()
+          ..sort();
+
+    final datasources =
+        input.entities
+            .expand(
+              (e) => [
+                'Remote${e.name}DataSource',
+                'Local${e.name}DataSource',
+                'Mock${e.name}DataSource',
+              ],
+            )
+            .toSet()
+            .toList()
+          ..sort();
+
+    final services = input.services.map((s) => s.capability).toList()..sort();
+
+    final providers = input.providers.map((p) => p.toJson()).toList()
+      ..sort((a, b) {
+        final byDriver = (a['driver']! as String).compareTo(
+          b['driver']! as String,
+        );
+        if (byDriver != 0) return byDriver;
+        return (a['capability']! as String).compareTo(
+          b['capability']! as String,
+        );
+      });
+
+    final routes = input.routes.map((r) => r.toJson()).toList()
+      ..sort((a, b) {
+        final byClass = (a['className']! as String).compareTo(
+          b['className']! as String,
+        );
+        if (byClass != 0) return byClass;
+        return (a['path']! as String).compareTo(b['path']! as String);
+      });
+
+    return ZfaCatalog(
+      plugins: base.plugins,
+      capabilities: base.capabilities,
+      contractIds: base.contractIds,
+      entities: entities,
+      fields: fields,
+      repositories: repositories,
+      datasources: datasources,
+      services: services,
+      providers: providers,
+      routes: routes,
+    );
+  }
+
   /// One entry per plugin: its id, name, provided and required capabilities.
   final List<Map<String, Object?>> plugins;
 
@@ -56,11 +254,39 @@ class ZfaCatalog {
   /// One stable contractId per plugin, sorted.
   final List<String> contractIds;
 
+  /// One entry per entity (name, principalKey, field names), sorted by name.
+  final List<Map<String, Object?>> entities;
+
+  /// One entry per field (entity, name, valueType), sorted by (entity, name).
+  final List<Map<String, Object?>> fields;
+
+  /// The `<Entity>Repository` contract names, sorted.
+  final List<String> repositories;
+
+  /// The `Remote/Local/Mock<Entity>DataSource` names, sorted.
+  final List<String> datasources;
+
+  /// The capability service names, sorted.
+  final List<String> services;
+
+  /// One entry per provider (driver, capability), sorted.
+  final List<Map<String, Object?>> providers;
+
+  /// One entry per route (className, path), sorted.
+  final List<Map<String, Object?>> routes;
+
   /// This catalog as a JSON object.
   Map<String, Object?> toJson() => {
     'plugins': plugins,
     'capabilities': capabilities,
     'contractIds': contractIds,
+    'entities': entities,
+    'fields': fields,
+    'repositories': repositories,
+    'datasources': datasources,
+    'services': services,
+    'providers': providers,
+    'routes': routes,
   };
 
   /// This catalog as indented JSON text.

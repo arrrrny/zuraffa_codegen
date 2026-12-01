@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  mutation-scope-catalog.xml — the symbol-catalog mutation scope (issue #60).
+
+  The `zfa catalog --json` / `zuraffa_catalog` surface is mutated operator by
+  operator (true<->false, ==<->!=) and every mutant must die. Run with
+
+      dart run tool/mutation_gate.dart --scope mutation-scope-catalog.xml --strict
+
+  The test command covers the paired tests of every targeted file, so a
+  surviving mutant means a behaviour no test asserts.
+-->
+<mutation-test>
+  <targets>
+    <target>lib/src/core/catalog</target>
+    <target>lib/src/mcp</target>
+  </targets>
+  <test-command>dart test test/core/catalog test/mcp test/cli/catalog_command_test.dart</test-command>
+</mutation-test>

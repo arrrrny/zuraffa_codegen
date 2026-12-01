@@ -1,0 +1,18 @@
+/// The `zfa` CLI entrypoint.
+///
+/// Wires the subcommands into a [CliRunner] and maps the result onto the
+/// process exit code. The `catalog` command is the agent-discoverability
+/// surface (issue #60): `zfa catalog --json` prints the full symbol set.
+library;
+
+import 'dart:io';
+
+import 'package:zuraffa_codegen/src/cli/catalog_command.dart';
+import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/default_registry.dart';
+
+Future<void> main(List<String> argv) async {
+  final runner = CliRunner()
+    ..add(catalogCommand(registry: zfaDefaultRegistry()));
+  exitCode = await runner.run(argv);
+}
