@@ -36,6 +36,32 @@ void main() {
       expect(out, contains('return _id;'));
     });
 
+    test('method defaults to synchronous and honours isAsync: true', () {
+      final syncSpec = finalClass(
+        name: 'Sync',
+        methods: [
+          method(name: 'load', returns: refer('int'), body: 'return 1;'),
+        ],
+      );
+      final syncOut = CodeBuilderFactory.emit(syncSpec);
+      expect(syncOut, contains('int load()'));
+      expect(syncOut, isNot(contains('int load() async')));
+
+      final asyncSpec = finalClass(
+        name: 'Async',
+        methods: [
+          method(
+            name: 'load',
+            returns: refer('int'),
+            body: 'return 1;',
+            isAsync: true,
+          ),
+        ],
+      );
+      final asyncOut = CodeBuilderFactory.emit(asyncSpec);
+      expect(asyncOut, contains('int load() async'));
+    });
+
     test('finalClass emits a constructor when one is supplied', () {
       final spec = finalClass(
         name: 'Seeded',

@@ -47,8 +47,7 @@ abstract final class UseCaseFactory {
     );
     final execute = _execute(outputType, intentType, kind);
     final methods = <Method>[
-      if (kind == UseCaseKind.watch)
-        _read(outputType, intentType),
+      if (kind == UseCaseKind.watch) _read(outputType, intentType),
       execute,
     ];
     return Class(

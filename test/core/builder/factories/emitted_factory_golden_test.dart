@@ -47,18 +47,19 @@ final class AddToCart extends UseCase<AddToCartIntent, Cart> {
 ''');
     });
 
-    test('a watch use case emits a non-async signal execute and a read stub',
-        () {
-      final out = emit(
-        UseCaseFactory.useCase(
-          name: 'WatchCart',
-          outputType: 'Cart',
-          intentType: 'WatchCartIntent',
-          kind: UseCaseKind.watch,
-          dependencies: const [],
-        ),
-      );
-      expect(out, r'''
+    test(
+      'a watch use case emits a non-async signal execute and a read stub',
+      () {
+        final out = emit(
+          UseCaseFactory.useCase(
+            name: 'WatchCart',
+            outputType: 'Cart',
+            intentType: 'WatchCartIntent',
+            kind: UseCaseKind.watch,
+            dependencies: const [],
+          ),
+        );
+        expect(out, r'''
 final class WatchCart extends WatchUseCase<WatchCartIntent, Cart> {
   WatchCart();
 
@@ -75,7 +76,8 @@ final class WatchCart extends WatchUseCase<WatchCartIntent, Cart> {
   }
 }
 ''');
-    });
+      },
+    );
   });
 
   group('ServiceFactory golden emission', () {
