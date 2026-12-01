@@ -58,11 +58,14 @@ class GenerationTransaction {
   Future<TransactionResult> validate(FileSystem fileSystem) async {
     final conflicts = <String>[];
     final seen = <String>{};
+    final duplicates = <String>{};
     final checkTree = conflictPolicy != ConflictPolicy.force;
 
     for (final operation in _operations) {
       if (!seen.add(operation.path)) {
-        conflicts.add('${operation.path}: duplicate operation in one batch');
+        if (duplicates.add(operation.path)) {
+          conflicts.add('${operation.path}: duplicate operation in one batch');
+        }
         continue;
       }
       if (!checkTree) continue;
@@ -103,7 +106,7 @@ class GenerationTransaction {
 
     final List<FileOperation> pending;
     try {
-      pending = _formatAll();
+      pending = await _formatAll(fileSystem);
     } on Object catch (error) {
       return TransactionResult(
         success: false,
@@ -145,14 +148,46 @@ class GenerationTransaction {
 
   /// Format every `.dart` payload up front so a parse error aborts the batch
   /// before the first byte is written.
-  List<FileOperation> _formatAll() => _operations.map(_formatted).toList();
+  Future<List<FileOperation>> _formatAll(FileSystem fileSystem) async {
+    final formatted = <FileOperation>[];
+    for (final operation in _operations) {
+      formatted.add(await _formatted(operation, fileSystem));
+    }
+    return formatted;
+  }
 
-  FileOperation _formatted(FileOperation operation) {
+  /// Formats [operation]'s payload, resolving it against the tree first.
+  ///
+  /// An `append`'s payload is only a fragment, so it is formatted on the text
+  /// it resolves to — a lone `}` closing a class parses with its file, not on
+  /// its own. The resolved result is carried as the update that writes it, so
+  /// the plan evidence (and therefore rollback) still describes the file as it
+  /// was read.
+  Future<FileOperation> _formatted(
+    FileOperation operation,
+    FileSystem fileSystem,
+  ) async {
     if (operation.type == FileOperationType.delete) return operation;
     final content = operation.content;
     if (content == null || !operation.path.endsWith('.dart')) {
       return operation;
     }
+
+    if (operation.type == FileOperationType.append) {
+      final resolved = operation.resolvedContent(
+        await fileSystem.read(operation.path),
+      );
+      return FileOperation(
+        type: FileOperationType.update,
+        path: operation.path,
+        content: formatter.formatDart(resolved, path: operation.path),
+        previousContent: operation.previousContent,
+        expectedHash: operation.expectedHash,
+        existedAtPlan: operation.existedAtPlan,
+        force: operation.force,
+      );
+    }
+
     return operation.withContent(
       formatter.formatDart(content, path: operation.path),
     );

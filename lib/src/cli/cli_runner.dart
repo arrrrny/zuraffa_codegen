@@ -87,10 +87,17 @@ class CliRunner {
   List<String> get commandNames => _commands.keys.toList()..sort();
 
   /// The `-C <dir>` override from [args], with the flag removed.
+  ///
+  /// A `-C` with no directory after it is a grammar error: it is reported as
+  /// a [CliUsageException] rather than left in the arguments for the
+  /// subcommand to misinterpret.
   ({String? cwd, List<String> args}) _extractCwd(List<String> args) {
     for (var i = 0; i < args.length; i++) {
       final arg = args[i];
-      if (arg == '-C' && i + 1 < args.length) {
+      if (arg == '-C') {
+        if (i + 1 >= args.length) {
+          throw CliUsageException('missing directory after -C');
+        }
         return (cwd: args[i + 1], args: [...args]..removeRange(i, i + 2));
       }
       if (arg.startsWith('-C') && arg.length > 2) {
@@ -107,7 +114,15 @@ class CliRunner {
   Future<int> run(List<String> argv, {StringSink? out, StringSink? err}) async {
     final stdoutSink = out ?? stdout;
     final stderrSink = err ?? stderr;
-    final extracted = _extractCwd(argv);
+    final ({String? cwd, List<String> args}) extracted;
+    try {
+      extracted = _extractCwd(argv);
+    } on CliUsageException catch (error) {
+      stderrSink
+        ..writeln(error.message)
+        ..writeln(ExitProtocol.fixLine('pass a directory after -C'));
+      return ExitProtocol.usage;
+    }
     final invocation = CliInvocation.parse(extracted.args);
 
     await _warnIfStale(extracted.cwd, stderrSink);
