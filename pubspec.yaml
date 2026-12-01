@@ -32,3 +32,4 @@ dev_dependencies:
   yaml: ^3.1.4
   build_runner: ^2.16.1
   build_test: ^3.0.0
+  mutation_test: ^1.8.1

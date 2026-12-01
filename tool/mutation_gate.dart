@@ -1,0 +1,173 @@
+/// `mutation_gate` — the up-front TDD + mutation gate CLI.
+///
+/// Modes:
+///   * `--check-tdd-pairing [--all]` — pair every changed (or, with `--all`,
+///     every) non-generated `lib/src/**.dart` file with an asserting
+///     `test/**_test.dart`.
+///   * `--config <report.xml> [--strict]` — grade an existing `mutation_test`
+///     report (real xunit or the compact seeded shape) and, under `--strict`,
+///     exit non-zero unless the kill rate is 100% (`survivedCount == 0` and
+///     `timeoutCount == 0`).
+///   * `--run <mutation-test.config.xml> [--strict]` — run the real
+///     `dart run mutation_test <config> --format xunit`, then grade the report
+///     it writes. `--strict` propagates the kill-rate verdict to the exit code.
+///
+/// Exit code is 0 only when the requested gate passes.
+library;
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:zuraffa_codegen/src/tdd/mutation_gate/mutation_gate_report.dart';
+import 'package:zuraffa_codegen/src/tdd/mutation_gate/mutation_gate_runner.dart';
+import 'package:zuraffa_codegen/src/tdd/mutation_gate/tdd_pairing_auditor.dart';
+
+Future<void> main(List<String> args) async {
+  final repoRoot = _findRepoRoot(Directory.current);
+
+  if (args.contains('--check-tdd-pairing')) {
+    exit(await _checkPairing(repoRoot, all: args.contains('--all')));
+  }
+
+  final run = _option(args, '--run');
+  if (run != null) {
+    exit(await _runAndGrade(repoRoot, run, strict: args.contains('--strict')));
+  }
+
+  final config = _option(args, '--config');
+  if (config != null) {
+    exit(_gradeConfig(repoRoot, config, strict: args.contains('--strict')));
+  }
+
+  stderr.writeln(
+    'usage: mutation_gate --check-tdd-pairing [--all] '
+    '| --config <report.xml> [--strict] '
+    '| --run <mutation-test.config.xml> [--strict]',
+  );
+  exit(64);
+}
+
+Future<int> _checkPairing(String repoRoot, {required bool all}) async {
+  final auditor = TddPairingAuditor(repoRoot: repoRoot);
+  final result = all
+      ? auditor.auditAll()
+      : auditor.auditChanged(changed: await _changedFiles(repoRoot));
+
+  if (result.ok) {
+    stdout.writeln('TDD pairing: PASS (${result.checked} file(s) checked)');
+    return 0;
+  }
+  stderr.writeln('TDD pairing: FAIL (${result.findings.length} violation(s))');
+  for (final f in result.findings) {
+    stderr.writeln('  [${f.severity.name}] ${f.source}: ${f.message}');
+  }
+  return 1;
+}
+
+int _gradeConfig(String repoRoot, String config, {required bool strict}) {
+  final path = p.isAbsolute(config) ? config : p.join(repoRoot, config);
+  final evaluation = MutationGateRunner.evaluateFile(path);
+  stdout.write(MutationGateReport.render(evaluation.report));
+  if (!strict) return 0;
+  return evaluation.exitCode;
+}
+
+/// Run the real `mutation_test` against [config] and grade the xunit report it
+/// writes into a private output directory.
+Future<int> _runAndGrade(
+  String repoRoot,
+  String config, {
+  required bool strict,
+}) async {
+  final configPath = p.isAbsolute(config) ? config : p.join(repoRoot, config);
+  final outDir = Directory.systemTemp.createTempSync('zfa-mutgate-out-');
+  try {
+    // Bound the outer run: the config's own `<command timeout>` covers each
+    // inner `dart test`, not this process, so a cold runner mutating many files
+    // could otherwise hang until the job's wall-clock budget (finding #4).
+    ProcessResult r;
+    try {
+      r = await Process.run('dart', [
+        'run',
+        'mutation_test',
+        configPath,
+        '--format',
+        'xunit',
+        '--output',
+        outDir.path,
+      ], workingDirectory: repoRoot).timeout(_runTimeout);
+    } on TimeoutException {
+      stderr.writeln(
+        'mutation_gate: mutation_test run exceeded ${_runTimeout.inMinutes}m',
+      );
+      return 1;
+    }
+    stdout.write(r.stdout);
+    stderr.write(r.stderr);
+
+    final report = _findReport(outDir);
+    if (report == null) {
+      stderr.writeln('mutation_gate: no xunit report produced');
+      return 1;
+    }
+    final evaluation = MutationGateRunner.evaluateFile(report.path);
+    stdout.write(MutationGateReport.render(evaluation.report));
+    // A non-zero tool exit (below-threshold run) fails the gate in both modes;
+    // without `--strict` the kill-rate verdict is advisory, the tool exit is not.
+    if (r.exitCode != 0) return 1;
+    if (!strict) return 0;
+    return evaluation.exitCode;
+  } finally {
+    if (outDir.existsSync()) outDir.deleteSync(recursive: true);
+  }
+}
+
+/// Upper bound on a single `mutation_test` run (finding #4).
+const _runTimeout = Duration(minutes: 30);
+
+File? _findReport(Directory dir) {
+  for (final e in dir.listSync(recursive: true)) {
+    if (e is File && e.path.endsWith('.xunit.xml')) return e;
+  }
+  return null;
+}
+
+/// The repo-relative paths changed against `origin/master` (falling back to
+/// `HEAD`), so the default pairing mode mirrors `git diff --name-only`.
+Future<List<String>> _changedFiles(String repoRoot) async {
+  final base = await _git(repoRoot, ['rev-parse', '--verify', 'origin/master']);
+  final range = base.isNotEmpty ? 'origin/master' : 'HEAD';
+  final out = await _git(repoRoot, ['diff', '--name-only', range]);
+  return out
+      .split('\n')
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .toList();
+}
+
+Future<String> _git(String root, List<String> args) async {
+  try {
+    final r = await Process.run('git', args, workingDirectory: root);
+    return r.stdout.toString();
+  } on ProcessException {
+    return '';
+  }
+}
+
+String? _option(List<String> args, String name) {
+  final i = args.indexOf(name);
+  if (i < 0 || i + 1 >= args.length) return null;
+  return args[i + 1];
+}
+
+/// Walk upward from [start] to the nearest ancestor holding a `pubspec.yaml`.
+String _findRepoRoot(Directory start) {
+  var dir = start;
+  while (true) {
+    if (File(p.join(dir.path, 'pubspec.yaml')).existsSync()) return dir.path;
+    final parent = dir.parent;
+    if (parent.path == dir.path) return start.path;
+    dir = parent;
+  }
+}
