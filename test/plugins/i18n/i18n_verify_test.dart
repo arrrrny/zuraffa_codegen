@@ -90,4 +90,93 @@ void main() {
       expect(result.isValid, isTrue);
     });
   });
+
+  group('I18nPlugin.verify — malformed and non-string locales', () {
+    test(
+      'fails with a readable reason on malformed JSON, never a throw',
+      () async {
+        final ctx = context({
+          'assets/i18n/en.json': '{"greeting": "Hello", "farewell": "Goodbye"}',
+          'assets/i18n/de.json': '{"greeting": "Hallo", "farewell": }',
+        });
+
+        final result = await I18nPlugin(spec: spec).verify(ctx);
+
+        expect(result.isValid, isFalse);
+        expect(
+          result.reasons.any(
+            (r) => r.contains('de.json') && r.contains('JSON'),
+          ),
+          isTrue,
+          reason:
+              'expected a malformed-JSON reason naming de.json, '
+              'got ${result.reasons}',
+        );
+      },
+    );
+
+    test('fails with a readable reason on a non-object top level', () async {
+      final ctx = context({
+        'assets/i18n/en.json': '{"greeting": "Hello", "farewell": "Goodbye"}',
+        'assets/i18n/de.json': '["greeting", "farewell"]',
+      });
+
+      final result = await I18nPlugin(spec: spec).verify(ctx);
+
+      expect(result.isValid, isFalse);
+      expect(
+        result.reasons.any(
+          (r) => r.contains('de.json') && r.contains('JSON object'),
+        ),
+        isTrue,
+        reason:
+            'expected a non-object reason naming de.json, got ${result.reasons}',
+      );
+    });
+
+    test(
+      'fails when a locale value is a nested object, not a string',
+      () async {
+        final ctx = context({
+          'assets/i18n/en.json': '{"greeting": "Hello", "farewell": "Goodbye"}',
+          'assets/i18n/de.json':
+              '{"greeting": {"one": "Hallo {count}", "other": "Hallo"}, '
+              '"farewell": "Auf Wiedersehen"}',
+        });
+
+        final result = await I18nPlugin(spec: spec).verify(ctx);
+
+        expect(result.isValid, isFalse);
+        expect(
+          result.reasons.any(
+            (r) => r.contains('de.json') && r.contains('non-string'),
+          ),
+          isTrue,
+          reason:
+              'expected a non-string-value reason naming de.json, '
+              'got ${result.reasons}',
+        );
+      },
+    );
+
+    test('fails when the default locale value is a nested object', () async {
+      final ctx = context({
+        'assets/i18n/en.json':
+            '{"greeting": {"other": "Hello"}, "farewell": "Goodbye"}',
+      });
+
+      final result = await I18nPlugin(spec: spec).verify(ctx);
+
+      expect(result.isValid, isFalse);
+      expect(
+        result.reasons.any(
+          (r) => r.contains('en.json') && r.contains('string'),
+        ),
+        isTrue,
+        reason:
+            'expected a non-string-value reason naming en.json, '
+            'got ${result.reasons}',
+      );
+    });
+  });
 }

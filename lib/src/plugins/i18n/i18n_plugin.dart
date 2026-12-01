@@ -31,6 +31,7 @@ import '../../core/builder/shared/spec_library.dart';
 import '../../core/context/file_system.dart';
 import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
+import '../../core/plugin_system/plugin_context.dart';
 import '../../core/plugin_system/plugin_interface.dart';
 import '../../core/plugin_system/plugin_lifecycle.dart';
 import '../../core/transaction/file_operation.dart';
@@ -59,6 +60,62 @@ class I18nPlugin extends ZuraffaCodegenPlugin {
 
   @override
   Set<Capability> get dependsOn => const {};
+
+  /// The case keys `Intl.plural` accepts (intl 0.20.x fixed parameter set).
+  static const Set<String> _pluralCaseKeys = {
+    'zero',
+    'one',
+    'two',
+    'few',
+    'many',
+    'other',
+  };
+
+  /// The case keys `Intl.gender` accepts (intl 0.20.x fixed parameter set).
+  static const Set<String> _genderCaseKeys = {'female', 'male', 'other'};
+
+  @override
+  Future<ValidationResult> validate(PluginContext context) async {
+    final reasons = <String>[];
+    for (final message in spec.messages) {
+      final payloads = [
+        message.value,
+        message.plural,
+        message.gender,
+      ].where((payload) => payload != null).length;
+      if (payloads != 1) {
+        reasons.add(
+          'i18n: message "${message.key}" must set exactly one of '
+          'value / plural / gender (found $payloads)',
+        );
+      }
+      final plural = message.plural;
+      if (plural != null) {
+        for (final key in plural.cases.keys) {
+          if (!_pluralCaseKeys.contains(key)) {
+            reasons.add(
+              'i18n: message "${message.key}" has invalid plural case '
+              '"$key" (allowed: ${_pluralCaseKeys.join(', ')})',
+            );
+          }
+        }
+      }
+      final gender = message.gender;
+      if (gender != null) {
+        for (final key in gender.cases.keys) {
+          if (!_genderCaseKeys.contains(key)) {
+            reasons.add(
+              'i18n: message "${message.key}" has invalid gender case '
+              '"$key" (allowed: ${_genderCaseKeys.join(', ')})',
+            );
+          }
+        }
+      }
+    }
+    return reasons.isEmpty
+        ? ValidationResult.success()
+        : ValidationResult.failure(reasons);
+  }
 
   /// The `abstract interface class Strings` contract: one member per key.
   Class stringsInterface() => CodeBuilderFactory.buildClass(
@@ -140,11 +197,21 @@ class I18nPlugin extends ZuraffaCodegenPlugin {
       ]);
     }
 
-    final referenceKeys = _keys(await fs.read(base), base);
+    final baseDecoded = _decodeLocale(await fs.read(base), base);
+    if (baseDecoded.error != null) {
+      return ValidationResult.failure([baseDecoded.error!]);
+    }
+    final referenceKeys = baseDecoded.keys;
+
     final reasons = <String>[];
     for (final path in await _localeFiles(fs)) {
       if (path == base) continue;
-      final keys = _keys(await fs.read(path), path);
+      final decoded = _decodeLocale(await fs.read(path), path);
+      if (decoded.error != null) {
+        reasons.add(decoded.error!);
+        continue;
+      }
+      final keys = decoded.keys;
       final missing = referenceKeys.difference(keys);
       final extra = keys.difference(referenceKeys);
       final locale = _localeOf(path);
@@ -177,12 +244,41 @@ class I18nPlugin extends ZuraffaCodegenPlugin {
     return json;
   }
 
-  Set<String> _keys(String content, String path) {
-    final decoded = jsonDecode(content);
-    if (decoded is! Map) {
-      throw FormatException('i18n: $path is not a JSON object');
+  /// Decodes one locale file into its key set, or a human-readable reason.
+  ///
+  /// A malformed file, a non-object top level, or a value that is not a string
+  /// (the nested ICU sub-message shape) is a red run with a reason naming
+  /// [path] — never a thrown [FormatException] that aborts the run, and never
+  /// a key set the emitter cannot actually emit as a `String` getter.
+  ({Set<String> keys, String? error}) _decodeLocale(
+    String content,
+    String path,
+  ) {
+    Object? decoded;
+    try {
+      decoded = jsonDecode(content);
+    } on FormatException {
+      return (keys: const <String>{}, error: 'i18n: $path is not valid JSON');
     }
-    return decoded.keys.cast<String>().toSet();
+    if (decoded is! Map) {
+      return (
+        keys: const <String>{},
+        error: 'i18n: $path is not a JSON object',
+      );
+    }
+    final nonString = <String>[];
+    decoded.forEach((key, value) {
+      if (value is! String) nonString.add('$key');
+    });
+    final keys = decoded.keys.cast<String>().toSet();
+    if (nonString.isNotEmpty) {
+      nonString.sort();
+      return (
+        keys: keys,
+        error: 'i18n: $path has non-string values for keys $nonString',
+      );
+    }
+    return (keys: keys, error: null);
   }
 
   String _localeOf(String path) {
@@ -228,22 +324,29 @@ class I18nPlugin extends ZuraffaCodegenPlugin {
 
   String _body(I18nMessage message) {
     if (message.plural != null) {
-      return 'return Intl.plural(count, ${_namedArgs(message.plural!.cases)});';
+      return 'return Intl.plural(count, '
+          '${_namedArgs(message.plural!.cases, isPlural: true)});';
     }
     if (message.gender != null) {
-      return 'return Intl.gender(gender, ${_namedArgs(message.gender!.cases)});';
+      return 'return Intl.gender(gender, '
+          '${_namedArgs(message.gender!.cases, isPlural: false)});';
     }
     return 'return ${jsonEncode(message.value ?? '')};';
   }
 
   /// Renders [cases] as `Intl.plural` / `Intl.gender` named arguments.
   ///
-  /// Each case becomes `name: 'text'`; a `{count}` placeholder in the text is
-  /// interpolated to `${count}` so the selector value reaches the message.
-  String _namedArgs(Map<String, String> cases) {
+  /// Each case becomes `name: 'text'`. A `{count}` placeholder is interpolated
+  /// to `${count}` only for a plural body, whose method declares the `count`
+  /// selector; a gender body's only parameter is `gender`, so interpolating
+  /// there would emit an undefined `count` identifier that fails the
+  /// consumer's `dart analyze`.
+  String _namedArgs(Map<String, String> cases, {required bool isPlural}) {
     final rendered = cases.entries
         .map((entry) {
-          final text = entry.value.replaceAll('{count}', r'${count}');
+          final text = isPlural
+              ? entry.value.replaceAll('{count}', r'${count}')
+              : entry.value;
           return '${entry.key}: ${jsonEncode(text)}';
         })
         .join(', ');

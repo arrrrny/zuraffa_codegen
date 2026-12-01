@@ -4,6 +4,9 @@ import 'package:zuraffa_codegen/src/core/builder/patterns/i18n_patterns.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/plugin_context.dart';
+import 'package:zuraffa_codegen/src/core/transaction/conflict_detector.dart';
+import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/plugins/i18n/i18n_plugin.dart';
 
 /// `I18nPlugin` — the typed internationalization emitter (ZCG-010 / issue #67).
@@ -171,6 +174,182 @@ void main() {
 
         expect(stringsSource, contains('abstract interface class Strings'));
         expect(parseString(content: stringsSource).errors, isEmpty);
+      },
+    );
+  });
+
+  group('I18nPlugin — gender {count} placeholder (finding 1)', () {
+    test('does not interpolate {count} into a gender body', () {
+      const genderSpec = I18nSpec(
+        className: 'AppStrings',
+        defaultLocale: 'en',
+        messages: [
+          I18nMessage(
+            key: 'greeting',
+            gender: IcuGender(
+              cases: {'female': 'hi {count}', 'other': 'hello {count}'},
+            ),
+          ),
+        ],
+      );
+
+      final source = I18nPlugin(spec: genderSpec).emitAppStrings();
+
+      // The gender body keeps {count} literal — never the undefined ${count}.
+      expect(source, contains('hi {count}'));
+      expect(source, isNot(contains(r'hi ${count}')));
+      expect(source, isNot(contains(r'hello ${count}')));
+      expect(parseString(content: source).errors, isEmpty);
+    });
+
+    test('still interpolates {count} into a plural body', () {
+      final source = I18nPlugin(spec: spec).emitAppStrings();
+
+      expect(source, contains(r'{count} items'));
+      // The plural case text reaches the message via ${count}.
+      expect(source, contains(r'${count} items'));
+    });
+  });
+
+  group('I18nPlugin — validate (findings 4, 5, 6)', () {
+    PluginContext context() => PluginContext(
+      generation: GenerationContext.create(fileSystem: InMemoryFileSystem()),
+      capabilities: const {Capability.i18n},
+    );
+
+    test('rejects a message that sets more than one payload', () async {
+      const invalid = I18nSpec(
+        className: 'AppStrings',
+        defaultLocale: 'en',
+        messages: [
+          I18nMessage(
+            key: 'weird',
+            value: 'x',
+            plural: IcuPlural(cases: {'other': '{count}'}),
+          ),
+        ],
+      );
+
+      final result = await I18nPlugin(spec: invalid).validate(context());
+
+      expect(result.isValid, isFalse);
+      expect(
+        result.reasons.any(
+          (r) => r.contains('weird') && r.contains('exactly one'),
+        ),
+        isTrue,
+        reason:
+            'expected an exactly-one reason naming weird, got ${result.reasons}',
+      );
+    });
+
+    test('rejects a payload-less message (finding 6)', () async {
+      const invalid = I18nSpec(
+        className: 'AppStrings',
+        defaultLocale: 'en',
+        messages: [I18nMessage(key: 'empty')],
+      );
+
+      final result = await I18nPlugin(spec: invalid).validate(context());
+
+      expect(result.isValid, isFalse);
+      expect(
+        result.reasons.any(
+          (r) => r.contains('empty') && r.contains('exactly one'),
+        ),
+        isTrue,
+        reason:
+            'expected an exactly-one reason naming empty, got ${result.reasons}',
+      );
+    });
+
+    test('rejects an unknown plural case key (finding 4)', () async {
+      // `many` IS valid for plural — it must pass; a real typo must be rejected.
+      const valid = I18nSpec(
+        className: 'AppStrings',
+        defaultLocale: 'en',
+        messages: [
+          I18nMessage(
+            key: 'itemCount',
+            plural: IcuPlural(cases: {'other': 'x', 'many': 'lots'}),
+          ),
+        ],
+      );
+
+      const typo = I18nSpec(
+        className: 'AppStrings',
+        defaultLocale: 'en',
+        messages: [
+          I18nMessage(
+            key: 'itemCount',
+            plural: IcuPlural(cases: {'other': 'x', 'numerous': 'lots'}),
+          ),
+        ],
+      );
+
+      final ok = await I18nPlugin(spec: valid).validate(context());
+      expect(ok.isValid, isTrue);
+
+      final result = await I18nPlugin(spec: typo).validate(context());
+      expect(result.isValid, isFalse);
+      expect(
+        result.reasons.any(
+          (r) => r.contains('itemCount') && r.contains('numerous'),
+        ),
+        isTrue,
+        reason: 'expected an invalid plural case reason, got ${result.reasons}',
+      );
+    });
+
+    test('rejects an unknown gender case key (finding 4)', () async {
+      const invalid = I18nSpec(
+        className: 'AppStrings',
+        defaultLocale: 'en',
+        messages: [
+          I18nMessage(
+            key: 'welcomeBack',
+            gender: IcuGender(cases: {'other': 'back', 'they': 'them'}),
+          ),
+        ],
+      );
+
+      final result = await I18nPlugin(spec: invalid).validate(context());
+
+      expect(result.isValid, isFalse);
+      expect(
+        result.reasons.any(
+          (r) => r.contains('welcomeBack') && r.contains('they'),
+        ),
+        isTrue,
+        reason: 'expected an invalid gender case reason, got ${result.reasons}',
+      );
+    });
+
+    test('accepts a well-formed spec', () async {
+      final result = await I18nPlugin(spec: spec).validate(context());
+      expect(result.isValid, isTrue);
+      expect(result.reasons, isEmpty);
+    });
+  });
+
+  group('I18nPlugin — re-run is an explicit conflict (finding 7)', () {
+    test(
+      'a second plan over an existing tree conflicts, never a silent overwrite',
+      () async {
+        final fs = InMemoryFileSystem()
+          ..seed('lib/src/i18n/strings.dart', 'existing')
+          ..seed('lib/src/i18n/app_strings.dart', 'existing');
+        final generation = GenerationContext.create(fileSystem: fs);
+
+        final plan = await I18nPlugin(spec: spec).plan(generation);
+
+        for (final operation in plan.operations) {
+          expect(operation.type, FileOperationType.create);
+          expect(
+            await ConflictDetector.detectConflict(operation, fs),
+            'File already exists',
+          );
+        }
       },
     );
   });
