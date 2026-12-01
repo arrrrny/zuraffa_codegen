@@ -8,7 +8,7 @@ import 'package:zuraffa_codegen/src/mutation/mutation_gate.dart';
 ///
 /// Two capabilities, both fail-closed:
 ///   1. TDD file-pairing — every `lib/src/**.dart` has a paired `test/**_test.dart`.
-///   2. A bounded, deterministic mutation runner driven by `mutation-test.xml`.
+///   2. A bounded, deterministic mutation runner driven by `mutation-scope.xml`.
 void main() {
   group('parseMutationConfig', () {
     test('reads target dirs and the test command from the xml', () {

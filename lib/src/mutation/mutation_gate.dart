@@ -5,7 +5,7 @@
 ///   1. **TDD file-pairing** — every hand-written source under a configured
 ///      `lib/src/**` tree has a paired `test/**_test.dart` mirror.
 ///   2. **A bounded, deterministic mutation runner** — driven by
-///      `mutation-test.xml`, it applies one textual mutation at a time to the
+///      `mutation-scope.xml`, it applies one textual mutation at a time to the
 ///      configured target files, runs the configured test command, and counts a
 ///      mutant as *survived* when the suite still passes. `--strict` succeeds
 ///      only at `survivedCount == 0`.
@@ -18,7 +18,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
-/// Thrown when `mutation-test.xml` is missing a required element.
+/// Thrown when `mutation-scope.xml` is missing a required element.
 class MutationConfigError implements Exception {
   final String message;
   MutationConfigError(this.message);
@@ -26,7 +26,7 @@ class MutationConfigError implements Exception {
   String toString() => 'MutationConfigError: $message';
 }
 
-/// A parsed `mutation-test.xml`.
+/// A parsed `mutation-scope.xml`.
 class MutationConfig {
   final List<String> targetDirs;
   final String testCommand;
