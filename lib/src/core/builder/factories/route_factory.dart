@@ -20,12 +20,20 @@ class RouteFactory {
   /// `ZuraffaRouteState` from the `GoRouterState` and awaits every guard's
   /// `canActivate`, falling back to its `onRejected` — so the `middleware:` the
   /// definition attaches is live, not decorative.
+  ///
+  /// A route that binds a route-args schema (ZCG-006) decodes its deep-link
+  /// arguments inside the `redirect`: a `BoundaryViolationFailure` — a bad
+  /// deep-link — redirects to [notFoundRoute] instead of building a view from
+  /// malformed args. A route that declares nested tabs is registered as a
+  /// stateful `<View>TabShell` so each tab keeps its state across switches.
   Library routerLibrary({
     required String functionName,
     required List<RouteSpec> routeSpecs,
+    String notFoundRoute = 'NotFoundRoute',
   }) {
     final needsAdapter = routeSpecs.any(
-      (route) => route.guards.isNotEmpty || route.hasParameters,
+      (route) =>
+          route.guards.isNotEmpty || route.hasParameters || route.isTabShell,
     );
     return Library(
       (b) => b
@@ -35,25 +43,28 @@ class RouteFactory {
         ])
         ..body.addAll([
           if (needsAdapter) _zuraffaRouteStateAdapter(),
-          _routerFunction(functionName, routeSpecs),
+          _routerFunction(functionName, routeSpecs, notFoundRoute),
         ]),
     );
   }
 
-  Method _routerFunction(String functionName, List<RouteSpec> routeSpecs) =>
-      Method(
-        (m) => m
-          ..name = functionName
-          ..returns = refer('GoRouter')
-          ..body = Code(
-            'return GoRouter(\n'
-            '  routes: [\n'
-            '${routeSpecs.map(_goRoute).join('\n')}\n'
-            '  ],\n'
-            '  redirect: (context, state) => null,\n'
-            ');',
-          ),
-      );
+  Method _routerFunction(
+    String functionName,
+    List<RouteSpec> routeSpecs,
+    String notFoundRoute,
+  ) => Method(
+    (m) => m
+      ..name = functionName
+      ..returns = refer('GoRouter')
+      ..body = Code(
+        'return GoRouter(\n'
+        '  routes: [\n'
+        '${routeSpecs.map((route) => _goRoute(route, notFoundRoute)).join('\n')}\n'
+        '  ],\n'
+        '  redirect: (context, state) => null,\n'
+        ');',
+      ),
+  );
 
   /// The pure-Dart `GoRouterState` → `ZuraffaRouteState` adapter a guard's
   /// `canActivate` / `onRejected` consume.
@@ -80,30 +91,50 @@ class RouteFactory {
       ),
   );
 
-  String _goRoute(RouteSpec route) {
+  String _goRoute(RouteSpec route, String notFoundRoute) {
     final definition = '${route.className}Route';
-    final builder = route.hasParameters
-        ? '$definition.paramsFrom(_zuraffaRouteState(state))'
-        : 'const ${route.className}()';
+    final builder = switch (route) {
+      _ when route.isTabShell => 'const ${route.tabShellClass}()',
+      _ when route.hasParameters =>
+        '${route.className}(\n'
+            '        params: $definition.paramsFrom(_zuraffaRouteState(state)),\n'
+            '      )',
+      _ => 'const ${route.className}()',
+    };
+    final nested = route.isTabShell
+        ? '\n      routes: [\n'
+              '${route.tabs.map((tab) => _goRoute(tab, notFoundRoute)).join('\n')}\n'
+              '      ],\n'
+        : '';
     return '    GoRoute(\n'
         '      path: $definition.path,\n'
         '      name: $definition.name,\n'
-        '      builder: (context, state) => ${route.className}(\n'
-        '        params: $builder,\n'
-        '      ),\n'
-        '${_guardRedirect(route)}'
+        '      builder: (context, state) => $builder,\n'
+        '$nested'
+        '${_redirect(route, notFoundRoute)}'
         '    ),';
   }
 
-  /// The per-route `redirect` that consults every guard the route names, or an
-  /// empty string when the route is unguarded.
-  String _guardRedirect(RouteSpec route) {
-    if (route.guards.isEmpty) return '';
+  /// The per-route `redirect` that decodes the deep-link args (ZCG-006) and
+  /// consults every guard the route names, or an empty string when the route
+  /// is neither parameterised nor guarded.
+  ///
+  /// A parameterised route decodes its args through the typed `paramsFrom`
+  /// inside a `try`: a `BoundaryViolationFailure` — a bad deep-link — returns
+  /// [notFoundRoute]'s path so the malformed link never reaches the view.
+  String _redirect(RouteSpec route, String notFoundRoute) {
+    if (route.guards.isEmpty && !route.hasParameters) return '';
     final checks = <String>[
       for (var i = 0; i < route.guards.length; i++)
         'final _g$i = ${route.guards[i]}();\n'
             '      if (!await _g$i.canActivate(_zuraffaRouteState(state))) {\n'
             '        return _g$i.onRejected(_zuraffaRouteState(state));\n'
+            '      }',
+      if (route.hasParameters)
+        'try {\n'
+            '        ${route.className}Route.paramsFrom(_zuraffaRouteState(state));\n'
+            '      } on BoundaryViolationFailure catch (_) {\n'
+            '        return $notFoundRoute.path;\n'
             '      }',
     ];
     return '      redirect: (context, state) async {\n'
