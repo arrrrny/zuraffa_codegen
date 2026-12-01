@@ -75,9 +75,7 @@ class SchemaCache {
         "Cannot pull schema '$name': provide --endpoint (or a transport).",
       );
     }
-    final client = IntrospectionClient(
-      transport: transport ?? _httpTransport,
-    );
+    final client = IntrospectionClient(transport: transport ?? _httpTransport);
     final data = await client.fetch(
       endpoint ?? Uri.parse('fixture://$name'),
       headers: headers,
