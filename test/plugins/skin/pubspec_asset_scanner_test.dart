@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/skin_patterns.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
@@ -75,6 +78,36 @@ void main() {
       expect(spec.declared.single.path, 'assets/icons');
       expect(spec.declared.single.isDirectory, isTrue);
     });
+
+    test(
+      'expands a declared directory recursively on a real filesystem',
+      () async {
+        final temp = Directory.systemTemp.createTempSync('zcg_skin_scan_');
+        addTearDown(() {
+          if (temp.existsSync()) temp.deleteSync(recursive: true);
+        });
+        final root = p.join(temp.path, 'assets', 'icons');
+        Directory(p.join(root, 'nested')).createSync(recursive: true);
+        File(p.join(root, 'star.svg')).writeAsStringSync('svg');
+        File(p.join(root, 'nested', 'chevron.svg')).writeAsStringSync('svg');
+        File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync(
+          'name: sample_app\n'
+          'flutter:\n'
+          '  assets:\n'
+          '    - assets/icons/\n',
+        );
+        final fileSystem = DefaultFileSystem(root: temp.path);
+
+        final spec = await const PubspecAssetScanner().scan(fileSystem);
+
+        // The nested file proves the listing is recursive; the relative paths
+        // prove no absolute claim-stamp path leaked into the constants.
+        expect(spec.assets.map((asset) => asset.path), [
+          'assets/icons/nested/chevron.svg',
+          'assets/icons/star.svg',
+        ]);
+      },
+    );
 
     test('a map-shaped asset entry contributes its path', () async {
       final fileSystem = InMemoryFileSystem()
@@ -154,6 +187,34 @@ void main() {
         spec.assets.map((asset) => asset.path),
         isNot(contains('assets/fonts/Inter-Regular.ttf')),
       );
+      // A font file is a FILE declaration, so verify checks it as one file
+      // rather than as an expandable directory.
+      final fontFiles = spec.declared.where(
+        (entry) => entry.path.startsWith('assets/fonts/'),
+      );
+      expect(fontFiles, hasLength(2));
+      expect(fontFiles.every((entry) => entry.isDirectory), isFalse);
+    });
+  });
+
+  group('SkinScanException', () {
+    test('reports the file and the fix hint', () async {
+      Object? thrown;
+      try {
+        await const PubspecAssetScanner().scan(InMemoryFileSystem());
+      } on Object catch (error) {
+        thrown = error;
+      }
+
+      expect(thrown, isA<SkinScanException>());
+      final rendered = thrown.toString();
+      expect(rendered, contains('SkinScanException:'));
+      expect(rendered, contains('pubspec.yaml'));
+      expect(rendered, contains('--> fix:'));
+    });
+
+    test('renders without a fix hint when none is given', () {
+      expect(SkinScanException('boom').toString(), 'SkinScanException: boom');
     });
   });
 
