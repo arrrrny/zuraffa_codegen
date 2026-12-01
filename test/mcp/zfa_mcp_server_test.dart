@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/catalog/zfa_catalog.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/default_registry.dart';
+import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
 import 'package:zuraffa_codegen/src/mcp/zfa_mcp_server.dart';
 
 void main() {
@@ -14,31 +15,34 @@ void main() {
       server = ZfaMcpServer();
     });
 
-    test('initialize returns the server identity and tool capabilities', () {
-      final response = server.handle({
-        'jsonrpc': '2.0',
-        'id': 1,
-        'method': 'initialize',
-        'params': <String, Object?>{},
-      })!;
+    test(
+      'initialize returns the server identity and tool capabilities',
+      () async {
+        final response = (await server.handle({
+          'jsonrpc': '2.0',
+          'id': 1,
+          'method': 'initialize',
+          'params': <String, Object?>{},
+        }))!;
 
-      expect(response['jsonrpc'], '2.0');
-      expect(response['id'], 1);
-      final result = response['result'] as Map<String, Object?>;
-      expect(result['protocolVersion'], isA<String>());
-      final capabilities = result['capabilities'] as Map<String, Object?>;
-      expect(capabilities['tools'], isA<Map<String, Object?>>());
-    });
+        expect(response['jsonrpc'], '2.0');
+        expect(response['id'], 1);
+        final result = response['result'] as Map<String, Object?>;
+        expect(result['protocolVersion'], isA<String>());
+        final capabilities = result['capabilities'] as Map<String, Object?>;
+        expect(capabilities['tools'], isA<Map<String, Object?>>());
+      },
+    );
 
     test(
       'initialize negotiates the client protocol version when supported',
-      () {
-        final response = server.handle({
+      () async {
+        final response = (await server.handle({
           'jsonrpc': '2.0',
           'id': 1,
           'method': 'initialize',
           'params': {'protocolVersion': kZfaMcpProtocolVersion},
-        })!;
+        }))!;
 
         final result = response['result'] as Map<String, Object?>;
         expect(result['protocolVersion'], kZfaMcpProtocolVersion);
@@ -46,20 +50,20 @@ void main() {
     );
 
     test('initialize falls back to the server version when the client '
-        'requests an unknown one', () {
-      final response = server.handle({
+        'requests an unknown one', () async {
+      final response = (await server.handle({
         'jsonrpc': '2.0',
         'id': 1,
         'method': 'initialize',
         'params': {'protocolVersion': '1999-01-01'},
-      })!;
+      }))!;
 
       final result = response['result'] as Map<String, Object?>;
       expect(result['protocolVersion'], kZfaMcpProtocolVersion);
     });
 
-    test('a notification (no id) is not answered', () {
-      final response = server.handle({
+    test('a notification (no id) is not answered', () async {
+      final response = await server.handle({
         'jsonrpc': '2.0',
         'method': 'notifications/initialized',
       });
@@ -67,13 +71,13 @@ void main() {
       expect(response, isNull);
     });
 
-    test('tools/list advertises the zuraffa_catalog tool', () {
-      final response = server.handle({
+    test('tools/list advertises the zuraffa_catalog tool', () async {
+      final response = (await server.handle({
         'jsonrpc': '2.0',
         'id': 2,
         'method': 'tools/list',
         'params': <String, Object?>{},
-      })!;
+      }))!;
 
       final tools = (response['result'] as Map)['tools'] as List;
       final names = tools
@@ -83,58 +87,67 @@ void main() {
       expect(names, contains('zuraffa_catalog'));
     });
 
-    test('tools/call zuraffa_catalog returns the full symbol set as JSON', () {
-      final response = server.handle({
-        'jsonrpc': '2.0',
-        'id': 3,
-        'method': 'tools/call',
-        'params': {
-          'name': 'zuraffa_catalog',
-          'arguments': {
-            'input': {
-              'entities': [
-                {
-                  'name': 'Product',
-                  'principalKey': 'id',
-                  'fields': [
-                    {'name': 'id', 'valueType': 'String'},
-                  ],
-                },
-              ],
+    test(
+      'tools/call zuraffa_catalog returns the full symbol set as JSON',
+      () async {
+        final response = (await server.handle({
+          'jsonrpc': '2.0',
+          'id': 3,
+          'method': 'tools/call',
+          'params': {
+            'name': 'zuraffa_catalog',
+            'arguments': {
+              'input': {
+                'entities': [
+                  {
+                    'name': 'Product',
+                    'principalKey': 'id',
+                    'fields': [
+                      {'name': 'id', 'valueType': 'String'},
+                    ],
+                  },
+                ],
+              },
             },
           },
-        },
-      })!;
+        }))!;
 
-      final result = response['result'] as Map<String, Object?>;
-      expect(result['isError'], isNot(true));
-      final content = result['content'] as List;
-      final text = (content.single as Map)['text'] as String;
-      final decoded = jsonDecode(text) as Map<String, Object?>;
+        final result = response['result'] as Map<String, Object?>;
+        expect(result['isError'], isNot(true));
+        final content = result['content'] as List;
+        final text = (content.single as Map)['text'] as String;
+        final decoded = jsonDecode(text) as Map<String, Object?>;
 
-      expect((decoded['entities'] as List).single, isA<Map<String, Object?>>());
-      expect(decoded['repositories'], ['ProductRepository']);
-      expect(decoded['contractIds'], isA<List>());
-    });
+        expect(
+          (decoded['entities'] as List).single,
+          isA<Map<String, Object?>>(),
+        );
+        expect(decoded['repositories'], ['ProductRepository']);
+        expect(decoded['contractIds'], isA<List>());
+      },
+    );
 
-    test('an unknown method yields a JSON-RPC method-not-found error', () {
-      final response = server.handle({
-        'jsonrpc': '2.0',
-        'id': 4,
-        'method': 'no/such/method',
-        'params': <String, Object?>{},
-      })!;
-      final error = response['error'] as Map<String, Object?>;
-      expect(error['code'], -32601);
-    });
+    test(
+      'an unknown method yields a JSON-RPC method-not-found error',
+      () async {
+        final response = (await server.handle({
+          'jsonrpc': '2.0',
+          'id': 4,
+          'method': 'no/such/method',
+          'params': <String, Object?>{},
+        }))!;
+        final error = response['error'] as Map<String, Object?>;
+        expect(error['code'], -32601);
+      },
+    );
 
-    test('an unknown tool name yields a tool error result', () {
-      final response = server.handle({
+    test('an unknown tool name yields a tool error result', () async {
+      final response = (await server.handle({
         'jsonrpc': '2.0',
         'id': 5,
         'method': 'tools/call',
         'params': {'name': 'no_such_tool', 'arguments': <String, Object?>{}},
-      })!;
+      }))!;
       final result = response['result'] as Map<String, Object?>;
       expect(result['isError'], true);
     });
@@ -185,8 +198,8 @@ void main() {
 
     test(
       'the tool catalog matches the CLI default registry (no divergence)',
-      () {
-        final response = server.handle({
+      () async {
+        final response = (await server.handle({
           'jsonrpc': '2.0',
           'id': 6,
           'method': 'tools/call',
@@ -194,7 +207,7 @@ void main() {
             'name': 'zuraffa_catalog',
             'arguments': <String, Object?>{},
           },
-        })!;
+        }))!;
         final result = response['result'] as Map<String, Object?>;
         final text =
             ((result['content'] as List).single as Map)['text'] as String;
@@ -212,6 +225,174 @@ void main() {
       },
     );
   });
+
+  group('ZfaMcpServer X-Ray tools (#63)', () {
+    test('tools/list advertises both X-Ray tools with their schemas', () async {
+      final server = ZfaMcpServer();
+
+      final response = (await server.handle({
+        'jsonrpc': '2.0',
+        'id': 1,
+        'method': 'tools/list',
+        'params': <String, Object?>{},
+      }))!;
+
+      final tools = ((response['result'] as Map)['tools'] as List)
+          .cast<Map<String, Object?>>();
+      final names = tools.map((tool) => tool['name']).toList();
+      expect(names, [
+        'zuraffa_catalog',
+        'xray_query_store',
+        'xray_dispatch_intent',
+      ]);
+      for (final tool in tools.skip(1)) {
+        final schema = tool['inputSchema'] as Map<String, Object?>;
+        expect(schema['type'], 'object');
+        expect(schema['properties'], isA<Map<String, Object?>>());
+        expect(schema['required'], isA<List>());
+      }
+    });
+
+    test(
+      'without a VM bridge the X-Ray tools answer an actionable error',
+      () async {
+        final server = ZfaMcpServer();
+
+        final response = (await server.handle({
+          'jsonrpc': '2.0',
+          'id': 2,
+          'method': 'tools/call',
+          'params': {
+            'name': 'xray_query_store',
+            'arguments': {'store': 'Product'},
+          },
+        }))!;
+
+        final result = response['result'] as Map<String, Object?>;
+        expect(result['isError'], true);
+        final text =
+            ((result['content'] as List).single as Map)['text'] as String;
+        expect(text, contains('--vm-service'));
+      },
+    );
+
+    test('xray_query_store returns the live records the app reports', () async {
+      final server = ZfaMcpServer(
+        xray: XrayVmBridge(
+          connection: _FakeXrayVm(
+            () => jsonEncode({
+              'store': 'Product',
+              'total': 1,
+              'records': [
+                {
+                  'key': 'sku-1',
+                  'value': {'id': 'sku-1'},
+                },
+              ],
+            }),
+          ),
+        ),
+      );
+
+      final response = (await server.handle({
+        'jsonrpc': '2.0',
+        'id': 3,
+        'method': 'tools/call',
+        'params': {
+          'name': 'xray_query_store',
+          'arguments': {'store': 'Product', 'limit': 1},
+        },
+      }))!;
+
+      final result = response['result'] as Map<String, Object?>;
+      expect(result['isError'], false);
+      final text =
+          ((result['content'] as List).single as Map)['text'] as String;
+      final decoded = jsonDecode(text) as Map<String, Object?>;
+      expect(decoded['store'], 'Product');
+      expect(decoded['count'], 1);
+      expect(decoded['total'], 1);
+    });
+
+    test('xray_dispatch_intent reports the app verdict', () async {
+      final server = ZfaMcpServer(
+        xray: XrayVmBridge(
+          connection: _FakeXrayVm(
+            () => jsonEncode({
+              'intent': 'AddToCart',
+              'accepted': true,
+              'data': {'cartId': 'c-1'},
+            }),
+          ),
+        ),
+      );
+
+      final response = (await server.handle({
+        'jsonrpc': '2.0',
+        'id': 4,
+        'method': 'tools/call',
+        'params': {
+          'name': 'xray_dispatch_intent',
+          'arguments': {
+            'intent': 'AddToCart',
+            'arguments': {'sku': 'sku-1'},
+          },
+        },
+      }))!;
+
+      final result = response['result'] as Map<String, Object?>;
+      expect(result['isError'], false);
+      final text =
+          ((result['content'] as List).single as Map)['text'] as String;
+      final decoded = jsonDecode(text) as Map<String, Object?>;
+      expect(decoded['accepted'], true);
+      expect(decoded['data'], {'cartId': 'c-1'});
+    });
+
+    test('an invalid X-Ray argument is a tool error, never a crash', () async {
+      final server = ZfaMcpServer(
+        xray: XrayVmBridge(connection: _FakeXrayVm(() => '{"records":[]}')),
+      );
+
+      final response = (await server.handle({
+        'jsonrpc': '2.0',
+        'id': 5,
+        'method': 'tools/call',
+        'params': {
+          'name': 'xray_query_store',
+          'arguments': {
+            'where': [
+              {'field': '/price', 'op': 'lt', 'value': 1},
+            ],
+          },
+        },
+      }))!;
+
+      final result = response['result'] as Map<String, Object?>;
+      expect(result['isError'], true);
+      final text =
+          ((result['content'] as List).single as Map)['text'] as String;
+      expect(text, contains('"store"'));
+    });
+  });
+}
+
+/// The live-VM double: answers whatever [answer] returns.
+final class _FakeXrayVm implements XrayVmConnection {
+  _FakeXrayVm(this.answer);
+
+  final String Function() answer;
+
+  @override
+  Future<List<XrayVmLibrary>> libraries() async => const [
+    XrayVmLibrary(id: 'libs/1', uri: 'package:app/src/zfa_xray.dart'),
+  ];
+
+  @override
+  Future<String> evaluateString({
+    required XrayVmLibrary library,
+    required String expression,
+  }) async => answer();
 }
 
 /// A minimal [IOSink] that captures writes into [buffer].
