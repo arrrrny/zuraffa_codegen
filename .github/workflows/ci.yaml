@@ -1,0 +1,41 @@
+name: Continuous Integration
+
+on:
+  pull_request:
+  push:
+    branches: [master, main]
+  workflow_dispatch:
+
+env:
+  dart_sdk_version: "3.13.3"
+
+jobs:
+  verify:
+    # The whole gate for this pure-Dart generator package: resolve, format,
+    # analyze, test. The conformance scans (dependency boundary, code_builder
+    # purity, role naming, AOT spawn) run as part of `dart test`.
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configuring Dart environment
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.dart_sdk_version }}
+
+      - name: Get dependencies
+        # zuraffa_core is `publish_to: none` and resolves from git; the lock
+        # pins the exact commits so CI and a local run resolve identically.
+        run: dart pub get --no-example
+
+      - name: Formatter
+        run: dart format --set-exit-if-changed lib bin test
+
+      - name: Analyze
+        run: dart analyze lib bin test --fatal-infos
+
+      - name: Test
+        run: dart test -j 2
