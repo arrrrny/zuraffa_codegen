@@ -14,30 +14,21 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:zuraffa_codegen/src/core/catalog/zfa_catalog.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/default_registry.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_registry.dart';
-import 'package:zuraffa_codegen/src/plugins/cache/cache_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/controller/controller_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/datasource/datasource_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/di/di_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/mock/mock_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/presenter/presenter_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/provider/provider_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/repository/repository_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/route/route_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/service/service_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/sqlite/sqlite_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/state/state_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/strategy/strategy_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/sync/sync_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/usecase/usecase_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/view/view_plugin.dart';
 
 /// The MCP protocol version this server speaks.
 const String kZfaMcpProtocolVersion = '2024-11-05';
 
+/// The protocol versions this server can negotiate (issue #60).
+///
+/// `initialize` echoes the client's requested version when it is one of these;
+/// otherwise it answers with [kZfaMcpProtocolVersion], its own latest.
+const Set<String> kZfaMcpSupportedProtocolVersions = {kZfaMcpProtocolVersion};
+
 /// JSON-RPC error codes this server can return.
 class _JsonRpcError {
+  static const int invalidRequest = -32600;
   static const int methodNotFound = -32601;
   static const int invalidParams = -32602;
 }
@@ -46,28 +37,29 @@ class _JsonRpcError {
 class ZfaMcpServer {
   /// A server over the default plugin [registry].
   ZfaMcpServer({PluginRegistry? registry})
-    : _registry = registry ?? _defaultRegistry();
+    : _registry = registry ?? zfaDefaultRegistry();
 
   final PluginRegistry _registry;
 
-  /// Handles one decoded JSON-RPC [message], returning the response object.
+  /// Handles one decoded JSON-RPC [message], returning the response object, or
+  /// `null` when the message is a notification and MUST NOT be answered.
   ///
-  /// Never throws for a malformed method or tool call: those become a JSON-RPC
-  /// error or an `isError` tool result. A non-object message is an invalid
-  /// request.
-  Map<String, Object?> handle(Map<String, Object?> message) {
+  /// A JSON-RPC notification is any request without an `id`; the spec forbids
+  /// replying to it, so `notifications/initialized` and friends yield `null`
+  /// rather than a bogus error. Never throws for a malformed method or tool
+  /// call: those become a JSON-RPC error or an `isError` tool result. A
+  /// non-object message is an invalid request.
+  Map<String, Object?>? handle(Map<String, Object?> message) {
     final id = message['id'];
+    // A notification carries no `id` and MUST NOT be answered (JSON-RPC 2.0).
+    if (!message.containsKey('id')) return null;
     final method = message['method'];
     if (method is! String) {
       return _error(id, _JsonRpcError.invalidParams, 'missing method');
     }
     switch (method) {
       case 'initialize':
-        return _result(id, {
-          'protocolVersion': kZfaMcpProtocolVersion,
-          'capabilities': {'tools': <String, Object?>{}},
-          'serverInfo': {'name': 'zuraffa_catalog', 'version': '1'},
-        });
+        return _result(id, _initializeResult(message['params']));
       case 'tools/list':
         return _result(id, {
           'tools': [_catalogToolDescriptor()],
@@ -81,6 +73,26 @@ class ZfaMcpServer {
           'unknown method $method',
         );
     }
+  }
+
+  /// Builds the `initialize` result, negotiating the protocol version.
+  ///
+  /// Echoes the client's requested `protocolVersion` when the server supports
+  /// it; otherwise answers with the server's own latest
+  /// ([kZfaMcpProtocolVersion]) so version negotiation actually happens.
+  Map<String, Object?> _initializeResult(Object? rawParams) {
+    final params = rawParams is Map<String, Object?> ? rawParams : null;
+    final requested = params?['protocolVersion'];
+    final version =
+        requested is String &&
+            kZfaMcpSupportedProtocolVersions.contains(requested)
+        ? requested
+        : kZfaMcpProtocolVersion;
+    return {
+      'protocolVersion': version,
+      'capabilities': {'tools': <String, Object?>{}},
+      'serverInfo': {'name': 'zuraffa_catalog', 'version': '1'},
+    };
   }
 
   Map<String, Object?> _callTool(Object? id, Object? rawParams) {
@@ -212,41 +224,16 @@ class ZfaMcpServer {
     ],
     'isError': true,
   };
-
-  /// The default plugin registry: every built-in emitter with empty inputs.
-  ///
-  /// The catalog's symbol sections come from the tool arguments; the registry
-  /// only fixes the contractIds and capabilities an agent can rely on.
-  static PluginRegistry _defaultRegistry() {
-    final registry = PluginRegistry();
-    registry.registerAll([
-      EntityPlugin(entities: const []),
-      UseCasePlugin(usecases: const []),
-      RepositoryPlugin(entities: const []),
-      DataSourcePlugin(dataSources: const []),
-      ServicePlugin(services: const []),
-      ProviderPlugin(providers: const []),
-      RoutePlugin(),
-      StatePlugin(),
-      ViewPlugin(),
-      ControllerPlugin(),
-      PresenterPlugin(),
-      DiPlugin(entities: const []),
-      MockPlugin(entities: const []),
-      CachePlugin(entities: const []),
-      SyncPlugin(entities: const []),
-      SqlitePlugin(entities: const []),
-      StrategyPlugin(entities: const []),
-    ]);
-    return registry;
-  }
 }
 
 /// The stdio loop: read one JSON-RPC message per line, write one response.
 ///
 /// A blank line is skipped; a line that is not valid JSON gets a parse error
-/// with a null id, per the JSON-RPC 2.0 spec. [input] is a raw byte stream
-/// (`Stdin`); it is decoded as UTF-8 and split on newlines before parsing.
+/// with a null id, and a line that is valid JSON but not an object gets an
+/// `-32600 Invalid Request` with a null id, both per the JSON-RPC 2.0 spec. A
+/// notification (a request with no `id`) is never answered. [input] is a raw
+/// byte stream (`Stdin`); it is decoded as UTF-8 and split on newlines before
+/// parsing.
 Future<void> serve({
   Stream<List<int>>? input,
   IOSink? output,
@@ -274,7 +261,21 @@ Future<void> serve({
       );
       continue;
     }
-    if (decoded is! Map<String, Object?>) continue;
-    sink.writeln(jsonEncode(theServer.handle(decoded)));
+    if (decoded is! Map<String, Object?>) {
+      sink.writeln(
+        jsonEncode({
+          'jsonrpc': '2.0',
+          'id': null,
+          'error': {
+            'code': _JsonRpcError.invalidRequest,
+            'message': 'invalid request: expected a JSON object',
+          },
+        }),
+      );
+      continue;
+    }
+    final response = theServer.handle(decoded);
+    if (response == null) continue; // a notification is never answered
+    sink.writeln(jsonEncode(response));
   }
 }

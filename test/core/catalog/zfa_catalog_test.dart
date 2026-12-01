@@ -172,6 +172,32 @@ void main() {
       }
     });
 
+    test(
+      'duplicate entity names do not duplicate repositories/datasources',
+      () {
+        final catalog = ZfaCatalog.fromSymbols(
+          registry: PluginRegistry(),
+          input: const ZfaCatalogInput(
+            entities: [
+              ZfaEntitySymbol(name: 'Product', principalKey: 'id'),
+              ZfaEntitySymbol(name: 'Product', principalKey: 'id'),
+            ],
+          ),
+        );
+        final json = catalog.toJson();
+
+        final repositories = (json['repositories'] as List).cast<String>();
+        expect(repositories, ['ProductRepository']);
+
+        final datasources = (json['datasources'] as List).cast<String>();
+        expect(datasources, [
+          'LocalProductDataSource',
+          'MockProductDataSource',
+          'RemoteProductDataSource',
+        ]);
+      },
+    );
+
     test('tie-breakers sort by the secondary key when the primary ties', () {
       // Fields: same entity, names supplied in reverse order.
       // Providers: same driver, capabilities in reverse order.
