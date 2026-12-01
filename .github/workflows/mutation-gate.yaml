@@ -1,38 +1,46 @@
-name: Mutation Gate
+name: mutation-gate
 
-# The up-front v8 quality gate (ZCG-001 / issue #35): TDD file-pairing and a
-# bounded, deterministic mutation run. Fail-closed — --strict requires 0
-# survivors. Wave 1 scopes the run to the foundation module; later waves widen
-# mutation-test.xml as each emitter lands with its paired tests.
-
+# Up-front TDD + mutation gate (issue #35 / ZCG-001). Fails the build when a
+# changed lib/src Dart file has no paired asserting test, or when even one
+# mutant survives the mutation_test run.
 on:
   pull_request:
   push:
-    branches: [master, main]
-  workflow_dispatch:
+    branches: [master]
 
 env:
   dart_sdk_version: "3.13.3"
 
+concurrency:
+  group: mutation-gate-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   mutation-gate:
-    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Configuring Dart environment
-        uses: dart-lang/setup-dart@v1
+      - uses: dart-lang/setup-dart@v1
         with:
           sdk: ${{ env.dart_sdk_version }}
 
-      - name: Get dependencies
-        run: dart pub get --enforce-lockfile --no-example
+      - name: Resolve dependencies
+        run: dart pub get
 
-      - name: TDD file-pairing
-        run: dart run tool/mutation_gate.dart --check-tdd-pairing lib/src/mutation
+      # Scoped to changed files: a repo-wide `--all` is red on arrival against
+      # the pre-existing unpaired lib/src/core files. Backfill those pairs
+      # separately, then tighten this to `--all` (finding #1).
+      - name: TDD file-pairing gate (changed files)
+        run: dart run tool/mutation_gate.dart --check-tdd-pairing
 
-      - name: Mutation (strict, 0 survivors)
-        run: dart run tool/mutation_gate.dart --config mutation-test.xml --strict
+      - name: Mutation gate (run + 100% kill rate, strict)
+        run: dart run tool/mutation_gate.dart --run mutation-test.config.xml --strict
+
+      # The self-contained src/mutation gate (PR #53): it mutates its own
+      # textual runner's target rather than shelling out to mutation_test, so
+      # it runs alongside the scope above and must also reach 0 survivors.
+      - name: Self-contained mutation scope (strict, 0 survivors)
+        run: dart run tool/mutation_gate.dart --scope mutation-scope.xml --strict
