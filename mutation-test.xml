@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  mutation-test.xml — the up-front mutation gate's scope (ZCG-001 / issue #35).
+
+  Wave 1 scopes the gate to the foundation module it ships with; later waves
+  (ZCG-005..ZCG-013) widen <target> as each emitter lands with its paired tests.
+  The gate is fail-closed: --strict succeeds only at survivedCount == 0.
+-->
+<mutation-test>
+  <targets>
+    <target>lib/src/mutation</target>
+  </targets>
+  <test-command>dart test test/mutation</test-command>
+</mutation-test>
