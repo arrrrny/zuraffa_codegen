@@ -52,7 +52,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
       (b) => b
         ..name = route.paramsClass
         ..extend = refer('RouteParams')
-        ..constructors.add(_paramsConstructor(route))
+        ..constructors.add(_parametersConstructor(route))
         ..constructors.add(_fromStateFactory(route))
         ..fields.addAll(fields),
     );
@@ -207,10 +207,115 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
     RouteFactory().routerLibrary(
       functionName: spec.functionName,
       routeSpecs: spec.routes,
+      notFoundRoute: spec.notFoundRoute,
     ),
   );
 
-  Constructor _paramsConstructor(RouteSpec route) => Constructor(
+  /// Emits the `@ZorphyValue` route-args schema for [route] (ZCG-006).
+  ///
+  /// The schema carries one typed field per path / query parameter and a
+  /// `fromState` factory that decodes the deep-link arguments through the
+  /// schema's own `fromWire` — so a malformed deep-link surfaces as a
+  /// `BoundaryViolationFailure` the router turns into a `NotFoundRoute`
+  /// redirect, never a view built from bad args.
+  Class routeArgsClass(RouteSpec route) {
+    final fields = <Field>[
+      for (final entry in route.pathParameters.entries)
+        _finalField(entry.key, refer(entry.value)),
+      for (final entry in route.queryParameters.entries)
+        _finalField(entry.key, refer(entry.value)),
+    ];
+    return Class(
+      (b) => b
+        ..name = route.argsSchemaClass
+        ..abstract = true
+        ..annotations.add(
+          refer('ZorphyValue', SpecUrls.zorphyAnnotation).call([]),
+        )
+        ..constructors.add(_parametersConstructor(route))
+        ..constructors.add(_argsFromStateFactory(route))
+        ..fields.addAll(fields),
+    );
+  }
+
+  /// Emits only the `@ZorphyValue` route-args schema, as a standalone unit.
+  String emitRouteArgs(RouteSpec route) => CodeBuilderFactory.emit(
+    Library(
+      (b) => b
+        ..directives.addAll([
+          Directive.import(SpecUrls.zuraffa),
+          Directive.import(SpecUrls.zorphyAnnotation),
+        ])
+        ..body.add(routeArgsClass(route)),
+    ),
+  );
+
+  /// Emits the stateful tab shell for a route that declares [route.tabs]
+  /// (ZCG-006).
+  ///
+  /// The shell holds every tab in an [IndexedStack] so each tab keeps its
+  /// state alive across switches — a nested tab is never rebuilt from scratch
+  /// when the user returns to it.
+  Class tabShellClass(RouteSpec route) => Class(
+    (b) => b
+      ..name = route.tabShellClass
+      ..extend = refer('ZfaTabShell')
+      ..constructors.add(
+        Constructor(
+          (c) => c
+            ..constant = true
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'initialIndex'
+                  ..named = true
+                  ..defaultTo = Code('0')
+                  ..type = refer('int'),
+              ),
+            )
+            ..initializers.add(Code('this.initialIndex = initialIndex')),
+        ),
+      )
+      ..fields.add(
+        Field(
+          (f) => f
+            ..name = 'initialIndex'
+            ..modifier = FieldModifier.final$
+            ..type = refer('int'),
+        ),
+      )
+      ..methods.add(
+        Method(
+          (m) => m
+            ..name = 'buildTabs'
+            ..returns = refer('Widget')
+            ..body = Code(
+              'return IndexedStack(\n'
+              '  index: initialIndex,\n'
+              '  children: <Widget>[\n'
+              '${route.tabs.map((tab) => '    ${tab.className}(),\n').join('')}'
+              '  ],\n'
+              ');',
+            ),
+        ),
+      ),
+  );
+
+  /// Emits only the tab shell, as a standalone compilation unit.
+  String emitTabShell(RouteSpec route) => CodeBuilderFactory.emit(
+    Library(
+      (b) => b
+        ..directives.add(Directive.import(SpecUrls.zuraffaFlutter))
+        ..body.add(tabShellClass(route)),
+    ),
+  );
+
+  /// The shared named-parameter constructor both the `RouteParams` class and
+  /// the `@ZorphyValue` args schema carry: one required named parameter per
+  /// path / query parameter, each initializing its field. The two used to be
+  /// byte-identical copies; they now share this one builder so they cannot
+  /// drift.
+  Constructor _parametersConstructor(RouteSpec route) => Constructor(
     (c) => c
       ..optionalParameters.addAll([
         for (final entry in route.pathParameters.entries)
@@ -224,6 +329,31 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
         for (final entry in route.queryParameters.entries)
           refer(entry.key).assign(refer(entry.key)).code,
       ]),
+  );
+
+  /// The args schema's `fromState` factory: it builds the raw deep-link map
+  /// from the `ZuraffaRouteState` and decodes it through the schema's own
+  /// `fromWire`, so a malformed deep-link throws the kernel's
+  /// `BoundaryViolationFailure` the router catches to redirect to the
+  /// not-found route.
+  Constructor _argsFromStateFactory(RouteSpec route) => Constructor(
+    (c) => c
+      ..name = 'fromState'
+      ..factory = true
+      ..optionalParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'state'
+            ..named = true
+            ..required = true
+            ..type = refer('ZuraffaRouteState'),
+        ),
+      )
+      ..body = Code(
+        'return ${route.argsSchemaClass}.fromWire(<String, Object?>{\n'
+        '${[for (final entry in route.pathParameters.entries) "  '${entry.key}': state.pathParameters['${entry.key}'],", for (final entry in route.queryParameters.entries) "  '${entry.key}': state.queryParameters['${entry.key}'],"].join('\n')}\n'
+        '});',
+      ),
   );
 
   Constructor _fromStateFactory(RouteSpec route) => Constructor(
