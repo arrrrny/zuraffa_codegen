@@ -108,6 +108,21 @@ void main() {
       expect(source, contains("return 'system';"));
     });
 
+    test('Override provider round-trips setOverride -> clearOverride', () {
+      final source = ThemePlugin(spec: spec).emitThemeService();
+
+      // The override provider mutates `_mode` on setOverride and resets it to
+      // 'system' on clearOverride — assert the mutation bodies so a regression
+      // that drops either would fail here, not just the signatures.
+      expect(source, contains('_mode = mode;'));
+      expect(source, contains("_mode = 'system';"));
+      // The system provider's overrides are intentional no-ops (empty bodies).
+      expect(
+        source,
+        contains('Overrides are ignored by design'),
+      );
+    });
+
     test('parses as a valid Dart compilation unit', () {
       expect(
         parseString(content: ThemePlugin(spec: spec).emitThemeService()).errors,
