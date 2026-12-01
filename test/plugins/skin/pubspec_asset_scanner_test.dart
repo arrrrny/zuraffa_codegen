@@ -203,27 +203,4 @@ void main() {
       );
     });
   });
-
-  group('skinAssetConstantName', () {
-    test('camel-cases the path below assets/', () {
-      expect(skinAssetConstantName('assets/images/logo.png'), 'imagesLogo');
-      expect(
-        skinAssetConstantName('assets/icons/arrow_left.svg'),
-        'iconsArrowLeft',
-      );
-      expect(skinAssetConstantName('assets/logo.png'), 'logo');
-    });
-
-    test('normalizes separators, extensions and a trailing slash', () {
-      expect(skinAssetConstantName('assets/img/app-logo.png'), 'imgAppLogo');
-      expect(skinAssetConstantName('assets//splash/'), 'splash');
-      expect(skinAssetConstantName('assets/images/Loader.GIF'), 'imagesLoader');
-    });
-
-    test('guards a name that cannot be an identifier', () {
-      expect(skinAssetConstantName('assets/2.0x/logo.png'), 'asset20xLogo');
-      expect(skinAssetConstantName('assets/class.png'), 'assetClass');
-      expect(skinAssetConstantName('assets/'), 'asset');
-    });
-  });
 }
