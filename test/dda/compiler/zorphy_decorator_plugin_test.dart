@@ -1,0 +1,73 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/context/context_store.dart';
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
+import 'package:zuraffa_codegen/src/dda/compiler/build_pipeline.dart';
+import 'package:zuraffa_codegen/src/dda/compiler/zorphy_decorator_plugin.dart';
+
+GenerationContext _context(InMemoryFileSystem fs) => GenerationContext(
+  fileSystem: fs,
+  store: ContextStore(),
+  options: const GenerationOptions(outputDir: 'lib/src'),
+);
+
+void main() {
+  group('ZorphyDecoratorPlugin', () {
+    test('declares a stable id and provides the di capability', () {
+      final plugin = ZorphyDecoratorPlugin();
+
+      expect(plugin.id, 'dda.zorphy.decorator');
+      expect(plugin.provides, contains(Capability.di));
+    });
+
+    test('plan returns the pipeline operations and never writes', () async {
+      final fs = InMemoryFileSystem()
+        ..seed(
+          'lib/src/user.dart',
+          '@Repository()\nclass UserRepository {\n'
+              '  final int id;\n  UserRepository(this.id);\n}\n',
+        );
+      final plugin = ZorphyDecoratorPlugin();
+
+      final plan = await plugin.plan(_context(fs));
+
+      expect(plan.operations, hasLength(1));
+      expect(plan.operations.single.path, 'lib/src/zfa_di.g.dart');
+      expect(
+        fs.files.containsKey('lib/src/zfa_di.g.dart'),
+        isFalse,
+        reason: 'a plugin plan must not write to disk',
+      );
+    });
+
+    test('verify passes on a committed tree', () async {
+      final fs = InMemoryFileSystem()
+        ..seed(
+          'lib/src/user.dart',
+          '@Repository()\nclass UserRepository {\n'
+              '  final int id;\n  UserRepository(this.id);\n}\n',
+        );
+      final plugin = ZorphyDecoratorPlugin();
+      await BuildPipeline().run(_context(fs));
+
+      final result = await plugin.verify(_context(fs));
+
+      expect(result.isValid, isTrue);
+    });
+
+    test('verify fails when a generated file is missing', () async {
+      final fs = InMemoryFileSystem()
+        ..seed(
+          'lib/src/user.dart',
+          '@Repository()\nclass UserRepository {\n'
+              '  final int id;\n  UserRepository(this.id);\n}\n',
+        );
+      final plugin = ZorphyDecoratorPlugin();
+
+      final result = await plugin.verify(_context(fs));
+
+      expect(result.isValid, isFalse);
+    });
+  });
+}
