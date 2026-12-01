@@ -1,0 +1,139 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/transaction/conflict_detector.dart';
+import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
+
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+
+void main() {
+  group('ConflictDetector.hashContent', () {
+    test('is stable for the same input and differs for different input', () {
+      expect(
+        ConflictDetector.hashContent('abc'),
+        ConflictDetector.hashContent('abc'),
+      );
+      expect(
+        ConflictDetector.hashContent('abc'),
+        isNot(ConflictDetector.hashContent('abd')),
+      );
+    });
+
+    test('stays inside the 31-bit mask', () {
+      final hash = ConflictDetector.hashContent('x' * 5000);
+      expect(hash, greaterThanOrEqualTo(0));
+      expect(hash, lessThan(0x80000000));
+    });
+  });
+
+  group('ConflictDetector.detectConflict', () {
+    test('create conflicts when the file already exists', () async {
+      final fs = InMemoryFileSystem()..seed('a.dart', 'old');
+      final conflict = await ConflictDetector.detectConflict(
+        FileOperation.create(path: 'a.dart', content: 'new'),
+        fs,
+      );
+      expect(conflict, 'File already exists');
+    });
+
+    test('create is clean when the file is absent', () async {
+      final fs = InMemoryFileSystem();
+      final conflict = await ConflictDetector.detectConflict(
+        FileOperation.create(path: 'a.dart', content: 'new'),
+        fs,
+      );
+      expect(conflict, isNull);
+    });
+
+    test('create passes on an existing file when forced', () async {
+      final fs = InMemoryFileSystem()..seed('a.dart', 'old');
+      final conflict = await ConflictDetector.detectConflict(
+        FileOperation.create(path: 'a.dart', content: 'new', force: true),
+        fs,
+      );
+      expect(conflict, isNull);
+    });
+
+    test('update conflicts when the file is missing', () async {
+      final fs = InMemoryFileSystem();
+      final conflict = await ConflictDetector.detectConflict(
+        FileOperation.update(
+          path: 'a.dart',
+          content: 'new',
+          previousContent: 'old',
+        ),
+        fs,
+      );
+      expect(conflict, 'File missing');
+    });
+
+    test('update conflicts when the content moved since planning', () async {
+      final fs = InMemoryFileSystem()..seed('a.dart', 'edited elsewhere');
+      final conflict = await ConflictDetector.detectConflict(
+        FileOperation.update(
+          path: 'a.dart',
+          content: 'new',
+          previousContent: 'old',
+        ),
+        fs,
+      );
+      expect(conflict, 'File modified since planning');
+    });
+
+    test('update is clean when the content is unchanged', () async {
+      final fs = InMemoryFileSystem()..seed('a.dart', 'old');
+      final conflict = await ConflictDetector.detectConflict(
+        FileOperation.update(
+          path: 'a.dart',
+          content: 'new',
+          previousContent: 'old',
+        ),
+        fs,
+      );
+      expect(conflict, isNull);
+    });
+
+    test('update ignores drift when forced', () async {
+      final fs = InMemoryFileSystem()..seed('a.dart', 'edited elsewhere');
+      final conflict = await ConflictDetector.detectConflict(
+        FileOperation.update(
+          path: 'a.dart',
+          content: 'new',
+          previousContent: 'old',
+          force: true,
+        ),
+        fs,
+      );
+      expect(conflict, isNull);
+    });
+
+    test('delete conflicts when the file is missing', () async {
+      final fs = InMemoryFileSystem();
+      final conflict = await ConflictDetector.detectConflict(
+        FileOperation.delete(path: 'a.dart', previousContent: 'old'),
+        fs,
+      );
+      expect(conflict, 'File missing');
+    });
+
+    test('delete is clean when the content is unchanged', () async {
+      final fs = InMemoryFileSystem()..seed('a.dart', 'old');
+      final conflict = await ConflictDetector.detectConflict(
+        FileOperation.delete(path: 'a.dart', previousContent: 'old'),
+        fs,
+      );
+      expect(conflict, isNull);
+    });
+
+    test('append behaves like update for conflict purposes', () async {
+      final fs = InMemoryFileSystem()..seed('a.dart', 'edited elsewhere');
+      final conflict = await ConflictDetector.detectConflict(
+        FileOperation.append(
+          path: 'a.dart',
+          previousContent: 'old',
+          content: 'tail',
+        ),
+        fs,
+      );
+      expect(conflict, 'File modified since planning');
+    });
+  });
+}

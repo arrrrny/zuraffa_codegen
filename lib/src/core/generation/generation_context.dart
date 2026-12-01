@@ -1,0 +1,86 @@
+/// The generation-session bag: config, filesystem, state store and progress.
+///
+/// Everything a generator needs to do its work without reaching for global
+/// state lives here, so one session can run against an in-memory tree in a
+/// test and the real one in the CLI with no code change.
+library;
+
+import 'package:zuraffa_codegen/src/core/context/context_store.dart';
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/context/progress_reporter.dart';
+
+/// Immutable inputs that shape one generation session.
+class GenerationOptions {
+  const GenerationOptions({
+    this.outputDir = 'lib/src',
+    this.dryRun = false,
+    this.force = false,
+    this.verbose = false,
+  });
+
+  /// Directory the generator writes under, relative to the session root.
+  final String outputDir;
+
+  /// Validate and report, but write nothing.
+  final bool dryRun;
+
+  /// Overwrite files whose content moved since planning.
+  final bool force;
+
+  /// Emit step-by-step progress.
+  final bool verbose;
+}
+
+/// State and dependencies for a single generation session.
+class GenerationContext {
+  GenerationContext({
+    required this.fileSystem,
+    required this.store,
+    this.options = const GenerationOptions(),
+    ProgressReporter? progress,
+  }) : progress = progress ?? NullProgressReporter();
+
+  /// Builds a context rooted at [root] (the current directory by default).
+  factory GenerationContext.create({
+    GenerationOptions options = const GenerationOptions(),
+    String? root,
+    FileSystem? fileSystem,
+    ContextStore? store,
+    ProgressReporter? progress,
+  }) {
+    return GenerationContext(
+      fileSystem: fileSystem ?? FileSystem.create(root: root),
+      store: store ?? ContextStore(),
+      options: options,
+      progress:
+          progress ??
+          (options.verbose
+              ? ConsoleProgressReporter(verbose: true)
+              : NullProgressReporter()),
+    );
+  }
+
+  /// All file I/O for this session goes here.
+  final FileSystem fileSystem;
+
+  /// Session-scoped state shared by plugins.
+  final ContextStore store;
+
+  /// What this session was asked to do.
+  final GenerationOptions options;
+
+  /// Where step updates go.
+  final ProgressReporter progress;
+
+  /// Directory the generator writes under.
+  String get outputDir => options.outputDir;
+
+  /// Whether the session is a dry run.
+  bool get dryRun => options.dryRun;
+
+  /// Whether generated files may overwrite tree drift.
+  bool get force => options.force;
+
+  /// Whether step-by-step progress is emitted.
+  bool get verbose => options.verbose;
+}
