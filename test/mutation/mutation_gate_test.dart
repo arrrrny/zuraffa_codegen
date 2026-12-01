@@ -178,6 +178,29 @@ var s = """
         hasLength(1),
       );
     });
+    test('a multi-line block comment preserves the lines after it', () {
+      const src = 'var a = 1; /* one\ntwo */ var t = true;';
+      final m = enumerateMutants('f.dart', src);
+      expect(m.single.from, 'true');
+      expect(m.single.line, 2);
+    });
+    test('an escaped newline inside a string preserves the lines after it', () {
+      const src = "var s = 'a\\\nb'; var t = true;";
+      final m = enumerateMutants('f.dart', src);
+      expect(m.single.from, 'true');
+      expect(m.single.line, 2);
+    });
+    test('a closed raw string does not make the next string raw', () {
+      const src = "var a = r'x'; var b = 'it\\'s == fine'; var c = true;";
+      final m = enumerateMutants('f.dart', src);
+      expect(m.map((x) => x.from), ['true']);
+    });
+    test('an r-string at the very start of a file is masked', () {
+      const src = r"r'true' ; var x = true;";
+      final m = enumerateMutants('f.dart', src);
+      expect(m.map((x) => x.from), ['true']);
+      expect(m.single.line, 1);
+    });
   });
 
   group('runMutationGate (real, scoped)', () {
