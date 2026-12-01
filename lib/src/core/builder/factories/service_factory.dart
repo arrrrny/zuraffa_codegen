@@ -79,7 +79,11 @@ abstract final class ServiceFactory {
           ..annotations.add(refer('override'))
           ..body = Code(
             'ctx.throwIfCancelled();\n'
-            'return backend.${spec.name}($callArgs);',
+            'try {\n'
+            '  return backend.${spec.name}($callArgs);\n'
+            '} on Object catch (error, stackTrace) {\n'
+            '  return Stream.error(_failure(error, stackTrace));\n'
+            '}',
           ),
       ),
       ServiceReturnKind.future => Method(
@@ -118,14 +122,6 @@ abstract final class ServiceFactory {
             ..type = refer('StackTrace'),
         ),
       ])
-      ..body = Code(
-        'if (error is PolicyDeniedFailure) {\n'
-        '  return AppFailure.from(error, stackTrace);\n'
-        '}\n'
-        'if (error is TimeoutFailure) {\n'
-        '  return AppFailure.from(error, stackTrace);\n'
-        '}\n'
-        'return AppFailure.from(error, stackTrace);',
-      ),
+      ..body = Code('return AppFailure.from(error, stackTrace);'),
   );
 }

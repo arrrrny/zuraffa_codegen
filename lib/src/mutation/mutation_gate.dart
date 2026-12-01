@@ -178,7 +178,7 @@ List<String> _maskComments(String source) {
       }
       continue;
     }
-    if (delim == null) {
+    if (delim != null) {
       if (!raw && c == r'\') {
         out.add(' ');
         i++;

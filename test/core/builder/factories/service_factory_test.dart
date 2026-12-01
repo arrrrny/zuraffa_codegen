@@ -60,7 +60,21 @@ void main() {
         ServiceFactory.provider('RevenueCat', 'Payment', methods),
       );
       expect(out, contains('AppFailure.from(error, stackTrace)'));
-      expect(out, contains('PolicyDeniedFailure'));
+    });
+
+    test('the stream provider path also funnels SDK exceptions into AppFailure', () {
+      final streamMethods = [
+        ServiceMethodSpec(
+          name: 'observe',
+          inputs: [const PatternField(name: 'photoId', type: 'String')],
+          outputType: 'Photo',
+          kind: ServiceReturnKind.stream,
+        ),
+      ];
+      final out = emit(
+        ServiceFactory.provider('AvFoundation', 'Camera', streamMethods),
+      );
+      expect(out, contains('Stream.error(_failure(error, stackTrace))'));
     });
 
     test('a second provider does not change the service file', () {
