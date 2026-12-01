@@ -1,0 +1,33 @@
+/// The `zfa catalog` subcommand: print the registry's symbol set.
+///
+/// `--json` emits the machine-readable catalog an agent consumes; without it
+/// the command prints a human-readable listing. Both forms are derived from
+/// the same [ZfaCatalog], so they can never disagree.
+library;
+
+import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
+import 'package:zuraffa_codegen/src/core/catalog/zfa_catalog.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/plugin_registry.dart';
+
+/// Builds the `catalog` command over [registry].
+CliCommand catalogCommand({required PluginRegistry registry}) => CliCommand(
+  name: 'catalog',
+  usage: 'list the symbols a build can emit (--json for machine output)',
+  run: (args, context) async {
+    final asJson = args.contains('--json');
+    final catalog = ZfaCatalog.fromRegistry(registry);
+    if (asJson) {
+      context.stdout.writeln(catalog.toJsonString());
+      return 0;
+    }
+    final out = context.stdout;
+    out.writeln('zfa catalog — ${catalog.contractIds.length} plugin(s)');
+    for (final plugin in catalog.plugins) {
+      final provides = (plugin['provides']! as List).join(', ');
+      out.writeln(
+        '  ${plugin['id']}  provides: ${provides.isEmpty ? '(none)' : provides}',
+      );
+    }
+    return 0;
+  },
+);

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/zfa_executable.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 
 /// Builds a fake compiler that "succeeds" by writing [bytes] to the
 /// `--output` argument, so the cache/rename path can run without a real
@@ -46,7 +47,7 @@ void main() {
           const [],
           environment: const {},
         ),
-        throwsA(isA<StateError>()),
+        throwsA(isA<ZfaMisuseError>()),
       );
     });
 
@@ -68,7 +69,7 @@ void main() {
           const [],
           environment: const {kZfaAllowJitEnv: 'true'},
         ),
-        throwsA(isA<StateError>()),
+        throwsA(isA<ZfaMisuseError>()),
       );
     });
   });
