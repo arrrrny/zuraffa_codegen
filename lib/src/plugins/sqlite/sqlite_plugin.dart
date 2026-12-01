@@ -51,6 +51,7 @@ final class SqlitePlugin extends ZuraffaCodegenPlugin {
 
   Library _sqliteDataSource(EntityDescriptor entity) {
     // One typed column accessor per field: the column name is the field name.
+    // Each accessor reads from the `row` field the constructor seeds.
     final columnMethods = <Method>[
       for (final field in entity.fields)
         method(
@@ -71,6 +72,7 @@ final class SqlitePlugin extends ZuraffaCodegenPlugin {
         ),
       ],
       body: 'await _store.upsert<${entity.name}>(value);',
+      isAsync: true,
     );
 
     final getMethod = method(
@@ -93,8 +95,29 @@ final class SqlitePlugin extends ZuraffaCodegenPlugin {
       b.body.add(
         finalClass(
           name: 'Sqlite${entity.name}DataSource',
-          fields: [finalField(name: '_store', type: core('ZfaStore'))],
+          fields: [
+            finalField(name: '_store', type: core('ZfaStore')),
+            finalField(name: 'row', type: refer('Map<String, Object?>')),
+          ],
           methods: [...columnMethods, upsertMethod, getMethod],
+          constructors: [
+            Constructor((c) {
+              c.requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = '_store'
+                    ..toThis = true,
+                ),
+              );
+              c.requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = 'row'
+                    ..toThis = true,
+                ),
+              );
+            }),
+          ],
         ),
       );
     });

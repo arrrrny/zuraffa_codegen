@@ -45,7 +45,7 @@ class EntityDescriptor {
   String get repositoryName => '${name}Repository';
 
   /// The `<Entity>.descriptor` static the DI module registers.
-  String get descriptorName => '${name}descriptor';
+  String get descriptorName => '$name.descriptor';
 
   /// The `Remote<Entity>DataSource` the repository binds to by default.
   String get remoteDataSourceName => 'Remote${name}DataSource';

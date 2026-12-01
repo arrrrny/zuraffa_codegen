@@ -26,17 +26,23 @@ FileOperation generatedFile({required String path, required Spec spec}) =>
 
 /// A `final class <name>` with [fields], [methods] and [constructors] and no
 /// implicit constructor — the shape every emitted adapter shares.
+///
+/// [implements] names the interfaces the class satisfies (e.g. the capability
+/// service a mock provider backs), so an emitted `asService` returning `this`
+/// type-checks against its declared contract.
 Class finalClass({
   required String name,
   List<Field> fields = const [],
   List<Method> methods = const [],
   List<Constructor> constructors = const [],
+  List<Reference> implements = const [],
 }) => Class((b) {
   b.name = name;
   b.modifier = ClassModifier.final$;
   b.fields.addAll(fields);
   b.methods.addAll(methods);
   b.constructors.addAll(constructors);
+  b.implements.addAll(implements);
 });
 
 /// A `final field` of [type] named [name].
@@ -47,14 +53,18 @@ Field finalField({required String name, required Reference type}) => Field((b) {
 });
 
 /// A method with an explicit return type and body.
+///
+/// [isAsync] marks the method `async` (so an `await` body type-checks).
 Method method({
   required String name,
   required Reference returns,
   List<Parameter> parameters = const [],
   required String body,
+  bool isAsync = false,
 }) => Method((b) {
   b.name = name;
   b.returns = returns;
   b.requiredParameters.addAll(parameters);
   b.body = Code(body);
+  b.modifier = isAsync ? MethodModifier.async : null;
 });

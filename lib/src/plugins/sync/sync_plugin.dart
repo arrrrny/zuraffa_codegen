@@ -114,6 +114,17 @@ final class SyncPlugin extends ZuraffaCodegenPlugin {
             }),
           ],
           methods: [conflictMethod, enqueueMethod],
+          constructors: [
+            Constructor((c) {
+              c.requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = '_outbox'
+                    ..toThis = true,
+                ),
+              );
+            }),
+          ],
         ),
       );
     });
