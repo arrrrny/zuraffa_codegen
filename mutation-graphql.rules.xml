@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  mutation rules for the GraphQL subsystem gate (issue #43 / ZCG-009).
+
+  Pinned to the repo's canonical operator table — the same four operators
+  the fleet's self-contained gate applies (lib/src/mutation/mutation_gate.dart
+  `_operators`): true↔false and ==↔!=. Booleans use word-boundary regexes so
+  `trueValue` is never touched. Passed via `--rules` so the builtin rule set
+  stays OFF (`mutation_test -r <this file> mutation-graphql.config.xml`).
+-->
+<mutations version="1.2">
+  <rules>
+    <literal text="==" id="zfa.op.eq">
+      <mutation text="!="/>
+    </literal>
+    <literal text="!=" id="zfa.op.neq">
+      <mutation text="=="/>
+    </literal>
+    <regex pattern="\btrue\b" id="zfa.literal.true">
+      <mutation text="false"/>
+    </regex>
+    <regex pattern="\bfalse\b" id="zfa.literal.false">
+      <mutation text="true"/>
+    </regex>
+  </rules>
+</mutations>
