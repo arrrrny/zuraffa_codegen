@@ -6,6 +6,7 @@ library;
 
 export 'src/cli/catalog_command.dart';
 export 'src/cli/zfa_cli.dart';
+export 'src/commands/self_host_command.dart';
 export 'src/mcp/zfa_mcp_server.dart';
 export 'src/core/builder/factories/route_factory.dart';
 export 'src/core/builder/factories/vpc_factory.dart';
@@ -60,4 +61,8 @@ export 'src/plugins/strategy/strategy_plugin.dart';
 export 'src/plugins/sync/sync_plugin.dart';
 export 'src/plugins/theme/theme_plugin.dart';
 export 'src/plugins/usecase/usecase_plugin.dart';
+export 'src/self_host/layer3_manifest_reader.dart';
+export 'src/self_host/self_host_verifier.dart';
+export 'src/self_host/zuraffa_flutter_package_emitter.dart';
+export 'src/self_host/zuraffa_package_emitter.dart';
 export 'src/version.dart';
