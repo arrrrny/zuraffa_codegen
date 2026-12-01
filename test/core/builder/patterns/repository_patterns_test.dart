@@ -1,0 +1,76 @@
+import 'package:code_builder/code_builder.dart';
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/repository_patterns.dart';
+
+String emit(Method method) => CodeBuilderFactory.emit(
+  Class(
+    (b) => b
+      ..name = 'Contract'
+      ..abstract = true
+      ..modifier = ClassModifier.interface
+      ..methods.add(method),
+  ),
+);
+
+void main() {
+  group('RepositoryPatterns — context-last CRUD & reactive query methods', () {
+    test('getById returns Future<Result<Entity, AppFailure>>', () {
+      final out = emit(RepositoryPatterns.getById('User'));
+      expect(out, contains('Future<Result<User, AppFailure>> getById('));
+      expect(out, contains('String id'));
+      expect(out, contains('ZfaContext ctx'));
+    });
+
+    test('query takes a ZfaQuery<Entity> and returns a Future Result list', () {
+      final out = emit(RepositoryPatterns.query('User'));
+      expect(out, contains('Future<Result<List<User>, AppFailure>> query('));
+      expect(out, contains('ZfaQuery<User> query'));
+      expect(out, contains('ZfaContext ctx'));
+    });
+
+    test('watch returns a Stream of Result lists', () {
+      final out = emit(RepositoryPatterns.watch('User'));
+      expect(out, contains('Stream<Result<List<User>, AppFailure>> watch('));
+      expect(out, contains('ZfaQuery<User> query'));
+    });
+
+    test('save takes the entity and returns a Future Result', () {
+      final out = emit(RepositoryPatterns.save('User'));
+      expect(out, contains('Future<Result<User, AppFailure>> save('));
+      expect(out, contains('User entity'));
+    });
+
+    test('patch takes an id and a ZorphyPatch delta', () {
+      final out = emit(RepositoryPatterns.patch('User'));
+      expect(out, contains('Future<Result<User, AppFailure>> patch('));
+      expect(out, contains('String id'));
+      expect(out, contains('ZorphyPatch<User> delta'));
+    });
+
+    test('delete returns Future<Result<void, AppFailure>>', () {
+      final out = emit(RepositoryPatterns.delete('User'));
+      expect(out, contains('Future<Result<void, AppFailure>> delete('));
+      expect(out, contains('String id'));
+    });
+
+    test('crudMethods returns all six methods in order', () {
+      final methods = RepositoryPatterns.crudMethods('User');
+      expect(methods.map((m) => m.name), [
+        'getById',
+        'query',
+        'watch',
+        'save',
+        'patch',
+        'delete',
+      ]);
+    });
+
+    test('every method is context-last', () {
+      for (final method in RepositoryPatterns.crudMethods('User')) {
+        final last = method.requiredParameters.last;
+        expect(last.name, 'ctx', reason: '${method.name} must end with ctx');
+      }
+    });
+  });
+}

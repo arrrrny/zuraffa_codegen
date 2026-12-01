@@ -1,0 +1,72 @@
+/// Typed `code_builder` references for the symbols emitted Zuraffa v8 code
+/// carries.
+///
+/// `SpecLibrary` names a single symbol per layer; these helpers name the
+/// parameterized shapes the domain & data layers repeat (`Result`,
+/// `Future`, `Stream`, `List`, `ZfaQuery`, `ZorphyPatch`, `ZfaReadonlySignal`)
+/// so the type arguments and the package URI each symbol comes from are
+/// declared in exactly one place.
+library;
+
+import 'package:code_builder/code_builder.dart';
+
+import 'spec_library.dart';
+
+/// Builders for the parameterized references the emitted layers share.
+abstract final class ZfaReferences {
+  /// `Result<[inner], AppFailure>` from Layer 1.
+  static Reference result(String inner) => TypeReference(
+    (b) => b
+      ..symbol = 'Result'
+      ..url = SpecUrls.zuraffaCore
+      ..types.addAll([refer(inner), refer('AppFailure', SpecUrls.zuraffaCore)]),
+  );
+
+  /// `Future<[value]>`.
+  static Reference future(Reference value) => TypeReference(
+    (b) => b
+      ..symbol = 'Future'
+      ..types.add(value),
+  );
+
+  /// `Stream<[value]>`.
+  static Reference stream(Reference value) => TypeReference(
+    (b) => b
+      ..symbol = 'Stream'
+      ..types.add(value),
+  );
+
+  /// `List<[inner]>`.
+  static Reference list(String inner) => TypeReference(
+    (b) => b
+      ..symbol = 'List'
+      ..types.add(refer(inner)),
+  );
+
+  /// `ZfaQuery<[entityType]>` from Layer 1.
+  static Reference zfaQuery(String entityType) => TypeReference(
+    (b) => b
+      ..symbol = 'ZfaQuery'
+      ..url = SpecUrls.zuraffaCore
+      ..types.add(refer(entityType)),
+  );
+
+  /// `ZorphyPatch<[entityType]>` from the zorphy annotations library.
+  static Reference zorphyPatch(String entityType) => TypeReference(
+    (b) => b
+      ..symbol = 'ZorphyPatch'
+      ..url = SpecUrls.zorphyAnnotation
+      ..types.add(refer(entityType)),
+  );
+
+  /// `ZfaContext` from Layer 1 — the trailing coordination context.
+  static Reference zfaContext() => refer('ZfaContext', SpecUrls.zuraffaCore);
+
+  /// `ZfaReadonlySignal<[inner]>` from Layer 1.
+  static Reference zfaReadonlySignal(String inner) => TypeReference(
+    (b) => b
+      ..symbol = 'ZfaReadonlySignal'
+      ..url = SpecUrls.zuraffaCore
+      ..types.add(refer(inner)),
+  );
+}

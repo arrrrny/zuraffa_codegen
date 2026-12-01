@@ -49,6 +49,8 @@ void main() {
       expect(content, contains('ZfaBackend<Product>'));
       expect(content, contains('backend<Product>'));
       expect(content, contains('ProductMockData'));
+      // The backend seam is a late final so the constructor body can assign it.
+      expect(content, contains('late final ZfaBackend<Product> _backend;'));
       // Zero *Impl suffix (role-descriptive naming, #2196).
       expect(content, isNot(contains('Impl')));
     });
