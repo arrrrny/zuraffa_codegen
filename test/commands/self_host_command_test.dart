@@ -1,0 +1,177 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
+import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
+import 'package:zuraffa_codegen/src/commands/self_host_command.dart';
+
+/// The `zfa self-host` command (ZCG-011 / issue #45).
+///
+/// `emit` writes the deterministic Layer 3 packages; `verify` re-emits and
+/// diffs them, exiting non-zero (the repo's drift code) on any manual drift.
+/// Both subcommands take explicit target directories so the command is a pure
+/// function of its arguments and the resolved manifest.
+void main() {
+  late Directory root;
+  late String barrel;
+  late Directory zuraffaDir;
+  late Directory flutterDir;
+
+  setUp(() async {
+    root = await Directory.systemTemp.createTemp('zcg_self_host_cmd_');
+    barrel = '${root.path}/core_barrel.dart';
+    File(
+      barrel,
+    ).writeAsStringSync("export 'core.dart' show Result, ZfaContext;\n");
+    File(
+      '${root.path}/core.dart',
+    ).writeAsStringSync('class Result {}\nclass ZfaContext {}\n');
+    zuraffaDir = Directory('${root.path}/out/zuraffa');
+    flutterDir = Directory('${root.path}/out/zuraffa_flutter');
+  });
+
+  tearDown(() async {
+    if (root.existsSync()) await root.delete(recursive: true);
+  });
+
+  Future<int> run(List<String> args) {
+    final out = StringBuffer();
+    final err = StringBuffer();
+    return selfHostCommand(
+      coreBarrelPath: barrel,
+    ).run(args, CliRunContext(stdout: out, stderr: err, cwd: root.path));
+  }
+
+  test('emit writes both packages and succeeds', () async {
+    final code = await run([
+      'emit',
+      '--zuraffa',
+      zuraffaDir.path,
+      '--zuraffa-flutter',
+      flutterDir.path,
+    ]);
+
+    expect(code, ExitProtocol.success);
+    expect(File('${zuraffaDir.path}/pubspec.yaml').existsSync(), isTrue);
+    expect(File('${zuraffaDir.path}/lib/zuraffa.dart').existsSync(), isTrue);
+    expect(
+      File('${flutterDir.path}/lib/zuraffa_flutter.dart').existsSync(),
+      isTrue,
+    );
+  });
+
+  test('verify succeeds on a freshly emitted tree', () async {
+    await run([
+      'emit',
+      '--zuraffa',
+      zuraffaDir.path,
+      '--zuraffa-flutter',
+      flutterDir.path,
+    ]);
+
+    final code = await run([
+      'verify',
+      '--zuraffa',
+      zuraffaDir.path,
+      '--zuraffa-flutter',
+      flutterDir.path,
+    ]);
+
+    expect(code, ExitProtocol.success);
+  });
+
+  test('verify exits non-zero (drift) on a manual edit', () async {
+    await run([
+      'emit',
+      '--zuraffa',
+      zuraffaDir.path,
+      '--zuraffa-flutter',
+      flutterDir.path,
+    ]);
+    final barrelFile = File('${zuraffaDir.path}/lib/zuraffa.dart');
+    barrelFile.writeAsStringSync(
+      '${barrelFile.readAsStringSync()}\n// drift\n',
+    );
+
+    final code = await run([
+      'verify',
+      '--zuraffa',
+      zuraffaDir.path,
+      '--zuraffa-flutter',
+      flutterDir.path,
+    ]);
+
+    expect(code, isNot(ExitProtocol.success));
+    expect(code, ExitProtocol.drift);
+  });
+
+  test('an unknown subcommand is a usage error', () async {
+    final code = await run(['frobnicate']);
+    expect(code, ExitProtocol.usage);
+  });
+
+  test('a stray positional is rejected as an unexpected argument', () async {
+    final err = StringBuffer();
+    final code = await selfHostCommand(coreBarrelPath: barrel).run([
+      'emit',
+      'extra',
+    ], CliRunContext(stdout: StringBuffer(), stderr: err, cwd: root.path));
+
+    expect(code, ExitProtocol.usage);
+    expect(err.toString(), contains('unexpected argument extra'));
+  });
+
+  test('the --flag=value form is accepted', () async {
+    final code = await run([
+      'emit',
+      '--zuraffa=${zuraffaDir.path}',
+      '--zuraffa-flutter=${flutterDir.path}',
+    ]);
+
+    expect(code, ExitProtocol.success);
+    expect(File('${zuraffaDir.path}/lib/zuraffa.dart').existsSync(), isTrue);
+  });
+
+  test(
+    'resolves the core barrel from a relative rootUri against the config dir',
+    () async {
+      // A path dep's rootUri is written relative to the package_config.json in
+      // .dart_tool (e.g. ../../zuraffa_core), not the process CWD. From the
+      // package root the old CWD-relative join landed two levels too high.
+      final coreRoot = Directory('${root.path}/vendor/zuraffa_core');
+      await coreRoot.create(recursive: true);
+      File(
+        '${coreRoot.path}/lib/zuraffa_core.dart',
+      ).createSync(recursive: true);
+      File(
+        '${coreRoot.path}/lib/zuraffa_core.dart',
+      ).writeAsStringSync("export 'src/core.dart' show Result;\n");
+      File('${coreRoot.path}/lib/src/core.dart').createSync(recursive: true);
+      File(
+        '${coreRoot.path}/lib/src/core.dart',
+      ).writeAsStringSync('class Result {}\n');
+
+      final toolDir = Directory('${root.path}/.dart_tool');
+      await toolDir.create(recursive: true);
+      File('${toolDir.path}/package_config.json').writeAsStringSync(
+        '{"configVersion":2,"packages":['
+        '{"name":"zuraffa_core","rootUri":"../vendor/zuraffa_core",'
+        '"packageUri":"lib/","languageVersion":"3.0"}]}',
+      );
+
+      // No coreBarrelPath override — the command must resolve it from cwd.
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final code = await selfHostCommand().run([
+        'emit',
+        '--zuraffa',
+        zuraffaDir.path,
+        '--zuraffa-flutter',
+        flutterDir.path,
+      ], CliRunContext(stdout: out, stderr: err, cwd: root.path));
+
+      expect(code, ExitProtocol.success, reason: err.toString());
+      expect(File('${zuraffaDir.path}/lib/zuraffa.dart').existsSync(), isTrue);
+    },
+  );
+}
