@@ -25,6 +25,9 @@ abstract final class SpecUrls {
   static const String zuraffaFlutter =
       'package:zuraffa_flutter/zuraffa_flutter.dart';
 
+  /// The TUI runtime the generated screen binds to (`zuraffa_tui`).
+  static const String zuraffaTui = 'package:zuraffa_tui/zuraffa_tui.dart';
+
   /// The navigation runtime the generated router is built on.
   static const String goRouter = 'package:go_router/go_router.dart';
 }

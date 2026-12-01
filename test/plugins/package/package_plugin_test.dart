@@ -11,7 +11,8 @@ void main() {
       ).emit();
       expect(source, contains('class LedgerPackage'));
       expect(source, contains('PackageCompatibility'));
-      expect(source, contains('PackageUseCaseTool'));
+      expect(source, contains('PackageAgentTools'));
+      expect(source, contains("import 'package:zuraffa/zuraffa.dart';"));
       expect(source, isNot(contains('StringBuffer')));
       expect(parseString(content: source).errors, isEmpty);
     });

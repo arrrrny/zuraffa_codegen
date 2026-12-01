@@ -10,6 +10,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import '../../core/builder/code_builder_factory.dart';
+import '../../core/builder/shared/spec_library.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
 
@@ -34,7 +35,7 @@ class TuiPlugin extends ZuraffaCodegenPlugin {
   final TuiScreen screen;
 
   /// The `zuraffa_tui` package URI the emitted screen imports.
-  static const String tuiUrl = 'package:zuraffa_tui/zuraffa_tui.dart';
+  static const String tuiUrl = SpecUrls.zuraffaTui;
 
   @override
   String get id => 'tui';
