@@ -123,6 +123,63 @@ class Admin extends User {
       );
       expect(once, equals(twice));
     });
+
+    test('addImport lands before a part directive, not after it', () {
+      final out = AstModifier.addImport(
+        source,
+        "import 'package:extra/extra.dart';",
+      );
+      final importIdx = out.indexOf("import 'package:extra/extra.dart';");
+      final partIdx = out.indexOf("part 'demo.g.dart';");
+      expect(importIdx, greaterThanOrEqualTo(0));
+      expect(importIdx, lessThan(partIdx),
+          reason: 'import must precede the part directive');
+      // The spliced result still parses without directive-order errors.
+      final unit = FileParser.parseString(out);
+      expect(unit.directives, isNotEmpty);
+    });
+
+    test('addImport is not glued onto the previous token', () {
+      final out = AstModifier.addImport(
+        source,
+        "import 'package:extra/extra.dart';",
+      );
+      // The new import sits on its own line, not `…meta.dart';import …`.
+      expect(out, isNot(contains("';import 'package:extra/extra.dart'")));
+    });
+
+    test('addImport lands below a leading license header', () {
+      const headered = '// Copyright 2026\n/// Docs.\nclass A {}\n';
+      final out = AstModifier.addImport(headered, "import 'dart:math';");
+      final copyrightIdx = out.indexOf('// Copyright 2026');
+      final importIdx = out.indexOf("import 'dart:math';");
+      expect(copyrightIdx, greaterThanOrEqualTo(0));
+      expect(importIdx, greaterThan(copyrightIdx),
+          reason: 'the import must not displace the license header');
+    });
+
+    test('addMethod is idempotent for a named constructor', () {
+      final once = AstModifier.addMethod(source, 'User', 'User.named();');
+      final twice = AstModifier.addMethod(once, 'User', 'User.named();');
+      expect(once, equals(twice),
+          reason: 'appending the same constructor twice changes nothing');
+      expect('User.named();'.allMatches(once).length, 1);
+    });
+
+    test('addMethod preserves a multi-line raw string body', () {
+      const withRaw = '''
+class Repo {
+  String get sql => r\'\'\'
+select
+  id
+from t\'\'\';
+}
+''';
+      final out = AstModifier.addMethod(withRaw, 'Repo', 'int count() => 1;');
+      expect(out, contains('int count()'));
+      // The raw string's internal column alignment is untouched.
+      expect(out, contains('select\n  id\nfrom t'));
+    });
   });
 
   group('AppendExecutor — idempotent AST merging', () {

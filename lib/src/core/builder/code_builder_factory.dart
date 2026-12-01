@@ -7,6 +7,7 @@
 library;
 
 import 'package:code_builder/code_builder.dart';
+import 'package:dart_style/dart_style.dart';
 
 /// Builds and emits `code_builder` specs for generated code.
 abstract final class CodeBuilderFactory {
@@ -29,6 +30,11 @@ abstract final class CodeBuilderFactory {
   });
 
   /// Builds a method spec with an explicit return type and body.
+  ///
+  /// Named [parameters] become named optional parameters; positional
+  /// parameters become required positional parameters, so a plain positional
+  /// parameter is not emitted as `[int count]` (which `dart analyze` rejects
+  /// with `missing_default_value_for_parameter`).
   static Method buildMethod({
     required String name,
     Reference? returns,
@@ -39,21 +45,30 @@ abstract final class CodeBuilderFactory {
     b.name = name;
     if (returns != null) b.returns = returns;
     if (body != null) b.body = body;
-    b.optionalParameters.addAll(parameters);
+    for (final parameter in parameters) {
+      if (parameter.named) {
+        b.optionalParameters.add(parameter);
+      } else {
+        b.requiredParameters.add(parameter);
+      }
+    }
     b.static = static;
   });
 
   /// Builds a static `const` field spec.
+  ///
+  /// [assignment] is required: a `static const` field with no initializer does
+  /// not compile (`const_not_initialized`).
   static Field buildConstField({
     required String name,
     required Reference type,
-    Code? assignment,
+    required Code assignment,
   }) => Field((b) {
     b.name = name;
     b.type = type;
     b.static = true;
     b.modifier = FieldModifier.constant;
-    if (assignment != null) b.assignment = assignment;
+    b.assignment = assignment;
   });
 
   /// Builds a library spec with an optional name, `part` URIs and directives.
@@ -70,9 +85,22 @@ abstract final class CodeBuilderFactory {
   });
 
   /// Emits [spec] to deterministic Dart source text.
+  ///
+  /// The emitted source is run through [DartFormatter] (a declared dependency)
+  /// so generated code — committed into consumer repos as `build_to: source`
+  /// parts — is readable and diff-friendly. Fragments that are not a complete
+  /// compilation unit (a bare method or field spec) are returned unformatted,
+  /// since the formatter only accepts whole libraries.
   static String emit(Spec spec) {
     final emitter = DartEmitter(useNullSafetySyntax: true);
     final sink = spec.accept<StringSink>(emitter);
-    return sink.toString();
+    final source = sink.toString();
+    try {
+      return DartFormatter(
+        languageVersion: DartFormatter.latestLanguageVersion,
+      ).format(source);
+    } on FormatterException {
+      return source;
+    }
   }
 }
