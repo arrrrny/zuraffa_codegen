@@ -1,4 +1,5 @@
 import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:code_builder/code_builder.dart' show DartEmitter, FieldModifier;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/route_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/vpc_patterns.dart';
@@ -57,22 +58,57 @@ void main() {
   });
 
   group('RoutePlugin — NotFoundRoute on bad args', () {
-    test(
-      'the router redirects to NotFoundRoute when args violate the boundary',
-      () {
-        final source = RoutePlugin().emitRouter(
-          const RouterSpec(
-            functionName: 'createAppRouter',
-            routes: [detail],
-            notFoundRoute: 'NotFoundRoute',
-          ),
-        );
+    test('the router decodes the deep-link through the args schema fromState '
+        '(the fromWire path), not the lenient paramsFrom', () {
+      final source = RoutePlugin().emitRouter(
+        const RouterSpec(
+          functionName: 'createAppRouter',
+          routes: [detail],
+          notFoundRoute: 'NotFoundRoute',
+        ),
+      );
 
-        expect(source, contains('NotFoundRoute'));
-        expect(source, contains('BoundaryViolationFailure'));
-        expect(source, contains('catch'));
-      },
-    );
+      // The redirect must call the typed args schema's fromState — that is
+      // the fromWire decode that actually throws BoundaryViolationFailure on
+      // a bad deep-link. The lenient RouteParams.fromState never throws, so a
+      // redirect built on paramsFrom would be dead code.
+      expect(
+        source,
+        contains(
+          'ProductDetailViewArgs.fromState('
+          'state: _zuraffaRouteState(state))',
+        ),
+      );
+      expect(source, contains('NotFoundRoute'));
+      expect(source, contains('BoundaryViolationFailure'));
+      expect(source, contains('catch'));
+
+      // The redirect body — not the view builder — is what must decode
+      // through fromState. paramsFrom survives only in the builder that
+      // constructs the view, never inside the redirect's try.
+      final redirect = source.substring(
+        source.indexOf('redirect: (context, state) async'),
+      );
+      expect(redirect, isNot(contains('paramsFrom')));
+      expect(redirect, contains('ProductDetailViewArgs.fromState('));
+    });
+
+    test('the args schema fromState factory decodes through fromWire', () {
+      final argsClass = RoutePlugin().routeArgsClass(detail);
+      final fromState = argsClass.constructors.singleWhere(
+        (c) => c.name == 'fromState',
+      );
+      expect(fromState.factory, isTrue);
+      final state = fromState.optionalParameters.singleWhere(
+        (p) => p.name == 'state',
+      );
+      expect(state.named, isTrue);
+      expect(state.required, isTrue);
+      // The fromState body must route through fromWire — the decode that
+      // raises BoundaryViolationFailure — carrying the raw deep-link map.
+      final emitted = RoutePlugin().emitRouteArgs(detail);
+      expect(emitted, contains('ProductDetailViewArgs.fromWire('));
+    });
 
     test('the router parses as valid Dart', () {
       final source = RoutePlugin().emitRouter(
@@ -121,6 +157,41 @@ void main() {
       expect(source, contains('SecurityTab'));
       // Each tab is held in an indexed stack so its state survives a switch.
       expect(source, contains('IndexedStack'));
+    });
+
+    test('the tab shell is const-constructible with a defaulted, non-late '
+        'initialIndex', () {
+      // These are the exact flags whose violation made the emitted
+      // `const <View>TabShell()` a three-error compile blocker: a const
+      // constructor, a non-late final field, and an optional (non-required)
+      // `initialIndex` that defaults to 0.
+      final spec = RoutePlugin().tabShellClass(shell);
+
+      final ctor = spec.constructors.single;
+      expect(ctor.constant, isTrue);
+
+      final initialIndex = spec.fields.singleWhere(
+        (f) => f.name == 'initialIndex',
+      );
+      expect(initialIndex.late, isFalse);
+      expect(initialIndex.modifier, FieldModifier.final$);
+
+      final param = ctor.optionalParameters.singleWhere(
+        (p) => p.name == 'initialIndex',
+      );
+      expect(param.named, isTrue);
+      expect(param.required, isFalse);
+      expect(param.defaultTo?.accept(DartEmitter()).toString(), '0');
+
+      // The router constructs the shell with no argument — `const` + a
+      // defaulted field is what makes that compile.
+      final router = RouteFactory()
+          .routerLibrary(
+            functionName: 'createAppRouter',
+            routeSpecs: const [shell],
+          )
+          .toString();
+      expect(router, contains('const SettingsViewTabShell()'));
     });
 
     test('the tab shell parses as valid Dart', () {

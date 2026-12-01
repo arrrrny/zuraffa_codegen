@@ -119,9 +119,13 @@ class RouteFactory {
   /// consults every guard the route names, or an empty string when the route
   /// is neither parameterised nor guarded.
   ///
-  /// A parameterised route decodes its args through the typed `paramsFrom`
-  /// inside a `try`: a `BoundaryViolationFailure` — a bad deep-link — returns
-  /// [notFoundRoute]'s path so the malformed link never reaches the view.
+  /// A parameterised route decodes its args through the bound args schema's
+  /// `fromState` (the `fromWire` path) inside a `try`: a
+  /// `BoundaryViolationFailure` — a bad deep-link — returns [notFoundRoute]'s
+  /// path so the malformed link never reaches the view. The lenient
+  /// `RouteParams.fromState` is deliberately NOT used here — it defaults a bad
+  /// value (`int.tryParse(raw) ?? 0`) instead of throwing, which would make
+  /// the `catch` dead.
   String _redirect(RouteSpec route, String notFoundRoute) {
     if (route.guards.isEmpty && !route.hasParameters) return '';
     final checks = <String>[
@@ -132,7 +136,7 @@ class RouteFactory {
             '      }',
       if (route.hasParameters)
         'try {\n'
-            '        ${route.className}Route.paramsFrom(_zuraffaRouteState(state));\n'
+            '        ${route.argsSchemaClass}.fromState(state: _zuraffaRouteState(state));\n'
             '      } on BoundaryViolationFailure catch (_) {\n'
             '        return $notFoundRoute.path;\n'
             '      }',
