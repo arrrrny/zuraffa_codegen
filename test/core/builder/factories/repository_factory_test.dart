@@ -1,0 +1,71 @@
+import 'package:code_builder/code_builder.dart';
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/repository_factory.dart';
+
+String emit(Spec spec) => CodeBuilderFactory.emit(spec);
+
+void main() {
+  group('RepositoryFactory — persistence axis (Repository -> DataSource)', () {
+    test(
+      'repositoryInterface is an abstract interface with the six CRUD methods',
+      () {
+        final out = emit(RepositoryFactory.repositoryInterface('User'));
+        expect(out, contains('abstract interface class UserRepository'));
+        expect(out, contains('getById('));
+        expect(out, contains('query('));
+        expect(out, contains('watch('));
+        expect(out, contains('save('));
+        expect(out, contains('patch('));
+        expect(out, contains('delete('));
+      },
+    );
+
+    for (final mechanism in ['Remote', 'Local', 'InMemory']) {
+      test(
+        '$mechanism dataSource is a final class implementing the repository',
+        () {
+          final out = emit(RepositoryFactory.dataSource('User', mechanism));
+          expect(
+            out,
+            contains(
+              'final class ${mechanism}UserDataSource implements UserRepository',
+            ),
+          );
+          // No *Impl suffix anywhere in the emitted class name.
+          expect(out, isNot(contains('Impl')));
+        },
+      );
+    }
+
+    test('dataSource decodes at the ingress boundary with fromWire', () {
+      final out = emit(RepositoryFactory.dataSource('User', 'Remote'));
+      expect(out, contains('User.fromWire(raw)'));
+    });
+
+    test('dataSource maps errors into AppFailure', () {
+      final out = emit(RepositoryFactory.dataSource('User', 'Remote'));
+      expect(
+        out,
+        contains('Result.failure(AppFailure.from(error, stackTrace))'),
+      );
+    });
+
+    test('dataSource methods are annotated with override', () {
+      final out = emit(RepositoryFactory.dataSource('User', 'Local'));
+      expect(out, contains('@override'));
+    });
+
+    test('dataSource injects a final backend seam and async methods', () {
+      final out = emit(RepositoryFactory.dataSource('User', 'Remote'));
+      expect(out, contains('final RemoteBackend backend'));
+      expect(out, contains('this.backend'));
+      expect(out, contains('async'));
+    });
+
+    test('emission is deterministic', () {
+      String make() => emit(RepositoryFactory.dataSource('User', 'Remote'));
+      expect(make(), equals(make()));
+    });
+  });
+}

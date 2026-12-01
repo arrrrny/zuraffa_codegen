@@ -19,9 +19,9 @@ void main() {
       'use returns Future<Result<Out, AppFailure>> and takes the intent',
       () {
         final out = emit(
-          UseCasePatterns.callMethod('Cart', 'AddToCart', UseCaseKind.use),
+          UseCasePatterns.executeMethod('Cart', 'AddToCart', UseCaseKind.use),
         );
-        expect(out, contains('Future<Result<Cart, AppFailure>> call('));
+        expect(out, contains('Future<Result<Cart, AppFailure>> execute('));
         expect(out, contains('AddToCart intent'));
         expect(out, contains('ZfaContext ctx'));
       },
@@ -29,16 +29,16 @@ void main() {
 
     test('sync returns a synchronous Result', () {
       final out = emit(
-        UseCasePatterns.callMethod('bool', 'Validate', UseCaseKind.sync),
+        UseCasePatterns.executeMethod('bool', 'Validate', UseCaseKind.sync),
       );
-      expect(out, contains('Result<bool, AppFailure> call('));
+      expect(out, contains('Result<bool, AppFailure> execute('));
       expect(out, isNot(contains('Future<Result<bool, AppFailure>>')));
       expect(out, contains('Validate intent'));
     });
 
     test('watch returns a ZfaReadonlySignal of Out', () {
       final out = emit(
-        UseCasePatterns.callMethod('Cart', 'WatchCart', UseCaseKind.watch),
+        UseCasePatterns.executeMethod('Cart', 'WatchCart', UseCaseKind.watch),
       );
       expect(out, contains('ZfaReadonlySignal<Cart>'));
       expect(out, contains('WatchCart intent'));
@@ -85,7 +85,11 @@ void main() {
     });
 
     test('the context parameter is always last', () {
-      final method = UseCasePatterns.callMethod('Cart', 'Add', UseCaseKind.use);
+      final method = UseCasePatterns.executeMethod(
+        'Cart',
+        'Add',
+        UseCaseKind.use,
+      );
       expect(method.requiredParameters.last.name, 'ctx');
     });
   });
