@@ -95,6 +95,10 @@ void main() {
 
     test('the args schema fromState factory decodes through fromWire', () {
       final argsClass = RoutePlugin().routeArgsClass(detail);
+      // The args schema is abstract — it is a pure value contract, never
+      // instantiated directly. A non-abstract class would let callers build
+      // an args object that bypasses the fromWire decode entirely.
+      expect(argsClass.abstract, isTrue);
       final fromState = argsClass.constructors.singleWhere(
         (c) => c.name == 'fromState',
       );
