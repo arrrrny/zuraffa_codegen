@@ -25,6 +25,10 @@ dependencies:
   glob: ^2.2.0
   path: ^1.9.1
   meta: ^1.19.0
+  # Tool-time VM introspection for the X-Ray bridge (ZCG-012, #63): the bridge
+  # evaluates the app's X-Ray probe over the Dart VM service. Sanctioned
+  # Layer 2 tool-time dependency (arrrrny/zuraffa#2259).
+  vm_service: ^15.4.0
 
 dev_dependencies:
   lints: ^6.1.0
