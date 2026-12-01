@@ -117,10 +117,7 @@ void main() {
       expect(source, contains('_mode = mode;'));
       expect(source, contains("_mode = 'system';"));
       // The system provider's overrides are intentional no-ops (empty bodies).
-      expect(
-        source,
-        contains('Overrides are ignored by design'),
-      );
+      expect(source, contains('Overrides are ignored by design'));
     });
 
     test('parses as a valid Dart compilation unit', () {
