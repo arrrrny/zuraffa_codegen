@@ -101,11 +101,14 @@ final class ProofChainRunner {
   ProofChainResult run() {
     final boundary = BoundaryHygieneAuditor(root: root).audit();
     if (boundary.isNotEmpty) {
-      final buf = StringBuffer('proof: boundary violation(s):\n');
+      final lines = <String>['proof: boundary violation(s):'];
       for (final v in boundary) {
-        buf.writeln('  ${v.reportLine}');
+        lines.add('  ${v.reportLine}');
       }
-      return ProofChainResult(exitCode: exitBoundary, report: buf.toString());
+      return ProofChainResult(
+        exitCode: exitBoundary,
+        report: '${lines.join('\n')}\n',
+      );
     }
 
     final receipts = _readReceipts();
@@ -117,16 +120,16 @@ final class ProofChainRunner {
     }
     if (missing.isNotEmpty) {
       missing.sort();
-      final buf = StringBuffer('proof: missing receipt(s):\n');
+      final lines = <String>['proof: missing receipt(s):'];
       for (final artifact in missing) {
-        buf.writeln('  $artifact');
+        lines.add('  $artifact');
       }
-      buf.writeln(
+      lines.add(
         '--> fix: regenerate the artifact so its .zfa/receipts entry is written',
       );
       return ProofChainResult(
         exitCode: exitMissingReceipt,
-        report: buf.toString(),
+        report: '${lines.join('\n')}\n',
       );
     }
 
@@ -139,17 +142,17 @@ final class ProofChainRunner {
     }
     if (skew.isNotEmpty) {
       skew.sort();
-      final buf = StringBuffer('proof: version skew:\n');
+      final lines = <String>['proof: version skew:'];
       for (final artifact in skew) {
-        buf.writeln('  $artifact');
+        lines.add('  $artifact');
       }
-      buf.writeln(
+      lines.add(
         '--> fix: regenerate with the matching zuraffa_codegen $expectedMajor.x '
         'line',
       );
       return ProofChainResult(
         exitCode: exitVersionSkew,
-        report: buf.toString(),
+        report: '${lines.join('\n')}\n',
       );
     }
 
@@ -167,12 +170,15 @@ final class ProofChainRunner {
     }
     if (drifted.isNotEmpty) {
       drifted.sort();
-      final buf = StringBuffer('proof: receipt drift:\n');
+      final lines = <String>['proof: receipt drift:'];
       for (final artifact in drifted) {
-        buf.writeln('  $artifact');
+        lines.add('  $artifact');
       }
-      buf.writeln('--> fix: regenerate the artifact to restore its digest');
-      return ProofChainResult(exitCode: exitDrift, report: buf.toString());
+      lines.add('--> fix: regenerate the artifact to restore its digest');
+      return ProofChainResult(
+        exitCode: exitDrift,
+        report: '${lines.join('\n')}\n',
+      );
     }
 
     return const ProofChainResult(
