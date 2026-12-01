@@ -101,4 +101,29 @@ void main() {
     expect(result.report, contains('zuraffa_flutter'));
     expect(result.report, contains('--> fix:'));
   });
+
+  test('a final release clears a floor pinned to its own pre-release', () {
+    // `8.0.0` sits above every `8.0.0-dev.N`, so it clears a floor of
+    // `8.0.0-dev.5` instead of being falsely refused as below-floor.
+    writePackage('zuraffa_core', '8.0.0', surfaceFloor: '8.0.0-dev.5');
+    writePackage('zuraffa', '8.0.0', surfaceFloor: '8.0.0-dev.5');
+    writePackage('zuraffa_flutter', '8.0.0', surfaceFloor: '8.0.0-dev.5');
+
+    final result = run();
+
+    expect(result.ok, isTrue);
+    expect(result.report, contains('OK'));
+  });
+
+  test('a pre-release below its release floor is a refusal', () {
+    // `8.0.0-dev.1` is below a `8.0.0` floor.
+    writePackage('zuraffa_core', '8.0.0-dev.1', surfaceFloor: '8.0.0');
+    writePackage('zuraffa', '8.0.0-dev.1');
+    writePackage('zuraffa_flutter', '8.0.0-dev.1');
+
+    final result = run();
+
+    expect(result.ok, isFalse);
+    expect(result.report, contains('--> fix:'));
+  });
 }

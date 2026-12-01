@@ -120,4 +120,15 @@ void main() {
     expect(b, isNonNegative);
     expect(a, lessThan(b));
   });
+
+  test('a malformed receipt is reported as drift, not an unhandled throw', () {
+    receiptFor('lib/generated/product.zfa.dart');
+    // Corrupt the receipt JSON; the run must report drift, never throw.
+    File('${receipts.path}/product.json').writeAsStringSync('{ not json');
+
+    final result = run();
+
+    expect(result.exitCode, ProofChainRunner.exitDrift);
+    expect(result.report, contains('--> fix:'));
+  });
 }

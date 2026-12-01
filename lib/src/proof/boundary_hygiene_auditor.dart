@@ -451,13 +451,20 @@ final class BoundaryHygieneAuditor {
     }
   }
 
+  /// Whether [node] is a `@ZorphyState` model.
+  ///
+  /// The `@ZorphyState` annotation is the primary signal. The `*State` name
+  /// suffix is a *narrow fallback* for sources that predate the annotation: it
+  /// will also match an unrelated domain/helper class whose name merely ends in
+  /// `State` (e.g. `OrderState`), subjecting it to the AsyncSlice-return and
+  /// lifecycle-boolean rules. That blast radius is accepted so legacy
+  /// annotation-free state models stay covered; annotate new models with
+  /// `@ZorphyState` to avoid relying on the heuristic.
   bool _isStateModel(ClassDeclaration node) {
-    if (node.namePart.typeName.lexeme.endsWith('State')) return true;
     for (final annotation in node.metadata) {
-      final name = annotation.name.name;
-      if (name == 'ZorphyState') return true;
+      if (annotation.name.name == 'ZorphyState') return true;
     }
-    return false;
+    return node.namePart.typeName.lexeme.endsWith('State');
   }
 }
 
