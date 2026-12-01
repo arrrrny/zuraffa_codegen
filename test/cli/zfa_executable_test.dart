@@ -1,0 +1,351 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/cli/zfa_executable.dart';
+
+/// Builds a fake compiler that "succeeds" by writing [bytes] to the
+/// `--output` argument, so the cache/rename path can run without a real
+/// `dart compile exe`.
+ZfaCompileRunner fakeCompiler({String bytes = 'binary', int exitCode = 0}) {
+  return (argv, workingDirectory) async {
+    final outputIndex = argv.indexOf('--output');
+    if (outputIndex >= 0 && outputIndex + 1 < argv.length) {
+      File(argv[outputIndex + 1]).writeAsStringSync(bytes);
+    }
+    return ProcessResult(
+      1,
+      exitCode,
+      '',
+      exitCode == 0 ? '' : 'compile failed',
+    );
+  };
+}
+
+void main() {
+  group('ZfaExecutable.isDartScript', () {
+    test('is true only for .dart paths', () {
+      expect(ZfaExecutable.isDartScript('bin/zfa.dart'), isTrue);
+      expect(ZfaExecutable.isDartScript('bin/zfa_exe'), isFalse);
+    });
+  });
+
+  group('ZfaExecutable.commandFor', () {
+    test('passes a compiled entrypoint through unchanged', () {
+      expect(ZfaExecutable.commandFor('/tmp/zfa_exe', ['make', 'Product']), [
+        '/tmp/zfa_exe',
+        'make',
+        'Product',
+      ]);
+    });
+
+    test('refuses a source entrypoint without the escape hatch', () {
+      expect(
+        () => ZfaExecutable.commandFor(
+          'bin/zfa.dart',
+          const [],
+          environment: const {},
+        ),
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test('allows the VM prefix under ZFA_ALLOW_JIT=1', () {
+      expect(
+        ZfaExecutable.commandFor(
+          'bin/zfa.dart',
+          const ['help'],
+          environment: const {kZfaAllowJitEnv: '1'},
+        ),
+        ['dart', 'bin/zfa.dart', 'help'],
+      );
+    });
+
+    test('a non-1 escape-hatch value keeps the policy', () {
+      expect(
+        () => ZfaExecutable.commandFor(
+          'bin/zfa.dart',
+          const [],
+          environment: const {kZfaAllowJitEnv: 'true'},
+        ),
+        throwsA(isA<StateError>()),
+      );
+    });
+  });
+
+  group('ZfaExecutable.sourceRootOf', () {
+    late Directory root;
+
+    setUp(() => root = Directory.systemTemp.createTempSync('source-root-'));
+    tearDown(() => root.deleteSync(recursive: true));
+
+    test('a canonical bin/zfa.dart resolves to the package root', () {
+      final repo = Directory('${root.path}/pkg')..createSync();
+      Directory('${repo.path}/bin').createSync();
+      File('${repo.path}/pubspec.yaml').writeAsStringSync('name: zuraffa\n');
+      File('${repo.path}/bin/zfa.dart').writeAsStringSync('void main() {}');
+
+      expect(
+        ZfaExecutable.sourceRootOf('${repo.path}/bin/zfa.dart'),
+        repo.path,
+      );
+    });
+
+    test('bin/zuraffa.dart is canonical too', () {
+      final repo = Directory('${root.path}/pkg')..createSync();
+      Directory('${repo.path}/bin').createSync();
+      File('${repo.path}/pubspec.yaml').writeAsStringSync('name: zuraffa\n');
+      File('${repo.path}/bin/zuraffa.dart').writeAsStringSync('void main() {}');
+
+      expect(
+        ZfaExecutable.sourceRootOf('${repo.path}/bin/zuraffa.dart'),
+        repo.path,
+      );
+    });
+
+    test('another .dart candidate resolves to the nearest package root', () {
+      final repo = Directory('${root.path}/pkg')..createSync();
+      File('${repo.path}/pubspec.yaml').writeAsStringSync('name: other\n');
+      Directory('${repo.path}/tool').createSync();
+      File('${repo.path}/tool/custom.dart').writeAsStringSync('void main() {}');
+
+      expect(
+        ZfaExecutable.sourceRootOf('${repo.path}/tool/custom.dart'),
+        repo.path,
+      );
+    });
+
+    test('a standalone script resolves to no root', () {
+      final dir = Directory('${root.path}/standalone')..createSync();
+      File('${dir.path}/script.dart').writeAsStringSync('void main() {}');
+
+      expect(ZfaExecutable.sourceRootOf('${dir.path}/script.dart'), isNull);
+    });
+  });
+
+  group('ZfaExecutable.ensureCompiled', () {
+    late Directory root;
+
+    setUp(() => root = Directory.systemTemp.createTempSync('zfa-exe-'));
+    tearDown(() => root.deleteSync(recursive: true));
+
+    test(
+      'returns a compiled path unchanged without touching the cache',
+      () async {
+        final compiled = '${root.path}/zfa_exe';
+        final runner = fakeCompiler();
+        expect(
+          await ZfaExecutable.ensureCompiled(
+            compiled,
+            runner: runner,
+            environment: const {},
+          ),
+          compiled,
+        );
+        expect(Directory('${root.path}/.dart_tool').existsSync(), isFalse);
+      },
+    );
+
+    test('returns a .dart candidate unchanged under the JIT hatch', () async {
+      File('${root.path}/bin.dart').writeAsStringSync('void main() {}');
+      expect(
+        await ZfaExecutable.ensureCompiled(
+          '${root.path}/bin.dart',
+          environment: const {kZfaAllowJitEnv: '1'},
+        ),
+        '${root.path}/bin.dart',
+      );
+    });
+
+    test('compiles a source entrypoint into the shared cache once', () async {
+      File('${root.path}/pubspec.yaml').writeAsStringSync('name: pkg\n');
+      Directory('${root.path}/bin').createSync();
+      File('${root.path}/bin/zfa.dart').writeAsStringSync('void main() {}');
+      var compiles = 0;
+
+      final first = await ZfaExecutable.ensureCompiled(
+        '${root.path}/bin/zfa.dart',
+        sourceRoot: root.path,
+        runner: (argv, cwd) {
+          compiles++;
+          return fakeCompiler()(argv, cwd);
+        },
+        environment: const {},
+      );
+
+      expect(first, '${root.path}/.dart_tool/zfa_cli_bin/zfa_exe');
+      expect(File(first).existsSync(), isTrue);
+      expect(compiles, 1);
+
+      final second = await ZfaExecutable.ensureCompiled(
+        '${root.path}/bin/zfa.dart',
+        sourceRoot: root.path,
+        runner: (argv, cwd) {
+          compiles++;
+          return fakeCompiler()(argv, cwd);
+        },
+        environment: const {},
+      );
+
+      expect(second, first);
+      expect(compiles, 1, reason: 'a fresh artifact must not recompile');
+    });
+
+    test('recompiles when the source is newer than the artifact', () async {
+      File('${root.path}/pubspec.yaml').writeAsStringSync('name: pkg\n');
+      Directory('${root.path}/bin').createSync();
+      final entry = File('${root.path}/bin/zfa.dart')
+        ..writeAsStringSync('void main() {}');
+      var compiles = 0;
+
+      await ZfaExecutable.ensureCompiled(
+        entry.path,
+        sourceRoot: root.path,
+        runner: (argv, cwd) {
+          compiles++;
+          return fakeCompiler()(argv, cwd);
+        },
+        environment: const {},
+      );
+
+      entry.writeAsStringSync('void main() { print(1); }');
+      entry.setLastModifiedSync(DateTime.now().add(const Duration(seconds: 5)));
+
+      await ZfaExecutable.ensureCompiled(
+        entry.path,
+        sourceRoot: root.path,
+        runner: (argv, cwd) {
+          compiles++;
+          return fakeCompiler()(argv, cwd);
+        },
+        environment: const {},
+      );
+
+      expect(compiles, 2);
+    });
+
+    test('gives each non-canonical entrypoint its own cache slot', () async {
+      File('${root.path}/pubspec.yaml').writeAsStringSync('name: pkg\n');
+      Directory('${root.path}/tool').createSync();
+      final a = File('${root.path}/tool/a.dart')
+        ..writeAsStringSync('void main() {}');
+      final b = File('${root.path}/tool/b.dart')
+        ..writeAsStringSync('void main() {}');
+
+      final first = await ZfaExecutable.ensureCompiled(
+        a.path,
+        sourceRoot: root.path,
+        runner: fakeCompiler(),
+        environment: const {},
+      );
+      final second = await ZfaExecutable.ensureCompiled(
+        b.path,
+        sourceRoot: root.path,
+        runner: fakeCompiler(),
+        environment: const {},
+      );
+
+      expect(first, isNot(second));
+    });
+
+    test('throws ZfaCompilationException when the compiler fails', () async {
+      File('${root.path}/pubspec.yaml').writeAsStringSync('name: pkg\n');
+      Directory('${root.path}/bin').createSync();
+      File('${root.path}/bin/zfa.dart').writeAsStringSync('void main() {}');
+
+      expect(
+        () => ZfaExecutable.ensureCompiled(
+          '${root.path}/bin/zfa.dart',
+          sourceRoot: root.path,
+          runner: fakeCompiler(exitCode: 2),
+          environment: const {},
+        ),
+        throwsA(
+          isA<ZfaCompilationException>()
+              .having((e) => e.exitCode, 'exitCode', 2)
+              .having(
+                (e) => e.command,
+                'command',
+                contains('dart compile exe'),
+              ),
+        ),
+      );
+    });
+
+    test(
+      'throws when the compiler claims success but writes nothing',
+      () async {
+        File('${root.path}/pubspec.yaml').writeAsStringSync('name: pkg\n');
+        Directory('${root.path}/bin').createSync();
+        File('${root.path}/bin/zfa.dart').writeAsStringSync('void main() {}');
+
+        expect(
+          () => ZfaExecutable.ensureCompiled(
+            '${root.path}/bin/zfa.dart',
+            sourceRoot: root.path,
+            runner: (argv, cwd) async => ProcessResult(1, 0, '', ''),
+            environment: const {},
+          ),
+          throwsA(
+            isA<ZfaCompilationException>().having(
+              (e) => e.reason,
+              'reason',
+              contains('wrote no artifact'),
+            ),
+          ),
+        );
+      },
+    );
+
+    test('a timeout throws and leaves no partial artifact', () async {
+      File('${root.path}/pubspec.yaml').writeAsStringSync('name: pkg\n');
+      Directory('${root.path}/bin').createSync();
+      File('${root.path}/bin/zfa.dart').writeAsStringSync('void main() {}');
+
+      // A runner that never completes on its own: the compile budget must
+      // be what ends it, not a test-level timeout.
+      final never = Completer<ProcessResult>();
+      final failing = ZfaExecutable.ensureCompiled(
+        '${root.path}/bin/zfa.dart',
+        sourceRoot: root.path,
+        runner: (argv, cwd) => never.future,
+        environment: const {},
+        compileTimeout: const Duration(milliseconds: 100),
+      );
+
+      await expectLater(
+        failing,
+        throwsA(
+          isA<ZfaCompilationException>()
+              .having((e) => e.reason, 'reason', contains('budget'))
+              .having((e) => e.exitCode, 'exitCode', -1),
+        ),
+      );
+      expect(
+        File('${root.path}/.dart_tool/zfa_cli_bin/zfa_exe').existsSync(),
+        isFalse,
+      );
+    });
+
+    test('the compile argv hands the compiler an --output temp path', () async {
+      File('${root.path}/pubspec.yaml').writeAsStringSync('name: pkg\n');
+      Directory('${root.path}/bin').createSync();
+      File('${root.path}/bin/zfa.dart').writeAsStringSync('void main() {}');
+      late List<String> seen;
+
+      await ZfaExecutable.ensureCompiled(
+        '${root.path}/bin/zfa.dart',
+        sourceRoot: root.path,
+        runner: (argv, cwd) {
+          seen = argv;
+          return fakeCompiler()(argv, cwd);
+        },
+        environment: const {},
+      );
+
+      expect(seen.take(3), ['dart', 'compile', 'exe']);
+      expect(seen, contains('--output'));
+      expect(seen.last, endsWith('zfa_exe.tmp'));
+    });
+  });
+}

@@ -1,0 +1,27 @@
+/// Typed capability names a plugin can declare and depend on.
+library;
+
+/// A capability a plugin provides, and the unit of ordering between plugins.
+///
+/// Plugins declare `provides` and `dependsOn` as capability names rather
+/// than plugin ids, so a dependency survives a plugin being swapped for
+/// another implementation of the same capability.
+extension type const Capability(String name) {
+  /// The `entity` capability: reading and describing Zorphy entities.
+  static const Capability entity = Capability('entity');
+
+  /// The `usecase` capability: emitting use-case command types.
+  static const Capability usecase = Capability('usecase');
+
+  /// The `repository` capability: emitting repository contracts.
+  static const Capability repository = Capability('repository');
+
+  /// The `di` capability: emitting dependency-injection wiring.
+  static const Capability di = Capability('di');
+
+  /// The `state` capability: emitting state and controller types.
+  static const Capability state = Capability('state');
+
+  /// The `ui` capability: emitting view and component trees.
+  static const Capability ui = Capability('ui');
+}
