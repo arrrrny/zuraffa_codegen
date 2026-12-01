@@ -9,11 +9,13 @@
 library;
 
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_registry.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/i18n_patterns.dart';
 import 'package:zuraffa_codegen/src/plugins/cache/cache_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/controller/controller_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/datasource/datasource_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/di/di_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/i18n/i18n_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/mock/mock_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/presenter/presenter_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/provider/provider_plugin.dart';
@@ -48,6 +50,9 @@ PluginRegistry zfaDefaultRegistry() {
     SyncPlugin(entities: const []),
     SqlitePlugin(entities: const []),
     StrategyPlugin(entities: const []),
+    I18nPlugin(
+      spec: const I18nSpec(className: 'AppStrings', defaultLocale: 'en'),
+    ),
   ]);
   return registry;
 }
