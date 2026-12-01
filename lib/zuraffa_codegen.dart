@@ -6,6 +6,8 @@ library;
 
 export 'src/cli/catalog_command.dart';
 export 'src/cli/zfa_cli.dart';
+export 'src/mcp/vm_service_xray_connection.dart';
+export 'src/mcp/xray_vm_bridge.dart';
 export 'src/mcp/zfa_mcp_server.dart';
 export 'src/core/builder/factories/route_factory.dart';
 export 'src/core/builder/factories/vpc_factory.dart';
