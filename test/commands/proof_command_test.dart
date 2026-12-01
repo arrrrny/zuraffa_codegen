@@ -1,0 +1,94 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/cli/binary_staleness.dart';
+import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
+import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
+import 'package:zuraffa_codegen/src/commands/proof_command.dart';
+
+/// The `zfa proof` and `zfa doctor` commands (ZCG-013 / issue #47).
+///
+/// Both commands are pure functions of the tree: `proof check` runs the
+/// receipt + boundary chain, `proof boundary` the auditor alone, `proof skew`
+/// the three-layer contract, and `doctor` runs the chain and the contract
+/// together. These tests pin the grammar and the exit-code mapping against
+/// temp trees.
+void main() {
+  late Directory root;
+
+  setUp(() {
+    root = Directory.systemTemp.createTempSync('zfa_proof_cmd_test_');
+  });
+
+  tearDown(() {
+    if (root.existsSync()) root.deleteSync(recursive: true);
+  });
+
+  Future<int> runProof(List<String> args) {
+    final out = StringBuffer();
+    final err = StringBuffer();
+    return proofCommand().run(
+      args,
+      CliRunContext(stdout: out, stderr: err, cwd: root.path),
+    );
+  }
+
+  /// Writes a `*.zfa.dart` artifact and a matching receipt.
+  void receiptFor(String relPath) {
+    final file = File('${root.path}/$relPath')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('generated: $relPath\n');
+    final digest = sha256.convert(file.readAsBytesSync()).toString();
+    final name = relPath.replaceAll('/', '__').replaceAll('.dart', '');
+    File('${root.path}/.zfa/receipts/$name.json')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(jsonEncode({'artifact': relPath, 'sha256': digest}));
+  }
+
+  group('proof command', () {
+    test('an unknown subcommand is a usage error', () async {
+      final code = await runProof(['nope']);
+      expect(code, ExitProtocol.usage);
+    });
+
+    test('check exits 0 on a clean tree', () async {
+      receiptFor('lib/generated/product.zfa.dart');
+      final code = await runProof(['check']);
+      expect(code, ExitProtocol.success);
+    });
+
+    test('check exits 1 on a tampered artifact', () async {
+      receiptFor('lib/generated/product.zfa.dart');
+      File(
+        '${root.path}/lib/generated/product.zfa.dart',
+      ).writeAsStringSync('tampered\n');
+      final code = await runProof(['check']);
+      expect(code, ExitProtocol.failure);
+    });
+
+    test('boundary exits 0 on a clean tree', () async {
+      final code = await runProof(['boundary']);
+      expect(code, ExitProtocol.success);
+    });
+
+    test('skew exits 3 (drift) when a layer is missing', () async {
+      final code = await runProof(['skew']);
+      expect(code, ExitProtocol.drift);
+    });
+  });
+
+  group('registration', () {
+    test('proof registers on a CliRunner', () {
+      final runner = CliRunner(staleness: _QuietStaleness())
+        ..add(proofCommand());
+      expect(runner.commandNames, contains('proof'));
+    });
+  });
+}
+
+class _QuietStaleness extends BinaryStaleness {
+  @override
+  Future<String?> warningFor({String? cwd}) async => null;
+}

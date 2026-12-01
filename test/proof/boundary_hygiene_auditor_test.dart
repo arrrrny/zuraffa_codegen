@@ -1,0 +1,274 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
+
+/// `BoundaryHygieneAuditor` — the proof.v2 trust-boundary & two-axis auditor
+/// (ZCG-013 / issue #47, rules ZFA001–ZFA007).
+///
+/// The auditor is a pure function of a directory tree: it parses each Dart
+/// source with the analyzer AST (AGENTS.md rule 1 — never a regex over source)
+/// and reports one [BoundaryViolation] per broken rule, carrying the stable
+/// `ZFA0NN` code and an actionable `--> fix:` prescription. These tests pin
+/// every rule against a temp tree so the RED phase fails on the missing
+/// implementation and the GREEN phase proves each axis.
+void main() {
+  late Directory root;
+
+  setUp(() {
+    root = Directory.systemTemp.createTempSync('zfa_boundary_test_');
+  });
+
+  tearDown(() {
+    if (root.existsSync()) root.deleteSync(recursive: true);
+  });
+
+  /// Writes [content] at [relPath] under the temp root, creating parents.
+  File write(String relPath, String content) {
+    final file = File('${root.path}/$relPath');
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(content);
+    return file;
+  }
+
+  List<BoundaryViolation> audit() =>
+      BoundaryHygieneAuditor(root: root.path).audit();
+
+  group('ZFA001 — Repository -> DataSource', () {
+    test('accepts a domain *Repository interface and a data *DataSource', () {
+      write(
+        'lib/src/domain/repositories/product_repository.dart',
+        'abstract class ProductRepository {}\n',
+      );
+      write(
+        'lib/src/data/datasources/product_datasource.dart',
+        'class ProductDataSource implements ProductRepository {}\n',
+      );
+
+      expect(audit(), isEmpty);
+    });
+
+    test('rejects a domain repository that does not end with Repository', () {
+      write(
+        'lib/src/domain/repositories/product_store.dart',
+        'abstract class ProductStore {}\n',
+      );
+
+      final violations = audit();
+      expect(violations, hasLength(1));
+      expect(violations.single.code, 'ZFA001');
+    });
+
+    test('rejects a concrete *Repository outside data/datasources', () {
+      write(
+        'lib/src/data/repositories/product_datasource.dart',
+        'class ProductDataSource implements ProductRepository {}\n',
+      );
+
+      final violations = audit();
+      expect(violations, hasLength(1));
+      expect(violations.single.code, 'ZFA001');
+    });
+  });
+
+  group('ZFA002 — Service -> Provider', () {
+    test('accepts a domain *Service interface and a data *Provider', () {
+      write(
+        'lib/src/domain/services/analytics_service.dart',
+        'abstract class AnalyticsService {}\n',
+      );
+      write(
+        'lib/src/data/providers/analytics_provider.dart',
+        'class AnalyticsProvider implements AnalyticsService {}\n',
+      );
+
+      expect(audit(), isEmpty);
+    });
+
+    test('rejects a domain service that does not end with Service', () {
+      write(
+        'lib/src/domain/services/analytics.dart',
+        'abstract class Analytics {}\n',
+      );
+
+      final violations = audit();
+      expect(violations, hasLength(1));
+      expect(violations.single.code, 'ZFA002');
+    });
+
+    test('rejects a concrete *Service outside data/providers', () {
+      write(
+        'lib/src/data/services/analytics_provider.dart',
+        'class AnalyticsProvider implements AnalyticsService {}\n',
+      );
+
+      final violations = audit();
+      expect(violations, hasLength(1));
+      expect(violations.single.code, 'ZFA002');
+    });
+  });
+
+  group('ZFA003 — zero *Impl suffixes', () {
+    test('rejects a class, mixin or typedef with an Impl suffix', () {
+      write(
+        'lib/src/data/datasources/product_datasource.dart',
+        'class ProductDataSourceImpl {}\n'
+            'mixin CacheImpl {}\n'
+            'typedef StoreImpl = Object;\n',
+      );
+
+      final violations = audit();
+      expect(violations.map((v) => v.code), everyElement('ZFA003'));
+      expect(violations, hasLength(3));
+    });
+
+    test('rejects an _impl.dart filename', () {
+      write(
+        'lib/src/data/datasources/product_datasource_impl.dart',
+        'class ProductDataSource {}\n',
+      );
+
+      final violations = audit();
+      expect(violations, hasLength(1));
+      expect(violations.single.code, 'ZFA003');
+    });
+  });
+
+  group('ZFA004 — domain & presentation purity', () {
+    test('forbids a .fromWire call inside lib/src/domain', () {
+      write(
+        'lib/src/domain/repositories/product_repository.dart',
+        'abstract class ProductRepository {\n'
+            '  factory ProductRepository.wire(Map<String, Object?> json) =>\n'
+            '      ProductRepository.fromJson(json);\n'
+            '}\n',
+      );
+      // A literal `.fromWire(` call, not a declaration.
+      write(
+        'lib/src/domain/mappers/product_mapper.dart',
+        'class ProductMapper {\n'
+            '  Object decode(Map<String, Object?> json) =>\n'
+            '      ProductMapper.fromWire(json);\n'
+            '}\n',
+      );
+
+      final violations = audit();
+      expect(violations, hasLength(1));
+      expect(violations.single.code, 'ZFA004');
+    });
+
+    test('forbids a data/datasources import inside lib/src/presentation', () {
+      write(
+        'lib/src/presentation/pages/product_page.dart',
+        "import 'package:app/src/data/datasources/product_datasource.dart';\n"
+            'class ProductPage {}\n',
+      );
+
+      final violations = audit();
+      expect(violations, hasLength(1));
+      expect(violations.single.code, 'ZFA004');
+    });
+  });
+
+  group('ZFA005 — UseCase dependency inversion', () {
+    test('rejects a UseCase that names a concrete *DataSource', () {
+      write(
+        'lib/src/domain/usecases/get_product_usecase.dart',
+        'class GetProductUseCase {\n'
+            '  final ProductDataSource _source;\n'
+            '  GetProductUseCase(this._source);\n'
+            '}\n',
+      );
+
+      final violations = audit();
+      expect(violations, hasLength(1));
+      expect(violations.single.code, 'ZFA005');
+    });
+
+    test('accepts a UseCase that depends only on *Repository', () {
+      write(
+        'lib/src/domain/usecases/get_product_usecase.dart',
+        'class GetProductUseCase {\n'
+            '  final ProductRepository _repository;\n'
+            '  GetProductUseCase(this._repository);\n'
+            '}\n',
+      );
+
+      expect(audit(), isEmpty);
+    });
+  });
+
+  group('ZFA006 — trusted boundary & context-last', () {
+    test('rejects a Repository method that omits a trailing ZfaContext', () {
+      write(
+        'lib/src/domain/repositories/product_repository.dart',
+        'abstract class ProductRepository {\n'
+            '  Future<Product> get(String id);\n'
+            '}\n',
+      );
+
+      final violations = audit();
+      expect(violations, hasLength(1));
+      expect(violations.single.code, 'ZFA006');
+    });
+
+    test(
+      'accepts a Repository method returning Result with ZfaContext last',
+      () {
+        write(
+          'lib/src/domain/repositories/product_repository.dart',
+          'abstract class ProductRepository {\n'
+              '  Future<Result<Product, AppFailure>> get(\n'
+              '    String id,\n'
+              '    ZfaContext ctx,\n'
+              '  );\n'
+              '}\n',
+        );
+
+        expect(audit(), isEmpty);
+      },
+    );
+  });
+
+  group('ZFA007 — no lifecycle booleans', () {
+    test('rejects a boolean flag on a UseCase method', () {
+      write(
+        'lib/src/domain/usecases/get_product_usecase.dart',
+        'class GetProductUseCase {\n'
+            '  Future<Result<void, AppFailure>> run(bool force, ZfaContext ctx) '
+            'async {}\n'
+            '}\n',
+      );
+
+      final violations = audit();
+      expect(violations, hasLength(1));
+      expect(violations.single.code, 'ZFA007');
+    });
+
+    test('rejects an isLoading field on a @ZorphyState model', () {
+      write(
+        'lib/src/presentation/state/product_state.dart',
+        'class ProductState {\n'
+            '  final bool isLoading;\n'
+            '  const ProductState(this.isLoading);\n'
+            '}\n',
+      );
+
+      final violations = audit();
+      expect(violations, hasLength(1));
+      expect(violations.single.code, 'ZFA007');
+    });
+  });
+
+  group('determinism', () {
+    test('violations are sorted by path then code', () {
+      write('lib/src/domain/services/b_service.dart', 'abstract class B {}\n');
+      write('lib/src/domain/services/a_service.dart', 'abstract class A {}\n');
+
+      final violations = audit();
+      final keys = violations.map((v) => '${v.path}|${v.code}').toList();
+      final sorted = [...keys]..sort();
+      expect(keys, sorted);
+    });
+  });
+}
