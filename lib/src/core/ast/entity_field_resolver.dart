@@ -55,6 +55,11 @@ class EntityIntrospection {
   /// The fields recovered from `<Entity>Fields`, in declaration order.
   final List<ResolvedField> fields;
 
+  /// Whether a `<Entity>Fields` class was actually found. `false` distinguishes
+  /// "the generated part was not supplied / not found" from an entity that
+  /// genuinely declares no fields (which is `true` with an empty [fields]).
+  final bool fieldsClassFound;
+
   /// Creates an introspection result.
   const EntityIntrospection({
     required this.entityName,
@@ -63,6 +68,7 @@ class EntityIntrospection {
     required this.replaySafe,
     required this.discriminator,
     required this.fields,
+    this.fieldsClassFound = true,
   });
 
   /// The field addressed by [pointer] (e.g. `'/name'`), or `null`.
@@ -86,20 +92,37 @@ abstract final class EntityFieldResolver {
 
   /// Resolves the single archetype declared in [source], or `null` when the
   /// library declares none.
-  static EntityIntrospection? resolve(String source) {
-    final all = resolveAll(source);
+  ///
+  /// Pass [generatedSource] when the `<Entity>Fields` class lives in a separate
+  /// generated part file (the v3 `build_to: source` layout); it is searched as a
+  /// second compilation unit so an entity-only file still resolves its fields.
+  static EntityIntrospection? resolve(String source, {String? generatedSource}) {
+    final all = resolveAll(source, generatedSource: generatedSource);
     return all.isEmpty ? null : all.first;
   }
 
   /// Resolves every archetype declared in [source], in declaration order.
-  static List<EntityIntrospection> resolveAll(String source) {
+  ///
+  /// [generatedSource] is an optional second compilation unit (the generated
+  /// part file) searched for each `<Entity>Fields` class.
+  static List<EntityIntrospection> resolveAll(
+    String source, {
+    String? generatedSource,
+  }) {
     final unit = FileParser.parseString(source);
+    final generated =
+        generatedSource == null ? null : FileParser.parseString(generatedSource);
+    final units = <CompilationUnit>[
+      unit,
+      ?generated,
+    ];
     final out = <EntityIntrospection>[];
     for (final decl in unit.declarations) {
       if (decl is! ClassDeclaration) continue;
       final archetype = _archetypeOf(decl);
       if (archetype == null) continue;
       final entityName = _cleanName(decl.namePart.typeName.lexeme);
+      final (fields, found) = _fieldsOf(units, entityName);
       out.add(
         EntityIntrospection(
           entityName: entityName,
@@ -107,7 +130,8 @@ abstract final class EntityFieldResolver {
           principalKey: _principalKeyOf(decl),
           replaySafe: _replaySafeOf(decl),
           discriminator: _discriminatorOf(decl),
-          fields: _fieldsOf(unit, entityName),
+          fields: fields,
+          fieldsClassFound: found,
         ),
       );
     }
@@ -168,19 +192,24 @@ abstract final class EntityFieldResolver {
 
   // --- <Entity>Fields readers ----------------------------------------------
 
-  static List<ResolvedField> _fieldsOf(
-    CompilationUnit unit,
+  /// Returns the recovered fields and whether a `<Entity>Fields` class was found
+  /// in any of [units], so "not found" is distinguishable from "no fields".
+  static (List<ResolvedField>, bool) _fieldsOf(
+    List<CompilationUnit> units,
     String entityName,
   ) {
     ClassDeclaration? fieldsClass;
-    for (final decl in unit.declarations) {
-      if (decl is ClassDeclaration &&
-          decl.namePart.typeName.lexeme == '${entityName}Fields') {
-        fieldsClass = decl;
-        break;
+    for (final unit in units) {
+      for (final decl in unit.declarations) {
+        if (decl is ClassDeclaration &&
+            decl.namePart.typeName.lexeme == '${entityName}Fields') {
+          fieldsClass = decl;
+          break;
+        }
       }
+      if (fieldsClass != null) break;
     }
-    if (fieldsClass == null) return const [];
+    if (fieldsClass == null) return (const [], false);
 
     final out = <ResolvedField>[];
     for (final member in fieldsClass.body.members) {
@@ -199,35 +228,53 @@ abstract final class EntityFieldResolver {
         );
       }
     }
-    return out;
+    return (out, true);
   }
 
   /// The `V` of `ZorphyField<T, V>` from the declared type, falling back to the
-  /// constructor's explicit type arguments.
+  /// initializer's explicit type arguments. Handles both the `const`-keyword
+  /// form (`InstanceCreationExpression`) and the idiomatic const-less form
+  /// (`MethodInvocation`, e.g. `ZorphyField<User, String>(...)`).
   static String? _fieldValueType(
     TypeAnnotation? declared,
     Expression? initializer,
   ) {
     final fromDeclared = _secondTypeArg(declared);
     if (fromDeclared != null) return fromDeclared;
+    return _secondTypeArgFromList(_typeArgumentsOf(initializer));
+  }
+
+  static TypeArgumentList? _typeArgumentsOf(Expression? initializer) {
     if (initializer is InstanceCreationExpression) {
-      return _secondTypeArg(initializer.constructorName.type);
+      return initializer.constructorName.type.typeArguments;
     }
+    if (initializer is MethodInvocation) return initializer.typeArguments;
     return null;
   }
 
   static String? _secondTypeArg(TypeAnnotation? type) {
     if (type is! NamedType) return null;
-    final args = type.typeArguments?.arguments;
-    if (args == null || args.length < 2) return null;
-    final second = args[1];
-    return second is NamedType ? second.name.lexeme : null;
+    return _secondTypeArgFromList(type.typeArguments);
   }
 
-  /// The `pointer:` named argument of the `ZorphyField(...)` constructor.
+  /// The source of the second type argument (`V`), preserving generics and
+  /// nullability (`List<String>`, `String?`) via [AstNode.toSource].
+  static String? _secondTypeArgFromList(TypeArgumentList? typeArguments) {
+    final args = typeArguments?.arguments;
+    if (args == null || args.length < 2) return null;
+    return args[1].toSource();
+  }
+
+  /// The `pointer:` named argument of the `ZorphyField(...)` initializer,
+  /// handling both `InstanceCreationExpression` and `MethodInvocation`.
   static String? _pointerOf(Expression? initializer) {
-    if (initializer is! InstanceCreationExpression) return null;
-    for (final argument in initializer.argumentList.arguments) {
+    final arguments = switch (initializer) {
+      InstanceCreationExpression() => initializer.argumentList.arguments,
+      MethodInvocation() => initializer.argumentList.arguments,
+      _ => null,
+    };
+    if (arguments == null) return null;
+    for (final argument in arguments) {
       if (argument is NamedArgument && argument.name.lexeme == 'pointer') {
         final value = argument.argumentExpression;
         if (value is StringLiteral) return value.stringValue;

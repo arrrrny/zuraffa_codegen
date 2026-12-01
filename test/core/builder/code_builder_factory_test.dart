@@ -69,33 +69,85 @@ void main() {
         equals(CodeBuilderFactory.emit(make())),
       );
     });
+    test('buildMethod routes positional parameters to required, not optional', () {
+      final spec = CodeBuilderFactory.buildMethod(
+        name: 'greet',
+        returns: refer('void'),
+        parameters: [Parameter((b) => b..name = 'count'..type = refer('int'))],
+        body: Code('print(count);'),
+      );
+      final out = CodeBuilderFactory.emit(spec);
+      // A plain positional parameter must not be emitted as `[int count]`.
+      expect(out, isNot(contains('[int count]')));
+      expect(out, contains('int count'));
+    });
+
+    test('emit formats a class spec across multiple lines', () {
+      final spec = CodeBuilderFactory.buildClass(
+        name: 'UserFields',
+        abstract: true,
+        modifier: ClassModifier.final$,
+        fields: [
+          CodeBuilderFactory.buildConstField(
+            name: 'id',
+            type: refer('ZorphyField<User, String>'),
+            assignment: Code("ZorphyField<User, String>(name: 'id')"),
+          ),
+        ],
+      );
+      final out = CodeBuilderFactory.emit(spec);
+      // dart_style output is multi-line, not one unbroken line per declaration.
+      expect(out, contains('\n'));
+      expect(out.trim().endsWith('}'), isTrue);
+    });
   });
 
   group('CommonPatterns — reusable spec fragments', () {
     test(
-      'fieldsClass builds an abstract final class of static const fields',
+      'fieldsClass builds an abstract final class of initialized const fields',
       () {
         final spec = CommonPatterns.fieldsClass(
           name: 'UserFields',
-          typeArguments: [refer('User'), refer('String')],
-          fieldNames: ['id', 'name'],
+          entityType: 'User',
+          fields: [
+            PatternField(
+              name: 'id',
+              type: 'String',
+              assignment: Code("ZorphyField<User, String>(name: 'id')"),
+            ),
+            PatternField(
+              name: 'age',
+              type: 'int',
+              assignment: Code("ZorphyField<User, int>(name: 'age')"),
+            ),
+          ],
         );
         final out = CodeBuilderFactory.emit(spec);
         expect(out, contains('abstract final class UserFields'));
-        expect(out, contains('ZorphyField<User,String> id'));
-        expect(out, contains('ZorphyField<User,String> name'));
+        // Each field keeps its own value type and carries an initializer.
+        expect(out, contains('ZorphyField<User, String> id'));
+        expect(out, contains('ZorphyField<User, int> age'));
+        // An initializer is present (not a bare `static const … id;`).
+        expect(out, contains('id = ZorphyField<User, String>('));
+        expect(out, isNot(contains('ZorphyField<User, String> age')));
       },
     );
 
-    test('copyWithMethod builds a copyWith method', () {
+    test('copyWithMethod forwards every parameter into the constructor', () {
       final spec = CommonPatterns.copyWithMethod(
         returnType: 'User',
-        fields: ['id', 'name'],
+        fields: [
+          const PatternField(name: 'id', type: 'String'),
+          const PatternField(name: 'name', type: 'String'),
+        ],
       );
       final out = CodeBuilderFactory.emit(spec);
       expect(out, contains('User copyWith('));
-      expect(out, contains('id'));
-      expect(out, contains('name'));
+      // Typed nullable parameters, each forwarded (not a bare `User()`).
+      expect(out, contains('String? id'));
+      expect(out, contains('id: id ?? this.id'));
+      expect(out, contains('name: name ?? this.name'));
+      expect(out, isNot(contains('return User();')));
     });
   });
 }

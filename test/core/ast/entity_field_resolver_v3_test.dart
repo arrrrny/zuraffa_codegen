@@ -112,4 +112,115 @@ abstract class \$Shape {
       expect(all.length, 3);
     });
   });
+
+  group('EntityFieldResolver — const-less initializer & rich types', () {
+    // The idiomatic generated form has no `const`/`new` keyword, so the
+    // initializer parses as a MethodInvocation, not an InstanceCreation.
+    const constlessSource = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$User {
+  String get id;
+}
+
+abstract final class UserFields {
+  static const id = ZorphyField<User, String>(name: 'id', pointer: '/id');
+}
+''';
+
+    test('reads valueType from a const-less (MethodInvocation) initializer', () {
+      final info = EntityFieldResolver.resolve(constlessSource)!;
+      expect(info.fields, hasLength(1));
+      expect(info.fields.first.valueType, 'String');
+    });
+
+    test('reads a nested pointer from a const-less initializer', () {
+      const nested = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$User {
+  String get id;
+}
+
+abstract final class UserFields {
+  static const id =
+      ZorphyField<User, String>(name: 'id', pointer: '/address/city');
+}
+''';
+      final info = EntityFieldResolver.resolve(nested)!;
+      expect(info.fields.first.pointer, '/address/city');
+    });
+
+    test('preserves generic and nullable value types', () {
+      const rich = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$User {
+  String get id;
+}
+
+abstract final class UserFields {
+  static const ZorphyField<User, List<String>> tags =
+      ZorphyField<User, List<String>>(name: 'tags', pointer: '/tags');
+  static const ZorphyField<User, String?> nick =
+      ZorphyField<User, String?>(name: 'nick', pointer: '/nick');
+}
+''';
+      final info = EntityFieldResolver.resolve(rich)!;
+      expect(
+        info.fields.map((f) => f.valueType),
+        containsAll(['List<String>', 'String?']),
+      );
+    });
+  });
+
+  group('EntityFieldResolver — generated part as a second input', () {
+    test('resolves fields from a separate generatedSource part', () {
+      const entityOnly = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$User {
+  String get id;
+}
+''';
+      const generatedPart = '''
+abstract final class UserFields {
+  static const ZorphyField<User, String> id =
+      ZorphyField<User, String>(name: 'id', pointer: '/id');
+}
+''';
+      // Without the part: not found, and the caller can tell.
+      final alone = EntityFieldResolver.resolve(entityOnly)!;
+      expect(alone.fieldsClassFound, isFalse);
+      expect(alone.fields, isEmpty);
+
+      // With the part supplied: found and populated.
+      final withPart = EntityFieldResolver.resolve(
+        entityOnly,
+        generatedSource: generatedPart,
+      )!;
+      expect(withPart.fieldsClassFound, isTrue);
+      expect(withPart.fields.map((f) => f.name), ['id']);
+    });
+
+    test('an entity that genuinely has no fields is found-but-empty', () {
+      const entityWithEmptyFields = '''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$User {
+  String get id;
+}
+
+abstract final class UserFields {}
+''';
+      final info = EntityFieldResolver.resolve(entityWithEmptyFields)!;
+      expect(info.fieldsClassFound, isTrue);
+      expect(info.fields, isEmpty);
+    });
+  });
 }

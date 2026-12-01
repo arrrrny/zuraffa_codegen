@@ -17,7 +17,8 @@ abstract final class AstHelper {
   static String sourceOf(AstNode node, String source) {
     final start = node.offset;
     final end = start + node.length;
-    if (start < 0 || end > source.length || start >= end) {
+    if (start >= end) return '';
+    if (start < 0 || end > source.length) {
       return source.substring(
         start.clamp(0, source.length),
         end.clamp(0, source.length),
