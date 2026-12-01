@@ -58,9 +58,15 @@ void main() {
     expect(code, contains(r'const $SearchResult$Product(this.product);'));
     expect(code, contains(r'const $SearchResult$Order(this.order);'));
     expect(code, contains("case 'Product':"));
-    expect(code, contains(r'return $$SearchResult.product($Product.fromJson(json));'));
+    expect(
+      code,
+      contains(r'return $$SearchResult.product($Product.fromJson(json));'),
+    );
     expect(code, contains("case 'Order':"));
-    expect(code, contains(r'return $$SearchResult.order($Order.fromJson(json));'));
+    expect(
+      code,
+      contains(r'return $$SearchResult.order($Order.fromJson(json));'),
+    );
     expect(
       code,
       contains(r"throw ArgumentError('Missing __typename in union JSON');"),

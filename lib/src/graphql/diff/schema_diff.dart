@@ -176,12 +176,7 @@ class SchemaDiffer {
       );
       return;
     }
-    _diffFields(
-      oldType.name,
-      _fieldsOf(oldType),
-      _fieldsOf(newType),
-      changes,
-    );
+    _diffFields(oldType.name, _fieldsOf(oldType), _fieldsOf(newType), changes);
   }
 
   /// The comparable field pairs of a type: object/interface fields, or the
