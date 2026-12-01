@@ -19,3 +19,4 @@ export 'src/core/transaction/file_operation.dart';
 export 'src/core/transaction/generation_transaction.dart';
 export 'src/core/transaction/source_formatter.dart';
 export 'src/core/transaction/transaction_result.dart';
+export 'src/version.dart';
