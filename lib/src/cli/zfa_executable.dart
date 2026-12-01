@@ -18,6 +18,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../core/errors/zfa_misuse_error.dart';
+
 /// The explicit JIT escape hatch. Exactly `1` downgrades a `.dart`
 /// entrypoint to a VM spawn (with one warning line); anything else keeps
 /// the compiled-child policy. Default off.
@@ -104,11 +106,13 @@ abstract final class ZfaExecutable {
     if (!isDartScript(entry)) return [entry, ...args];
     final env = environment ?? Platform.environment;
     if (env[kZfaAllowJitEnv] == '1') return ['dart', entry, ...args];
-    throw StateError(
+    throw ZfaMisuseError(
       'refusing to spawn the zfa CLI in JIT mode: "$entry" is a Dart source '
-      'entrypoint and no compiled artifact was used. Resolve the entrypoint '
-      'through ZfaExecutable.ensureCompiled, or set $kZfaAllowJitEnv=1 in a '
-      'degraded environment that cannot run `dart compile exe`.',
+      'entrypoint and no compiled artifact was used',
+      fixHint:
+          'resolve the entrypoint through ZfaExecutable.ensureCompiled, or set '
+          '$kZfaAllowJitEnv=1 in a degraded environment that cannot run '
+          '`dart compile exe`',
     );
   }
 

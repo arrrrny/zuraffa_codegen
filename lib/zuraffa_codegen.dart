@@ -4,13 +4,16 @@
 /// output. Dev-time-only dependency; never ships in a runtime import graph.
 library;
 
+export 'src/cli/catalog_command.dart';
 export 'src/cli/zfa_cli.dart';
 export 'src/core/builder/factories/route_factory.dart';
 export 'src/core/builder/factories/vpc_factory.dart';
 export 'src/core/builder/patterns/vpc_patterns.dart';
+export 'src/core/catalog/zfa_catalog.dart';
 export 'src/core/context/context_store.dart';
 export 'src/core/context/file_system.dart';
 export 'src/core/context/progress_reporter.dart';
+export 'src/core/errors/zfa_misuse_error.dart';
 export 'src/core/generation/generation_context.dart';
 export 'src/plugins/controller/controller_plugin.dart';
 export 'src/plugins/presenter/presenter_plugin.dart';
@@ -23,6 +26,7 @@ export 'src/core/plugin_system/plugin_context.dart';
 export 'src/core/plugin_system/plugin_interface.dart';
 export 'src/core/plugin_system/plugin_lifecycle.dart';
 export 'src/core/plugin_system/plugin_registry.dart';
+export 'src/core/plugin_system/zfa_plugin_contract.dart';
 export 'src/core/transaction/conflict_detector.dart';
 export 'src/core/transaction/file_operation.dart';
 export 'src/core/transaction/generation_transaction.dart';
