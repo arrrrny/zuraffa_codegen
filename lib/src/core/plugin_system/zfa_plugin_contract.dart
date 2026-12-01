@@ -27,12 +27,27 @@ class GeneratedFileSpec {
   /// This spec as a JSON object.
   Map<String, Object?> toJson() => {'path': path, 'contents': contents};
 
-  /// Reads a spec from [json].
-  factory GeneratedFileSpec.fromJson(Map<String, Object?> json) =>
-      GeneratedFileSpec(
+  /// Reads a spec from [json], refusing a malformed payload.
+  ///
+  /// A missing or non-string `path`/`contents` throws a [ZfaMisuseError]
+  /// whose fix hint names the offending field, so an external plugin's bad
+  /// output is actionable rather than a bare [TypeError].
+  factory GeneratedFileSpec.fromJson(Map<String, Object?> json) {
+    try {
+      return GeneratedFileSpec(
         path: json['path']! as String,
         contents: json['contents']! as String,
       );
+    } on Object catch (error) {
+      throw ZfaMisuseError(
+        'generated file spec is malformed: $error',
+        fixHint:
+            'each generatedFiles entry must be an object with string "path" '
+            'and "contents" fields (zuraffa_codegen pluginApiVersion '
+            '${ZfaPluginContract.pluginApiVersion})',
+      );
+    }
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -89,15 +104,27 @@ class ZfaPluginContract {
             '$pluginApiVersion (plugin is on $seen)',
       );
     }
-    final files = (json['generatedFiles']! as List)
-        .cast<Map<String, Object?>>()
-        .map(GeneratedFileSpec.fromJson)
-        .toList();
-    return ZfaPluginContract(
-      pluginId: json['pluginId']! as String,
-      version: json['version']! as String,
-      generatedFiles: files,
-    );
+    try {
+      final files = (json['generatedFiles']! as List)
+          .cast<Map<String, Object?>>()
+          .map(GeneratedFileSpec.fromJson)
+          .toList();
+      return ZfaPluginContract(
+        pluginId: json['pluginId']! as String,
+        version: json['version']! as String,
+        generatedFiles: files,
+      );
+    } on ZfaMisuseError {
+      rethrow;
+    } on Object catch (error) {
+      throw ZfaMisuseError(
+        'plugin payload is malformed: $error',
+        fixHint:
+            'a pluginApiVersion $pluginApiVersion payload must carry string '
+            '"pluginId" and "version" fields and a "generatedFiles" list '
+            '(zuraffa_codegen)',
+      );
+    }
   }
 
   @override
