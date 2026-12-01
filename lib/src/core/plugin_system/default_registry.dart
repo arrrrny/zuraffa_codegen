@@ -15,11 +15,14 @@ import 'package:zuraffa_codegen/src/plugins/datasource/datasource_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/di/di_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/mock/mock_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/module/module_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/package/package_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/presenter/presenter_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/provider/provider_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/repository/repository_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/route/route_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/service/service_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/skeleton/skeleton_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/sqlite/sqlite_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/state/state_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/strategy/strategy_plugin.dart';
@@ -48,6 +51,18 @@ PluginRegistry zfaDefaultRegistry() {
     SyncPlugin(entities: const []),
     SqlitePlugin(entities: const []),
     StrategyPlugin(entities: const []),
+    // ZCG-010 ecosystem emitters (issue #44). The `ui`-providing skin/TUI
+    // plugins (TuiPlugin, CompositeScaffolder, VocabularySchemaExporter) are
+    // exported from the barrel but not registered here: this registry enforces
+    // one provider per capability and ControllerPlugin already provides
+    // `Capability.ui`, so registering a second `ui` provider throws
+    // CapabilityConflictException by design. The three below declare no
+    // capability and register cleanly.
+    ModulePlugin(module: const ModuleSpec(name: 'example')),
+    PackagePlugin(
+      package: const PackageSpec(name: 'example', mode: 'zfa.package_mode'),
+    ),
+    SkeletonPlugin(skeleton: const SkeletonSpec(name: 'example')),
   ]);
   return registry;
 }
