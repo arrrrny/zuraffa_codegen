@@ -1,0 +1,206 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/graphql/mapping/type_mapper.dart';
+import 'package:zuraffa_codegen/src/graphql/types/graphql_type.dart';
+
+void main() {
+  group('mapType (built-in scalars, wrappers, composites)', () {
+    test('non-null scalars drop the nullable marker', () {
+      final mapper = TypeMapper();
+      expect(
+        mapper.mapType(
+          const GraphQLNonNullType(ofType: GraphQLScalarType(name: 'String')),
+        ),
+        'String',
+      );
+      expect(
+        mapper.mapType(
+          const GraphQLNonNullType(ofType: GraphQLScalarType(name: 'Int')),
+        ),
+        'int',
+      );
+      expect(
+        mapper.mapType(
+          const GraphQLNonNullType(ofType: GraphQLScalarType(name: 'Float')),
+        ),
+        'double',
+      );
+      expect(
+        mapper.mapType(
+          const GraphQLNonNullType(ofType: GraphQLScalarType(name: 'Boolean')),
+        ),
+        'bool',
+      );
+    });
+
+    test('nullable scalars keep the nullable marker', () {
+      final mapper = TypeMapper();
+      expect(
+        mapper.mapType(const GraphQLScalarType(name: 'String')),
+        'String?',
+      );
+      expect(
+        mapper.mapType(const GraphQLScalarType(name: 'DateTime')),
+        'DateTime?',
+      );
+      expect(mapper.mapType(const GraphQLScalarType(name: 'Money')), 'String?');
+    });
+
+    test('lists preserve element and list nullability', () {
+      final mapper = TypeMapper();
+      expect(
+        mapper.mapType(
+          const GraphQLListType(ofType: GraphQLScalarType(name: 'String')),
+        ),
+        'List<String?>?',
+      );
+      expect(
+        mapper.mapType(
+          const GraphQLNonNullType(
+            ofType: GraphQLListType(
+              ofType: GraphQLNonNullType(
+                ofType: GraphQLScalarType(name: 'String'),
+              ),
+            ),
+          ),
+        ),
+        'List<String>',
+      );
+      expect(
+        mapper.mapType(
+          const GraphQLNonNullType(
+            ofType: GraphQLListType(ofType: GraphQLScalarType(name: 'String')),
+          ),
+        ),
+        'List<String?>',
+      );
+    });
+
+    test('composites map to their declared names', () {
+      final mapper = TypeMapper();
+      expect(
+        mapper.mapType(const GraphQLObjectType(name: 'Product', fields: [])),
+        'Product?',
+      );
+      expect(
+        mapper.mapType(
+          const GraphQLInputObjectType(name: 'ProductInput', inputFields: []),
+        ),
+        'ProductInput?',
+      );
+      expect(
+        mapper.mapType(
+          const GraphQLUnionType(name: 'SearchResult', possibleTypes: []),
+        ),
+        'SearchResult?',
+      );
+      expect(
+        mapper.mapType(
+          const GraphQLEnumType(name: 'Currency', values: ['USD']),
+        ),
+        'Currency?',
+      );
+    });
+  });
+
+  group('custom scalars and overrides', () {
+    test('customScalars map unknown scalars to configured Dart types', () {
+      final mapper = TypeMapper(customScalars: {'Money': 'int'});
+      expect(
+        mapper.mapType(
+          const GraphQLNonNullType(ofType: GraphQLScalarType(name: 'Money')),
+        ),
+        'int',
+      );
+      expect(mapper.mapType(const GraphQLScalarType(name: 'Money')), 'int?');
+    });
+
+    test('typeOverrides win over customScalars and built-ins', () {
+      final mapper = TypeMapper(
+        customScalars: {'Money': 'int'},
+        typeOverrides: {'Money': 'double'},
+      );
+      expect(
+        mapper.mapType(
+          const GraphQLNonNullType(ofType: GraphQLScalarType(name: 'Money')),
+        ),
+        'double',
+      );
+      final overridden = TypeMapper(typeOverrides: {'String': 'Key'});
+      expect(
+        overridden.mapType(
+          const GraphQLNonNullType(ofType: GraphQLScalarType(name: 'String')),
+        ),
+        'Key',
+      );
+    });
+
+    test('fromZfaConfig reads graphql.scalarMap', () {
+      final mapper = TypeMapper.fromZfaConfig({
+        'graphql': {
+          'scalarMap': {'Money': 'int'},
+        },
+      });
+      expect(
+        mapper.mapType(
+          const GraphQLNonNullType(ofType: GraphQLScalarType(name: 'Money')),
+        ),
+        'int',
+      );
+    });
+
+    test('fromZfaConfig tolerates a missing graphql section', () {
+      final mapper = TypeMapper.fromZfaConfig({'other': {}});
+      expect(
+        mapper.mapType(
+          const GraphQLNonNullType(ofType: GraphQLScalarType(name: 'Money')),
+        ),
+        'String',
+      );
+    });
+
+    test('fromZfaConfig fails loudly on malformed shapes', () {
+      expect(
+        () => TypeMapper.fromZfaConfig({'graphql': 'nope'}),
+        throwsFormatException,
+      );
+      expect(
+        () => TypeMapper.fromZfaConfig({
+          'graphql': {'scalarMap': 'nope'},
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => TypeMapper.fromZfaConfig({
+          'graphql': {
+            'scalarMap': {'Money': 3},
+          },
+        }),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('Money'),
+          ),
+        ),
+      );
+    });
+  });
+
+  group('static name mappings', () {
+    test('fieldName delegates to DartTypeNamer', () {
+      expect(TypeMapper.fieldName('order_items'), 'orderItems');
+      expect(TypeMapper.fieldName('class'), r'_$class');
+    });
+
+    test('className delegates to DartTypeNamer', () {
+      expect(TypeMapper.className('product'), 'Product');
+      expect(TypeMapper.className('string'), r'String$');
+    });
+
+    test('enumValue lowercases SCREAMING_SNAKE_CASE to camelCase', () {
+      expect(TypeMapper.enumValue('USD'), 'usd');
+      expect(TypeMapper.enumValue('SHIPPING_DELAY'), 'shippingDelay');
+      expect(TypeMapper.enumValue('PENDING'), 'pending');
+    });
+  });
+}
