@@ -47,7 +47,7 @@ void main() {
           RegExp(r'\.dart$'),
           '',
         );
-        if (_isImplName(stem)) offenders.add(entity.path);
+        if (_isImplFileStem(stem)) offenders.add(entity.path);
       }
     }
     expect(
@@ -67,8 +67,28 @@ void main() {
       expect(_isImplName(name), isFalse, reason: 'must allow: $name');
     }
   });
+
+  test('detector flags snake_case Impl file stems', () {
+    for (final stem in ['fake_store_impl', 'zfa_store_impl']) {
+      expect(_isImplFileStem(stem), isTrue, reason: 'must reject: $stem');
+    }
+    for (final stem in [
+      'fake_store_generator',
+      'zfa_store',
+      'emitter',
+      'bar_factory',
+    ]) {
+      expect(_isImplFileStem(stem), isFalse, reason: 'must allow: $stem');
+    }
+  });
 }
 
 final _implSuffix = RegExp(r'Impl$');
 
+/// File stems are snake_case, so an implementation-detail file name ends in
+/// `_impl`, never in the PascalCase `Impl`.
+final _implStem = RegExp(r'_impl$');
+
 bool _isImplName(String name) => _implSuffix.hasMatch(name);
+
+bool _isImplFileStem(String stem) => _implStem.hasMatch(stem);

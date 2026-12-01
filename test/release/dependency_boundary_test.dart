@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
@@ -15,6 +17,11 @@ import 'package:yaml/yaml.dart';
 ///   - `hive_ce`                   — the runtime persistence layer
 ///
 /// `zuraffa_core` MUST be present: it is the generator's input contract.
+///
+/// The source scan is an **AST directive walk**, never a regex over file text
+/// (AGENTS.md rule 1): only real `import`/`export` URIs are read, so prose in a
+/// doc comment cannot trip it, and `deferred as` / conditional / concatenated
+/// URIs are resolved the way the analyzer resolves them.
 void main() {
   const forbidden = <String>['flutter', 'flutter_test', 'get_it', 'hive_ce'];
 
@@ -72,7 +79,9 @@ void main() {
       'import "package:flutter_test/flutter_test.dart";',
       "import 'package:get_it/get_it.dart';",
       "export 'package:hive_ce/hive.dart';",
+      "import 'package:hive_ce/x.dart' deferred as h;",
       "import 'dart:io' if (c) 'package:hive_ce/x.dart';",
+      "import 'package:get_it/get_it.dart' as gi;",
     ];
     for (final directive in bad) {
       expect(
@@ -96,6 +105,20 @@ void main() {
         reason: 'detector must allow: $directive',
       );
     }
+
+    // Prose is not a directive: a doc comment naming a forbidden import must
+    // not trip the gate (the raw-regex false positive this replaced).
+    const prose = '''
+/// Never write `import 'package:flutter/material.dart';` in a generator.
+library;
+
+void f() {}
+''';
+    expect(
+      _importsAny(prose, forbidden),
+      isFalse,
+      reason: 'detector must ignore a forbidden import named in a comment',
+    );
   });
 }
 
@@ -106,8 +129,39 @@ Set<String> _keys(YamlMap doc, String section) {
   return value is YamlMap ? value.keys.cast<String>().toSet() : <String>{};
 }
 
-bool _importsPackage(String source, String pkg) =>
-    RegExp(r'''(?:import|export)\s+[^;]*['"]package:''' + pkg).hasMatch(source);
+/// The set of `package:<pkg>/…` URIs reachable from [source] through real
+/// `import`/`export` directives — conditional (`if (c) …`) URIs included, which
+/// the analyzer models as `Configuration` nodes on the directive, not as its own
+/// `uri`.
+Set<String> _importedPackages(String source) {
+  final unit = parseString(content: source).unit;
+  final uris = <String>{};
+  for (final directive in unit.directives) {
+    final own = _directiveUri(directive);
+    if (own != null) uris.add(own);
+    if (directive case NamespaceDirective(:final configurations)) {
+      uris.addAll(_conditionalUris(configurations));
+    }
+  }
+  return uris.where((uri) => uri.startsWith('package:')).toSet();
+}
+
+/// The directive's own URI, or `null` for a directive that has none.
+String? _directiveUri(Directive directive) =>
+    directive is UriBasedDirective ? directive.uri.stringValue : null;
+
+/// The `if (c) …` URIs of a directive, one per `Configuration`.
+Iterable<String> _conditionalUris(
+  NodeList<Configuration> configurations,
+) sync* {
+  for (final configuration in configurations) {
+    yield configuration.uri.stringValue!;
+  }
+}
+
+bool _importsPackage(String source, String pkg) => _importedPackages(
+  source,
+).any((uri) => uri == 'package:$pkg' || uri.startsWith('package:$pkg/'));
 
 bool _importsAny(String source, Iterable<String> packages) =>
     packages.any((pkg) => _importsPackage(source, pkg));
