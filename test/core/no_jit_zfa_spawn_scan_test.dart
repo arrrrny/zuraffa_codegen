@@ -44,6 +44,15 @@ void main() {
       reason: 'must reject a path-joined JIT zfa spawn',
     );
 
+    const jitPrefixed =
+        "import 'dart:io' as io;\n"
+        "void f() { io.Process.runSync('dart', ['bin/zfa.dart', 'gen']); }";
+    expect(
+      _spawnsJitZfa(jitPrefixed),
+      isTrue,
+      reason: 'must reject a prefixed io.Process JIT zfa spawn',
+    );
+
     const aot = 'void f() { ZfaExecutable(path).run(args); }';
     expect(_spawnsJitZfa(aot), isFalse, reason: 'must allow AOT spawn');
 
@@ -53,11 +62,31 @@ void main() {
       isFalse,
       reason: 'must allow an unrelated process spawn',
     );
+
+    const grepDart =
+        "void f() { Process.runSync('git', ['log', '--grep=dart']); }";
+    expect(
+      _spawnsJitZfa(grepDart),
+      isFalse,
+      reason: 'must allow an unrelated spawn whose argv merely mentions dart',
+    );
+
+    const otherDartScript =
+        "void f() { Process.runSync('dart', ['bin/other.dart']); }";
+    expect(
+      _spawnsJitZfa(otherDartScript),
+      isFalse,
+      reason: 'must allow a dart spawn that is not the zfa entrypoint',
+    );
   });
 }
 
 /// True when [source] contains a `Process.run`/`Process.start` whose argv
 /// references `bin/zfa.dart` and whose executable is `dart`.
+///
+/// The executable is the **first** argument, tested as a whole token — never a
+/// substring of the joined argv, which both missed `io.Process` (prefixed
+/// target) and flagged `Process.runSync('git', ['log', '--grep=dart', …])`.
 bool _spawnsJitZfa(String source) {
   final unit = parseString(content: source).unit;
   var found = false;
@@ -66,14 +95,10 @@ bool _spawnsJitZfa(String source) {
         (node.methodName.name == 'run' ||
             node.methodName.name == 'runSync' ||
             node.methodName.name == 'start') &&
-        node.target is SimpleIdentifier &&
-        (node.target! as SimpleIdentifier).name == 'Process') {
-      final argText = node.argumentList.arguments
-          .map((a) => a.toString())
-          .join(' ');
-      if (argText.contains('dart') && _referencesZfaEntry(argText)) {
-        found = true;
-      }
+        _isProcessTarget(node.target) &&
+        _launchesDart(node.argumentList.arguments) &&
+        _referencesZfaEntry(node.argumentList.arguments)) {
+      found = true;
     }
     for (final child in node.childEntities.whereType<AstNode>()) {
       walk(child);
@@ -84,10 +109,30 @@ bool _spawnsJitZfa(String source) {
   return found;
 }
 
+/// Accepts both `Process.run(…)` and a prefixed `io.Process.run(…)`.
+bool _isProcessTarget(AstNode? target) {
+  if (target is SimpleIdentifier) return target.name == 'Process';
+  if (target is PrefixedIdentifier) return target.identifier.name == 'Process';
+  return false;
+}
+
+final _dartExecutable = RegExp(r'''^['"](\./)?dart['"]$''');
+final _dartPathExecutable = RegExp(r'''['"][^'"]*[/\\]dart['"]$''');
+
+/// The first argument is the executable; only that token decides what is run.
+bool _launchesDart(List<AstNode> arguments) {
+  final executable = arguments.isEmpty ? null : arguments.first;
+  if (executable == null) return false;
+  final text = executable.toString();
+  return _dartExecutable.hasMatch(text) || _dartPathExecutable.hasMatch(text);
+}
+
 final _zfaEntryLiteral = RegExp(r'''['"]bin/zfa\.dart['"]''');
 final _zfaEntryJoin = RegExp(
   r'''join\(\s*['"]bin['"]\s*,\s*['"]zfa\.dart['"]''',
 );
 
-bool _referencesZfaEntry(String argText) =>
-    _zfaEntryLiteral.hasMatch(argText) || _zfaEntryJoin.hasMatch(argText);
+bool _referencesZfaEntry(List<AstNode> arguments) {
+  final argText = arguments.map((a) => a.toString()).join(' ');
+  return _zfaEntryLiteral.hasMatch(argText) || _zfaEntryJoin.hasMatch(argText);
+}

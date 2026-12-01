@@ -27,9 +27,11 @@ jobs:
           sdk: ${{ env.dart_sdk_version }}
 
       - name: Get dependencies
-        # zuraffa_core is `publish_to: none` and resolves from git; the lock
-        # pins the exact commits so CI and a local run resolve identically.
-        run: dart pub get --no-example
+        # zuraffa_core is `publish_to: none` and resolves from git. A plain
+        # `pub get` re-resolves that git dep whenever the cached `resolved-ref`
+        # is unreachable, so only `--enforce-lockfile` guarantees CI and a local
+        # run resolve identically (release.yml already does this).
+        run: dart pub get --enforce-lockfile --no-example
 
       - name: Formatter
         run: dart format --set-exit-if-changed lib bin test
