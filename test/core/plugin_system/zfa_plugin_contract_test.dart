@@ -1,4 +1,5 @@
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/zfa_plugin_contract.dart';
 
 void main() {
@@ -41,7 +42,41 @@ void main() {
       expect(
         () => ZfaPluginContract.fromJson(json),
         throwsA(
-          isA<Object>().having(
+          isA<ZfaMisuseError>()
+              .having((e) => e.toString(), 'toString', contains('--> fix:'))
+              .having((e) => e.toString(), 'toString', contains('1'))
+              .having((e) => e.toString(), 'toString', contains('99')),
+        ),
+      );
+    });
+
+    test('wraps a malformed correct-version payload in ZfaMisuseError', () {
+      final missingPluginId = {
+        'pluginApiVersion': 1,
+        'version': '1.0.0',
+        'generatedFiles': <Object?>[],
+      };
+      expect(
+        () => ZfaPluginContract.fromJson(missingPluginId),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.toString(),
+            'toString',
+            contains('--> fix:'),
+          ),
+        ),
+      );
+
+      final nonMapElement = {
+        'pluginApiVersion': 1,
+        'pluginId': 'zfa.forms',
+        'version': '1.0.0',
+        'generatedFiles': <Object?>['not-a-map'],
+      };
+      expect(
+        () => ZfaPluginContract.fromJson(nonMapElement),
+        throwsA(
+          isA<ZfaMisuseError>().having(
             (e) => e.toString(),
             'toString',
             contains('--> fix:'),
