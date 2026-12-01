@@ -36,6 +36,10 @@ extension type const Capability(String name) {
   /// reactive theme service (ZCG-010).
   static const Capability theme = Capability('theme');
 
+  /// The `assets` capability: emitting the design system's typed asset and font
+  /// constants, validated against the app's `pubspec.yaml` (ZCG-010).
+  static const Capability assets = Capability('assets');
+
   /// The `form` capability: emitting the reactive form-field state slice
   /// (`ZfaFormSlice<T>` — value / error / touched / dirty / debounced async
   /// validation, ZCG-006 / ZCG-010).

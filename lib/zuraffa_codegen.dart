@@ -76,6 +76,8 @@ export 'src/plugins/skin/vocabulary/vocabulary_schema_exporter.dart';
 export 'src/plugins/sqlite/sqlite_plugin.dart';
 export 'src/plugins/strategy/strategy_plugin.dart';
 export 'src/plugins/sync/sync_plugin.dart';
+export 'src/plugins/skin/pubspec_asset_scanner.dart';
+export 'src/plugins/skin/skin_plugin.dart';
 export 'src/plugins/theme/theme_plugin.dart';
 export 'src/plugins/tui/tui_plugin.dart';
 export 'src/plugins/usecase/usecase_plugin.dart';
