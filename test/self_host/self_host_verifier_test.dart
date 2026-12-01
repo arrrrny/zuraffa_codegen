@@ -1,0 +1,119 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/self_host/layer3_manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/self_host_verifier.dart';
+import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
+import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
+
+/// The self-host byte-determinism verifier (ZCG-011 / issue #45).
+///
+/// [SelfHostVerifier] re-emits both Layer 3 packages, hashes every file with
+/// SHA-256, and diffs those hashes against the target `zuraffa` and
+/// `zuraffa_flutter` checkouts. A missing file or any manual drift makes
+/// [VerifyResult.ok] false and names the offending file — the signal the
+/// `zfa self-host verify --strict` command turns into a non-zero exit.
+void main() {
+  const manifest = Layer3Manifest(
+    coreVersion: '8.0.0-dev.1',
+    publicSurface: ['Result', 'ZfaContext'],
+    capabilities: [CapabilityDescriptor(name: 'session')],
+    bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
+  );
+
+  late Directory root;
+  late Directory zuraffaDir;
+  late Directory zuraffaFlutterDir;
+
+  /// Writes the real emitter output into the target checkouts (the "good" tree).
+  Future<void> seedGoodTree() async {
+    for (final op in ZuraffaPackageEmitter().emit(manifest)) {
+      final file = File('${zuraffaDir.path}/${op.path}');
+      await file.parent.create(recursive: true);
+      await file.writeAsString(op.content!);
+    }
+    for (final op in ZuraffaFlutterPackageEmitter().emit(manifest)) {
+      final file = File('${zuraffaFlutterDir.path}/${op.path}');
+      await file.parent.create(recursive: true);
+      await file.writeAsString(op.content!);
+    }
+  }
+
+  setUp(() async {
+    root = await Directory.systemTemp.createTemp('zcg_selfhost_verify_');
+    zuraffaDir = Directory('${root.path}/zuraffa');
+    zuraffaFlutterDir = Directory('${root.path}/zuraffa_flutter');
+    await zuraffaDir.create(recursive: true);
+    await zuraffaFlutterDir.create(recursive: true);
+  });
+
+  tearDown(() async {
+    if (root.existsSync()) await root.delete(recursive: true);
+  });
+
+  test('a checkout that matches the emission verifies clean', () async {
+    await seedGoodTree();
+
+    final result = await SelfHostVerifier().verify(
+      manifest: manifest,
+      zuraffaDir: zuraffaDir.path,
+      zuraffaFlutterDir: zuraffaFlutterDir.path,
+    );
+
+    expect(result.ok, isTrue, reason: 'drifted: ${result.drifted}');
+    expect(result.drifted, isEmpty);
+  });
+
+  test('a missing file is reported as drift', () async {
+    await seedGoodTree();
+    File(
+      '${zuraffaDir.path}/lib/src/capabilities/session_adapter.dart',
+    ).deleteSync();
+
+    final result = await SelfHostVerifier().verify(
+      manifest: manifest,
+      zuraffaDir: zuraffaDir.path,
+      zuraffaFlutterDir: zuraffaFlutterDir.path,
+    );
+
+    expect(result.ok, isFalse);
+    expect(
+      result.drifted,
+      contains('zuraffa/lib/src/capabilities/session_adapter.dart'),
+    );
+  });
+
+  test('a manual edit is reported as drift', () async {
+    await seedGoodTree();
+    final barrel = File('${zuraffaFlutterDir.path}/lib/zuraffa_flutter.dart');
+    barrel.writeAsStringSync('${barrel.readAsStringSync()}\n// hand edit\n');
+
+    final result = await SelfHostVerifier().verify(
+      manifest: manifest,
+      zuraffaDir: zuraffaDir.path,
+      zuraffaFlutterDir: zuraffaFlutterDir.path,
+    );
+
+    expect(result.ok, isFalse);
+    expect(
+      result.drifted,
+      contains('zuraffa_flutter/lib/zuraffa_flutter.dart'),
+    );
+  });
+
+  test('verification is deterministic', () async {
+    await seedGoodTree();
+    final a = await SelfHostVerifier().verify(
+      manifest: manifest,
+      zuraffaDir: zuraffaDir.path,
+      zuraffaFlutterDir: zuraffaFlutterDir.path,
+    );
+    final b = await SelfHostVerifier().verify(
+      manifest: manifest,
+      zuraffaDir: zuraffaDir.path,
+      zuraffaFlutterDir: zuraffaFlutterDir.path,
+    );
+    expect(a.ok, b.ok);
+    expect(a.drifted, b.drifted);
+  });
+}
