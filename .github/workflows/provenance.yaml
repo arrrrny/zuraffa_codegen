@@ -1,0 +1,42 @@
+# Provenance gate (ZCG-002): emitted code must be deterministically sourced.
+#
+# A generator's output is only trustworthy when it is reproducible: same input
+# -> byte-identical output, with no timestamps, absolute paths, or hash-order
+# iteration (AGENTS.md rule 3). This job re-runs the suite that pins the
+# generator's determinism so a provenance regression fails the build.
+name: provenance
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+env:
+  dart_sdk_version: "3.13.3"
+
+jobs:
+  deterministic:
+    name: deterministic output (golden + version provenance)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.dart_sdk_version }}
+
+      - name: Install dependencies
+        run: dart pub get --no-example
+
+      - name: Version provenance is single-sourced
+        # packageVersion and zfaToolVersion must not drift (test/version_test.dart).
+        run: dart test test/version_test.dart
+
+      - name: Generator output is deterministic
+        # Golden fixtures pin byte-identical emission across runs.
+        run: dart test test/tdd_verify_test.dart
