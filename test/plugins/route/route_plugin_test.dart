@@ -99,7 +99,9 @@ void main() {
       expect(source, contains('path: ProductDetailViewRoute.path'));
       expect(
         source,
-        contains('ProductDetailViewRoute.paramsFrom(_zuraffaRouteState(state))'),
+        contains(
+          'ProductDetailViewRoute.paramsFrom(_zuraffaRouteState(state))',
+        ),
       );
       expect(source, contains('redirect:'));
     });
