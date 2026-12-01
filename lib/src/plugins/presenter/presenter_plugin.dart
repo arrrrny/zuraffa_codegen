@@ -74,10 +74,7 @@ class PresenterPlugin extends ZuraffaCodegenPlugin {
   String emitPresenter(VpcFeature feature) => CodeBuilderFactory.emit(
     Library(
       (b) => b
-        ..directives.addAll([
-          Directive.import(SpecUrls.zuraffa),
-          Directive.import(SpecUrls.zorphyAnnotation),
-        ])
+        ..directives.add(Directive.import(SpecUrls.zuraffa))
         ..body.add(presenterClass(feature)),
     ),
   );

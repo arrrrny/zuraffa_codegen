@@ -83,7 +83,7 @@ class ViewPlugin extends ZuraffaCodegenPlugin {
                     ..symbol = 'AsyncSlice'
                     ..types.add(refer(slice.type)),
                 )
-                ..body = Code('return uiState.value.${slice.name}Slice;'),
+                ..body = Code('return uiState.value.${slice.name};'),
             ),
         ]),
     );
@@ -93,10 +93,7 @@ class ViewPlugin extends ZuraffaCodegenPlugin {
   String emitView(VpcFeature feature) => CodeBuilderFactory.emit(
     Library(
       (b) => b
-        ..directives.addAll([
-          Directive.import(SpecUrls.zuraffa),
-          Directive.import(SpecUrls.zorphyAnnotation),
-        ])
+        ..directives.add(Directive.import(SpecUrls.zuraffa))
         ..body.add(viewClass(feature)),
     ),
   );

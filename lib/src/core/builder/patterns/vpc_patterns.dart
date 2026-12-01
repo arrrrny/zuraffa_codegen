@@ -64,7 +64,8 @@ class VpcFeature {
 
   /// Every distinct slice this feature's UI state exposes, in first-declared
   /// order: one per intent, deduplicated by name (two intents may settle the
-  /// same slice), plus the `submit` slice the form draft commits through.
+  /// same slice). The `submit` slice the form draft commits through is declared
+  /// on the UI state but not derived here, so it is not part of this list.
   List<({String name, String type})> get slices {
     final seen = <String>{};
     return [
