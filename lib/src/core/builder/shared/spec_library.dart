@@ -1,0 +1,48 @@
+/// Typed `Reference` builders for the three Zuraffa v8 layers.
+///
+/// Every generated symbol the kernel emits is referenced through one of these
+/// helpers, so the package URI a symbol comes from is declared in exactly one
+/// place. Layer 1 is `zuraffa_core` + the zorphy annotations; Layer 3 is
+/// `zuraffa` / `zuraffa_flutter`. The generator (Layer 2) never names a Layer 3
+/// import in its own `lib/`, it only builds references that emitted code carries.
+library;
+
+import 'package:code_builder/code_builder.dart';
+
+/// The canonical `package:` URIs the generator references.
+abstract final class SpecUrls {
+  /// Layer 1 — the kernel descriptors and runtime.
+  static const String zuraffaCore = 'package:zuraffa_core/zuraffa_core.dart';
+
+  /// The zorphy v3 annotations (`@ZorphyEntity`, `ZorphyField<T, V>`, …).
+  static const String zorphyAnnotation =
+      'package:zorphy_annotation/zorphy_annotation.dart';
+
+  /// Layer 3 — the generated application package.
+  static const String zuraffa = 'package:zuraffa/zuraffa.dart';
+
+  /// Layer 3 — the generated Flutter package.
+  static const String zuraffaFlutter =
+      'package:zuraffa_flutter/zuraffa_flutter.dart';
+}
+
+/// Centralized, typed [Reference] builders.
+abstract final class SpecLibrary {
+  /// A symbol from Layer 1 (`package:zuraffa_core/zuraffa_core.dart`).
+  static Reference zuraffaCore(String symbol) =>
+      refer(symbol, SpecUrls.zuraffaCore);
+
+  /// A symbol from the zorphy annotations library.
+  static Reference zorphyAnnotation(String symbol) =>
+      refer(symbol, SpecUrls.zorphyAnnotation);
+
+  /// A symbol from Layer 3 (`package:zuraffa/zuraffa.dart`).
+  static Reference zuraffa(String symbol) => refer(symbol, SpecUrls.zuraffa);
+
+  /// A symbol from Layer 3 (`package:zuraffa_flutter/zuraffa_flutter.dart`).
+  static Reference zuraffaFlutter(String symbol) =>
+      refer(symbol, SpecUrls.zuraffaFlutter);
+
+  /// The `ZorphyField<T, V>` descriptor reference.
+  static Reference zorphyField() => zorphyAnnotation('ZorphyField');
+}
