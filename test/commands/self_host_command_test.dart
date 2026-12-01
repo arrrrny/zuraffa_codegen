@@ -112,9 +112,10 @@ void main() {
 
   test('a stray positional is rejected as an unexpected argument', () async {
     final err = StringBuffer();
-    final code = await selfHostCommand(
-      coreBarrelPath: barrel,
-    ).run(['emit', 'extra'], CliRunContext(stdout: StringBuffer(), stderr: err, cwd: root.path));
+    final code = await selfHostCommand(coreBarrelPath: barrel).run([
+      'emit',
+      'extra',
+    ], CliRunContext(stdout: StringBuffer(), stderr: err, cwd: root.path));
 
     expect(code, ExitProtocol.usage);
     expect(err.toString(), contains('unexpected argument extra'));
@@ -131,38 +132,46 @@ void main() {
     expect(File('${zuraffaDir.path}/lib/zuraffa.dart').existsSync(), isTrue);
   });
 
-  test('resolves the core barrel from a relative rootUri against the config dir', () async {
-    // A path dep's rootUri is written relative to the package_config.json in
-    // .dart_tool (e.g. ../../zuraffa_core), not the process CWD. From the
-    // package root the old CWD-relative join landed two levels too high.
-    final coreRoot = Directory('${root.path}/vendor/zuraffa_core');
-    await coreRoot.create(recursive: true);
-    File('${coreRoot.path}/lib/zuraffa_core.dart').createSync(recursive: true);
-    File('${coreRoot.path}/lib/zuraffa_core.dart').writeAsStringSync(
-      "export 'src/core.dart' show Result;\n",
-    );
-    File('${coreRoot.path}/lib/src/core.dart')
-        .createSync(recursive: true);
-    File('${coreRoot.path}/lib/src/core.dart')
-        .writeAsStringSync('class Result {}\n');
+  test(
+    'resolves the core barrel from a relative rootUri against the config dir',
+    () async {
+      // A path dep's rootUri is written relative to the package_config.json in
+      // .dart_tool (e.g. ../../zuraffa_core), not the process CWD. From the
+      // package root the old CWD-relative join landed two levels too high.
+      final coreRoot = Directory('${root.path}/vendor/zuraffa_core');
+      await coreRoot.create(recursive: true);
+      File(
+        '${coreRoot.path}/lib/zuraffa_core.dart',
+      ).createSync(recursive: true);
+      File(
+        '${coreRoot.path}/lib/zuraffa_core.dart',
+      ).writeAsStringSync("export 'src/core.dart' show Result;\n");
+      File('${coreRoot.path}/lib/src/core.dart').createSync(recursive: true);
+      File(
+        '${coreRoot.path}/lib/src/core.dart',
+      ).writeAsStringSync('class Result {}\n');
 
-    final toolDir = Directory('${root.path}/.dart_tool');
-    await toolDir.create(recursive: true);
-    File('${toolDir.path}/package_config.json').writeAsStringSync(
-      '{"configVersion":2,"packages":['
-      '{"name":"zuraffa_core","rootUri":"../vendor/zuraffa_core",'
-      '"packageUri":"lib/","languageVersion":"3.0"}]}',
-    );
+      final toolDir = Directory('${root.path}/.dart_tool');
+      await toolDir.create(recursive: true);
+      File('${toolDir.path}/package_config.json').writeAsStringSync(
+        '{"configVersion":2,"packages":['
+        '{"name":"zuraffa_core","rootUri":"../vendor/zuraffa_core",'
+        '"packageUri":"lib/","languageVersion":"3.0"}]}',
+      );
 
-    // No coreBarrelPath override — the command must resolve it from cwd.
-    final out = StringBuffer();
-    final err = StringBuffer();
-    final code = await selfHostCommand().run(
-      ['emit', '--zuraffa', zuraffaDir.path, '--zuraffa-flutter', flutterDir.path],
-      CliRunContext(stdout: out, stderr: err, cwd: root.path),
-    );
+      // No coreBarrelPath override — the command must resolve it from cwd.
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final code = await selfHostCommand().run([
+        'emit',
+        '--zuraffa',
+        zuraffaDir.path,
+        '--zuraffa-flutter',
+        flutterDir.path,
+      ], CliRunContext(stdout: out, stderr: err, cwd: root.path));
 
-    expect(code, ExitProtocol.success, reason: err.toString());
-    expect(File('${zuraffaDir.path}/lib/zuraffa.dart').existsSync(), isTrue);
-  });
+      expect(code, ExitProtocol.success, reason: err.toString());
+      expect(File('${zuraffaDir.path}/lib/zuraffa.dart').existsSync(), isTrue);
+    },
+  );
 }

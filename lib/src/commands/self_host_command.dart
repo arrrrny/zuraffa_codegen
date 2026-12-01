@@ -180,7 +180,10 @@ String? _resolveCoreBarrel(String? cwd) {
   final configDir = p.dirname(config.absolute.path);
   for (final entry in packages) {
     if (entry is Map && entry['name'] == 'zuraffa_core') {
-      final root = _resolveRootUri(entry['rootUri'] as String? ?? '', configDir);
+      final root = _resolveRootUri(
+        entry['rootUri'] as String? ?? '',
+        configDir,
+      );
       return p.join(root, 'lib', 'zuraffa_core.dart');
     }
   }
