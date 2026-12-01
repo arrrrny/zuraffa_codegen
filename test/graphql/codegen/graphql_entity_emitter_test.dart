@@ -52,7 +52,7 @@ void main() {
     expect(code, contains(r'final String id;'));
     expect(code, contains(r'final String title;'));
     expect(code, contains(r'final double? rating;'));
-    expect(code, contains(r'final List<String> tags;'));
+    expect(code, contains(r'final List<String>? tags;'));
     expect(code, contains(r'final $Category? category;'));
     expect(code, contains('required this.id'));
     expect(code, contains('required this.title'));
