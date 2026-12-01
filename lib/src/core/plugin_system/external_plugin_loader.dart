@@ -190,8 +190,16 @@ Future<ZfaPluginContract> loadExternalPlugin(
 /// A [PluginTransport] that speaks JSON-RPC 2.0 over a child process's stdio.
 class _StdioPluginTransport implements PluginTransport {
   Process? _process;
-  int _nextId = 0;
   Stream<String>? _lines;
+
+  /// A bounded tail of the plugin's stderr, kept for diagnostics.
+  ///
+  /// Draining stderr is not optional: a plugin that writes more than the OS
+  /// pipe buffer (~64KB) before answering would otherwise block on that write
+  /// and never emit its reply. The tail is capped so a chatty plugin cannot
+  /// grow it without bound.
+  final List<String> _stderrLines = [];
+  static const int _maxStderrLines = 20;
 
   @override
   Future<void> start(String command, List<String> arguments) async {
@@ -203,7 +211,23 @@ class _StdioPluginTransport implements PluginTransport {
         .transform(utf8.decoder)
         .transform(const LineSplitter())
         .asBroadcastStream();
+    // Always drain stderr — an unread pipe deadlocks a chatty plugin — and keep
+    // the last few lines so a crash can be reported with its real cause.
+    process.stderr
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen(
+          (line) {
+            _stderrLines.add(line);
+            if (_stderrLines.length > _maxStderrLines) {
+              _stderrLines.removeAt(0);
+            }
+          },
+          onError: (_) {},
+        );
   }
+
+  String get _stderrTail => _stderrLines.join('\n');
 
   @override
   Future<Map<String, Object?>> request(
@@ -218,54 +242,108 @@ class _StdioPluginTransport implements PluginTransport {
         fixHint: 'call start() before request()',
       );
     }
-    final id = _nextId++;
     final request = jsonEncode({
       'jsonrpc': '2.0',
-      'id': id,
+      'id': 1,
       'method': method,
       'params': params,
     });
 
-    // Subscribe before writing so the reply line cannot be missed; await after.
-    final lineFuture = lines.first.timeout(
-      const Duration(seconds: 30),
-      onTimeout: () =>
-          throw TimeoutException('plugin "$method" did not answer within 30s'),
+    // Subscribe before writing so the reply line cannot be missed, and hold the
+    // subscription so it can be cancelled when this request settles — a
+    // `.first` on a broadcast stream leaves the subscription pending on timeout.
+    final done = Completer<String>();
+    final subscription = lines.listen(
+      (line) {
+        if (!done.isCompleted) done.complete(line);
+      },
+      onError: (Object error, StackTrace stack) {
+        if (!done.isCompleted) done.completeError(error, stack);
+      },
     );
-    process.stdin.writeln(request);
-    await process.stdin.flush();
-    final line = await lineFuture;
-    final decoded = jsonDecode(line);
-    if (decoded is! Map<String, Object?>) {
-      throw ZfaMisuseError(
-        'plugin "$method" reply is not a JSON object',
-        fixHint: 'a plugin must answer with one JSON-RPC 2.0 response object',
-      );
+    // A plugin that crashed or exited non-zero never answers; surface that as
+    // the real cause instead of a generic 30s timeout.
+    final exitFuture = process.exitCode.then((code) {
+      if (!done.isCompleted) {
+        final tail = _stderrTail;
+        done.completeError(
+          ZfaMisuseError(
+            'plugin "$method" exited with code $code before answering'
+            '${tail.isEmpty ? '' : ' (stderr: $tail)'}',
+            fixHint:
+                'run the plugin command by hand to see why it exited; a healthy '
+                'plugin answers $method with a '
+                'pluginApiVersion ${ZfaPluginContract.pluginApiVersion} contract',
+          ),
+        );
+      }
+    });
+    final timer = Timer(const Duration(seconds: 30), () {
+      if (!done.isCompleted) {
+        done.completeError(
+          TimeoutException('plugin "$method" did not answer within 30s'),
+        );
+      }
+    });
+
+    try {
+      process.stdin.writeln(request);
+      await process.stdin.flush();
+      final line = await done.future;
+      final decoded = jsonDecode(line);
+      if (decoded is! Map<String, Object?>) {
+        throw ZfaMisuseError(
+          'plugin "$method" reply is not a JSON object',
+          fixHint: 'a plugin must answer with one JSON-RPC 2.0 response object',
+        );
+      }
+      final error = decoded['error'];
+      if (error != null) {
+        throw ZfaMisuseError(
+          'plugin "$method" returned an error: $error',
+          fixHint: 'fix the plugin so it answers $method with a contract result',
+        );
+      }
+      final result = decoded['result'];
+      if (result is! Map<String, Object?>) {
+        throw ZfaMisuseError(
+          'plugin "$method" result is not an object',
+          fixHint:
+              'the plugin result must be a pluginApiVersion '
+              '${ZfaPluginContract.pluginApiVersion} contract object',
+        );
+      }
+      return result;
+    } finally {
+      timer.cancel();
+      await subscription.cancel();
+      // `exitFuture` never throws (it guards on `done.isCompleted`), so it is
+      // safe to leave it to settle on its own after the process closes.
+      unawaited(exitFuture);
     }
-    final error = decoded['error'];
-    if (error != null) {
-      throw ZfaMisuseError(
-        'plugin "$method" returned an error: $error',
-        fixHint: 'fix the plugin so it answers $method with a contract result',
-      );
-    }
-    final result = decoded['result'];
-    if (result is! Map<String, Object?>) {
-      throw ZfaMisuseError(
-        'plugin "$method" result is not an object',
-        fixHint:
-            'the plugin result must be a pluginApiVersion '
-            '${ZfaPluginContract.pluginApiVersion} contract object',
-      );
-    }
-    return result;
   }
 
   @override
   Future<void> close() async {
     final process = _process;
     if (process == null) return;
-    await process.stdin.close();
-    await process.exitCode;
+    _process = null;
+    try {
+      await process.stdin.close();
+    } catch (_) {
+      // The process may already be gone; nothing to close.
+    }
+    // Bounded wait: a plugin that ignores stdin EOF must not hang the finally.
+    try {
+      await process.exitCode.timeout(
+        const Duration(seconds: 5),
+        onTimeout: () {
+          process.kill();
+          return process.exitCode;
+        },
+      );
+    } catch (_) {
+      // Best-effort teardown; never let close() throw.
+    }
   }
 }

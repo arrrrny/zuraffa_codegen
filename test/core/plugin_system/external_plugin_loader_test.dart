@@ -7,9 +7,10 @@ import 'package:zuraffa_codegen/src/core/plugin_system/external_plugin_loader.da
 /// A [PluginTransport] whose reply is fixed in advance, so a test drives the
 /// loader without a process or a pipe.
 class _FakeTransport implements PluginTransport {
-  _FakeTransport(this._reply);
+  _FakeTransport(this._reply, {this.throws = false});
 
   final String _reply;
+  final bool throws;
   int startCalls = 0;
   final List<String> startedCommands = [];
   final List<Object?> requests = [];
@@ -26,6 +27,12 @@ class _FakeTransport implements PluginTransport {
     Map<String, Object?> params,
   ) async {
     requests.add(method);
+    if (throws) {
+      throw ZfaMisuseError(
+        'plugin "$method" did not answer within 30s',
+        fixHint: 'start the plugin process and check its command',
+      );
+    }
     return jsonDecode(_reply) as Map<String, Object?>;
   }
 
@@ -162,6 +169,23 @@ plugins:
       await loadExternalPlugin(
         ExternalPluginConfig(id: 'zfa.forms', command: 'zfa-forms'),
         transport: tracking,
+      );
+      expect(closed, isTrue);
+    });
+
+    test('a request failure propagates and still closes the transport', () async {
+      final transport = _FakeTransport(contractJson, throws: true);
+      var closed = false;
+      final tracking = _TrackingTransport(
+        transport,
+        onclose: () => closed = true,
+      );
+      await expectLater(
+        loadExternalPlugin(
+          ExternalPluginConfig(id: 'zfa.forms', command: 'zfa-forms'),
+          transport: tracking,
+        ),
+        throwsA(isA<ZfaMisuseError>()),
       );
       expect(closed, isTrue);
     });
