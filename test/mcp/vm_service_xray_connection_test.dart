@@ -30,6 +30,13 @@ void main() {
       expect(xrayWebSocketUri(Uri.parse(uri)).toString(), uri);
     });
 
+    test('appends /ws to a path ending in ws but not the /ws segment', () {
+      expect(
+        xrayWebSocketUri(Uri.parse('http://host/abcws')).toString(),
+        'ws://host/abcws/ws',
+      );
+    });
+
     test('rejects an unsupported scheme instead of guessing one', () {
       expect(
         () => xrayWebSocketUri(Uri.parse('unix:/tmp/vm.sock')),

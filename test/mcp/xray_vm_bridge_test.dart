@@ -274,6 +274,29 @@ void main() {
       );
     });
 
+    test('rejects a record whose value is not an object', () async {
+      final vm = _FakeXrayVm(
+        answer: (_, _) => jsonEncode({
+          'store': 'Product',
+          'records': [
+            {'key': 'sku-1', 'value': 'not-an-object'},
+          ],
+        }),
+      );
+      final bridge = XrayVmBridge(connection: vm);
+
+      await expectLater(
+        bridge.queryStore(XrayStoreQuery(store: 'Product')),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            contains('record value'),
+          ),
+        ),
+      );
+    });
+
     test('tries every seam candidate and uses the one that answers', () async {
       final vm = _FakeXrayVm(
         available: const [
