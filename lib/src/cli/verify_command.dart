@@ -101,7 +101,14 @@ String resolveDartExecutable() {
   if (flutterRoot != null && flutterRoot.isNotEmpty) {
     final candidate = p.join(flutterRoot, 'bin', 'dart');
     if (File(candidate).existsSync()) return candidate;
-    final cache = p.join(flutterRoot, 'bin', 'cache', 'dart-sdk', 'bin', 'dart');
+    final cache = p.join(
+      flutterRoot,
+      'bin',
+      'cache',
+      'dart-sdk',
+      'bin',
+      'dart',
+    );
     if (File(cache).existsSync()) return cache;
   }
   return 'dart';
