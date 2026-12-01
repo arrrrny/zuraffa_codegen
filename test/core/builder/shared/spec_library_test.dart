@@ -33,6 +33,10 @@ void main() {
       expect(SpecUrls.goRouter, 'package:go_router/go_router.dart');
     });
 
+    test('the TUI runtime is declared once', () {
+      expect(SpecUrls.zuraffaTui, 'package:zuraffa_tui/zuraffa_tui.dart');
+    });
+
     test('every URI is a package: URI', () {
       for (final uri in [
         SpecUrls.zuraffaCore,
