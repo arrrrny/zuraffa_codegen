@@ -6,6 +6,7 @@ library;
 
 export 'src/cli/catalog_command.dart';
 export 'src/cli/zfa_cli.dart';
+export 'src/mcp/zfa_mcp_server.dart';
 export 'src/core/builder/factories/route_factory.dart';
 export 'src/core/builder/factories/vpc_factory.dart';
 export 'src/core/builder/patterns/vpc_patterns.dart';
