@@ -24,6 +24,9 @@ abstract final class SpecUrls {
   /// Layer 3 — the generated Flutter package.
   static const String zuraffaFlutter =
       'package:zuraffa_flutter/zuraffa_flutter.dart';
+
+  /// The navigation runtime the generated router is built on.
+  static const String goRouter = 'package:go_router/go_router.dart';
 }
 
 /// Centralized, typed [Reference] builders.

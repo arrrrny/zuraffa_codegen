@@ -1,0 +1,281 @@
+/// Typed route emission: `@ZfaRoute` definitions, `RouteParams` classes and a
+/// `GoRouter` configuration (ZCG-006 / issue #40).
+///
+/// The v8 route contract is typed end to end, so a path parameter reaches the
+/// view as its declared Dart type, never as a raw `String`:
+///
+///  * `<View>RouteParams extends RouteParams` — one typed field per path /
+///    query parameter plus a `fromState` factory that reads them off the
+///    `ZuraffaRouteState` a guard already receives;
+///  * a `@ZfaRoute`-annotated definition carrying the path and its guard list;
+///  * one `GoRouter` factory whose `routes` list registers every typed route
+///    behind a single `redirect` that consults the guards.
+library;
+
+import 'package:code_builder/code_builder.dart';
+
+import '../../core/builder/code_builder_factory.dart';
+import '../../core/builder/factories/route_factory.dart';
+import '../../core/builder/patterns/vpc_patterns.dart';
+import '../../core/builder/shared/spec_library.dart';
+import '../../core/plugin_system/capability.dart';
+import '../../core/plugin_system/plugin_interface.dart';
+
+/// Emits the typed route surface for one application.
+class RoutePlugin extends ZuraffaCodegenPlugin {
+  @override
+  String get id => 'route';
+
+  @override
+  String get name => 'Route plugin (typed @ZfaRoute, RouteParams, GoRouter)';
+
+  /// The `route` capability, distinct from `ui`: a route is a navigation edge,
+  /// not a widget, so a feature may ship views without a route (or a route
+  /// table with no feature views of its own).
+  @override
+  Set<Capability> get provides => const {Capability.route};
+
+  @override
+  Set<Capability> get dependsOn => const {Capability.state};
+
+  /// The `<View>RouteParams extends RouteParams` class: one typed field per
+  /// declared parameter, plus the `fromState` factory that reads them off a
+  /// `ZuraffaRouteState`.
+  Class routeParamsClass(RouteSpec route) {
+    final fields = <Field>[
+      for (final entry in route.pathParameters.entries)
+        _finalField(entry.key, refer(entry.value)),
+      for (final entry in route.queryParameters.entries)
+        _finalField(entry.key, refer(entry.value)),
+    ];
+    return Class(
+      (b) => b
+        ..name = route.paramsClass
+        ..extend = refer('RouteParams')
+        ..constructors.add(_paramsConstructor(route))
+        ..constructors.add(_fromStateFactory(route))
+        ..fields.addAll(fields),
+    );
+  }
+
+  /// The typed `@ZfaRoute` definition for [route].
+  ///
+  /// One `abstract final class <View>Route` carries the path, the `ZfaRoute`
+  /// value itself and a typed [routeParamsClass] accessor, so nothing in the
+  /// router or the view handles an untyped parameter map.
+  Class routeDefinition(RouteSpec route) {
+    final definitionName = '${route.className}Route';
+    return Class(
+      (b) => b
+        ..name = definitionName
+        ..abstract = true
+        ..modifier = ClassModifier.final$
+        ..docs.addAll(['/// The typed `@ZfaRoute` for [${route.className}].'])
+        ..fields.add(
+          Field(
+            (f) => f
+              ..name = 'path'
+              ..static = true
+              ..modifier = FieldModifier.constant
+              ..type = refer('String')
+              ..assignment = Code(_dartString(route.path)),
+          ),
+        )
+        ..fields.add(
+          Field(
+            (f) => f
+              ..name = 'name'
+              ..static = true
+              ..modifier = FieldModifier.constant
+              ..type = refer('String')
+              ..assignment = Code(_dartString(_lowerCamel(route.className))),
+          ),
+        )
+        ..fields.add(
+          Field(
+            (f) => f
+              ..name = 'route'
+              ..static = true
+              ..modifier = FieldModifier.constant
+              ..type = refer('ZfaRoute')
+              ..assignment = refer('ZfaRoute').call([], {
+                'path': refer('path'),
+                'name': refer('name'),
+                if (route.guards.isNotEmpty)
+                  'middleware': literalList(route.guards.map(refer)),
+              }).code,
+          ),
+        )
+        ..methods.add(
+          Method(
+            (m) => m
+              ..name = 'paramsFrom'
+              ..static = true
+              ..returns = refer(route.paramsClass)
+              ..requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = 'state'
+                    ..type = refer('ZuraffaRouteState'),
+                ),
+              )
+              ..body = Code(
+                'return ${route.paramsClass}.fromState(state: state);',
+              ),
+          ),
+        ),
+    );
+  }
+
+  /// The guard adapter: `canActivate` consults every declared guard in order
+  /// and rejects the route as soon as one says no.
+  Class guardedActivationClass(RouteSpec route) {
+    final guards = route.guards;
+    return Class(
+      (b) => b
+        ..name = '${route.className}Guard'
+        ..extend = refer('ZuraffaRouteGuard')
+        ..methods.add(
+          Method(
+            (m) => m
+              ..name = 'canActivate'
+              ..returns = refer('Future<bool>')
+              ..modifier = MethodModifier.async
+              ..requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = 'state'
+                    ..type = refer('ZuraffaRouteState'),
+                ),
+              )
+              ..body = Code(
+                [
+                  for (final guard in guards)
+                    'if (!await $guard().canActivate(state)) return false;',
+                  'return true;',
+                ].join('\n'),
+              ),
+          ),
+        )
+        ..methods.add(
+          Method(
+            (m) => m
+              ..name = 'onRejected'
+              ..returns = refer('String')
+              ..requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = 'state'
+                    ..type = refer('ZuraffaRouteState'),
+                ),
+              )
+              ..body = const Code("return '/';"),
+          ),
+        ),
+    );
+  }
+
+  /// Emits only the `RouteParams` class, as a standalone compilation unit.
+  String emitRouteParams(RouteSpec route) => CodeBuilderFactory.emit(
+    Library(
+      (b) => b
+        ..directives.add(Directive.import(SpecUrls.zuraffa))
+        ..body.add(routeParamsClass(route)),
+    ),
+  );
+
+  /// Emits only the `@ZfaRoute` definition, as a standalone compilation unit.
+  String emitRoute(RouteSpec route) => CodeBuilderFactory.emit(
+    Library(
+      (b) => b
+        ..directives.add(Directive.import(SpecUrls.zuraffa))
+        ..body.addAll([routeDefinition(route), guardedActivationClass(route)]),
+    ),
+  );
+
+  /// Emits only the guard adapter, as a standalone compilation unit.
+  String emitGuardedActivation(RouteSpec route) => CodeBuilderFactory.emit(
+    Library(
+      (b) => b
+        ..directives.add(Directive.import(SpecUrls.zuraffa))
+        ..body.add(guardedActivationClass(route)),
+    ),
+  );
+
+  /// Emits the `GoRouter` factory registering every route in [spec].
+  String emitRouter(RouterSpec spec) => CodeBuilderFactory.emit(
+    RouteFactory().routerLibrary(
+      functionName: spec.functionName,
+      routeSpecs: spec.routes,
+    ),
+  );
+
+  Constructor _paramsConstructor(RouteSpec route) => Constructor(
+    (c) => c
+      ..optionalParameters.addAll([
+        for (final entry in route.pathParameters.entries)
+          _named(entry.key, refer(entry.value)),
+        for (final entry in route.queryParameters.entries)
+          _named(entry.key, refer(entry.value)),
+      ])
+      ..initializers.addAll([
+        for (final entry in route.pathParameters.entries)
+          refer(entry.key).assign(refer(entry.key)).code,
+        for (final entry in route.queryParameters.entries)
+          refer(entry.key).assign(refer(entry.key)).code,
+      ]),
+  );
+
+  Constructor _fromStateFactory(RouteSpec route) => Constructor(
+    (c) => c
+      ..name = 'fromState'
+      ..factory = true
+      ..optionalParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'state'
+            ..named = true
+            ..required = true
+            ..type = refer('ZuraffaRouteState'),
+        ),
+      )
+      ..body = Code(
+        'return ${route.paramsClass}(\n'
+        '${[for (final entry in route.pathParameters.entries) '  ${entry.key}: ${_read(entry.key, entry.value, 'pathParameters')},', for (final entry in route.queryParameters.entries) '  ${entry.key}: ${_read(entry.key, entry.value, 'queryParameters')},'].join('\n')}\n'
+        ');',
+      ),
+  );
+
+  /// Reads one parameter off [source] and converts it to [type].
+  static String _read(String name, String type, String source) {
+    final raw = "state.$source['$name']";
+    return switch (type) {
+      'String' => "$raw ?? ''",
+      'int' => "int.tryParse($raw ?? '') ?? 0",
+      'double' => "double.tryParse($raw ?? '') ?? 0",
+      'bool' => "$raw == 'true'",
+      _ => '${refer(type).symbol}.fromWire($raw)',
+    };
+  }
+
+  static Parameter _named(String name, Reference type) => Parameter(
+    (p) => p
+      ..name = name
+      ..named = true
+      ..required = true
+      ..type = type,
+  );
+
+  static Field _finalField(String name, Reference type) => Field(
+    (b) => b
+      ..name = name
+      ..type = type
+      ..modifier = FieldModifier.final$,
+  );
+
+  static String _lowerCamel(String name) =>
+      '${name[0].toLowerCase()}${name.substring(1)}';
+
+  static String _dartString(String value) =>
+      "'${value.replaceAll(r'\', r'\\').replaceAll("'", r"\'")}'";
+}

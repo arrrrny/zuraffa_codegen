@@ -7,8 +7,8 @@ environment:
   sdk: ^3.11.0
 
 dependencies:
-  zorphy: ^3.0.0-dev.8
-  zorphy_annotation: ^3.0.0-dev.8
+  zorphy: ^3.0.0-dev.10
+  zorphy_annotation: ^3.0.0-dev.10
   # Layer 2 input contract (arrrrny/zuraffa#2259). zuraffa_core is `publish_to:
   # none` (it ships inside the arrrrny/zuraffa monorepo), so it is consumed from
   # git — the only source that resolves. The dependency_boundary_test pins its
