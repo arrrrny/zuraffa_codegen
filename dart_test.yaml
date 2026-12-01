@@ -1,0 +1,4 @@
+# Serial test execution — the mutation gate is timing-sensitive and the fleet
+# caps concurrency at 2 host-wide (forklift#176); this package runs serially so
+# a mutation run and its paired test never starve a shared worker.
+concurrency: 1
