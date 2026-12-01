@@ -2,6 +2,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/decorator_dispatcher.dart';
 import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/di/di_dda_plugin.dart';
+import 'package:zuraffa_codegen/src/dda/plugins/middleware/middleware_dda_plugin.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/route/route_dda_plugin.dart';
 
 void main() {
@@ -66,6 +67,23 @@ void main() {
       final result = dispatcher.dispatch([node]);
 
       expect(result.results, hasLength(2));
+    });
+
+    test('two decorators the SAME plugin handles each yield a result', () {
+      final middleware = DecoratorDispatcher([MiddlewareDdaPlugin()]);
+      const node = DecoratorAST(
+        name: 'Guarded',
+        decorators: [
+          DecoratorAnnotation(name: 'Auth'),
+          DecoratorAnnotation(name: 'Retry'),
+        ],
+      );
+
+      final result = middleware.dispatch([node]);
+
+      expect(result.results, hasLength(2));
+      expect(result.results.map((r) => r.annotation), ['Auth', 'Retry']);
+      expect(result.undispatched, isEmpty);
     });
   });
 }

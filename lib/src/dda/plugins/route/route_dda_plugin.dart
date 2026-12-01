@@ -22,7 +22,8 @@ class RouteDdaPlugin extends DdaPlugin {
 
   @override
   Spec emit(DecoratorAST node) {
-    final path = node.annotation('ZfaRoute')?.arguments['path'] ?? '/';
+    final raw = node.annotation('ZfaRoute')?.arguments['path'];
+    final path = raw is String ? raw : '/';
     return CodeBuilderFactory.buildClass(
       name: '${node.name}Route',
       fields: <Field>[

@@ -126,5 +126,25 @@ class OrdersController {
 
       expect(nodes.map((n) => n.name), ['A']);
     });
+
+    test('scanDirectory sorts paths so member order is deterministic', () async {
+      final fs = InMemoryFileSystem()
+        ..seed(
+          'lib/c.dart',
+          '@Service()\nclass C {\n  final int id;\n  C(this.id);\n}\n',
+        )
+        ..seed(
+          'lib/a.dart',
+          '@Service()\nclass A {\n  final int id;\n  A(this.id);\n}\n',
+        )
+        ..seed(
+          'lib/b.dart',
+          '@Service()\nclass B {\n  final int id;\n  B(this.id);\n}\n',
+        );
+
+      final nodes = await const AstScanner().scanDirectory(fs, 'lib');
+
+      expect(nodes.map((n) => n.name), ['A', 'B', 'C']);
+    });
   });
 }

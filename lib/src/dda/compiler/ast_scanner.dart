@@ -64,7 +64,8 @@ class AstScanner {
     String directory,
   ) async {
     final nodes = <DecoratorAST>[];
-    for (final path in await fileSystem.list(directory, recursive: true)) {
+    final paths = await fileSystem.list(directory, recursive: true)..sort();
+    for (final path in paths) {
       if (!_isScannable(path)) continue;
       nodes.addAll(await scanFile(fileSystem, path));
     }
@@ -106,10 +107,17 @@ class AstScanner {
     return result;
   }
 
+  /// The literal value of [expression], or null when it is not a literal.
+  ///
+  /// A non-literal argument (e.g. `@ZfaRoute(path: someConst)`) yields null so
+  /// the consuming plugin falls back to its documented default instead of
+  /// stringifying the expression source into malformed output.
   Object? _literalValue(Expression expression) => switch (expression) {
     BooleanLiteral(value: final value) => value,
     StringLiteral(stringValue: final value?) => value,
-    _ => expression.toSource(),
+    IntegerLiteral(value: final value) => value,
+    DoubleLiteral(value: final value) => value,
+    _ => null,
   };
 
   List<DecoratorField> _fieldsOf(ClassDeclaration declaration) {
