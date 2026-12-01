@@ -18,11 +18,11 @@ void main() {
   test('a scaffolded app compiles and passes zfa verify', () async {
     final coreRoot = _resolvedZuraffaCoreRoot();
     if (coreRoot == null) {
-      markTestSkipped(
+      fail(
         'zuraffa_core not resolvable from package_config.json — the '
-        'end-to-end verify gate needs the resolved kernel checkout',
+        'end-to-end verify gate is the PR\'s headline acceptance criterion '
+        'and must actually run, not skip',
       );
-      return;
     }
 
     final temp = Directory.systemTemp.createTempSync('zfa_e2e_');
@@ -47,7 +47,8 @@ void main() {
         '  zuraffa_core:\n'
             '    git:\n'
             '      url: https://github.com/arrrrny/zuraffa.git\n'
-            '      path: zuraffa_core',
+            '      path: zuraffa_core\n'
+            '      ref: 052f54d5d0135bd91e4f8f8c37cbccde36e1bffa',
         '  zuraffa_core:\n'
             '    path: ${coreRoot.path}',
       ),

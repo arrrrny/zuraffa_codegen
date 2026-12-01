@@ -21,13 +21,28 @@ class ScaffoldFile {
 
 /// Whether [appName] is a valid Dart package name.
 ///
-/// Lowercase, starts with a letter or underscore, and contains only
-/// lowercase letters, digits and underscores — the `pub` package-name rule.
+/// Lowercase, starts with a letter or underscore, contains only lowercase
+/// letters, digits and underscores — the `pub` package-name rule — and is not
+/// a Dart reserved word (which `pub` also rejects as a package name).
 bool isValidAppName(String appName) {
   if (appName.isEmpty) return false;
   if (!RegExp(r'^[a-z_]').hasMatch(appName)) return false;
-  return RegExp(r'^[a-z0-9_]+$').hasMatch(appName);
+  if (!RegExp(r'^[a-z0-9_]+$').hasMatch(appName)) return false;
+  return !_dartReservedWords.contains(appName);
 }
+
+/// Dart reserved words that `pub` rejects as package names.
+const Set<String> _dartReservedWords = {
+  'abstract', 'as', 'assert', 'async', 'await', 'base', 'break', 'case',
+  'catch', 'class', 'const', 'continue', 'covariant', 'default', 'deferred',
+  'do', 'dynamic', 'else', 'enum', 'export', 'extends', 'extension', 'external',
+  'factory', 'false', 'final', 'finally', 'for', 'function', 'get', 'hide',
+  'if', 'implements', 'import', 'in', 'interface', 'is', 'late', 'library',
+  'mixin', 'new', 'null', 'of', 'on', 'operator', 'part', 'required', 'rethrow',
+  'return', 'sealed', 'set', 'show', 'static', 'super', 'switch', 'sync',
+  'this', 'throw', 'true', 'try', 'type', 'typedef', 'var', 'void', 'when',
+  'while', 'with', 'yield',
+};
 
 /// The full set of starter files for an app named [appName].
 ///
@@ -60,6 +75,7 @@ dependencies:
     git:
       url: https://github.com/arrrrny/zuraffa.git
       path: zuraffa_core
+      ref: 052f54d5d0135bd91e4f8f8c37cbccde36e1bffa
 dev_dependencies:
   lints: ^6.1.0
   test: ^1.32.0
@@ -70,6 +86,7 @@ dependencies:
     git:
       url: https://github.com/arrrrny/zuraffa.git
       path: zuraffa_core
+      ref: 052f54d5d0135bd91e4f8f8c37cbccde36e1bffa
 dev_dependencies:
   lints: ^6.1.0
   test: ^1.32.0
