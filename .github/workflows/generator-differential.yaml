@@ -1,0 +1,43 @@
+# Generator differential gate (ZCG-002 / arrrrny/zuraffa#2259).
+#
+# The hand-written generator must stay output-compatible with the reference
+# emitter: regenerating the checked-in fixtures must produce byte-identical
+# output, and the conformance suite must stay green. A drift between the live
+# generator and the pinned golden output fails here.
+name: generator-differential
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+env:
+  dart_sdk_version: "3.13.3"
+
+jobs:
+  differential:
+    name: generator output matches golden fixtures
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.dart_sdk_version }}
+
+      - name: Install dependencies
+        run: dart pub get --no-example
+
+      - name: Regenerate fixtures and diff against golden
+        # The auditor's golden test copies the fixtures into a clean workspace
+        # and asserts byte-identical verification output; a generator drift
+        # surfaces as a golden mismatch here.
+        run: dart test test/tdd_verify_test.dart
+
+      - name: Conformance scans stay green
+        run: dart test test/core test/release
