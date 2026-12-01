@@ -23,6 +23,7 @@ export 'src/plugins/state/state_plugin.dart';
 export 'src/plugins/view/view_plugin.dart';
 export 'src/mutation/mutation_gate.dart';
 export 'src/core/plugin_system/capability.dart';
+export 'src/core/plugin_system/default_registry.dart';
 export 'src/core/plugin_system/plugin_context.dart';
 export 'src/core/plugin_system/plugin_interface.dart';
 export 'src/core/plugin_system/plugin_lifecycle.dart';

@@ -193,7 +193,8 @@ class ZfaCatalog {
         });
 
     final repositories =
-        input.entities.map((e) => '${e.name}Repository').toList()..sort();
+        input.entities.map((e) => '${e.name}Repository').toSet().toList()
+          ..sort();
 
     final datasources =
         input.entities
@@ -204,6 +205,7 @@ class ZfaCatalog {
                 'Mock${e.name}DataSource',
               ],
             )
+            .toSet()
             .toList()
           ..sort();
 

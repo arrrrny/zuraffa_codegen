@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/catalog/zfa_catalog.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/default_registry.dart';
 import 'package:zuraffa_codegen/src/mcp/zfa_mcp_server.dart';
 
 void main() {
@@ -18,7 +20,7 @@ void main() {
         'id': 1,
         'method': 'initialize',
         'params': <String, Object?>{},
-      });
+      })!;
 
       expect(response['jsonrpc'], '2.0');
       expect(response['id'], 1);
@@ -28,13 +30,50 @@ void main() {
       expect(capabilities['tools'], isA<Map<String, Object?>>());
     });
 
+    test(
+      'initialize negotiates the client protocol version when supported',
+      () {
+        final response = server.handle({
+          'jsonrpc': '2.0',
+          'id': 1,
+          'method': 'initialize',
+          'params': {'protocolVersion': kZfaMcpProtocolVersion},
+        })!;
+
+        final result = response['result'] as Map<String, Object?>;
+        expect(result['protocolVersion'], kZfaMcpProtocolVersion);
+      },
+    );
+
+    test('initialize falls back to the server version when the client '
+        'requests an unknown one', () {
+      final response = server.handle({
+        'jsonrpc': '2.0',
+        'id': 1,
+        'method': 'initialize',
+        'params': {'protocolVersion': '1999-01-01'},
+      })!;
+
+      final result = response['result'] as Map<String, Object?>;
+      expect(result['protocolVersion'], kZfaMcpProtocolVersion);
+    });
+
+    test('a notification (no id) is not answered', () {
+      final response = server.handle({
+        'jsonrpc': '2.0',
+        'method': 'notifications/initialized',
+      });
+
+      expect(response, isNull);
+    });
+
     test('tools/list advertises the zuraffa_catalog tool', () {
       final response = server.handle({
         'jsonrpc': '2.0',
         'id': 2,
         'method': 'tools/list',
         'params': <String, Object?>{},
-      });
+      })!;
 
       final tools = (response['result'] as Map)['tools'] as List;
       final names = tools
@@ -65,7 +104,7 @@ void main() {
             },
           },
         },
-      });
+      })!;
 
       final result = response['result'] as Map<String, Object?>;
       expect(result['isError'], isNot(true));
@@ -84,7 +123,7 @@ void main() {
         'id': 4,
         'method': 'no/such/method',
         'params': <String, Object?>{},
-      });
+      })!;
       final error = response['error'] as Map<String, Object?>;
       expect(error['code'], -32601);
     });
@@ -95,7 +134,7 @@ void main() {
         'id': 5,
         'method': 'tools/call',
         'params': {'name': 'no_such_tool', 'arguments': <String, Object?>{}},
-      });
+      })!;
       final result = response['result'] as Map<String, Object?>;
       expect(result['isError'], true);
     });
@@ -118,6 +157,60 @@ void main() {
         expect((decoded['result'] as Map)['tools'], isA<List>());
       },
     );
+
+    test(
+      'serve answers a non-object line with -32600 Invalid Request',
+      () async {
+        final input = Stream<List<int>>.fromIterable([utf8.encode('42\n')]);
+        final buffer = StringBuffer();
+        final sink = _BufferSink(buffer);
+        await serve(input: input, output: sink, server: server);
+        final decoded =
+            jsonDecode(buffer.toString().trim()) as Map<String, Object?>;
+        expect(decoded['id'], isNull);
+        final error = decoded['error'] as Map<String, Object?>;
+        expect(error['code'], -32600);
+      },
+    );
+
+    test('serve never answers a notification line', () async {
+      final input = Stream<List<int>>.fromIterable([
+        utf8.encode('{"jsonrpc":"2.0","method":"notifications/initialized"}\n'),
+      ]);
+      final buffer = StringBuffer();
+      final sink = _BufferSink(buffer);
+      await serve(input: input, output: sink, server: server);
+      expect(buffer.toString().trim(), isEmpty);
+    });
+
+    test(
+      'the tool catalog matches the CLI default registry (no divergence)',
+      () {
+        final response = server.handle({
+          'jsonrpc': '2.0',
+          'id': 6,
+          'method': 'tools/call',
+          'params': {
+            'name': 'zuraffa_catalog',
+            'arguments': <String, Object?>{},
+          },
+        })!;
+        final result = response['result'] as Map<String, Object?>;
+        final text =
+            ((result['content'] as List).single as Map)['text'] as String;
+        final decoded = jsonDecode(text) as Map<String, Object?>;
+        final toolContractIds = (decoded['contractIds'] as List).cast<String>();
+
+        // The CLI builds its catalog from the same shared default registry.
+        final cliCatalog = ZfaCatalog.fromSymbols(
+          registry: zfaDefaultRegistry(),
+        );
+        final cliContractIds = cliCatalog.contractIds;
+
+        expect(toolContractIds, cliContractIds);
+        expect(toolContractIds, isNotEmpty);
+      },
+    );
   });
 }
 
@@ -131,6 +224,8 @@ class _BufferSink implements IOSink {
   void writeln([Object? object = '']) => _buffer.writeln(object);
   @override
   Future<void> flush() async {}
+  @override
+  Future<void> close() async {}
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
