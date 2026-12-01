@@ -237,6 +237,28 @@ void main() {
       expect(result.reasons.single, contains('assets/icons'));
     });
 
+    test(
+      'passes when a declared asset DIRECTORY holds a nested file',
+      () async {
+        final fileSystem = InMemoryFileSystem()
+          ..seed(
+            'pubspec.yaml',
+            'name: sample_app\n'
+                'flutter:\n'
+                '  assets:\n'
+                '    - assets/icons/\n',
+          )
+          ..seed('assets/icons/nested/deep.svg', 'svg');
+
+        final result = await SkinPlugin().verify(
+          GenerationContext.create(fileSystem: fileSystem),
+        );
+
+        expect(result.isValid, isTrue);
+        expect(result.reasons, isEmpty);
+      },
+    );
+
     test('fails closed when there is no pubspec to scan', () async {
       final result = await SkinPlugin().verify(
         GenerationContext.create(fileSystem: InMemoryFileSystem()),
