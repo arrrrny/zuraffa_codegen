@@ -56,13 +56,13 @@ abstract final class UseCasePatterns {
     );
   }
 
-  /// The `call(Intent intent, ZfaContext ctx)` entry point for [kind].
-  static Method callMethod(
+  /// The `execute(Intent intent, ZfaContext ctx)` override for [kind].
+  static Method executeMethod(
     String outputType,
     String intentType,
     UseCaseKind kind,
   ) => CodeBuilderFactory.buildMethod(
-    name: 'call',
+    name: 'execute',
     returns: returnType(outputType, kind),
     parameters: [
       Parameter(
