@@ -88,6 +88,26 @@ void main() {
     expect(r.strictPass, isFalse);
   });
 
+  test(
+    'shape detection is not fooled by a quoted <testsuite in a compact report',
+    () {
+      // A compact fixture whose text happens to quote `<testsuite` must still be
+      // routed to the mutant parser, not the xunit one (finding #7).
+      final r = MutationGateRunner.parseReport('''
+<mutation>
+  <!-- a comment that quotes <testsuite name="x"> inline -->
+  <mutants>
+    <mutant killed="true" file="lib/src/foo.dart" line="10" operator="VoidConditionalOperatorDeletion"/>
+  </mutants>
+</mutation>
+''');
+
+      expect(r.totalMutants, 1);
+      expect(r.killedCount, 1);
+      expect(r.strictPass, isTrue);
+    },
+  );
+
   test('parses the real mutation_test xunit report shape', () {
     // One detected (killed), one undetected (<failure>), one timeout (<error>).
     final r = MutationGateRunner.parseReport('''
@@ -158,9 +178,11 @@ void main() {
     expect(r.killedCount, 4);
   });
 
-  test('a not-covered <error> is not counted as a timeout', () {
-    // `<error type="not covered by tests">` contains `<error` but not
-    // `timeout`; `&&` (not `||`) must keep it out of the timeout count.
+  test('a not-covered <error> is a blocked non-kill, not a timeout nor a kill', () {
+    // `<error type="not covered by tests">` must not be counted as a timeout
+    // (type is parsed, not substring-matched) and must not land in `killed`:
+    // the suite `errors` attribute carries it, so it is subtracted. A strict
+    // 100% gate therefore fails when tests never covered the code (finding #2).
     final r = MutationGateRunner.parseReport('''
 <testsuites>
   <testsuite name="a" tests="2" failures="0" errors="1">
@@ -174,7 +196,54 @@ void main() {
 
     expect(r.timeoutCount, 0);
     expect(r.survivedCount, 0);
-    // The not-covered mutant is neither killed nor a survivor we track.
+    // The not-covered mutant is neither a timeout nor an attributed survivor,
+    // and — crucially — not a kill: killed = tests(2) - failures(0) - errors(1).
+    expect(r.killedCount, 1);
     expect(r.survivors, isEmpty);
+    expect(r.strictPass, isFalse);
+    expect(r.score, 50.0);
   });
+
+  test(
+    'a not-covered mutant on a line containing "timeout" is not a timeout',
+    () {
+      // The mutant's own source is written into the <error> body; a not-covered
+      // mutant whose Original line mentions `timeout` must still be classified by
+      // the type attribute, not the body substring (finding #3).
+      final r = MutationGateRunner.parseReport('''
+<testsuites>
+  <testsuite name="a" tests="1" failures="0" errors="1">
+    <testcase name="Line5_a_0" classname="lib/src/a.dart">
+      <error type="not covered by tests" message="not covered">Original line:   int get timeoutCount => _timeoutCount;</error>
+    </testcase>
+  </testsuite>
+</testsuites>
+''');
+
+      expect(r.timeoutCount, 0);
+      expect(r.killedCount, 0);
+      expect(r.strictPass, isFalse);
+    },
+  );
+
+  test(
+    'an <error type="timeout"> is a timeout even when the body omits the word',
+    () {
+      // Classification keys on type="timeout", so a timeout whose body text does
+      // not contain the literal word is still counted as a timeout (finding #3).
+      final r = MutationGateRunner.parseReport('''
+<testsuites>
+  <testsuite name="a" tests="1" failures="0" errors="1">
+    <testcase name="Line9_a_0" classname="lib/src/loop.dart">
+      <error type="timeout" message="exceeded budget">x</error>
+    </testcase>
+  </testsuite>
+</testsuites>
+''');
+
+      expect(r.timeoutCount, 1);
+      expect(r.killedCount, 0);
+      expect(r.strictPass, isFalse);
+    },
+  );
 }

@@ -63,6 +63,9 @@ class TddPairingAuditor {
 
   PairingResult _audit(List<String> sources) {
     final findings = <PairingFinding>[];
+    // Cache each paired test's parsed assertion verdict so a test shared by
+    // several sources is AST-parsed once, not once per source (finding #8).
+    final assertionCache = <String, bool>{};
     for (final source in sources) {
       final testPath = pairedTestPath(source);
       final testFile = File(p.join(repoRoot, testPath));
@@ -76,7 +79,11 @@ class TddPairingAuditor {
         );
         continue;
       }
-      if (!_asserts(testFile.readAsStringSync())) {
+      final asserts = assertionCache.putIfAbsent(
+        testPath,
+        () => _asserts(testFile.readAsStringSync()),
+      );
+      if (!asserts) {
         findings.add(
           PairingFinding(
             source,
@@ -101,8 +108,9 @@ class TddPairingAuditor {
       path.endsWith('.dart') &&
       !_isGenerated(path);
 
-  static bool _isGenerated(String path) =>
-      RegExp(r'\.(g|zfa|zorphy)\.dart$').hasMatch(path);
+  static final RegExp _generated = RegExp(r'\.(g|zfa|zorphy)\.dart$');
+
+  static bool _isGenerated(String path) => _generated.hasMatch(path);
 
   /// AST-based: true when at least one `test`/`group`/`testWidgets` invocation
   /// or `expect`/`assert` is present (never a regex over the source text).
