@@ -89,15 +89,15 @@ final class SkewContract {
         report: 'skew: OK (layers 1 & 3 on major $expectedMajor, floors clear)',
       );
     }
-    final buf = StringBuffer('skew: refusal:\n');
+    final lines = <String>['skew: refusal:'];
     for (final problem in problems) {
-      buf.writeln('  $problem');
+      lines.add('  $problem');
     }
-    buf.writeln(
+    lines.add(
       '--> fix: align zuraffa_core, zuraffa and zuraffa_flutter on the '
       '$expectedMajor.x line at or above their surface floors',
     );
-    return SkewResult(ok: false, report: buf.toString());
+    return SkewResult(ok: false, report: '${lines.join('\n')}\n');
   }
 
   /// The package name -> resolved version map.
