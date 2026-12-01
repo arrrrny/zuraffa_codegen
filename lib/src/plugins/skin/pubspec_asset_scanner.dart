@@ -112,7 +112,10 @@ class PubspecAssetScanner {
       }
       fonts.add(
         SkinFont(
-          name: _uniqueName(skinFontFamilyConstantName(family.trim()), usedNames),
+          name: _uniqueName(
+            skinFontFamilyConstantName(family.trim()),
+            usedNames,
+          ),
           family: family.trim(),
           assets: files,
         ),
