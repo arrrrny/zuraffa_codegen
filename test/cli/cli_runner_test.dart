@@ -201,6 +201,33 @@ void main() {
       expect(seenCwd, '/tmp/other');
     });
 
+    test('a trailing -C with no value is a usage error', () async {
+      List<String>? seenArgs;
+      final runner = CliRunner(staleness: quietStaleness())
+        ..add(
+          CliCommand(
+            name: 'make',
+            usage: 'generate a feature',
+            run: (args, context) async {
+              seenArgs = args;
+              return ExitProtocol.success;
+            },
+          ),
+        );
+      final err = StringBuffer();
+
+      final code = await runner.run(
+        const ['make', 'Product', '-C'],
+        out: StringBuffer(),
+        err: err,
+      );
+
+      expect(code, ExitProtocol.usage);
+      expect(seenArgs, isNull, reason: 'the command never ran');
+      expect(err.toString(), contains('-C'));
+      expect(err.toString(), contains('--> fix:'));
+    });
+
     test('the staleness warning is printed once before dispatch', () async {
       final err = StringBuffer();
       final runner = CliRunner(staleness: quietStaleness(warning: 'stale!'))
