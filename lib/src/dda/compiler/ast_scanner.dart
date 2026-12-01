@@ -64,7 +64,8 @@ class AstScanner {
     String directory,
   ) async {
     final nodes = <DecoratorAST>[];
-    final paths = await fileSystem.list(directory, recursive: true)..sort();
+    final paths = await fileSystem.list(directory, recursive: true)
+      ..sort();
     for (final path in paths) {
       if (!_isScannable(path)) continue;
       nodes.addAll(await scanFile(fileSystem, path));
