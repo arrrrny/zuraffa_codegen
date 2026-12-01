@@ -26,58 +26,59 @@ import 'package:zuraffa_codegen/src/plugins/view/view_plugin.dart';
 /// (which has no Flutter SDK dependency). The five emitters covered here are the
 /// ones that produced the reported blockers.
 void main() {
-  test('state, controller, view, route-params and route emit compilable Dart', () {
-    final zuraffaRoot = _zuraffaPackageRoot();
-    if (zuraffaRoot == null) {
-      markTestSkipped(
-        'zuraffa package root not resolvable from package_config.json — '
-        'the compiles-clean gate needs the resolved zuraffa dependency',
+  test(
+    'state, controller, view, route-params and route emit compilable Dart',
+    () {
+      final zuraffaRoot = _zuraffaPackageRoot();
+      if (zuraffaRoot == null) {
+        markTestSkipped(
+          'zuraffa package root not resolvable from package_config.json — '
+          'the compiles-clean gate needs the resolved zuraffa dependency',
+        );
+        return;
+      }
+
+      final temp = Directory.systemTemp.createTempSync('zcg_compiles_clean_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+
+      final lib = Directory('${temp.path}/lib')..createSync(recursive: true);
+      File('${temp.path}/pubspec.yaml').writeAsStringSync(
+        'name: zcg_compiles_clean\n'
+        'environment:\n'
+        '  sdk: ^3.11.0\n'
+        'dependencies:\n'
+        '  zuraffa:\n'
+        '    path: ${zuraffaRoot.path}\n',
       );
-      return;
-    }
+      File('${lib.path}/fixture.dart').writeAsStringSync(_fixtureSource());
 
-    final temp = Directory.systemTemp.createTempSync('zcg_compiles_clean_');
-    addTearDown(() {
-      if (temp.existsSync()) temp.deleteSync(recursive: true);
-    });
+      final pubCache = Platform.environment['PUB_CACHE'];
+      final get = Process.runSync(
+        Platform.resolvedExecutable,
+        ['pub', 'get', '--offline'],
+        workingDirectory: temp.path,
+        environment: {
+          if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+        },
+      );
+      expect(
+        get.exitCode,
+        0,
+        reason: 'dart pub get --offline failed:\n${get.stderr}',
+      );
 
-    final lib = Directory('${temp.path}/lib')..createSync(recursive: true);
-    File('${temp.path}/pubspec.yaml').writeAsStringSync(
-      'name: zcg_compiles_clean\n'
-      'environment:\n'
-      '  sdk: ^3.11.0\n'
-      'dependencies:\n'
-      '  zuraffa:\n'
-      '    path: ${zuraffaRoot.path}\n',
-    );
-    File('${lib.path}/fixture.dart').writeAsStringSync(_fixtureSource());
-
-    final pubCache = Platform.environment['PUB_CACHE'];
-    final get = Process.runSync(
-      Platform.resolvedExecutable,
-      ['pub', 'get', '--offline'],
-      workingDirectory: temp.path,
-      environment: {
-        if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
-      },
-    );
-    expect(
-      get.exitCode,
-      0,
-      reason: 'dart pub get --offline failed:\n${get.stderr}',
-    );
-
-    final analyze = Process.runSync(
-      Platform.resolvedExecutable,
-      ['analyze'],
-      workingDirectory: temp.path,
-    );
-    expect(
-      analyze.exitCode,
-      0,
-      reason: 'emitted output does not compile:\n${analyze.stdout}',
-    );
-  });
+      final analyze = Process.runSync(Platform.resolvedExecutable, [
+        'analyze',
+      ], workingDirectory: temp.path);
+      expect(
+        analyze.exitCode,
+        0,
+        reason: 'emitted output does not compile:\n${analyze.stdout}',
+      );
+    },
+  );
 }
 
 const _feature = VpcFeature(

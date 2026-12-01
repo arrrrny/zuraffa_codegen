@@ -34,7 +34,9 @@ void main() {
       ).visitLibrary(lib).toString();
       expect(
         source,
-        contains('ProductDetailViewRoute.paramsFrom(_zuraffaRouteState(state))'),
+        contains(
+          'ProductDetailViewRoute.paramsFrom(_zuraffaRouteState(state))',
+        ),
       );
       expect(source, isNot(contains("path: '/products/:id'")));
     });
