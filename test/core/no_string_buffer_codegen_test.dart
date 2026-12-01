@@ -1,20 +1,25 @@
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
-import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/ast.dart' hide PatternField;
+import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
 
 /// 100% `package:code_builder` conformance (ZCG-002 / arrrrny/zuraffa#2259).
 ///
 /// The zorphy constitution forbids hand-rolled string emission: every generator
 /// builds output through `code_builder` idioms, never by instantiating a
-/// `StringBuffer` and concatenating. This gate walks the AST of every
-/// `lib/**.dart` and `bin/**.dart` file and fails the moment a `StringBuffer`
-/// is instantiated.
+/// `StringBuffer` and concatenating. This gate asserts on the factory's actual
+/// output and then walks the AST of every `lib/**.dart` and `bin/**.dart` file,
+/// failing the moment a `StringBuffer` is instantiated.
 ///
 /// **Scope.** The rule is "zero `StringBuffer` in emission paths", so the scan
 /// covers all of `lib/` and `bin/` and matches on *behaviour*, not on a class
 /// name suffix — a `FooGenerator` is not the only shape an emitter can take.
+/// Because the walk reads the AST, prose that merely documents the rule
+/// (comments, doc comments) is never mistaken for a usage.
 ///
 /// **The one documented exemption** is `lib/tdd_verify.dart`: it is the
 /// hand-written developer tool that shells out to `dart test`/`dart analyze`
@@ -23,6 +28,29 @@ import 'package:test/test.dart';
 /// out of the rule's scope by construction. Every other file under `lib/`
 /// and `bin/` is held to the rule.
 void main() {
+  test('CodeBuilderFactory.emit never produces a StringBuffer', () {
+    final classSpec = CodeBuilderFactory.buildClass(
+      name: 'UserFields',
+      abstract: true,
+      modifier: ClassModifier.final$,
+      fields: [
+        CodeBuilderFactory.buildConstField(
+          name: 'id',
+          type: refer('ZorphyField<User, String>'),
+          assignment: Code("ZorphyField<User, String>(name: 'id')"),
+        ),
+      ],
+      methods: [
+        CommonPatterns.copyWithMethod(
+          returnType: 'User',
+          fields: [const PatternField(name: 'id', type: 'String')],
+        ),
+      ],
+    );
+    final out = CodeBuilderFactory.emit(classSpec);
+    expect(out, isNot(contains('StringBuffer')));
+  });
+
   test('lib/ and bin/ exist so the code_builder gate has a scope', () {
     expect(
       Directory('lib').existsSync(),
@@ -123,6 +151,18 @@ class Plain {
       _offendersInSource(plain),
       isTrue,
       reason: 'the rule is zero StringBuffer in lib/ and bin/, not per role',
+    );
+
+    const onlyInComment = '''
+/// Never use a StringBuffer here.
+class Documented {
+  // StringBuffer in a line comment is prose, not a usage.
+}
+''';
+    expect(
+      _offendersInSource(onlyInComment),
+      isFalse,
+      reason: 'documenting the rule must not trip the scan',
     );
   });
 }
