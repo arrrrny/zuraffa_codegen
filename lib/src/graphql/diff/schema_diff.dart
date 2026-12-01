@@ -29,6 +29,7 @@ enum ChangeKind {
   optionalFieldAdded,
   enumValueAdded,
   typeAdded,
+  typeKindChanged,
 }
 
 /// A single detected difference between two schema versions.
@@ -79,6 +80,8 @@ class SchemaChange {
       ChangeKind.unionMemberAdded => "Union member '$where' was added",
       ChangeKind.enumValueAdded => "Enum value '$where' was added",
       ChangeKind.enumValueRemoved => "Enum value '$where' was removed",
+      ChangeKind.typeKindChanged =>
+        "Type '$typeName' changed kind (${detail ?? ''})",
     };
     return '$prefix $message';
   }
@@ -162,14 +165,23 @@ class SchemaDiffer {
     if (oldType is GraphQLUnionType && newType is GraphQLUnionType) {
       _diffUnionMembers(oldType, newType, changes);
     }
-    if (oldType.runtimeType == newType.runtimeType) {
-      _diffFields(
-        oldType.name,
-        _fieldsOf(oldType),
-        _fieldsOf(newType),
-        changes,
+    if (oldType.runtimeType != newType.runtimeType) {
+      changes.add(
+        SchemaChange(
+          severity: ChangeSeverity.breaking,
+          kind: ChangeKind.typeKindChanged,
+          typeName: oldType.name,
+          detail: 'was ${oldType.kind.name}, now ${newType.kind.name}',
+        ),
       );
+      return;
     }
+    _diffFields(
+      oldType.name,
+      _fieldsOf(oldType),
+      _fieldsOf(newType),
+      changes,
+    );
   }
 
   /// The comparable field pairs of a type: object/interface fields, or the

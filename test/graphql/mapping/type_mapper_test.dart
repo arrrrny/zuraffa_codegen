@@ -45,13 +45,13 @@ void main() {
       expect(mapper.mapType(const GraphQLScalarType(name: 'Money')), 'String?');
     });
 
-    test('lists preserve element nullability', () {
+    test('lists preserve element and list nullability', () {
       final mapper = TypeMapper();
       expect(
         mapper.mapType(
           const GraphQLListType(ofType: GraphQLScalarType(name: 'String')),
         ),
-        'List<String?>',
+        'List<String?>?',
       );
       expect(
         mapper.mapType(

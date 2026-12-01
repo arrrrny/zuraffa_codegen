@@ -205,7 +205,7 @@ void main() {
     expect(code, contains('@ZorphyEntity(principalKey: #id)'));
     expect(code, contains(r'abstract class $Product'));
     expect(code, contains(r'final String title;'));
-    expect(code, contains(r'final List<$Review?> reviews;'));
+    expect(code, contains(r'final List<$Review?>? reviews;'));
   });
 
   test('the parsed UNION emits an @ZorphyUnion sealed hierarchy', () {

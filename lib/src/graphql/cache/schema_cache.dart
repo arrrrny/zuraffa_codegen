@@ -75,7 +75,9 @@ class SchemaCache {
         "Cannot pull schema '$name': provide --endpoint (or a transport).",
       );
     }
-    final client = IntrospectionClient(transport: transport!);
+    final client = IntrospectionClient(
+      transport: transport ?? _httpTransport,
+    );
     final data = await client.fetch(
       endpoint ?? Uri.parse('fixture://$name'),
       headers: headers,
@@ -239,6 +241,29 @@ class SchemaCache {
     final tmp = File('${file.path}.tmp');
     await tmp.writeAsString(content);
     await tmp.rename(file.path);
+  }
+
+  /// The default live transport: POSTs the introspection query to [endpoint]
+  /// with [headers] via `dart:io`'s [HttpClient]. Used when [pull] is given
+  /// an [endpoint] but no injected [transport] (the documented production
+  /// path). The client never throws on a non-2xx — it returns the status and
+  /// body for [IntrospectionClient] to classify into an actionable error.
+  static Future<IntrospectionResponse> _httpTransport(
+    Uri endpoint,
+    Map<String, String> headers,
+    String query,
+  ) async {
+    final client = HttpClient();
+    try {
+      final request = await client.postUrl(endpoint);
+      headers.forEach(request.headers.set);
+      request.add(utf8.encode(jsonEncode({'query': query})));
+      final response = await request.close();
+      final body = await response.transform(utf8.decoder).join();
+      return IntrospectionResponse(response.statusCode, body);
+    } finally {
+      client.close(force: true);
+    }
   }
 }
 
