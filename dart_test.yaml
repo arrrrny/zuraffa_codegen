@@ -1,0 +1,6 @@
+# Fleet concurrency cap (forklift#176): the shared host runs the pool and up to
+# four agents, so the whole fleet caps test concurrency at 2. This mirrors that
+# cap for `dart test` invocations that do not pass an explicit flag; the
+# mutation gate's own commands already run serially per <command>, so they are
+# unaffected by this value.
+concurrency: 2
