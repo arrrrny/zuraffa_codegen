@@ -44,3 +44,8 @@ jobs:
       # it runs alongside the scope above and must also reach 0 survivors.
       - name: Self-contained mutation scope (strict, 0 survivors)
         run: dart run tool/mutation_gate.dart --scope mutation-scope.xml --strict
+
+      # The plugins mutation scope (this PR's emitters): the file existed but no
+      # workflow ran it, so "every mutant must die" was decorative. Wire it in.
+      - name: Plugins mutation scope (strict, 0 survivors)
+        run: dart run tool/mutation_gate.dart --scope mutation-scope-plugins.xml --strict

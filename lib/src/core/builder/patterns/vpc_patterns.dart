@@ -1,0 +1,123 @@
+/// The presentation-tier descriptors every v8 emitter shares.
+///
+/// `StatePlugin`, `ControllerPlugin`, `PresenterPlugin`, `ViewPlugin` and
+/// `RoutePlugin` all emit from one [VpcFeature] (the entity and the intents
+/// that command it) and one [RouteSpec] (a `@ZfaRoute`-annotated view), so the
+/// shape a feature is described in lives in exactly one place.
+library;
+
+/// One `@ZorphyIntent` command of a feature, and the slice it writes.
+class VpcIntent {
+  /// The intent's clean type name, e.g. `'LoadProduct'`.
+  ///
+  /// The emitter appends the `Intent` suffix the Zorphy v3 archetype requires
+  /// (`LoadProductIntent`), so callers name the command, not the class.
+  final String name;
+
+  /// The `UseCase` class the dispatch loop runs for this intent.
+  final String usecase;
+
+  /// The entity type the intent produces, e.g. `'Product'`.
+  final String resultType;
+
+  /// The `UiState` slice accessor the dispatch loop writes, e.g.
+  /// `'activeSlice'`.
+  final String slice;
+
+  /// Creates an intent descriptor.
+  const VpcIntent({
+    required this.name,
+    required this.usecase,
+    required this.resultType,
+    required this.slice,
+  });
+}
+
+/// One feature's presentation descriptor: its entity, its intents, the state
+/// pair and any route it exposes.
+class VpcFeature {
+  /// The entity's clean type name, e.g. `'Product'`.
+  final String entity;
+
+  /// The feature's kebab/lowercase identifier, e.g. `'product'`. Drives file
+  /// names and the `<Feature>RouteParams` symbols.
+  final String feature;
+
+  /// The commands this feature's controller dispatches.
+  final List<VpcIntent> intents;
+
+  /// Creates a feature descriptor.
+  const VpcFeature({
+    required this.entity,
+    required this.feature,
+    this.intents = const [],
+  });
+
+  /// The normalized domain-state class name (`ProductDomainState`).
+  String get domainStateClass => '${entity}DomainState';
+
+  /// The patch-draft UI-state class name (`ProductUiState`).
+  String get uiStateClass => '${entity}UiState';
+
+  /// The controller class name (`ProductController`).
+  String get controllerClass => '${entity}Controller';
+
+  /// Every distinct slice this feature's UI state exposes, in first-declared
+  /// order: one per intent, deduplicated by name (two intents may settle the
+  /// same slice). The `submit` slice the form draft commits through is declared
+  /// on the UI state but not derived here, so it is not part of this list.
+  List<({String name, String type})> get slices {
+    final seen = <String>{};
+    return [
+      for (final intent in intents)
+        if (seen.add(intent.slice))
+          (name: intent.slice, type: intent.resultType),
+    ];
+  }
+}
+
+/// One `@ZfaRoute`-annotated view and the parameters it carries.
+class RouteSpec {
+  /// The view's clean type name, e.g. `'ProductDetailView'`.
+  final String className;
+
+  /// The URL path pattern, e.g. `'/products/:id'`.
+  final String path;
+
+  /// Path parameter name → Dart type, e.g. `{'id': 'String'}`.
+  final Map<String, String> pathParameters;
+
+  /// Query parameter name → Dart type, e.g. `{'tab': 'int'}`.
+  final Map<String, String> queryParameters;
+
+  /// Guard classes checked before the route activates.
+  final List<String> guards;
+
+  /// Creates a route descriptor.
+  const RouteSpec({
+    required this.className,
+    required this.path,
+    this.pathParameters = const {},
+    this.queryParameters = const {},
+    this.guards = const [],
+  });
+
+  /// The `<View>RouteParams` class name this route emits.
+  String get paramsClass => '${className}RouteParams';
+
+  /// Whether the route carries any typed parameter.
+  bool get hasParameters =>
+      pathParameters.isNotEmpty || queryParameters.isNotEmpty;
+}
+
+/// The whole application's route table.
+class RouterSpec {
+  /// The emitted router factory's function name.
+  final String functionName;
+
+  /// Every route the router registers.
+  final List<RouteSpec> routes;
+
+  /// Creates a router descriptor.
+  const RouterSpec({required this.functionName, this.routes = const []});
+}
