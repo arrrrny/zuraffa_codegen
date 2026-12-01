@@ -71,14 +71,19 @@ class DecoratorDispatcher {
         }
         if (matched.isEmpty) continue;
         handled.addAll(matched.map((d) => d.name));
-        results.add(
-          DdaEmitResult(
-            pluginId: plugin.id,
-            outputFile: plugin.outputFile,
-            annotation: matched.first.name,
-            spec: plugin.emit(node),
-          ),
-        );
+        // Emit one result per matched decorator so a node carrying two
+        // decorators the SAME plugin handles (e.g. @Auth + @Retry) records
+        // both instead of silently dropping all but the first.
+        for (final decorator in matched) {
+          results.add(
+            DdaEmitResult(
+              pluginId: plugin.id,
+              outputFile: plugin.outputFile,
+              annotation: decorator.name,
+              spec: plugin.emit(node),
+            ),
+          );
+        }
       }
       for (final decorator in node.decorators) {
         if (!handled.contains(decorator.name)) {

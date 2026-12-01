@@ -42,5 +42,18 @@ void main() {
 
       expect(source, contains("'/'"));
     });
+
+    test('falls back to the root path for a non-literal path argument', () {
+      const node = DecoratorAST(
+        name: 'DynamicController',
+        decorators: [
+          DecoratorAnnotation(name: 'ZfaRoute', arguments: {'path': null}),
+        ],
+      );
+
+      final source = CodeBuilderFactory.emit(plugin.emit(node));
+
+      expect(source, contains("'/'"));
+    });
   });
 }

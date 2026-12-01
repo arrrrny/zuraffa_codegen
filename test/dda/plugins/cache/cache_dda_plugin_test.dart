@@ -47,5 +47,22 @@ void main() {
       expect(source, contains('CachedCache'));
       expect(source, contains('0'));
     });
+
+    test('defaults the ttl to zero for a non-literal ttl argument', () {
+      const node = DecoratorAST(
+        name: 'DynamicCached',
+        decorators: [
+          DecoratorAnnotation(
+            name: 'Cacheable',
+            arguments: {'ttl': 'someConst'},
+          ),
+        ],
+      );
+
+      final source = CodeBuilderFactory.emit(plugin.emit(node));
+
+      expect(source, contains('DynamicCachedCache'));
+      expect(source, contains('0'));
+    });
   });
 }

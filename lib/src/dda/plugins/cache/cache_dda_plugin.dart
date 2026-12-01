@@ -23,7 +23,8 @@ class CacheDdaPlugin extends DdaPlugin {
 
   @override
   Spec emit(DecoratorAST node) {
-    final ttl = node.annotation('Cacheable')?.arguments['ttl'] ?? 0;
+    final raw = node.annotation('Cacheable')?.arguments['ttl'];
+    final ttl = raw is int ? raw : 0;
     return CodeBuilderFactory.buildClass(
       name: '${node.name}Cache',
       fields: <Field>[
