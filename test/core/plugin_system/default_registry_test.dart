@@ -27,6 +27,7 @@ void main() {
           'sync',
           'sqlite',
           'strategy',
+          'i18n',
         ]),
       );
     });
@@ -50,6 +51,7 @@ void main() {
           Capability.state,
           Capability.ui,
           Capability.route,
+          Capability.i18n,
         ]),
       );
     });

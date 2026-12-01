@@ -1,0 +1,35 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/graphql/mapping/dart_type_namer.dart';
+
+void main() {
+  group('fieldName (camelCase + reserved-word escapes)', () {
+    test('converts snake_case, kebab-case and SCREAMING forms', () {
+      expect(DartTypeNamer.fieldName('order_items'), 'orderItems');
+      expect(DartTypeNamer.fieldName('product-url'), 'productUrl');
+      expect(DartTypeNamer.fieldName('ORDER_ITEMS'), 'orderItems');
+      expect(DartTypeNamer.fieldName('SKU'), 'sku');
+      expect(DartTypeNamer.fieldName('name'), 'name');
+    });
+
+    test('escapes Dart keywords and built-in type identifiers', () {
+      expect(DartTypeNamer.fieldName('class'), r'_$class');
+      expect(DartTypeNamer.fieldName('int'), r'_$int');
+      expect(DartTypeNamer.fieldName('void'), r'_$void');
+      expect(DartTypeNamer.fieldName('list'), r'_$list');
+    });
+  });
+
+  group('className (PascalCase + built-in collisions)', () {
+    test('normalizes to PascalCase', () {
+      expect(DartTypeNamer.className('product'), 'Product');
+      expect(DartTypeNamer.className('ORDER_ITEMS'), 'OrderItems');
+      expect(DartTypeNamer.className('my_type'), 'MyType');
+    });
+
+    test('suffixes built-in Dart type collisions with a dollar suffix', () {
+      expect(DartTypeNamer.className('string'), r'String$');
+      expect(DartTypeNamer.className('int'), r'Int$');
+      expect(DartTypeNamer.className('function'), r'Function$');
+    });
+  });
+}
