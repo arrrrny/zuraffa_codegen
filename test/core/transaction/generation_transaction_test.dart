@@ -229,48 +229,46 @@ void main() {
       expect(fs.files['a.dart'], endsWith(' tail'));
     });
 
-    test(
-      'append formats the resolved file, not the fragment alone',
-      () async {
-        // A lone `}` is a valid append onto a class body but not a valid Dart
-        // program on its own: formatting the fragment would abort the batch.
-        final fs = InMemoryFileSystem()
-          ..seed('a.dart', 'class A {\n  void f() {}\n');
-        final transaction = GenerationTransaction(
-          formatter: const DartFormatterSeam(),
-        )..add(
-          FileOperation.append(
-            path: 'a.dart',
-            previousContent: 'class A {\n  void f() {}\n',
-            content: '}\n',
-          ),
-        );
-
-        final result = await transaction.commit(fs);
-
-        expect(result.errors, isEmpty);
-        expect(result.success, isTrue);
-        expect(fs.files['a.dart'], 'class A {\n  void f() {}\n}\n');
-      },
-    );
-
-    test('an append fragment that never parses still aborts the batch', () async {
-      final fs = InMemoryFileSystem()..seed('a.dart', 'class A {}\n');
-      final transaction = GenerationTransaction(
-        formatter: const DartFormatterSeam(),
-      )..add(
-        FileOperation.append(
-          path: 'a.dart',
-          previousContent: 'class A {}\n',
-          content: 'class ??? {',
-        ),
-      );
+    test('append formats the resolved file, not the fragment alone', () async {
+      // A lone `}` is a valid append onto a class body but not a valid Dart
+      // program on its own: formatting the fragment would abort the batch.
+      final fs = InMemoryFileSystem()
+        ..seed('a.dart', 'class A {\n  void f() {}\n');
+      final transaction =
+          GenerationTransaction(formatter: const DartFormatterSeam())..add(
+            FileOperation.append(
+              path: 'a.dart',
+              previousContent: 'class A {\n  void f() {}\n',
+              content: '}\n',
+            ),
+          );
 
       final result = await transaction.commit(fs);
 
-      expect(result.success, isFalse);
-      expect(result.errors.single, contains('Format failed'));
-      expect(fs.files['a.dart'], 'class A {}\n');
+      expect(result.errors, isEmpty);
+      expect(result.success, isTrue);
+      expect(fs.files['a.dart'], 'class A {\n  void f() {}\n}\n');
     });
+
+    test(
+      'an append fragment that never parses still aborts the batch',
+      () async {
+        final fs = InMemoryFileSystem()..seed('a.dart', 'class A {}\n');
+        final transaction =
+            GenerationTransaction(formatter: const DartFormatterSeam())..add(
+              FileOperation.append(
+                path: 'a.dart',
+                previousContent: 'class A {}\n',
+                content: 'class ??? {',
+              ),
+            );
+
+        final result = await transaction.commit(fs);
+
+        expect(result.success, isFalse);
+        expect(result.errors.single, contains('Format failed'));
+        expect(fs.files['a.dart'], 'class A {}\n');
+      },
+    );
   });
 }
