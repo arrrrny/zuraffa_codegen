@@ -91,6 +91,12 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
   /// The `SystemThemeProvider`: follows the injected platform-brightness source.
   Class systemProvider() => _provider(
     name: 'SystemThemeProvider',
+    docs: [
+      '/// Follows the injected platform-brightness source.',
+      '///',
+      '/// Overrides are ignored by design: the system provider has no explicit',
+      '/// mode of its own, so [setOverride] and [clearOverride] are no-ops.',
+    ],
     fields: [
       _finalField('_spec', refer('ZfaThemeSpec')),
       _finalField('_platformBrightness', _streamOf(refer('String'))),
@@ -98,7 +104,15 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
     getters: [
       _typedGetter('spec', refer('ZfaThemeSpec'), 'return _spec;'),
       _typedGetter('mode', refer('String'), "return 'system';"),
-      _typedGetter('highContrast', refer('bool'), 'return false;'),
+      _typedGetter(
+        'highContrast',
+        refer('bool'),
+        'return false;',
+        docs: [
+          '/// Placeholder: high-contrast tokens are not yet wired from the',
+          '/// ThemeSpec (follow-up to #65).',
+        ],
+      ),
       _typedGetter(
         'platformBrightness',
         _streamOf(refer('String')),
@@ -112,6 +126,9 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
   /// The `OverrideThemeProvider`: holds an explicit mode and clears it to system.
   Class overrideProvider() => _provider(
     name: 'OverrideThemeProvider',
+    docs: [
+      '/// Holds an explicit mode override and clears it back to `system`.',
+    ],
     fields: [
       _finalField('_spec', refer('ZfaThemeSpec')),
       Field(
@@ -123,11 +140,23 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
     getters: [
       _typedGetter('spec', refer('ZfaThemeSpec'), 'return _spec;'),
       _typedGetter('mode', refer('String'), 'return _mode;'),
-      _typedGetter('highContrast', refer('bool'), 'return false;'),
+      _typedGetter(
+        'highContrast',
+        refer('bool'),
+        'return false;',
+        docs: [
+          '/// Placeholder: high-contrast tokens are not yet wired from the',
+          '/// ThemeSpec (follow-up to #65).',
+        ],
+      ),
       _typedGetter(
         'platformBrightness',
         _streamOf(refer('String')),
         'return Stream<String>.empty();',
+        docs: [
+          '/// Placeholder: the override provider has no platform source, so it',
+          '/// emits an empty stream (follow-up to #65).',
+        ],
       ),
     ],
     setOverride: '_mode = mode;',
@@ -185,6 +214,7 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
 
   Class _provider({
     required String name,
+    List<String> docs = const [],
     required List<Field> fields,
     required List<Method> getters,
     required String setOverride,
@@ -193,6 +223,7 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
     (b) => b
       ..name = name
       ..modifier = ClassModifier.final$
+      ..docs.addAll(docs)
       ..implements.add(refer('ThemeService'))
       ..constructors.add(
         Constructor(
@@ -228,15 +259,20 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
       ..returns = returns,
   );
 
-  static Method _typedGetter(String name, Reference returns, String body) =>
-      Method(
-        (m) => m
-          ..name = name
-          ..type = MethodType.getter
-          ..returns = returns
-          ..annotations.add(refer('override'))
-          ..body = Code(body),
-      );
+  static Method _typedGetter(
+    String name,
+    Reference returns,
+    String body, {
+    List<String> docs = const [],
+  }) => Method(
+    (m) => m
+      ..name = name
+      ..type = MethodType.getter
+      ..returns = returns
+      ..docs.addAll(docs)
+      ..annotations.add(refer('override'))
+      ..body = Code(body),
+  );
 
   static Method _voidMethod(String name, List<Parameter> parameters) => Method(
     (m) => m
