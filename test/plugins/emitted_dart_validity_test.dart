@@ -1,7 +1,10 @@
 import 'package:analyzer/dart/analysis/utilities.dart';
-import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/ast.dart' hide PatternField;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/ast/entity_field_resolver.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/service_patterns.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
@@ -9,9 +12,11 @@ import 'package:zuraffa_codegen/src/plugins/cache/cache_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/di/di_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/entity_descriptor.dart';
 import 'package:zuraffa_codegen/src/plugins/mock/mock_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/service/service_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/sqlite/sqlite_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/strategy/strategy_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/sync/sync_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/usecase/usecase_plugin.dart';
 
 /// Compile-validity gate for every v8 emitter's output (review finding on #54).
 ///
@@ -78,6 +83,45 @@ Future<Map<String, String>> _emitAllPlugins(
     ).plan(generation).then((p) => p.operations),
     'strategy': () => StrategyPlugin(
       entities: [entity],
+    ).plan(generation).then((p) => p.operations),
+    'usecase': () => UseCasePlugin(
+      usecases: [
+        UseCaseSpec(
+          name: 'AddToCart',
+          outputType: 'Cart',
+          intentType: 'AddToCartIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['CartRepository'],
+        ),
+        UseCaseSpec(
+          name: 'WatchCart',
+          outputType: 'Cart',
+          intentType: 'WatchCartIntent',
+          kind: UseCaseKind.watch,
+          dependencies: const [],
+        ),
+      ],
+    ).plan(generation).then((p) => p.operations),
+    'service': () => ServicePlugin(
+      services: [
+        ServiceSpec(
+          capability: 'Camera',
+          methods: [
+            ServiceMethodSpec(
+              name: 'capture',
+              inputs: [const PatternField(name: 'photoId', type: 'String')],
+              outputType: 'Photo',
+              kind: ServiceReturnKind.future,
+            ),
+            ServiceMethodSpec(
+              name: 'observe',
+              inputs: [const PatternField(name: 'photoId', type: 'String')],
+              outputType: 'Photo',
+              kind: ServiceReturnKind.stream,
+            ),
+          ],
+        ),
+      ],
     ).plan(generation).then((p) => p.operations),
   };
 

@@ -45,10 +45,10 @@ abstract final class UseCaseFactory {
             ),
         ]),
     );
-    final execute = _execute(outputType, intentType, kind, dependencies);
+    final execute = _execute(outputType, intentType, kind);
     final methods = <Method>[
       if (kind == UseCaseKind.watch)
-        _read(outputType, intentType, dependencies),
+        _read(outputType, intentType),
       execute,
     ];
     return Class(
@@ -66,36 +66,27 @@ abstract final class UseCaseFactory {
     String outputType,
     String intentType,
     UseCaseKind kind,
-    List<String> dependencies,
   ) {
     final signature = UseCasePatterns.executeMethod(
       outputType,
       intentType,
       kind,
     );
-    final delegate = dependencies.isEmpty
-        ? "throw UnimplementedError('wire a repository or service');"
-        : 'return ${_fieldName(dependencies.first)}.save(intent.toEntity());';
-    final body = 'ctx.throwIfCancelled();\n$delegate';
+    const body =
+        'ctx.throwIfCancelled();\n'
+        "throw UnimplementedError('wire the use case body');";
     return Method(
       (b) => b
         ..name = signature.name
         ..returns = signature.returns
         ..requiredParameters.addAll(signature.requiredParameters)
         ..annotations.add(refer('override'))
-        ..modifier = kind != UseCaseKind.sync ? MethodModifier.async : null
+        ..modifier = kind == UseCaseKind.use ? MethodModifier.async : null
         ..body = Code(body),
     );
   }
 
-  static Method _read(
-    String outputType,
-    String intentType,
-    List<String> dependencies,
-  ) {
-    final delegate = dependencies.isEmpty
-        ? "throw UnimplementedError('wire a repository or service');"
-        : 'return ${_fieldName(dependencies.first)}.current(intent);';
+  static Method _read(String outputType, String intentType) {
     return Method(
       (b) => b
         ..name = 'read'
@@ -113,7 +104,10 @@ abstract final class UseCaseFactory {
           ),
         ])
         ..annotations.add(refer('override'))
-        ..body = Code('ctx.throwIfCancelled();\n$delegate'),
+        ..body = Code(
+          'ctx.throwIfCancelled();\n'
+          "throw UnimplementedError('wire the use case body');",
+        ),
     );
   }
 
