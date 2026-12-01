@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  mutation_test configuration for the GraphQL subsystem (issue #43 /
+  ZCG-009). Scope is lib/src/graphql/** — introspection, SDL printer,
+  schema parser, cache, breaking-change differ, mapping and the v8 Zorphy
+  emitters. The graded report feeds:
+
+      dart run tool/mutation_gate.dart --config <report.xunit.xml> --strict
+
+  and the gate exits non-zero unless survivedCount == 0 (a timeout is not a
+  kill).
+-->
+<mutations version="1.2">
+  <files>
+    <file>lib/src/graphql/types/*.dart</file>
+    <file>lib/src/graphql/schema/*.dart</file>
+    <file>lib/src/graphql/sdl/*.dart</file>
+    <file>lib/src/graphql/diff/*.dart</file>
+    <file>lib/src/graphql/mapping/*.dart</file>
+    <file>lib/src/graphql/introspection/*.dart</file>
+    <file>lib/src/graphql/cache/*.dart</file>
+    <file>lib/src/graphql/document/*.dart</file>
+    <file>lib/src/graphql/codegen/*.dart</file>
+  </files>
+  <commands>
+    <command group="test" expected-return="0" working-directory="." timeout="120">dart test test/graphql/</command>
+  </commands>
+  <!-- failure="100": the tool itself fails the run below a 100% kill rate. -->
+  <threshold failure="100">
+    <rating over="99" name="A"/>
+  </threshold>
+</mutations>
