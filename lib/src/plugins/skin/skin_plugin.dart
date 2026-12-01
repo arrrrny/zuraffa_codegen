@@ -77,7 +77,7 @@ class SkinPlugin extends ZuraffaCodegenPlugin {
             ),
           for (final font in spec.fonts)
             CodeBuilderFactory.buildConstField(
-              name: skinFontFamilyConstantName(font.family),
+              name: font.name,
               type: refer('String'),
               assignment: literalString(font.family).code,
             ),
@@ -116,7 +116,10 @@ class SkinPlugin extends ZuraffaCodegenPlugin {
     final missing = <String>[];
     for (final declaration in spec.declared) {
       final present = declaration.isDirectory
-          ? (await context.fileSystem.list(declaration.path)).isNotEmpty
+          ? (await context.fileSystem.list(
+              declaration.path,
+              recursive: true,
+            )).isNotEmpty
           : await context.fileSystem.exists(declaration.path);
       if (present) continue;
       missing.add(
