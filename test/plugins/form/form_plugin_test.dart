@@ -1,0 +1,127 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/form_patterns.dart';
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
+import 'package:zuraffa_codegen/src/plugins/form/form_plugin.dart';
+
+/// `FormPlugin` — the reactive form-field state emitter (ZCG-006 / ZCG-010 /
+/// issue #64).
+///
+/// The contract under test:
+///
+///  * `ZfaFormSlice<T>` is a `final class` generic over the entity whose
+///    `<Entity>Fields` constants and `ZorphyLens<T, V>` accessors key it.
+///  * It emits and tracks all FIVE field states: **value** (`ZfaSignal<T>`),
+///    **error** (per-field `ZfaSignal<String?>`), **touched** (per-field
+///    `ZfaSignal<bool>`), **dirty** (per-field `ZfaSignal<bool>`) and a
+///    **debounced async validation**.
+///  * A `List<FieldViolation>` maps onto the per-field error signals by each
+///    violation's JSON pointer — the same path a `ZorphyLens<T, V>` exposes.
+///  * Emission is 100% `package:code_builder` and deterministic.
+void main() {
+  const spec = FormSpec(entity: 'Product');
+
+  group('FormPlugin — descriptor', () {
+    test('provides the form capability and depends on entity', () {
+      final plugin = FormPlugin(spec: spec);
+      expect(plugin.id, 'form');
+      expect(plugin.name, isNotEmpty);
+      expect(plugin.provides, contains(Capability.form));
+      expect(plugin.dependsOn, contains(Capability.entity));
+    });
+  });
+
+  group('FormPlugin — ZfaFormSlice<T>', () {
+    test('emits a final generic ZfaFormSlice<T> class', () {
+      final source = FormPlugin(spec: spec).emitFormSlice();
+
+      expect(source, contains('final class ZfaFormSlice<T>'));
+      expect(source, contains("import 'package:zuraffa/zuraffa.dart';"));
+    });
+
+    test('tracks state 1 — the value signal', () {
+      final source = FormPlugin(spec: spec).emitFormSlice();
+      expect(source, contains('ZfaSignal<T> get value'));
+    });
+
+    test('tracks state 2/3/4 — per-field error, touched and dirty signals', () {
+      final source = FormPlugin(spec: spec).emitFormSlice();
+
+      // Per-field signals keyed by the field's JSON pointer (the path a
+      // ZorphyLens<T, V> exposes).
+      expect(source, contains('ZfaSignal<String?> errorOf<V>'));
+      expect(source, contains('ZfaSignal<bool> touchedOf<V>'));
+      expect(source, contains('ZfaSignal<bool> dirtyOf<V>'));
+      expect(source, contains('ZorphyLens<T, V> lens'));
+    });
+
+    test('maps a List<FieldViolation> onto the per-field error signals', () {
+      final source = FormPlugin(spec: spec).emitFormSlice();
+
+      expect(source, contains('void applyViolations('));
+      expect(source, contains('List<FieldViolation> violations'));
+      // The join key is the violation's JSON pointer.
+      expect(source, contains('violation.path'));
+    });
+
+    test('tracks state 5 — a debounced async validation', () {
+      final source = FormPlugin(spec: spec).emitFormSlice();
+
+      expect(source, contains('Future<void> validateDebounced('));
+      expect(source, contains('await Future<void>.delayed(debounce)'));
+      expect(source, contains('await validator(value.value)'));
+    });
+
+    test('carries the configured debounce window as the default', () {
+      const custom = FormSpec(
+        entity: 'Product',
+        debounce: Duration(milliseconds: 500),
+      );
+      final source = FormPlugin(spec: custom).emitFormSlice();
+      expect(source, contains('const Duration(milliseconds: 500)'));
+      // The debounce window is a NAMED optional parameter (`{this.debounce …}`),
+      // not a positional one — a positional `[this.debounce …]` would change the
+      // emitted signature without breaking any other substring assertion.
+      expect(source, contains('{this.debounce'));
+    });
+
+    test('marks a field touched and dirty on touch', () {
+      final source = FormPlugin(spec: spec).emitFormSlice();
+      expect(source, contains('void touch<V>'));
+      expect(source, contains('current != initial'));
+    });
+
+    test('is deterministic — same spec, same bytes', () {
+      expect(
+        FormPlugin(spec: spec).emitFormSlice(),
+        equals(FormPlugin(spec: spec).emitFormSlice()),
+      );
+    });
+
+    test('parses as a valid Dart compilation unit', () {
+      expect(
+        parseString(content: FormPlugin(spec: spec).emitFormSlice()).errors,
+        isEmpty,
+      );
+    });
+  });
+
+  group('FormPlugin — plan', () {
+    test('plans the form slice file under lib/src/forms', () async {
+      final generation = GenerationContext.create(
+        fileSystem: InMemoryFileSystem(),
+      );
+      final plan = await FormPlugin(spec: spec).plan(generation);
+
+      expect(plan.operations.map((o) => o.path), [
+        'lib/src/forms/zfa_form_slice.dart',
+      ]);
+      expect(
+        plan.operations.every((o) => !o.content!.contains('StringBuffer')),
+        isTrue,
+      );
+    });
+  });
+}
