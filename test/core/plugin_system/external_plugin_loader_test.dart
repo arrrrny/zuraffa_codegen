@@ -173,22 +173,25 @@ plugins:
       expect(closed, isTrue);
     });
 
-    test('a request failure propagates and still closes the transport', () async {
-      final transport = _FakeTransport(contractJson, throws: true);
-      var closed = false;
-      final tracking = _TrackingTransport(
-        transport,
-        onclose: () => closed = true,
-      );
-      await expectLater(
-        loadExternalPlugin(
-          ExternalPluginConfig(id: 'zfa.forms', command: 'zfa-forms'),
-          transport: tracking,
-        ),
-        throwsA(isA<ZfaMisuseError>()),
-      );
-      expect(closed, isTrue);
-    });
+    test(
+      'a request failure propagates and still closes the transport',
+      () async {
+        final transport = _FakeTransport(contractJson, throws: true);
+        var closed = false;
+        final tracking = _TrackingTransport(
+          transport,
+          onclose: () => closed = true,
+        );
+        await expectLater(
+          loadExternalPlugin(
+            ExternalPluginConfig(id: 'zfa.forms', command: 'zfa-forms'),
+            transport: tracking,
+          ),
+          throwsA(isA<ZfaMisuseError>()),
+        );
+        expect(closed, isTrue);
+      },
+    );
   });
 }
 

@@ -216,15 +216,12 @@ class _StdioPluginTransport implements PluginTransport {
     process.stderr
         .transform(utf8.decoder)
         .transform(const LineSplitter())
-        .listen(
-          (line) {
-            _stderrLines.add(line);
-            if (_stderrLines.length > _maxStderrLines) {
-              _stderrLines.removeAt(0);
-            }
-          },
-          onError: (_) {},
-        );
+        .listen((line) {
+          _stderrLines.add(line);
+          if (_stderrLines.length > _maxStderrLines) {
+            _stderrLines.removeAt(0);
+          }
+        }, onError: (_) {});
   }
 
   String get _stderrTail => _stderrLines.join('\n');
@@ -301,7 +298,8 @@ class _StdioPluginTransport implements PluginTransport {
       if (error != null) {
         throw ZfaMisuseError(
           'plugin "$method" returned an error: $error',
-          fixHint: 'fix the plugin so it answers $method with a contract result',
+          fixHint:
+              'fix the plugin so it answers $method with a contract result',
         );
       }
       final result = decoded['result'];
