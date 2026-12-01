@@ -1,0 +1,87 @@
+/// The `zfa verify` subcommand (issue #62).
+///
+/// The gate `zfa init` promises an app passes: `dart pub get` + `dart analyze`
+/// + `dart test` in the target project, mapped onto the [ExitProtocol]. The
+/// command is the executable form of the issue's acceptance criterion —
+/// "Generated app compiles and passes zfa verify".
+library;
+
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+import 'cli_runner.dart';
+import 'exit_protocol.dart';
+
+/// Runs one external command in [workingDirectory]. Injectable so tests never
+/// invoke the real Dart toolchain.
+typedef VerifyRunner =
+    Future<ProcessResult> Function(List<String> argv, String workingDirectory);
+
+/// Builds the `verify` command.
+///
+/// [runner] defaults to a real [Process.run]; tests pass a fake.
+CliCommand verifyCommand({VerifyRunner? runner}) {
+  final run = runner ?? _defaultRunner;
+  return CliCommand(
+    name: 'verify',
+    usage: 'gate a project: dart pub get + analyze + test',
+    run: (args, context) async => _run(args, context, run),
+  );
+}
+
+Future<int> _run(
+  List<String> args,
+  CliRunContext context,
+  VerifyRunner run,
+) async {
+  if (args.contains('--help') || args.contains('-h')) {
+    context.stdout.writeln('usage: zfa verify [-C <project>]');
+    return ExitProtocol.success;
+  }
+  final base = context.cwd ?? CliRunner.defaultCwd();
+  final pubspec = File(p.join(base, 'pubspec.yaml'));
+  if (!pubspec.existsSync()) {
+    context.stderr
+      ..writeln('no pubspec.yaml in "$base"')
+      ..writeln(
+        ExitProtocol.fixLine(
+          'run `zfa init <app>` first, or pass -C <project>',
+        ),
+      );
+    return ExitProtocol.usage;
+  }
+
+  final dart = Platform.resolvedExecutable;
+  final steps = <List<String>>[
+    ['pub', 'get'],
+    ['analyze'],
+    ['test'],
+  ];
+
+  final out = context.stdout;
+  out.writeln('verify ${p.basename(base)}');
+  for (final step in steps) {
+    out.writeln('  dart ${step.join(' ')}');
+    final result = await run([dart, ...step], base);
+    if (result.exitCode != 0) {
+      context.stderr
+        ..writeln('`dart ${step.join(' ')}` failed (exit ${result.exitCode})')
+        ..writeln(
+          ExitProtocol.fixLine('fix the failing step above and re-run'),
+        );
+      return ExitProtocol.failure;
+    }
+  }
+  out.writeln('verify passed');
+  return ExitProtocol.success;
+}
+
+Future<ProcessResult> _defaultRunner(
+  List<String> argv,
+  String workingDirectory,
+) => Process.run(
+  argv.first,
+  argv.skip(1).toList(),
+  workingDirectory: workingDirectory,
+);

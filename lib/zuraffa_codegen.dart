@@ -5,6 +5,9 @@
 library;
 
 export 'src/cli/catalog_command.dart';
+export 'src/cli/init_command.dart';
+export 'src/cli/scaffold.dart';
+export 'src/cli/verify_command.dart';
 export 'src/cli/zfa_cli.dart';
 export 'src/mcp/zfa_mcp_server.dart';
 export 'src/core/builder/factories/route_factory.dart';
