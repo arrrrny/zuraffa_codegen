@@ -8,12 +8,14 @@
   The CI workflow (`.github/workflows/mutation-gate.yaml`) runs the real tool
   and then grades its xunit report:
 
-      dart run mutation_test mutation-test.xml --format xunit --output <dir>
+      dart run mutation_test mutation-test.config.xml --format xunit --output <dir>
       dart run tool/mutation_gate.dart --config <dir>/mutation-test-report.xunit.xml --strict
 
-  `tool/mutation_gate.dart --run mutation-test.xml --strict` does both steps in
-  one shot. The strict gate exits non-zero unless survivedCount == 0 and
-  timeoutCount == 0 (a timeout is not a kill).
+  `tool/mutation_gate.dart --run mutation-test.config.xml --strict` does both
+  steps in one shot. This file is the tool *config* (input to `--run`); the
+  gate's `--config` mode reads a generated *report* (`*.xunit.xml`) — the two
+  names are kept distinct on purpose. The strict gate exits non-zero unless
+  survivedCount == 0 and timeoutCount == 0 (a timeout is not a kill).
 
   Schema: `dart run mutation_test -s` prints every element with comments.
 -->

@@ -51,9 +51,11 @@ class MutationResult {
   double get score =>
       totalMutants == 0 ? 0.0 : killedCount / totalMutants * 100;
 
-  /// Strict mode passes only when every mutant was killed.
-  bool get strictPass =>
-      totalMutants > 0 && survivedCount == 0 && timeoutCount == 0;
+  /// Strict mode passes only when every mutant was killed. A blocked non-kill
+  /// (a not-covered mutant, subtracted via the suite `errors` count) leaves
+  /// `killedCount < totalMutants`, so it fails the gate rather than passing on
+  /// code the tests never exercised (finding #2).
+  bool get strictPass => totalMutants > 0 && killedCount == totalMutants;
 }
 
 /// The outcome of evaluating one report: a process-style [exitCode] plus the
@@ -77,11 +79,17 @@ class MutationGateRunner {
     dotAll: true,
   );
   static final RegExp _lineInName = RegExp(r'Line(\d+)_([^_]+)_');
+  static final RegExp _errorType = RegExp(
+    r"""<error\b[^>]*\btype\s*=\s*["']([^"']*)["']""",
+  );
 
-  /// Parse a report from an XML string, auto-detecting the shape. A malformed
-  /// or empty report yields an empty, non-passing result (fail closed).
+  /// Parse a report from an XML string. The shape is sniffed from the document
+  /// root element (`<testsuites>` real xunit vs the compact `<mutation>` seeded
+  /// fixture) rather than a bare `<testsuite` substring, so a fixture that
+  /// merely quotes that string is not misrouted (finding #7). A malformed or
+  /// empty report yields an empty, non-passing result (fail closed).
   static MutationResult parseReport(String xml) {
-    if (xml.contains('<testsuite')) return _parseXunit(xml);
+    if (RegExp(r'<testsuites\b').hasMatch(xml)) return _parseXunit(xml);
     return _parseMutant(xml);
   }
 
@@ -99,36 +107,54 @@ class MutationGateRunner {
     var total = 0;
     var survived = 0;
     var timeout = 0;
+    var blocked = 0;
     final survivors = <MutationSurvivor>[];
 
     for (final suite in _testSuite.allMatches(xml)) {
       final attrs = _attrs(suite.group(1)!);
       total += int.tryParse(attrs['tests'] ?? '') ?? 0;
       survived += int.tryParse(attrs['failures'] ?? '') ?? 0;
+      // `mutation_test` writes the suite `errors` attribute as
+      // `timeoutCount + notCoveredCount` (file_mutation_results.dart). Both are
+      // non-kills, so they must be subtracted from the kill count — otherwise a
+      // not-covered mutant lands in `killed` and a 100% gate passes on code the
+      // tests never exercised (finding #2).
+      blocked += int.tryParse(attrs['errors'] ?? '') ?? 0;
     }
 
     for (final tc in _testCase.allMatches(xml)) {
       final attrs = _attrs(tc.group(1)!);
       final body = tc.group(3) ?? '';
-      final isTimeout = body.contains('<error') && body.contains('timeout');
+      // Classify by the `<error type="…">` attribute, never by substring over
+      // the body: `mutation_test` fills the body with the mutant's own source
+      // (`Original line:`/`Mutation:`), so a not-covered mutant on a line that
+      // happens to contain the word `timeout` would be miscounted (finding #3).
+      final em = _errorType.firstMatch(body);
+      final errorType = em?.group(1) ?? '';
+      final isTimeout = errorType == 'timeout';
       final isUndetected = body.contains('<failure');
-      if (!isTimeout && !isUndetected) continue;
+      final isBlocked = isTimeout || errorType == 'not covered by tests';
+      if (!isTimeout && !isUndetected && !isBlocked) continue;
       final name = attrs['name'] ?? '';
       final lm = _lineInName.firstMatch(name);
       final line = lm != null ? int.tryParse(lm.group(1)!) ?? 0 : 0;
       final operator = lm != null ? lm.group(2)! : '';
       if (isTimeout) timeout++;
-      survivors.add(
-        MutationSurvivor(
-          file: attrs['classname'] ?? '',
-          line: line,
-          operator: operator,
-          timeout: isTimeout,
-        ),
-      );
+      // Survivors we can attribute (undetected + timeout). A not-covered mutant
+      // is a blocked non-kill already subtracted via the suite `errors` count.
+      if (isUndetected || isTimeout) {
+        survivors.add(
+          MutationSurvivor(
+            file: attrs['classname'] ?? '',
+            line: line,
+            operator: operator,
+            timeout: isTimeout,
+          ),
+        );
+      }
     }
 
-    final killed = total - survived - timeout;
+    final killed = total - survived - blocked;
     return MutationResult(
       totalMutants: total,
       killedCount: killed < 0 ? 0 : killed,

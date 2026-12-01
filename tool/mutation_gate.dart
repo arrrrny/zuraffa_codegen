@@ -8,13 +8,14 @@
 ///     report (real xunit or the compact seeded shape) and, under `--strict`,
 ///     exit non-zero unless the kill rate is 100% (`survivedCount == 0` and
 ///     `timeoutCount == 0`).
-///   * `--run <mutation-test.xml> [--strict]` — run the real
+///   * `--run <mutation-test.config.xml> [--strict]` — run the real
 ///     `dart run mutation_test <config> --format xunit`, then grade the report
 ///     it writes. `--strict` propagates the kill-rate verdict to the exit code.
 ///
 /// Exit code is 0 only when the requested gate passes.
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -42,7 +43,7 @@ Future<void> main(List<String> args) async {
   stderr.writeln(
     'usage: mutation_gate --check-tdd-pairing [--all] '
     '| --config <report.xml> [--strict] '
-    '| --run <mutation-test.xml> [--strict]',
+    '| --run <mutation-test.config.xml> [--strict]',
   );
   exit(64);
 }
@@ -82,15 +83,26 @@ Future<int> _runAndGrade(
   final configPath = p.isAbsolute(config) ? config : p.join(repoRoot, config);
   final outDir = Directory.systemTemp.createTempSync('zfa-mutgate-out-');
   try {
-    final r = await Process.run('dart', [
-      'run',
-      'mutation_test',
-      configPath,
-      '--format',
-      'xunit',
-      '--output',
-      outDir.path,
-    ], workingDirectory: repoRoot);
+    // Bound the outer run: the config's own `<command timeout>` covers each
+    // inner `dart test`, not this process, so a cold runner mutating many files
+    // could otherwise hang until the job's wall-clock budget (finding #4).
+    ProcessResult r;
+    try {
+      r = await Process.run('dart', [
+        'run',
+        'mutation_test',
+        configPath,
+        '--format',
+        'xunit',
+        '--output',
+        outDir.path,
+      ], workingDirectory: repoRoot).timeout(_runTimeout);
+    } on TimeoutException {
+      stderr.writeln(
+        'mutation_gate: mutation_test run exceeded ${_runTimeout.inMinutes}m',
+      );
+      return 1;
+    }
     stdout.write(r.stdout);
     stderr.write(r.stderr);
 
@@ -101,13 +113,18 @@ Future<int> _runAndGrade(
     }
     final evaluation = MutationGateRunner.evaluateFile(report.path);
     stdout.write(MutationGateReport.render(evaluation.report));
+    // A non-zero tool exit (below-threshold run) fails the gate in both modes;
+    // without `--strict` the kill-rate verdict is advisory, the tool exit is not.
+    if (r.exitCode != 0) return 1;
     if (!strict) return 0;
-    // A non-zero tool exit (below-threshold run) is also a gate failure.
-    return r.exitCode != 0 ? 1 : evaluation.exitCode;
+    return evaluation.exitCode;
   } finally {
     if (outDir.existsSync()) outDir.deleteSync(recursive: true);
   }
 }
+
+/// Upper bound on a single `mutation_test` run (finding #4).
+const _runTimeout = Duration(minutes: 30);
 
 File? _findReport(Directory dir) {
   for (final e in dir.listSync(recursive: true)) {
