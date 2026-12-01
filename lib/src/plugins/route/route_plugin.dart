@@ -52,7 +52,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
       (b) => b
         ..name = route.paramsClass
         ..extend = refer('RouteParams')
-        ..constructors.add(_paramsConstructor(route))
+        ..constructors.add(_parametersConstructor(route))
         ..constructors.add(_fromStateFactory(route))
         ..fields.addAll(fields),
     );
@@ -232,7 +232,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
         ..annotations.add(
           refer('ZorphyValue', SpecUrls.zorphyAnnotation).call([]),
         )
-        ..constructors.add(_argsConstructor(route))
+        ..constructors.add(_parametersConstructor(route))
         ..constructors.add(_argsFromStateFactory(route))
         ..fields.addAll(fields),
     );
@@ -263,24 +263,23 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
       ..constructors.add(
         Constructor(
           (c) => c
+            ..constant = true
             ..optionalParameters.add(
               Parameter(
                 (p) => p
                   ..name = 'initialIndex'
                   ..named = true
+                  ..defaultTo = Code('0')
                   ..type = refer('int'),
               ),
             )
-            ..initializers.add(
-              refer('initialIndex').assign(refer('initialIndex')).code,
-            ),
+            ..initializers.add(Code('this.initialIndex = initialIndex')),
         ),
       )
       ..fields.add(
         Field(
           (f) => f
             ..name = 'initialIndex'
-            ..late = true
             ..modifier = FieldModifier.final$
             ..type = refer('int'),
         ),
@@ -311,23 +310,12 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
     ),
   );
 
-  Constructor _paramsConstructor(RouteSpec route) => Constructor(
-    (c) => c
-      ..optionalParameters.addAll([
-        for (final entry in route.pathParameters.entries)
-          _named(entry.key, refer(entry.value)),
-        for (final entry in route.queryParameters.entries)
-          _named(entry.key, refer(entry.value)),
-      ])
-      ..initializers.addAll([
-        for (final entry in route.pathParameters.entries)
-          refer(entry.key).assign(refer(entry.key)).code,
-        for (final entry in route.queryParameters.entries)
-          refer(entry.key).assign(refer(entry.key)).code,
-      ]),
-  );
-
-  Constructor _argsConstructor(RouteSpec route) => Constructor(
+  /// The shared named-parameter constructor both the `RouteParams` class and
+  /// the `@ZorphyValue` args schema carry: one required named parameter per
+  /// path / query parameter, each initializing its field. The two used to be
+  /// byte-identical copies; they now share this one builder so they cannot
+  /// drift.
+  Constructor _parametersConstructor(RouteSpec route) => Constructor(
     (c) => c
       ..optionalParameters.addAll([
         for (final entry in route.pathParameters.entries)
