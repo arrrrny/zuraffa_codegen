@@ -11,6 +11,10 @@
 ///   * `--run <mutation-test.config.xml> [--strict]` — run the real
 ///     `dart run mutation_test <config> --format xunit`, then grade the report
 ///     it writes. `--strict` propagates the kill-rate verdict to the exit code.
+///   * `--scope <mutation-scope.xml> [--strict]` — the self-contained
+///     `src/mutation` gate: apply each textual mutant itself, run the scope's
+///     own `<test-command>`, and under `--strict` fail unless no mutant
+///     survived. Independent of the `mutation_test` tool above.
 ///
 /// Exit code is 0 only when the requested gate passes.
 library;
@@ -19,6 +23,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:zuraffa_codegen/src/mutation/mutation_gate.dart';
 import 'package:zuraffa_codegen/src/tdd/mutation_gate/mutation_gate_report.dart';
 import 'package:zuraffa_codegen/src/tdd/mutation_gate/mutation_gate_runner.dart';
 import 'package:zuraffa_codegen/src/tdd/mutation_gate/tdd_pairing_auditor.dart';
@@ -40,12 +45,58 @@ Future<void> main(List<String> args) async {
     exit(_gradeConfig(repoRoot, config, strict: args.contains('--strict')));
   }
 
+  final scope = _option(args, '--scope');
+  if (scope != null) {
+    exit(_runScope(repoRoot, scope, strict: args.contains('--strict')));
+  }
+
   stderr.writeln(
     'usage: mutation_gate --check-tdd-pairing [--all] '
     '| --config <report.xml> [--strict] '
-    '| --run <mutation-test.config.xml> [--strict]',
+    '| --run <mutation-test.config.xml> [--strict] '
+    '| --scope <mutation-scope.xml> [--strict]',
   );
   exit(64);
+}
+
+/// The self-contained `src/mutation` gate: apply each textual mutant and run
+/// the scope's own `<test-command>`, independent of the `mutation_test` tool.
+int _runScope(String repoRoot, String scope, {required bool strict}) {
+  final path = p.isAbsolute(scope) ? scope : p.join(repoRoot, scope);
+  final file = File(path);
+  if (!file.existsSync()) {
+    stderr.writeln('scope not found: $scope');
+    return 66;
+  }
+  final MutationConfig config;
+  try {
+    config = parseMutationConfig(file.readAsStringSync());
+  } on MutationConfigError catch (e) {
+    stderr.writeln('invalid scope: ${e.message}');
+    return 65;
+  }
+  final report = runMutationGate(
+    repoRoot: repoRoot,
+    config: config,
+    sourceDirs: config.targetDirs,
+  );
+  stdout.writeln(
+    'mutation_gate: total=${report.total} survived=${report.survived}',
+  );
+  for (final s in report.survivors) {
+    stdout.writeln('  SURVIVED $s');
+  }
+  if (!report.pairing.ok) {
+    stdout.writeln(
+      'mutation_gate: unpaired sources: ${report.pairing.unpaired.join(', ')}',
+    );
+  }
+  if (strict && !report.strictOk) {
+    stderr.writeln('mutation_gate: STRICT FAILED');
+    return 1;
+  }
+  stdout.writeln('mutation_gate: PASS');
+  return 0;
 }
 
 Future<int> _checkPairing(String repoRoot, {required bool all}) async {

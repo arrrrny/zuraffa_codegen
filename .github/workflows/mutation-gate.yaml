@@ -38,3 +38,9 @@ jobs:
 
       - name: Mutation gate (run + 100% kill rate, strict)
         run: dart run tool/mutation_gate.dart --run mutation-test.config.xml --strict
+
+      # The self-contained src/mutation gate (PR #53): it mutates its own
+      # textual runner's target rather than shelling out to mutation_test, so
+      # it runs alongside the scope above and must also reach 0 survivors.
+      - name: Self-contained mutation scope (strict, 0 survivors)
+        run: dart run tool/mutation_gate.dart --scope mutation-scope.xml --strict
