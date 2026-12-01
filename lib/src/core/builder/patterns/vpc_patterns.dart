@@ -93,6 +93,15 @@ class RouteSpec {
   /// Guard classes checked before the route activates.
   final List<String> guards;
 
+  /// The `@ZorphyValue` route-args schema class name this route binds, e.g.
+  /// `'ProductDetailViewArgs'`. Defaults to `<View>Args` when omitted.
+  final String? argsSchema;
+
+  /// Nested tab routes this route hosts as a stateful shell (ZCG-006). A
+  /// non-empty list makes this route a tab shell; the children keep their
+  /// state alive across tab switches.
+  final List<RouteSpec> tabs;
+
   /// Creates a route descriptor.
   const RouteSpec({
     required this.className,
@@ -100,14 +109,25 @@ class RouteSpec {
     this.pathParameters = const {},
     this.queryParameters = const {},
     this.guards = const [],
+    this.argsSchema,
+    this.tabs = const [],
   });
 
   /// The `<View>RouteParams` class name this route emits.
   String get paramsClass => '${className}RouteParams';
 
+  /// The bound `@ZorphyValue` route-args schema class name.
+  String get argsSchemaClass => argsSchema ?? '${className}Args';
+
   /// Whether the route carries any typed parameter.
   bool get hasParameters =>
       pathParameters.isNotEmpty || queryParameters.isNotEmpty;
+
+  /// Whether this route hosts nested tabs as a stateful shell.
+  bool get isTabShell => tabs.isNotEmpty;
+
+  /// The `<View>TabShell` class name this route emits when it is a tab shell.
+  String get tabShellClass => '${className}TabShell';
 }
 
 /// The whole application's route table.
@@ -118,6 +138,14 @@ class RouterSpec {
   /// Every route the router registers.
   final List<RouteSpec> routes;
 
+  /// The fallback route class a bad deep-link redirects to on a
+  /// `BoundaryViolationFailure` (ZCG-006). Defaults to `'NotFoundRoute'`.
+  final String notFoundRoute;
+
   /// Creates a router descriptor.
-  const RouterSpec({required this.functionName, this.routes = const []});
+  const RouterSpec({
+    required this.functionName,
+    this.routes = const [],
+    this.notFoundRoute = 'NotFoundRoute',
+  });
 }
