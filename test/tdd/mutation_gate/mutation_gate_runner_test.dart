@@ -246,4 +246,80 @@ void main() {
       expect(r.strictPass, isFalse);
     },
   );
+
+  test('errors attribute accumulates across multiple suites (blocked +=)', () {
+    // Two suites each with non-zero `errors`: the `+=` on line 122 must
+    // accumulate (1+1=2), not overwrite with the last suite's value (1).
+    // killed = total(4) - survived(0) - blocked(2) = 2. If `+=` were `=`,
+    // blocked would be 1 and killed would be 3.
+    final r = MutationGateRunner.parseReport('''
+<testsuites>
+  <testsuite name="a" tests="2" failures="0" errors="1">
+    <testcase name="Line1_a_0" classname="lib/src/a.dart"/>
+    <testcase name="Line2_a_0" classname="lib/src/a.dart">
+      <error type="not covered by tests" message="nc">x</error>
+    </testcase>
+  </testsuite>
+  <testsuite name="b" tests="2" failures="0" errors="1">
+    <testcase name="Line1_b_0" classname="lib/src/b.dart"/>
+    <testcase name="Line2_b_0" classname="lib/src/b.dart">
+      <error type="not covered by tests" message="nc">x</error>
+    </testcase>
+  </testsuite>
+</testsuites>
+''');
+
+    expect(r.totalMutants, 4);
+    expect(r.killedCount, 2);
+    expect(r.strictPass, isFalse);
+  });
+
+  test('a plain testcase with no error/failure adds no survivor', () {
+    // A testcase with no <error> and no <failure> has isTimeout=false and
+    // isUndetected=false, so the survivor-add guard `isUndetected || isTimeout`
+    // is false and nothing is recorded. The suite has tests=3, failures=1,
+    // errors=0: one killed, one undetected, one plain. killed = 3 - 1 - 0 = 2.
+    final r = MutationGateRunner.parseReport('''
+<testsuites>
+  <testsuite name="a" tests="3" failures="1" errors="0">
+    <testcase name="Line1_a_0" classname="lib/src/a.dart"/>
+    <testcase name="Line2_a_0" classname="lib/src/a.dart">
+      <failure type="undetected" message="survived">x</failure>
+    </testcase>
+    <testcase name="Line3_a_0" classname="lib/src/a.dart"/>
+  </testsuite>
+</testsuites>
+''');
+
+    expect(r.totalMutants, 3);
+    expect(r.killedCount, 2);
+    expect(r.survivedCount, 1);
+    expect(r.survivors, hasLength(1));
+    expect(r.survivors.single.line, 2);
+  });
+
+  test('a not-covered errorType adds no survivor and no timeout', () {
+    // A testcase with <error type="not covered by tests"> is neither a timeout
+    // (isTimeout=false) nor undetected (no <failure>), so it adds no survivor.
+    // It is already subtracted from `killed` via the suite `errors` count. Here
+    // errors=0 keeps `blocked` at 0 so the survivor count is unambiguous: only
+    // the timeout testcase contributes one.
+    final r = MutationGateRunner.parseReport('''
+<testsuites>
+  <testsuite name="a" tests="2" failures="0" errors="0">
+    <testcase name="Line1_a_0" classname="lib/src/a.dart">
+      <error type="timeout" message="t">x</error>
+    </testcase>
+    <testcase name="Line2_a_0" classname="lib/src/a.dart">
+      <error type="not covered by tests" message="nc">x</error>
+    </testcase>
+  </testsuite>
+</testsuites>
+''');
+
+    expect(r.timeoutCount, 1);
+    expect(r.killedCount, 2);
+    expect(r.survivors, hasLength(1));
+    expect(r.survivors.single.timeout, isTrue);
+  });
 }

@@ -133,15 +133,16 @@ class MutationGateRunner {
       final errorType = em?.group(1) ?? '';
       final isTimeout = errorType == 'timeout';
       final isUndetected = body.contains('<failure');
-      final isBlocked = isTimeout || errorType == 'not covered by tests';
-      if (!isTimeout && !isUndetected && !isBlocked) continue;
+      // A not-covered mutant (`errorType == 'not covered by tests'`) is already
+      // subtracted from `killed` via the suite `errors` count above, and it never
+      // contributes a survivor (the add below requires undetected or timeout), so
+      // there is no per-testcase guard to apply here — every testcase simply
+      // contributes a survivor iff it is undetected or timed out.
       final name = attrs['name'] ?? '';
       final lm = _lineInName.firstMatch(name);
       final line = lm != null ? int.tryParse(lm.group(1)!) ?? 0 : 0;
       final operator = lm != null ? lm.group(2)! : '';
       if (isTimeout) timeout++;
-      // Survivors we can attribute (undetected + timeout). A not-covered mutant
-      // is a blocked non-kill already subtracted via the suite `errors` count.
       if (isUndetected || isTimeout) {
         survivors.add(
           MutationSurvivor(
