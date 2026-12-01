@@ -1,0 +1,55 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/ast/entity_field_resolver.dart';
+import 'package:zuraffa_codegen/src/plugins/entity_descriptor.dart';
+
+const _productSource = '''
+@ZorphyEntity(principalKey: #id)
+class \$Product {
+  final String id;
+  final String name;
+}
+''';
+
+const _productFields = '''
+abstract final class ProductFields {
+  static const ZorphyField<Product, String> id =
+      ZorphyField<Product, String>(name: 'id', pointer: '/id');
+  static const ZorphyField<Product, String> name =
+      ZorphyField<Product, String>(name: 'name', pointer: '/name');
+}
+''';
+
+void main() {
+  group('EntityDescriptor', () {
+    test('builds from an entity introspection, deriving the v8 names', () {
+      final info = EntityFieldResolver.resolve(
+        _productSource,
+        generatedSource: _productFields,
+      )!;
+      final descriptor = EntityDescriptor.fromIntrospection(info)!;
+
+      expect(descriptor.name, 'Product');
+      expect(descriptor.principalKey, 'id');
+      expect(descriptor.repositoryName, 'ProductRepository');
+      expect(descriptor.remoteDataSourceName, 'RemoteProductDataSource');
+      expect(descriptor.localDataSourceName, 'LocalProductDataSource');
+      expect(descriptor.mockDataSourceName, 'MockProductDataSource');
+      expect(descriptor.mockDataName, 'ProductMockData');
+      expect(descriptor.snakeName, 'product');
+      expect(descriptor.fields.map((f) => f.name), ['id', 'name']);
+    });
+
+    test('returns null for a non-entity archetype', () {
+      const valueSource =
+          '@ZorphyValue\nclass \$Money {\n  final int cents;\n}';
+      final info = EntityFieldResolver.resolve(valueSource)!;
+      expect(EntityDescriptor.fromIntrospection(info), isNull);
+    });
+
+    test('snake-cases a multi-word entity name', () {
+      const src = '@ZorphyEntity(principalKey: #id)\nclass \$OrderItem {}';
+      final info = EntityFieldResolver.resolve(src)!;
+      expect(EntityDescriptor.fromIntrospection(info)!.snakeName, 'order_item');
+    });
+  });
+}
