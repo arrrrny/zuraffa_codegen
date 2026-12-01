@@ -24,4 +24,11 @@ extension type const Capability(String name) {
 
   /// The `ui` capability: emitting view and component trees.
   static const Capability ui = Capability('ui');
+
+  /// The `route` capability: emitting typed routes and the router table.
+  ///
+  /// Distinct from [ui]: a route is a navigation edge, not a widget, and a
+  /// feature may ship views without exposing a route (or a route table with no
+  /// feature views of its own).
+  static const Capability route = Capability('route');
 }

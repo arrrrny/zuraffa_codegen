@@ -5,10 +5,18 @@
 library;
 
 export 'src/cli/zfa_cli.dart';
+export 'src/core/builder/factories/route_factory.dart';
+export 'src/core/builder/factories/vpc_factory.dart';
+export 'src/core/builder/patterns/vpc_patterns.dart';
 export 'src/core/context/context_store.dart';
 export 'src/core/context/file_system.dart';
 export 'src/core/context/progress_reporter.dart';
 export 'src/core/generation/generation_context.dart';
+export 'src/plugins/controller/controller_plugin.dart';
+export 'src/plugins/presenter/presenter_plugin.dart';
+export 'src/plugins/route/route_plugin.dart';
+export 'src/plugins/state/state_plugin.dart';
+export 'src/plugins/view/view_plugin.dart';
 export 'src/mutation/mutation_gate.dart';
 export 'src/core/plugin_system/capability.dart';
 export 'src/core/plugin_system/plugin_context.dart';

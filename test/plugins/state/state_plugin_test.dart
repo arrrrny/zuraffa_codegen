@@ -1,0 +1,163 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:code_builder/code_builder.dart' show DartEmitter;
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/vpc_patterns.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
+import 'package:zuraffa_codegen/src/plugins/state/state_plugin.dart';
+
+/// `StatePlugin` — the v8 normalized `DomainState` + patch-draft `UiState`
+/// emitter (ZCG-006 / issue #40).
+///
+/// The contract under test:
+///
+///  * `DomainState` is a `@ZorphyState` container extending `ZfaFeatureState`,
+///    holding its entities as ID-keyed `AsyncSlice<T>` slices rather than one
+///    mutable field per UseCase.
+///  * `UiState` holds a `ZorphyPatch<Entity>` draft instead of duplicated
+///    mutable form fields, so a form edit is one patch, not N setters.
+///  * Both are emitted through `package:code_builder` only — the bytes are
+///    deterministic and parse as valid Dart.
+void main() {
+  const feature = VpcFeature(entity: 'Product', feature: 'product');
+
+  group('StatePlugin — descriptor', () {
+    test('provides the state capability and depends on entity + usecase', () {
+      final plugin = StatePlugin();
+      expect(plugin.id, 'state');
+      expect(plugin.name, isNotEmpty);
+      expect(plugin.provides, contains(Capability.state));
+      expect(plugin.dependsOn, contains(Capability.entity));
+      expect(plugin.dependsOn, contains(Capability.usecase));
+    });
+  });
+
+  group('StatePlugin — normalized DomainState', () {
+    test('emits an ID-slice DomainState rooted at ZfaFeatureState', () {
+      final source = StatePlugin().emitDomainState(feature);
+      final unit = parseString(content: source).unit;
+
+      expect(source, contains('class \$ProductDomainState'));
+      expect(source, contains('extends ZfaFeatureState'));
+      expect(source, contains('@ZorphyState()'));
+      // Two-axis v8 shape: the class is an ID-slice registry, not one mutable
+      // field per UseCase.
+      expect(source, contains('AsyncSlice<Product>? sliceFor(String id)'));
+      expect(source, contains('slice<Product>(id)'));
+      expect(unit.declarations.whereType<ClassDeclaration>(), isNotEmpty);
+      expect(source, contains("import 'package:zuraffa/zuraffa.dart';"));
+      expect(
+        source,
+        contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
+      );
+    });
+
+    test('binds a ready slice keyed by the entity descriptor principal key', () {
+      final source = StatePlugin().emitDomainState(feature);
+      // Normalized writes go through bind(id, slice) keyed by the entity's
+      // principal key read from its ZorphyEntityDescriptor — never by rewriting
+      // a whole list field, never by a runtimeType switch.
+      expect(source, contains('void bindEntity('));
+      expect(source, contains('Product.descriptor'));
+      expect(source, contains('principalKeyOf(entity)'));
+      expect(source, contains('AsyncSlice<Product>.ready('));
+    });
+
+    test('is deterministic — same descriptor, same bytes', () {
+      expect(
+        StatePlugin().emitDomainState(feature),
+        equals(StatePlugin().emitDomainState(feature)),
+      );
+    });
+
+    test('parses as a valid Dart compilation unit', () {
+      expect(
+        parseString(content: StatePlugin().emitDomainState(feature)).errors,
+        isEmpty,
+      );
+    });
+  });
+
+  group('StatePlugin — patch-draft UiState', () {
+    test('holds a nullable ZorphyPatch draft, not mutable form fields', () {
+      final source = StatePlugin().emitUiState(feature);
+
+      expect(source, contains('class \$ProductUiState'));
+      expect(source, contains('@ZorphyState()'));
+      expect(source, contains('ZorphyPatch<Product>? get editDraft'));
+      // The retired v7 shape: one nullable mutable field per entity field.
+      expect(source, isNot(contains('String? name')));
+    });
+
+    test('exposes the transient axes as AsyncSlice getters', () {
+      final source = StatePlugin().emitUiState(feature);
+      expect(source, contains('AsyncSlice<Product> get activeSlice'));
+      expect(source, contains('AsyncSlice<void> get submitSlice'));
+    });
+
+    test('never emits a duplicate mutator alongside the getters', () {
+      final source = StatePlugin().emitUiState(feature);
+      // A `@ZorphyState` abstract root declares getters only; zorphy generates
+      // the concrete class and its copyWith, so a hand-written setter here
+      // would both drift from generated code and re-introduce mutable fields.
+      expect(source, isNot(contains('setDraft')));
+      expect(source, isNot(contains(' = ')));
+    });
+
+    test('parses as a valid Dart compilation unit', () {
+      expect(
+        parseString(content: StatePlugin().emitUiState(feature)).errors,
+        isEmpty,
+      );
+    });
+  });
+
+  group('StatePlugin — plan', () {
+    test(
+      'plans the colocated part files under the feature directory',
+      () async {
+        final files = StatePlugin().buildFiles(
+          feature,
+          directory: 'lib/src/features/product',
+        );
+
+        expect(files.keys, [
+          'lib/src/features/product/product_domain_state.zfa.dart',
+          'lib/src/features/product/product_ui_state.zfa.dart',
+        ]);
+        expect(files.values, everyElement(contains('@ZorphyState()')));
+        expect(files.values.every((s) => !s.contains('StringBuffer')), isTrue);
+      },
+    );
+  });
+
+  group('StatePlugin — emitted declaration flags', () {
+    test('the domain-state root is an abstract @ZorphyState class', () {
+      final spec = StatePlugin().domainStateClass(feature);
+      // zorphy generates the concrete class from the abstract root, so a
+      // concrete emission here would be a second, drifting definition.
+      expect(spec.abstract, isTrue);
+      expect(spec.name, '\$ProductDomainState');
+      expect(spec.name, startsWith('\$'));
+    });
+
+    test('the ui-state root is an abstract @ZorphyState class', () {
+      final spec = StatePlugin().uiStateClass(feature);
+      expect(spec.abstract, isTrue);
+      expect(spec.name, '\$ProductUiState');
+      expect(spec.name, startsWith('\$'));
+    });
+
+    test('both roots carry the ZorphyState annotation', () {
+      for (final spec in [
+        StatePlugin().domainStateClass(feature),
+        StatePlugin().uiStateClass(feature),
+      ]) {
+        expect(
+          spec.annotations.map((a) => a.accept(DartEmitter()).toString()),
+          contains('ZorphyState()'),
+        );
+      }
+    });
+  });
+}
