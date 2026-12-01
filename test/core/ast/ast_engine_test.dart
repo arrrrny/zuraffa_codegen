@@ -132,8 +132,11 @@ class Admin extends User {
       final importIdx = out.indexOf("import 'package:extra/extra.dart';");
       final partIdx = out.indexOf("part 'demo.g.dart';");
       expect(importIdx, greaterThanOrEqualTo(0));
-      expect(importIdx, lessThan(partIdx),
-          reason: 'import must precede the part directive');
+      expect(
+        importIdx,
+        lessThan(partIdx),
+        reason: 'import must precede the part directive',
+      );
       // The spliced result still parses without directive-order errors.
       final unit = FileParser.parseString(out);
       expect(unit.directives, isNotEmpty);
@@ -154,15 +157,21 @@ class Admin extends User {
       final copyrightIdx = out.indexOf('// Copyright 2026');
       final importIdx = out.indexOf("import 'dart:math';");
       expect(copyrightIdx, greaterThanOrEqualTo(0));
-      expect(importIdx, greaterThan(copyrightIdx),
-          reason: 'the import must not displace the license header');
+      expect(
+        importIdx,
+        greaterThan(copyrightIdx),
+        reason: 'the import must not displace the license header',
+      );
     });
 
     test('addMethod is idempotent for a named constructor', () {
       final once = AstModifier.addMethod(source, 'User', 'User.named();');
       final twice = AstModifier.addMethod(once, 'User', 'User.named();');
-      expect(once, equals(twice),
-          reason: 'appending the same constructor twice changes nothing');
+      expect(
+        once,
+        equals(twice),
+        reason: 'appending the same constructor twice changes nothing',
+      );
       expect('User.named();'.allMatches(once).length, 1);
     });
 

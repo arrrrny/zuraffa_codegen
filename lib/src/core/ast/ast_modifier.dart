@@ -115,12 +115,14 @@ abstract final class AstModifier {
         i++;
         continue;
       }
-      final docLine = c == '/' &&
+      final docLine =
+          c == '/' &&
           i + 2 < len &&
           source[i + 1] == '/' &&
           source[i + 2] == '/';
       if (docLine) break;
-      final blockDoc = c == '/' &&
+      final blockDoc =
+          c == '/' &&
           i + 2 < len &&
           source[i + 1] == '*' &&
           source[i + 2] == '*';
@@ -203,6 +205,5 @@ abstract final class AstModifier {
   /// Indents only the member's first (structural) line to [indent]; the
   /// remaining lines are spliced verbatim so the contents of a multi-line
   /// string literal keep their internal layout.
-  static String _indentMember(String member, String indent) =>
-      '$indent$member';
+  static String _indentMember(String member, String indent) => '$indent$member';
 }

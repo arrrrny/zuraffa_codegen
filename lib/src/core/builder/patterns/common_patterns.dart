@@ -24,11 +24,7 @@ class PatternField {
   final Code? assignment;
 
   /// Creates a pattern field.
-  const PatternField({
-    required this.name,
-    required this.type,
-    this.assignment,
-  });
+  const PatternField({required this.name, required this.type, this.assignment});
 }
 
 /// Common generated-code patterns.
@@ -94,10 +90,9 @@ abstract final class CommonPatterns {
     );
   }
 
-  static Code _missingAssignment(String fieldName) =>
-      throw ArgumentError.value(
-        fieldName,
-        'field',
-        'fieldsClass requires an assignment for each field',
-      );
+  static Code _missingAssignment(String fieldName) => throw ArgumentError.value(
+    fieldName,
+    'field',
+    'fieldsClass requires an assignment for each field',
+  );
 }

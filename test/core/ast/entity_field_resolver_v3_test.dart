@@ -129,11 +129,14 @@ abstract final class UserFields {
 }
 ''';
 
-    test('reads valueType from a const-less (MethodInvocation) initializer', () {
-      final info = EntityFieldResolver.resolve(constlessSource)!;
-      expect(info.fields, hasLength(1));
-      expect(info.fields.first.valueType, 'String');
-    });
+    test(
+      'reads valueType from a const-less (MethodInvocation) initializer',
+      () {
+        final info = EntityFieldResolver.resolve(constlessSource)!;
+        expect(info.fields, hasLength(1));
+        expect(info.fields.first.valueType, 'String');
+      },
+    );
 
     test('reads a nested pointer from a const-less initializer', () {
       const nested = '''

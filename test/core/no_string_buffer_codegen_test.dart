@@ -61,7 +61,10 @@ void main() {
 
   test('the scan ignores comments but still catches real usage', () {
     // Prose that documents the rule must not trip the guard.
-    expect(_stripComments('/// Never use a StringBuffer here.').trim(), isEmpty);
+    expect(
+      _stripComments('/// Never use a StringBuffer here.').trim(),
+      isEmpty,
+    );
     expect(_stripComments('// a StringBuffer in a line comment'), isEmpty);
     expect(
       _stripComments('/* a StringBuffer in a block */'),
@@ -69,8 +72,9 @@ void main() {
     );
     // Actual usage survives the strip.
     expect(
-      RegExp(r'\bStringBuffer\b')
-          .hasMatch(_stripComments('final buf = StringBuffer();')),
+      RegExp(
+        r'\bStringBuffer\b',
+      ).hasMatch(_stripComments('final buf = StringBuffer();')),
       isTrue,
     );
   });
@@ -81,8 +85,10 @@ void main() {
 Directory _coreDir() {
   var dir = File.fromUri(Platform.script).absolute.parent;
   while (dir.path != dir.parent.path) {
-    final candidate = Directory('${dir.path}${Platform.pathSeparator}lib'
-        '${Platform.pathSeparator}src${Platform.pathSeparator}core');
+    final candidate = Directory(
+      '${dir.path}${Platform.pathSeparator}lib'
+      '${Platform.pathSeparator}src${Platform.pathSeparator}core',
+    );
     if (candidate.existsSync()) return candidate;
     dir = dir.parent;
   }
