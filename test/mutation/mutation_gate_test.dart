@@ -142,6 +142,42 @@ var s = """
       final m = enumerateMutants('f.dart', 'if (s == "x") { var t = true; }');
       expect(m.map((x) => x.from), containsAll(['==', 'true']));
     });
+    test('an escaped quote keeps the code after the string real', () {
+      final m = enumerateMutants('f.dart', "var s = 'ab\\'c'; var t = true;");
+      expect(m.map((x) => x.from), ['true']);
+    });
+    test('an escaped quote does not end the string early', () {
+      expect(enumerateMutants('f.dart', "var s = 'ab\\'c == d';"), isEmpty);
+    });
+    test('a raw prefix needs a token boundary before the r', () {
+      // `bar(` ends in an identifier char, so this is a call whose argument is
+      // the string 'ab\' — the `==` is inside it and not mutated.
+      expect(enumerateMutants('f.dart', "bar('ab\\'c == d');"), isEmpty);
+    });
+    test('a block comment closes and later code on the line is mutated', () {
+      final m = enumerateMutants(
+        'f.dart',
+        'var x = 1; /* note */ var z = true;',
+      );
+      expect(m.map((x) => x.from), ['true']);
+    });
+    test('a token on a later line after a triple-quoted string is mutated', () {
+      const src = 'var s = """\n== true\n""";\nvar t = true;';
+      final m = enumerateMutants('f.dart', src);
+      expect(m, hasLength(1));
+      expect(m.single.from, 'true');
+      expect(m.single.line, 4);
+    });
+    test('division and multiplication are not comment openers', () {
+      expect(
+        enumerateMutants('f.dart', 'var x = a / b; var t = true;'),
+        hasLength(1),
+      );
+      expect(
+        enumerateMutants('f.dart', 'var x = a * b; var t = true;'),
+        hasLength(1),
+      );
+    });
   });
 
   group('runMutationGate (real, scoped)', () {

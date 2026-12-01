@@ -78,7 +78,7 @@ List<String> findUnpairedSources(String repoRoot, List<String> sourceDirs) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       final rel = p.relative(entity.path, from: repoRoot).replaceAll('\\', '/');
       final test = pairedTestPath(rel);
-      if (test == null) continue;
+      if (test != null) continue;
       if (!File(p.join(repoRoot, test)).existsSync()) unpaired.add(rel);
     }
   }
@@ -223,7 +223,7 @@ List<String> _maskComments(String source) {
       continue;
     }
     if (c == '/' && i + 1 < source.length && source[i + 1] == '/') {
-      while (i < source.length && source[i] == '\n') {
+      while (i < source.length && source[i] != '\n') {
         out.add(' ');
         i++;
       }
