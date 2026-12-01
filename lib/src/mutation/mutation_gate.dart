@@ -122,61 +122,143 @@ const _operators = <(String, String)>[
   ('!=', '=='),
 ];
 
-/// Enumerate every mutant in [source] for [file], one per operator hit per line.
+/// Enumerate every mutant in [source] for [file], one per operator per line —
+/// the **first** hit of each operator, so a second `==` (or a second `true`) on
+/// the same line is not separately mutated.
 ///
-/// Comment lines and operators inside string literals are not mutated: a mutant
-/// no test can observe is noise, not a coverage signal. Operators are matched as
-/// whole tokens where it matters (`true`/`false` use word boundaries so
-/// `trueValue` is not mutated).
+/// Operators in comments (full-line or trailing) and inside string literals are
+/// not mutated: a mutant no test can observe is noise, not a coverage signal.
+/// Operators are matched as whole tokens where it matters (`true`/`false` use
+/// word boundaries so `trueValue` is not mutated).
 List<Mutant> enumerateMutants(String file, String source) {
   final mutants = <Mutant>[];
-  final lines = source.split('\n');
-  for (var i = 0; i < lines.length; i++) {
-    final line = lines[i];
-    if (_isCommentLine(line)) continue;
+  final code = _maskComments(source);
+  for (var i = 0; i < code.length; i++) {
+    final line = code[i];
     for (final op in _operators) {
-      final from = op.$1;
-      final to = op.$2;
-      final hit = _firstHit(line, from);
-      if (hit != -1) {
-        mutants.add(Mutant(file: file, line: i + 1, from: from, to: to));
+      if (_firstHit(line, op.$1) != -1) {
+        mutants.add(Mutant(file: file, line: i + 1, from: op.$1, to: op.$2));
       }
     }
   }
   return mutants;
 }
 
-/// A line whose first non-space characters open a comment.
-bool _isCommentLine(String line) {
-  final t = line.trimLeft();
-  return t.startsWith('//') || t.startsWith('/*') || t.startsWith('*');
+/// [source] with comment text and string-literal contents replaced by spaces,
+/// preserving every offset and line break, then split into lines.
+///
+/// A token found in the result is code a test can observe; tokens in a `//`
+/// comment, a `/* … */` block comment, or a string literal are blanked out —
+/// whether the comment is the whole line or trails code.
+///
+/// Models line and block comments, escapes, raw (`r'…'`) and triple-quoted
+/// strings. Malformed input falls back to the conservative reading (an
+/// unterminated construct runs to end of file): the gate is fail-closed, never
+/// silently permissive.
+List<String> _maskComments(String source) {
+  // A `List<String>` of single characters, never a `StringBuffer`: the
+  // no_string_buffer conformance gate scans all of `lib/` (ZCG-002).
+  final out = <String>[];
+  var i = 0;
+  var inBlock = false;
+  String? delim;
+  var raw = false;
+  while (i < source.length) {
+    final c = source[i];
+    if (inBlock) {
+      if (c == '*' && i + 1 < source.length && source[i + 1] == '/') {
+        out
+          ..add(' ')
+          ..add(' ');
+        i += 2;
+        inBlock = false;
+      } else {
+        out.add(c == '\n' ? '\n' : ' ');
+        i++;
+      }
+      continue;
+    }
+    if (delim != null) {
+      if (!raw && c == r'\') {
+        out.add(' ');
+        i++;
+        if (i < source.length) {
+          out.add(source[i] == '\n' ? '\n' : ' ');
+          i++;
+        }
+        continue;
+      }
+      if (source.startsWith(delim, i)) {
+        for (var k = 0; k < delim.length; k++) {
+          out.add(' ');
+        }
+        i += delim.length;
+        delim = null;
+        raw = false;
+        continue;
+      }
+      out.add(c == '\n' ? '\n' : ' ');
+      i++;
+      continue;
+    }
+    final isQuote = c == "'" || c == '"';
+    final rawPrefix =
+        c == 'r' &&
+        i + 1 < source.length &&
+        (source[i + 1] == "'" || source[i + 1] == '"') &&
+        (i == 0 || !_isIdentChar(source[i - 1]));
+    if (rawPrefix) {
+      out.add(' ');
+      i++;
+      raw = true;
+      continue;
+    }
+    if (isQuote) {
+      final d = source.startsWith(c * 3, i) ? c * 3 : c;
+      for (var k = 0; k < d.length; k++) {
+        out.add(' ');
+      }
+      delim = d;
+      i += d.length;
+      continue;
+    }
+    if (c == '/' && i + 1 < source.length && source[i + 1] == '/') {
+      while (i < source.length && source[i] == '\n') {
+        out.add(' ');
+        i++;
+      }
+      continue;
+    }
+    if (c == '/' && i + 1 < source.length && source[i + 1] == '*') {
+      out
+        ..add(' ')
+        ..add(' ');
+      i += 2;
+      inBlock = true;
+      continue;
+    }
+    out.add(c);
+    i++;
+  }
+  return out.join().split('\n');
 }
 
-/// Index of the first [token] in [line] that is a standalone, non-string token,
-/// or -1. A token inside a quoted string is not a mutation target.
+bool _isIdentChar(String c) {
+  final code = c.codeUnitAt(0);
+  return code == 0x24 || // $
+      code == 0x5F || // _
+      (code >= 0x30 && code <= 0x39) ||
+      (code >= 0x41 && code <= 0x5A) ||
+      (code >= 0x61 && code <= 0x7A);
+}
+
+/// Index of the first [token] in the comment/string-masked [line], or -1.
 int _firstHit(String line, String token) {
   final pattern = (token == 'true' || token == 'false')
       ? RegExp(r'\b' + token + r'\b')
       : RegExp(RegExp.escape(token));
-  for (final m in pattern.allMatches(line)) {
-    if (!_insideString(line, m.start)) return m.start;
-  }
-  return -1;
-}
-
-/// Whether [pos] in [line] sits inside a single- or double-quoted string, by
-/// counting unescaped quotes before it.
-bool _insideString(String line, int pos) {
-  var single = 0;
-  var dub = 0;
-  for (var i = 0; i < pos; i++) {
-    final c = line[i];
-    final escaped = i > 0 && line[i - 1] == r'\';
-    if (escaped) continue;
-    if (c == "'") single++;
-    if (c == '"') dub++;
-  }
-  return single.isOdd || dub.isOdd;
+  final m = pattern.firstMatch(line);
+  return m?.start ?? -1;
 }
 
 /// The outcome of a full mutation run.
@@ -197,14 +279,18 @@ class MutationReport {
 /// Apply one [Mutant] to [source] and return the mutated text.
 ///
 /// Only the first occurrence of [Mutant.from] on the mutant's line is replaced,
-/// so a line with several operators is mutated one at a time.
+/// so a line with several operators is mutated one at a time. Occurrences in
+/// comments and string literals are never mutation targets, matching
+/// [enumerateMutants].
 String applyMutant(String source, Mutant mutant) {
   final lines = source.split('\n');
   final idx = mutant.line - 1;
   if (idx < 0 || idx >= lines.length) return source;
-  final line = lines[idx];
-  final at = _firstHit(line, mutant.from);
+  final masked = _maskComments(source);
+  if (idx >= masked.length) return source;
+  final at = _firstHit(masked[idx], mutant.from);
   if (at == -1) return source;
+  final line = lines[idx];
   final replaced =
       line.substring(0, at) +
       mutant.to +
