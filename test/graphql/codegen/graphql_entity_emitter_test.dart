@@ -44,6 +44,11 @@ void main() {
 
     expect(code, contains('@ZorphyEntity(principalKey: #id)'));
     expect(code, contains(r'abstract class $Product'));
+    expect(
+      code,
+      contains(r'const $Product({'),
+      reason: 'contract parameters are named, not positional',
+    );
     expect(code, contains(r'final String id;'));
     expect(code, contains(r'final String title;'));
     expect(code, contains(r'final double? rating;'));

@@ -208,6 +208,22 @@ void main() {
     expect(fields.first.deprecationReason, 'gone');
     expect(fields[1].isDeprecated, isFalse);
     expect(fields[1].deprecationReason, isNull);
+
+    // A field entry that omits the isDeprecated key entirely parses as not
+    // deprecated.
+    final order =
+        types.firstWhere(
+              (t) => t is Map<String, dynamic> && t['name'] == 'Order',
+            )
+            as Map<String, dynamic>;
+    final total =
+        (order['fields'] as List<dynamic>).first as Map<String, dynamic>;
+    total.remove('isDeprecated');
+    total.remove('deprecationReason');
+    final parsed = SchemaParser.parse(json);
+    final orderFields = (parsed.getType('Order')! as GraphQLObjectType).fields;
+    expect(orderFields.single.isDeprecated, isFalse);
+    expect(orderFields.single.deprecationReason, isNull);
   });
 
   test('falls back to a fresh scalar for unknown custom scalar refs', () {
