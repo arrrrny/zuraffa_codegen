@@ -68,16 +68,18 @@ class GraphqlEntityEmitter {
           ..annotations.add(annotation)
           ..constructors.add(
             Constructor(
-              (ctor) => ctor.optionalParameters.addAll([
-                for (final member in members)
-                  Parameter(
-                    (p) => p
-                      ..name = member.name
-                      ..named = true
-                      ..required = member.required
-                      ..toThis = true,
-                  ),
-              ]),
+              (ctor) => ctor
+                ..constant = true
+                ..optionalParameters.addAll([
+                  for (final member in members)
+                    Parameter(
+                      (p) => p
+                        ..name = member.name
+                        ..named = true
+                        ..required = member.required
+                        ..toThis = true,
+                    ),
+                ]),
             ),
           )
           ..fields.addAll([
