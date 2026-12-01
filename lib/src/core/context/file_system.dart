@@ -163,9 +163,19 @@ class InMemoryFileSystem implements FileSystem {
 
   @override
   Future<List<String>> list(String path, {bool recursive = false}) async =>
-      _files.keys.where((file) => file.startsWith(path)).toList();
+      _list(path, recursive);
 
   @override
   List<String> listSync(String path, {bool recursive = false}) =>
-      _files.keys.where((file) => file.startsWith(path)).toList();
+      _list(path, recursive);
+
+  List<String> _list(String path, bool recursive) {
+    final prefix = path.endsWith('/') ? path : '$path/';
+    return _files.keys.where((file) {
+      if (!file.startsWith(prefix)) return false;
+      if (recursive) return true;
+      final remainder = file.substring(prefix.length);
+      return remainder.isNotEmpty && !remainder.contains('/');
+    }).toList();
+  }
 }

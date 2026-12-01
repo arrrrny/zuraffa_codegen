@@ -1,0 +1,15 @@
+name: golden_app
+description: The checked-in pubspec the skin emitter's golden fixture scans.
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/logo.png
+    - assets/icons/
+    - assets/data/seed.json
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+    - family: Open Sans
+      fonts:
+        - asset: assets/fonts/OpenSans-Regular.ttf
