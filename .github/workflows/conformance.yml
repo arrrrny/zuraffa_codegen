@@ -1,0 +1,48 @@
+# Layer 2 conformance gate (ZCG-002 / arrrrny/zuraffa#2259).
+#
+# The architecture treaty is enforced mechanically on every push and PR:
+#   1. dependency boundary — no flutter/get_it/hive_ce, zuraffa_core present.
+#   2. 100% package:code_builder — zero StringBuffer in generator classes.
+#   3. role-descriptive naming — no *Impl class/file names (#2196).
+#   4. AOT spawning — no JIT `dart bin/zfa.dart` spawn (#531).
+#
+# Each rule is a test under test/core + test/release; this job runs exactly
+# those scans so a violation fails the build with the offending path.
+name: conformance
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+env:
+  dart_sdk_version: "3.13.3"
+
+jobs:
+  boundary:
+    name: Layer 2 boundary + codegen conformance scans
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.dart_sdk_version }}
+
+      - name: Install dependencies
+        run: dart pub get --no-example
+
+      - name: Dependency boundary (no flutter/get_it/hive_ce, zuraffa_core present)
+        run: dart test test/release/dependency_boundary_test.dart
+
+      - name: 100% code_builder (zero StringBuffer in generators)
+        run: dart test test/core/no_string_buffer_codegen_test.dart
+
+      - name: Role-descriptive naming (no *Impl)
+        run: dart test test/core/no_impl_naming_scan_test.dart
+
+      - name: AOT spawning (no JIT dart bin/zfa.dart)
+        run: dart test test/core/no_jit_zfa_spawn_scan_test.dart
