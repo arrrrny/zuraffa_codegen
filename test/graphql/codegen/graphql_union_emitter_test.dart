@@ -54,6 +54,9 @@ void main() {
       code,
       contains(r'factory $$SearchResult.fromJson(Map<String, dynamic> json)'),
     );
+    expect(code, contains('if (typename == null) {'));
+    expect(code, contains(r'const $SearchResult$Product(this.product);'));
+    expect(code, contains(r'const $SearchResult$Order(this.order);'));
     expect(code, contains("case 'Product':"));
     expect(code, contains(r'return $Product.fromJson(json);'));
     expect(code, contains("case 'Order':"));

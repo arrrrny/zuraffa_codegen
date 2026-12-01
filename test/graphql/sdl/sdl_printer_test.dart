@@ -101,6 +101,15 @@ void main() {
     expect(sdl, contains('scalar Money'));
   });
 
+  test('a schema without roots prints no schema header', () {
+    final schema = GraphQLSchema(
+      types: {'Money': const GraphQLScalarType(name: 'Money')},
+    );
+    final sdl = SdlPrinter(schema).printSchema();
+    expect(sdl, contains('scalar Money'));
+    expect(sdl, isNot(contains('schema {')));
+  });
+
   test('output is deterministic byte-for-byte', () {
     final printer = SdlPrinter(fixtureSchema());
     expect(printer.printSchema(), printer.printSchema());

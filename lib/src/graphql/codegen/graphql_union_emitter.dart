@@ -112,13 +112,15 @@ class GraphqlUnionEmitter {
         ..implements.add(refer(rootName))
         ..constructors.add(
           Constructor(
-            (ctor) => ctor.requiredParameters.add(
-              Parameter(
-                (p) => p
-                  ..name = fieldName
-                  ..toThis = true,
+            (ctor) => ctor
+              ..constant = true
+              ..requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = fieldName
+                    ..toThis = true,
+                ),
               ),
-            ),
           ),
         )
         ..fields.add(
