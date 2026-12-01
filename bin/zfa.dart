@@ -11,6 +11,8 @@ import 'package:zuraffa_codegen/src/cli/catalog_command.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/init_command.dart';
 import 'package:zuraffa_codegen/src/cli/verify_command.dart';
+import 'package:zuraffa_codegen/src/commands/doctor_command.dart';
+import 'package:zuraffa_codegen/src/commands/proof_command.dart';
 import 'package:zuraffa_codegen/src/commands/self_host_command.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/default_registry.dart';
 
@@ -19,6 +21,8 @@ Future<void> main(List<String> argv) async {
     ..add(catalogCommand(registry: zfaDefaultRegistry()))
     ..add(selfHostCommand())
     ..add(initCommand())
-    ..add(verifyCommand());
+    ..add(verifyCommand())
+    ..add(proofCommand())
+    ..add(doctorCommand());
   exitCode = await runner.run(argv);
 }
