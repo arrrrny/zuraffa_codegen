@@ -61,7 +61,7 @@ class StatePlugin extends ZuraffaCodegenPlugin {
           Method(
             (m) => m
               ..name = 'sliceFor'
-              ..returns = sliceType
+              ..returns = _nullable(sliceType)
               ..requiredParameters.add(_positional('id', refer('String')))
               ..body = Code('return slice<$entity>(id);'),
           ),

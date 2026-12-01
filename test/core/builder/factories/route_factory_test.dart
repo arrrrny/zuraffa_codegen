@@ -32,7 +32,10 @@ void main() {
       final source = DartEmitter(
         useNullSafetySyntax: true,
       ).visitLibrary(lib).toString();
-      expect(source, contains('ProductDetailViewRoute.paramsFrom(state)'));
+      expect(
+        source,
+        contains('ProductDetailViewRoute.paramsFrom(_zuraffaRouteState(state))'),
+      );
       expect(source, isNot(contains("path: '/products/:id'")));
     });
 

@@ -42,7 +42,7 @@ void main() {
       expect(source, contains('@ZorphyState()'));
       // Two-axis v8 shape: the class is an ID-slice registry, not one mutable
       // field per UseCase.
-      expect(source, contains('AsyncSlice<Product> sliceFor(String id)'));
+      expect(source, contains('AsyncSlice<Product>? sliceFor(String id)'));
       expect(source, contains('slice<Product>(id)'));
       expect(unit.declarations.whereType<ClassDeclaration>(), isNotEmpty);
       expect(source, contains("import 'package:zuraffa/zuraffa.dart';"));

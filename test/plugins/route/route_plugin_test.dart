@@ -55,7 +55,7 @@ void main() {
 
     test('casts a non-String parameter to its declared type', () {
       final source = RoutePlugin().emitRouteParams(route);
-      expect(source, contains('int.parse('));
+      expect(source, contains('int.tryParse('));
     });
 
     test('parses as valid Dart', () {
@@ -97,7 +97,10 @@ void main() {
       // The router reads the path off the typed route definition — no literal
       // path string is repeated at the router layer.
       expect(source, contains('path: ProductDetailViewRoute.path'));
-      expect(source, contains('ProductDetailViewRoute.paramsFrom(state)'));
+      expect(
+        source,
+        contains('ProductDetailViewRoute.paramsFrom(_zuraffaRouteState(state))'),
+      );
       expect(source, contains('redirect:'));
     });
 
@@ -177,14 +180,14 @@ void main() {
       expect(state.required, isTrue);
     });
 
-    test('the route params fields are named optional parameters', () {
+    test('the route params fields are named required parameters', () {
       final spec = RoutePlugin().routeParamsClass(route);
       final params = spec.constructors.first.optionalParameters;
-      // Both the path and the query parameter are named, and neither is
-      // required — a caller may construct params with a subset.
+      // Both the path and the query parameter are named and required — the
+      // fields are non-nullable, so an omitted argument would not compile.
       expect(params.map((p) => p.name), containsAll(['id', 'tab']));
       expect(params.every((p) => p.named), isTrue);
-      expect(params.any((p) => p.required), isFalse);
+      expect(params.every((p) => p.required), isTrue);
     });
   });
 }

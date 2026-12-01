@@ -61,10 +61,7 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
   String emitController(VpcFeature feature) => CodeBuilderFactory.emit(
     Library(
       (b) => b
-        ..directives.addAll([
-          Directive.import(SpecUrls.zuraffa),
-          Directive.import(SpecUrls.zorphyAnnotation),
-        ])
+        ..directives.add(Directive.import(SpecUrls.zuraffa))
         ..body.add(controllerClass(feature)),
     ),
   );
@@ -99,15 +96,15 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
           ),
       ])
       ..initializers.addAll([
+        for (final intent in feature.intents)
+          refer(
+            _useCaseField(intent),
+          ).assign(refer(_useCaseParam(intent))).code,
         refer('super').call([], {
           'initialDomain': refer('initialDomain'),
           'initialUi': refer('initialUi'),
           'runner': refer('runner'),
         }).code,
-        for (final intent in feature.intents)
-          refer(
-            _useCaseField(intent),
-          ).assign(refer(_useCaseParam(intent))).code,
       ]),
   );
 
@@ -170,7 +167,7 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
         '  );\n'
         '});\n'
         'return result.fold(\n'
-        '  (value) => Result.success<Object?>(value),\n'
+        '  (value) => Result<Object?, AppFailure>.success(value),\n'
         '  (failure) => Result.failure(failure),\n'
         ');',
       ),

@@ -251,8 +251,8 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
     final raw = "state.$source['$name']";
     return switch (type) {
       'String' => "$raw ?? ''",
-      'int' => 'int.parse($raw)',
-      'double' => 'double.parse($raw)',
+      'int' => "int.tryParse($raw ?? '') ?? 0",
+      'double' => "double.tryParse($raw ?? '') ?? 0",
       'bool' => "$raw == 'true'",
       _ => '${refer(type).symbol}.fromWire($raw)',
     };
@@ -262,6 +262,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
     (p) => p
       ..name = name
       ..named = true
+      ..required = true
       ..type = type,
   );
 
