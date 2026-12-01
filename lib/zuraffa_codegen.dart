@@ -9,6 +9,7 @@ export 'src/core/context/context_store.dart';
 export 'src/core/context/file_system.dart';
 export 'src/core/context/progress_reporter.dart';
 export 'src/core/generation/generation_context.dart';
+export 'src/mutation/mutation_gate.dart';
 export 'src/core/plugin_system/capability.dart';
 export 'src/core/plugin_system/plugin_context.dart';
 export 'src/core/plugin_system/plugin_interface.dart';

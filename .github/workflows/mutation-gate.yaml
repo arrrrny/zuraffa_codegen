@@ -1,0 +1,38 @@
+name: Mutation Gate
+
+# The up-front v8 quality gate (ZCG-001 / issue #35): TDD file-pairing and a
+# bounded, deterministic mutation run. Fail-closed — --strict requires 0
+# survivors. Wave 1 scopes the run to the foundation module; later waves widen
+# mutation-test.xml as each emitter lands with its paired tests.
+
+on:
+  pull_request:
+  push:
+    branches: [master, main]
+  workflow_dispatch:
+
+env:
+  dart_sdk_version: "3.13.3"
+
+jobs:
+  mutation-gate:
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configuring Dart environment
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.dart_sdk_version }}
+
+      - name: Get dependencies
+        run: dart pub get --enforce-lockfile --no-example
+
+      - name: TDD file-pairing
+        run: dart run tool/mutation_gate.dart --check-tdd-pairing lib/src/mutation
+
+      - name: Mutation (strict, 0 survivors)
+        run: dart run tool/mutation_gate.dart --config mutation-test.xml --strict
