@@ -1,0 +1,60 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/dda/compiler/plugin_discovery.dart';
+import 'package:zuraffa_codegen/src/dda/compiler/decorator_dispatcher.dart';
+
+void main() {
+  group('PluginDiscovery', () {
+    const discovery = PluginDiscovery();
+
+    test('discovers the four DDA plugins', () {
+      final plugins = discovery.discover();
+
+      expect(
+        plugins.map((p) => p.id),
+        containsAll(<String>[
+          'dda.di',
+          'dda.route',
+          'dda.cache',
+          'dda.middleware',
+        ]),
+      );
+      expect(plugins, hasLength(4));
+    });
+
+    test('every discovered plugin is a DdaPlugin', () {
+      for (final plugin in discovery.discover()) {
+        expect(plugin, isA<DdaPlugin>());
+      }
+    });
+
+    test('discovery is deterministic in order', () {
+      final first = discovery.discover().map((p) => p.id).toList();
+      final second = discovery.discover().map((p) => p.id).toList();
+
+      expect(first, second);
+    });
+
+    test('the discovered set covers every default DDA annotation', () {
+      final handled = <String>{
+        for (final plugin in discovery.discover())
+          for (final annotation in plugin.annotations) annotation,
+      };
+
+      expect(
+        handled,
+        containsAll(<String>[
+          'Repository',
+          'Datasource',
+          'Service',
+          'Provider',
+          'ZfaRoute',
+          'Cacheable',
+          'CacheInvalidate',
+          'Auth',
+          'Retry',
+          'TrackEvent',
+        ]),
+      );
+    });
+  });
+}
