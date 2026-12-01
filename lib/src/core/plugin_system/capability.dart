@@ -35,4 +35,10 @@ extension type const Capability(String name) {
   /// The `theme` capability: emitting the design-system theme spec and its
   /// reactive theme service (ZCG-010).
   static const Capability theme = Capability('theme');
+
+  /// The `i18n` capability: emitting the typed localization surface
+  /// (`<App>Strings`), ICU plural/gender messages and the reactive
+  /// `activeLocale` signal, plus the identical-keys verify gate (ZCG-010 /
+  /// issue #67).
+  static const Capability i18n = Capability('i18n');
 }
