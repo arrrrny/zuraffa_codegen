@@ -1,0 +1,131 @@
+/// TDD file-pairing auditor — the up-front gate that fails any PR whose
+/// `lib/src/` Dart file has no paired, asserting `test/<path>_test.dart`.
+///
+/// A "pair" for `lib/src/foo.dart` is `test/foo_test.dart` (the `lib/src/`
+/// prefix is dropped, `_test.dart` is appended). Generated files
+/// (`*.g.dart`, `*.zfa.dart`, `*.zorphy.dart`) are never required to pair.
+library;
+
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:path/path.dart' as p;
+
+/// How far a pairing violation blocks the gate.
+enum PairingSeverity { high }
+
+/// One pairing violation.
+class PairingFinding {
+  final String source;
+  final PairingSeverity severity;
+  final String message;
+
+  const PairingFinding(this.source, this.severity, this.message);
+}
+
+/// The result of one audit pass; [ok] is true only when nothing was flagged.
+class PairingResult {
+  final List<PairingFinding> findings;
+  final int checked;
+
+  const PairingResult(this.findings, this.checked);
+
+  bool get ok => findings.isEmpty;
+}
+
+/// Scans `lib/src/` (or a changed-file set) and pairs each non-generated Dart
+/// source with an asserting test file.
+class TddPairingAuditor {
+  final String repoRoot;
+
+  const TddPairingAuditor({required this.repoRoot});
+
+  /// Audit every non-generated Dart file under `lib/src/`.
+  PairingResult auditAll() {
+    final dir = Directory(p.join(repoRoot, 'lib', 'src'));
+    if (!dir.existsSync()) return const PairingResult([], 0);
+    final sources = dir
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'))
+        .map((f) => p.relative(f.path, from: repoRoot))
+        .where(_isAuditable)
+        .toList();
+    return _audit(sources);
+  }
+
+  /// Audit only the [changed] repo-relative paths that live under `lib/src/`.
+  PairingResult auditChanged({required List<String> changed}) {
+    final sources = changed.where(_isAuditable).toList();
+    return _audit(sources);
+  }
+
+  PairingResult _audit(List<String> sources) {
+    final findings = <PairingFinding>[];
+    for (final source in sources) {
+      final testPath = pairedTestPath(source);
+      final testFile = File(p.join(repoRoot, testPath));
+      if (!testFile.existsSync()) {
+        findings.add(
+          PairingFinding(
+            source,
+            PairingSeverity.high,
+            'no paired test file (expected `$testPath`)',
+          ),
+        );
+        continue;
+      }
+      if (!_asserts(testFile.readAsStringSync())) {
+        findings.add(
+          PairingFinding(
+            source,
+            PairingSeverity.high,
+            'paired test `$testPath` has no test()/group() assertion',
+          ),
+        );
+      }
+    }
+    return PairingResult(findings, sources.length);
+  }
+
+  /// `lib/src/foo.dart` -> `test/foo_test.dart`.
+  static String pairedTestPath(String source) {
+    final rel = p.relative(source, from: p.join('lib', 'src'));
+    final withoutExt = rel.replaceFirst(RegExp(r'\.dart$'), '');
+    return p.join('test', '${withoutExt}_test.dart');
+  }
+
+  static bool _isAuditable(String path) =>
+      path.startsWith('lib/src/') &&
+      path.endsWith('.dart') &&
+      !_isGenerated(path);
+
+  static bool _isGenerated(String path) =>
+      RegExp(r'\.(g|zfa|zorphy)\.dart$').hasMatch(path);
+
+  /// AST-based: true when at least one `test`/`group`/`testWidgets` invocation
+  /// or `expect`/`assert` is present (never a regex over the source text).
+  static bool _asserts(String source) {
+    final unit = parseString(content: source).unit;
+    var found = false;
+    void walk(AstNode node) {
+      if (node is MethodInvocation &&
+          [
+            'test',
+            'group',
+            'testWidgets',
+            'expect',
+          ].contains(node.methodName.name)) {
+        found = true;
+      }
+      if (node is AssertStatement) found = true;
+      for (final child in node.childEntities.whereType<AstNode>()) {
+        walk(child);
+      }
+    }
+
+    walk(unit);
+    return found;
+  }
+}

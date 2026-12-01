@@ -1,0 +1,34 @@
+name: mutation-gate
+
+# Up-front TDD + mutation gate (issue #35 / ZCG-001). Fails the build when a
+# lib/src Dart file has no paired asserting test, or when even one mutant
+# survives the mutation_test run.
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+concurrency:
+  group: mutation-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutation-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+
+      - name: Resolve dependencies
+        run: dart pub get
+
+      - name: TDD file-pairing gate
+        run: dart run tool/mutation_gate.dart --check-tdd-pairing --all
+
+      - name: Mutation gate (run + 100% kill rate, strict)
+        run: dart run tool/mutation_gate.dart --run mutation-test.xml --strict
