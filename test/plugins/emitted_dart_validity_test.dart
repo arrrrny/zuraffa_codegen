@@ -52,32 +52,37 @@ EntityDescriptor _product() => EntityDescriptor.fromIntrospection(
   EntityFieldResolver.resolve(_productSource, generatedSource: _productFields)!,
 )!;
 
-Future<Map<String, String>> _emitAllPlugins(GenerationContext generation) async {
+Future<Map<String, String>> _emitAllPlugins(
+  GenerationContext generation,
+) async {
   final entity = _product();
   final plans = <String, Future<List<FileOperation>> Function()>{
     'mock': () => MockPlugin(
       entities: [entity],
       capabilities: ['Pricing'],
     ).plan(generation).then((p) => p.operations),
-    'di': () => DiPlugin(
-      entities: [entity],
-    ).plan(generation).then((p) => p.operations),
+    'di': () =>
+        DiPlugin(entities: [entity]).plan(generation).then((p) => p.operations),
     'di_mock': () => DiPlugin(
       entities: [entity],
       mockFirst: true,
     ).plan(generation).then((p) => p.operations),
-    'cache': () => CachePlugin(
-      entities: [entity],
-    ).plan(generation).then((p) => p.operations),
-    'sync': () => SyncPlugin(
-      entities: [entity],
-    ).plan(generation).then((p) => p.operations),
-    'sqlite': () => SqlitePlugin(
-      entities: [entity],
-    ).plan(generation).then((p) => p.operations),
-    'strategy': () => StrategyPlugin(
-      entities: [entity],
-    ).plan(generation).then((p) => p.operations),
+    'cache': () =>
+        CachePlugin(entities: [entity])
+            .plan(generation)
+            .then((p) => p.operations),
+    'sync': () =>
+        SyncPlugin(entities: [entity])
+            .plan(generation)
+            .then((p) => p.operations),
+    'sqlite': () =>
+        SqlitePlugin(entities: [entity])
+            .plan(generation)
+            .then((p) => p.operations),
+    'strategy': () =>
+        StrategyPlugin(entities: [entity])
+            .plan(generation)
+            .then((p) => p.operations),
   };
 
   final emitted = <String, String>{};
@@ -117,7 +122,8 @@ void main() {
           expect(
             topLevelFunctions,
             isEmpty,
-            reason: '${entry.key} emits top-level function(s) '
+            reason:
+                '${entry.key} emits top-level function(s) '
                 '$topLevelFunctions — an instance member was emitted at '
                 'library scope',
           );
@@ -131,13 +137,14 @@ void main() {
       () {
         for (final entry in emitted.entries) {
           final unit = _parseClean(entry.key, entry.value);
-          for (final declaration in unit.declarations
-              .whereType<ClassDeclaration>()) {
+          for (final declaration
+              in unit.declarations.whereType<ClassDeclaration>()) {
             final offenders = _uninitializedFinalFields(declaration);
             expect(
               offenders,
               isEmpty,
-              reason: '${entry.key} — ${_className(declaration)} has final '
+              reason:
+                  '${entry.key} — ${_className(declaration)} has final '
                   'field(s) $offenders no constructor initializes',
             );
           }
@@ -145,26 +152,24 @@ void main() {
       },
     );
 
-    test(
-      'every index target (`x[...]`) names a declared field/param/local '
-      '(catches an undefined `row`)',
-      () {
-        for (final entry in emitted.entries) {
-          final unit = _parseClean(entry.key, entry.value);
-          for (final declaration in unit.declarations
-              .whereType<ClassDeclaration>()) {
-            final inScope = _classLocalNames(declaration);
-            final undefined = _undefinedIndexTargets(declaration, inScope);
-            expect(
-              undefined,
-              isEmpty,
-              reason: '${entry.key} — ${_className(declaration)} indexes '
-                  'undeclared name(s) $undefined',
-            );
-          }
+    test('every index target (`x[...]`) names a declared field/param/local '
+        '(catches an undefined `row`)', () {
+      for (final entry in emitted.entries) {
+        final unit = _parseClean(entry.key, entry.value);
+        for (final declaration
+            in unit.declarations.whereType<ClassDeclaration>()) {
+          final inScope = _classLocalNames(declaration);
+          final undefined = _undefinedIndexTargets(declaration, inScope);
+          expect(
+            undefined,
+            isEmpty,
+            reason:
+                '${entry.key} — ${_className(declaration)} indexes '
+                'undeclared name(s) $undefined',
+          );
         }
-      },
-    );
+      }
+    });
   });
 }
 
@@ -179,7 +184,8 @@ CompilationUnit _parseClean(String key, String content) {
   expect(
     result.errors,
     isEmpty,
-    reason: '$key does not parse as Dart:\n'
+    reason:
+        '$key does not parse as Dart:\n'
         '${result.errors.map((e) => '  ${e.message} @ ${e.offset}').join('\n')}',
   );
   return result.unit;
@@ -209,8 +215,7 @@ bool _initializedByConstructor(ClassDeclaration classDecl, String name) {
   for (final member
       in classDecl.body.members.whereType<ConstructorDeclaration>()) {
     for (final parameter in member.parameters.parameters) {
-      if (parameter is FieldFormalParameter &&
-          parameter.name.lexeme == name) {
+      if (parameter is FieldFormalParameter && parameter.name.lexeme == name) {
         return true;
       }
     }
@@ -262,7 +267,8 @@ List<String> _undefinedIndexTargets(
   _walk(classDecl, (node) {
     if (node is IndexExpression) {
       final target = node.target;
-      if (target is SimpleIdentifier && !inScope.contains(target.token.lexeme)) {
+      if (target is SimpleIdentifier &&
+          !inScope.contains(target.token.lexeme)) {
         undefined.add(target.token.lexeme);
       }
     }
