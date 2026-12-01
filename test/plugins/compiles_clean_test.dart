@@ -57,17 +57,13 @@ void main() {
       final pubCache = Platform.environment['PUB_CACHE'];
       final get = Process.runSync(
         Platform.resolvedExecutable,
-        ['pub', 'get', '--offline'],
+        ['pub', 'get'],
         workingDirectory: temp.path,
         environment: {
           if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
         },
       );
-      expect(
-        get.exitCode,
-        0,
-        reason: 'dart pub get --offline failed:\n${get.stderr}',
-      );
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
 
       final analyze = Process.runSync(Platform.resolvedExecutable, [
         'analyze',
