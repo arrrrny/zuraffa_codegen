@@ -2,13 +2,22 @@
 <!--
   mutation-scope.xml — the up-front mutation gate's scope (ZCG-001 / issue #35).
 
-  Wave 1 scopes the gate to the foundation module it ships with; later waves
-  (ZCG-005..ZCG-013) widen <target> as each emitter lands with its paired tests.
+  Wave 1 scoped the gate to the foundation module it ships with; each later wave
+  (ZCG-005..ZCG-013) widens <target> as its emitters land with paired tests.
+  ZCG-005 (issue #39) adds the domain & data layer factories and plugins: the
+  two-axis Entity/UseCase/Repository->DataSource & Service->Provider emitters.
   The gate is fail-closed: --strict succeeds only at survivedCount == 0.
+
+  The pattern & shared reference builders are intentionally not listed as
+  targets: they declare no `==`/`!=`/boolean operator for a mutant to flip, so
+  they contribute zero mutants while their behavior is pinned by the same
+  `test/core/builder` suite the command below runs.
 -->
 <mutation-test>
   <targets>
     <target>lib/src/mutation</target>
+    <target>lib/src/core/builder/factories</target>
+    <target>lib/src/plugins</target>
   </targets>
-  <test-command>dart test test/mutation</test-command>
+  <test-command>dart test test/mutation test/core/builder test/plugins</test-command>
 </mutation-test>
