@@ -164,8 +164,18 @@ class SkinAsset {
 
 /// One font family declared under `flutter: fonts:`.
 class SkinFont {
-  /// Creates a font family named [family] over its font [assets] files.
-  const SkinFont({required this.family, required this.assets});
+  /// Creates a font family named [family] over its font [assets] files, with
+  /// the resolved constant [name] the emitter writes.
+  const SkinFont({
+    required this.name,
+    required this.family,
+    required this.assets,
+  });
+
+  /// The Dart identifier of the emitted `<family>FontFamily` constant, already
+  /// deduplicated against the asset constants and any earlier font family so
+  /// the emitted `AppAssets` never carries a duplicate member.
+  final String name;
 
   /// The family name the emitted constant holds (`Inter`, `Open Sans`, …).
   final String family;

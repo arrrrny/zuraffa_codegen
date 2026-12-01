@@ -164,9 +164,33 @@ void main() {
 
       expect(spec.fonts, hasLength(1));
       expect(spec.fonts.single.family, 'Inter');
+      expect(spec.fonts.single.name, 'interFontFamily');
       expect(spec.fonts.single.assets, [
         'assets/fonts/Inter-Regular.ttf',
         'assets/fonts/Inter-Bold.ttf',
+      ]);
+    });
+
+    test('a repeated font family deduplicates its constant name', () async {
+      final fileSystem = InMemoryFileSystem()
+        ..seed(
+          'pubspec.yaml',
+          'name: sample_app\n'
+              'flutter:\n'
+              '  fonts:\n'
+              '    - family: Inter\n'
+              '      fonts:\n'
+              '        - asset: assets/fonts/Inter-Regular.ttf\n'
+              '    - family: Inter\n'
+              '      fonts:\n'
+              '        - asset: assets/fonts/Inter-Bold.ttf\n',
+        );
+
+      final spec = await const PubspecAssetScanner().scan(fileSystem);
+
+      expect(spec.fonts.map((font) => font.name), [
+        'interFontFamily',
+        'interFontFamily2',
       ]);
     });
 

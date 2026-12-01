@@ -110,7 +110,13 @@ class PubspecAssetScanner {
           SkinAssetDeclaration(path: normalized, isDirectory: false),
         );
       }
-      fonts.add(SkinFont(family: family.trim(), assets: files));
+      fonts.add(
+        SkinFont(
+          name: _uniqueName(skinFontFamilyConstantName(family.trim()), usedNames),
+          family: family.trim(),
+          assets: files,
+        ),
+      );
     }
 
     return SkinSpec(declared: declared, assets: assets, fonts: fonts);
