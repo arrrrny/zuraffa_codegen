@@ -168,29 +168,70 @@ final class SkewContract {
     return p.isAbsolute(rootUri) ? rootUri : p.join(configDir, rootUri);
   }
 
-  /// Compares two dotted numeric version strings.
+  /// Parses a dotted version into its release core and pre-release identifiers.
+  ///
+  /// A `-`-separated suffix marks a pre-release (`8.0.0-dev.5`); its identifiers
+  /// are kept so a pre-release can be ordered against its own release. The
+  /// release core is the dot-separated numeric run *before* the first `-`.
+  static _ParsedVersion _parseVersion(String version) {
+    final dash = version.indexOf('-');
+    final core = dash < 0 ? version : version.substring(0, dash);
+    final pre = dash < 0 ? '' : version.substring(dash + 1);
+    final release = <int>[];
+    for (final part in core.split('.')) {
+      final n = int.tryParse(part);
+      if (n != null) release.add(n);
+    }
+    final preParts = <int>[];
+    if (pre.isNotEmpty) {
+      for (final part in pre.split('.')) {
+        final n = int.tryParse(part);
+        if (n != null) preParts.add(n);
+      }
+    }
+    return _ParsedVersion(release, preParts);
+  }
+
+  /// Compares two dotted version strings using semantic pre-release ordering.
+  ///
+  /// A final release ranks *above* every one of its own pre-releases, so
+  /// `8.0.0 > 8.0.0-dev.5` and a package on `8.0.0` clears a
+  /// `surface_floor: 8.0.0-dev.5`. Among pre-releases of the same release the
+  /// numeric identifiers decide (`8.0.0-dev.5 > 8.0.0-dev.1`).
   static int _compareVersions(String a, String b) {
-    final pa = _parts(a);
-    final pb = _parts(b);
-    final len = pa.length > pb.length ? pa.length : pb.length;
+    final pa = _parseVersion(a);
+    final pb = _parseVersion(b);
+    final len = pa.release.length > pb.release.length
+        ? pa.release.length
+        : pb.release.length;
     for (var i = 0; i < len; i++) {
-      final x = i < pa.length ? pa[i] : 0;
-      final y = i < pb.length ? pb[i] : 0;
+      final x = i < pa.release.length ? pa.release[i] : 0;
+      final y = i < pb.release.length ? pb.release[i] : 0;
+      if (x != y) return x < y ? -1 : 1;
+    }
+    final aPre = pa.preRelease.isNotEmpty;
+    final bPre = pb.preRelease.isNotEmpty;
+    if (aPre != bPre) return aPre ? -1 : 1;
+    if (!aPre) return 0;
+    final preLen = pa.preRelease.length > pb.preRelease.length
+        ? pa.preRelease.length
+        : pb.preRelease.length;
+    for (var i = 0; i < preLen; i++) {
+      final x = i < pa.preRelease.length ? pa.preRelease[i] : 0;
+      final y = i < pb.preRelease.length ? pb.preRelease[i] : 0;
       if (x != y) return x < y ? -1 : 1;
     }
     return 0;
   }
+}
 
-  static List<int> _parts(String version) {
-    // Strip a pre-release suffix (`-dev.1`) but keep its numeric identifiers as
-    // lower-priority components, so `8.0.0-dev.1` compares above `8.0.0`.
-    final out = <int>[];
-    for (final chunk in version.split('-')) {
-      for (final part in chunk.split('.')) {
-        final n = int.tryParse(part);
-        if (n != null) out.add(n);
-      }
-    }
-    return out;
-  }
+/// A parsed version: its release core and pre-release numeric identifiers.
+class _ParsedVersion {
+  const _ParsedVersion(this.release, this.preRelease);
+
+  /// The dot-separated numeric components before any `-` suffix.
+  final List<int> release;
+
+  /// The numeric identifiers of the `-` pre-release suffix, empty for a release.
+  final List<int> preRelease;
 }

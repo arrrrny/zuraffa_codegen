@@ -19,19 +19,20 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import 'boundary_hygiene_auditor.dart';
+import 'receipt_verifier.dart';
 
 /// One parsed receipt.
 class ProofReceipt {
-  /// Creates a receipt from [json].
-  factory ProofReceipt.fromJson(Map<String, Object?> json) {
+  /// Creates a receipt from [json] read at [receiptPath].
+  factory ProofReceipt.fromJson(Map<String, Object?> json, String receiptPath) {
     return ProofReceipt._(
       artifact: json['artifact'] as String? ?? '',
       sha256: json['sha256'] as String? ?? '',
       version: json['version'] as String?,
+      receiptPath: receiptPath,
     );
   }
 
@@ -39,6 +40,7 @@ class ProofReceipt {
     required this.artifact,
     required this.sha256,
     required this.version,
+    required this.receiptPath,
   });
 
   /// The artifact path the receipt pins, repo-relative.
@@ -49,6 +51,9 @@ class ProofReceipt {
 
   /// The generator version the receipt was written under, when present.
   final String? version;
+
+  /// The receipt file's path, relative to [ProofChainRunner.root].
+  final String receiptPath;
 }
 
 /// The verdict of one proof-chain run.
@@ -149,14 +154,16 @@ final class ProofChainRunner {
     }
 
     final drifted = <String>[];
-    for (final receipt in receipts.values) {
-      final file = File(p.join(root, receipt.artifact));
-      if (!file.existsSync()) {
-        drifted.add(receipt.artifact);
-        continue;
-      }
-      final actual = sha256.convert(file.readAsBytesSync()).toString();
-      if (actual != receipt.sha256) drifted.add(receipt.artifact);
+    final verifier = ReceiptVerifier(root: root);
+    for (final receiptFile in _receiptFiles()) {
+      final check = verifier.check(receiptFile.path);
+      if (check.ok) continue;
+      final artifact = receipts[check.artifact]?.artifact;
+      drifted.add(
+        artifact != null && artifact.isNotEmpty
+            ? artifact
+            : p.relative(receiptFile.path, from: root),
+      );
     }
     if (drifted.isNotEmpty) {
       drifted.sort();
@@ -174,16 +181,35 @@ final class ProofChainRunner {
     );
   }
 
-  Map<String, ProofReceipt> _readReceipts() {
+  /// Every `*.json` receipt file under `.zfa/receipts/`, unsorted.
+  List<File> _receiptFiles() {
     final dir = Directory(p.join(root, '.zfa', 'receipts'));
-    final receipts = <String, ProofReceipt>{};
-    if (!dir.existsSync()) return receipts;
+    if (!dir.existsSync()) return <File>[];
+    final files = <File>[];
     for (final entity in dir.listSync()) {
-      if (entity is! File || !entity.path.endsWith('.json')) continue;
-      final decoded = jsonDecode(entity.readAsStringSync());
+      if (entity is File && entity.path.endsWith('.json')) files.add(entity);
+    }
+    return files;
+  }
+
+  /// Parses the receipts keyed by artifact, skipping any that are unreadable.
+  ///
+  /// A malformed receipt is not a parse failure here: [ReceiptVerifier] reports
+  /// it as actionable drift in the drift phase, so this only collects the
+  /// well-formed receipts the missing/skew phases need.
+  Map<String, ProofReceipt> _readReceipts() {
+    final receipts = <String, ProofReceipt>{};
+    for (final file in _receiptFiles()) {
+      final Object? decoded;
+      try {
+        decoded = jsonDecode(file.readAsStringSync());
+      } on FormatException {
+        continue;
+      }
       if (decoded is! Map) continue;
       final receipt = ProofReceipt.fromJson(
         decoded.map((k, v) => MapEntry('$k', v)),
+        p.relative(file.path, from: root),
       );
       if (receipt.artifact.isNotEmpty) receipts[receipt.artifact] = receipt;
     }
