@@ -96,6 +96,19 @@ void main() {
       expect(err.toString(), contains('--> fix:'));
     });
 
+    test('a reserved word is rejected as an app name', () async {
+      final code = await runner.run(
+        ['init', 'class', '-C', temp.path],
+        out: out,
+        err: err,
+      );
+
+      expect(code, ExitProtocol.usage);
+      expect(err.toString(), contains('invalid app name "class"'));
+      expect(err.toString(), contains('--> fix:'));
+      expect(Directory('${temp.path}/class').existsSync(), isFalse);
+    });
+
     test('an existing non-empty target is a conflict, not a clobber', () async {
       final appDir = Directory('${temp.path}/taken')..createSync();
       File('${appDir.path}/keep.txt').writeAsStringSync('keep');
