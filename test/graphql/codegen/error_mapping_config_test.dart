@@ -31,6 +31,13 @@ void main() {
     );
   });
 
+  test('fromJson rejects a non-object graphql section', () {
+    expect(
+      () => ErrorMappingConfig.fromJson({'graphql': 'nope'}),
+      throwsFormatException,
+    );
+  });
+
   test('fromJson tolerates a missing errorMapping section', () {
     final config = ErrorMappingConfig.fromJson({'graphql': {}});
     expect(config.globalMappings, isEmpty);

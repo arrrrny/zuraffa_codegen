@@ -45,6 +45,14 @@ void main() {
       expect(lastHeaders!['Content-Type'], 'application/json');
       expect(lastQuery, contains('__schema'));
       expect(lastQuery, contains('possibleTypes'));
+      expect(
+        IntrospectionClient.introspectionQuery,
+        contains('fields(includeDeprecated: true)'),
+      );
+      expect(
+        IntrospectionClient.introspectionQuery,
+        contains('enumValues(includeDeprecated: true)'),
+      );
     },
   );
 

@@ -189,6 +189,27 @@ void main() {
     expect(node.possibleTypes, ['Product']);
   });
 
+  test('parses deprecation metadata both ways', () {
+    final json = introspectionFixture();
+    final types =
+        (json['data']!['__schema']! as Map<String, dynamic>)['types']
+            as List<dynamic>;
+    final query =
+        types.firstWhere(
+              (t) => t is Map<String, dynamic> && t['name'] == 'Query',
+            )
+            as Map<String, dynamic>;
+    (query['fields'] as List<dynamic>).first['isDeprecated'] = true;
+    (query['fields'] as List<dynamic>).first['deprecationReason'] = 'gone';
+
+    final schema = SchemaParser.parse(json);
+    final fields = (schema.getType('Query')! as GraphQLObjectType).fields;
+    expect(fields.first.isDeprecated, isTrue);
+    expect(fields.first.deprecationReason, 'gone');
+    expect(fields[1].isDeprecated, isFalse);
+    expect(fields[1].deprecationReason, isNull);
+  });
+
   test('falls back to a fresh scalar for unknown custom scalar refs', () {
     final schema = SchemaParser.parse(introspectionFixture());
     final query = schema.getType('Query')! as GraphQLObjectType;

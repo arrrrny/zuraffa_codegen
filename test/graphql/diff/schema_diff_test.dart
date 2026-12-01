@@ -99,6 +99,28 @@ void main() {
     expect(diff.nonBreakingChanges, isNotEmpty);
   });
 
+  test('an only-nonbreaking diff has no breaking changes', () {
+    final oldOnly = schema({
+      'Query': GraphQLObjectType(
+        name: 'Query',
+        fields: [field('a', named('String'))],
+      ),
+    });
+    final diff = SchemaDiffer.diff(
+      oldOnly,
+      schema({
+        'Query': GraphQLObjectType(
+          name: 'Query',
+          fields: [field('a', named('String')), field('o', named('String'))],
+        ),
+      }),
+    );
+    expect(diff.hasBreaking, isFalse);
+    expect(diff.breakingChanges, isEmpty);
+    expect(diff.nonBreakingChanges, hasLength(1));
+    expect(diff.nonBreakingChanges.single.kind, ChangeKind.optionalFieldAdded);
+  });
+
   test('a required (non-null) added field breaks, a nullable one does not', () {
     final oldOnly = schema({
       'Query': GraphQLObjectType(
