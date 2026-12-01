@@ -36,6 +36,11 @@ extension type const Capability(String name) {
   /// reactive theme service (ZCG-010).
   static const Capability theme = Capability('theme');
 
+  /// The `form` capability: emitting the reactive form-field state slice
+  /// (`ZfaFormSlice<T>` — value / error / touched / dirty / debounced async
+  /// validation, ZCG-006 / ZCG-010).
+  static const Capability form = Capability('form');
+
   /// The `i18n` capability: emitting the typed localization surface
   /// (`<App>Strings`), ICU plural/gender messages and the reactive
   /// `activeLocale` signal, plus the identical-keys verify gate (ZCG-010 /
