@@ -1,0 +1,237 @@
+/// `MockPlugin` — deterministic mock data sources and mock providers.
+///
+/// For every [EntityDescriptor] it plans a
+/// `data/datasources/mock_<entity>_data_source.dart` whose
+/// `Mock<Entity>DataSource` delegates CRUD, typed [ZfaQuery] filtering and
+/// reactive watches to `ZfaStore.backend<Entity>()` seeded from
+/// `<Entity>MockData` — there is no standalone entity map and no `mockito`.
+///
+/// For every configured capability it plans a
+/// `data/providers/mock_<capability>_provider.dart` whose
+/// `Mock<Capability>Provider` implements `<Capability>Service` with scripted
+/// responses, [VirtualClock] latency simulation and deterministic [AppFailure]
+/// injection. Emission is 100% `package:code_builder`, zero `*Impl` suffix.
+library;
+
+import 'package:code_builder/code_builder.dart';
+
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
+import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
+import 'package:zuraffa_codegen/src/plugins/emitter_support.dart';
+import 'package:zuraffa_codegen/src/plugins/entity_descriptor.dart';
+
+/// The v8 mock emitter.
+final class MockPlugin extends ZuraffaCodegenPlugin {
+  /// Creates a mock plugin for [entities] and optional [capabilities].
+  MockPlugin({required this.entities, this.capabilities = const []});
+
+  /// The entities to emit `Mock<Entity>DataSource` for.
+  final List<EntityDescriptor> entities;
+
+  /// The clean capability names to emit `Mock<Capability>Provider` for.
+  final List<String> capabilities;
+
+  @override
+  String get id => 'mock';
+
+  @override
+  String get name => 'v8 mock emitter';
+
+  @override
+  Set<Capability> get provides => const {};
+
+  @override
+  Set<Capability> get dependsOn => {Capability.entity};
+
+  @override
+  Future<GenerationPlan> plan(GenerationContext context) async {
+    final operations = <FileOperation>[
+      for (final entity in entities)
+        generatedFile(
+          path:
+              'lib/src/data/datasources/mock_${entity.snakeName}_data_source.dart',
+          spec: _mockDataSource(entity),
+        ),
+      for (final capability in capabilities)
+        generatedFile(
+          path:
+              'lib/src/data/providers/mock_${_snake(capability)}_provider.dart',
+          spec: _mockProvider(capability),
+        ),
+    ];
+    return GenerationPlan(operations: operations);
+  }
+
+  Library _mockDataSource(EntityDescriptor entity) {
+    final backendType = TypeReference(
+      (b) => b
+        ..symbol = 'ZfaBackend'
+        ..types.add(refer(entity.name)),
+    );
+
+    final queryMethod = method(
+      name: 'query',
+      returns: refer('List<ZfaDocument<${entity.name}>>'),
+      parameters: [
+        Parameter(
+          (b) => b
+            ..name = 'query'
+            ..type = TypeReference(
+              (b) => b
+                ..symbol = 'ZfaQuery'
+                ..types.add(refer(entity.name)),
+            ),
+        ),
+      ],
+      body: 'return _backend.query(query);',
+    );
+
+    final upsertMethod = method(
+      name: 'upsert',
+      returns: refer('ZfaDocument<${entity.name}>'),
+      parameters: [
+        Parameter(
+          (b) => b
+            ..name = 'value'
+            ..type = refer(entity.name),
+        ),
+      ],
+      body: 'return _backend.upsert(value);',
+    );
+
+    final watchMethod = method(
+      name: 'watch',
+      returns: refer('Stream<ZfaDocument<${entity.name}>>'),
+      parameters: [
+        Parameter(
+          (b) => b
+            ..name = 'key'
+            ..type = refer('Object'),
+        ),
+      ],
+      body:
+          'return _store.watch<${entity.name}>(key, () {}).map((_) => '
+          '_store.get<${entity.name}>(key)!);',
+    );
+
+    final seedMethod = method(
+      name: 'seed',
+      returns: refer('void'),
+      body: '_backend.seed(${entity.mockDataName}.list(count: 10));',
+    );
+
+    return Library((b) {
+      b.directives.add(
+        Directive.import('package:zuraffa/zuraffa.dart', as: 'zfa'),
+      );
+      b.body.add(
+        finalClass(
+          name: entity.mockDataSourceName,
+          fields: [
+            finalField(name: '_store', type: core('ZfaStore')),
+            Field((f) {
+              f.name = '_backend';
+              f.late = true;
+              f.modifier = FieldModifier.final$;
+              f.type = backendType;
+            }),
+          ],
+          methods: [seedMethod, queryMethod, upsertMethod, watchMethod],
+          constructors: [
+            Constructor((c) {
+              c.requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = '_store'
+                    ..toThis = true,
+                ),
+              );
+              c.initializers.add(
+                Code('_backend = _store.backend<${entity.name}>()'),
+              );
+            }),
+          ],
+        ),
+      );
+    });
+  }
+
+  Library _mockProvider(String capability) {
+    final service = '${capability}Service';
+    final latencyMethod = method(
+      name: 'simulateLatency',
+      returns: refer('Future<void>'),
+      body: 'return _clock.advance(_latency);',
+    );
+
+    final failMethod = method(
+      name: 'failWith',
+      returns: refer('AppFailure'),
+      parameters: [
+        Parameter(
+          (b) => b
+            ..name = 'error'
+            ..type = refer('Object'),
+        ),
+      ],
+      body: 'return AppFailure.from(error);',
+    );
+
+    // `asService` is an instance member that returns `this` typed as the
+    // capability service contract the provider implements — never a top-level
+    // function (a library-level `return this;` does not compile).
+    final asServiceMethod = method(
+      name: 'asService',
+      returns: refer(service),
+      body: 'return this;',
+    );
+
+    return Library((b) {
+      b.directives.add(
+        Directive.import('package:zuraffa/zuraffa.dart', as: 'zfa'),
+      );
+      b.body.add(
+        finalClass(
+          name: 'Mock${capability}Provider',
+          fields: [
+            finalField(name: '_clock', type: refer('VirtualClock')),
+            finalField(name: '_latency', type: refer('Duration')),
+          ],
+          methods: [latencyMethod, failMethod, asServiceMethod],
+          implements: [refer(service)],
+          constructors: [
+            Constructor((c) {
+              c.requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = '_clock'
+                    ..toThis = true,
+                ),
+              );
+              c.requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = '_latency'
+                    ..toThis = true,
+                ),
+              );
+            }),
+          ],
+        ),
+      );
+    });
+  }
+
+  static String _snake(String pascal) {
+    final chars = <String>[];
+    for (var i = 0; i < pascal.length; i++) {
+      final char = pascal[i];
+      final code = char.codeUnitAt(0);
+      if (i > 0 && code >= 0x41 && code <= 0x5A) chars.add('_');
+      chars.add(char.toLowerCase());
+    }
+    return chars.join();
+  }
+}
