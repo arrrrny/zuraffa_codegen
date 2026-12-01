@@ -149,7 +149,7 @@ final class MockPlugin extends ZuraffaCodegenPlugin {
                 ),
               );
               c.initializers.add(
-                Code('_backend = _store.backend<${entity.name}>();'),
+                Code('_backend = _store.backend<${entity.name}>()'),
               );
             }),
           ],
@@ -179,6 +179,15 @@ final class MockPlugin extends ZuraffaCodegenPlugin {
       body: 'return AppFailure.from(error);',
     );
 
+    // `asService` is an instance member that returns `this` typed as the
+    // capability service contract the provider implements — never a top-level
+    // function (a library-level `return this;` does not compile).
+    final asServiceMethod = method(
+      name: 'asService',
+      returns: refer(service),
+      body: 'return this;',
+    );
+
     return Library((b) {
       b.directives.add(
         Directive.import('package:zuraffa/zuraffa.dart', as: 'zfa'),
@@ -190,16 +199,27 @@ final class MockPlugin extends ZuraffaCodegenPlugin {
             finalField(name: '_clock', type: refer('VirtualClock')),
             finalField(name: '_latency', type: refer('Duration')),
           ],
-          methods: [latencyMethod, failMethod],
+          methods: [latencyMethod, failMethod, asServiceMethod],
+          implements: [refer(service)],
+          constructors: [
+            Constructor((c) {
+              c.requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = '_clock'
+                    ..toThis = true,
+                ),
+              );
+              c.requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = '_latency'
+                    ..toThis = true,
+                ),
+              );
+            }),
+          ],
         ),
-      );
-      // The mock provider implements the capability service contract.
-      b.body.add(
-        Method((m) {
-          m.name = 'asService';
-          m.returns = refer(service);
-          m.body = Code('return this;');
-        }),
       );
     });
   }

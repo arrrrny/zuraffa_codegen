@@ -116,22 +116,26 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
             ..type = core('ZfaTypeRegistry'),
         ),
       ],
-      body: 'registry.register<${entity.name}>(${entity.name}.descriptor);',
+      body: 'registry.register<${entity.name}>(${entity.descriptorName});',
     );
 
-    // The repository binds to the remote axis by default, the local axis
-    // offline-first, or the single mock axis when mockFirst is set.
+    // The repository binds to the remote + local axes by default (offline-first
+    // pair), or to the single mock axis when mockFirst is set. The non-mock path
+    // must NOT carry the mock data source — production DI would otherwise be
+    // forced to build a `Mock<Entity>DataSource` the body never uses.
     final bindBody = mockFirst
         ? 'return ${entity.repositoryName}(dataSource);'
         : 'return ${entity.repositoryName}(remote, local);';
-    final bindParameters = <Parameter>[
-      Parameter(
-        (b) => b
-          ..name = 'dataSource'
-          ..type = refer(entity.mockDataSourceName),
-      ),
-    ];
-    if (!mockFirst) {
+    final bindParameters = <Parameter>[];
+    if (mockFirst) {
+      bindParameters.add(
+        Parameter(
+          (b) => b
+            ..name = 'dataSource'
+            ..type = refer(entity.mockDataSourceName),
+        ),
+      );
+    } else {
       bindParameters
         ..add(
           Parameter(
