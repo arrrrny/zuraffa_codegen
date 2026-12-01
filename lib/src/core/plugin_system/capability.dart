@@ -31,4 +31,8 @@ extension type const Capability(String name) {
   /// feature may ship views without exposing a route (or a route table with no
   /// feature views of its own).
   static const Capability route = Capability('route');
+
+  /// The `theme` capability: emitting the design-system theme spec and its
+  /// reactive theme service (ZCG-010).
+  static const Capability theme = Capability('theme');
 }
