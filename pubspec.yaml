@@ -25,6 +25,8 @@ dependencies:
   glob: ^2.2.0
   path: ^1.9.1
   meta: ^1.19.0
+  # `zfa.yaml` discovery (issue #61): the external-plugin loader parses the
+  # manifest at runtime, so `yaml` is a real dependency, not a dev one.
   yaml: ^3.1.4
 
 dev_dependencies:
