@@ -295,6 +295,26 @@ void main() {
     expect(described, again);
   });
 
+  test('a same-name type-kind change is reported as breaking', () {
+    final diff = SchemaDiffer.diff(
+      schema({
+        'Thing': GraphQLObjectType(
+          name: 'Thing',
+          fields: [field('a', named('String'))],
+        ),
+      }),
+      schema({
+        'Thing': const GraphQLEnumType(name: 'Thing', values: ['A', 'B']),
+      }),
+    );
+
+    final kindChange = diff.changes.single;
+    expect(kindChange.kind, ChangeKind.typeKindChanged);
+    expect(kindChange.severity, ChangeSeverity.breaking);
+    expect(kindChange.typeName, 'Thing');
+    expect(diff.hasBreaking, isTrue);
+  });
+
   test('input-object fields are diffed like object fields', () {
     final diff = SchemaDiffer.diff(
       schema({

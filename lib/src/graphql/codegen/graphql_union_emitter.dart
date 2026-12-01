@@ -66,7 +66,10 @@ class GraphqlUnionEmitter {
           Code('switch (typename) {'),
           for (final member in union.possibleTypes) ...[
             Code("  case '$member':"),
-            Code('    return \$$member.fromJson(json);'),
+            Code(
+              '    return $rootName.${DartTypeNamer.fieldName(member)}'
+              '(\$$member.fromJson(json));',
+            ),
           ],
           Code('  default:'),
           Code(r"    throw ArgumentError('Unknown __typename: $typename');"),

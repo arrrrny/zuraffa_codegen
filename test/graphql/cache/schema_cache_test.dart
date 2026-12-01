@@ -82,6 +82,31 @@ void main() {
     );
   });
 
+  test('pull with only an endpoint wires a live HTTP transport', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((request) async {
+      await request.drain<void>();
+      final body = jsonEncode(fixtureEnvelope());
+      request.response
+        ..statusCode = 200
+        ..headers.contentType = ContentType.json
+        ..write(body);
+      await request.response.close();
+    });
+    addTearDown(() => server.close(force: true));
+
+    final endpoint = Uri(
+      scheme: 'http',
+      host: server.address.host,
+      port: server.port,
+      path: '/graphql',
+    );
+    final cached = await cache.pull('shop', endpoint: endpoint);
+
+    expect(cached.name, 'shop');
+    expect(cached.schema.getType('Currency'), isNotNull);
+  });
+
   test('write accepts the envelope or the bare data map', () async {
     await cache.write('shop', fixtureEnvelope());
     final bare = fixtureEnvelope()['data']! as Map<String, dynamic>;

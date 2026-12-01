@@ -60,7 +60,7 @@ class TypeMapper {
   /// Maps a [GraphQLType] position to its Dart type string.
   String mapType(GraphQLType type) {
     if (type is GraphQLNonNullType) return _mapNonNull(type.ofType);
-    if (type is GraphQLListType) return 'List<${mapType(type.ofType)}>';
+    if (type is GraphQLListType) return 'List<${mapType(type.ofType)}>?';
     return '${_namedBase(type)}?';
   }
 
