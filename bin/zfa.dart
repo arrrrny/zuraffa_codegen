@@ -9,12 +9,16 @@ import 'dart:io';
 
 import 'package:zuraffa_codegen/src/cli/catalog_command.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
+import 'package:zuraffa_codegen/src/cli/init_command.dart';
+import 'package:zuraffa_codegen/src/cli/verify_command.dart';
 import 'package:zuraffa_codegen/src/commands/self_host_command.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/default_registry.dart';
 
 Future<void> main(List<String> argv) async {
   final runner = CliRunner()
     ..add(catalogCommand(registry: zfaDefaultRegistry()))
-    ..add(selfHostCommand());
+    ..add(selfHostCommand())
+    ..add(initCommand())
+    ..add(verifyCommand());
   exitCode = await runner.run(argv);
 }
