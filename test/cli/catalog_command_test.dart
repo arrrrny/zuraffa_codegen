@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/catalog_command.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
+import 'package:zuraffa_codegen/src/core/catalog/zfa_catalog.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_registry.dart';
@@ -50,5 +51,41 @@ void main() {
       expect(code, 0);
       expect(out.toString(), contains('zfa.entity'));
     });
+
+    test(
+      '--json emits the full symbol set when an input is supplied',
+      () async {
+        final fullRunner = CliRunner()
+          ..add(
+            catalogCommand(
+              registry: PluginRegistry()
+                ..register(
+                  _StubPlugin(
+                    'zfa.entity',
+                    provides: const {Capability.entity},
+                  ),
+                ),
+              input: const ZfaCatalogInput(
+                entities: [
+                  ZfaEntitySymbol(
+                    name: 'Product',
+                    principalKey: 'id',
+                    fields: [ZfaFieldSymbol(name: 'id', valueType: 'String')],
+                  ),
+                ],
+              ),
+            ),
+          );
+        final code = await fullRunner.run(
+          ['catalog', '--json'],
+          out: out,
+          err: err,
+        );
+        expect(code, 0);
+        final decoded = jsonDecode(out.toString()) as Map<String, Object?>;
+        expect(decoded['repositories'], ['ProductRepository']);
+        expect((decoded['entities'] as List), isNotEmpty);
+      },
+    );
   });
 }

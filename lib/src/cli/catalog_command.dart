@@ -10,12 +10,18 @@ import 'package:zuraffa_codegen/src/core/catalog/zfa_catalog.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_registry.dart';
 
 /// Builds the `catalog` command over [registry].
-CliCommand catalogCommand({required PluginRegistry registry}) => CliCommand(
+///
+/// [input] carries the resolved symbol inputs; when omitted the command emits
+/// the registry-only catalog (plugins, capabilities, contractIds).
+CliCommand catalogCommand({
+  required PluginRegistry registry,
+  ZfaCatalogInput input = const ZfaCatalogInput(),
+}) => CliCommand(
   name: 'catalog',
   usage: 'list the symbols a build can emit (--json for machine output)',
   run: (args, context) async {
     final asJson = args.contains('--json');
-    final catalog = ZfaCatalog.fromRegistry(registry);
+    final catalog = ZfaCatalog.fromSymbols(registry: registry, input: input);
     if (asJson) {
       context.stdout.writeln(catalog.toJsonString());
       return 0;
