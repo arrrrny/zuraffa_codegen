@@ -98,6 +98,50 @@ void main() {
     test('a line with nothing to mutate yields no mutant', () {
       expect(enumerateMutants('f.dart', 'var x = 1;'), isEmpty);
     });
+    test('a token in a trailing line comment is not mutated', () {
+      expect(enumerateMutants('f.dart', 'var x = 1; // true is nice'), isEmpty);
+      expect(enumerateMutants('f.dart', 'var y = 2; /* false */'), isEmpty);
+    });
+    test('a token in a block-comment tail spanning lines is not mutated', () {
+      const src = 'var x = 1; /* == opening\n still == comment */ var z = 2;';
+      // The `==` inside the block comment is blanked; `var z = 2;` is not
+      // opened by a quote, so nothing on either line is a mutant.
+      expect(enumerateMutants('f.dart', src), isEmpty);
+    });
+    test('a token in a string is not mutated, even a raw string', () {
+      expect(enumerateMutants('f.dart', "var s = 'true';"), isEmpty);
+      expect(enumerateMutants('f.dart', 'var s = "a == b";'), isEmpty);
+      expect(enumerateMutants('f.dart', r"var s = r'true';"), isEmpty);
+    });
+    test('a raw string ends at its quote, so later code is still mutated', () {
+      // In a raw string `\` does not escape: r'C:\' closes at the quote after
+      // the backslash, so the `true` that follows is real code.
+      final m = enumerateMutants('f.dart', r"var s = r'C:\'; var t = true;");
+      expect(m.map((x) => x.from), ['true']);
+    });
+    test('a token in a triple-quoted string is not mutated', () {
+      const src = '''
+var s = """
+== true
+""";
+''';
+      expect(enumerateMutants('f.dart', src), isEmpty);
+    });
+    test('only the first hit of an operator on a line is emitted', () {
+      final m = enumerateMutants('f.dart', 'if (a == b || c == d) {}');
+      expect(m, hasLength(1));
+      expect(m.single.from, '==');
+      expect(m.single.line, 1);
+    });
+    test('a trailing comment does not hide a real operator before it', () {
+      final m = enumerateMutants('f.dart', 'if (a == b) {} // == in a comment');
+      expect(m, hasLength(1));
+      expect(m.single.from, '==');
+    });
+    test('a string does not hide a real operator after it', () {
+      final m = enumerateMutants('f.dart', 'if (s == "x") { var t = true; }');
+      expect(m.map((x) => x.from), containsAll(['==', 'true']));
+    });
   });
 
   group('runMutationGate (real, scoped)', () {
@@ -132,6 +176,16 @@ void main() {
       const src = "var s = 'true';";
       final m = Mutant(file: 'f.dart', line: 1, from: 'true', to: 'false');
       expect(applyMutant(src, m), src);
+    });
+    test('a token only in a trailing comment is not mutated', () {
+      const src = 'var x = 1; // true';
+      final m = Mutant(file: 'f.dart', line: 1, from: 'true', to: 'false');
+      expect(applyMutant(src, m), src);
+    });
+    test('a code token before a trailing comment is mutated', () {
+      const src = 'var x = true; // true comment';
+      final m = Mutant(file: 'f.dart', line: 1, from: 'true', to: 'false');
+      expect(applyMutant(src, m), 'var x = false; // true comment');
     });
   });
 
