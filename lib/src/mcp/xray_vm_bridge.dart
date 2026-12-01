@@ -401,6 +401,15 @@ final class XrayVmBridge {
         );
       }
       final value = entry['value'];
+      if (value != null && value is! Map<String, Object?>) {
+        throw ZfaMisuseError(
+          'the X-Ray store answer carries a ${value.runtimeType} record '
+          'value, not an object',
+          fixHint:
+              'encode each record value as the descriptor toWire object, '
+              'e.g. {"key":…,"value":{…}}',
+        );
+      }
       decoded.add(
         XrayStoreRecord(
           key: entry['key'],

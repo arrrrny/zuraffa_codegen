@@ -43,7 +43,9 @@ Uri xrayWebSocketUri(Uri dartUri) {
     path = '/ws';
   } else if (path.endsWith('/')) {
     path = '${path}ws';
-  } else if (!path.endsWith('ws')) {
+  } else if (!path.endsWith('/ws')) {
+    // A hand-supplied path ending in `ws` but not the `/ws` segment (e.g.
+    // `/abcws`) is not the protocol path — append it rather than leave it.
     path = '$path/ws';
   }
   return dartUri.replace(scheme: scheme, path: path);
@@ -127,7 +129,30 @@ final class VmServiceXrayConnection implements XrayVmConnection {
     final cached = _libraries;
     if (cached != null) return cached;
     final service = await _attach();
-    final info = await service.getVM();
+    final vm.VM info;
+    try {
+      info = await service.getVM();
+    } on vm.RPCError catch (error) {
+      // The app restarted/was killed mid-call — the VM answered with an
+      // RPCError instead of a VM. Render it as a misuse error so it never
+      // escapes as a non-ZfaMisuseError that would crash serve().
+      throw ZfaMisuseError(
+        'the VM at ${_webSocketUri()} refused getVM: ${_brief(error.message)}',
+        fixHint:
+            'the inspected app may have restarted — confirm it is still '
+            'running with the VM service enabled, then retry',
+      );
+    } on Object catch (error) {
+      // A WebSocketException/StateError (socket gone, service disposed) is
+      // not an RPCError; it must be rendered too, never left to escape.
+      throw ZfaMisuseError(
+        'the VM at ${_webSocketUri()} dropped the connection during getVM: '
+        '${_brief('$error')}',
+        fixHint:
+            'the inspected app may have restarted — confirm it is still '
+            'running with the VM service enabled, then retry',
+      );
+    }
     final isolates = info.isolates ?? const <vm.IsolateRef>[];
     if (isolates.isEmpty) {
       throw ZfaMisuseError(
@@ -200,6 +225,17 @@ final class VmServiceXrayConnection implements XrayVmConnection {
         fixHint:
             'expose the probe as a top-level function in the library ending '
             '"$kXraySeamLibrarySuffix", then retry',
+      );
+    } on Object catch (error) {
+      // A WebSocketException/StateError (the app went away mid-evaluate) is
+      // not an RPCError; render it as a misuse error too so it never escapes
+      // handle()/serve() as a non-ZfaMisuseError and crashes the server.
+      throw ZfaMisuseError(
+        '${library.uri} dropped the connection during the X-Ray probe: '
+        '${_brief('$error')}',
+        fixHint:
+            'the inspected app may have restarted — confirm it is still '
+            'running with the VM service enabled, then retry',
       );
     }
     final answer = xrayStringOf(response);
