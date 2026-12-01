@@ -5,6 +5,9 @@
 library;
 
 export 'src/cli/catalog_command.dart';
+export 'src/cli/init_command.dart';
+export 'src/cli/scaffold.dart';
+export 'src/cli/verify_command.dart';
 export 'src/cli/zfa_cli.dart';
 export 'src/mcp/zfa_mcp_server.dart';
 export 'src/core/builder/factories/route_factory.dart';
@@ -28,6 +31,7 @@ export 'src/plugins/view/view_plugin.dart';
 export 'src/mutation/mutation_gate.dart';
 export 'src/core/plugin_system/capability.dart';
 export 'src/core/plugin_system/default_registry.dart';
+export 'src/core/plugin_system/external_plugin_loader.dart';
 export 'src/core/plugin_system/plugin_context.dart';
 export 'src/core/plugin_system/plugin_interface.dart';
 export 'src/core/plugin_system/plugin_lifecycle.dart';
