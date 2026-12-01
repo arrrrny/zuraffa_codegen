@@ -153,6 +153,12 @@ class Layer3Manifest {
 /// bare export contributes the target library's declarations. A library also
 /// contributes its own top-level declarations, so a leaf source file is read
 /// directly.
+///
+/// Only `export` directives are followed: `part` / `part of` are not traversed.
+/// A leaf source read directly that splits its surface across `part` files will
+/// under-report [Layer3Manifest.publicSurface]. This is sound for an export-only
+/// allowlist like `zuraffa_core`'s; a barrel that relies on `part` files to
+/// expose its surface is out of scope.
 final class Layer3ManifestReader {
   /// Creates a reader over the allowlist barrel at [coreBarrelPath].
   Layer3ManifestReader({

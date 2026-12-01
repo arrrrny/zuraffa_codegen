@@ -3,9 +3,12 @@
 /// [SelfHostVerifier] re-emits both Layer 3 packages into a private temp tree,
 /// hashes every emitted file with SHA-256, and diffs those hashes against the
 /// target `zuraffa` and `zuraffa_flutter` checkouts. Any missing file or manual
-/// drift makes [VerifyResult.ok] false and names the offending file, which is the
-/// signal `zfa self-host verify --strict` turns into a non-zero exit. Hashing is
-/// over raw bytes, so the gate is byte-exact and never normalizes whitespace.
+/// drift in an **emitted** path makes [VerifyResult.ok] false and names the
+/// offending file, which is the signal `zfa self-host verify --strict` turns
+/// into a non-zero exit. The check covers emitted paths only: a file hand-added
+/// to a target checkout that the emitter never produces is not flagged. Hashing
+/// is over raw bytes, so the gate is byte-exact and never normalizes
+/// whitespace.
 library;
 
 import 'dart:convert';
