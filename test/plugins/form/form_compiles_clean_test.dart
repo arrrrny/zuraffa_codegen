@@ -20,13 +20,16 @@ import 'package:zuraffa_codegen/src/plugins/form/form_plugin.dart';
 void main() {
   test('form slice emits compilable Dart', () {
     final zuraffaRoot = _zuraffaPackageRoot();
-    if (zuraffaRoot == null) {
-      markTestSkipped(
-        'zuraffa package root not resolvable from package_config.json — '
-        'the compiles-clean gate needs the resolved zuraffa dependency',
-      );
-      return;
-    }
+    // The gate must hold the line in CI, never silently skip (a hosted
+    // dependency layout differs from the monorepo git checkout). A missing
+    // `zuraffa` root is a hard failure, not a skip.
+    expect(
+      zuraffaRoot,
+      isNotNull,
+      reason:
+          'zuraffa package root not resolvable from package_config.json — '
+          'the compiles-clean gate needs the resolved zuraffa dependency',
+    );
 
     final temp = Directory.systemTemp.createTempSync('zcg_form_compiles_');
     addTearDown(() {
@@ -40,7 +43,7 @@ void main() {
       '  sdk: ^3.11.0\n'
       'dependencies:\n'
       '  zuraffa:\n'
-      '    path: ${zuraffaRoot.path}\n',
+      '    path: ${zuraffaRoot!.path}\n',
     );
 
     final plugin = FormPlugin(spec: const FormSpec(entity: 'Product'));
@@ -59,8 +62,11 @@ void main() {
     );
     expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
 
+    // `--fatal-infos` (AGENTS.md rule 2): an emitted `unnecessary_question_mark`
+    // / `unused_import` info must fail this gate, not slip through on exit 0.
     final analyze = Process.runSync(Platform.resolvedExecutable, [
       'analyze',
+      '--fatal-infos',
     ], workingDirectory: temp.path);
     expect(
       analyze.exitCode,
@@ -79,8 +85,13 @@ class Product {
 ''';
 
 /// Resolves the `zuraffa` package root from this package's resolved
-/// `package_config.json` (the parent of the `zuraffa_core` git checkout), or
-/// `null` when it cannot be found.
+/// `package_config.json`, or `null` when it cannot be found.
+///
+/// A hosted `zuraffa` dependency resolves straight from its own
+/// `package_config.json` entry. In the monorepo git checkout the generator
+/// consumes, `zuraffa` is not a direct dependency — it is the parent of the
+/// `zuraffa_core` checkout — so that layout is the fallback. When neither
+/// resolves, the caller fails (never skips): the gate must hold in CI.
 Directory? _zuraffaPackageRoot() {
   final config = File('.dart_tool/package_config.json');
   if (!config.existsSync()) return null;
@@ -88,19 +99,35 @@ Directory? _zuraffaPackageRoot() {
   if (decoded is! Map) return null;
   final packages = decoded['packages'];
   if (packages is! List) return null;
-  String? coreRoot;
-  for (final entry in packages) {
-    if (entry is Map && entry['name'] == 'zuraffa_core') {
-      coreRoot = entry['rootUri'] as String?;
-      break;
+
+  String? rootUriFor(String name) {
+    for (final entry in packages) {
+      if (entry is Map && entry['name'] == name) {
+        return entry['rootUri'] as String?;
+      }
     }
+    return null;
   }
-  if (coreRoot == null) return null;
-  var uri = coreRoot;
-  if (uri.startsWith('file://')) {
-    uri = uri.substring('file://'.length);
+
+  Directory? asDirectory(String? uri) {
+    if (uri == null) return null;
+    var path = uri;
+    if (path.startsWith('file://')) {
+      path = path.substring('file://'.length);
+    }
+    final dir = Directory(path);
+    return dir.existsSync() ? dir : null;
   }
-  // zuraffa_core lives at <zuraffa-root>/zuraffa_core.
-  final root = Directory(uri).parent;
-  return root.existsSync() ? root : null;
+
+  // A hosted `zuraffa` dependency: its own package_config entry.
+  final direct = asDirectory(rootUriFor('zuraffa'));
+  if (direct != null) return direct;
+
+  // The monorepo git checkout: `zuraffa` is the parent of `zuraffa_core`.
+  final coreRoot = asDirectory(rootUriFor('zuraffa_core'));
+  if (coreRoot != null) {
+    final root = coreRoot.parent;
+    if (root.existsSync()) return root;
+  }
+  return null;
 }

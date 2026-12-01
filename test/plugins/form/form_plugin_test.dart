@@ -70,8 +70,17 @@ void main() {
       final source = FormPlugin(spec: spec).emitFormSlice();
 
       expect(source, contains('Future<void> validateDebounced('));
-      expect(source, contains('await Future<void>.delayed(debounce)'));
-      expect(source, contains('await validator(value.value)'));
+      // A real Timer is held and reset per call (a keystroke cancels the
+      // prior run), not a bare `Future.delayed` that stacks up validations.
+      expect(source, contains('Timer? _debounceTimer'));
+      expect(source, contains('_debounceTimer?.cancel()'));
+      expect(source, contains('Timer(debounce,'));
+      expect(source, contains('await validator(_value.value)'));
+    });
+
+    test('exposes a dispose that clears the debounce timer', () {
+      final source = FormPlugin(spec: spec).emitFormSlice();
+      expect(source, contains('void dispose('));
     });
 
     test('carries the configured debounce window as the default', () {

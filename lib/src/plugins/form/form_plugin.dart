@@ -60,6 +60,16 @@ class FormPlugin extends ZuraffaCodegenPlugin {
         _finalField('_touched', _signalMap(refer('bool'))),
         _finalField('_dirty', _signalMap(refer('bool'))),
         _finalField('debounce', refer('Duration')),
+        Field(
+          (f) => f
+            ..name = '_debounceTimer'
+            ..type = refer('Timer?'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_debounceCompleter'
+            ..type = refer('Completer<void>?'),
+        ),
       ])
       ..methods.addAll([
         _getter('value', _signalOf(refer('T')), 'return _value;'),
@@ -84,6 +94,7 @@ class FormPlugin extends ZuraffaCodegenPlugin {
         _touchMethod(),
         _applyViolationsMethod(),
         _validateDebouncedMethod(),
+        _disposeMethod(),
       ]),
   );
 
@@ -91,6 +102,7 @@ class FormPlugin extends ZuraffaCodegenPlugin {
   String emitFormSlice() => CodeBuilderFactory.emit(
     Library(
       (b) => b
+        ..directives.add(Directive.import('dart:async'))
         ..directives.add(Directive.import(SpecUrls.zuraffa))
         ..body.add(formSliceClass()),
     ),
@@ -194,6 +206,16 @@ class FormPlugin extends ZuraffaCodegenPlugin {
       ),
   );
 
+  /// Emits `applyViolations`: maps each violation onto its field error signal
+  /// by JSON pointer (the same path a `ZorphyLens<T, V>` exposes).
+  ///
+  /// The surfaced text is `violation.actual` — the decode-mismatch description
+  /// carried by `FieldViolation` (e.g. `String (\"free\")`), not a localized
+  /// message. This is a deliberate choice: the slice is the Layer-3 state
+  /// holder and has no i18n surface of its own, so a UI that needs human copy
+  /// maps `actual` through its own localization layer. The write uses
+  /// `putIfAbsent` so a violation for a field the UI has not yet read (no
+  /// `errorOf` call) still lands its error instead of being silently dropped.
   Method _applyViolationsMethod() => Method(
     (m) => m
       ..name = 'applyViolations'
@@ -211,7 +233,9 @@ class FormPlugin extends ZuraffaCodegenPlugin {
       )
       ..body = const Code(
         'for (final violation in violations) {\n'
-        '  _errors[violation.path]?.value = violation.actual;\n'
+        '  _errors\n'
+        '      .putIfAbsent(violation.path, () => ZfaSignal<String?>(null))\n'
+        '      .value = violation.actual;\n'
         '}',
       ),
   );
@@ -233,9 +257,30 @@ class FormPlugin extends ZuraffaCodegenPlugin {
         ),
       )
       ..body = const Code(
-        'await Future<void>.delayed(debounce);\n'
-        'final violations = await validator(value.value);\n'
-        'applyViolations(violations);',
+        '_debounceTimer?.cancel();\n'
+        'if (_debounceCompleter != null && !_debounceCompleter!.isCompleted) {\n'
+        '  _debounceCompleter!.complete();\n'
+        '}\n'
+        'final completer = Completer<void>();\n'
+        '_debounceCompleter = completer;\n'
+        '_debounceTimer = Timer(debounce, () async {\n'
+        '  final violations = await validator(_value.value);\n'
+        '  applyViolations(violations);\n'
+        '  if (!completer.isCompleted) completer.complete();\n'
+        '});\n'
+        'return completer.future;',
+      ),
+  );
+
+  Method _disposeMethod() => Method(
+    (m) => m
+      ..name = 'dispose'
+      ..returns = refer('void')
+      ..body = const Code(
+        '_debounceTimer?.cancel();\n'
+        'if (_debounceCompleter != null && !_debounceCompleter!.isCompleted) {\n'
+        '  _debounceCompleter!.complete();\n'
+        '}',
       ),
   );
 
