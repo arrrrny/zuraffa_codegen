@@ -69,18 +69,27 @@ void main() {
         equals(CodeBuilderFactory.emit(make())),
       );
     });
-    test('buildMethod routes positional parameters to required, not optional', () {
-      final spec = CodeBuilderFactory.buildMethod(
-        name: 'greet',
-        returns: refer('void'),
-        parameters: [Parameter((b) => b..name = 'count'..type = refer('int'))],
-        body: Code('print(count);'),
-      );
-      final out = CodeBuilderFactory.emit(spec);
-      // A plain positional parameter must not be emitted as `[int count]`.
-      expect(out, isNot(contains('[int count]')));
-      expect(out, contains('int count'));
-    });
+    test(
+      'buildMethod routes positional parameters to required, not optional',
+      () {
+        final spec = CodeBuilderFactory.buildMethod(
+          name: 'greet',
+          returns: refer('void'),
+          parameters: [
+            Parameter(
+              (b) => b
+                ..name = 'count'
+                ..type = refer('int'),
+            ),
+          ],
+          body: Code('print(count);'),
+        );
+        final out = CodeBuilderFactory.emit(spec);
+        // A plain positional parameter must not be emitted as `[int count]`.
+        expect(out, isNot(contains('[int count]')));
+        expect(out, contains('int count'));
+      },
+    );
 
     test('emit formats a class spec across multiple lines', () {
       final spec = CodeBuilderFactory.buildClass(

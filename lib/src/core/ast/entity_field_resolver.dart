@@ -96,7 +96,10 @@ abstract final class EntityFieldResolver {
   /// Pass [generatedSource] when the `<Entity>Fields` class lives in a separate
   /// generated part file (the v3 `build_to: source` layout); it is searched as a
   /// second compilation unit so an entity-only file still resolves its fields.
-  static EntityIntrospection? resolve(String source, {String? generatedSource}) {
+  static EntityIntrospection? resolve(
+    String source, {
+    String? generatedSource,
+  }) {
     final all = resolveAll(source, generatedSource: generatedSource);
     return all.isEmpty ? null : all.first;
   }
@@ -110,12 +113,10 @@ abstract final class EntityFieldResolver {
     String? generatedSource,
   }) {
     final unit = FileParser.parseString(source);
-    final generated =
-        generatedSource == null ? null : FileParser.parseString(generatedSource);
-    final units = <CompilationUnit>[
-      unit,
-      ?generated,
-    ];
+    final generated = generatedSource == null
+        ? null
+        : FileParser.parseString(generatedSource);
+    final units = <CompilationUnit>[unit, ?generated];
     final out = <EntityIntrospection>[];
     for (final decl in unit.declarations) {
       if (decl is! ClassDeclaration) continue;
