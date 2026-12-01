@@ -120,19 +120,35 @@ class _Options {
   final String? flutterDir;
   final String? coreBarrel;
 
-  /// Parses [args], or `null` on a grammar error (a flag missing its value).
+  /// Parses [args], or `null` on a grammar error.
+  ///
+  /// A token that does not start with `--` is a stray positional and is
+  /// rejected as such (rather than being mistaken for a flag missing its
+  /// value). Both `--flag value` and `--flag=value` forms are accepted.
   static _Options? parse(List<String> args, CliRunContext context) {
     String? zuraffa;
     String? flutter;
     String? core;
     for (var i = 0; i < args.length; i++) {
       final arg = args[i];
-      if (i + 1 >= args.length) {
-        context.stderr.writeln('self-host: missing value after $arg');
+      if (!arg.startsWith('--')) {
+        context.stderr.writeln('self-host: unexpected argument $arg');
         return null;
       }
-      final value = args[i + 1];
-      switch (arg) {
+      final eq = arg.indexOf('=');
+      final name = eq < 0 ? arg : arg.substring(0, eq);
+      final inline = eq < 0 ? null : arg.substring(eq + 1);
+      final String value;
+      if (inline != null) {
+        value = inline;
+      } else {
+        if (i + 1 >= args.length) {
+          context.stderr.writeln('self-host: missing value after $name');
+          return null;
+        }
+        value = args[++i];
+      }
+      switch (name) {
         case '--zuraffa':
           zuraffa = value;
         case '--zuraffa-flutter':
@@ -140,10 +156,9 @@ class _Options {
         case '--core-barrel':
           core = value;
         default:
-          context.stderr.writeln('self-host: unknown option $arg');
+          context.stderr.writeln('self-host: unknown option $name');
           return null;
       }
-      i++;
     }
     return _Options(zuraffaDir: zuraffa, flutterDir: flutter, coreBarrel: core);
   }
@@ -158,12 +173,30 @@ String? _resolveCoreBarrel(String? cwd) {
   if (decoded is! Map) return null;
   final packages = decoded['packages'];
   if (packages is! List) return null;
+  // A `rootUri` is written relative to the `package_config.json` file itself
+  // (e.g. `../../zuraffa_core` for a path dep), so it must be resolved against
+  // the config's own directory — not the process CWD, which from the package
+  // root lands two levels too high.
+  final configDir = p.dirname(config.absolute.path);
   for (final entry in packages) {
     if (entry is Map && entry['name'] == 'zuraffa_core') {
-      var root = entry['rootUri'] as String? ?? '';
-      if (root.startsWith('file://')) root = root.substring('file://'.length);
+      final root = _resolveRootUri(entry['rootUri'] as String? ?? '', configDir);
       return p.join(root, 'lib', 'zuraffa_core.dart');
     }
   }
   return null;
+}
+
+/// Resolves a `package_config.json` `rootUri` against [configDir].
+///
+/// `file://` URIs are percent-decoded to a filesystem path; relative URIs are
+/// joined against [configDir]; absolute paths pass through unchanged.
+String _resolveRootUri(String rootUri, String configDir) {
+  if (rootUri.startsWith('file://')) {
+    final path = Uri.file(
+      Uri.decodeComponent(rootUri.substring('file://'.length)),
+    ).toFilePath();
+    return p.isAbsolute(path) ? path : p.join(configDir, path);
+  }
+  return p.isAbsolute(rootUri) ? rootUri : p.join(configDir, rootUri);
 }
