@@ -39,4 +39,10 @@ extension type const Capability(String name) {
   /// The `assets` capability: emitting the design system's typed asset and font
   /// constants, validated against the app's `pubspec.yaml` (ZCG-010).
   static const Capability assets = Capability('assets');
+
+  /// The `i18n` capability: emitting the typed localization surface
+  /// (`<App>Strings`), ICU plural/gender messages and the reactive
+  /// `activeLocale` signal, plus the identical-keys verify gate (ZCG-010 /
+  /// issue #67).
+  static const Capability i18n = Capability('i18n');
 }
