@@ -13,6 +13,7 @@ export 'src/core/builder/patterns/skin_patterns.dart';
 export 'src/core/builder/patterns/theme_patterns.dart';
 export 'src/core/builder/patterns/vpc_patterns.dart';
 export 'src/core/catalog/zfa_catalog.dart';
+export 'src/core/diagnostics/semantics_audit.dart';
 export 'src/core/context/context_store.dart';
 export 'src/core/context/file_system.dart';
 export 'src/core/context/progress_reporter.dart';
