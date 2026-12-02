@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/layer3_manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
@@ -10,10 +11,12 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 ///
 /// The emitter test asserts substrings and YAML keys — syntax and data, never
 /// semantics. This gate writes the emitter's real output into a temp package,
-/// resolves `zuraffa_core` (the only symbol the barrel re-exports), and runs
-/// the real analyzer over it, so an emitted `unused_field` / `unused_import`
-/// (the `_ctx` warning #99 reported) or any type error fails the suite instead
-/// of shipping into a consumer's `build_to: source` tree.
+/// resolves the emitted dependency set (`zuraffa_core` plus the runtime-only
+/// adapters) from the shared pub cache via `path:` overrides, and runs the real
+/// analyzer over it, so an emitted `unused_field` / `unused_import` (the `_ctx`
+/// warning #99 reported), a type error, or an emitted pubspec that does not
+/// resolve fails the suite instead of shipping into a consumer's
+/// `build_to: source` tree.
 void main() {
   test('the emitted zuraffa package analyzes clean', () async {
     final coreRoot = _zuraffaCorePackageRoot();
@@ -39,13 +42,34 @@ void main() {
       await file.parent.create(recursive: true);
       await file.writeAsString(op.content!);
     }
+
+    // Resolve the EMITTED pubspec (not a minimal hand-written one): the emitted
+    // dependency set is the #99 subject, so the gate must prove it resolves. The
+    // hosted constraints stay as emitted; `path:` overrides point each resolved
+    // package at the shared pub cache so `dart pub get` is offline and
+    // deterministic. A runtime dep the cache cannot supply leaves the gate
+    // skipped (resolved packages are a precondition, not the behavior under
+    // test — the YAML/substring tests pin the dep set itself).
+    final overrides = <String, Directory>{
+      'zuraffa_core': coreRoot,
+    };
+    for (final name in manifest.runtimeDependencies.keys) {
+      final root = _hostedPackageRoot(name);
+      if (root == null) {
+        markTestSkipped(
+          '$name package root not resolvable from the pub cache — '
+          'the compiles-clean gate needs the emitted runtime deps resolved',
+        );
+        return;
+      }
+      overrides[name] = root;
+    }
+    final emitted = File('${temp.path}/pubspec.yaml').readAsStringSync();
     File('${temp.path}/pubspec.yaml').writeAsStringSync(
-      'name: zcg_zuraffa_compiles\n'
-      'environment:\n'
-      '  sdk: ^3.11.0\n'
-      'dependencies:\n'
-      '  zuraffa_core:\n'
-      '    path: ${coreRoot.path}\n',
+      '$emitted'
+      'dependency_overrides:\n'
+      '${overrides.entries.map((e) => '  ${e.key}:\n'
+          '    path: ${e.value.path}\n').join()}',
     );
 
     final pubCache = Platform.environment['PUB_CACHE'];
@@ -90,4 +114,61 @@ Directory? _zuraffaCorePackageRoot() {
     }
   }
   return null;
+}
+
+/// Resolves a hosted package's root from the shared pub cache
+/// (`$PUB_CACHE`, else `~/.pub-cache`), or `null` when it cannot be found.
+///
+/// Only the highest versioned directory of `hosted/pub.dev/<name>-<version>` is
+/// considered — `path:` overrides do not constrain the version, so the highest
+/// cached one is what `dart pub get` resolves against.
+Directory? _hostedPackageRoot(String name) {
+  final cache = Platform.environment['PUB_CACHE'] ?? _defaultPubCache;
+  if (cache == null) return null;
+  final hosted = Directory(p.join(cache, 'hosted', 'pub.dev'));
+  if (!hosted.existsSync()) return null;
+  Directory? best;
+  var bestVersion = <int>[];
+  for (final entry in hosted.listSync()) {
+    if (entry is! Directory) continue;
+    final base = p.basename(entry.path);
+    if (!base.startsWith('$name-')) continue;
+    final version = _parseVersion(base.substring(name.length + 1));
+    if (version == null) continue;
+    if (_compareVersion(version, bestVersion) > 0) {
+      bestVersion = version;
+      best = entry;
+    }
+  }
+  return best;
+}
+
+/// The default pub cache location when `$PUB_CACHE` is unset.
+String? get _defaultPubCache {
+  final home = Platform.environment['HOME'];
+  return home == null ? null : p.join(home, '.pub-cache');
+}
+
+/// Parses a dotted numeric version (e.g. `8.3.0`) into its integer parts, or
+/// `null` when a part is not numeric (a prerelease suffix disqualifies it).
+List<int>? _parseVersion(String text) {
+  final parts = text.split('.');
+  if (parts.isEmpty) return null;
+  final out = <int>[];
+  for (final part in parts) {
+    final value = int.tryParse(part);
+    if (value == null) return null;
+    out.add(value);
+  }
+  return out;
+}
+
+/// Compares two version part lists lexicographically, shorter-is-smaller on a
+/// tie (e.g. `8.3` < `8.3.0`).
+int _compareVersion(List<int> a, List<int> b) {
+  final len = a.length < b.length ? a.length : b.length;
+  for (var i = 0; i < len; i++) {
+    if (a[i] != b[i]) return a[i] - b[i];
+  }
+  return a.length - b.length;
 }
