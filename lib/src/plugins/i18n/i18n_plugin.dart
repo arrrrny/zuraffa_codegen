@@ -367,7 +367,10 @@ class I18nPlugin extends ZuraffaCodegenPlugin {
         Parameter(
           (p) => p
             ..name = 'owner'
-            ..named = true
+            // `required` alone emits inside the named group, and a redundant
+            // `..named = true` here would be an equivalent mutant — the group
+            // braces come from `activeLocale`'s `named` flag, so flipping
+            // `owner`'s changes no output and the strict gate cannot kill it.
             ..required = true
             ..type = refer('Object'),
         ),
