@@ -71,6 +71,36 @@ void main() {
       expect(SemanticsAudit.audit(title), isEmpty);
     });
 
+    test('passes a registered custom widget with no label', () {
+      // A `@ZfaWidgetComponent(contractId: ...)` custom widget registered in
+      // the skin vocabulary compiles and passes ZFA008 (issue #70): the
+      // generator treats it as an opaque, non-interactive kind.
+      const custom = UiNode(
+        name: 'chart',
+        kind: UiNodeKind.custom,
+        contractId: 'myapp.chart',
+      );
+
+      expect(
+        SemanticsAudit.audit(custom, registeredContractIds: {'myapp.chart'}),
+        isEmpty,
+      );
+    });
+
+    test('fails a custom widget whose contractId is not registered', () {
+      const custom = UiNode(
+        name: 'chart',
+        kind: UiNodeKind.custom,
+        contractId: 'myapp.chart',
+      );
+
+      final diagnostics = SemanticsAudit.audit(custom);
+
+      expect(diagnostics, hasLength(1));
+      expect(diagnostics.single.code, ZfaDiagnosticCode.zfa008);
+      expect(diagnostics.single.nodePath, 'chart');
+    });
+
     test('reports one diagnostic per offending node, in declaration order', () {
       const tree = UiNode(
         name: 'form',
