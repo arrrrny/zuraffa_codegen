@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart' as vm;
 import 'package:zuraffa_codegen/src/mcp/vm_service_xray_connection.dart';
+import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
 
 void main() {
   group('xrayWebSocketUri (#63)', () {
@@ -103,6 +107,157 @@ void main() {
     });
   });
 
+  group('VmServiceXrayConnection (#63)', () {
+    test('libraries() picks the seam-carrying isolate and caches it', () async {
+      final vm = _scriptedVmService(
+        results: [
+          _vmResult('getVM', {
+            'type': 'VM',
+            'isolates': [
+              {'type': '@Isolate', 'id': 'iso-main'},
+              {'type': '@Isolate', 'id': 'iso-seam'},
+            ],
+          }),
+          _vmResult('getIsolate', {
+            'type': 'Isolate',
+            'id': 'iso-main',
+            'libraries': [
+              {
+                'type': '@Library',
+                'id': 'libs/1',
+                'uri': 'package:app/main.dart',
+                'name': 'main',
+              },
+            ],
+          }),
+          _vmResult('getIsolate', {
+            'type': 'Isolate',
+            'id': 'iso-seam',
+            'libraries': [
+              {
+                'type': '@Library',
+                'id': 'libs/2',
+                'uri': 'package:app/src/zfa_xray.dart',
+                'name': 'zfa_xray',
+              },
+            ],
+          }),
+        ],
+      );
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:8181/abc=/',
+        service: vm,
+      );
+
+      final libraries = await connection.libraries();
+
+      expect(libraries.single.id, 'libs/2');
+      expect(libraries.single.uri, endsWith('zfa_xray.dart'));
+      // Cached: a second call does not re-issue getVM.
+      expect(await connection.libraries(), same(libraries));
+      await connection.close();
+    });
+
+    test(
+      'libraries() falls back to the first isolate when none has a seam',
+      () async {
+        final vm = _scriptedVmService(
+          results: [
+            _vmResult('getVM', {
+              'type': 'VM',
+              'isolates': [
+                {'type': '@Isolate', 'id': 'iso-a'},
+                {'type': '@Isolate', 'id': 'iso-b'},
+              ],
+            }),
+            _vmResult('getIsolate', {
+              'type': 'Isolate',
+              'id': 'iso-a',
+              'libraries': [
+                {
+                  'type': '@Library',
+                  'id': 'libs/a',
+                  'uri': 'package:app/main.dart',
+                  'name': 'main',
+                },
+              ],
+            }),
+            _vmResult('getIsolate', {
+              'type': 'Isolate',
+              'id': 'iso-b',
+              'libraries': [
+                {
+                  'type': '@Library',
+                  'id': 'libs/b',
+                  'uri': 'package:app/other.dart',
+                  'name': 'other',
+                },
+              ],
+            }),
+          ],
+        );
+        final connection = VmServiceXrayConnection(
+          dartUri: 'http://127.0.0.1:8181/abc=/',
+          service: vm,
+        );
+
+        final libraries = await connection.libraries();
+
+        expect(libraries.single.id, 'libs/a');
+        await connection.close();
+      },
+    );
+
+    test(
+      'evaluateString() lazily selects an isolate then reads the answer',
+      () async {
+        final vm = _scriptedVmService(
+          results: [
+            _vmResult('getVM', {
+              'type': 'VM',
+              'isolates': [
+                {'type': '@Isolate', 'id': 'iso-seam'},
+              ],
+            }),
+            _vmResult('getIsolate', {
+              'type': 'Isolate',
+              'id': 'iso-seam',
+              'libraries': [
+                {
+                  'type': '@Library',
+                  'id': 'libs/2',
+                  'uri': 'package:app/src/zfa_xray.dart',
+                  'name': 'zfa_xray',
+                },
+              ],
+            }),
+            _vmResult('evaluate', {
+              'type': '@Instance',
+              'kind': 'String',
+              'id': 'objects/1',
+              'valueAsString': '{"ok":true}',
+            }),
+          ],
+        );
+        final connection = VmServiceXrayConnection(
+          dartUri: 'http://127.0.0.1:8181/abc=/',
+          service: vm,
+        );
+
+        final answer = await connection.evaluateString(
+          library: const XrayVmLibrary(
+            id: 'libs/2',
+            uri: 'package:app/src/zfa_xray.dart',
+          ),
+          expression: 'zfaXrayQueryStoreJson()',
+        );
+
+        expect(answer, '{"ok":true}');
+        await connection.close();
+      },
+    );
+  });
+
   group('xrayDartUriFromArgs (#63)', () {
     test('reads the --vm-service flag in both spellings', () {
       expect(
@@ -138,5 +293,36 @@ void main() {
         'http://flag/',
       );
     });
+  });
+}
+
+/// One scripted RPC reply: the [method] and the `result` payload it answers.
+({String method, Map<String, Object?> result}) _vmResult(
+  String method,
+  Map<String, Object?> result,
+) => (method: method, result: result);
+
+/// A real [vm.VmService] wired to an in-memory transport that answers each
+/// written request with the next scripted [results] entry of the same method.
+///
+/// The request's own `id` is echoed onto the response so the client's
+/// future completes; the scripted order is the order the client calls in.
+vm.VmService _scriptedVmService({
+  required List<({String method, Map<String, Object?> result})> results,
+}) {
+  final responses = StreamController<dynamic>();
+  final byMethod = <String, List<Map<String, Object?>>>{};
+  for (final entry in results) {
+    byMethod.putIfAbsent(entry.method, () => []).add(entry.result);
+  }
+  return vm.VmService(responses.stream, (String message) {
+    final request = jsonDecode(message) as Map<String, Object?>;
+    final method = request['method'] as String;
+    final id = request['id'];
+    final queue = byMethod[method];
+    final result = (queue != null && queue.isNotEmpty)
+        ? queue.removeAt(0)
+        : <String, Object?>{};
+    responses.add(jsonEncode({'jsonrpc': '2.0', 'id': id, 'result': result}));
   });
 }

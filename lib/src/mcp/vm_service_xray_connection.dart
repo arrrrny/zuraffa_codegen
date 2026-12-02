@@ -17,6 +17,7 @@ library;
 
 import 'dart:async';
 
+import 'package:meta/meta.dart';
 import 'package:vm_service/vm_service.dart' as vm;
 import 'package:vm_service/vm_service_io.dart' as vm_io;
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
@@ -109,10 +110,15 @@ String? xrayDartUriFromArgs(
 /// The `package:vm_service` transport behind [XrayVmBridge].
 final class VmServiceXrayConnection implements XrayVmConnection {
   /// A connection to the live app whose VM service is at [dartUri].
+  ///
+  /// [service] seeds an already-open [vm.VmService] and is a test seam only:
+  /// production always connects lazily from [dartUri].
   VmServiceXrayConnection({
     required String dartUri,
     this.connectTimeout = const Duration(seconds: 10),
-  }) : dartUri = dartUri.trim();
+    @visibleForTesting vm.VmService? service,
+  }) : dartUri = dartUri.trim(),
+       _service = service;
 
   /// The VM service URI as the app printed it.
   final String dartUri;
@@ -161,7 +167,7 @@ final class VmServiceXrayConnection implements XrayVmConnection {
       );
     }
     List<XrayVmLibrary>? best;
-    var bestHasSeam = false;
+    String? bestIsolate;
     for (final ref in isolates) {
       final isolateId = ref.id;
       if (isolateId == null) continue;
@@ -176,19 +182,22 @@ final class VmServiceXrayConnection implements XrayVmConnection {
         isolate.libraries ?? const <vm.LibraryRef>[],
       );
       if (candidates.isEmpty) continue;
+      // The first candidate is the default; a seam-carrying isolate replaces it
+      // and wins immediately — the same VM always answers from the same isolate.
       final hasSeam = candidates.any(
         (library) => library.uri.endsWith(kXraySeamLibrarySuffix),
       );
-      // A seam-carrying isolate wins over a merely larger one, and the first
-      // seam-carrying isolate wins over every later one: the same VM always
-      // answers from the same isolate.
-      if (best == null || (hasSeam && !bestHasSeam)) {
+      if (best == null) {
         best = candidates;
-        bestHasSeam = hasSeam;
-        _isolateId = isolateId;
-        if (hasSeam) break;
+        bestIsolate = isolateId;
+      }
+      if (hasSeam) {
+        best = candidates;
+        bestIsolate = isolateId;
+        break;
       }
     }
+    _isolateId = bestIsolate;
     if (best == null) {
       throw ZfaMisuseError(
         'the VM at ${_webSocketUri()} exposes no app isolate library to '
