@@ -98,8 +98,13 @@ void main() {
 }
 
 /// Resolves the `zuraffa` package root from this package's resolved
-/// `package_config.json` (the parent of the `zuraffa_core` git checkout), or
-/// `null` when it cannot be found.
+/// `package_config.json`, or `null` when it cannot be found.
+///
+/// A hosted `zuraffa` dependency resolves straight from its own
+/// `package_config.json` entry. In the monorepo git checkout the generator
+/// consumes, `zuraffa` is not a direct dependency — it is the parent of the
+/// `zuraffa_core` checkout — so that layout is the fallback. When neither
+/// resolves, the caller decides: the gate must hold in CI, never silently skip.
 Directory? _zuraffaPackageRoot() {
   final config = File('.dart_tool/package_config.json');
   if (!config.existsSync()) return null;
@@ -107,19 +112,48 @@ Directory? _zuraffaPackageRoot() {
   if (decoded is! Map) return null;
   final packages = decoded['packages'];
   if (packages is! List) return null;
-  String? coreRoot;
-  for (final entry in packages) {
-    if (entry is Map && entry['name'] == 'zuraffa_core') {
-      coreRoot = entry['rootUri'] as String?;
-      break;
+
+  String? rootUriFor(String name) {
+    for (final entry in packages) {
+      if (entry is Map && entry['name'] == name) {
+        return entry['rootUri'] as String?;
+      }
     }
+    return null;
   }
-  if (coreRoot == null) return null;
-  var uri = coreRoot;
-  if (uri.startsWith('file://')) {
-    uri = uri.substring('file://'.length);
+
+  Directory? asDirectory(String? uri) {
+    if (uri == null) return null;
+    var path = uri;
+    if (path.startsWith('file://')) {
+      path = path.substring('file://'.length);
+    }
+    final dir = Directory(path);
+    return dir.existsSync() ? dir : null;
   }
-  // zuraffa_core lives at <zuraffa-root>/zuraffa_core.
-  final root = Directory(uri).parent;
-  return root.existsSync() ? root : null;
+
+  // A hosted `zuraffa` dependency: its own package_config entry.
+  final direct = asDirectory(rootUriFor('zuraffa'));
+  if (direct != null && _isZuraffaPackage(direct)) return direct;
+
+  // The monorepo git checkout: `zuraffa` is the parent of `zuraffa_core`. The
+  // parent must actually BE the package — a hosted `zuraffa_core` has a parent
+  // too (the pub cache directory), which exists but is no package at all, and
+  // a `path:` dependency on it fails `dart pub get` with a confusing
+  // "No pubspec.yaml found for package zuraffa".
+  final coreRoot = asDirectory(rootUriFor('zuraffa_core'));
+  if (coreRoot != null && _isZuraffaPackage(coreRoot.parent)) {
+    return coreRoot.parent;
+  }
+  return null;
+}
+
+/// Whether [dir] is the `zuraffa` package itself — a `pubspec.yaml` declaring
+/// `name: zuraffa`. Existence of the directory is not enough.
+bool _isZuraffaPackage(Directory dir) {
+  final pubspec = File('${dir.path}/pubspec.yaml');
+  if (!pubspec.existsSync()) return false;
+  return pubspec.readAsStringSync().contains(
+    RegExp(r'^name:\s*zuraffa\s*$', multiLine: true),
+  );
 }
