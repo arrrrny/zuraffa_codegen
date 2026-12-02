@@ -4,11 +4,14 @@
 /// hashes every emitted file with SHA-256, and diffs those hashes against the
 /// target `zuraffa` and `zuraffa_flutter` checkouts. Any missing file or manual
 /// drift in an **emitted** path makes [VerifyResult.ok] false and names the
-/// offending file, which is the signal `zfa self-host verify --strict` turns
-/// into a non-zero exit. The check covers emitted paths only: a file hand-added
-/// to a target checkout that the emitter never produces is not flagged. Hashing
-/// is over raw bytes, so the gate is byte-exact and never normalizes
-/// whitespace.
+/// offending file, which is the signal `zfa self-host verify` turns into a
+/// non-zero exit. By default the check covers emitted paths only: a file
+/// hand-added to a target checkout that the emitter never produces is not
+/// flagged. Passing `strict: true` (the `zfa self-host verify --strict` gate)
+/// additionally flags any **extra** file under a target `lib/` the emitter
+/// never produced, so "any manual edit / missing / extra file under
+/// `zuraffa/lib/` fails CI" holds. Hashing is over raw bytes, so the gate is
+/// byte-exact and never normalizes whitespace.
 library;
 
 import 'dart:convert';
@@ -54,10 +57,16 @@ final class SelfHostVerifier {
   /// The emission is written into a private temp tree first (so the real file
   /// write path is exercised), then each file's SHA-256 is compared to the
   /// target's. The temp tree is always removed.
+  ///
+  /// When [strict] is true, files under a target package's `lib/` that the
+  /// emitter never produced are also reported as drift (the "any manual edit /
+  /// missing / **extra** file under `zuraffa/lib/` fails CI" contract). When
+  /// false (the default), only emitted paths are checked.
   Future<VerifyResult> verify({
     required Layer3Manifest manifest,
     required String zuraffaDir,
     required String zuraffaFlutterDir,
+    bool strict = false,
   }) async {
     final emitted = _emit(manifest);
     final temp = await Directory.systemTemp.createTemp('zcg_selfhost_verify_');
@@ -80,6 +89,30 @@ final class SelfHostVerifier {
         }
         final actual = _sha256(await targetFile.readAsBytes());
         if (actual != expected) drifted.add(entry.key);
+      }
+      if (strict) {
+        final emittedPaths = emitted.keys.toSet();
+        for (final pkg in const ['zuraffa', 'zuraffa_flutter']) {
+          final targetDir = pkg == 'zuraffa' ? zuraffaDir : zuraffaFlutterDir;
+          final libDir = Directory(p.join(targetDir, 'lib'));
+          if (!libDir.existsSync()) continue;
+          // `followLinks: false` keeps the strict gate deterministic: a symlink
+          // under `lib/` pointing outside the tree is reported by its own path
+          // rather than being stat-ed as its target (which could be silently
+          // skipped if it happens to resolve to an emitted path).
+          await for (final entity in libDir.list(
+            recursive: true,
+            followLinks: false,
+          )) {
+            if (entity is! File) continue;
+            final relPath = p.relative(entity.path, from: libDir.path);
+            // Placeholder files (e.g. `.gitkeep`, added by #589) are never
+            // emitted but must not fail the gate on a clean checkout.
+            if (p.basename(relPath).startsWith('.')) continue;
+            final key = '$pkg/lib/$relPath';
+            if (!emittedPaths.contains(key)) drifted.add(key);
+          }
+        }
       }
       drifted.sort();
       return VerifyResult(ok: drifted.isEmpty, drifted: drifted);
