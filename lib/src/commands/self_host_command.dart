@@ -35,6 +35,16 @@ CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
     final rest = args.length > 1 ? args.sublist(1) : <String>[];
     final options = _Options.parse(rest, context);
     if (options == null) return ExitProtocol.usage;
+    // Reject flags that do not apply to the chosen subcommand rather than
+    // parsing and silently ignoring them (e.g. `emit --strict`).
+    if (sub == 'emit' && options.strict) {
+      context.stderr.writeln('self-host: --strict applies only to verify');
+      return ExitProtocol.usage;
+    }
+    if ((sub == 'help' || sub == '--help') && options.strict) {
+      context.stderr.writeln('self-host: --strict applies only to verify');
+      return ExitProtocol.usage;
+    }
     final barrel =
         coreBarrelPath ?? options.coreBarrel ?? _resolveCoreBarrel(context.cwd);
     if (barrel == null || !File(barrel).existsSync()) {
@@ -94,6 +104,10 @@ CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
           ExitProtocol.fixLine('run `zfa self-host emit` to regenerate'),
         );
         return ExitProtocol.drift;
+      case 'help':
+      case '--help':
+        context.stdout.writeln(_verifyHelp);
+        return ExitProtocol.success;
       default:
         context.stderr.writeln(
           'usage: zfa self-host <emit|verify> '

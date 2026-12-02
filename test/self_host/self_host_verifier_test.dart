@@ -135,6 +135,28 @@ void main() {
   });
 
   test(
+    'strict mode ignores placeholder dotfiles the emitter never produced',
+    () async {
+      await seedGoodTree();
+      // `arrrrny/zuraffa` ships lib/src/plugins/skeleton/models/.gitkeep (#589);
+      // the emitter never produces it, but it must not fail a clean checkout.
+      File('${zuraffaDir.path}/lib/src/plugins/skeleton/models/.gitkeep')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('');
+
+      final result = await SelfHostVerifier().verify(
+        manifest: manifest,
+        zuraffaDir: zuraffaDir.path,
+        zuraffaFlutterDir: zuraffaFlutterDir.path,
+        strict: true,
+      );
+
+      expect(result.ok, isTrue, reason: 'drifted: ${result.drifted}');
+      expect(result.drifted, isEmpty);
+    },
+  );
+
+  test(
     'non-strict mode ignores an extra file the emitter never produced',
     () async {
       await seedGoodTree();
