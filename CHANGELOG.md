@@ -1,3 +1,10 @@
+## 8.0.0-dev.2
+
+- First publish of the Layer 2 generator to pub.dev. `zuraffa_core` moves from
+  the git source to the hosted `^8.0.0-dev.2` constraint now that the kernel is
+  published on the `8.0.0-dev.N` line (arrrrny/zuraffa#2257) — a git-sourced
+  dependency cannot be published, so this is what makes the carrier publishable.
+
 ## 8.0.0-dev.1
 
 - First published carrier of the Zuraffa v8 Layer 2 generator line, carrying

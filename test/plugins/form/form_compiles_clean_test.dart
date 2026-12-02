@@ -121,13 +121,26 @@ Directory? _zuraffaPackageRoot() {
 
   // A hosted `zuraffa` dependency: its own package_config entry.
   final direct = asDirectory(rootUriFor('zuraffa'));
-  if (direct != null) return direct;
+  if (direct != null && _isZuraffaPackage(direct)) return direct;
 
-  // The monorepo git checkout: `zuraffa` is the parent of `zuraffa_core`.
+  // The monorepo git checkout: `zuraffa` is the parent of `zuraffa_core`. The
+  // parent must actually BE the package — a hosted `zuraffa_core` has a parent
+  // too (the pub cache directory), which exists but is no package at all, and
+  // a `path:` dependency on it fails `dart pub get` with a confusing
+  // "No pubspec.yaml found for package zuraffa".
   final coreRoot = asDirectory(rootUriFor('zuraffa_core'));
-  if (coreRoot != null) {
-    final root = coreRoot.parent;
-    if (root.existsSync()) return root;
+  if (coreRoot != null && _isZuraffaPackage(coreRoot.parent)) {
+    return coreRoot.parent;
   }
   return null;
+}
+
+/// Whether [dir] is the `zuraffa` package itself — a `pubspec.yaml` declaring
+/// `name: zuraffa`. Existence of the directory is not enough.
+bool _isZuraffaPackage(Directory dir) {
+  final pubspec = File('${dir.path}/pubspec.yaml');
+  if (!pubspec.existsSync()) return false;
+  return pubspec.readAsStringSync().contains(
+    RegExp(r'^name:\s*zuraffa\s*$', multiLine: true),
+  );
 }

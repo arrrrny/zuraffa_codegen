@@ -17,6 +17,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "14.7.0"
+  archive:
+    dependency: transitive
+    description:
+      name: archive
+      sha256: "2fda90592c0afd219c5e285618a98da835cd10df38372666093d25dfe457a2d0"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.7.1"
   args:
     dependency: transitive
     description:
@@ -233,6 +241,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.2.0"
+  get_it:
+    dependency: transitive
+    description:
+      name: get_it
+      sha256: "2b5c6b077aad30bba9782178baff6076a2044141f1d5f2f15b43bca3fbe74874"
+      url: "https://pub.dev"
+    source: hosted
+    version: "9.3.0"
   glob:
     dependency: "direct main"
     description:
@@ -249,6 +265,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.3.2"
+  hive_ce:
+    dependency: transitive
+    description:
+      name: hive_ce
+      sha256: "03ac73b673f98f48d7a3c364bb0b646a88f931240453e0f389ffcc0e18c5379f"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.24.0"
   html:
     dependency: transitive
     description:
@@ -257,6 +281,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.15.7"
+  http:
+    dependency: transitive
+    description:
+      name: http
+      sha256: "87721a4a50b19c7f1d49001e51409bddc46303966ce89a65af4f4e6004896412"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.6.0"
   http_multi_server:
     dependency: transitive
     description:
@@ -281,6 +313,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.0"
+  isolate_channel:
+    dependency: transitive
+    description:
+      name: isolate_channel
+      sha256: c79d7ac344e6f7cd2e42b006b920be990136a59aa763f15c3c490350907710a4
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.6.3"
   json_annotation:
     dependency: transitive
     description:
@@ -377,6 +417,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.5.3"
+  posix:
+    dependency: transitive
+    description:
+      name: posix
+      sha256: "613646d076944f3acc125830af935b48d4b8a57a388691547bbfd25b434f4d63"
+      url: "https://pub.dev"
+    source: hosted
+    version: "6.5.4"
   pub_semver:
     dependency: transitive
     description:
@@ -545,6 +593,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.4.0"
+  uuid:
+    dependency: transitive
+    description:
+      name: uuid
+      sha256: "9b129329f58692f6e6578329498a8fe9fbe98f090beb764ffbb8ee2eadd01dcd"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.6.0"
   vm_service:
     dependency: "direct main"
     description:
@@ -613,26 +669,33 @@ packages:
     dependency: "direct main"
     description:
       name: zorphy
-      sha256: fcc5ab1aae135d306ed1c189d044705f5d916989eb1af3127a26feb00bc50fcb
+      sha256: "65e073215e2af583a255fe000cbf217ebf12d5d79b2eae11f767b35621de86c8"
       url: "https://pub.dev"
     source: hosted
-    version: "3.0.0"
+    version: "3.0.1"
   zorphy_annotation:
     dependency: "direct main"
     description:
       name: zorphy_annotation
-      sha256: "88cf6cc36072f410476678c20b402f1269ecd509dcfd3b6c2c58c2a8c4bb5759"
+      sha256: "181e524adf2fb1bb4256791e5f2605e764c3b99966609b35bbc27aeea877bb58"
       url: "https://pub.dev"
     source: hosted
-    version: "3.0.0"
+    version: "3.0.1"
+  zuraffa:
+    dependency: "direct dev"
+    description:
+      name: zuraffa
+      sha256: ed62172120dda288f802505319bb05f241f270b3a95ca9a40c25e4356313fd2a
+      url: "https://pub.dev"
+    source: hosted
+    version: "8.0.0-dev.1"
   zuraffa_core:
     dependency: "direct main"
     description:
-      path: zuraffa_core
-      ref: HEAD
-      resolved-ref: "6e8b5deb7d29b33e0cf8b0791a98d59f054ecbb7"
-      url: "https://github.com/arrrrny/zuraffa.git"
-    source: git
-    version: "8.0.0-dev.1"
+      name: zuraffa_core
+      sha256: "45be3d62245c921d1886e4904b2652a2e2473659ec2a02e38f233a212bec6008"
+      url: "https://pub.dev"
+    source: hosted
+    version: "8.0.0-dev.2"
 sdks:
   dart: ">=3.13.0 <4.0.0"

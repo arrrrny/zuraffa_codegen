@@ -1,6 +1,6 @@
 name: zuraffa_codegen
 description: The hand-written generator of the Zuraffa v8 framework — reads zuraffa_core descriptor types and emits 100% code_builder output for zuraffa, zuraffa_flutter and every plugin. Dev-time-only dependency; zero StringBuffer.
-version: 8.0.0-dev.1
+version: 8.0.0-dev.2
 publish_to: https://pub.dev
 
 environment:
@@ -9,15 +9,10 @@ environment:
 dependencies:
   zorphy: ^3.0.0-dev.10
   zorphy_annotation: ^3.0.0-dev.10
-  # Layer 2 input contract (arrrrny/zuraffa#2259). zuraffa_core is `publish_to:
-  # none` (it ships inside the arrrrny/zuraffa monorepo), so it is consumed from
-  # git — the only source that resolves. The dependency_boundary_test pins its
-  # presence; a hosted `^8.0.0-dev.0` constraint is impossible until the kernel
-  # is published. Documented as the one deviation in the PR body.
-  zuraffa_core:
-    git:
-      url: https://github.com/arrrrny/zuraffa.git
-      path: zuraffa_core
+  # Layer 2 input contract (arrrrny/zuraffa#2259). The kernel is published on
+  # the hosted `8.0.0-dev.N` line (arrrrny/zuraffa#2257), so the hosted
+  # constraint is the source — a git source cannot be published to pub.dev.
+  zuraffa_core: ^8.0.0-dev.2
   analyzer: ^14.4.0
   code_builder: ^4.12.0
   crypto: ^3.0.0
@@ -36,6 +31,11 @@ dependencies:
 
 dev_dependencies:
   lints: ^6.1.0
+  # The compiles-clean gates (AGENTS.md rule 4) analyze emitted output against
+  # the real `zuraffa` API, so the Layer 3 runtime is a test-time fixture only —
+  # never a `dependencies` entry (test/no_zuraffa_import_test.dart holds that
+  # line). Hosted, because a git source cannot be published.
+  zuraffa: ^8.0.0-dev.1
   test: ^1.32.0
   build_runner: ^2.16.1
   build_test: ^3.0.0
