@@ -35,6 +35,14 @@ void main() {
         UiNodeKind.textField,
       });
     });
+
+    test('treats a custom widget as non-interactive', () {
+      // A `@ZfaWidgetComponent(contractId: ...)` custom widget is opaque to the
+      // generator: it is not one of the three a11y-bearing kinds, so it never
+      // fails ZFA008 on its own (issue #70).
+      expect(UiNodeKind.custom.isInteractive, isFalse);
+      expect(UiNodeKind.interactiveKinds, isNot(contains(UiNodeKind.custom)));
+    });
   });
 
   group('UiSemanticsRole', () {
