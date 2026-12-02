@@ -1,3 +1,10 @@
+## 8.0.0-dev.3
+
+- Staging publishability pass: add `repository`/`homepage` to the pubspec and
+  consolidate the top-level `tools/` scripts into the singular `tool/` directory
+  so `dart pub publish --dry-run` is warning-free (the staging gate before a
+  production publish).
+
 ## 8.0.0-dev.2
 
 - First publish of the Layer 2 generator to pub.dev. `zuraffa_core` moves from
