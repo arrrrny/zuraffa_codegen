@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 env:
-  dart_sdk_version: "3.13.3"
+  dart_sdk_version: "3.14.0"
 
 jobs:
   deterministic:
