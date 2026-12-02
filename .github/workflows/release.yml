@@ -2,9 +2,10 @@
 #
 # A release is proven only by a clean checkout, never by a maintainer's machine
 # (fleet release-gate rule). This job runs the full gate against the tagged
-# commit, then dry-runs the publish. The publish dry-run is advisory while
-# `zuraffa_core` is git-sourced (see the step's comment); the real
-# `dart pub publish` is a manual step gated on the green run here.
+# commit, then dry-runs the publish. The dry-run is BLOCKING: `zuraffa_core` is
+# hosted (`8.0.0-dev.N` on pub.dev), so every dependency must resolve from a
+# hosted source — a git-sourced dependency fails the dry-run and aborts the
+# release before the manual `dart pub publish`.
 name: release
 
 on:
@@ -42,13 +43,8 @@ jobs:
         run: dart test -j 2
 
       - name: Publish dry-run
-        # `dart pub publish --dry-run` refuses a git-sourced dependency
-        # ("Don't depend on `zuraffa_core` from the git source"), and
-        # `zuraffa_core` is git-sourced on purpose: it is `publish_to: none`
-        # inside the arrrrny/zuraffa monorepo, so no hosted `^8.0.0-dev.N`
-        # constraint can resolve until the kernel is published
-        # (arrrrny/zuraffa#2257). The dry-run therefore stays ADVISORY here
-        # rather than gating the release red for a known, documented deviation;
-        # it becomes blocking once that issue lands the hosted kernel.
-        continue-on-error: true
+        # BLOCKING: `zuraffa_core` is hosted (`8.0.0-dev.N` on pub.dev), so the
+        # git-source deviation is retired. A publishable package must resolve
+        # every dependency from a hosted source; a git dependency fails the
+        # dry-run and aborts the release before the manual `dart pub publish`.
         run: dart pub publish --dry-run

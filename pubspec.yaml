@@ -3,6 +3,8 @@ description: The hand-written generator of the Zuraffa v8 framework — reads zu
 version: 8.0.0-dev.3
 repository: https://github.com/arrrrny/zuraffa_codegen
 homepage: https://github.com/arrrrny/zuraffa_codegen
+issue_tracker: https://github.com/arrrrny/zuraffa_codegen/issues
+documentation: https://github.com/arrrrny/zuraffa_codegen#readme
 
 environment:
   sdk: ^3.11.0
