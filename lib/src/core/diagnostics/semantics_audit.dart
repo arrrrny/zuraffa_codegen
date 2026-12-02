@@ -30,9 +30,9 @@ enum ZfaDiagnosticCode {
   String get fixHint => switch (this) {
     zfa008 =>
       'set semanticsLabel on the ${UiNodeKind.interactiveKinds.length} '
-          'interactive kinds (button, iconButton, textField), or pass '
-          'excludeFromSemantics: true for a node that is intentionally hidden '
-          'from the a11y tree',
+          'interactive kinds (button, iconButton, textField), pass '
+          'excludeFromSemantics: true for a node hidden from the a11y tree, or '
+          'register a custom widget with @ZfaWidgetComponent(contractId: ...)',
   };
 }
 
@@ -66,15 +66,29 @@ abstract final class SemanticsAudit {
   /// The walk is depth-first over [UiNode.children], so a parent's own
   /// diagnostic precedes its children's and siblings keep declaration order —
   /// the order an operator reads the report in.
-  static List<ZfaDiagnostic> audit(UiNode root) {
+  ///
+  /// [registeredContractIds] is the set of `contractId`s the skin vocabulary
+  /// authority has registered (a `@ZfaWidgetComponent(contractId: ...)`
+  /// custom widget). A [UiNodeKind.custom] node passes ZFA008 exactly when its
+  /// [UiNode.contractId] is in that set; an unregistered custom widget is an
+  /// unknown widget and fails (issue #70).
+  static List<ZfaDiagnostic> audit(
+    UiNode root, {
+    Set<String> registeredContractIds = const {},
+  }) {
     final diagnostics = <ZfaDiagnostic>[];
-    _visit(root, '', diagnostics);
+    _visit(root, '', registeredContractIds, diagnostics);
     return List.unmodifiable(diagnostics);
   }
 
-  static void _visit(UiNode node, String parentPath, List<ZfaDiagnostic> out) {
+  static void _visit(
+    UiNode node,
+    String parentPath,
+    Set<String> registeredContractIds,
+    List<ZfaDiagnostic> out,
+  ) {
     final path = parentPath.isEmpty ? node.name : '$parentPath.${node.name}';
-    if (node.needsSemanticsLabel) {
+    if (_needsLabel(node, registeredContractIds)) {
       out.add(
         ZfaDiagnostic(
           code: ZfaDiagnosticCode.zfa008,
@@ -86,7 +100,24 @@ abstract final class SemanticsAudit {
       );
     }
     for (final child in node.children) {
-      _visit(child, path, out);
+      _visit(child, path, registeredContractIds, out);
     }
+  }
+
+  /// Whether [node] fails ZFA008.
+  ///
+  /// A node excluded from the a11y tree is out of it by construction and never
+  /// fails, whatever its kind. A built-in node otherwise fails exactly when
+  /// [UiNode.needsSemanticsLabel] is true. A [UiNodeKind.custom] node is opaque
+  /// and non-interactive, so it fails only when its [UiNode.contractId] is
+  /// missing or not in [registeredContractIds] — an unknown widget the skin
+  /// never registered.
+  static bool _needsLabel(UiNode node, Set<String> registeredContractIds) {
+    if (node.excludeFromSemantics) return false;
+    if (node.kind == UiNodeKind.custom) {
+      final contractId = node.contractId;
+      return contractId == null || !registeredContractIds.contains(contractId);
+    }
+    return node.needsSemanticsLabel;
   }
 }
