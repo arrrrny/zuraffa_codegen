@@ -1,4 +1,8 @@
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
+import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/mcp/capabilities/test_capability.dart';
 
 void main() {
@@ -42,5 +46,69 @@ void main() {
       expect(result['pairingOk'], isA<bool>());
       expect(result['survived'], 0);
     });
+
+    test('proofOf fails a plugin that plans no operations', () async {
+      final result = await TestCapability.proofOf([
+        _FakePlugin('empty', const GenerationPlan()),
+      ], GenerationContext.create());
+
+      expect(result['ok'], isFalse);
+      expect(result['checks'], contains('empty: planned no operations'));
+    });
+
+    test('proofOf fails an operation with an empty path', () async {
+      final result = await TestCapability.proofOf([
+        _FakePlugin(
+          'bad',
+          const GenerationPlan(
+            operations: [
+              FileOperation(
+                type: FileOperationType.create,
+                path: '',
+                content: 'x',
+              ),
+            ],
+          ),
+        ),
+      ], GenerationContext.create());
+
+      expect(result['ok'], isFalse);
+      expect(result['checks'], contains('bad:'));
+    });
+
+    test('proofOf fails an operation with no content', () async {
+      final result = await TestCapability.proofOf([
+        _FakePlugin(
+          'nocontent',
+          const GenerationPlan(
+            operations: [
+              FileOperation(type: FileOperationType.create, path: 'a.dart'),
+            ],
+          ),
+        ),
+      ], GenerationContext.create());
+
+      expect(result['ok'], isFalse);
+    });
   });
+}
+
+/// A plugin whose [plan] is fixed, so the proof loop's failure branches can be
+/// driven with plans the public argument path never produces.
+final class _FakePlugin extends ZuraffaCodegenPlugin {
+  _FakePlugin(this.id, this._plan);
+
+  @override
+  final String id;
+
+  @override
+  String get name => id;
+
+  @override
+  Set<Capability> get provides => const {};
+
+  final GenerationPlan _plan;
+
+  @override
+  Future<GenerationPlan> plan(GenerationContext context) async => _plan;
 }
