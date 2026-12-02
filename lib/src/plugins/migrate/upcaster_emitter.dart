@@ -84,6 +84,11 @@ Method _runnerMethod({
 }) {
   final body = <Code>[
     const Code('var current = Map<String, Object?>.of(raw);'),
+    Code(
+      'if (fromVersion < $fromVersion) { '
+      'throw RangeError.range(fromVersion, $fromVersion, null, '
+      "'fromVersion', 'payload predates the baked --from ($fromVersion)'); }",
+    ),
     for (var version = fromVersion; version < toVersion; version++)
       Code(
         'if (fromVersion <= $version) '
