@@ -37,5 +37,32 @@ void main() {
         throwsA(isA<ArgumentError>()),
       );
     });
+
+    test('registers a custom-widget contract after construction', () {
+      final registry = UiNodeRegistry();
+
+      registry.register(
+        const UiNodeContract(contractId: 'myapp.chart', kind: 'custom'),
+      );
+
+      expect(registry.knows('myapp.chart'), isTrue);
+      expect(registry.resolve('myapp.chart')?.kind, 'custom');
+      expect(registry.registeredContractIds, contains('myapp.chart'));
+    });
+
+    test('rejects registering a duplicate contractId', () {
+      final registry = UiNodeRegistry(
+        nodes: const [
+          UiNodeContract(contractId: 'myapp.chart', kind: 'custom'),
+        ],
+      );
+
+      expect(
+        () => registry.register(
+          const UiNodeContract(contractId: 'myapp.chart', kind: 'custom'),
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
   });
 }

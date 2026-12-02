@@ -35,12 +35,20 @@ enum UiNodeKind {
   image,
 
   /// A layout wrapper with no semantics of its own.
-  container;
+  container,
+
+  /// A custom widget registered by `@ZfaWidgetComponent(contractId: ...)`.
+  ///
+  /// The generator cannot see inside a custom widget, so it is opaque and
+  /// non-interactive: it is never one of the a11y-bearing kinds and never fails
+  /// ZFA008 on its own. A custom node carries the [UiNode.contractId] it was
+  /// registered under (issue #70).
+  custom;
 
   /// Whether a node of this kind is interactive, and therefore a11y-bearing.
   bool get isInteractive => switch (this) {
     button || iconButton || textField => true,
-    text || image || container => false,
+    text || image || container || custom => false,
   };
 
   /// Every interactive kind, in declaration order.
@@ -96,6 +104,7 @@ class UiNode {
     this.semanticsLabel,
     this.semanticsRole,
     this.excludeFromSemantics = false,
+    this.contractId,
     this.children = const [],
   });
 
@@ -104,6 +113,12 @@ class UiNode {
 
   /// What kind of widget this node is.
   final UiNodeKind kind;
+
+  /// The registration key for a [UiNodeKind.custom] widget, e.g.
+  /// `'myapp.chart'` — the `contractId` of the
+  /// `@ZfaWidgetComponent(contractId: ...)` it was registered under. Null for
+  /// every built-in kind.
+  final String? contractId;
 
   /// The label a screen reader announces, or null when none was declared.
   final String? semanticsLabel;
@@ -125,7 +140,9 @@ class UiNode {
   /// A node needs a label exactly when it is interactive and kept in the a11y
   /// tree: an excluded node is out of the tree by construction, and a
   /// presentational node has nothing to announce. A blank label is missing, not
-  /// a label.
+  /// a label. A [UiNodeKind.custom] node is opaque and non-interactive, so this
+  /// is always false for it — `SemanticsAudit` decides a custom widget by its
+  /// [contractId] registration instead.
   bool get needsSemanticsLabel =>
       isInteractive &&
       !excludeFromSemantics &&
