@@ -53,9 +53,9 @@ class UiNodeRegistry {
   /// Every indexed contract, in insertion order.
   List<UiNodeContract> get nodes => _byId.values.toList(growable: false);
 
-  /// The registered `contractId`s as a set, in insertion order — the lookup
-  /// the ZFA008 audit consults to decide whether a custom widget is known
-  /// (issue #70).
+  /// The registered `contractId`s as a set — the lookup the ZFA008 audit
+  /// consults to decide whether a custom widget is known (issue #70). The set
+  /// carries no ordering contract; the audit only tests membership.
   Set<String> get registeredContractIds => _byId.keys.toSet();
 
   /// Registers [node], rejecting a duplicate `contractId`.

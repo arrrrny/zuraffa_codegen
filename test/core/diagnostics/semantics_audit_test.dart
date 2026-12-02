@@ -101,6 +101,31 @@ void main() {
       expect(diagnostics.single.nodePath, 'chart');
     });
 
+    test('fails a custom widget with no contractId', () {
+      const custom = UiNode(name: 'chart', kind: UiNodeKind.custom);
+
+      final diagnostics = SemanticsAudit.audit(custom);
+
+      expect(diagnostics, hasLength(1));
+      expect(diagnostics.single.code, ZfaDiagnosticCode.zfa008);
+      expect(diagnostics.single.nodePath, 'chart');
+    });
+
+    test('passes a custom widget excluded from semantics', () {
+      // An excluded node is out of the a11y tree by construction, so an
+      // unregistered custom widget with `excludeFromSemantics: true` passes
+      // ZFA008 — the fixHint's "excludeFromSemantics: true" escape applies to
+      // custom nodes too.
+      const custom = UiNode(
+        name: 'chart',
+        kind: UiNodeKind.custom,
+        contractId: 'myapp.chart',
+        excludeFromSemantics: true,
+      );
+
+      expect(SemanticsAudit.audit(custom), isEmpty);
+    });
+
     test('reports one diagnostic per offending node, in declaration order', () {
       const tree = UiNode(
         name: 'form',

@@ -106,11 +106,14 @@ abstract final class SemanticsAudit {
 
   /// Whether [node] fails ZFA008.
   ///
-  /// A built-in node fails exactly when [UiNode.needsSemanticsLabel] is true. A
-  /// [UiNodeKind.custom] node is opaque and non-interactive, so it fails only
-  /// when its [UiNode.contractId] is missing or not in
-  /// [registeredContractIds] — an unknown widget the skin never registered.
+  /// A node excluded from the a11y tree is out of it by construction and never
+  /// fails, whatever its kind. A built-in node otherwise fails exactly when
+  /// [UiNode.needsSemanticsLabel] is true. A [UiNodeKind.custom] node is opaque
+  /// and non-interactive, so it fails only when its [UiNode.contractId] is
+  /// missing or not in [registeredContractIds] — an unknown widget the skin
+  /// never registered.
   static bool _needsLabel(UiNode node, Set<String> registeredContractIds) {
+    if (node.excludeFromSemantics) return false;
     if (node.kind == UiNodeKind.custom) {
       final contractId = node.contractId;
       return contractId == null || !registeredContractIds.contains(contractId);
