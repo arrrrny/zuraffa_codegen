@@ -116,4 +116,40 @@ void main() {
     expect(a.ok, b.ok);
     expect(a.drifted, b.drifted);
   });
+
+  test('strict mode flags an extra file the emitter never produced', () async {
+    await seedGoodTree();
+    File('${zuraffaDir.path}/lib/src/hand_added.dart')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('// not emitted\n');
+
+    final result = await SelfHostVerifier().verify(
+      manifest: manifest,
+      zuraffaDir: zuraffaDir.path,
+      zuraffaFlutterDir: zuraffaFlutterDir.path,
+      strict: true,
+    );
+
+    expect(result.ok, isFalse);
+    expect(result.drifted, contains('zuraffa/lib/src/hand_added.dart'));
+  });
+
+  test(
+    'non-strict mode ignores an extra file the emitter never produced',
+    () async {
+      await seedGoodTree();
+      File('${zuraffaDir.path}/lib/src/hand_added.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('// not emitted\n');
+
+      final result = await SelfHostVerifier().verify(
+        manifest: manifest,
+        zuraffaDir: zuraffaDir.path,
+        zuraffaFlutterDir: zuraffaFlutterDir.path,
+      );
+
+      expect(result.ok, isTrue, reason: 'drifted: ${result.drifted}');
+      expect(result.drifted, isEmpty);
+    },
+  );
 }

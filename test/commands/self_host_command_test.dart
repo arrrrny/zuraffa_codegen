@@ -105,6 +105,89 @@ void main() {
     expect(code, ExitProtocol.drift);
   });
 
+  test('verify --strict succeeds on a freshly emitted tree', () async {
+    await run([
+      'emit',
+      '--zuraffa',
+      zuraffaDir.path,
+      '--zuraffa-flutter',
+      flutterDir.path,
+    ]);
+
+    final code = await run([
+      'verify',
+      '--strict',
+      '--zuraffa',
+      zuraffaDir.path,
+      '--zuraffa-flutter',
+      flutterDir.path,
+    ]);
+
+    expect(code, ExitProtocol.success);
+  });
+
+  test(
+    'verify --strict exits drift on an extra file under target lib/',
+    () async {
+      await run([
+        'emit',
+        '--zuraffa',
+        zuraffaDir.path,
+        '--zuraffa-flutter',
+        flutterDir.path,
+      ]);
+      // A hand-added file the emitter never produces.
+      File('${zuraffaDir.path}/lib/src/hand_added.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('// not emitted\n');
+
+      final code = await run([
+        'verify',
+        '--strict',
+        '--zuraffa',
+        zuraffaDir.path,
+        '--zuraffa-flutter',
+        flutterDir.path,
+      ]);
+
+      expect(code, ExitProtocol.drift);
+    },
+  );
+
+  test('plain verify ignores an extra file under target lib/', () async {
+    await run([
+      'emit',
+      '--zuraffa',
+      zuraffaDir.path,
+      '--zuraffa-flutter',
+      flutterDir.path,
+    ]);
+    File('${zuraffaDir.path}/lib/src/hand_added.dart')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('// not emitted\n');
+
+    final code = await run([
+      'verify',
+      '--zuraffa',
+      zuraffaDir.path,
+      '--zuraffa-flutter',
+      flutterDir.path,
+    ]);
+
+    expect(code, ExitProtocol.success);
+  });
+
+  test('verify --help documents --strict', () async {
+    final out = StringBuffer();
+    final code = await selfHostCommand(coreBarrelPath: barrel).run([
+      'verify',
+      '--help',
+    ], CliRunContext(stdout: out, stderr: StringBuffer(), cwd: root.path));
+
+    expect(code, ExitProtocol.success);
+    expect(out.toString(), contains('--strict'));
+  });
+
   test('an unknown subcommand is a usage error', () async {
     final code = await run(['frobnicate']);
     expect(code, ExitProtocol.usage);
