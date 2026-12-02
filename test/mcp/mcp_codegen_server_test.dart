@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/mcp/capabilities/arch_capability.dart';
 import 'package:zuraffa_codegen/src/mcp/mcp_codegen_server.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_bridge/xray_bridge_handlers.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_bridge/xray_diff.dart';
@@ -114,7 +117,88 @@ void main() {
       }))!;
 
       expect((response['result'] as Map)['isError'], true);
+      final text =
+          ((response['result'] as Map)['content'] as List).single as Map;
+      expect(jsonDecode(text['text'] as String)['isError'], true);
     });
+
+    test(
+      'a capability that throws ArgumentError is an isError result',
+      () async {
+        final server = McpCodegenServer(
+          capabilities: [
+            _ThrowingCapability(error: ArgumentError('bad argument')),
+          ],
+        );
+
+        final result = await _call(server, 'boom', {});
+
+        expect(result['isError'], true);
+        expect(_text(result)['error'], contains('bad argument'));
+      },
+    );
+
+    test(
+      'a capability that throws FormatException is an isError result',
+      () async {
+        final server = McpCodegenServer(
+          capabilities: [
+            _ThrowingCapability(error: const FormatException('bad format')),
+          ],
+        );
+
+        final result = await _call(server, 'boom', {});
+
+        expect(result['isError'], true);
+        expect(_text(result)['error'], contains('invalid arguments'));
+      },
+    );
+  });
+
+  group('McpCodegenServer transports (#46)', () {
+    test('serve answers one request line and skips a blank line', () async {
+      final controller = StreamController<List<int>>();
+      final chunks = <List<int>>[];
+      controller.stream.listen(chunks.add);
+      final sink = IOSink(controller);
+      await serve(
+        input: Stream.fromIterable([
+          utf8.encode('\n'),
+          utf8.encode(
+            '{"jsonrpc":"2.0","id":9,"method":"tools/list","params":{}}\n',
+          ),
+        ]),
+        output: sink,
+      );
+      await sink.close();
+
+      final text = utf8.decode(chunks.expand((c) => c).toList());
+      final lines = text.trim().split('\n');
+      expect(lines, hasLength(1));
+      final response = jsonDecode(lines.single) as Map<String, Object?>;
+      expect(response['id'], 9);
+      expect(response['result'], isA<Map<String, Object?>>());
+    });
+
+    test(
+      'handleHttp returns JSON for a request and null for a notification',
+      () async {
+        final server = McpCodegenServer();
+
+        final answered = await handleHttp(
+          server,
+          '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}',
+        );
+        expect(answered, isNotNull);
+        expect((jsonDecode(answered!) as Map)['id'], 1);
+
+        final notification = await handleHttp(
+          server,
+          '{"jsonrpc":"2.0","method":"notifications/initialized"}',
+        );
+        expect(notification, isNull);
+      },
+    );
   });
 
   group('McpCodegenServer codegen tools (#46)', () {
@@ -424,6 +508,29 @@ Future<Map<String, Object?>> _call(
 Map<String, Object?> _text(Map<String, Object?> result) {
   final text = ((result['content'] as List).single as Map)['text'] as String;
   return jsonDecode(text) as Map<String, Object?>;
+}
+
+/// A capability that advertises one tool and throws [error] when it is called,
+/// so the server's ArgumentError/FormatException catches can be exercised.
+final class _ThrowingCapability implements McpCapability {
+  _ThrowingCapability({required this.error});
+
+  final Object error;
+
+  @override
+  List<Map<String, Object?>> get tools => [
+    {
+      'name': 'boom',
+      'description': 'throws',
+      'inputSchema': {'type': 'object'},
+    },
+  ];
+
+  @override
+  Future<Map<String, Object?>> call(
+    String name,
+    Map<String, Object?> arguments,
+  ) async => throw error;
 }
 
 /// The live-VM double: answers whatever [answer] returns.

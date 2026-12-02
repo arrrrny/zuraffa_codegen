@@ -201,6 +201,31 @@ var s = """
       expect(m.map((x) => x.from), ['true']);
       expect(m.single.line, 1);
     });
+    test(
+      'a string literal of odd length closes and preserves line numbers',
+      () {
+        const src = "var s = 'abc';\nvar t = true;";
+        final m = enumerateMutants('f.dart', src);
+        expect(m, hasLength(1));
+        expect(m.single.from, 'true');
+        expect(m.single.line, 2);
+        expect(applyMutant(src, m.single), "var s = 'abc';\nvar t = false;");
+      },
+    );
+    test(
+      'an apostrophe in a doc comment does not shift later line numbers',
+      () {
+        const src = "/// The app's bridge.\nvar x = true;";
+        final m = enumerateMutants('f.dart', src);
+        expect(m, hasLength(1));
+        expect(m.single.from, 'true');
+        expect(m.single.line, 2);
+        expect(
+          applyMutant(src, m.single),
+          "/// The app's bridge.\nvar x = false;",
+        );
+      },
+    );
   });
 
   group('runMutationGate (real, scoped)', () {
