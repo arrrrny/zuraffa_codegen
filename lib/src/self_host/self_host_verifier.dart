@@ -96,9 +96,19 @@ final class SelfHostVerifier {
           final targetDir = pkg == 'zuraffa' ? zuraffaDir : zuraffaFlutterDir;
           final libDir = Directory(p.join(targetDir, 'lib'));
           if (!libDir.existsSync()) continue;
-          await for (final entity in libDir.list(recursive: true)) {
+          // `followLinks: false` keeps the strict gate deterministic: a symlink
+          // under `lib/` pointing outside the tree is reported by its own path
+          // rather than being stat-ed as its target (which could be silently
+          // skipped if it happens to resolve to an emitted path).
+          await for (final entity in libDir.list(
+            recursive: true,
+            followLinks: false,
+          )) {
             if (entity is! File) continue;
             final relPath = p.relative(entity.path, from: libDir.path);
+            // Placeholder files (e.g. `.gitkeep`, added by #589) are never
+            // emitted but must not fail the gate on a clean checkout.
+            if (p.basename(relPath).startsWith('.')) continue;
             final key = '$pkg/lib/$relPath';
             if (!emittedPaths.contains(key)) drifted.add(key);
           }

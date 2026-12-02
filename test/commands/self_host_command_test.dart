@@ -42,6 +42,16 @@ void main() {
     ).run(args, CliRunContext(stdout: out, stderr: err, cwd: root.path));
   }
 
+  /// Runs [args] and returns the exit code alongside captured stdout/stderr.
+  Future<(int, String, String)> runCaptured(List<String> args) async {
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final code = await selfHostCommand(
+      coreBarrelPath: barrel,
+    ).run(args, CliRunContext(stdout: out, stderr: err, cwd: root.path));
+    return (code, out.toString(), err.toString());
+  }
+
   test('emit writes both packages and succeeds', () async {
     final code = await run([
       'emit',
@@ -141,7 +151,7 @@ void main() {
         ..createSync(recursive: true)
         ..writeAsStringSync('// not emitted\n');
 
-      final code = await run([
+      final (code, _, err) = await runCaptured([
         'verify',
         '--strict',
         '--zuraffa',
@@ -151,6 +161,8 @@ void main() {
       ]);
 
       expect(code, ExitProtocol.drift);
+      // Pin the user-facing drift output: the offending path is named.
+      expect(err, contains('hand_added.dart'));
     },
   );
 
