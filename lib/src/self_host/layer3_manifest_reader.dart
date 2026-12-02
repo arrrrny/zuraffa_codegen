@@ -84,6 +84,7 @@ class Layer3Manifest {
     required this.publicSurface,
     required this.capabilities,
     required this.bridges,
+    this.runtimeDependencies = Layer3ManifestReader.kRuntimeDependencies,
   });
 
   /// The `zuraffa_core` version the surface was read from, e.g.
@@ -98,6 +99,14 @@ class Layer3Manifest {
 
   /// The Flutter-bridge widgets Layer 3 emits.
   final List<WidgetBridgeDescriptor> bridges;
+
+  /// The versioned runtime-only adapters the `zuraffa` facade depends on
+  /// (never `zuraffa_core`, which the emitter pins to [coreVersion], and never
+  /// a tool-time package). This is the single owner of the Layer 3 runtime
+  /// boundary (`arrrrny/zuraffa#2324` / `#2325`): the emitter renders exactly
+  /// this set, so the boundary is data, not a literal in the emitter
+  /// (`arrrrny/zuraffa_codegen#99`). Sorted by name when rendered.
+  final Map<String, String> runtimeDependencies;
 
   /// The adapter class names the `zuraffa` package declares.
   List<String> get adapterSymbols =>
@@ -126,7 +135,8 @@ class Layer3Manifest {
       other.coreVersion == coreVersion &&
       _listEquals(other.publicSurface, publicSurface) &&
       _listEquals(other.capabilities, capabilities) &&
-      _listEquals(other.bridges, bridges);
+      _listEquals(other.bridges, bridges) &&
+      _mapEquals(other.runtimeDependencies, runtimeDependencies);
 
   @override
   int get hashCode => Object.hash(
@@ -134,6 +144,10 @@ class Layer3Manifest {
     Object.hashAll(publicSurface),
     Object.hashAll(capabilities),
     Object.hashAll(bridges),
+    Object.hashAll(
+      runtimeDependencies.entries.map((e) => '${e.key}:${e.value}').toList()
+        ..sort(),
+    ),
   );
 
   @override
@@ -142,7 +156,8 @@ class Layer3Manifest {
       'coreVersion: $coreVersion, '
       '${publicSurface.length} symbols, '
       '${capabilities.length} capabilities, '
-      '${bridges.length} bridges)';
+      '${bridges.length} bridges, '
+      '${runtimeDependencies.length} runtime deps)';
 }
 
 /// Reads a [Layer3Manifest] from a `zuraffa_core` allowlist barrel.
@@ -191,6 +206,21 @@ final class Layer3ManifestReader {
     'FlutterUncaughtErrorBridge',
   ];
 
+  /// The single owner of the Layer 3 runtime dependency boundary
+  /// (`arrrrny/zuraffa#2324` / `#2325`): the versioned runtime-only adapters
+  /// the `zuraffa` facade depends on. `zuraffa_core` is pinned separately by
+  /// the emitter (to the manifest's [Layer3Manifest.coreVersion]) and tool-time
+  /// / Flutter packages are excluded by construction — `go_router` is a
+  /// Flutter-consumer concern and is deliberately absent
+  /// (`arrrrny/zuraffa_codegen#99`).
+  static const Map<String, String> kRuntimeDependencies = <String, String>{
+    'get_it': '^8.0.0',
+    'hive_ce': '^2.0.0',
+    'sqlite3': '^2.0.0',
+    'uuid': '^4.0.0',
+    'crypto': '^3.0.0',
+  };
+
   /// The allowlist barrel to read.
   final String coreBarrelPath;
 
@@ -210,6 +240,7 @@ final class Layer3ManifestReader {
       bridges: kBridges
           .map((name) => WidgetBridgeDescriptor(widgetClass: name))
           .toList(growable: false),
+      runtimeDependencies: kRuntimeDependencies,
     );
   }
 
@@ -281,6 +312,16 @@ bool _listEquals<T>(List<T> a, List<T> b) {
   if (a.length != b.length) return false;
   for (var i = 0; i < a.length; i++) {
     if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// Whether two maps have the same keys and values.
+bool _mapEquals<K, V>(Map<K, V> a, Map<K, V> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (final entry in a.entries) {
+    if (b[entry.key] != entry.value) return false;
   }
   return true;
 }

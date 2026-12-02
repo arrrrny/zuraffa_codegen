@@ -21,18 +21,10 @@ final class ZuraffaPackageEmitter {
   /// Creates an emitter.
   const ZuraffaPackageEmitter();
 
-  /// The runtime-only adapters the facade depends on (never a tool-time
-  /// package). Sorted by name when rendered, so emission is deterministic.
-  static const Map<String, String> runtimeDependencies = <String, String>{
-    'get_it': '^8.0.0',
-    'go_router': '^14.0.0',
-    'hive_ce': '^2.0.0',
-  };
-
   /// Plans every file of the `zuraffa` package, in sorted path order.
   List<FileOperation> emit(Layer3Manifest manifest) {
     final files = <String, String>{
-      'pubspec.yaml': _pubspec(manifest.coreVersion),
+      'pubspec.yaml': _pubspec(manifest),
       'lib/zuraffa.dart': _barrel(manifest),
     };
     for (final capability in manifest.capabilities) {
@@ -46,18 +38,20 @@ final class ZuraffaPackageEmitter {
     ];
   }
 
-  /// The `zuraffa` pubspec: `zuraffa_core` plus runtime-only adapters, and no
-  /// tool-time package (the zero-tool-time-deps invariant).
-  String _pubspec(String coreVersion) {
+  /// The `zuraffa` pubspec: `zuraffa_core` plus the manifest's runtime-only
+  /// adapters, and no tool-time package (the zero-tool-time-deps invariant).
+  /// The dependency set is owned by [Layer3Manifest.runtimeDependencies]
+  /// (`arrrrny/zuraffa_codegen#99`) — the emitter renders it, never a literal.
+  String _pubspec(Layer3Manifest manifest) {
     final deps = <String, String>{
-      ...runtimeDependencies,
-      'zuraffa_core': '^$coreVersion',
+      ...manifest.runtimeDependencies,
+      'zuraffa_core': '^${manifest.coreVersion}',
     };
     final lines = <String>[
       'name: zuraffa',
       'description: Layer 3 runtime facade generated from zuraffa_core by '
           'zuraffa_codegen.',
-      'version: $coreVersion',
+      'version: ${manifest.coreVersion}',
       'environment:',
       '  sdk: ^3.11.0',
       'dependencies:',
@@ -83,33 +77,18 @@ final class ZuraffaPackageEmitter {
   }
 
   /// One typed capability adapter, e.g. `ZfaSessionAdapter`.
+  ///
+  /// The adapter is a typed placeholder for the capability (Layer 3): it owns
+  /// no state yet, so it carries no unused field (the `unused_field` warning
+  /// `arrrrny/zuraffa_codegen#99` reported) and needs no `zuraffa_core` import.
   String _adapter(Layer3Manifest manifest, CapabilityDescriptor capability) {
     final spec = Library((lib) {
-      lib.directives.add(Directive.import(SpecUrls.zuraffaCore));
       lib.body.add(
         Class((b) {
           b.name = capability.adapterClass;
           b.modifier = ClassModifier.final$;
           b.docs.add(
             '/// Typed `${capability.name}` capability adapter (Layer 3).',
-          );
-          b.constructors.add(
-            Constructor((c) {
-              c.requiredParameters.add(
-                Parameter(
-                  (p) => p
-                    ..name = '_ctx'
-                    ..toThis = true,
-                ),
-              );
-            }),
-          );
-          b.fields.add(
-            Field((f) {
-              f.name = '_ctx';
-              f.type = refer('ZfaContext');
-              f.modifier = FieldModifier.final$;
-            }),
           );
         }),
       );
