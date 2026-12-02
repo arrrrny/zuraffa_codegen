@@ -470,6 +470,21 @@ final class XrayVmBridge {
     );
   }
 
+  /// The library-file suffix the running app carries its X-Ray probe under.
+  static const String seamLibrarySuffix = kXraySeamLibrarySuffix;
+
+  /// Evaluates [probe] with [payload] in the live app and returns the decoded
+  /// JSON object it answered.
+  ///
+  /// This is the generic seam the tree/diff handlers build on: a probe beyond
+  /// the fixed store/intent pair (e.g. the widget-tree probe) travels the same
+  /// one-JSON-in/one-JSON-out contract, so a malformed answer is a
+  /// [ZfaMisuseError] here rather than a crash in a handler.
+  Future<Map<String, Object?>> evaluate(
+    String probe,
+    Map<String, Object?> payload,
+  ) => _ask(probe, payload);
+
   /// Evaluates [probe] with [payload] in the first seam library that answers.
   ///
   /// Every candidate is tried in uri order so the same VM always picks the same
