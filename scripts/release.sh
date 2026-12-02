@@ -113,6 +113,15 @@ pkg_field() {
 
 CURRENT_VERSION="$(pkg_field "$PUBSPEC" version)"
 [ -n "$CURRENT_VERSION" ] || { echo "error: no version in $PUBSPEC" >&2; exit 1; }
+
+# A --version value is sed-substituted into pubspec.yaml and version.dart, so a
+# malformed value (spaces, quotes, empty) would corrupt both. Fail fast on
+# anything that is not a dotted numeric [semver] version (e.g. 8.0.0-dev.3).
+if [ -n "$VERSION" ] && ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.-]+)?$'; then
+  echo "error: invalid --version '$VERSION' — expected a semver like 8.0.0-dev.3" >&2
+  exit 2
+fi
+
 RELEASE_VERSION="${VERSION:-$CURRENT_VERSION}"
 
 # run <cmd...> — execute, or in dry-run just print the command.
@@ -140,13 +149,13 @@ if [ "$RELEASE_VERSION" != "$CURRENT_VERSION" ]; then
     echo "  [dry-run] rewrite packageVersion in $VERSION_DART"
   else
     # Rewrite only the top-level version: line, leaving the rest byte-identical.
-    local_tmp="$(mktemp)"
-    sed "s/^version:[[:space:]]*.*/version: $RELEASE_VERSION/" "$PUBSPEC" > "$local_tmp"
-    mv "$local_tmp" "$PUBSPEC"
-    local_tmp="$(mktemp)"
+    tmp="$(mktemp)"
+    sed "s/^version:[[:space:]]*.*/version: $RELEASE_VERSION/" "$PUBSPEC" > "$tmp"
+    mv "$tmp" "$PUBSPEC"
+    tmp="$(mktemp)"
     sed "s/^const String packageVersion = .*/const String packageVersion = '$RELEASE_VERSION';/" \
-      "$VERSION_DART" > "$local_tmp"
-    mv "$local_tmp" "$VERSION_DART"
+      "$VERSION_DART" > "$tmp"
+    mv "$tmp" "$VERSION_DART"
   fi
 fi
 
@@ -161,18 +170,37 @@ if [ "$ENVIRONMENT" = production ] && [ -f "$CORE_PUBSPEC" ]; then
   run bash "$SYNC_SCRIPT" "$RELEASE_VERSION" --root "$ROOT"
 fi
 
-# 2) The release gate — identical to .github/workflows/release.yml.
+# 2) The release gate — identical to .github/workflows/release.yml. In dry-run
+#    the gate is announced but NOT executed: `dart pub get` mutates .dart_tool/
+#    and may hit the network, which would break the "changes nothing / no
+#    network" dry-run promise. The plan still lists every step.
 echo "release gate:"
-( cd "$ROOT" && run dart pub get --enforce-lockfile --no-example )
-( cd "$ROOT" && run dart format --set-exit-if-changed lib bin test )
-( cd "$ROOT" && run dart analyze lib bin test --fatal-infos )
-( cd "$ROOT" && run dart test -j 2 )
+if [ "$DRY_RUN" = true ]; then
+  echo "  [dry-run] ( cd $ROOT && dart pub get --enforce-lockfile --no-example )"
+  echo "  [dry-run] ( cd $ROOT && dart format --set-exit-if-changed lib bin test )"
+  echo "  [dry-run] ( cd $ROOT && dart analyze lib bin test --fatal-infos )"
+  echo "  [dry-run] ( cd $ROOT && dart test -j 2 )"
+else
+  ( cd "$ROOT" && run dart pub get --enforce-lockfile --no-example )
+  ( cd "$ROOT" && run dart format --set-exit-if-changed lib bin test )
+  ( cd "$ROOT" && run dart analyze lib bin test --fatal-infos )
+  ( cd "$ROOT" && run dart test -j 2 )
+fi
 
 # 3) Publish. development/staging verify with a dry-run publish; production
 #    publishes for real, then tags and pushes the tag.
 echo "publish:"
 if [ "$ENVIRONMENT" = production ]; then
-  ( cd "$ROOT" && run dart pub publish --force )
+  # --force skips the interactive "looks good?" confirmation. Keep it for
+  # unattended automation (no TTY, e.g. the fleet PUBLISH task) but preserve the
+  # safety prompt for a human running `production` by hand.
+  if [ "$DRY_RUN" = true ]; then
+    run dart pub publish --force
+  elif [ -t 1 ]; then
+    ( cd "$ROOT" && run dart pub publish )
+  else
+    ( cd "$ROOT" && run dart pub publish --force )
+  fi
   if [ "$DRY_RUN" = true ]; then
     echo "  [dry-run] git tag v$RELEASE_VERSION"
     echo "  [dry-run] git push origin v$RELEASE_VERSION"

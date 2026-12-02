@@ -171,4 +171,41 @@ void main() {
       reason: 'dry-run must not rewrite version.dart',
     );
   });
+
+  test('a malformed --version is rejected before any rewrite', () {
+    seedPkg('8.0.0-dev.2');
+    for (final bad in ['8.0.0 dev.3', 'v8;rm -rf', '8.0.0"']) {
+      final r = runScript([
+        'production',
+        '--version',
+        bad,
+        '--root',
+        root.path,
+      ]);
+      expect(
+        r.exitCode,
+        2,
+        reason: 'malformed --version "$bad" must be a usage error:\n${out(r)}',
+      );
+      // Neither source of truth may be touched on a rejected version.
+      final doc =
+          loadYaml(File('${root.path}/pubspec.yaml').readAsStringSync())
+              as YamlMap;
+      expect(doc['version'], '8.0.0-dev.2');
+    }
+  });
+
+  test('--dry-run does not execute the mutating release gate', () {
+    seedPkg('8.0.0-dev.2');
+    final r = runScript(['staging', '--dry-run', '--root', root.path]);
+    expect(r.exitCode, 0, reason: 'dry-run succeeds:\n${out(r)}');
+    // The gate (dart pub get et al.) must be announced, not run: a real
+    // `dart pub get` would create <root>/.dart_tool, breaking the dry-run
+    // "changes nothing / no network" promise.
+    expect(
+      Directory('${root.path}/.dart_tool').existsSync(),
+      isFalse,
+      reason: 'dry-run must not run `dart pub get` (no .dart_tool)',
+    );
+  });
 }
