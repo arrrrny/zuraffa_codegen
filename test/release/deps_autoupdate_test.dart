@@ -46,7 +46,7 @@ for line in lines:
     m = re.match(r"^  ([A-Za-z0-9_]+):(\s*)\^(\d+\.\d+\.\d+)(.*)$", line.rstrip("\n"))
     if m and m.group(1) in bumps:
         nl = "\n" if line.endswith("\n") else ""
-        out.append(f"  {m.group(1)}:{m.group(2)}{bumps[m.group(1)]}{m.group(3)}{nl}")
+        out.append(f"  {m.group(1)}:{m.group(2)}{bumps[m.group(1)]}{m.group(4)}{nl}")
     else:
         out.append(line)
 open(pubspec, "w").write("".join(out))
@@ -57,10 +57,14 @@ open(pubspec, "w").write("".join(out))
     ]);
     expect(result.exitCode, 0, reason: result.stderr.toString());
     final out = pubspec.readAsStringSync();
-    expect(out, contains('alpha: ^1.5.0'));
-    expect(out, contains('delta: ^3.9.0'));
-    expect(out, contains('beta: ^2.0.0'), reason: 'untouched dep unchanged');
-    expect(out, contains('gamma:'), reason: 'path dep untouched');
+    // Exact lines — a substring check would pass on the corrupted
+    // `alpha: ^1.5.01.2.0` the old rewrite produced.
+    expect(out, contains('  alpha: ^1.5.0\n'));
+    expect(out, contains('  delta: ^3.9.0\n'));
+    expect(out, isNot(contains('1.2.0')), reason: 'old floor not concatenated');
+    expect(out, isNot(contains('3.4.0')), reason: 'old floor not concatenated');
+    expect(out, contains('  beta: ^2.0.0\n'), reason: 'untouched dep unchanged');
+    expect(out, contains('  gamma:'), reason: 'path dep untouched');
   });
 
   test(
