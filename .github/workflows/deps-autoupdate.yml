@@ -1,0 +1,61 @@
+# Dependency autoupdate: keep hosted dependencies on their latest NON-BREAKING
+# version as the new floor, and open ONE tracking issue for breaking upgrades.
+#
+# Non-breaking (same major, inside the caret range) bumps are applied to
+# pubspec.yaml and pinned via `dart pub get`; if the tree stays green they are
+# committed onto a branch and a PR is opened (the pool reviews/merges). Breaking
+# (newer major) upgrades are NEVER taken automatically — they are collected into
+# a single `chore(deps): evaluate breaking dependency upgrades` issue.
+#
+# Runs weekly and on demand. The heavy lifting is `scripts/deps_autoupdate.sh`.
+name: deps-autoupdate
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays ~06:17 UTC (off the :00 rush)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  autoupdate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: "3.13.3"
+
+      - name: Apply non-breaking floor bumps + file breaking-change issue
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: bash scripts/deps_autoupdate.sh
+
+      - name: Verify the bumped tree is green
+        run: |
+          dart pub get --enforce-lockfile --no-example
+          dart format --set-exit-if-changed lib bin test
+          dart analyze lib bin test --fatal-infos
+          dart test -j 2
+
+      - name: Open a PR with the floor bumps (pool merges)
+        uses: peter-evans/create-pull-request@v6
+        with:
+          branch: chore/deps-autoupdate
+          title: "chore(deps): bump hosted dependencies to latest non-breaking"
+          commit-message: "chore(deps): autoupdate non-breaking floors"
+          body: |
+            Automated non-breaking dependency floor bumps from
+            `scripts/deps_autoupdate.sh`. Breaking upgrades are tracked in the
+            `chore(deps): evaluate breaking dependency upgrades` issue and are
+            NOT included here.
+
+            skill sync: n/a (no exported skill behavior changed)
+          labels: dependencies
+          delete-branch: true
