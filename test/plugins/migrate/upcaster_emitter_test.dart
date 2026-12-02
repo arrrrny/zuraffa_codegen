@@ -33,6 +33,9 @@ void main() {
       expect(code, contains('if (fromVersion <= 1) {'));
       expect(code, contains('current = _productV1ToV2(current);'));
       expect(code, contains("current['schemaVersion'] = 2;"));
+      // The runner rejects a runtime fromVersion below the baked --from.
+      expect(code, contains('if (fromVersion < 1) {'));
+      expect(code, contains('RangeError.range(fromVersion, 1, null,'));
       expect(
         code,
         contains(
@@ -139,5 +142,46 @@ void main() {
       );
       expect(run.stdout, contains('ok'));
     });
+
+    test(
+      'a payload below the baked --from is rejected, not under-transformed',
+      () {
+        final temp = Directory.systemTemp.createTempSync('zcg_upcaster_run_');
+        addTearDown(() {
+          if (temp.existsSync()) temp.deleteSync(recursive: true);
+        });
+
+        final source = emit(
+          buildUpcasterLibrary(entity: 'Product', fromVersion: 2, toVersion: 4),
+        );
+        final driver = '''
+void main() {
+  final input = <String, Object?>{'id': 'p1'};
+  try {
+    migrateProduct(input, 1);
+  } on RangeError catch (e) {
+    print('rejected: \${e.name}');
+    return;
+  }
+  throw StateError('v1 payload was not rejected by a --from 2 chain');
+}
+''';
+        final file = File('${temp.path}/run.dart')
+          ..writeAsStringSync('$source\n$driver');
+
+        final run = Process.runSync(Platform.resolvedExecutable, [
+          'run',
+          file.path,
+        ]);
+        expect(
+          run.exitCode,
+          0,
+          reason:
+              'guard failed at runtime:\n'
+              '${run.stdout}\n${run.stderr}',
+        );
+        expect(run.stdout, contains('rejected'));
+      },
+    );
   });
 }

@@ -124,6 +124,84 @@ void main() {
       expect(code, ExitProtocol.usage);
       expect(err.toString(), contains('--> fix:'));
     });
+
+    test('a trailing underscore in the entity name is a usage error', () async {
+      final code = await runner.run(
+        [
+          'entity',
+          'migrate',
+          'Product_',
+          '--from',
+          '1',
+          '--to',
+          '2',
+          '-C',
+          temp.path,
+        ],
+        out: out,
+        err: err,
+      );
+
+      expect(code, ExitProtocol.usage);
+      expect(err.toString(), contains('invalid entity name "Product_"'));
+      expect(
+        File('${temp.path}/lib/migrations/product__migrate.dart').existsSync(),
+        isFalse,
+      );
+    });
+
+    test(
+      'a consecutive underscore in the entity name is a usage error',
+      () async {
+        final code = await runner.run(
+          [
+            'entity',
+            'migrate',
+            'Product__x',
+            '--from',
+            '1',
+            '--to',
+            '2',
+            '-C',
+            temp.path,
+          ],
+          out: out,
+          err: err,
+        );
+
+        expect(code, ExitProtocol.usage);
+        expect(err.toString(), contains('invalid entity name "Product__x"'));
+      },
+    );
+
+    test(
+      'a single internal underscore in the entity name is accepted',
+      () async {
+        final code = await runner.run(
+          [
+            'entity',
+            'migrate',
+            'Product_Item',
+            '--from',
+            '1',
+            '--to',
+            '2',
+            '-C',
+            temp.path,
+          ],
+          out: out,
+          err: err,
+        );
+
+        expect(code, ExitProtocol.success);
+        expect(
+          File(
+            '${temp.path}/lib/migrations/product_item_migrate.dart',
+          ).existsSync(),
+          isTrue,
+        );
+      },
+    );
   });
 }
 

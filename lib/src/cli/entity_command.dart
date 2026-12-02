@@ -156,6 +156,7 @@ Future<int> _runMigrate(List<String> args, CliRunContext context) async {
 }
 
 /// Whether [name] is a usable entity type name: a non-empty Dart identifier
-/// starting with an uppercase letter.
+/// starting with an uppercase letter, with no trailing or consecutive
+/// underscores (so it flows into `snakeCase` and the file stem cleanly).
 bool _isValidEntityName(String name) =>
-    RegExp(r'^[A-Z][A-Za-z0-9_]*$').hasMatch(name);
+    RegExp(r'^[A-Z][A-Za-z0-9]*(_[A-Za-z0-9]+)*$').hasMatch(name);
