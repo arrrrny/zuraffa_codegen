@@ -41,10 +41,7 @@ class UiNodeRegistry {
   /// Creates a registry over [nodes], rejecting a duplicate `contractId`.
   UiNodeRegistry({List<UiNodeContract> nodes = const []}) {
     for (final node in nodes) {
-      if (_byId.containsKey(node.contractId)) {
-        throw ArgumentError('duplicate contractId: ${node.contractId}');
-      }
-      _byId[node.contractId] = node;
+      _add(node);
     }
   }
 
@@ -55,6 +52,25 @@ class UiNodeRegistry {
 
   /// Every indexed contract, in insertion order.
   List<UiNodeContract> get nodes => _byId.values.toList(growable: false);
+
+  /// The registered `contractId`s as a set — the lookup the ZFA008 audit
+  /// consults to decide whether a custom widget is known (issue #70). The set
+  /// carries no ordering contract; the audit only tests membership.
+  Set<String> get registeredContractIds => _byId.keys.toSet();
+
+  /// Registers [node], rejecting a duplicate `contractId`.
+  ///
+  /// This is the registration hook a `@ZfaWidgetComponent(contractId: ...)`
+  /// custom widget lands through: a skin registers the contract once, and every
+  /// [UiNode] of [UiNodeKind.custom] that names it then passes ZFA008.
+  void register(UiNodeContract node) => _add(node);
+
+  void _add(UiNodeContract node) {
+    if (_byId.containsKey(node.contractId)) {
+      throw ArgumentError('duplicate contractId: ${node.contractId}');
+    }
+    _byId[node.contractId] = node;
+  }
 
   /// Resolves the contract for [contractId], or `null` when unknown.
   UiNodeContract? resolve(String contractId) => _byId[contractId];
