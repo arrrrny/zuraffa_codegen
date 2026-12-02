@@ -70,10 +70,15 @@ CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
         );
         return ExitProtocol.success;
       case 'verify':
+        if (options.help) {
+          context.stdout.writeln(_verifyHelp);
+          return ExitProtocol.success;
+        }
         final result = await SelfHostVerifier().verify(
           manifest: manifest,
           zuraffaDir: zuraffaDir,
           zuraffaFlutterDir: flutterDir,
+          strict: options.strict,
         );
         if (result.ok) {
           context.stdout.writeln('self-host verify: OK (byte-identical)');
@@ -93,12 +98,21 @@ CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
         context.stderr.writeln(
           'usage: zfa self-host <emit|verify> '
           '[--zuraffa <dir>] [--zuraffa-flutter <dir>] '
-          '[--core-barrel <path>]',
+          '[--core-barrel <path>] [--strict]',
         );
         return ExitProtocol.usage;
     }
   },
 );
+
+/// The `zfa self-host verify --help` text.
+const String _verifyHelp =
+    'usage: zfa self-host verify [--zuraffa <dir>] '
+    '[--zuraffa-flutter <dir>] [--core-barrel <path>] [--strict]\n'
+    '\n'
+    'Re-emits the Layer 3 packages and diffs them against the target checkouts.\n'
+    '  --strict   also flag extra files under the target lib/ the emitter never\n'
+    '             produced (manual edit / missing / extra file fails CI)';
 
 /// Writes each file operation under [rootDir].
 Future<void> _writePackage(
@@ -114,21 +128,36 @@ Future<void> _writePackage(
 
 /// The parsed `--zuraffa` / `--zuraffa-flutter` / `--core-barrel` options.
 class _Options {
-  const _Options({this.zuraffaDir, this.flutterDir, this.coreBarrel});
+  const _Options({
+    this.zuraffaDir,
+    this.flutterDir,
+    this.coreBarrel,
+    this.strict = false,
+    this.help = false,
+  });
 
   final String? zuraffaDir;
   final String? flutterDir;
   final String? coreBarrel;
 
+  /// Whether `--strict` was passed (extra-file gate on `verify`).
+  final bool strict;
+
+  /// Whether `--help` was passed (print the `verify` usage and exit 0).
+  final bool help;
+
   /// Parses [args], or `null` on a grammar error.
   ///
   /// A token that does not start with `--` is a stray positional and is
   /// rejected as such (rather than being mistaken for a flag missing its
-  /// value). Both `--flag value` and `--flag=value` forms are accepted.
+  /// value). Both `--flag value` and `--flag=value` forms are accepted for
+  /// value-taking flags; `--strict` and `--help` are boolean and take none.
   static _Options? parse(List<String> args, CliRunContext context) {
     String? zuraffa;
     String? flutter;
     String? core;
+    var strict = false;
+    var help = false;
     for (var i = 0; i < args.length; i++) {
       final arg = args[i];
       if (!arg.startsWith('--')) {
@@ -138,6 +167,16 @@ class _Options {
       final eq = arg.indexOf('=');
       final name = eq < 0 ? arg : arg.substring(0, eq);
       final inline = eq < 0 ? null : arg.substring(eq + 1);
+      // Boolean flags take no value; `--strict=…` is a grammar error.
+      if (name == '--strict' || name == '--help') {
+        if (inline != null) {
+          context.stderr.writeln('self-host: $name takes no value');
+          return null;
+        }
+        if (name == '--strict') strict = true;
+        if (name == '--help') help = true;
+        continue;
+      }
       final String value;
       if (inline != null) {
         value = inline;
@@ -160,7 +199,13 @@ class _Options {
           return null;
       }
     }
-    return _Options(zuraffaDir: zuraffa, flutterDir: flutter, coreBarrel: core);
+    return _Options(
+      zuraffaDir: zuraffa,
+      flutterDir: flutter,
+      coreBarrel: core,
+      strict: strict,
+      help: help,
+    );
   }
 }
 
