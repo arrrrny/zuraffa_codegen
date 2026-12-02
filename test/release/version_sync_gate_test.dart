@@ -11,13 +11,20 @@ import 'package:test/test.dart';
 ///
 /// The script is exercised against a throwaway fixture tree (`--root`) so the
 /// test is hermetic: it never clones the real sibling repos and never depends
-/// on their checked-out state.
+/// on their checked-out state. The fixture mirrors the real layout — the codegen
+/// checkout at `<root>/codegen` with the sibling monorepo at `<root>/zuraffa`,
+/// i.e. one level above the codegen root.
 void main() {
   late Directory root;
   late File script;
 
+  /// The codegen package root inside the fixture tree; the sibling `zuraffa/`
+  /// monorepo sits one level up at `<root>/zuraffa`.
+  late String codegenRoot;
+
   setUp(() {
     root = Directory.systemTemp.createTempSync('zcg016_root');
+    codegenRoot = '${root.path}/codegen';
     script = File(
       '${Directory.current.path}/scripts/check_three_layer_version_sync.sh',
     );
@@ -38,9 +45,12 @@ void main() {
       ..writeAsStringSync(pubspec);
   }
 
-  /// A fixture tree whose three Layer packages all sit on [version].
+  /// A fixture tree whose three Layer packages all sit on [version]: the codegen
+  /// package at `<root>/codegen` and the sibling `zuraffa/` monorepo at
+  /// `<root>/zuraffa`.
   void seedParityTree(String version) {
-    writePkg('.', 'zuraffa_codegen', version, publishTo: 'https://pub.dev');
+    writePkg('codegen', 'zuraffa_codegen', version,
+        publishTo: 'https://pub.dev');
     writePkg(
       'zuraffa/zuraffa_core',
       'zuraffa_core',
@@ -57,14 +67,14 @@ void main() {
 
   test('green: matching expected version exits 0', () {
     seedParityTree('8.0.0-dev.1');
-    final r = runScript(['8.0.0-dev.1', '--root', root.path]);
+    final r = runScript(['8.0.0-dev.1', '--root', codegenRoot]);
     expect(r.exitCode, 0, reason: 'stdout:\n${r.stdout}\nstderr:\n${r.stderr}');
   });
 
   test('red: a deliberately wrong version exits non-zero and names every '
       'mismatching package', () {
     seedParityTree('8.0.0-dev.1');
-    final r = runScript(['8.0.0-dev.0', '--root', root.path]);
+    final r = runScript(['8.0.0-dev.0', '--root', codegenRoot]);
     expect(r.exitCode, isNot(0));
     final out = '${r.stdout}\n${r.stderr}';
     for (final pkg in ['zuraffa_codegen', 'zuraffa_core', 'zuraffa']) {
@@ -81,7 +91,7 @@ void main() {
 
   test('publish chain excludes publish_to:none packages', () {
     seedParityTree('8.0.0-dev.1');
-    final r = runScript(['8.0.0-dev.1', '--root', root.path]);
+    final r = runScript(['8.0.0-dev.1', '--root', codegenRoot]);
     expect(r.exitCode, 0, reason: 'stderr:\n${r.stderr}');
     final out = '${r.stdout}';
     // The publish chain lists only registry packages; zuraffa_core (none) is
@@ -98,15 +108,11 @@ void main() {
   });
 
   test('fails loudly if a publish_to:none package is in the publish chain', () {
-    // A broken fixture: zuraffa_core is forced into the registry set by giving
-    // it a registry publish_to while the script's chain still expects it out —
-    // the script must reject any none package that leaks into the chain.
-    writePkg(
-      '.',
-      'zuraffa_codegen',
-      '8.0.0-dev.1',
-      publishTo: 'https://pub.dev',
-    );
+    // A broken fixture: zuraffa_core keeps `publish_to: none`, but the caller
+    // names it in --publish-chain — the script must reject any none package
+    // that leaks into the chain.
+    writePkg('codegen', 'zuraffa_codegen', '8.0.0-dev.1',
+        publishTo: 'https://pub.dev');
     writePkg(
       'zuraffa/zuraffa_core',
       'zuraffa_core',
@@ -118,7 +124,7 @@ void main() {
     final r = runScript([
       '8.0.0-dev.1',
       '--root',
-      root.path,
+      codegenRoot,
       '--publish-chain',
       'zuraffa_core,zuraffa_codegen,zuraffa',
     ]);
@@ -140,8 +146,29 @@ void main() {
 
   test('missing expected-version argument is a usage error', () {
     seedParityTree('8.0.0-dev.1');
-    final r = runScript(['--root', root.path]);
+    final r = runScript(['--root', codegenRoot]);
     expect(r.exitCode, isNot(0));
     expect('${r.stdout}\n${r.stderr}'.toLowerCase(), contains('usage'));
+  });
+
+  test('default --root resolves to the checkout and finds the sibling monorepo',
+      () {
+    // No --root: the script must derive the codegen root from its own location
+    // (scripts/..) and the sibling monorepo one level above that. Copy the
+    // script into a fixture checkout so the default resolves inside the
+    // hermetic tree rather than the real checkout.
+    seedParityTree('8.0.0-dev.1');
+    final copied = File('$codegenRoot/scripts/check_three_layer_version_sync.sh')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(script.readAsStringSync());
+    final r = Process.runSync('bash', [copied.path, '8.0.0-dev.1'],
+        workingDirectory: root.path);
+    expect(
+      r.exitCode,
+      0,
+      reason:
+          'no --root must default to the checkout and find the sibling:\n'
+          '${r.stdout}\n${r.stderr}',
+    );
   });
 }

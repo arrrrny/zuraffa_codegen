@@ -20,9 +20,10 @@
 #                                       [--publish-chain <pkg,...>]
 #
 #   <expected-version>  version every Layer package must report (e.g. 8.0.0-dev.1)
-#   --root <dir>        directory that holds zuraffa_codegen's pubspec.yaml and
-#                       the sibling `zuraffa/` monorepo. Defaults to the parent
-#                       of this package's checkout.
+#   --root <dir>        directory that holds zuraffa_codegen's pubspec.yaml. The
+#                       sibling `zuraffa/` monorepo is resolved one level up
+#                       (`<dir>/../zuraffa`). Defaults to this package's
+#                       checkout — the parent of this script's directory.
 #   --publish-chain     explicit comma-separated publish order. Defaults to the
 #                       registry packages in dependency order (core → codegen →
 #                       zuraffa). A publish_to:none package named here is a HARD
@@ -38,8 +39,9 @@ usage: check_three_layer_version_sync.sh <expected-version> [--root <dir>]
                                        [--publish-chain <pkg,...>]
 
   <expected-version>  version every Layer package must report (e.g. 8.0.0-dev.1)
-  --root <dir>        directory holding zuraffa_codegen's pubspec.yaml and the
-                      sibling zuraffa/ monorepo (default: this package's parent)
+  --root <dir>        directory holding zuraffa_codegen's pubspec.yaml; the
+                      sibling zuraffa/ monorepo is resolved one level up
+                      (default: this package's checkout)
   --publish-chain     explicit comma-separated publish order; defaults to the
                       registry packages in dependency order. A publish_to:none
                       package named here is a hard failure.
@@ -80,8 +82,10 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -z "$ROOT" ]; then
-  # scripts/ lives at <codegen>/scripts; the sibling monorepo is one level up.
-  ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+  # scripts/ lives at <codegen>/scripts, so the package root — where codegen's
+  # own pubspec.yaml sits — is the parent of this script's directory. The
+  # sibling `zuraffa/` monorepo is one level above that.
+  ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 fi
 
 # pkg_field <pubspec-path> <key> — the first top-level (unindented) scalar.
@@ -100,14 +104,20 @@ is_registry() {
 }
 
 CODEGEN_PUBSPEC="$ROOT/pubspec.yaml"
-CORE_PUBSPEC="$ROOT/zuraffa/zuraffa_core/pubspec.yaml"
-ZURAFFA_PUBSPEC="$ROOT/zuraffa/pubspec.yaml"
+CORE_PUBSPEC="$ROOT/../zuraffa/zuraffa_core/pubspec.yaml"
+ZURAFFA_PUBSPEC="$ROOT/../zuraffa/pubspec.yaml"
 
-declare -A PUBSPECS=(
-  [zuraffa_codegen]="$CODEGEN_PUBSPEC"
-  [zuraffa_core]="$CORE_PUBSPEC"
-  [zuraffa]="$ZURAFFA_PUBSPEC"
-)
+# pkg_pubspec <pkg> — the pubspec path for one of the three Layer packages.
+# A plain case (not an associative array) so the script runs on stock macOS
+# bash 3.2, which has no `declare -A`.
+pkg_pubspec() {
+  case "$1" in
+    zuraffa_codegen) echo "$CODEGEN_PUBSPEC" ;;
+    zuraffa_core)    echo "$CORE_PUBSPEC" ;;
+    zuraffa)         echo "$ZURAFFA_PUBSPEC" ;;
+    *)               echo "" ;;
+  esac
+}
 # Dependency (publish) order: core → codegen → zuraffa.
 PARITY_ORDER=(zuraffa_core zuraffa_codegen zuraffa)
 
@@ -117,7 +127,7 @@ echo "root: $ROOT"
 
 # 1) Version parity across the three Layer packages.
 for pkg in "${PARITY_ORDER[@]}"; do
-  file="${PUBSPECS[$pkg]}"
+  file="$(pkg_pubspec "$pkg")"
   if [ ! -f "$file" ]; then
     echo "MISMATCH $pkg: pubspec not found at $file (expected $EXPECTED)" >&2
     fail=1
@@ -137,7 +147,7 @@ done
 if [ -z "$PUBLISH_CHAIN" ]; then
   chain=()
   for pkg in "${PARITY_ORDER[@]}"; do
-    if is_registry "${PUBSPECS[$pkg]}"; then
+    if is_registry "$(pkg_pubspec "$pkg")"; then
       chain+=("$pkg")
     fi
   done
@@ -148,7 +158,7 @@ fi
 # 3) No publish_to:none package may appear in the publish chain — a chain that
 #    must start (or step) through an unpublishable package cannot publish.
 for pkg in "${chain[@]}"; do
-  file="${PUBSPECS[$pkg]:-}"
+  file="$(pkg_pubspec "$pkg")"
   if [ -n "$file" ] && [ -f "$file" ] && ! is_registry "$file"; then
     echo "ERROR $pkg has publish_to: none but is in the publish chain" >&2
     fail=1
