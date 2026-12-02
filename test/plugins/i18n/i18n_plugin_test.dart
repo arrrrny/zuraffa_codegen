@@ -115,11 +115,13 @@ void main() {
 
       expect(source, contains('final class AppStrings implements Strings'));
       expect(source, contains('ZfaSignal<String> activeLocale;'));
-      // The signal is seeded with the default locale.
-      expect(source, contains("ZfaSignal<String>('en')"));
+      // The signal is owner-keyed, so the constructor takes the owner and seeds
+      // the signal with the default locale under it.
+      expect(source, contains('required Object owner'));
+      expect(source, contains("ZfaSignal<String>(owner, 'en')"));
       // activeLocale is an optional NAMED constructor parameter, so a caller
       // can seed it as `AppStrings(activeLocale: …)` — never positional.
-      expect(source, contains('{ZfaSignal<String>? activeLocale}'));
+      expect(source, contains('ZfaSignal<String>? activeLocale}'));
       expect(source, contains('String get locale'));
       expect(source, contains('activeLocale.value;'));
       expect(
