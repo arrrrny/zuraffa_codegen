@@ -149,7 +149,7 @@ for line in lines:
     m = re.match(r'^  ([A-Za-z0-9_]+):(\s*)\^(\d+\.\d+\.\d+)(.*)$', line.rstrip('\n'))
     if m and m.group(1) in bumps:
         nl = '\n' if line.endswith('\n') else ''
-        out.append(f'  {m.group(1)}:{m.group(2)}{bumps[m.group(1)]}{m.group(3)}{nl}')
+        out.append(f'  {m.group(1)}:{m.group(2)}{bumps[m.group(1)]}{m.group(4)}{nl}')
     else:
         out.append(line)
 open(pubspec, 'w').write(''.join(out))
