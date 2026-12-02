@@ -1,7 +1,6 @@
 name: zuraffa_codegen
 description: The hand-written generator of the Zuraffa v8 framework — reads zuraffa_core descriptor types and emits 100% code_builder output for zuraffa, zuraffa_flutter and every plugin. Dev-time-only dependency; zero StringBuffer.
 version: 8.0.0-dev.2
-publish_to: https://pub.dev
 
 environment:
   sdk: ^3.11.0
