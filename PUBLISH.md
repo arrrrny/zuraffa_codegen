@@ -1,0 +1,58 @@
+# Publish Configuration for zuraffa_codegen
+
+<!-- Issue #95: the fleet publish contract. The PUBLISH task invokes `./scripts/release.sh <environment>` verbatim. -->
+
+## Package Manager
+
+- **Type**: `pub.dev` (the live tier — a single registry)
+- **Package**: `zuraffa_codegen` (Layer 2 — the hand-written generator)
+- **Version line**: `8.0.0-dev.N` (prerelease-first; never `^2.x` / `^7.x`)
+- **Version lock**: the carrier is version-locked with `zuraffa_core` and
+  `zuraffa` on the same `8.0.0-dev.N` line (arrrrny/zuraffa#2257). A release
+  asserts three-Layer parity before a production publish.
+
+## Scripts
+
+- **Publish**: `./scripts/release.sh <environment> [--version <v>] [--dry-run]`
+  — runs the release gate (the same steps `.github/workflows/release.yml` runs
+  on a clean checkout), then publishes to pub.dev.
+- **Preview a release**: `./scripts/release.sh <environment> --dry-run` — prints
+  every step the release would take and changes nothing (no file rewritten, no
+  commit, no tag, no publish, no network).
+- **Version parity gate**: `./scripts/check_three_layer_version_sync.sh <version>`
+  — asserts `zuraffa_core`, `zuraffa_codegen` and `zuraffa` report the same
+  version and that the `publish_to: none` kernel never appears in the publish
+  chain (ZCG-016, #91).
+
+## Environments
+
+This package publishes to a **single registry** (pub.dev): there is no separate
+staging registry, so the environment token selects the publish action, not a
+registry.
+
+- **development** — gate + `dart pub publish --dry-run` (build & verify, ships
+  nothing).
+- **staging** — gate + `dart pub publish --dry-run` (the pass that must be green
+  before a production publish).
+- **production** — gate + three-Layer parity (when the sibling `zuraffa/`
+  monorepo is present) + real `dart pub publish`, then tags `v<version>` and
+  pushes the tag.
+
+## Workflow
+
+1. Update `CHANGELOG.md` with the `changelog-manager` skill.
+2. `./scripts/release.sh staging --dry-run` — confirm the plan.
+3. `./scripts/release.sh staging` — the staging pass (dry-run publish).
+4. `./scripts/release.sh production --version <v>` — the live publish, tag and
+   tag push.
+
+## Notes
+
+- `dart pub publish` reads the manifest, so `lib/src/version.dart`'s
+  `packageVersion` must equal the pubspec `version:` — a `--version` bump
+  rewrites both, and `test/version_test.dart` holds that line.
+- A release is proven only by a clean checkout, never a maintainer's machine
+  (the fleet release-gate rule): the gate here is the same step set
+  `.github/workflows/release.yml` runs.
+- `zuraffa_core` is `publish_to: none` (it lives inside the `arrrrny/zuraffa`
+  monorepo): it is parity-checked, never published.
