@@ -42,6 +42,16 @@ void main() {
     ).run(args, CliRunContext(stdout: out, stderr: err, cwd: root.path));
   }
 
+  /// Runs [args] and returns the exit code alongside captured stdout/stderr.
+  Future<(int, String, String)> runCaptured(List<String> args) async {
+    final out = StringBuffer();
+    final err = StringBuffer();
+    final code = await selfHostCommand(
+      coreBarrelPath: barrel,
+    ).run(args, CliRunContext(stdout: out, stderr: err, cwd: root.path));
+    return (code, out.toString(), err.toString());
+  }
+
   test('emit writes both packages and succeeds', () async {
     final code = await run([
       'emit',
@@ -103,6 +113,91 @@ void main() {
 
     expect(code, isNot(ExitProtocol.success));
     expect(code, ExitProtocol.drift);
+  });
+
+  test('verify --strict succeeds on a freshly emitted tree', () async {
+    await run([
+      'emit',
+      '--zuraffa',
+      zuraffaDir.path,
+      '--zuraffa-flutter',
+      flutterDir.path,
+    ]);
+
+    final code = await run([
+      'verify',
+      '--strict',
+      '--zuraffa',
+      zuraffaDir.path,
+      '--zuraffa-flutter',
+      flutterDir.path,
+    ]);
+
+    expect(code, ExitProtocol.success);
+  });
+
+  test(
+    'verify --strict exits drift on an extra file under target lib/',
+    () async {
+      await run([
+        'emit',
+        '--zuraffa',
+        zuraffaDir.path,
+        '--zuraffa-flutter',
+        flutterDir.path,
+      ]);
+      // A hand-added file the emitter never produces.
+      File('${zuraffaDir.path}/lib/src/hand_added.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('// not emitted\n');
+
+      final (code, _, err) = await runCaptured([
+        'verify',
+        '--strict',
+        '--zuraffa',
+        zuraffaDir.path,
+        '--zuraffa-flutter',
+        flutterDir.path,
+      ]);
+
+      expect(code, ExitProtocol.drift);
+      // Pin the user-facing drift output: the offending path is named.
+      expect(err, contains('hand_added.dart'));
+    },
+  );
+
+  test('plain verify ignores an extra file under target lib/', () async {
+    await run([
+      'emit',
+      '--zuraffa',
+      zuraffaDir.path,
+      '--zuraffa-flutter',
+      flutterDir.path,
+    ]);
+    File('${zuraffaDir.path}/lib/src/hand_added.dart')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('// not emitted\n');
+
+    final code = await run([
+      'verify',
+      '--zuraffa',
+      zuraffaDir.path,
+      '--zuraffa-flutter',
+      flutterDir.path,
+    ]);
+
+    expect(code, ExitProtocol.success);
+  });
+
+  test('verify --help documents --strict', () async {
+    final out = StringBuffer();
+    final code = await selfHostCommand(coreBarrelPath: barrel).run([
+      'verify',
+      '--help',
+    ], CliRunContext(stdout: out, stderr: StringBuffer(), cwd: root.path));
+
+    expect(code, ExitProtocol.success);
+    expect(out.toString(), contains('--strict'));
   });
 
   test('an unknown subcommand is a usage error', () async {
