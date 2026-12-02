@@ -50,9 +50,7 @@ void main() {
     // deterministic. A runtime dep the cache cannot supply leaves the gate
     // skipped (resolved packages are a precondition, not the behavior under
     // test — the YAML/substring tests pin the dep set itself).
-    final overrides = <String, Directory>{
-      'zuraffa_core': coreRoot,
-    };
+    final overrides = <String, Directory>{'zuraffa_core': coreRoot};
     for (final name in manifest.runtimeDependencies.keys) {
       final root = _hostedPackageRoot(name);
       if (root == null) {
