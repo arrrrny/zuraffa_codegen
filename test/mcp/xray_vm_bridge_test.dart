@@ -176,6 +176,26 @@ void main() {
       );
     });
 
+    test('rejects a non-boolean descending before it reaches the app', () {
+      expect(
+        () => XrayStoreQuery.parse({
+          'store': 'Product',
+          'orderBy': [
+            {'field': '/price', 'descending': 'yes'},
+          ],
+        }),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('non-boolean'),
+              )
+              .having((error) => error.fixHint, 'fixHint', contains('true')),
+        ),
+      );
+    });
+
     test('requires a store name', () {
       expect(
         () => XrayStoreQuery.parse(const {}),
@@ -369,6 +389,7 @@ void main() {
       expect(outcome.accepted, isTrue);
       expect(outcome.data, {'cartId': 'c-1'});
       expect(outcome.rejection, isNull);
+      expect(outcome.toJson().containsKey('rejection'), isFalse);
       final (_, expression) = vm.evaluated.single;
       expect(expression, startsWith('$kXrayDispatchIntentProbe('));
       expect(_payloadOf(expression), {

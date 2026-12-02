@@ -15,6 +15,7 @@
 /// The module is pure Dart and emits no code, so it holds no `StringBuffer`.
 library;
 
+import 'package:meta/meta.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
 import 'package:zuraffa_codegen/src/mcp/capabilities/arch_capability.dart';
@@ -85,6 +86,18 @@ final class TestCapability implements McpCapability {
       };
     }
     final context = GenerationContext.create();
+    return proofOf(plugins, context);
+  }
+
+  /// Plans each plugin in [plugins] against [context] and folds the verdict:
+  /// a plugin that plans no operations, or an operation with an empty path or
+  /// no content, makes the proof `ok: false`. Static so a test can drive the
+  /// loop with plugins the public argument path never builds.
+  @visibleForTesting
+  static Future<Map<String, Object?>> proofOf(
+    List<ZuraffaCodegenPlugin> plugins,
+    GenerationContext context,
+  ) async {
     final checks = <String>[];
     var ok = true;
     for (final plugin in plugins) {
