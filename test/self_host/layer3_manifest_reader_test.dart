@@ -91,6 +91,21 @@ void main() {
       expect(cleanView.moduleStem, 'clean_view');
     });
 
+    test('owns the Layer 3 runtime dependency boundary (no go_router)', () {
+      final manifest = Layer3ManifestReader(coreBarrelPath: barrel).read();
+
+      // The single owner of the boundary the emitter renders
+      // (arrrrny/zuraffa_codegen#99): runtime-only adapters, no go_router.
+      expect(manifest.runtimeDependencies, {
+        'get_it': '^8.0.0',
+        'hive_ce': '^2.0.0',
+        'sqlite3': '^2.0.0',
+        'uuid': '^4.0.0',
+        'crypto': '^3.0.0',
+      });
+      expect(manifest.runtimeDependencies.keys, isNot(contains('go_router')));
+    });
+
     test('is deterministic — two reads are equal', () {
       final reader = Layer3ManifestReader(
         coreBarrelPath: barrel,
