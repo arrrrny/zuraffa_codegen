@@ -63,7 +63,11 @@ open(pubspec, "w").write("".join(out))
     expect(out, contains('  delta: ^3.9.0\n'));
     expect(out, isNot(contains('1.2.0')), reason: 'old floor not concatenated');
     expect(out, isNot(contains('3.4.0')), reason: 'old floor not concatenated');
-    expect(out, contains('  beta: ^2.0.0\n'), reason: 'untouched dep unchanged');
+    expect(
+      out,
+      contains('  beta: ^2.0.0\n'),
+      reason: 'untouched dep unchanged',
+    );
     expect(out, contains('  gamma:'), reason: 'path dep untouched');
   });
 
