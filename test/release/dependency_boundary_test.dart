@@ -79,6 +79,42 @@ void main() {
     );
   });
 
+  test('pubspec + lock pin zorphy and zorphy_annotation to hosted 3.0.2', () {
+    const expected = {'zorphy': '3.0.2', 'zorphy_annotation': '3.0.2'};
+    final doc = _pubspec(File('pubspec.yaml'));
+    final deps = doc['dependencies'] as YamlMap;
+    for (final entry in expected.entries) {
+      expect(
+        deps[entry.key],
+        '^${entry.value}',
+        reason:
+            '${entry.key} must declare the hosted ^${entry.value} stable '
+            'release (the 3.0.0-dev.N prerelease line is retired)',
+      );
+    }
+    expect(
+      doc.containsKey('dependency_overrides'),
+      isFalse,
+      reason:
+          'a published package must resolve zorphy from pub.dev, never a '
+          'git override',
+    );
+
+    final lock = loadYaml(File('pubspec.lock').readAsStringSync()) as YamlMap;
+    final packages = lock['packages'] as YamlMap;
+    for (final entry in expected.entries) {
+      final locked = packages[entry.key] as YamlMap;
+      expect(locked['source'], 'hosted', reason: '${entry.key} source');
+      expect(
+        locked['version'],
+        entry.value,
+        reason: 'lock must pin ${entry.key} ${entry.value} hosted',
+      );
+      final description = locked['description'] as YamlMap;
+      expect(description['url'], 'https://pub.dev', reason: entry.key);
+    }
+  });
+
   test('pubspec declares none of the forbidden runtime packages', () {
     final doc = _pubspec(File('pubspec.yaml'));
     final declared = _keys(doc, 'dependencies')

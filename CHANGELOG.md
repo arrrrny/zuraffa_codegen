@@ -3,6 +3,9 @@
 - Move every active core gate and scaffold from bootstrap git/path sources to
   hosted `zuraffa_core ^8.0.0-dev.3`; pin the self-host emitter default and
   provenance to dev.3 (arrrrny/zuraffa_codegen#111).
+- Pin `zorphy` and `zorphy_annotation` to the hosted `^3.0.2` stable release
+  (the `3.0.0-dev.N` prerelease line is retired); the dependency boundary test
+  holds both the declared constraint and the committed lock.
 - Retire bootstrap-era `publish_to: none` and `zuraffa_core` path assumptions
   from release/PUBLISH guidance and hosted dependency gates.
 

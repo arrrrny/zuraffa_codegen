@@ -10,8 +10,8 @@ environment:
   sdk: ^3.11.0
 
 dependencies:
-  zorphy: ^3.0.0-dev.10
-  zorphy_annotation: ^3.0.0-dev.10
+  zorphy: ^3.0.2
+  zorphy_annotation: ^3.0.2
   # Layer 2 input contract (arrrrny/zuraffa#2259). The kernel is published on
   # the hosted `8.0.0-dev.N` line (arrrrny/zuraffa#2257), so the hosted
   # constraint is the source — a git source cannot be published to pub.dev.
