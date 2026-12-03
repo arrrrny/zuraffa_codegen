@@ -182,7 +182,7 @@ final class Layer3ManifestReader {
   });
 
   /// The default `zuraffa_core` prerelease line this generator targets.
-  static const String defaultCoreVersion = '8.0.0-dev.1';
+  static const String defaultCoreVersion = '8.0.0-dev.3';
 
   /// The nine capabilities the three-layer split requires Layer 3 to adapt.
   static const List<String> kCapabilities = <String>[

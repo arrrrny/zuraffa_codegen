@@ -27,10 +27,9 @@ jobs:
           sdk: ${{ env.dart_sdk_version }}
 
       - name: Get dependencies
-        # zuraffa_core is `publish_to: none` and resolves from git. A plain
-        # `pub get` re-resolves that git dep whenever the cached `resolved-ref`
-        # is unreachable, so only `--enforce-lockfile` guarantees CI and a local
-        # run resolve identically (release.yml already does this).
+        # Every dependency (zuraffa_core and zuraffa_codegen alike) is hosted on
+        # pub.dev; `--enforce-lockfile` guarantees CI and a local run resolve
+        # the identical versions (release.yml already does this).
         run: dart pub get --enforce-lockfile --no-example
 
       - name: Formatter
