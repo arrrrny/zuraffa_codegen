@@ -15,7 +15,7 @@ dependencies:
   # Layer 2 input contract (arrrrny/zuraffa#2259). The kernel is published on
   # the hosted `8.0.0-dev.N` line (arrrrny/zuraffa#2257), so the hosted
   # constraint is the source — a git source cannot be published to pub.dev.
-  zuraffa_core: ^8.0.0-dev.2
+  zuraffa_core: ^8.0.0-dev.3
   analyzer: ^14.4.0
   code_builder: ^4.12.0
   crypto: ^3.0.0

@@ -130,22 +130,14 @@ String _pubspec(String appName, {required bool withFlutter}) {
 dependencies:
   flutter:
     sdk: flutter
-  zuraffa_core:
-    git:
-      url: https://github.com/arrrrny/zuraffa.git
-      path: zuraffa_core
-      ref: 052f54d5d0135bd91e4f8f8c37cbccde36e1bffa
+  zuraffa_core: ^8.0.0-dev.3
 dev_dependencies:
   lints: ^6.1.0
   test: ^1.32.0
 '''
       : '''
 dependencies:
-  zuraffa_core:
-    git:
-      url: https://github.com/arrrrny/zuraffa.git
-      path: zuraffa_core
-      ref: 052f54d5d0135bd91e4f8f8c37cbccde36e1bffa
+  zuraffa_core: ^8.0.0-dev.3
 dev_dependencies:
   lints: ^6.1.0
   test: ^1.32.0

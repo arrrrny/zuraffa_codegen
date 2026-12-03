@@ -44,7 +44,16 @@ void main() {
 
       final pubspec = File('${appDir.path}/pubspec.yaml');
       expect(pubspec.existsSync(), isTrue);
-      expect(pubspec.readAsStringSync(), contains('name: my_app'));
+      final pubspecSource = pubspec.readAsStringSync();
+      expect(pubspecSource, contains('name: my_app'));
+      expect(
+        pubspecSource,
+        contains('zuraffa_core: ^8.0.0-dev.3'),
+        reason:
+            'a generated app must consume hosted zuraffa_core, never git/path',
+      );
+      expect(pubspecSource, isNot(contains('git:')));
+      expect(pubspecSource, isNot(contains('path: zuraffa_core')));
 
       final main = File('${appDir.path}/bin/main.dart');
       expect(main.existsSync(), isTrue);
@@ -78,6 +87,9 @@ void main() {
         expect(code, ExitProtocol.success);
         final pubspec = File('${appDir.path}/pubspec.yaml').readAsStringSync();
         expect(pubspec, contains('flutter:'));
+        expect(pubspec, contains('zuraffa_core: ^8.0.0-dev.3'));
+        expect(pubspec, isNot(contains('git:')));
+        expect(pubspec, isNot(contains('path: zuraffa_core')));
         expect(
           File('${appDir.path}/lib/main.dart').readAsStringSync(),
           contains('runApp'),
