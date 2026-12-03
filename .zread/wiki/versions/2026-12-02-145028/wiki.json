@@ -1,0 +1,218 @@
+{
+  "id": "2026-12-02-145028",
+  "generated_at": "2026-12-02T11:50:28.000793Z",
+  "language": "en",
+  "pages": [
+    {
+      "slug": "1-overview-what-zuraffa_codegen-is-and-why-it-matters",
+      "title": "Overview: What zuraffa_codegen Is and Why It Matters",
+      "file": "1-overview-what-zuraffa_codegen-is-and-why-it-matters.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "2-quick-start-installing-building-and-running-your-first-generation",
+      "title": "Quick Start: Installing, Building, and Running Your First Generation",
+      "file": "2-quick-start-installing-building-and-running-your-first-generation.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "3-repository-map-how-the-codebase-is-organized",
+      "title": "Repository Map: How the Codebase Is Organized",
+      "file": "3-repository-map-how-the-codebase-is-organized.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "4-driving-the-generator-with-the-zfa-command-line-interface",
+      "title": "Driving the Generator with the zfa Command-Line Interface",
+      "file": "4-driving-the-generator-with-the-zfa-command-line-interface.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "5-running-the-test-suite-and-the-quality-gates-locally",
+      "title": "Running the Test Suite and the Quality Gates Locally",
+      "file": "5-running-the-test-suite-and-the-quality-gates-locally.md",
+      "section": "Get Started",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "6-the-plugin-contract-capabilities-in-generation-plans-out",
+      "title": "The Plugin Contract: Capabilities In, Generation Plans Out",
+      "file": "6-the-plugin-contract-capabilities-in-generation-plans-out.md",
+      "section": "Deep Dive",
+      "group": "Core Generation Engine",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "7-generation-sessions-and-the-context-bag",
+      "title": "Generation Sessions and the Context Bag",
+      "file": "7-generation-sessions-and-the-context-bag.md",
+      "section": "Deep Dive",
+      "group": "Core Generation Engine",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "8-atomic-multi-file-generation-transactions",
+      "title": "Atomic Multi-File Generation Transactions",
+      "file": "8-atomic-multi-file-generation-transactions.md",
+      "section": "Deep Dive",
+      "group": "Core Generation Engine",
+      "level": "Advanced"
+    },
+    {
+      "slug": "9-deterministic-code_builder-emission-and-formatting",
+      "title": "Deterministic code_builder Emission and Formatting",
+      "file": "9-deterministic-code_builder-emission-and-formatting.md",
+      "section": "Deep Dive",
+      "group": "Core Generation Engine",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "10-the-built-in-emitter-plugins-and-their-responsibilities",
+      "title": "The Built-in Emitter Plugins and Their Responsibilities",
+      "file": "10-the-built-in-emitter-plugins-and-their-responsibilities.md",
+      "section": "Deep Dive",
+      "group": "Emitters and the Plugin Catalog",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "11-entity-descriptors-and-the-kernel-input-contract",
+      "title": "Entity Descriptors and the Kernel Input Contract",
+      "file": "11-entity-descriptors-and-the-kernel-input-contract.md",
+      "section": "Deep Dive",
+      "group": "Emitters and the Plugin Catalog",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "12-builder-factories-and-the-shared-pattern-library",
+      "title": "Builder Factories and the Shared Pattern Library",
+      "file": "12-builder-factories-and-the-shared-pattern-library.md",
+      "section": "Deep Dive",
+      "group": "Emitters and the Plugin Catalog",
+      "level": "Advanced"
+    },
+    {
+      "slug": "13-the-skin-theme-and-i18n-vocabulary-system",
+      "title": "The Skin, Theme, and i18n Vocabulary System",
+      "file": "13-the-skin-theme-and-i18n-vocabulary-system.md",
+      "section": "Deep Dive",
+      "group": "Emitters and the Plugin Catalog",
+      "level": "Advanced"
+    },
+    {
+      "slug": "14-the-six-stage-dda-build-pipeline",
+      "title": "The Six-Stage DDA Build Pipeline",
+      "file": "14-the-six-stage-dda-build-pipeline.md",
+      "section": "Deep Dive",
+      "group": "Decorator-Driven Compilation (DDA)",
+      "level": "Advanced"
+    },
+    {
+      "slug": "15-the-decorator-ast-and-source-scanner",
+      "title": "The Decorator AST and Source Scanner",
+      "file": "15-the-decorator-ast-and-source-scanner.md",
+      "section": "Deep Dive",
+      "group": "Decorator-Driven Compilation (DDA)",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "16-dda-plugins-and-the-decorator-dispatcher",
+      "title": "DDA Plugins and the Decorator Dispatcher",
+      "file": "16-dda-plugins-and-the-decorator-dispatcher.md",
+      "section": "Deep Dive",
+      "group": "Decorator-Driven Compilation (DDA)",
+      "level": "Advanced"
+    },
+    {
+      "slug": "17-schema-parsing-introspection-and-sdl-printing",
+      "title": "Schema Parsing, Introspection, and SDL Printing",
+      "file": "17-schema-parsing-introspection-and-sdl-printing.md",
+      "section": "Deep Dive",
+      "group": "GraphQL Toolchain",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "18-type-mapping-and-dart-type-naming",
+      "title": "Type Mapping and Dart Type Naming",
+      "file": "18-type-mapping-and-dart-type-naming.md",
+      "section": "Deep Dive",
+      "group": "GraphQL Toolchain",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "19-graphql-code-emission-and-schema-diffing",
+      "title": "GraphQL Code Emission and Schema Diffing",
+      "file": "19-graphql-code-emission-and-schema-diffing.md",
+      "section": "Deep Dive",
+      "group": "GraphQL Toolchain",
+      "level": "Advanced"
+    },
+    {
+      "slug": "20-the-mcp-catalog-server-and-json-rpc-tool-surface",
+      "title": "The MCP Catalog Server and JSON-RPC Tool Surface",
+      "file": "20-the-mcp-catalog-server-and-json-rpc-tool-surface.md",
+      "section": "Deep Dive",
+      "group": "Agent and Runtime Introspection",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "21-the-x-ray-vm-service-bridge-for-live-introspection",
+      "title": "The X-Ray VM Service Bridge for Live Introspection",
+      "file": "21-the-x-ray-vm-service-bridge-for-live-introspection.md",
+      "section": "Deep Dive",
+      "group": "Agent and Runtime Introspection",
+      "level": "Advanced"
+    },
+    {
+      "slug": "22-mutation-testing-and-the-tdd-file-pairing-gate",
+      "title": "Mutation Testing and the TDD File-Pairing Gate",
+      "file": "22-mutation-testing-and-the-tdd-file-pairing-gate.md",
+      "section": "Deep Dive",
+      "group": "Assurance and Correctness Gates",
+      "level": "Advanced"
+    },
+    {
+      "slug": "23-the-proof-chain-and-receipt-verification",
+      "title": "The Proof Chain and Receipt Verification",
+      "file": "23-the-proof-chain-and-receipt-verification.md",
+      "section": "Deep Dive",
+      "group": "Assurance and Correctness Gates",
+      "level": "Advanced"
+    },
+    {
+      "slug": "24-self-host-byte-determinism-verification",
+      "title": "Self-Host Byte-Determinism Verification",
+      "file": "24-self-host-byte-determinism-verification.md",
+      "section": "Deep Dive",
+      "group": "Assurance and Correctness Gates",
+      "level": "Advanced"
+    },
+    {
+      "slug": "25-the-three-layer-skew-contract-and-version-alignment",
+      "title": "The Three-Layer Skew Contract and Version Alignment",
+      "file": "25-the-three-layer-skew-contract-and-version-alignment.md",
+      "section": "Deep Dive",
+      "group": "Assurance and Correctness Gates",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "26-hard-constraints-and-conformance-scans",
+      "title": "Hard Constraints and Conformance Scans",
+      "file": "26-hard-constraints-and-conformance-scans.md",
+      "section": "Deep Dive",
+      "group": "Design Principles and Constraints",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "27-determinism-and-the-golden-test-discipline",
+      "title": "Determinism and the Golden-Test Discipline",
+      "file": "27-determinism-and-the-golden-test-discipline.md",
+      "section": "Deep Dive",
+      "group": "Design Principles and Constraints",
+      "level": "Intermediate"
+    }
+  ]
+}

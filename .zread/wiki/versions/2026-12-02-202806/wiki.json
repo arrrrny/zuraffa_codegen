@@ -1,0 +1,240 @@
+{
+  "id": "2026-12-02-202806",
+  "generated_at": "2026-12-02T17:28:06.649087Z",
+  "language": "en",
+  "pages": [
+    {
+      "slug": "1-overview-what-the-layer-2-generator-does-and-why-it-exists",
+      "title": "Overview: What the Layer 2 Generator Does and Why It Exists",
+      "file": "1-overview-what-the-layer-2-generator-does-and-why-it-exists.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "2-quick-start-installing-running-zfa-and-emitting-your-first-files",
+      "title": "Quick Start: Installing, Running `zfa`, and Emitting Your First Files",
+      "file": "2-quick-start-installing-running-zfa-and-emitting-your-first-files.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "3-the-three-layer-architecture-and-its-non-negotiable-constraints",
+      "title": "The Three-Layer Architecture and Its Non-Negotiable Constraints",
+      "file": "3-the-three-layer-architecture-and-its-non-negotiable-constraints.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "4-the-zfa-command-surface-init-entity-verify-catalog-proof-doctor-self-host",
+      "title": "The `zfa` Command Surface: init, entity, verify, catalog, proof, doctor, self-host",
+      "file": "4-the-zfa-command-surface-init-entity-verify-catalog-proof-doctor-self-host.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "5-scaffolding-and-gating-a-starter-app-end-to-end",
+      "title": "Scaffolding and Gating a Starter App End to End",
+      "file": "5-scaffolding-and-gating-a-starter-app-end-to-end.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "6-exit-codes-as-an-api-the-protocol-and-the-andgt-fix-line",
+      "title": "Exit Codes as an API: The Protocol and the `--\u0026gt; fix:` Line",
+      "file": "6-exit-codes-as-an-api-the-protocol-and-the-andgt-fix-line.md",
+      "section": "Get Started",
+      "level": "Beginner"
+    },
+    {
+      "slug": "7-agent-integration-deterministic-catalog-json-and-the-mcp-stdio-server",
+      "title": "Agent Integration: Deterministic Catalog JSON and the MCP stdio Server",
+      "file": "7-agent-integration-deterministic-catalog-json-and-the-mcp-stdio-server.md",
+      "section": "Get Started",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "8-the-plugin-contract-capabilities-in-generation-plans-out",
+      "title": "The Plugin Contract: Capabilities In, Generation Plans Out",
+      "file": "8-the-plugin-contract-capabilities-in-generation-plans-out.md",
+      "section": "Deep Dive",
+      "group": "Generation Core",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "9-capability-based-plugin-ordering-and-the-default-registry",
+      "title": "Capability-Based Plugin Ordering and the Default Registry",
+      "file": "9-capability-based-plugin-ordering-and-the-default-registry.md",
+      "section": "Deep Dive",
+      "group": "Generation Core",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "10-atomic-multi-file-commits-transactions-conflict-policies-and-rollback",
+      "title": "Atomic Multi-File Commits: Transactions, Conflict Policies, and Rollback",
+      "file": "10-atomic-multi-file-commits-transactions-conflict-policies-and-rollback.md",
+      "section": "Deep Dive",
+      "group": "Generation Core",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "11-deterministic-emission-the-code_builder-factory-and-formatting-seam",
+      "title": "Deterministic Emission: The code_builder Factory and Formatting Seam",
+      "file": "11-deterministic-emission-the-code_builder-factory-and-formatting-seam.md",
+      "section": "Deep Dive",
+      "group": "Generation Core",
+      "level": "Advanced"
+    },
+    {
+      "slug": "12-generation-sessions-injectable-file-systems-context-stores-and-progress",
+      "title": "Generation Sessions: Injectable File Systems, Context Stores, and Progress",
+      "file": "12-generation-sessions-injectable-file-systems-context-stores-and-progress.md",
+      "section": "Deep Dive",
+      "group": "Generation Core",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "13-entity-contracts-and-atzorphyintent-command-types",
+      "title": "Entity Contracts and `@ZorphyIntent` Command Types",
+      "file": "13-entity-contracts-and-atzorphyintent-command-types.md",
+      "section": "Deep Dive",
+      "group": "Emitted Artifacts by Domain",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "14-use-cases-repositories-services-and-providers",
+      "title": "Use Cases, Repositories, Services, and Providers",
+      "file": "14-use-cases-repositories-services-and-providers.md",
+      "section": "Deep Dive",
+      "group": "Emitted Artifacts by Domain",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "15-state-controllers-views-and-module-wiring",
+      "title": "State, Controllers, Views, and Module Wiring",
+      "file": "15-state-controllers-views-and-module-wiring.md",
+      "section": "Deep Dive",
+      "group": "Emitted Artifacts by Domain",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "16-skin-theme-and-i18n-typed-asset-constants-and-vocabulary",
+      "title": "Skin, Theme, and i18n: Typed Asset Constants and Vocabulary",
+      "file": "16-skin-theme-and-i18n-typed-asset-constants-and-vocabulary.md",
+      "section": "Deep Dive",
+      "group": "Emitted Artifacts by Domain",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "17-data-layer-plugins-datasources-sqlite-cache-migrations-and-sync",
+      "title": "Data Layer Plugins: Datasources, SQLite, Cache, Migrations, and Sync",
+      "file": "17-data-layer-plugins-datasources-sqlite-cache-migrations-and-sync.md",
+      "section": "Deep Dive",
+      "group": "Emitted Artifacts by Domain",
+      "level": "Advanced"
+    },
+    {
+      "slug": "18-external-plugins-zfa-yaml-discovery-and-the-stdio-json-rpc-contract",
+      "title": "External Plugins: `zfa.yaml` Discovery and the stdio JSON-RPC Contract",
+      "file": "18-external-plugins-zfa-yaml-discovery-and-the-stdio-json-rpc-contract.md",
+      "section": "Deep Dive",
+      "group": "Emitted Artifacts by Domain",
+      "level": "Advanced"
+    },
+    {
+      "slug": "19-the-six-stage-build-pipeline-scan-discover-dispatch-assemble-emit-commit",
+      "title": "The Six-Stage Build Pipeline: Scan, Discover, Dispatch, Assemble, Emit, Commit",
+      "file": "19-the-six-stage-build-pipeline-scan-discover-dispatch-assemble-emit-commit.md",
+      "section": "Deep Dive",
+      "group": "Decorator-Driven Compilation",
+      "level": "Advanced"
+    },
+    {
+      "slug": "20-analyzer-based-ast-scanning-and-decorator-dispatch-models",
+      "title": "Analyzer-Based AST Scanning and Decorator Dispatch Models",
+      "file": "20-analyzer-based-ast-scanning-and-decorator-dispatch-models.md",
+      "section": "Deep Dive",
+      "group": "Decorator-Driven Compilation",
+      "level": "Advanced"
+    },
+    {
+      "slug": "21-from-introspection-json-to-a-typed-schema-model",
+      "title": "From Introspection JSON to a Typed Schema Model",
+      "file": "21-from-introspection-json-to-a-typed-schema-model.md",
+      "section": "Deep Dive",
+      "group": "GraphQL to Dart Contracts",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "22-type-mapping-contract-emission-schema-diffing-and-sdl-printing",
+      "title": "Type Mapping, Contract Emission, Schema Diffing, and SDL Printing",
+      "file": "22-type-mapping-contract-emission-schema-diffing-and-sdl-printing.md",
+      "section": "Deep Dive",
+      "group": "GraphQL to Dart Contracts",
+      "level": "Advanced"
+    },
+    {
+      "slug": "23-boundary-hygiene-rules-zfa001-zfa007-and-the-two-architecture-axes",
+      "title": "Boundary Hygiene Rules ZFA001–ZFA007 and the Two Architecture Axes",
+      "file": "23-boundary-hygiene-rules-zfa001-zfa007-and-the-two-architecture-axes.md",
+      "section": "Deep Dive",
+      "group": "Verification and Trust",
+      "level": "Advanced"
+    },
+    {
+      "slug": "24-proof-chains-sha-256-receipts-and-verdict-precedence",
+      "title": "Proof Chains, SHA-256 Receipts, and Verdict Precedence",
+      "file": "24-proof-chains-sha-256-receipts-and-verdict-precedence.md",
+      "section": "Deep Dive",
+      "group": "Verification and Trust",
+      "level": "Advanced"
+    },
+    {
+      "slug": "25-self-host-verification-re-emission-and-byte-exact-diffing-of-layer-3",
+      "title": "Self-Host Verification: Re-Emission and Byte-Exact Diffing of Layer 3",
+      "file": "25-self-host-verification-re-emission-and-byte-exact-diffing-of-layer-3.md",
+      "section": "Deep Dive",
+      "group": "Verification and Trust",
+      "level": "Advanced"
+    },
+    {
+      "slug": "26-the-three-layer-skew-contract-and-version-floors",
+      "title": "The Three-Layer Skew Contract and Version Floors",
+      "file": "26-the-three-layer-skew-contract-and-version-floors.md",
+      "section": "Deep Dive",
+      "group": "Verification and Trust",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "27-the-mutation-gate-and-tdd-file-pairing-enforcement",
+      "title": "The Mutation Gate and TDD File-Pairing Enforcement",
+      "file": "27-the-mutation-gate-and-tdd-file-pairing-enforcement.md",
+      "section": "Deep Dive",
+      "group": "Verification and Trust",
+      "level": "Advanced"
+    },
+    {
+      "slug": "28-the-x-ray-vm-service-bridge-querying-a-running-app",
+      "title": "The X-Ray VM Service Bridge: Querying a Running App",
+      "file": "28-the-x-ray-vm-service-bridge-querying-a-running-app.md",
+      "section": "Deep Dive",
+      "group": "Runtime Introspection and Engineering Practice",
+      "level": "Advanced"
+    },
+    {
+      "slug": "29-testing-strategy-golden-fixtures-and-compiles-clean-gates",
+      "title": "Testing Strategy: Golden Fixtures and Compiles-Clean Gates",
+      "file": "29-testing-strategy-golden-fixtures-and-compiles-clean-gates.md",
+      "section": "Deep Dive",
+      "group": "Runtime Introspection and Engineering Practice",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "30-ci-workflows-conformance-scans-and-prerelease-version-locking",
+      "title": "CI Workflows, Conformance Scans, and Prerelease Version Locking",
+      "file": "30-ci-workflows-conformance-scans-and-prerelease-version-locking.md",
+      "section": "Deep Dive",
+      "group": "Runtime Introspection and Engineering Practice",
+      "level": "Intermediate"
+    }
+  ]
+}
