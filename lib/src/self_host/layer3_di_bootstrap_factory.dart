@@ -6,8 +6,9 @@
 /// - `lib/src/di/zfa_container.dart` — a zero-reflection typed locator
 /// - `lib/src/di/get_it_container_adapter.dart` — a `get_it`-shaped bridge
 /// - `lib/src/di/zuraffa_bootstrap.dart` — the composition root that registers
-///   every `ZorphyEntityDescriptor<T>` into a [ZfaTypeRegistry], toggles
-///   `mockFirst` vs prod, and supervises the [ZfaSyncOutbox] / [ZfaReactionBus]
+///   every `ZorphyEntityDescriptor<T>` into a [ZfaTypeRegistry], honors
+///   `ZfaDiBootstrapDescriptor.eagerSingletons` (eager vs first-resolve store),
+///   and supervises the [ZfaSyncOutbox] / [ZfaReactionBus]
 ///
 /// Emission is 100% `package:code_builder` (zero `StringBuffer`), byte-deterministic,
 /// and signals contract misuse through the typed [ZfaMisuseError] (`fixHint`)
@@ -120,23 +121,28 @@ final class Layer3DiBootstrapFactory {
     }
   });
 
-  /// The typed locator: four final fields, a const constructor, and a guarded
-  /// accessor that throws [ZfaMisuseError] when the store is resolved early.
+  /// The typed locator: a registry, a lazily-built store, and the two reactive
+  /// seams. [ZfaDiBootstrapDescriptor.eagerSingletons] decides whether [store]
+  /// is built up front (`true`) or on first [requireStore] resolve (`false`);
+  /// when lazy, [store] starts `null` and [requireStore] builds and caches it.
   void _configureContainer(ClassBuilder b) {
     b
       ..fields.addAll([
         _finalField('registry', 'ZfaTypeRegistry'),
-        _finalField('store', 'ZfaStore'),
+        Field(
+          (f) => f
+            ..name = 'store'
+            ..type = refer('ZfaStore?'),
+        ),
         _finalField('outbox', 'ZfaSyncOutbox'),
         _finalField('reactionBus', 'ZfaReactionBus'),
       ])
       ..constructors.add(
         Constructor(
           (c) => c
-            ..constant = true
             ..optionalParameters.addAll([
               _namedParam('registry', 'ZfaTypeRegistry'),
-              _namedParam('store', 'ZfaStore'),
+              _namedParam('store', 'ZfaStore?'),
               _namedParam('outbox', 'ZfaSyncOutbox'),
               _namedParam('reactionBus', 'ZfaReactionBus'),
             ])
@@ -207,6 +213,10 @@ final class Layer3DiBootstrapFactory {
   }
 
   /// The static `run` factory — the `diContract.entrypoint` composition root.
+  /// [ZfaDiBootstrapDescriptor.eagerSingletons] (surfaced as the `eagerSingletons`
+  /// named parameter, defaulting to the descriptor's value) decides whether the
+  /// store is built up front (`true`) or on first `requireStore` resolve
+  /// (`false`).
   Method _runMethod(ZfaDiBootstrapDescriptor contract) => Method(
     (m) => m
       ..name = 'run'
@@ -223,7 +233,7 @@ final class Layer3DiBootstrapFactory {
       ..optionalParameters.add(
         Parameter(
           (p) => p
-            ..name = 'mockFirst'
+            ..name = 'eagerSingletons'
             ..named = true
             ..type = refer('bool')
             ..defaultTo = literalBool(contract.eagerSingletons).code,
@@ -234,7 +244,7 @@ final class Layer3DiBootstrapFactory {
         'for (final descriptor in descriptors) {\n'
         '  registry.register(descriptor);\n'
         '}\n'
-        'final store = ZfaStore(registry: registry);\n'
+        'final store = eagerSingletons ? ZfaStore(registry: registry) : null;\n'
         'final outbox = ZfaSyncOutbox();\n'
         'final reactionBus = ZfaReactionBus();\n'
         'final container = ZfaContainer(\n'
@@ -257,26 +267,30 @@ final class Layer3DiBootstrapFactory {
   );
 
   /// The `supervise` method — drives the outbox / reaction bus under the typed
-  /// [ZfaMisuseError] contract.
+  /// [ZfaMisuseError] contract. The empty-registry diagnostic runs *before*
+  /// `requireStore` (which throws on the same condition) so the
+  /// supervise-specific message can actually be emitted.
   Method _superviseMethod() => Method(
     (m) => m
       ..name = 'supervise'
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
       ..body = Code(
-        '_container.requireStore();\n'
         'if (_registry.typeNames.isEmpty) {\n'
         '  throw const ZfaMisuseError(\n'
         "    'ZuraffaBootstrap supervised a host with no registered "
         "descriptors',\n"
         "    fixHint: 'Pass at least one ZorphyEntityDescriptor to run',\n"
         '  );\n'
-        '}',
+        '}\n'
+        '_container.requireStore();',
       ),
   );
 
   /// The guarded `requireStore` accessor — throws [ZfaMisuseError] when the
-  /// store is resolved before bootstrap.
+  /// store is resolved before bootstrap, and builds the store on first resolve
+  /// when bootstrap deferred it (`ZfaDiBootstrapDescriptor.eagerSingletons` is
+  /// `false`).
   Method _requireStoreMethod() => Method(
     (m) => m
       ..name = 'requireStore'
@@ -288,7 +302,7 @@ final class Layer3DiBootstrapFactory {
         "    fixHint: 'Call ZuraffaBootstrap.run before resolving the store',\n"
         '  );\n'
         '}\n'
-        'return store;',
+        'return store ??= ZfaStore(registry: registry);',
       ),
   );
 
