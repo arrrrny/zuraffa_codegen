@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/layer3_persistence_factory.dart';
 
@@ -166,5 +170,183 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
 }
 ''');
     });
+
+    test(
+      'persistent adapters emit _decodeAll and never an unused `final raw` '
+      '(review #112 🔴/🟠 regression guards)',
+      () {
+        final ops = const Layer3PersistenceFactory().emit(
+          coreVersion: '8.0.0-dev.3',
+        );
+        for (final op in ops) {
+          final content = op.content!;
+          final persistent = !op.path.endsWith(
+            'in_memory_store_datasource.dart',
+          );
+          if (persistent) {
+            expect(
+              content,
+              contains('Future<Result<List<T>, AppFailure>> _decodeAll('),
+              reason: '${op.path} must emit the _decodeAll helper load() calls',
+            );
+            expect(
+              content,
+              isNot(contains('final raw = _descriptor.toWire(entity);')),
+              reason:
+                  '${op.path} must not declare an unused `final raw` local',
+            );
+          } else {
+            expect(
+              content,
+              isNot(contains('_decodeAll')),
+              reason: 'in_memory must not emit the persistent _decodeAll helper',
+            );
+          }
+        }
+      },
+    );
+
+    test('the emitted persistent adapters analyze clean (review #112 🟡)', () async {
+      final coreRoot = _zuraffaCorePackageRoot();
+      if (coreRoot == null) {
+        markTestSkipped(
+          'zuraffa_core package root not resolvable from package_config.json — '
+          'the compiles-clean gate needs the resolved zuraffa_core dependency',
+        );
+        return;
+      }
+      final annotationRoot = _hostedPackageRoot('zorphy_annotation');
+      if (annotationRoot == null) {
+        markTestSkipped(
+          'zorphy_annotation package root not resolvable from the pub cache — '
+          'the compiles-clean gate needs the emitted annotation dep resolved',
+        );
+        return;
+      }
+
+      final temp = await Directory.systemTemp.createTemp(
+        'zcg_l3_persistence_compiles_',
+      );
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+
+      for (final op in const Layer3PersistenceFactory().emit(
+        coreVersion: '8.0.0-dev.3',
+      )) {
+        final file = File('${temp.path}/${op.path}');
+        await file.parent.create(recursive: true);
+        await file.writeAsString(op.content!);
+      }
+
+      File('${temp.path}/pubspec.yaml').writeAsStringSync(
+        'name: l3_persistence_compiles\n'
+        'environment:\n'
+        '  sdk: ^3.0.0\n'
+        'dependencies:\n'
+        '  zuraffa_core: any\n'
+        '  zorphy_annotation: any\n'
+        'dependency_overrides:\n'
+        '  zuraffa_core:\n'
+        '    path: ${coreRoot.path}\n'
+        '  zorphy_annotation:\n'
+        '    path: ${annotationRoot.path}\n',
+      );
+
+      final pubCache = Platform.environment['PUB_CACHE'];
+      final get = await Process.run(
+        Platform.resolvedExecutable,
+        ['pub', 'get'],
+        workingDirectory: temp.path,
+        environment: {
+          if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+        },
+      );
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+
+      final analyze = await Process.run(Platform.resolvedExecutable, [
+        'analyze',
+        '--fatal-infos',
+      ], workingDirectory: temp.path);
+      expect(
+        analyze.exitCode,
+        0,
+        reason:
+            'emitted persistent adapters do not analyze clean:\n'
+            '${analyze.stdout}',
+      );
+    });
   });
+}
+
+/// Resolves the `zuraffa_core` package root from this package's resolved
+/// `package_config.json`, or `null` when it cannot be found.
+Directory? _zuraffaCorePackageRoot() {
+  final config = File('.dart_tool/package_config.json');
+  if (!config.existsSync()) return null;
+  final decoded = jsonDecode(config.readAsStringSync());
+  if (decoded is! Map) return null;
+  final packages = decoded['packages'];
+  if (packages is! List) return null;
+  for (final entry in packages) {
+    if (entry is Map && entry['name'] == 'zuraffa_core') {
+      final uri = entry['rootUri'] as String?;
+      if (uri == null) return null;
+      var path = uri;
+      if (path.startsWith('file://')) path = path.substring('file://'.length);
+      final dir = Directory(path);
+      return dir.existsSync() ? dir : null;
+    }
+  }
+  return null;
+}
+
+/// Resolves a hosted package's root from the shared pub cache
+/// (`$PUB_CACHE`, else `~/.pub-cache`), or `null` when it cannot be found.
+Directory? _hostedPackageRoot(String name) {
+  final cache = Platform.environment['PUB_CACHE'] ??
+      (Platform.environment['HOME'] == null
+          ? null
+          : p.join(Platform.environment['HOME']!, '.pub-cache'));
+  if (cache == null) return null;
+  final hosted = Directory(p.join(cache, 'hosted', 'pub.dev'));
+  if (!hosted.existsSync()) return null;
+  Directory? best;
+  var bestVersion = <int>[];
+  for (final entry in hosted.listSync()) {
+    if (entry is! Directory) continue;
+    final base = p.basename(entry.path);
+    if (!base.startsWith('$name-')) continue;
+    final version = _parseVersion(base.substring(name.length + 1));
+    if (version == null) continue;
+    if (_compareVersion(version, bestVersion) > 0) {
+      bestVersion = version;
+      best = entry;
+    }
+  }
+  return best;
+}
+
+/// Parses a dotted numeric version into its integer parts, or `null` when a
+/// part is not numeric (a prerelease suffix disqualifies it).
+List<int>? _parseVersion(String text) {
+  final parts = text.split('.');
+  if (parts.isEmpty) return null;
+  final out = <int>[];
+  for (final part in parts) {
+    final value = int.tryParse(part);
+    if (value == null) return null;
+    out.add(value);
+  }
+  return out;
+}
+
+/// Compares two version part lists lexicographically, shorter-is-smaller on a
+/// tie.
+int _compareVersion(List<int> a, List<int> b) {
+  final len = a.length < b.length ? a.length : b.length;
+  for (var i = 0; i < len; i++) {
+    if (a[i] != b[i]) return a[i] - b[i];
+  }
+  return a.length - b.length;
 }

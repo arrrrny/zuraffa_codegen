@@ -86,10 +86,6 @@ final class Layer3PersistenceFactory {
         Directive.import('dart:async'),
         Directive.import(_zuraffaCoreUrl),
         Directive.import(_zorphyAnnotationUrl),
-        if (mechanism == Layer3PersistenceMechanism.hive)
-          Directive.import('package:hive_ce/hive.dart'),
-        if (mechanism == Layer3PersistenceMechanism.sqlite)
-          Directive.import('package:sqlite3/sqlite3.dart'),
       ]);
       lib.body.add(
         Class((b) {
@@ -159,6 +155,7 @@ final class Layer3PersistenceFactory {
               _deleteMethod(),
               if (mechanism != Layer3PersistenceMechanism.inMemory) ...[
                 _loadMethod(mechanism),
+                _decodeAllMethod(),
                 _persistMethod(mechanism),
               ],
             ]);
@@ -317,8 +314,11 @@ final class Layer3PersistenceFactory {
     (m) => m
       ..name = 'load'
       ..returns = refer('Future<Result<List<T>, AppFailure>>', _zuraffaCoreUrl)
-      ..annotations.add(refer('override'))
       ..modifier = MethodModifier.async
+      ..docs.add(
+        '// TODO(#104): hydrate `rows` from the backing store; the decode loop '
+        'below is correct but currently decodes an empty snapshot.',
+      )
       ..body = Code(switch (mechanism) {
         Layer3PersistenceMechanism.hive =>
           'final rows = <Map<String, Object?>>[];\n'
@@ -333,10 +333,42 @@ final class Layer3PersistenceFactory {
       }),
   );
 
+  /// The `_decodeAll` helper the persistent [load] bodies call — decodes every
+  /// raw row through the strict boundary and returns the unmodifiable list.
+  Method _decodeAllMethod() => Method(
+    (m) => m
+      ..name = '_decodeAll'
+      ..returns = refer('Future<Result<List<T>, AppFailure>>', _zuraffaCoreUrl)
+      ..modifier = MethodModifier.async
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'rows'
+            ..type = refer('List<Map<String, Object?>>'),
+        ),
+      )
+      ..body = Code(
+        'final decoded = <T>[];\n'
+        'for (final raw in rows) {\n'
+        '  final result = await _store.decode<T>(_descriptor, raw);\n'
+        '  switch (result) {\n'
+        '    case Ok(: final value):\n'
+        '      decoded.add(value);\n'
+        '    case Err(: final failure):\n'
+        '      return Result<List<T>, AppFailure>.err(failure);\n'
+        '  }\n'
+        '}\n'
+        'return Result<List<T>, AppFailure>.ok(\n'
+        '  List<T>.unmodifiable(decoded),\n'
+        ');',
+      ),
+  );
+
   Method _persistMethod(Layer3PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = '_persist'
       ..returns = refer('Future<void>', _zuraffaCoreUrl)
+      ..modifier = MethodModifier.async
       ..requiredParameters.add(
         Parameter(
           (p) => p
@@ -344,16 +376,15 @@ final class Layer3PersistenceFactory {
             ..type = refer('T'),
         ),
       )
+      ..docs.add(
+        '// TODO(#104): serialize `entity` via `_descriptor.toWire` and hand the '
+        'wire map to the backing driver; the persistence write is a no-op '
+        'scaffold until that driver lands.',
+      )
       ..body = Code(switch (mechanism) {
-        Layer3PersistenceMechanism.hive =>
-          'final raw = _descriptor.toWire(entity);\n'
-              'await Future<void>.value();',
-        Layer3PersistenceMechanism.sqlite =>
-          'final raw = _descriptor.toWire(entity);\n'
-              'await Future<void>.value();',
-        Layer3PersistenceMechanism.fileWal =>
-          'final raw = _descriptor.toWire(entity);\n'
-              'await Future<void>.value();',
+        Layer3PersistenceMechanism.hive => 'await Future<void>.value();',
+        Layer3PersistenceMechanism.sqlite => 'await Future<void>.value();',
+        Layer3PersistenceMechanism.fileWal => 'await Future<void>.value();',
         Layer3PersistenceMechanism.inMemory => 'await Future<void>.value();',
       }),
   );
