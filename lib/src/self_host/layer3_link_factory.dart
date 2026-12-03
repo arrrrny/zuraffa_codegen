@@ -1,42 +1,34 @@
 /// The Layer 3 transport-axis factory (ZCG-011 / issue #105).
 ///
-/// [Layer3LinkFactory] emits the three `ZfaLink` transport implementations
+/// [Layer3LinkFactory] consumes the kernel's [ZfaLinkDescriptor] (`inProcess`,
+/// `isolate`, `socket`) and emits the three `ZfaLink` transport implementations
 /// for Layer 3 (`package:zuraffa`):
 /// - `lib/src/link/in_process_zfa_link.dart`
 /// - `lib/src/link/isolate_zfa_link.dart`
 /// - `lib/src/link/socket_zfa_link.dart`
 ///
 /// Emission is 100% `package:code_builder` (zero `StringBuffer`), byte-deterministic,
-/// and propagates `ZfaContext` cancellation, `Deadline` budgets, and
-/// `StreamBackpressurePolicy` across transport boundaries.
+/// and every emitted transport propagates the `ZfaContext` cancellation token
+/// and `Deadline` budget (via `ZfaContext.throwIfDone`) and a
+/// `StreamBackpressurePolicy` (`dropOldest` / `dropLatest` / `failOnOverflow`)
+/// across the isolate and socket boundaries.
 library;
 
 import 'package:code_builder/code_builder.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
-
-/// The three transport mechanisms Layer 3 emits.
-enum Layer3LinkTransport {
-  /// In-process direct call transport.
-  inProcess,
-
-  /// Isolate message-passing transport.
-  isolate,
-
-  /// Socket stream transport.
-  socket,
-}
 
 /// The deterministic Layer 3 link factory (ZCG-011 / issue #105).
 final class Layer3LinkFactory {
   /// Creates a link factory.
   const Layer3LinkFactory();
 
-  /// Plans the three link transport files in sorted path order.
+  /// Plans the link transport files in sorted path order.
   List<FileOperation> emit({
     required String coreVersion,
-    List<Layer3LinkTransport> transports = Layer3LinkTransport.values,
+    List<ZfaLinkDescriptor> transports = ZfaLinkDescriptor.values,
   }) {
     final files = <String, String>{
       for (final transport in transports)
@@ -53,40 +45,173 @@ final class Layer3LinkFactory {
   }
 
   /// The snake_case module stem for [transport].
-  String _moduleStem(Layer3LinkTransport transport) => switch (transport) {
-    Layer3LinkTransport.inProcess => 'in_process',
-    Layer3LinkTransport.isolate => 'isolate',
-    Layer3LinkTransport.socket => 'socket',
+  String _moduleStem(ZfaLinkDescriptor transport) => switch (transport) {
+    ZfaLinkDescriptor.inProcess => 'in_process',
+    ZfaLinkDescriptor.isolate => 'isolate',
+    ZfaLinkDescriptor.socket => 'socket',
   };
 
-  /// The class name for [transport].
-  String _className(Layer3LinkTransport transport) => switch (transport) {
-    Layer3LinkTransport.inProcess => 'InProcessZfaLink',
-    Layer3LinkTransport.isolate => 'IsolateZfaLink',
-    Layer3LinkTransport.socket => 'SocketZfaLink',
+  /// The transport class name for [transport].
+  String _className(ZfaLinkDescriptor transport) => switch (transport) {
+    ZfaLinkDescriptor.inProcess => 'InProcessZfaLink',
+    ZfaLinkDescriptor.isolate => 'IsolateZfaLink',
+    ZfaLinkDescriptor.socket => 'SocketZfaLink',
   };
 
-  /// Emits one `final class <ClassName>ZfaLink implements ZfaLink`.
-  String _emitLink(String coreVersion, Layer3LinkTransport transport) {
+  /// The core concrete transport the emitted adapter delegates to.
+  String _delegateType(ZfaLinkDescriptor transport) => switch (transport) {
+    ZfaLinkDescriptor.inProcess => 'LoopbackZfaLink',
+    ZfaLinkDescriptor.isolate => 'IsolateZfaLink',
+    ZfaLinkDescriptor.socket => 'SocketZfaLink',
+  };
+
+  /// The directives the emitted file imports, in deterministic order.
+  List<Directive> _imports(ZfaLinkDescriptor transport) => [
+    if (transport == ZfaLinkDescriptor.isolate)
+      Directive.import('dart:isolate'),
+    if (transport == ZfaLinkDescriptor.socket) Directive.import('dart:io'),
+    Directive.import(_zuraffaCoreUrl, as: 'core'),
+    Directive.import(_zorphyAnnotationUrl),
+  ];
+
+  /// Emits one `final class <ClassName>ZfaLink<T> implements core.ZfaLink<T>`.
+  String _emitLink(String coreVersion, ZfaLinkDescriptor transport) {
     final className = _className(transport);
+    final delegate = _delegateType(transport);
     final spec = Library((lib) {
-      lib.directives.addAll([
-        Directive.import('dart:async'),
-        Directive.import(_zuraffaCoreUrl),
-      ]);
+      lib.directives.addAll(_imports(transport));
       lib.body.add(
         Class((b) {
           b
             ..name = className
             ..modifier = ClassModifier.final$
-            ..implements.add(refer('ZfaLink', _zuraffaCoreUrl))
+            ..types.add(TypeReference((t) => t..symbol = 'T'))
+            ..implements.add(refer('core.ZfaLink<T>'))
             ..docs.add('/// Layer 3 `$className` transport adapter (ZCG-011).')
-            ..constructors.add(Constructor((c) => c..constant = true));
+            ..constructors.add(_constructor(transport, delegate))
+            ..fields.addAll([
+              Field(
+                (f) => f
+                  ..name = '_context'
+                  ..modifier = FieldModifier.final$
+                  ..type = refer('core.ZfaContext'),
+              ),
+              Field(
+                (f) => f
+                  ..name = '_delegate'
+                  ..modifier = FieldModifier.final$
+                  ..type = refer('core.$delegate<T>'),
+              ),
+            ])
+            ..methods.addAll([_patchesGetter(), _sendMethod(), _closeMethod()]);
         }),
       );
     });
     return '${_header(coreVersion)}\n\n${CodeBuilderFactory.emit(spec)}';
   }
+
+  /// The generative constructor: it binds the ambient [ZfaContext] (defaulting
+  /// to a fresh root) and the concrete core delegate, forwarding the
+  /// [StreamBackpressurePolicy] to that delegate.
+  Constructor _constructor(ZfaLinkDescriptor transport, String delegate) =>
+      Constructor((c) {
+        c
+          ..requiredParameters.addAll(_transportParameters(transport))
+          ..optionalParameters.addAll([
+            Parameter(
+              (p) => p
+                ..name = 'context'
+                ..named = true
+                ..type = refer('core.ZfaContext?'),
+            ),
+            Parameter(
+              (p) => p
+                ..name = 'backpressure'
+                ..named = true
+                ..type = refer('core.StreamBackpressurePolicy?'),
+            ),
+          ])
+          ..initializers.addAll([
+            Code('_context = context ?? core.ZfaContext.root()'),
+            Code('_delegate = ${_delegateCall(transport, delegate)}'),
+          ]);
+      });
+
+  /// The transport-specific parameters every emitted constructor requires.
+  List<Parameter> _transportParameters(ZfaLinkDescriptor transport) => [
+    if (transport == ZfaLinkDescriptor.isolate) ...[
+      Parameter(
+        (p) => p
+          ..name = 'outgoing'
+          ..type = refer('SendPort'),
+      ),
+      Parameter(
+        (p) => p
+          ..name = 'incoming'
+          ..type = refer('ReceivePort'),
+      ),
+    ],
+    if (transport == ZfaLinkDescriptor.socket)
+      Parameter(
+        (p) => p
+          ..name = 'socket'
+          ..type = refer('Socket'),
+      ),
+    Parameter(
+      (p) => p
+        ..name = 'decoder'
+        ..type = refer('core.ZfaPatchDecoder<T>'),
+    ),
+  ];
+
+  /// The `core.<Delegate>` construction the initialiser runs.
+  String _delegateCall(ZfaLinkDescriptor transport, String delegate) =>
+      switch (transport) {
+        ZfaLinkDescriptor.inProcess =>
+          'core.$delegate<T>(decoder, backpressure: backpressure)',
+        ZfaLinkDescriptor.isolate =>
+          'core.$delegate<T>(outgoing: outgoing, incoming: incoming, '
+              'decoder: decoder, backpressure: backpressure)',
+        ZfaLinkDescriptor.socket =>
+          'core.$delegate<T>(socket: socket, decoder: decoder, '
+              'backpressure: backpressure)',
+      };
+
+  /// The `patches` getter — the delegate's incoming stream.
+  Method _patchesGetter() => Method(
+    (m) => m
+      ..name = 'patches'
+      ..type = MethodType.getter
+      ..returns = refer('Stream<ZorphyPatch<T>>')
+      ..annotations.add(refer('override'))
+      ..body = Code('return _delegate.patches;'),
+  );
+
+  /// The `send` method — enforces cancellation/deadline/budget, then forwards.
+  Method _sendMethod() => Method(
+    (m) => m
+      ..name = 'send'
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..annotations.add(refer('override'))
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'patch'
+            ..type = refer('ZorphyPatch<T>'),
+        ),
+      )
+      ..body = Code('_context.throwIfDone();\nawait _delegate.send(patch);'),
+  );
+
+  /// The `close` method — tears the delegate down.
+  Method _closeMethod() => Method(
+    (m) => m
+      ..name = 'close'
+      ..returns = refer('Future<void>')
+      ..annotations.add(refer('override'))
+      ..body = Code('return _delegate.close();'),
+  );
 
   String _header(String coreVersion) =>
       '// GENERATED BY zuraffa_codegen — DO NOT EDIT\n'
@@ -95,3 +220,5 @@ final class Layer3LinkFactory {
 }
 
 const String _zuraffaCoreUrl = 'package:zuraffa_core/zuraffa_core.dart';
+const String _zorphyAnnotationUrl =
+    'package:zorphy_annotation/zorphy_annotation.dart';
