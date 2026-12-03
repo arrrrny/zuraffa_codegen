@@ -1,4 +1,4 @@
-name: mutation-gate
+name: CI Gate
 
 # Up-front TDD + mutation gate (issue #35 / ZCG-001). Fails the build when a
 # changed lib/src Dart file has no paired asserting test, or when even one
