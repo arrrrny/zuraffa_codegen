@@ -82,6 +82,8 @@ void main() {
         // The Layer 3 runtime boundary arrrrny/zuraffa#2324 / #2325 define:
         // zuraffa_core + runtime-only adapters, and NO go_router (routing is a
         // Flutter-consumer concern). See arrrrny/zuraffa_codegen#99.
+        // `zorphy_annotation` joins the set in ZFA-002 (issue #116): the curated
+        // barrel re-exports the archetype annotations, which live there.
         expect(
           deps.keys.toList()..sort(),
           <String>[
@@ -90,11 +92,12 @@ void main() {
             'hive_ce',
             'sqlite3',
             'uuid',
+            'zorphy_annotation',
             'zuraffa_core',
           ],
           reason:
               'the emitted zuraffa pubspec must declare exactly the Layer 3 '
-              'runtime boundary',
+              'runtime boundary plus zorphy_annotation',
         );
         expect(
           deps.keys,
@@ -124,17 +127,34 @@ void main() {
       });
     });
 
-    test('the barrel re-exports the core surface and the adapter module', () {
-      final barrel = emitMap(manifest)['lib/zuraffa.dart']!;
-      expect(
-        barrel,
-        contains("export 'package:zuraffa_core/zuraffa_core.dart';"),
-      );
-      expect(
-        barrel,
-        contains("export 'src/capabilities/session_adapter.dart';"),
-      );
-    });
+    test(
+      'the barrel re-exports the curated core surface and the adapter module',
+      () {
+        final barrel = emitMap(manifest)['lib/zuraffa.dart']!;
+        final flat = barrel.replaceAll(RegExp(r'\s+'), ' ');
+        // Curated core export with a `show` allowlist (ZFA-002 / issue #116) —
+        // the blanket export is gone, so compiler-only Zfa*Descriptor types are
+        // structurally hidden.
+        expect(
+          flat,
+          contains("export 'package:zuraffa_core/zuraffa_core.dart' show "),
+        );
+        expect(
+          flat,
+          isNot(contains("export 'package:zuraffa_core/zuraffa_core.dart';")),
+        );
+        expect(
+          flat,
+          contains(
+            "export 'package:zorphy_annotation/zorphy_annotation.dart' show ",
+          ),
+        );
+        expect(
+          barrel,
+          contains("export 'src/capabilities/session_adapter.dart';"),
+        );
+      },
+    );
 
     test('emission is byte-deterministic', () {
       expect(emitMap(manifest), emitMap(manifest));
