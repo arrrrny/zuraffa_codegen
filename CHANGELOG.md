@@ -1,3 +1,11 @@
+## 8.0.0-dev.4
+
+- Pub-points pass: the two 10-point checks pana held the package at 140/160 for
+  are fixed. The `pubspec.yaml` `description` is shortened to the 60–180
+  character window pub.dev scores, and the package gains a runnable `example/`
+  (`example/bin/zuraffa_codegen_example.dart`) — the "Package has an example"
+  documentation check.
+
 ## 8.0.0-dev.3
 
 - Staging publishability pass: add `repository`/`homepage` to the pubspec and

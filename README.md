@@ -29,6 +29,10 @@ dev_dependencies:
 The `zfa` CLI is the entrypoint. Every command exits `0` on success and a
 non-zero code on failure (`1` failure, `2` usage, `3` drift, `4` conflict).
 
+A runnable tour of the public API lives in
+[`example/`](example/bin/zuraffa_codegen_example.dart) — it builds the same
+catalog `zfa catalog --json` prints and checks every invariant it documents.
+
 ```bash
 # Scaffold a starter app (add --with-flutter for the companion package)
 dart run zuraffa_codegen:zfa init my_app

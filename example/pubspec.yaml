@@ -1,0 +1,13 @@
+name: zuraffa_codegen_example
+description: Runnable example of the zuraffa_codegen generator — the default plugin registry and the symbol catalog a build resolves from a zuraffa_core descriptor.
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  zuraffa_codegen:
+    path: ../
+
+dev_dependencies:
+  lints: ^6.1.0
