@@ -185,7 +185,7 @@ Future<void> main() async {
 }
 
 Future<Result<String, AppFailure>> _greet(ZfaContext context) async {
-  return const Result<String, AppFailure>.success('hello from $appName');
+  return Result<String, AppFailure>.ok('hello from $appName');
 }
 ''';
 
@@ -220,7 +220,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 /// folds to its value, and the app's [AppFailure] taxonomy is reachable.
 void main() {
   test('ZfaProofHarness: a successful Result folds to its value', () {
-    const result = Result<int, AppFailure>.success(42);
+    final result = Result<int, AppFailure>.ok(42);
     final folded = result.fold((value) => value, (_) => -1);
     expect(folded, 42);
   });
