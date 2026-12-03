@@ -25,15 +25,57 @@ import 'package:yaml/yaml.dart';
 void main() {
   const forbidden = <String>['flutter', 'flutter_test', 'get_it', 'hive_ce'];
 
-  test('pubspec declares zuraffa_core as the Layer 2 input contract', () {
-    final doc = _pubspec(File('pubspec.yaml'));
-    final prod = _keys(doc, 'dependencies');
+  test(
+    'pubspec declares hosted zuraffa_core as the Layer 2 input contract',
+    () {
+      final doc = _pubspec(File('pubspec.yaml'));
+      final prod = doc['dependencies'];
+      expect(prod is YamlMap, isTrue);
+      final deps = prod as YamlMap;
+      expect(
+        deps.keys,
+        contains('zuraffa_core'),
+        reason:
+            'zuraffa_core is the generator input contract and must be a '
+            'declared runtime dependency (arrrrny/zuraffa#2259).',
+      );
+      final core = deps['zuraffa_core'];
+      expect(
+        core is String,
+        isTrue,
+        reason:
+            'zuraffa_core must resolve from pub.dev (a string constraint), '
+            'never git or path — bootstrap-only sources are retired',
+      );
+      expect(
+        core,
+        '^8.0.0-dev.3',
+        reason:
+            'zuraffa_core must be pinned to the currently published '
+            '8.0.0-dev.3 hosted release',
+      );
+    },
+  );
+
+  test('committed lock resolves zuraffa_core from hosted pub.dev', () {
+    final lock = loadYaml(File('pubspec.lock').readAsStringSync()) as YamlMap;
+    final packages = lock['packages'] as YamlMap;
+    final core = packages['zuraffa_core'] as YamlMap;
+    expect(core['source'], 'hosted');
     expect(
-      prod,
-      contains('zuraffa_core'),
+      core['description'] is YamlMap,
+      isTrue,
+      reason: 'hosted lock entries use a description map',
+    );
+    final description = core['description'] as YamlMap;
+    expect(description['name'], 'zuraffa_core');
+    expect(description['url'], 'https://pub.dev');
+    expect(
+      core['version'],
+      '8.0.0-dev.3',
       reason:
-          'zuraffa_core is the generator input contract and must be a '
-          'declared runtime dependency (arrrrny/zuraffa#2259).',
+          'lock must pin the currently published zuraffa_core 8.0.0-dev.3 '
+          'hosted release',
     );
   });
 

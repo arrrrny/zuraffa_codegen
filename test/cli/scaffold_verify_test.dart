@@ -11,9 +11,8 @@ import 'package:zuraffa_codegen/src/cli/verify_command.dart';
 ///
 /// `zfa init` writes the app, then the real [verifyCommand] (no fake runner)
 /// gates it with `dart pub get` + `dart analyze` + `dart test`. The scaffold's
-/// `zuraffa_core` git dependency is rewritten to the already-resolved local
-/// checkout so the gate does not re-clone the kernel on every run; the emitted
-/// template itself keeps the git source (asserted in `init_command_test.dart`).
+/// `zuraffa_core` dependency must resolve normally from pub.dev; no git or
+/// path rewrite is allowed (asserted in `init_command_test.dart`).
 void main() {
   test('a scaffolded app compiles and passes zfa verify', () async {
     final coreRoot = _resolvedZuraffaCoreRoot();
@@ -40,19 +39,8 @@ void main() {
 
     final appDir = Directory('${temp.path}/demo_app');
 
-    // 2. Point the kernel dependency at the resolved local checkout.
-    final pubspec = File('${appDir.path}/pubspec.yaml');
-    pubspec.writeAsStringSync(
-      pubspec.readAsStringSync().replaceFirst(
-        '  zuraffa_core:\n'
-            '    git:\n'
-            '      url: https://github.com/arrrrny/zuraffa.git\n'
-            '      path: zuraffa_core\n'
-            '      ref: 052f54d5d0135bd91e4f8f8c37cbccde36e1bffa',
-        '  zuraffa_core:\n'
-            '    path: ${coreRoot.path}',
-      ),
-    );
+    // 2. Do not rewrite the pubspec: the app must resolve zuraffa_core
+    // normally from pub.dev (dev.3), with no git or path source.
 
     // 3. Run the real gate.
     final verifyOut = StringBuffer();

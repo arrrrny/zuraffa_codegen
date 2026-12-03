@@ -5,9 +5,9 @@ import 'package:test/test.dart';
 /// Gate for `scripts/check_three_layer_version_sync.sh` (ZCG-016, #91).
 ///
 /// The version-sync script asserts that the three Layer packages that ship on
-/// the `8.0.0-dev.N` line stay in parity, that `zuraffa_core` (which is
-/// `publish_to: none`) is parity-checked but never a publish step, and that a
-/// `publish_to: none` package can never appear in the publish chain.
+/// the `8.0.0-dev.N` line stay in parity, that every package in the publish
+/// chain is a registry package (all three are hosted on pub.dev now), and that
+/// a `publish_to: none` package can never appear in the publish chain.
 ///
 /// The script is exercised against a throwaway fixture tree (`--root`) so the
 /// test is hermetic: it never clones the real sibling repos and never depends
@@ -59,7 +59,7 @@ void main() {
       'zuraffa/zuraffa_core',
       'zuraffa_core',
       version,
-      publishTo: 'none',
+      publishTo: 'https://pub.dev',
     );
     writePkg('zuraffa', 'zuraffa', version, publishTo: 'https://pub.dev');
   }
@@ -93,28 +93,24 @@ void main() {
     expect(out, contains('8.0.0-dev.1'));
   });
 
-  test('publish chain excludes publish_to:none packages', () {
+  test('publish chain lists all three hosted packages in dependency order', () {
     seedParityTree('8.0.0-dev.1');
     final r = runScript(['8.0.0-dev.1', '--root', codegenRoot]);
     expect(r.exitCode, 0, reason: 'stderr:\n${r.stderr}');
     final out = '${r.stdout}';
-    // The publish chain lists only registry packages; zuraffa_core (none) is
-    // parity-checked but must not be printed as a publish step.
-    final publishLines = out
-        .split('\n')
-        .where((l) => l.toLowerCase().contains('publish'))
-        .join('\n');
+    // Every Layer is hosted now, so the default chain is core → codegen →
+    // zuraffa; the bootstrapping-era "core is parity-only" exclusion is gone.
     expect(
-      publishLines,
-      isNot(contains('zuraffa_core')),
-      reason: 'publish chain must not list zuraffa_core:\n$out',
+      out,
+      contains('publish chain: zuraffa_core zuraffa_codegen zuraffa'),
+      reason: 'publish chain must list every hosted layer in order:\n$out',
     );
   });
 
   test('fails loudly if a publish_to:none package is in the publish chain', () {
-    // A broken fixture: zuraffa_core keeps `publish_to: none`, but the caller
-    // names it in --publish-chain — the script must reject any none package
-    // that leaks into the chain.
+    // Negative control: a package that is still `publish_to: none` (the
+    // bootstrapping-era core source) must be rejected if the caller names it
+    // in --publish-chain — the guard keeps holding after the hosted migration.
     writePkg(
       'codegen',
       'zuraffa_codegen',
