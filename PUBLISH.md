@@ -7,9 +7,9 @@
 - **Type**: `pub.dev` (the live tier — a single registry)
 - **Package**: `zuraffa_codegen` (Layer 2 — the hand-written generator)
 - **Version line**: `8.0.0-dev.N` (prerelease-first; never `^2.x` / `^7.x`)
-- **Version lock**: the carrier is version-locked with `zuraffa_core` and
-  `zuraffa` on the same `8.0.0-dev.N` line (arrrrny/zuraffa#2257). A release
-  asserts three-Layer parity before a production publish.
+- **Hosted versions**: `zuraffa_core`, `zuraffa_codegen`, and `zuraffa` are all
+  published registry packages on the `8.0.0-dev.N` line (arrrrny/zuraffa#2257).
+  A release asserts the three-Layer publish chain and declared version floor.
 
 ## Scripts
 
@@ -54,5 +54,5 @@ registry.
 - A release is proven only by a clean checkout, never a maintainer's machine
   (the fleet release-gate rule): the gate here is the same step set
   `.github/workflows/release.yml` runs.
-- `zuraffa_core` is `publish_to: none` (it lives inside the `arrrrny/zuraffa`
-  monorepo): it is parity-checked, never published.
+- `zuraffa_core` is hosted on pub.dev; consumers must resolve it by a hosted
+  constraint (`^8.0.0-dev.N`), never by git or path.

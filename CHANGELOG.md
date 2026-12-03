@@ -1,3 +1,11 @@
+## 8.0.0-dev.5
+
+- Move every active core gate and scaffold from bootstrap git/path sources to
+  hosted `zuraffa_core ^8.0.0-dev.3`; pin the self-host emitter default and
+  provenance to dev.3 (arrrrny/zuraffa_codegen#111).
+- Retire bootstrap-era `publish_to: none` and `zuraffa_core` path assumptions
+  from release/PUBLISH guidance and hosted dependency gates.
+
 ## 8.0.0-dev.4
 
 - Pub-points pass: the two 10-point checks pana held the package at 140/160 for
