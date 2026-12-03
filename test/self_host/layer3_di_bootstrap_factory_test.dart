@@ -98,9 +98,9 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 
 /// Layer 3 `ZfaContainer` DI & bootstrap artifact (ZCG-011).
 final class ZfaContainer {
-  const ZfaContainer({
+  ZfaContainer({
     required ZfaTypeRegistry registry,
-    required ZfaStore store,
+    required ZfaStore? store,
     required ZfaSyncOutbox outbox,
     required ZfaReactionBus reactionBus,
   }) : registry = registry,
@@ -110,7 +110,7 @@ final class ZfaContainer {
 
   final ZfaTypeRegistry registry;
 
-  final ZfaStore store;
+  ZfaStore? store;
 
   final ZfaSyncOutbox outbox;
 
@@ -123,7 +123,7 @@ final class ZfaContainer {
         fixHint: 'Call ZuraffaBootstrap.run before resolving the store',
       );
     }
-    return store;
+    return store ??= ZfaStore(registry: registry);
   }
 }
 ''');
@@ -202,13 +202,13 @@ final class ZuraffaBootstrap {
 
   static Future<ZuraffaBootstrap> run(
     List<ZorphyEntityDescriptor> descriptors, {
-    bool mockFirst = true,
+    bool eagerSingletons = true,
   }) async {
     final registry = ZfaTypeRegistry();
     for (final descriptor in descriptors) {
       registry.register(descriptor);
     }
-    final store = ZfaStore(registry: registry);
+    final store = eagerSingletons ? ZfaStore(registry: registry) : null;
     final outbox = ZfaSyncOutbox();
     final reactionBus = ZfaReactionBus();
     final container = ZfaContainer(
@@ -225,13 +225,13 @@ final class ZuraffaBootstrap {
   }
 
   Future<void> supervise() async {
-    _container.requireStore();
     if (_registry.typeNames.isEmpty) {
       throw const ZfaMisuseError(
         'ZuraffaBootstrap supervised a host with no registered descriptors',
         fixHint: 'Pass at least one ZorphyEntityDescriptor to run',
       );
     }
+    _container.requireStore();
   }
 }
 ''');
