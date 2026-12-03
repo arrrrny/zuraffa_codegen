@@ -171,111 +171,108 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
 ''');
     });
 
-    test(
-      'persistent adapters emit _decodeAll and never an unused `final raw` '
-      '(review #112 🔴/🟠 regression guards)',
-      () {
-        final ops = const Layer3PersistenceFactory().emit(
-          coreVersion: '8.0.0-dev.3',
-        );
-        for (final op in ops) {
-          final content = op.content!;
-          final persistent = !op.path.endsWith(
-            'in_memory_store_datasource.dart',
+    test('persistent adapters emit _decodeAll and never an unused `final raw` '
+        '(review #112 🔴/🟠 regression guards)', () {
+      final ops = const Layer3PersistenceFactory().emit(
+        coreVersion: '8.0.0-dev.3',
+      );
+      for (final op in ops) {
+        final content = op.content!;
+        final persistent = !op.path.endsWith('in_memory_store_datasource.dart');
+        if (persistent) {
+          expect(
+            content,
+            contains('Future<Result<List<T>, AppFailure>> _decodeAll('),
+            reason: '${op.path} must emit the _decodeAll helper load() calls',
           );
-          if (persistent) {
-            expect(
-              content,
-              contains('Future<Result<List<T>, AppFailure>> _decodeAll('),
-              reason: '${op.path} must emit the _decodeAll helper load() calls',
-            );
-            expect(
-              content,
-              isNot(contains('final raw = _descriptor.toWire(entity);')),
-              reason:
-                  '${op.path} must not declare an unused `final raw` local',
-            );
-          } else {
-            expect(
-              content,
-              isNot(contains('_decodeAll')),
-              reason: 'in_memory must not emit the persistent _decodeAll helper',
-            );
-          }
+          expect(
+            content,
+            isNot(contains('final raw = _descriptor.toWire(entity);')),
+            reason: '${op.path} must not declare an unused `final raw` local',
+          );
+        } else {
+          expect(
+            content,
+            isNot(contains('_decodeAll')),
+            reason: 'in_memory must not emit the persistent _decodeAll helper',
+          );
         }
+      }
+    });
+
+    test(
+      'the emitted persistent adapters analyze clean (review #112 🟡)',
+      () async {
+        final coreRoot = _zuraffaCorePackageRoot();
+        if (coreRoot == null) {
+          markTestSkipped(
+            'zuraffa_core package root not resolvable from package_config.json — '
+            'the compiles-clean gate needs the resolved zuraffa_core dependency',
+          );
+          return;
+        }
+        final annotationRoot = _hostedPackageRoot('zorphy_annotation');
+        if (annotationRoot == null) {
+          markTestSkipped(
+            'zorphy_annotation package root not resolvable from the pub cache — '
+            'the compiles-clean gate needs the emitted annotation dep resolved',
+          );
+          return;
+        }
+
+        final temp = await Directory.systemTemp.createTemp(
+          'zcg_l3_persistence_compiles_',
+        );
+        addTearDown(() {
+          if (temp.existsSync()) temp.deleteSync(recursive: true);
+        });
+
+        for (final op in const Layer3PersistenceFactory().emit(
+          coreVersion: '8.0.0-dev.3',
+        )) {
+          final file = File('${temp.path}/${op.path}');
+          await file.parent.create(recursive: true);
+          await file.writeAsString(op.content!);
+        }
+
+        File('${temp.path}/pubspec.yaml').writeAsStringSync(
+          'name: l3_persistence_compiles\n'
+          'environment:\n'
+          '  sdk: ^3.0.0\n'
+          'dependencies:\n'
+          '  zuraffa_core: any\n'
+          '  zorphy_annotation: any\n'
+          'dependency_overrides:\n'
+          '  zuraffa_core:\n'
+          '    path: ${coreRoot.path}\n'
+          '  zorphy_annotation:\n'
+          '    path: ${annotationRoot.path}\n',
+        );
+
+        final pubCache = Platform.environment['PUB_CACHE'];
+        final get = await Process.run(
+          Platform.resolvedExecutable,
+          ['pub', 'get'],
+          workingDirectory: temp.path,
+          environment: {
+            if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+          },
+        );
+        expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+
+        final analyze = await Process.run(Platform.resolvedExecutable, [
+          'analyze',
+          '--fatal-infos',
+        ], workingDirectory: temp.path);
+        expect(
+          analyze.exitCode,
+          0,
+          reason:
+              'emitted persistent adapters do not analyze clean:\n'
+              '${analyze.stdout}',
+        );
       },
     );
-
-    test('the emitted persistent adapters analyze clean (review #112 🟡)', () async {
-      final coreRoot = _zuraffaCorePackageRoot();
-      if (coreRoot == null) {
-        markTestSkipped(
-          'zuraffa_core package root not resolvable from package_config.json — '
-          'the compiles-clean gate needs the resolved zuraffa_core dependency',
-        );
-        return;
-      }
-      final annotationRoot = _hostedPackageRoot('zorphy_annotation');
-      if (annotationRoot == null) {
-        markTestSkipped(
-          'zorphy_annotation package root not resolvable from the pub cache — '
-          'the compiles-clean gate needs the emitted annotation dep resolved',
-        );
-        return;
-      }
-
-      final temp = await Directory.systemTemp.createTemp(
-        'zcg_l3_persistence_compiles_',
-      );
-      addTearDown(() {
-        if (temp.existsSync()) temp.deleteSync(recursive: true);
-      });
-
-      for (final op in const Layer3PersistenceFactory().emit(
-        coreVersion: '8.0.0-dev.3',
-      )) {
-        final file = File('${temp.path}/${op.path}');
-        await file.parent.create(recursive: true);
-        await file.writeAsString(op.content!);
-      }
-
-      File('${temp.path}/pubspec.yaml').writeAsStringSync(
-        'name: l3_persistence_compiles\n'
-        'environment:\n'
-        '  sdk: ^3.0.0\n'
-        'dependencies:\n'
-        '  zuraffa_core: any\n'
-        '  zorphy_annotation: any\n'
-        'dependency_overrides:\n'
-        '  zuraffa_core:\n'
-        '    path: ${coreRoot.path}\n'
-        '  zorphy_annotation:\n'
-        '    path: ${annotationRoot.path}\n',
-      );
-
-      final pubCache = Platform.environment['PUB_CACHE'];
-      final get = await Process.run(
-        Platform.resolvedExecutable,
-        ['pub', 'get'],
-        workingDirectory: temp.path,
-        environment: {
-          if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
-        },
-      );
-      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
-
-      final analyze = await Process.run(Platform.resolvedExecutable, [
-        'analyze',
-        '--fatal-infos',
-      ], workingDirectory: temp.path);
-      expect(
-        analyze.exitCode,
-        0,
-        reason:
-            'emitted persistent adapters do not analyze clean:\n'
-            '${analyze.stdout}',
-      );
-    });
   });
 }
 
@@ -304,7 +301,8 @@ Directory? _zuraffaCorePackageRoot() {
 /// Resolves a hosted package's root from the shared pub cache
 /// (`$PUB_CACHE`, else `~/.pub-cache`), or `null` when it cannot be found.
 Directory? _hostedPackageRoot(String name) {
-  final cache = Platform.environment['PUB_CACHE'] ??
+  final cache =
+      Platform.environment['PUB_CACHE'] ??
       (Platform.environment['HOME'] == null
           ? null
           : p.join(Platform.environment['HOME']!, '.pub-cache'));
