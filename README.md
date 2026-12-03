@@ -65,7 +65,7 @@ dart run zuraffa_codegen:zfa self-host
 ## How it fits the three-layer split
 
 ```text
-Layer 0  zorphy + zorphy_annotation        (wire archetypes, hosted ^3.0.0-dev.N)
+Layer 0  zorphy + zorphy_annotation        (wire archetypes, hosted ^3.0.2)
             ▲
 Layer 1  zuraffa_core                       (hand-written runtime kernel, hosted ^8.0.0-dev.N)
             ▲
