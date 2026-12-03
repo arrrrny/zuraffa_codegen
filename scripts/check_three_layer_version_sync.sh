@@ -5,15 +5,16 @@
 # Asserts, on the REAL version line, that the three Layer packages which ship
 # together stay in version parity:
 #
-#   Layer 1  zuraffa_core      (publish_to: none — parity only, never published)
+#   Layer 1  zuraffa_core      (hosted on pub.dev, 8.0.0-dev.N)
 #   Layer 2  zuraffa_codegen   (this package)
 #   Layer 3  zuraffa
 #
 # The expected version is ALWAYS an argument — never hard-coded to a past
 # release. The #48 defect asserted `8.0.0-dev.0`, a downgrade that can never be
-# green because `zuraffa` already publishes `8.0.0-dev.1`; and it required a
-# publish chain starting at `zuraffa_core`, which is `publish_to: none` and so
-# can never be a publish step.
+# green because `zuraffa` already publishes `8.0.0-dev.1`. All three layers are
+# hosted now, so the default publish chain is core → codegen → zuraffa; a
+# `publish_to: none` package named in a chain is still a hard failure (the
+# guard that protected the bootstrapping era stays as a negative control).
 #
 # Usage:
 #   check_three_layer_version_sync.sh <expected-version> [--root <dir>]
@@ -26,8 +27,8 @@
 #                       checkout — the parent of this script's directory.
 #   --publish-chain     explicit comma-separated publish order. Defaults to the
 #                       registry packages in dependency order (core → codegen →
-#                       zuraffa). A publish_to:none package named here is a HARD
-#                       failure.
+#                       zuraffa — all three are hosted). A publish_to:none
+#                       package named here is a HARD failure.
 #
 # Exit codes: 0 all in sync; 1 a mismatch or a none package in the chain;
 #             2 a usage error.
