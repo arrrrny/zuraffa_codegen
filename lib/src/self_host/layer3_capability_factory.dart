@@ -128,14 +128,14 @@ final class Layer3CapabilityFactory {
             ..docs.add(
               '/// Layer 3 `$className` capability provider (ZCG-011).'
               '${provider == Layer3CapabilityProvider.mapI18n ? "\n"
-                  "///\n"
-                  "/// [t] accepts [params] for interface parity but does not\n"
-                  "/// interpolate it; this minimal map double returns the raw\n"
-                  "/// template (or [key] when unmapped)." : ""}'
+                        "///\n"
+                        "/// [t] accepts [params] for interface parity but does not\n"
+                        "/// interpolate it; this minimal map double returns the raw\n"
+                        "/// template (or [key] when unmapped)." : ""}'
               '${provider == Layer3CapabilityProvider.persistedSession ? "\n"
-                  "///\n"
-                  "/// [tokens] is held by reference as the persisted backing\n"
-                  "/// store: external mutations are visible and writes leak out." : ""}',
+                        "///\n"
+                        "/// [tokens] is held by reference as the persisted backing\n"
+                        "/// store: external mutations are visible and writes leak out." : ""}',
             );
           _configureMembers(b, provider);
         }),
