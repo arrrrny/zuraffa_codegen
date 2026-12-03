@@ -15,4 +15,4 @@ The **only hand-written generator** in the Zuraffa v8 stack. It reads `zuraffa_c
 7. `dart analyze --fatal-infos` clean, `dart test` green, on every commit.
 
 ## Version policy (prerelease-first)
-`zorphy: ^3.0.2` (and `zorphy_annotation: ^3.0.2`) and `zuraffa_core: ^8.0.0-dev.N` only. Never `^2.x` / `^7.x`. Publishes on the `8.0.0-dev.N` line through `arrrrny/zuraffa#2257`, version-locked with `zuraffa_core` and `zuraffa`.
+`zorphy: ^3.0.3` (and `zorphy_annotation: ^3.0.3`) and `zuraffa_core: ^8.0.0-dev.N` only. Never `^2.x` / `^7.x`. Publishes on the `8.0.0-dev.N` line through `arrrrny/zuraffa#2257`, version-locked with `zuraffa_core` and `zuraffa`.
