@@ -29,7 +29,7 @@ jobs:
 
       - uses: dart-lang/setup-dart@v1
         with:
-          sdk: "3.13.3"
+          sdk: "3.14.0"
 
       - name: Apply non-breaking floor bumps + file breaking-change issue
         env:
