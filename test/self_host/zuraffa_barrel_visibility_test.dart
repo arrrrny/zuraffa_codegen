@@ -1,0 +1,96 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/self_host/layer3_barrel_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart';
+
+/// Barrel symbol-visibility gate (ZFA-002 / issue #116).
+///
+/// The curated `lib/zuraffa.dart` must re-export an **explicit** symbol
+/// allowlist and hide every compiler-only `Zfa*Descriptor` type. This test
+/// parses the emitted barrel with the analyzer (AGENTS.md rule 1 — never a
+/// regex over source) and asserts, structurally:
+///
+/// - every `export` of a `package:` source carries a `show` clause (no blanket
+///   re-export that would leak the whole core surface, descriptors included);
+/// - the shown set contains the curated runtime symbols and the three
+///   `zorphy_annotation` archetype annotations;
+/// - no shown name is a `*Descriptor` (the structural guarantee that a future
+///   `ZfaCapabilityDescriptor` added to core stays hidden).
+void main() {
+  final barrel = const Layer3BarrelFactory()
+      .emit(spec: const ZfaLayerSpec(), coreVersion: '8.0.0-dev.3')
+      .single
+      .content!;
+
+  final unit = parseString(content: barrel).unit;
+  final exports = unit.directives.whereType<ExportDirective>().toList();
+
+  /// The shown names of every `package:` export, in source order.
+  List<String> shownNames() => [
+    for (final directive in exports)
+      for (final combinator in directive.combinators)
+        if (combinator is ShowCombinator)
+          for (final name in combinator.shownNames) name.name,
+  ];
+
+  test(
+    'every package: export carries a show allowlist (no blanket export)',
+    () {
+      final packageExports = exports
+          .where((d) => (d.uri.stringValue ?? '').startsWith('package:'))
+          .toList();
+      expect(packageExports, isNotEmpty);
+      for (final directive in packageExports) {
+        final uri = directive.uri.stringValue;
+        final hasShow = directive.combinators.any((c) => c is ShowCombinator);
+        expect(
+          hasShow,
+          isTrue,
+          reason:
+              "export '$uri' must have a show clause — a blanket export "
+              're-exports the whole library, descriptors included',
+        );
+      }
+    },
+  );
+
+  test('the shown set is exactly the curated allowlist', () {
+    final expected = const ZfaLayerSpec().publicExports.values
+        .expand((s) => s)
+        .toSet();
+    expect(shownNames().toSet(), expected);
+  });
+
+  test('no compiler-only *Descriptor type is re-exported', () {
+    for (final name in shownNames()) {
+      expect(
+        name.endsWith('Descriptor'),
+        isFalse,
+        reason: '$name is a compiler-only descriptor and must stay hidden',
+      );
+    }
+  });
+
+  test('the curated runtime + annotation symbols are all present', () {
+    final shown = shownNames().toSet();
+    for (final symbol in const <String>[
+      'Result',
+      'AppFailure',
+      'ZfaContext',
+      'ZfaSignal',
+      'ZfaComputed',
+      'ZfaReactionBus',
+      'ZfaStore',
+      'ZfaQuery',
+      'ZfaSyncOutbox',
+      'ZfaUseCase',
+      'ZfaStreamUseCase',
+      'ZorphyEntity',
+      'ZorphyState',
+      'ZorphyIntent',
+    ]) {
+      expect(shown, contains(symbol), reason: '$symbol must be re-exported');
+    }
+  });
+}
