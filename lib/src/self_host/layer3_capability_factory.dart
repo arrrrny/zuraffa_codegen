@@ -11,8 +11,13 @@
 /// - `lib/src/capabilities/in_memory_session_provider.dart`
 /// - `lib/src/capabilities/persisted_session_provider.dart`
 ///
+/// Each provider is a `final class` implementing its Layer 1 service interface
+/// (`ClockService`, `RandomIdService`, `CryptoHashService`, `I18nService`,
+/// `SessionService`) with a deterministic test double and a production variant.
+///
 /// Emission is 100% `package:code_builder` (zero `StringBuffer`), byte-deterministic,
-/// and imports only `package:zuraffa_core` plus external driver packages (`uuid`, `crypto`).
+/// and each provider imports only `package:zuraffa_core` plus the single external
+/// driver package it needs (`uuid`, `crypto`) — no cross-factory imports (leaf axis).
 library;
 
 import 'package:code_builder/code_builder.dart';
@@ -96,7 +101,7 @@ final class Layer3CapabilityFactory {
   };
 
   /// The Layer 1 service interface implemented by [provider].
-  String? _serviceInterface(Layer3CapabilityProvider provider) =>
+  String _serviceInterface(Layer3CapabilityProvider provider) =>
       switch (provider) {
         Layer3CapabilityProvider.systemClock ||
         Layer3CapabilityProvider.virtualClock => 'ClockService',
@@ -108,134 +113,301 @@ final class Layer3CapabilityFactory {
         Layer3CapabilityProvider.persistedSession => 'SessionService',
       };
 
-  /// Emits one `final class <ClassName>Provider` implementing its Layer 1 service.
+  /// Emits one `final class <ClassName> implements <Service>` with real bodies.
   String _emitProvider(String coreVersion, Layer3CapabilityProvider provider) {
     final className = _className(provider);
     final service = _serviceInterface(provider);
     final spec = Library((lib) {
-      lib.directives.addAll([
-        Directive.import('dart:async'),
-        Directive.import(_zuraffaCoreUrl),
-        if (provider == Layer3CapabilityProvider.uuidRandomId)
-          Directive.import('package:uuid/uuid.dart'),
-        if (provider == Layer3CapabilityProvider.sha256CryptoHash)
-          Directive.import('package:crypto/crypto.dart'),
-      ]);
+      lib.directives.addAll(_imports(provider));
       lib.body.add(
         Class((b) {
           b
             ..name = className
             ..modifier = ClassModifier.final$
-            ..implements.add(refer(service!, _zuraffaCoreUrl))
+            ..implements.add(refer(service, _zuraffaCoreUrl))
             ..docs.add(
-              '/// Layer 3 `$className` capability provider (ZCG-011).',
+              '/// Layer 3 `$className` capability provider (ZCG-011).'
+              '${provider == Layer3CapabilityProvider.mapI18n ? "\n"
+                        "///\n"
+                        "/// [t] accepts [params] for interface parity but does not\n"
+                        "/// interpolate it; this minimal map double returns the raw\n"
+                        "/// template (or [key] when unmapped)." : ""}'
+              '${provider == Layer3CapabilityProvider.persistedSession ? "\n"
+                        "///\n"
+                        "/// [tokens] is held by reference as the persisted backing\n"
+                        "/// store: external mutations are visible and writes leak out." : ""}',
             );
-          if (provider == Layer3CapabilityProvider.virtualClock) {
-            b.fields.add(
-              Field(
-                (f) => f
-                  ..name = '_nowMs'
-                  ..modifier = FieldModifier.final$
-                  ..type = refer('int'),
-              ),
-            );
-            b.constructors.add(
-              Constructor(
-                (c) => c
-                  ..constant = true
-                  ..requiredParameters.add(
-                    Parameter(
-                      (p) => p
-                        ..name = 'nowMs'
-                        ..type = refer('int'),
-                    ),
-                  )
-                  ..initializers.add(
-                    refer('_nowMs').assign(refer('nowMs')).code,
-                  ),
-              ),
-            );
-          } else if (provider == Layer3CapabilityProvider.seededRandomId) {
-            b.fields.add(
-              Field(
-                (f) => f
-                  ..name = '_seed'
-                  ..modifier = FieldModifier.final$
-                  ..type = refer('int'),
-              ),
-            );
-            b.constructors.add(
-              Constructor(
-                (c) => c
-                  ..constant = true
-                  ..requiredParameters.add(
-                    Parameter(
-                      (p) => p
-                        ..name = 'seed'
-                        ..type = refer('int'),
-                    ),
-                  )
-                  ..initializers.add(refer('_seed').assign(refer('seed')).code),
-              ),
-            );
-          } else if (provider == Layer3CapabilityProvider.mapI18n) {
-            b.fields.add(
-              Field(
-                (f) => f
-                  ..name = '_messages'
-                  ..modifier = FieldModifier.final$
-                  ..type = refer('Map<String, String>'),
-              ),
-            );
-            b.constructors.add(
-              Constructor(
-                (c) => c
-                  ..constant = true
-                  ..requiredParameters.add(
-                    Parameter(
-                      (p) => p
-                        ..name = 'messages'
-                        ..type = refer('Map<String, String>'),
-                    ),
-                  )
-                  ..initializers.add(
-                    refer('_messages').assign(refer('messages')).code,
-                  ),
-              ),
-            );
-          } else if (provider == Layer3CapabilityProvider.inMemorySession) {
-            b.fields.add(
-              Field(
-                (f) => f
-                  ..name = '_tokens'
-                  ..modifier = FieldModifier.final$
-                  ..type = refer('Map<String, String>'),
-              ),
-            );
-            b.constructors.add(
-              Constructor(
-                (c) => c
-                  ..constant = true
-                  ..requiredParameters.add(
-                    Parameter(
-                      (p) => p
-                        ..name = 'tokens'
-                        ..type = refer('Map<String, String>'),
-                    ),
-                  )
-                  ..initializers.add(
-                    refer('_tokens').assign(refer('tokens')).code,
-                  ),
-              ),
-            );
-          } else {
-            b.constructors.add(Constructor((c) => c..constant = true));
-          }
+          _configureMembers(b, provider);
         }),
       );
     });
     return '${_header(coreVersion)}\n\n${CodeBuilderFactory.emit(spec)}';
   }
+
+  /// The import directives [provider] needs — only what it uses, so the emitted
+  /// output carries no `unused_import`.
+  List<Directive> _imports(Layer3CapabilityProvider provider) => [
+    if (provider == Layer3CapabilityProvider.systemClock ||
+        provider == Layer3CapabilityProvider.virtualClock)
+      Directive.import('dart:async'),
+    if (provider == Layer3CapabilityProvider.seededRandomId)
+      Directive.import('dart:math'),
+    Directive.import(_zuraffaCoreUrl),
+    if (provider == Layer3CapabilityProvider.uuidRandomId)
+      Directive.import('package:uuid/uuid.dart'),
+    if (provider == Layer3CapabilityProvider.sha256CryptoHash)
+      Directive.import('package:crypto/crypto.dart', as: 'crypto'),
+  ];
+
+  /// Adds the fields, constructor, and override methods for [provider].
+  void _configureMembers(ClassBuilder b, Layer3CapabilityProvider provider) {
+    switch (provider) {
+      case Layer3CapabilityProvider.systemClock:
+        b
+          ..constructors.add(Constructor((c) => c..constant = true))
+          ..methods.addAll([
+            _method('now', 'return DateTime.now();', returnType: 'DateTime'),
+            _method(
+              'sleep',
+              'return Future<void>.delayed(duration);',
+              returnType: 'Future<void>',
+              params: [(name: 'duration', type: 'Duration')],
+            ),
+          ]);
+      case Layer3CapabilityProvider.virtualClock:
+        b
+          ..fields.add(
+            Field(
+              (f) => f
+                ..name = '_nowMs'
+                ..modifier = FieldModifier.final$
+                ..type = refer('int'),
+            ),
+          )
+          ..constructors.add(
+            Constructor(
+              (c) => c
+                ..constant = true
+                ..requiredParameters.add(
+                  Parameter(
+                    (p) => p
+                      ..name = 'nowMs'
+                      ..type = refer('int'),
+                  ),
+                )
+                ..initializers.add(refer('_nowMs').assign(refer('nowMs')).code),
+            ),
+          )
+          ..methods.addAll([
+            _method(
+              'now',
+              'return DateTime.fromMillisecondsSinceEpoch(_nowMs);',
+              returnType: 'DateTime',
+            ),
+            _method(
+              'sleep',
+              'return Future<void>.value();',
+              returnType: 'Future<void>',
+              params: [(name: 'duration', type: 'Duration')],
+            ),
+          ]);
+      case Layer3CapabilityProvider.uuidRandomId:
+        b
+          ..constructors.add(Constructor((c) => c..constant = true))
+          ..methods.add(
+            _method(
+              'nextId',
+              'return const Uuid().v4();',
+              returnType: 'String',
+            ),
+          );
+      case Layer3CapabilityProvider.seededRandomId:
+        b
+          ..fields.add(
+            Field(
+              (f) => f
+                ..name = '_random'
+                ..modifier = FieldModifier.final$
+                ..type = refer('Random'),
+            ),
+          )
+          ..constructors.add(
+            Constructor(
+              (c) => c
+                ..requiredParameters.add(
+                  Parameter(
+                    (p) => p
+                      ..name = 'seed'
+                      ..type = refer('int'),
+                  ),
+                )
+                ..initializers.add(
+                  refer(
+                    '_random',
+                  ).assign(refer('Random').call([refer('seed')])).code,
+                ),
+            ),
+          )
+          ..methods.add(
+            _method(
+              'nextId',
+              'return _random.nextInt(1 << 32).toRadixString(16).padLeft(8, \'0\');',
+              returnType: 'String',
+            ),
+          );
+      case Layer3CapabilityProvider.sha256CryptoHash:
+        b
+          ..constructors.add(Constructor((c) => c..constant = true))
+          ..methods.add(
+            _method(
+              'sha256',
+              'return crypto.sha256.convert(bytes).toString();',
+              returnType: 'String',
+              params: [(name: 'bytes', type: 'List<int>')],
+            ),
+          );
+      case Layer3CapabilityProvider.mapI18n:
+        b
+          ..fields.add(
+            Field(
+              (f) => f
+                ..name = '_messages'
+                ..modifier = FieldModifier.final$
+                ..type = refer('Map<String, String>'),
+            ),
+          )
+          ..constructors.add(
+            Constructor(
+              (c) => c
+                ..constant = true
+                ..requiredParameters.add(
+                  Parameter(
+                    (p) => p
+                      ..name = 'messages'
+                      ..type = refer('Map<String, String>'),
+                  ),
+                )
+                ..initializers.add(
+                  refer('_messages').assign(refer('messages')).code,
+                ),
+            ),
+          )
+          ..methods.addAll([
+            _method(
+              'activeLocale',
+              'return \'en\';',
+              returnType: 'String',
+              getter: true,
+            ),
+            _method(
+              't',
+              'return _messages[key] ?? key;',
+              returnType: 'String',
+              params: [(name: 'key', type: 'String')],
+              optionalParams: [(name: 'params', type: 'Map<String, Object?>?')],
+            ),
+          ]);
+      case Layer3CapabilityProvider.inMemorySession:
+        b
+          ..fields.add(
+            Field(
+              (f) => f
+                ..name = '_tokens'
+                ..modifier = FieldModifier.final$
+                ..type = refer('Map<String, Object?>'),
+            ),
+          )
+          ..constructors.add(
+            Constructor(
+              (c) => c
+                ..initializers.add(
+                  refer('_tokens').assign(literalMap(<String, Object?>{})).code,
+                ),
+            ),
+          )
+          ..methods.addAll(_sessionMethods());
+      case Layer3CapabilityProvider.persistedSession:
+        b
+          ..fields.add(
+            Field(
+              (f) => f
+                ..name = '_tokens'
+                ..modifier = FieldModifier.final$
+                ..type = refer('Map<String, Object?>'),
+            ),
+          )
+          ..constructors.add(
+            Constructor(
+              (c) => c
+                ..requiredParameters.add(
+                  Parameter(
+                    (p) => p
+                      ..name = 'tokens'
+                      ..type = refer('Map<String, Object?>'),
+                  ),
+                )
+                ..initializers.add(
+                  refer('_tokens').assign(refer('tokens')).code,
+                ),
+            ),
+          )
+          ..methods.addAll(_sessionMethods());
+    }
+  }
+
+  /// The three `SessionService` methods shared by the session providers.
+  List<Method> _sessionMethods() => [
+    _method(
+      'read',
+      'return _tokens[key];',
+      returnType: 'Object?',
+      params: [(name: 'key', type: 'String')],
+    ),
+    _method(
+      'write',
+      '_tokens[key] = value;',
+      returnType: 'void',
+      params: [(name: 'key', type: 'String'), (name: 'value', type: 'Object?')],
+    ),
+    _method('clear', '_tokens.clear();', returnType: 'void'),
+  ];
+
+  /// A single `@override` method (or getter) with a code body.
+  Method _method(
+    String name,
+    String body, {
+    required String returnType,
+    List<({String name, String type})> params = const [],
+    List<({String name, String type})> optionalParams = const [],
+    bool getter = false,
+  }) => Method((m) {
+    m
+      ..name = name
+      ..returns = refer(returnType)
+      ..annotations.add(refer('override'))
+      ..body = Code(body);
+    if (getter) {
+      m.type = MethodType.getter;
+    }
+    for (final param in params) {
+      m.requiredParameters.add(
+        Parameter((p) {
+          p
+            ..name = param.name
+            ..type = refer(param.type);
+        }),
+      );
+    }
+    for (final param in optionalParams) {
+      m.optionalParameters.add(
+        Parameter((p) {
+          p
+            ..name = param.name
+            ..type = refer(param.type);
+        }),
+      );
+    }
+  });
 
   String _header(String coreVersion) =>
       '// GENERATED BY zuraffa_codegen — DO NOT EDIT\n'
