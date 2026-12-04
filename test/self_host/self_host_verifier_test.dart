@@ -174,4 +174,31 @@ void main() {
       expect(result.drifted, isEmpty);
     },
   );
+
+  test('a v7 (non-Layer-3) target is refused before any drift diff', () async {
+    // A target whose pubspec is on the v7 line can only ever produce false
+    // drift against v8 output. The verifier refuses it up front — no file is
+    // reported as drifted (issue #129).
+    await seedGoodTree();
+    for (final pubspec in [
+      '${zuraffaDir.path}/pubspec.yaml',
+      '${zuraffaFlutterDir.path}/pubspec.yaml',
+    ]) {
+      File(pubspec).writeAsStringSync(
+        File(pubspec).readAsStringSync().replaceAll(
+          RegExp(r'^version: .*$', multiLine: true),
+          'version: 7.6.1',
+        ),
+      );
+    }
+
+    final result = await SelfHostVerifier().verify(
+      manifest: manifest,
+      zuraffaDir: zuraffaDir.path,
+      zuraffaFlutterDir: zuraffaFlutterDir.path,
+    );
+
+    expect(result.ok, isFalse);
+    expect(result.drifted, isEmpty);
+  });
 }

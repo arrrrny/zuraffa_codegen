@@ -91,14 +91,16 @@ void main() {
     expect(result.report, contains('--> fix:'));
   });
 
-  test('a missing layer package is a refusal', () {
-    writePackage('zuraffa_core', '8.0.0-dev.1');
+  test('a missing required layer package is a refusal', () {
+    // `zuraffa_core` (Layer 1) is required; when it is absent the contract
+    // refuses and names it (the doctor maps this to the unavailable/usage exit).
     writePackage('zuraffa', '8.0.0-dev.1');
+    writePackage('zuraffa_flutter', '8.0.0-dev.1');
 
     final result = run();
 
     expect(result.ok, isFalse);
-    expect(result.report, contains('zuraffa_flutter'));
+    expect(result.report, contains('zuraffa_core'));
     expect(result.report, contains('--> fix:'));
   });
 
@@ -125,5 +127,19 @@ void main() {
 
     expect(result.ok, isFalse);
     expect(result.report, contains('--> fix:'));
+  });
+
+  test('an unresolved optional Layer 3 package is skipped, not a refusal', () {
+    // `zuraffa_flutter` is an optional Layer 3 package (a test-time fixture,
+    // never a `dependencies` entry). When it does not resolve the contract
+    // reports it as skipped and stays OK (exit 0) — issue #129.
+    writePackage('zuraffa_core', '8.0.0-dev.1');
+    writePackage('zuraffa', '8.0.0-dev.1');
+
+    final result = run();
+
+    expect(result.ok, isTrue, reason: result.report);
+    expect(result.report, contains('skipped'));
+    expect(result.report, contains('zuraffa_flutter'));
   });
 }
