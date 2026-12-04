@@ -1,3 +1,11 @@
+## 8.0.0-dev.6
+
+- Add `ZfaLayerSpec` (curated `publicExports` allowlist) and
+  `Layer3BarrelFactory`, emitting `lib/zuraffa.dart` as one
+  `Directive.export(show:)` per source library so compiler-only `Zfa*Descriptor`
+  types are structurally hidden; wired into `ZuraffaPackageEmitter._barrel`
+  (arrrrny/zuraffa_codegen#116, ZFA-002).
+
 ## 8.0.0-dev.5
 
 - Move every active core gate and scaffold from bootstrap git/path sources to
