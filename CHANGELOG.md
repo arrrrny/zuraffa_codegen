@@ -1,3 +1,24 @@
+## 8.0.0-dev.7
+
+- Add `Layer3DiBootstrapFactory` (ZCG-011 / #106). It consumes
+  `ZfaLayerSpec.diContract` and emits the three DI and bootstrap files for
+  Layer 3: `lib/src/di/zfa_container.dart` (a zero-reflection typed locator),
+  `lib/src/di/get_it_container_adapter.dart` (a `get_it`-shaped bridge) and
+  `lib/src/di/zuraffa_bootstrap.dart` — the composition root that registers
+  every `ZorphyEntityDescriptor<T>` into a `ZfaTypeRegistry`, honors
+  `ZfaDiBootstrapDescriptor.eagerSingletons` (eager versus first-resolve store),
+  and supervises the `ZfaSyncOutbox` / `ZfaReactionBus`.
+- Add `Layer3TestingFactory` (#107). It consumes
+  `ZfaLayerSpec.testingContract` and emits the `lib/zuraffa_testing.dart` barrel
+  plus the four testing support files — `zfa_proof_harness.dart`,
+  `world_differential_gate.dart`, `fault_injecting_datasource.dart` and
+  `fault_injecting_provider.dart`. Each emitted file imports only the published
+  `package:zuraffa_core` surface it consumes (no cross-factory imports), so the
+  output resolves and compiles clean against pub.dev.
+- Both axes emit through `package:code_builder` (zero `StringBuffer`), are
+  byte-deterministic, and signal contract misuse through the typed
+  `ZfaMisuseError` with a `fixHint` rather than a raw exception.
+
 ## 8.0.0-dev.6
 
 - Add `ZfaLayerSpec` (curated `publicExports` allowlist) and
