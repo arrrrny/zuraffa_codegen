@@ -34,7 +34,15 @@ CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
     final sub = args.isEmpty ? 'help' : args.first;
     final rest = args.length > 1 ? args.sublist(1) : <String>[];
     final options = _Options.parse(rest, context);
-    if (options == null) return ExitProtocol.usage;
+    if (options == null) {
+      // The exit protocol requires every non-zero exit to end with a
+      // machine-actionable fix line; the specific grammar error was printed by
+      // the parser above (zuraffa_codegen#132).
+      context.stderr.writeln(
+        ExitProtocol.fixLine('run `zfa self-host --help` for the grammar'),
+      );
+      return ExitProtocol.usage;
+    }
     // Reject flags that do not apply to the chosen subcommand rather than
     // parsing and silently ignoring them (e.g. `emit --strict`).
     if (sub == 'emit' && options.strict) {

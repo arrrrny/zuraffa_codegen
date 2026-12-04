@@ -11,6 +11,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import '../patterns/usecase_patterns.dart';
+import '../shared/spec_library.dart';
 
 /// Builds one use-case class from its orchestration inputs.
 abstract final class UseCaseFactory {
@@ -59,6 +60,196 @@ abstract final class UseCaseFactory {
         ..constructors.add(constructor)
         ..methods.addAll(methods),
     );
+  }
+
+  /// A durable use case: `class <Name>UseCase extends ZfaDurableUseCase<I, O>`
+  /// plus the `register<Name>DurableTask` helper the Layer 3 bootstrap calls, so
+  /// `ZfaTaskRegistry.resumeAll` can rehydrate it after a restart (ZFC-022).
+  ///
+  /// Identity is **structural**: [identityFields] become the `extractIdentity`
+  /// map and the kernel derives the task id from it, so a per-run trace or span
+  /// id can never leak into a task's identity (ZFC-022 / ZFA009).
+  ///
+  /// Each phase is checkpointed by the kernel before it acts, declares its own
+  /// wire codecs, and carries an optional compensating call keyed
+  /// `runtime.idempotencyKey('compensate')` — the kernel runs it on a
+  /// non-cancelled cleanup context.
+  static Library durableUseCase({
+    required String name,
+    required String inputType,
+    required String outputType,
+    required int version,
+    required List<String> identityFields,
+    required List<String> dependencies,
+    required List<DurablePhase> phases,
+  }) {
+    final inputRef = refer(inputType);
+    final outputRef = refer(outputType);
+    final wireModeRef = refer('ZorphyWireMode', SpecUrls.zorphyAnnotation);
+    final phaseRef = refer('ZfaTaskPhase', SpecUrls.zuraffaCore);
+    final registryRef = refer('ZfaTaskRegistry', SpecUrls.zuraffaCore);
+    final registryParam = refer('registry');
+    final taskType = TypeReference(
+      (b) => b
+        ..symbol = 'ZfaTask'
+        ..url = SpecUrls.zuraffaCore
+        ..types.addAll(<Reference>[inputRef, outputRef]),
+    );
+    final baseType = TypeReference(
+      (b) => b
+        ..symbol = 'ZfaDurableUseCase'
+        ..url = SpecUrls.zuraffaCore
+        ..types.addAll(<Reference>[inputRef, outputRef]),
+    );
+
+    final fields = <Field>[
+      for (final dependency in dependencies)
+        Field(
+          (f) => f
+            ..name = _fieldName(dependency)
+            ..modifier = FieldModifier.final$
+            ..type = refer(dependency),
+        ),
+    ];
+    final constructor = Constructor(
+      (c) => c
+        ..requiredParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'runner'
+              ..toSuper = true,
+          ),
+        )
+        ..requiredParameters.addAll([
+          for (final dependency in dependencies)
+            Parameter(
+              (p) => p
+                ..name = _fieldName(dependency)
+                ..toThis = true,
+            ),
+        ]),
+    );
+
+    final buildTask = Method(
+      (m) => m
+        ..name = 'buildTask'
+        ..annotations.add(refer('override'))
+        ..returns = taskType
+        ..requiredParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'input'
+              ..type = inputRef,
+          ),
+        )
+        ..body = Code.scope((a) {
+          final identityEntries = [
+            for (final field in identityFields) "      '$field': input.$field,",
+          ].join('\n');
+          final phaseEntries = [
+            for (final phase in phases) _durablePhase(a, phase),
+          ].join('\n');
+          return '''
+    return ${a(taskType)}(
+      name: ${literalString(name)},
+      version: $version,
+      input: input,
+      extractIdentity: (input) => <String, Object?>{
+$identityEntries
+      },
+      encodeInitialInput: (value) => value.toWire(),
+      decodeFinalOutput: (wire) =>
+          ${a(outputRef)}.fromWire(wire, mode: ${a(wireModeRef)}.strict).valueOrThrow,
+      phases: <${a(phaseRef)}<Object?, Object?>>[
+$phaseEntries
+      ],
+    );''';
+        }),
+    );
+
+    final cls = Class(
+      (b) => b
+        ..name = '${name}UseCase'
+        ..modifier = ClassModifier.final$
+        ..extend = baseType
+        ..fields.addAll(fields)
+        ..constructors.add(constructor)
+        ..methods.add(buildTask),
+    );
+
+    final register = Method(
+      (m) => m
+        ..name = 'register${name}DurableTask'
+        ..returns = refer('void')
+        ..requiredParameters.addAll(<Parameter>[
+          Parameter(
+            (p) => p
+              ..name = 'registry'
+              ..type = registryRef,
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'useCase'
+              ..type = refer('${name}UseCase'),
+          ),
+        ])
+        ..body = Code.scope(
+          (a) =>
+              '''
+    ${a(registryParam)}.register<${a(inputRef)}, ${a(outputRef)}>(
+      taskName: ${literalString(name)},
+      decodeInitialInput: (wire) =>
+          ${a(inputRef)}.fromWire(wire, mode: ${a(wireModeRef)}.strict).valueOrThrow,
+      buildTask: useCase.buildTask,
+    );''',
+        ),
+    );
+
+    return Library(
+      (b) => b
+        ..body.add(cls)
+        ..body.add(register),
+    );
+  }
+
+  /// One emitted `ZfaTaskPhase` entry.
+  ///
+  /// Kept as source text rather than nested AST because a phase is a chain of
+  /// closures; the type references still go through `refer`, so the emitter
+  /// owns import allocation exactly as it does for the class itself.
+  static String _durablePhase(
+    String Function(Reference) a,
+    DurablePhase phase,
+  ) {
+    final inRef = refer(phase.inputType);
+    final outRef = refer(phase.outputType);
+    final wireMode = refer('ZorphyWireMode', SpecUrls.zorphyAnnotation);
+    final phaseRef = refer('ZfaTaskPhase', SpecUrls.zuraffaCore);
+    final compensate = phase.compensateMethod == null
+        ? ''
+        : '''
+        compensate: (committedOutput, runtime) =>
+            ${phase.serviceField}.${phase.compensateMethod}(
+              committedOutput,
+              requestId: runtime.idempotencyKey('compensate'),
+              context: runtime.context,
+            ),''';
+    return '''
+        ${a(phaseRef)}<${a(inRef)}, ${a(outRef)}>(
+          name: ${literalString(phase.name)},
+          decodeInput: (wire) =>
+              ${a(inRef)}.fromWire(wire, mode: ${a(wireMode)}.strict).valueOrThrow,
+          encodeInput: (value) => value.toWire(),
+          decodeOutput: (wire) =>
+              ${a(outRef)}.fromWire(wire, mode: ${a(wireMode)}.strict).valueOrThrow,
+          encodeOutput: (value) => value.toWire(),
+          execute: (stepInput, runtime) =>
+              ${phase.serviceField}.${phase.executeMethod}(
+                stepInput,
+                requestId: runtime.idempotencyKey(),
+                context: runtime.context,
+              ),$compensate
+        ),''';
   }
 
   static Method _execute(
@@ -112,4 +303,40 @@ abstract final class UseCaseFactory {
 
   static String _fieldName(String typeName) =>
       '_${typeName[0].toLowerCase()}${typeName.substring(1)}';
+}
+
+/// One checkpointed step of a durable use case.
+///
+/// [serviceField] is the constructor-injected dependency the phase calls;
+/// [executeMethod] and [compensateMethod] are its capability methods. Both take
+/// a `requestId`, so exactly-once is enforced by the kernel's idempotency store
+/// rather than by the emitter.
+final class DurablePhase {
+  /// Creates one phase description.
+  const DurablePhase({
+    required this.name,
+    required this.inputType,
+    required this.outputType,
+    required this.serviceField,
+    required this.executeMethod,
+    this.compensateMethod,
+  });
+
+  /// The phase name recorded in every checkpoint.
+  final String name;
+
+  /// The wire-decodable input type of this phase.
+  final String inputType;
+
+  /// The wire-encodable output type of this phase.
+  final String outputType;
+
+  /// The injected field the phase delegates to.
+  final String serviceField;
+
+  /// The capability method that performs the effect.
+  final String executeMethod;
+
+  /// The capability method that reverses it, when the effect is compensatable.
+  final String? compensateMethod;
 }

@@ -2,6 +2,7 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart' hide PatternField;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/ast/entity_field_resolver.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/service_patterns.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
@@ -92,13 +93,17 @@ Future<Map<String, String>> _emitAllPlugins(
           intentType: 'AddToCartIntent',
           kind: UseCaseKind.use,
           dependencies: ['CartRepository'],
-        ),
-        UseCaseSpec(
-          name: 'WatchCart',
-          outputType: 'Cart',
-          intentType: 'WatchCartIntent',
-          kind: UseCaseKind.watch,
-          dependencies: const [],
+          durable: true,
+          identityFields: const ['cartId'],
+          phases: const [
+            DurablePhase(
+              name: 'add',
+              inputType: 'AddToCartIntent',
+              outputType: 'Cart',
+              serviceField: '_cartRepository',
+              executeMethod: 'save',
+            ),
+          ],
         ),
       ],
     ).plan(generation).then((p) => p.operations),
@@ -150,26 +155,29 @@ void main() {
       expect(emitted, isNotEmpty);
     });
 
-    test(
-      'no top-level function/method (catches `return this;` at library scope)',
-      () {
-        for (final entry in emitted.entries) {
-          final unit = _parseClean(entry.key, entry.value);
-          final topLevelFunctions = unit.declarations
-              .whereType<FunctionDeclaration>()
-              .map((f) => f.name.lexeme)
-              .toList();
+    test('only durable task-registry helpers live at library scope', () {
+      // A durable use case legitimately needs one top-level helper so the
+      // Layer 3 bootstrap can register it for `resumeAll` (ZFC-022 #25).
+      // Anything else at library scope still means an instance member leaked
+      // out of its class.
+      final helper = RegExp(r'^register\w+DurableTask$');
+      for (final entry in emitted.entries) {
+        final unit = _parseClean(entry.key, entry.value);
+        final topLevelFunctions = unit.declarations
+            .whereType<FunctionDeclaration>()
+            .map((f) => f.name.lexeme)
+            .toList();
+        for (final name in topLevelFunctions) {
           expect(
-            topLevelFunctions,
-            isEmpty,
+            name,
+            matches(helper),
             reason:
-                '${entry.key} emits top-level function(s) '
-                '$topLevelFunctions — an instance member was emitted at '
-                'library scope',
+                '${entry.key} emits unexpected top-level function "$name" — '
+                'only `register<Name>DurableTask` belongs at library scope',
           );
         }
-      },
-    );
+      }
+    });
 
     test(
       'every non-late `final` instance field is initialized by a constructor '

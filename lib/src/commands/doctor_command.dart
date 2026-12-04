@@ -11,6 +11,7 @@ library;
 
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
+import 'package:zuraffa_codegen/src/cli/strict_args.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 import 'package:zuraffa_codegen/src/skew/skew_contract.dart';
 
@@ -19,6 +20,7 @@ CliCommand doctorCommand() => CliCommand(
   name: 'doctor',
   usage: 'run the proof chain + three-layer skew health check',
   run: (args, context) async {
+    rejectUnknownFlags(args, allowed: const {'--help', '-h'});
     if (args.contains('--help') || args.contains('-h')) {
       context.stdout.writeln('usage: zfa doctor [-C <project>]');
       return ExitProtocol.success;
