@@ -11,9 +11,9 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import 'cli_runner.dart';
+import 'strict_args.dart';
 import 'binary_staleness.dart';
 import 'exit_protocol.dart';
-import 'strict_args.dart';
 
 /// Runs one external command in [workingDirectory]. Injectable so tests never
 /// invoke the real Dart toolchain.

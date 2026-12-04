@@ -66,6 +66,22 @@ void main() {
     expect(outcome.report, contains('error'));
   });
 
+  test('tears the sandbox down unless keepSandbox is set', () async {
+    final outcome = await runCheckSandbox(
+      root: root.path,
+      operations: [
+        FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+      ],
+      runner: (_, _) async => ProcessResult(0, 0, '', ''),
+    );
+    expect(outcome.sandboxPath, isNull);
+    final sandboxRoot = Directory('${root.path}/.dart_tool/zfa_check_sandbox');
+    expect(
+      sandboxRoot.existsSync() ? sandboxRoot.listSync() : const [],
+      isEmpty,
+    );
+  });
+
   test('keeps the sandbox path when keepSandbox is set', () async {
     final outcome = await runCheckSandbox(
       root: root.path,
