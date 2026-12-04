@@ -2,11 +2,14 @@
 ///
 /// `zfa doctor` is the operator's one-shot health check: it runs the
 /// [ProofChainRunner] (boundary + receipts) and the [SkewContract] (three-layer
-/// major/surface compatibility) and prints a combined verdict. It exits `0`
-/// only when every check is clean, `1` on a boundary/receipt failure and `3`
-/// (the repo's drift code) on a layer skew — the same codes the underlying
-/// gates use, so an agent parses one protocol. The command is a pure function
-/// of the tree.
+/// major/surface compatibility) and prints a combined verdict. It exits `0` only
+/// when every check is clean, `1` on a boundary/receipt failure, `2` (usage)
+/// when a **required** layer cannot be resolved and `3` (the repo's drift code)
+/// on a **resolved-but-skewed** layer — the same codes the underlying gates use,
+/// so an agent parses one protocol. An **optional** Layer 3 package
+/// (`zuraffa` / `zuraffa_flutter`) that does not resolve is reported as
+/// `skipped` and still exits `0`; `--strict` escalates that skip back to a
+/// failure (issue #129). The command is a pure function of the tree.
 library;
 
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
@@ -27,7 +30,15 @@ CliCommand doctorCommand({PathShadow? shadow}) => CliCommand(
   run: (args, context) async {
     rejectUnknownFlags(args, allowed: const {'--strict', '--help', '-h'});
     if (args.contains('--help') || args.contains('-h')) {
-      context.stdout.writeln('usage: zfa doctor [-C <project>] [--strict]');
+      context.stdout.writeln(
+        'usage: zfa doctor [-C <project>] [--strict]\n'
+        '\n'
+        'Runs the proof chain (boundary + receipts) and the three-layer skew\n'
+        'check. Exit codes: 0 clean, 1 proof failure, 2 a required layer is\n'
+        'unavailable, 3 a layer is resolved but skewed.\n'
+        '  --strict   treat an unresolved optional Layer 3 package as a failure\n'
+        '             instead of reporting it as skipped',
+      );
       return ExitProtocol.success;
     }
     final strict = args.contains('--strict');
@@ -43,13 +54,20 @@ CliCommand doctorCommand({PathShadow? shadow}) => CliCommand(
     final proof = ProofChainRunner(root: base).run();
     context.stdout.writeln(proof.report);
 
-    final skew = SkewContract(root: base).run();
+    final skew = SkewContract(root: base, strict: strict).run();
     context.stdout.writeln(skew.report);
 
     if (!proof.ok) return ExitProtocol.failure;
     if (shadowWarning != null && strict) return ExitProtocol.drift;
-    if (!skew.ok) return ExitProtocol.drift;
-    context.stdout.writeln('doctor: OK');
-    return ExitProtocol.success;
+    switch (skew.outcome) {
+      case SkewOutcome.skewed:
+        return ExitProtocol.drift;
+      case SkewOutcome.unavailable:
+        return ExitProtocol.usage;
+      case SkewOutcome.skipped:
+      case SkewOutcome.clean:
+        context.stdout.writeln('doctor: OK');
+        return ExitProtocol.success;
+    }
   },
 );
