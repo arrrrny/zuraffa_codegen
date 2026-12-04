@@ -14,6 +14,13 @@
 /// The precedence is boundary > missing > skew > drift > clean, so the most
 /// actionable structural failure wins. Every non-clean report ends with a
 /// `--> fix:` line.
+///
+/// [ProofChainRunner.strict] decides how `ZFA009` (deterministic durable task
+/// identity) is graded. It is the newest rule and lands on trees that predate
+/// it, so by default its findings are reported as **warnings** that do not
+/// change the verdict; under `strict: true` (the `zfa proof check --strict`
+/// gate) they are boundary violations like every other rule. Every other rule
+/// is always a violation.
 library;
 
 import 'dart:convert';
@@ -59,13 +66,22 @@ class ProofReceipt {
 /// The verdict of one proof-chain run.
 class ProofChainResult {
   /// Creates a verdict.
-  const ProofChainResult({required this.exitCode, required this.report});
+  const ProofChainResult({
+    required this.exitCode,
+    required this.report,
+    this.warnings = const <BoundaryViolation>[],
+  });
 
   /// The proof exit code (see [ProofChainRunner]).
   final int exitCode;
 
   /// The human-readable report, ending with a `--> fix:` line when non-clean.
   final String report;
+
+  /// The `ZFA009` findings graded as warnings by a non-strict run, in the
+  /// auditor's `(path, code, message)` order. Always empty under
+  /// [ProofChainRunner.strict], where they are violations instead.
+  final List<BoundaryViolation> warnings;
 
   /// True when the tree is clean (exit `0`).
   bool get ok => exitCode == ProofChainRunner.exitClean;
@@ -74,13 +90,20 @@ class ProofChainResult {
 /// Runs the proof.v2 boundary + receipt gates over a tree.
 final class ProofChainRunner {
   /// Creates a runner over [root].
-  const ProofChainRunner({required this.root, this.expectedMajor = '8'});
+  const ProofChainRunner({
+    required this.root,
+    this.expectedMajor = '8',
+    this.strict = false,
+  });
 
   /// The source tree to verify.
   final String root;
 
   /// The generator major every receipt must match, e.g. `'8'`.
   final String expectedMajor;
+
+  /// Whether `ZFA009` findings fail the run instead of being warned about.
+  final bool strict;
 
   /// Exit `0` — clean.
   static const int exitClean = 0;
@@ -97,9 +120,27 @@ final class ProofChainRunner {
   /// Exit `4` — version skew.
   static const int exitVersionSkew = 4;
 
+  /// The rule [strict] grades: hard violation when strict, warning otherwise.
+  static const BoundaryRule strictRule = BoundaryRule.durableTaskIdentity;
+
+  /// Whether [violation] fails the run under this runner's [strict] setting.
+  bool isViolation(BoundaryViolation violation) =>
+      strict || violation.rule != strictRule;
+
+  /// The findings of this run that fail the verdict, in auditor order.
+  ///
+  /// Exposed so a caller rendering the verdict elsewhere (the `doctor`
+  /// command, an editor integration) grades `ZFA009` exactly as the chain
+  /// does instead of re-deriving the rule.
+  List<BoundaryViolation> violationsOf(List<BoundaryViolation> findings) =>
+      findings.where(isViolation).toList(growable: false);
+
   /// Runs the boundary auditor and the receipt verifier.
   ProofChainResult run() {
-    final boundary = BoundaryHygieneAuditor(root: root).audit();
+    final findings = BoundaryHygieneAuditor(root: root).audit();
+    final warnings =
+        findings.where((finding) => !isViolation(finding)).toList();
+    final boundary = findings.where(isViolation).toList();
     if (boundary.isNotEmpty) {
       final lines = <String>['proof: boundary violation(s):'];
       for (final v in boundary) {
@@ -108,6 +149,7 @@ final class ProofChainRunner {
       return ProofChainResult(
         exitCode: exitBoundary,
         report: '${lines.join('\n')}\n',
+        warnings: warnings,
       );
     }
 
@@ -130,6 +172,7 @@ final class ProofChainRunner {
       return ProofChainResult(
         exitCode: exitMissingReceipt,
         report: '${lines.join('\n')}\n',
+        warnings: warnings,
       );
     }
 
@@ -153,6 +196,7 @@ final class ProofChainRunner {
       return ProofChainResult(
         exitCode: exitVersionSkew,
         report: '${lines.join('\n')}\n',
+        warnings: warnings,
       );
     }
 
@@ -178,12 +222,14 @@ final class ProofChainRunner {
       return ProofChainResult(
         exitCode: exitDrift,
         report: '${lines.join('\n')}\n',
+        warnings: warnings,
       );
     }
 
-    return const ProofChainResult(
+    return ProofChainResult(
       exitCode: exitClean,
       report: 'proof: OK (receipts clean, no boundary violations)',
+      warnings: warnings,
     );
   }
 

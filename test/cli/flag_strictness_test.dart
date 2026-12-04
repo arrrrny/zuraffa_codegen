@@ -62,22 +62,58 @@ void main() {
       }
     });
 
-    test('proof check rejects --strict (never a silent no-op)', () async {
+    test('proof check --strict is a declared flag that takes effect', () async {
+      // The flag used to be rejected here because nothing strict ever ran
+      // (the original #132 false green). It is now the ZFA009 gate, so the
+      // proof that it is not a silent no-op is behavioural: the same
+      // ZFA009 tree warns and exits 0 without it, and fails with it.
+      final root = Directory.systemTemp.createTempSync('zfa_proof_strict_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File('${root.path}/lib/order_task.dart')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('''
+ZfaTask<Object?, Object?> buildTask(Object? input, ZfaContext context) =>
+    ZfaTask<Object?, Object?>(
+      name: 'Order',
+      version: 1,
+      input: input,
+      extractIdentity: (item) => <String, Object?>{'ts': DateTime.now()},
+      encodeInitialInput: (i) => i,
+      decodeFinalOutput: (w) => w,
+      phases: const <ZfaTaskPhase<Object?, Object?>>[],
+    );
+''');
+
+      final warned = StringBuffer();
+      final warnErr = StringBuffer();
+      final lenient = await fullRunner().run(
+        ['proof', 'check', '-C', root.path],
+        out: warned,
+        err: warnErr,
+      );
+      expect(
+        lenient,
+        ExitProtocol.success,
+        reason: 'ZFA009 is a warning without --strict\n'
+            'stdout: ${warned.toString()}\nstderr: ${warnErr.toString()}',
+      );
+      expect(warnErr.toString(), contains('ZFA009'));
+
       final out = StringBuffer();
       final err = StringBuffer();
       final code = await fullRunner().run(
-        ['proof', 'check', '--strict'],
+        ['proof', 'check', '--strict', '-C', root.path],
         out: out,
         err: err,
       );
       expect(
         code,
-        ExitProtocol.usage,
-        reason:
-            '`proof check --strict` must exit 2, got $code\n'
+        ExitProtocol.failure,
+        reason: '`proof check --strict` must fail on ZFA009, got $code\n'
             'stdout: ${out.toString()}\nstderr: ${err.toString()}',
       );
-      expect(err.toString(), contains('--> fix: run `zfa proof --help`'));
+      expect(out.toString(), contains('ZFA009'));
+      expect(out.toString(), contains('--> fix:'));
     });
 
     test(

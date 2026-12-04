@@ -56,7 +56,10 @@ enum BoundaryRule {
   noBoolFlags('ZFA007'),
 
   /// UI & store contract skew (`ZFA008`).
-  contractSkew('ZFA008');
+  contractSkew('ZFA008'),
+
+  /// Deterministic durable task identity (`ZFA009`).
+  durableTaskIdentity('ZFA009');
 
   /// Creates a rule with its wire [code].
   const BoundaryRule(this.code);
@@ -90,16 +93,24 @@ enum BoundaryRule {
     contractSkew =>
       'align the UiScreenDocument binding paths and contractId selectors with '
           'the @ZorphyState / @ZorphyEntity fields and ZfaTypeRegistry',
+    durableTaskIdentity =>
+      'pass deterministic intent fields (e.g., input.orderId) instead of '
+          'runtime context, wall-clock reads or random generators',
   };
 }
 
 /// One rule violation at [path].
 class BoundaryViolation {
   /// Creates a violation of [rule] at [path] with [message].
+  ///
+  /// [line] and [column] locate the offending token for rules that report a
+  /// precise position (`ZFA009`); the tree-scoped rules leave them at `0`.
   const BoundaryViolation({
     required this.rule,
     required this.path,
     required this.message,
+    this.line = 0,
+    this.column = 0,
   });
 
   /// The rule that was broken.
@@ -111,8 +122,20 @@ class BoundaryViolation {
   /// What is wrong, in one line.
   final String message;
 
+  /// The 1-based source line of the offending token, or `0` when unlocated.
+  final int line;
+
+  /// The 1-based source column of the offending token, or `0` when unlocated.
+  final int column;
+
   /// The stable `ZFA0NN` code.
   String get code => rule.code;
+
+  /// The stable `ZFA0NN` code, under its wire name.
+  String get ruleId => rule.code;
+
+  /// The repo-relative path of the offending file, under its wire name.
+  String get filePath => path;
 
   /// The full report line, ending with the `--> fix:` prescription.
   String get reportLine => '$code $path: $message\n--> fix: ${rule.fixHint}';
@@ -124,13 +147,51 @@ class BoundaryViolation {
 /// Audits a source tree for the proof.v2 boundary rules.
 final class BoundaryHygieneAuditor {
   /// Creates an auditor over [root].
-  const BoundaryHygieneAuditor({required this.root});
+  ///
+  /// [root] is optional: an auditor built without one still answers
+  /// [auditSource] / [auditUnit], the single-source seam a generator runs over
+  /// its own emitted output before the file ever reaches a tree.
+  const BoundaryHygieneAuditor({this.root});
 
-  /// The source tree to audit.
-  final String root;
+  /// The source tree to audit, or `null` for a source-only auditor.
+  final String? root;
+
+  /// Parses [source] and runs every boundary hygiene check over it,
+  /// attributing any findings to [filePath].
+  List<BoundaryViolation> auditSource({
+    required String source,
+    required String filePath,
+  }) {
+    final parsed = parseString(content: source, throwIfDiagnostics: false);
+    return auditUnit(parsed.unit, filePath);
+  }
+
+  /// Audits a parsed [unit] and returns its violations sorted by source
+  /// offset (`line`, then `column`), then by `(code, message)`.
+  List<BoundaryViolation> auditUnit(CompilationUnit unit, String filePath) {
+    final violations = <BoundaryViolation>[];
+    _auditFile(filePath, unit, violations);
+    violations.sort((a, b) {
+      final byLine = a.line.compareTo(b.line);
+      if (byLine != 0) return byLine;
+      final byColumn = a.column.compareTo(b.column);
+      if (byColumn != 0) return byColumn;
+      final byCode = a.code.compareTo(b.code);
+      if (byCode != 0) return byCode;
+      return a.message.compareTo(b.message);
+    });
+    return List<BoundaryViolation>.unmodifiable(violations);
+  }
 
   /// Every violation in the tree, sorted by `(path, code, message)`.
   List<BoundaryViolation> audit() {
+    final root = this.root;
+    if (root == null) {
+      throw StateError(
+        'BoundaryHygieneAuditor.audit() needs a root --> fix: construct it '
+        'with root: <tree>, or call auditSource(source:, filePath:).',
+      );
+    }
     final violations = <BoundaryViolation>[];
     final libDir = Directory(p.join(root, 'lib'));
     if (!libDir.existsSync()) return const [];
@@ -248,6 +309,52 @@ final class BoundaryHygieneAuditor {
         );
       }
     }
+
+    // ZFA009 — deterministic durable task identity.
+    _auditDurableTaskIdentity(unit, relPath, out);
+  }
+
+  /// `ZFA009`: ensures `ZfaTask.extractIdentity` never captures ephemeral
+  /// runtime context (`context.traceId`, `context.spanId`, `context.deadline`,
+  /// `context.clock`, `context.cancellation`, `context.budget`), wall-clock
+  /// reads (`DateTime.now`, `DateTime.timestamp`), or non-deterministic
+  /// generators (`Uuid`, `Random`, `Stopwatch`), while permitting canonical
+  /// domain properties accessed on the intent parameter (`input.deadline`,
+  /// `input.traceId`, `input.uuid`, etc.).
+  void _auditDurableTaskIdentity(
+    CompilationUnit unit,
+    String filePath,
+    List<BoundaryViolation> out,
+  ) {
+    final localFunctions = _collectLocalFunctions(unit);
+    unit.visitChildren(
+      _ZfaTaskInvocationVisitor(
+        unit: unit,
+        filePath: filePath,
+        localFunctions: localFunctions,
+        violations: out,
+      ),
+    );
+  }
+
+  Map<String, FunctionExpression> _collectLocalFunctions(CompilationUnit unit) {
+    final functions = <String, FunctionExpression>{};
+    for (final declaration in unit.declarations) {
+      if (declaration is FunctionDeclaration) {
+        functions[declaration.name.lexeme] = declaration.functionExpression;
+      } else if (declaration is ClassDeclaration) {
+        for (final member in declaration.body.members) {
+          if (member is MethodDeclaration &&
+              member.body is ExpressionFunctionBody) {
+            final expr = (member.body as ExpressionFunctionBody).expression;
+            if (expr is FunctionExpression) {
+              functions[member.name.lexeme] = expr;
+            }
+          }
+        }
+      }
+    }
+    return functions;
   }
 
   void _auditClass(
@@ -337,6 +444,7 @@ final class BoundaryHygieneAuditor {
 
     final isUseCase = name.endsWith('UseCase') || name.endsWith('Controller');
     final isStateModel = _isStateModel(node);
+    final extendsDurableUseCase = _extendsDurableUseCase(node);
 
     // ZFA005 — dependency inversion on UseCase / Controller fields.
     if (isUseCase) {
@@ -369,7 +477,15 @@ final class BoundaryHygieneAuditor {
             paramList.isNotEmpty &&
             _typeString(paramList.last.type) == 'ZfaContext';
         final returnsResult = returnType.contains('Result<');
-        if (!hasContextLast || !returnsResult) {
+        // `ZfaDurableUseCase.buildTask(I)` is the declarative phase-graph
+        // factory (#79): it returns a `ZfaTask`, never a `Result`, and takes no
+        // context — the runner supplies it per phase. It is exempt from the
+        // trusted-boundary shape only on a genuine durable use case.
+        final isDurableBuildTask =
+            extendsDurableUseCase && methodName == 'buildTask';
+        final breaksContract = !isDurableBuildTask &&
+            (!hasContextLast || !returnsResult);
+        if (breaksContract) {
           out.add(
             BoundaryViolation(
               rule: BoundaryRule.trustedBoundary,
@@ -451,6 +567,13 @@ final class BoundaryHygieneAuditor {
     }
   }
 
+  /// Whether [node] extends `ZfaDurableUseCase`.
+  bool _extendsDurableUseCase(ClassDeclaration node) {
+    final superclass = node.extendsClause?.superclass;
+    if (superclass == null) return false;
+    return superclass.name.lexeme == 'ZfaDurableUseCase';
+  }
+
   /// Whether [node] is a `@ZorphyState` model.
   ///
   /// The `@ZorphyState` annotation is the primary signal. The `*State` name
@@ -469,6 +592,259 @@ final class BoundaryHygieneAuditor {
 }
 
 /// Collects `.fromWire` / `.fromTrusted` invocations in a subtree.
+/// Finds every `ZfaTask(...)` construction (a call, a `const` instance
+/// creation, or a named constructor) and audits its `extractIdentity` argument.
+///
+/// `parseString` represents `ZfaTask<I, O>(...)` as a [MethodInvocation] and
+/// `const ZfaTask(...)` as an [InstanceCreationExpression]; visiting both keeps
+/// a syntax-only [BoundaryHygieneAuditor.auditSource] and a type-resolved tree
+/// audit in exact parity.
+final class _ZfaTaskInvocationVisitor extends RecursiveAstVisitor<void> {
+  final CompilationUnit unit;
+  final String filePath;
+  final Map<String, FunctionExpression> localFunctions;
+  final List<BoundaryViolation> violations;
+
+  _ZfaTaskInvocationVisitor({
+    required this.unit,
+    required this.filePath,
+    required this.localFunctions,
+    required this.violations,
+  });
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    if (_isZfaTaskName(node.methodName.name)) {
+      _auditArgumentList(node.argumentList);
+    }
+    super.visitMethodInvocation(node);
+  }
+
+  @override
+  void visitInstanceCreationExpression(InstanceCreationExpression node) {
+    final rawType = node.constructorName.type.toSource();
+    final simpleTypeName = rawType.split('<').first.split('.').last.trim();
+    if (_isZfaTaskName(simpleTypeName)) {
+      _auditArgumentList(node.argumentList);
+    }
+    super.visitInstanceCreationExpression(node);
+  }
+
+  bool _isZfaTaskName(String name) => name == 'ZfaTask';
+
+  void _auditArgumentList(ArgumentList argumentList) {
+    for (final argument in argumentList.arguments) {
+      if (argument is NamedArgument &&
+          argument.name.lexeme == 'extractIdentity') {
+        _auditExtractIdentityExpression(argument.argumentExpression);
+      }
+    }
+  }
+
+  void _auditExtractIdentityExpression(Expression expression) {
+    if (expression is FunctionExpression) {
+      final intentParamNames = _extractParameterNames(expression.parameters);
+      expression.body.visitChildren(
+        _ExtractIdentityExpressionVisitor(
+          unit: unit,
+          filePath: filePath,
+          intentParamNames: intentParamNames,
+          violations: violations,
+        ),
+      );
+      return;
+    }
+
+    if (expression is SimpleIdentifier) {
+      final targetFn = localFunctions[expression.name];
+      if (targetFn != null) {
+        final intentParamNames = _extractParameterNames(targetFn.parameters);
+        targetFn.body.visitChildren(
+          _ExtractIdentityExpressionVisitor(
+            unit: unit,
+            filePath: filePath,
+            intentParamNames: intentParamNames,
+            violations: violations,
+          ),
+        );
+      }
+    }
+  }
+
+  Set<String> _extractParameterNames(FormalParameterList? parameterList) {
+    if (parameterList == null) return const <String>{};
+    final names = <String>{};
+    for (final param in parameterList.parameters) {
+      final name = param.name?.lexeme;
+      if (name != null && name.isNotEmpty) {
+        names.add(name);
+      }
+    }
+    return names;
+  }
+}
+
+/// Walks one `extractIdentity` body and reports every non-deterministic token
+/// on [violations] as `ZFA009`.
+///
+/// Property accesses rooted on an intent parameter name are canonical domain
+/// input and pass; the same member on a context receiver (`context.deadline`,
+/// `ctx.traceId`, `this.context.spanId`) is ephemeral and is flagged. Reporting
+/// returns early at the root of a chain (`context.clock` inside
+/// `context.clock.nowMillis`, `Uuid` inside `Uuid().v4()`) so one expression
+/// yields one finding, never a stack of noise.
+final class _ExtractIdentityExpressionVisitor
+    extends RecursiveAstVisitor<void> {
+  static const Set<String> _contextReceiverNames = <String>{
+    'context',
+    '_context',
+    'ctx',
+  };
+
+  static const Set<String> _ephemeralContextMembers = <String>{
+    'traceId',
+    'spanId',
+    'deadline',
+    'clock',
+    'cancellation',
+    'budget',
+  };
+
+  static const Set<String> _bannedDateTimeStatics = <String>{
+    'now',
+    'timestamp',
+  };
+
+  static const Set<String> _bannedGeneratorTypes = <String>{
+    'Uuid',
+    'Random',
+    'Stopwatch',
+  };
+
+  final CompilationUnit unit;
+  final String filePath;
+  final Set<String> intentParamNames;
+  final List<BoundaryViolation> violations;
+
+  _ExtractIdentityExpressionVisitor({
+    required this.unit,
+    required this.filePath,
+    required this.intentParamNames,
+    required this.violations,
+  });
+
+  @override
+  void visitPrefixedIdentifier(PrefixedIdentifier node) {
+    final prefix = node.prefix.name;
+    final member = node.identifier.name;
+
+    if (_isEphemeralContextAccess(receiverName: prefix, memberName: member)) {
+      _report(node, '$prefix.$member');
+      return;
+    }
+
+    if (prefix == 'DateTime' && _bannedDateTimeStatics.contains(member)) {
+      _report(node, 'DateTime.$member');
+      return;
+    }
+
+    super.visitPrefixedIdentifier(node);
+  }
+
+  @override
+  void visitPropertyAccess(PropertyAccess node) {
+    final target = node.target;
+    final member = node.propertyName.name;
+
+    if (target is SimpleIdentifier &&
+        _isEphemeralContextAccess(
+          receiverName: target.name,
+          memberName: member,
+        )) {
+      _report(node, '${target.name}.$member');
+      return;
+    }
+
+    if (target is PropertyAccess &&
+        target.target is ThisExpression &&
+        _isEphemeralContextAccess(
+          receiverName: target.propertyName.name,
+          memberName: member,
+        )) {
+      _report(node, 'this.${target.propertyName.name}.$member');
+      return;
+    }
+
+    super.visitPropertyAccess(node);
+  }
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    final target = node.target;
+    final name = node.methodName.name;
+
+    // Unresolved constructor call: Uuid(), Random(), Stopwatch()
+    if (target == null && _bannedGeneratorTypes.contains(name)) {
+      _report(node, name);
+      super.visitMethodInvocation(node);
+      return;
+    }
+
+    // Static / named constructor call: DateTime.now(), Random.secure()
+    if (target is SimpleIdentifier) {
+      if (target.name == 'DateTime' && _bannedDateTimeStatics.contains(name)) {
+        _report(node, 'DateTime.$name');
+        super.visitMethodInvocation(node);
+        return;
+      }
+      if (_bannedGeneratorTypes.contains(target.name)) {
+        _report(node, target.name);
+        super.visitMethodInvocation(node);
+        return;
+      }
+    }
+
+    super.visitMethodInvocation(node);
+  }
+
+  @override
+  void visitInstanceCreationExpression(InstanceCreationExpression node) {
+    final rawType = node.constructorName.type.toSource();
+    final simpleTypeName = rawType.split('<').first.split('.').last.trim();
+    if (_bannedGeneratorTypes.contains(simpleTypeName)) {
+      _report(node, simpleTypeName);
+    }
+    super.visitInstanceCreationExpression(node);
+  }
+
+  bool _isEphemeralContextAccess({
+    required String receiverName,
+    required String memberName,
+  }) {
+    if (intentParamNames.contains(receiverName)) {
+      return false;
+    }
+    return _contextReceiverNames.contains(receiverName) &&
+        _ephemeralContextMembers.contains(memberName);
+  }
+
+  void _report(AstNode node, String token) {
+    final location = unit.lineInfo.getLocation(node.offset);
+    violations.add(
+      BoundaryViolation(
+        rule: BoundaryRule.durableTaskIdentity,
+        path: filePath,
+        line: location.lineNumber,
+        column: location.columnNumber,
+        message:
+            "Non-deterministic expression '$token' in ZfaTask.extractIdentity; "
+            'durable task identities must depend solely on canonical domain '
+            'input fields',
+      ),
+    );
+  }
+}
+
 final class _FromWireVisitor extends RecursiveAstVisitor<void> {
   final List<String> names = [];
 
