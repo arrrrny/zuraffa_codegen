@@ -66,31 +66,23 @@ final class ZuraffaPackageEmitter {
       flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
     );
 
-    for (final op in const Layer3CapabilityFactory().emit(
-      coreVersion: coreVersion,
-    )) {
-      files[op.path] = op.content!;
-    }
-    for (final op in const Layer3PersistenceFactory().emit(
-      coreVersion: coreVersion,
-    )) {
-      files[op.path] = op.content!;
-    }
-    for (final op in const Layer3LinkFactory().emit(coreVersion: coreVersion)) {
-      files[op.path] = op.content!;
-    }
-    for (final op in const Layer3DiBootstrapFactory().emit(
-      spec: spec,
-      coreVersion: coreVersion,
-    )) {
-      files[op.path] = op.content!;
-    }
-    for (final op in const Layer3TestingFactory().emit(
-      spec: spec,
-      coreVersion: coreVersion,
-    )) {
-      files[op.path] = op.content!;
-    }
+    _addAll(files, const Layer3CapabilityFactory().emit(coreVersion: coreVersion));
+    _addAll(
+      files,
+      const Layer3PersistenceFactory().emit(coreVersion: coreVersion),
+    );
+    _addAll(files, const Layer3LinkFactory().emit(coreVersion: coreVersion));
+    _addAll(
+      files,
+      const Layer3DiBootstrapFactory().emit(
+        spec: spec,
+        coreVersion: coreVersion,
+      ),
+    );
+    _addAll(
+      files,
+      const Layer3TestingFactory().emit(spec: spec, coreVersion: coreVersion),
+    );
 
     files['lib/zuraffa.dart'] = _barrel(manifest, files.keys);
     files['pubspec.yaml'] = _pubspec(manifest);
@@ -162,8 +154,11 @@ final class ZuraffaPackageEmitter {
     return _withHeader(manifest, CodeBuilderFactory.emit(library));
   }
 
-  /// The emitted `test/smoke_test.dart`: a single passing test that imports the
-  /// facade barrel, so the package's own `dart test` is green (issue #128).
+  /// The emitted `test/smoke_test.dart`: passing tests that import the facade
+  /// barrel, so the package's own `dart test` is green (issue #128). It asserts
+  /// the curated core surface (`ZfaContext.root()`) **and** exercises one real
+  /// emitted axis symbol (`SystemClockProvider`), so the test proves the façade
+  /// surface the axis factories compose rather than core alone.
   String _smokeTest(Layer3Manifest manifest) =>
       '${_header(manifest.coreVersion)}\n\n'
       "import 'package:test/test.dart';\n"
@@ -173,7 +168,24 @@ final class ZuraffaPackageEmitter {
       "  test('the facade exposes the curated core surface', () {\n"
       '    expect(ZfaContext.root(), isA<ZfaContext>());\n'
       '  });\n'
+      '\n'
+      "  test('the facade wires a real emitted axis provider', () {\n"
+      '    expect(const SystemClockProvider().now(), isA<DateTime>());\n'
+      '  });\n'
       '}\n';
+
+  /// Adds every content-bearing [ops] entry to [files], skipping any operation
+  /// that carries no content — the single guard the five axis loops share so
+  /// none repeats a `content!` non-null assertion.
+  static void _addAll(
+    Map<String, String> files,
+    Iterable<FileOperation> ops,
+  ) {
+    for (final op in ops) {
+      final content = op.content;
+      if (content != null) files[op.path] = content;
+    }
+  }
 
   /// Prepends the `proof.v2` provenance header to [source].
   String _withHeader(Layer3Manifest manifest, String source) =>

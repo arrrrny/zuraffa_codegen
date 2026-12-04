@@ -64,6 +64,11 @@ void main() {
 
   test('no emitted Dart file is an empty class', () {
     final files = emitMap();
+    // Assumption: this regex is a heuristic for the stubbed-adapter shape
+    // `class X {}` the façade shipped before #128. It also matches a legitimate
+    // empty-bodied `class Foo extends Bar {}`, which the current emitter never
+    // produces — fine for today's output; revisit if a real empty subclass is
+    // ever emitted.
     final emptyClass = RegExp(r'class\s+\w+[^{}]*\{\s*\}');
     files.forEach((path, content) {
       if (!path.endsWith('.dart')) return;

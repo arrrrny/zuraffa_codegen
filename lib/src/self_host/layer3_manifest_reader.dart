@@ -94,10 +94,22 @@ class Layer3Manifest {
   /// The sorted core public-surface symbols Layer 3 re-exports.
   final List<String> publicSurface;
 
-  /// The capability adapters Layer 3 emits.
+  /// The capability adapters Layer 3 declares.
+  ///
+  /// Retained for the Flutter-bridge emitter and the collision/equality
+  /// bookkeeping only: since issue #128 the `zuraffa` package's capability
+  /// surface comes from the capability axis factory, so this list no longer
+  /// drives `zuraffa` emission. Two manifests differing only in this list emit
+  /// byte-identical `zuraffa` output while still comparing unequal — the field
+  /// stays in `==` / `hashCode` to pin the manifest's full declared obligation
+  /// set, not the emitted bytes.
   final List<CapabilityDescriptor> capabilities;
 
-  /// The Flutter-bridge widgets Layer 3 emits.
+  /// The Flutter-bridge widgets Layer 3 declares.
+  ///
+  /// Like [Layer3Manifest.capabilities], retained for the Flutter-bridge
+  /// emitter and collision/equality bookkeeping; it does not affect `zuraffa`
+  /// emission (issue #128).
   final List<WidgetBridgeDescriptor> bridges;
 
   /// The versioned runtime-only adapters the `zuraffa` facade depends on
