@@ -1,6 +1,6 @@
 /// The Layer 3 testing-axis factory (ZCG-011 / issue #107).
 ///
-/// [Layer3TestingFactory] consumes [ZfaLayerSpec.testingContract] and emits the
+/// [TestingFactory] consumes [ZfaLayerSpec.testingContract] and emits the
 /// `zuraffa_testing.dart` barrel plus the four testing support files for
 /// Layer 3 (`package:zuraffa`):
 /// - `lib/zuraffa_testing.dart`
@@ -22,7 +22,7 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 
 /// The testing artifacts Layer 3 emits (plus the barrel).
-enum Layer3TestingArtifact {
+enum TestingArtifact {
   /// The `zuraffa_testing.dart` public barrel.
   barrel,
 
@@ -40,15 +40,15 @@ enum Layer3TestingArtifact {
 }
 
 /// The deterministic Layer 3 testing factory (ZCG-011 / issue #107).
-final class Layer3TestingFactory {
+final class TestingFactory {
   /// Creates a testing factory.
-  const Layer3TestingFactory();
+  const TestingFactory();
 
   /// Plans the testing files in sorted path order.
   List<FileOperation> emit({
     required ZfaLayerSpec spec,
     required String coreVersion,
-    List<Layer3TestingArtifact> artifacts = Layer3TestingArtifact.values,
+    List<TestingArtifact> artifacts = TestingArtifact.values,
   }) {
     final files = <String, String>{
       for (final artifact in artifacts)
@@ -66,36 +66,36 @@ final class Layer3TestingFactory {
   }
 
   /// The emitted path for [artifact].
-  String _pathFor(Layer3TestingArtifact artifact) => switch (artifact) {
-    Layer3TestingArtifact.barrel => 'lib/zuraffa_testing.dart',
-    Layer3TestingArtifact.zfaProofHarness =>
+  String _pathFor(TestingArtifact artifact) => switch (artifact) {
+    TestingArtifact.barrel => 'lib/zuraffa_testing.dart',
+    TestingArtifact.zfaProofHarness =>
       'lib/src/testing/zfa_proof_harness.dart',
-    Layer3TestingArtifact.worldDifferentialGate =>
+    TestingArtifact.worldDifferentialGate =>
       'lib/src/testing/world_differential_gate.dart',
-    Layer3TestingArtifact.faultInjectingDatasource =>
+    TestingArtifact.faultInjectingDatasource =>
       'lib/src/testing/fault_injecting_datasource.dart',
-    Layer3TestingArtifact.faultInjectingProvider =>
+    TestingArtifact.faultInjectingProvider =>
       'lib/src/testing/fault_injecting_provider.dart',
   };
 
   /// The class name for [artifact] (`null` for the barrel).
-  String? _className(Layer3TestingArtifact artifact) => switch (artifact) {
-    Layer3TestingArtifact.barrel => null,
-    Layer3TestingArtifact.zfaProofHarness => 'ZfaProofHarnessBuilder',
-    Layer3TestingArtifact.worldDifferentialGate => 'WorldDifferentialGate',
-    Layer3TestingArtifact.faultInjectingDatasource =>
+  String? _className(TestingArtifact artifact) => switch (artifact) {
+    TestingArtifact.barrel => null,
+    TestingArtifact.zfaProofHarness => 'ZfaProofHarnessBuilder',
+    TestingArtifact.worldDifferentialGate => 'WorldDifferentialGate',
+    TestingArtifact.faultInjectingDatasource =>
       'FaultInjectingDataSource',
-    Layer3TestingArtifact.faultInjectingProvider => 'FaultInjectingProvider',
+    TestingArtifact.faultInjectingProvider => 'FaultInjectingProvider',
   };
 
   /// Emits one testing file for [artifact].
   String _emitArtifact(
     ZfaTestingContract contract,
     String coreVersion,
-    Layer3TestingArtifact artifact,
+    TestingArtifact artifact,
   ) {
     final spec = Library((lib) {
-      if (artifact == Layer3TestingArtifact.barrel) {
+      if (artifact == TestingArtifact.barrel) {
         for (final target in _barrelTargets) {
           lib.directives.add(Directive.export(target));
         }
@@ -120,12 +120,12 @@ final class Layer3TestingFactory {
   void _configureMembers(
     ClassBuilder b,
     ZfaTestingContract contract,
-    Layer3TestingArtifact artifact,
+    TestingArtifact artifact,
   ) {
     switch (artifact) {
-      case Layer3TestingArtifact.barrel:
+      case TestingArtifact.barrel:
         break;
-      case Layer3TestingArtifact.zfaProofHarness:
+      case TestingArtifact.zfaProofHarness:
         b
           ..constructors.add(
             Constructor(
@@ -151,7 +151,7 @@ final class Layer3TestingFactory {
             ),
           ])
           ..methods.add(_certifyMethod());
-      case Layer3TestingArtifact.worldDifferentialGate:
+      case TestingArtifact.worldDifferentialGate:
         b
           ..constructors.add(Constructor((c) => c..constant = true))
           ..fields.add(_worldsField())
@@ -160,7 +160,7 @@ final class Layer3TestingFactory {
             _isParityMethod(),
             _deepEqualsMethod(),
           ]);
-      case Layer3TestingArtifact.faultInjectingDatasource:
+      case TestingArtifact.faultInjectingDatasource:
         b
           ..constructors.add(Constructor((c) => c..constant = true))
           ..methods.add(
@@ -169,7 +169,7 @@ final class Layer3TestingFactory {
               'declaration order.',
             ),
           );
-      case Layer3TestingArtifact.faultInjectingProvider:
+      case TestingArtifact.faultInjectingProvider:
         b
           ..constructors.add(Constructor((c) => c..constant = true))
           ..methods.add(

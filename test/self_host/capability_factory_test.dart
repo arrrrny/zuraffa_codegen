@@ -1,20 +1,20 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_capability_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
 
 /// The Layer 3 capability-axis factory (ZCG-011 / issue #110).
 ///
-/// [Layer3CapabilityFactory] deterministically emits the eight
+/// [CapabilityFactory] deterministically emits the eight
 /// `Service -> Provider` implementations via 100% `package:code_builder`.
 /// Every provider is pinned byte-for-byte so any operator flip in the factory
 /// (the self-contained mutation gate's `==`/`!=`/`true`/`false` mutants) is
 /// caught, and a compiles-clean gate analyzes the emitted output against the
 /// published `zuraffa_core` service vocabulary.
 void main() {
-  group('Layer3CapabilityFactory', () {
+  group('CapabilityFactory', () {
     test('emits the eight capability providers in sorted path order', () {
-      final ops = const Layer3CapabilityFactory().emit(
+      final ops = const CapabilityFactory().emit(
         coreVersion: '8.0.0-dev.5',
       );
       final paths = ops.map((o) => o.path).toList();
@@ -35,7 +35,7 @@ void main() {
     test(
       'every emitted file carries the proof.v2 header and implements its Service interface',
       () {
-        final ops = const Layer3CapabilityFactory().emit(
+        final ops = const CapabilityFactory().emit(
           coreVersion: '8.0.0-dev.5',
         );
         for (final op in ops) {
@@ -67,7 +67,7 @@ void main() {
     );
 
     test('emission is byte-deterministic', () {
-      const factory = Layer3CapabilityFactory();
+      const factory = CapabilityFactory();
       final first = factory.emit(coreVersion: '8.0.0-dev.5');
       final second = factory.emit(coreVersion: '8.0.0-dev.5');
       expect(
@@ -77,7 +77,7 @@ void main() {
     });
 
     test('golden: all eight providers are pinned byte-for-byte', () {
-      final ops = const Layer3CapabilityFactory().emit(
+      final ops = const CapabilityFactory().emit(
         coreVersion: '8.0.0-dev.5',
       );
       final byPath = {for (final op in ops) op.path: op.content};
@@ -298,7 +298,7 @@ final class PersistedSessionProvider implements SessionService {
           if (temp.existsSync()) temp.deleteSync(recursive: true);
         });
 
-        for (final op in const Layer3CapabilityFactory().emit(
+        for (final op in const CapabilityFactory().emit(
           coreVersion: '8.0.0-dev.5',
         )) {
           final file = File('${temp.path}/${op.path}');

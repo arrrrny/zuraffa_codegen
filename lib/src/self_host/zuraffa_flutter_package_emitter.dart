@@ -1,7 +1,7 @@
 /// The deterministic `package:zuraffa_flutter` Layer 3 emitter (ZCG-011 /
 /// issue #45).
 ///
-/// [ZuraffaFlutterPackageEmitter] is a pure function of a [Layer3Manifest] to
+/// [ZuraffaFlutterPackageEmitter] is a pure function of a [ZfaPackageManifest] to
 /// the file set of the `zuraffa_flutter` package: a pubspec that depends on
 /// Flutter and the sibling `zuraffa` facade (never a tool-time package), a
 /// barrel that re-exports `zuraffa` plus each bridge widget, and one Flutter
@@ -16,12 +16,12 @@ import 'package:code_builder/code_builder.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/package_manifest_reader.dart';
 
 /// The Flutter widgets runtime the bridge widgets are built on.
 const String _flutterWidgets = 'package:flutter/widgets.dart';
 
-/// Emits the `zuraffa_flutter` Layer 3 package from a [Layer3Manifest].
+/// Emits the `zuraffa_flutter` Layer 3 package from a [ZfaPackageManifest].
 final class ZuraffaFlutterPackageEmitter {
   /// Creates an emitter.
   const ZuraffaFlutterPackageEmitter();
@@ -33,7 +33,7 @@ final class ZuraffaFlutterPackageEmitter {
   };
 
   /// Plans every file of the `zuraffa_flutter` package, in sorted path order.
-  List<FileOperation> emit(Layer3Manifest manifest) {
+  List<FileOperation> emit(ZfaPackageManifest manifest) {
     final files = <String, String>{
       'pubspec.yaml': _pubspec(manifest.coreVersion),
       'lib/zuraffa_flutter.dart': _barrel(manifest),
@@ -75,7 +75,7 @@ final class ZuraffaFlutterPackageEmitter {
   }
 
   /// The `zuraffa_flutter` barrel: the `zuraffa` facade plus each bridge.
-  String _barrel(Layer3Manifest manifest) {
+  String _barrel(ZfaPackageManifest manifest) {
     final library = CodeBuilderFactory.buildLibrary(
       directives: [
         Directive.export(SpecUrls.zuraffa),
@@ -87,7 +87,7 @@ final class ZuraffaFlutterPackageEmitter {
   }
 
   /// One Flutter bridge widget, e.g. `CleanView`.
-  String _bridge(Layer3Manifest manifest, WidgetBridgeDescriptor bridge) {
+  String _bridge(ZfaPackageManifest manifest, WidgetBridgeDescriptor bridge) {
     final spec = Library((lib) {
       lib.directives.add(Directive.import(_flutterWidgets));
       lib.body.add(
@@ -139,7 +139,7 @@ final class ZuraffaFlutterPackageEmitter {
   }
 
   /// Prepends the `proof.v2` provenance header to [source].
-  String _withHeader(Layer3Manifest manifest, String source) =>
+  String _withHeader(ZfaPackageManifest manifest, String source) =>
       '${_header(manifest.coreVersion)}\n\n$source';
 
   /// The two-line `proof.v2` provenance header.

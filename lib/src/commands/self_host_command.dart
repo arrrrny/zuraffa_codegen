@@ -16,7 +16,7 @@ import 'package:path/path.dart' as p;
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/package_manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_verifier.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
@@ -62,7 +62,7 @@ CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
       return ExitProtocol.usage;
     }
 
-    final manifest = Layer3ManifestReader(coreBarrelPath: barrel).read();
+    final manifest = ZfaPackageManifestReader(coreBarrelPath: barrel).read();
     final zuraffaDir =
         options.zuraffaDir ?? p.join(context.cwd ?? '.', 'zuraffa');
     final flutterDir =
@@ -92,7 +92,7 @@ CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
           zuraffaFlutterDir: flutterDir,
           strict: options.strict,
         );
-        if (result.outcome == VerifyOutcome.notLayer3) {
+        if (result.outcome == VerifyOutcome.notLayered) {
           context.stderr.writeln('self-host verify: ${result.message}');
           context.stderr.writeln(
             ExitProtocol.fixLine(

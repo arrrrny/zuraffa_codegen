@@ -1,6 +1,6 @@
 /// The Layer 3 persistence-axis factory (ZCG-011 / issue #104).
 ///
-/// [Layer3PersistenceFactory] emits the four persistent `ZfaStoreAdapter<T>`
+/// [PersistenceFactory] emits the four persistent `ZfaStoreAdapter<T>`
 /// implementations for Layer 3 (`package:zuraffa`):
 /// - `lib/src/persistence/in_memory_store_datasource.dart`
 /// - `lib/src/persistence/hive_store_datasource.dart`
@@ -19,7 +19,7 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 
 /// The four persistence mechanisms Layer 3 emits.
-enum Layer3PersistenceMechanism {
+enum PersistenceMechanism {
   /// Reactive in-memory adapter over `ZfaStore<T>`.
   inMemory,
 
@@ -34,15 +34,15 @@ enum Layer3PersistenceMechanism {
 }
 
 /// The deterministic Layer 3 persistence factory (ZCG-011 / issue #104).
-final class Layer3PersistenceFactory {
+final class PersistenceFactory {
   /// Creates a persistence factory.
-  const Layer3PersistenceFactory();
+  const PersistenceFactory();
 
   /// Plans the four persistence adapter files in sorted path order.
   List<FileOperation> emit({
     required String coreVersion,
-    List<Layer3PersistenceMechanism> mechanisms =
-        Layer3PersistenceMechanism.values,
+    List<PersistenceMechanism> mechanisms =
+        PersistenceMechanism.values,
   }) {
     final files = <String, String>{
       for (final mechanism in mechanisms)
@@ -57,28 +57,28 @@ final class Layer3PersistenceFactory {
   }
 
   /// The snake_case module stem for [mechanism].
-  String _moduleStem(Layer3PersistenceMechanism mechanism) =>
+  String _moduleStem(PersistenceMechanism mechanism) =>
       switch (mechanism) {
-        Layer3PersistenceMechanism.inMemory => 'in_memory',
-        Layer3PersistenceMechanism.hive => 'hive',
-        Layer3PersistenceMechanism.sqlite => 'sqlite',
-        Layer3PersistenceMechanism.fileWal => 'file_wal',
+        PersistenceMechanism.inMemory => 'in_memory',
+        PersistenceMechanism.hive => 'hive',
+        PersistenceMechanism.sqlite => 'sqlite',
+        PersistenceMechanism.fileWal => 'file_wal',
       };
 
   /// The typed adapter class name for [mechanism].
-  String _adapterClass(Layer3PersistenceMechanism mechanism) =>
+  String _adapterClass(PersistenceMechanism mechanism) =>
       switch (mechanism) {
-        Layer3PersistenceMechanism.inMemory => 'InMemoryStoreDataSource',
-        Layer3PersistenceMechanism.hive => 'HiveStoreDataSource',
-        Layer3PersistenceMechanism.sqlite => 'SqliteStoreDataSource',
-        Layer3PersistenceMechanism.fileWal => 'FileWalStoreDataSource',
+        PersistenceMechanism.inMemory => 'InMemoryStoreDataSource',
+        PersistenceMechanism.hive => 'HiveStoreDataSource',
+        PersistenceMechanism.sqlite => 'SqliteStoreDataSource',
+        PersistenceMechanism.fileWal => 'FileWalStoreDataSource',
       };
 
   /// Emits one `final class <Adapter>StoreDataSource<T extends ZorphyEntityBase>`
   /// implementing `ZfaStoreAdapter<T>`.
   String _emitAdapter(
     String coreVersion,
-    Layer3PersistenceMechanism mechanism,
+    PersistenceMechanism mechanism,
   ) {
     final adapterName = _adapterClass(mechanism);
     final spec = Library((lib) {
@@ -153,7 +153,7 @@ final class Layer3PersistenceFactory {
               _upsertMethod(mechanism),
               _patchMethod(),
               _deleteMethod(),
-              if (mechanism != Layer3PersistenceMechanism.inMemory) ...[
+              if (mechanism != PersistenceMechanism.inMemory) ...[
                 _loadMethod(mechanism),
                 _decodeAllMethod(),
                 _persistMethod(mechanism),
@@ -221,7 +221,7 @@ final class Layer3PersistenceFactory {
       ..body = Code('return _store.decode<T>(_descriptor, raw);'),
   );
 
-  Method _upsertMethod(Layer3PersistenceMechanism mechanism) => Method(
+  Method _upsertMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'upsert'
       ..returns = refer('Future<Result<T, AppFailure>>', _zuraffaCoreUrl)
@@ -237,7 +237,7 @@ final class Layer3PersistenceFactory {
       ..body = Code(
         'try {\n'
         '  _store.upsert<T>(_descriptor, entity);\n'
-        '${mechanism == Layer3PersistenceMechanism.inMemory ? '' : '  await _persist(entity);\n'}'
+        '${mechanism == PersistenceMechanism.inMemory ? '' : '  await _persist(entity);\n'}'
         '  return Result<T, AppFailure>.ok(entity);\n'
         '} on Object catch (error, stackTrace) {\n'
         '  return Result<T, AppFailure>.err(\n'
@@ -310,7 +310,7 @@ final class Layer3PersistenceFactory {
       ),
   );
 
-  Method _loadMethod(Layer3PersistenceMechanism mechanism) => Method(
+  Method _loadMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'load'
       ..returns = refer('Future<Result<List<T>, AppFailure>>', _zuraffaCoreUrl)
@@ -320,16 +320,16 @@ final class Layer3PersistenceFactory {
         'below is correct but currently decodes an empty snapshot.',
       )
       ..body = Code(switch (mechanism) {
-        Layer3PersistenceMechanism.hive =>
+        PersistenceMechanism.hive =>
           'final rows = <Map<String, Object?>>[];\n'
               'return _decodeAll(rows);',
-        Layer3PersistenceMechanism.sqlite =>
+        PersistenceMechanism.sqlite =>
           'final rows = <Map<String, Object?>>[];\n'
               'return _decodeAll(rows);',
-        Layer3PersistenceMechanism.fileWal =>
+        PersistenceMechanism.fileWal =>
           'final rows = <Map<String, Object?>>[];\n'
               'return _decodeAll(rows);',
-        Layer3PersistenceMechanism.inMemory => 'return readAll();',
+        PersistenceMechanism.inMemory => 'return readAll();',
       }),
   );
 
@@ -364,7 +364,7 @@ final class Layer3PersistenceFactory {
       ),
   );
 
-  Method _persistMethod(Layer3PersistenceMechanism mechanism) => Method(
+  Method _persistMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = '_persist'
       ..returns = refer('Future<void>', _zuraffaCoreUrl)
@@ -382,10 +382,10 @@ final class Layer3PersistenceFactory {
         'scaffold until that driver lands.',
       )
       ..body = Code(switch (mechanism) {
-        Layer3PersistenceMechanism.hive => 'await Future<void>.value();',
-        Layer3PersistenceMechanism.sqlite => 'await Future<void>.value();',
-        Layer3PersistenceMechanism.fileWal => 'await Future<void>.value();',
-        Layer3PersistenceMechanism.inMemory => 'await Future<void>.value();',
+        PersistenceMechanism.hive => 'await Future<void>.value();',
+        PersistenceMechanism.sqlite => 'await Future<void>.value();',
+        PersistenceMechanism.fileWal => 'await Future<void>.value();',
+        PersistenceMechanism.inMemory => 'await Future<void>.value();',
       }),
   );
 

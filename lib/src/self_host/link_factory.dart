@@ -1,6 +1,6 @@
 /// The Layer 3 transport-axis factory (ZCG-011 / issue #105).
 ///
-/// [Layer3LinkFactory] consumes the kernel's [ZfaLinkDescriptor] (`inProcess`,
+/// [LinkFactory] consumes the kernel's [ZfaLinkDescriptor] (`inProcess`,
 /// `isolate`, `socket`) and emits the three `ZfaLink` transport implementations
 /// for Layer 3 (`package:zuraffa`):
 /// - `lib/src/link/in_process_zfa_link.dart`
@@ -21,9 +21,9 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 
 /// The deterministic Layer 3 link factory (ZCG-011 / issue #105).
-final class Layer3LinkFactory {
+final class LinkFactory {
   /// Creates a link factory.
-  const Layer3LinkFactory();
+  const LinkFactory();
 
   /// Plans the link transport files in sorted path order.
   List<FileOperation> emit({

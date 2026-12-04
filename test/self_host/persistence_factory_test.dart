@@ -3,17 +3,17 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_persistence_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 
 /// The Layer 3 persistence-axis factory (ZCG-011 / issue #104).
 ///
-/// [Layer3PersistenceFactory] deterministically emits the four persistent
+/// [PersistenceFactory] deterministically emits the four persistent
 /// `ZfaStoreAdapter<T>` implementations (`in_memory`, `hive`, `sqlite`, `file_wal`)
 /// via 100% `package:code_builder`.
 void main() {
-  group('Layer3PersistenceFactory', () {
+  group('PersistenceFactory', () {
     test('emits the four persistence adapters in sorted path order', () {
-      final ops = const Layer3PersistenceFactory().emit(
+      final ops = const PersistenceFactory().emit(
         coreVersion: '8.0.0-dev.3',
       );
       final paths = ops.map((o) => o.path).toList();
@@ -30,7 +30,7 @@ void main() {
     test(
       'every emitted file carries the proof.v2 header and implements ZfaStoreAdapter<T>',
       () {
-        final ops = const Layer3PersistenceFactory().emit(
+        final ops = const PersistenceFactory().emit(
           coreVersion: '8.0.0-dev.3',
         );
         for (final op in ops) {
@@ -62,7 +62,7 @@ void main() {
     );
 
     test('emission is byte-deterministic', () {
-      const factory = Layer3PersistenceFactory();
+      const factory = PersistenceFactory();
       final first = factory.emit(coreVersion: '8.0.0-dev.3');
       final second = factory.emit(coreVersion: '8.0.0-dev.3');
       expect(
@@ -72,7 +72,7 @@ void main() {
     });
 
     test('golden: in_memory_store_datasource.dart is pinned byte-for-byte', () {
-      final ops = const Layer3PersistenceFactory().emit(
+      final ops = const PersistenceFactory().emit(
         coreVersion: '8.0.0-dev.3',
       );
       final inMemory = ops.firstWhere(
@@ -173,7 +173,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
 
     test('persistent adapters emit _decodeAll and never an unused `final raw` '
         '(review #112 🔴/🟠 regression guards)', () {
-      final ops = const Layer3PersistenceFactory().emit(
+      final ops = const PersistenceFactory().emit(
         coreVersion: '8.0.0-dev.3',
       );
       for (final op in ops) {
@@ -227,7 +227,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
           if (temp.existsSync()) temp.deleteSync(recursive: true);
         });
 
-        for (final op in const Layer3PersistenceFactory().emit(
+        for (final op in const PersistenceFactory().emit(
           coreVersion: '8.0.0-dev.3',
         )) {
           final file = File('${temp.path}/${op.path}');

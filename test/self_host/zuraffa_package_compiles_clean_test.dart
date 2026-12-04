@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/package_manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
 /// Compiles-clean gate for the `package:zuraffa` Layer 3 emitter
@@ -27,7 +27,7 @@ void main() {
       return;
     }
 
-    final manifest = Layer3ManifestReader(
+    final manifest = ZfaPackageManifestReader(
       coreBarrelPath: '${coreRoot.path}/lib/zuraffa_core.dart',
     ).read();
 

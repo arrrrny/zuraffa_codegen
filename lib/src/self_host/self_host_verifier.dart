@@ -7,7 +7,7 @@
 /// offending file, which is the signal `zfa self-host verify` turns into a
 /// non-zero exit. A target that is **not a v8 Layer 3 checkout** (its pubspec
 /// is not on the `8.x` line, e.g. a v7 tree) is refused up front with
-/// [VerifyOutcome.notLayer3] — diffing v8 output against a non-v8 tree can only
+/// [VerifyOutcome.notLayered] — diffing v8 output against a non-v8 tree can only
 /// ever be permanent false drift (issue #129). By default the check covers
 /// emitted paths only: a file hand-added to a target checkout that the emitter
 /// never produces is not flagged. Passing `strict: true` (the
@@ -23,7 +23,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
-import 'package:zuraffa_codegen/src/self_host/layer3_manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/package_manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
@@ -40,14 +40,14 @@ class VerifyResult {
   /// True when every emitted file matches its target byte-for-byte.
   final bool ok;
 
-  /// The class of verdict (issue #129): [VerifyOutcome.notLayer3] short-circuits
+  /// The class of verdict (issue #129): [VerifyOutcome.notLayered] short-circuits
   /// before any diff when a target is not a v8 Layer 3 checkout.
   final VerifyOutcome outcome;
 
   /// The `<package>/<path>` of every missing or drifted file, sorted.
   final List<String> drifted;
 
-  /// The human-readable reason for a [VerifyOutcome.notLayer3] refusal.
+  /// The human-readable reason for a [VerifyOutcome.notLayered] refusal.
   final String? message;
 
   @override
@@ -65,8 +65,8 @@ class VerifyResult {
   @override
   String toString() => ok
       ? 'VerifyResult(ok)'
-      : outcome == VerifyOutcome.notLayer3
-      ? 'VerifyResult(notLayer3: $message)'
+      : outcome == VerifyOutcome.notLayered
+      ? 'VerifyResult(notLayered: $message)'
       : 'VerifyResult(drifted: ${drifted.join(', ')})';
 }
 
@@ -81,7 +81,7 @@ enum VerifyOutcome {
   /// A target is not a v8 Layer 3 checkout (its pubspec is not on the `8.x`
   /// line), so a diff could only ever be permanent false drift — the verifier
   /// refuses before diffing (issue #129).
-  notLayer3,
+  notLayered,
 }
 
 /// Re-emits and diffs the Layer 3 packages.
@@ -100,7 +100,7 @@ final class SelfHostVerifier {
   /// missing / **extra** file under `zuraffa/lib/` fails CI" contract). When
   /// false (the default), only emitted paths are checked.
   Future<VerifyResult> verify({
-    required Layer3Manifest manifest,
+    required ZfaPackageManifest manifest,
     required String zuraffaDir,
     required String zuraffaFlutterDir,
     bool strict = false,
@@ -109,15 +109,15 @@ final class SelfHostVerifier {
     // produce permanent false drift against v8 output, so refuse before diffing
     // (issue #129). The target declares itself Layer 3 by a pubspec on the `8.x`
     // line — the version the emitter itself stamps.
-    final notLayer3 =
-        _nonLayer3Target(zuraffaDir, 'zuraffa') ??
-        _nonLayer3Target(zuraffaFlutterDir, 'zuraffa_flutter');
-    if (notLayer3 != null) {
+    final notLayered =
+        _nonLayeredTarget(zuraffaDir, 'zuraffa') ??
+        _nonLayeredTarget(zuraffaFlutterDir, 'zuraffa_flutter');
+    if (notLayered != null) {
       return VerifyResult(
         ok: false,
-        outcome: VerifyOutcome.notLayer3,
+        outcome: VerifyOutcome.notLayered,
         drifted: const <String>[],
-        message: notLayer3,
+        message: notLayered,
       );
     }
     final emitted = _emit(manifest);
@@ -183,7 +183,7 @@ final class SelfHostVerifier {
   /// The marker is the target's own `pubspec.yaml` `version:` — the emitter
   /// stamps it with the manifest's `coreVersion` (`8.0.0-dev.N`), so a v7 tree
   /// (`7.x`) is rejected here instead of producing permanent false drift.
-  String? _nonLayer3Target(String targetDir, String package) {
+  String? _nonLayeredTarget(String targetDir, String package) {
     final pubspec = File(p.join(targetDir, 'pubspec.yaml'));
     if (!pubspec.existsSync()) {
       return '$package target ($targetDir) is not a v8 Layer 3 checkout '
@@ -206,7 +206,7 @@ final class SelfHostVerifier {
   }
 
   /// The `<package>/<path>` -> content map of both emitted packages.
-  Map<String, String> _emit(Layer3Manifest manifest) {
+  Map<String, String> _emit(ZfaPackageManifest manifest) {
     final emitted = <String, String>{};
     for (final op in ZuraffaPackageEmitter().emit(manifest)) {
       emitted['zuraffa/${op.path}'] = op.content!;

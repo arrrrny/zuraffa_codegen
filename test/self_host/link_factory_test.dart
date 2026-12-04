@@ -4,19 +4,19 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_link_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/link_factory.dart';
 
 /// The Layer 3 transport-axis factory (ZCG-011 / issue #105).
 ///
-/// [Layer3LinkFactory] consumes the kernel's `ZfaLinkDescriptor` and
+/// [LinkFactory] consumes the kernel's `ZfaLinkDescriptor` and
 /// deterministically emits the three `ZfaLink` transport implementations
 /// (`in_process`, `isolate`, `socket`) via 100% `package:code_builder`, each
 /// propagating `ZfaContext` cancellation + `Deadline` and a
 /// `StreamBackpressurePolicy` across the transport boundary.
 void main() {
-  group('Layer3LinkFactory', () {
+  group('LinkFactory', () {
     test('emits the three link transports in sorted path order', () {
-      final ops = const Layer3LinkFactory().emit(coreVersion: '8.0.0-dev.5');
+      final ops = const LinkFactory().emit(coreVersion: '8.0.0-dev.5');
       final paths = ops.map((o) => o.path).toList();
 
       expect(paths, orderedEquals(List<String>.from(paths)..sort()));
@@ -29,7 +29,7 @@ void main() {
 
     test('every emitted file carries the proof.v2 header, implements the '
         'interface, and propagates context + backpressure', () {
-      final ops = const Layer3LinkFactory().emit(coreVersion: '8.0.0-dev.5');
+      final ops = const LinkFactory().emit(coreVersion: '8.0.0-dev.5');
       for (final op in ops) {
         final content = op.content!;
         expect(
@@ -63,7 +63,7 @@ void main() {
     });
 
     test('isolate/socket emit their boundary imports; in_process does not', () {
-      final ops = const Layer3LinkFactory().emit(coreVersion: '8.0.0-dev.5');
+      final ops = const LinkFactory().emit(coreVersion: '8.0.0-dev.5');
       final byPath = {for (final op in ops) op.path: op.content!};
       expect(
         byPath['lib/src/link/isolate_zfa_link.dart'],
@@ -84,7 +84,7 @@ void main() {
     });
 
     test('emission is byte-deterministic', () {
-      const factory = Layer3LinkFactory();
+      const factory = LinkFactory();
       final first = factory.emit(coreVersion: '8.0.0-dev.5');
       final second = factory.emit(coreVersion: '8.0.0-dev.5');
       expect(
@@ -94,7 +94,7 @@ void main() {
     });
 
     test('a subset of transports emits only those files', () {
-      final ops = const Layer3LinkFactory().emit(
+      final ops = const LinkFactory().emit(
         coreVersion: '8.0.0-dev.5',
         transports: <ZfaLinkDescriptor>[ZfaLinkDescriptor.socket],
       );
@@ -104,7 +104,7 @@ void main() {
     });
 
     test('golden: in_process_zfa_link.dart is pinned byte-for-byte', () {
-      final ops = const Layer3LinkFactory().emit(coreVersion: '8.0.0-dev.5');
+      final ops = const LinkFactory().emit(coreVersion: '8.0.0-dev.5');
       final inProcess = ops.firstWhere(
         (o) => o.path.endsWith('in_process_zfa_link.dart'),
       );
@@ -148,7 +148,7 @@ final class InProcessZfaLink<T> implements core.ZfaLink<T> {
     });
 
     test('golden: isolate_zfa_link.dart is pinned byte-for-byte', () {
-      final ops = const Layer3LinkFactory().emit(coreVersion: '8.0.0-dev.5');
+      final ops = const LinkFactory().emit(coreVersion: '8.0.0-dev.5');
       final isolate = ops.firstWhere(
         (o) => o.path.endsWith('isolate_zfa_link.dart'),
       );
@@ -201,7 +201,7 @@ final class IsolateZfaLink<T> implements core.ZfaLink<T> {
     });
 
     test('golden: socket_zfa_link.dart is pinned byte-for-byte', () {
-      final ops = const Layer3LinkFactory().emit(coreVersion: '8.0.0-dev.5');
+      final ops = const LinkFactory().emit(coreVersion: '8.0.0-dev.5');
       final socket = ops.firstWhere(
         (o) => o.path.endsWith('socket_zfa_link.dart'),
       );
@@ -277,7 +277,7 @@ final class SocketZfaLink<T> implements core.ZfaLink<T> {
         if (temp.existsSync()) temp.deleteSync(recursive: true);
       });
 
-      for (final op in const Layer3LinkFactory().emit(
+      for (final op in const LinkFactory().emit(
         coreVersion: '8.0.0-dev.5',
       )) {
         final file = File('${temp.path}/${op.path}');

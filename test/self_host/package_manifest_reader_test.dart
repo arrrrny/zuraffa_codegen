@@ -1,17 +1,17 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/package_manifest_reader.dart';
 
 /// The Layer 3 manifest reader (ZCG-011 / issue #45).
 ///
 /// The reader is the input-contract seam of the self-host emitter: it turns
 /// `zuraffa_core`'s public-surface allowlist barrel into a deterministic
-/// [Layer3Manifest] — the symbol set Layer 3 re-exports, plus the capability
+/// [ZfaPackageManifest] — the symbol set Layer 3 re-exports, plus the capability
 /// and Flutter-bridge catalog the issue enumerates. The walk is an analyzer
 /// AST walk (AGENTS.md rule 1), never a regex over source.
 void main() {
-  group('Layer3ManifestReader', () {
+  group('ZfaPackageManifestReader', () {
     late Directory root;
     late String barrel;
 
@@ -43,7 +43,7 @@ void main() {
     });
 
     test('collects shown, followed and hidden export symbols, sorted', () {
-      final manifest = Layer3ManifestReader(
+      final manifest = ZfaPackageManifestReader(
         coreBarrelPath: barrel,
         coreVersion: '8.0.0-dev.1',
       ).read();
@@ -61,11 +61,11 @@ void main() {
     });
 
     test('carries the nine-capability catalog the issue enumerates', () {
-      final manifest = Layer3ManifestReader(coreBarrelPath: barrel).read();
+      final manifest = ZfaPackageManifestReader(coreBarrelPath: barrel).read();
 
       expect(
         manifest.capabilities.map((c) => c.name).toList(),
-        Layer3ManifestReader.kCapabilities,
+        ZfaPackageManifestReader.kCapabilities,
       );
       // The session capability adapts to a typed adapter class + module stem.
       final session = manifest.capabilities.firstWhere(
@@ -80,11 +80,11 @@ void main() {
     });
 
     test('carries the five Flutter-bridge descriptors', () {
-      final manifest = Layer3ManifestReader(coreBarrelPath: barrel).read();
+      final manifest = ZfaPackageManifestReader(coreBarrelPath: barrel).read();
 
       expect(
         manifest.bridges.map((b) => b.widgetClass).toList(),
-        Layer3ManifestReader.kBridges,
+        ZfaPackageManifestReader.kBridges,
       );
       final cleanView = manifest.bridges.first;
       expect(cleanView.widgetClass, 'CleanView');
@@ -92,7 +92,7 @@ void main() {
     });
 
     test('owns the Layer 3 runtime dependency boundary (no go_router)', () {
-      final manifest = Layer3ManifestReader(coreBarrelPath: barrel).read();
+      final manifest = ZfaPackageManifestReader(coreBarrelPath: barrel).read();
 
       // The single owner of the boundary the emitter renders
       // (arrrrny/zuraffa_codegen#99): exactly what the emitted files import
@@ -107,7 +107,7 @@ void main() {
     });
 
     test('is deterministic — two reads are equal', () {
-      final reader = Layer3ManifestReader(
+      final reader = ZfaPackageManifestReader(
         coreBarrelPath: barrel,
         coreVersion: '8.0.0-dev.1',
       );
@@ -115,7 +115,7 @@ void main() {
     });
 
     test('the default core version is hosted dev.3', () {
-      final manifest = Layer3ManifestReader(coreBarrelPath: barrel).read();
+      final manifest = ZfaPackageManifestReader(coreBarrelPath: barrel).read();
       expect(manifest.coreVersion, '8.0.0-dev.3');
       expect(manifest.coreVersion, isNot(contains('git')));
       expect(manifest.coreVersion, isNot(contains('path')));

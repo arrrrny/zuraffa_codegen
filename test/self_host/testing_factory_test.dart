@@ -2,11 +2,11 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_testing_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
 
 /// The Layer 3 testing-axis factory (ZCG-011 / issue #107).
 ///
-/// [Layer3TestingFactory] consumes [ZfaLayerSpec.testingContract] and
+/// [TestingFactory] consumes [ZfaLayerSpec.testingContract] and
 /// deterministically emits the `zuraffa_testing.dart` barrel plus the four
 /// testing support files via 100% `package:code_builder`. Every file is pinned
 /// byte-for-byte so any operator flip in the factory (the self-contained
@@ -15,11 +15,11 @@ import 'package:zuraffa_codegen/src/self_host/layer3_testing_factory.dart';
 /// `zuraffa_core` vocabulary (the proof harness, the world differential gate
 /// and the fault-injecting seams).
 void main() {
-  group('Layer3TestingFactory', () {
+  group('TestingFactory', () {
     test(
       'emits the barrel and four testing artifacts in sorted path order',
       () {
-        final ops = const Layer3TestingFactory().emit(
+        final ops = const TestingFactory().emit(
           spec: _spec(),
           coreVersion: '8.0.0-dev.5',
         );
@@ -37,7 +37,7 @@ void main() {
     );
 
     test('every emitted file carries the proof.v2 header', () {
-      final ops = const Layer3TestingFactory().emit(
+      final ops = const TestingFactory().emit(
         spec: _spec(),
         coreVersion: '8.0.0-dev.5',
       );
@@ -60,7 +60,7 @@ void main() {
     });
 
     test('the proof harness consumes the testing contract flags', () {
-      final ops = const Layer3TestingFactory().emit(
+      final ops = const TestingFactory().emit(
         spec: _spec(
           contract: const ZfaTestingContract(
             injectFakes: false,
@@ -86,7 +86,7 @@ void main() {
     });
 
     test('the world differential gate runs all four storage worlds', () {
-      final ops = const Layer3TestingFactory().emit(
+      final ops = const TestingFactory().emit(
         spec: _spec(),
         coreVersion: '8.0.0-dev.5',
       );
@@ -103,7 +103,7 @@ void main() {
     });
 
     test('emission is byte-deterministic', () {
-      const factory = Layer3TestingFactory();
+      const factory = TestingFactory();
       final first = factory.emit(spec: _spec(), coreVersion: '8.0.0-dev.5');
       final second = factory.emit(spec: _spec(), coreVersion: '8.0.0-dev.5');
       expect(
@@ -113,7 +113,7 @@ void main() {
     });
 
     test('golden: all five testing files are pinned byte-for-byte', () {
-      final ops = const Layer3TestingFactory().emit(
+      final ops = const TestingFactory().emit(
         spec: _spec(),
         coreVersion: '8.0.0-dev.5',
       );
@@ -262,7 +262,7 @@ final class FaultInjectingProvider {
           if (temp.existsSync()) temp.deleteSync(recursive: true);
         });
 
-        for (final op in const Layer3TestingFactory().emit(
+        for (final op in const TestingFactory().emit(
           spec: _spec(),
           coreVersion: '8.0.0-dev.5',
         )) {
