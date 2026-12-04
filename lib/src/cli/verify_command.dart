@@ -36,7 +36,9 @@ Future<int> _run(
   CliRunContext context,
   VerifyRunner run,
 ) async {
-  if (args.contains('--help') || args.contains('-h')) {
+  final scan = scanFlags(args, const {});
+  if (scan.error != null) throw scan.error!;
+  if (scan.positional.contains('--help') || scan.positional.contains('-h')) {
     context.stdout.writeln('usage: zfa verify [-C <project>]');
     return ExitProtocol.success;
   }
