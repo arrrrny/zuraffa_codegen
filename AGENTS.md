@@ -16,7 +16,7 @@ The **only hand-written generator** in the Zuraffa v8 stack. It reads `zuraffa_c
 8. **Commit identity is pinned, and commits carry no co-author trailer.** GitHub
    credits a commit to an account by its **email**, so the address is part of
    the package's attribution record, not a local preference. Commit as
-   `ARRRRNY <48218623+arrrrny@users.noreply.github.com>` — and, as the review
+   `ARRRRNY <ahmettok@gmail.com>` — and, as the review
    bot, as `zuraffa-review[bot] <326983185+zuraffa-review[bot]@users.noreply.github.com>`
    — never under a personal `*@users.noreply.github.com` address. No
    `Co-Authored-By:` trailer: `scripts/git-hooks/commit-msg` rejects one
