@@ -309,10 +309,18 @@ final class Layer3TestingFactory {
         'so nested collections need a recursive comparison.',
       )
       ..requiredParameters.add(
-        Parameter((p) => p..name = 'a'..type = refer('Object?')),
+        Parameter(
+          (p) => p
+            ..name = 'a'
+            ..type = refer('Object?'),
+        ),
       )
       ..requiredParameters.add(
-        Parameter((p) => p..name = 'b'..type = refer('Object?')),
+        Parameter(
+          (p) => p
+            ..name = 'b'
+            ..type = refer('Object?'),
+        ),
       )
       ..body = Code(
         'if (identical(a, b)) return true;\n'
