@@ -200,6 +200,41 @@ void main() {
     expect(out.toString(), contains('--strict'));
   });
 
+  test('verify exits usage (2) on a non-Layer-3 (v7) target', () async {
+    // Emit a real tree, then stamp the target pubspecs with a v7 version: the
+    // target is not a v8 Layer 3 checkout, so verify refuses with usage (2)
+    // instead of reporting permanent false drift (issue #129).
+    await run([
+      'emit',
+      '--zuraffa',
+      zuraffaDir.path,
+      '--zuraffa-flutter',
+      flutterDir.path,
+    ]);
+    for (final pubspec in [
+      '${zuraffaDir.path}/pubspec.yaml',
+      '${flutterDir.path}/pubspec.yaml',
+    ]) {
+      File(pubspec).writeAsStringSync(
+        File(pubspec).readAsStringSync().replaceAll(
+          RegExp(r'^version: .*$', multiLine: true),
+          'version: 7.6.1',
+        ),
+      );
+    }
+
+    final (code, _, err) = await runCaptured([
+      'verify',
+      '--zuraffa',
+      zuraffaDir.path,
+      '--zuraffa-flutter',
+      flutterDir.path,
+    ]);
+
+    expect(code, ExitProtocol.usage);
+    expect(err, contains('not a v8 Layer 3'));
+  });
+
   test('an unknown subcommand is a usage error', () async {
     final code = await run(['frobnicate']);
     expect(code, ExitProtocol.usage);
