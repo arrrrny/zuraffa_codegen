@@ -33,8 +33,10 @@ CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
   run: (args, context) async {
     final sub = args.isEmpty ? 'help' : args.first;
     final rest = args.length > 1 ? args.sublist(1) : <String>[];
-    final options = _Options.parse(rest, context);
-    if (options == null) return ExitProtocol.usage;
+    // Grammar errors throw CliUsageException so the runner funnel renders the
+    // standard `--> fix: run `zfa self-host --help`` line uniformly, whether the
+    // bad flag sits in the subcommand position or after a valid subcommand.
+    final options = _Options.parse(rest);
     // Reject flags that do not apply to the chosen subcommand rather than
     // parsing and silently ignoring them (e.g. `emit --strict`).
     if (sub == 'emit' && options.strict) {
@@ -163,13 +165,15 @@ class _Options {
   /// Whether `--help` was passed (print the `verify` usage and exit 0).
   final bool help;
 
-  /// Parses [args], or `null` on a grammar error.
+  /// Parses [args], throwing [CliUsageException] on a grammar error.
   ///
   /// A token that does not start with `--` is a stray positional and is
   /// rejected as such (rather than being mistaken for a flag missing its
   /// value). Both `--flag value` and `--flag=value` forms are accepted for
   /// value-taking flags; `--strict` and `--help` are boolean and take none.
-  static _Options? parse(List<String> args, CliRunContext context) {
+  /// Every grammar error throws so the [CliRunner] funnel prints the standard
+  /// per-command `--> fix:` line (issue #134 review).
+  static _Options parse(List<String> args) {
     String? zuraffa;
     String? flutter;
     String? core;
@@ -178,8 +182,7 @@ class _Options {
     for (var i = 0; i < args.length; i++) {
       final arg = args[i];
       if (!arg.startsWith('--')) {
-        context.stderr.writeln('self-host: unexpected argument $arg');
-        return null;
+        throw CliUsageException('self-host: unexpected argument $arg');
       }
       final eq = arg.indexOf('=');
       final name = eq < 0 ? arg : arg.substring(0, eq);
@@ -187,8 +190,7 @@ class _Options {
       // Boolean flags take no value; `--strict=…` is a grammar error.
       if (name == '--strict' || name == '--help') {
         if (inline != null) {
-          context.stderr.writeln('self-host: $name takes no value');
-          return null;
+          throw CliUsageException('self-host: $name takes no value');
         }
         if (name == '--strict') strict = true;
         if (name == '--help') help = true;
@@ -199,8 +201,7 @@ class _Options {
         value = inline;
       } else {
         if (i + 1 >= args.length) {
-          context.stderr.writeln('self-host: missing value after $name');
-          return null;
+          throw CliUsageException('self-host: missing value after $name');
         }
         value = args[++i];
       }
