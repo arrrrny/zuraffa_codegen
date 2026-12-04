@@ -24,7 +24,7 @@ CliCommand doctorCommand({PathShadow? shadow}) => CliCommand(
   name: 'doctor',
   usage: 'run the proof chain + three-layer skew health check',
   run: (args, context) async {
-    final scan = scanFlags(args, const {});
+    final scan = scanFlags(args, const {'--strict'});
     if (scan.error != null) throw scan.error!;
     if (scan.positional.contains('--help') || scan.positional.contains('-h')) {
       context.stdout.writeln('usage: zfa doctor [-C <project>] [--strict]');
