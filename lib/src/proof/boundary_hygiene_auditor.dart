@@ -20,6 +20,22 @@
 ///    `UseCase` methods take `ZfaContext` last and return `Result`.
 ///  * `ZFA007` — no lifecycle booleans on behavioral methods or `@ZorphyState`
 ///    models.
+///  * `ZFA008` — UI & store contract skew (documented on [BoundaryRule]).
+///  * `ZFA009` — deterministic durable task identity.
+///
+/// The additive hygiene family (`action_plan/41.md`) extends the same auditor
+/// without renumbering anything above:
+///
+///  * `ZFA000` — Dart syntax / parse errors: a file that does not parse cannot
+///    be proven, so every parser diagnostic is surfaced verbatim.
+///  * `ZFA011` — no `dynamic` type annotations anywhere in audited sources.
+///  * `ZFA012` — no legacy `fromJson` / `toJson` members, calls or named
+///    constructors: wire data crosses boundaries through strict Zorphy codecs.
+///  * `ZFA013` — no `HiveCePersistenceDescriptor` references or
+///    `ZfaPersistenceDescriptor.hiveCe(...)` calls (the Hive backend is
+///    permanently out of scope, #79 ruling Q27).
+///  * `ZFA014` — no `// ignore:` / `// ignore_for_file:` lint suppression
+///    comments: a suppressed warning is an unproven claim.
 ///
 /// Violations are sorted by `(path, code, message)` so the same tree always
 /// yields the same report.
@@ -28,8 +44,11 @@ library;
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
+import 'package:analyzer/source/line_info.dart';
 import 'package:path/path.dart' as p;
 
 import 'proof_diagnostic.dart';
@@ -61,7 +80,25 @@ enum BoundaryRule {
   contractSkew('ZFA008'),
 
   /// Deterministic durable task identity (`ZFA009`).
-  durableTaskIdentity('ZFA009');
+  durableTaskIdentity('ZFA009'),
+
+  /// Dart syntax / parse errors (`ZFA000`).
+  ///
+  /// Numbered below the family on purpose: a file that does not parse can be
+  /// proven by none of the other rules, so it is reported as the sentinel.
+  syntaxError('ZFA000'),
+
+  /// No `dynamic` type annotations (`ZFA011`).
+  noDynamic('ZFA011'),
+
+  /// No legacy `fromJson` / `toJson` JSON members or calls (`ZFA012`).
+  noLegacyJson('ZFA012'),
+
+  /// No Hive persistence descriptors or `hiveCe(...)` calls (`ZFA013`).
+  noHivePersistence('ZFA013'),
+
+  /// No `// ignore:` / `// ignore_for_file:` suppressions (`ZFA014`).
+  noLintSuppression('ZFA014');
 
   /// Creates a rule with its wire [code].
   const BoundaryRule(this.code);
@@ -98,6 +135,19 @@ enum BoundaryRule {
     durableTaskIdentity =>
       'pass deterministic intent fields (e.g., input.orderId) instead of '
           'runtime context, wall-clock reads or random generators',
+    syntaxError => 'fix the syntax error, then re-run the proof check',
+    noDynamic =>
+      'replace dynamic with Object? and decode payloads with '
+          '<Model>.fromWire(wire, mode: ZorphyWireMode.strict).getOrThrow()',
+    noLegacyJson =>
+      'replace fromJson/toJson with Zorphy fromWire(..., mode: '
+          'ZorphyWireMode.strict).getOrThrow() and toWire()',
+    noHivePersistence =>
+      'use ZfaPersistenceDescriptor.sqlite(...) or '
+          'ZfaPersistenceDescriptor.fileWal(...) — the Hive backend is out of '
+          'scope',
+    noLintSuppression =>
+      'remove the suppression and fix the underlying analyzer finding',
   };
 }
 
@@ -223,12 +273,46 @@ final class BoundaryHygieneAuditor {
 
   /// Parses [source] and runs every boundary hygiene check over it,
   /// attributing any findings to [filePath].
+  ///
+  /// Parser diagnostics are reported as `ZFA000` alongside the AST findings:
+  /// the recovered [CompilationUnit] is still audited, so one run surfaces
+  /// every problem rather than stopping at the first unparsable token.
   List<BoundaryViolation> auditSource({
     required String source,
     required String filePath,
   }) {
-    final parsed = parseString(content: source, throwIfDiagnostics: false);
-    return auditUnit(parsed.unit, filePath);
+    final parsed = parseString(
+      content: source,
+      path: filePath,
+      throwIfDiagnostics: false,
+    );
+    final violations = <BoundaryViolation>[
+      ...auditSyntaxErrors(parsed, filePath: filePath),
+      ...auditUnit(parsed.unit, filePath),
+    ];
+    return List<BoundaryViolation>.unmodifiable(violations);
+  }
+
+  /// Reports every parser diagnostic in [parsed] as a `ZFA000` violation.
+  List<BoundaryViolation> auditSyntaxErrors(
+    ParseStringResult parsed, {
+    required String filePath,
+  }) {
+    final normalizedPath = p.normalize(filePath);
+    final violations = <BoundaryViolation>[];
+    for (final error in parsed.errors) {
+      final location = parsed.lineInfo.getLocation(error.offset);
+      violations.add(
+        BoundaryViolation(
+          rule: BoundaryRule.syntaxError,
+          path: normalizedPath,
+          message: 'Dart syntax error: ${error.message}',
+          line: location.lineNumber,
+          column: location.columnNumber,
+        ),
+      );
+    }
+    return List<BoundaryViolation>.unmodifiable(violations);
   }
 
   /// Audits a parsed [unit] and returns its violations sorted by source
@@ -267,8 +351,9 @@ final class BoundaryHygieneAuditor {
         continue;
       }
       final relPath = p.relative(entity.path, from: root);
-      final unit = parseString(content: entity.readAsStringSync()).unit;
-      _auditFile(relPath, unit, violations);
+      violations.addAll(
+        auditSource(source: entity.readAsStringSync(), filePath: relPath),
+      );
     }
     violations.sort((a, b) {
       final byPath = a.path.compareTo(b.path);
@@ -377,6 +462,15 @@ final class BoundaryHygieneAuditor {
 
     // ZFA009 — deterministic durable task identity.
     _auditDurableTaskIdentity(unit, relPath, out);
+
+    // ZFA011 / ZFA012 / ZFA013 / ZFA014 — additive hygiene (action_plan/41.md).
+    unit.accept(
+      _AdditiveHygieneVisitor(
+        filePath: relPath,
+        lineInfo: unit.lineInfo,
+        out: out,
+      ),
+    );
   }
 
   /// `ZFA009`: ensures `ZfaTask.extractIdentity` never captures ephemeral
@@ -905,6 +999,229 @@ final class _ExtractIdentityExpressionVisitor
             "Non-deterministic expression '$token' in ZfaTask.extractIdentity; "
             'durable task identities must depend solely on canonical domain '
             'input fields',
+      ),
+    );
+  }
+}
+
+/// Walks a compilation unit for the additive hygiene rules of
+/// `action_plan/41.md`.
+///
+///  * `ZFA011` — every `dynamic` type annotation. A `Map<String, dynamic>`
+///    value position is the canonical offence, so it is named in the message.
+///  * `ZFA012` — `fromJson` / `toJson` as a declared method, a named
+///    constructor, an invocation or a constructor creation.
+///  * `ZFA013` — a `HiveCePersistenceDescriptor` type reference, or a
+///    `.hiveCe(...)` call on `ZfaPersistenceDescriptor` (or an unresolvable
+///    target, which is reported rather than guessed at).
+///  * `ZFA014` — `// ignore:` and `// ignore_for_file:` comments, found by
+///    walking the token stream's leading comment trivia (a regex over the
+///    source would also match a suppression quoted inside a string literal).
+final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
+  static final RegExp _ignoreDirectivePattern = RegExp(
+    r'^\s*//\s*(ignore_for_file|ignore)\s*:',
+  );
+
+  static const Set<String> _legacyJsonNames = <String>{'fromJson', 'toJson'};
+
+  static const String _hiveDescriptorTypeName = 'HiveCePersistenceDescriptor';
+
+  static const String _persistenceDescriptorTypeName =
+      'ZfaPersistenceDescriptor';
+
+  final String filePath;
+  final LineInfo lineInfo;
+  final List<BoundaryViolation> out;
+
+  _AdditiveHygieneVisitor({
+    required this.filePath,
+    required this.lineInfo,
+    required this.out,
+  });
+
+  @override
+  void visitCompilationUnit(CompilationUnit node) {
+    _auditLintSuppressions(node);
+    super.visitCompilationUnit(node);
+  }
+
+  // ZFA011 — `dynamic` type annotations.
+  @override
+  void visitNamedType(NamedType node) {
+    if (node.name.lexeme == 'dynamic') {
+      final parent = node.parent;
+      final isMapValueDynamic =
+          parent is TypeArgumentList &&
+          parent.parent is NamedType &&
+          (parent.parent! as NamedType).name.lexeme == 'Map';
+      final detail = isMapValueDynamic
+          ? 'Untyped `Map<String, dynamic>` / `dynamic` type'
+          : 'Untyped `dynamic` type annotation';
+      _report(
+        node,
+        BoundaryRule.noDynamic,
+        '$detail; use `Object?` and strict Zorphy wire codecs instead',
+      );
+    } else if (node.name.lexeme == _hiveDescriptorTypeName) {
+      // ZFA013 — the Hive descriptor type itself.
+      _report(
+        node,
+        BoundaryRule.noHivePersistence,
+        'Forbidden `HiveCePersistenceDescriptor` reference; the Hive backend '
+        'is out of scope',
+      );
+    }
+    super.visitNamedType(node);
+  }
+
+  // ZFA012 — declared `fromJson` / `toJson` methods.
+  @override
+  void visitMethodDeclaration(MethodDeclaration node) {
+    _checkLegacyJsonMember(token: node.name, memberKind: 'method');
+    super.visitMethodDeclaration(node);
+  }
+
+  // ZFA012 — `SomeType.fromJson(...)` / `.toJson(...)` named constructors.
+  @override
+  void visitConstructorDeclaration(ConstructorDeclaration node) {
+    final name = node.name;
+    if (name != null) {
+      _checkLegacyJsonMember(token: name, memberKind: 'constructor');
+    }
+    super.visitConstructorDeclaration(node);
+  }
+
+  // ZFA012 — `x.fromJson(...)` / `x.toJson()` invocations.
+  // ZFA013 — `ZfaPersistenceDescriptor.hiveCe(...)`.
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    final name = node.methodName.name;
+    if (_legacyJsonNames.contains(name)) {
+      _report(
+        node.methodName,
+        BoundaryRule.noLegacyJson,
+        'Forbidden legacy JSON call `$name`; use strict Zorphy wire codecs '
+        'instead',
+      );
+    } else if (name == _hiveDescriptorTypeName && node.target == null) {
+      // ZFA013 — a bare `HiveCePersistenceDescriptor(...)` construction parses
+      // as an unresolved MethodInvocation (target null, method = the type
+      // name); `visitNamedType` never sees it, so it is reported here.
+      _report(
+        node.methodName,
+        BoundaryRule.noHivePersistence,
+        'Forbidden `HiveCePersistenceDescriptor` construction; the Hive '
+        'backend is out of scope',
+      );
+    } else if (name == 'hiveCe') {
+      final target = node.target;
+      final isDescriptorTarget =
+          target == null ||
+          (target is SimpleIdentifier &&
+              target.name == _persistenceDescriptorTypeName) ||
+          (target is PrefixedIdentifier &&
+              target.identifier.name == _persistenceDescriptorTypeName);
+      if (isDescriptorTarget) {
+        _report(
+          node.methodName,
+          BoundaryRule.noHivePersistence,
+          'Forbidden `ZfaPersistenceDescriptor.hiveCe` call; the Hive backend '
+          'is out of scope',
+        );
+      }
+    }
+    super.visitMethodInvocation(node);
+  }
+
+  // ZFA012 — `SomeType.fromJson(...)` as an instance-creation expression.
+  //
+  // The parser may fold a named constructor into the type, leaving
+  // `ConstructorName.name` null while `type` reads `Order.fromJson`
+  // (analyzer 14.x). The trailing `.identifier` of the rendered type is
+  // therefore the constructor name; `ConstructorName.name` wins when set.
+  @override
+  void visitInstanceCreationExpression(InstanceCreationExpression node) {
+    final constructorName =
+        node.constructorName.name?.name ??
+        _namedConstructorFromType(node.constructorName.type);
+    if (_legacyJsonNames.contains(constructorName)) {
+      _reportOffset(
+        node.constructorName.offset,
+        BoundaryRule.noLegacyJson,
+        'Forbidden legacy JSON constructor `$constructorName`; use strict '
+        'Zorphy wire codecs instead',
+      );
+    }
+    super.visitInstanceCreationExpression(node);
+  }
+
+  /// The `.identifier` the parser folded into [type], or `''`.
+  static String _namedConstructorFromType(NamedType type) {
+    final rendered = type.toSource();
+    final period = rendered.lastIndexOf('.');
+    if (period < 0) return '';
+    final candidate = rendered.substring(period + 1);
+    return _identifierPattern.hasMatch(candidate) ? candidate : '';
+  }
+
+  static final RegExp _identifierPattern = RegExp(
+    r'^[A-Za-z_$][A-Za-z0-9_$]*$',
+  );
+
+  void _checkLegacyJsonMember({
+    required Token token,
+    required String memberKind,
+  }) {
+    final name = token.lexeme;
+    if (_legacyJsonNames.contains(name)) {
+      _reportOffset(
+        token.offset,
+        BoundaryRule.noLegacyJson,
+        'Forbidden legacy JSON $memberKind `$name`; use strict Zorphy wire '
+        'codecs instead',
+      );
+    }
+  }
+
+  // ZFA014 — lint suppression comments, read off the token's comment trivia.
+  void _auditLintSuppressions(CompilationUnit unit) {
+    final seenOffsets = <int>{};
+    Token? token = unit.beginToken;
+    while (token != null) {
+      Token? comment = token.precedingComments;
+      while (comment != null) {
+        if (seenOffsets.add(comment.offset)) {
+          final lexeme = comment.lexeme;
+          final match = _ignoreDirectivePattern.firstMatch(lexeme);
+          if (match != null) {
+            final directive = match.group(1)!;
+            final trimmed = lexeme.trim();
+            _reportOffset(
+              comment.offset,
+              BoundaryRule.noLintSuppression,
+              'Lint suppression comment (`$directive`) found: `$trimmed`',
+            );
+          }
+        }
+        comment = comment.next;
+      }
+      if (token.isEof) break;
+      token = token.next;
+    }
+  }
+
+  void _report(AstNode node, BoundaryRule rule, String message) =>
+      _reportOffset(node.offset, rule, message);
+
+  void _reportOffset(int offset, BoundaryRule rule, String message) {
+    final location = lineInfo.getLocation(offset);
+    out.add(
+      BoundaryViolation(
+        rule: rule,
+        path: filePath,
+        message: message,
+        line: location.lineNumber,
+        column: location.columnNumber,
       ),
     );
   }

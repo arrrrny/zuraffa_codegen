@@ -152,9 +152,14 @@ void main() {
             '}\n',
       );
 
-      final violations = audit();
+      // The repository fixture also carries a `.fromJson` call, which the
+      // additive ZFA012 rule now reports by design; this test pins ZFA004.
+      final violations = audit().where((v) => v.code == 'ZFA004');
       expect(violations, hasLength(1));
-      expect(violations.single.code, 'ZFA004');
+      expect(
+        violations.single.path,
+        'lib/src/domain/mappers/product_mapper.dart',
+      );
     });
 
     test('forbids a data/datasources import inside lib/src/presentation', () {
