@@ -31,6 +31,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/self_host/layer3_barrel_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/layer3_capability_factory.dart';
@@ -165,7 +166,7 @@ final class ZuraffaPackageEmitter {
   String _smokeTest(Layer3Manifest manifest) =>
       '${_header(manifest.coreVersion)}\n\n'
       "import 'package:test/test.dart';\n"
-      "import 'package:zuraffa/zuraffa.dart';\n"
+      "import '${SpecLibrary.zuraffa}';\n"
       '\n'
       'void main() {\n'
       "  test('the facade exposes the curated core surface', () {\n"
