@@ -19,6 +19,7 @@ import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/cli/strict_args.dart';
 import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
+import 'package:zuraffa_codegen/src/proof/proof_diagnostic.dart';
 import 'package:zuraffa_codegen/src/skew/skew_contract.dart';
 
 /// Builds the `proof` command.
@@ -51,17 +52,19 @@ CliCommand proofCommand() => CliCommand(
     final runner = ProofChainRunner(root: base, strict: strict);
     switch (sub) {
       case 'check':
-        final result = runner.run();
+        // The single source of truth: one typed ProofReport from the same
+        // chain walk the text form renders, so `--json` and the terminal
+        // output can never disagree about the verdict.
+        final report = await runner.runReport(
+          projectRoot: base,
+          strict: strict,
+        );
         if (asJson) {
-          context.stdout.writeln(_jsonReport(runner, result));
+          context.stdout.writeln(jsonEncode(_wireReport(report)));
         } else {
-          for (final warning in result.warnings) {
-            context.stderr.writeln('proof: warning: ${warning.reportLine}');
-          }
-          context.stdout.writeln(result.report);
-          context.stdout.writeln(_summaryLine(runner, result));
+          _writeTextReport(report, out: context.stdout, err: context.stderr);
         }
-        return result.ok ? ExitProtocol.success : ExitProtocol.failure;
+        return report.passed ? ExitProtocol.success : ExitProtocol.failure;
       case 'boundary':
         final findings = BoundaryHygieneAuditor(root: base).audit();
         for (final warning in findings.where((f) => !runner.isViolation(f))) {
@@ -103,51 +106,62 @@ const _usage =
     '             as a violation instead of a warning\n'
     '  --json     print a machine-readable report of `check` instead of text';
 
-/// The one-line `PASS:` / `FAIL:` verdict, so a CI log can be grepped without
-/// parsing the finding list above it.
-String _summaryLine(ProofChainRunner runner, ProofChainResult result) {
-  final verb = result.ok ? 'PASS' : 'FAIL';
-  final errors = result.violations.length;
-  final warnings = result.warnings.length;
-  return '$verb: zfa proof check ($errors error(s), $warnings warning(s), '
-      'strict=${runner.strict}) in ${runner.root}';
+/// Writes the terminal form of [report]: the findings, then the one-line
+/// `PASS:` / `FAIL:` verdict, so a CI log can be grepped without parsing the
+/// finding list above it.
+///
+/// The split is by verdict, so each stream means one thing:
+///
+///  * a **passing** run writes its findings to [err] — a warning as
+///    `proof: warning: ...` with its `--> fix:` line — keeping stdout to the
+///    `OK` and `PASS:` lines, so `zfa proof check > log` stays clean;
+///  * a **failing** run writes its findings to [out], each with its `--> fix:`
+///    line, because the report is the command's output a CI captures.
+void _writeTextReport(
+  ProofReport report, {
+  required StringSink out,
+  required StringSink err,
+}) {
+  if (report.passed && report.diagnostics.isEmpty) {
+    out.writeln('proof: OK (receipts clean, no boundary violations)');
+  }
+  final findings = report.passed ? err : out;
+  final prefix = report.passed ? 'proof: warning: ' : '';
+  for (final diagnostic in report.diagnostics) {
+    findings.writeln('$prefix${diagnostic.reportLine}');
+    findings.writeln('  ${diagnostic.fixHint}');
+  }
+  final verb = report.passed ? 'PASS' : 'FAIL';
+  out.writeln(
+    '$verb: zfa proof check (${report.errorCount} error(s), '
+    '${report.warningCount} warning(s), strict=${report.strict}) '
+    'in ${report.projectRoot}',
+  );
 }
 
-/// The `--json` report: the verdict, its counts and every finding with its
-/// code, location and `--> fix:` hint.
+/// The `--json` wire form of [report].
 ///
-/// A warning's severity is reported as `error` under `--strict`-equivalent
-/// grading only when the caller asked for it; the report records the grading
-/// it ran under in `strict`, so a consumer never re-derives it.
-String _jsonReport(ProofChainRunner runner, ProofChainResult result) {
-  final findings = <BoundaryViolation>[
-    ...result.violations,
-    ...result.warnings,
-  ];
-  Map<String, Object?> toJson(BoundaryViolation finding, String severity) =>
-      <String, Object?>{
-        'code': finding.code,
-        'severity': severity,
-        'filePath': finding.filePath,
-        'line': finding.line,
-        'column': finding.column,
-        'message': finding.message,
-        'fixHint': finding.rule.fixHint,
-      };
-  final payload = <String, Object?>{
-    'status': result.ok ? 'PASS' : 'FAIL',
-    'strict': runner.strict,
-    'projectRoot': runner.root,
-    'exitCode': result.exitCode,
-    'summary': <String, Object?>{
-      'errors': result.violations.length,
-      'warnings': result.warnings.length,
-      'total': findings.length,
-    },
-    'diagnostics': <Object?>[
-      for (final violation in result.violations) toJson(violation, 'error'),
-      for (final warning in result.warnings) toJson(warning, 'warning'),
-    ],
-  };
-  return const JsonEncoder.withIndent('  ').convert(payload);
+/// The one CLI-specific transform: a diagnostic's [ProofDiagnostic.fixHint]
+/// begins with `--> fix:` for the terminal, and the wire carries the hint
+/// without that prefix — the `fixHint` key already names it. Everything else
+/// is [ProofReport.toJson] verbatim.
+Map<String, Object?> _wireReport(ProofReport report) {
+  final wire = report.toJson();
+  final diagnostics = (wire['diagnostics'] as List<Object?>)
+      .map(
+        (raw) => <String, Object?>{
+          for (final entry in (raw as Map<String, Object?>).entries)
+            if (entry.key == 'fixHint')
+              'fixHint': _stripFixPrefix(entry.value as String)
+            else
+              entry.key: entry.value,
+        },
+      )
+      .toList(growable: false);
+  return <String, Object?>{...wire, 'diagnostics': diagnostics};
 }
+
+const String _fixPrefix = '--> fix: ';
+
+String _stripFixPrefix(String hint) =>
+    hint.startsWith(_fixPrefix) ? hint.substring(_fixPrefix.length) : hint;

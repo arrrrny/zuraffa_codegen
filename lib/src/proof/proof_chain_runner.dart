@@ -146,53 +146,6 @@ final class ProofChainRunner {
   List<BoundaryViolation> violationsOf(List<BoundaryViolation> findings) =>
       findings.where(isViolation).toList(growable: false);
 
-  /// Runs the boundary auditor and the receipt verifier over [projectRoot] and
-  /// answers with a typed [ProofReport].
-  ///
-  /// This is the diagnostics form of [run]: the same auditor, the same
-  /// `--> fix:` hints and the same `ZFA009`-under-[strict] grading, but every
-  /// finding is a [ProofDiagnostic] with its severity and exact location, so a
-  /// caller renders or serializes it ([ProofReport.toJson]) instead of parsing
-  /// a report string. [ProofReport.passed] is decided by severities alone —
-  /// any error fails, and under [strict] any warning fails too.
-  Future<ProofReport> runReport({
-    required String projectRoot,
-    bool strict = false,
-  }) async {
-    final normalizedRoot = p.normalize(p.absolute(projectRoot));
-    final libDir = Directory(p.join(normalizedRoot, 'lib'));
-    if (!await libDir.exists()) {
-      return ProofReport(
-        projectRoot: normalizedRoot,
-        strict: strict,
-        passed: true,
-        diagnostics: const <ProofDiagnostic>[],
-      );
-    }
-
-    final diagnostics = <ProofDiagnostic>[
-      ...await BoundaryHygieneAuditor(
-        root: normalizedRoot,
-      ).auditDirectory(libDir, strict: strict),
-    ]..sort(ProofReport.compareDiagnostics);
-
-    final hasErrors = diagnostics.any((d) => d.severity == ProofSeverity.error);
-    final hasWarnings = diagnostics.any(
-      (d) => d.severity == ProofSeverity.warning,
-    );
-    return ProofReport(
-      projectRoot: normalizedRoot,
-      strict: strict,
-      passed: !hasErrors && (!strict || !hasWarnings),
-      diagnostics: diagnostics,
-      exitCode: hasErrors
-          ? exitBoundary
-          : (strict && hasWarnings)
-          ? exitBoundary
-          : exitClean,
-    );
-  }
-
   /// Audits Dart [source] for `ZFA009` durable task `extractIdentity`
   /// invariants on `ZfaTask(...)` instantiations.
   ///
@@ -222,23 +175,118 @@ final class ProofChainRunner {
     return List<ProofDiagnostic>.unmodifiable(diagnostics);
   }
 
+  /// Runs the boundary auditor and the receipt verifier over [projectRoot] and
+  /// answers with a typed [ProofReport].
+  ///
+  /// This is the diagnostics form of [run]: one shared walk ([_walkChain])
+  /// feeds both, so the two surfaces cannot drift. The chain is the boundary
+  /// audit (generated `.zfa.dart` / `.zorphy.dart` parts stay exempt), then
+  /// the receipt phases in precedence order — missing > skew > drift — with
+  /// the same exit codes [run] reports. Every finding is a [ProofDiagnostic]
+  /// with its severity and exact location, so a caller renders or serializes
+  /// it ([ProofReport.toJson]) instead of parsing a report string.
+  ///
+  /// The receipt phases report one synthetic diagnostic per offending
+  /// artifact under its phase code ([receiptMissingCode], [receiptSkewCode]
+  /// or [receiptDriftCode]), carrying the phase's `--> fix:` hint.
+  /// [ProofReport.passed] is true only for a clean run.
+  Future<ProofReport> runReport({
+    required String projectRoot,
+    bool strict = false,
+  }) async {
+    final normalizedRoot = p.normalize(p.absolute(projectRoot));
+    final chain = _walkChain(root: normalizedRoot, strict: strict);
+    final diagnostics = <ProofDiagnostic>[
+      for (final v in chain.boundary) v.toDiagnostic(strict: strict),
+      for (final w in chain.warnings) w.toDiagnostic(strict: strict),
+      ...chain.receiptDiagnostics,
+    ]..sort(ProofReport.compareDiagnostics);
+    return ProofReport(
+      projectRoot: normalizedRoot,
+      strict: strict,
+      passed: chain.exitCode == exitClean,
+      exitCode: chain.exitCode,
+      diagnostics: diagnostics,
+    );
+  }
+
   /// Runs the boundary auditor and the receipt verifier.
+  ///
+  /// The text form of [runReport]: the same walk, rendered as the report a
+  /// terminal prints. Boundary findings keep the auditor's `reportLine`; the
+  /// receipt phases are grouped under one heading each.
   ProofChainResult run() {
-    final findings = BoundaryHygieneAuditor(root: root).audit();
-    final warnings = findings
-        .where((finding) => !isViolation(finding))
-        .toList();
-    final boundary = findings.where(isViolation).toList();
-    if (boundary.isNotEmpty) {
+    final chain = _walkChain(root: root, strict: strict);
+    if (chain.exitCode == exitBoundary) {
       final lines = <String>['proof: boundary violation(s):'];
-      for (final v in boundary) {
+      for (final v in chain.boundary) {
         lines.add('  ${v.reportLine}');
       }
       return ProofChainResult(
         exitCode: exitBoundary,
         report: '${lines.join('\n')}\n',
+        warnings: chain.warnings,
+        violations: List<BoundaryViolation>.unmodifiable(chain.boundary),
+      );
+    }
+
+    if (chain.receiptDiagnostics.isNotEmpty) {
+      final heading = switch (chain.exitCode) {
+        exitMissingReceipt => 'proof: missing receipt(s):',
+        exitVersionSkew => 'proof: version skew:',
+        _ => 'proof: receipt drift:',
+      };
+      final lines = <String>[heading];
+      for (final diagnostic in chain.receiptDiagnostics) {
+        lines.add('  ${diagnostic.filePath}');
+      }
+      lines.add(chain.receiptDiagnostics.first.fixHint);
+      return ProofChainResult(
+        exitCode: chain.exitCode,
+        report: '${lines.join('\n')}\n',
+        warnings: chain.warnings,
+      );
+    }
+
+    return ProofChainResult(
+      exitCode: exitClean,
+      report: 'proof: OK (receipts clean, no boundary violations)',
+      warnings: chain.warnings,
+    );
+  }
+
+  /// The wire codes of the synthetic diagnostics the receipt phases report.
+  ///
+  /// One code per phase, so a consumer filters `ZFA_RECEIPT_*` and tells the
+  /// phases apart without parsing a message. They sit outside the `ZFA0NN`
+  /// numeric family on purpose: a receipt finding is a proof-chain phase, not
+  /// a boundary rule, and a consumer matching a boundary rule code must never
+  /// mistake one for a boundary violation.
+  static const String receiptMissingCode = 'ZFA_RECEIPT_MISSING';
+  static const String receiptSkewCode = 'ZFA_RECEIPT_SKEW';
+  static const String receiptDriftCode = 'ZFA_RECEIPT_DRIFT';
+
+  /// Walks the full chain once: boundary > missing > skew > drift > clean.
+  ///
+  /// The single implementation both [runReport] and [run] render, so the two
+  /// surfaces cannot drift. [root] is taken explicitly so [runReport] can pass
+  /// its normalized `projectRoot`; [strict] decides how `ZFA009` is graded.
+  _ChainOutcome _walkChain({required String root, required bool strict}) {
+    final findings = BoundaryHygieneAuditor(root: root).audit();
+
+    // Graded with THIS walk's `strict`, never the constructor field: the
+    // field is only the default `run()` passes, and a `runReport(strict: true)`
+    // over a non-strict runner must still fail on a ZFA009 warning.
+    bool isViolationUnder(BoundaryViolation finding) =>
+        strict || finding.rule != strictRule;
+    final warnings = findings.where((f) => !isViolationUnder(f)).toList();
+    final boundary = findings.where(isViolationUnder).toList();
+    if (boundary.isNotEmpty) {
+      return _ChainOutcome(
+        exitCode: exitBoundary,
+        boundary: boundary,
         warnings: warnings,
-        violations: List<BoundaryViolation>.unmodifiable(boundary),
+        receiptDiagnostics: const <ProofDiagnostic>[],
       );
     }
 
@@ -251,17 +299,24 @@ final class ProofChainRunner {
     }
     if (missing.isNotEmpty) {
       missing.sort();
-      final lines = <String>['proof: missing receipt(s):'];
-      for (final artifact in missing) {
-        lines.add('  $artifact');
-      }
-      lines.add(
-        '--> fix: regenerate the artifact so its .zfa/receipts entry is written',
-      );
-      return ProofChainResult(
+      return _ChainOutcome(
         exitCode: exitMissingReceipt,
-        report: '${lines.join('\n')}\n',
+        boundary: const <BoundaryViolation>[],
         warnings: warnings,
+        receiptDiagnostics: <ProofDiagnostic>[
+          for (final artifact in missing)
+            ProofDiagnostic(
+              code: receiptMissingCode,
+              severity: ProofSeverity.error,
+              filePath: artifact,
+              line: 0,
+              column: 0,
+              message: 'missing receipt for generated artifact',
+              fixHint:
+                  '--> fix: regenerate the artifact so its .zfa/receipts '
+                  'entry is written',
+            ),
+        ],
       );
     }
 
@@ -274,18 +329,24 @@ final class ProofChainRunner {
     }
     if (skew.isNotEmpty) {
       skew.sort();
-      final lines = <String>['proof: version skew:'];
-      for (final artifact in skew) {
-        lines.add('  $artifact');
-      }
-      lines.add(
-        '--> fix: regenerate with the matching zuraffa_codegen $expectedMajor.x '
-        'line',
-      );
-      return ProofChainResult(
+      return _ChainOutcome(
         exitCode: exitVersionSkew,
-        report: '${lines.join('\n')}\n',
+        boundary: const <BoundaryViolation>[],
         warnings: warnings,
+        receiptDiagnostics: <ProofDiagnostic>[
+          for (final artifact in skew)
+            ProofDiagnostic(
+              code: receiptSkewCode,
+              severity: ProofSeverity.error,
+              filePath: artifact,
+              line: 0,
+              column: 0,
+              message: 'receipt is pinned to a different generator major',
+              fixHint:
+                  '--> fix: regenerate with the matching zuraffa_codegen '
+                  '$expectedMajor.x line',
+            ),
+        ],
       );
     }
 
@@ -303,22 +364,30 @@ final class ProofChainRunner {
     }
     if (drifted.isNotEmpty) {
       drifted.sort();
-      final lines = <String>['proof: receipt drift:'];
-      for (final artifact in drifted) {
-        lines.add('  $artifact');
-      }
-      lines.add('--> fix: regenerate the artifact to restore its digest');
-      return ProofChainResult(
+      return _ChainOutcome(
         exitCode: exitDrift,
-        report: '${lines.join('\n')}\n',
+        boundary: const <BoundaryViolation>[],
         warnings: warnings,
+        receiptDiagnostics: <ProofDiagnostic>[
+          for (final artifact in drifted)
+            ProofDiagnostic(
+              code: receiptDriftCode,
+              severity: ProofSeverity.error,
+              filePath: artifact,
+              line: 0,
+              column: 0,
+              message: 'receipt digest no longer matches its artifact',
+              fixHint: '--> fix: regenerate the artifact to restore its digest',
+            ),
+        ],
       );
     }
 
-    return ProofChainResult(
+    return _ChainOutcome(
       exitCode: exitClean,
-      report: 'proof: OK (receipts clean, no boundary violations)',
+      boundary: const <BoundaryViolation>[],
       warnings: warnings,
+      receiptDiagnostics: const <ProofDiagnostic>[],
     );
   }
 
@@ -376,6 +445,27 @@ final class ProofChainRunner {
   }
 }
 
+/// The structured verdict of one chain walk: what [runReport] serializes
+/// and [run] renders as text, produced once so neither can drift.
+final class _ChainOutcome {
+  const _ChainOutcome({
+    required this.exitCode,
+    required this.boundary,
+    required this.warnings,
+    required this.receiptDiagnostics,
+  });
+
+  final int exitCode;
+  final List<BoundaryViolation> boundary;
+  final List<BoundaryViolation> warnings;
+  final List<ProofDiagnostic> receiptDiagnostics;
+
+  /// The receipt-phase artifacts in walk order, for the text renderer.
+  List<String> get receiptArtifacts => [
+    for (final d in receiptDiagnostics) d.filePath,
+  ];
+}
+
 /// Reports `ZFA009` on every `ZfaTask(...)` creation in a unit: a missing
 /// `extractIdentity`, an empty identity map, a non-deterministic construct, or
 /// an identity that never reads its own input parameter.
@@ -393,15 +483,27 @@ final class _DurableIdentityAstVisitor extends RecursiveAstVisitor<void> {
   @override
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
     if (node.constructorName.type.name.lexeme == 'ZfaTask') {
-      _auditZfaTaskCreation(node);
+      _auditZfaTaskCreation(node.argumentList, node.offset);
     }
     super.visitInstanceCreationExpression(node);
   }
 
-  void _auditZfaTaskCreation(InstanceCreationExpression node) {
-    final loc = lineInfo.getLocation(node.offset);
+  // A bare `ZfaTask(...)` call (no `const`/`new`) parses as a
+  // MethodInvocation, not an InstanceCreationExpression — the same shape the
+  // boundary auditor handles — so it must be audited here too or a non-const
+  // task would pass the pre-publish self-check unexamined.
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    if (node.target == null && node.methodName.name == 'ZfaTask') {
+      _auditZfaTaskCreation(node.argumentList, node.offset);
+    }
+    super.visitMethodInvocation(node);
+  }
+
+  void _auditZfaTaskCreation(ArgumentList argumentList, int nodeOffset) {
+    final loc = lineInfo.getLocation(nodeOffset);
     NamedArgument? extractIdentityArg;
-    for (final arg in node.argumentList.arguments) {
+    for (final arg in argumentList.arguments) {
       if (arg is NamedArgument && arg.name.lexeme == 'extractIdentity') {
         extractIdentityArg = arg;
         break;
