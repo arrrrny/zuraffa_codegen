@@ -166,7 +166,7 @@ final class ZuraffaPackageEmitter {
   String _smokeTest(Layer3Manifest manifest) =>
       '${_header(manifest.coreVersion)}\n\n'
       "import 'package:test/test.dart';\n"
-      "import '${SpecLibrary.zuraffa}';\n"
+      "import '${SpecUrls.zuraffa}';\n"
       '\n'
       'void main() {\n'
       "  test('the facade exposes the curated core surface', () {\n"
