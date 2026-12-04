@@ -101,22 +101,25 @@ void main() {
       },
     );
 
-    test('a declared flag still takes effect (catalog --json emits JSON)', () async {
-      final out = StringBuffer();
-      final err = StringBuffer();
-      final code = await fullRunner().run(
-        ['catalog', '--json'],
-        out: out,
-        err: err,
-      );
-      expect(code, 0, reason: 'exit 0\nstderr: ${err.toString()}');
-      expect(
-        jsonDecode(out.toString()),
-        isA<Map<String, dynamic>>(),
-        reason:
-            '`catalog --json` must emit a JSON object, got: ${out.toString()}',
-      );
-    });
+    test(
+      'a declared flag still takes effect (catalog --json emits JSON)',
+      () async {
+        final out = StringBuffer();
+        final err = StringBuffer();
+        final code = await fullRunner().run(
+          ['catalog', '--json'],
+          out: out,
+          err: err,
+        );
+        expect(code, 0, reason: 'exit 0\nstderr: ${err.toString()}');
+        expect(
+          jsonDecode(out.toString()),
+          isA<Map<String, dynamic>>(),
+          reason:
+              '`catalog --json` must emit a JSON object, got: ${out.toString()}',
+        );
+      },
+    );
 
     test(
       'catalog rejects --json=<value> (boolean flag takes no value)',
