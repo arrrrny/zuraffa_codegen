@@ -94,10 +94,22 @@ class Layer3Manifest {
   /// The sorted core public-surface symbols Layer 3 re-exports.
   final List<String> publicSurface;
 
-  /// The capability adapters Layer 3 emits.
+  /// The capability adapters Layer 3 declares.
+  ///
+  /// Retained for the Flutter-bridge emitter and the collision/equality
+  /// bookkeeping only: since issue #128 the `zuraffa` package's capability
+  /// surface comes from the capability axis factory, so this list no longer
+  /// drives `zuraffa` emission. Two manifests differing only in this list emit
+  /// byte-identical `zuraffa` output while still comparing unequal — the field
+  /// stays in `==` / `hashCode` to pin the manifest's full declared obligation
+  /// set, not the emitted bytes.
   final List<CapabilityDescriptor> capabilities;
 
-  /// The Flutter-bridge widgets Layer 3 emits.
+  /// The Flutter-bridge widgets Layer 3 declares.
+  ///
+  /// Like [Layer3Manifest.capabilities], retained for the Flutter-bridge
+  /// emitter and collision/equality bookkeeping; it does not affect `zuraffa`
+  /// emission (issue #128).
   final List<WidgetBridgeDescriptor> bridges;
 
   /// The versioned runtime-only adapters the `zuraffa` facade depends on
@@ -213,12 +225,17 @@ final class Layer3ManifestReader {
   /// / Flutter packages are excluded by construction — `go_router` is a
   /// Flutter-consumer concern and is deliberately absent
   /// (`arrrrny/zuraffa_codegen#99`).
+  ///
+  /// The set is exactly what the emitted files import (issue #128): `crypto`
+  /// by the SHA-256 capability provider and `uuid` by the UUID random-id
+  /// provider. `get_it` / `hive_ce` / `sqlite3` are NOT declared — the
+  /// persistence adapters route every payload through `ZfaStore<T>` and the
+  /// `get_it`-shaped container is a plain Dart locator, so no emitted file
+  /// imports those drivers. A declared-but-unimported dependency fails the
+  /// dependency gate (`test/self_host/zuraffa_dependency_gate_test.dart`).
   static const Map<String, String> kRuntimeDependencies = <String, String>{
-    'get_it': '^8.0.0',
-    'hive_ce': '^2.0.0',
-    'sqlite3': '^2.0.0',
-    'uuid': '^4.0.0',
     'crypto': '^3.0.0',
+    'uuid': '^4.0.0',
   };
 
   /// The allowlist barrel to read.

@@ -10,7 +10,6 @@ library;
 
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
-import 'package:zuraffa_codegen/src/cli/strict_args.dart';
 import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 import 'package:zuraffa_codegen/src/skew/skew_contract.dart';
@@ -21,11 +20,10 @@ CliCommand proofCommand() => CliCommand(
   usage:
       'audit trust boundaries, receipts and layer skew (check|boundary|skew)',
   run: (args, context) async {
-    rejectUnknownFlags(
-      args.length > 1 ? args.sublist(1) : const <String>[],
-      allowed: const {'--help', '-h'},
-    );
-    final sub = args.isEmpty ? 'check' : args.first;
+    final scan = scanFlags(args, const {});
+    if (scan.error != null) throw scan.error!;
+    final rest = scan.positional;
+    final sub = rest.isEmpty ? 'check' : rest.first;
     final base = context.cwd ?? CliRunner.defaultCwd();
     switch (sub) {
       case 'check':
