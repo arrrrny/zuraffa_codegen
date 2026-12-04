@@ -277,9 +277,7 @@ final class SocketZfaLink<T> implements core.ZfaLink<T> {
         if (temp.existsSync()) temp.deleteSync(recursive: true);
       });
 
-      for (final op in const LinkFactory().emit(
-        coreVersion: '8.0.0-dev.5',
-      )) {
+      for (final op in const LinkFactory().emit(coreVersion: '8.0.0-dev.5')) {
         final file = File('${temp.path}/${op.path}');
         await file.parent.create(recursive: true);
         await file.writeAsString(op.content!);

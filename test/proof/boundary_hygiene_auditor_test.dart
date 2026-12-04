@@ -229,43 +229,40 @@ void main() {
       },
     );
 
-    test(
-      'exempts buildTask on a ZfaDurableUseCase: it returns a ZfaTask, '
-      'not a Result, and takes no context',
-      () {
-        write(
-          'lib/application/checkout_order_usecase.dart',
-          'final class CheckoutOrderUseCase\n'
-              '    extends ZfaDurableUseCase<CheckoutIntent, String> {\n'
-              '  const CheckoutOrderUseCase(super.runner);\n'
-              '\n'
-              '  @override\n'
-              '  ZfaTask<CheckoutIntent, String> buildTask(CheckoutIntent input) {\n'
-              '    return ZfaTask<CheckoutIntent, String>(\n'
-              "      name: 'CheckoutOrder',\n"
-              '      version: 1,\n'
-              '      input: input,\n'
-              "      extractIdentity: (input) => <String, Object?>{'id': input.id},\n"
-              '      encodeInitialInput: (input) => input.toWire(),\n'
-              "      decodeFinalOutput: (wire) => wire['id']! as String,\n"
-              '      phases: const <ZfaTaskPhase<Object?, Object?>>[],\n'
-              '    );\n'
-              '  }\n'
-              '}\n',
-        );
+    test('exempts buildTask on a ZfaDurableUseCase: it returns a ZfaTask, '
+        'not a Result, and takes no context', () {
+      write(
+        'lib/application/checkout_order_usecase.dart',
+        'final class CheckoutOrderUseCase\n'
+            '    extends ZfaDurableUseCase<CheckoutIntent, String> {\n'
+            '  const CheckoutOrderUseCase(super.runner);\n'
+            '\n'
+            '  @override\n'
+            '  ZfaTask<CheckoutIntent, String> buildTask(CheckoutIntent input) {\n'
+            '    return ZfaTask<CheckoutIntent, String>(\n'
+            "      name: 'CheckoutOrder',\n"
+            '      version: 1,\n'
+            '      input: input,\n'
+            "      extractIdentity: (input) => <String, Object?>{'id': input.id},\n"
+            '      encodeInitialInput: (input) => input.toWire(),\n'
+            "      decodeFinalOutput: (wire) => wire['id']! as String,\n"
+            '      phases: const <ZfaTaskPhase<Object?, Object?>>[],\n'
+            '    );\n'
+            '  }\n'
+            '}\n',
+      );
 
-        expect(audit(), isEmpty);
-      },
-    );
+      expect(audit(), isEmpty);
+    });
 
     test('still rejects a buildTask method on a plain (non-durable) UseCase', () {
       write(
         'lib/application/checkout_order_usecase.dart',
         'final class CheckoutOrderUseCase {\n'
-              '  ZfaTask<CheckoutIntent, String> buildTask(CheckoutIntent input) {\n'
-              '    throw UnimplementedError();\n'
-              '  }\n'
-              '}\n',
+            '  ZfaTask<CheckoutIntent, String> buildTask(CheckoutIntent input) {\n'
+            '    throw UnimplementedError();\n'
+            '  }\n'
+            '}\n',
       );
 
       final violations = audit();

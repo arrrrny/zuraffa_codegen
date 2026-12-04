@@ -13,9 +13,7 @@ import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 void main() {
   group('PersistenceFactory', () {
     test('emits the four persistence adapters in sorted path order', () {
-      final ops = const PersistenceFactory().emit(
-        coreVersion: '8.0.0-dev.3',
-      );
+      final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
       final paths = ops.map((o) => o.path).toList();
 
       expect(paths, orderedEquals(List<String>.from(paths)..sort()));
@@ -30,9 +28,7 @@ void main() {
     test(
       'every emitted file carries the proof.v2 header and implements ZfaStoreAdapter<T>',
       () {
-        final ops = const PersistenceFactory().emit(
-          coreVersion: '8.0.0-dev.3',
-        );
+        final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
         for (final op in ops) {
           final content = op.content!;
           expect(
@@ -72,9 +68,7 @@ void main() {
     });
 
     test('golden: in_memory_store_datasource.dart is pinned byte-for-byte', () {
-      final ops = const PersistenceFactory().emit(
-        coreVersion: '8.0.0-dev.3',
-      );
+      final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
       final inMemory = ops.firstWhere(
         (o) => o.path.endsWith('in_memory_store_datasource.dart'),
       );
@@ -173,9 +167,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
 
     test('persistent adapters emit _decodeAll and never an unused `final raw` '
         '(review #112 🔴/🟠 regression guards)', () {
-      final ops = const PersistenceFactory().emit(
-        coreVersion: '8.0.0-dev.3',
-      );
+      final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
       for (final op in ops) {
         final content = op.content!;
         final persistent = !op.path.endsWith('in_memory_store_datasource.dart');

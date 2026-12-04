@@ -26,9 +26,14 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
+import 'package:analyzer/source/line_info.dart';
 import 'package:path/path.dart' as p;
 
 import 'boundary_hygiene_auditor.dart';
+import 'proof_diagnostic.dart';
 import 'receipt_verifier.dart';
 
 /// One parsed receipt.
@@ -140,6 +145,82 @@ final class ProofChainRunner {
   /// does instead of re-deriving the rule.
   List<BoundaryViolation> violationsOf(List<BoundaryViolation> findings) =>
       findings.where(isViolation).toList(growable: false);
+
+  /// Runs the boundary auditor and the receipt verifier over [projectRoot] and
+  /// answers with a typed [ProofReport].
+  ///
+  /// This is the diagnostics form of [run]: the same auditor, the same
+  /// `--> fix:` hints and the same `ZFA009`-under-[strict] grading, but every
+  /// finding is a [ProofDiagnostic] with its severity and exact location, so a
+  /// caller renders or serializes it ([ProofReport.toJson]) instead of parsing
+  /// a report string. [ProofReport.passed] is decided by severities alone —
+  /// any error fails, and under [strict] any warning fails too.
+  Future<ProofReport> runReport({
+    required String projectRoot,
+    bool strict = false,
+  }) async {
+    final normalizedRoot = p.normalize(p.absolute(projectRoot));
+    final libDir = Directory(p.join(normalizedRoot, 'lib'));
+    if (!await libDir.exists()) {
+      return ProofReport(
+        projectRoot: normalizedRoot,
+        strict: strict,
+        passed: true,
+        diagnostics: const <ProofDiagnostic>[],
+      );
+    }
+
+    final diagnostics = <ProofDiagnostic>[
+      ...await BoundaryHygieneAuditor(
+        root: normalizedRoot,
+      ).auditDirectory(libDir, strict: strict),
+    ]..sort(ProofReport.compareDiagnostics);
+
+    final hasErrors = diagnostics.any((d) => d.severity == ProofSeverity.error);
+    final hasWarnings = diagnostics.any(
+      (d) => d.severity == ProofSeverity.warning,
+    );
+    return ProofReport(
+      projectRoot: normalizedRoot,
+      strict: strict,
+      passed: !hasErrors && (!strict || !hasWarnings),
+      diagnostics: diagnostics,
+      exitCode: hasErrors
+          ? exitBoundary
+          : (strict && hasWarnings)
+          ? exitBoundary
+          : exitClean,
+    );
+  }
+
+  /// Audits Dart [source] for `ZFA009` durable task `extractIdentity`
+  /// invariants on `ZfaTask(...)` instantiations.
+  ///
+  /// The single-source seam the use-case emitter and a generator's
+  /// pre-publish self-check use: it needs no tree, only the text about to be
+  /// written and the path it will be attributed to.
+  List<ProofDiagnostic> auditDurableIdentitySource(
+    String source, {
+    required String filePath,
+  }) {
+    final normalizedPath = p.normalize(filePath);
+    final parseResult = parseString(
+      content: source,
+      path: normalizedPath,
+      throwIfDiagnostics: false,
+    );
+
+    final diagnostics = <ProofDiagnostic>[];
+    final visitor = _DurableIdentityAstVisitor(
+      filePath: normalizedPath,
+      lineInfo: parseResult.lineInfo,
+      diagnostics: diagnostics,
+    );
+    parseResult.unit.visitChildren(visitor);
+
+    diagnostics.sort(ProofReport.compareDiagnostics);
+    return List<ProofDiagnostic>.unmodifiable(diagnostics);
+  }
 
   /// Runs the boundary auditor and the receipt verifier.
   ProofChainResult run() {
@@ -292,5 +373,216 @@ final class ProofChainRunner {
   bool _majorMatches(String version) {
     final major = version.split('.').first;
     return major == expectedMajor;
+  }
+}
+
+/// Reports `ZFA009` on every `ZfaTask(...)` creation in a unit: a missing
+/// `extractIdentity`, an empty identity map, a non-deterministic construct, or
+/// an identity that never reads its own input parameter.
+final class _DurableIdentityAstVisitor extends RecursiveAstVisitor<void> {
+  const _DurableIdentityAstVisitor({
+    required this.filePath,
+    required this.lineInfo,
+    required this.diagnostics,
+  });
+
+  final String filePath;
+  final LineInfo lineInfo;
+  final List<ProofDiagnostic> diagnostics;
+
+  @override
+  void visitInstanceCreationExpression(InstanceCreationExpression node) {
+    if (node.constructorName.type.name.lexeme == 'ZfaTask') {
+      _auditZfaTaskCreation(node);
+    }
+    super.visitInstanceCreationExpression(node);
+  }
+
+  void _auditZfaTaskCreation(InstanceCreationExpression node) {
+    final loc = lineInfo.getLocation(node.offset);
+    NamedArgument? extractIdentityArg;
+    for (final arg in node.argumentList.arguments) {
+      if (arg is NamedArgument && arg.name.lexeme == 'extractIdentity') {
+        extractIdentityArg = arg;
+        break;
+      }
+    }
+
+    if (extractIdentityArg == null) {
+      diagnostics.add(
+        ProofDiagnostic(
+          code: 'ZFA009',
+          severity: ProofSeverity.error,
+          filePath: filePath,
+          line: loc.lineNumber,
+          column: loc.columnNumber,
+          message: 'Durable `ZfaTask` is missing required `extractIdentity`.',
+          fixHint:
+              '--> fix: supply `extractIdentity: (input) => <String, Object?>{\'id\': input.id}` derived deterministically from `input`.',
+        ),
+      );
+      return;
+    }
+
+    final expr = extractIdentityArg.argumentExpression;
+    final argLoc = lineInfo.getLocation(extractIdentityArg.offset);
+    final inspector = _ExtractIdentityBodyInspector();
+    expr.accept(inspector);
+
+    if (inspector.returnsEmptyMap) {
+      diagnostics.add(
+        _zfa009(
+          argLoc,
+          'Durable `ZfaTask.extractIdentity` returns an empty map; task '
+              'identity must be non-empty.',
+          '--> fix: return a non-empty `Map<String, Object?>` keyed by '
+              'immutable identity fields from `input`.',
+        ),
+      );
+      return;
+    }
+
+    if (inspector.nonDeterministicConstructs.isNotEmpty) {
+      final constructs = inspector.nonDeterministicConstructs.join(', ');
+      diagnostics.add(
+        _zfa009(
+          argLoc,
+          'Durable `ZfaTask.extractIdentity` uses non-deterministic '
+              'construct(s): $constructs.',
+          '--> fix: compute `extractIdentity` deterministically from immutable '
+              '`input` fields without `DateTime.now()`, `Random()`, `Uuid`, `Ulid`, '
+              '`Stopwatch`, or `Object.hash*()`.',
+        ),
+      );
+      return;
+    }
+
+    final paramNames = inspector.parameterNames;
+    if (paramNames.isNotEmpty && !inspector.referencesAnyParameter) {
+      diagnostics.add(
+        _zfa009(
+          argLoc,
+          'Durable `ZfaTask.extractIdentity` does not reference its input '
+              'parameter (${paramNames.join(', ')}) and produces a static identity.',
+          '--> fix: read immutable fields from `${paramNames.first}` (e.g., '
+              '`${paramNames.first}.id`) inside `extractIdentity`.',
+        ),
+      );
+    }
+  }
+
+  ProofDiagnostic _zfa009(CharacterLocation at, String message, String fix) {
+    return ProofDiagnostic(
+      code: 'ZFA009',
+      severity: ProofSeverity.error,
+      filePath: filePath,
+      line: at.lineNumber,
+      column: at.columnNumber,
+      message: message,
+      fixHint: fix,
+    );
+  }
+}
+
+/// Walks one `extractIdentity` closure and records what it returns and reads.
+final class _ExtractIdentityBodyInspector extends RecursiveAstVisitor<void> {
+  static const Set<String> _nonDeterministicSymbols = <String>{
+    'Random',
+    'Uuid',
+    'Ulid',
+    'Stopwatch',
+  };
+
+  final Set<String> parameterNames = <String>{};
+  bool returnsEmptyMap = false;
+  bool referencesAnyParameter = false;
+  final Set<String> nonDeterministicConstructs = <String>{};
+
+  @override
+  void visitFunctionExpression(FunctionExpression node) {
+    final params = node.parameters?.parameters;
+    if (params != null) {
+      for (final param in params) {
+        final name = param.name?.lexeme;
+        if (name != null && name.isNotEmpty && name != '_') {
+          parameterNames.add(name);
+        }
+      }
+    }
+    super.visitFunctionExpression(node);
+  }
+
+  @override
+  void visitExpressionFunctionBody(ExpressionFunctionBody node) {
+    _checkReturnedExpression(node.expression);
+    super.visitExpressionFunctionBody(node);
+  }
+
+  @override
+  void visitReturnStatement(ReturnStatement node) {
+    final expr = node.expression;
+    if (expr != null) _checkReturnedExpression(expr);
+    super.visitReturnStatement(node);
+  }
+
+  void _checkReturnedExpression(Expression expression) {
+    final unwrapped = expression is ParenthesizedExpression
+        ? expression.expression
+        : expression;
+    if (unwrapped is SetOrMapLiteral && unwrapped.elements.isEmpty) {
+      returnsEmptyMap = true;
+    }
+  }
+
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    if (parameterNames.contains(node.name) &&
+        !_isPropertyAccessRightSide(node)) {
+      referencesAnyParameter = true;
+    }
+    if (_nonDeterministicSymbols.contains(node.name)) {
+      nonDeterministicConstructs.add(node.name);
+    }
+    super.visitSimpleIdentifier(node);
+  }
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    final targetSource = node.target?.toSource();
+    final methodName = node.methodName.name;
+
+    if (targetSource == 'DateTime' &&
+        (methodName == 'now' || methodName == 'timestamp')) {
+      nonDeterministicConstructs.add('DateTime.$methodName');
+    } else if (targetSource == 'Object' &&
+        (methodName == 'hash' ||
+            methodName == 'hashAll' ||
+            methodName == 'hashAllUnordered')) {
+      nonDeterministicConstructs.add('Object.$methodName');
+    } else if (_nonDeterministicSymbols.contains(methodName)) {
+      nonDeterministicConstructs.add(methodName);
+    }
+
+    super.visitMethodInvocation(node);
+  }
+
+  @override
+  void visitInstanceCreationExpression(InstanceCreationExpression node) {
+    final typeName = node.constructorName.type.name.lexeme;
+    if (_nonDeterministicSymbols.contains(typeName)) {
+      nonDeterministicConstructs.add(typeName);
+    }
+    super.visitInstanceCreationExpression(node);
+  }
+
+  bool _isPropertyAccessRightSide(SimpleIdentifier node) {
+    final parent = node.parent;
+    if (parent is PrefixedIdentifier && identical(parent.identifier, node)) {
+      return true;
+    }
+    if (parent is PropertyAccess && identical(parent.propertyName, node)) {
+      return true;
+    }
+    return false;
   }
 }

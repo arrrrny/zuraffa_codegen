@@ -14,9 +14,7 @@ import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
 void main() {
   group('CapabilityFactory', () {
     test('emits the eight capability providers in sorted path order', () {
-      final ops = const CapabilityFactory().emit(
-        coreVersion: '8.0.0-dev.5',
-      );
+      final ops = const CapabilityFactory().emit(coreVersion: '8.0.0-dev.5');
       final paths = ops.map((o) => o.path).toList();
 
       expect(paths, orderedEquals(List<String>.from(paths)..sort()));
@@ -35,9 +33,7 @@ void main() {
     test(
       'every emitted file carries the proof.v2 header and implements its Service interface',
       () {
-        final ops = const CapabilityFactory().emit(
-          coreVersion: '8.0.0-dev.5',
-        );
+        final ops = const CapabilityFactory().emit(coreVersion: '8.0.0-dev.5');
         for (final op in ops) {
           final content = op.content!;
           expect(
@@ -77,9 +73,7 @@ void main() {
     });
 
     test('golden: all eight providers are pinned byte-for-byte', () {
-      final ops = const CapabilityFactory().emit(
-        coreVersion: '8.0.0-dev.5',
-      );
+      final ops = const CapabilityFactory().emit(coreVersion: '8.0.0-dev.5');
       final byPath = {for (final op in ops) op.path: op.content};
 
       expect(byPath['lib/src/capabilities/system_clock_provider.dart'], r'''

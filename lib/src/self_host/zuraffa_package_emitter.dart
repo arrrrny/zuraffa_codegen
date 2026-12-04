@@ -67,21 +67,12 @@ final class ZuraffaPackageEmitter {
       flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
     );
 
-    _addAll(
-      files,
-      const CapabilityFactory().emit(coreVersion: coreVersion),
-    );
-    _addAll(
-      files,
-      const PersistenceFactory().emit(coreVersion: coreVersion),
-    );
+    _addAll(files, const CapabilityFactory().emit(coreVersion: coreVersion));
+    _addAll(files, const PersistenceFactory().emit(coreVersion: coreVersion));
     _addAll(files, const LinkFactory().emit(coreVersion: coreVersion));
     _addAll(
       files,
-      const DiBootstrapFactory().emit(
-        spec: spec,
-        coreVersion: coreVersion,
-      ),
+      const DiBootstrapFactory().emit(spec: spec, coreVersion: coreVersion),
     );
     _addAll(
       files,

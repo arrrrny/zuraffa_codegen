@@ -70,15 +70,17 @@ void main() {
       }
     });
 
-    test('the bootstrap file carries the typed ZfaMisuseError (fixHint) seam',
-        () {
-      final bootstrap = _bootstrap(_spec());
-      expect(bootstrap, contains('ZfaMisuseError('));
-      expect(bootstrap, contains('fixHint:'));
-      expect(bootstrap, contains('ZfaTypeRegistry'));
-      expect(bootstrap, contains('ZfaOutboxStorage'));
-      expect(bootstrap, contains('ZfaReactionBus'));
-    });
+    test(
+      'the bootstrap file carries the typed ZfaMisuseError (fixHint) seam',
+      () {
+        final bootstrap = _bootstrap(_spec());
+        expect(bootstrap, contains('ZfaMisuseError('));
+        expect(bootstrap, contains('fixHint:'));
+        expect(bootstrap, contains('ZfaTypeRegistry'));
+        expect(bootstrap, contains('ZfaOutboxStorage'));
+        expect(bootstrap, contains('ZfaReactionBus'));
+      },
+    );
 
     test('emission is byte-deterministic', () {
       const factory = DiBootstrapFactory();
@@ -115,17 +117,14 @@ void main() {
 
       test('wires every sealed ZfaPersistenceDescriptor leaf exhaustively', () {
         final source = _bootstrap(_spec());
-        final arms = RegExp(r'\n\s+case \w+PersistenceDescriptor').allMatches(
-          source,
-        ).map((m) => m.group(0)!.trim()).toList();
+        final arms = RegExp(
+          r'\n\s+case \w+PersistenceDescriptor',
+        ).allMatches(source).map((m) => m.group(0)!.trim()).toList();
 
         // `inMemory()` is a non-const redirecting factory, so it cannot be a
         // parameter default: `persistence` is nullable and the effective
         // descriptor is resolved once, before the switch.
-        expect(
-          source,
-          contains('ZfaPersistenceDescriptor? persistence,'),
-        );
+        expect(source, contains('ZfaPersistenceDescriptor? persistence,'));
         expect(
           source,
           contains('persistence ?? ZfaPersistenceDescriptor.inMemory()'),
@@ -149,9 +148,7 @@ void main() {
         final source = _bootstrap(_spec());
         expect(
           source,
-          contains(
-            'case FileWalPersistenceDescriptor(:final directoryPath):',
-          ),
+          contains('case FileWalPersistenceDescriptor(:final directoryPath):'),
         );
         expect(source, contains('await JsonlDurableStorage.open(walFile);'));
         expect(
@@ -190,42 +187,30 @@ void main() {
         },
       );
 
-      test(
-        'retains resumeAll results as startupTaskRecoveryResults (Q26) '
-        'instead of aborting startup',
-        () {
-          final source = _bootstrap(_spec());
-          expect(
-            source,
-            contains(
-              'final Map<String, Result<Object?, AppFailure>> '
-              'startupTaskRecoveryResults',
-            ),
-          );
-          expect(
-            source,
-            contains('? await taskRunner.resumeAll(effectiveContext)'),
-          );
-          // A WAL recovery Err stays fatal; a single aborted task does not.
-          expect(source, contains('walRecovery.isErr'));
-          expect(
-            source,
-            isNot(contains('startupTaskRecoveryResults.isErr')),
-          );
-        },
-      );
+      test('retains resumeAll results as startupTaskRecoveryResults (Q26) '
+          'instead of aborting startup', () {
+        final source = _bootstrap(_spec());
+        expect(
+          source,
+          contains(
+            'final Map<String, Result<Object?, AppFailure>> '
+            'startupTaskRecoveryResults',
+          ),
+        );
+        expect(
+          source,
+          contains('? await taskRunner.resumeAll(effectiveContext)'),
+        );
+        // A WAL recovery Err stays fatal; a single aborted task does not.
+        expect(source, contains('walRecovery.isErr'));
+        expect(source, isNot(contains('startupTaskRecoveryResults.isErr')));
+      });
 
       test('recovers WAL and resumes tasks only when recoverOnStartup', () {
         final source = _bootstrap(_spec());
         expect(source, contains('if (recoverOnStartup) {'));
-        expect(
-          source,
-          contains('await supervisor.recover(effectiveContext)'),
-        );
-        expect(
-          source,
-          contains('bool recoverOnStartup = true'),
-        );
+        expect(source, contains('await supervisor.recover(effectiveContext)'));
+        expect(source, contains('bool recoverOnStartup = true'));
       });
 
       test('registers supervised use cases through the supervisor (Q25)', () {
@@ -261,30 +246,34 @@ void main() {
         }
       });
 
-      test('single-owner storage is released on dispose and on init failure',
-          () {
-        final source = _bootstrap(_spec());
-        expect(source, contains('Future<void> dispose() async {'));
-        expect(source, contains('await _closeStorage();'));
-        expect(source, contains('} catch (_) {'));
-        expect(source, contains('await closeStorage();'));
-        expect(source, contains('rethrow;'));
-      });
+      test(
+        'single-owner storage is released on dispose and on init failure',
+        () {
+          final source = _bootstrap(_spec());
+          expect(source, contains('Future<void> dispose() async {'));
+          expect(source, contains('await _closeStorage();'));
+          expect(source, contains('} catch (_) {'));
+          expect(source, contains('await closeStorage();'));
+          expect(source, contains('rethrow;'));
+        },
+      );
 
-      test('the composition root binds the container through the outbox handle',
-          () {
-        final source = _bootstrap(_spec());
-        expect(source, contains('final container = ZfaContainer('));
-        expect(source, contains('outboxStorage: outboxStorage,'));
-        // The registry is the private constructor's second positional argument
-        // (a named parameter may not start with an underscore).
-        expect(
-          source,
-          matches(RegExp(
-            r'return ZuraffaBootstrap\._\(\s+container,\s+registry,',
-          )),
-        );
-      });
+      test(
+        'the composition root binds the container through the outbox handle',
+        () {
+          final source = _bootstrap(_spec());
+          expect(source, contains('final container = ZfaContainer('));
+          expect(source, contains('outboxStorage: outboxStorage,'));
+          // The registry is the private constructor's second positional argument
+          // (a named parameter may not start with an underscore).
+          expect(
+            source,
+            matches(
+              RegExp(r'return ZuraffaBootstrap\._\(\s+container,\s+registry,'),
+            ),
+          );
+        },
+      );
 
       test('emits no Impl suffix', () {
         for (final op in const DiBootstrapFactory().emit(
@@ -296,7 +285,6 @@ void main() {
       });
     });
 
-
     test('golden: zfa_container.dart is pinned byte-for-byte', () {
       final ops = const DiBootstrapFactory().emit(
         spec: _spec(),
@@ -305,7 +293,9 @@ void main() {
       final container = ops.firstWhere(
         (o) => o.path.endsWith('zfa_container.dart'),
       );
-      expect(container.content, r'''// GENERATED BY zuraffa_codegen — DO NOT EDIT
+      expect(
+        container.content,
+        r'''// GENERATED BY zuraffa_codegen — DO NOT EDIT
 // proof.v2 | package:zuraffa | layer:3 | source:zuraffa_core@8.0.0-dev.6
 
 import 'package:zuraffa_core/zuraffa_core.dart';
@@ -340,7 +330,8 @@ final class ZfaContainer {
     return store ??= ZfaStore(registry: registry);
   }
 }
-''');
+''',
+      );
     });
 
     test('golden: get_it_container_adapter.dart is pinned byte-for-byte', () {
@@ -392,7 +383,9 @@ final class GetItContainerAdapter {
       final bootstrap = ops.firstWhere(
         (o) => o.path.endsWith('zuraffa_bootstrap.dart'),
       );
-      expect(bootstrap.content, r'''// GENERATED BY zuraffa_codegen — DO NOT EDIT
+      expect(
+        bootstrap.content,
+        r'''// GENERATED BY zuraffa_codegen — DO NOT EDIT
 // proof.v2 | package:zuraffa | layer:3 | source:zuraffa_core@8.0.0-dev.6
 
 import 'dart:io';
@@ -592,7 +585,8 @@ final class ZuraffaBootstrap {
     await _closeStorage();
   }
 }
-''');
+''',
+      );
     });
 
     test(
@@ -603,8 +597,8 @@ final class ZuraffaBootstrap {
         if (coreRoot == null) {
           markTestSkipped(
             'zuraffa_core package root not resolvable from package_config.json '
-                '— the compiles-clean gate needs the resolved zuraffa_core '
-                'dependency',
+            '— the compiles-clean gate needs the resolved zuraffa_core '
+            'dependency',
           );
           return;
         }
@@ -612,8 +606,8 @@ final class ZuraffaBootstrap {
         if (annotationRoot == null) {
           markTestSkipped(
             'zorphy_annotation package root not resolvable from the pub cache '
-                '— the compiles-clean gate needs the emitted annotation dep '
-                'resolved',
+            '— the compiles-clean gate needs the emitted annotation dep '
+            'resolved',
           );
           return;
         }
@@ -658,7 +652,9 @@ final class ZuraffaBootstrap {
         );
 
         final pubCache = Platform.environment['PUB_CACHE'];
-        final env = {if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache};
+        final env = {
+          if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+        };
         final get = await Process.run(
           Platform.resolvedExecutable,
           ['pub', 'get'],

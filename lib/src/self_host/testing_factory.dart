@@ -68,8 +68,7 @@ final class TestingFactory {
   /// The emitted path for [artifact].
   String _pathFor(TestingArtifact artifact) => switch (artifact) {
     TestingArtifact.barrel => 'lib/zuraffa_testing.dart',
-    TestingArtifact.zfaProofHarness =>
-      'lib/src/testing/zfa_proof_harness.dart',
+    TestingArtifact.zfaProofHarness => 'lib/src/testing/zfa_proof_harness.dart',
     TestingArtifact.worldDifferentialGate =>
       'lib/src/testing/world_differential_gate.dart',
     TestingArtifact.faultInjectingDatasource =>
@@ -83,8 +82,7 @@ final class TestingFactory {
     TestingArtifact.barrel => null,
     TestingArtifact.zfaProofHarness => 'ZfaProofHarnessBuilder',
     TestingArtifact.worldDifferentialGate => 'WorldDifferentialGate',
-    TestingArtifact.faultInjectingDatasource =>
-      'FaultInjectingDataSource',
+    TestingArtifact.faultInjectingDatasource => 'FaultInjectingDataSource',
     TestingArtifact.faultInjectingProvider => 'FaultInjectingProvider',
   };
 

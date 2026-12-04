@@ -94,7 +94,8 @@ ZfaTask<Object?, Object?> buildTask(Object? input, ZfaContext context) =>
       expect(
         lenient,
         ExitProtocol.success,
-        reason: 'ZFA009 is a warning without --strict\n'
+        reason:
+            'ZFA009 is a warning without --strict\n'
             'stdout: ${warned.toString()}\nstderr: ${warnErr.toString()}',
       );
       expect(warnErr.toString(), contains('ZFA009'));
@@ -109,7 +110,8 @@ ZfaTask<Object?, Object?> buildTask(Object? input, ZfaContext context) =>
       expect(
         code,
         ExitProtocol.failure,
-        reason: '`proof check --strict` must fail on ZFA009, got $code\n'
+        reason:
+            '`proof check --strict` must fail on ZFA009, got $code\n'
             'stdout: ${out.toString()}\nstderr: ${err.toString()}',
       );
       expect(out.toString(), contains('ZFA009'));

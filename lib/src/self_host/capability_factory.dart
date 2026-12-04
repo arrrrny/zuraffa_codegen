@@ -101,17 +101,16 @@ final class CapabilityFactory {
   };
 
   /// The Layer 1 service interface implemented by [provider].
-  String _serviceInterface(CapabilityProvider provider) =>
-      switch (provider) {
-        CapabilityProvider.systemClock ||
-        CapabilityProvider.virtualClock => 'ClockService',
-        CapabilityProvider.uuidRandomId ||
-        CapabilityProvider.seededRandomId => 'RandomIdService',
-        CapabilityProvider.sha256CryptoHash => 'CryptoHashService',
-        CapabilityProvider.mapI18n => 'I18nService',
-        CapabilityProvider.inMemorySession ||
-        CapabilityProvider.persistedSession => 'SessionService',
-      };
+  String _serviceInterface(CapabilityProvider provider) => switch (provider) {
+    CapabilityProvider.systemClock ||
+    CapabilityProvider.virtualClock => 'ClockService',
+    CapabilityProvider.uuidRandomId ||
+    CapabilityProvider.seededRandomId => 'RandomIdService',
+    CapabilityProvider.sha256CryptoHash => 'CryptoHashService',
+    CapabilityProvider.mapI18n => 'I18nService',
+    CapabilityProvider.inMemorySession ||
+    CapabilityProvider.persistedSession => 'SessionService',
+  };
 
   /// Emits one `final class <ClassName> implements <Service>` with real bodies.
   String _emitProvider(String coreVersion, CapabilityProvider provider) {

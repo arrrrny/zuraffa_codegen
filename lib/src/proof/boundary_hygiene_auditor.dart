@@ -32,6 +32,8 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:path/path.dart' as p;
 
+import 'proof_diagnostic.dart';
+
 /// One rule the auditor enforces.
 enum BoundaryRule {
   /// CRUD axis: Repository -> DataSource (`ZFA001`).
@@ -140,6 +142,22 @@ class BoundaryViolation {
   /// The full report line, ending with the `--> fix:` prescription.
   String get reportLine => '$code $path: $message\n--> fix: ${rule.fixHint}';
 
+  /// This finding as a typed [ProofDiagnostic].
+  ///
+  /// `ZFA009` is the one rule whose grade depends on the run: a warning by
+  /// default, an error under [strict]. Every other rule is always an error.
+  ProofDiagnostic toDiagnostic({required bool strict}) => ProofDiagnostic(
+    code: code,
+    severity: rule == BoundaryRule.durableTaskIdentity && !strict
+        ? ProofSeverity.warning
+        : ProofSeverity.error,
+    filePath: path,
+    line: line,
+    column: column,
+    message: message,
+    fixHint: '--> fix: ${rule.fixHint}',
+  );
+
   @override
   String toString() => reportLine;
 }
@@ -155,6 +173,53 @@ final class BoundaryHygieneAuditor {
 
   /// The source tree to audit, or `null` for a source-only auditor.
   final String? root;
+
+  /// Audits every `.dart` file recursively under [directory] and answers with
+  /// typed diagnostics ordered by `(filePath, line, column, code)`.
+  ///
+  /// A missing directory is an empty audit, never an error. The traversal is
+  /// the same one [audit] performs, so both surfaces always agree.
+  ///
+  /// [strict] decides how `ZFA009` is graded: a warning unless `true`.
+  Future<List<ProofDiagnostic>> auditDirectory(
+    Directory directory, {
+    bool strict = true,
+  }) async {
+    final root = this.root ?? directory.path;
+    final violations = <BoundaryViolation>[];
+    if (await directory.exists()) {
+      final files = <File>[];
+      await for (final entity in directory.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        if (entity is File && entity.path.endsWith('.dart')) files.add(entity);
+      }
+      files.sort((a, b) => a.path.compareTo(b.path));
+      for (final file in files) {
+        violations.addAll(await auditFile(file, root: root));
+      }
+    }
+    final diagnostics = violations
+        .map((v) => v.toDiagnostic(strict: strict))
+        .toList();
+    diagnostics.sort(ProofReport.compareDiagnostics);
+    return List<ProofDiagnostic>.unmodifiable(diagnostics);
+  }
+
+  /// Audits a single Dart [file] and answers with typed violations.
+  ///
+  /// Paths are reported relative to [root] when one is known, so a tree audit
+  /// and a single-file audit attribute findings identically.
+  Future<List<BoundaryViolation>> auditFile(File file, {String? root}) async {
+    if (!await file.exists()) return const <BoundaryViolation>[];
+    final source = await file.readAsString();
+    final base = root ?? this.root;
+    return auditSource(
+      source: source,
+      filePath: base == null ? file.path : p.relative(file.path, from: base),
+    );
+  }
 
   /// Parses [source] and runs every boundary hygiene check over it,
   /// attributing any findings to [filePath].
@@ -483,8 +548,8 @@ final class BoundaryHygieneAuditor {
         // trusted-boundary shape only on a genuine durable use case.
         final isDurableBuildTask =
             extendsDurableUseCase && methodName == 'buildTask';
-        final breaksContract = !isDurableBuildTask &&
-            (!hasContextLast || !returnsResult);
+        final breaksContract =
+            !isDurableBuildTask && (!hasContextLast || !returnsResult);
         if (breaksContract) {
           out.add(
             BoundaryViolation(

@@ -41,8 +41,7 @@ final class PersistenceFactory {
   /// Plans the four persistence adapter files in sorted path order.
   List<FileOperation> emit({
     required String coreVersion,
-    List<PersistenceMechanism> mechanisms =
-        PersistenceMechanism.values,
+    List<PersistenceMechanism> mechanisms = PersistenceMechanism.values,
   }) {
     final files = <String, String>{
       for (final mechanism in mechanisms)
@@ -57,29 +56,24 @@ final class PersistenceFactory {
   }
 
   /// The snake_case module stem for [mechanism].
-  String _moduleStem(PersistenceMechanism mechanism) =>
-      switch (mechanism) {
-        PersistenceMechanism.inMemory => 'in_memory',
-        PersistenceMechanism.hive => 'hive',
-        PersistenceMechanism.sqlite => 'sqlite',
-        PersistenceMechanism.fileWal => 'file_wal',
-      };
+  String _moduleStem(PersistenceMechanism mechanism) => switch (mechanism) {
+    PersistenceMechanism.inMemory => 'in_memory',
+    PersistenceMechanism.hive => 'hive',
+    PersistenceMechanism.sqlite => 'sqlite',
+    PersistenceMechanism.fileWal => 'file_wal',
+  };
 
   /// The typed adapter class name for [mechanism].
-  String _adapterClass(PersistenceMechanism mechanism) =>
-      switch (mechanism) {
-        PersistenceMechanism.inMemory => 'InMemoryStoreDataSource',
-        PersistenceMechanism.hive => 'HiveStoreDataSource',
-        PersistenceMechanism.sqlite => 'SqliteStoreDataSource',
-        PersistenceMechanism.fileWal => 'FileWalStoreDataSource',
-      };
+  String _adapterClass(PersistenceMechanism mechanism) => switch (mechanism) {
+    PersistenceMechanism.inMemory => 'InMemoryStoreDataSource',
+    PersistenceMechanism.hive => 'HiveStoreDataSource',
+    PersistenceMechanism.sqlite => 'SqliteStoreDataSource',
+    PersistenceMechanism.fileWal => 'FileWalStoreDataSource',
+  };
 
   /// Emits one `final class <Adapter>StoreDataSource<T extends ZorphyEntityBase>`
   /// implementing `ZfaStoreAdapter<T>`.
-  String _emitAdapter(
-    String coreVersion,
-    PersistenceMechanism mechanism,
-  ) {
+  String _emitAdapter(String coreVersion, PersistenceMechanism mechanism) {
     final adapterName = _adapterClass(mechanism);
     final spec = Library((lib) {
       lib.directives.addAll([

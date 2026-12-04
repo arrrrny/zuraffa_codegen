@@ -254,7 +254,9 @@ ZfaTask<CheckoutIntent, String> buildStandaloneTask(
     late File useCaseFile;
 
     setUp(() {
-      tempProject = Directory.systemTemp.createTempSync('zuraffa_proof_zfa009_');
+      tempProject = Directory.systemTemp.createTempSync(
+        'zuraffa_proof_zfa009_',
+      );
       useCaseFile = File(
         '${tempProject.path}/lib/application/checkout_order_usecase.dart',
       )..parent.createSync(recursive: true);
@@ -270,7 +272,10 @@ ZfaTask<CheckoutIntent, String> buildStandaloneTask(
     /// carries a continuation `--> fix:` line, so match on the trimmed code
     /// prefix and keep only the code-bearing lines.
     List<String> strictZfa009Lines() {
-      final result = ProofChainRunner(root: tempProject.path, strict: true).run();
+      final result = ProofChainRunner(
+        root: tempProject.path,
+        strict: true,
+      ).run();
       return const LineSplitter()
           .convert(result.report)
           .where((line) => line.trimLeft().startsWith('ZFA009'))
@@ -338,17 +343,19 @@ ZfaTask<CheckoutIntent, String> buildStandaloneTask(
       },
     );
 
-    test('without --strict the same ZFA009 finding is a warning, not a failure', () async {
-      useCaseFile.writeAsStringSync(
-        _wrapDurableUseCaseSource(
-          extractIdentityBody:
-              "(input) => <String, Object?>{'orderId': input.orderId, 'ts': DateTime.now()}",
-        ),
-      );
+    test(
+      'without --strict the same ZFA009 finding is a warning, not a failure',
+      () async {
+        useCaseFile.writeAsStringSync(
+          _wrapDurableUseCaseSource(
+            extractIdentityBody:
+                "(input) => <String, Object?>{'orderId': input.orderId, 'ts': DateTime.now()}",
+          ),
+        );
 
-      final lenient = ProofChainRunner(root: tempProject.path).run();
-      expect(lenient.ok, isTrue);
-      expect(lenient.warnings.map((w) => w.ruleId), ['ZFA009']);
+        final lenient = ProofChainRunner(root: tempProject.path).run();
+        expect(lenient.ok, isTrue);
+        expect(lenient.warnings.map((w) => w.ruleId), ['ZFA009']);
 
         final cliOutput = StringBuffer();
         final cliErr = StringBuffer();
@@ -359,32 +366,36 @@ ZfaTask<CheckoutIntent, String> buildStandaloneTask(
           err: cliErr,
         );
         expect(exitCode, 0);
-      expect(cliOutput.toString(), isNot(contains('ZFA009')));
-      expect(cliErr.toString(), contains('ZFA009'));
-      expect(cliErr.toString(), contains('--> fix:'));
-    });
+        expect(cliOutput.toString(), isNot(contains('ZFA009')));
+        expect(cliErr.toString(), contains('ZFA009'));
+        expect(cliErr.toString(), contains('--> fix:'));
+      },
+    );
 
-    test('every other boundary rule fails the chain with or without --strict', () async {
-      useCaseFile.writeAsStringSync(
-        _wrapDurableUseCaseSource(
-          extractIdentityBody:
-              "(input) => <String, Object?>{'orderId': input.orderId}",
-        ),
-      );
-      File('${tempProject.path}/lib/domain/repositories/order_store.dart')
-        ..parent.createSync(recursive: true)
-        ..writeAsStringSync('abstract class OrderStore {}\n');
+    test(
+      'every other boundary rule fails the chain with or without --strict',
+      () async {
+        useCaseFile.writeAsStringSync(
+          _wrapDurableUseCaseSource(
+            extractIdentityBody:
+                "(input) => <String, Object?>{'orderId': input.orderId}",
+          ),
+        );
+        File('${tempProject.path}/lib/domain/repositories/order_store.dart')
+          ..parent.createSync(recursive: true)
+          ..writeAsStringSync('abstract class OrderStore {}\n');
 
-      for (final strict in <bool>[false, true]) {
-        final result = ProofChainRunner(
-          root: tempProject.path,
-          strict: strict,
-        ).run();
-        expect(result.ok, isFalse, reason: 'strict: $strict');
-        expect(result.exitCode, ProofChainRunner.exitBoundary);
-        expect(result.report, contains('ZFA001'));
-        expect(result.warnings, isEmpty);
-      }
-    });
+        for (final strict in <bool>[false, true]) {
+          final result = ProofChainRunner(
+            root: tempProject.path,
+            strict: strict,
+          ).run();
+          expect(result.ok, isFalse, reason: 'strict: $strict');
+          expect(result.exitCode, ProofChainRunner.exitBoundary);
+          expect(result.report, contains('ZFA001'));
+          expect(result.warnings, isEmpty);
+        }
+      },
+    );
   });
 }
