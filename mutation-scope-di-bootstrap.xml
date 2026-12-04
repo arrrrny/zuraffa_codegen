@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  mutation-scope-di-bootstrap.xml — the DI & bootstrap-axis mutation scope
+  (ZCG-011 / issue #106).
+
+  The Layer 3 self_host factories are mutated operator by operator
+  (true<->false, ==<->!=, first hit per file) and every mutant must die. The
+  DI & bootstrap factory's golden pins the `constant = true` -> `false` flip
+  and the `artifact == …` import-selection flip, so a surviving mutant means a
+  behaviour no test asserts. Run with
+
+      dart run tool/mutation_gate.dart --scope mutation-scope-di-bootstrap.xml --strict
+
+  The test command covers the paired tests of every targeted file, so a
+  surviving mutant means a behaviour no test asserts.
+-->
+<mutation-test>
+  <targets>
+    <target>lib/src/self_host</target>
+  </targets>
+  <test-command>dart test test/self_host</test-command>
+</mutation-test>
