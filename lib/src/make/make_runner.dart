@@ -17,6 +17,7 @@ import '../cli/cli_runner.dart';
 import '../core/generation/generation_context.dart';
 import '../core/plugin_system/capability.dart';
 import '../core/plugin_system/default_registry.dart';
+import '../core/plugin_system/plugin_registry.dart';
 import '../core/transaction/file_operation.dart';
 import '../core/transaction/generation_transaction.dart';
 import 'check_sandbox.dart';
@@ -163,17 +164,17 @@ List<String> _planLines(
 /// Adds the transitive capability closure of [steps].
 List<MakeStep> _withCapabilityClosure(
   List<MakeStep> steps, {
-  required dynamic registry,
+  required PluginRegistry registry,
   required bool withDeps,
   required List<String> diagnostics,
 }) {
   if (!withDeps) return steps;
   final providerByCapability = <Capability, String>{};
   final dependsById = <String, Set<Capability>>{};
-  for (final plugin in registry.plugins as List) {
-    dependsById[plugin.id as String] = plugin.dependsOn as Set<Capability>;
-    for (final capability in plugin.provides as Set<Capability>) {
-      providerByCapability[capability] = plugin.id as String;
+  for (final plugin in registry.plugins) {
+    dependsById[plugin.id] = plugin.dependsOn;
+    for (final capability in plugin.provides) {
+      providerByCapability[capability] = plugin.id;
     }
   }
 
@@ -203,11 +204,11 @@ List<MakeStep> _withCapabilityClosure(
 }
 
 /// Orders [steps] by the registry's topological order.
-List<MakeStep> _order(List<MakeStep> steps, {required dynamic registry}) {
+List<MakeStep> _order(List<MakeStep> steps, {required PluginRegistry registry}) {
   final rank = <String, int>{};
-  final ordered = registry.ordered() as List;
+  final ordered = registry.ordered();
   for (var i = 0; i < ordered.length; i++) {
-    rank[ordered[i].id as String] = i;
+    rank[ordered[i].id] = i;
   }
   final indexed = [
     for (var i = 0; i < steps.length; i++) (index: i, step: steps[i]),
@@ -221,8 +222,15 @@ List<MakeStep> _order(List<MakeStep> steps, {required dynamic registry}) {
   return [for (final entry in indexed) entry.step];
 }
 
+/// The remediation hint for a failed make, shared by the text and `--json`
+/// paths so machine output carries the same fix line a human sees.
+String makeFixLine({required bool check}) => check
+    ? 'fix the emitter so the emitted slice compiles '
+          '(zuraffa_codegen#121, #122, #123)'
+    : 'inspect the errors above and re-run `zfa make --dry-run`';
+
 /// Renders a [MakeOutcome] as the machine-readable `--json` payload.
-String makeOutcomeJson(MakeOutcome outcome) =>
+String makeOutcomeJson(MakeOutcome outcome, {required bool check}) =>
     const JsonEncoder.withIndent('  ').convert({
       'success': outcome.exitCode == 0,
       'exitCode': outcome.exitCode,
@@ -231,4 +239,5 @@ String makeOutcomeJson(MakeOutcome outcome) =>
       ],
       'diagnostics': outcome.diagnostics,
       'report': outcome.lines,
+      if (outcome.exitCode != 0) 'fix': makeFixLine(check: check),
     });

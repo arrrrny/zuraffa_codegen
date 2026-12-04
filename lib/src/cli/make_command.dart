@@ -144,7 +144,7 @@ Future<int> _run(
   );
 
   if (json) {
-    context.stdout.writeln(makeOutcomeJson(outcome));
+    context.stdout.writeln(makeOutcomeJson(outcome, check: check));
     return outcome.exitCode;
   }
   for (final note in outcome.diagnostics) {
@@ -154,14 +154,7 @@ Future<int> _run(
     context.stdout.writeln(line);
   }
   if (outcome.exitCode != ExitProtocol.success) {
-    context.stderr.writeln(
-      ExitProtocol.fixLine(
-        check
-            ? 'fix the emitter so the emitted slice compiles '
-                  '(zuraffa_codegen#121, #122, #123)'
-            : 'inspect the errors above and re-run `zfa make --dry-run`',
-      ),
-    );
+    context.stderr.writeln(ExitProtocol.fixLine(makeFixLine(check: check)));
   }
   return outcome.exitCode;
 }

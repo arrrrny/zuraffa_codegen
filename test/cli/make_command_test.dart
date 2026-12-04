@@ -202,6 +202,19 @@ void main() {
         isTrue,
       );
     });
+
+    test('a default use case name is not double-suffixed', () async {
+      final outcome = await runMake(
+        steps: [useCaseStep()],
+        root: temp.path,
+      );
+      expect(outcome.exitCode, ExitProtocol.success);
+      final emitted = outcome.operations
+          .map((o) => File('${temp.path}/${o.path}').readAsStringSync())
+          .join('\n');
+      expect(emitted, isNot(contains('UpdateProductUseCaseUseCase')));
+      expect(emitted, contains('UpdateProductUseCase'));
+    });
   });
 
   group('makeOutcomeJson', () {
@@ -212,10 +225,23 @@ void main() {
         operations: [],
         diagnostics: ['note'],
       );
-      final json = makeOutcomeJson(outcome);
+      final json = makeOutcomeJson(outcome, check: false);
       expect(json, contains('"success": true'));
       expect(json, contains('"exitCode": 0'));
       expect(json, contains('"note"'));
+      expect(json, isNot(contains('"fix"')));
+    });
+
+    test('carries the fix hint on a failed --check', () {
+      const outcome = MakeOutcome(
+        exitCode: 2,
+        lines: ['boom'],
+        operations: [],
+        diagnostics: [],
+      );
+      final json = makeOutcomeJson(outcome, check: true);
+      expect(json, contains('"fix"'));
+      expect(json, contains('fix the emitter'));
     });
   });
 
