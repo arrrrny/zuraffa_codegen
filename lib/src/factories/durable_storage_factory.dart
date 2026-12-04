@@ -3,7 +3,7 @@
 /// [DurableStorageFactory] emits the single-owner durable storage backends a
 /// generated `ZuraffaBootstrap` wires its durable runtime onto. They are the
 /// DURABLE RUNTIME axis and are deliberately distinct artifacts from the
-/// entity-CRUD axis (`Layer3PersistenceFactory`'s `*_store_datasource.dart`,
+/// entity-CRUD axis (`PersistenceFactory`'s `*_store_datasource.dart`,
 /// Q8): these implement the four runtime durability interfaces —
 /// `ZfaTaskStorage`, `ZfaIdempotencyStorage`, `ZfaJournalStorage`,
 /// `ZfaOutboxStorage` — under one single-owner fence, never
@@ -58,12 +58,12 @@ final class DurableStorageFactory {
   };
 
   /// Emits `jsonl_durable_storage.dart` — the JSON-lines backend.
-  String emitJsonlDurableStorage() =>
-      emit(DurableStorageBackend.jsonl, coreVersion: 'unversioned');
+  String emitJsonlDurableStorage({String coreVersion = 'unversioned'}) =>
+      emit(DurableStorageBackend.jsonl, coreVersion: coreVersion);
 
   /// Emits `sqlite_durable_storage.dart` — the table-partitioned backend.
-  String emitSqliteDurableStorage() =>
-      emit(DurableStorageBackend.sqlite, coreVersion: 'unversioned');
+  String emitSqliteDurableStorage({String coreVersion = 'unversioned'}) =>
+      emit(DurableStorageBackend.sqlite, coreVersion: coreVersion);
 
   /// Emits the backend library for [backend].
   String emit(DurableStorageBackend backend, {required String coreVersion}) {
