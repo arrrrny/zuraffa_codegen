@@ -14,6 +14,7 @@ import 'package:path/path.dart' as p;
 
 import 'binary_staleness.dart';
 import 'exit_protocol.dart';
+import 'version_command.dart';
 
 /// One `zfa` invocation: the command name and its arguments.
 class CliInvocation {
@@ -63,9 +64,22 @@ class CliRunContext {
 
 /// Registers commands and runs exactly one of them.
 class CliRunner {
-  CliRunner({BinaryStaleness? staleness, Map<String, String>? environment})
-    : _staleness = staleness ?? BinaryStaleness(),
-      _environment = environment ?? Platform.environment;
+  CliRunner({
+    BinaryStaleness? staleness,
+    Map<String, String>? environment,
+    bool handleVersionFlag = false,
+  }) : _staleness = staleness ?? BinaryStaleness(),
+       _environment = environment ?? Platform.environment,
+       _handleVersionFlag = handleVersionFlag;
+
+  /// A runner that also answers `zfa --version` / `-v` (issue #130).
+  ///
+  /// The version flag is handled before command dispatch so it works with no
+  /// subcommand registered, the way an operator expects `zfa --version` to.
+  CliRunner.withVersionFlag({Map<String, String>? environment})
+    : this(environment: environment, handleVersionFlag: true);
+
+  final bool _handleVersionFlag;
 
   final BinaryStaleness _staleness;
   final Map<String, String> _environment;
@@ -126,6 +140,20 @@ class CliRunner {
     final invocation = CliInvocation.parse(extracted.args);
 
     await _warnIfStale(extracted.cwd, stderrSink);
+
+    if (_handleVersionFlag &&
+        (invocation.command == '--version' || invocation.command == '-v')) {
+      // Route through the single versionCommand() builder so --version has one
+      // implementation, not a parallel inline branch (issue #130 review).
+      final context = CliRunContext(
+        stdout: stdoutSink,
+        stderr: stderrSink,
+        cwd: extracted.cwd,
+      );
+      return ExitProtocol.canonicalize(
+        await versionCommand().run(invocation.args, context),
+      );
+    }
 
     if (invocation.command == 'help' || invocation.command == '--help') {
       _printHelp(stdoutSink);
