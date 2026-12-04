@@ -1,6 +1,6 @@
 /// The deterministic `package:zuraffa` Layer 3 emitter (ZCG-011 / issue #45).
 ///
-/// [ZuraffaPackageEmitter] is a pure function of a [Layer3Manifest] to the file
+/// [ZuraffaPackageEmitter] is a pure function of a [Manifest] to the file
 /// set of the `zuraffa` runtime facade. It is the composition root of the five
 /// real Layer 3 axis factories — capability, persistence, link, DI/bootstrap and
 /// testing — so the emitted package carries **real** `code_builder`
@@ -8,14 +8,14 @@
 /// placeholders the façade shipped before (issue #128):
 ///
 /// - `lib/src/capabilities/*` — the eight capability providers
-///   ([Layer3CapabilityFactory]);
+///   ([CapabilityFactory]);
 /// - `lib/src/persistence/*` — the four `ZfaStoreAdapter<T>` data sources
-///   ([Layer3PersistenceFactory]);
-/// - `lib/src/link/*` — the three `ZfaLink` transports ([Layer3LinkFactory]);
+///   ([PersistenceFactory]);
+/// - `lib/src/link/*` — the three `ZfaLink` transports ([LinkFactory]);
 /// - `lib/src/di/*` — the container, `get_it`-shaped adapter and bootstrap
-///   ([Layer3DiBootstrapFactory]);
+///   ([DiBootstrapFactory]);
 /// - `lib/src/testing/*` + `lib/zuraffa_testing.dart` — the proof harness and
-///   world differential gate ([Layer3TestingFactory]).
+///   world differential gate ([TestingFactory]).
 ///
 /// On top of those it emits a curated `lib/zuraffa.dart` barrel (the core +
 /// annotation allowlist plus every emitted module), a `pubspec.yaml` whose
@@ -33,16 +33,16 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_barrel_factory.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_capability_factory.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_di_bootstrap_factory.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_link_factory.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_manifest_reader.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_persistence_factory.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_testing_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/barrel_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/di_bootstrap_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/link_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart' as codegen;
 
-/// Emits the `zuraffa` Layer 3 package from a [Layer3Manifest].
+/// Emits the `zuraffa` Layer 3 package from a [Manifest].
 final class ZuraffaPackageEmitter {
   /// Creates an emitter.
   const ZuraffaPackageEmitter();
@@ -53,8 +53,8 @@ final class ZuraffaPackageEmitter {
   /// then derives the curated barrel from the emitted module paths and appends
   /// the pubspec and the smoke test. The manifest's `capabilities` / `bridges`
   /// lists no longer drive empty adapters — the real capability surface comes
-  /// from [Layer3CapabilityFactory] (issue #128).
-  List<FileOperation> emit(Layer3Manifest manifest) {
+  /// from [CapabilityFactory] (issue #128).
+  List<FileOperation> emit(Manifest manifest) {
     final files = <String, String>{};
     final coreVersion = manifest.coreVersion;
     const spec = ZfaLayerSpec(
@@ -67,25 +67,16 @@ final class ZuraffaPackageEmitter {
       flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
     );
 
+    _addAll(files, const CapabilityFactory().emit(coreVersion: coreVersion));
+    _addAll(files, const PersistenceFactory().emit(coreVersion: coreVersion));
+    _addAll(files, const LinkFactory().emit(coreVersion: coreVersion));
     _addAll(
       files,
-      const Layer3CapabilityFactory().emit(coreVersion: coreVersion),
+      const DiBootstrapFactory().emit(spec: spec, coreVersion: coreVersion),
     );
     _addAll(
       files,
-      const Layer3PersistenceFactory().emit(coreVersion: coreVersion),
-    );
-    _addAll(files, const Layer3LinkFactory().emit(coreVersion: coreVersion));
-    _addAll(
-      files,
-      const Layer3DiBootstrapFactory().emit(
-        spec: spec,
-        coreVersion: coreVersion,
-      ),
-    );
-    _addAll(
-      files,
-      const Layer3TestingFactory().emit(spec: spec, coreVersion: coreVersion),
+      const TestingFactory().emit(spec: spec, coreVersion: coreVersion),
     );
 
     files['lib/zuraffa.dart'] = _barrel(manifest, files.keys);
@@ -102,14 +93,14 @@ final class ZuraffaPackageEmitter {
   /// The `zuraffa` pubspec: `zuraffa_core` plus the manifest's runtime-only
   /// adapters (exactly what the emitted files import — issue #128), and no
   /// tool-time package (the zero-tool-time-deps invariant). The dependency set
-  /// is owned by [Layer3Manifest.runtimeDependencies]
+  /// is owned by [Manifest.runtimeDependencies]
   /// (`arrrrny/zuraffa_codegen#99`) — the emitter renders it, never a literal.
   /// `zorphy_annotation` is added because the curated barrel re-exports the
   /// `@ZorphyEntity` / `@ZorphyState` / `@ZorphyIntent` archetype annotations,
   /// which live there, not in core (ZFA-002 / issue #116). The `test`
   /// dev-dependency lets the emitted package run its own `dart test`
   /// (`zfa self-host verify` acceptance, issue #128).
-  String _pubspec(Layer3Manifest manifest) {
+  String _pubspec(Manifest manifest) {
     final deps = <String, String>{
       ...manifest.runtimeDependencies,
       'zorphy_annotation': _zorphyAnnotationConstraint,
@@ -137,7 +128,7 @@ final class ZuraffaPackageEmitter {
   /// every emitted `lib/src/**.dart` module (the two package barrels excluded).
   /// The module list is derived from [emittedPaths] and sorted, so the barrel is
   /// byte-deterministic regardless of the manifest's iteration order.
-  String _barrel(Layer3Manifest manifest, Iterable<String> emittedPaths) {
+  String _barrel(Manifest manifest, Iterable<String> emittedPaths) {
     final modules =
         emittedPaths
             .where((path) => path.startsWith('lib/') && path.endsWith('.dart'))
@@ -149,7 +140,7 @@ final class ZuraffaPackageEmitter {
           ..sort();
     final library = CodeBuilderFactory.buildLibrary(
       directives: [
-        ...const Layer3BarrelFactory().curatedDirectives(
+        ...const BarrelFactory().curatedDirectives(
           const codegen.ZfaLayerSpec(),
         ),
         for (final rel in modules) Directive.export(rel),
@@ -163,7 +154,7 @@ final class ZuraffaPackageEmitter {
   /// the curated core surface (`ZfaContext.root()`) **and** exercises one real
   /// emitted axis symbol (`SystemClockProvider`), so the test proves the façade
   /// surface the axis factories compose rather than core alone.
-  String _smokeTest(Layer3Manifest manifest) =>
+  String _smokeTest(Manifest manifest) =>
       '${_header(manifest.coreVersion)}\n\n'
       "import 'package:test/test.dart';\n"
       "import '${SpecUrls.zuraffa}';\n"
@@ -189,7 +180,7 @@ final class ZuraffaPackageEmitter {
   }
 
   /// Prepends the `proof.v2` provenance header to [source].
-  String _withHeader(Layer3Manifest manifest, String source) =>
+  String _withHeader(Manifest manifest, String source) =>
       '${_header(manifest.coreVersion)}\n\n$source';
 
   /// The two-line `proof.v2` provenance header.

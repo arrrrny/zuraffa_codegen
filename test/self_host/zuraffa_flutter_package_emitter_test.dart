@@ -1,11 +1,11 @@
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
 
 /// The `package:zuraffa_flutter` Layer 3 emitter (ZCG-011 / issue #45).
 ///
-/// The emitter is a pure function of a [Layer3Manifest] to the file set of the
+/// The emitter is a pure function of a [Manifest] to the file set of the
 /// `zuraffa_flutter` package: a pubspec that depends on Flutter and the sibling
 /// `zuraffa` facade (and ZERO tool-time packages), a barrel that re-exports
 /// `zuraffa` plus each bridge widget, and one Flutter widget per bridge. The
@@ -13,14 +13,14 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.da
 /// adapters (the zero-symbol-collision invariant, BUG-1173 / spec 014), and the
 /// whole emission is byte-deterministic.
 void main() {
-  const manifest = Layer3Manifest(
+  const manifest = Manifest(
     coreVersion: '8.0.0-dev.1',
     publicSurface: ['Result', 'ZfaContext'],
     capabilities: [CapabilityDescriptor(name: 'session')],
     bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
   );
 
-  Map<String, String> emitMap(Layer3Manifest m) => {
+  Map<String, String> emitMap(Manifest m) => {
     for (final op in ZuraffaFlutterPackageEmitter().emit(m))
       op.path: op.content!,
   };
@@ -93,13 +93,13 @@ void main() {
 
     test('bridge symbols never collide with the core surface or adapters', () {
       // The standard catalog is collision-free across both emitted packages.
-      final full = Layer3Manifest(
+      final full = Manifest(
         coreVersion: '8.0.0-dev.1',
         publicSurface: const ['Result', 'ZfaContext'],
-        capabilities: Layer3ManifestReader.kCapabilities
+        capabilities: ManifestReader.kCapabilities
             .map((n) => CapabilityDescriptor(name: n))
             .toList(),
-        bridges: Layer3ManifestReader.kBridges
+        bridges: ManifestReader.kBridges
             .map((n) => WidgetBridgeDescriptor(widgetClass: n))
             .toList(),
       );

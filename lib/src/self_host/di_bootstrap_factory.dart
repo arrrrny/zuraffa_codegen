@@ -1,6 +1,6 @@
 /// The Layer 3 DI & bootstrap-axis factory (ZCG-011 / issue #106).
 ///
-/// [Layer3DiBootstrapFactory] consumes [ZfaLayerSpec.diContract] and emits the
+/// [DiBootstrapFactory] consumes [ZfaLayerSpec.diContract] and emits the
 /// three dependency-injection and bootstrap files for Layer 3
 /// (`package:zuraffa`):
 /// - `lib/src/di/zfa_container.dart` — a zero-reflection typed locator
@@ -22,7 +22,7 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 
 /// The three DI & bootstrap artifacts Layer 3 emits.
-enum Layer3DiArtifact {
+enum DiArtifact {
   /// Typed service locator container.
   zfaContainer,
 
@@ -34,15 +34,15 @@ enum Layer3DiArtifact {
 }
 
 /// The deterministic Layer 3 DI & bootstrap factory (ZCG-011 / issue #106).
-final class Layer3DiBootstrapFactory {
+final class DiBootstrapFactory {
   /// Creates a DI & bootstrap factory.
-  const Layer3DiBootstrapFactory();
+  const DiBootstrapFactory();
 
   /// Plans the three DI & bootstrap files in sorted path order.
   List<FileOperation> emit({
     required ZfaLayerSpec spec,
     required String coreVersion,
-    List<Layer3DiArtifact> artifacts = Layer3DiArtifact.values,
+    List<DiArtifact> artifacts = DiArtifact.values,
   }) {
     final files = <String, String>{
       for (final artifact in artifacts)
@@ -60,24 +60,24 @@ final class Layer3DiBootstrapFactory {
   }
 
   /// The snake_case module stem for [artifact].
-  String _moduleStem(Layer3DiArtifact artifact) => switch (artifact) {
-    Layer3DiArtifact.zfaContainer => 'zfa_container',
-    Layer3DiArtifact.getItContainerAdapter => 'get_it_container_adapter',
-    Layer3DiArtifact.zuraffaBootstrap => 'zuraffa_bootstrap',
+  String _moduleStem(DiArtifact artifact) => switch (artifact) {
+    DiArtifact.zfaContainer => 'zfa_container',
+    DiArtifact.getItContainerAdapter => 'get_it_container_adapter',
+    DiArtifact.zuraffaBootstrap => 'zuraffa_bootstrap',
   };
 
   /// The class name for [artifact].
-  String _className(Layer3DiArtifact artifact) => switch (artifact) {
-    Layer3DiArtifact.zfaContainer => 'ZfaContainer',
-    Layer3DiArtifact.getItContainerAdapter => 'GetItContainerAdapter',
-    Layer3DiArtifact.zuraffaBootstrap => 'ZuraffaBootstrap',
+  String _className(DiArtifact artifact) => switch (artifact) {
+    DiArtifact.zfaContainer => 'ZfaContainer',
+    DiArtifact.getItContainerAdapter => 'GetItContainerAdapter',
+    DiArtifact.zuraffaBootstrap => 'ZuraffaBootstrap',
   };
 
   /// Emits one artifact library for [artifact].
   String _emitArtifact(
     ZfaDiBootstrapDescriptor contract,
     String coreVersion,
-    Layer3DiArtifact artifact,
+    DiArtifact artifact,
   ) {
     final className = _className(artifact);
     final spec = Library((lib) {
@@ -89,15 +89,14 @@ final class Layer3DiBootstrapFactory {
 
   /// The directives [artifact] needs — only what it uses, so the emitted output
   /// carries no `unused_import`.
-  List<Directive> _imports(Layer3DiArtifact artifact) => [
-    if (artifact == Layer3DiArtifact.zuraffaBootstrap)
-      Directive.import('dart:async'),
+  List<Directive> _imports(DiArtifact artifact) => [
+    if (artifact == DiArtifact.zuraffaBootstrap) Directive.import('dart:async'),
     Directive.import(_zuraffaCoreUrl),
-    if (artifact == Layer3DiArtifact.zuraffaBootstrap) ...[
+    if (artifact == DiArtifact.zuraffaBootstrap) ...[
       Directive.import(_zorphyAnnotationUrl),
       Directive.import('zfa_container.dart'),
     ],
-    if (artifact == Layer3DiArtifact.getItContainerAdapter)
+    if (artifact == DiArtifact.getItContainerAdapter)
       Directive.import('zfa_container.dart'),
   ];
 
@@ -105,18 +104,18 @@ final class Layer3DiBootstrapFactory {
   Class _buildClass(
     String className,
     ZfaDiBootstrapDescriptor contract,
-    Layer3DiArtifact artifact,
+    DiArtifact artifact,
   ) => Class((b) {
     b
       ..name = className
       ..modifier = ClassModifier.final$
       ..docs.add('/// Layer 3 `$className` DI & bootstrap artifact (ZCG-011).');
     switch (artifact) {
-      case Layer3DiArtifact.zfaContainer:
+      case DiArtifact.zfaContainer:
         _configureContainer(b);
-      case Layer3DiArtifact.getItContainerAdapter:
+      case DiArtifact.getItContainerAdapter:
         _configureAdapter(b);
-      case Layer3DiArtifact.zuraffaBootstrap:
+      case DiArtifact.zuraffaBootstrap:
         _configureBootstrap(b, contract);
     }
   });

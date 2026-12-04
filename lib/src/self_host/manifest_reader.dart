@@ -1,7 +1,7 @@
 /// The Layer 3 self-host manifest and its reader (ZCG-011 / issue #45).
 ///
 /// The self-host emitter turns `zuraffa_core`'s public-surface allowlist into a
-/// deterministic [Layer3Manifest]: the set of symbols Layer 3 re-exports, plus
+/// deterministic [Manifest]: the set of symbols Layer 3 re-exports, plus
 /// the capability adapters and Flutter-bridge widgets the three-layer split
 /// (`arrrrny/zuraffa#2259`) requires. The reader resolves the allowlist through
 /// the analyzer AST (AGENTS.md rule 1) — never a regex over source — so prose in
@@ -77,14 +77,14 @@ class WidgetBridgeDescriptor {
 /// the emitters turn into adapters and widgets. The manifest is a value object:
 /// two manifests with equal fields are equal, which is what the determinism
 /// gate pins.
-class Layer3Manifest {
+class Manifest {
   /// Creates a manifest.
-  const Layer3Manifest({
+  const Manifest({
     required this.coreVersion,
     required this.publicSurface,
     required this.capabilities,
     required this.bridges,
-    this.runtimeDependencies = Layer3ManifestReader.kRuntimeDependencies,
+    this.runtimeDependencies = ManifestReader.kRuntimeDependencies,
   });
 
   /// The `zuraffa_core` version the surface was read from, e.g.
@@ -107,7 +107,7 @@ class Layer3Manifest {
 
   /// The Flutter-bridge widgets Layer 3 declares.
   ///
-  /// Like [Layer3Manifest.capabilities], retained for the Flutter-bridge
+  /// Like [Manifest.capabilities], retained for the Flutter-bridge
   /// emitter and collision/equality bookkeeping; it does not affect `zuraffa`
   /// emission (issue #128).
   final List<WidgetBridgeDescriptor> bridges;
@@ -143,7 +143,7 @@ class Layer3Manifest {
 
   @override
   bool operator ==(Object other) =>
-      other is Layer3Manifest &&
+      other is Manifest &&
       other.coreVersion == coreVersion &&
       _listEquals(other.publicSurface, publicSurface) &&
       _listEquals(other.capabilities, capabilities) &&
@@ -164,7 +164,7 @@ class Layer3Manifest {
 
   @override
   String toString() =>
-      'Layer3Manifest('
+      'Manifest('
       'coreVersion: $coreVersion, '
       '${publicSurface.length} symbols, '
       '${capabilities.length} capabilities, '
@@ -172,7 +172,7 @@ class Layer3Manifest {
       '${runtimeDependencies.length} runtime deps)';
 }
 
-/// Reads a [Layer3Manifest] from a `zuraffa_core` allowlist barrel.
+/// Reads a [Manifest] from a `zuraffa_core` allowlist barrel.
 ///
 /// The barrel is parsed with the analyzer; every `export` directive is followed
 /// (relative to the barrel) with a visited set so a re-export cycle terminates.
@@ -183,12 +183,12 @@ class Layer3Manifest {
 ///
 /// Only `export` directives are followed: `part` / `part of` are not traversed.
 /// A leaf source read directly that splits its surface across `part` files will
-/// under-report [Layer3Manifest.publicSurface]. This is sound for an export-only
+/// under-report [Manifest.publicSurface]. This is sound for an export-only
 /// allowlist like `zuraffa_core`'s; a barrel that relies on `part` files to
 /// expose its surface is out of scope.
-final class Layer3ManifestReader {
+final class ManifestReader {
   /// Creates a reader over the allowlist barrel at [coreBarrelPath].
-  Layer3ManifestReader({
+  ManifestReader({
     required this.coreBarrelPath,
     this.coreVersion = defaultCoreVersion,
   });
@@ -221,7 +221,7 @@ final class Layer3ManifestReader {
   /// The single owner of the Layer 3 runtime dependency boundary
   /// (`arrrrny/zuraffa#2324` / `#2325`): the versioned runtime-only adapters
   /// the `zuraffa` facade depends on. `zuraffa_core` is pinned separately by
-  /// the emitter (to the manifest's [Layer3Manifest.coreVersion]) and tool-time
+  /// the emitter (to the manifest's [Manifest.coreVersion]) and tool-time
   /// / Flutter packages are excluded by construction — `go_router` is a
   /// Flutter-consumer concern and is deliberately absent
   /// (`arrrrny/zuraffa_codegen#99`).
@@ -245,10 +245,10 @@ final class Layer3ManifestReader {
   final String coreVersion;
 
   /// Reads the manifest. Deterministic: the same barrel yields an equal result.
-  Layer3Manifest read() {
+  Manifest read() {
     final symbols = <String>{};
     _follow(File(coreBarrelPath), symbols, <String>{});
-    return Layer3Manifest(
+    return Manifest(
       coreVersion: coreVersion,
       publicSurface: symbols.toList()..sort(),
       capabilities: kCapabilities

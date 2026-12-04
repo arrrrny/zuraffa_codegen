@@ -1,6 +1,6 @@
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
 /// The Layer 3 dependency + non-empty gate (issue #128).
@@ -17,7 +17,7 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 /// Both are pure functions of the emitter output, so they are byte-deterministic
 /// and need no toolchain.
 void main() {
-  const manifest = Layer3Manifest(
+  const manifest = Manifest(
     coreVersion: '8.0.0-dev.5',
     publicSurface: ['Result', 'ZfaContext'],
     capabilities: [

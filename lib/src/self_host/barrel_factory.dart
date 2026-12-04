@@ -1,6 +1,6 @@
 /// The Layer 3 barrel-axis factory (ZFA-002 / issue #116).
 ///
-/// [Layer3BarrelFactory] emits the `zuraffa` facade's curated public barrel,
+/// [BarrelFactory] emits the `zuraffa` facade's curated public barrel,
 /// `lib/zuraffa.dart`, from a [ZfaLayerSpec]: one
 /// `Directive.export(url, show: <symbols>)` per source library. The `show`
 /// clause is an explicit symbol allowlist, so the barrel re-exports exactly the
@@ -20,9 +20,9 @@ import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart';
 
 /// The deterministic Layer 3 barrel factory (ZFA-002 / issue #116).
-final class Layer3BarrelFactory {
+final class BarrelFactory {
   /// Creates a barrel factory.
-  const Layer3BarrelFactory();
+  const BarrelFactory();
 
   /// Plans the curated `lib/zuraffa.dart` barrel.
   ///

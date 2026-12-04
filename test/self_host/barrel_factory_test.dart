@@ -1,17 +1,17 @@
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_barrel_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/barrel_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart';
 
 /// The Layer 3 barrel-axis factory (ZFA-002 / issue #116).
 ///
-/// [Layer3BarrelFactory] deterministically emits `lib/zuraffa.dart` as a curated
+/// [BarrelFactory] deterministically emits `lib/zuraffa.dart` as a curated
 /// public barrel: one `Directive.export(url, show: <symbols>)` per source
 /// library, driven by [ZfaLayerSpec.publicExports]. The `show` clause
 /// structurally hides every compiler-only `Zfa*Descriptor` type.
 void main() {
-  group('Layer3BarrelFactory', () {
+  group('BarrelFactory', () {
     test('emits lib/zuraffa.dart as a single curated file', () {
-      final ops = const Layer3BarrelFactory().emit(
+      final ops = const BarrelFactory().emit(
         spec: const ZfaLayerSpec(),
         coreVersion: '8.0.0-dev.3',
       );
@@ -19,7 +19,7 @@ void main() {
     });
 
     test('one export directive per source library with a show clause', () {
-      final content = const Layer3BarrelFactory()
+      final content = const BarrelFactory()
           .emit(spec: const ZfaLayerSpec(), coreVersion: '8.0.0-dev.3')
           .single
           .content!;
@@ -42,7 +42,7 @@ void main() {
     });
 
     test('every emitted file carries the proof.v2 header', () {
-      final content = const Layer3BarrelFactory()
+      final content = const BarrelFactory()
           .emit(spec: const ZfaLayerSpec(), coreVersion: '8.0.0-dev.3')
           .single
           .content!;
@@ -59,7 +59,7 @@ void main() {
     });
 
     test('emission is byte-deterministic', () {
-      const factory = Layer3BarrelFactory();
+      const factory = BarrelFactory();
       final first = factory.emit(
         spec: const ZfaLayerSpec(),
         coreVersion: '8.0.0-dev.3',
@@ -75,7 +75,7 @@ void main() {
     });
 
     test('golden: lib/zuraffa.dart is pinned byte-for-byte', () {
-      final content = const Layer3BarrelFactory()
+      final content = const BarrelFactory()
           .emit(spec: const ZfaLayerSpec(), coreVersion: '8.0.0-dev.3')
           .single
           .content!;

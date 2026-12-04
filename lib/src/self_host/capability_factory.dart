@@ -1,6 +1,6 @@
 /// The Layer 3 capability-axis factory (ZCG-011 / issue #110).
 ///
-/// [Layer3CapabilityFactory] emits the eight `Service -> Provider` implementations
+/// [CapabilityFactory] emits the eight `Service -> Provider` implementations
 /// for Layer 3 (`package:zuraffa`):
 /// - `lib/src/capabilities/system_clock_provider.dart`
 /// - `lib/src/capabilities/virtual_clock_provider.dart`
@@ -26,7 +26,7 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 
 /// The eight capability providers Layer 3 emits.
-enum Layer3CapabilityProvider {
+enum CapabilityProvider {
   /// System wall-clock provider.
   systemClock,
 
@@ -53,14 +53,14 @@ enum Layer3CapabilityProvider {
 }
 
 /// The deterministic Layer 3 capability factory (ZCG-011 / issue #110).
-final class Layer3CapabilityFactory {
+final class CapabilityFactory {
   /// Creates a capability factory.
-  const Layer3CapabilityFactory();
+  const CapabilityFactory();
 
   /// Plans the eight capability provider files in sorted path order.
   List<FileOperation> emit({
     required String coreVersion,
-    List<Layer3CapabilityProvider> providers = Layer3CapabilityProvider.values,
+    List<CapabilityProvider> providers = CapabilityProvider.values,
   }) {
     final files = <String, String>{
       for (final provider in providers)
@@ -77,44 +77,43 @@ final class Layer3CapabilityFactory {
   }
 
   /// The snake_case module stem for [provider].
-  String _moduleStem(Layer3CapabilityProvider provider) => switch (provider) {
-    Layer3CapabilityProvider.systemClock => 'system_clock_provider',
-    Layer3CapabilityProvider.virtualClock => 'virtual_clock_provider',
-    Layer3CapabilityProvider.uuidRandomId => 'uuid_random_id_provider',
-    Layer3CapabilityProvider.seededRandomId => 'seeded_random_id_provider',
-    Layer3CapabilityProvider.sha256CryptoHash => 'sha256_crypto_hash_provider',
-    Layer3CapabilityProvider.mapI18n => 'map_i18n_provider',
-    Layer3CapabilityProvider.inMemorySession => 'in_memory_session_provider',
-    Layer3CapabilityProvider.persistedSession => 'persisted_session_provider',
+  String _moduleStem(CapabilityProvider provider) => switch (provider) {
+    CapabilityProvider.systemClock => 'system_clock_provider',
+    CapabilityProvider.virtualClock => 'virtual_clock_provider',
+    CapabilityProvider.uuidRandomId => 'uuid_random_id_provider',
+    CapabilityProvider.seededRandomId => 'seeded_random_id_provider',
+    CapabilityProvider.sha256CryptoHash => 'sha256_crypto_hash_provider',
+    CapabilityProvider.mapI18n => 'map_i18n_provider',
+    CapabilityProvider.inMemorySession => 'in_memory_session_provider',
+    CapabilityProvider.persistedSession => 'persisted_session_provider',
   };
 
   /// The class name for [provider].
-  String _className(Layer3CapabilityProvider provider) => switch (provider) {
-    Layer3CapabilityProvider.systemClock => 'SystemClockProvider',
-    Layer3CapabilityProvider.virtualClock => 'VirtualClockProvider',
-    Layer3CapabilityProvider.uuidRandomId => 'UuidRandomIdProvider',
-    Layer3CapabilityProvider.seededRandomId => 'SeededRandomIdProvider',
-    Layer3CapabilityProvider.sha256CryptoHash => 'Sha256CryptoHashProvider',
-    Layer3CapabilityProvider.mapI18n => 'MapI18nProvider',
-    Layer3CapabilityProvider.inMemorySession => 'InMemorySessionProvider',
-    Layer3CapabilityProvider.persistedSession => 'PersistedSessionProvider',
+  String _className(CapabilityProvider provider) => switch (provider) {
+    CapabilityProvider.systemClock => 'SystemClockProvider',
+    CapabilityProvider.virtualClock => 'VirtualClockProvider',
+    CapabilityProvider.uuidRandomId => 'UuidRandomIdProvider',
+    CapabilityProvider.seededRandomId => 'SeededRandomIdProvider',
+    CapabilityProvider.sha256CryptoHash => 'Sha256CryptoHashProvider',
+    CapabilityProvider.mapI18n => 'MapI18nProvider',
+    CapabilityProvider.inMemorySession => 'InMemorySessionProvider',
+    CapabilityProvider.persistedSession => 'PersistedSessionProvider',
   };
 
   /// The Layer 1 service interface implemented by [provider].
-  String _serviceInterface(Layer3CapabilityProvider provider) =>
-      switch (provider) {
-        Layer3CapabilityProvider.systemClock ||
-        Layer3CapabilityProvider.virtualClock => 'ClockService',
-        Layer3CapabilityProvider.uuidRandomId ||
-        Layer3CapabilityProvider.seededRandomId => 'RandomIdService',
-        Layer3CapabilityProvider.sha256CryptoHash => 'CryptoHashService',
-        Layer3CapabilityProvider.mapI18n => 'I18nService',
-        Layer3CapabilityProvider.inMemorySession ||
-        Layer3CapabilityProvider.persistedSession => 'SessionService',
-      };
+  String _serviceInterface(CapabilityProvider provider) => switch (provider) {
+    CapabilityProvider.systemClock ||
+    CapabilityProvider.virtualClock => 'ClockService',
+    CapabilityProvider.uuidRandomId ||
+    CapabilityProvider.seededRandomId => 'RandomIdService',
+    CapabilityProvider.sha256CryptoHash => 'CryptoHashService',
+    CapabilityProvider.mapI18n => 'I18nService',
+    CapabilityProvider.inMemorySession ||
+    CapabilityProvider.persistedSession => 'SessionService',
+  };
 
   /// Emits one `final class <ClassName> implements <Service>` with real bodies.
-  String _emitProvider(String coreVersion, Layer3CapabilityProvider provider) {
+  String _emitProvider(String coreVersion, CapabilityProvider provider) {
     final className = _className(provider);
     final service = _serviceInterface(provider);
     final spec = Library((lib) {
@@ -127,12 +126,12 @@ final class Layer3CapabilityFactory {
             ..implements.add(refer(service, _zuraffaCoreUrl))
             ..docs.add(
               '/// Layer 3 `$className` capability provider (ZCG-011).'
-              '${provider == Layer3CapabilityProvider.mapI18n ? "\n"
+              '${provider == CapabilityProvider.mapI18n ? "\n"
                         "///\n"
                         "/// [t] accepts [params] for interface parity but does not\n"
                         "/// interpolate it; this minimal map double returns the raw\n"
                         "/// template (or [key] when unmapped)." : ""}'
-              '${provider == Layer3CapabilityProvider.persistedSession ? "\n"
+              '${provider == CapabilityProvider.persistedSession ? "\n"
                         "///\n"
                         "/// [tokens] is held by reference as the persisted backing\n"
                         "/// store: external mutations are visible and writes leak out." : ""}',
@@ -146,23 +145,23 @@ final class Layer3CapabilityFactory {
 
   /// The import directives [provider] needs — only what it uses, so the emitted
   /// output carries no `unused_import`.
-  List<Directive> _imports(Layer3CapabilityProvider provider) => [
-    if (provider == Layer3CapabilityProvider.systemClock ||
-        provider == Layer3CapabilityProvider.virtualClock)
+  List<Directive> _imports(CapabilityProvider provider) => [
+    if (provider == CapabilityProvider.systemClock ||
+        provider == CapabilityProvider.virtualClock)
       Directive.import('dart:async'),
-    if (provider == Layer3CapabilityProvider.seededRandomId)
+    if (provider == CapabilityProvider.seededRandomId)
       Directive.import('dart:math'),
     Directive.import(_zuraffaCoreUrl),
-    if (provider == Layer3CapabilityProvider.uuidRandomId)
+    if (provider == CapabilityProvider.uuidRandomId)
       Directive.import('package:uuid/uuid.dart'),
-    if (provider == Layer3CapabilityProvider.sha256CryptoHash)
+    if (provider == CapabilityProvider.sha256CryptoHash)
       Directive.import('package:crypto/crypto.dart', as: 'crypto'),
   ];
 
   /// Adds the fields, constructor, and override methods for [provider].
-  void _configureMembers(ClassBuilder b, Layer3CapabilityProvider provider) {
+  void _configureMembers(ClassBuilder b, CapabilityProvider provider) {
     switch (provider) {
-      case Layer3CapabilityProvider.systemClock:
+      case CapabilityProvider.systemClock:
         b
           ..constructors.add(Constructor((c) => c..constant = true))
           ..methods.addAll([
@@ -174,7 +173,7 @@ final class Layer3CapabilityFactory {
               params: [(name: 'duration', type: 'Duration')],
             ),
           ]);
-      case Layer3CapabilityProvider.virtualClock:
+      case CapabilityProvider.virtualClock:
         b
           ..fields.add(
             Field(
@@ -211,7 +210,7 @@ final class Layer3CapabilityFactory {
               params: [(name: 'duration', type: 'Duration')],
             ),
           ]);
-      case Layer3CapabilityProvider.uuidRandomId:
+      case CapabilityProvider.uuidRandomId:
         b
           ..constructors.add(Constructor((c) => c..constant = true))
           ..methods.add(
@@ -221,7 +220,7 @@ final class Layer3CapabilityFactory {
               returnType: 'String',
             ),
           );
-      case Layer3CapabilityProvider.seededRandomId:
+      case CapabilityProvider.seededRandomId:
         b
           ..fields.add(
             Field(
@@ -255,7 +254,7 @@ final class Layer3CapabilityFactory {
               returnType: 'String',
             ),
           );
-      case Layer3CapabilityProvider.sha256CryptoHash:
+      case CapabilityProvider.sha256CryptoHash:
         b
           ..constructors.add(Constructor((c) => c..constant = true))
           ..methods.add(
@@ -266,7 +265,7 @@ final class Layer3CapabilityFactory {
               params: [(name: 'bytes', type: 'List<int>')],
             ),
           );
-      case Layer3CapabilityProvider.mapI18n:
+      case CapabilityProvider.mapI18n:
         b
           ..fields.add(
             Field(
@@ -307,7 +306,7 @@ final class Layer3CapabilityFactory {
               optionalParams: [(name: 'params', type: 'Map<String, Object?>?')],
             ),
           ]);
-      case Layer3CapabilityProvider.inMemorySession:
+      case CapabilityProvider.inMemorySession:
         b
           ..fields.add(
             Field(
@@ -326,7 +325,7 @@ final class Layer3CapabilityFactory {
             ),
           )
           ..methods.addAll(_sessionMethods());
-      case Layer3CapabilityProvider.persistedSession:
+      case CapabilityProvider.persistedSession:
         b
           ..fields.add(
             Field(
