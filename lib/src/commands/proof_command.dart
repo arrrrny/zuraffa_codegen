@@ -20,7 +20,10 @@ CliCommand proofCommand() => CliCommand(
   usage:
       'audit trust boundaries, receipts and layer skew (check|boundary|skew)',
   run: (args, context) async {
-    final sub = args.isEmpty ? 'check' : args.first;
+    final scan = scanFlags(args, const {});
+    if (scan.error != null) throw scan.error!;
+    final rest = scan.positional;
+    final sub = rest.isEmpty ? 'check' : rest.first;
     final base = context.cwd ?? CliRunner.defaultCwd();
     switch (sub) {
       case 'check':

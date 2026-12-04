@@ -20,7 +20,9 @@ CliCommand catalogCommand({
   name: 'catalog',
   usage: 'list the symbols a build can emit (--json for machine output)',
   run: (args, context) async {
-    final asJson = args.contains('--json');
+    final scan = scanFlags(args, const {'--json'});
+    if (scan.error != null) throw scan.error!;
+    final asJson = scan.positional.contains('--json');
     final catalog = ZfaCatalog.fromSymbols(registry: registry, input: input);
     if (asJson) {
       context.stdout.writeln(catalog.toJsonString());

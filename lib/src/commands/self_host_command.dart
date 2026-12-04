@@ -109,6 +109,9 @@ CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
         context.stdout.writeln(_verifyHelp);
         return ExitProtocol.success;
       default:
+        if (sub.startsWith('-')) {
+          throw CliUsageException('self-host: unknown option $sub');
+        }
         context.stderr.writeln(
           'usage: zfa self-host <emit|verify> '
           '[--zuraffa <dir>] [--zuraffa-flutter <dir>] '
@@ -209,8 +212,7 @@ class _Options {
         case '--core-barrel':
           core = value;
         default:
-          context.stderr.writeln('self-host: unknown option $name');
-          return null;
+          throw CliUsageException('self-host: unknown option $name');
       }
     }
     return _Options(

@@ -19,7 +19,9 @@ CliCommand doctorCommand() => CliCommand(
   name: 'doctor',
   usage: 'run the proof chain + three-layer skew health check',
   run: (args, context) async {
-    if (args.contains('--help') || args.contains('-h')) {
+    final scan = scanFlags(args, const {});
+    if (scan.error != null) throw scan.error!;
+    if (scan.positional.contains('--help') || scan.positional.contains('-h')) {
       context.stdout.writeln('usage: zfa doctor [-C <project>]');
       return ExitProtocol.success;
     }

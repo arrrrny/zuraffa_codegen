@@ -203,3 +203,41 @@ class CliUsageException implements Exception {
   @override
   String toString() => 'CliUsageException: $message';
 }
+
+/// The result of a strict unknown-flag scan.
+typedef FlagScan = ({List<String> positional, CliUsageException? error});
+
+/// Scans [args] for tokens [allowedFlags] does not declare (issue #132).
+///
+/// Every `zfa` command must reject an unknown flag rather than silently
+/// ignoring it — an ignored `--strict` is a false green. A token starting with
+/// `-` that is not in [allowedFlags] (and is not a `--flag=value` form of an
+/// allowed flag) yields a [CliUsageException] whose message names the bad flag;
+/// the [CliRunner] funnel renders it with the per-command `--> fix:` line and
+/// exit `2`. Non-flag tokens are returned as [FlagScan.positional].
+///
+/// `--help`/`-h` are always allowed; a command that handles help itself still
+/// passes them through [allowedFlags] when it wants them in the positional set.
+FlagScan scanFlags(List<String> args, Set<String> allowedFlags) {
+  final positional = <String>[];
+  for (final arg in args) {
+    if (arg == '--help' || arg == '-h') {
+      positional.add(arg);
+      continue;
+    }
+    if (arg.startsWith('-')) {
+      final eq = arg.indexOf('=');
+      final name = eq < 0 ? arg : arg.substring(0, eq);
+      if (!allowedFlags.contains(name)) {
+        return (
+          positional: positional,
+          error: CliUsageException('unknown flag "$arg"'),
+        );
+      }
+      positional.add(arg);
+      continue;
+    }
+    positional.add(arg);
+  }
+  return (positional: positional, error: null);
+}
