@@ -80,27 +80,28 @@ void main() {
       expect(err.toString(), contains('--> fix: run `zfa proof --help`'));
     });
 
-    test('self-host <sub> --bogus prints the fix line (grammar error after sub)',
-        () async {
-      final out = StringBuffer();
-      final err = StringBuffer();
-      final code = await fullRunner().run(
-        ['self-host', 'verify', bogus],
-        out: out,
-        err: err,
-      );
-      expect(
-        code,
-        ExitProtocol.usage,
-        reason:
-            '`self-host verify $bogus` must exit 2, got $code\n'
-            'stdout: ${out.toString()}\nstderr: ${err.toString()}',
-      );
-      expect(err.toString(), contains('--> fix: run `zfa self-host --help`'));
-    });
+    test(
+      'self-host <sub> --bogus prints the fix line (grammar error after sub)',
+      () async {
+        final out = StringBuffer();
+        final err = StringBuffer();
+        final code = await fullRunner().run(
+          ['self-host', 'verify', bogus],
+          out: out,
+          err: err,
+        );
+        expect(
+          code,
+          ExitProtocol.usage,
+          reason:
+              '`self-host verify $bogus` must exit 2, got $code\n'
+              'stdout: ${out.toString()}\nstderr: ${err.toString()}',
+        );
+        expect(err.toString(), contains('--> fix: run `zfa self-host --help`'));
+      },
+    );
 
-    test('a declared flag still takes effect (catalog --json emits JSON)',
-        () async {
+    test('a declared flag still takes effect (catalog --json emits JSON)', () async {
       final out = StringBuffer();
       final err = StringBuffer();
       final code = await fullRunner().run(
@@ -112,27 +113,30 @@ void main() {
       expect(
         jsonDecode(out.toString()),
         isA<Map<String, dynamic>>(),
-        reason: '`catalog --json` must emit a JSON object, got: ${out.toString()}',
+        reason:
+            '`catalog --json` must emit a JSON object, got: ${out.toString()}',
       );
     });
 
-    test('catalog rejects --json=<value> (boolean flag takes no value)',
-        () async {
-      final out = StringBuffer();
-      final err = StringBuffer();
-      final code = await fullRunner().run(
-        ['catalog', '--json=true'],
-        out: out,
-        err: err,
-      );
-      expect(
-        code,
-        ExitProtocol.usage,
-        reason:
-            '`catalog --json=true` must exit 2, got $code\n'
-            'stdout: ${out.toString()}\nstderr: ${err.toString()}',
-      );
-      expect(err.toString(), contains('--> fix: run `zfa catalog --help`'));
-    });
+    test(
+      'catalog rejects --json=<value> (boolean flag takes no value)',
+      () async {
+        final out = StringBuffer();
+        final err = StringBuffer();
+        final code = await fullRunner().run(
+          ['catalog', '--json=true'],
+          out: out,
+          err: err,
+        );
+        expect(
+          code,
+          ExitProtocol.usage,
+          reason:
+              '`catalog --json=true` must exit 2, got $code\n'
+              'stdout: ${out.toString()}\nstderr: ${err.toString()}',
+        );
+        expect(err.toString(), contains('--> fix: run `zfa catalog --help`'));
+      },
+    );
   });
 }
