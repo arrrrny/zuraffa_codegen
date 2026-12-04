@@ -5,12 +5,14 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
 /// The `package:zuraffa` Layer 3 emitter (ZCG-011 / issue #45).
 ///
-/// The emitter is a pure function of a [Layer3Manifest] to the file set of the
-/// `zuraffa` package: a pubspec that depends strictly on `zuraffa_core` plus
-/// runtime-only adapters (and ZERO tool-time packages), a barrel that re-exports
-/// the core surface and the capability adapters, and one typed adapter per
-/// capability. Every Dart file carries the `proof.v2` provenance header, and the
-/// whole emission is byte-deterministic.
+/// The emitter is the composition root of the five real Layer 3 axis factories
+/// (capability, persistence, link, DI/bootstrap, testing): a pubspec whose
+/// dependency set is exactly what the emitted files import (plus the `test`
+/// dev-dependency), a curated barrel that re-exports the core surface and every
+/// emitted module, one real implementation per axis file, and a smoke test so
+/// the package passes its own `dart test`. Every Dart file carries the
+/// `proof.v2` provenance header, and the whole emission is byte-deterministic
+/// (issue #128).
 void main() {
   const manifest = Layer3Manifest(
     coreVersion: '8.0.0-dev.1',
@@ -24,7 +26,7 @@ void main() {
   };
 
   group('ZuraffaPackageEmitter', () {
-    test('emits a sorted file set: pubspec, barrel and one adapter', () {
+    test('emits a sorted file set composing every axis factory', () {
       final ops = ZuraffaPackageEmitter().emit(manifest);
       final paths = ops.map((o) => o.path).toList();
 
@@ -36,24 +38,39 @@ void main() {
       );
       expect(paths, contains('pubspec.yaml'));
       expect(paths, contains('lib/zuraffa.dart'));
-      expect(paths, contains('lib/src/capabilities/session_adapter.dart'));
+      expect(paths, contains('test/smoke_test.dart'));
+      // One real file from each axis factory (issue #128).
+      expect(
+        paths,
+        contains('lib/src/capabilities/system_clock_provider.dart'),
+      );
+      expect(
+        paths,
+        contains('lib/src/persistence/in_memory_store_datasource.dart'),
+      );
+      expect(paths, contains('lib/src/link/in_process_zfa_link.dart'));
+      expect(paths, contains('lib/src/di/zfa_container.dart'));
+      expect(paths, contains('lib/zuraffa_testing.dart'));
     });
 
-    test('the pubspec depends on zuraffa_core + runtime adapters only', () {
+    test('the pubspec dependency set is exactly what the files import', () {
       final files = emitMap(manifest);
       final doc = loadYaml(files['pubspec.yaml']!) as YamlMap;
       final deps = doc['dependencies'] as YamlMap;
 
-      expect(deps.keys, contains('zuraffa_core'));
-      expect(deps.keys, contains('get_it'));
-      expect(deps.keys, contains('hive_ce'));
-      expect(deps.keys, contains('sqlite3'));
-      expect(deps.keys, contains('uuid'));
-      expect(deps.keys, contains('crypto'));
+      // crypto (SHA-256 provider) + uuid (random-id provider) + the curated
+      // annotation + core. get_it / hive_ce / sqlite3 are NOT declared: no
+      // emitted file imports them (issue #128 dependency gate).
+      expect(deps.keys.toList()..sort(), <String>[
+        'crypto',
+        'uuid',
+        'zorphy_annotation',
+        'zuraffa_core',
+      ], reason: 'the emitted pubspec must declare exactly the imported set');
       expect(
-        deps.keys,
-        isNot(contains('go_router')),
-        reason: 'go_router is banned at Layer 3 (arrrrny/zuraffa#2325)',
+        (doc['dev_dependencies'] as YamlMap).keys,
+        contains('test'),
+        reason: 'the package needs the test dev-dependency to run dart test',
       );
 
       const toolTime = [
@@ -62,6 +79,7 @@ void main() {
         'dart_style',
         'vm_service',
         'args',
+        'go_router',
       ];
       for (final pkg in toolTime) {
         expect(
@@ -71,41 +89,6 @@ void main() {
         );
       }
     });
-
-    test(
-      'the pubspec dependency set is exactly the Layer 3 runtime boundary',
-      () {
-        final files = emitMap(manifest);
-        final doc = loadYaml(files['pubspec.yaml']!) as YamlMap;
-        final deps = doc['dependencies'] as YamlMap;
-
-        // The Layer 3 runtime boundary arrrrny/zuraffa#2324 / #2325 define:
-        // zuraffa_core + runtime-only adapters, and NO go_router (routing is a
-        // Flutter-consumer concern). See arrrrny/zuraffa_codegen#99.
-        // `zorphy_annotation` joins the set in ZFA-002 (issue #116): the curated
-        // barrel re-exports the archetype annotations, which live there.
-        expect(
-          deps.keys.toList()..sort(),
-          <String>[
-            'crypto',
-            'get_it',
-            'hive_ce',
-            'sqlite3',
-            'uuid',
-            'zorphy_annotation',
-            'zuraffa_core',
-          ],
-          reason:
-              'the emitted zuraffa pubspec must declare exactly the Layer 3 '
-              'runtime boundary plus zorphy_annotation',
-        );
-        expect(
-          deps.keys,
-          isNot(contains('go_router')),
-          reason: 'go_router is banned at Layer 3 (arrrrny/zuraffa#2325)',
-        );
-      },
-    );
 
     test('every emitted Dart file carries the proof.v2 provenance header', () {
       final files = emitMap(manifest);
@@ -127,49 +110,60 @@ void main() {
       });
     });
 
-    test(
-      'the barrel re-exports the curated core surface and the adapter module',
-      () {
-        final barrel = emitMap(manifest)['lib/zuraffa.dart']!;
-        final flat = barrel.replaceAll(RegExp(r'\s+'), ' ');
-        // Curated core export with a `show` allowlist (ZFA-002 / issue #116) —
-        // the blanket export is gone, so compiler-only Zfa*Descriptor types are
-        // structurally hidden.
-        expect(
-          flat,
-          contains("export 'package:zuraffa_core/zuraffa_core.dart' show "),
-        );
-        expect(
-          flat,
-          isNot(contains("export 'package:zuraffa_core/zuraffa_core.dart';")),
-        );
-        expect(
-          flat,
-          contains(
-            "export 'package:zorphy_annotation/zorphy_annotation.dart' show ",
-          ),
-        );
-        expect(
-          barrel,
-          contains("export 'src/capabilities/session_adapter.dart';"),
-        );
-      },
-    );
+    test('the barrel re-exports the curated core surface and the modules', () {
+      final barrel = emitMap(manifest)['lib/zuraffa.dart']!;
+      final flat = barrel.replaceAll(RegExp(r'\s+'), ' ');
+      expect(
+        flat,
+        contains("export 'package:zuraffa_core/zuraffa_core.dart' show "),
+      );
+      expect(
+        flat,
+        isNot(contains("export 'package:zuraffa_core/zuraffa_core.dart';")),
+      );
+      expect(
+        flat,
+        contains(
+          "export 'package:zorphy_annotation/zorphy_annotation.dart' show ",
+        ),
+      );
+      expect(
+        barrel,
+        contains("export 'src/capabilities/system_clock_provider.dart';"),
+      );
+      expect(barrel, contains("export 'src/di/zfa_container.dart';"));
+    });
 
     test('emission is byte-deterministic', () {
       expect(emitMap(manifest), emitMap(manifest));
     });
 
-    test('golden: the session adapter is pinned byte-for-byte', () {
-      final adapter = emitMap(
+    test('golden: the system clock provider is pinned byte-for-byte', () {
+      final provider = emitMap(
         manifest,
-      )['lib/src/capabilities/session_adapter.dart']!;
-      expect(adapter, r'''
+      )['lib/src/capabilities/system_clock_provider.dart']!;
+      expect(provider, r'''
 // GENERATED BY zuraffa_codegen — DO NOT EDIT
 // proof.v2 | package:zuraffa | layer:3 | source:zuraffa_core@8.0.0-dev.1
 
-/// Typed `session` capability adapter (Layer 3).
-final class ZfaSessionAdapter {}
+import 'dart:async';
+
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+/// Layer 3 `SystemClockProvider` capability provider (ZCG-011).
+final class SystemClockProvider implements ClockService {
+  const SystemClockProvider();
+
+  @override
+  DateTime now() {
+    return DateTime.now();
+  }
+
+  @override
+  Future<void> sleep(Duration duration) {
+    return Future<void>.delayed(duration);
+  }
+}
 ''');
     });
   });

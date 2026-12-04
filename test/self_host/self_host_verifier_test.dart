@@ -67,7 +67,7 @@ void main() {
   test('a missing file is reported as drift', () async {
     await seedGoodTree();
     File(
-      '${zuraffaDir.path}/lib/src/capabilities/session_adapter.dart',
+      '${zuraffaDir.path}/lib/src/capabilities/system_clock_provider.dart',
     ).deleteSync();
 
     final result = await SelfHostVerifier().verify(
@@ -79,7 +79,7 @@ void main() {
     expect(result.ok, isFalse);
     expect(
       result.drifted,
-      contains('zuraffa/lib/src/capabilities/session_adapter.dart'),
+      contains('zuraffa/lib/src/capabilities/system_clock_provider.dart'),
     );
   });
 

@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/binary_staleness.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
+import 'package:zuraffa_codegen/src/cli/path_shadow.dart';
 import 'package:zuraffa_codegen/src/commands/doctor_command.dart';
 
 /// The `zfa doctor` command (ZCG-013 / issue #47).
@@ -58,7 +59,12 @@ void main() {
   Future<int> runDoctor(List<String> args) {
     final out = StringBuffer();
     final err = StringBuffer();
-    return doctorCommand().run(
+    // Isolate the exit-code mapping from the host PATH: an empty PATH probes no
+    // shadowing `zfa`, so these tests exercise the skew outcome alone (the
+    // PATH-shadow behaviour is pinned by the #130 group below).
+    return doctorCommand(
+      shadow: PathShadow(environment: const {'PATH': ''}),
+    ).run(
       args,
       CliRunContext(stdout: out, stderr: err, cwd: root.path),
     );
@@ -120,6 +126,62 @@ void main() {
     final runner = CliRunner(staleness: _QuietStaleness())
       ..add(doctorCommand());
     expect(runner.commandNames, contains('doctor'));
+  });
+
+  group('PATH-shadowing detection (issue #130)', () {
+    test(
+      'a shadowing zfa earlier on PATH warns and exits 3 under --strict',
+      () async {
+        final shadowDir = root.path;
+        File(
+          '$shadowDir/zfa',
+        ).writeAsStringSync('#!/bin/sh\necho "zfa v7.6.1"\n');
+        final shadow = PathShadow(
+          environment: {'PATH': shadowDir},
+          shadowedPackage: 'zuraffa',
+          shadowedVersion: '7.6.1',
+        );
+
+        final out = StringBuffer();
+        final err = StringBuffer();
+        final code = await doctorCommand(shadow: shadow).run([
+          '--strict',
+        ], CliRunContext(stdout: out, stderr: err, cwd: root.path));
+
+        final combined = '${out.toString()}\n${err.toString()}';
+        expect(combined, contains('resolves to a different package (zuraffa'));
+        expect(combined, contains('dart pub global deactivate zuraffa'));
+        expect(code, ExitProtocol.drift);
+      },
+    );
+
+    test('a clean PATH (only this package) does not warn', () async {
+      final onlyThis = Directory.systemTemp.createTempSync('zfa_shadow_ok_');
+      addTearDown(() {
+        if (onlyThis.existsSync()) onlyThis.deleteSync(recursive: true);
+      });
+      final shadow = PathShadow(
+        environment: {'PATH': onlyThis.path},
+        shadowedPackage: 'zuraffa',
+        shadowedVersion: '7.6.1',
+      );
+
+      final err = StringBuffer();
+      final shadowOut = StringBuffer();
+      final code = await doctorCommand(shadow: shadow).run([
+        '--strict',
+      ], CliRunContext(stdout: shadowOut, stderr: err, cwd: root.path));
+      // This empty tree has no package_config, so the required core layer is
+      // unavailable — the strict exit is usage (2) for THAT reason — but the
+      // shadow warning must be absent. The command writes to shadowOut, so the
+      // assertion must read shadowOut: an assertion on the unused `out` buffer
+      // would pass even if the warning were printed (issue #130 review).
+      expect(
+        shadowOut.toString(),
+        isNot(contains('resolves to a different package')),
+      );
+      expect(code, ExitProtocol.usage);
+    });
   });
 }
 

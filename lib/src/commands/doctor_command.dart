@@ -14,11 +14,16 @@ library;
 
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
+import 'package:zuraffa_codegen/src/cli/path_shadow.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 import 'package:zuraffa_codegen/src/skew/skew_contract.dart';
 
 /// Builds the `doctor` command.
-CliCommand doctorCommand() => CliCommand(
+///
+/// [shadow] is the PATH-shadow probe (issue #130); when omitted the command
+/// builds one from the live environment. A shadowing `zfa` prints a warning and,
+/// under `--strict`, forces the drift exit code (`3`).
+CliCommand doctorCommand({PathShadow? shadow}) => CliCommand(
   name: 'doctor',
   usage: 'run the proof chain + three-layer skew health check',
   run: (args, context) async {
@@ -37,6 +42,13 @@ CliCommand doctorCommand() => CliCommand(
     final strict = args.contains('--strict');
     final base = context.cwd ?? CliRunner.defaultCwd();
 
+    final shadowProbe = shadow ?? PathShadow();
+    final shadowWarning = shadowProbe.warning;
+    if (shadowWarning != null) {
+      context.stdout.writeln(shadowWarning);
+      context.stdout.writeln(PathShadow.fixLine);
+    }
+
     final proof = ProofChainRunner(root: base).run();
     context.stdout.writeln(proof.report);
 
@@ -44,6 +56,7 @@ CliCommand doctorCommand() => CliCommand(
     context.stdout.writeln(skew.report);
 
     if (!proof.ok) return ExitProtocol.failure;
+    if (shadowWarning != null && strict) return ExitProtocol.drift;
     switch (skew.outcome) {
       case SkewOutcome.skewed:
         return ExitProtocol.drift;
