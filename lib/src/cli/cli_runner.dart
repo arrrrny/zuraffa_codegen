@@ -143,8 +143,16 @@ class CliRunner {
 
     if (_handleVersionFlag &&
         (invocation.command == '--version' || invocation.command == '-v')) {
-      stdoutSink.writeln(renderVersion(cwd: extracted.cwd));
-      return ExitProtocol.success;
+      // Route through the single versionCommand() builder so --version has one
+      // implementation, not a parallel inline branch (issue #130 review).
+      final context = CliRunContext(
+        stdout: stdoutSink,
+        stderr: stderrSink,
+        cwd: extracted.cwd,
+      );
+      return ExitProtocol.canonicalize(
+        await versionCommand().run(invocation.args, context),
+      );
     }
 
     if (invocation.command == 'help' || invocation.command == '--help') {

@@ -39,6 +39,13 @@ void main() {
     expect(r.out.toLowerCase(), contains('version'));
   });
 
+  test('trimmedVersion strips surrounding quotes', () {
+    expect(trimmedVersion(' "1.2.3"'), '1.2.3');
+    expect(trimmedVersion(" '1.2.3'"), '1.2.3');
+    expect(trimmedVersion(' 1.2.3 '), '1.2.3');
+    expect(trimmedVersion(' ""'), '');
+  });
+
   test(
     'the CliRunner routes --version and -v to the version command',
     () async {

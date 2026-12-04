@@ -92,13 +92,30 @@ String? _readVersion(String packageRoot) {
   if (!pubspec.existsSync()) return null;
   try {
     for (final line in pubspec.readAsStringSync().split('\n')) {
-      final trimmed = line.trim();
-      if (trimmed.startsWith('version:')) {
-        return trimmed.substring('version:'.length).trim();
-      }
+      // Only the top-level `version:` key (no leading indentation) is the
+      // package's own version; a nested `version:` under a `dependencies:`
+      // block is a constraint and must not be mistaken for it.
+      if (line.isEmpty || line[0] == ' ' || line[0] == '\t') continue;
+      if (!line.startsWith('version:')) continue;
+      final value = trimmedVersion(line.substring('version:'.length));
+      if (value.isNotEmpty) return value;
     }
   } on IOException {
     return null;
   }
   return null;
+}
+
+/// Trims a `version:` value and strips a single pair of surrounding quotes
+/// (`version: "1.2.3"` → `1.2.3`, `version: '1.2.3'` → `1.2.3`).
+String trimmedVersion(String raw) {
+  var value = raw.trim();
+  if (value.length >= 2) {
+    final first = value[0];
+    final last = value[value.length - 1];
+    if ((first == '"' && last == '"') || (first == "'" && last == "'")) {
+      value = value.substring(1, value.length - 1).trim();
+    }
+  }
+  return value;
 }

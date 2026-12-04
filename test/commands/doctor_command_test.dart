@@ -87,16 +87,18 @@ void main() {
         shadowedVersion: '7.6.1',
       );
 
-      final out = StringBuffer();
       final err = StringBuffer();
       final shadowOut = StringBuffer();
       final code = await doctorCommand(shadow: shadow).run([
         '--strict',
       ], CliRunContext(stdout: shadowOut, stderr: err, cwd: root.path));
       // The skew layer is still missing in this empty tree, so the strict exit
-      // is drift for THAT reason — but the shadow warning must be absent.
+      // is drift for THAT reason — but the shadow warning must be absent. The
+      // command writes to shadowOut, so the assertion must read shadowOut: an
+      // assertion on the unused `out` buffer would pass even if the warning
+      // were printed (issue #130 review).
       expect(
-        out.toString(),
+        shadowOut.toString(),
         isNot(contains('resolves to a different package')),
       );
       expect(code, anyOf(ExitProtocol.success, ExitProtocol.drift));
