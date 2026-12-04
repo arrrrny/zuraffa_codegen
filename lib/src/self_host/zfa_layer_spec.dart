@@ -2,7 +2,7 @@
 ///
 /// [ZfaLayerSpec] is the single owner of the `zuraffa` facade's **curated**
 /// public surface: the explicit symbol allowlist Layer 3 re-exports, grouped by
-/// source library. The barrel factory ([Layer3BarrelFactory]) turns each group
+/// source library. The barrel factory ([BarrelFactory]) turns each group
 /// into one `Directive.export(url, show: <symbols>)`, so the `show` clause
 /// structurally hides every compiler-only `Zfa*Descriptor` type — the blanket
 /// `export 'package:zuraffa_core/zuraffa_core.dart';` the facade emitted before

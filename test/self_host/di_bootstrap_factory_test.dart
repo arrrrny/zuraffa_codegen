@@ -2,11 +2,11 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_di_bootstrap_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/di_bootstrap_factory.dart';
 
 /// The Layer 3 DI & bootstrap-axis factory (ZCG-011 / issue #106).
 ///
-/// [Layer3DiBootstrapFactory] consumes [ZfaLayerSpec.diContract] and
+/// [DiBootstrapFactory] consumes [ZfaLayerSpec.diContract] and
 /// deterministically emits the three DI & bootstrap files
 /// (`zfa_container`, `get_it_container_adapter`, `zuraffa_bootstrap`) via
 /// 100% `package:code_builder`. Every file is pinned byte-for-byte so any
@@ -15,9 +15,9 @@ import 'package:zuraffa_codegen/src/self_host/layer3_di_bootstrap_factory.dart';
 /// analyzes the emitted output against the published `zuraffa_core`
 /// vocabulary — including the typed [ZfaMisuseError] (`fixHint`) diagnostics.
 void main() {
-  group('Layer3DiBootstrapFactory', () {
+  group('DiBootstrapFactory', () {
     test('emits the three DI & bootstrap artifacts in sorted path order', () {
-      final ops = const Layer3DiBootstrapFactory().emit(
+      final ops = const DiBootstrapFactory().emit(
         spec: _spec(),
         coreVersion: '8.0.0-dev.5',
       );
@@ -32,7 +32,7 @@ void main() {
     });
 
     test('every emitted file carries the proof.v2 header', () {
-      final ops = const Layer3DiBootstrapFactory().emit(
+      final ops = const DiBootstrapFactory().emit(
         spec: _spec(),
         coreVersion: '8.0.0-dev.5',
       );
@@ -57,7 +57,7 @@ void main() {
     test(
       'the bootstrap file carries the typed ZfaMisuseError (fixHint) seam',
       () {
-        final ops = const Layer3DiBootstrapFactory().emit(
+        final ops = const DiBootstrapFactory().emit(
           spec: _spec(),
           coreVersion: '8.0.0-dev.5',
         );
@@ -73,7 +73,7 @@ void main() {
     );
 
     test('emission is byte-deterministic', () {
-      const factory = Layer3DiBootstrapFactory();
+      const factory = DiBootstrapFactory();
       final first = factory.emit(spec: _spec(), coreVersion: '8.0.0-dev.5');
       final second = factory.emit(spec: _spec(), coreVersion: '8.0.0-dev.5');
       expect(
@@ -83,7 +83,7 @@ void main() {
     });
 
     test('golden: zfa_container.dart is pinned byte-for-byte', () {
-      final ops = const Layer3DiBootstrapFactory().emit(
+      final ops = const DiBootstrapFactory().emit(
         spec: _spec(),
         coreVersion: '8.0.0-dev.5',
       );
@@ -130,7 +130,7 @@ final class ZfaContainer {
     });
 
     test('golden: get_it_container_adapter.dart is pinned byte-for-byte', () {
-      final ops = const Layer3DiBootstrapFactory().emit(
+      final ops = const DiBootstrapFactory().emit(
         spec: _spec(),
         coreVersion: '8.0.0-dev.5',
       );
@@ -172,7 +172,7 @@ final class GetItContainerAdapter {
     });
 
     test('golden: zuraffa_bootstrap.dart is pinned byte-for-byte', () {
-      final ops = const Layer3DiBootstrapFactory().emit(
+      final ops = const DiBootstrapFactory().emit(
         spec: _spec(),
         coreVersion: '8.0.0-dev.5',
       );
@@ -247,7 +247,7 @@ final class ZuraffaBootstrap {
           if (temp.existsSync()) temp.deleteSync(recursive: true);
         });
 
-        for (final op in const Layer3DiBootstrapFactory().emit(
+        for (final op in const DiBootstrapFactory().emit(
           spec: _spec(),
           coreVersion: '8.0.0-dev.5',
         )) {
