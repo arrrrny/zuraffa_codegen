@@ -9,6 +9,10 @@ documentation: https://github.com/arrrrny/zuraffa_codegen#readme
 environment:
   sdk: ^3.11.0
 
+executables:
+  zfa: zfa
+  zfa_codegen: zfa
+
 dependencies:
   zorphy: ^3.0.3
   zorphy_annotation: ^3.0.3
