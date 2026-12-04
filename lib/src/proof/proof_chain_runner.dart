@@ -70,6 +70,7 @@ class ProofChainResult {
     required this.exitCode,
     required this.report,
     this.warnings = const <BoundaryViolation>[],
+    this.violations = const <BoundaryViolation>[],
   });
 
   /// The proof exit code (see [ProofChainRunner]).
@@ -77,6 +78,11 @@ class ProofChainResult {
 
   /// The human-readable report, ending with a `--> fix:` line when non-clean.
   final String report;
+
+  /// The boundary findings that fail the verdict, in the auditor's
+  /// `(path, code, message)` order. Empty unless [exitCode] is the boundary
+  /// code, and never overlapping [warnings].
+  final List<BoundaryViolation> violations;
 
   /// The `ZFA009` findings graded as warnings by a non-strict run, in the
   /// auditor's `(path, code, message)` order. Always empty under
@@ -138,8 +144,9 @@ final class ProofChainRunner {
   /// Runs the boundary auditor and the receipt verifier.
   ProofChainResult run() {
     final findings = BoundaryHygieneAuditor(root: root).audit();
-    final warnings =
-        findings.where((finding) => !isViolation(finding)).toList();
+    final warnings = findings
+        .where((finding) => !isViolation(finding))
+        .toList();
     final boundary = findings.where(isViolation).toList();
     if (boundary.isNotEmpty) {
       final lines = <String>['proof: boundary violation(s):'];
@@ -150,6 +157,7 @@ final class ProofChainRunner {
         exitCode: exitBoundary,
         report: '${lines.join('\n')}\n',
         warnings: warnings,
+        violations: List<BoundaryViolation>.unmodifiable(boundary),
       );
     }
 
