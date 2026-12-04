@@ -427,10 +427,39 @@ final class BoundaryHygieneAuditor {
           inServices: inServices,
           inDatasources: inDatasources,
           inProviders: inProviders,
+          lineInfo: unit.lineInfo,
           out: out,
         );
       } else if (declaration is MixinDeclaration) {
-        _auditTypeName(relPath, declaration.name.lexeme, 'mixin', out);
+        _auditTypeName(
+          relPath,
+          declaration.name.lexeme,
+          'mixin',
+          out,
+          nameToken: declaration.name,
+          lineInfo: unit.lineInfo,
+        );
+      } else if (declaration is EnumDeclaration) {
+        // An enum is a type a reader meets exactly like a class, so the
+        // *Impl ban applies to it too (analyzer 14.x exposes the name as
+        // `namePart`, not `name`).
+        _auditTypeName(
+          relPath,
+          declaration.namePart.typeName.lexeme,
+          'enum',
+          out,
+          nameToken: declaration.namePart.typeName,
+          lineInfo: unit.lineInfo,
+        );
+      } else if (declaration is ExtensionTypeDeclaration) {
+        _auditTypeName(
+          relPath,
+          declaration.namePart.typeName.lexeme,
+          'extension type',
+          out,
+          nameToken: declaration.namePart.typeName,
+          lineInfo: unit.lineInfo,
+        );
       } else if (declaration is TypeAlias) {
         final name = declaration.name.lexeme;
         if (_isImplName(name)) {
@@ -524,10 +553,18 @@ final class BoundaryHygieneAuditor {
     required bool inServices,
     required bool inDatasources,
     required bool inProviders,
+    required LineInfo lineInfo,
     required List<BoundaryViolation> out,
   }) {
     final name = node.namePart.typeName.lexeme;
-    _auditTypeName(relPath, name, 'class', out);
+    _auditTypeName(
+      relPath,
+      name,
+      'class',
+      out,
+      nameToken: node.namePart.typeName,
+      lineInfo: lineInfo,
+    );
 
     final isAbstract = node.abstractKeyword != null;
     final isRepository = name.endsWith('Repository');
@@ -713,14 +750,27 @@ final class BoundaryHygieneAuditor {
     String relPath,
     String name,
     String kind,
-    List<BoundaryViolation> out,
-  ) {
+    List<BoundaryViolation> out, {
+    Token? nameToken,
+    LineInfo? lineInfo,
+  }) {
     if (_isImplName(name)) {
+      // Located on the name token when the caller has it: a `*Impl` finding on
+      // a declaration is actionable at the identifier, not only at the file.
+      var line = 0;
+      var column = 0;
+      if (nameToken != null && lineInfo != null) {
+        final location = lineInfo.getLocation(nameToken.offset);
+        line = location.lineNumber;
+        column = location.columnNumber;
+      }
       out.add(
         BoundaryViolation(
           rule: BoundaryRule.noImpl,
           path: relPath,
           message: '$kind "$name" uses an *Impl name',
+          line: line,
+          column: column,
         ),
       );
     }
@@ -1122,8 +1172,11 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
           (target is PrefixedIdentifier &&
               target.identifier.name == _persistenceDescriptorTypeName);
       if (isDescriptorTarget) {
+        // Located at the receiver (`ZfaPersistenceDescriptor`), not the
+        // `.hiveCe` member: the whole qualified call is the offence, and the
+        // type start is where the fix — swapping in `.sqlite(...)` — lands.
         _report(
-          node.methodName,
+          target ?? node.methodName,
           BoundaryRule.noHivePersistence,
           'Forbidden `ZfaPersistenceDescriptor.hiveCe` call; the Hive backend '
           'is out of scope',

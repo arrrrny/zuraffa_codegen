@@ -368,7 +368,83 @@ void main() {
       expect(violations, hasLength(1));
       expect(violations.single.code, 'ZFA013');
       expect(violations.single.message, contains('hiveCe'));
+      // Located at the START of the whole `ZfaPersistenceDescriptor.hiveCe`
+      // expression (the type), not at the trailing `.hiveCe` token: the
+      // offending construct is the descriptor construction as a whole, and
+      // the type is what the reader must replace.
       expect(violations.single.line, 2);
+      expect(violations.single.column, 13);
+    });
+
+    test('additive findings carry the exact source coordinates', () {
+      // Pins the coordinates the additive rules report, so a change to how a
+      // finding is located is a deliberate one. The positions are the first
+      // character of the offending token.
+      final dynamic = auditSource(
+        'final class BadWireBoundary {\n'
+        '  final Map<String, dynamic> payload;\n'
+        '  const BadWireBoundary(this.payload);\n'
+        '\n'
+        '  dynamic transform(List<dynamic> items) => items;\n'
+        '}\n',
+      );
+      expect(dynamic.map((v) => '${v.code}@${v.line}:${v.column}').toList(), [
+        'ZFA011@2:21',
+        'ZFA011@5:3',
+        'ZFA011@5:26',
+      ]);
+
+      final legacyJson = auditSource(
+        'final class LegacyOrderDto {\n'
+        '  final String id;\n'
+        '  const LegacyOrderDto(this.id);\n'
+        '\n'
+        '  factory LegacyOrderDto.fromJson(Map<String, Object?> json) =>\n'
+        '      LegacyOrderDto(json[\'id\']! as String);\n'
+        '\n'
+        '  Map<String, Object?> toJson() => <String, Object?>{\'id\': id};\n'
+        '}\n'
+        'Map<String, Object?> roundTrip(Map<String, Object?> raw) {\n'
+        '  final dto = LegacyOrderDto.fromJson(raw);\n'
+        '  return dto.toJson();\n'
+        '}\n',
+      );
+      expect(
+        legacyJson.map((v) => '${v.code}@${v.line}:${v.column}').toList(),
+        ['ZFA012@5:26', 'ZFA012@8:24', 'ZFA012@11:30', 'ZFA012@12:14'],
+      );
+
+      final hive = auditSource(
+        'import \'package:zuraffa_core/durable.dart\';\n'
+        '\n'
+        'Object configurePersistence(\n'
+        '  HiveCePersistenceDescriptor? overrideDescriptor,\n'
+        ') {\n'
+        '  if (overrideDescriptor != null) {\n'
+        '    return overrideDescriptor;\n'
+        '  }\n'
+        "  final direct = HiveCePersistenceDescriptor(boxName: 'tasks');\n"
+        '  return direct;\n'
+        '}\n',
+      );
+      // Parameter type, then the bare construction — each on its own token.
+      expect(hive.map((v) => '${v.code}@${v.line}:${v.column}').toList(), [
+        'ZFA013@4:3',
+        'ZFA013@9:18',
+      ]);
+
+      final suppressions = auditSource(
+        '// ignore_for_file: unused_local_variable\n'
+        'final class S {\n'
+        '  // ignore: unnecessary_this\n'
+        '  final String name;\n'
+        '  const S(this.name);\n'
+        '}\n',
+      );
+      expect(
+        suppressions.map((v) => '${v.code}@${v.line}:${v.column}').toList(),
+        ['ZFA014@1:1', 'ZFA014@3:3'],
+      );
     });
 
     test('the sealed in-memory, sqlite and fileWal descriptors pass', () {

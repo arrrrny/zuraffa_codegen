@@ -122,6 +122,28 @@ void main() {
       expect(violations, hasLength(3));
     });
 
+    test('rejects an enum or extension type with an Impl suffix', () {
+      // The ban is on the suffix wherever a type is declared (AGENTS.md:
+      // "Never name a class ... with Impl"), not only on classes: an enum
+      // and an extension type are types a reader meets exactly the same way.
+      final violations = BoundaryHygieneAuditor().auditSource(
+        source:
+            'enum SyncStrategyImpl { eager, lazy }\n'
+            'extension type OrderIdImpl(String value) {}\n',
+        filePath: 'lib/src/data/sync_strategy.dart',
+      );
+
+      expect(violations.map((v) => v.code), everyElement('ZFA003'));
+      expect(violations, hasLength(2));
+      expect(violations.map((v) => v.message), [
+        contains('enum "SyncStrategyImpl"'),
+        contains('extension type "OrderIdImpl"'),
+      ]);
+      // The finding sits on the name, on its own declaration line.
+      expect(violations[0].line, 1);
+      expect(violations[1].line, 2);
+    });
+
     test('rejects an _impl.dart filename', () {
       write(
         'lib/src/data/datasources/product_datasource_impl.dart',
