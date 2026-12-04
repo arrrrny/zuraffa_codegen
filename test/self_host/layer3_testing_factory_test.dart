@@ -313,7 +313,7 @@ ZfaLayerSpec _spec({
   ZfaTestingContract contract = const ZfaTestingContract(),
 }) => ZfaLayerSpec(
   publicExports: const <String>[],
-  persistence: ZfaPersistenceDescriptor.inMemory,
+  persistence: ZfaPersistenceDescriptor.inMemory(),
   capabilities: ZfaCapabilityDescriptor.clock,
   links: ZfaLinkDescriptor.inProcess,
   diContract: const ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),

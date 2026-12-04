@@ -300,7 +300,7 @@ final class ZuraffaBootstrap {
 /// drives this axis, the other sub-descriptors are filler for the value object.
 ZfaLayerSpec _spec() => const ZfaLayerSpec(
   publicExports: <String>[],
-  persistence: ZfaPersistenceDescriptor.inMemory,
+  persistence: ZfaPersistenceDescriptor.inMemory(),
   capabilities: ZfaCapabilityDescriptor.clock,
   links: ZfaLinkDescriptor.inProcess,
   diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),

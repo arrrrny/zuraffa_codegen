@@ -59,7 +59,7 @@ final class ZuraffaPackageEmitter {
     final coreVersion = manifest.coreVersion;
     const spec = ZfaLayerSpec(
       publicExports: <String>[],
-      persistence: ZfaPersistenceDescriptor.inMemory,
+      persistence: ZfaPersistenceDescriptor.inMemory(),
       capabilities: ZfaCapabilityDescriptor.clock,
       links: ZfaLinkDescriptor.inProcess,
       diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
