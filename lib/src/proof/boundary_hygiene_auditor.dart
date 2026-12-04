@@ -20,6 +20,9 @@
 ///    `UseCase` methods take `ZfaContext` last and return `Result`.
 ///  * `ZFA007` — no lifecycle booleans on behavioral methods or `@ZorphyState`
 ///    models.
+///  * `ZFA010` — wire/persistence types are zorphy archetypes: a concrete
+///    class must not declare a `toWire()` / `fromWire()` codec in a library
+///    without `part '<name>.zorphy.dart';`.
 ///
 /// Violations are sorted by `(path, code, message)` so the same tree always
 /// yields the same report.
@@ -56,7 +59,10 @@ enum BoundaryRule {
   noBoolFlags('ZFA007'),
 
   /// UI & store contract skew (`ZFA008`).
-  contractSkew('ZFA008');
+  contractSkew('ZFA008'),
+
+  /// Wire/persistence types must be zorphy archetypes (`ZFA010`).
+  zorphyWire('ZFA010');
 
   /// Creates a rule with its wire [code].
   const BoundaryRule(this.code);
@@ -90,6 +96,10 @@ enum BoundaryRule {
     contractSkew =>
       'align the UiScreenDocument binding paths and contractId selectors with '
           'the @ZorphyState / @ZorphyEntity fields and ZfaTypeRegistry',
+    zorphyWire =>
+      'declare the type as an abstract \$<Name> spec carrying a @Zorphy* '
+          'annotation and add a <name>.zorphy.dart part directive — never '
+          'write a concrete class with a hand-rolled toWire/fromWire',
   };
 }
 
@@ -166,6 +176,8 @@ final class BoundaryHygieneAuditor {
     final inServices = segments.contains('services');
     final inDatasources = segments.contains('datasources');
     final inProviders = segments.contains('providers');
+
+    _auditWireTypes(relPath, unit, out);
 
     // ZFA003 — file stem.
     final stem = p.basenameWithoutExtension(relPath);
@@ -247,6 +259,45 @@ final class BoundaryHygieneAuditor {
           ),
         );
       }
+    }
+  }
+
+  /// ZFA010 — a wire codec belongs to a generated archetype, never to a
+  /// hand-written concrete class.
+  ///
+  /// The v8 rule (AGENTS.md): a `\$`-prefixed `@Zorphy*` spec is abstract and
+  /// zorphy generates the concrete sibling with `toWire`/`fromWire`,
+  /// `copyWith`, value equality and boundary validation. A *concrete*
+  /// hand-written class carrying those members is the drift this rule stops.
+  void _auditWireTypes(
+    String relPath,
+    CompilationUnit unit,
+    List<BoundaryViolation> out,
+  ) {
+    final hasZorphyPart = unit.directives.whereType<PartDirective>().any(
+      (directive) =>
+          directive.uri.stringValue?.endsWith('.zorphy.dart') ?? false,
+    );
+    if (hasZorphyPart) return;
+
+    for (final declaration in unit.declarations.whereType<ClassDeclaration>()) {
+      if (declaration.abstractKeyword != null) continue;
+      final declaresWireCodec = declaration.body.members.any((member) {
+        if (member is! MethodDeclaration) return false;
+        if (member.name.lexeme == 'toWire') return true;
+        return member.isStatic && member.name.lexeme == 'fromWire';
+      });
+      if (!declaresWireCodec) continue;
+      out.add(
+        BoundaryViolation(
+          rule: BoundaryRule.zorphyWire,
+          path: relPath,
+          message:
+              '${declaration.namePart.typeName.lexeme} is a concrete class declaring a wire '
+              'codec without a <name>.zorphy.dart part — hand-written wire '
+              'types drift from the generated ones',
+        ),
+      );
     }
   }
 
