@@ -13,6 +13,17 @@ The **only hand-written generator** in the Zuraffa v8 stack. It reads `zuraffa_c
 5. **Output is colocated.** Like zorphy v3, a generator writes `<library>.zfa.dart` beside the input library as a plain `build_to: source` part — never a reserved `_br_/` mirror tree.
 6. **No hand-written `lib/` in Layer 3.** If a change to a generated package cannot be expressed as a generator change, the change is wrong — fix the generator.
 7. `dart analyze --fatal-infos` clean, `dart test` green, on every commit.
+8. **Commit identity is pinned, and commits carry no co-author trailer.** GitHub
+   credits a commit to an account by its **email**, so the address is part of
+   the package's attribution record, not a local preference. Commit as
+   `Ahmet TOK <48218623+arrrrny@users.noreply.github.com>` — and, as the review
+   bot, as `zuraffa-review[bot] <326983185+zuraffa-review[bot]@users.noreply.github.com>`
+   — never under a personal `*@users.noreply.github.com` address. No
+   `Co-Authored-By:` trailer: `scripts/git-hooks/commit-msg` rejects one
+   (install once with `scripts/install_hooks.sh`). `.mailmap` records the
+   addresses that already slipped through, including
+   `arcadya@users.noreply.github.com`, which credited the unrelated account
+   Arcadya with `5c37db2`.
 
 ## Version policy (prerelease-first)
 `zorphy: ^3.0.3` (and `zorphy_annotation: ^3.0.3`) and `zuraffa_core: ^8.0.0-dev.N` only. Never `^2.x` / `^7.x`. Publishes on the `8.0.0-dev.N` line through `arrrrny/zuraffa#2257`, version-locked with `zuraffa_core` and `zuraffa`.
