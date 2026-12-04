@@ -19,11 +19,7 @@ import 'package:path/path.dart' as p;
 
 /// The verdict of one PATH-shadow probe.
 class ShadowFinding {
-  const ShadowFinding({
-    required this.path,
-    this.package,
-    this.version,
-  });
+  const ShadowFinding({required this.path, this.package, this.version});
 
   /// The shadowing `zfa` that resolves first on `PATH`.
   final String path;
@@ -106,7 +102,8 @@ class PathShadow {
       final scriptPath = script.toFilePath();
       if (p.equals(candidate, scriptPath)) return true;
       try {
-        if (p.canonicalize(candidate) == p.canonicalize(scriptPath)) return true;
+        if (p.canonicalize(candidate) == p.canonicalize(scriptPath))
+          return true;
       } on Object {
         return false;
       }
@@ -138,7 +135,9 @@ class PathShadow {
   /// exit, timeout, unrecognised output).
   RegExpMatch? _versionProbe(String path) {
     try {
-      final result = Process.runSync(path, const ['--version'], runInShell: true);
+      final result = Process.runSync(path, const [
+        '--version',
+      ], runInShell: true);
       if (result.exitCode != 0) return null;
       final output = '${result.stdout}';
       for (final line in output.split('\n')) {
