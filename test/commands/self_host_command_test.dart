@@ -242,10 +242,15 @@ void main() {
 
   test('a stray positional is rejected as an unexpected argument', () async {
     final err = StringBuffer();
-    final code = await selfHostCommand(coreBarrelPath: barrel).run([
-      'emit',
-      'extra',
-    ], CliRunContext(stdout: StringBuffer(), stderr: err, cwd: root.path));
+    // Grammar errors throw CliUsageException, which the CliRunner funnel
+    // renders with the standard per-command `--> fix:` line (issue #134
+    // review) — drive the real entrypoint, not the command body directly.
+    final runner = CliRunner()..add(selfHostCommand(coreBarrelPath: barrel));
+    final code = await runner.run(
+      ['self-host', 'emit', 'extra'],
+      out: StringBuffer(),
+      err: err,
+    );
 
     expect(code, ExitProtocol.usage);
     expect(err.toString(), contains('unexpected argument extra'));

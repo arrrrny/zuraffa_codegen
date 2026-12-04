@@ -20,7 +20,16 @@ CliCommand catalogCommand({
   name: 'catalog',
   usage: 'list the symbols a build can emit (--json for machine output)',
   run: (args, context) async {
-    final asJson = args.contains('--json');
+    final scan = scanFlags(args, const {'--json'});
+    if (scan.error != null) throw scan.error!;
+    // `--json` is boolean and takes no value: `--json=<v>` is a grammar error,
+    // not a silent no-op that prints human output (issue #134 review).
+    for (final arg in scan.positional) {
+      if (arg.startsWith('--json=')) {
+        throw CliUsageException('catalog: --json takes no value');
+      }
+    }
+    final asJson = scan.positional.contains('--json');
     final catalog = ZfaCatalog.fromSymbols(registry: registry, input: input);
     if (asJson) {
       context.stdout.writeln(catalog.toJsonString());
