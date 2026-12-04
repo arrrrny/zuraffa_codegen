@@ -55,8 +55,9 @@ void main() {
       'a shadowing zfa earlier on PATH warns and exits 3 under --strict',
       () async {
         final shadowDir = root.path;
-        File('$shadowDir/zfa')
-          ..writeAsStringSync('#!/bin/sh\necho "zfa v7.6.1"\n');
+        File(
+          '$shadowDir/zfa',
+        ).writeAsStringSync('#!/bin/sh\necho "zfa v7.6.1"\n');
         final shadow = PathShadow(
           environment: {'PATH': shadowDir},
           shadowedPackage: 'zuraffa',

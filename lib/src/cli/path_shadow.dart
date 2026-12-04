@@ -102,8 +102,9 @@ class PathShadow {
       final scriptPath = script.toFilePath();
       if (p.equals(candidate, scriptPath)) return true;
       try {
-        if (p.canonicalize(candidate) == p.canonicalize(scriptPath))
+        if (p.canonicalize(candidate) == p.canonicalize(scriptPath)) {
           return true;
+        }
       } on Object {
         return false;
       }
