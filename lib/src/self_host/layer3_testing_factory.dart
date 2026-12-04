@@ -155,7 +155,11 @@ final class Layer3TestingFactory {
         b
           ..constructors.add(Constructor((c) => c..constant = true))
           ..fields.add(_worldsField())
-          ..methods.addAll([_runMethod(), _isParityMethod()]);
+          ..methods.addAll([
+            _runMethod(),
+            _isParityMethod(),
+            _deepEqualsMethod(),
+          ]);
       case Layer3TestingArtifact.faultInjectingDatasource:
         b
           ..constructors.add(Constructor((c) => c..constant = true))
@@ -266,7 +270,9 @@ final class Layer3TestingFactory {
       ..returns = refer('bool')
       ..docs.add(
         '/// Whether every world landed the same payload — the parity '
-        'verdict.',
+        'verdict. The key set must match [worlds] exactly, and payloads '
+        'are compared with deep equality so structurally-equal '
+        'collections do not read as drift.',
       )
       ..requiredParameters.add(
         Parameter(
@@ -277,8 +283,55 @@ final class Layer3TestingFactory {
       )
       ..body = Code(
         'if (outcomes.length != worlds.length) return false;\n'
+        'for (final world in worlds) {\n'
+        '  if (!outcomes.containsKey(world)) return false;\n'
+        '}\n'
         'final first = outcomes.values.first;\n'
-        'return outcomes.values.every((payload) => payload == first);',
+        'return outcomes.values.every((payload) => _deepEquals(payload, first));',
+      ),
+  );
+
+  /// The private `_deepEquals` helper, mirroring core's `zfaDeepEquals`.
+  ///
+  /// Core's `ZfaWorldDifferentialGate` compares payloads with
+  /// `zfaDeepEquals`, but that helper is not part of the published
+  /// `package:zuraffa_core` barrel, so the emitted gate carries its own
+  /// structural comparison to match core semantics without an unavailable
+  /// import.
+  Method _deepEqualsMethod() => Method(
+    (m) => m
+      ..name = '_deepEquals'
+      ..returns = refer('bool')
+      ..static = true
+      ..docs.add(
+        '/// Structural deep equality over the wire value model, matching '
+        'core\'s `zfaDeepEquals` — `==` on a [List] or [Map] is identity, '
+        'so nested collections need a recursive comparison.',
+      )
+      ..requiredParameters.add(
+        Parameter((p) => p..name = 'a'..type = refer('Object?')),
+      )
+      ..requiredParameters.add(
+        Parameter((p) => p..name = 'b'..type = refer('Object?')),
+      )
+      ..body = Code(
+        'if (identical(a, b)) return true;\n'
+        'if (a is Map && b is Map) {\n'
+        '  if (a.length != b.length) return false;\n'
+        '  for (final key in a.keys) {\n'
+        '    if (!b.containsKey(key)) return false;\n'
+        '    if (!_deepEquals(a[key], b[key])) return false;\n'
+        '  }\n'
+        '  return true;\n'
+        '}\n'
+        'if (a is List && b is List) {\n'
+        '  if (a.length != b.length) return false;\n'
+        '  for (var i = 0; i < a.length; i++) {\n'
+        '    if (!_deepEquals(a[i], b[i])) return false;\n'
+        '  }\n'
+        '  return true;\n'
+        '}\n'
+        'return a == b;',
       ),
   );
 
