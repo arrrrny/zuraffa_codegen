@@ -38,7 +38,7 @@ void main() {
     'catalog': ['catalog', '--totally-bogus-flag'],
     'make': ['make', 'entity:Product', '--totally-bogus-flag'],
     'proof': ['proof', 'check', '--strict'],
-    'doctor': ['doctor', '--strict'],
+    'doctor': ['doctor', '--totally-bogus-flag'],
     'entity': [
       'entity',
       'migrate',

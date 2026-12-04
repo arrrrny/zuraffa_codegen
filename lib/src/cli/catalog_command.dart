@@ -30,6 +30,13 @@ CliCommand catalogCommand({
       );
       return 0;
     }
+    // `--json` is boolean and takes no value: `--json=<v>` is a grammar error,
+    // not a silent no-op that prints human output (issue #134 review).
+    for (final arg in args) {
+      if (arg.startsWith('--json=')) {
+        throw CliUsageException('catalog: --json takes no value');
+      }
+    }
     final asJson = args.contains('--json');
     final catalog = ZfaCatalog.fromSymbols(registry: registry, input: input);
     if (asJson) {

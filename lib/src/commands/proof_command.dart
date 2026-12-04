@@ -21,11 +21,11 @@ CliCommand proofCommand() => CliCommand(
   usage:
       'audit trust boundaries, receipts and layer skew (check|boundary|skew)',
   run: (args, context) async {
-    rejectUnknownFlags(
-      args.length > 1 ? args.sublist(1) : const <String>[],
+    final positionals = rejectUnknownFlags(
+      args,
       allowed: const {'--help', '-h'},
     );
-    final sub = args.isEmpty ? 'check' : args.first;
+    final sub = positionals.isEmpty ? 'check' : positionals.first;
     final base = context.cwd ?? CliRunner.defaultCwd();
     switch (sub) {
       case 'check':

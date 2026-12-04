@@ -14,6 +14,7 @@ import 'package:path/path.dart' as p;
 
 import 'binary_staleness.dart';
 import 'exit_protocol.dart';
+import 'version_command.dart';
 
 /// One `zfa` invocation: the command name and its arguments.
 class CliInvocation {
@@ -63,9 +64,22 @@ class CliRunContext {
 
 /// Registers commands and runs exactly one of them.
 class CliRunner {
-  CliRunner({BinaryStaleness? staleness, Map<String, String>? environment})
-    : _staleness = staleness ?? BinaryStaleness(),
-      _environment = environment ?? Platform.environment;
+  CliRunner({
+    BinaryStaleness? staleness,
+    Map<String, String>? environment,
+    bool handleVersionFlag = false,
+  }) : _staleness = staleness ?? BinaryStaleness(),
+       _environment = environment ?? Platform.environment,
+       _handleVersionFlag = handleVersionFlag;
+
+  /// A runner that also answers `zfa --version` / `-v` (issue #130).
+  ///
+  /// The version flag is handled before command dispatch so it works with no
+  /// subcommand registered, the way an operator expects `zfa --version` to.
+  CliRunner.withVersionFlag({Map<String, String>? environment})
+    : this(environment: environment, handleVersionFlag: true);
+
+  final bool _handleVersionFlag;
 
   final BinaryStaleness _staleness;
   final Map<String, String> _environment;
@@ -126,6 +140,20 @@ class CliRunner {
     final invocation = CliInvocation.parse(extracted.args);
 
     await _warnIfStale(extracted.cwd, stderrSink);
+
+    if (_handleVersionFlag &&
+        (invocation.command == '--version' || invocation.command == '-v')) {
+      // Route through the single versionCommand() builder so --version has one
+      // implementation, not a parallel inline branch (issue #130 review).
+      final context = CliRunContext(
+        stdout: stdoutSink,
+        stderr: stderrSink,
+        cwd: extracted.cwd,
+      );
+      return ExitProtocol.canonicalize(
+        await versionCommand().run(invocation.args, context),
+      );
+    }
 
     if (invocation.command == 'help' || invocation.command == '--help') {
       _printHelp(stdoutSink);
@@ -202,4 +230,42 @@ class CliUsageException implements Exception {
 
   @override
   String toString() => 'CliUsageException: $message';
+}
+
+/// The result of a strict unknown-flag scan.
+typedef FlagScan = ({List<String> positional, CliUsageException? error});
+
+/// Scans [args] for tokens [allowedFlags] does not declare (issue #132).
+///
+/// Every `zfa` command must reject an unknown flag rather than silently
+/// ignoring it — an ignored `--strict` is a false green. A token starting with
+/// `-` that is not in [allowedFlags] (and is not a `--flag=value` form of an
+/// allowed flag) yields a [CliUsageException] whose message names the bad flag;
+/// the [CliRunner] funnel renders it with the per-command `--> fix:` line and
+/// exit `2`. Non-flag tokens are returned as [FlagScan.positional].
+///
+/// `--help`/`-h` are always allowed; a command that handles help itself still
+/// passes them through [allowedFlags] when it wants them in the positional set.
+FlagScan scanFlags(List<String> args, Set<String> allowedFlags) {
+  final positional = <String>[];
+  for (final arg in args) {
+    if (arg == '--help' || arg == '-h') {
+      positional.add(arg);
+      continue;
+    }
+    if (arg.startsWith('-')) {
+      final eq = arg.indexOf('=');
+      final name = eq < 0 ? arg : arg.substring(0, eq);
+      if (!allowedFlags.contains(name)) {
+        return (
+          positional: positional,
+          error: CliUsageException('unknown flag "$arg"'),
+        );
+      }
+      positional.add(arg);
+      continue;
+    }
+    positional.add(arg);
+  }
+  return (positional: positional, error: null);
 }
