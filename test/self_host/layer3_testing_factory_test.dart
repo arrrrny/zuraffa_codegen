@@ -177,11 +177,35 @@ final class WorldDifferentialGate {
     return outcomes;
   }
 
-  /// Whether every world landed the same payload — the parity verdict.
+  /// Whether every world landed the same payload — the parity verdict. The key set must match [worlds] exactly, and payloads are compared with deep equality so structurally-equal collections do not read as drift.
   bool isParity(Map<String, Object?> outcomes) {
     if (outcomes.length != worlds.length) return false;
+    for (final world in worlds) {
+      if (!outcomes.containsKey(world)) return false;
+    }
     final first = outcomes.values.first;
-    return outcomes.values.every((payload) => payload == first);
+    return outcomes.values.every((payload) => _deepEquals(payload, first));
+  }
+
+  /// Structural deep equality over the wire value model, matching core's `zfaDeepEquals` — `==` on a [List] or [Map] is identity, so nested collections need a recursive comparison.
+  static bool _deepEquals(Object? a, Object? b) {
+    if (identical(a, b)) return true;
+    if (a is Map && b is Map) {
+      if (a.length != b.length) return false;
+      for (final key in a.keys) {
+        if (!b.containsKey(key)) return false;
+        if (!_deepEquals(a[key], b[key])) return false;
+      }
+      return true;
+    }
+    if (a is List && b is List) {
+      if (a.length != b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (!_deepEquals(a[i], b[i])) return false;
+      }
+      return true;
+    }
+    return a == b;
   }
 }
 ''');
@@ -220,6 +244,17 @@ final class FaultInjectingProvider {
     test(
       'the emitted testing files analyze clean against published zuraffa_core',
       () async {
+        // This gate runs a live `dart pub get` against pub.dev so the emitted
+        // files resolve against the PUBLISHED `zuraffa_core` surface (no path
+        // overrides). The first run in an offline/air-gapped CI would fail on
+        // that fetch; set `ZFA_OFFLINE=1` to skip the gate rather than report a
+        // spurious failure (re-run with network access to exercise it).
+        if (Platform.environment['ZFA_OFFLINE'] == '1') {
+          markTestSkipped(
+            'ZFA_OFFLINE=1: compiles-clean gate needs a live `dart pub get`',
+          );
+          return;
+        }
         final temp = await Directory.systemTemp.createTemp(
           'zcg_l3_testing_compiles_',
         );
