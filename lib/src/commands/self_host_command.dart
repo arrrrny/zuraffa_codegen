@@ -16,7 +16,7 @@ import 'package:path/path.dart' as p;
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_verifier.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
@@ -62,7 +62,7 @@ CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
       return ExitProtocol.usage;
     }
 
-    final manifest = Layer3ManifestReader(coreBarrelPath: barrel).read();
+    final manifest = ManifestReader(coreBarrelPath: barrel).read();
     final zuraffaDir =
         options.zuraffaDir ?? p.join(context.cwd ?? '.', 'zuraffa');
     final flutterDir =

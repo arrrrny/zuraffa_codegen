@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_verifier.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
@@ -14,7 +14,7 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 /// [VerifyResult.ok] false and names the offending file — the signal the
 /// `zfa self-host verify --strict` command turns into a non-zero exit.
 void main() {
-  const manifest = Layer3Manifest(
+  const manifest = Manifest(
     coreVersion: '8.0.0-dev.1',
     publicSurface: ['Result', 'ZfaContext'],
     capabilities: [CapabilityDescriptor(name: 'session')],

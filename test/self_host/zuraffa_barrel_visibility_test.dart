@@ -1,7 +1,7 @@
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/self_host/layer3_barrel_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/barrel_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart';
 
 /// Barrel symbol-visibility gate (ZFA-002 / issue #116).
@@ -18,7 +18,7 @@ import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart';
 /// - no shown name is a `*Descriptor` (the structural guarantee that a future
 ///   `ZfaCapabilityDescriptor` added to core stays hidden).
 void main() {
-  final barrel = const Layer3BarrelFactory()
+  final barrel = const BarrelFactory()
       .emit(spec: const ZfaLayerSpec(), coreVersion: '8.0.0-dev.3')
       .single
       .content!;

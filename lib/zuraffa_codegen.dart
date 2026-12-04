@@ -81,7 +81,7 @@ export 'src/plugins/skin/skin_plugin.dart';
 export 'src/plugins/theme/theme_plugin.dart';
 export 'src/plugins/tui/tui_plugin.dart';
 export 'src/plugins/usecase/usecase_plugin.dart';
-export 'src/self_host/layer3_manifest_reader.dart';
+export 'src/self_host/manifest_reader.dart';
 export 'src/self_host/self_host_verifier.dart';
 export 'src/self_host/zuraffa_flutter_package_emitter.dart';
 export 'src/self_host/zuraffa_package_emitter.dart';

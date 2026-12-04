@@ -13,7 +13,18 @@ The **only hand-written generator** in the Zuraffa v8 stack. It reads `zuraffa_c
 5. **Output is colocated.** Like zorphy v3, a generator writes `<library>.zfa.dart` beside the input library as a plain `build_to: source` part — never a reserved `_br_/` mirror tree.
 6. **No hand-written `lib/` in Layer 3.** If a change to a generated package cannot be expressed as a generator change, the change is wrong — fix the generator.
 7. `dart analyze --fatal-infos` clean, `dart test` green, on every commit.
-8. **Commit identity is pinned, and commits carry no co-author trailer.** GitHub
+8. **No `Impl` suffix, and no layer numeration in identifiers.** A class is
+   named for its ROLE, never for WHAT it is mechanically or WHICH layer it
+   happens to sit in. `*Impl` (and a bare `class Impl`, or an `impl` token in a
+   file name) describes the mechanism instead of the role — use
+   `ProductRepository` / `DataProductRepository` / `UserRepositoryInMemory`.
+   `Layer2*` / `Layer3*` prefixes (e.g. the former `Layer3PersistenceFactory`,
+   `Layer3ManifestReader`) encode a number the layering already implies and
+   churn every rename when the stack grows — use `PersistenceFactory`,
+   `ManifestReader`. This applies to hand-written AND generated names in `lib/`,
+   `test/`, and emitted output. The word `implementation` is fine; only the
+   `Impl` anti-pattern and the layer-number prefix are banned.
+9. **Commit identity is pinned, and commits carry no co-author trailer.** GitHub
    credits a commit to an account by its **email**, so the address is part of
    the package's attribution record, not a local preference. Commit as
    `ARRRRNY <ahmettok@gmail.com>` — and, as the review
