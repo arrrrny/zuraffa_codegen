@@ -64,10 +64,7 @@ void main() {
     // PATH-shadow behaviour is pinned by the #130 group below).
     return doctorCommand(
       shadow: PathShadow(environment: const {'PATH': ''}),
-    ).run(
-      args,
-      CliRunContext(stdout: out, stderr: err, cwd: root.path),
-    );
+    ).run(args, CliRunContext(stdout: out, stderr: err, cwd: root.path));
   }
 
   test('--help is a success', () async {
