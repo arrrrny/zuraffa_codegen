@@ -204,10 +204,7 @@ void main() {
     });
 
     test('a default use case name is not double-suffixed', () async {
-      final outcome = await runMake(
-        steps: [useCaseStep()],
-        root: temp.path,
-      );
+      final outcome = await runMake(steps: [useCaseStep()], root: temp.path);
       expect(outcome.exitCode, ExitProtocol.success);
       final emitted = outcome.operations
           .map((o) => File('${temp.path}/${o.path}').readAsStringSync())

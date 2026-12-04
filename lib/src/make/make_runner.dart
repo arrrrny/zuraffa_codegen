@@ -204,7 +204,10 @@ List<MakeStep> _withCapabilityClosure(
 }
 
 /// Orders [steps] by the registry's topological order.
-List<MakeStep> _order(List<MakeStep> steps, {required PluginRegistry registry}) {
+List<MakeStep> _order(
+  List<MakeStep> steps, {
+  required PluginRegistry registry,
+}) {
   final rank = <String, int>{};
   final ordered = registry.ordered();
   for (var i = 0; i < ordered.length; i++) {
