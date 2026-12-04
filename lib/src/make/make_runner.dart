@@ -1,0 +1,246 @@
+/// The one seam behind the `zfa make` verb.
+///
+/// A make is **atomic and chainable**: every step is planned first, the whole
+/// chain is ordered by capability, and a single [GenerationTransaction] commits
+/// it — so a failing `usecase` step cannot leave an `entity` file behind
+/// (zuraffa_codegen#124).
+///
+/// Capability closure is the default: `make state:Product --with-deps` pulls
+/// the entity and use case it depends on and says so, because the registry
+/// otherwise refuses with `MissingCapabilityException` and the operator has to
+/// discover the graph by trial and error.
+library;
+
+import 'dart:convert';
+
+import '../cli/cli_runner.dart';
+import '../core/generation/generation_context.dart';
+import '../core/plugin_system/capability.dart';
+import '../core/plugin_system/default_registry.dart';
+import '../core/plugin_system/plugin_registry.dart';
+import '../core/transaction/file_operation.dart';
+import '../core/transaction/generation_transaction.dart';
+import 'check_sandbox.dart';
+import 'make_step.dart';
+import 'plugin_from_step.dart';
+
+/// What one `zfa make` run produced.
+class MakeOutcome {
+  const MakeOutcome({
+    required this.exitCode,
+    required this.lines,
+    this.operations = const [],
+    this.diagnostics = const [],
+  });
+
+  /// The exit code the CLI maps straight onto the process.
+  final int exitCode;
+
+  /// Human-readable report lines (empty under `--json`).
+  final List<String> lines;
+
+  /// The planned operations, in commit order.
+  final List<FileOperation> operations;
+
+  /// `info:`-grade notes: synthesized dependencies, empty plans.
+  final List<String> diagnostics;
+}
+
+/// Runs [steps] against [root].
+Future<MakeOutcome> runMake({
+  required List<MakeStep> steps,
+  required String root,
+  bool withDeps = true,
+  bool check = false,
+  bool dryRun = false,
+  bool keepSandbox = false,
+}) async {
+  if (steps.isEmpty) {
+    throw CliUsageException('no make steps given');
+  }
+  final registry = zfaDefaultRegistry();
+  final diagnostics = <String>[];
+
+  final resolved = _withCapabilityClosure(
+    steps,
+    registry: registry,
+    withDeps: withDeps,
+    diagnostics: diagnostics,
+  );
+  final ordered = _order(resolved, registry: registry);
+
+  final context = GenerationContext.create(
+    root: root,
+    options: GenerationOptions(dryRun: dryRun),
+  );
+  final transaction = GenerationTransaction(dryRun: dryRun);
+  final operations = <FileOperation>[];
+
+  for (final step in ordered) {
+    final plugin = pluginFromStep(step);
+    final plan = await plugin.plan(context);
+    if (plan.operations.isEmpty) {
+      diagnostics.add(
+        'plugin "${step.label}" planned no operations '
+        '(zuraffa_codegen#126 tracks the fail-closed gate)',
+      );
+    }
+    for (final note in plan.diagnostics) {
+      diagnostics.add('${step.label}: $note');
+    }
+    operations.addAll(plan.operations);
+    for (final operation in plan.operations) {
+      transaction.add(operation);
+    }
+  }
+
+  if (check) {
+    final outcome = await runCheckSandbox(
+      root: root,
+      operations: operations,
+      keepSandbox: keepSandbox,
+    );
+    return MakeOutcome(
+      exitCode: outcome.ok ? 0 : 1,
+      lines: _checkLines(outcome, ordered: ordered, operations: operations),
+      operations: operations,
+      diagnostics: diagnostics,
+    );
+  }
+
+  if (dryRun) {
+    return MakeOutcome(
+      exitCode: 0,
+      lines: _planLines(ordered, operations, dryRun: true),
+      operations: operations,
+      diagnostics: diagnostics,
+    );
+  }
+
+  final result = await transaction.commit(context.fileSystem);
+  final lines = _planLines(ordered, result.operations, dryRun: false);
+  for (final conflict in result.conflicts) {
+    lines.add('conflict: $conflict');
+  }
+  for (final error in result.errors) {
+    lines.add('error: $error');
+  }
+  return MakeOutcome(
+    exitCode: result.success ? 0 : 1,
+    lines: lines,
+    operations: result.operations,
+    diagnostics: diagnostics,
+  );
+}
+
+List<String> _checkLines(
+  CheckOutcome outcome, {
+  required List<MakeStep> ordered,
+  required List<FileOperation> operations,
+}) => [
+  'make --check: ${ordered.map((s) => s.label).join(' → ')}',
+  '  ${operations.length} file(s) staged in a sandbox',
+  if (outcome.sandboxPath != null) '  sandbox kept at ${outcome.sandboxPath}',
+  outcome.ok ? 'check: OK' : 'check: FAILED',
+  ...outcome.report.split('\n'),
+];
+
+List<String> _planLines(
+  List<MakeStep> ordered,
+  List<FileOperation> operations, {
+  required bool dryRun,
+}) {
+  final lines = <String>[
+    'make${dryRun ? ' --dry-run' : ''}: '
+        '${ordered.map((s) => s.label).join(' → ')}',
+  ];
+  for (final operation in operations) {
+    lines.add('  ${dryRun ? 'would write' : 'wrote'} ${operation.path}');
+  }
+  lines.add('${operations.length} file(s) ${dryRun ? 'planned' : 'written'}');
+  return lines;
+}
+
+/// Adds the transitive capability closure of [steps].
+List<MakeStep> _withCapabilityClosure(
+  List<MakeStep> steps, {
+  required PluginRegistry registry,
+  required bool withDeps,
+  required List<String> diagnostics,
+}) {
+  if (!withDeps) return steps;
+  final providerByCapability = <Capability, String>{};
+  final dependsById = <String, Set<Capability>>{};
+  for (final plugin in registry.plugins) {
+    dependsById[plugin.id] = plugin.dependsOn;
+    for (final capability in plugin.provides) {
+      providerByCapability[capability] = plugin.id;
+    }
+  }
+
+  final byPlugin = {for (final step in steps) step.plugin: step};
+  final synthesized = <String>[];
+  final queue = [...steps];
+  while (queue.isNotEmpty) {
+    final step = queue.removeLast();
+    for (final capability in dependsById[step.plugin] ?? const <Capability>{}) {
+      final provider = providerByCapability[capability];
+      if (provider == null || byPlugin.containsKey(provider)) continue;
+      final added = MakeStep(
+        plugin: provider,
+        target: dependencyTargetFor(providerId: provider, step: step),
+      );
+      byPlugin[provider] = added;
+      synthesized.add(added.label);
+      queue.add(added);
+    }
+  }
+  if (synthesized.isNotEmpty) {
+    diagnostics.add(
+      'added transitive dependency ${synthesized.join(', ')} (--with-deps)',
+    );
+  }
+  return [...byPlugin.values];
+}
+
+/// Orders [steps] by the registry's topological order.
+List<MakeStep> _order(
+  List<MakeStep> steps, {
+  required PluginRegistry registry,
+}) {
+  final rank = <String, int>{};
+  final ordered = registry.ordered();
+  for (var i = 0; i < ordered.length; i++) {
+    rank[ordered[i].id] = i;
+  }
+  final indexed = [
+    for (var i = 0; i < steps.length; i++) (index: i, step: steps[i]),
+  ];
+  indexed.sort((a, b) {
+    final ra = rank[a.step.plugin] ?? 1 << 20;
+    final rb = rank[b.step.plugin] ?? 1 << 20;
+    if (ra != rb) return ra.compareTo(rb);
+    return a.index.compareTo(b.index);
+  });
+  return [for (final entry in indexed) entry.step];
+}
+
+/// The remediation hint for a failed make, shared by the text and `--json`
+/// paths so machine output carries the same fix line a human sees.
+String makeFixLine({required bool check}) => check
+    ? 'fix the emitter so the emitted slice compiles '
+          '(zuraffa_codegen#121, #122, #123)'
+    : 'inspect the errors above and re-run `zfa make --dry-run`';
+
+/// Renders a [MakeOutcome] as the machine-readable `--json` payload.
+String makeOutcomeJson(MakeOutcome outcome, {required bool check}) =>
+    const JsonEncoder.withIndent('  ').convert({
+      'success': outcome.exitCode == 0,
+      'exitCode': outcome.exitCode,
+      'operations': [
+        for (final operation in outcome.operations) operation.path,
+      ],
+      'diagnostics': outcome.diagnostics,
+      'report': outcome.lines,
+      if (outcome.exitCode != 0) 'fix': makeFixLine(check: check),
+    });

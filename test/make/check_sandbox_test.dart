@@ -1,0 +1,81 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
+import 'package:zuraffa_codegen/src/make/check_sandbox.dart';
+
+/// Gate 5 — `zfa make --check` must compile the planned tree without writing
+/// into the project's `lib/` (zuraffa_codegen#124, locked rule 4). The analyzer
+/// is injected so these stay hermetic and fast; the real `dart analyze` path is
+/// exercised by the integration suites.
+void main() {
+  late Directory root;
+
+  setUp(() {
+    root = Directory.systemTemp.createTempSync('zfa_check_sandbox_');
+    Directory('${root.path}/.dart_tool').createSync(recursive: true);
+    File(
+      '${root.path}/.dart_tool/package_config.json',
+    ).writeAsStringSync('{"configVersion":2,"packages":[]}');
+  });
+  tearDown(() => root.deleteSync(recursive: true));
+
+  test('reports nothing to compile for an empty plan', () async {
+    final outcome = await runCheckSandbox(
+      root: root.path,
+      operations: const [],
+    );
+    expect(outcome.ok, isFalse);
+    expect(outcome.report, contains('nothing was planned'));
+  });
+
+  test('fails when package_config.json is missing', () async {
+    File('${root.path}/.dart_tool/package_config.json').deleteSync();
+    final outcome = await runCheckSandbox(
+      root: root.path,
+      operations: [
+        FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+      ],
+      runner: (_, _) async => ProcessResult(0, 0, '', ''),
+    );
+    expect(outcome.ok, isFalse);
+    expect(outcome.report, contains('package_config.json'));
+  });
+
+  test('passes when the injected analyzer exits clean', () async {
+    final outcome = await runCheckSandbox(
+      root: root.path,
+      operations: [
+        FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+      ],
+      runner: (_, _) async => ProcessResult(0, 0, '', ''),
+    );
+    expect(outcome.ok, isTrue);
+    expect(outcome.report, 'check: analyze clean');
+  });
+
+  test('surfaces analyzer output and exit code on failure', () async {
+    final outcome = await runCheckSandbox(
+      root: root.path,
+      operations: [
+        FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+      ],
+      runner: (_, _) async => ProcessResult(0, 1, 'lib/a.dart:1:1 error', ''),
+    );
+    expect(outcome.ok, isFalse);
+    expect(outcome.report, contains('error'));
+  });
+
+  test('keeps the sandbox path when keepSandbox is set', () async {
+    final outcome = await runCheckSandbox(
+      root: root.path,
+      operations: [
+        FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+      ],
+      keepSandbox: true,
+      runner: (_, _) async => ProcessResult(0, 0, '', ''),
+    );
+    expect(outcome.sandboxPath, isNotNull);
+    expect(Directory(outcome.sandboxPath!).existsSync(), isTrue);
+  });
+}

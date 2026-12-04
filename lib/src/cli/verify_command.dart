@@ -13,6 +13,7 @@ import 'package:path/path.dart' as p;
 import 'cli_runner.dart';
 import 'binary_staleness.dart';
 import 'exit_protocol.dart';
+import 'strict_args.dart';
 
 /// Runs one external command in [workingDirectory]. Injectable so tests never
 /// invoke the real Dart toolchain.
@@ -36,9 +37,8 @@ Future<int> _run(
   CliRunContext context,
   VerifyRunner run,
 ) async {
-  final scan = scanFlags(args, const {});
-  if (scan.error != null) throw scan.error!;
-  if (scan.positional.contains('--help') || scan.positional.contains('-h')) {
+  rejectUnknownFlags(args, allowed: const {'--help', '-h'});
+  if (args.contains('--help') || args.contains('-h')) {
     context.stdout.writeln('usage: zfa verify [-C <project>]');
     return ExitProtocol.success;
   }

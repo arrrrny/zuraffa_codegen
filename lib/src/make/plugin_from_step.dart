@@ -1,0 +1,223 @@
+/// Builds a concrete plugin instance from a [MakeStep].
+///
+/// `zfaDefaultRegistry()` registers every emitter with **empty** inputs, which
+/// is what the catalog needs but useless for running one: a step carries a
+/// target and a payload, so this is the adapter between the two
+/// (zuraffa_codegen#124).
+///
+/// A plugin that is not wired yet fails loudly with exit `2` instead of
+/// planning nothing. Silent no-ops are the defect this whole wave exists to
+/// remove — `state` currently plans zero operations and reports success
+/// (zuraffa_codegen#126).
+library;
+
+import '../cli/cli_runner.dart';
+import '../core/builder/factories/usecase_factory.dart';
+import '../core/builder/patterns/common_patterns.dart';
+import '../core/builder/patterns/usecase_patterns.dart';
+import '../core/plugin_system/plugin_interface.dart';
+import '../plugins/entity/entity_plugin.dart';
+import '../plugins/repository/repository_plugin.dart';
+import '../plugins/usecase/usecase_plugin.dart';
+import 'make_step.dart';
+
+/// Constructs the plugin [step] names, or throws [CliUsageException].
+///
+/// The exception is the contract: an unknown or unwired plugin is a grammar
+/// problem (exit `2`), never a quiet success.
+ZuraffaCodegenPlugin pluginFromStep(MakeStep step) {
+  switch (step.plugin) {
+    case 'entity':
+      return EntityPlugin(entities: [_entitySpec(step)]);
+    case 'repository':
+      return RepositoryPlugin(entities: [_requireTarget(step)]);
+    case 'usecase':
+      return UseCasePlugin(usecases: [_useCaseSpec(step)]);
+    default:
+      throw CliUsageException(
+        'plugin "${step.plugin}" is not wired for `make` yet '
+        '(tracked in zuraffa_codegen#124)',
+      );
+  }
+}
+
+/// The target a single-target plugin requires, or exit `2`.
+String _requireTarget(MakeStep step) {
+  final target = step.target;
+  if (target == null) {
+    throw CliUsageException(
+      'step "${step.plugin}" needs a target, e.g. `${step.plugin}:Product`',
+    );
+  }
+  return target;
+}
+
+/// Minimal valid default payload for a step with no `--spec`
+/// (locked rule 1: `zfa make entity:Product --check` must work with no file).
+Map<String, Object?> defaultSpecFor(MakeStep step) => switch (step.plugin) {
+  'entity' => const {
+    'principalKey': 'id',
+    'fields': {'id': 'String'},
+  },
+  'repository' => const {},
+  'usecase' => const {},
+  _ => const {},
+};
+
+EntitySpec _entitySpec(MakeStep step) {
+  final target = _requireTarget(step);
+  final spec = _mergeDefaults(step);
+  final principalKey = spec['principalKey'] as String? ?? 'id';
+  final rawFields = spec['fields'];
+  final fields = _fieldsFrom(rawFields);
+  if (fields.isEmpty) {
+    throw CliUsageException(
+      'spec for "${step.label}" declares no fields '
+      '(expected {"fields": {"id": "String"}})',
+    );
+  }
+  final intents = <IntentSpec>[];
+  final rawIntents = spec['intents'];
+  if (rawIntents is List) {
+    for (final raw in rawIntents) {
+      if (raw is! Map) continue;
+      final name = raw['name'] as String?;
+      if (name == null) continue;
+      intents.add(IntentSpec(name: name, fields: _fieldsFrom(raw['fields'])));
+    }
+  }
+  return EntitySpec(
+    name: target,
+    principalKey: principalKey,
+    fields: fields,
+    intents: intents,
+  );
+}
+
+UseCaseSpec _useCaseSpec(MakeStep step) {
+  final target = _requireTarget(step);
+  final spec = _mergeDefaults(step);
+  final kindName = spec['kind'] as String? ?? 'use';
+  final kind = UseCaseKind.values.firstWhere(
+    (k) => k.name == kindName,
+    orElse: () => throw CliUsageException(
+      'unknown use case kind "$kindName" '
+      '(expected use|watch|sync)',
+    ),
+  );
+  final dependencies = <String>[
+    for (final dep in (spec['dependencies'] as List? ?? const []))
+      if (dep is String) dep,
+  ];
+
+  // A use case is durable or nothing (zuraffa_codegen#123). The grammar — not
+  // the plugin — reports the missing spec, so the operator gets exit 2 and a
+  // fix line instead of a stack trace from deep inside planning.
+  final identityFields = <String>[
+    for (final field in (spec['identityFields'] as List? ?? const []))
+      if (field is String && field.isNotEmpty) field,
+  ];
+  if (identityFields.isEmpty) {
+    throw CliUsageException(
+      'usecase "${step.label}" needs non-empty "identityFields"',
+    );
+  }
+  final phases = <DurablePhase>[
+    for (final raw in (spec['phases'] as List? ?? const []))
+      if (raw is Map) _durablePhase(raw, step),
+  ];
+  if (phases.isEmpty) {
+    throw CliUsageException(
+      'usecase "${step.label}" needs at least one phase in "phases"',
+    );
+  }
+
+  return UseCaseSpec(
+    name: spec['name'] as String? ?? target,
+    outputType: spec['outputType'] as String? ?? target,
+    intentType: spec['intentType'] as String? ?? 'Update$target',
+    kind: kind,
+    dependencies: dependencies.isEmpty ? ['${target}Repository'] : dependencies,
+    durable: true,
+    version: spec['version'] as int? ?? 1,
+    identityFields: identityFields,
+    phases: phases,
+  );
+}
+
+/// Maps one `phases[]` entry, rejecting an incomplete phase by name.
+DurablePhase _durablePhase(Map<Object?, Object?> raw, MakeStep step) {
+  final name = raw['name'];
+  final inputType = raw['inputType'];
+  final outputType = raw['outputType'];
+  final serviceField = raw['serviceField'];
+  final executeMethod = raw['executeMethod'];
+  if (name is! String ||
+      inputType is! String ||
+      outputType is! String ||
+      serviceField is! String ||
+      executeMethod is! String) {
+    throw CliUsageException(
+      'usecase "${step.label}" has a phase missing one of '
+      'name/inputType/outputType/serviceField/executeMethod',
+    );
+  }
+  final compensate = raw['compensateMethod'];
+  return DurablePhase(
+    name: name,
+    inputType: inputType,
+    outputType: outputType,
+    serviceField: serviceField,
+    executeMethod: executeMethod,
+    compensateMethod: compensate is String ? compensate : null,
+  );
+}
+
+/// The type a synthesized dependency step should be built for.
+///
+/// Target propagation is deliberately **type-aware, not blind**: a
+/// `usecase:UpdateProduct` step consumes the entity named by its own
+/// `outputType`, which is usually *not* the use case's target. Blindly
+/// forwarding `UpdateProduct` would make the closure emit an entity called
+/// `UpdateProduct` — a footgun that looks like it worked.
+///
+/// There is no verb-stripping heuristic here on purpose: an operator who names
+/// a use case after its command passes `--spec '{"outputType":"Product"}'`, and
+/// the closure diagnostic always states which target it synthesized.
+String? dependencyTargetFor({
+  required String providerId,
+  required MakeStep step,
+}) {
+  if (providerId != 'entity') return step.target;
+  final merged = {...defaultSpecFor(step), ...step.spec};
+  final outputType = merged['outputType'];
+  return outputType is String && outputType.isNotEmpty
+      ? outputType
+      : step.target;
+}
+
+/// The step payload with [defaultSpecFor] filling anything it omits.
+Map<String, Object?> _mergeDefaults(MakeStep step) => {
+  ...defaultSpecFor(step),
+  ...step.spec,
+};
+
+List<PatternField> _fieldsFrom(Object? raw) {
+  if (raw is Map) {
+    return [
+      for (final entry in raw.entries)
+        PatternField(name: '${entry.key}', type: '${entry.value}'),
+    ];
+  }
+  if (raw is List) {
+    return [
+      for (final item in raw)
+        if (item is Map && item['name'] != null)
+          PatternField(
+            name: '${item['name']}',
+            type: '${item['type'] ?? 'String'}',
+          ),
+    ];
+  }
+  return const [];
+}

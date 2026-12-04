@@ -17,6 +17,7 @@ import '../core/builder/shared/naming.dart';
 import '../plugins/migrate/upcaster_emitter.dart';
 import 'cli_runner.dart';
 import 'exit_protocol.dart';
+import 'strict_args.dart';
 
 /// Builds the `entity` command group.
 CliCommand entityCommand() => CliCommand(
@@ -33,6 +34,11 @@ Future<int> _run(List<String> args, CliRunContext context) async {
     return ExitProtocol.success;
   }
 
+  rejectUnknownFlags(
+    args,
+    allowed: const {'--help', '-h'},
+    valued: const {'--from', '--to'},
+  );
   final subcommand = args.first;
   if (subcommand != 'migrate') {
     context.stderr
