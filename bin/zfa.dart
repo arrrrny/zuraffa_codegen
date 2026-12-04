@@ -18,7 +18,7 @@ import 'package:zuraffa_codegen/src/commands/self_host_command.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/default_registry.dart';
 
 Future<void> main(List<String> argv) async {
-  final runner = CliRunner()
+  final runner = CliRunner.withVersionFlag()
     ..add(catalogCommand(registry: zfaDefaultRegistry()))
     ..add(selfHostCommand())
     ..add(entityCommand())

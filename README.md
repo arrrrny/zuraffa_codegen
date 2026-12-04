@@ -24,6 +24,29 @@ dev_dependencies:
   zuraffa_codegen: ^8.0.0-dev.2
 ```
 
+### Install the `zfa` CLI
+
+`zuraffa_codegen` is the **sole owner** of the `zfa` executable. It publishes
+two aliases — `zfa` and the unambiguous `zfa_codegen` — so a global activation
+installs a working CLI:
+
+```bash
+dart pub global activate zuraffa_codegen
+zfa --version            # zuraffa_codegen <version> + bound zuraffa_core/zorphy
+zfa_codegen --version    # the unambiguous alias
+```
+
+**Coexistence with a retired `zuraffa` v7.** A v7 `zuraffa` install also owns a
+`zfa` shim, and whichever directory comes first on `PATH` wins — silently. If
+`zfa` still runs v7 after activating v8, either deactivate the old generator or
+put the pub cache first:
+
+```bash
+dart pub global deactivate zuraffa        # v7 must drop its executables: entry
+# or: export PATH="$HOME/.pub-cache/bin:$PATH"
+zfa doctor --strict                        # warns + exits 3 on a PATH shadow
+```
+
 ## Usage
 
 The `zfa` CLI is the entrypoint. Every command exits `0` on success and a
