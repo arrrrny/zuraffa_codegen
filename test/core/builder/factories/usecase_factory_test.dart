@@ -91,5 +91,35 @@ void main() {
       );
       expect(make(), equals(make()));
     });
+
+    test('a durable use case forwards the runner to the kernel base', () {
+      final out = CodeBuilderFactory.emit(
+        UseCaseFactory.durableUseCase(
+          name: 'UpdateProduct',
+          inputType: 'UpdateProductInput',
+          outputType: 'Product',
+          version: 1,
+          identityFields: const ['id'],
+          dependencies: const ['ProductRepository'],
+          phases: const [
+            DurablePhase(
+              name: 'execute',
+              inputType: 'UpdateProductInput',
+              outputType: 'Product',
+              serviceField: '_productRepository',
+              executeMethod: 'update',
+            ),
+          ],
+        ),
+      );
+      expect(
+        out,
+        contains('class UpdateProductUseCase\n    extends ZfaDurableUseCase'),
+      );
+      // The runner is a super parameter (`..toSuper = true`), so the emitted
+      // constructor reads `super.runner`, never a bare `runner` field.
+      expect(out, contains('super.runner'));
+      expect(out, isNot(contains('UpdateProductUseCase(runner')));
+    });
   });
 }

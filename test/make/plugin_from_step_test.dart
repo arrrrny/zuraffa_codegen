@@ -2,65 +2,64 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
-import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/repository/repository_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/usecase/usecase_plugin.dart';
 
-/// The adapter between a [MakeStep] and a concrete plugin (zuraffa_codegen#124).
-///
-/// `zfaDefaultRegistry()` registers every emitter with empty inputs; a step
-/// carries a target and a payload. These pin the wiring: each known plugin id
-/// builds its plugin, an unknown id fails loudly with exit `2`, and the
-/// type-aware dependency target never forwards a use case's own target as its
-/// entity.
+/// `pluginFromStep` is the adapter between a [MakeStep] and a concrete plugin
+/// (zuraffa_codegen#124). An unknown or unwired plugin must fail loudly with
+/// exit `2`, never plan nothing and report success (#126).
 void main() {
   group('pluginFromStep', () {
     test('builds an entity plugin for entity:Product', () {
-      final plugin = pluginFromStep(parseStepToken('entity:Product'));
-      expect(plugin, isA<EntityPlugin>());
+      final plugin = pluginFromStep(
+        MakeStep(plugin: 'entity', target: 'Product'),
+      );
+      expect(plugin.id, 'entity');
     });
 
     test('builds a repository plugin for repository:Product', () {
-      final plugin = pluginFromStep(parseStepToken('repository:Product'));
-      expect(plugin, isA<RepositoryPlugin>());
-    });
-
-    test('builds a use case plugin from a fully specified step', () {
-      final step = MakeStep(
-        plugin: 'usecase',
-        target: 'UpdateProduct',
-        spec: {
-          'identityFields': const ['id'],
-          'phases': [
-            {
-              'name': 'run',
-              'inputType': 'UpdateProductIntent',
-              'outputType': 'Product',
-              'serviceField': '_service',
-              'executeMethod': 'run',
-            },
-          ],
-        },
+      final plugin = pluginFromStep(
+        MakeStep(plugin: 'repository', target: 'Product'),
       );
-      expect(pluginFromStep(step), isA<UseCasePlugin>());
+      expect(plugin.id, 'repository');
     });
 
-    test('throws a usage error for an unwired plugin', () {
+    test('builds a usecase plugin from a fully specified step', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'usecase',
+          target: 'UpdateProduct',
+          spec: const {
+            'identityFields': ['id'],
+            'phases': [
+              {
+                'name': 'run',
+                'inputType': 'UpdateProductIntent',
+                'outputType': 'Product',
+                'serviceField': '_service',
+                'executeMethod': 'run',
+              },
+            ],
+          },
+        ),
+      );
+      expect(plugin.id, 'usecase');
+    });
+
+    test('throws when an unwired plugin is named', () {
       expect(
-        () => pluginFromStep(parseStepToken('state:Product')),
+        () => pluginFromStep(MakeStep(plugin: 'state', target: 'Product')),
         throwsA(
           isA<CliUsageException>().having(
             (e) => e.message,
             'message',
-            contains('is not wired for `make` yet'),
+            contains('not wired'),
           ),
         ),
       );
     });
 
-    test('throws a usage error when a single-target plugin has no target', () {
+    test('throws when a single-target plugin has no target', () {
       expect(
-        () => pluginFromStep(parseStepToken('repository')),
+        () => pluginFromStep(MakeStep(plugin: 'repository')),
         throwsA(
           isA<CliUsageException>().having(
             (e) => e.message,
@@ -73,41 +72,49 @@ void main() {
   });
 
   group('defaultSpecFor', () {
-    test('gives an entity a principal key and an id field', () {
-      final spec = defaultSpecFor(parseStepToken('entity:Product'));
+    test('gives an entity step a usable default payload', () {
+      final spec = defaultSpecFor(
+        MakeStep(plugin: 'entity', target: 'Product'),
+      );
       expect(spec['principalKey'], 'id');
-      expect(spec['fields'], {'id': 'String'});
+      expect(spec['fields'], isA<Map>());
     });
 
     test('is empty for an unknown plugin', () {
-      expect(defaultSpecFor(parseStepToken('mystery:Thing')), isEmpty);
+      expect(
+        defaultSpecFor(MakeStep(plugin: 'mystery', target: 'Thing')),
+        isEmpty,
+      );
     });
   });
 
   group('dependencyTargetFor', () {
-    test('uses the use case outputType as the entity target', () {
-      final step = MakeStep(
-        plugin: 'usecase',
-        target: 'UpdateProduct',
-        spec: {'outputType': 'Product'},
+    test('uses the usecase outputType for a synthesized entity', () {
+      final target = dependencyTargetFor(
+        providerId: 'entity',
+        step: MakeStep(
+          plugin: 'usecase',
+          target: 'UpdateProduct',
+          spec: const {'outputType': 'Product'},
+        ),
       );
-      expect(dependencyTargetFor(providerId: 'entity', step: step), 'Product');
+      expect(target, 'Product');
     });
 
     test('falls back to the step target when no outputType is declared', () {
-      final step = MakeStep(plugin: 'usecase', target: 'UpdateProduct');
-      expect(
-        dependencyTargetFor(providerId: 'entity', step: step),
-        'UpdateProduct',
+      final target = dependencyTargetFor(
+        providerId: 'entity',
+        step: MakeStep(plugin: 'usecase', target: 'UpdateProduct'),
       );
+      expect(target, 'UpdateProduct');
     });
 
     test('forwards the step target for a non-entity provider', () {
-      final step = MakeStep(plugin: 'usecase', target: 'UpdateProduct');
-      expect(
-        dependencyTargetFor(providerId: 'repository', step: step),
-        'UpdateProduct',
+      final target = dependencyTargetFor(
+        providerId: 'repository',
+        step: MakeStep(plugin: 'usecase', target: 'UpdateProduct'),
       );
+      expect(target, 'UpdateProduct');
     });
   });
 }

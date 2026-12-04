@@ -6,13 +6,9 @@ import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/make/make_runner.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 
-/// The one seam behind `zfa make` (zuraffa_codegen#124).
-///
-/// A make is atomic and chainable: every step is planned first, the chain is
-/// ordered by capability, and a single transaction commits it. These pin the
-/// planner contract — capability closure with an explicit target diagnostic,
-/// capability ordering over argument order, `--only` suppressing the closure,
-/// and the fail-closed grammar for an under-specified use case.
+/// `runMake` is the one seam behind the `zfa make` verb: atomic, chainable, and
+/// capability-closed (zuraffa_codegen#124). These pin the dry-run planner, the
+/// capability closure, and the JSON report without touching the disk.
 MakeStep useCaseStep({String target = 'UpdateProduct', String? outputType}) {
   final resolvedOutput = outputType ?? target;
   return MakeStep(
@@ -40,23 +36,20 @@ void main() {
   setUp(() => temp = Directory.systemTemp.createTempSync('zfa_make_runner_'));
   tearDown(() => temp.deleteSync(recursive: true));
 
-  test(
-    'plans one file for entity:Product with no spec, writing nothing',
-    () async {
-      final outcome = await runMake(
-        steps: [parseStepToken('entity:Product')],
-        root: temp.path,
-        dryRun: true,
-      );
-      expect(outcome.exitCode, ExitProtocol.success);
-      expect(outcome.operations, hasLength(1));
-      expect(
-        outcome.operations.single.path,
-        'lib/src/domain/entities/product/product.dart',
-      );
-      expect(temp.listSync(), isEmpty, reason: 'a dry run writes nothing');
-    },
-  );
+  test('plans one entity file and writes nothing on a dry run', () async {
+    final outcome = await runMake(
+      steps: [parseStepToken('entity:Product')],
+      root: temp.path,
+      dryRun: true,
+    );
+    expect(outcome.exitCode, ExitProtocol.success);
+    expect(outcome.operations, hasLength(1));
+    expect(
+      outcome.operations.single.path,
+      'lib/src/domain/entities/product/product.dart',
+    );
+    expect(temp.listSync(), isEmpty, reason: 'a dry run writes nothing');
+  });
 
   test(
     'expands the capability closure and names the target it chose',
@@ -134,9 +127,9 @@ void main() {
     );
   });
 
-  test('throws when given no steps', () async {
+  test('throws when no steps are given', () async {
     await expectLater(
-      runMake(steps: const [], root: temp.path),
+      runMake(steps: const [], root: temp.path, check: false),
       throwsA(isA<CliUsageException>()),
     );
   });
@@ -163,7 +156,7 @@ void main() {
         operations: [],
         diagnostics: ['note'],
       );
-      final json = makeOutcomeJson(outcome);
+      final json = makeOutcomeJson(outcome, check: false);
       expect(json, contains('"success": true'));
       expect(json, contains('"exitCode": 0'));
       expect(json, contains('"note"'));

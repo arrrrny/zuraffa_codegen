@@ -3,11 +3,9 @@ import 'dart:convert';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 
-/// The atomic unit of a `zfa make` run (zuraffa_codegen#124).
-///
-/// A [MakeStep] names a plugin, an optional target and a spec payload; the
-/// token grammar and the inline-spec decoder are the surface the CLI, the MCP
-/// tool and the `build.yaml` builder all share.
+/// `MakeStep` is the one representation a chain, the CLI and the MCP tool all
+/// share (zuraffa_codegen#124). These pin the token grammar and the inline-spec
+/// decoder.
 void main() {
   group('MakeStep', () {
     test('labels a targeted step as plugin:target', () {
@@ -19,17 +17,19 @@ void main() {
     test('labels an untargeted step as the bare plugin', () {
       const step = MakeStep(plugin: 'di');
       expect(step.label, 'di');
+      expect(step.target, isNull);
     });
   });
 
   group('parseStepToken', () {
-    test('splits plugin and target', () {
+    test('parses a plugin:target token', () {
       final step = parseStepToken('entity:Product');
       expect(step.plugin, 'entity');
       expect(step.target, 'Product');
+      expect(step.label, 'entity:Product');
     });
 
-    test('treats an empty target as untargeted', () {
+    test('treats an empty target as no target', () {
       final step = parseStepToken('entity:');
       expect(step.plugin, 'entity');
       expect(step.target, isNull);
@@ -39,9 +39,9 @@ void main() {
       expect(() => parseStepToken(''), throwsFormatException);
     });
 
-    test('rejects more than one colon', () {
+    test('rejects a token with more than one colon', () {
       expect(
-        () => parseStepToken('a:b:c'),
+        () => parseStepToken('entity:Product:Extra'),
         throwsA(
           isA<FormatException>().having(
             (e) => e.message,
@@ -52,8 +52,17 @@ void main() {
       );
     });
 
-    test('rejects a missing plugin id', () {
-      expect(() => parseStepToken(':Product'), throwsFormatException);
+    test('rejects a token with a missing plugin id', () {
+      expect(
+        () => parseStepToken(':Product'),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('missing plugin id'),
+          ),
+        ),
+      );
     });
   });
 
@@ -63,7 +72,7 @@ void main() {
       expect(spec['principalKey'], 'sku');
     });
 
-    test('rejects a non-object payload', () {
+    test('rejects a non-object JSON payload', () {
       expect(
         () => decodeInlineSpec('[1,2,3]'),
         throwsA(

@@ -2,19 +2,16 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/strict_args.dart';
 
-/// The shared strict flag grammar (zuraffa_codegen#132).
-///
-/// Every command routes its argv through [rejectUnknownFlags] so a misspelled
-/// flag is a usage error (exit `2` via [CliUsageException]) instead of a silent
-/// no-op — the false-green defect a CI gate could not catch.
+/// The strict flag grammar is shared by every command so a typo cannot become a
+/// false green (zuraffa_codegen#132). These pin [rejectUnknownFlags] directly.
 void main() {
   group('rejectUnknownFlags', () {
-    test('returns positionals and ignores allowed flags', () {
+    test('collects positionals and ignores allowed flags', () {
       final positionals = rejectUnknownFlags(
-        ['entity:Product', '--json', 'extra'],
+        ['entity:Product', '--json', 'check'],
         allowed: {'--json'},
       );
-      expect(positionals, ['entity:Product', 'extra']);
+      expect(positionals, ['entity:Product', 'check']);
     });
 
     test('consumes the value of a valued flag', () {
@@ -38,7 +35,7 @@ void main() {
       );
     });
 
-    test('throws when a valued flag has no value after it', () {
+    test('throws when a valued flag has no value', () {
       expect(
         () => rejectUnknownFlags(['--spec'], valued: {'--spec'}),
         throwsA(

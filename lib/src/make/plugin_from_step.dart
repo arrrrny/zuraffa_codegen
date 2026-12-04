@@ -133,7 +133,7 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
   }
 
   return UseCaseSpec(
-    name: spec['name'] as String? ?? '${target}UseCase',
+    name: spec['name'] as String? ?? target,
     outputType: spec['outputType'] as String? ?? target,
     intentType: spec['intentType'] as String? ?? 'Update$target',
     kind: kind,
