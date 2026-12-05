@@ -22,6 +22,22 @@
 - `zuraffa_package_compiles_clean_test` resolves `zuraffa_core` to the copy
   this generator resolved, so the gate measures the emitted code against the
   kernel it was read from.
+- `package:zuraffa_codegen` exports the durable emitter, factory and proof
+  surface (action plans 36/44/45): `BootstrapAstEmitter` and its specs,
+  `UseCaseAstEmitter` (with `DurablePhaseSpec`, `UseCaseDependencySpec`,
+  `UseCaseEmissionException`), `DiBootstrapFactory` and its three specs,
+  `DurableStorageFactory`, `BoundaryHygieneAuditor`, `ProofChainRunner`,
+  `ProofDiagnostic`, `ProofReport`, `ProofSeverity` and `ReceiptVerifier`.
+  The emitter's `UseCaseSpec` is hidden from the barrel because the plugin
+  kernel's same-named spec already owns the bare name there; the emitter's
+  stays reachable by its import path.
+- Export `usecase_patterns.dart`, so `UseCaseKind` is nameable through the
+  barrel. `UseCaseSpec` was already exported with a required `kind:` parameter
+  typed `UseCaseKind`, which lived in a file the barrel never exported — a
+  consumer could name the class but not construct it.
+- `test/zuraffa_codegen_test.dart` pins the durable and proof surface the
+  barrel must expose, including which of the two `UseCaseSpec` classes the
+  bare name resolves to.
 - Add `DiBootstrapFactory` (ZCG-011 / #106). It consumes
   `ZfaLayerSpec.diContract` and emits the three DI and bootstrap files for
   Layer 3: `lib/src/di/zfa_container.dart` (a zero-reflection typed locator),

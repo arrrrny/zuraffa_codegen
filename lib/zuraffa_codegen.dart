@@ -12,15 +12,27 @@ export 'src/cli/scaffold.dart';
 export 'src/cli/verify_command.dart';
 export 'src/cli/zfa_cli.dart';
 export 'src/commands/self_host_command.dart';
+export 'src/emitters/bootstrap_ast_emitter.dart';
+// `hide UseCaseSpec`: the plugin kernel's `UseCaseSpec` (usecase_plugin.dart)
+// already owns the bare name in this barrel. The emitter's own spec stays
+// reachable by its import path, exactly as before this export was added.
+export 'src/emitters/usecase_ast_emitter.dart' hide UseCaseSpec;
+export 'src/factories/di_bootstrap_factory.dart';
+export 'src/factories/durable_storage_factory.dart';
 export 'src/mcp/vm_service_xray_connection.dart';
 export 'src/mcp/xray_vm_bridge.dart';
 export 'src/mcp/zfa_mcp_server.dart';
+export 'src/proof/boundary_hygiene_auditor.dart';
+export 'src/proof/proof_chain_runner.dart';
+export 'src/proof/proof_diagnostic.dart';
+export 'src/proof/receipt_verifier.dart';
 export 'src/core/builder/factories/route_factory.dart';
 export 'src/core/builder/factories/vpc_factory.dart';
 export 'src/core/builder/patterns/skin_patterns.dart';
 export 'src/core/builder/patterns/theme_patterns.dart';
 export 'src/core/builder/patterns/i18n_patterns.dart';
 export 'src/core/builder/patterns/vpc_patterns.dart';
+export 'src/core/builder/patterns/usecase_patterns.dart';
 export 'src/core/catalog/zfa_catalog.dart';
 export 'src/make/check_sandbox.dart';
 export 'src/make/make_runner.dart';
