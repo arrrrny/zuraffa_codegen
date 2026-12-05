@@ -23,6 +23,10 @@
 ///  * `ZFA010` — wire/persistence types are zorphy archetypes: a concrete
 ///    class must not declare a `toWire()` / `fromWire()` codec in a library
 ///    without `part '<name>.zorphy.dart';`.
+///  * `ZFA011` — no `dynamic` in audited project source (exempt on the
+///    generator's own self-host tree, issue #143).
+///  * `ZFA012` — no `fromJson` / `toJson` in audited project source (exempt
+///    on the generator's own self-host tree, issue #143).
 ///
 /// Violations are sorted by `(path, code, message)` so the same tree always
 /// yields the same report.
@@ -62,7 +66,13 @@ enum BoundaryRule {
   contractSkew('ZFA008'),
 
   /// Wire/persistence types must be zorphy archetypes (`ZFA010`).
-  zorphyWire('ZFA010');
+  zorphyWire('ZFA010'),
+
+  /// No `dynamic` in audited project source (`ZFA011`).
+  noDynamic('ZFA011'),
+
+  /// No `fromJson` / `toJson` in audited project source (`ZFA012`).
+  noJsonCodec('ZFA012');
 
   /// Creates a rule with its wire [code].
   const BoundaryRule(this.code);
@@ -100,6 +110,12 @@ enum BoundaryRule {
       'declare the type as an abstract \$<Name> spec carrying a @Zorphy* '
           'annotation and add a <name>.zorphy.dart part directive — never '
           'write a concrete class with a hand-rolled toWire/fromWire',
+    noDynamic =>
+      'replace dynamic with a concrete type or a typed Map<String, Object?> '
+          '— dynamic defeats static analysis and the boundary contract',
+    noJsonCodec =>
+      'cross the wire through a zorphy archetype codec (toWire/fromWire on a '
+          '\$<Name> spec), never a hand-written fromJson/toJson pair',
   };
 }
 
@@ -144,6 +160,7 @@ final class BoundaryHygieneAuditor {
     final violations = <BoundaryViolation>[];
     final libDir = Directory(p.join(root, 'lib'));
     if (!libDir.existsSync()) return const [];
+    final selfHost = _isSelfHostTree();
     for (final entity in libDir.listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       if (entity.path.endsWith('.zfa.dart') ||
@@ -152,7 +169,7 @@ final class BoundaryHygieneAuditor {
       }
       final relPath = p.relative(entity.path, from: root);
       final unit = parseString(content: entity.readAsStringSync()).unit;
-      _auditFile(relPath, unit, violations);
+      _auditFile(relPath, unit, violations, selfHost: selfHost);
     }
     violations.sort((a, b) {
       final byPath = a.path.compareTo(b.path);
@@ -167,8 +184,9 @@ final class BoundaryHygieneAuditor {
   void _auditFile(
     String relPath,
     CompilationUnit unit,
-    List<BoundaryViolation> out,
-  ) {
+    List<BoundaryViolation> out, {
+    bool selfHost = false,
+  }) {
     final segments = relPath.split('/');
     final inDomain = segments.contains('domain');
     final inPresentation = segments.contains('presentation');
@@ -178,6 +196,16 @@ final class BoundaryHygieneAuditor {
     final inProviders = segments.contains('providers');
 
     _auditWireTypes(relPath, unit, out);
+
+    // ZFA011 / ZFA012 — no dynamic, no fromJson/toJson. Scoped to audited
+    // project sources: the generator's own lib/ tree legitimately speaks JSON
+    // at its process edges (CLI report, MCP stdio, GraphQL/HTTP), so those
+    // rules are exempt on the self-host tree (issue #143 scoping ruling,
+    // candidate 1 — a self-host exemption).
+    if (!selfHost) {
+      _auditDynamic(relPath, unit, out);
+      _auditJsonCodec(relPath, unit, out);
+    }
 
     // ZFA003 — file stem.
     final stem = p.basenameWithoutExtension(relPath);
@@ -299,6 +327,89 @@ final class BoundaryHygieneAuditor {
         ),
       );
     }
+  }
+
+  /// ZFA011 — no `dynamic` in audited project source.
+  ///
+  /// `dynamic` defeats static analysis: every member access on a `dynamic`
+  /// value is unchecked, so a typo or a wrong type surfaces only at runtime.
+  /// The generator's own tree is exempt (see [_isSelfHostTree]).
+  void _auditDynamic(
+    String relPath,
+    CompilationUnit unit,
+    List<BoundaryViolation> out,
+  ) {
+    final visitor = _DynamicVisitor();
+    unit.accept(visitor);
+    for (final offset in visitor.offsets) {
+      out.add(
+        BoundaryViolation(
+          rule: BoundaryRule.noDynamic,
+          path: relPath,
+          message:
+              'uses dynamic (offset $offset) — dynamic defeats static '
+              'analysis',
+        ),
+      );
+    }
+  }
+
+  /// ZFA012 — no `fromJson` / `toJson` in audited project source.
+  ///
+  /// A hand-written `fromJson`/`toJson` pair is a wire codec that drifts from
+  /// the generated zorphy archetype codecs (AGENTS.md rule 7). The generator's
+  /// own tree is exempt (see [_isSelfHostTree]).
+  void _auditJsonCodec(
+    String relPath,
+    CompilationUnit unit,
+    List<BoundaryViolation> out,
+  ) {
+    for (final declaration in unit.declarations) {
+      if (declaration is! ClassDeclaration) continue;
+      for (final member in declaration.body.members) {
+        final name = _jsonCodecMemberName(member);
+        if (name == null) continue;
+        out.add(
+          BoundaryViolation(
+            rule: BoundaryRule.noJsonCodec,
+            path: relPath,
+            message:
+                '${declaration.namePart.typeName.lexeme}.$name is a hand-written '
+                'JSON codec — cross the wire through a zorphy archetype',
+          ),
+        );
+      }
+    }
+  }
+
+  /// The `fromJson`/`toJson` name a member declares, or null.
+  ///
+  /// A `fromJson` factory is a [ConstructorDeclaration] (its name is the
+  /// constructor's `name` part), a `toJson` method is a [MethodDeclaration].
+  String? _jsonCodecMemberName(ClassMember member) {
+    if (member is MethodDeclaration) {
+      final name = member.name.lexeme;
+      return (name == 'fromJson' || name == 'toJson') ? name : null;
+    }
+    if (member is ConstructorDeclaration) {
+      final name = member.name?.lexeme;
+      return name == 'fromJson' ? name : null;
+    }
+    return null;
+  }
+
+  /// Whether [root] is the generator's own self-host tree (pubspec name
+  /// `zuraffa_codegen`). On that tree ZFA011/ZFA012 are scoped to audited
+  /// project sources and exempt entirely (issue #143 scoping ruling,
+  /// candidate 1 — a self-host exemption).
+  bool _isSelfHostTree() {
+    final pubspec = File(p.join(root, 'pubspec.yaml'));
+    if (!pubspec.existsSync()) return false;
+    final match = RegExp(
+      r'^name:\s*zuraffa_codegen\s*$',
+      multiLine: true,
+    ).firstMatch(pubspec.readAsStringSync());
+    return match != null;
   }
 
   void _auditClass(
@@ -528,6 +639,17 @@ final class _FromWireVisitor extends RecursiveAstVisitor<void> {
     final name = node.methodName.name;
     if (name == 'fromWire' || name == 'fromTrusted') names.add(name);
     super.visitMethodInvocation(node);
+  }
+}
+
+/// Collects the byte offsets of every `dynamic` type annotation in a subtree.
+final class _DynamicVisitor extends RecursiveAstVisitor<void> {
+  final List<int> offsets = [];
+
+  @override
+  void visitNamedType(NamedType node) {
+    if (node.name.lexeme == 'dynamic') offsets.add(node.offset);
+    super.visitNamedType(node);
   }
 }
 
