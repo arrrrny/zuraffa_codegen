@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/commands/proof_command.dart';
+import 'package:zuraffa_codegen/src/emitters/usecase_ast_emitter.dart';
 import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 
@@ -247,6 +248,50 @@ ZfaTask<CheckoutIntent, String> buildStandaloneTask(
         expect(violations, isEmpty);
       },
     );
+
+    test('UseCaseAstEmitter output passes ZFA009 without violations', () {
+      // The generator and the auditor must agree by construction: whatever
+      // `UseCaseAstEmitter` emits for a valid durable spec is, by definition,
+      // a task identity the proof chain accepts.
+      const spec = UseCaseSpec(
+        name: 'ProcessRefund',
+        inputType: 'ProcessRefundIntent',
+        outputType: 'RefundReceipt',
+        isDurable: true,
+        identityFields: <String>['tenantId', 'refundId', 'deadline'],
+        phases: <DurablePhaseSpec>[
+          DurablePhaseSpec(
+            name: 'issue_refund',
+            inputType: 'Map<String, Object?>',
+            outputType: 'Map<String, Object?>',
+            decodeInputExpression: 'wire',
+            encodeInputExpression: 'input',
+            decodeOutputExpression: 'wire',
+            encodeOutputExpression: 'output',
+            executeExpression: '(input, runtime) async => Result.ok(input)',
+          ),
+        ],
+      );
+      final emitter = UseCaseAstEmitter();
+      final emitted = emitter.emit(spec);
+
+      // Guard the premise: the spec is one the emitter accepts, and the
+      // emitted source really builds a durable task identity, so an empty
+      // ZFA009 result below is not vacuous.
+      expect(emitter.validate(spec), isEmpty);
+      expect(emitted, contains('extractIdentity'));
+      expect(emitted, contains('ZfaTask<'));
+
+      final violations = auditor
+          .auditSource(
+            source: emitted,
+            filePath: 'lib/application/process_refund_usecase.dart',
+          )
+          .where((v) => v.ruleId == 'ZFA009')
+          .toList();
+
+      expect(violations, isEmpty);
+    });
   });
 
   group('ProofChainRunner & `zfa proof check --strict` integration with ZFA009', () {
