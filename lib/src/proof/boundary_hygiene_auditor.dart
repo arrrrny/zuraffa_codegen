@@ -18,10 +18,11 @@
 ///    / `*Service` interfaces, never `*DataSource` / `*Provider`.
 ///  * `ZFA006` — trusted boundary & context-last: `Repository`/`Service`/
 ///    `UseCase` methods take `ZfaContext` last and return `Result`.
-///  * `ZFA007` — no lifecycle booleans on behavioral methods or `@ZorphyState`
-///    models.
 ///  * `ZFA008` — UI & store contract skew (documented on [BoundaryRule]).
 ///  * `ZFA009` — deterministic durable task identity.
+///  * `ZFA010` — wire/persistence types are zorphy archetypes: a concrete
+///    class must not declare a `toWire()` / `fromWire()` codec in a library
+///    without `part '<name>.zorphy.dart';`.
 ///
 /// The additive hygiene family (`action_plan/41.md`) extends the same auditor
 /// without renumbering anything above:
@@ -287,6 +288,7 @@ final class BoundaryHygieneAuditor {
   List<BoundaryViolation> auditSource({
     required String source,
     required String filePath,
+    bool selfHost = false,
   }) {
     final parsed = parseString(
       content: source,
@@ -295,7 +297,7 @@ final class BoundaryHygieneAuditor {
     );
     final violations = <BoundaryViolation>[
       ...auditSyntaxErrors(parsed, filePath: filePath),
-      ...auditUnit(parsed.unit, filePath),
+      ...auditUnit(parsed.unit, filePath, selfHost: selfHost),
     ];
     return List<BoundaryViolation>.unmodifiable(violations);
   }
@@ -324,9 +326,13 @@ final class BoundaryHygieneAuditor {
 
   /// Audits a parsed [unit] and returns its violations sorted by source
   /// offset (`line`, then `column`), then by `(code, message)`.
-  List<BoundaryViolation> auditUnit(CompilationUnit unit, String filePath) {
+  List<BoundaryViolation> auditUnit(
+    CompilationUnit unit,
+    String filePath, {
+    bool selfHost = false,
+  }) {
     final violations = <BoundaryViolation>[];
-    _auditFile(filePath, unit, violations);
+    _auditFile(filePath, unit, violations, selfHost: selfHost);
     violations.sort((a, b) {
       final byLine = a.line.compareTo(b.line);
       if (byLine != 0) return byLine;
@@ -351,6 +357,7 @@ final class BoundaryHygieneAuditor {
     final violations = <BoundaryViolation>[];
     final libDir = Directory(p.join(root, 'lib'));
     if (!libDir.existsSync()) return const [];
+    final selfHost = _isSelfHostTree();
     for (final entity in libDir.listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       if (entity.path.endsWith('.zfa.dart') ||
@@ -359,7 +366,11 @@ final class BoundaryHygieneAuditor {
       }
       final relPath = p.relative(entity.path, from: root);
       violations.addAll(
-        auditSource(source: entity.readAsStringSync(), filePath: relPath),
+        auditSource(
+          source: entity.readAsStringSync(),
+          filePath: relPath,
+          selfHost: selfHost,
+        ),
       );
     }
     violations.sort((a, b) {
@@ -375,8 +386,9 @@ final class BoundaryHygieneAuditor {
   void _auditFile(
     String relPath,
     CompilationUnit unit,
-    List<BoundaryViolation> out,
-  ) {
+    List<BoundaryViolation> out, {
+    bool selfHost = false,
+  }) {
     final segments = relPath.split('/');
     final inDomain = segments.contains('domain');
     final inPresentation = segments.contains('presentation');
@@ -503,11 +515,15 @@ final class BoundaryHygieneAuditor {
     _auditWireTypes(relPath, unit, out);
 
     // ZFA011 / ZFA012 / ZFA013 / ZFA014 — additive hygiene (action_plan/41.md).
+    // ZFA011 / ZFA012 are scoped to audited project sources and exempt on the
+    // generator's own self-host tree (issue #143 scoping ruling); ZFA013 /
+    // ZFA014 apply everywhere.
     unit.accept(
       _AdditiveHygieneVisitor(
         filePath: relPath,
         lineInfo: unit.lineInfo,
         out: out,
+        selfHost: selfHost,
       ),
     );
   }
@@ -549,6 +565,22 @@ final class BoundaryHygieneAuditor {
         ),
       );
     }
+  }
+
+  /// Whether [root] is the generator's own self-host tree (pubspec name
+  /// `zuraffa_codegen`). On that tree ZFA011/ZFA012 are scoped to audited
+  /// project sources and exempt entirely (issue #143 scoping ruling,
+  /// candidate 1 — a self-host exemption).
+  bool _isSelfHostTree() {
+    final root = this.root;
+    if (root == null) return false;
+    final pubspec = File(p.join(root, 'pubspec.yaml'));
+    if (!pubspec.existsSync()) return false;
+    final match = RegExp(
+      r'^name:\s*zuraffa_codegen\s*$',
+      multiLine: true,
+    ).firstMatch(pubspec.readAsStringSync());
+    return match != null;
   }
 
   /// `ZFA009`: ensures `ZfaTask.extractIdentity` never captures ephemeral
@@ -1149,10 +1181,16 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
   final LineInfo lineInfo;
   final List<BoundaryViolation> out;
 
+  /// Whether the audited tree is the generator's own self-host tree. On it
+  /// ZFA011 / ZFA012 are exempt (issue #143 scoping ruling); ZFA013 / ZFA014
+  /// still apply.
+  final bool selfHost;
+
   _AdditiveHygieneVisitor({
     required this.filePath,
     required this.lineInfo,
     required this.out,
+    this.selfHost = false,
   });
 
   @override
@@ -1161,10 +1199,10 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
     super.visitCompilationUnit(node);
   }
 
-  // ZFA011 — `dynamic` type annotations.
+  // ZFA011 — `dynamic` type annotations (exempt on the self-host tree).
   @override
   void visitNamedType(NamedType node) {
-    if (node.name.lexeme == 'dynamic') {
+    if (!selfHost && node.name.lexeme == 'dynamic') {
       final parent = node.parent;
       final isMapValueDynamic =
           parent is TypeArgumentList &&
@@ -1190,10 +1228,12 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
     super.visitNamedType(node);
   }
 
-  // ZFA012 — declared `fromJson` / `toJson` methods.
+  // ZFA012 — declared `fromJson` / `toJson` methods (exempt on self-host).
   @override
   void visitMethodDeclaration(MethodDeclaration node) {
-    _checkLegacyJsonMember(token: node.name, memberKind: 'method');
+    if (!selfHost) {
+      _checkLegacyJsonMember(token: node.name, memberKind: 'method');
+    }
     super.visitMethodDeclaration(node);
   }
 
@@ -1201,7 +1241,7 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
   @override
   void visitConstructorDeclaration(ConstructorDeclaration node) {
     final name = node.name;
-    if (name != null) {
+    if (!selfHost && name != null) {
       _checkLegacyJsonMember(token: name, memberKind: 'constructor');
     }
     super.visitConstructorDeclaration(node);
@@ -1212,7 +1252,7 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
   @override
   void visitMethodInvocation(MethodInvocation node) {
     final name = node.methodName.name;
-    if (_legacyJsonNames.contains(name)) {
+    if (!selfHost && _legacyJsonNames.contains(name)) {
       _report(
         node.methodName,
         BoundaryRule.noLegacyJson,
@@ -1263,7 +1303,7 @@ final class _AdditiveHygieneVisitor extends RecursiveAstVisitor<void> {
     final constructorName =
         node.constructorName.name?.name ??
         _namedConstructorFromType(node.constructorName.type);
-    if (_legacyJsonNames.contains(constructorName)) {
+    if (!selfHost && _legacyJsonNames.contains(constructorName)) {
       _reportOffset(
         node.constructorName.offset,
         BoundaryRule.noLegacyJson,

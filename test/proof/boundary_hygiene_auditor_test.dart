@@ -394,4 +394,148 @@ void main() {
       expect(audit().where((v) => v.code == 'ZFA010'), isEmpty);
     });
   });
+
+  group('ZFA011 — no dynamic', () {
+    test('rejects a dynamic-typed field in project source', () {
+      write(
+        'lib/src/domain/entities/product.dart',
+        'class Product {\n'
+            '  final dynamic metadata;\n'
+            '  const Product(this.metadata);\n'
+            '}\n',
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA011').toList();
+      expect(violations, hasLength(1));
+      expect(violations.single.path, 'lib/src/domain/entities/product.dart');
+      expect(violations.single.message, contains('dynamic'));
+      expect(violations.single.reportLine, contains('--> fix:'));
+    });
+
+    test('rejects a dynamic-typed variable in project source', () {
+      write(
+        'lib/src/domain/mappers/product_mapper.dart',
+        'class ProductMapper {\n'
+            '  Object decode(dynamic raw) => raw;\n'
+            '}\n',
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA011').toList();
+      expect(violations, hasLength(1));
+      expect(violations.single.code, 'ZFA011');
+    });
+
+    test('accepts source with no dynamic', () {
+      write(
+        'lib/src/domain/entities/product.dart',
+        'class Product {\n'
+            '  final String name;\n'
+            '  const Product(this.name);\n'
+            '}\n',
+      );
+
+      expect(audit().where((v) => v.code == 'ZFA011'), isEmpty);
+    });
+  });
+
+  group('ZFA012 — no fromJson/toJson', () {
+    test('rejects a fromJson factory in project source', () {
+      write(
+        'lib/src/data/datasources/product_datasource.dart',
+        'class ProductDataSource {\n'
+            '  factory ProductDataSource.fromJson(Map<String, Object?> json) '
+            '=> ProductDataSource();\n'
+            '}\n',
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA012').toList();
+      expect(violations, hasLength(1));
+      expect(
+        violations.single.path,
+        'lib/src/data/datasources/product_datasource.dart',
+      );
+      expect(violations.single.message, contains('fromJson'));
+      expect(violations.single.reportLine, contains('--> fix:'));
+    });
+
+    test('rejects a toJson method in project source', () {
+      write(
+        'lib/src/data/datasources/product_datasource.dart',
+        'class ProductDataSource {\n'
+            '  Map<String, Object?> toJson() => <String, Object?>{};\n'
+            '}\n',
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA012').toList();
+      expect(violations, hasLength(1));
+      expect(violations.single.code, 'ZFA012');
+    });
+
+    test('accepts source with no fromJson/toJson', () {
+      write(
+        'lib/src/data/datasources/product_datasource.dart',
+        'class ProductDataSource {\n'
+            '  Map<String, Object?> toWire() => <String, Object?>{};\n'
+            '}\n',
+      );
+
+      expect(audit().where((v) => v.code == 'ZFA012'), isEmpty);
+    });
+  });
+
+  group('self-host scoping — ZFA011/ZFA012 exempt on generator own tree', () {
+    test('ZFA011 and ZFA012 do not fire on the generator own lib/ tree', () {
+      write('pubspec.yaml', 'name: zuraffa_codegen\n');
+      write(
+        'lib/src/mcp/zfa_mcp_server.dart',
+        'class ZfaMcpServer {\n'
+            '  dynamic handle(dynamic msg) => msg;\n'
+            '  Map<String, Object?> toJson() => <String, Object?>{};\n'
+            '}\n',
+      );
+      write(
+        'lib/src/graphql/schema/schema_parser.dart',
+        'class SchemaParser {\n'
+            '  dynamic parse(dynamic raw) => raw;\n'
+            '}\n',
+      );
+      write(
+        'lib/src/core/plugin_system/zfa_plugin_contract.dart',
+        'class ZfaPluginContract {\n'
+            '  factory ZfaPluginContract.fromJson(Map<String, Object?> json) '
+            '=> ZfaPluginContract();\n'
+            '  Map<String, Object?> toJson() => <String, Object?>{};\n'
+            '}\n',
+      );
+
+      final violations = audit();
+      expect(violations.where((v) => v.code == 'ZFA011'), isEmpty);
+      expect(violations.where((v) => v.code == 'ZFA012'), isEmpty);
+    });
+
+    test('ZFA011 and ZFA012 still fire on a non-generator project tree', () {
+      write('pubspec.yaml', 'name: my_app\n');
+      write(
+        'lib/src/domain/entities/product.dart',
+        'class Product {\n'
+            '  final dynamic metadata;\n'
+            '  const Product(this.metadata);\n'
+            '}\n',
+      );
+
+      final violations = audit();
+      expect(violations.where((v) => v.code == 'ZFA011'), hasLength(1));
+    });
+
+    test('ZFA001–ZFA010 still fire on the generator own tree', () {
+      write('pubspec.yaml', 'name: zuraffa_codegen\n');
+      write(
+        'lib/src/domain/repositories/product_store.dart',
+        'abstract class ProductStore {}\n',
+      );
+
+      final violations = audit();
+      expect(violations.where((v) => v.code == 'ZFA001'), hasLength(1));
+    });
+  });
 }
