@@ -39,8 +39,9 @@ void main() {
 
     final appDir = Directory('${temp.path}/demo_app');
 
-    // 2. Do not rewrite the pubspec: the app must resolve zuraffa_core
-    // normally from pub.dev (dev.3), with no git or path source.
+    // 2. init already ran `dart pub get` + `dart run build_runner build`, so the
+    //    generated zorphy part exists and the app analyzes clean. The pubspec
+    //    resolves zuraffa_core from pub.dev (dev.5), with no git or path source.
 
     // 3. Run the real gate.
     final verifyOut = StringBuffer();
@@ -58,7 +59,7 @@ void main() {
           '$verifyOut\n$verifyErr',
     );
     expect(verifyOut.toString(), contains('verify passed'));
-  }, timeout: const Timeout(Duration(minutes: 5)));
+  }, timeout: const Timeout(Duration(minutes: 10)));
 }
 
 /// Resolves the `zuraffa_core` package root from this package's resolved
