@@ -1,0 +1,70 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/make/make_chain.dart';
+
+/// `chain.yaml` parsing for `zfa make --from chain.yaml` (issue #131 / L2-004).
+///
+/// A chain file is the replayable form of a make run: the same `List<MakeStep>`
+/// the CLI assembles from `--then`, so `zfa make --all --from chain.yaml`
+/// reproduces exactly the tree `zfa init` seeded (issue #131 acceptance).
+void main() {
+  group('parseChainYaml', () {
+    test('reads a steps list of plugin[:Target] tokens', () {
+      final steps = parseChainYaml('''
+steps:
+  - entity:Workout
+  - repository:Workout
+''');
+      expect(steps.map((s) => s.label).toList(), [
+        'entity:Workout',
+        'repository:Workout',
+      ]);
+      expect(steps.first.plugin, 'entity');
+      expect(steps.first.target, 'Workout');
+    });
+
+    test('reads a step with an inline spec map', () {
+      final steps = parseChainYaml('''
+steps:
+  - step: entity:Product
+    spec:
+      fields:
+        id: String
+        sku: String
+''');
+      expect(steps, hasLength(1));
+      expect(steps.single.plugin, 'entity');
+      expect(steps.single.target, 'Product');
+      expect(steps.single.spec['fields'], {'id': 'String', 'sku': 'String'});
+    });
+
+    test('an empty chain is a usage error', () {
+      expect(
+        () => parseChainYaml('steps: []'),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('a file with no steps key is a usage error', () {
+      expect(() => parseChainYaml('other: 1'), throwsA(isA<FormatException>()));
+    });
+  });
+
+  group('parseChainFile', () {
+    test('reads and parses a chain.yaml from disk', () {
+      final temp = Directory.systemTemp.createTempSync('zfa_chain_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final file = File('${temp.path}/chain.yaml')
+        ..writeAsStringSync('''
+steps:
+  - entity:Workout
+  - repository:Workout
+''');
+      expect(parseChainFile(file).map((s) => s.label).toList(), [
+        'entity:Workout',
+        'repository:Workout',
+      ]);
+    });
+  });
+}

@@ -19,12 +19,26 @@ import 'package:code_builder/code_builder.dart';
 
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/patterns/vpc_patterns.dart';
+import '../../core/builder/shared/naming.dart';
 import '../../core/builder/shared/spec_library.dart';
+import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
+import '../../core/transaction/file_operation.dart';
 
 /// Emits the v8 state pair for one feature.
 class StatePlugin extends ZuraffaCodegenPlugin {
+  /// Creates a state plugin.
+  ///
+  /// [target] names the entity the state pair is built for; when set, [plan]
+  /// emits the colocated `_domain_state.zfa.dart` / `_ui_state.zfa.dart` parts
+  /// under the feature directory. Without it the plugin is the registry's
+  /// catalog-only entry and plans nothing.
+  StatePlugin({this.target});
+
+  /// The entity the state pair is built for, e.g. `'Product'`.
+  final String? target;
+
   @override
   String get id => 'state';
 
@@ -40,6 +54,23 @@ class StatePlugin extends ZuraffaCodegenPlugin {
     Capability.entity,
     Capability.usecase,
   };
+
+  @override
+  Future<GenerationPlan> plan(GenerationContext context) async {
+    final entity = target;
+    if (entity == null) return const GenerationPlan();
+    final feature = VpcFeature(entity: entity, feature: snakeCase(entity));
+    final files = buildFiles(
+      feature,
+      directory: 'lib/src/features/${snakeCase(entity)}',
+    );
+    return GenerationPlan(
+      operations: [
+        for (final entry in files.entries)
+          FileOperation.create(path: entry.key, content: entry.value),
+      ],
+    );
+  }
 
   /// The `@ZorphyState` domain-state root: an ID-keyed `AsyncSlice<T>`
   /// registry over [VpcFeature.entity].

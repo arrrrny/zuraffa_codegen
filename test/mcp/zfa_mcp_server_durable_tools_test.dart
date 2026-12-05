@@ -62,6 +62,7 @@ void main() {
 
         expect(names, [
           'zuraffa_catalog',
+          'zuraffa_make',
           'xray_query_store',
           'xray_dispatch_intent',
           'zfa_generate_usecase',

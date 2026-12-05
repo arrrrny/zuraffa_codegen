@@ -597,14 +597,31 @@ final class BoundaryHygieneAuditor {
     List<BoundaryViolation> out,
   ) {
     final localFunctions = _collectLocalFunctions(unit);
-    unit.visitChildren(
-      _ZfaTaskInvocationVisitor(
-        unit: unit,
-        filePath: filePath,
-        localFunctions: localFunctions,
-        violations: out,
-      ),
+    final visitor = _ZfaTaskInvocationVisitor(
+      unit: unit,
+      filePath: filePath,
+      localFunctions: localFunctions,
+      violations: out,
     );
+    unit.visitChildren(visitor);
+
+    // The identity map reaches the kernel through any `extractIdentity:`
+    // argument a `ZfaDurableUseCase.buildTask` hands to its task factory, so
+    // the rule is anchored on the enclosing buildTask, not on a `ZfaTask(...)`
+    // callee name alone.
+    for (final declaration in unit.declarations.whereType<ClassDeclaration>()) {
+      if (!_extendsDurableUseCase(declaration)) continue;
+      for (final member in declaration.body.members) {
+        if (member is! MethodDeclaration || member.name.lexeme != 'buildTask') {
+          continue;
+        }
+        final finder = _ExtractIdentityFinder();
+        member.body.accept(finder);
+        for (final expression in finder.expressions) {
+          visitor.auditExtractIdentityExpression(expression);
+        }
+      }
+    }
   }
 
   Map<String, FunctionExpression> _collectLocalFunctions(CompilationUnit unit) {
@@ -895,6 +912,7 @@ final class _ZfaTaskInvocationVisitor extends RecursiveAstVisitor<void> {
   final String filePath;
   final Map<String, FunctionExpression> localFunctions;
   final List<BoundaryViolation> violations;
+  final Set<String> _reported = <String>{};
 
   _ZfaTaskInvocationVisitor({
     required this.unit,
@@ -927,12 +945,12 @@ final class _ZfaTaskInvocationVisitor extends RecursiveAstVisitor<void> {
     for (final argument in argumentList.arguments) {
       if (argument is NamedArgument &&
           argument.name.lexeme == 'extractIdentity') {
-        _auditExtractIdentityExpression(argument.argumentExpression);
+        auditExtractIdentityExpression(argument.argumentExpression);
       }
     }
   }
 
-  void _auditExtractIdentityExpression(Expression expression) {
+  void auditExtractIdentityExpression(Expression expression) {
     if (expression is FunctionExpression) {
       final intentParamNames = _extractParameterNames(expression.parameters);
       _scanIdentityBody(expression.body, intentParamNames);
@@ -958,6 +976,7 @@ final class _ZfaTaskInvocationVisitor extends RecursiveAstVisitor<void> {
       body,
       intentParamNames: intentParamNames,
     )) {
+      if (!_reported.add('${finding.offset}:${finding.token}')) continue;
       final location = unit.lineInfo.getLocation(finding.offset);
       violations.add(
         BoundaryViolation(
@@ -984,6 +1003,20 @@ final class _ZfaTaskInvocationVisitor extends RecursiveAstVisitor<void> {
       }
     }
     return names;
+  }
+}
+
+/// Collects the `extractIdentity` argument expressions inside a `buildTask`
+/// body (ZFA009).
+final class _ExtractIdentityFinder extends RecursiveAstVisitor<void> {
+  final List<Expression> expressions = [];
+
+  @override
+  void visitNamedArgument(NamedArgument node) {
+    if (node.name.lexeme == 'extractIdentity') {
+      expressions.add(node.argumentExpression);
+    }
+    super.visitNamedArgument(node);
   }
 }
 

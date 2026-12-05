@@ -19,7 +19,7 @@ String emit(Spec spec) => CodeBuilderFactory.emit(spec);
 
 void main() {
   group('UseCaseFactory golden emission', () {
-    test('a use case emits a compiling async stub body', () {
+    test('a use case emits a compiling async stub body on the v8 base', () {
       final out = emit(
         UseCaseFactory.useCase(
           name: 'AddToCart',
@@ -30,25 +30,24 @@ void main() {
         ),
       );
       expect(out, r'''
-final class AddToCart extends UseCase<AddToCartIntent, Cart> {
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+final class AddToCart extends ZfaUseCase<AddToCartIntent, Cart> {
   AddToCart(this._cartRepository);
 
   final CartRepository _cartRepository;
 
   @override
-  Future<Result<Cart, AppFailure>> execute(
-    AddToCartIntent intent,
-    ZfaContext ctx,
-  ) async {
-    ctx.throwIfCancelled();
-    throw UnimplementedError('wire the use case body');
+  Future<Cart> execute(AddToCartIntent intent, ZfaContext ctx) async {
+    final _ = _cartRepository;
+    throw UnimplementedError('wire the AddToCartIntent use case body');
   }
 }
 ''');
     });
 
     test(
-      'a watch use case emits a non-async signal execute and a read stub',
+      'a watch use case emits a non-async Stream execute on the v8 base',
       () {
         final out = emit(
           UseCaseFactory.useCase(
@@ -60,19 +59,14 @@ final class AddToCart extends UseCase<AddToCartIntent, Cart> {
           ),
         );
         expect(out, r'''
-final class WatchCart extends WatchUseCase<WatchCartIntent, Cart> {
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+final class WatchCart extends ZfaStreamUseCase<WatchCartIntent, Cart> {
   WatchCart();
 
   @override
-  Result<Cart, AppFailure> read(WatchCartIntent intent, ZfaContext ctx) {
-    ctx.throwIfCancelled();
-    throw UnimplementedError('wire the use case body');
-  }
-
-  @override
-  ZfaReadonlySignal<Cart> execute(WatchCartIntent intent, ZfaContext ctx) {
-    ctx.throwIfCancelled();
-    throw UnimplementedError('wire the use case body');
+  Stream<Cart> execute(WatchCartIntent intent, ZfaContext ctx) {
+    throw UnimplementedError('wire the WatchCartIntent use case body');
   }
 }
 ''');
@@ -99,6 +93,8 @@ final class WatchCart extends WatchUseCase<WatchCartIntent, Cart> {
         ]),
       );
       expect(out, r'''
+import 'package:zuraffa_core/zuraffa_core.dart';
+
 final class CameraCameraProvider implements CameraService {
   CameraCameraProvider(this.backend);
 

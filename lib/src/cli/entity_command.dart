@@ -8,12 +8,13 @@
 /// effective working directory.
 library;
 
-import 'dart:io';
-
 import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 
 import '../core/builder/shared/naming.dart';
+import '../core/context/file_system.dart';
+import '../core/transaction/file_operation.dart';
+import '../core/transaction/generation_transaction.dart';
 import '../plugins/migrate/upcaster_emitter.dart';
 import 'cli_runner.dart';
 import 'exit_protocol.dart';
@@ -151,9 +152,23 @@ Future<int> _runMigrate(List<String> args, CliRunContext context) async {
   final base = context.cwd ?? CliRunner.defaultCwd();
   final stem = snakeCase(entity);
   final relative = p.join('lib', 'migrations', '${stem}_migrate.dart');
-  final target = File(p.join(base, relative));
-  target.parent.createSync(recursive: true);
-  target.writeAsStringSync(source);
+
+  // Commit through a GenerationTransaction so the payload passes the same
+  // DartFormatterSeam every other emitter uses (issue #127 / L2-006 Gate 3):
+  // the written bytes are dart-format clean and the code_builder `, )`
+  // artefact is resolved by the formatter.
+  final transaction = GenerationTransaction();
+  transaction.add(
+    FileOperation.create(path: relative, content: source, force: true),
+  );
+  final result = await transaction.commit(FileSystem.create(root: base));
+  if (!result.success) {
+    final reasons = [...result.conflicts, ...result.errors];
+    context.stderr
+      ..writeln('failed to emit migrate$entity: ${reasons.join('; ')}')
+      ..writeln(ExitProtocol.fixLine('fix the reported error and re-run'));
+    return ExitProtocol.failure;
+  }
 
   context.stdout.writeln(
     'emitted migrate$entity ($fromVersion -> $toVersion): $relative',

@@ -7,7 +7,7 @@
 /// offending file, which is the signal `zfa self-host verify` turns into a
 /// non-zero exit. A target that is **not a v8 Layer 3 checkout** (its pubspec
 /// is not on the `8.x` line, e.g. a v7 tree) is refused up front with
-/// [VerifyOutcome.notLayered] — diffing v8 output against a non-v8 tree can only
+/// [VerifyOutcome.notV8Target] — diffing v8 output against a non-v8 tree can only
 /// ever be permanent false drift (issue #129). By default the check covers
 /// emitted paths only: a file hand-added to a target checkout that the emitter
 /// never produces is not flagged. Passing `strict: true` (the
@@ -40,14 +40,14 @@ class VerifyResult {
   /// True when every emitted file matches its target byte-for-byte.
   final bool ok;
 
-  /// The class of verdict (issue #129): [VerifyOutcome.notLayered] short-circuits
+  /// The class of verdict (issue #129): [VerifyOutcome.notV8Target] short-circuits
   /// before any diff when a target is not a v8 Layer 3 checkout.
   final VerifyOutcome outcome;
 
   /// The `<package>/<path>` of every missing or drifted file, sorted.
   final List<String> drifted;
 
-  /// The human-readable reason for a [VerifyOutcome.notLayered] refusal.
+  /// The human-readable reason for a [VerifyOutcome.notV8Target] refusal.
   final String? message;
 
   @override
@@ -65,8 +65,8 @@ class VerifyResult {
   @override
   String toString() => ok
       ? 'VerifyResult(ok)'
-      : outcome == VerifyOutcome.notLayered
-      ? 'VerifyResult(notLayered: $message)'
+      : outcome == VerifyOutcome.notV8Target
+      ? 'VerifyResult(notV8Target: $message)'
       : 'VerifyResult(drifted: ${drifted.join(', ')})';
 }
 
@@ -81,7 +81,7 @@ enum VerifyOutcome {
   /// A target is not a v8 Layer 3 checkout (its pubspec is not on the `8.x`
   /// line), so a diff could only ever be permanent false drift — the verifier
   /// refuses before diffing (issue #129).
-  notLayered,
+  notV8Target,
 }
 
 /// Re-emits and diffs the Layer 3 packages.
@@ -109,15 +109,15 @@ final class SelfHostVerifier {
     // produce permanent false drift against v8 output, so refuse before diffing
     // (issue #129). The target declares itself Layer 3 by a pubspec on the `8.x`
     // line — the version the emitter itself stamps.
-    final notLayered =
-        _nonLayeredTarget(zuraffaDir, 'zuraffa') ??
-        _nonLayeredTarget(zuraffaFlutterDir, 'zuraffa_flutter');
-    if (notLayered != null) {
+    final notV8Target =
+        _nonV8Target(zuraffaDir, 'zuraffa') ??
+        _nonV8Target(zuraffaFlutterDir, 'zuraffa_flutter');
+    if (notV8Target != null) {
       return VerifyResult(
         ok: false,
-        outcome: VerifyOutcome.notLayered,
+        outcome: VerifyOutcome.notV8Target,
         drifted: const <String>[],
-        message: notLayered,
+        message: notV8Target,
       );
     }
     final emitted = _emit(manifest);
@@ -183,7 +183,7 @@ final class SelfHostVerifier {
   /// The marker is the target's own `pubspec.yaml` `version:` — the emitter
   /// stamps it with the manifest's `coreVersion` (`8.0.0-dev.N`), so a v7 tree
   /// (`7.x`) is rejected here instead of producing permanent false drift.
-  String? _nonLayeredTarget(String targetDir, String package) {
+  String? _nonV8Target(String targetDir, String package) {
     final pubspec = File(p.join(targetDir, 'pubspec.yaml'));
     if (!pubspec.existsSync()) {
       return '$package target ($targetDir) is not a v8 Layer 3 checkout '

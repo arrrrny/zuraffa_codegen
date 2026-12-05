@@ -49,6 +49,8 @@ import 'package:zuraffa_codegen/src/core/plugin_system/default_registry.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_registry.dart';
 import 'package:zuraffa_codegen/src/emitters/bootstrap_ast_emitter.dart';
 import 'package:zuraffa_codegen/src/emitters/usecase_ast_emitter.dart';
+import 'package:zuraffa_codegen/src/make/make_runner.dart';
+import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 
@@ -120,6 +122,7 @@ class ZfaMcpServer {
         return _result(id, {
           'tools': [
             _catalogToolDescriptor(),
+            _makeToolDescriptor(),
             _xrayStoreToolDescriptor(),
             _xrayIntentToolDescriptor(),
             _generateUseCaseToolDescriptor(),
@@ -164,6 +167,8 @@ class ZfaMcpServer {
     switch (name) {
       case 'zuraffa_catalog':
         return _callCatalog(id, params?['arguments']);
+      case 'zuraffa_make':
+        return _callMake(id, params?['arguments']);
       case 'xray_query_store':
         return _callXrayStore(id, params?['arguments']);
       case 'xray_dispatch_intent':
@@ -188,6 +193,59 @@ class ZfaMcpServer {
     }
     final catalog = ZfaCatalog.fromSymbols(registry: _registry, input: input);
     return _result(id, _toolJson(catalog.toJsonString()));
+  }
+
+  /// Answers `zuraffa_make`: the same atomic, chainable make the CLI runs.
+  ///
+  /// The tool is a thin adapter over [runMake] — one `MakeRunner` seam behind
+  /// `bin/zfa`, this MCP tool and the `build.yaml` builder. `steps` is the
+  /// chain; `root` is the project the make runs against (default `.`).
+  Future<Map<String, Object?>> _callMake(
+    Object? id,
+    Object? rawArguments,
+  ) async {
+    final arguments = rawArguments is Map<String, Object?>
+        ? rawArguments
+        : const <String, Object?>{};
+    final MakeOutcome outcome;
+    try {
+      final steps = <MakeStep>[
+        for (final raw in _listOf(arguments['steps'])) _stepFrom(_mapOf(raw)),
+      ];
+      final root = arguments['root'];
+      outcome = await runMake(
+        steps: steps,
+        root: root is String && root.isNotEmpty ? root : '.',
+        withDeps: arguments['withDeps'] != false,
+        check: arguments['check'] == true,
+        dryRun: arguments['dryRun'] == true,
+      );
+    } on Object catch (error) {
+      return _result(id, _toolError('invalid arguments: $error'));
+    }
+    return _result(
+      id,
+      _toolJson(makeOutcomeJson(outcome, check: arguments['check'] == true)),
+    );
+  }
+
+  MakeStep _stepFrom(Map<String, Object?> raw) {
+    final plugin = raw['plugin'];
+    if (plugin is! String || plugin.isEmpty) {
+      throw ArgumentError('a make step needs a "plugin" id');
+    }
+    final target = raw['target'];
+    final spec = raw['spec'];
+    return MakeStep(
+      plugin: plugin,
+      target: target is String && target.isNotEmpty ? target : null,
+      spec: spec is Map<String, Object?>
+          ? {
+              for (final entry in spec.entries)
+                entry.key.toString(): entry.value,
+            }
+          : const {},
+    );
   }
 
   /// Answers `xray_query_store`: the live records the app's store returns.
@@ -936,6 +994,40 @@ class ZfaMcpServer {
             'routes': {'type': 'array'},
           },
         },
+      },
+    },
+  };
+
+  Map<String, Object?> _makeToolDescriptor() => {
+    'name': 'zuraffa_make',
+    'description':
+        'Run one atomic, chainable make: plan every step, order by capability, '
+        'and commit the whole chain in a single transaction. The same seam '
+        '`zfa make` and the build.yaml builder drive. Set "check" to verify '
+        'in an ephemeral sandbox without writing, or "dryRun" to plan only.',
+    'inputSchema': {
+      'type': 'object',
+      'required': ['steps'],
+      'properties': {
+        'steps': {
+          'type': 'array',
+          'description': 'The chain: each entry is {"plugin","target","spec"}.',
+          'items': {
+            'type': 'object',
+            'properties': {
+              'plugin': {'type': 'string'},
+              'target': {'type': 'string'},
+              'spec': {'type': 'object'},
+            },
+          },
+        },
+        'root': {
+          'type': 'string',
+          'description': 'The project root the make runs against.',
+        },
+        'check': {'type': 'boolean'},
+        'dryRun': {'type': 'boolean'},
+        'withDeps': {'type': 'boolean'},
       },
     },
   };

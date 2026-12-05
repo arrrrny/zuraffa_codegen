@@ -31,39 +31,60 @@ void main() {
   });
 
   group('scaffoldFiles', () {
-    test('a pure-Dart app writes a bin entrypoint and no Flutter widget', () {
-      final files = scaffoldFiles('demo_app');
-      final paths = files.map((f) => f.path).toList();
-
-      expect(paths, contains('pubspec.yaml'));
-      expect(paths, contains('analysis_options.yaml'));
-      expect(paths, contains('.gitignore'));
-      expect(paths, contains('bin/main.dart'));
-      expect(paths, contains('test/proof_harness_test.dart'));
-      expect(paths, isNot(contains('lib/main.dart')));
-
-      final pubspec = files.firstWhere((f) => f.path == 'pubspec.yaml');
-      expect(pubspec.content, contains('name: demo_app'));
-      expect(pubspec.content, isNot(contains('sdk: flutter')));
-    });
-
     test(
-      'a Flutter app writes a lib widget entrypoint and the flutter SDK',
+      'a pure-Dart app writes a lib entrypoint and the full project set',
       () {
-        final files = scaffoldFiles('demo_app', withFlutter: true);
+        final files = scaffoldFiles('demo_app');
         final paths = files.map((f) => f.path).toList();
 
+        expect(paths, contains('pubspec.yaml'));
+        expect(paths, contains('analysis_options.yaml'));
+        expect(paths, contains('build.yaml'));
+        expect(paths, contains('chain.yaml'));
+        expect(paths, contains('.gitignore'));
+        expect(paths, contains('README.md'));
         expect(paths, contains('lib/main.dart'));
-        expect(paths, isNot(contains('bin/main.dart')));
+        expect(paths, contains('test/seed_test.dart'));
+        expect(paths, isNot(contains('test/proof_harness_test.dart')));
 
         final pubspec = files.firstWhere((f) => f.path == 'pubspec.yaml');
-        expect(pubspec.content, contains('sdk: flutter'));
+        expect(pubspec.content, contains('name: demo_app'));
+        expect(pubspec.content, contains('zuraffa_core:'));
+        expect(pubspec.content, contains('zorphy:'));
+        expect(pubspec.content, contains('build_runner:'));
+        expect(pubspec.content, isNot(contains('sdk: flutter')));
 
-        final main = files.firstWhere((f) => f.path == 'lib/main.dart');
-        expect(main.content, contains('DemoAppApp'));
-        expect(main.content, contains('runApp'));
+        final build = files.firstWhere((f) => f.path == 'build.yaml');
+        expect(build.content, contains('zorphy:zorphy'));
+
+        final chain = files.firstWhere((f) => f.path == 'chain.yaml');
+        expect(chain.content, contains('entity:$seedEntity'));
+        expect(chain.content, contains('repository:$seedEntity'));
+
+        final readme = files.firstWhere((f) => f.path == 'README.md');
+        expect(readme.content, contains('zfa make --all --from chain.yaml'));
       },
     );
+
+    test('a Flutter app writes the flutter SDK and a widget test', () {
+      final files = scaffoldFiles('demo_app', withFlutter: true);
+      final paths = files.map((f) => f.path).toList();
+
+      expect(paths, contains('lib/main.dart'));
+      expect(paths, contains('test/widget_test.dart'));
+
+      final pubspec = files.firstWhere((f) => f.path == 'pubspec.yaml');
+      expect(pubspec.content, contains('sdk: flutter'));
+
+      final main = files.firstWhere((f) => f.path == 'lib/main.dart');
+      expect(main.content, contains('DemoAppApp'));
+      expect(main.content, contains('runApp'));
+
+      final widgetTest = files.firstWhere(
+        (f) => f.path == 'test/widget_test.dart',
+      );
+      expect(widgetTest.content, contains('testWidgets'));
+    });
 
     test('every file carries non-empty content', () {
       for (final file in scaffoldFiles('demo_app')) {

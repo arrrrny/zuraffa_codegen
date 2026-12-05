@@ -112,13 +112,17 @@ void main() {
       );
       final driver = '''
 void main() {
-  final input = <String, Object?>{'id': 'p1', 'name': 'Widget'};
+  final input = <String, Object?>{'id': 'p1', 'name': 'Widget', 'legacy': 42};
   final out = migrateProduct(input, 1);
   if (out['schemaVersion'] != 2) {
     throw StateError('schemaVersion not stamped: \${out['schemaVersion']}');
   }
   if (out['id'] != 'p1' || out['name'] != 'Widget') {
     throw StateError('data lost: \$out');
+  }
+  // An unknown key the upcaster never names survives the round-trip.
+  if (out['legacy'] != 42) {
+    throw StateError('unknown key dropped: \$out');
   }
   if (input.containsKey('schemaVersion')) {
     throw StateError('input map was mutated: \$input');

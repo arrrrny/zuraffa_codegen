@@ -34,6 +34,17 @@ void main() {
   List<BoundaryViolation> audit() =>
       BoundaryHygieneAuditor(root: root.path).audit();
 
+  /// A `ZfaDurableUseCase` subclass whose `buildTask` passes [identityBody] as
+  /// the `extractIdentity` map — the shape ZFA009 inspects.
+  String durable(String identityBody) =>
+      'class CheckoutOrderUseCase extends ZfaDurableUseCase {\n'
+      '  Object buildTask(CheckoutOrder input) {\n'
+      '    return makeTask(\n'
+      '      extractIdentity: (input) => <String, Object?>$identityBody,\n'
+      '    );\n'
+      '  }\n'
+      '}\n';
+
   group('ZFA001 — Repository -> DataSource', () {
     test('accepts a domain *Repository interface and a data *DataSource', () {
       write(
@@ -480,6 +491,76 @@ void main() {
       );
 
       expect(audit().where((v) => v.code == 'ZFA012'), isEmpty);
+    });
+  });
+
+  group('ZFA009 — durable task identity is canonical domain input only', () {
+    test('rejects a trace id read inside extractIdentity', () {
+      write(
+        'lib/src/durable/checkout_order_usecase.dart',
+        durable("{'orderId': context.traceId}"),
+      );
+
+      final violations = audit().where((v) => v.code == 'ZFA009').toList();
+      expect(violations, hasLength(1));
+      expect(
+        violations.single.path,
+        'lib/src/durable/checkout_order_usecase.dart',
+      );
+      expect(violations.single.message, contains('traceId'));
+      expect(violations.single.reportLine, contains('--> fix:'));
+    });
+
+    test('rejects clock, random and span reads inside extractIdentity', () {
+      write('lib/src/durable/a.dart', durable("{'x': DateTime.now()}"));
+      write('lib/src/durable/b.dart', durable("{'x': Uuid().v4()}"));
+      write('lib/src/durable/c.dart', durable("{'x': Random()}"));
+      write('lib/src/durable/d.dart', durable("{'x': ctx.spanId}"));
+
+      final violations = audit().where((v) => v.code == 'ZFA009').toList();
+      expect(violations, hasLength(4));
+    });
+
+    test('accepts canonical domain input fields', () {
+      write(
+        'lib/src/durable/checkout_order_usecase.dart',
+        durable("{'orderId': input.orderId, 'tenantId': input.tenantId}"),
+      );
+
+      expect(audit().where((v) => v.code == 'ZFA009'), isEmpty);
+    });
+
+    test('accepts a domain field named deadline — no false positive', () {
+      write(
+        'lib/src/durable/checkout_order_usecase.dart',
+        durable("{'deadline': input.deadline}"),
+      );
+
+      expect(audit().where((v) => v.code == 'ZFA009'), isEmpty);
+    });
+
+    test('ignores classes that do not extend ZfaDurableUseCase', () {
+      write(
+        'lib/src/durable/not_durable.dart',
+        'class NotDurable {\n'
+            '  Object buildTask(CheckoutOrder input) => makeTask(\n'
+            "    extractIdentity: (input) => <String, Object?>{'x': context.traceId},\n"
+            '  );\n'
+            '}\n',
+      );
+
+      expect(audit().where((v) => v.code == 'ZFA009'), isEmpty);
+    });
+
+    test('ignores a taskId-shaped map outside buildTask', () {
+      write(
+        'lib/src/durable/checkout_order_usecase.dart',
+        'class CheckoutOrderUseCase extends ZfaDurableUseCase {\n'
+            "  Object other() => <String, Object?>{'x': context.traceId};\n"
+            '}\n',
+      );
+
+      expect(audit().where((v) => v.code == 'ZFA009'), isEmpty);
     });
   });
 

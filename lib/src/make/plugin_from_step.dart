@@ -12,12 +12,16 @@
 library;
 
 import '../cli/cli_runner.dart';
+import '../core/ast/entity_field_resolver.dart';
 import '../core/builder/factories/usecase_factory.dart';
 import '../core/builder/patterns/common_patterns.dart';
 import '../core/builder/patterns/usecase_patterns.dart';
 import '../core/plugin_system/plugin_interface.dart';
+import '../plugins/di/di_plugin.dart';
 import '../plugins/entity/entity_plugin.dart';
+import '../plugins/entity_descriptor.dart';
 import '../plugins/repository/repository_plugin.dart';
+import '../plugins/state/state_plugin.dart';
 import '../plugins/usecase/usecase_plugin.dart';
 import 'make_step.dart';
 
@@ -33,6 +37,10 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step) {
       return RepositoryPlugin(entities: [_requireTarget(step)]);
     case 'usecase':
       return UseCasePlugin(usecases: [_useCaseSpec(step)]);
+    case 'state':
+      return StatePlugin(target: _requireTarget(step));
+    case 'di':
+      return DiPlugin(entities: [_diEntity(step)]);
     default:
       throw CliUsageException(
         'plugin "${step.plugin}" is not wired for `make` yet '
@@ -61,8 +69,57 @@ Map<String, Object?> defaultSpecFor(MakeStep step) => switch (step.plugin) {
   },
   'repository' => const {},
   'usecase' => const {},
+  'state' => const {},
+  'di' => const {},
   _ => const {},
 };
+
+/// The payload a **capability-closure** step is synthesized with.
+///
+/// A closure step is machine-generated, not operator-written, so it must carry
+/// a complete valid spec on its own: `make state:Product --with-deps` pulls in
+/// `usecase:Product`, and a use case is durable or nothing (#123) — an empty
+/// payload would make the synthesized step throw. An operator who names
+/// `usecase:X` directly still gets the strict no-spec refusal, because that
+/// path reads [defaultSpecFor], not this.
+Map<String, Object?> synthesizedSpecFor(MakeStep step) {
+  final base = defaultSpecFor(step);
+  if (step.plugin != 'usecase') return base;
+  final target = step.target ?? 'Entity';
+  return {
+    ...base,
+    'outputType': target,
+    'identityFields': const ['id'],
+    'phases': [
+      {
+        'name': 'run',
+        'inputType': '${target}Intent',
+        'outputType': target,
+        'serviceField': '_service',
+        'executeMethod': 'run',
+      },
+    ],
+  };
+}
+
+/// The DI module's entity descriptor for a (targeted) `di` step.
+///
+/// A bare `di` step has no target and plans no module (the registry's empty
+/// plugin); `di:Product` binds `ProductRepository` and registers
+/// `Product.descriptor`.
+EntityDescriptor _diEntity(MakeStep step) {
+  final target = step.target;
+  if (target == null) {
+    throw CliUsageException('step "di" needs a target, e.g. `di:Product`');
+  }
+  return EntityDescriptor(
+    name: target,
+    principalKey: 'id',
+    fields: const [
+      ResolvedField(name: 'id', valueType: 'String', pointer: '/id'),
+    ],
+  );
+}
 
 EntitySpec _entitySpec(MakeStep step) {
   final target = _requireTarget(step);
@@ -83,7 +140,14 @@ EntitySpec _entitySpec(MakeStep step) {
       if (raw is! Map) continue;
       final name = raw['name'] as String?;
       if (name == null) continue;
-      intents.add(IntentSpec(name: name, fields: _fieldsFrom(raw['fields'])));
+      final replaySafe = raw['replaySafe'] as bool? ?? false;
+      intents.add(
+        IntentSpec(
+          name: name,
+          fields: _fieldsFrom(raw['fields']),
+          replaySafe: replaySafe,
+        ),
+      );
     }
   }
   return EntitySpec(
