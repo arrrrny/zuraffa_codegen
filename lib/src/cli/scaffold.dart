@@ -1,18 +1,24 @@
-/// Greenfield project scaffold for `zfa init` (issue #62).
+/// Greenfield project scaffold for `zfa init` (issue #62; full layout #131).
 ///
-/// A scaffold is a set of starter files — `pubspec.yaml`, an entrypoint, an
-/// `analysis_options.yaml` and a `ZfaProofHarness` test — that together form a
-/// compiling, `zfa verify`-clean starter app. Every template here is a pure
-/// function of its inputs returning a deterministic string: same inputs →
-/// byte-identical output (AGENTS.md rule 3), and no `StringBuffer` is used to
-/// build Zuraffa code (rule 2) — these are project files, not emitted parts.
+/// A scaffold is the set of starter files — `pubspec.yaml`, an `analysis_options.yaml`,
+/// a zorphy `build.yaml`, a replayable `chain.yaml`, an entrypoint, a README and a
+/// real seed test — that together form a compiling, `zfa verify`-clean starter app
+/// whose `lib/src/domain/` feature tree is produced by `zfa make --all --from chain.yaml`
+/// (issue #131). Every template here is a pure function of its inputs returning a
+/// deterministic string: same inputs → byte-identical output (AGENTS.md rule 3), and no
+/// `StringBuffer` is used to build Zuraffa code (rule 2) — these are project files, not
+/// emitted parts.
 library;
+
+/// The seed feature every scaffold wires: one `@ZorphyEntity` (`Workout`) and its
+/// `WorkoutRepository` contract, emitted by `zfa make` from `chain.yaml`.
+const String seedEntity = 'Workout';
 
 /// The descriptor of one file the scaffold writes.
 class ScaffoldFile {
   const ScaffoldFile(this.path, this.content);
 
-  /// Path relative to the app root (e.g. `bin/main.dart`).
+  /// Path relative to the app root (e.g. `lib/main.dart`).
   final String path;
 
   /// The file's full text.
@@ -22,8 +28,8 @@ class ScaffoldFile {
 /// Whether [appName] is a valid Dart package name.
 ///
 /// Lowercase, starts with a letter or underscore, contains only lowercase
-/// letters, digits and underscores — the `pub` package-name rule — and is not
-/// a Dart reserved word (which `pub` also rejects as a package name).
+/// letters, digits and underscores — the `pub` package-name rule — and is not a
+/// Dart reserved word (which `pub` also rejects as a package name).
 bool isValidAppName(String appName) {
   if (appName.isEmpty) return false;
   if (!RegExp(r'^[a-z_]').hasMatch(appName)) return false;
@@ -103,60 +109,95 @@ const Set<String> _dartReservedWords = {
   'yield',
 };
 
-/// The full set of starter files for an app named [appName].
+/// The full set of non-domain starter files for an app named [appName].
 ///
-/// When [withFlutter] is true the app targets Flutter (a `widget` entrypoint
-/// and the `flutter` SDK dependency); otherwise it is a pure-Dart app.
+/// The `lib/src/domain/` feature tree is NOT here — `zfa init` seeds it by
+/// running `zfa make` over [seedChainYaml], so the scaffold and the replay
+/// (`zfa make --all --from chain.yaml`) share one emitter and are byte-identical
+/// by construction (issue #131 acceptance).
+///
+/// When [withFlutter] is true the app targets Flutter (a `widget` entrypoint,
+/// the `flutter` SDK dependency and a widget test); otherwise it is a pure-Dart app.
 List<ScaffoldFile> scaffoldFiles(String appName, {bool withFlutter = false}) {
   final files = <ScaffoldFile>[
     ScaffoldFile('pubspec.yaml', _pubspec(appName, withFlutter: withFlutter)),
     ScaffoldFile('analysis_options.yaml', _analysisOptions),
+    ScaffoldFile('build.yaml', _buildYaml),
+    ScaffoldFile('chain.yaml', seedChainYaml),
     ScaffoldFile('.gitignore', _gitignore),
+    ScaffoldFile('README.md', _readme(appName)),
   ];
   if (withFlutter) {
     files.add(ScaffoldFile('lib/main.dart', _flutterMain(appName)));
+    files.add(
+      ScaffoldFile('test/widget_test.dart', _flutterWidgetTest(appName)),
+    );
   } else {
-    files.add(ScaffoldFile('bin/main.dart', _dartMain(appName)));
+    files.add(ScaffoldFile('lib/main.dart', _dartMain(appName)));
   }
-  files.add(
-    ScaffoldFile('test/proof_harness_test.dart', _proofHarness(appName)),
-  );
+  files.add(ScaffoldFile('test/seed_test.dart', _seedTest(appName)));
   return files;
 }
 
+/// The replayable make chain `zfa init` seeds and `zfa make --all --from
+/// chain.yaml` replays: one entity and its repository contract.
+const String seedChainYaml =
+    '''# Replay the seeded feature: `zfa make --all --from chain.yaml`
+steps:
+  - entity:$seedEntity
+  - repository:$seedEntity
+''';
+
 String _pubspec(String appName, {required bool withFlutter}) {
-  final dependencies = withFlutter
+  final flutterDep = withFlutter
       ? '''
-dependencies:
   flutter:
     sdk: flutter
-  zuraffa_core: ^8.0.0-dev.3
-dev_dependencies:
-  lints: ^6.1.0
-  test: ^1.32.0
 '''
-      : '''
-dependencies:
-  zuraffa_core: ^8.0.0-dev.3
-dev_dependencies:
-  lints: ^6.1.0
-  test: ^1.32.0
-''';
+      : '';
   return '''name: $appName
 description: A Zuraffa v8 starter app scaffolded by `zfa init`.
 publish_to: none
 version: 0.1.0
 environment:
   sdk: ^3.11.0
-$dependencies''';
+dependencies:
+$flutterDep  zuraffa_core: ^8.0.0-dev.5
+  zorphy: ^3.0.3
+  zorphy_annotation: ^3.0.3
+dev_dependencies:
+  build_runner: ^2.17.1
+  lints: ^6.1.0
+  test: ^1.32.0
+''';
 }
 
 const _analysisOptions = '''include: package:lints/recommended.yaml
 ''';
 
+/// The zorphy build seam: the colocated `.zorphy.dart` part builder over the
+/// same MakeRunner-produced libraries (issue #131: "build_runner over the same
+/// MakeRunner seam"). `source_gen|combining_builder` is disabled so it cannot
+/// claim the same `.g.dart`/`.zorphy.dart` outputs (zorphy build.yaml contract).
+const _buildYaml = '''targets:
+  \$default:
+    builders:
+      zorphy:zorphy:
+        enabled: true
+      source_gen|combining_builder:
+        enabled: false
+''';
+
 const _gitignore = '''.dart_tool/
 build/
 *.lock
+''';
+
+String _readme(String appName) => '''# $appName
+
+A Zuraffa v8 starter app scaffolded by `zfa init`.
+
+The next command is `zfa make --all --from chain.yaml`.
 ''';
 
 String _dartMain(String appName) =>
@@ -166,7 +207,8 @@ String _dartMain(String appName) =>
 ///
 /// A Zuraffa app is a composition of use cases behind a [ZfaContext]; this
 /// starter wires the kernel and runs one [Result]-returning call so the
-/// generated app compiles and `zfa verify` passes out of the box.
+/// generated app compiles and `zfa verify` passes out of the box. The seeded
+/// feature under `lib/src/domain/` is produced by `zfa make`.
 Future<void> main() async {
   final context = ZfaContext.root();
   final result = await _greet(context);
@@ -201,25 +243,33 @@ class ${_pascal(appName)}App extends StatelessWidget {
 }
 ''';
 
-String _proofHarness(String appName) =>
+/// A real assertion over the seeded feature: the generated `Workout` entity
+/// carries its principal key and round-trips through the wire codec.
+String _seedTest(String appName) =>
     '''import 'package:test/test.dart';
-import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:$appName/src/domain/entities/workout/workout.dart';
 
-/// The ZfaProofHarness for $appName.
-///
-/// `zfa init` ships this test so a freshly scaffolded app proves its kernel
-/// wiring on the first `dart test` / `zfa verify` run: a [Result.success]
-/// folds to its value, and the app's [AppFailure] taxonomy is reachable.
+/// Proves the seeded feature is real: the generated Workout entity (zorphy
+/// archetype) carries its principal key and round-trips through toWire.
 void main() {
-  test('ZfaProofHarness: a successful Result folds to its value', () {
-    final result = Result<int, AppFailure>.ok(42);
-    final folded = result.fold((value) => value, (_) => -1);
-    expect(folded, 42);
+  test('the seeded Workout entity carries its principal key', () {
+    final workout = Workout.fromTrusted(id: 'w-1');
+    expect(workout.principalKey, 'w-1');
+    expect(workout.toWire()['id'], 'w-1');
   });
+}
+''';
 
-  test('ZfaProofHarness: AppFailure is constructible', () {
-    final failure = AppFailure.network(message: 'offline');
-    expect(failure.message, 'offline');
+/// A widget test that mounts the scaffolded Flutter app — the proof `zfa
+/// verify` ran `flutter test` (issue #131 acceptance, Layer 3 flutter half).
+String _flutterWidgetTest(String appName) =>
+    '''import 'package:flutter_test/flutter_test.dart';
+import 'package:$appName/main.dart';
+
+void main() {
+  testWidgets('mounts the scaffolded app', (tester) async {
+    await tester.pumpWidget(const ${_pascal(appName)}App());
+    expect(find.text('hello from $appName'), findsOneWidget);
   });
 }
 ''';

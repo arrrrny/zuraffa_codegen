@@ -1,27 +1,47 @@
-/// The `zfa init <app> [--with-flutter]` subcommand (issue #62).
+/// The `zfa init <app> [--with-flutter]` subcommand (issue #62; full layout #131).
 ///
-/// Scaffolds a compiling, `zfa verify`-clean starter app plus a
-/// `ZfaProofHarness` test into a fresh directory. The command never clobbers
-/// an existing non-empty target: a populated directory is a conflict, not a
-/// reason to overwrite the operator's work.
+/// Scaffolds a compiling, `zfa verify`-clean starter app into a fresh directory:
+/// the project files from [scaffoldFiles], the `lib/src/domain/` feature tree
+/// seeded by running `zfa make` over [seedChainYaml], and the generated zorphy
+/// parts (via `dart pub get` + `dart run build_runner build`). The command never
+/// clobbers an existing non-empty target: a populated directory is a conflict,
+/// not a reason to overwrite the operator's work.
 library;
 
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../make/make_chain.dart';
+import '../make/make_runner.dart';
 import 'cli_runner.dart';
 import 'exit_protocol.dart';
 import 'scaffold.dart';
+import 'verify_command.dart';
+
+/// Runs one external command in [workingDirectory]. Injectable so tests never
+/// invoke the real Dart toolchain.
+typedef InitRunner =
+    Future<ProcessResult> Function(List<String> argv, String workingDirectory);
 
 /// Builds the `init` command.
-CliCommand initCommand() => CliCommand(
-  name: 'init',
-  usage: 'scaffold a starter app: init <app> [--with-flutter]',
-  run: (args, context) async => _run(args, context),
-);
+///
+/// [runner] defaults to a real [Process.run]; tests pass a fake so the unit
+/// suite stays hermetic (no pub get / build_runner).
+CliCommand initCommand({InitRunner? runner}) {
+  final run = runner ?? _defaultRunner;
+  return CliCommand(
+    name: 'init',
+    usage: 'scaffold a starter app: init <app> [--with-flutter]',
+    run: (args, context) async => _run(args, context, run),
+  );
+}
 
-Future<int> _run(List<String> args, CliRunContext context) async {
+Future<int> _run(
+  List<String> args,
+  CliRunContext context,
+  InitRunner run,
+) async {
   final positional = <String>[];
   var withFlutter = false;
   for (final arg in args) {
@@ -84,12 +104,54 @@ Future<int> _run(List<String> args, CliRunContext context) async {
     target.writeAsStringSync(file.content);
   }
 
+  // Seed the lib/src/domain/ feature tree through the SAME make path the replay
+  // uses, so `zfa make --all --from chain.yaml` reproduces it byte-for-byte
+  // (issue #131 acceptance).
+  final seedSteps = parseChainYaml(seedChainYaml);
+  final seed = await runMake(steps: seedSteps, root: appDir.path);
+  if (seed.exitCode != ExitProtocol.success) {
+    context.stderr
+      ..writeln('failed to seed the $seedEntity feature:')
+      ..writeln(seed.lines.join('\n'))
+      ..writeln(ExitProtocol.fixLine('fix the seed chain and re-run'));
+    return ExitProtocol.failure;
+  }
+
+  // Resolve dependencies and generate the zorphy parts so the scaffold analyzes
+  // clean out of the box (issue #131: "compiles clean, including generated parts").
+  for (final step in const <List<String>>[
+    ['pub', 'get'],
+    ['run', 'build_runner', 'build'],
+  ]) {
+    final result = await run(step, appDir.path);
+    if (result.exitCode != 0) {
+      context.stderr
+        ..writeln('`dart ${step.join(' ')}` failed (exit ${result.exitCode})')
+        ..writeln(
+          ExitProtocol.fixLine('fix the failing step above and re-run'),
+        );
+      return ExitProtocol.failure;
+    }
+  }
+
   final out = context.stdout;
   out.writeln('scaffolded $appName${withFlutter ? ' (flutter)' : ''}:');
   for (final file in files) {
     out.writeln('  $appName/${file.path}');
   }
+  for (final operation in seed.operations) {
+    out.writeln('  $appName/${operation.path}');
+  }
   out.writeln();
-  out.writeln('next: cd $appName && dart pub get && zfa verify');
+  out.writeln('next: cd $appName && zfa make --all --from chain.yaml');
   return ExitProtocol.success;
 }
+
+Future<ProcessResult> _defaultRunner(
+  List<String> argv,
+  String workingDirectory,
+) => Process.run(
+  resolveDartExecutable(),
+  argv,
+  workingDirectory: workingDirectory,
+);

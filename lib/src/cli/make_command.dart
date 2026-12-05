@@ -19,7 +19,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
-import '../make/chain_file.dart';
+import '../make/make_chain.dart';
 import '../make/make_runner.dart';
 import '../make/make_step.dart';
 import 'cli_runner.dart';
@@ -43,9 +43,8 @@ const _knownFlags = {
 
 const _usage =
     'usage: zfa make <plugin[:Target]> [--spec <json|file>] '
-    '[--then <plugin[:Target]>]… [--check] [--dry-run] [--json] '
-    '[--with-deps|--only]\n'
-    '       zfa make --all --from chain.yaml';
+    '[--then <plugin[:Target]>]… [--from <chain.yaml>] [--all] '
+    '[--check] [--dry-run] [--json] [--with-deps|--only]';
 
 /// Builds the `make` command.
 CliCommand makeCommand({String? root}) => CliCommand(
@@ -67,13 +66,15 @@ Future<int> _run(
         '--spec   inline JSON (starts with \'{\'), or a .json/.yaml path',
       )
       ..writeln('--then   start another step; its --spec binds to it')
+      ..writeln('--from   load the steps from a chain.yaml instead of argv')
+      ..writeln('--all    capability closure is on by default; accepted for')
+      ..writeln('         explicitness, no behavior change')
       ..writeln(
         '--check  plan, materialise into .dart_tool/zfa_check_sandbox,',
       );
     context.stdout
       ..writeln('         run `dart analyze --fatal-infos`, write nothing')
-      ..writeln('--only   disable --with-deps capability closure (default on)')
-      ..writeln('--from   read the steps from a chain.yaml (--all runs them)');
+      ..writeln('--only   disable --with-deps capability closure (default on)');
     return ExitProtocol.success;
   }
 
@@ -90,8 +91,7 @@ Future<int> _run(
   var dryRun = false;
   var json = false;
   var keepSandbox = false;
-  var all = false;
-  String? from;
+  String? chainFile;
 
   for (var i = 0; i < args.length; i++) {
     final arg = args[i];
@@ -99,6 +99,11 @@ Future<int> _run(
       case '--then':
         i++;
         steps.add(_stepFrom(args[i]));
+      case '--from':
+        i++;
+        chainFile = args[i];
+      case '--all':
+        withDeps = true;
       case '--spec':
         i++;
         if (steps.isEmpty) {
@@ -117,11 +122,6 @@ Future<int> _run(
             spec: _readSpec(args[i], base),
           ),
         );
-      case '--from':
-        i++;
-        from = args[i];
-      case '--all':
-        all = true;
       case '--with-deps':
         withDeps = true;
       case '--only':
@@ -139,37 +139,42 @@ Future<int> _run(
     }
   }
 
-  // A saved chain is data: `--from chain.yaml` replaces the inline steps.
-  if (from != null) {
+  if (chainFile != null) {
     if (steps.isNotEmpty) {
       context.stderr
-        ..writeln('--from cannot be combined with inline steps')
-        ..writeln(ExitProtocol.fixLine('use either --from or <plugin> steps'));
+        ..writeln('--from cannot be combined with argv steps')
+        ..writeln(
+          ExitProtocol.fixLine(
+            'drop the argv steps, or drop --from $chainFile',
+          ),
+        );
       return ExitProtocol.usage;
     }
-    final file = File(p.isAbsolute(from) ? from : p.join(base, from));
+    final file = File(
+      p.isAbsolute(chainFile) ? chainFile : p.join(base, chainFile),
+    );
     if (!file.existsSync()) {
       context.stderr
         ..writeln('chain file not found: ${file.path}')
-        ..writeln(ExitProtocol.fixLine('pass a path to a chain.yaml'));
+        ..writeln(
+          ExitProtocol.fixLine('pass a path to an existing chain.yaml'),
+        );
       return ExitProtocol.usage;
     }
-    steps.addAll(parseChainYaml(file.readAsStringSync()));
+    try {
+      steps.addAll(parseChainFile(file));
+    } on FormatException catch (error) {
+      context.stderr
+        ..writeln('invalid chain file ${file.path}: ${error.message}')
+        ..writeln(ExitProtocol.fixLine('fix the steps list in ${file.path}'));
+      return ExitProtocol.usage;
+    }
   }
 
   if (steps.isEmpty) {
     context.stderr
       ..writeln('missing make step')
       ..writeln(ExitProtocol.fixLine(_usage));
-    return ExitProtocol.usage;
-  }
-
-  // `--all` is the explicit "run the whole chain" spelling; without a chain
-  // there is nothing for it to select, so it is accepted only beside --from.
-  if (all && from == null) {
-    context.stderr
-      ..writeln('--all needs --from <chain.yaml>')
-      ..writeln(ExitProtocol.fixLine('zfa make --all --from chain.yaml'));
     return ExitProtocol.usage;
   }
 

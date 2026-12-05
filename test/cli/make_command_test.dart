@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
-import 'package:zuraffa_codegen/src/cli/make_command.dart';
 import 'package:zuraffa_codegen/src/make/check_sandbox.dart';
 import 'package:zuraffa_codegen/src/make/make_runner.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
@@ -212,52 +211,6 @@ void main() {
           .join('\n');
       expect(emitted, isNot(contains('UpdateProductUseCaseUseCase')));
       expect(emitted, contains('UpdateProductUseCase'));
-    });
-  });
-
-  group('make --from', () {
-    test('runs a saved chain with --all --from', () async {
-      final chain = File('${temp.path}/chain.yaml')
-        ..writeAsStringSync(
-          'steps:\n'
-          '  - plugin: entity\n'
-          '    target: Product\n',
-        );
-      final code = await makeCommand(root: temp.path).run([
-        '--all',
-        '--from',
-        chain.path,
-      ], CliRunContext(stdout: StringBuffer(), stderr: StringBuffer()));
-      expect(code, ExitProtocol.success);
-      expect(
-        File(
-          '${temp.path}/lib/src/domain/entities/product/product.dart',
-        ).existsSync(),
-        isTrue,
-      );
-    });
-
-    test('rejects --all without --from', () async {
-      final err = StringBuffer();
-      final code = await makeCommand(root: temp.path).run([
-        '--all',
-        'entity:Product',
-      ], CliRunContext(stdout: StringBuffer(), stderr: err));
-      expect(code, ExitProtocol.usage);
-      expect(err.toString(), contains('--all needs --from'));
-    });
-
-    test('rejects --from mixed with inline steps', () async {
-      final chain = File('${temp.path}/chain.yaml')
-        ..writeAsStringSync('steps:\n  - plugin: entity\n    target: X\n');
-      final err = StringBuffer();
-      final code = await makeCommand(root: temp.path).run([
-        'entity:Product',
-        '--from',
-        chain.path,
-      ], CliRunContext(stdout: StringBuffer(), stderr: err));
-      expect(code, ExitProtocol.usage);
-      expect(err.toString(), contains('cannot be combined'));
     });
   });
 

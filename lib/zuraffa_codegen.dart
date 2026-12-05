@@ -50,6 +50,7 @@ export 'src/core/plugin_system/zfa_plugin_contract.dart';
 export 'src/core/transaction/conflict_detector.dart';
 export 'src/core/transaction/file_operation.dart';
 export 'src/core/transaction/generation_transaction.dart';
+export 'src/core/transaction/pre_commit_pipeline.dart';
 export 'src/core/transaction/source_formatter.dart';
 export 'src/core/transaction/transaction_result.dart';
 export 'src/dda/compiler/ast_scanner.dart';
