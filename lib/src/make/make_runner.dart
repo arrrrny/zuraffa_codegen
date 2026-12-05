@@ -190,9 +190,13 @@ List<MakeStep> _withCapabilityClosure(
         plugin: provider,
         target: dependencyTargetFor(providerId: provider, step: step),
       );
-      byPlugin[provider] = added;
+      byPlugin[provider] = MakeStep(
+        plugin: added.plugin,
+        target: added.target,
+        spec: synthesizedSpecFor(added),
+      );
       synthesized.add(added.label);
-      queue.add(added);
+      queue.add(byPlugin[provider]!);
     }
   }
   if (synthesized.isNotEmpty) {

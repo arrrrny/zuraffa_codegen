@@ -1,0 +1,8 @@
+steps:
+  - plugin: entity
+    target: Product
+  - plugin: repository
+    target: Product
+  - plugin: usecase
+    target: UpdateProduct
+    spec: {"outputType":"Product","identityFields":["id"],"phases":[{"name":"run","inputType":"UpdateProductIntent","outputType":"Product","serviceField":"_service","executeMethod":"run"}]}

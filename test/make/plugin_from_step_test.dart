@@ -83,9 +83,34 @@ void main() {
       expect(plugin.entities.single.intents.single.replaySafe, isFalse);
     });
 
+    test('builds a state plugin for state:Product', () {
+      final plugin = pluginFromStep(
+        MakeStep(plugin: 'state', target: 'Product'),
+      );
+      expect(plugin.id, 'state');
+    });
+
+    test('builds a di plugin for di:Product', () {
+      final plugin = pluginFromStep(MakeStep(plugin: 'di', target: 'Product'));
+      expect(plugin.id, 'di');
+    });
+
+    test('throws when a di step has no target', () {
+      expect(
+        () => pluginFromStep(MakeStep(plugin: 'di')),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('needs a target'),
+          ),
+        ),
+      );
+    });
+
     test('throws when an unwired plugin is named', () {
       expect(
-        () => pluginFromStep(MakeStep(plugin: 'state', target: 'Product')),
+        () => pluginFromStep(MakeStep(plugin: 'mystery', target: 'Product')),
         throwsA(
           isA<CliUsageException>().having(
             (e) => e.message,
@@ -124,6 +149,24 @@ void main() {
         defaultSpecFor(MakeStep(plugin: 'mystery', target: 'Thing')),
         isEmpty,
       );
+    });
+  });
+
+  group('synthesizedSpecFor', () {
+    test('gives a closure-synthesized usecase a complete durable spec', () {
+      final spec = synthesizedSpecFor(
+        MakeStep(plugin: 'usecase', target: 'Product'),
+      );
+      expect(spec['outputType'], 'Product');
+      expect(spec['identityFields'], isA<List>());
+      expect(spec['phases'], isA<List>());
+    });
+
+    test('defers to defaultSpecFor for a non-usecase plugin', () {
+      final spec = synthesizedSpecFor(
+        MakeStep(plugin: 'entity', target: 'Product'),
+      );
+      expect(spec['fields'], isA<Map>());
     });
   });
 
