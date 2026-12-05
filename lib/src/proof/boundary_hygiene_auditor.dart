@@ -1013,6 +1013,11 @@ final class _ExtractIdentityExpressionVisitor
       return;
     }
 
+    if (prefix == 'Object' && _bannedObjectStatics.contains(member)) {
+      _report(node, 'Object.$member');
+      return;
+    }
+
     super.visitPrefixedIdentifier(node);
   }
 
