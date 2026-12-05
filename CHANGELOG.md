@@ -15,7 +15,45 @@
 
 ## 8.0.0-dev.7
 
-- Add `Layer3DiBootstrapFactory` (ZCG-011 / #106). It consumes
+- The emitted `zuraffa` facade pins `zuraffa_core ^8.0.0-dev.6` by default
+  (`ManifestReader.defaultCoreVersion`, previously `dev.3`). The facade's
+  bootstrap and durable storage consume `package:zuraffa_core/durable.dart`,
+  which first ships on that line; an older pin resolved to a kernel without
+  the barrel, so the emitted package could not compile against the core it
+  was read from.
+- The curated `lib/zuraffa.dart` barrel re-exports the durable runtime surface
+  the emitted `ZuraffaBootstrap` exposes: the sealed `ZfaPersistenceDescriptor`
+  family, `ZfaSupervisor`, `ZfaTaskRegistry`, `ZfaTaskRunner`,
+  `ZfaIdempotencyStore`, `ZfaWalJournal`, `ZfaOutboxStorage`, and
+  `ZorphyEntityDescriptor`. An application importing only `package:zuraffa` can
+  now name every type in `initialize(persistence:, registerUseCases:)` and the
+  bootstrap's public runtime fields. The persistence descriptors are runtime
+  input, not compiler-only surface, and are the exception to the barrel's
+  `*Descriptor` hiding rule (arrrrny/zuraffa_codegen#116, #106).
+- Add `zuraffa_facade_consumer_compiles_clean_test`: a consumer package that
+  imports only the facade barrel and names the bootstrap's whole public
+  surface must analyze clean, so a type the allowlist omits fails the suite
+  instead of shipping invisible to applications.
+- `zuraffa_package_compiles_clean_test` resolves `zuraffa_core` to the copy
+  this generator resolved, so the gate measures the emitted code against the
+  kernel it was read from.
+- `package:zuraffa_codegen` exports the durable emitter, factory and proof
+  surface (action plans 36/44/45): `BootstrapAstEmitter` and its specs,
+  `UseCaseAstEmitter` (with `DurablePhaseSpec`, `UseCaseDependencySpec`,
+  `UseCaseEmissionException`), `DiBootstrapFactory` and its three specs,
+  `DurableStorageFactory`, `BoundaryHygieneAuditor`, `ProofChainRunner`,
+  `ProofDiagnostic`, `ProofReport`, `ProofSeverity` and `ReceiptVerifier`.
+  The emitter's `UseCaseSpec` is hidden from the barrel because the plugin
+  kernel's same-named spec already owns the bare name there; the emitter's
+  stays reachable by its import path.
+- Export `usecase_patterns.dart`, so `UseCaseKind` is nameable through the
+  barrel. `UseCaseSpec` was already exported with a required `kind:` parameter
+  typed `UseCaseKind`, which lived in a file the barrel never exported — a
+  consumer could name the class but not construct it.
+- `test/zuraffa_codegen_test.dart` pins the durable and proof surface the
+  barrel must expose, including which of the two `UseCaseSpec` classes the
+  bare name resolves to.
+- Add `DiBootstrapFactory` (ZCG-011 / #106). It consumes
   `ZfaLayerSpec.diContract` and emits the three DI and bootstrap files for
   Layer 3: `lib/src/di/zfa_container.dart` (a zero-reflection typed locator),
   `lib/src/di/get_it_container_adapter.dart` (a `get_it`-shaped bridge) and
@@ -23,7 +61,7 @@
   every `ZorphyEntityDescriptor<T>` into a `ZfaTypeRegistry`, honors
   `ZfaDiBootstrapDescriptor.eagerSingletons` (eager versus first-resolve store),
   and supervises the `ZfaSyncOutbox` / `ZfaReactionBus`.
-- Add `Layer3TestingFactory` (#107). It consumes
+- Add `TestingFactory` (#107). It consumes
   `ZfaLayerSpec.testingContract` and emits the `lib/zuraffa_testing.dart` barrel
   plus the four testing support files — `zfa_proof_harness.dart`,
   `world_differential_gate.dart`, `fault_injecting_datasource.dart` and
@@ -37,7 +75,7 @@
 ## 8.0.0-dev.6
 
 - Add `ZfaLayerSpec` (curated `publicExports` allowlist) and
-  `Layer3BarrelFactory`, emitting `lib/zuraffa.dart` as one
+  `BarrelFactory`, emitting `lib/zuraffa.dart` as one
   `Directive.export(show:)` per source library so compiler-only `Zfa*Descriptor`
   types are structurally hidden; wired into `ZuraffaPackageEmitter._barrel`
   (arrrrny/zuraffa_codegen#116, ZFA-002).

@@ -1,0 +1,1155 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/factories/durable_storage_factory.dart';
+import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
+
+/// Release acceptance gate for [DurableStorageFactory] (ZFC-024 durable
+/// runtime axis, #79 rulings Q8 / Q23).
+///
+/// The gate has two halves, and both must hold for the emitters to ship:
+///
+/// 1. **Static** — the emitted `jsonl_durable_storage.dart` and
+///    `sqlite_durable_storage.dart` parse, carry no `Impl` suffix, pass the
+///    [BoundaryHygieneAuditor], and analyze clean under `--fatal-infos`
+///    against this package's resolution.
+/// 2. **Dynamic** — the emitted backends are *real*: a self-contained Dart
+///    test harness is materialized beside them and run through `dart test`,
+///    executing the shared `package:zuraffa_core/testing.dart` conformance
+///    suites on both backends plus temp-dir crash-reopen recovery proofs
+///    (task resume, idempotency crash-fence, WAL supervisor recovery, outbox
+///    persistence). A scaffold that merely compiles cannot pass this half.
+void main() {
+  group('DurableStorageFactory release acceptance gate', () {
+    late Directory tempRoot;
+    late String jsonlSource;
+    late String sqliteSource;
+
+    setUpAll(() async {
+      tempRoot = await Directory.systemTemp.createTemp(
+        'zuraffa_durable_storage_gate_',
+      );
+      final factory = DurableStorageFactory();
+      jsonlSource = factory.emitJsonlDurableStorage();
+      sqliteSource = factory.emitSqliteDurableStorage();
+
+      await File(
+        '${tempRoot.path}/jsonl_durable_storage.dart',
+      ).writeAsString(jsonlSource);
+      await File(
+        '${tempRoot.path}/sqlite_durable_storage.dart',
+      ).writeAsString(sqliteSource);
+      await _materializeSandbox(tempRoot);
+    });
+
+    tearDownAll(() async {
+      if (await tempRoot.exists()) {
+        await tempRoot.delete(recursive: true);
+      }
+    });
+
+    test(
+      'emitted backends pass AST parse, BoundaryHygieneAuditor, and dart analyze --fatal-infos',
+      () async {
+        final jsonlUnit = parseString(content: jsonlSource);
+        expect(jsonlUnit.errors, isEmpty);
+        final jsonlClass = jsonlUnit.unit.declarations
+            .whereType<ClassDeclaration>()
+            .single;
+        expect(jsonlClass.namePart.typeName.lexeme, 'JsonlDurableStorage');
+
+        final sqliteUnit = parseString(content: sqliteSource);
+        expect(sqliteUnit.errors, isEmpty);
+        final sqliteClass = sqliteUnit.unit.declarations
+            .whereType<ClassDeclaration>()
+            .single;
+        expect(sqliteClass.namePart.typeName.lexeme, 'SqliteDurableStorage');
+
+        // Never an `Impl` suffix in emitted sources (AGENTS.md, issue #2196).
+        expect(jsonlSource, isNot(contains('Impl')));
+        expect(sqliteSource, isNot(contains('Impl')));
+
+        final auditor = BoundaryHygieneAuditor();
+        expect(
+          auditor.auditSource(
+            source: jsonlSource,
+            filePath: 'lib/infrastructure/durable/jsonl_durable_storage.dart',
+          ),
+          isEmpty,
+        );
+        expect(
+          auditor.auditSource(
+            source: sqliteSource,
+            filePath: 'lib/infrastructure/durable/sqlite_durable_storage.dart',
+          ),
+          isEmpty,
+        );
+
+        final analyzeResult = await Process.run(
+          Platform.resolvedExecutable,
+          <String>['analyze', '--fatal-infos', 'lib'],
+          workingDirectory: tempRoot.path,
+        );
+        expect(
+          analyzeResult.exitCode,
+          0,
+          reason:
+              'dart analyze --fatal-infos failed:\n'
+              'STDOUT:\n${analyzeResult.stdout}\n'
+              'STDERR:\n${analyzeResult.stderr}',
+        );
+      },
+    );
+
+    test(
+      'emitted backends pass the shared conformance suites and temp-dir crash-reopen recovery proofs',
+      () async {
+        final runnerTestFile = File(
+          p.join(
+            tempRoot.path,
+            'test',
+            'emitted_storage_runtime_gate_test.dart',
+          ),
+        );
+        await runnerTestFile.create(recursive: true);
+        await runnerTestFile.writeAsString(_buildRuntimeGateHarnessSource());
+
+        final testResult =
+            await Process.run(Platform.resolvedExecutable, <String>[
+              'test',
+              '--reporter=expanded',
+              'test/emitted_storage_runtime_gate_test.dart',
+            ], workingDirectory: tempRoot.path);
+        expect(
+          testResult.exitCode,
+          0,
+          reason:
+              'Emitted durable storage runtime conformance & crash-recovery suite failed:\n'
+              'STDOUT:\n${testResult.stdout}\n'
+              'STDERR:\n${testResult.stderr}',
+        );
+      },
+    );
+  });
+}
+
+/// Resolves [packageName]'s root directory from this package's resolved
+/// `.dart_tool/package_config.json`, or `null` when it is not resolvable.
+///
+/// `dart test` has no `--packages` flag: a child resolves packages through its
+/// own `package_config.json`, so the sandbox needs a real `pubspec.yaml` with
+/// `path:` overrides pointing at the roots read here.
+Directory? _resolvedPackageRoot(String packageName) {
+  final config = File('.dart_tool/package_config.json');
+  if (!config.existsSync()) return null;
+  final decoded = jsonDecode(config.readAsStringSync());
+  if (decoded is! Map) return null;
+  final packages = decoded['packages'];
+  if (packages is! List) return null;
+  for (final entry in packages) {
+    if (entry is! Map || entry['name'] != packageName) continue;
+    final rootUri = entry['rootUri'];
+    if (rootUri is! String) return null;
+    final dir = Directory.fromUri(Uri.parse(rootUri));
+    return dir.existsSync() ? dir : null;
+  }
+  return null;
+}
+
+/// Builds a throwaway Dart package at [tempRoot] around the emitted storage
+/// sources: a `pubspec.yaml` with `path:` overrides to the `zuraffa_core` and
+/// `zorphy_annotation` this package resolved (so the sandbox tests the exact
+/// kernel the emitters target, PR #92), a `lib/` holding the emitted backends,
+/// and a resolved `.dart_tool/package_config.json` via `dart pub get`.
+///
+/// Throws, never skips: the gate must hold, and a sandbox that cannot resolve
+/// is a failed gate.
+Future<void> _materializeSandbox(Directory tempRoot) async {
+  final coreRoot = _resolvedPackageRoot('zuraffa_core');
+  if (coreRoot == null) {
+    throw StateError(
+      'zuraffa_core package root not resolvable from package_config.json — '
+      'the release gate needs the resolved zuraffa_core dependency',
+    );
+  }
+  final annotationRoot = _resolvedPackageRoot('zorphy_annotation');
+  if (annotationRoot == null) {
+    throw StateError(
+      'zorphy_annotation package root not resolvable from package_config.json '
+      '— the release gate needs the resolved zorphy_annotation dependency',
+    );
+  }
+
+  final libDir = Directory(p.join(tempRoot.path, 'lib'));
+  await libDir.create(recursive: true);
+  for (final name in const <String>[
+    'jsonl_durable_storage.dart',
+    'sqlite_durable_storage.dart',
+  ]) {
+    final emitted = File(p.join(tempRoot.path, name));
+    await emitted.rename(p.join(libDir.path, name));
+  }
+
+  await File(p.join(tempRoot.path, 'pubspec.yaml')).writeAsString(
+    'name: zfa_durable_storage_gate\n'
+    'publish_to: none\n'
+    'environment:\n'
+    "  sdk: '>=3.9.0 <4.0.0'\n"
+    'dependencies:\n'
+    '  meta: any\n'
+    '  test: any\n'
+    '  zorphy: any\n'
+    '  zorphy_annotation: any\n'
+    '  zuraffa_core: any\n'
+    'dependency_overrides:\n'
+    '  zuraffa_core:\n'
+    '    path: ${coreRoot.path}\n'
+    '  zorphy_annotation:\n'
+    '    path: ${annotationRoot.path}\n',
+  );
+
+  final pubGet = await Process.run(
+    Platform.resolvedExecutable,
+    <String>['pub', 'get'],
+    workingDirectory: tempRoot.path,
+    environment: {
+      if (Platform.environment['PUB_CACHE'] case final pubCache?
+          when pubCache.isNotEmpty)
+        'PUB_CACHE': pubCache,
+    },
+  );
+  if (pubGet.exitCode != 0) {
+    throw StateError('dart pub get failed in the sandbox:\n${pubGet.stderr}');
+  }
+}
+
+/// Self-contained Dart test harness materialized beside the emitted
+/// `jsonl_durable_storage.dart` and `sqlite_durable_storage.dart` files and
+/// executed via `dart test` against the workspace `package_config.json`.
+///
+/// Every kernel API here is the *shipped* `zuraffa_core` shape (PR #92):
+/// `runOrResume`, `ZfaIdempotencyStore(storage:, ownerId:)`,
+/// `executeOnce<T>({requestId, context, encode, decode, action})`,
+/// `ZfaSupervisor.dispatch(intentName, wirePayload, context)`,
+/// `ZorphyBoundaryResult.getOrThrow()`, `BoundaryErr` + `FieldViolation`.
+String _buildRuntimeGateHarnessSource() => r'''
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+import 'package:zuraffa_core/testing.dart';
+import 'package:zfa_durable_storage_gate/sqlite_durable_storage.dart';
+import 'package:zfa_durable_storage_gate/jsonl_durable_storage.dart';
+
+const ZfaConformanceHarness harness = ZfaConformanceHarness(
+  group: group,
+  test: test,
+  expectEqual: expect,
+  fail: fail,
+  addTearDown: addTearDown,
+);
+
+final class _BackendHarness {
+  final String name;
+  final Future<File> Function(Directory dir) createBackingFile;
+  final Future<Object> Function(File file) openStorage;
+  final Future<void> Function(Object handle) closeStorage;
+
+  const _BackendHarness({
+    required this.name,
+    required this.createBackingFile,
+    required this.openStorage,
+    required this.closeStorage,
+  });
+}
+
+final class _CheckoutIntent implements ZorphyIntentBase {
+  final String tenantId;
+  final String orderId;
+  final int amountCents;
+
+  const _CheckoutIntent({
+    required this.tenantId,
+    required this.orderId,
+    required this.amountCents,
+  });
+
+  Map<String, Object?> toWire() => <String, Object?>{
+    'tenantId': tenantId,
+    'orderId': orderId,
+    'amountCents': amountCents,
+  };
+
+  static ZorphyBoundaryResult<_CheckoutIntent> fromWire(
+    Map<String, Object?> raw,
+  ) {
+    final tenantId = raw['tenantId'];
+    final orderId = raw['orderId'];
+    final amountCents = raw['amountCents'];
+    if (tenantId is! String || orderId is! String || amountCents is! int) {
+      return BoundaryErr<_CheckoutIntent>(
+        targetType: '_CheckoutIntent',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: r'$',
+            expected: '_CheckoutIntent wire map',
+            actual: '$raw',
+          ),
+        ],
+      );
+    }
+    return BoundaryOk<_CheckoutIntent>(
+      _CheckoutIntent(
+        tenantId: tenantId,
+        orderId: orderId,
+        amountCents: amountCents,
+      ),
+    );
+  }
+
+  @override
+  String toString() => '_CheckoutIntent($orderId)';
+}
+
+final class _OrderEntity implements ZorphyEntityBase<String> {
+  @override
+  final String id;
+
+  const _OrderEntity(this.id);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _OrderPatch implements ZorphyPatch<_OrderEntity> {
+  final Map<String, Object?> fields;
+
+  const _OrderPatch(this.fields);
+
+  @override
+  ZorphyPatch<_OrderEntity> compose(ZorphyPatch<_OrderEntity> other) {
+    final next = other as _OrderPatch;
+    return _OrderPatch(<String, Object?>{...fields, ...next.fields});
+  }
+
+  @override
+  bool get isEmpty => fields.isEmpty;
+
+  @override
+  bool get isNotEmpty => fields.isNotEmpty;
+
+  @override
+  _OrderEntity apply(_OrderEntity target) => target;
+
+  @override
+  ZorphyPatch<_OrderEntity> invert(_OrderEntity before) =>
+      const _OrderPatch(<String, Object?>{});
+
+  @override
+  Set<String> conflictingPaths(ZorphyPatch<_OrderEntity> other) {
+    final next = other as _OrderPatch;
+    return fields.keys.toSet().intersection(next.fields.keys.toSet());
+  }
+
+  @override
+  Map<String, Object?> toWire() => fields;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! _OrderPatch || other.fields.length != fields.length) {
+      return false;
+    }
+    for (final entry in fields.entries) {
+      if (!other.fields.containsKey(entry.key) ||
+          other.fields[entry.key] != entry.value) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hashAllUnordered(
+    fields.entries.map((e) => Object.hash(e.key, e.value)),
+  );
+}
+
+final class _OrderCodec implements ZfaOutboxCodec<_OrderEntity, String> {
+  const _OrderCodec();
+
+  @override
+  Map<String, Object?> encodeKey(String key) => <String, Object?>{'id': key};
+
+  @override
+  Map<String, Object?> encodePatch(ZorphyPatch<_OrderEntity> patch) =>
+      patch.toWire();
+
+  @override
+  ZorphyBoundaryResult<String> decodeKey(Map<String, Object?> wire) {
+    final id = wire['id'];
+    if (id is! String) {
+      return BoundaryErr<String>(
+        targetType: 'String',
+        violations: <FieldViolation>[
+          FieldViolation(path: '/id', expected: 'String', actual: '$id'),
+        ],
+      );
+    }
+    return BoundaryOk<String>(id);
+  }
+
+  @override
+  ZorphyBoundaryResult<ZorphyPatch<_OrderEntity>> decodePatch(
+    Map<String, Object?> wire,
+  ) => BoundaryOk<ZorphyPatch<_OrderEntity>>(
+    _OrderPatch(Map<String, Object?>.from(wire)),
+  );
+}
+
+final class _SupervisedCheckoutUseCase
+    extends ZfaUseCase<_CheckoutIntent, String> {
+  final List<_CheckoutIntent> executed = <_CheckoutIntent>[];
+  final AppFailure? failWith;
+
+  _SupervisedCheckoutUseCase({this.failWith});
+
+  // The shipped kernel contract (PR #92): `execute` returns the bare value
+  // and raises a typed AppFailure to signal failure; `call` owns the Result.
+  @override
+  Future<String> execute(_CheckoutIntent intent, ZfaContext ctx) async {
+    executed.add(intent);
+    if (failWith != null) throw failWith!;
+    return 'receipt:${intent.orderId}';
+  }
+}
+
+Future<Directory> _freshDir(String prefix) async {
+  final dir = await Directory.systemTemp.createTemp(prefix);
+  addTearDown(() async {
+    if (await dir.exists()) await dir.delete(recursive: true);
+  });
+  return dir;
+}
+
+void main() {
+  final backends = <_BackendHarness>[
+    _BackendHarness(
+      name: 'JsonlDurableStorage',
+      createBackingFile: (dir) async => File('${dir.path}/durable.jsonl'),
+      openStorage: (file) => JsonlDurableStorage.open(file),
+      closeStorage: (handle) => (handle as JsonlDurableStorage).close(),
+    ),
+    _BackendHarness(
+      name: 'SqliteDurableStorage',
+      createBackingFile: (dir) async => File('${dir.path}/durable.db'),
+      openStorage: (file) => SqliteDurableStorage.open(file),
+      closeStorage: (handle) => (handle as SqliteDurableStorage).close(),
+    ),
+  ];
+
+  for (final backend in backends) {
+    group('${backend.name} shared conformance & temp-dir crash recovery', () {
+      // 1. Shared zuraffa_core storage conformance suites (isolated backing
+      //    store per test; the reopen cases run because closeHandle is given).
+      runTaskStorageConformanceSuite<File>(
+        harness: harness,
+        createBackingStore: () async => backend.createBackingFile(
+          await _freshDir('zfa_task_conf_${backend.name}_'),
+        ),
+        openHandle: (file) async {
+          final handle = await backend.openStorage(file);
+          addTearDown(() => backend.closeStorage(handle));
+          return handle as ZfaTaskStorage;
+        },
+        closeHandle: (handle) => backend.closeStorage(handle),
+      );
+
+      runIdempotencyStorageConformanceSuite<File>(
+        harness: harness,
+        createBackingStore: () async => backend.createBackingFile(
+          await _freshDir('zfa_idem_conf_${backend.name}_'),
+        ),
+        openHandle: (file) async {
+          final handle = await backend.openStorage(file);
+          addTearDown(() => backend.closeStorage(handle));
+          return handle as ZfaIdempotencyStorage;
+        },
+        closeHandle: (handle) => backend.closeStorage(handle),
+      );
+
+      runJournalStorageConformanceSuite<File>(
+        harness: harness,
+        createBackingStore: () async => backend.createBackingFile(
+          await _freshDir('zfa_wal_conf_${backend.name}_'),
+        ),
+        openHandle: (file) async {
+          final handle = await backend.openStorage(file);
+          addTearDown(() => backend.closeStorage(handle));
+          return handle as ZfaJournalStorage;
+        },
+        closeHandle: (handle) => backend.closeStorage(handle),
+      );
+
+      runOutboxStorageConformanceSuite<File>(
+        harness: harness,
+        createBackingStore: () async => backend.createBackingFile(
+          await _freshDir('zfa_outbox_conf_${backend.name}_'),
+        ),
+        openHandle: (file) async {
+          final handle = await backend.openStorage(file);
+          addTearDown(() => backend.closeStorage(handle));
+          return handle as ZfaOutboxStorage;
+        },
+        closeHandle: (handle) => backend.closeStorage(handle),
+      );
+
+      // 2. Single-owner exclusive lock enforcement across concurrent handles
+      test(
+        'rejects concurrent second owner on open() and allows clean reopen after close()',
+        () async {
+          final dir = await _freshDir('zfa_owner_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+
+          final firstHandle = await backend.openStorage(backingFile);
+          var closedFirst = false;
+          addTearDown(() async {
+            if (!closedFirst) await backend.closeStorage(firstHandle);
+          });
+
+          await expectLater(
+            () => backend.openStorage(backingFile),
+            throwsA(
+              isA<StateError>().having(
+                (e) => e.message,
+                'message',
+                contains('single-owner lock is already held'),
+              ),
+            ),
+          );
+
+          await backend.closeStorage(firstHandle);
+          closedFirst = true;
+
+          final secondHandle = await backend.openStorage(backingFile);
+          await backend.closeStorage(secondHandle);
+        },
+      );
+
+      // 2b. The stale-lock half of single ownership: a lock left behind by a
+      //     CRASHED holder names a pid that no longer exists, and `open()`
+      //     must reclaim it. This is what makes crash recovery possible at
+      //     all — a store whose dead owner blocks every reopen could never
+      //     resume. (`kill -0 <deadPid>` exits 1 rather than throwing, so
+      //     liveness must be read from the exit code, never from the absence
+      //     of an exception.)
+      test(
+        'reclaims a stale lock left by a crashed process (dead holder pid) '
+        'and then opens cleanly',
+        () async {
+          final dir = await _freshDir('zfa_stale_lock_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+
+          // A pid that is guaranteed dead: spawn a child that exits at once
+          // and wait for it, so its pid is a real, already-reaped process.
+          final exited = await Process.run(Platform.resolvedExecutable, <
+            String
+          >['--version']);
+          expect(exited.exitCode, 0);
+          // The lock a crashed process would have left: never deleted.
+          final lockFile = File('${backingFile.path}.lock');
+          await lockFile.writeAsString('${exited.pid}');
+          expect(await lockFile.exists(), isTrue);
+
+          final reclaimed = await backend.openStorage(backingFile);
+          // The stale lock is replaced by THIS holder's lock, not left stale.
+          expect(await lockFile.exists(), isTrue);
+          expect(
+            int.tryParse((await lockFile.readAsString()).trim()),
+            isNot(exited.pid),
+            reason: 'the dead holder\'s pid must not survive the reclaim',
+          );
+          await backend.closeStorage(reclaimed);
+        },
+      );
+
+      // 3. Multi-phase ZfaTaskRunner crash mid-phase -> reopen -> resumeAll
+      test(
+        'recovers mid-phase crashed task from persisted checkpoint on reopen',
+        () async {
+          final dir = await _freshDir('zfa_task_crash_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+
+          final log = <String>[];
+          ZfaTask<_CheckoutIntent, String> buildCheckoutTask() =>
+              ZfaTask<_CheckoutIntent, String>(
+            name: 'CheckoutOrder',
+            version: 1,
+            input: const _CheckoutIntent(
+              tenantId: 'ten-1',
+              orderId: 'ord-77',
+              amountCents: 4900,
+            ),
+            extractIdentity: (input) => <String, Object?>{
+              'tenantId': input.tenantId,
+              'orderId': input.orderId,
+            },
+            encodeInitialInput: (input) => input.toWire(),
+            decodeFinalOutput: (wire) => wire['receiptId']! as String,
+            phases: <ZfaTaskPhase<Map<String, Object?>, Map<String, Object?>>>[
+              ZfaTaskPhase<Map<String, Object?>, Map<String, Object?>>(
+                name: 'reserve_inventory',
+                decodeInput: (w) => w,
+                encodeInput: (i) => i,
+                decodeOutput: (w) => w,
+                encodeOutput: (o) => o,
+                execute: (input, runtime) async {
+                  log.add('exec:reserve_inventory');
+                  return Result<Map<String, Object?>, AppFailure>.ok(
+                    <String, Object?>{
+                      'reservationId': 'res-${input['orderId']}',
+                      'orderId': input['orderId'],
+                    },
+                  );
+                },
+                compensate: (output, runtime) async {
+                  log.add('comp:reserve_inventory:${output['reservationId']}');
+                  return const Result<void, AppFailure>.ok(null);
+                },
+              ),
+              ZfaTaskPhase<Map<String, Object?>, Map<String, Object?>>(
+                name: 'capture_payment',
+                decodeInput: (w) => w,
+                encodeInput: (i) => i,
+                decodeOutput: (w) => w,
+                encodeOutput: (o) => o,
+                execute: (input, runtime) async {
+                  log.add('exec:capture_payment');
+                  return Result<Map<String, Object?>, AppFailure>.ok(
+                    <String, Object?>{
+                      'receiptId': 'rcpt-${input['orderId']}',
+                    },
+                  );
+                },
+                compensatePending: (pendingInput, runtime) async {
+                  log.add(
+                    'compPending:capture_payment:${pendingInput['orderId']}',
+                  );
+                  return const Result<void, AppFailure>.ok(null);
+                },
+              ),
+            ],
+          );
+
+          // Process 1: phase 1 runs through the real runner and commits its
+          // checkpoint; phase 2 then begins and the process "dies" mid-phase.
+          //
+          // A phase that THROWS is not a crash: the runner converts it to an
+          // Err, runs reverse compensation and marks the task `failed`, which
+          // `resumeAll` rightly never picks up. A real crash is the process
+          // vanishing while the task is still `running` — leaving phase 1
+          // committed and phase 2 with a pending (not committed) checkpoint.
+          // That is the persisted state modelled here, byte-for-byte what the
+          // runner itself writes before invoking a phase body.
+          final storage1 = await backend.openStorage(backingFile);
+          final taskStorage1 = storage1 as ZfaTaskStorage;
+          final task = buildCheckoutTask();
+          final intent = task.input;
+          await taskStorage1.upsertTask(
+            ZfaTaskRecord.fromTrusted(
+              taskId: task.taskId,
+              taskName: task.name,
+              taskVersion: task.version,
+              status: ZfaTaskStatus.running,
+              initialWireInput: task.encodeInitialInput(intent),
+            ),
+          );
+          log.add('exec:reserve_inventory');
+          final phase1Output = <String, Object?>{
+            'reservationId': 'res-${intent.orderId}',
+            'orderId': intent.orderId,
+          };
+          await taskStorage1.saveCheckpoint(
+            ZfaTaskCheckpoint.fromTrusted(
+              taskId: task.taskId,
+              taskName: task.name,
+              taskVersion: task.version,
+              phaseName: 'reserve_inventory',
+              phaseIndex: 0,
+              status: ZfaCheckpointStatus.committed,
+              wireInput: task.encodeInitialInput(intent),
+              wireOutput: phase1Output,
+              traceId: 'crashed-run',
+            ),
+          );
+          await taskStorage1.saveCheckpoint(
+            ZfaTaskCheckpoint.fromTrusted(
+              taskId: task.taskId,
+              taskName: task.name,
+              taskVersion: task.version,
+              phaseName: 'capture_payment',
+              phaseIndex: 1,
+              status: ZfaCheckpointStatus.pending,
+              wireInput: phase1Output,
+              traceId: 'crashed-run',
+            ),
+          );
+          await backend.closeStorage(storage1);
+          expect(log, <String>['exec:reserve_inventory']);
+          log.clear();
+
+          // Reopen BEFORE any hydrator exists: the crashed task is still
+          // incomplete, and without a hydrator the sweep reports
+          // `unregistered_durable_task` rather than running anything.
+          final storageProbe = await backend.openStorage(backingFile);
+          // `resumeAll` THROWS when the runner has no registry at all; the
+          // typed `unregistered_durable_task` verdict needs a registry that
+          // exists but holds no hydrator for this task — so register a
+          // decoy task the crashed record does not name.
+          final unregistered = await ZfaTaskRunner(
+            storage: storageProbe as ZfaTaskStorage,
+            registry: ZfaTaskRegistry()
+              ..register<_CheckoutIntent, String>(
+                taskName: 'UnrelatedTask',
+                decodeInitialInput: (w) => _CheckoutIntent.fromWire(w).getOrThrow(),
+                buildTask: (_) => buildCheckoutTask(),
+              ),
+          ).resumeAll(ZfaContext.root());
+          expect(unregistered.length, 1);
+          expect(unregistered.values.single.errorOrNull!.code,
+              'unregistered_durable_task');
+          expect(log, isEmpty);
+          await backend.closeStorage(storageProbe);
+
+          // Process 2: reopen, register the hydrator, resumeAll(). Phase 1 must
+          // NOT re-execute; phase 2 completes from the persisted checkpoint.
+          final storage2 = await backend.openStorage(backingFile);
+          final registry2 = ZfaTaskRegistry()
+            ..register<_CheckoutIntent, String>(
+              taskName: 'CheckoutOrder',
+              decodeInitialInput: (w) => _CheckoutIntent.fromWire(w).getOrThrow(),
+              buildTask: (_) => buildCheckoutTask(),
+            );
+          final runner2 = ZfaTaskRunner(
+            storage: storage2 as ZfaTaskStorage,
+            registry: registry2,
+          );
+          final resumed = await runner2.resumeAll(ZfaContext.root());
+          expect(resumed.length, 1);
+          final resumeOutcome = resumed.values.single;
+          expect(
+            resumeOutcome.isOk,
+            isTrue,
+            reason: 'resume returned Err: ${resumeOutcome.errorOrNull}',
+          );
+          expect(resumeOutcome.valueOrNull, 'rcpt-ord-77');
+          expect(log, <String>['exec:capture_payment']);
+          await backend.closeStorage(storage2);
+        },
+      );
+
+      // 3b. A failing phase rolls the task back through the REAL runner:
+      //     reverse compensation over the generated backend's persisted
+      //     checkpoints, then a terminal record resumeAll never picks up.
+      test(
+        'rolls back a failed task via compensatePending then reverse compensate, persists the terminal record, and never resumes it',
+        () async {
+          final dir = await _freshDir('zfa_task_rollback_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+
+          final log = <String>[];
+          ZfaTask<_CheckoutIntent, String> buildCheckoutTask({
+            required bool failInPhase3,
+          }) => ZfaTask<_CheckoutIntent, String>(
+            name: 'CheckoutOrder',
+            version: 1,
+            input: const _CheckoutIntent(
+              tenantId: 'ten-1',
+              orderId: 'ord-88',
+              amountCents: 6100,
+            ),
+            extractIdentity: (input) => <String, Object?>{
+              'tenantId': input.tenantId,
+              'orderId': input.orderId,
+            },
+            encodeInitialInput: (input) => input.toWire(),
+            decodeFinalOutput: (wire) => wire['receiptId']! as String,
+            phases: <ZfaTaskPhase<Map<String, Object?>, Map<String, Object?>>>[
+              ZfaTaskPhase<Map<String, Object?>, Map<String, Object?>>(
+                name: 'reserve_inventory',
+                decodeInput: (w) => w,
+                encodeInput: (i) => i,
+                decodeOutput: (w) => w,
+                encodeOutput: (o) => o,
+                execute: (input, runtime) async {
+                  log.add('exec:reserve_inventory');
+                  return Result<Map<String, Object?>, AppFailure>.ok(
+                    <String, Object?>{
+                      'reservationId': 'res-${input['orderId']}',
+                      'orderId': input['orderId'],
+                    },
+                  );
+                },
+                compensate: (output, runtime) async {
+                  log.add('comp:reserve_inventory:${output['reservationId']}');
+                  return const Result<void, AppFailure>.ok(null);
+                },
+              ),
+              ZfaTaskPhase<Map<String, Object?>, Map<String, Object?>>(
+                name: 'capture_payment',
+                decodeInput: (w) => w,
+                encodeInput: (i) => i,
+                decodeOutput: (w) => w,
+                encodeOutput: (o) => o,
+                execute: (input, runtime) async {
+                  log.add('exec:capture_payment');
+                  // Each phase's input is the previous phase's OUTPUT, so the
+                  // chain forwards `orderId` explicitly.
+                  return Result<Map<String, Object?>, AppFailure>.ok(
+                    <String, Object?>{
+                      'paymentId': 'pay-${input['orderId']}',
+                      'orderId': input['orderId'],
+                    },
+                  );
+                },
+                compensate: (output, runtime) async {
+                  log.add('comp:capture_payment:${output['paymentId']}');
+                  return const Result<void, AppFailure>.ok(null);
+                },
+              ),
+              ZfaTaskPhase<Map<String, Object?>, Map<String, Object?>>(
+                name: 'issue_refund',
+                decodeInput: (w) => w,
+                encodeInput: (i) => i,
+                decodeOutput: (w) => w,
+                encodeOutput: (o) => o,
+                execute: (input, runtime) async {
+                  log.add('exec:issue_refund');
+                  if (failInPhase3) {
+                    return Result<Map<String, Object?>, AppFailure>.err(
+                      PolicyDeniedFailure.fromTrusted(
+                        message: 'refund blocked',
+                        isRetryable: false,
+                        code: 'refund_blocked',
+                      ),
+                    );
+                  }
+                  return Result<Map<String, Object?>, AppFailure>.ok(
+                    <String, Object?>{
+                      'receiptId': 'rcpt-${input['orderId']}',
+                    },
+                  );
+                },
+                // The failing phase's own checkpoint is PENDING, so this is
+                // the first compensation to run — ahead of the committed
+                // phases' reverse `compensate` sweep.
+                compensatePending: (pendingInput, runtime) async {
+                  log.add('compPending:issue_refund:${pendingInput['orderId']}');
+                  return const Result<void, AppFailure>.ok(null);
+                },
+              ),
+            ],
+          );
+
+          // Process 1: phases 1 and 2 commit, phase 3 fails -> rollback.
+          final storage1 = await backend.openStorage(backingFile);
+          final runner1 = ZfaTaskRunner(storage: storage1 as ZfaTaskStorage);
+          final failedTask = buildCheckoutTask(failInPhase3: true);
+          final outcome = await runner1.runOrResume(failedTask, ZfaContext.root());
+          expect(outcome.isErr, isTrue);
+          expect(outcome.errorOrNull!.code, 'refund_blocked');
+
+          // Reverse order, failing phase first, through the persisted
+          // checkpoints: nothing re-executes, every step is compensated.
+          expect(log, <String>[
+            'exec:reserve_inventory',
+            'exec:capture_payment',
+            'exec:issue_refund',
+            'compPending:issue_refund:ord-88',
+            'comp:capture_payment:pay-ord-88',
+            'comp:reserve_inventory:res-ord-88',
+          ]);
+
+          // The terminal record is on disk in the generated backend, not just
+          // in the runner's memory.
+          final persisted = await (storage1 as ZfaTaskStorage).loadTask(
+            failedTask.taskId,
+          );
+          expect(persisted, isNotNull);
+          expect(persisted!.status, ZfaTaskStatus.failed);
+          await backend.closeStorage(storage1);
+          log.clear();
+
+          // Process 2: reopen. A compensated task is terminal: the sweep
+          // must answer nothing and fire no callback.
+          final storage2 = await backend.openStorage(backingFile);
+          final runner2 = ZfaTaskRunner(
+            storage: storage2 as ZfaTaskStorage,
+            registry: ZfaTaskRegistry()
+              ..register<_CheckoutIntent, String>(
+                taskName: 'CheckoutOrder',
+                decodeInitialInput: (w) =>
+                    _CheckoutIntent.fromWire(w).getOrThrow(),
+                buildTask: (_) => buildCheckoutTask(failInPhase3: false),
+              ),
+          );
+          final resumed = await runner2.resumeAll(ZfaContext.root());
+          expect(resumed, isEmpty);
+          expect(log, isEmpty);
+
+          // Re-invoking the same identity is a RETRY, not a replay: the
+          // kernel treats `failed` as re-runnable. The committed phases 1 and
+          // 2 are skipped (their checkpoints survive the rollback), only the
+          // failed phase re-runs, nothing is compensated again, and the task
+          // now completes.
+          final replay = await runner2.runOrResume(
+            buildCheckoutTask(failInPhase3: false),
+            ZfaContext.root(),
+          );
+          expect(replay.isOk, isTrue);
+          expect(replay.valueOrNull, 'rcpt-ord-88');
+          expect(log, <String>['exec:issue_refund']);
+          final retried = await (storage2 as ZfaTaskStorage).loadTask(
+            buildCheckoutTask(failInPhase3: false).taskId,
+          );
+          expect(retried!.status, ZfaTaskStatus.completed);
+          await backend.closeStorage(storage2);
+        },
+      );
+
+      // 4. ZfaIdempotencyStore crash-fencing & terminal error caching across
+      //    reopen
+      test(
+        'persists unsafe in-flight crash fence and non-retryable failure cache across reopen',
+        () async {
+          final dir = await _freshDir('zfa_idem_crash_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+
+          // Process 1: acquire an unsafe lease, then crash before commit.
+          final storage1 = await backend.openStorage(backingFile);
+          await (storage1 as ZfaIdempotencyStorage).tryAcquire(
+            ZfaIdempotencyRecord.fromTrusted(
+              requestId: 'ChargeCard:ord-unsafe-1',
+              ownerId: 'worker-crashed',
+              leaseExpiresAtMillis: 2000,
+              status: ZfaIdempotencyStatus.inFlight,
+              replayPolicy: ZfaReplayPolicy.unsafe,
+            ),
+            nowMillis: 1000,
+          );
+          await backend.closeStorage(storage1);
+
+          // Process 2: long after lease expiry the unsafe record still fences.
+          final clock = ZfaVirtualClock.atEpoch(
+            DateTime.fromMillisecondsSinceEpoch(500000, isUtc: true),
+          );
+          final storage2 = await backend.openStorage(backingFile);
+          final store2 = ZfaIdempotencyStore(
+            storage: storage2 as ZfaIdempotencyStorage,
+            ownerId: 'worker-recovery',
+          );
+          var reexecuted = false;
+          final retryResult = await store2.executeOnce<Map<String, Object?>>(
+            requestId: 'ChargeCard:ord-unsafe-1',
+            context: ZfaContext.root(clock: clock),
+            replayPolicy: ZfaReplayPolicy.unsafe,
+            encode: (o) => o,
+            decode: (w) => w,
+            action: (_) async {
+              reexecuted = true;
+              return Result<Map<String, Object?>, AppFailure>.ok(
+                <String, Object?>{'charged': true},
+              );
+            },
+          );
+          expect(reexecuted, isFalse);
+          expect(retryResult.isErr, isTrue);
+          expect(retryResult.errorOrNull, isA<InterruptedFailure>());
+
+          // Non-retryable terminal failure is cached across reopen.
+          var terminalCalls = 0;
+          final firstDecline = await store2.executeOnce<Map<String, Object?>>(
+            requestId: 'ChargeCard:ord-declined-1',
+            context: ZfaContext.root(clock: clock),
+            replayPolicy: ZfaReplayPolicy.safe,
+            encode: (o) => o,
+            decode: (w) => w,
+            action: (_) async {
+              terminalCalls++;
+              return Result<Map<String, Object?>, AppFailure>.err(
+                PolicyDeniedFailure.fromTrusted(
+                  message: 'insufficient funds',
+                  isRetryable: false,
+                  code: 'insufficient_funds',
+                ),
+              );
+            },
+          );
+          expect(firstDecline.isErr, isTrue);
+          expect(terminalCalls, 1);
+          await backend.closeStorage(storage2);
+
+          final storage3 = await backend.openStorage(backingFile);
+          final store3 = ZfaIdempotencyStore(
+            storage: storage3 as ZfaIdempotencyStorage,
+            ownerId: 'worker-3',
+          );
+          final cachedDecline = await store3.executeOnce<Map<String, Object?>>(
+            requestId: 'ChargeCard:ord-declined-1',
+            context: ZfaContext.root(clock: clock),
+            replayPolicy: ZfaReplayPolicy.safe,
+            encode: (o) => o,
+            decode: (w) => w,
+            action: (_) async {
+              terminalCalls++;
+              return Result<Map<String, Object?>, AppFailure>.ok(
+                <String, Object?>{'charged': true},
+              );
+            },
+          );
+          expect(terminalCalls, 1);
+          expect(cachedDecline.isErr, isTrue);
+          expect(cachedDecline.errorOrNull!.code, 'insufficient_funds');
+          await backend.closeStorage(storage3);
+        },
+      );
+
+      // 5. ZfaWalJournal + ZfaIntentRegistry + ZfaSupervisor recovery across
+      //    reopen
+      test(
+        'rehydrates persisted WAL wirePayload via the intent registry on reopen and preserves monotonic sequence numbers',
+        () async {
+          final dir = await _freshDir('zfa_wal_crash_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+
+          // Process 1: dispatch fails transiently, leaving an uncommitted record.
+          final storage1 = await backend.openStorage(backingFile);
+          final failingUseCase = _SupervisedCheckoutUseCase(
+            failWith: NetworkFailure.fromTrusted(
+              message: 'upstream timeout',
+              isRetryable: true,
+            ),
+          );
+          final supervisor1 = ZfaSupervisor(
+            storage: storage1 as ZfaJournalStorage,
+          )..registerUseCase<_CheckoutIntent, String>(
+            intentName: 'CheckoutIntent',
+            decodeIntent: (w) => _CheckoutIntent.fromWire(w).getOrThrow(),
+            useCase: failingUseCase,
+            replaySafe: true,
+          );
+          final dispatch1 = await supervisor1.dispatch(
+            'CheckoutIntent',
+            const _CheckoutIntent(
+              tenantId: 'ten-1',
+              orderId: 'ord-wal-1',
+              amountCents: 1200,
+            ).toWire(),
+            ZfaContext.root(),
+          );
+          expect(dispatch1.isErr, isTrue);
+          await backend.closeStorage(storage1);
+
+          // Process 2: reopen, recover the uncommitted record, dispatch seq=2.
+          final storage2 = await backend.openStorage(backingFile);
+          final healthyUseCase = _SupervisedCheckoutUseCase();
+          final supervisor2 = ZfaSupervisor(
+            storage: storage2 as ZfaJournalStorage,
+          )..registerUseCase<_CheckoutIntent, String>(
+            intentName: 'CheckoutIntent',
+            decodeIntent: (w) => _CheckoutIntent.fromWire(w).getOrThrow(),
+            useCase: healthyUseCase,
+            replaySafe: true,
+          );
+
+          final recovery = await supervisor2.recover(ZfaContext.root());
+          expect(recovery.isOk, isTrue);
+          expect(recovery.valueOrNull, 1);
+          expect(healthyUseCase.executed.single.orderId, 'ord-wal-1');
+
+          final dispatch2 = await supervisor2.dispatch(
+            'CheckoutIntent',
+            const _CheckoutIntent(
+              tenantId: 'ten-1',
+              orderId: 'ord-wal-2',
+              amountCents: 2400,
+            ).toWire(),
+            ZfaContext.root(),
+          );
+          expect(dispatch2.valueOrNull, 'receipt:ord-wal-2');
+
+          final allRecords = await supervisor2.journal.readAll();
+          expect(allRecords.map((r) => r.sequence), <int>[1, 2]);
+          expect(
+            allRecords.every((r) => r.status == ZfaWalStatus.committed),
+            isTrue,
+          );
+          await backend.closeStorage(storage2);
+        },
+      );
+
+      // 6. ZfaSyncOutbox<T, K> pending patch + delivered tombstone across reopen
+      test(
+        'persists pending outbox patches and delivered tombstones across reopen',
+        () async {
+          final dir = await _freshDir('zfa_outbox_crash_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          const codec = _OrderCodec();
+
+          // Process 1: enqueue a local patch, close before flush.
+          final storage1 = await backend.openStorage(backingFile);
+          final outbox1 = ZfaSyncOutbox<_OrderEntity, String>(
+            codec: codec,
+            storage: storage1 as ZfaOutboxStorage,
+          );
+          await outbox1.enqueue(
+            'ord-sync-1',
+            const _OrderPatch(<String, Object?>{'status': 'paid'}),
+            requestId: 'PayOrder:ord-sync-1',
+            context: ZfaContext.root(),
+          );
+          await backend.closeStorage(storage1);
+
+          // Process 2: reopen, flush with a disjoint remote patch, close.
+          final storage2 = await backend.openStorage(backingFile);
+          final outbox2 = ZfaSyncOutbox<_OrderEntity, String>(
+            codec: codec,
+            storage: storage2 as ZfaOutboxStorage,
+          );
+          final merged = await outbox2.flush(
+            const <String, ZorphyPatch<_OrderEntity>>{
+              'ord-sync-1': _OrderPatch(<String, Object?>{'carrier': 'UPS'}),
+            },
+          );
+          expect(merged.isOk, isTrue);
+          expect(
+            merged.valueOrNull!['ord-sync-1'],
+            const _OrderPatch(<String, Object?>{
+              'carrier': 'UPS',
+              'status': 'paid',
+            }),
+          );
+          await backend.closeStorage(storage2);
+
+          // Process 3: reopen — the delivered tombstone survived; nothing
+          // pending.
+          final storage3 = await backend.openStorage(backingFile);
+          final outbox3 = ZfaSyncOutbox<_OrderEntity, String>(
+            codec: codec,
+            storage: storage3 as ZfaOutboxStorage,
+          );
+          expect(await outbox3.pendingKeys, isEmpty);
+          await backend.closeStorage(storage3);
+        },
+      );
+    });
+  }
+}
+''';

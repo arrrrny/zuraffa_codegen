@@ -37,7 +37,10 @@ void main() {
   final cases = <String, List<String>>{
     'catalog': ['catalog', '--totally-bogus-flag'],
     'make': ['make', 'entity:Product', '--totally-bogus-flag'],
-    'proof': ['proof', 'check', '--strict'],
+    // `--strict` used to be the probe here, back when it was an unknown flag
+    // (the original #132 false green). It is now the ZFA009 gate, so the row
+    // probes with the genuine bogus flag like every other command.
+    'proof': ['proof', 'check', '--totally-bogus-flag'],
     'doctor': ['doctor', '--totally-bogus-flag'],
     'entity': [
       'entity',

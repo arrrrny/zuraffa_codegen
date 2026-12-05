@@ -1,5 +1,19 @@
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart';
+
+/// The `*Descriptor` names that are runtime INPUT rather than compiler-only
+/// surface: the sealed persistence family an application selects and passes to
+/// `ZuraffaBootstrap.initialize(persistence:)`, and the entity descriptor the
+/// `run` entrypoint registers.
+const Set<String> _runtimeInputDescriptors = <String>{
+  'ZfaPersistenceDescriptor',
+  'FileWalPersistenceDescriptor',
+  'SqlitePersistenceDescriptor',
+  'InMemoryPersistenceDescriptor',
+  'HiveCePersistenceDescriptor',
+  'ZorphyEntityDescriptor',
+};
 
 /// The curated Layer 3 public-export specification (ZFA-002 / issue #116).
 ///
@@ -20,12 +34,48 @@ void main() {
         contains('package:zorphy_annotation/zorphy_annotation.dart'),
       );
       // The compiler-only descriptors are never in the allowlist.
-      final all = spec.publicExports.values.expand((s) => s).toList();
+      final all = spec.publicExports.values.expand((s) => s).toSet();
       expect(all, isNot(contains('ZfaCapabilityDescriptor')));
       expect(
         all.where((s) => s.endsWith('Descriptor')),
-        isEmpty,
-        reason: 'no Zfa*Descriptor may appear in the curated allowlist',
+        equals(_runtimeInputDescriptors),
+        reason:
+            'the only *Descriptor names in the curated allowlist are runtime '
+            'INPUT — the persistence family an application passes to '
+            '`ZuraffaBootstrap.initialize(persistence:)` and the entity '
+            'descriptor `run` takes — every compiler-only Zfa*Descriptor stays '
+            'hidden',
+      );
+    });
+
+    test('names the durable runtime surface the emitted bootstrap exposes', () {
+      // Every core type in `ZuraffaBootstrap`'s public signature and public
+      // fields must be nameable through `package:zuraffa`, or an application
+      // cannot use the bootstrap it was handed.
+      final shown = const ZfaLayerSpec().publicExports[SpecUrls.zuraffaCore]!
+          .toSet();
+      for (final symbol in const <String>[
+        // `initialize(persistence:)` and its sealed variants.
+        'ZfaPersistenceDescriptor',
+        'FileWalPersistenceDescriptor',
+        'SqlitePersistenceDescriptor',
+        'InMemoryPersistenceDescriptor',
+        'HiveCePersistenceDescriptor',
+        // `registerUseCases`'s callback parameter.
+        'ZfaSupervisor',
+        // The public runtime fields.
+        'ZfaTaskRegistry',
+        'ZfaTaskRunner',
+        'ZfaIdempotencyStore',
+        'ZfaWalJournal',
+        'ZfaOutboxStorage',
+      ]) {
+        expect(shown, contains(symbol));
+      }
+      // The descriptor the `run` entrypoint takes lives in zorphy_annotation.
+      expect(
+        const ZfaLayerSpec().publicExports[SpecUrls.zorphyAnnotation],
+        contains('ZorphyEntityDescriptor'),
       );
     });
 

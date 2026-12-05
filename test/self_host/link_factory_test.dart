@@ -51,7 +51,7 @@ void main() {
         );
         expect(
           content,
-          contains('_context.throwIfDone();'),
+          contains('_context.throwIfCancelled();'),
           reason: '${op.path} must propagate ZfaContext cancellation/deadline',
         );
         expect(
@@ -122,11 +122,11 @@ final class InProcessZfaLink<T> implements core.ZfaLink<T> {
     core.ZfaContext? context,
     core.StreamBackpressurePolicy? backpressure,
   }) : _context = context ?? core.ZfaContext.root(),
-       _delegate = core.LoopbackZfaLink<T>(decoder, backpressure: backpressure);
+       _delegate = core.InMemoryZfaLink<T>(decoder, backpressure: backpressure);
 
   final core.ZfaContext _context;
 
-  final core.LoopbackZfaLink<T> _delegate;
+  final core.InMemoryZfaLink<T> _delegate;
 
   @override
   Stream<ZorphyPatch<T>> get patches {
@@ -135,7 +135,7 @@ final class InProcessZfaLink<T> implements core.ZfaLink<T> {
 
   @override
   Future<void> send(ZorphyPatch<T> patch) async {
-    _context.throwIfDone();
+    _context.throwIfCancelled();
     await _delegate.send(patch);
   }
 
@@ -188,7 +188,7 @@ final class IsolateZfaLink<T> implements core.ZfaLink<T> {
 
   @override
   Future<void> send(ZorphyPatch<T> patch) async {
-    _context.throwIfDone();
+    _context.throwIfCancelled();
     await _delegate.send(patch);
   }
 
@@ -239,7 +239,7 @@ final class SocketZfaLink<T> implements core.ZfaLink<T> {
 
   @override
   Future<void> send(ZorphyPatch<T> patch) async {
-    _context.throwIfDone();
+    _context.throwIfCancelled();
     await _delegate.send(patch);
   }
 
@@ -426,7 +426,9 @@ Future<void> main() async {
   var rejected = false;
   try {
     await rejecting.send(sent);
-  } on AppFailure {
+  } on ZfaContextAbortedException {
+    // Q3: the cancellation seam raises ZfaContextAbortedException wrapping
+    // the typed AppFailure — the adapter propagates the kernel's contract.
     rejected = true;
   }
   await rejecting.close();

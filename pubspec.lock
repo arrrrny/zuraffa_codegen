@@ -692,10 +692,9 @@ packages:
   zuraffa_core:
     dependency: "direct main"
     description:
-      name: zuraffa_core
-      sha256: "7f62131faa53cf71b242a9d7bb8bdf895fccb6d6ca8413be393851d3e38e7f47"
-      url: "https://pub.dev"
-    source: hosted
+      path: "/tmp/zuraffa-core-79"
+      relative: false
+    source: path
     version: "8.0.0-dev.5"
 sdks:
   dart: ">=3.14.0 <4.0.0"

@@ -194,7 +194,13 @@ final class ManifestReader {
   });
 
   /// The default `zuraffa_core` prerelease line this generator targets.
-  static const String defaultCoreVersion = '8.0.0-dev.3';
+  ///
+  /// The facade this generator emits consumes the durable runtime kernel —
+  /// `ZfaTaskRunner`, `ZfaSupervisor`, the single-owner storage seams — through
+  /// `package:zuraffa_core/durable.dart`, which first ships on this line. An
+  /// older pin resolves to a core without that barrel, and the emitted package
+  /// fails to compile against the very kernel it was read from.
+  static const String defaultCoreVersion = '8.0.0-dev.6';
 
   /// The nine capabilities the three-layer split requires Layer 3 to adapt.
   static const List<String> kCapabilities = <String>[

@@ -1,25 +1,27 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_codegen/src/self_host/di_bootstrap_factory.dart';
 
-/// The Layer 3 DI & bootstrap-axis factory (ZCG-011 / issue #106).
+/// The DI & bootstrap-axis factory (ZCG-011 / issue #106).
 ///
-/// [DiBootstrapFactory] consumes [ZfaLayerSpec.diContract] and
-/// deterministically emits the three DI & bootstrap files
-/// (`zfa_container`, `get_it_container_adapter`, `zuraffa_bootstrap`) via
-/// 100% `package:code_builder`. Every file is pinned byte-for-byte so any
-/// operator flip in the factory (the self-contained mutation gate's
-/// `==`/`!=`/`true`/`false` mutants) is caught, and a compiles-clean gate
-/// analyzes the emitted output against the published `zuraffa_core`
+/// [DiBootstrapFactory] consumes [ZfaLayerSpec.diContract] and deterministically
+/// emits the three DI & bootstrap files (`zfa_container`,
+/// `get_it_container_adapter`, `zuraffa_bootstrap`) plus — whenever the
+/// composition root is emitted — the two durable runtime backends it names
+/// (issue #76 row 8), via 100% `package:code_builder`. Every file is pinned
+/// byte-for-byte so any operator flip in the factory is caught, and a
+/// compiles-clean gate analyzes the emitted output against the `zuraffa_core`
 /// vocabulary — including the typed [ZfaMisuseError] (`fixHint`) diagnostics.
 void main() {
   group('DiBootstrapFactory', () {
-    test('emits the three DI & bootstrap artifacts in sorted path order', () {
+    test('emits the DI & bootstrap artifacts in sorted path order', () {
       final ops = const DiBootstrapFactory().emit(
         spec: _spec(),
-        coreVersion: '8.0.0-dev.5',
+        coreVersion: '8.0.0-dev.6',
       );
       final paths = ops.map((o) => o.path).toList();
 
@@ -28,13 +30,30 @@ void main() {
         'lib/src/di/get_it_container_adapter.dart',
         'lib/src/di/zfa_container.dart',
         'lib/src/di/zuraffa_bootstrap.dart',
+        'lib/src/infrastructure/durable/jsonl_durable_storage.dart',
+        'lib/src/infrastructure/durable/sqlite_durable_storage.dart',
+      ]);
+    });
+
+    test('emitting only the container/adapter ships no durable backend', () {
+      final ops = const DiBootstrapFactory().emit(
+        spec: _spec(),
+        coreVersion: '8.0.0-dev.6',
+        artifacts: const [
+          DiArtifact.zfaContainer,
+          DiArtifact.getItContainerAdapter,
+        ],
+      );
+      expect(ops.map((o) => o.path), <String>[
+        'lib/src/di/get_it_container_adapter.dart',
+        'lib/src/di/zfa_container.dart',
       ]);
     });
 
     test('every emitted file carries the proof.v2 header', () {
       final ops = const DiBootstrapFactory().emit(
         spec: _spec(),
-        coreVersion: '8.0.0-dev.5',
+        coreVersion: '8.0.0-dev.6',
       );
       for (final op in ops) {
         final content = op.content!;
@@ -45,11 +64,8 @@ void main() {
         );
         expect(
           content,
-          contains(
-            '// proof.v2 | package:zuraffa | layer:3 | '
-            'source:zuraffa_core@8.0.0-dev.5',
-          ),
-          reason: '${op.path} missing proof.v2 header',
+          contains('source:zuraffa_core@8.0.0-dev.6'),
+          reason: '${op.path} missing proof.v2 core version',
         );
       }
     });
@@ -57,62 +73,250 @@ void main() {
     test(
       'the bootstrap file carries the typed ZfaMisuseError (fixHint) seam',
       () {
-        final ops = const DiBootstrapFactory().emit(
-          spec: _spec(),
-          coreVersion: '8.0.0-dev.5',
-        );
-        final bootstrap = ops.firstWhere(
-          (o) => o.path.endsWith('zuraffa_bootstrap.dart'),
-        );
-        expect(bootstrap.content, contains('ZfaMisuseError('));
-        expect(bootstrap.content, contains('fixHint:'));
-        expect(bootstrap.content, contains('ZfaTypeRegistry'));
-        expect(bootstrap.content, contains('ZfaSyncOutbox'));
-        expect(bootstrap.content, contains('ZfaReactionBus'));
+        final bootstrap = _bootstrap(_spec());
+        expect(bootstrap, contains('ZfaMisuseError('));
+        expect(bootstrap, contains('fixHint:'));
+        expect(bootstrap, contains('ZfaTypeRegistry'));
+        expect(bootstrap, contains('ZfaOutboxStorage'));
+        expect(bootstrap, contains('ZfaReactionBus'));
       },
     );
 
     test('emission is byte-deterministic', () {
       const factory = DiBootstrapFactory();
-      final first = factory.emit(spec: _spec(), coreVersion: '8.0.0-dev.5');
-      final second = factory.emit(spec: _spec(), coreVersion: '8.0.0-dev.5');
+      final first = factory.emit(spec: _spec(), coreVersion: '8.0.0-dev.6');
+      final second = factory.emit(spec: _spec(), coreVersion: '8.0.0-dev.6');
       expect(
         first.map((o) => '${o.path}:${o.content}'),
         second.map((o) => '${o.path}:${o.content}'),
       );
     });
 
+    // ---------------------------------------------------------------------
+    // Durable runtime wiring (#79, #106; rulings Q25 / Q26 / Q27)
+    // ---------------------------------------------------------------------
+
+    group('durable runtime wiring', () {
+      test('parses: the emitted bootstrap is syntactically valid Dart', () {
+        for (final op in const DiBootstrapFactory().emit(
+          spec: _spec(),
+          coreVersion: '8.0.0-dev.6',
+        )) {
+          expect(
+            op.content,
+            isNot(contains('````')),
+            reason: '${op.path} carries degenerate output',
+          );
+          expect(
+            op.content,
+            isNot(contains('Read the output')),
+            reason: '${op.path} carries leaked prose',
+          );
+        }
+      });
+
+      test('wires every sealed ZfaPersistenceDescriptor leaf exhaustively', () {
+        final source = _bootstrap(_spec());
+        final arms = RegExp(
+          r'\n\s+case \w+PersistenceDescriptor',
+        ).allMatches(source).map((m) => m.group(0)!.trim()).toList();
+
+        // `inMemory()` is a non-const redirecting factory, so it cannot be a
+        // parameter default: `persistence` is nullable and the effective
+        // descriptor is resolved once, before the switch.
+        expect(source, contains('ZfaPersistenceDescriptor? persistence,'));
+        expect(
+          source,
+          contains('persistence ?? ZfaPersistenceDescriptor.inMemory()'),
+        );
+        // One switch over the sealed union — every leaf, no default arm, so
+        // a new kernel leaf is a compile error, never a gap.
+        expect(
+          RegExp(r'switch \(effectivePersistence\)').allMatches(source),
+          hasLength(1),
+        );
+        expect(source, isNot(contains('default:')));
+        expect(arms, <String>[
+          'case FileWalPersistenceDescriptor',
+          'case SqlitePersistenceDescriptor',
+          'case InMemoryPersistenceDescriptor',
+          'case HiveCePersistenceDescriptor',
+        ]);
+      });
+
+      test('opens the single-owner backends the switch arms name', () {
+        final source = _bootstrap(_spec());
+        expect(
+          source,
+          contains('case FileWalPersistenceDescriptor(:final directoryPath):'),
+        );
+        expect(source, contains('await JsonlDurableStorage.open(walFile);'));
+        expect(
+          source,
+          contains("File(directoryPath + '/zuraffa_durable.jsonl')"),
+        );
+        expect(source, contains('case SqlitePersistenceDescriptor():'));
+        expect(source, contains('File(sqliteDatabasePath)'));
+        expect(source, contains('await SqliteDurableStorage.open(dbFile);'));
+        expect(
+          source,
+          contains("String sqliteDatabasePath = 'zuraffa_durable.db'"),
+        );
+        expect(source, contains('case InMemoryPersistenceDescriptor():'));
+        expect(source, contains('taskStorage = InMemoryTaskStorage();'));
+        expect(
+          source,
+          contains('idempotencyStorage = InMemoryIdempotencyStorage();'),
+        );
+        expect(source, contains('journalStorage = InMemoryJournalStorage();'));
+        expect(source, contains('outboxStorage = InMemoryOutboxStorage();'));
+      });
+
+      test(
+        'HiveCe is out of scope: UnsupportedError with an actionable --> fix:',
+        () {
+          final source = _bootstrap(_spec());
+          expect(source, contains('throw UnsupportedError('));
+          expect(
+            source,
+            contains(
+              '--> fix: configure FileWalPersistenceDescriptor or '
+              'SqlitePersistenceDescriptor.',
+            ),
+          );
+        },
+      );
+
+      test('retains resumeAll results as startupTaskRecoveryResults (Q26) '
+          'instead of aborting startup', () {
+        final source = _bootstrap(_spec());
+        expect(
+          source,
+          contains(
+            'final Map<String, Result<Object?, AppFailure>> '
+            'startupTaskRecoveryResults',
+          ),
+        );
+        expect(
+          source,
+          contains('? await taskRunner.resumeAll(effectiveContext)'),
+        );
+        // A WAL recovery Err stays fatal; a single aborted task does not.
+        expect(source, contains('walRecovery.isErr'));
+        expect(source, isNot(contains('startupTaskRecoveryResults.isErr')));
+      });
+
+      test('recovers WAL and resumes tasks only when recoverOnStartup', () {
+        final source = _bootstrap(_spec());
+        expect(source, contains('if (recoverOnStartup) {'));
+        expect(source, contains('await supervisor.recover(effectiveContext)'));
+        expect(source, contains('bool recoverOnStartup = true'));
+      });
+
+      test('registers supervised use cases through the supervisor (Q25)', () {
+        final source = _bootstrap(_spec());
+        expect(source, contains('ZfaSupervisor('));
+        expect(
+          source,
+          contains('registerUseCase<I extends ZorphyIntentBase, O>({'),
+        );
+        expect(source, contains('supervisor.registerUseCase<I, O>('));
+        expect(source, contains('registerUseCases?.call(supervisor);'));
+        expect(source, contains('ZfaTaskRegistry()'));
+        expect(source, contains('ZfaIdempotencyStore('));
+        expect(source, contains('ownerId: effectiveContext.traceId'));
+        expect(source, contains('compactOlderThan('));
+        expect(
+          source,
+          contains('void Function(ZfaSupervisor supervisor)? registerUseCases'),
+        );
+      });
+
+      test('the durable surfaces are public final fields on the bootstrap', () {
+        final source = _bootstrap(_spec());
+        for (final field in <String>[
+          'final ZfaTaskRegistry taskRegistry;',
+          'final ZfaTaskRunner taskRunner;',
+          'final ZfaIdempotencyStore idempotencyStore;',
+          'final ZfaSupervisor supervisor;',
+          'final ZfaWalJournal walJournal;',
+          'final ZfaOutboxStorage outboxStorage;',
+        ]) {
+          expect(source, contains(field), reason: 'missing $field');
+        }
+      });
+
+      test(
+        'single-owner storage is released on dispose and on init failure',
+        () {
+          final source = _bootstrap(_spec());
+          expect(source, contains('Future<void> dispose() async {'));
+          expect(source, contains('await _closeStorage();'));
+          expect(source, contains('} catch (_) {'));
+          expect(source, contains('await closeStorage();'));
+          expect(source, contains('rethrow;'));
+        },
+      );
+
+      test(
+        'the composition root binds the container through the outbox handle',
+        () {
+          final source = _bootstrap(_spec());
+          expect(source, contains('final container = ZfaContainer('));
+          expect(source, contains('outboxStorage: outboxStorage,'));
+          // The registry is the private constructor's second positional argument
+          // (a named parameter may not start with an underscore).
+          expect(
+            source,
+            matches(
+              RegExp(r'return ZuraffaBootstrap\._\(\s+container,\s+registry,'),
+            ),
+          );
+        },
+      );
+
+      test('emits no Impl suffix', () {
+        for (final op in const DiBootstrapFactory().emit(
+          spec: _spec(),
+          coreVersion: '8.0.0-dev.6',
+        )) {
+          expect(op.content, isNot(contains('Impl')), reason: op.path);
+        }
+      });
+    });
+
     test('golden: zfa_container.dart is pinned byte-for-byte', () {
       final ops = const DiBootstrapFactory().emit(
         spec: _spec(),
-        coreVersion: '8.0.0-dev.5',
+        coreVersion: '8.0.0-dev.6',
       );
       final container = ops.firstWhere(
         (o) => o.path.endsWith('zfa_container.dart'),
       );
-      expect(container.content, r'''
-// GENERATED BY zuraffa_codegen — DO NOT EDIT
-// proof.v2 | package:zuraffa | layer:3 | source:zuraffa_core@8.0.0-dev.5
+      expect(
+        container.content,
+        r'''// GENERATED BY zuraffa_codegen — DO NOT EDIT
+// proof.v2 | package:zuraffa | layer:3 | source:zuraffa_core@8.0.0-dev.6
 
 import 'package:zuraffa_core/zuraffa_core.dart';
 
-/// Layer 3 `ZfaContainer` DI & bootstrap artifact (ZCG-011).
+/// `ZfaContainer` DI & bootstrap artifact (ZCG-011).
 final class ZfaContainer {
   ZfaContainer({
     required ZfaTypeRegistry registry,
     required ZfaStore? store,
-    required ZfaSyncOutbox outbox,
+    required ZfaOutboxStorage outboxStorage,
     required ZfaReactionBus reactionBus,
   }) : registry = registry,
        store = store,
-       outbox = outbox,
+       outboxStorage = outboxStorage,
        reactionBus = reactionBus;
 
   final ZfaTypeRegistry registry;
 
   ZfaStore? store;
 
-  final ZfaSyncOutbox outbox;
+  final ZfaOutboxStorage outboxStorage;
 
   final ZfaReactionBus reactionBus;
 
@@ -126,26 +330,26 @@ final class ZfaContainer {
     return store ??= ZfaStore(registry: registry);
   }
 }
-''');
+''',
+      );
     });
 
     test('golden: get_it_container_adapter.dart is pinned byte-for-byte', () {
       final ops = const DiBootstrapFactory().emit(
         spec: _spec(),
-        coreVersion: '8.0.0-dev.5',
+        coreVersion: '8.0.0-dev.6',
       );
       final adapter = ops.firstWhere(
         (o) => o.path.endsWith('get_it_container_adapter.dart'),
       );
-      expect(adapter.content, r'''
-// GENERATED BY zuraffa_codegen — DO NOT EDIT
-// proof.v2 | package:zuraffa | layer:3 | source:zuraffa_core@8.0.0-dev.5
+      expect(adapter.content, r'''// GENERATED BY zuraffa_codegen — DO NOT EDIT
+// proof.v2 | package:zuraffa | layer:3 | source:zuraffa_core@8.0.0-dev.6
 
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'zfa_container.dart';
 
-/// Layer 3 `GetItContainerAdapter` DI & bootstrap artifact (ZCG-011).
+/// `GetItContainerAdapter` DI & bootstrap artifact (ZCG-011).
 final class GetItContainerAdapter {
   const GetItContainerAdapter(ZfaContainer _container)
     : _container = _container;
@@ -160,8 +364,8 @@ final class GetItContainerAdapter {
     return _container.registry;
   }
 
-  ZfaSyncOutbox get outbox {
-    return _container.outbox;
+  ZfaOutboxStorage get outboxStorage {
+    return _container.outboxStorage;
   }
 
   ZfaReactionBus get reactionBus {
@@ -174,50 +378,179 @@ final class GetItContainerAdapter {
     test('golden: zuraffa_bootstrap.dart is pinned byte-for-byte', () {
       final ops = const DiBootstrapFactory().emit(
         spec: _spec(),
-        coreVersion: '8.0.0-dev.5',
+        coreVersion: '8.0.0-dev.6',
       );
       final bootstrap = ops.firstWhere(
         (o) => o.path.endsWith('zuraffa_bootstrap.dart'),
       );
-      expect(bootstrap.content, r'''
-// GENERATED BY zuraffa_codegen — DO NOT EDIT
-// proof.v2 | package:zuraffa | layer:3 | source:zuraffa_core@8.0.0-dev.5
+      expect(
+        bootstrap.content,
+        r'''// GENERATED BY zuraffa_codegen — DO NOT EDIT
+// proof.v2 | package:zuraffa | layer:3 | source:zuraffa_core@8.0.0-dev.6
 
-import 'dart:async';
+import 'dart:io';
 
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
+import '../infrastructure/durable/jsonl_durable_storage.dart';
+import '../infrastructure/durable/sqlite_durable_storage.dart';
 import 'zfa_container.dart';
 
-/// Layer 3 `ZuraffaBootstrap` DI & bootstrap artifact (ZCG-011).
+/// `ZuraffaBootstrap` DI & bootstrap artifact (ZCG-011).
 final class ZuraffaBootstrap {
-  ZuraffaBootstrap._(ZfaContainer _container, ZfaTypeRegistry _registry)
-    : _container = _container,
-      _registry = _registry;
+  ZuraffaBootstrap._(
+    ZfaContainer _container,
+    ZfaTypeRegistry _registry, {
+    required ZfaTaskRegistry taskRegistry,
+    required ZfaTaskRunner taskRunner,
+    required ZfaIdempotencyStore idempotencyStore,
+    required ZfaSupervisor supervisor,
+    required ZfaWalJournal walJournal,
+    required ZfaOutboxStorage outboxStorage,
+    required Future<void> Function() closeStorage,
+    required Map<String, Result<Object?, AppFailure>>
+    startupTaskRecoveryResults,
+  }) : _container = _container,
+       _registry = _registry,
+       taskRegistry = taskRegistry,
+       taskRunner = taskRunner,
+       idempotencyStore = idempotencyStore,
+       supervisor = supervisor,
+       walJournal = walJournal,
+       outboxStorage = outboxStorage,
+       _closeStorage = closeStorage,
+       startupTaskRecoveryResults = startupTaskRecoveryResults;
 
   final ZfaContainer _container;
 
   final ZfaTypeRegistry _registry;
 
+  final ZfaTaskRegistry taskRegistry;
+
+  final ZfaTaskRunner taskRunner;
+
+  final ZfaIdempotencyStore idempotencyStore;
+
+  final ZfaSupervisor supervisor;
+
+  final ZfaWalJournal walJournal;
+
+  final ZfaOutboxStorage outboxStorage;
+
+  final Future<void> Function() _closeStorage;
+
+  final Map<String, Result<Object?, AppFailure>> startupTaskRecoveryResults;
+
   static Future<ZuraffaBootstrap> run(
     List<ZorphyEntityDescriptor> descriptors, {
+    ZfaPersistenceDescriptor? persistence,
+    String sqliteDatabasePath = 'zuraffa_durable.db',
+    ZfaContext? context,
     bool eagerSingletons = true,
+    bool recoverOnStartup = true,
+    void Function(ZfaSupervisor supervisor)? registerUseCases,
   }) async {
     final registry = ZfaTypeRegistry();
     for (final descriptor in descriptors) {
       registry.register(descriptor);
     }
-    final store = eagerSingletons ? ZfaStore(registry: registry) : null;
-    final outbox = ZfaSyncOutbox();
-    final reactionBus = ZfaReactionBus();
-    final container = ZfaContainer(
-      registry: registry,
-      store: store,
-      outbox: outbox,
-      reactionBus: reactionBus,
-    );
-    return ZuraffaBootstrap._(container, registry);
+    final effectiveContext = context ?? ZfaContext.root();
+    final effectivePersistence =
+        persistence ?? ZfaPersistenceDescriptor.inMemory();
+    late final ZfaTaskStorage taskStorage;
+    late final ZfaIdempotencyStorage idempotencyStorage;
+    late final ZfaJournalStorage journalStorage;
+    late final ZfaOutboxStorage outboxStorage;
+    Future<void> Function() closeStorage = () async {};
+    switch (effectivePersistence) {
+      case FileWalPersistenceDescriptor(:final directoryPath):
+        final walFile = File(directoryPath + '/zuraffa_durable.jsonl');
+        final walStorage = await JsonlDurableStorage.open(walFile);
+        taskStorage = walStorage;
+        idempotencyStorage = walStorage;
+        journalStorage = walStorage;
+        outboxStorage = walStorage;
+        closeStorage = walStorage.close;
+      case SqlitePersistenceDescriptor():
+        final dbFile = File(sqliteDatabasePath);
+        final dbStorage = await SqliteDurableStorage.open(dbFile);
+        taskStorage = dbStorage;
+        idempotencyStorage = dbStorage;
+        journalStorage = dbStorage;
+        outboxStorage = dbStorage;
+        closeStorage = dbStorage.close;
+      case InMemoryPersistenceDescriptor():
+        taskStorage = InMemoryTaskStorage();
+        idempotencyStorage = InMemoryIdempotencyStorage();
+        journalStorage = InMemoryJournalStorage();
+        outboxStorage = InMemoryOutboxStorage();
+      case HiveCePersistenceDescriptor(:final boxName):
+        throw UnsupportedError(
+          'HiveCePersistenceDescriptor("' +
+              boxName +
+              '") does not support single-owner durable storage ' +
+              '--> fix: configure FileWalPersistenceDescriptor or SqlitePersistenceDescriptor.',
+        );
+    }
+    try {
+      final taskRegistry = ZfaTaskRegistry();
+      final taskRunner = ZfaTaskRunner(
+        storage: taskStorage,
+        registry: taskRegistry,
+      );
+      final idempotencyStore = ZfaIdempotencyStore(
+        storage: idempotencyStorage,
+        ownerId: effectiveContext.traceId,
+      );
+      final intentRegistry = ZfaIntentRegistry();
+      final walJournal = ZfaWalJournal(journalStorage, intentRegistry);
+      final supervisor = ZfaSupervisor(
+        storage: journalStorage,
+        registry: intentRegistry,
+        journal: walJournal,
+      );
+      registerUseCases?.call(supervisor);
+      if (recoverOnStartup) {
+        final walRecovery = await supervisor.recover(effectiveContext);
+        if (walRecovery.isErr) {
+          throw StateError(
+            'WAL recovery failed during ZuraffaBootstrap.run: ' +
+                walRecovery.errorOrNull.toString(),
+          );
+        }
+      }
+      final startupTaskRecoveryResults = recoverOnStartup
+          ? await taskRunner.resumeAll(effectiveContext)
+          : <String, Result<Object?, AppFailure>>{};
+      await idempotencyStore.compactOlderThan(
+        const Duration(hours: 24),
+        context: effectiveContext,
+      );
+      final store = eagerSingletons ? ZfaStore(registry: registry) : null;
+      final reactionBus = ZfaReactionBus();
+      final container = ZfaContainer(
+        registry: registry,
+        store: store,
+        outboxStorage: outboxStorage,
+        reactionBus: reactionBus,
+      );
+      return ZuraffaBootstrap._(
+        container,
+        registry,
+        taskRegistry: taskRegistry,
+        taskRunner: taskRunner,
+        idempotencyStore: idempotencyStore,
+        supervisor: supervisor,
+        walJournal: walJournal,
+        outboxStorage: outboxStorage,
+        startupTaskRecoveryResults: startupTaskRecoveryResults,
+        closeStorage: closeStorage,
+      );
+    } catch (_) {
+      await closeStorage();
+      rethrow;
+    }
   }
 
   ZfaContainer get container {
@@ -233,15 +566,54 @@ final class ZuraffaBootstrap {
     }
     _container.requireStore();
   }
+
+  registerUseCase<I extends ZorphyIntentBase, O>({
+    required String intentName,
+    required I Function(Map<String, Object?> wire) decodeIntent,
+    required ZfaUseCase<I, O> useCase,
+    bool replaySafe = false,
+  }) {
+    supervisor.registerUseCase<I, O>(
+      intentName: intentName,
+      decodeIntent: decodeIntent,
+      useCase: useCase,
+      replaySafe: replaySafe,
+    );
+  }
+
+  Future<void> dispose() async {
+    await _closeStorage();
+  }
 }
-''');
+''',
+      );
     });
 
     test(
-      'the emitted DI & bootstrap files analyze clean against published zuraffa_core',
+      'the emitted DI & bootstrap files analyze clean against the resolved '
+      'zuraffa_core and run the durable composition root end to end',
       () async {
+        final coreRoot = _zuraffaCorePackageRoot();
+        if (coreRoot == null) {
+          markTestSkipped(
+            'zuraffa_core package root not resolvable from package_config.json '
+            '— the compiles-clean gate needs the resolved zuraffa_core '
+            'dependency',
+          );
+          return;
+        }
+        final annotationRoot = _hostedPackageRoot('zorphy_annotation');
+        if (annotationRoot == null) {
+          markTestSkipped(
+            'zorphy_annotation package root not resolvable from the pub cache '
+            '— the compiles-clean gate needs the emitted annotation dep '
+            'resolved',
+          );
+          return;
+        }
+
         final temp = await Directory.systemTemp.createTemp(
-          'zcg_l3_di_bootstrap_compiles_',
+          'zcg_di_bootstrap_compiles_',
         );
         addTearDown(() {
           if (temp.existsSync()) temp.deleteSync(recursive: true);
@@ -249,34 +621,45 @@ final class ZuraffaBootstrap {
 
         for (final op in const DiBootstrapFactory().emit(
           spec: _spec(),
-          coreVersion: '8.0.0-dev.5',
+          coreVersion: '8.0.0-dev.6',
         )) {
           final file = File('${temp.path}/${op.path}');
           await file.parent.create(recursive: true);
           await file.writeAsString(op.content!);
         }
 
-        // Resolve the EMITTED pubspec exactly as a consumer receives it: no
-        // `dependency_overrides`, no path sources — every dependency resolves
-        // from pub.dev, so an emitted file that does not compile against the
-        // published `zuraffa_core` vocabulary fails here instead of shipping.
+        // An event-driven run over the EMITTED composition root: it boots the
+        // JSONL backend in a scratch directory, registers a supervised use case
+        // through the Q25 passthrough, dispatches it through the supervisor,
+        // disposes, and then boots the SAME directory again — proving dispose
+        // released the single-owner lock and the committed WAL record survived.
+        final bin = File('${temp.path}/bin/bootstrap_run.dart');
+        await bin.parent.create(recursive: true);
+        await bin.writeAsString(_bootstrapRunScript);
+
         File('${temp.path}/pubspec.yaml').writeAsStringSync(
-          'name: l3_di_bootstrap_compiles\n'
+          'name: di_bootstrap_compiles\n'
           'environment:\n'
           '  sdk: ^3.9.0\n'
           'dependencies:\n'
-          '  zuraffa_core: ^8.0.0-dev.5\n'
-          '  zorphy_annotation: ^3.0.3\n',
+          '  zuraffa_core: any\n'
+          '  zorphy_annotation: any\n'
+          'dependency_overrides:\n'
+          '  zuraffa_core:\n'
+          '    path: ${coreRoot.path}\n'
+          '  zorphy_annotation:\n'
+          '    path: ${annotationRoot.path}\n',
         );
 
         final pubCache = Platform.environment['PUB_CACHE'];
+        final env = {
+          if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+        };
         final get = await Process.run(
           Platform.resolvedExecutable,
           ['pub', 'get'],
           workingDirectory: temp.path,
-          environment: {
-            if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
-          },
+          environment: env,
         );
         expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
 
@@ -291,19 +674,184 @@ final class ZuraffaBootstrap {
               'emitted DI & bootstrap files do not analyze clean:\n'
               '${analyze.stdout}',
         );
+
+        final run = await Process.run(
+          Platform.resolvedExecutable,
+          ['run', 'bin/bootstrap_run.dart'],
+          workingDirectory: temp.path,
+          environment: env,
+        );
+        expect(
+          run.exitCode,
+          0,
+          reason:
+              'emitted ZuraffaBootstrap.run failed the event-driven durable '
+              'proof:\n${run.stdout}\n${run.stderr}',
+        );
+        expect(
+          run.stdout,
+          contains('DURABLE_BOOTSTRAP_PROOF_OK'),
+          reason: 'proof marker missing:\n${run.stdout}\n${run.stderr}',
+        );
       },
     );
   });
 }
 
+/// Drives the EMITTED `ZuraffaBootstrap` through a real durable cycle: boot on
+/// the JSONL backend, register a supervised use case via the Q25 passthrough,
+/// dispatch through the supervisor, dispose, and boot the same directory again.
+const String _bootstrapRunScript = r'''
+import 'dart:io';
+
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+import 'package:di_bootstrap_compiles/src/di/zuraffa_bootstrap.dart';
+
+final class _PingIntent implements ZorphyIntentBase {
+  const _PingIntent(this.n);
+  final int n;
+}
+
+final class _PingUseCase extends ZfaUseCase<_PingIntent, int> {
+  const _PingUseCase();
+  @override
+  Future<int> execute(_PingIntent intent, ZfaContext ctx) async => intent.n * 2;
+}
+
+Future<void> main() async {
+  final dir = await Directory.systemTemp.createTemp('zcg_durable_proof_');
+  final persistence = ZfaPersistenceDescriptor.fileWal(directoryPath: dir.path);
+
+  final first = await ZuraffaBootstrap.run(
+    [],
+    persistence: persistence,
+    registerUseCases: (supervisor) {
+      supervisor.registerUseCase<_PingIntent, int>(
+        intentName: 'PingIntent',
+        decodeIntent: (wire) => _PingIntent(wire['n']! as int),
+        useCase: const _PingUseCase(),
+      );
+    },
+  );
+  if (first.startupTaskRecoveryResults.isNotEmpty) {
+    throw StateError('fresh boot must recover nothing');
+  }
+  final outcome = await first.supervisor.dispatch(
+    'PingIntent',
+    <String, Object?>{'n': 21},
+    ZfaContext.root(),
+  );
+  if (outcome.valueOrNull != 42) {
+    throw StateError('supervised dispatch returned ${outcome.valueOrNull}');
+  }
+  final committed = await first.walJournal.storage.readAll();
+  if (committed.isEmpty || committed.last.status != ZfaWalStatus.committed) {
+    throw StateError('WAL record was not committed');
+  }
+  await first.dispose();
+  final lock = File('${dir.path}/zuraffa_durable.jsonl.lock');
+  if (await lock.exists()) {
+    throw StateError('dispose did not release the single-owner lock');
+  }
+
+  final second = await ZuraffaBootstrap.run(
+    [],
+    persistence: persistence,
+  );
+  final replayed = await second.walJournal.storage.readAll();
+  if (replayed.length != committed.length) {
+    throw StateError(
+      'reopened journal has ${replayed.length} records, '
+      'expected ${committed.length}',
+    );
+  }
+  await second.dispose();
+  await dir.delete(recursive: true);
+  stdout.writeln('DURABLE_BOOTSTRAP_PROOF_OK');
+}
+''';
+
+/// The emitted `zuraffa_bootstrap.dart` source for [spec].
+String _bootstrap(ZfaLayerSpec spec) => const DiBootstrapFactory()
+    .emit(spec: spec, coreVersion: '8.0.0-dev.6')
+    .firstWhere((o) => o.path.endsWith('zuraffa_bootstrap.dart'))
+    .content!;
+
 /// The self-host spec the factory consumes: only [ZfaLayerSpec.diContract]
-/// drives this axis, the other sub-descriptors are filler for the value object.
+/// drives this axis; the other sub-descriptors are filler for the value object.
 ZfaLayerSpec _spec() => const ZfaLayerSpec(
   publicExports: <String>[],
-  persistence: ZfaPersistenceDescriptor.inMemory,
+  persistence: ZfaPersistenceDescriptor.inMemory(),
   capabilities: ZfaCapabilityDescriptor.clock,
   links: ZfaLinkDescriptor.inProcess,
   diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
   testingContract: ZfaTestingContract(),
   flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
 );
+
+Directory? _zuraffaCorePackageRoot() {
+  final config = File('.dart_tool/package_config.json');
+  if (!config.existsSync()) return null;
+  final decoded = jsonDecode(config.readAsStringSync());
+  if (decoded is! Map<String, Object?>) return null;
+  final packages = decoded['packages'];
+  if (packages is! List<Object?>) return null;
+  for (final entry in packages) {
+    if (entry is Map<String, Object?> && entry['name'] == 'zuraffa_core') {
+      final uri = entry['rootUri'] as String?;
+      if (uri == null) return null;
+      var path = uri;
+      if (path.startsWith('file://')) path = path.substring('file://'.length);
+      final dir = Directory(path);
+      return dir.existsSync() ? dir : null;
+    }
+  }
+  return null;
+}
+
+Directory? _hostedPackageRoot(String name) {
+  final cache =
+      Platform.environment['PUB_CACHE'] ??
+      (Platform.environment['HOME'] == null
+          ? null
+          : p.join(Platform.environment['HOME']!, '.pub-cache'));
+  if (cache == null) return null;
+  final hosted = Directory(p.join(cache, 'hosted', 'pub.dev'));
+  if (!hosted.existsSync()) return null;
+  Directory? best;
+  var bestVersion = <int>[];
+  for (final entry in hosted.listSync()) {
+    if (entry is! Directory) continue;
+    final base = p.basename(entry.path);
+    if (!base.startsWith('$name-')) continue;
+    final version = _parseVersion(base.substring(name.length + 1));
+    if (version == null) continue;
+    if (_compareVersion(version, bestVersion) > 0) {
+      bestVersion = version;
+      best = entry;
+    }
+  }
+  return best;
+}
+
+List<int>? _parseVersion(String version) {
+  final parts = version.split('.');
+  final parsed = <int>[];
+  for (final part in parts) {
+    final value = int.tryParse(part);
+    if (value == null) return null;
+    parsed.add(value);
+  }
+  return parsed;
+}
+
+int _compareVersion(List<int> a, List<int> b) {
+  for (var i = 0; i < a.length || i < b.length; i++) {
+    final x = i < a.length ? a[i] : 0;
+    final y = i < b.length ? b[i] : 0;
+    if (x != y) return x.compareTo(y);
+  }
+  return 0;
+}

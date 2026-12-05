@@ -9,7 +9,7 @@
 ///
 /// Emission is 100% `package:code_builder` (zero `StringBuffer`), byte-deterministic,
 /// and every emitted transport propagates the `ZfaContext` cancellation token
-/// and `Deadline` budget (via `ZfaContext.throwIfDone`) and a
+/// and `Deadline` budget (via `ZfaContext.throwIfCancelled`) and a
 /// `StreamBackpressurePolicy` (`dropOldest` / `dropLatest` / `failOnOverflow`)
 /// across the isolate and socket boundaries.
 library;
@@ -60,7 +60,7 @@ final class LinkFactory {
 
   /// The core concrete transport the emitted adapter delegates to.
   String _delegateType(ZfaLinkDescriptor transport) => switch (transport) {
-    ZfaLinkDescriptor.inProcess => 'LoopbackZfaLink',
+    ZfaLinkDescriptor.inProcess => 'InMemoryZfaLink',
     ZfaLinkDescriptor.isolate => 'IsolateZfaLink',
     ZfaLinkDescriptor.socket => 'SocketZfaLink',
   };
@@ -201,7 +201,9 @@ final class LinkFactory {
             ..type = refer('ZorphyPatch<T>'),
         ),
       )
-      ..body = Code('_context.throwIfDone();\nawait _delegate.send(patch);'),
+      ..body = Code(
+        '_context.throwIfCancelled();\nawait _delegate.send(patch);',
+      ),
   );
 
   /// The `close` method — tears the delegate down.

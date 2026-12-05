@@ -79,6 +79,132 @@ void main() {
     });
   });
 
+  group('proof check verdict output', () {
+    /// A `ZfaTask` whose `extractIdentity` reads the wall clock (ZFA009).
+    void nondeterministicTask() {
+      File('${root.path}/lib/order_task.dart')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('''
+ZfaTask<Object?, Object?> buildTask(Object? input) => ZfaTask<Object?, Object?>(
+      name: 'Order',
+      version: 1,
+      input: input,
+      extractIdentity: (item) => <String, Object?>{'ts': DateTime.now()},
+      phases: const <ZfaTaskPhase<Object?, Object?>>[],
+    );
+''');
+    }
+
+    test('prints a PASS summary line on a clean tree', () async {
+      receiptFor('lib/generated/product.zfa.dart');
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final code = await proofCommand().run([
+        'check',
+      ], CliRunContext(stdout: out, stderr: err, cwd: root.path));
+      expect(code, ExitProtocol.success);
+      expect(out.toString(), contains('PASS: zfa proof check'));
+      expect(out.toString(), contains('strict=false'));
+    });
+
+    test(
+      'prints a FAIL summary line, and the error count, on a violation',
+      () async {
+        nondeterministicTask();
+        final out = StringBuffer();
+        final err = StringBuffer();
+        final code = await proofCommand().run([
+          'check',
+          '--strict',
+        ], CliRunContext(stdout: out, stderr: err, cwd: root.path));
+        expect(code, ExitProtocol.failure);
+        expect(out.toString(), contains('FAIL: zfa proof check'));
+        expect(out.toString(), contains('(1 error(s), 0 warning(s)'));
+        expect(out.toString(), contains('strict=true'));
+      },
+    );
+
+    test('--json emits a machine-readable report and no prose', () async {
+      nondeterministicTask();
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final code = await proofCommand().run([
+        'check',
+        '--strict',
+        '--json',
+      ], CliRunContext(stdout: out, stderr: err, cwd: root.path));
+      expect(code, ExitProtocol.failure);
+      expect(err.toString(), isEmpty);
+
+      final report = jsonDecode(out.toString()) as Map<String, Object?>;
+      expect(report['status'], 'FAIL');
+      expect(report['strict'], isTrue);
+      expect(report['projectRoot'], root.path);
+      expect(report['summary'], {'errors': 1, 'warnings': 0, 'total': 1});
+
+      final diagnostics = report['diagnostics'] as List<Object?>;
+      final finding = diagnostics.single as Map<String, Object?>;
+      expect(finding['code'], 'ZFA009');
+      expect(finding['severity'], 'error');
+      expect(finding['filePath'], 'lib/order_task.dart');
+      expect(finding['line'], greaterThan(0));
+      expect(finding['message'], contains('DateTime.now'));
+      expect(finding['fixHint'], isNot(contains('--> fix:')));
+    });
+
+    test('--json reports a warning as a warning when not strict', () async {
+      nondeterministicTask();
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final code = await proofCommand().run([
+        'check',
+        '--json',
+      ], CliRunContext(stdout: out, stderr: err, cwd: root.path));
+      expect(code, ExitProtocol.success);
+
+      final report = jsonDecode(out.toString()) as Map<String, Object?>;
+      expect(report['status'], 'PASS');
+      expect(report['strict'], isFalse);
+      expect(report['summary'], {'errors': 0, 'warnings': 1, 'total': 1});
+      final diagnostics = report['diagnostics'] as List<Object?>;
+      expect(
+        (diagnostics.single as Map<String, Object?>)['severity'],
+        'warning',
+      );
+    });
+
+    test('--json emits no diagnostics at all on a clean tree', () async {
+      receiptFor('lib/generated/product.zfa.dart');
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final code = await proofCommand().run([
+        'check',
+        '--json',
+      ], CliRunContext(stdout: out, stderr: err, cwd: root.path));
+      expect(code, ExitProtocol.success);
+
+      final report = jsonDecode(out.toString()) as Map<String, Object?>;
+      expect(report['status'], 'PASS');
+      expect(report['diagnostics'], isEmpty);
+      expect(out.toString(), isNot(contains('PASS:')));
+    });
+
+    test('--json=<value> is a usage error, never a silent no-op', () async {
+      receiptFor('lib/generated/product.zfa.dart');
+      expect(
+        () => runProof(['check', '--json=true']),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    test('--strict=<value> is a usage error, never a silent no-op', () async {
+      expect(
+        () => runProof(['check', '--strict=yes']),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+  });
+
   group('registration', () {
     test('proof registers on a CliRunner', () {
       final runner = CliRunner(staleness: _QuietStaleness())

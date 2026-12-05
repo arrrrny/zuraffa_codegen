@@ -133,6 +133,28 @@ void main() {
       expect(violations, hasLength(3));
     });
 
+    test('rejects an enum or extension type with an Impl suffix', () {
+      // The ban is on the suffix wherever a type is declared (AGENTS.md:
+      // "Never name a class ... with Impl"), not only on classes: an enum
+      // and an extension type are types a reader meets exactly the same way.
+      final violations = BoundaryHygieneAuditor().auditSource(
+        source:
+            'enum SyncStrategyImpl { eager, lazy }\n'
+            'extension type OrderIdImpl(String value) {}\n',
+        filePath: 'lib/src/data/sync_strategy.dart',
+      );
+
+      expect(violations.map((v) => v.code), everyElement('ZFA003'));
+      expect(violations, hasLength(2));
+      expect(violations.map((v) => v.message), [
+        contains('enum "SyncStrategyImpl"'),
+        contains('extension type "OrderIdImpl"'),
+      ]);
+      // The finding sits on the name, on its own declaration line.
+      expect(violations[0].line, 1);
+      expect(violations[1].line, 2);
+    });
+
     test('rejects an _impl.dart filename', () {
       write(
         'lib/src/data/datasources/product_datasource_impl.dart',
@@ -163,9 +185,14 @@ void main() {
             '}\n',
       );
 
-      final violations = audit();
+      // The repository fixture also carries a `.fromJson` call, which the
+      // additive ZFA012 rule now reports by design; this test pins ZFA004.
+      final violations = audit().where((v) => v.code == 'ZFA004');
       expect(violations, hasLength(1));
-      expect(violations.single.code, 'ZFA004');
+      expect(
+        violations.single.path,
+        'lib/src/domain/mappers/product_mapper.dart',
+      );
     });
 
     test('forbids a data/datasources import inside lib/src/presentation', () {
@@ -239,6 +266,48 @@ void main() {
         expect(audit(), isEmpty);
       },
     );
+
+    test('exempts buildTask on a ZfaDurableUseCase: it returns a ZfaTask, '
+        'not a Result, and takes no context', () {
+      write(
+        'lib/application/checkout_order_usecase.dart',
+        'final class CheckoutOrderUseCase\n'
+            '    extends ZfaDurableUseCase<CheckoutIntent, String> {\n'
+            '  const CheckoutOrderUseCase(super.runner);\n'
+            '\n'
+            '  @override\n'
+            '  ZfaTask<CheckoutIntent, String> buildTask(CheckoutIntent input) {\n'
+            '    return ZfaTask<CheckoutIntent, String>(\n'
+            "      name: 'CheckoutOrder',\n"
+            '      version: 1,\n'
+            '      input: input,\n'
+            "      extractIdentity: (input) => <String, Object?>{'id': input.id},\n"
+            '      encodeInitialInput: (input) => input.toWire(),\n'
+            "      decodeFinalOutput: (wire) => wire['id']! as String,\n"
+            '      phases: const <ZfaTaskPhase<Object?, Object?>>[],\n'
+            '    );\n'
+            '  }\n'
+            '}\n',
+      );
+
+      expect(audit(), isEmpty);
+    });
+
+    test('still rejects a buildTask method on a plain (non-durable) UseCase', () {
+      write(
+        'lib/application/checkout_order_usecase.dart',
+        'final class CheckoutOrderUseCase {\n'
+            '  ZfaTask<CheckoutIntent, String> buildTask(CheckoutIntent input) {\n'
+            '    throw UnimplementedError();\n'
+            '  }\n'
+            '}\n',
+      );
+
+      final violations = audit();
+      expect(violations, hasLength(1));
+      expect(violations.single.code, 'ZFA006');
+      expect(violations.single.message, contains('buildTask'));
+    });
   });
 
   group('ZFA007 — no lifecycle booleans', () {
