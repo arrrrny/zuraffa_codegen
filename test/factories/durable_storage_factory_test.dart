@@ -543,6 +543,43 @@ void main() {
         },
       );
 
+      // 2b. The stale-lock half of single ownership: a lock left behind by a
+      //     CRASHED holder names a pid that no longer exists, and `open()`
+      //     must reclaim it. This is what makes crash recovery possible at
+      //     all — a store whose dead owner blocks every reopen could never
+      //     resume. (`kill -0 <deadPid>` exits 1 rather than throwing, so
+      //     liveness must be read from the exit code, never from the absence
+      //     of an exception.)
+      test(
+        'reclaims a stale lock left by a crashed process (dead holder pid) '
+        'and then opens cleanly',
+        () async {
+          final dir = await _freshDir('zfa_stale_lock_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+
+          // A pid that is guaranteed dead: spawn a child that exits at once
+          // and wait for it, so its pid is a real, already-reaped process.
+          final exited = await Process.run(Platform.resolvedExecutable, <
+            String
+          >['--version']);
+          expect(exited.exitCode, 0);
+          // The lock a crashed process would have left: never deleted.
+          final lockFile = File('${backingFile.path}.lock');
+          await lockFile.writeAsString('${exited.pid}');
+          expect(await lockFile.exists(), isTrue);
+
+          final reclaimed = await backend.openStorage(backingFile);
+          // The stale lock is replaced by THIS holder's lock, not left stale.
+          expect(await lockFile.exists(), isTrue);
+          expect(
+            int.tryParse((await lockFile.readAsString()).trim()),
+            isNot(exited.pid),
+            reason: 'the dead holder\'s pid must not survive the reclaim',
+          );
+          await backend.closeStorage(reclaimed);
+        },
+      );
+
       // 3. Multi-phase ZfaTaskRunner crash mid-phase -> reopen -> resumeAll
       test(
         'recovers mid-phase crashed task from persisted checkpoint on reopen',
@@ -714,6 +751,175 @@ void main() {
           );
           expect(resumeOutcome.valueOrNull, 'rcpt-ord-77');
           expect(log, <String>['exec:capture_payment']);
+          await backend.closeStorage(storage2);
+        },
+      );
+
+      // 3b. A failing phase rolls the task back through the REAL runner:
+      //     reverse compensation over the generated backend's persisted
+      //     checkpoints, then a terminal record resumeAll never picks up.
+      test(
+        'rolls back a failed task via compensatePending then reverse compensate, persists the terminal record, and never resumes it',
+        () async {
+          final dir = await _freshDir('zfa_task_rollback_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+
+          final log = <String>[];
+          ZfaTask<_CheckoutIntent, String> buildCheckoutTask({
+            required bool failInPhase3,
+          }) => ZfaTask<_CheckoutIntent, String>(
+            name: 'CheckoutOrder',
+            version: 1,
+            input: const _CheckoutIntent(
+              tenantId: 'ten-1',
+              orderId: 'ord-88',
+              amountCents: 6100,
+            ),
+            extractIdentity: (input) => <String, Object?>{
+              'tenantId': input.tenantId,
+              'orderId': input.orderId,
+            },
+            encodeInitialInput: (input) => input.toWire(),
+            decodeFinalOutput: (wire) => wire['receiptId']! as String,
+            phases: <ZfaTaskPhase<Map<String, Object?>, Map<String, Object?>>>[
+              ZfaTaskPhase<Map<String, Object?>, Map<String, Object?>>(
+                name: 'reserve_inventory',
+                decodeInput: (w) => w,
+                encodeInput: (i) => i,
+                decodeOutput: (w) => w,
+                encodeOutput: (o) => o,
+                execute: (input, runtime) async {
+                  log.add('exec:reserve_inventory');
+                  return Result<Map<String, Object?>, AppFailure>.ok(
+                    <String, Object?>{
+                      'reservationId': 'res-${input['orderId']}',
+                      'orderId': input['orderId'],
+                    },
+                  );
+                },
+                compensate: (output, runtime) async {
+                  log.add('comp:reserve_inventory:${output['reservationId']}');
+                  return const Result<void, AppFailure>.ok(null);
+                },
+              ),
+              ZfaTaskPhase<Map<String, Object?>, Map<String, Object?>>(
+                name: 'capture_payment',
+                decodeInput: (w) => w,
+                encodeInput: (i) => i,
+                decodeOutput: (w) => w,
+                encodeOutput: (o) => o,
+                execute: (input, runtime) async {
+                  log.add('exec:capture_payment');
+                  // Each phase's input is the previous phase's OUTPUT, so the
+                  // chain forwards `orderId` explicitly.
+                  return Result<Map<String, Object?>, AppFailure>.ok(
+                    <String, Object?>{
+                      'paymentId': 'pay-${input['orderId']}',
+                      'orderId': input['orderId'],
+                    },
+                  );
+                },
+                compensate: (output, runtime) async {
+                  log.add('comp:capture_payment:${output['paymentId']}');
+                  return const Result<void, AppFailure>.ok(null);
+                },
+              ),
+              ZfaTaskPhase<Map<String, Object?>, Map<String, Object?>>(
+                name: 'issue_refund',
+                decodeInput: (w) => w,
+                encodeInput: (i) => i,
+                decodeOutput: (w) => w,
+                encodeOutput: (o) => o,
+                execute: (input, runtime) async {
+                  log.add('exec:issue_refund');
+                  if (failInPhase3) {
+                    return Result<Map<String, Object?>, AppFailure>.err(
+                      PolicyDeniedFailure.fromTrusted(
+                        message: 'refund blocked',
+                        isRetryable: false,
+                        code: 'refund_blocked',
+                      ),
+                    );
+                  }
+                  return Result<Map<String, Object?>, AppFailure>.ok(
+                    <String, Object?>{
+                      'receiptId': 'rcpt-${input['orderId']}',
+                    },
+                  );
+                },
+                // The failing phase's own checkpoint is PENDING, so this is
+                // the first compensation to run — ahead of the committed
+                // phases' reverse `compensate` sweep.
+                compensatePending: (pendingInput, runtime) async {
+                  log.add('compPending:issue_refund:${pendingInput['orderId']}');
+                  return const Result<void, AppFailure>.ok(null);
+                },
+              ),
+            ],
+          );
+
+          // Process 1: phases 1 and 2 commit, phase 3 fails -> rollback.
+          final storage1 = await backend.openStorage(backingFile);
+          final runner1 = ZfaTaskRunner(storage: storage1 as ZfaTaskStorage);
+          final failedTask = buildCheckoutTask(failInPhase3: true);
+          final outcome = await runner1.runOrResume(failedTask, ZfaContext.root());
+          expect(outcome.isErr, isTrue);
+          expect(outcome.errorOrNull!.code, 'refund_blocked');
+
+          // Reverse order, failing phase first, through the persisted
+          // checkpoints: nothing re-executes, every step is compensated.
+          expect(log, <String>[
+            'exec:reserve_inventory',
+            'exec:capture_payment',
+            'exec:issue_refund',
+            'compPending:issue_refund:ord-88',
+            'comp:capture_payment:pay-ord-88',
+            'comp:reserve_inventory:res-ord-88',
+          ]);
+
+          // The terminal record is on disk in the generated backend, not just
+          // in the runner's memory.
+          final persisted = await (storage1 as ZfaTaskStorage).loadTask(
+            failedTask.taskId,
+          );
+          expect(persisted, isNotNull);
+          expect(persisted!.status, ZfaTaskStatus.failed);
+          await backend.closeStorage(storage1);
+          log.clear();
+
+          // Process 2: reopen. A compensated task is terminal: the sweep
+          // must answer nothing and fire no callback.
+          final storage2 = await backend.openStorage(backingFile);
+          final runner2 = ZfaTaskRunner(
+            storage: storage2 as ZfaTaskStorage,
+            registry: ZfaTaskRegistry()
+              ..register<_CheckoutIntent, String>(
+                taskName: 'CheckoutOrder',
+                decodeInitialInput: (w) =>
+                    _CheckoutIntent.fromWire(w).getOrThrow(),
+                buildTask: (_) => buildCheckoutTask(failInPhase3: false),
+              ),
+          );
+          final resumed = await runner2.resumeAll(ZfaContext.root());
+          expect(resumed, isEmpty);
+          expect(log, isEmpty);
+
+          // Re-invoking the same identity is a RETRY, not a replay: the
+          // kernel treats `failed` as re-runnable. The committed phases 1 and
+          // 2 are skipped (their checkpoints survive the rollback), only the
+          // failed phase re-runs, nothing is compensated again, and the task
+          // now completes.
+          final replay = await runner2.runOrResume(
+            buildCheckoutTask(failInPhase3: false),
+            ZfaContext.root(),
+          );
+          expect(replay.isOk, isTrue);
+          expect(replay.valueOrNull, 'rcpt-ord-88');
+          expect(log, <String>['exec:issue_refund']);
+          final retried = await (storage2 as ZfaTaskStorage).loadTask(
+            buildCheckoutTask(failInPhase3: false).taskId,
+          );
+          expect(retried!.status, ZfaTaskStatus.completed);
           await backend.closeStorage(storage2);
         },
       );

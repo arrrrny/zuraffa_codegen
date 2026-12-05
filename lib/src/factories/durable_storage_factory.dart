@@ -67,16 +67,18 @@ final class DurableStorageFactory {
 
   /// Emits the backend library for [backend].
   String emit(DurableStorageBackend backend, {required String coreVersion}) {
-    final spec = _buildLibrary(backend);
+    final spec = buildLibrary(backend);
     return '${_header(backend, coreVersion)}\n\n'
         '${CodeBuilderFactory.emit(spec)}';
   }
 
-  // ---------------------------------------------------------------------------
-  // Library + class
-  // ---------------------------------------------------------------------------
-
-  Library _buildLibrary(DurableStorageBackend backend) {
+  /// The pure `code_builder` library of [backend], before formatting.
+  ///
+  /// Public so a composing emitter (the `AppBootstrap` emitter embedding its
+  /// storage class) merges the directives and declarations into ONE library
+  /// instead of concatenating two formatted ones, which would place the second
+  /// library's imports after the first one's declarations.
+  Library buildLibrary(DurableStorageBackend backend) {
     final className = this.className(backend);
     return Library((lib) {
       lib.directives.addAll(_imports());
@@ -84,10 +86,18 @@ final class DurableStorageFactory {
     });
   }
 
-  List<Directive> _imports() => [
-    Directive.import('dart:convert'),
-    Directive.import('dart:io'),
-    Directive.import('package:zuraffa_core/durable.dart'),
+  List<Directive> _imports() =>
+      importUris.map(Directive.import).toList(growable: false);
+
+  /// The import URIs the emitted backend needs, in emission order.
+  ///
+  /// Public so a composing emitter (the `AppBootstrap` emitter embedding its
+  /// storage class) can union these with its own URIs without emitting the
+  /// same import twice.
+  static const List<String> importUris = <String>[
+    'dart:convert',
+    'dart:io',
+    'package:zuraffa_core/durable.dart',
   ];
 
   Class _buildClass(String className, DurableStorageBackend backend) =>
@@ -897,10 +907,15 @@ return records;
       ..returns = refer('bool')
       ..static = true
       ..requiredParameters.add(_param('pid', 'int'))
+      // `kill -0 <pid>` does not throw for a dead pid: it is a successful
+      // spawn that EXITS 1. A thrown ProcessException only means the `kill`
+      // binary itself could not run, so liveness is the exit code — reading
+      // "no exception" as "alive" would report every dead pid as alive and
+      // a crashed process's lock would never be reclaimed.
       ..body = Code('''
 try {
-  Process.runSync('kill', <String>['-0', '\$pid']);
-  return true;
+  final probe = Process.runSync('kill', <String>['-0', '\$pid']);
+  return probe.exitCode == 0;
 } on ProcessException {
   return false;
 }
