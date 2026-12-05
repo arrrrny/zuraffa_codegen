@@ -561,7 +561,7 @@ final class BootstrapAstEmitter {
     ]);
     final storageExpression = takesFile
         ? refer(storageClassName).property('open').call([refer('file')])
-        : refer(storageClassName).call(const <Expression>[]).awaited;
+        : refer(storageClassName).call(const <Expression>[]);
     m.body = Block((body) {
       body.statements.addAll([
         declareFinal('storage').assign(storageExpression.awaited).statement,

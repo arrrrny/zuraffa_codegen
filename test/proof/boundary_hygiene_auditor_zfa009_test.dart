@@ -107,6 +107,21 @@ void main() {
             "(input) => <String, Object?>{'orderId': input.orderId, 'salt': Random.secure().nextInt(1000)}",
         expectedToken: 'Random',
       ),
+      'Ulid().toStr()': (
+        body:
+            "(input) => <String, Object?>{'orderId': input.orderId, 'nonce': Ulid().toStr()}",
+        expectedToken: 'Ulid',
+      ),
+      'Object.hash()': (
+        body:
+            "(input) => <String, Object?>{'orderId': input.orderId, 'hash': Object.hash(input.orderId, input.amountCents)}",
+        expectedToken: 'Object.hash',
+      ),
+      'Object.hashAll()': (
+        body:
+            "(input) => <String, Object?>{'orderId': input.orderId, 'hash': Object.hashAll(<Object?>[input.orderId, input.amountCents])}",
+        expectedToken: 'Object.hashAll',
+      ),
     };
 
     for (final entry in ephemeralCases.entries) {

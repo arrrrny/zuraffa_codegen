@@ -698,6 +698,7 @@ switch (kind) {
     if (op == 'evict') {
       _tasks.remove(id);
       _terminalOrder.remove(id);
+      _checkpoints.removeWhere((key, _) => key.startsWith('\$id|'));
       return;
     }
     if (op == 'status') {
@@ -770,7 +771,7 @@ return jsonEncode(<String, Object?>{
       ])
       ..body = Code('''
 await _file.writeAsString(
-  jsonEncode(envelope) + '\\n',
+  '#section:\$section\\n' + jsonEncode(envelope) + '\\n',
   mode: FileMode.writeOnlyAppend,
   flush: true,
 );

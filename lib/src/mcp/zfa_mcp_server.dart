@@ -383,8 +383,6 @@ class ZfaMcpServer {
   }
 
   /// Answers `zfa_proof_check`: the `zfa proof check` chain as a report.
-
-  /// Answers `zfa_proof_check`: the `zfa proof check` chain as a report.
   ///
   /// A failing project answers `isError` with the same wire `--json` prints,
   /// so an agent reads each finding and its `--> fix:` hint in place.

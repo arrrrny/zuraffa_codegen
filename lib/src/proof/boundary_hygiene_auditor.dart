@@ -975,8 +975,15 @@ final class _ExtractIdentityExpressionVisitor
 
   static const Set<String> _bannedGeneratorTypes = <String>{
     'Uuid',
+    'Ulid',
     'Random',
     'Stopwatch',
+  };
+
+  static const Set<String> _bannedObjectStatics = <String>{
+    'hash',
+    'hashAll',
+    'hashAllUnordered',
   };
 
   final CompilationUnit unit;
@@ -1052,6 +1059,11 @@ final class _ExtractIdentityExpressionVisitor
     if (target is SimpleIdentifier) {
       if (target.name == 'DateTime' && _bannedDateTimeStatics.contains(name)) {
         _report(node, 'DateTime.$name');
+        super.visitMethodInvocation(node);
+        return;
+      }
+      if (target.name == 'Object' && _bannedObjectStatics.contains(name)) {
+        _report(node, 'Object.$name');
         super.visitMethodInvocation(node);
         return;
       }
