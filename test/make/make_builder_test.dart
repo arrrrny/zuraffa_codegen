@@ -91,5 +91,44 @@ void main() {
         throwsA(isA<ArgumentError>()),
       );
     });
+
+    test('inline chain preserves each step spec', () async {
+      final root = Directory.systemTemp.createTempSync('zfa_builder_inline_');
+      addTearDown(() => root.deleteSync(recursive: true));
+
+      final builder = makeBuilder(
+        BuilderOptions({
+          'root': root.path,
+          'chain': [
+            {
+              'plugin': 'usecase',
+              'target': 'UpdateProduct',
+              'spec': {
+                'outputType': 'Product',
+                'identityFields': ['id'],
+                'phases': [
+                  {
+                    'name': 'run',
+                    'inputType': 'UpdateProductIntent',
+                    'outputType': 'Product',
+                    'serviceField': '_service',
+                    'executeMethod': 'run',
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      );
+      await builder.build(_FakeBuildStep());
+
+      // The usecase plugin generated against the spec payload, not an empty
+      // spec — an empty spec would have thrown or emitted the wrong files.
+      expect(
+        File('${root.path}/lib/src/domain/usecases/update_product.dart')
+            .existsSync(),
+        isTrue,
+      );
+    });
   });
 }

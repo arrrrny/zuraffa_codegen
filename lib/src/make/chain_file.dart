@@ -3,8 +3,10 @@
 /// `zfa make --all --from chain.yaml` parses the file into the same
 /// `List<MakeStep>` the CLI builds from `--then`, so a checked-in chain and a
 /// one-off command line drive one representation (zuraffa_codegen#124). The
-/// serializer is canonical: re-emitting a parsed chain reproduces the file
-/// byte-for-byte, which is what makes a chain a determinism gate.
+/// serializer is canonical: re-emitting a parsed chain reproduces a *canonical*
+/// file byte-for-byte, which is what makes a canonical chain a determinism gate.
+/// A hand-written chain with non-canonical spacing does not round-trip — parse
+/// then re-emit it once to canonicalize.
 library;
 
 import 'dart:convert';
@@ -70,7 +72,9 @@ List<MakeStep> parseChainYaml(String text) {
 }
 
 /// Canonical `chain.yaml` for [steps] — re-parsing it yields the same steps,
-/// and a canonical file round-trips byte-for-byte.
+/// and a *canonical* file round-trips byte-for-byte. A file written with
+/// non-canonical spacing does not (re-emitting always uses compact JSON); parse
+/// and re-emit once to canonicalize it.
 String chainToYaml(List<MakeStep> steps) {
   final lines = <String>['steps:'];
   for (final step in steps) {

@@ -74,14 +74,40 @@ Builder makeBuilder(BuilderOptions options) {
     steps = parseChainYaml(file.readAsStringSync());
     root = file.parent.path;
   } else if (inline is List) {
-    steps = [
-      for (final raw in inline)
-        parseStepToken('${(raw as Map)['plugin']}:${raw['target'] ?? ''}'),
-    ];
+    steps = [for (final raw in inline) _stepFromInline(raw)];
     root = '.';
   } else {
     throw ArgumentError('makeBuilder needs a "chainFile" or "chain" option');
   }
   if (rootOpt is String && rootOpt.isNotEmpty) root = rootOpt;
   return MakeBuilder(steps: steps, root: root);
+}
+
+/// Builds one inline `chain` step, preserving its `spec` payload.
+///
+/// The inline `chain` option carries the same `{plugin, target, spec}` maps the
+/// `zuraffa_make` MCP tool's `_stepFrom` reads — parsing them through
+/// [parseStepToken] would drop `spec`, so a spec-bearing step (a `usecase`
+/// needing `identityFields`/`phases`, a `di` payload, …) silently lost its
+/// payload (zuraffa_codegen#124).
+MakeStep _stepFromInline(Object? raw) {
+  if (raw is! Map) {
+    throw ArgumentError('each inline chain step must be a mapping');
+  }
+  final plugin = raw['plugin'];
+  if (plugin is! String || plugin.isEmpty) {
+    throw ArgumentError('an inline chain step needs a "plugin" id');
+  }
+  final target = raw['target'];
+  if (target is! String && target != null) {
+    throw ArgumentError('an inline chain step "target" must be a string');
+  }
+  final spec = raw['spec'];
+  return MakeStep(
+    plugin: plugin,
+    target: target is String && target.isNotEmpty ? target : null,
+    spec: spec is Map
+        ? {for (final entry in spec.entries) '${entry.key}': entry.value}
+        : const {},
+  );
 }
