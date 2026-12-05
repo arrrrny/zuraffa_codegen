@@ -148,6 +148,75 @@ void main() {
     );
   });
 
+  test(
+    'state:Product --with-deps produces entity + use case + state files',
+    () async {
+      final outcome = await runMake(
+        steps: [parseStepToken('state:Product')],
+        root: temp.path,
+      );
+      expect(outcome.exitCode, ExitProtocol.success);
+      expect(
+        outcome.diagnostics.join('\n'),
+        contains('added transitive dependency'),
+      );
+      final paths = outcome.operations.map((o) => o.path).toList();
+      expect(
+        paths,
+        contains('lib/src/domain/entities/product/product.dart'),
+        reason: 'the closure must build the entity state depends on',
+      );
+      expect(
+        paths,
+        contains('lib/src/features/product/product_domain_state.zfa.dart'),
+      );
+      expect(
+        paths,
+        contains('lib/src/features/product/product_ui_state.zfa.dart'),
+      );
+      for (final operation in outcome.operations) {
+        expect(
+          File('${temp.path}/${operation.path}').existsSync(),
+          isTrue,
+          reason: 'a real commit writes ${operation.path}',
+        );
+      }
+    },
+  );
+
+  test(
+    'a failing step in a 3-step chain leaves the tree byte-identical',
+    () async {
+      // Seed a file so the checksum has something to pin.
+      final seed = File('${temp.path}/keep.txt')
+        ..writeAsStringSync('untouched');
+      final before = seed.readAsStringSync();
+
+      await expectLater(
+        runMake(
+          steps: [
+            parseStepToken('entity:Product'),
+            parseStepToken('repository:Product'),
+            // The third step is unwired and throws during planning, before the
+            // single commit — so nothing from steps 1–2 reaches disk.
+            parseStepToken('mystery:Product'),
+          ],
+          root: temp.path,
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+
+      expect(seed.readAsStringSync(), before);
+      expect(
+        File(
+          '${temp.path}/lib/src/domain/entities/product/product.dart',
+        ).existsSync(),
+        isFalse,
+        reason: 'a failing chain commits nothing',
+      );
+    },
+  );
+
   group('makeOutcomeJson', () {
     test('is machine-readable', () {
       const outcome = MakeOutcome(

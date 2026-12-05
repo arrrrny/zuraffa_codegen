@@ -23,6 +23,7 @@ export 'src/core/builder/patterns/i18n_patterns.dart';
 export 'src/core/builder/patterns/vpc_patterns.dart';
 export 'src/core/catalog/zfa_catalog.dart';
 export 'src/make/check_sandbox.dart';
+export 'src/make/chain_file.dart';
 export 'src/make/make_runner.dart';
 export 'src/make/make_step.dart';
 export 'src/make/plugin_from_step.dart';

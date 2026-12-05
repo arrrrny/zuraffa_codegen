@@ -1,0 +1,3 @@
+steps:
+  - plugin: entity
+    target: Widget
