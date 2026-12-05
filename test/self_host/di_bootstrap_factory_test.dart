@@ -185,8 +185,8 @@ final class GetItContainerAdapter {
 
 import 'dart:async';
 
-import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'zfa_container.dart';
 

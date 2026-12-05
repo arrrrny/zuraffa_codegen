@@ -2,6 +2,8 @@
 /// for each requested entity.
 library;
 
+import 'package:code_builder/code_builder.dart';
+
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/factories/repository_factory.dart';
 import '../../core/builder/shared/naming.dart';
@@ -39,7 +41,15 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
               'lib/src/domain/repositories/'
               '${snakeCase(entity)}_repository.dart',
           content: CodeBuilderFactory.emit(
-            RepositoryFactory.repositoryInterface(entity),
+            Library(
+              (b) => b
+                ..directives.add(
+                  Directive.import(
+                    '../entities/${snakeCase(entity)}/${snakeCase(entity)}.dart',
+                  ),
+                )
+                ..body.add(RepositoryFactory.repositoryInterface(entity)),
+            ),
           ),
         ),
     ];
