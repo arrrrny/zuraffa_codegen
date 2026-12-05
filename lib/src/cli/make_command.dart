@@ -19,6 +19,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
+import '../make/make_chain.dart';
 import '../make/make_runner.dart';
 import '../make/make_step.dart';
 import 'cli_runner.dart';
@@ -28,6 +29,8 @@ import 'strict_args.dart';
 const _knownFlags = {
   '--then',
   '--spec',
+  '--from',
+  '--all',
   '--with-deps',
   '--only',
   '--check',
@@ -40,8 +43,8 @@ const _knownFlags = {
 
 const _usage =
     'usage: zfa make <plugin[:Target]> [--spec <json|file>] '
-    '[--then <plugin[:Target]>]… [--check] [--dry-run] [--json] '
-    '[--with-deps|--only]';
+    '[--then <plugin[:Target]>]… [--from <chain.yaml>] [--all] '
+    '[--check] [--dry-run] [--json] [--with-deps|--only]';
 
 /// Builds the `make` command.
 CliCommand makeCommand({String? root}) => CliCommand(
@@ -63,6 +66,8 @@ Future<int> _run(
         '--spec   inline JSON (starts with \'{\'), or a .json/.yaml path',
       )
       ..writeln('--then   start another step; its --spec binds to it')
+      ..writeln('--from   load the steps from a chain.yaml instead of argv')
+      ..writeln('--all    keep the capability closure on (default)')
       ..writeln(
         '--check  plan, materialise into .dart_tool/zfa_check_sandbox,',
       );
@@ -75,7 +80,7 @@ Future<int> _run(
   rejectUnknownFlags(
     args,
     allowed: _knownFlags,
-    valued: const {'--then', '--spec'},
+    valued: const {'--then', '--spec', '--from'},
   );
 
   final base = root ?? context.cwd ?? CliRunner.defaultCwd();
@@ -85,6 +90,7 @@ Future<int> _run(
   var dryRun = false;
   var json = false;
   var keepSandbox = false;
+  String? chainFile;
 
   for (var i = 0; i < args.length; i++) {
     final arg = args[i];
@@ -92,6 +98,11 @@ Future<int> _run(
       case '--then':
         i++;
         steps.add(_stepFrom(args[i]));
+      case '--from':
+        i++;
+        chainFile = args[i];
+      case '--all':
+        withDeps = true;
       case '--spec':
         i++;
         if (steps.isEmpty) {
@@ -124,6 +135,28 @@ Future<int> _run(
         keepSandbox = true;
       default:
         steps.add(_stepFrom(arg));
+    }
+  }
+
+  if (chainFile != null) {
+    final file = File(p.isAbsolute(chainFile!) ? chainFile! : p.join(base, chainFile!));
+    if (!file.existsSync()) {
+      context.stderr
+        ..writeln('chain file not found: ${file.path}')
+        ..writeln(ExitProtocol.fixLine('pass a path to an existing chain.yaml'));
+      return ExitProtocol.usage;
+    }
+    try {
+      steps
+        ..clear()
+        ..addAll(parseChainFile(file));
+    } on FormatException catch (error) {
+      context.stderr
+        ..writeln('invalid chain file ${file.path}: ${error.message}')
+        ..writeln(
+          ExitProtocol.fixLine('fix the steps list in ${file.path}'),
+        );
+      return ExitProtocol.usage;
     }
   }
 
