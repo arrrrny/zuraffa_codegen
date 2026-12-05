@@ -33,31 +33,53 @@ void main() {
     expect(plugin.provides, {Capability.entity});
   });
 
-  test(
-    'emits the entity contract with @ZorphyEntity and the principal key',
-    () async {
-      final plan = await plugin.plan(context());
-      final op = plan.operations.single;
-      expect(op.path, 'lib/src/domain/entities/user/user.dart');
-      final content = op.content!;
-      expect(content, contains('@ZorphyEntity(principalKey: #id)'));
-      expect(content, contains('abstract class User'));
-      expect(content, contains('this.id'));
-      expect(content, contains('final String id'));
-      expect(content, contains('final String name'));
-    },
-  );
+  test('emits a zorphy-valid \$Product archetype (issue #122): \$ prefix, '
+      'abstract getters, annotation import and .zorphy.dart part', () async {
+    final plan = await plugin.plan(context());
+    final op = plan.operations.single;
+    expect(op.path, 'lib/src/domain/entities/user/user.dart');
+    final content = op.content!;
+    // Defect 3: the annotation import and the part directive are present.
+    expect(
+      content,
+      contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
+    );
+    expect(content, contains("part 'user.zorphy.dart';"));
+    // Defect 1: the abstract spec carries the `$` prefix.
+    expect(content, contains('@ZorphyEntity(principalKey: #id)'));
+    expect(content, contains('abstract class \$User'));
+    // Defect 2: abstract getters, never concrete final fields / a constructor.
+    expect(content, contains('String get id;'));
+    expect(content, contains('String get name;'));
+    expect(content, isNot(contains('final String id')));
+    expect(content, isNot(contains('User(this.id')));
+  });
 
-  test(
-    'emits @ZorphyIntent command types, never legacy v2 or .zorphy.dart parts',
-    () async {
-      final content = (await plugin.plan(context())).operations.single.content!;
-      expect(content, contains('@ZorphyIntent'));
-      expect(content, contains('abstract class CreateUser'));
-      expect(content, isNot(contains('@Zorphy(')));
-      expect(content, isNot(contains('.zorphy.dart')));
-    },
-  );
+  test('emits @ZorphyIntent with an explicit replaySafe, never legacy v2 or a '
+      'nested .zorphy.dart part (issue #122)', () async {
+    final content = (await plugin.plan(context())).operations.single.content!;
+    // Defect 4: replaySafe is stated explicitly (no default exists upstream).
+    expect(content, contains('@ZorphyIntent(replaySafe: false)'));
+    expect(content, contains('abstract class \$CreateUser'));
+    expect(content, isNot(contains('@Zorphy(')));
+  });
+
+  test('honours an explicit replaySafe: true on an intent', () async {
+    final plugin = EntityPlugin(
+      entities: [
+        EntitySpec(
+          name: 'Counter',
+          principalKey: 'id',
+          fields: const [PatternField(name: 'id', type: 'String')],
+          intents: [
+            IntentSpec(name: 'Ping', fields: const [], replaySafe: true),
+          ],
+        ),
+      ],
+    );
+    final content = (await plugin.plan(context())).operations.single.content!;
+    expect(content, contains('@ZorphyIntent(replaySafe: true)'));
+  });
 
   test('an empty entity list plans no operations', () async {
     final plan = await EntityPlugin(entities: const []).plan(context());
