@@ -1,3 +1,18 @@
+## Unreleased
+
+- Add the five-gate pre-commit pipeline (`PreCommitPipeline`, #126). Gates 1–4
+  run before a byte reaches the tree: Gate 1 fails a 0-op plan closed with the
+  typed `EmptyPlanException` unless the plugin declares `allowEmptyReason`;
+  Gate 2 runs the `ArchetypeValidator` seam (backed by zorphy's
+  `ZorphyArchetypeValidator`, zorphy#601) over every emitted file and fails
+  closed — naming the missing dependency — when the published zorphy predates
+  the validator; Gate 3 formats every `.dart` payload through the existing
+  `DartFormatterSeam`; Gate 4 commits atomically and writes a SHA-256 receipt
+  under `.zfa/receipts/`. Gate 5 (compile smoke) stays in `make --check`
+  (`check_sandbox.dart`), never the write path. `runMake` now enforces Gate 1
+  per step, and `GenerationPlan` carries the per-plugin `allowEmptyReason`
+  opt-in.
+
 ## 8.0.0-dev.7
 
 - Add `Layer3DiBootstrapFactory` (ZCG-011 / #106). It consumes

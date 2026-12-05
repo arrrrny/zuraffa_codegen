@@ -20,6 +20,7 @@ import '../core/plugin_system/default_registry.dart';
 import '../core/plugin_system/plugin_registry.dart';
 import '../core/transaction/file_operation.dart';
 import '../core/transaction/generation_transaction.dart';
+import '../core/transaction/pre_commit_pipeline.dart' show EmptyPlanException;
 import 'check_sandbox.dart';
 import 'make_step.dart';
 import 'plugin_from_step.dart';
@@ -79,10 +80,15 @@ Future<MakeOutcome> runMake({
   for (final step in ordered) {
     final plugin = pluginFromStep(step);
     final plan = await plugin.plan(context);
-    if (plan.operations.isEmpty) {
+    // Gate 1 — non-empty plan (zuraffa_codegen#126). A 0-op plan without a
+    // per-plugin opt-in is a fail-closed misuse, not a silent success: the
+    // typed EmptyPlanException carries the fix line the CLI funnel renders.
+    if (plan.operations.isEmpty && plan.allowEmptyReason == null) {
+      throw EmptyPlanException(pluginLabel: step.label);
+    }
+    if (plan.allowEmptyReason != null) {
       diagnostics.add(
-        'plugin "${step.label}" planned no operations '
-        '(zuraffa_codegen#126 tracks the fail-closed gate)',
+        'plugin "${step.label}" emitted nothing: ${plan.allowEmptyReason}',
       );
     }
     for (final note in plan.diagnostics) {

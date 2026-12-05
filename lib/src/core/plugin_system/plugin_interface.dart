@@ -19,6 +19,7 @@ class GenerationPlan {
   const GenerationPlan({
     this.operations = const [],
     this.diagnostics = const [],
+    this.allowEmptyReason,
   });
 
   /// The staged file mutations this plugin contributes.
@@ -26,6 +27,13 @@ class GenerationPlan {
 
   /// Human-readable notes (warnings, skipped inputs) for the run report.
   final List<String> diagnostics;
+
+  /// The reason this plugin legitimately emits nothing (Gate 1 opt-in,
+  /// zuraffa_codegen#126). When non-null, an empty [operations] list is a
+  /// declared no-op rather than a fail-closed misuse; the reason lands in the
+  /// run report. When null, an empty plan is refused with
+  /// [EmptyPlanException].
+  final String? allowEmptyReason;
 }
 
 /// The contract every generation plugin implements.
