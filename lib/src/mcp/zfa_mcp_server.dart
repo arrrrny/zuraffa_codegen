@@ -21,16 +21,36 @@
 /// The bridge is optional because a generator-only server has no app to ask:
 /// without one, both tools answer an `isError` result naming the missing
 /// `--vm-service` rather than pretending the app is empty.
+///
+/// ## Durable-runtime tools (#79)
+///
+/// The same server also advertises the three durable-runtime tools, which wrap
+/// the generator's own emitters and proof chain so an agent generates and
+/// verifies without shelling out:
+///
+///   * `zfa_generate_usecase` — a standard `ZfaUseCase` or durable
+///     `ZfaDurableUseCase` plus its `register<Task>DurableTask` helper;
+///   * `zfa_generate_bootstrap` — an `AppBootstrap` wiring storage, the task
+///     registry and the registered durable tasks;
+///   * `zfa_proof_check` — the `zfa proof check` chain as a structured report.
+///
+/// Every tool answers a violation as an `isError` result carrying the findings
+/// under `structuredContent`, never a thrown error, so the agent reads the
+/// `--> fix:` hint instead of losing the connection.
 library;
 
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
 import 'package:zuraffa_codegen/src/core/catalog/zfa_catalog.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/default_registry.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_registry.dart';
+import 'package:zuraffa_codegen/src/emitters/bootstrap_ast_emitter.dart';
+import 'package:zuraffa_codegen/src/emitters/usecase_ast_emitter.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
+import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 
 /// The MCP protocol version this server speaks.
 const String kZfaMcpProtocolVersion = '2024-11-05';
@@ -48,19 +68,30 @@ class _JsonRpcError {
   static const int invalidParams = -32602;
 }
 
-/// The stdio JSON-RPC server exposing the `zuraffa_catalog` and X-Ray tools.
+/// The stdio JSON-RPC server exposing the `zuraffa_catalog`, X-Ray and
+/// durable-runtime tools.
 class ZfaMcpServer {
   /// A server over the default plugin [registry].
   ///
   /// [xray] is the bridge to a RUNNING app; without one the two X-Ray tools
   /// answer an `isError` result instead of advertising a capability the server
   /// cannot reach.
-  ZfaMcpServer({PluginRegistry? registry, XrayVmBridge? xray})
-    : _registry = registry ?? zfaDefaultRegistry(),
-      _xray = xray;
+  ///
+  /// [workingDirectory] is the directory the durable tools resolve a relative
+  /// `outputPath` / `projectPath` against; it defaults to the process cwd.
+  ZfaMcpServer({
+    PluginRegistry? registry,
+    XrayVmBridge? xray,
+    Directory? workingDirectory,
+  }) : _registry = registry ?? zfaDefaultRegistry(),
+       _xray = xray,
+       _workingDirectory = workingDirectory ?? Directory.current;
 
   final PluginRegistry _registry;
   final XrayVmBridge? _xray;
+
+  /// The directory a relative `outputPath` / `projectPath` resolves against.
+  final Directory _workingDirectory;
 
   /// Handles one decoded JSON-RPC [message], returning the response object, or
   /// `null` when the message is a notification and MUST NOT be answered.
@@ -91,6 +122,9 @@ class ZfaMcpServer {
             _catalogToolDescriptor(),
             _xrayStoreToolDescriptor(),
             _xrayIntentToolDescriptor(),
+            _generateUseCaseToolDescriptor(),
+            _generateBootstrapToolDescriptor(),
+            _proofCheckToolDescriptor(),
           ],
         });
       case 'tools/call':
@@ -134,6 +168,12 @@ class ZfaMcpServer {
         return _callXrayStore(id, params?['arguments']);
       case 'xray_dispatch_intent':
         return _callXrayIntent(id, params?['arguments']);
+      case 'zfa_generate_usecase':
+        return _callGenerateUseCase(id, params?['arguments']);
+      case 'zfa_generate_bootstrap':
+        return _callGenerateBootstrap(id, params?['arguments']);
+      case 'zfa_proof_check':
+        return _callProofCheck(id, params?['arguments']);
       default:
         return _result(id, _toolError('unknown tool "$name"'));
     }
@@ -199,6 +239,618 @@ class ZfaMcpServer {
       return _result(id, _toolError(error.toString()));
     }
   }
+
+  /// Answers `zfa_generate_usecase`: the source a [UseCaseSpec] emits.
+  ///
+  /// A durable spec with a non-deterministic identity is refused with the
+  /// emitter's `ZFA009` finding; a structurally unusable spec is an
+  /// `invalid_usecase_spec`, and a missing required argument an
+  /// `invalid_arguments`.
+  Future<Map<String, Object?>> _callGenerateUseCase(
+    Object? id,
+    Object? rawArguments,
+  ) async {
+    final args = _mapOf(rawArguments);
+    try {
+      final spec = _parseUseCaseSpec(args);
+      final code = UseCaseAstEmitter().emit(spec);
+      final written = await _writeIfRequested(args, code);
+      return _result(
+        id,
+        _toolStructured(<String, Object?>{
+          'className': spec.resolvedClassName,
+          'isDurable': spec.isDurable,
+          if (spec.isDurable) ...<String, Object?>{
+            'taskName': spec.resolvedTaskName,
+            'taskVersion': spec.taskVersion,
+            'registryHelperName': spec.resolvedRegistryHelperName,
+          },
+          'writtenPath': ?written,
+          'code': code,
+        }),
+      );
+    } on UseCaseEmissionException catch (error) {
+      return _result(
+        id,
+        _toolFailure(<String, Object?>{
+          'code': error.code,
+          'message': error.message,
+          'fixHint': error.fixHint,
+          'diagnostics': <Object?>[
+            for (final diagnostic in error.diagnostics) diagnostic.toJson(),
+          ],
+        }),
+      );
+    } on ArgumentError catch (error) {
+      final missingRequired = const <String>{
+        'name',
+        'inputType',
+        'outputType',
+      }.where((key) => _isMissing(args[key]));
+      return _result(
+        id,
+        _toolFailure(<String, Object?>{
+          'code': missingRequired.isEmpty
+              ? 'invalid_usecase_spec'
+              : 'invalid_arguments',
+          'message': error.message,
+          'fixHint':
+              '--> fix: pass a PascalCase name, an inputType and an '
+              'outputType; dependencies name interfaces, never `*Impl`.',
+        }),
+      );
+    }
+  }
+
+  /// Answers `zfa_generate_bootstrap`: the `AppBootstrap` a [BootstrapSpec]
+  /// emits, optionally with its storage backend's source prepended.
+  Future<Map<String, Object?>> _callGenerateBootstrap(
+    Object? id,
+    Object? rawArguments,
+  ) async {
+    final args = _mapOf(rawArguments);
+    try {
+      final className = args['className'] == null
+          ? 'AppBootstrap'
+          : _requiredString(args, 'className');
+      final backendName = args['backend'] == null
+          ? 'sqlite'
+          : _requiredString(args, 'backend');
+      final backend = switch (backendName) {
+        'sqlite' => BootstrapStorageBackend.sqlite,
+        'jsonl' => BootstrapStorageBackend.jsonl,
+        'in_memory' || 'inMemory' => BootstrapStorageBackend.inMemory,
+        _ => throw FormatException(
+          'unsupported backend "$backendName"',
+          backendName,
+        ),
+      };
+      final spec = BootstrapSpec(
+        className: className,
+        backend: backend,
+        embedStorage: _optionalBool(args, 'embedStorage'),
+        imports: _stringList(args, 'imports'),
+        tasks: <BootstrapTaskRegistrationSpec>[
+          for (final entry in _listOf(args['tasks']))
+            BootstrapTaskRegistrationSpec(
+              taskName: _requiredString(_mapOf(entry), 'taskName'),
+              // A task named `OrderCheckout` registers `OrderCheckoutUseCase`
+              // unless the caller names another durable use case type.
+              useCaseType:
+                  _optionalString(_mapOf(entry), 'useCaseType') ??
+                  '${_requiredString(_mapOf(entry), 'taskName')}UseCase',
+              registerFunction: _optionalString(
+                _mapOf(entry),
+                'registerFunction',
+              ),
+              parameterName: _optionalString(_mapOf(entry), 'parameterName'),
+            ),
+        ],
+      );
+      final code = const BootstrapAstEmitter().emit(spec);
+      final written = await _writeIfRequested(args, code);
+      return _result(
+        id,
+        _toolStructured(<String, Object?>{
+          'className': className,
+          'backend': backendName,
+          'storageClassName': spec.resolvedStorageClassName,
+          'embedStorage': spec.embedStorage,
+          'registeredTasks': <Object?>[
+            for (final task in spec.tasks) task.taskName,
+          ],
+          'writtenPath': ?written,
+          'code': code,
+        }),
+      );
+    } on FormatException catch (error) {
+      return _result(
+        id,
+        _toolFailure(<String, Object?>{
+          'code': 'invalid_arguments',
+          'message': error.message,
+        }),
+      );
+    } on ArgumentError catch (error) {
+      return _result(
+        id,
+        _toolFailure(<String, Object?>{
+          'code': 'invalid_bootstrap_spec',
+          'message': error.message,
+        }),
+      );
+    }
+  }
+
+  /// Answers `zfa_proof_check`: the `zfa proof check` chain as a report.
+
+  /// Answers `zfa_proof_check`: the `zfa proof check` chain as a report.
+  ///
+  /// A failing project answers `isError` with the same wire `--json` prints,
+  /// so an agent reads each finding and its `--> fix:` hint in place.
+  Future<Map<String, Object?>> _callProofCheck(
+    Object? id,
+    Object? rawArguments,
+  ) async {
+    final args = _mapOf(rawArguments);
+    final strict = _optionalBool(args, 'strict');
+    final Object? rawProject = args['projectPath'] ?? args['project'];
+    if (rawProject != null && rawProject is! String) {
+      return _result(
+        id,
+        _toolFailure(<String, Object?>{
+          'code': 'invalid_arguments',
+          'message': '"projectPath" must be a string',
+        }),
+      );
+    }
+    final projectInput = rawProject as String? ?? _workingDirectory.path;
+    final projectRoot = p.normalize(
+      p.absolute(_workingDirectory.path, projectInput),
+    );
+    if (!await Directory(projectRoot).exists()) {
+      return _result(
+        id,
+        _toolFailure(<String, Object?>{
+          'code': 'project_not_found',
+          'message': 'no directory at "$projectRoot"',
+          'fixHint':
+              '--> fix: pass an existing Dart/Flutter project root in '
+              '`projectPath`.',
+        }),
+      );
+    }
+    final report = await ProofChainRunner(
+      root: projectRoot,
+      strict: strict,
+    ).runReport(projectRoot: projectRoot, strict: strict);
+    final wire = report.toJson();
+    if (!report.passed) {
+      final lines = <String>[
+        for (final diagnostic in report.diagnostics) diagnostic.reportLine,
+      ];
+      return _result(
+        id,
+        _toolFailure(
+          wire,
+          text:
+              'FAIL (${report.diagnostics.length} finding(s)):\n'
+              '${lines.join('\n')}',
+        ),
+      );
+    }
+    return _result(id, _toolStructured(wire));
+  }
+
+  /// Builds the [UseCaseSpec] a `zfa_generate_usecase` call describes.
+  ///
+  /// A missing or mistyped required argument raises an [ArgumentError], which
+  /// the caller maps to `invalid_arguments`; an `*Impl` dependency or a
+  /// non-PascalCase name raises one too, mapped to `invalid_usecase_spec`.
+  UseCaseSpec _parseUseCaseSpec(Map<String, Object?> args) {
+    final name = _requiredString(args, 'name');
+    final inputType = _requiredString(args, 'inputType');
+    final outputType = _requiredString(args, 'outputType');
+    final isDurable = _optionalBool(args, 'isDurable');
+    final rawTaskVersion = args['taskVersion'];
+    if (rawTaskVersion != null && rawTaskVersion is! int) {
+      throw ArgumentError.value(
+        rawTaskVersion,
+        'taskVersion',
+        '"taskVersion" must be an integer',
+      );
+    }
+    final rawPhases = args['phases'];
+    if (rawPhases != null && rawPhases is! List) {
+      throw ArgumentError.value(
+        rawPhases,
+        'phases',
+        '"phases" must be an array of phase objects',
+      );
+    }
+    final rawDependencies = args['dependencies'];
+    if (rawDependencies != null && rawDependencies is! List) {
+      throw ArgumentError.value(
+        rawDependencies,
+        'dependencies',
+        '"dependencies" must be an array of dependency objects',
+      );
+    }
+    final dependencies = <UseCaseDependencySpec>[
+      for (final entry in _listOf(rawDependencies))
+        UseCaseDependencySpec(
+          type: _requiredString(_mapOf(entry), 'type'),
+          name: _requiredString(_mapOf(entry), 'name'),
+        ),
+    ];
+    final phases = <DurablePhaseSpec>[
+      for (final entry in _listOf(rawPhases))
+        DurablePhaseSpec(
+          name: _requiredString(_mapOf(entry), 'name'),
+          inputType: _requiredString(_mapOf(entry), 'inputType'),
+          outputType: _requiredString(_mapOf(entry), 'outputType'),
+          executeExpression: _requiredString(
+            _mapOf(entry),
+            'executeExpression',
+          ),
+          decodeInputExpression: _optionalString(
+            _mapOf(entry),
+            'decodeInputExpression',
+          ),
+          encodeInputExpression: _optionalString(
+            _mapOf(entry),
+            'encodeInputExpression',
+          ),
+          decodeOutputExpression: _optionalString(
+            _mapOf(entry),
+            'decodeOutputExpression',
+          ),
+          encodeOutputExpression: _optionalString(
+            _mapOf(entry),
+            'encodeOutputExpression',
+          ),
+        ),
+    ];
+    return UseCaseSpec(
+      name: name,
+      inputType: inputType,
+      outputType: outputType,
+      isDurable: isDurable,
+      taskVersion: rawTaskVersion as int? ?? 1,
+      imports: _stringList(args, 'imports'),
+      dependencies: dependencies,
+      executeExpression: _optionalString(args, 'executeExpression'),
+      identityFields: _stringList(args, 'identityFields'),
+      identityExpression: _optionalString(args, 'identityExpression'),
+      phases: phases,
+      registryHelperName: _optionalString(args, 'registryHelperName'),
+      decodeInitialInputExpression: _optionalString(
+        args,
+        'decodeInitialInputExpression',
+      ),
+      encodeInitialInputExpression: _optionalString(
+        args,
+        'encodeInitialInputExpression',
+      ),
+      decodeFinalOutputExpression: _optionalString(
+        args,
+        'decodeFinalOutputExpression',
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Durable tools: argument helpers and result envelopes
+  // ---------------------------------------------------------------------------
+
+  /// A successful tool result whose `structuredContent` is [structured].
+  static Map<String, Object?> _toolStructured(
+    Map<String, Object?> structured,
+  ) => {
+    'content': [
+      {'type': 'text', 'text': jsonEncode(structured)},
+    ],
+    'structuredContent': structured,
+    'isError': false,
+  };
+
+  /// A failing tool result: the same envelope with `isError` and the findings
+  /// under `structuredContent`, so an agent reads them without parsing prose.
+  static Map<String, Object?> _toolFailure(
+    Map<String, Object?> structured, {
+    String? text,
+  }) => {
+    'content': [
+      {'type': 'text', 'text': text ?? jsonEncode(structured)},
+    ],
+    'structuredContent': structured,
+    'isError': true,
+  };
+
+  /// Whether [value] is absent, `null` or blank.
+  static bool _isMissing(Object? value) =>
+      value == null || (value is String && value.trim().isEmpty);
+
+  static String _requiredString(Map<String, Object?> map, String key) {
+    final value = map[key];
+    if (value is! String || value.trim().isEmpty) {
+      throw ArgumentError.value(
+        value,
+        key,
+        '"$key" must be a non-empty string',
+      );
+    }
+    return value;
+  }
+
+  static String? _optionalString(Map<String, Object?> map, String key) {
+    final value = map[key];
+    if (value == null) return null;
+    if (value is! String) {
+      throw ArgumentError.value(value, key, '"$key" must be a string');
+    }
+    return value;
+  }
+
+  static bool _optionalBool(Map<String, Object?> map, String key) {
+    final value = map[key];
+    if (value == null) return false;
+    if (value is! bool) {
+      throw ArgumentError.value(value, key, '"$key" must be a boolean');
+    }
+    return value;
+  }
+
+  static List<String> _stringList(Map<String, Object?> map, String key) {
+    final value = map[key];
+    if (value == null) return const <String>[];
+    if (value is! List) {
+      throw ArgumentError.value(
+        value,
+        key,
+        '"$key" must be an array of strings',
+      );
+    }
+    return <String>[
+      for (final entry in value)
+        if (entry is! String)
+          throw ArgumentError.value(
+            entry,
+            key,
+            '"$key" must contain only strings',
+          )
+        else
+          entry,
+    ];
+  }
+
+  /// Writes [content] to the caller's `outputPath`, resolved against the
+  /// working directory, and answers the absolute path — or `null` when no
+  /// `outputPath` was requested.
+  Future<String?> _writeIfRequested(
+    Map<String, Object?> args,
+    String content,
+  ) async {
+    final rawOutputPath = args['outputPath'];
+    if (rawOutputPath == null) return null;
+    if (rawOutputPath is! String || rawOutputPath.trim().isEmpty) {
+      throw ArgumentError.value(
+        rawOutputPath,
+        'outputPath',
+        '"outputPath" must be a non-empty string',
+      );
+    }
+    final target = File(
+      p.normalize(p.absolute(_workingDirectory.path, rawOutputPath)),
+    );
+    await target.parent.create(recursive: true);
+    await target.writeAsString(content, flush: true);
+    return target.path;
+  }
+
+  Map<String, Object?> _generateUseCaseToolDescriptor() => {
+    'name': 'zfa_generate_usecase',
+    'description':
+        'Emit a standard ZfaUseCase or a durable ZfaDurableUseCase plus its '
+        'register<Task>DurableTask helper, as formatted Dart source. A durable '
+        'identity that would not replay deterministically is refused with the '
+        'ZFA009 finding and its --> fix: hint instead of being written.',
+    'inputSchema': {
+      'type': 'object',
+      'required': ['name', 'inputType', 'outputType'],
+      'properties': {
+        'name': {
+          'type': 'string',
+          'description':
+              'The use case base name in PascalCase, e.g. "OrderCheckout"; '
+              '`UseCase` is appended when absent.',
+        },
+        'inputType': {
+          'type': 'string',
+          'description': 'The input model type, e.g. "OrderCheckoutInput".',
+        },
+        'outputType': {
+          'type': 'string',
+          'description': 'The output model type, e.g. "OrderReceipt".',
+        },
+        'isDurable': {
+          'type': 'boolean',
+          'description':
+              'Emit a checkpointed ZfaDurableUseCase instead of a plain '
+              'ZfaUseCase (default: false).',
+        },
+        'taskVersion': {
+          'type': 'integer',
+          'description': 'The durable task version, >= 1 (default: 1).',
+        },
+        'imports': {
+          'type': 'array',
+          'items': {'type': 'string'},
+          'description': 'Extra library URIs the emitted file imports.',
+        },
+        'dependencies': {
+          'type': 'array',
+          'description':
+              'Constructor-injected interfaces, each {"type": "...", "name": '
+              '"..."}; the type must not end in `Impl`.',
+          'items': {
+            'type': 'object',
+            'properties': {
+              'type': {'type': 'string'},
+              'name': {'type': 'string'},
+            },
+            'required': ['type', 'name'],
+          },
+        },
+        'executeExpression': {
+          'type': 'string',
+          'description':
+              'A standard use case\'s execute body, e.g. '
+              '"orderRepository.findById(input.orderId, context)".',
+        },
+        'identityFields': {
+          'type': 'array',
+          'items': {'type': 'string'},
+          'description':
+              'Intent property names folded into a durable task\'s '
+              'extractIdentity, e.g. ["tenantId", "orderId"].',
+        },
+        'identityExpression': {
+          'type': 'string',
+          'description':
+              'A hand-written extractIdentity over `input`, overriding '
+              'identityFields; must be deterministic across replays.',
+        },
+        'phases': {
+          'type': 'array',
+          'description': 'The checkpointed phases of a durable use case.',
+          'items': {
+            'type': 'object',
+            'required': [
+              'name',
+              'inputType',
+              'outputType',
+              'executeExpression',
+            ],
+            'properties': {
+              'name': {'type': 'string'},
+              'inputType': {'type': 'string'},
+              'outputType': {'type': 'string'},
+              'executeExpression': {
+                'type': 'string',
+                'description':
+                    'The phase execute body over (phaseInput, runtime), or a '
+                    'full closure.',
+              },
+            },
+          },
+        },
+        'outputPath': {
+          'type': 'string',
+          'description':
+              'Write the source here (resolved against the server\'s working '
+              'directory) and report the absolute path as writtenPath.',
+        },
+      },
+    },
+  };
+
+  Map<String, Object?> _generateBootstrapToolDescriptor() => {
+    'name': 'zfa_generate_bootstrap',
+    'description':
+        'Emit an AppBootstrap composition root that opens one durable storage '
+        'backend, registers the given durable tasks and exposes the '
+        'ZfaTaskRunner plus resumeAll() for crash recovery.',
+    'inputSchema': {
+      'type': 'object',
+      'properties': {
+        'className': {
+          'type': 'string',
+          'description':
+              'The emitted class name (default: "AppBootstrap"); must not end '
+              'in `Impl`.',
+        },
+        'backend': {
+          'type': 'string',
+          'enum': ['sqlite', 'jsonl', 'in_memory'],
+          'description': 'The storage backend to open (default: "sqlite").',
+        },
+        'tasks': {
+          'type': 'array',
+          'description': 'The durable tasks to register.',
+          'items': {
+            'type': 'object',
+            'required': ['taskName'],
+            'properties': {
+              'taskName': {
+                'type': 'string',
+                'description': 'The task name the registry hydrates by.',
+              },
+              'useCaseType': {
+                'type': 'string',
+                'description':
+                    'The durable use case type (default: "<taskName>UseCase").',
+              },
+              'registerFunction': {
+                'type': 'string',
+                'description':
+                    'Overrides the register<Task>DurableTask helper name.',
+              },
+              'parameterName': {
+                'type': 'string',
+                'description': 'Overrides the open() parameter name.',
+              },
+            },
+          },
+        },
+        'embedStorage': {
+          'type': 'boolean',
+          'description':
+              'Prepend the backend\'s own storage class source so the file is '
+              'self-contained (default: false).',
+        },
+        'imports': {
+          'type': 'array',
+          'items': {'type': 'string'},
+          'description': 'Extra library URIs, e.g. the durable use case files.',
+        },
+        'outputPath': {
+          'type': 'string',
+          'description':
+              'Write the source here and report the absolute path as '
+              'writtenPath.',
+        },
+      },
+    },
+  };
+
+  Map<String, Object?> _proofCheckToolDescriptor() => {
+    'name': 'zfa_proof_check',
+    'description':
+        'Run the zfa proof check chain over a project — boundary audit '
+        '(including the ZFA009 durable identity rule), receipt drift, missing '
+        'receipts and version skew — and answer the structured ProofReport. '
+        'A failing project is an isError result carrying every diagnostic and '
+        'its --> fix: hint.',
+    'inputSchema': {
+      'type': 'object',
+      'properties': {
+        'projectPath': {
+          'type': 'string',
+          'description':
+              'The Dart/Flutter project root to check; relative paths resolve '
+              'against the server\'s working directory (default: that '
+              'directory).',
+        },
+        'strict': {
+          'type': 'boolean',
+          'description':
+              'Grade ZFA009 as a hard violation instead of a warning '
+              '(default: false).',
+        },
+      },
+    },
+  };
 
   /// Parses the `arguments` object into a [ZfaCatalogInput].
   ZfaCatalogInput _parseInput(Object? rawArguments) {

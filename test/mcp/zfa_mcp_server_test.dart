@@ -244,12 +244,32 @@ void main() {
         'zuraffa_catalog',
         'xray_query_store',
         'xray_dispatch_intent',
+        'zfa_generate_usecase',
+        'zfa_generate_bootstrap',
+        'zfa_proof_check',
       ]);
+      // Every tool past the catalog carries an object schema with properties.
       for (final tool in tools.skip(1)) {
         final schema = tool['inputSchema'] as Map<String, Object?>;
         expect(schema['type'], 'object');
         expect(schema['properties'], isA<Map<String, Object?>>());
-        expect(schema['required'], isA<List>());
+      }
+      // A tool whose arguments cannot be defaulted declares them `required`:
+      // the X-Ray tools' key argument and zfa_generate_usecase's spec (#79).
+      // zfa_generate_bootstrap and zfa_proof_check default everything.
+      const toolsRequiringArguments = <String>{
+        'xray_query_store',
+        'xray_dispatch_intent',
+        'zfa_generate_usecase',
+      };
+      for (final tool in tools.skip(1)) {
+        final schema = tool['inputSchema'] as Map<String, Object?>;
+        final required = schema['required'];
+        if (toolsRequiringArguments.contains(tool['name'])) {
+          expect(required, isA<List>(), reason: '${tool['name']}');
+        } else {
+          expect(required, isNot(isA<List>()), reason: '${tool['name']}');
+        }
       }
     });
 
