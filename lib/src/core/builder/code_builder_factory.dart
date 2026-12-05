@@ -102,8 +102,12 @@ abstract final class CodeBuilderFactory {
   /// allocator already emits — a hand-written directive left over from before
   /// imports were allocated — would emit that URI twice (`duplicate_import`).
   /// A throwaway first pass collects the allocated URIs so the redundant
-  /// directive is dropped; prefixed (`as:`) and relative imports are kept, so a
-  /// symbol the body reaches through an alias still resolves.
+  /// directive is dropped; prefixed (`as:`) imports, imports carrying a
+  /// `show`/`hide` combinator, and relative imports are kept, so a symbol the
+  /// body reaches through an alias or a combinator still resolves. Every other
+  /// library-level facet (`comments`, `docs`, `annotations`,
+  /// `generatedByComment`, `ignoreForFile`) is carried onto the rebuilt
+  /// library, so deduplication never silently drops metadata a caller attached.
   ///
   /// Fragments that are still not a complete unit after wrapping are returned
   /// unformatted, since the formatter only accepts whole libraries.
@@ -128,6 +132,9 @@ abstract final class CodeBuilderFactory {
 
   /// Removes any unprefixed `import` directive from [unit] whose URI the
   /// allocator will emit on its own, so the same URI is not imported twice.
+  /// An import carrying a `show`/`hide` combinator is kept even when its URI is
+  /// allocated, so the combinator is not lost; every other library-level facet
+  /// is preserved on the rebuilt library.
   static Library _dropRedundantImports(Library unit) {
     final probe = Allocator();
     unit.accept<StringSink>(
@@ -142,10 +149,19 @@ abstract final class CodeBuilderFactory {
       (d) =>
           d.type != DirectiveType.import ||
           d.as != null ||
+          d.show.isNotEmpty ||
+          d.hide.isNotEmpty ||
           !allocated.contains(d.url),
     );
     return Library((b) {
       if (unit.name != null) b.name = unit.name;
+      b.comments.addAll(unit.comments);
+      b.docs.addAll(unit.docs);
+      b.annotations.addAll(unit.annotations);
+      if (unit.generatedByComment != null) {
+        b.generatedByComment = unit.generatedByComment;
+      }
+      b.ignoreForFile.addAll(unit.ignoreForFile);
       b.directives.addAll(kept);
       b.body.addAll(unit.body);
     });
