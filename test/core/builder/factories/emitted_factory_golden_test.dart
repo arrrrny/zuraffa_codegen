@@ -30,6 +30,8 @@ void main() {
         ),
       );
       expect(out, r'''
+import 'package:zuraffa_core/zuraffa_core.dart';
+
 final class AddToCart extends UseCase<AddToCartIntent, Cart> {
   AddToCart(this._cartRepository);
 
@@ -60,6 +62,8 @@ final class AddToCart extends UseCase<AddToCartIntent, Cart> {
           ),
         );
         expect(out, r'''
+import 'package:zuraffa_core/zuraffa_core.dart';
+
 final class WatchCart extends WatchUseCase<WatchCartIntent, Cart> {
   WatchCart();
 
@@ -99,6 +103,8 @@ final class WatchCart extends WatchUseCase<WatchCartIntent, Cart> {
         ]),
       );
       expect(out, r'''
+import 'package:zuraffa_core/zuraffa_core.dart';
+
 final class CameraCameraProvider implements CameraService {
   CameraCameraProvider(this.backend);
 

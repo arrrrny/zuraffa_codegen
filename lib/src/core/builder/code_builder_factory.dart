@@ -88,12 +88,34 @@ abstract final class CodeBuilderFactory {
   ///
   /// The emitted source is run through [DartFormatter] (a declared dependency)
   /// so generated code — committed into consumer repos as `build_to: source`
-  /// parts — is readable and diff-friendly. Fragments that are not a complete
-  /// compilation unit (a bare method or field spec) are returned unformatted,
-  /// since the formatter only accepts whole libraries.
+  /// parts — is readable and diff-friendly.
+  ///
+  /// A [spec] that is not a whole compilation unit (a bare [Class], [Method],
+  /// [Field], …) is wrapped in a [Library] first, so the allocator sees every
+  /// reference and the file carries the `import` directives its symbols need
+  /// (zuraffa_codegen#121). The emitter uses a real [Allocator] rather than
+  /// [Allocator.none]; without it the `url`-bearing references the factories
+  /// attach are dropped and every emitted app-level file is an uncompilable
+  /// fragment.
+  ///
+  /// A library that *also* declares an unprefixed `import` for a URI the
+  /// allocator already emits — a hand-written directive left over from before
+  /// imports were allocated — would emit that URI twice (`duplicate_import`).
+  /// A throwaway first pass collects the allocated URIs so the redundant
+  /// directive is dropped; prefixed (`as:`) and relative imports are kept, so a
+  /// symbol the body reaches through an alias still resolves.
+  ///
+  /// Fragments that are still not a complete unit after wrapping are returned
+  /// unformatted, since the formatter only accepts whole libraries.
   static String emit(Spec spec) {
-    final emitter = DartEmitter(useNullSafetySyntax: true);
-    final sink = spec.accept<StringSink>(emitter);
+    final unit = spec is Library ? spec : Library((b) => b..body.add(spec));
+    final deduped = _dropRedundantImports(unit);
+    final emitter = DartEmitter(
+      allocator: Allocator(),
+      orderDirectives: true,
+      useNullSafetySyntax: true,
+    );
+    final sink = deduped.accept<StringSink>(emitter);
     final source = sink.toString();
     try {
       return DartFormatter(
@@ -102,5 +124,30 @@ abstract final class CodeBuilderFactory {
     } on FormatterException {
       return source;
     }
+  }
+
+  /// Removes any unprefixed `import` directive from [unit] whose URI the
+  /// allocator will emit on its own, so the same URI is not imported twice.
+  static Library _dropRedundantImports(Library unit) {
+    final probe = Allocator();
+    unit.accept<StringSink>(
+      DartEmitter(allocator: probe, useNullSafetySyntax: true),
+    );
+    final allocated = probe.imports
+        .where((d) => d.type == DirectiveType.import)
+        .map((d) => d.url)
+        .toSet();
+    if (allocated.isEmpty) return unit;
+    final kept = unit.directives.where(
+      (d) =>
+          d.type != DirectiveType.import ||
+          d.as != null ||
+          !allocated.contains(d.url),
+    );
+    return Library((b) {
+      if (unit.name != null) b.name = unit.name;
+      b.directives.addAll(kept);
+      b.body.addAll(unit.body);
+    });
   }
 }
