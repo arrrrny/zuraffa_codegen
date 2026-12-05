@@ -10,6 +10,10 @@ import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 /// file it writes (issue #71 / ZCG-005). The emitted upcaster's shape and
 /// runtime behavior are pinned in
 /// `test/plugins/migrate/upcaster_emitter_test.dart`.
+///
+/// The emitted file is committed through the same [GenerationTransaction] +
+/// `DartFormatterSeam` every other emitter uses (issue #127), so it is
+/// `dart format` clean and its signature is well-formed.
 void main() {
   group('entity migrate command', () {
     late StringBuffer out;
@@ -53,6 +57,54 @@ void main() {
       expect(source, contains("current['schemaVersion'] = 2;"));
       expect(out.toString(), contains('product_migrate.dart'));
     });
+
+    test(
+      'emits a dart-format-clean file with a well-formed signature',
+      () async {
+        final code = await runner.run(
+          [
+            'entity',
+            'migrate',
+            'Product',
+            '--from',
+            '1',
+            '--to',
+            '2',
+            '-C',
+            temp.path,
+          ],
+          out: out,
+          err: err,
+        );
+
+        expect(code, ExitProtocol.success);
+        final target = File('${temp.path}/lib/migrations/product_migrate.dart');
+        final source = target.readAsStringSync();
+
+        // The signature is well-formed — no dangling `, )` generator artefact.
+        expect(
+          source,
+          contains('migrateProduct(Map<String, Object?> raw, int fromVersion)'),
+        );
+        expect(source, isNot(contains(', )')));
+
+        // The committed bytes are already formatted: a real format pass is a
+        // no-op (exit 0 under --set-exit-if-changed).
+        final format = Process.runSync(Platform.resolvedExecutable, [
+          'format',
+          '--output=none',
+          '--set-exit-if-changed',
+          target.path,
+        ]);
+        expect(
+          format.exitCode,
+          0,
+          reason:
+              'emitted migration is not dart format clean:\n'
+              '${format.stdout}\n${format.stderr}',
+        );
+      },
+    );
 
     test('a missing entity is a usage error with a fix line', () async {
       final code = await runner.run(
