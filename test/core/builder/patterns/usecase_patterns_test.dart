@@ -47,14 +47,11 @@ void main() {
     test(
       'returnType maps use to Future, sync to the value, watch to a Stream',
       () {
-        final use =
-            UseCasePatterns.returnType('Cart', UseCaseKind.use) as Reference;
+        final use = UseCasePatterns.returnType('Cart', UseCaseKind.use);
         expect(use.symbol, 'Future');
-        final sync =
-            UseCasePatterns.returnType('bool', UseCaseKind.sync) as Reference;
+        final sync = UseCasePatterns.returnType('bool', UseCaseKind.sync);
         expect(sync.symbol, 'bool');
-        final watch =
-            UseCasePatterns.returnType('Cart', UseCaseKind.watch) as Reference;
+        final watch = UseCasePatterns.returnType('Cart', UseCaseKind.watch);
         expect(watch.symbol, 'Stream');
       },
     );
