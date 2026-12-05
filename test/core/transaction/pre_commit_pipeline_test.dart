@@ -81,7 +81,9 @@ void main() {
           operations: [
             PlannedFile(
               path: 'lib/product.dart',
-              content: r'class Product {} // @ZorphyEntity without $ prefix' '\n',
+              content:
+                  r'class Product {} // @ZorphyEntity without $ prefix'
+                  '\n',
             ),
           ],
         ),
