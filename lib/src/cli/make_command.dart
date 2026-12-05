@@ -67,7 +67,8 @@ Future<int> _run(
       )
       ..writeln('--then   start another step; its --spec binds to it')
       ..writeln('--from   load the steps from a chain.yaml instead of argv')
-      ..writeln('--all    keep the capability closure on (default)')
+      ..writeln('--all    capability closure is on by default; accepted for')
+      ..writeln('         explicitness, no behavior change')
       ..writeln(
         '--check  plan, materialise into .dart_tool/zfa_check_sandbox,',
       );
@@ -139,6 +140,16 @@ Future<int> _run(
   }
 
   if (chainFile != null) {
+    if (steps.isNotEmpty) {
+      context.stderr
+        ..writeln('--from cannot be combined with argv steps')
+        ..writeln(
+          ExitProtocol.fixLine(
+            'drop the argv steps, or drop --from $chainFile',
+          ),
+        );
+      return ExitProtocol.usage;
+    }
     final file = File(
       p.isAbsolute(chainFile) ? chainFile : p.join(base, chainFile),
     );
@@ -151,9 +162,7 @@ Future<int> _run(
       return ExitProtocol.usage;
     }
     try {
-      steps
-        ..clear()
-        ..addAll(parseChainFile(file));
+      steps.addAll(parseChainFile(file));
     } on FormatException catch (error) {
       context.stderr
         ..writeln('invalid chain file ${file.path}: ${error.message}')
