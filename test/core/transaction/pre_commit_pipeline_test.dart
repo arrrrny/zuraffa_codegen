@@ -1,0 +1,223 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
+import 'package:zuraffa_codegen/src/core/transaction/pre_commit_pipeline.dart';
+
+/// Gates 1–4 of the pre-commit pipeline (zuraffa_codegen#126): a generation
+/// batch is validated before a byte reaches the tree. These pin the fail-closed
+/// non-empty-plan gate, the byte-identical guarantee on a rejected batch, and
+/// the SHA-256 receipt Gate 4 writes on success.
+void main() {
+  group('Gate 1 — non-empty plan', () {
+    test('a 0-op plan without opt-in raises EmptyPlanException', () {
+      final pipeline = PreCommitPipeline();
+      expect(
+        () => pipeline.run(
+          plan: const PlanBatch(pluginLabel: 'state', operations: []),
+        ),
+        throwsA(
+          isA<EmptyPlanException>().having(
+            (e) => e.fixHint,
+            'fixHint',
+            contains('allowEmptyPlan'),
+          ),
+        ),
+      );
+    });
+
+    test('the raised error is the typed ZfaMisuseError family', () {
+      final pipeline = PreCommitPipeline();
+      expect(
+        () => pipeline.run(
+          plan: const PlanBatch(pluginLabel: 'state', operations: []),
+        ),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test(
+      'an empty plan with a reason is allowed and carries the reason',
+      () async {
+        final pipeline = PreCommitPipeline();
+        final outcome = await pipeline.run(
+          plan: const PlanBatch(
+            pluginLabel: 'state',
+            operations: [],
+            allowEmptyReason: 'no stateful slice in this target',
+          ),
+          fileSystem: _MemoryFileSystem(),
+        );
+        expect(outcome.success, isTrue);
+        expect(outcome.emptyPlanReason, 'no stateful slice in this target');
+      },
+    );
+
+    test('a non-empty plan never trips the empty-plan gate', () async {
+      final pipeline = PreCommitPipeline(
+        archetypeValidator: _AcceptingArchetypeValidator(),
+      );
+      final outcome = await pipeline.run(
+        plan: PlanBatch(
+          pluginLabel: 'entity',
+          operations: [
+            PlannedFile(path: 'lib/a.dart', content: 'void a() {}\n'),
+          ],
+        ),
+        fileSystem: _MemoryFileSystem(),
+      );
+      expect(outcome.success, isTrue);
+      expect(outcome.emptyPlanReason, isNull);
+    });
+  });
+
+  group('Gate 2 — archetype validation', () {
+    test('a rejecting delegate fails the batch closed', () async {
+      final pipeline = PreCommitPipeline(
+        archetypeValidator: _RejectingArchetypeValidator(),
+      );
+      final outcome = await pipeline.run(
+        plan: PlanBatch(
+          pluginLabel: 'entity',
+          operations: [
+            PlannedFile(
+              path: 'lib/product.dart',
+              content: r'class Product {} // @ZorphyEntity without $ prefix' '\n',
+            ),
+          ],
+        ),
+        fileSystem: _MemoryFileSystem(),
+      );
+      expect(outcome.success, isFalse);
+      expect(outcome.gate, 'archetype');
+      expect(outcome.diagnostics.join('\n'), contains('ZORPHY_TEST_E001'));
+    });
+
+    test(
+      'an unavailable delegate fails closed and names the dependency',
+      () async {
+        final pipeline = PreCommitPipeline(
+          archetypeValidator: UnavailableArchetypeValidator(
+            reason: 'zorphy 3.0.3 does not export ZorphyArchetypeValidator',
+          ),
+        );
+        final outcome = await pipeline.run(
+          plan: PlanBatch(
+            pluginLabel: 'entity',
+            operations: [
+              PlannedFile(
+                path: 'lib/product.dart',
+                content: 'class \$Product {}\n',
+              ),
+            ],
+          ),
+          fileSystem: _MemoryFileSystem(),
+        );
+        expect(outcome.success, isFalse);
+        expect(outcome.gate, 'archetype');
+        expect(
+          outcome.diagnostics.join('\n'),
+          contains('ZorphyArchetypeValidator'),
+        );
+      },
+    );
+
+    test('a passing delegate lets the batch through', () async {
+      final pipeline = PreCommitPipeline(
+        archetypeValidator: _AcceptingArchetypeValidator(),
+      );
+      final outcome = await pipeline.run(
+        plan: PlanBatch(
+          pluginLabel: 'entity',
+          operations: [
+            PlannedFile(
+              path: 'lib/product.dart',
+              content: 'class \$Product {}\n',
+            ),
+          ],
+        ),
+        fileSystem: _MemoryFileSystem(),
+      );
+      expect(outcome.success, isTrue);
+    });
+  });
+
+  group('Gate 4 — atomic commit + receipt', () {
+    test('a failing gate leaves the tree byte-identical', () async {
+      final fs = _MemoryFileSystem()
+        ..files['lib/keep.dart'] = 'original bytes\n';
+      final before = Map.of(fs.files);
+      final pipeline = PreCommitPipeline(
+        archetypeValidator: _RejectingArchetypeValidator(),
+      );
+      final outcome = await pipeline.run(
+        plan: PlanBatch(
+          pluginLabel: 'entity',
+          operations: [
+            PlannedFile(path: 'lib/keep.dart', content: 'mutated bytes\n'),
+          ],
+        ),
+        fileSystem: fs,
+      );
+      expect(outcome.success, isFalse);
+      expect(fs.files, before, reason: 'a rejected batch writes nothing');
+    });
+
+    test('a successful commit writes a SHA-256 receipt', () async {
+      final fs = _MemoryFileSystem();
+      final pipeline = PreCommitPipeline(
+        archetypeValidator: _AcceptingArchetypeValidator(),
+      );
+      final outcome = await pipeline.run(
+        plan: PlanBatch(
+          pluginLabel: 'entity',
+          operations: [
+            PlannedFile(path: 'lib/a.dart', content: 'void a() {}\n'),
+          ],
+        ),
+        fileSystem: fs,
+      );
+      expect(outcome.success, isTrue);
+      expect(outcome.receiptPath, isNotNull);
+      final receipt = fs.files[outcome.receiptPath!];
+      expect(receipt, isNotNull);
+      expect(receipt, contains('sha256'));
+      expect(receipt, contains('lib/a.dart'));
+    });
+  });
+}
+
+/// A minimal in-memory [PipelineFileSystem] for the gate tests.
+class _MemoryFileSystem implements PipelineFileSystem {
+  final Map<String, String> files = {};
+
+  @override
+  Future<String?> read(String path) async => files[path];
+
+  @override
+  Future<void> write(String path, String content) async {
+    files[path] = content;
+  }
+}
+
+class _RejectingArchetypeValidator implements ArchetypeValidator {
+  @override
+  bool get available => true;
+
+  @override
+  List<ArchetypeDiagnostic> validate(String source, {required String path}) =>
+      const [
+        ArchetypeDiagnostic(
+          code: 'ZORPHY_TEST_E001',
+          message: 'archetype missing \$ prefix',
+          fixHint: 'rename the class',
+        ),
+      ];
+}
+
+class _AcceptingArchetypeValidator implements ArchetypeValidator {
+  @override
+  bool get available => true;
+
+  @override
+  List<ArchetypeDiagnostic> validate(String source, {required String path}) =>
+      const [];
+}
