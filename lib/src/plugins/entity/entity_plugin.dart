@@ -1,9 +1,15 @@
 /// The `entity` plugin: emits the v8 `@ZorphyEntity` contract and its
 /// `@ZorphyIntent` command types for each requested entity.
 ///
-/// Output is a plain annotated library under `lib/src/domain/entities/` with no
-/// `.zorphy.dart` part and no legacy v2 `@Zorphy()` — zorphy's own build
-/// generates the part from these annotations.
+/// Output is a plain annotated library under `lib/src/domain/entities/` with a
+/// `part '<name>.zorphy.dart';` directive and no legacy v2 `@Zorphy()` —
+/// zorphy's own build generates the part from these annotations.
+///
+/// The emitted archetypes follow the zorphy 3.0.3 contract (issue #122): the
+/// abstract spec class carries the `$` prefix (`$Product`), declares abstract
+/// getters rather than concrete fields, the library imports the annotations and
+/// attaches the `.zorphy.dart` part, and every `@ZorphyIntent` states its
+/// required `replaySafe` explicitly.
 library;
 
 import 'package:code_builder/code_builder.dart';
@@ -25,8 +31,20 @@ class IntentSpec {
   /// The intent's fields.
   final List<PatternField> fields;
 
+  /// Whether replaying this intent is side-effect-safe.
+  ///
+  /// Emitted verbatim as `@ZorphyIntent(replaySafe: <value>)` — zorphy 3.0.3
+  /// declares `replaySafe` required with no default, so the spec must decide it
+  /// (issue #122). Defaults to `false`: a command is a mutation, so replaying
+  /// it is not assumed safe.
+  final bool replaySafe;
+
   /// Creates an intent spec.
-  const IntentSpec({required this.name, required this.fields});
+  const IntentSpec({
+    required this.name,
+    required this.fields,
+    this.replaySafe = false,
+  });
 }
 
 /// One entity to emit a contract for.
@@ -87,7 +105,7 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
     final classes = <Spec>[
       Class(
         (b) => b
-          ..name = entity.name
+          ..name = '\$${entity.name}'
           ..abstract = true
           ..annotations.add(
             refer(
@@ -95,43 +113,39 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
               SpecUrls.zorphyAnnotation,
             ).call([], {'principalKey': refer('#${entity.principalKey}')}),
           )
-          ..constructors.add(_constructor(entity.fields))
-          ..fields.addAll(_fields(entity.fields)),
+          ..methods.addAll(_getters(entity.fields)),
       ),
       for (final intent in entity.intents)
         Class(
           (b) => b
-            ..name = intent.name
+            ..name = '\$${intent.name}'
             ..abstract = true
             ..annotations.add(
-              refer('ZorphyIntent', SpecUrls.zorphyAnnotation).call([]),
+              refer(
+                'ZorphyIntent',
+                SpecUrls.zorphyAnnotation,
+              ).call([], {'replaySafe': literalBool(intent.replaySafe)}),
             )
-            ..constructors.add(_constructor(intent.fields))
-            ..fields.addAll(_fields(intent.fields)),
+            ..methods.addAll(_getters(intent.fields)),
         ),
     ];
-    return Library((b) => b..body.addAll(classes));
+    return Library(
+      (b) => b
+        ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
+        ..directives.add(
+          Directive.part('${snakeCase(entity.name)}.zorphy.dart'),
+        )
+        ..body.addAll(classes),
+    );
   }
 
-  Constructor _constructor(List<PatternField> fields) => Constructor(
-    (c) => c
-      ..requiredParameters.addAll([
-        for (final field in fields)
-          Parameter(
-            (p) => p
-              ..name = field.name
-              ..toThis = true,
-          ),
-      ]),
-  );
-
-  List<Field> _fields(List<PatternField> fields) => [
+  List<Method> _getters(List<PatternField> fields) => [
     for (final field in fields)
-      Field(
-        (f) => f
+      Method(
+        (m) => m
           ..name = field.name
-          ..modifier = FieldModifier.final$
-          ..type = refer(field.type),
+          ..type = MethodType.getter
+          ..returns = refer(field.type),
       ),
   ];
 }

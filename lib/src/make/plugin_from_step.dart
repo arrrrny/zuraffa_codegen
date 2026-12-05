@@ -83,7 +83,14 @@ EntitySpec _entitySpec(MakeStep step) {
       if (raw is! Map) continue;
       final name = raw['name'] as String?;
       if (name == null) continue;
-      intents.add(IntentSpec(name: name, fields: _fieldsFrom(raw['fields'])));
+      final replaySafe = raw['replaySafe'] as bool? ?? false;
+      intents.add(
+        IntentSpec(
+          name: name,
+          fields: _fieldsFrom(raw['fields']),
+          replaySafe: replaySafe,
+        ),
+      );
     }
   }
   return EntitySpec(
