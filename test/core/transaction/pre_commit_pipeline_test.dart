@@ -1,6 +1,7 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/core/transaction/pre_commit_pipeline.dart';
+import 'package:zuraffa_codegen/src/core/transaction/source_formatter.dart';
 
 /// Gates 1–4 of the pre-commit pipeline (zuraffa_codegen#126): a generation
 /// batch is validated before a byte reaches the tree. These pin the fail-closed
@@ -18,7 +19,7 @@ void main() {
           isA<EmptyPlanException>().having(
             (e) => e.fixHint,
             'fixHint',
-            contains('allowEmptyPlan'),
+            contains('allowEmptyReason'),
           ),
         ),
       );
@@ -140,6 +141,27 @@ void main() {
     });
   });
 
+  group('Gate 3 — format', () {
+    test('a format failure fails closed as a format outcome', () async {
+      final pipeline = PreCommitPipeline(
+        formatter: _ThrowingFormatter(),
+        archetypeValidator: _AcceptingArchetypeValidator(),
+      );
+      final outcome = await pipeline.run(
+        plan: PlanBatch(
+          pluginLabel: 'entity',
+          operations: [
+            PlannedFile(path: 'lib/broken.dart', content: 'void ( {\n'),
+          ],
+        ),
+        fileSystem: _MemoryFileSystem(),
+      );
+      expect(outcome.success, isFalse);
+      expect(outcome.gate, 'format');
+      expect(outcome.diagnostics.join('\n'), contains('format failed'));
+    });
+  });
+
   group('Gate 4 — atomic commit + receipt', () {
     test('a failing gate leaves the tree byte-identical', () async {
       final fs = _MemoryFileSystem()
@@ -182,6 +204,35 @@ void main() {
       expect(receipt, contains('sha256'));
       expect(receipt, contains('lib/a.dart'));
     });
+
+    test('a mid-batch write failure rolls the written files back', () async {
+      final fs = _MemoryFileSystem()
+        ..files['lib/a.dart'] = 'original a\n'
+        ..files['lib/b.dart'] = 'original b\n'
+        ..failWriteOn = 'lib/c.dart';
+      final before = Map.of(fs.files);
+      final pipeline = PreCommitPipeline(
+        archetypeValidator: _AcceptingArchetypeValidator(),
+      );
+      final outcome = await pipeline.run(
+        plan: PlanBatch(
+          pluginLabel: 'entity',
+          operations: [
+            PlannedFile(path: 'lib/a.dart', content: 'void a() {}\n'),
+            PlannedFile(path: 'lib/b.dart', content: 'void b() {}\n'),
+            PlannedFile(path: 'lib/c.dart', content: 'void c() {}\n'),
+          ],
+        ),
+        fileSystem: fs,
+      );
+      expect(outcome.success, isFalse);
+      expect(outcome.gate, 'commit');
+      expect(
+        fs.files,
+        before,
+        reason: 'a mid-batch write failure restores the prior tree',
+      );
+    });
   });
 }
 
@@ -189,13 +240,26 @@ void main() {
 class _MemoryFileSystem implements PipelineFileSystem {
   final Map<String, String> files = {};
 
+  /// When set, [write] throws for this path, simulating a mid-batch I/O error.
+  String? failWriteOn;
+
   @override
   Future<String?> read(String path) async => files[path];
 
   @override
   Future<void> write(String path, String content) async {
+    if (path == failWriteOn) {
+      throw StateError('simulated write failure for $path');
+    }
     files[path] = content;
   }
+}
+
+/// A [SourceFormatter] that always throws, to exercise Gate 3's fail-closed path.
+class _ThrowingFormatter implements SourceFormatter {
+  @override
+  String formatDart(String source, {String? path}) =>
+      throw StateError('cannot parse $path');
 }
 
 class _RejectingArchetypeValidator implements ArchetypeValidator {

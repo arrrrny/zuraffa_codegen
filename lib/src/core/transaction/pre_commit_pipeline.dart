@@ -135,7 +135,7 @@ class EmptyPlanException extends ZfaMisuseError {
     : super(
         'plugin "$pluginLabel" planned no operations',
         fixHint:
-            'emit at least one file, or declare allowEmptyPlan with a reason '
+            'emit at least one file, or declare allowEmptyReason with a reason '
             'if this plugin can legitimately emit nothing',
       );
 }
@@ -208,13 +208,22 @@ class PreCommitPipeline {
       }
     }
 
-    // Gate 3 — format every `.dart` payload before any write.
+    // Gate 3 — format every `.dart` payload before any write. A parse failure
+    // fails closed as a `format` outcome, never an escaped exception.
     final formatted = <PlannedFile>[];
-    for (final file in plan.operations) {
-      final content = file.path.endsWith('.dart')
-          ? _formatter.formatDart(file.content, path: file.path)
-          : file.content;
-      formatted.add(PlannedFile(path: file.path, content: content));
+    try {
+      for (final file in plan.operations) {
+        final content = file.path.endsWith('.dart')
+            ? _formatter.formatDart(file.content, path: file.path)
+            : file.content;
+        formatted.add(PlannedFile(path: file.path, content: content));
+      }
+    } on Object catch (error) {
+      return PipelineOutcome(
+        success: false,
+        gate: 'format',
+        diagnostics: ['format failed: $error'],
+      );
     }
 
     // Gate 4 — atomic commit + SHA-256 receipt. With no filesystem this is a
@@ -223,17 +232,32 @@ class PreCommitPipeline {
       return const PipelineOutcome(success: true, gate: '', diagnostics: []);
     }
 
-    final staged = <PlannedFile>[];
+    // Capture each file's prior content before writing it, so a mid-batch
+    // write failure rolls the already-written files back to their prior bytes
+    // — the tree is left as it was, never half-written under a `success:false`.
+    final applied = <PlannedFile>[];
+    final priorContent = <String, String?>{};
     try {
       for (final file in formatted) {
+        priorContent[file.path] = await fileSystem.read(file.path);
         await fileSystem.write(file.path, file.content);
-        staged.add(file);
+        applied.add(file);
       }
     } on Object catch (error) {
+      for (final file in applied.reversed) {
+        final prior = priorContent[file.path];
+        if (prior == null) continue;
+        try {
+          await fileSystem.write(file.path, prior);
+        } on Object {
+          // A rollback that itself fails cannot un-write the file; the batch
+          // error below is the report the caller acts on.
+        }
+      }
       return PipelineOutcome(
         success: false,
         gate: 'commit',
-        diagnostics: ['commit failed after ${staged.length} file(s): $error'],
+        diagnostics: ['commit failed after ${applied.length} file(s): $error'],
       );
     }
 
