@@ -53,6 +53,7 @@ import 'package:analyzer/source/line_info.dart';
 import 'package:path/path.dart' as p;
 
 import 'proof_diagnostic.dart';
+import 'identity_determinism.dart';
 
 /// One rule the auditor enforces.
 enum BoundaryRule {
@@ -934,14 +935,7 @@ final class _ZfaTaskInvocationVisitor extends RecursiveAstVisitor<void> {
   void _auditExtractIdentityExpression(Expression expression) {
     if (expression is FunctionExpression) {
       final intentParamNames = _extractParameterNames(expression.parameters);
-      expression.body.visitChildren(
-        _ExtractIdentityExpressionVisitor(
-          unit: unit,
-          filePath: filePath,
-          intentParamNames: intentParamNames,
-          violations: violations,
-        ),
-      );
+      _scanIdentityBody(expression.body, intentParamNames);
       return;
     }
 
@@ -949,15 +943,34 @@ final class _ZfaTaskInvocationVisitor extends RecursiveAstVisitor<void> {
       final targetFn = localFunctions[expression.name];
       if (targetFn != null) {
         final intentParamNames = _extractParameterNames(targetFn.parameters);
-        targetFn.body.visitChildren(
-          _ExtractIdentityExpressionVisitor(
-            unit: unit,
-            filePath: filePath,
-            intentParamNames: intentParamNames,
-            violations: violations,
-          ),
-        );
+        _scanIdentityBody(targetFn.body, intentParamNames);
       }
+    }
+  }
+
+  /// Runs the single shared ZFA009 detector over one `extractIdentity` body
+  /// and reports each non-deterministic token as a `ZFA009` violation at its
+  /// own line and column. The auditor, the proof-chain source seam and the
+  /// usecase emitter all scan through `scanIdentityDeterminism`, so the rule
+  /// cannot drift per path.
+  void _scanIdentityBody(FunctionBody body, Set<String> intentParamNames) {
+    for (final finding in scanIdentityDeterminism(
+      body,
+      intentParamNames: intentParamNames,
+    )) {
+      final location = unit.lineInfo.getLocation(finding.offset);
+      violations.add(
+        BoundaryViolation(
+          rule: BoundaryRule.durableTaskIdentity,
+          path: filePath,
+          line: location.lineNumber,
+          column: location.columnNumber,
+          message:
+              "Non-deterministic expression '${finding.token}' in "
+              'ZfaTask.extractIdentity; durable task identities must depend '
+              'solely on canonical domain input fields',
+        ),
+      );
     }
   }
 
@@ -983,175 +996,6 @@ final class _ZfaTaskInvocationVisitor extends RecursiveAstVisitor<void> {
 /// returns early at the root of a chain (`context.clock` inside
 /// `context.clock.nowMillis`, `Uuid` inside `Uuid().v4()`) so one expression
 /// yields one finding, never a stack of noise.
-final class _ExtractIdentityExpressionVisitor
-    extends RecursiveAstVisitor<void> {
-  static const Set<String> _contextReceiverNames = <String>{
-    'context',
-    '_context',
-    'ctx',
-  };
-
-  static const Set<String> _ephemeralContextMembers = <String>{
-    'traceId',
-    'spanId',
-    'deadline',
-    'clock',
-    'cancellation',
-    'budget',
-  };
-
-  static const Set<String> _bannedDateTimeStatics = <String>{
-    'now',
-    'timestamp',
-  };
-
-  static const Set<String> _bannedGeneratorTypes = <String>{
-    'Uuid',
-    'Ulid',
-    'Random',
-    'Stopwatch',
-  };
-
-  static const Set<String> _bannedObjectStatics = <String>{
-    'hash',
-    'hashAll',
-    'hashAllUnordered',
-  };
-
-  final CompilationUnit unit;
-  final String filePath;
-  final Set<String> intentParamNames;
-  final List<BoundaryViolation> violations;
-
-  _ExtractIdentityExpressionVisitor({
-    required this.unit,
-    required this.filePath,
-    required this.intentParamNames,
-    required this.violations,
-  });
-
-  @override
-  void visitPrefixedIdentifier(PrefixedIdentifier node) {
-    final prefix = node.prefix.name;
-    final member = node.identifier.name;
-
-    if (_isEphemeralContextAccess(receiverName: prefix, memberName: member)) {
-      _report(node, '$prefix.$member');
-      return;
-    }
-
-    if (prefix == 'DateTime' && _bannedDateTimeStatics.contains(member)) {
-      _report(node, 'DateTime.$member');
-      return;
-    }
-
-    if (prefix == 'Object' && _bannedObjectStatics.contains(member)) {
-      _report(node, 'Object.$member');
-      return;
-    }
-
-    super.visitPrefixedIdentifier(node);
-  }
-
-  @override
-  void visitPropertyAccess(PropertyAccess node) {
-    final target = node.target;
-    final member = node.propertyName.name;
-
-    if (target is SimpleIdentifier &&
-        _isEphemeralContextAccess(
-          receiverName: target.name,
-          memberName: member,
-        )) {
-      _report(node, '${target.name}.$member');
-      return;
-    }
-
-    if (target is PropertyAccess &&
-        target.target is ThisExpression &&
-        _isEphemeralContextAccess(
-          receiverName: target.propertyName.name,
-          memberName: member,
-        )) {
-      _report(node, 'this.${target.propertyName.name}.$member');
-      return;
-    }
-
-    super.visitPropertyAccess(node);
-  }
-
-  @override
-  void visitMethodInvocation(MethodInvocation node) {
-    final target = node.target;
-    final name = node.methodName.name;
-
-    // Unresolved constructor call: Uuid(), Random(), Stopwatch()
-    if (target == null && _bannedGeneratorTypes.contains(name)) {
-      _report(node, name);
-      super.visitMethodInvocation(node);
-      return;
-    }
-
-    // Static / named constructor call: DateTime.now(), Random.secure()
-    if (target is SimpleIdentifier) {
-      if (target.name == 'DateTime' && _bannedDateTimeStatics.contains(name)) {
-        _report(node, 'DateTime.$name');
-        super.visitMethodInvocation(node);
-        return;
-      }
-      if (target.name == 'Object' && _bannedObjectStatics.contains(name)) {
-        _report(node, 'Object.$name');
-        super.visitMethodInvocation(node);
-        return;
-      }
-      if (_bannedGeneratorTypes.contains(target.name)) {
-        _report(node, target.name);
-        super.visitMethodInvocation(node);
-        return;
-      }
-    }
-
-    super.visitMethodInvocation(node);
-  }
-
-  @override
-  void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    final rawType = node.constructorName.type.toSource();
-    final simpleTypeName = rawType.split('<').first.split('.').last.trim();
-    if (_bannedGeneratorTypes.contains(simpleTypeName)) {
-      _report(node, simpleTypeName);
-    }
-    super.visitInstanceCreationExpression(node);
-  }
-
-  bool _isEphemeralContextAccess({
-    required String receiverName,
-    required String memberName,
-  }) {
-    if (intentParamNames.contains(receiverName)) {
-      return false;
-    }
-    return _contextReceiverNames.contains(receiverName) &&
-        _ephemeralContextMembers.contains(memberName);
-  }
-
-  void _report(AstNode node, String token) {
-    final location = unit.lineInfo.getLocation(node.offset);
-    violations.add(
-      BoundaryViolation(
-        rule: BoundaryRule.durableTaskIdentity,
-        path: filePath,
-        line: location.lineNumber,
-        column: location.columnNumber,
-        message:
-            "Non-deterministic expression '$token' in ZfaTask.extractIdentity; "
-            'durable task identities must depend solely on canonical domain '
-            'input fields',
-      ),
-    );
-  }
-}
-
 /// Walks a compilation unit for the additive hygiene rules of
 /// `action_plan/41.md`.
 ///

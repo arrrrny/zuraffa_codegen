@@ -21,6 +21,7 @@ import 'package:dart_style/dart_style.dart';
 import 'package:meta/meta.dart';
 
 import '../core/builder/shared/spec_library.dart';
+import '../proof/identity_determinism.dart';
 import '../proof/proof_diagnostic.dart';
 
 /// Constructor-injected abstract repository or service dependency for a
@@ -545,6 +546,16 @@ final class UseCaseAstEmitter {
     final inspector = _IdentityExpressionAstInspector();
     body.accept(inspector);
 
+    // Non-determinism is decided by the single shared ZFA009 detector, so the
+    // emitter's `validate`, the proof-chain source seam and the boundary
+    // auditor cannot drift. The wrapper's parameter is always `input`.
+    inspector.nonDeterministicConstructs.addAll(
+      scanIdentityDeterminism(
+        body,
+        intentParamNames: const <String>{'input'},
+      ).map((finding) => finding.token),
+    );
+
     if (inspector.returnsEmptyMap) {
       return <ProofDiagnostic>[
         _zfa009(
@@ -947,13 +958,6 @@ final class UseCaseAstEmitter {
 /// construct it finds.
 final class _IdentityExpressionAstInspector
     extends astv.RecursiveAstVisitor<void> {
-  static const Set<String> _nonDeterministicSymbols = <String>{
-    'Random',
-    'Uuid',
-    'Ulid',
-    'Stopwatch',
-  };
-
   bool returnsEmptyMap = false;
   bool referencesInput = false;
   final Set<String> nonDeterministicConstructs = <String>{};
@@ -985,39 +989,7 @@ final class _IdentityExpressionAstInspector
     if (node.name == 'input' && !_isPropertyAccessRightSide(node)) {
       referencesInput = true;
     }
-    if (_nonDeterministicSymbols.contains(node.name)) {
-      nonDeterministicConstructs.add(node.name);
-    }
     super.visitSimpleIdentifier(node);
-  }
-
-  @override
-  void visitMethodInvocation(ast.MethodInvocation node) {
-    final targetSource = node.target?.toSource();
-    final methodName = node.methodName.name;
-
-    if (targetSource == 'DateTime' &&
-        (methodName == 'now' || methodName == 'timestamp')) {
-      nonDeterministicConstructs.add('DateTime.$methodName');
-    } else if (targetSource == 'Object' &&
-        (methodName == 'hash' ||
-            methodName == 'hashAll' ||
-            methodName == 'hashAllUnordered')) {
-      nonDeterministicConstructs.add('Object.$methodName');
-    } else if (_nonDeterministicSymbols.contains(methodName)) {
-      nonDeterministicConstructs.add(methodName);
-    }
-
-    super.visitMethodInvocation(node);
-  }
-
-  @override
-  void visitInstanceCreationExpression(ast.InstanceCreationExpression node) {
-    final typeName = node.constructorName.type.name.lexeme;
-    if (_nonDeterministicSymbols.contains(typeName)) {
-      nonDeterministicConstructs.add(typeName);
-    }
-    super.visitInstanceCreationExpression(node);
   }
 
   bool _isPropertyAccessRightSide(ast.SimpleIdentifier node) {

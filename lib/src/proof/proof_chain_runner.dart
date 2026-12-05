@@ -33,6 +33,7 @@ import 'package:analyzer/source/line_info.dart';
 import 'package:path/path.dart' as p;
 
 import 'boundary_hygiene_auditor.dart';
+import 'identity_determinism.dart';
 import 'proof_diagnostic.dart';
 import 'receipt_verifier.dart';
 
@@ -531,6 +532,15 @@ final class _DurableIdentityAstVisitor extends RecursiveAstVisitor<void> {
     final inspector = _ExtractIdentityBodyInspector();
     expr.accept(inspector);
 
+    // Non-determinism is decided by the single shared ZFA009 detector, so the
+    // source seam, the boundary auditor and the usecase emitter cannot drift.
+    inspector.nonDeterministicConstructs.addAll(
+      scanIdentityDeterminism(
+        expr,
+        intentParamNames: inspector.parameterNames,
+      ).map((finding) => finding.token),
+    );
+
     if (inspector.returnsEmptyMap) {
       diagnostics.add(
         _zfa009(
@@ -587,14 +597,12 @@ final class _DurableIdentityAstVisitor extends RecursiveAstVisitor<void> {
 }
 
 /// Walks one `extractIdentity` closure and records what it returns and reads.
+///
+/// Non-determinism itself is decided by the shared [scanIdentityDeterminism]
+/// detector (the same one the boundary auditor and the usecase emitter use), so
+/// this inspector only tracks the source-seam concerns: the closure's parameter
+/// names, whether it returns an empty map, and whether it references its input.
 final class _ExtractIdentityBodyInspector extends RecursiveAstVisitor<void> {
-  static const Set<String> _nonDeterministicSymbols = <String>{
-    'Random',
-    'Uuid',
-    'Ulid',
-    'Stopwatch',
-  };
-
   final Set<String> parameterNames = <String>{};
   bool returnsEmptyMap = false;
   bool referencesAnyParameter = false;
@@ -642,39 +650,7 @@ final class _ExtractIdentityBodyInspector extends RecursiveAstVisitor<void> {
         !_isPropertyAccessRightSide(node)) {
       referencesAnyParameter = true;
     }
-    if (_nonDeterministicSymbols.contains(node.name)) {
-      nonDeterministicConstructs.add(node.name);
-    }
     super.visitSimpleIdentifier(node);
-  }
-
-  @override
-  void visitMethodInvocation(MethodInvocation node) {
-    final targetSource = node.target?.toSource();
-    final methodName = node.methodName.name;
-
-    if (targetSource == 'DateTime' &&
-        (methodName == 'now' || methodName == 'timestamp')) {
-      nonDeterministicConstructs.add('DateTime.$methodName');
-    } else if (targetSource == 'Object' &&
-        (methodName == 'hash' ||
-            methodName == 'hashAll' ||
-            methodName == 'hashAllUnordered')) {
-      nonDeterministicConstructs.add('Object.$methodName');
-    } else if (_nonDeterministicSymbols.contains(methodName)) {
-      nonDeterministicConstructs.add(methodName);
-    }
-
-    super.visitMethodInvocation(node);
-  }
-
-  @override
-  void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    final typeName = node.constructorName.type.name.lexeme;
-    if (_nonDeterministicSymbols.contains(typeName)) {
-      nonDeterministicConstructs.add(typeName);
-    }
-    super.visitInstanceCreationExpression(node);
   }
 
   bool _isPropertyAccessRightSide(SimpleIdentifier node) {
