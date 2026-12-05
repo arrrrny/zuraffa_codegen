@@ -20,6 +20,10 @@
 ///    `UseCase` methods take `ZfaContext` last and return `Result`.
 ///  * `ZFA007` — no lifecycle booleans on behavioral methods or `@ZorphyState`
 ///    models.
+///  * `ZFA009` — durable task identity derives only from canonical domain
+///    input: a `ZfaDurableUseCase`'s `buildTask` must not feed a per-run
+///    trace/span id, deadline, clock, `DateTime.now`, `Uuid` or `Random` into
+///    `extractIdentity`.
 ///  * `ZFA010` — wire/persistence types are zorphy archetypes: a concrete
 ///    class must not declare a `toWire()` / `fromWire()` codec in a library
 ///    without `part '<name>.zorphy.dart';`.
@@ -72,7 +76,11 @@ enum BoundaryRule {
   noDynamic('ZFA011'),
 
   /// No `fromJson` / `toJson` in audited project source (`ZFA012`).
-  noJsonCodec('ZFA012');
+  noJsonCodec('ZFA012'),
+
+  /// Durable task identity derives only from canonical domain input
+  /// (`ZFA009`).
+  durableIdentity('ZFA009');
 
   /// Creates a rule with its wire [code].
   const BoundaryRule(this.code);
@@ -116,6 +124,11 @@ enum BoundaryRule {
     noJsonCodec =>
       'cross the wire through a zorphy archetype codec (toWire/fromWire on a '
           '\$<Name> spec), never a hand-written fromJson/toJson pair',
+    durableIdentity =>
+      'derive extractIdentity only from canonical domain input (input.* '
+          'fields) — never a per-run trace/span id, deadline, clock, '
+          'DateTime.now, Uuid or Random, which change every run and break '
+          'restart dedup',
   };
 }
 
@@ -196,6 +209,7 @@ final class BoundaryHygieneAuditor {
     final inProviders = segments.contains('providers');
 
     _auditWireTypes(relPath, unit, out);
+    _auditDurableIdentity(relPath, unit, out);
 
     // ZFA011 / ZFA012 — no dynamic, no fromJson/toJson. Scoped to audited
     // project sources: the generator's own lib/ tree legitimately speaks JSON
@@ -326,6 +340,53 @@ final class BoundaryHygieneAuditor {
               'types drift from the generated ones',
         ),
       );
+    }
+  }
+
+  /// ZFA009 — a durable task's identity must derive only from canonical domain
+  /// input, never from a per-run trace/span id, deadline, clock or random value.
+  ///
+  /// A [ZfaDurableUseCase] subclass builds its [ZfaTask] in `buildTask`, whose
+  /// `extractIdentity` map the kernel turns into a structural task id (ZFC-022).
+  /// If a trace id, span id, deadline, clock, `DateTime.now`, `Uuid` or
+  /// `Random` reaches that map, the id changes every run: a restart never finds
+  /// the earlier checkpoints and `runtime.idempotencyKey()` never dedupes, so an
+  /// `unsafe` effect runs twice. The rule flags the offending *access path*,
+  /// never a bare identifier — `input.deadline` is canonical domain data.
+  void _auditDurableIdentity(
+    String relPath,
+    CompilationUnit unit,
+    List<BoundaryViolation> out,
+  ) {
+    for (final declaration in unit.declarations.whereType<ClassDeclaration>()) {
+      if (declaration.extendsClause?.superclass.name.lexeme !=
+          'ZfaDurableUseCase') {
+        continue;
+      }
+      for (final member in declaration.body.members) {
+        if (member is! MethodDeclaration || member.name.lexeme != 'buildTask') {
+          continue;
+        }
+        final body = member.body;
+        final finder = _ExtractIdentityFinder();
+        body.accept(finder);
+        for (final expression in finder.expressions) {
+          final visitor = _DurableIdentityVisitor();
+          expression.accept(visitor);
+          for (final offender in visitor.offenders) {
+            out.add(
+              BoundaryViolation(
+                rule: BoundaryRule.durableIdentity,
+                path: relPath,
+                message:
+                    'extractIdentity reads "$offender" — a durable task identity '
+                    'must derive only from canonical domain input, never a '
+                    'per-run trace/span/clock/random value',
+              ),
+            );
+          }
+        }
+      }
     }
   }
 
@@ -650,6 +711,82 @@ final class _DynamicVisitor extends RecursiveAstVisitor<void> {
   void visitNamedType(NamedType node) {
     if (node.name.lexeme == 'dynamic') offsets.add(node.offset);
     super.visitNamedType(node);
+  }
+}
+
+/// Collects the `extractIdentity` argument expressions inside a `buildTask`
+/// body (ZFA009).
+final class _ExtractIdentityFinder extends RecursiveAstVisitor<void> {
+  final List<Expression> expressions = [];
+
+  @override
+  void visitNamedArgument(NamedArgument node) {
+    if (node.name.lexeme == 'extractIdentity') {
+      expressions.add(node.argumentExpression);
+    }
+    super.visitNamedArgument(node);
+  }
+}
+
+/// Flags the per-run access paths ZFA009 forbids inside an `extractIdentity`
+/// map: a `context`/`ctx` trace/span/clock read, `DateTime.now(...)`, and
+/// `Uuid(...)` / `Random(...)` construction or call. A bare identifier
+/// (`input.deadline`) is never flagged.
+final class _DurableIdentityVisitor extends RecursiveAstVisitor<void> {
+  static const _contextNames = {'context', 'ctx'};
+  static const _sensitiveMembers = {
+    'traceId',
+    'spanId',
+    'parentSpanId',
+    'deadline',
+    'clock',
+    'nowMillis',
+  };
+
+  final List<String> offenders = [];
+
+  @override
+  void visitPropertyAccess(PropertyAccess node) {
+    final target = node.target;
+    if (target is SimpleIdentifier && _contextNames.contains(target.name)) {
+      _flag(node.propertyName.name, node);
+    }
+    super.visitPropertyAccess(node);
+  }
+
+  @override
+  void visitPrefixedIdentifier(PrefixedIdentifier node) {
+    if (_contextNames.contains(node.prefix.name)) {
+      _flag(node.identifier.name, node);
+    }
+    super.visitPrefixedIdentifier(node);
+  }
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    final method = node.methodName.name;
+    final target = node.target;
+    if (method == 'now' &&
+        target is SimpleIdentifier &&
+        target.name == 'DateTime') {
+      offenders.add(node.toSource());
+    } else if (method == 'Uuid' || method == 'Random') {
+      offenders.add(node.toSource());
+    }
+    super.visitMethodInvocation(node);
+  }
+
+  @override
+  void visitInstanceCreationExpression(InstanceCreationExpression node) {
+    final typeName = node.constructorName.type.name.lexeme;
+    if (typeName == 'Uuid' || typeName == 'Random') {
+      offenders.add(node.toSource());
+    }
+    super.visitInstanceCreationExpression(node);
+  }
+
+  void _flag(String member, Expression node) {
+    if (_sensitiveMembers.contains(member)) offenders.add(node.toSource());
   }
 }
 
