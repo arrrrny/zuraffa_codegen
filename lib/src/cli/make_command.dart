@@ -139,11 +139,15 @@ Future<int> _run(
   }
 
   if (chainFile != null) {
-    final file = File(p.isAbsolute(chainFile!) ? chainFile! : p.join(base, chainFile!));
+    final file = File(
+      p.isAbsolute(chainFile) ? chainFile : p.join(base, chainFile),
+    );
     if (!file.existsSync()) {
       context.stderr
         ..writeln('chain file not found: ${file.path}')
-        ..writeln(ExitProtocol.fixLine('pass a path to an existing chain.yaml'));
+        ..writeln(
+          ExitProtocol.fixLine('pass a path to an existing chain.yaml'),
+        );
       return ExitProtocol.usage;
     }
     try {
@@ -153,9 +157,7 @@ Future<int> _run(
     } on FormatException catch (error) {
       context.stderr
         ..writeln('invalid chain file ${file.path}: ${error.message}')
-        ..writeln(
-          ExitProtocol.fixLine('fix the steps list in ${file.path}'),
-        );
+        ..writeln(ExitProtocol.fixLine('fix the steps list in ${file.path}'));
       return ExitProtocol.usage;
     }
   }

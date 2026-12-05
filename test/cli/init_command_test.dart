@@ -6,12 +6,14 @@ import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/cli/init_command.dart';
 
-/// `zfa init <app> [--with-flutter]` — greenfield scaffold (issue #62).
+/// `zfa init <app> [--with-flutter]` — greenfield scaffold (issue #62; full layout #131).
 ///
-/// The command writes a compiling starter app plus a `ZfaProofHarness` test
-/// into a fresh directory and reports the plan. These tests pin the file
-/// layout, the flag handling and the usage grammar; the compiles-clean gate
-/// for the emitted app lives in `scaffold_compiles_clean_test.dart`.
+/// The command writes a compiling starter app — the project files plus the
+/// `lib/src/domain/` feature tree seeded through `zfa make` — into a fresh
+/// directory and reports the plan. These tests pin the file layout, the flag
+/// handling and the usage grammar with a FAKE toolchain runner (no pub get /
+/// build_runner); the end-to-end compiles-clean gate lives in
+/// `scaffold_verify_test.dart`.
 void main() {
   group('init command', () {
     late StringBuffer out;
@@ -22,7 +24,8 @@ void main() {
     setUp(() {
       out = StringBuffer();
       err = StringBuffer();
-      runner = CliRunner(staleness: quietStaleness())..add(initCommand());
+      runner = CliRunner(staleness: quietStaleness())
+        ..add(initCommand(runner: fakeToolchain()));
       temp = Directory.systemTemp.createTempSync('zfa_init_test_');
     });
 
@@ -30,7 +33,7 @@ void main() {
       if (temp.existsSync()) temp.deleteSync(recursive: true);
     });
 
-    test('scaffolds a pure-Dart starter app with a proof harness', () async {
+    test('scaffolds a pure-Dart starter app with the seeded feature', () async {
       final appDir = Directory('${temp.path}/my_app');
 
       final code = await runner.run(
@@ -48,29 +51,57 @@ void main() {
       expect(pubspecSource, contains('name: my_app'));
       expect(
         pubspecSource,
-        contains('zuraffa_core: ^8.0.0-dev.3'),
+        contains('zuraffa_core: ^8.0.0-dev.5'),
         reason:
             'a generated app must consume hosted zuraffa_core, never git/path',
       );
       expect(pubspecSource, isNot(contains('git:')));
       expect(pubspecSource, isNot(contains('path: zuraffa_core')));
 
-      final main = File('${appDir.path}/bin/main.dart');
-      expect(main.existsSync(), isTrue);
-      expect(main.readAsStringSync(), contains('main() async'));
+      expect(
+        File('${appDir.path}/lib/main.dart').readAsStringSync(),
+        contains('main() async'),
+      );
 
-      final harness = File('${appDir.path}/test/proof_harness_test.dart');
-      expect(harness.existsSync(), isTrue);
-      final harnessSource = harness.readAsStringSync();
-      expect(harnessSource, contains('ZfaProofHarness'));
-      expect(harnessSource, contains('test('));
+      // The lib/src/domain feature tree is seeded through make.
+      expect(
+        File(
+          '${appDir.path}/lib/src/domain/entities/workout/workout.dart',
+        ).existsSync(),
+        isTrue,
+      );
+      expect(
+        File(
+          '${appDir.path}/lib/src/domain/repositories/workout_repository.dart',
+        ).existsSync(),
+        isTrue,
+      );
+
+      // chain.yaml + build.yaml + README are present.
+      expect(File('${appDir.path}/chain.yaml').existsSync(), isTrue);
+      expect(
+        File('${appDir.path}/build.yaml').readAsStringSync(),
+        contains('zorphy:zorphy'),
+      );
+      expect(
+        File('${appDir.path}/README.md').readAsStringSync(),
+        contains('zfa make --all --from chain.yaml'),
+      );
+
+      final seedTest = File('${appDir.path}/test/seed_test.dart');
+      expect(seedTest.existsSync(), isTrue);
+      expect(seedTest.readAsStringSync(), contains('Workout'));
 
       final analysis = File('${appDir.path}/analysis_options.yaml');
       expect(analysis.existsSync(), isTrue);
 
       // The plan is reported on stdout, one created path per line.
       expect(out.toString(), contains('my_app/pubspec.yaml'));
-      expect(out.toString(), contains('my_app/test/proof_harness_test.dart'));
+      expect(out.toString(), contains('my_app/test/seed_test.dart'));
+      expect(
+        out.toString(),
+        contains('my_app/lib/src/domain/entities/workout/workout.dart'),
+      );
     });
 
     test(
@@ -87,12 +118,17 @@ void main() {
         expect(code, ExitProtocol.success);
         final pubspec = File('${appDir.path}/pubspec.yaml').readAsStringSync();
         expect(pubspec, contains('flutter:'));
-        expect(pubspec, contains('zuraffa_core: ^8.0.0-dev.3'));
+        expect(pubspec, contains('sdk: flutter'));
+        expect(pubspec, contains('zuraffa_core: ^8.0.0-dev.5'));
         expect(pubspec, isNot(contains('git:')));
         expect(pubspec, isNot(contains('path: zuraffa_core')));
         expect(
           File('${appDir.path}/lib/main.dart').readAsStringSync(),
           contains('runApp'),
+        );
+        expect(
+          File('${appDir.path}/test/widget_test.dart').readAsStringSync(),
+          contains('testWidgets'),
         );
       },
     );
@@ -136,6 +172,12 @@ void main() {
     });
   });
 }
+
+/// A fake toolchain runner: `dart pub get` / `dart run build_runner build`
+/// succeed without touching the real Dart toolchain, so the unit suite stays
+/// hermetic and fast.
+InitRunner fakeToolchain() =>
+    (argv, _) async => ProcessResult(0, 0, 'fake ${argv.join(' ')}', '');
 
 /// A staleness probe that never warns — keeps the init tests off the real
 /// install marker and git (mirrors `cli_runner_test.dart`).

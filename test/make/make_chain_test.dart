@@ -37,10 +37,7 @@ steps:
       expect(steps, hasLength(1));
       expect(steps.single.plugin, 'entity');
       expect(steps.single.target, 'Product');
-      expect(steps.single.spec['fields'], {
-        'id': 'String',
-        'sku': 'String',
-      });
+      expect(steps.single.spec['fields'], {'id': 'String', 'sku': 'String'});
     });
 
     test('an empty chain is a usage error', () {
@@ -51,10 +48,7 @@ steps:
     });
 
     test('a file with no steps key is a usage error', () {
-      expect(
-        () => parseChainYaml('other: 1'),
-        throwsA(isA<FormatException>()),
-      );
+      expect(() => parseChainYaml('other: 1'), throwsA(isA<FormatException>()));
     });
   });
 
