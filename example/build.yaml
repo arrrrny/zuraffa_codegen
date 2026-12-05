@@ -1,0 +1,7 @@
+targets:
+  $default:
+    builders:
+      zuraffa_codegen:zfa_make:
+        enabled: true
+        options:
+          chainFile: product.chain.yaml

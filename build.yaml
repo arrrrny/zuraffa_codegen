@@ -1,0 +1,13 @@
+# The `zfa make` builder (zuraffa_codegen#124).
+#
+# `dart run build_runner build` drives the SAME `MakeRunner` seam as `zfa make`
+# and the `zuraffa_make` MCP tool — this file only wires the factory in
+# `lib/builder.dart` to a `*.chain.yaml` input. A consumer points the
+# `chainFile` option at its saved chain (see example/build.yaml).
+builders:
+  zfa_make:
+    import: "package:zuraffa_codegen/builder.dart"
+    builder_factories: ["makeBuilder"]
+    build_extensions: {".yaml": [".dart"]}
+    build_to: cache
+    auto_apply: none

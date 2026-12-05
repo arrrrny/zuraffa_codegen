@@ -85,7 +85,60 @@ void main() {
           .map((t) => t['name'])
           .toList();
       expect(names, contains('zuraffa_catalog'));
+      expect(names, contains('zuraffa_make'));
     });
+
+    test('tools/call zuraffa_make plans a chain in a sandbox', () async {
+      final root = Directory.systemTemp.createTempSync('zfa_mcp_make_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final response = (await server.handle({
+        'jsonrpc': '2.0',
+        'id': 20,
+        'method': 'tools/call',
+        'params': {
+          'name': 'zuraffa_make',
+          'arguments': {
+            'root': root.path,
+            'dryRun': true,
+            'steps': [
+              {'plugin': 'entity', 'target': 'Product'},
+            ],
+          },
+        },
+      }))!;
+      final result = response['result'] as Map<String, Object?>;
+      expect(result['isError'], isNot(true));
+      final text =
+          ((result['content'] as List).single as Map)['text'] as String;
+      final payload = jsonDecode(text) as Map<String, Object?>;
+      expect(payload['success'], isTrue);
+      expect(
+        (payload['operations'] as List),
+        contains('lib/src/domain/entities/product/product.dart'),
+      );
+      expect(root.listSync(), isEmpty, reason: 'a dry-run make writes nothing');
+    });
+
+    test(
+      'tools/call zuraffa_make reports a bad step as a tool error',
+      () async {
+        final response = (await server.handle({
+          'jsonrpc': '2.0',
+          'id': 21,
+          'method': 'tools/call',
+          'params': {
+            'name': 'zuraffa_make',
+            'arguments': {
+              'steps': [
+                {'target': 'Product'},
+              ],
+            },
+          },
+        }))!;
+        final result = response['result'] as Map<String, Object?>;
+        expect(result['isError'], isTrue);
+      },
+    );
 
     test(
       'tools/call zuraffa_catalog returns the full symbol set as JSON',
@@ -242,6 +295,7 @@ void main() {
       final names = tools.map((tool) => tool['name']).toList();
       expect(names, [
         'zuraffa_catalog',
+        'zuraffa_make',
         'xray_query_store',
         'xray_dispatch_intent',
       ]);
