@@ -36,23 +36,46 @@ final class ZfaLayerSpec {
   /// The default curated allowlist: the runtime types an application imports
   /// from `package:zuraffa`, plus the three `zorphy_annotation` archetype
   /// annotations (which live in `zorphy_annotation`, not core).
+  ///
+  /// The durable runtime types are the public surface of the emitted
+  /// `ZuraffaBootstrap`: the `persistence` parameter and its sealed variants,
+  /// the `registerUseCases` callback parameter, and the six public runtime
+  /// fields. An application that cannot name them through the barrel cannot
+  /// use the bootstrap it was handed. The `*Descriptor` names here are runtime
+  /// INPUT — the persistence family an application selects for
+  /// `initialize(persistence:)`, and the entity descriptor `run` registers —
+  /// not compiler-only descriptors, which is why they are the exceptions to
+  /// the suffix rule.
   static const Map<String, List<String>> _kPublicExports =
       <String, List<String>>{
         SpecUrls.zuraffaCore: <String>[
           'AppFailure',
+          'FileWalPersistenceDescriptor',
+          'HiveCePersistenceDescriptor',
+          'InMemoryPersistenceDescriptor',
           'Result',
+          'SqlitePersistenceDescriptor',
           'ZfaComputed',
           'ZfaContext',
+          'ZfaIdempotencyStore',
+          'ZfaIntentRegistry',
+          'ZfaOutboxStorage',
+          'ZfaPersistenceDescriptor',
           'ZfaQuery',
           'ZfaReactionBus',
           'ZfaSignal',
           'ZfaStore',
           'ZfaStreamUseCase',
+          'ZfaSupervisor',
           'ZfaSyncOutbox',
+          'ZfaTaskRegistry',
+          'ZfaTaskRunner',
           'ZfaUseCase',
+          'ZfaWalJournal',
         ],
         SpecUrls.zorphyAnnotation: <String>[
           'ZorphyEntity',
+          'ZorphyEntityDescriptor',
           'ZorphyIntent',
           'ZorphyState',
         ],

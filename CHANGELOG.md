@@ -1,5 +1,27 @@
 ## 8.0.0-dev.7
 
+- The emitted `zuraffa` facade pins `zuraffa_core ^8.0.0-dev.6` by default
+  (`ManifestReader.defaultCoreVersion`, previously `dev.3`). The facade's
+  bootstrap and durable storage consume `package:zuraffa_core/durable.dart`,
+  which first ships on that line; an older pin resolved to a kernel without
+  the barrel, so the emitted package could not compile against the core it
+  was read from.
+- The curated `lib/zuraffa.dart` barrel re-exports the durable runtime surface
+  the emitted `ZuraffaBootstrap` exposes: the sealed `ZfaPersistenceDescriptor`
+  family, `ZfaSupervisor`, `ZfaTaskRegistry`, `ZfaTaskRunner`,
+  `ZfaIdempotencyStore`, `ZfaWalJournal`, `ZfaOutboxStorage`, and
+  `ZorphyEntityDescriptor`. An application importing only `package:zuraffa` can
+  now name every type in `initialize(persistence:, registerUseCases:)` and the
+  bootstrap's public runtime fields. The persistence descriptors are runtime
+  input, not compiler-only surface, and are the exception to the barrel's
+  `*Descriptor` hiding rule (arrrrny/zuraffa_codegen#116, #106).
+- Add `zuraffa_facade_consumer_compiles_clean_test`: a consumer package that
+  imports only the facade barrel and names the bootstrap's whole public
+  surface must analyze clean, so a type the allowlist omits fails the suite
+  instead of shipping invisible to applications.
+- `zuraffa_package_compiles_clean_test` resolves `zuraffa_core` to the copy
+  this generator resolved, so the gate measures the emitted code against the
+  kernel it was read from.
 - Add `DiBootstrapFactory` (ZCG-011 / #106). It consumes
   `ZfaLayerSpec.diContract` and emits the three DI and bootstrap files for
   Layer 3: `lib/src/di/zfa_container.dart` (a zero-reflection typed locator),

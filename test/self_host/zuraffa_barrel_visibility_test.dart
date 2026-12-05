@@ -13,10 +13,14 @@ import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart';
 ///
 /// - every `export` of a `package:` source carries a `show` clause (no blanket
 ///   re-export that would leak the whole core surface, descriptors included);
-/// - the shown set contains the curated runtime symbols and the three
-///   `zorphy_annotation` archetype annotations;
-/// - no shown name is a `*Descriptor` (the structural guarantee that a future
-///   `ZfaCapabilityDescriptor` added to core stays hidden).
+/// - the shown set contains the curated runtime symbols, the durable runtime
+///   surface the emitted bootstrap exposes, and the `zorphy_annotation`
+///   archetype annotations;
+/// - no shown name is a compiler-only `*Descriptor` (the structural guarantee
+///   that a future `ZfaCapabilityDescriptor` added to core stays hidden). The
+///   exceptions are runtime INPUT descriptors: the sealed persistence family an
+///   application passes to `ZuraffaBootstrap.initialize(persistence:)`, and the
+///   entity descriptor its `run` entrypoint registers.
 void main() {
   final barrel = const BarrelFactory()
       .emit(spec: const ZfaLayerSpec(), coreVersion: '8.0.0-dev.3')
@@ -63,7 +67,19 @@ void main() {
   });
 
   test('no compiler-only *Descriptor type is re-exported', () {
+    // Runtime INPUT descriptors are the exception, not compiler-only surface:
+    // the persistence family (`initialize(persistence:)`) and the entity
+    // descriptor `run` takes. Every other *Descriptor stays hidden.
+    const runtimeInputDescriptors = <String>{
+      'ZfaPersistenceDescriptor',
+      'FileWalPersistenceDescriptor',
+      'SqlitePersistenceDescriptor',
+      'InMemoryPersistenceDescriptor',
+      'HiveCePersistenceDescriptor',
+      'ZorphyEntityDescriptor',
+    };
     for (final name in shownNames()) {
+      if (runtimeInputDescriptors.contains(name)) continue;
       expect(
         name.endsWith('Descriptor'),
         isFalse,
@@ -86,7 +102,16 @@ void main() {
       'ZfaSyncOutbox',
       'ZfaUseCase',
       'ZfaStreamUseCase',
+      // The durable runtime surface of the emitted ZuraffaBootstrap.
+      'ZfaPersistenceDescriptor',
+      'ZfaSupervisor',
+      'ZfaTaskRegistry',
+      'ZfaTaskRunner',
+      'ZfaIdempotencyStore',
+      'ZfaWalJournal',
+      'ZfaOutboxStorage',
       'ZorphyEntity',
+      'ZorphyEntityDescriptor',
       'ZorphyState',
       'ZorphyIntent',
     ]) {
