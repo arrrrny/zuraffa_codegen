@@ -15,72 +15,68 @@ String emit(Method method) => CodeBuilderFactory.emit(
 
 void main() {
   group('UseCasePatterns — call methods for the three use-case archetypes', () {
-    test(
-      'use returns Future<Result<Out, AppFailure>> and takes the intent',
-      () {
-        final out = emit(
-          UseCasePatterns.executeMethod('Cart', 'AddToCart', UseCaseKind.use),
-        );
-        expect(out, contains('Future<Result<Cart, AppFailure>> execute('));
-        expect(out, contains('AddToCart intent'));
-        expect(out, contains('ZfaContext ctx'));
-      },
-    );
+    test('use returns Future<Out> (cancellation owned by the kernel call)', () {
+      final out = emit(
+        UseCasePatterns.executeMethod('Cart', 'AddToCart', UseCaseKind.use),
+      );
+      expect(out, contains('Future<Cart> execute('));
+      expect(out, isNot(contains('Result<Cart, AppFailure>')));
+      expect(out, contains('AddToCart intent'));
+      expect(out, contains('ZfaContext ctx'));
+    });
 
-    test('sync returns a synchronous Result', () {
+    test('sync returns the output value synchronously', () {
       final out = emit(
         UseCasePatterns.executeMethod('bool', 'Validate', UseCaseKind.sync),
       );
-      expect(out, contains('Result<bool, AppFailure> execute('));
-      expect(out, isNot(contains('Future<Result<bool, AppFailure>>')));
+      expect(out, contains('bool execute('));
+      expect(out, isNot(contains('Result<bool, AppFailure>')));
+      expect(out, isNot(contains('Future<bool>')));
       expect(out, contains('Validate intent'));
     });
 
-    test('watch returns a ZfaReadonlySignal of Out', () {
+    test('watch returns a Stream of Out', () {
       final out = emit(
         UseCasePatterns.executeMethod('Cart', 'WatchCart', UseCaseKind.watch),
       );
-      expect(out, contains('ZfaReadonlySignal<Cart>'));
+      expect(out, contains('Stream<Cart>'));
       expect(out, contains('WatchCart intent'));
       expect(out, contains('ZfaContext ctx'));
     });
 
     test(
-      'returnType maps use and sync to a Future/Result and watch to a signal',
+      'returnType maps use to Future, sync to the value, watch to a Stream',
       () {
         final use =
-            UseCasePatterns.returnType('Cart', UseCaseKind.use)
-                as TypeReference;
+            UseCasePatterns.returnType('Cart', UseCaseKind.use) as Reference;
         expect(use.symbol, 'Future');
         final sync =
-            UseCasePatterns.returnType('bool', UseCaseKind.sync)
-                as TypeReference;
-        expect(sync.symbol, 'Result');
+            UseCasePatterns.returnType('bool', UseCaseKind.sync) as Reference;
+        expect(sync.symbol, 'bool');
         final watch =
-            UseCasePatterns.returnType('Cart', UseCaseKind.watch)
-                as TypeReference;
-        expect(watch.symbol, 'ZfaReadonlySignal');
+            UseCasePatterns.returnType('Cart', UseCaseKind.watch) as Reference;
+        expect(watch.symbol, 'Stream');
       },
     );
 
-    test('baseType names the matching kernel archetype', () {
+    test('baseType names the matching v8 kernel archetype', () {
       expect(
         (UseCasePatterns.baseType('Cart', 'Add', UseCaseKind.use)
                 as TypeReference)
             .symbol,
-        'UseCase',
+        'ZfaUseCase',
       );
       expect(
         (UseCasePatterns.baseType('bool', 'Validate', UseCaseKind.sync)
                 as TypeReference)
             .symbol,
-        'SyncUseCase',
+        'ZfaSyncUseCase',
       );
       expect(
         (UseCasePatterns.baseType('Cart', 'Watch', UseCaseKind.watch)
                 as TypeReference)
             .symbol,
-        'WatchUseCase',
+        'ZfaStreamUseCase',
       );
     });
 
