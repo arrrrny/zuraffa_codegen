@@ -76,18 +76,20 @@ void main() {
       expect(reparsed.map((s) => s.label), [for (final s in steps) s.label]);
     });
 
-    test('a non-canonical file canonicalizes on re-emit (not byte-for-byte)',
-        () {
-      // Hand-written spacing does not round-trip byte-for-byte — re-emitting
-      // always uses compact JSON — but it canonicalizes to the same steps.
-      const spaced =
-          'steps:\n  - plugin: usecase\n    target: UpdateProduct\n'
-          '    spec: {"outputType": "Product"}\n';
-      final steps = parseChainYaml(spaced);
-      final emitted = chainToYaml(steps);
-      expect(emitted, isNot(spaced));
-      expect(emitted, contains('"outputType":"Product"'));
-      expect(parseChainYaml(emitted).last.spec['outputType'], 'Product');
-    });
+    test(
+      'a non-canonical file canonicalizes on re-emit (not byte-for-byte)',
+      () {
+        // Hand-written spacing does not round-trip byte-for-byte — re-emitting
+        // always uses compact JSON — but it canonicalizes to the same steps.
+        const spaced =
+            'steps:\n  - plugin: usecase\n    target: UpdateProduct\n'
+            '    spec: {"outputType": "Product"}\n';
+        final steps = parseChainYaml(spaced);
+        final emitted = chainToYaml(steps);
+        expect(emitted, isNot(spaced));
+        expect(emitted, contains('"outputType":"Product"'));
+        expect(parseChainYaml(emitted).last.spec['outputType'], 'Product');
+      },
+    );
   });
 }

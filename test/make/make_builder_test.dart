@@ -57,9 +57,8 @@ void main() {
       await builder.build(_FakeBuildStep());
 
       expect(
-        File(
-          '${root.path}/lib/src/domain/entities/product/product.dart',
-        ).existsSync(),
+        File('${root.path}/lib/src/domain/entities/product/product.dart')
+            .existsSync(),
         isTrue,
       );
     });
@@ -78,9 +77,8 @@ void main() {
       await builder.build(_FakeBuildStep());
 
       expect(
-        File(
-          '${root.path}/lib/src/domain/entities/widget/widget.dart',
-        ).existsSync(),
+        File('${root.path}/lib/src/domain/entities/widget/widget.dart')
+            .existsSync(),
         isTrue,
       );
     });
