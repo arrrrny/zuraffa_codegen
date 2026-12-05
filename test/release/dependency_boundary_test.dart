@@ -79,11 +79,12 @@ void main() {
     );
   });
 
-  test('pubspec + lock pin zorphy and zorphy_annotation to hosted 3.0.3', () {
-    const expected = {'zorphy': '3.0.3', 'zorphy_annotation': '3.0.3'};
+  test('pubspec + lock pin zorphy and zorphy_annotation to hosted 3.0.4', () {
+    const constraint = {'zorphy': '3.0.3', 'zorphy_annotation': '3.0.3'};
+    const locked = {'zorphy': '3.0.4', 'zorphy_annotation': '3.0.4'};
     final doc = _pubspec(File('pubspec.yaml'));
     final deps = doc['dependencies'] as YamlMap;
-    for (final entry in expected.entries) {
+    for (final entry in constraint.entries) {
       expect(
         deps[entry.key],
         '^${entry.value}',
@@ -102,15 +103,15 @@ void main() {
 
     final lock = loadYaml(File('pubspec.lock').readAsStringSync()) as YamlMap;
     final packages = lock['packages'] as YamlMap;
-    for (final entry in expected.entries) {
-      final locked = packages[entry.key] as YamlMap;
-      expect(locked['source'], 'hosted', reason: '${entry.key} source');
+    for (final entry in locked.entries) {
+      final lockedPkg = packages[entry.key] as YamlMap;
+      expect(lockedPkg['source'], 'hosted', reason: '${entry.key} source');
       expect(
-        locked['version'],
+        lockedPkg['version'],
         entry.value,
         reason: 'lock must pin ${entry.key} ${entry.value} hosted',
       );
-      final description = locked['description'] as YamlMap;
+      final description = lockedPkg['description'] as YamlMap;
       expect(description['url'], 'https://pub.dev', reason: entry.key);
     }
   });
