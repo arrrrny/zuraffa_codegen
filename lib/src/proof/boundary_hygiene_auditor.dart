@@ -79,6 +79,9 @@ enum BoundaryRule {
   /// UI & store contract skew (`ZFA008`).
   contractSkew('ZFA008'),
 
+  /// Wire/persistence types must be zorphy archetypes (`ZFA010`).
+  zorphyWire('ZFA010'),
+
   /// Deterministic durable task identity (`ZFA009`).
   durableTaskIdentity('ZFA009'),
 
@@ -132,6 +135,10 @@ enum BoundaryRule {
     contractSkew =>
       'align the UiScreenDocument binding paths and contractId selectors with '
           'the @ZorphyState / @ZorphyEntity fields and ZfaTypeRegistry',
+    zorphyWire =>
+      'declare the type as an abstract \$<Name> spec carrying a @Zorphy* '
+          'annotation and add a <name>.zorphy.dart part directive — never '
+          'write a concrete class with a hand-rolled toWire/fromWire',
     durableTaskIdentity =>
       'pass deterministic intent fields (e.g., input.orderId) instead of '
           'runtime context, wall-clock reads or random generators',
@@ -492,6 +499,9 @@ final class BoundaryHygieneAuditor {
     // ZFA009 — deterministic durable task identity.
     _auditDurableTaskIdentity(unit, relPath, out);
 
+    // ZFA010 — wire/persistence types must be zorphy archetypes (#139).
+    _auditWireTypes(relPath, unit, out);
+
     // ZFA011 / ZFA012 / ZFA013 / ZFA014 — additive hygiene (action_plan/41.md).
     unit.accept(
       _AdditiveHygieneVisitor(
@@ -500,6 +510,45 @@ final class BoundaryHygieneAuditor {
         out: out,
       ),
     );
+  }
+
+  /// ZFA010 — a wire codec belongs to a generated archetype, never to a
+  /// hand-written concrete class.
+  ///
+  /// The v8 rule (AGENTS.md): a `$`-prefixed `@Zorphy*` spec is abstract and
+  /// zorphy generates the concrete sibling with `toWire`/`fromWire`,
+  /// `copyWith`, value equality and boundary validation. A *concrete*
+  /// hand-written class carrying those members is the drift this rule stops.
+  void _auditWireTypes(
+    String relPath,
+    CompilationUnit unit,
+    List<BoundaryViolation> out,
+  ) {
+    final hasZorphyPart = unit.directives.whereType<PartDirective>().any(
+      (directive) =>
+          directive.uri.stringValue?.endsWith('.zorphy.dart') ?? false,
+    );
+    if (hasZorphyPart) return;
+
+    for (final declaration in unit.declarations.whereType<ClassDeclaration>()) {
+      if (declaration.abstractKeyword != null) continue;
+      final declaresWireCodec = declaration.body.members.any((member) {
+        if (member is! MethodDeclaration) return false;
+        if (member.name.lexeme == 'toWire') return true;
+        return member.isStatic && member.name.lexeme == 'fromWire';
+      });
+      if (!declaresWireCodec) continue;
+      out.add(
+        BoundaryViolation(
+          rule: BoundaryRule.zorphyWire,
+          path: relPath,
+          message:
+              '${declaration.namePart.typeName.lexeme} is a concrete class declaring a wire '
+              'codec without a <name>.zorphy.dart part — hand-written wire '
+              'types drift from the generated ones',
+        ),
+      );
+    }
   }
 
   /// `ZFA009`: ensures `ZfaTask.extractIdentity` never captures ephemeral

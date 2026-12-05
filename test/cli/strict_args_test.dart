@@ -22,12 +22,25 @@ void main() {
       expect(positionals, ['entity:Product']);
     });
 
+    test('throws on an unknown flag', () {
+      expect(
+        () => rejectUnknownFlags(['--bogus'], allowed: {'--json'}),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('unknown flag "--bogus"'),
+          ),
+        ),
+      );
+    });
+
     test('throws when a valued flag has no value', () {
       expect(
         () => rejectUnknownFlags(['--spec'], valued: {'--spec'}),
         throwsA(
           isA<CliUsageException>().having(
-            (e) => e.toString(),
+            (e) => e.message,
             'message',
             contains('missing value after --spec'),
           ),
@@ -35,17 +48,8 @@ void main() {
       );
     });
 
-    test('throws on an unknown flag', () {
-      expect(
-        () => rejectUnknownFlags(['--totally-bogus-flag']),
-        throwsA(
-          isA<CliUsageException>().having(
-            (e) => e.toString(),
-            'message',
-            contains('unknown flag'),
-          ),
-        ),
-      );
+    test('a bare positional list passes through unchanged', () {
+      expect(rejectUnknownFlags(['a', 'b']), ['a', 'b']);
     });
   });
 }

@@ -6,9 +6,9 @@
 library;
 
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
+import 'package:zuraffa_codegen/src/cli/strict_args.dart';
 import 'package:zuraffa_codegen/src/core/catalog/zfa_catalog.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_registry.dart';
-import 'package:zuraffa_codegen/src/cli/strict_args.dart';
 
 /// Builds the `catalog` command over [registry].
 ///

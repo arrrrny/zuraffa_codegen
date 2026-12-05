@@ -60,6 +60,7 @@ void main() {
       ),
     );
     expect(op.content, contains('buildTask('));
+    expect(op.content, contains('super.runner'));
     // Identity is structural: the fields become the extractIdentity map, so the
     // kernel derives taskId and a trace id can never leak into it (ZFA009).
     expect(op.content, contains("'tenantId': input.tenantId,"));

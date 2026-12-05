@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 
@@ -5,14 +7,21 @@ import 'package:zuraffa_codegen/src/make/make_step.dart';
 /// share (zuraffa_codegen#124). These pin the token grammar and the inline-spec
 /// decoder.
 void main() {
-  group('parseStepToken', () {
-    test('parses a bare plugin id with no target', () {
-      final step = parseStepToken('entity');
-      expect(step.plugin, 'entity');
-      expect(step.target, isNull);
-      expect(step.label, 'entity');
+  group('MakeStep', () {
+    test('labels a targeted step as plugin:target', () {
+      const step = MakeStep(plugin: 'entity', target: 'Product');
+      expect(step.label, 'entity:Product');
+      expect(step.spec, isEmpty);
     });
 
+    test('labels an untargeted step as the bare plugin', () {
+      const step = MakeStep(plugin: 'di');
+      expect(step.label, 'di');
+      expect(step.target, isNull);
+    });
+  });
+
+  group('parseStepToken', () {
     test('parses a plugin:target token', () {
       final step = parseStepToken('entity:Product');
       expect(step.plugin, 'entity');
@@ -22,6 +31,7 @@ void main() {
 
     test('treats an empty target as no target', () {
       final step = parseStepToken('entity:');
+      expect(step.plugin, 'entity');
       expect(step.target, isNull);
     });
 
@@ -58,8 +68,8 @@ void main() {
 
   group('decodeInlineSpec', () {
     test('decodes a JSON object', () {
-      final spec = decodeInlineSpec('{"principalKey":"id"}');
-      expect(spec['principalKey'], 'id');
+      final spec = decodeInlineSpec('{"principalKey":"sku"}');
+      expect(spec['principalKey'], 'sku');
     });
 
     test('rejects a non-object JSON payload', () {
@@ -73,6 +83,15 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('round-trips through jsonEncode', () {
+      final spec = decodeInlineSpec(
+        jsonEncode({
+          'fields': {'id': 'String'},
+        }),
+      );
+      expect(spec['fields'], {'id': 'String'});
     });
   });
 }

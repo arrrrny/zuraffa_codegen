@@ -1,6 +1,6 @@
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
-import 'package:zuraffa_codegen/src/self_host/package_manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
 /// The `package:zuraffa` Layer 3 emitter (ZCG-011 / issue #45).
@@ -14,14 +14,14 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 /// `proof.v2` provenance header, and the whole emission is byte-deterministic
 /// (issue #128).
 void main() {
-  const manifest = ZfaPackageManifest(
+  const manifest = Manifest(
     coreVersion: '8.0.0-dev.1',
     publicSurface: ['Result', 'ZfaContext'],
     capabilities: [CapabilityDescriptor(name: 'session')],
     bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
   );
 
-  Map<String, String> emitMap(ZfaPackageManifest m) => {
+  Map<String, String> emitMap(Manifest m) => {
     for (final op in ZuraffaPackageEmitter().emit(m)) op.path: op.content!,
   };
 

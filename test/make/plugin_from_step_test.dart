@@ -22,12 +22,34 @@ void main() {
       expect(plugin.id, 'repository');
     });
 
+    test('builds a usecase plugin from a fully specified step', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'usecase',
+          target: 'UpdateProduct',
+          spec: const {
+            'identityFields': ['id'],
+            'phases': [
+              {
+                'name': 'run',
+                'inputType': 'UpdateProductIntent',
+                'outputType': 'Product',
+                'serviceField': '_service',
+                'executeMethod': 'run',
+              },
+            ],
+          },
+        ),
+      );
+      expect(plugin.id, 'usecase');
+    });
+
     test('throws when an unwired plugin is named', () {
       expect(
         () => pluginFromStep(MakeStep(plugin: 'state', target: 'Product')),
         throwsA(
           isA<CliUsageException>().having(
-            (e) => e.toString(),
+            (e) => e.message,
             'message',
             contains('not wired'),
           ),
@@ -40,11 +62,28 @@ void main() {
         () => pluginFromStep(MakeStep(plugin: 'repository')),
         throwsA(
           isA<CliUsageException>().having(
-            (e) => e.toString(),
+            (e) => e.message,
             'message',
             contains('needs a target'),
           ),
         ),
+      );
+    });
+  });
+
+  group('defaultSpecFor', () {
+    test('gives an entity step a usable default payload', () {
+      final spec = defaultSpecFor(
+        MakeStep(plugin: 'entity', target: 'Product'),
+      );
+      expect(spec['principalKey'], 'id');
+      expect(spec['fields'], isA<Map>());
+    });
+
+    test('is empty for an unknown plugin', () {
+      expect(
+        defaultSpecFor(MakeStep(plugin: 'mystery', target: 'Thing')),
+        isEmpty,
       );
     });
   });
@@ -62,22 +101,20 @@ void main() {
       expect(target, 'Product');
     });
 
-    test('falls back to the step target for a non-entity provider', () {
+    test('falls back to the step target when no outputType is declared', () {
+      final target = dependencyTargetFor(
+        providerId: 'entity',
+        step: MakeStep(plugin: 'usecase', target: 'UpdateProduct'),
+      );
+      expect(target, 'UpdateProduct');
+    });
+
+    test('forwards the step target for a non-entity provider', () {
       final target = dependencyTargetFor(
         providerId: 'repository',
         step: MakeStep(plugin: 'usecase', target: 'UpdateProduct'),
       );
       expect(target, 'UpdateProduct');
-    });
-  });
-
-  group('defaultSpecFor', () {
-    test('gives an entity step a usable default payload', () {
-      final spec = defaultSpecFor(
-        MakeStep(plugin: 'entity', target: 'Product'),
-      );
-      expect(spec['principalKey'], 'id');
-      expect(spec['fields'], isA<Map>());
     });
   });
 }

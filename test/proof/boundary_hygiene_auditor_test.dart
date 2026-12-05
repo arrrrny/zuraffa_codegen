@@ -340,4 +340,58 @@ void main() {
       expect(keys, sorted);
     });
   });
+
+  group('ZFA010 — wire types are zorphy archetypes', () {
+    test('rejects a concrete class with a hand-rolled wire codec', () {
+      write(
+        'lib/src/sync/zfa_outbox_entry.dart',
+        'class ZfaOutboxEntry {\n'
+            '  const ZfaOutboxEntry(this.entryId);\n'
+            '  final String entryId;\n'
+            '  Map<String, Object?> toWire() => <String, Object?>{'
+            "'entryId': entryId};\n"
+            '}\n',
+      );
+      final violations = audit().where((v) => v.code == 'ZFA010').toList();
+      expect(violations, hasLength(1));
+      expect(violations.single.path, 'lib/src/sync/zfa_outbox_entry.dart');
+      expect(violations.single.message, contains('ZfaOutboxEntry'));
+      expect(violations.single.reportLine, contains('--> fix:'));
+    });
+
+    test('rejects a concrete class declaring only a static fromWire', () {
+      write(
+        'lib/src/durable/task/zfa_task_record.dart',
+        'class ZfaTaskRecord {\n'
+            '  const ZfaTaskRecord();\n'
+            '  static ZfaTaskRecord? fromWire(Map<String, Object?> raw) => null;\n'
+            '}\n',
+      );
+      expect(audit().where((v) => v.code == 'ZFA010'), hasLength(1));
+    });
+
+    test(
+      'accepts the same members once the library declares a zorphy part',
+      () {
+        write(
+          'lib/src/sync/zfa_outbox_entry.dart',
+          "part 'zfa_outbox_entry.zorphy.dart';\n\n"
+              'class ZfaOutboxEntry {\n'
+              '  Map<String, Object?> toWire() => <String, Object?>{};\n'
+              '}\n',
+        );
+        expect(audit().where((v) => v.code == 'ZFA010'), isEmpty);
+      },
+    );
+
+    test('accepts an abstract archetype spec, which carries no codec', () {
+      write(
+        'lib/src/sync/zfa_outbox_entry.dart',
+        'abstract class \$ZfaOutboxEntry {\n'
+            '  const \$ZfaOutboxEntry();\n'
+            '}\n',
+      );
+      expect(audit().where((v) => v.code == 'ZFA010'), isEmpty);
+    });
+  });
 }

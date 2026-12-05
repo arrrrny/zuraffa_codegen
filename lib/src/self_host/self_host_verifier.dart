@@ -23,7 +23,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
-import 'package:zuraffa_codegen/src/self_host/package_manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
@@ -100,7 +100,7 @@ final class SelfHostVerifier {
   /// missing / **extra** file under `zuraffa/lib/` fails CI" contract). When
   /// false (the default), only emitted paths are checked.
   Future<VerifyResult> verify({
-    required ZfaPackageManifest manifest,
+    required Manifest manifest,
     required String zuraffaDir,
     required String zuraffaFlutterDir,
     bool strict = false,
@@ -206,7 +206,7 @@ final class SelfHostVerifier {
   }
 
   /// The `<package>/<path>` -> content map of both emitted packages.
-  Map<String, String> _emit(ZfaPackageManifest manifest) {
+  Map<String, String> _emit(Manifest manifest) {
     final emitted = <String, String>{};
     for (final op in ZuraffaPackageEmitter().emit(manifest)) {
       emitted['zuraffa/${op.path}'] = op.content!;
