@@ -2,6 +2,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
+import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
 
 /// `pluginFromStep` is the adapter between a [MakeStep] and a concrete plugin
 /// (zuraffa_codegen#124). An unknown or unwired plugin must fail loudly with
@@ -42,6 +43,40 @@ void main() {
         ),
       );
       expect(plugin.id, 'usecase');
+    });
+
+    test('parses an explicit replaySafe: true through the make spec', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'Counter',
+          spec: const {
+            'fields': {'id': 'String'},
+            'intents': [
+              {'name': 'Ping', 'replaySafe': true},
+            ],
+          },
+        ),
+      ) as EntityPlugin;
+      final intent = plugin.entities.single.intents.single;
+      expect(intent.name, 'Ping');
+      expect(intent.replaySafe, isTrue);
+    });
+
+    test('defaults replaySafe to false when the make spec omits it', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'Counter',
+          spec: const {
+            'fields': {'id': 'String'},
+            'intents': [
+              {'name': 'Ping'},
+            ],
+          },
+        ),
+      ) as EntityPlugin;
+      expect(plugin.entities.single.intents.single.replaySafe, isFalse);
     });
 
     test('throws when an unwired plugin is named', () {
