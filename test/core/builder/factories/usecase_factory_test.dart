@@ -8,7 +8,7 @@ String emit(Spec spec) => CodeBuilderFactory.emit(spec);
 
 void main() {
   group('UseCaseFactory — shared orchestration layer', () {
-    test('a use case extends the kernel base and overrides call', () {
+    test('a use case extends the v8 kernel base and overrides execute', () {
       final out = emit(
         UseCaseFactory.useCase(
           name: 'AddToCart',
@@ -20,13 +20,13 @@ void main() {
       );
       expect(
         out,
-        contains('class AddToCart extends UseCase<AddToCartIntent, Cart>'),
+        contains('class AddToCart extends ZfaUseCase<AddToCartIntent, Cart>'),
       );
-      expect(out, contains('Future<Result<Cart, AppFailure>> execute('));
+      expect(out, contains('Future<Cart> execute('));
       expect(out, contains('AddToCartIntent intent'));
     });
 
-    test('a sync use case extends SyncUseCase', () {
+    test('a sync use case extends ZfaSyncUseCase', () {
       final out = emit(
         UseCaseFactory.useCase(
           name: 'Validate',
@@ -38,11 +38,11 @@ void main() {
       );
       expect(
         out,
-        contains('class Validate extends SyncUseCase<ValidateIntent, bool>'),
+        contains('class Validate extends ZfaSyncUseCase<ValidateIntent, bool>'),
       );
     });
 
-    test('a watch use case extends WatchUseCase', () {
+    test('a watch use case extends ZfaStreamUseCase', () {
       final out = emit(
         UseCaseFactory.useCase(
           name: 'WatchCart',
@@ -54,9 +54,13 @@ void main() {
       );
       expect(
         out,
-        contains('class WatchCart extends WatchUseCase<WatchCartIntent, Cart>'),
+        contains(
+          'class WatchCart extends ZfaStreamUseCase<WatchCartIntent, Cart>',
+        ),
       );
-      expect(out, contains('read('));
+      expect(out, contains('Stream<Cart> execute('));
+      // The v8 stream base has no `read`; the emitter must not emit one.
+      expect(out, isNot(contains('read(')));
     });
 
     test('constructor accepts only repository and service interfaces', () {

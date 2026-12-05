@@ -1,6 +1,6 @@
-/// Builds a concrete use case: a class that extends the matching kernel
-/// archetype (`UseCase`, `SyncUseCase`, `WatchUseCase`) and overrides its
-/// `execute` entry point.
+/// Builds a concrete use case: a class that extends the matching v8 kernel
+/// archetype (`ZfaUseCase`, `ZfaSyncUseCase`, `ZfaStreamUseCase`) and overrides
+/// its `execute` entry point.
 ///
 /// Dependency inversion is structural: the constructor accepts only the
 /// `*Repository` and `*Service` interfaces the caller passes, never a
@@ -46,11 +46,8 @@ abstract final class UseCaseFactory {
             ),
         ]),
     );
-    final execute = _execute(outputType, intentType, kind);
-    final methods = <Method>[
-      if (kind == UseCaseKind.watch) _read(outputType, intentType),
-      execute,
-    ];
+    final execute = _execute(outputType, intentType, kind, dependencies);
+    final methods = <Method>[execute];
     return Class(
       (b) => b
         ..name = name
@@ -256,15 +253,26 @@ $phaseEntries
     String outputType,
     String intentType,
     UseCaseKind kind,
+    List<String> dependencies,
   ) {
     final signature = UseCasePatterns.executeMethod(
       outputType,
       intentType,
       kind,
     );
-    const body =
-        'ctx.throwIfCancelled();\n'
-        "throw UnimplementedError('wire the use case body');";
+    // The kernel base's `call` owns cancellation (ZfaContext.throwIfDone), so
+    // the emitted body must NOT hand-roll a guard or call a non-existent
+    // `ctx.throwIfCancelled()`. The body is a signposted stub that touches each
+    // injected dependency (so no `unused_field` warning) and throws a typed
+    // `UnimplementedError` naming the intent to wire (zuraffa_codegen#123).
+    final touched = [
+      for (final dependency in dependencies)
+        '  final _ = ${_fieldName(dependency)};',
+    ].join('\n');
+    final body = [
+      if (touched.isNotEmpty) touched,
+      "  throw UnimplementedError('wire the $intentType use case body');",
+    ].join('\n');
     return Method(
       (b) => b
         ..name = signature.name
@@ -273,31 +281,6 @@ $phaseEntries
         ..annotations.add(refer('override'))
         ..modifier = kind == UseCaseKind.use ? MethodModifier.async : null
         ..body = Code(body),
-    );
-  }
-
-  static Method _read(String outputType, String intentType) {
-    return Method(
-      (b) => b
-        ..name = 'read'
-        ..returns = refer('Result<$outputType, AppFailure>')
-        ..requiredParameters.addAll([
-          Parameter(
-            (p) => p
-              ..name = 'intent'
-              ..type = refer(intentType),
-          ),
-          Parameter(
-            (p) => p
-              ..name = 'ctx'
-              ..type = refer('ZfaContext'),
-          ),
-        ])
-        ..annotations.add(refer('override'))
-        ..body = Code(
-          'ctx.throwIfCancelled();\n'
-          "throw UnimplementedError('wire the use case body');",
-        ),
     );
   }
 
