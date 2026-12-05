@@ -81,21 +81,23 @@ steps:
     expect(code, ExitProtocol.usage);
   });
 
-  test('--from mixed with argv steps is a usage error, not a silent drop',
-      () async {
-    final chain = File('${temp.path}/chain.yaml')
-      ..writeAsStringSync('''
+  test(
+    '--from mixed with argv steps is a usage error, not a silent drop',
+    () async {
+      final chain = File('${temp.path}/chain.yaml')
+        ..writeAsStringSync('''
 steps:
   - repository:Workout
 ''');
 
-    final code = await runner.run(
-      ['make', 'entity:Workout', '--from', chain.path, '-C', temp.path],
-      out: out,
-      err: err,
-    );
+      final code = await runner.run(
+        ['make', 'entity:Workout', '--from', chain.path, '-C', temp.path],
+        out: out,
+        err: err,
+      );
 
-    expect(code, ExitProtocol.usage);
-    expect(err.toString(), contains('--from cannot be combined with argv'));
-  });
+      expect(code, ExitProtocol.usage);
+      expect(err.toString(), contains('--from cannot be combined with argv'));
+    },
+  );
 }
