@@ -92,7 +92,7 @@ CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
           zuraffaFlutterDir: flutterDir,
           strict: options.strict,
         );
-        if (result.outcome == VerifyOutcome.notLayer3) {
+        if (result.outcome == VerifyOutcome.notV8Target) {
           context.stderr.writeln('self-host verify: ${result.message}');
           context.stderr.writeln(
             ExitProtocol.fixLine(
