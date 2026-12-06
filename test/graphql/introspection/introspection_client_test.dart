@@ -169,9 +169,8 @@ void main() {
       },
     });
     await expectLater(
-      IntrospectionClient(
-        transport: transportFor(noRoot),
-      ).fetch(Uri.parse('https://example.test/graphql')),
+      IntrospectionClient(transport: transportFor(noRoot))
+          .fetch(Uri.parse('https://example.test/graphql')),
       throwsA(
         isA<IntrospectionException>().having(
           (e) => e.message,
@@ -190,9 +189,8 @@ void main() {
       },
     });
     await expectLater(
-      IntrospectionClient(
-        transport: transportFor(unnamedRoot),
-      ).fetch(Uri.parse('https://example.test/graphql')),
+      IntrospectionClient(transport: transportFor(unnamedRoot))
+          .fetch(Uri.parse('https://example.test/graphql')),
       throwsA(
         isA<IntrospectionException>().having(
           (e) => e.message,
@@ -215,9 +213,8 @@ void main() {
       },
     });
     await expectLater(
-      IntrospectionClient(
-        transport: transportFor(unknownKind),
-      ).fetch(Uri.parse('https://example.test/graphql')),
+      IntrospectionClient(transport: transportFor(unknownKind))
+          .fetch(Uri.parse('https://example.test/graphql')),
       throwsA(
         isA<IntrospectionException>().having(
           (e) => e.message,
@@ -238,9 +235,8 @@ void main() {
       },
     });
     await expectLater(
-      IntrospectionClient(
-        transport: transportFor(emptyName),
-      ).fetch(Uri.parse('https://example.test/graphql')),
+      IntrospectionClient(transport: transportFor(emptyName))
+          .fetch(Uri.parse('https://example.test/graphql')),
       throwsA(
         isA<IntrospectionException>().having(
           (e) => e.message,

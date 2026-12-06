@@ -47,9 +47,8 @@ void main() {
 
     final plugin = I18nPlugin(spec: _spec);
     File('${lib.path}/strings.dart').writeAsStringSync(plugin.emitStrings());
-    File(
-      '${lib.path}/app_strings.dart',
-    ).writeAsStringSync(plugin.emitAppStrings());
+    File('${lib.path}/app_strings.dart')
+        .writeAsStringSync(plugin.emitAppStrings());
 
     final pubCache = Platform.environment['PUB_CACHE'];
     final get = Process.runSync(

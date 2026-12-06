@@ -65,9 +65,8 @@ void main() {
 
       // The lib/src/domain feature tree is seeded through make.
       expect(
-        File(
-          '${appDir.path}/lib/src/domain/entities/workout/workout.dart',
-        ).existsSync(),
+        File('${appDir.path}/lib/src/domain/entities/workout/workout.dart')
+            .existsSync(),
         isTrue,
       );
       expect(

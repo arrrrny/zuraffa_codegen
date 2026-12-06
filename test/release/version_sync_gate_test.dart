@@ -155,29 +155,26 @@ void main() {
     expect('${r.stdout}\n${r.stderr}'.toLowerCase(), contains('usage'));
   });
 
-  test(
-    'default --root resolves to the checkout and finds the sibling monorepo',
-    () {
-      // No --root: the script must derive the codegen root from its own location
-      // (scripts/..) and the sibling monorepo one level above that. Copy the
-      // script into a fixture checkout so the default resolves inside the
-      // hermetic tree rather than the real checkout.
-      seedParityTree('8.0.0-dev.1');
-      final copied =
-          File('$codegenRoot/scripts/check_three_layer_version_sync.sh')
-            ..createSync(recursive: true)
-            ..writeAsStringSync(script.readAsStringSync());
-      final r = Process.runSync('bash', [
-        copied.path,
-        '8.0.0-dev.1',
-      ], workingDirectory: root.path);
-      expect(
-        r.exitCode,
-        0,
-        reason:
-            'no --root must default to the checkout and find the sibling:\n'
-            '${r.stdout}\n${r.stderr}',
-      );
-    },
-  );
+  test('default --root resolves to the checkout and finds the sibling monorepo', () {
+    // No --root: the script must derive the codegen root from its own location
+    // (scripts/..) and the sibling monorepo one level above that. Copy the
+    // script into a fixture checkout so the default resolves inside the
+    // hermetic tree rather than the real checkout.
+    seedParityTree('8.0.0-dev.1');
+    final copied =
+        File('$codegenRoot/scripts/check_three_layer_version_sync.sh')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(script.readAsStringSync());
+    final r = Process.runSync('bash', [
+      copied.path,
+      '8.0.0-dev.1',
+    ], workingDirectory: root.path);
+    expect(
+      r.exitCode,
+      0,
+      reason:
+          'no --root must default to the checkout and find the sibling:\n'
+          '${r.stdout}\n${r.stderr}',
+    );
+  });
 }

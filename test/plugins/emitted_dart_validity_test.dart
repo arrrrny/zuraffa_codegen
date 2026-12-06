@@ -73,18 +73,22 @@ Future<Map<String, String>> _emitAllPlugins(
       entities: [entity],
       mockFirst: true,
     ).plan(generation).then((p) => p.operations),
-    'cache': () => CachePlugin(
-      entities: [entity],
-    ).plan(generation).then((p) => p.operations),
-    'sync': () => SyncPlugin(
-      entities: [entity],
-    ).plan(generation).then((p) => p.operations),
-    'sqlite': () => SqlitePlugin(
-      entities: [entity],
-    ).plan(generation).then((p) => p.operations),
-    'strategy': () => StrategyPlugin(
-      entities: [entity],
-    ).plan(generation).then((p) => p.operations),
+    'cache': () =>
+        CachePlugin(entities: [entity])
+            .plan(generation)
+            .then((p) => p.operations),
+    'sync': () =>
+        SyncPlugin(entities: [entity])
+            .plan(generation)
+            .then((p) => p.operations),
+    'sqlite': () =>
+        SqlitePlugin(entities: [entity])
+            .plan(generation)
+            .then((p) => p.operations),
+    'strategy': () =>
+        StrategyPlugin(entities: [entity])
+            .plan(generation)
+            .then((p) => p.operations),
     'usecase': () => UseCasePlugin(
       usecases: [
         UseCaseSpec(

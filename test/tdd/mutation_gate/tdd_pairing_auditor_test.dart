@@ -84,18 +84,16 @@ void main() {
     write('lib/src/changed.dart', 'class Changed {}\n');
     write('lib/src/untouched.dart', 'class Untouched {}\n');
 
-    final r = TddPairingAuditor(
-      repoRoot: ws.path,
-    ).auditChanged(changed: ['lib/src/changed.dart']);
+    final r = TddPairingAuditor(repoRoot: ws.path)
+        .auditChanged(changed: ['lib/src/changed.dart']);
 
     expect(r.checked, 1);
     expect(r.findings.single.source, 'lib/src/changed.dart');
   });
 
   test('a non-lib/src path in the changed set is ignored', () {
-    final r = TddPairingAuditor(
-      repoRoot: ws.path,
-    ).auditChanged(changed: ['bin/tool.dart', 'README.md']);
+    final r = TddPairingAuditor(repoRoot: ws.path)
+        .auditChanged(changed: ['bin/tool.dart', 'README.md']);
 
     expect(r.checked, 0);
     expect(r.ok, isTrue);

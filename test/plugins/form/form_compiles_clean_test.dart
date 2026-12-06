@@ -47,9 +47,8 @@ void main() {
     );
 
     final plugin = FormPlugin(spec: const FormSpec(entity: 'Product'));
-    File(
-      '${lib.path}/zfa_form_slice.dart',
-    ).writeAsStringSync(plugin.emitFormSlice() + _entityStub);
+    File('${lib.path}/zfa_form_slice.dart')
+        .writeAsStringSync(plugin.emitFormSlice() + _entityStub);
 
     final pubCache = Platform.environment['PUB_CACHE'];
     final get = Process.runSync(

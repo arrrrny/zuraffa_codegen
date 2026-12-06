@@ -20,12 +20,10 @@ void main() {
   setUp(() async {
     root = await Directory.systemTemp.createTemp('zcg_self_host_cmd_');
     barrel = '${root.path}/core_barrel.dart';
-    File(
-      barrel,
-    ).writeAsStringSync("export 'core.dart' show Result, ZfaContext;\n");
-    File(
-      '${root.path}/core.dart',
-    ).writeAsStringSync('class Result {}\nclass ZfaContext {}\n');
+    File(barrel)
+        .writeAsStringSync("export 'core.dart' show Result, ZfaContext;\n");
+    File('${root.path}/core.dart')
+        .writeAsStringSync('class Result {}\nclass ZfaContext {}\n');
     zuraffaDir = Directory('${root.path}/out/zuraffa');
     flutterDir = Directory('${root.path}/out/zuraffa_flutter');
   });
@@ -37,18 +35,16 @@ void main() {
   Future<int> run(List<String> args) {
     final out = StringBuffer();
     final err = StringBuffer();
-    return selfHostCommand(
-      coreBarrelPath: barrel,
-    ).run(args, CliRunContext(stdout: out, stderr: err, cwd: root.path));
+    return selfHostCommand(coreBarrelPath: barrel)
+        .run(args, CliRunContext(stdout: out, stderr: err, cwd: root.path));
   }
 
   /// Runs [args] and returns the exit code alongside captured stdout/stderr.
   Future<(int, String, String)> runCaptured(List<String> args) async {
     final out = StringBuffer();
     final err = StringBuffer();
-    final code = await selfHostCommand(
-      coreBarrelPath: barrel,
-    ).run(args, CliRunContext(stdout: out, stderr: err, cwd: root.path));
+    final code = await selfHostCommand(coreBarrelPath: barrel)
+        .run(args, CliRunContext(stdout: out, stderr: err, cwd: root.path));
     return (code, out.toString(), err.toString());
   }
 
@@ -275,16 +271,13 @@ void main() {
       // package root the old CWD-relative join landed two levels too high.
       final coreRoot = Directory('${root.path}/vendor/zuraffa_core');
       await coreRoot.create(recursive: true);
-      File(
-        '${coreRoot.path}/lib/zuraffa_core.dart',
-      ).createSync(recursive: true);
-      File(
-        '${coreRoot.path}/lib/zuraffa_core.dart',
-      ).writeAsStringSync("export 'src/core.dart' show Result;\n");
+      File('${coreRoot.path}/lib/zuraffa_core.dart')
+          .createSync(recursive: true);
+      File('${coreRoot.path}/lib/zuraffa_core.dart')
+          .writeAsStringSync("export 'src/core.dart' show Result;\n");
       File('${coreRoot.path}/lib/src/core.dart').createSync(recursive: true);
-      File(
-        '${coreRoot.path}/lib/src/core.dart',
-      ).writeAsStringSync('class Result {}\n');
+      File('${coreRoot.path}/lib/src/core.dart')
+          .writeAsStringSync('class Result {}\n');
 
       final toolDir = Directory('${root.path}/.dart_tool');
       await toolDir.create(recursive: true);

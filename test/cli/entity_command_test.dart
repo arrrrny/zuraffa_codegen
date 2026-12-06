@@ -247,9 +247,8 @@ void main() {
 
         expect(code, ExitProtocol.success);
         expect(
-          File(
-            '${temp.path}/lib/migrations/product_item_migrate.dart',
-          ).existsSync(),
+          File('${temp.path}/lib/migrations/product_item_migrate.dart')
+              .existsSync(),
           isTrue,
         );
       },

@@ -17,8 +17,10 @@ import 'exit_protocol.dart';
 
 /// Runs one external command in [workingDirectory]. Injectable so tests never
 /// invoke the real Dart toolchain.
-typedef VerifyRunner =
-    Future<ProcessResult> Function(List<String> argv, String workingDirectory);
+typedef VerifyRunner = Future<ProcessResult> Function(
+  List<String> argv,
+  String workingDirectory,
+);
 
 /// Builds the `verify` command.
 ///

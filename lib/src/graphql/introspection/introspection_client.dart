@@ -28,12 +28,11 @@ class IntrospectionResponse {
 ///
 /// [headers] always contains at least `Content-Type: application/json`;
 /// [query] is the introspection document text.
-typedef IntrospectionTransport =
-    Future<IntrospectionResponse> Function(
-      Uri endpoint,
-      Map<String, String> headers,
-      String query,
-    );
+typedef IntrospectionTransport = Future<IntrospectionResponse> Function(
+  Uri endpoint,
+  Map<String, String> headers,
+  String query,
+);
 
 /// Raised for every introspection failure mode with a human-actionable
 /// message. Carries the HTTP status (transport-level failures) and the raw

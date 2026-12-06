@@ -520,8 +520,7 @@ final class _DurableIdentityAstVisitor extends RecursiveAstVisitor<void> {
           line: loc.lineNumber,
           column: loc.columnNumber,
           message: 'Durable `ZfaTask` is missing required `extractIdentity`.',
-          fixHint:
-              '--> fix: supply `extractIdentity: (input) => <String, Object?>{\'id\': input.id}` derived deterministically from `input`.',
+          fixHint: '--> fix: supply `extractIdentity: (input) => <String, Object?>{\'id\': input.id}` derived deterministically from `input`.',
         ),
       );
       return;

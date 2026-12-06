@@ -57,9 +57,8 @@ void main() {
       await builder.build(_FakeBuildStep());
 
       expect(
-        File(
-          '${root.path}/lib/src/domain/entities/product/product.dart',
-        ).existsSync(),
+        File('${root.path}/lib/src/domain/entities/product/product.dart')
+            .existsSync(),
         isTrue,
       );
     });
@@ -78,9 +77,8 @@ void main() {
       await builder.build(_FakeBuildStep());
 
       expect(
-        File(
-          '${root.path}/lib/src/domain/entities/widget/widget.dart',
-        ).existsSync(),
+        File('${root.path}/lib/src/domain/entities/widget/widget.dart')
+            .existsSync(),
         isTrue,
       );
     });
@@ -125,9 +123,8 @@ void main() {
       // The usecase plugin generated against the spec payload, not an empty
       // spec — an empty spec would have thrown or emitted the wrong files.
       expect(
-        File(
-          '${root.path}/lib/src/domain/usecases/update_product.dart',
-        ).existsSync(),
+        File('${root.path}/lib/src/domain/usecases/update_product.dart')
+            .existsSync(),
         isTrue,
       );
     });

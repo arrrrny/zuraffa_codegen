@@ -55,9 +55,8 @@ void main() {
 
   test('a tampered artifact exits 1 (drift) with a fix line', () {
     receiptFor('lib/generated/product.zfa.dart');
-    File(
-      '${root.path}/lib/generated/product.zfa.dart',
-    ).writeAsStringSync('generated: TAMPERED\n');
+    File('${root.path}/lib/generated/product.zfa.dart')
+        .writeAsStringSync('generated: TAMPERED\n');
 
     final result = run();
 
@@ -78,12 +77,10 @@ void main() {
 
   test('a boundary violation in the tree exits 2', () {
     // A domain repository that breaks the two-axis rule (ZFA001).
-    File(
-      '${root.path}/lib/src/domain/repositories/product_store.dart',
-    ).parent.createSync(recursive: true);
-    File(
-      '${root.path}/lib/src/domain/repositories/product_store.dart',
-    ).writeAsStringSync('abstract class ProductStore {}\n');
+    File('${root.path}/lib/src/domain/repositories/product_store.dart').parent
+        .createSync(recursive: true);
+    File('${root.path}/lib/src/domain/repositories/product_store.dart')
+        .writeAsStringSync('abstract class ProductStore {}\n');
 
     final result = run();
 
@@ -104,12 +101,10 @@ void main() {
   test('the report lists every drift, sorted', () {
     receiptFor('lib/generated/a.zfa.dart');
     receiptFor('lib/generated/b.zfa.dart');
-    File(
-      '${root.path}/lib/generated/a.zfa.dart',
-    ).writeAsStringSync('tampered a\n');
-    File(
-      '${root.path}/lib/generated/b.zfa.dart',
-    ).writeAsStringSync('tampered b\n');
+    File('${root.path}/lib/generated/a.zfa.dart')
+        .writeAsStringSync('tampered a\n');
+    File('${root.path}/lib/generated/b.zfa.dart')
+        .writeAsStringSync('tampered b\n');
 
     final result = run();
 

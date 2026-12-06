@@ -4,6 +4,10 @@ analyzer:
     unused_import: error
     unused_local_variable: error
     dead_code: error
+    # Surfaced by the SDK floor bump to ^3.13.0 (the lint fires at language
+    # 3.13 but not 3.11); stylistic only, so exempt it to keep --fatal-infos
+    # green without an unrelated constructor refactor in this chore.
+    prefer_initializing_formals: ignore
 linter:
   rules:
     - prefer_final_locals

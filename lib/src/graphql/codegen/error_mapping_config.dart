@@ -131,12 +131,12 @@ class ErrorMappingConfig {
       'network' => 'network',
       _ => 'unexpected',
     };
-    return refer(
-      'AppFailure',
-      SpecUrls.zuraffaCore,
-    ).property(factory).call([], {
-      'message': literalString(resolvedMessage),
-      'code': literalString(errorTypeName),
-    });
+    return refer('AppFailure', SpecUrls.zuraffaCore).property(factory).call(
+      [],
+      {
+        'message': literalString(resolvedMessage),
+        'code': literalString(errorTypeName),
+      },
+    );
   }
 }

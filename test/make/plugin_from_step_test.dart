@@ -46,40 +46,36 @@ void main() {
     });
 
     test('parses an explicit replaySafe: true through the make spec', () {
-      final plugin =
-          pluginFromStep(
-                MakeStep(
-                  plugin: 'entity',
-                  target: 'Counter',
-                  spec: const {
-                    'fields': {'id': 'String'},
-                    'intents': [
-                      {'name': 'Ping', 'replaySafe': true},
-                    ],
-                  },
-                ),
-              )
-              as EntityPlugin;
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'Counter',
+          spec: const {
+            'fields': {'id': 'String'},
+            'intents': [
+              {'name': 'Ping', 'replaySafe': true},
+            ],
+          },
+        ),
+      ) as EntityPlugin;
       final intent = plugin.entities.single.intents.single;
       expect(intent.name, 'Ping');
       expect(intent.replaySafe, isTrue);
     });
 
     test('defaults replaySafe to false when the make spec omits it', () {
-      final plugin =
-          pluginFromStep(
-                MakeStep(
-                  plugin: 'entity',
-                  target: 'Counter',
-                  spec: const {
-                    'fields': {'id': 'String'},
-                    'intents': [
-                      {'name': 'Ping'},
-                    ],
-                  },
-                ),
-              )
-              as EntityPlugin;
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'Counter',
+          spec: const {
+            'fields': {'id': 'String'},
+            'intents': [
+              {'name': 'Ping'},
+            ],
+          },
+        ),
+      ) as EntityPlugin;
       expect(plugin.entities.single.intents.single.replaySafe, isFalse);
     });
 

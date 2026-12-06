@@ -14,9 +14,8 @@ void main() {
   setUp(() {
     root = Directory.systemTemp.createTempSync('zfa_check_sandbox_');
     Directory('${root.path}/.dart_tool').createSync(recursive: true);
-    File(
-      '${root.path}/.dart_tool/package_config.json',
-    ).writeAsStringSync('{"configVersion":2,"packages":[]}');
+    File('${root.path}/.dart_tool/package_config.json')
+        .writeAsStringSync('{"configVersion":2,"packages":[]}');
   });
   tearDown(() => root.deleteSync(recursive: true));
 

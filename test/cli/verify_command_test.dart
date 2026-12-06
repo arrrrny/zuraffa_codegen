@@ -51,9 +51,8 @@ void main() {
 
       // A fake runner keeps this off the real toolchain; the command only
       // needs to echo the project root before delegating.
-      final code = await verifyCommand(
-        runner: _okRunner,
-      ).run([], CliRunContext(stdout: out, stderr: err, cwd: temp.path));
+      final code = await verifyCommand(runner: _okRunner)
+          .run([], CliRunContext(stdout: out, stderr: err, cwd: temp.path));
 
       expect(code, ExitProtocol.success);
       expect(out.toString(), contains('verify'));
@@ -62,8 +61,10 @@ void main() {
 }
 
 /// A command runner that reports success for every step.
-typedef _Run =
-    Future<ProcessResult> Function(List<String> argv, String workingDirectory);
+typedef _Run = Future<ProcessResult> Function(
+  List<String> argv,
+  String workingDirectory,
+);
 
 _Run get _okRunner =>
     (argv, wd) async => ProcessResult(0, 0, '', '');

@@ -23,20 +23,17 @@ void main() {
   final corpus = <({String name, String body, bool flagged})>[
     (
       name: 'canonical input fields only',
-      body:
-          "<String, Object?>{'orderId': input.orderId, 'tenantId': input.tenantId}",
+      body: "<String, Object?>{'orderId': input.orderId, 'tenantId': input.tenantId}",
       flagged: false,
     ),
     (
       name: 'input.deadline is canonical domain input',
-      body:
-          "<String, Object?>{'orderId': input.orderId, 'deadline': input.deadline}",
+      body: "<String, Object?>{'orderId': input.orderId, 'deadline': input.deadline}",
       flagged: false,
     ),
     (
       name: 'context.traceId receiver',
-      body:
-          "<String, Object?>{'orderId': input.orderId, 'traceId': context.traceId}",
+      body: "<String, Object?>{'orderId': input.orderId, 'traceId': context.traceId}",
       flagged: true,
     ),
     (
@@ -46,8 +43,7 @@ void main() {
     ),
     (
       name: 'DateTime.now()',
-      body:
-          "<String, Object?>{'orderId': input.orderId, 'ts': DateTime.now().millisecondsSinceEpoch}",
+      body: "<String, Object?>{'orderId': input.orderId, 'ts': DateTime.now().millisecondsSinceEpoch}",
       flagged: true,
     ),
     (
@@ -57,20 +53,17 @@ void main() {
     ),
     (
       name: 'Ulid().toStr()',
-      body:
-          "<String, Object?>{'orderId': input.orderId, 'nonce': Ulid().toStr()}",
+      body: "<String, Object?>{'orderId': input.orderId, 'nonce': Ulid().toStr()}",
       flagged: true,
     ),
     (
       name: 'Random().nextInt()',
-      body:
-          "<String, Object?>{'orderId': input.orderId, 'salt': Random().nextInt(1000)}",
+      body: "<String, Object?>{'orderId': input.orderId, 'salt': Random().nextInt(1000)}",
       flagged: true,
     ),
     (
       name: 'Object.hash()',
-      body:
-          "<String, Object?>{'orderId': input.orderId, 'hash': Object.hash(input.orderId, input.amountCents)}",
+      body: "<String, Object?>{'orderId': input.orderId, 'hash': Object.hash(input.orderId, input.amountCents)}",
       flagged: true,
     ),
   ];
@@ -122,12 +115,10 @@ final class CheckoutOrderUseCase extends ZfaDurableUseCase<CheckoutIntent, Strin
       .any((d) => d.code == 'ZFA009');
 
   bool runnerFlags(String body, Directory project) {
-    File(
-      '${project.path}/lib/application/checkout_order_usecase.dart',
-    ).parent.createSync(recursive: true);
-    File(
-      '${project.path}/lib/application/checkout_order_usecase.dart',
-    ).writeAsStringSync(auditorSource(body));
+    File('${project.path}/lib/application/checkout_order_usecase.dart').parent
+        .createSync(recursive: true);
+    File('${project.path}/lib/application/checkout_order_usecase.dart')
+        .writeAsStringSync(auditorSource(body));
     final result = ProofChainRunner(root: project.path).run();
     return result.warnings.any((w) => w.ruleId == 'ZFA009') ||
         result.report.contains('ZFA009');

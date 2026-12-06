@@ -38,15 +38,17 @@ class MutationConfig {
 /// Fails closed: a config with no target dir or no test command is an error,
 /// never a silent no-op that would report a vacuous green.
 MutationConfig parseMutationConfig(String xml) {
-  final targets = RegExp(
-    r'<target>\s*(.+?)\s*</target>',
-  ).allMatches(xml).map((m) => m.group(1)!.trim()).toList();
+  final targets = RegExp(r'<target>\s*(.+?)\s*</target>')
+      .allMatches(xml)
+      .map((m) => m.group(1)!.trim())
+      .toList();
   if (targets.isEmpty) {
     throw MutationConfigError('no <target> directory declared');
   }
-  final cmd = RegExp(
-    r'<test-command>\s*(.+?)\s*</test-command>',
-  ).firstMatch(xml)?.group(1)?.trim();
+  final cmd = RegExp(r'<test-command>\s*(.+?)\s*</test-command>')
+      .firstMatch(xml)
+      ?.group(1)
+      ?.trim();
   if (cmd == null || cmd.isEmpty) {
     throw MutationConfigError('no <test-command> declared');
   }

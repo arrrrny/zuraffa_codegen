@@ -63,9 +63,9 @@ void main() {
     );
   }
 
-  Future<ProofReport> runReport({bool strict = false}) => ProofChainRunner(
-    root: root.path,
-  ).runReport(projectRoot: root.path, strict: strict);
+  Future<ProofReport> runReport({bool strict = false}) =>
+      ProofChainRunner(root: root.path)
+          .runReport(projectRoot: root.path, strict: strict);
 
   group('runReport covers the full chain', () {
     test('a clean tree passes with exit 0 and no diagnostics', () async {
@@ -196,9 +196,8 @@ void main() {
         expect(text.ok, typed.passed);
 
         // Drift (boundary fixed, receipt tampered).
-        File(
-          '${root.path}/lib/src/domain/repositories/product_store.dart',
-        ).deleteSync();
+        File('${root.path}/lib/src/domain/repositories/product_store.dart')
+            .deleteSync();
         write('lib/generated/product.zfa.dart', 'tampered\n');
         text = ProofChainRunner(root: root.path).run();
         typed = await runReport();

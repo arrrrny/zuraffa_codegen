@@ -296,17 +296,15 @@ final class CountingSyncCatalogUseCase extends ZfaUseCase<SyncCatalogIntent, int
     },
   );
 
-  test(
-    'the emitted bootstrap initializes, runs a durable task, dispatches a supervised intent and disposes',
-    () async {
-      final temp = await analyzeEmitted(emittedPackageFiles());
+  test('the emitted bootstrap initializes, runs a durable task, dispatches a supervised intent and disposes', () async {
+    final temp = await analyzeEmitted(emittedPackageFiles());
 
-      // The driver is what an application's composition root writes. In-memory
-      // storage keeps the run hermetic; Q26 is observed directly — recovery on
-      // a fresh store answers an empty map rather than aborting startup.
-      File(p.join(temp.path, 'bin', 'main.dart'))
-        ..parent.createSync(recursive: true)
-        ..writeAsStringSync('''
+    // The driver is what an application's composition root writes. In-memory
+    // storage keeps the run hermetic; Q26 is observed directly — recovery on
+    // a fresh store answers an empty map rather than aborting startup.
+    File(p.join(temp.path, 'bin', 'main.dart'))
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('''
 import 'dart:io';
 
 import 'package:zcg_di_compiles_fixture/bootstrap.g.dart';
@@ -363,18 +361,17 @@ Future<void> main() async {
   stdout.writeln('BOOTSTRAP_OK');
 }
 ''');
-      final run = await Process.run(Platform.resolvedExecutable, <String>[
-        'run',
-        p.join(temp.path, 'bin', 'main.dart'),
-      ], workingDirectory: temp.path);
-      expect(
-        run.exitCode,
-        0,
-        reason: 'emitted code failed to run:\n${run.stderr}',
-      );
-      expect(run.stdout, contains('BOOTSTRAP_OK'));
-    },
-  );
+    final run = await Process.run(Platform.resolvedExecutable, <String>[
+      'run',
+      p.join(temp.path, 'bin', 'main.dart'),
+    ], workingDirectory: temp.path);
+    expect(
+      run.exitCode,
+      0,
+      reason: 'emitted code failed to run:\n${run.stderr}',
+    );
+    expect(run.stdout, contains('BOOTSTRAP_OK'));
+  });
 }
 
 /// Resolves the `zuraffa_core` package root from this package's resolved

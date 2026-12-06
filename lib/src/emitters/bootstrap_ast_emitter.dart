@@ -402,9 +402,9 @@ final class BootstrapAstEmitter {
     final takesFile = backend != BootstrapStorageBackend.inMemory;
     final registrations = <Code>[
       for (final task in tasks)
-        refer(
-          task.helper,
-        ).call([refer('registry'), refer(task.param)]).statement,
+        refer(task.helper)
+            .call([refer('registry'), refer(task.param)])
+            .statement,
     ];
     return Class((b) {
       b
@@ -567,26 +567,24 @@ final class BootstrapAstEmitter {
         declareFinal('storage').assign(storageExpression.awaited).statement,
         // The registry and the runner are minted here, once, so every use
         // case is built on — and every registration lands on — this pair.
-        declareFinal(
-          'registry',
-        ).assign(refer('ZfaTaskRegistry').call(const <Expression>[])).statement,
+        declareFinal('registry')
+            .assign(refer('ZfaTaskRegistry').call(const <Expression>[]))
+            .statement,
         declareFinal('runner')
             .assign(
-              refer('ZfaTaskRunner').call(
-                const <Expression>[],
-                <String, Expression>{
-                  'storage': refer('storage'),
-                  'registry': refer('registry'),
-                },
-              ),
+              refer('ZfaTaskRunner')
+                  .call(const <Expression>[], <String, Expression>{
+                    'storage': refer('storage'),
+                    'registry': refer('registry'),
+                  }),
             )
             .statement,
         // Each use case is constructed ON the bootstrap's runner, so a direct
         // call and the recovery sweep write to and read from one storage.
         for (final task in tasks)
-          declareFinal(
-            task.param,
-          ).assign(refer(task.factory).call([refer('runner')])).statement,
+          declareFinal(task.param)
+              .assign(refer(task.factory).call([refer('runner')]))
+              .statement,
         refer(className)
             .property('_')
             .call(
@@ -639,8 +637,10 @@ final class BootstrapAstEmitter {
       m.body = const Code('');
       return;
     }
-    m.body = refer(
-      'storage',
-    ).property('close').call(const <Expression>[]).returned.statement;
+    m.body = refer('storage')
+        .property('close')
+        .call(const <Expression>[])
+        .returned
+        .statement;
   });
 }

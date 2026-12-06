@@ -67,9 +67,8 @@ void main() {
         name: 'LoginSurface',
         children: ['zfa.button', 'zfa.label'],
       ).emit(),
-      'vocabulary.dart': VocabularySchemaExporter(
-        registry: UiNodeRegistry(),
-      ).emit(),
+      'vocabulary.dart': VocabularySchemaExporter(registry: UiNodeRegistry())
+          .emit(),
     };
     for (final entry in emitters.entries) {
       File('${lib.path}/${entry.key}').writeAsStringSync(entry.value);

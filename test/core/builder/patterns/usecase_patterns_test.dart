@@ -58,21 +58,27 @@ void main() {
 
     test('baseType names the matching v8 kernel archetype', () {
       expect(
-        (UseCasePatterns.baseType('Cart', 'Add', UseCaseKind.use)
-                as TypeReference)
-            .symbol,
+        (UseCasePatterns.baseType(
+          'Cart',
+          'Add',
+          UseCaseKind.use,
+        ) as TypeReference).symbol,
         'ZfaUseCase',
       );
       expect(
-        (UseCasePatterns.baseType('bool', 'Validate', UseCaseKind.sync)
-                as TypeReference)
-            .symbol,
+        (UseCasePatterns.baseType(
+          'bool',
+          'Validate',
+          UseCaseKind.sync,
+        ) as TypeReference).symbol,
         'ZfaSyncUseCase',
       );
       expect(
-        (UseCasePatterns.baseType('Cart', 'Watch', UseCaseKind.watch)
-                as TypeReference)
-            .symbol,
+        (UseCasePatterns.baseType(
+          'Cart',
+          'Watch',
+          UseCaseKind.watch,
+        ) as TypeReference).symbol,
         'ZfaStreamUseCase',
       );
     });

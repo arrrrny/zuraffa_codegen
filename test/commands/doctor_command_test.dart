@@ -35,9 +35,8 @@ void main() {
   void writePackage(String name, String version) {
     final pkgDir = Directory('${root.path}/packages/$name')
       ..createSync(recursive: true);
-    File(
-      '${pkgDir.path}/pubspec.yaml',
-    ).writeAsStringSync('name: $name\nversion: $version\n');
+    File('${pkgDir.path}/pubspec.yaml')
+        .writeAsStringSync('name: $name\nversion: $version\n');
     File('${pkgDir.path}/lib/$name.dart').parent.createSync(recursive: true);
     File('${pkgDir.path}/lib/$name.dart').writeAsStringSync('library;\n');
 
@@ -48,12 +47,10 @@ void main() {
       'languageVersion': '3.11',
     });
     final config = <String, dynamic>{'configVersion': 2, 'packages': packages};
-    File(
-      '${root.path}/.dart_tool/package_config.json',
-    ).parent.createSync(recursive: true);
-    File(
-      '${root.path}/.dart_tool/package_config.json',
-    ).writeAsStringSync(jsonEncode(config));
+    File('${root.path}/.dart_tool/package_config.json').parent
+        .createSync(recursive: true);
+    File('${root.path}/.dart_tool/package_config.json')
+        .writeAsStringSync(jsonEncode(config));
   }
 
   Future<int> runDoctor(List<String> args) {
@@ -62,9 +59,8 @@ void main() {
     // Isolate the exit-code mapping from the host PATH: an empty PATH probes no
     // shadowing `zfa`, so these tests exercise the skew outcome alone (the
     // PATH-shadow behaviour is pinned by the #130 group below).
-    return doctorCommand(
-      shadow: PathShadow(environment: const {'PATH': ''}),
-    ).run(args, CliRunContext(stdout: out, stderr: err, cwd: root.path));
+    return doctorCommand(shadow: PathShadow(environment: const {'PATH': ''}))
+        .run(args, CliRunContext(stdout: out, stderr: err, cwd: root.path));
   }
 
   test('--help is a success', () async {
@@ -130,9 +126,8 @@ void main() {
       'a shadowing zfa earlier on PATH warns and exits 3 under --strict',
       () async {
         final shadowDir = root.path;
-        File(
-          '$shadowDir/zfa',
-        ).writeAsStringSync('#!/bin/sh\necho "zfa v7.6.1"\n');
+        File('$shadowDir/zfa')
+            .writeAsStringSync('#!/bin/sh\necho "zfa v7.6.1"\n');
         final shadow = PathShadow(
           environment: {'PATH': shadowDir},
           shadowedPackage: 'zuraffa',

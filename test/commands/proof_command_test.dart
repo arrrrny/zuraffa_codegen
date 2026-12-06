@@ -61,9 +61,8 @@ void main() {
 
     test('check exits 1 on a tampered artifact', () async {
       receiptFor('lib/generated/product.zfa.dart');
-      File(
-        '${root.path}/lib/generated/product.zfa.dart',
-      ).writeAsStringSync('tampered\n');
+      File('${root.path}/lib/generated/product.zfa.dart')
+          .writeAsStringSync('tampered\n');
       final code = await runProof(['check']);
       expect(code, ExitProtocol.failure);
     });

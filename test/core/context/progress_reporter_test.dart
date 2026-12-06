@@ -85,9 +85,8 @@ void main() {
 
     test('accepts a raw report', () {
       final out = StringBuffer();
-      ConsoleProgressReporter(
-        out: out,
-      ).report(const ProgressReport.info('raw'));
+      ConsoleProgressReporter(out: out)
+          .report(const ProgressReport.info('raw'));
       expect(out.toString(), isEmpty, reason: 'info is verbose-only');
     });
   });

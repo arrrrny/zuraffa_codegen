@@ -157,9 +157,9 @@ void main() {
     expect(r.exitCode, 0, reason: 'dry-run succeeds:\n${out(r)}');
     expect(out(r), contains('8.0.0-dev.3'));
     // Dry-run: the fixture pubspec and version constant are untouched.
-    final doc =
-        loadYaml(File('${root.path}/pubspec.yaml').readAsStringSync())
-            as YamlMap;
+    final doc = loadYaml(
+      File('${root.path}/pubspec.yaml').readAsStringSync(),
+    ) as YamlMap;
     expect(
       doc['version'],
       '8.0.0-dev.2',
@@ -188,9 +188,9 @@ void main() {
         reason: 'malformed --version "$bad" must be a usage error:\n${out(r)}',
       );
       // Neither source of truth may be touched on a rejected version.
-      final doc =
-          loadYaml(File('${root.path}/pubspec.yaml').readAsStringSync())
-              as YamlMap;
+      final doc = loadYaml(
+        File('${root.path}/pubspec.yaml').readAsStringSync(),
+      ) as YamlMap;
       expect(doc['version'], '8.0.0-dev.2');
     }
   });

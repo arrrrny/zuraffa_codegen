@@ -141,9 +141,9 @@ class FormPlugin extends ZuraffaCodegenPlugin {
         ),
       )
       ..initializers.addAll([
-        refer(
-          '_value',
-        ).assign(_signalOf(refer('T')).call([refer('initial')])).code,
+        refer('_value')
+            .assign(_signalOf(refer('T')).call([refer('initial')]))
+            .code,
         const Code('_errors = <String, ZfaSignal<String?>>{}'),
         const Code('_touched = <String, ZfaSignal<bool>>{}'),
         const Code('_dirty = <String, ZfaSignal<bool>>{}'),

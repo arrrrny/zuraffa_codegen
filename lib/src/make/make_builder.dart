@@ -18,15 +18,14 @@ import 'make_step.dart';
 
 /// The signature the builder drives — [runMake] by default, injectable so a
 /// test proves the seam is invoked without touching the disk.
-typedef MakeRunnerCall =
-    Future<MakeOutcome> Function({
-      required List<MakeStep> steps,
-      required String root,
-      bool withDeps,
-      bool check,
-      bool dryRun,
-      bool keepSandbox,
-    });
+typedef MakeRunnerCall = Future<MakeOutcome> Function({
+  required List<MakeStep> steps,
+  required String root,
+  bool withDeps,
+  bool check,
+  bool dryRun,
+  bool keepSandbox,
+});
 
 /// A `build_runner` builder that runs one saved make chain.
 class MakeBuilder implements Builder {

@@ -81,12 +81,11 @@ void main() {
       // Whether the auditor raises a rule is a property of the source, not of
       // the doc: read it, so a raise site landing for contractSkew fails this
       // test until the doc row (and this assertion) are updated together.
-      final auditor = File(
-        'lib/src/proof/boundary_hygiene_auditor.dart',
-      ).readAsStringSync();
-      final raiseSites = RegExp(
-        r'rule:\s*BoundaryRule\.contractSkew',
-      ).allMatches(auditor).length;
+      final auditor = File('lib/src/proof/boundary_hygiene_auditor.dart')
+          .readAsStringSync();
+      final raiseSites = RegExp(r'rule:\s*BoundaryRule\.contractSkew')
+          .allMatches(auditor)
+          .length;
       final cells = cellsOf(BoundaryRule.contractSkew.code);
       if (raiseSites == 0) {
         expect(

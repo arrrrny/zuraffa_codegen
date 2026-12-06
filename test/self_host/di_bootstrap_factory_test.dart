@@ -117,9 +117,10 @@ void main() {
 
       test('wires every sealed ZfaPersistenceDescriptor leaf exhaustively', () {
         final source = _bootstrap(_spec());
-        final arms = RegExp(
-          r'\n\s+case \w+PersistenceDescriptor',
-        ).allMatches(source).map((m) => m.group(0)!.trim()).toList();
+        final arms = RegExp(r'\n\s+case \w+PersistenceDescriptor')
+            .allMatches(source)
+            .map((m) => m.group(0)!.trim())
+            .toList();
 
         // `inMemory()` is a non-const redirecting factory, so it cannot be a
         // parameter default: `persistence` is nullable and the effective
@@ -258,22 +259,19 @@ void main() {
         },
       );
 
-      test(
-        'the composition root binds the container through the outbox handle',
-        () {
-          final source = _bootstrap(_spec());
-          expect(source, contains('final container = ZfaContainer('));
-          expect(source, contains('outboxStorage: outboxStorage,'));
-          // The registry is the private constructor's second positional argument
-          // (a named parameter may not start with an underscore).
-          expect(
-            source,
-            matches(
-              RegExp(r'return ZuraffaBootstrap\._\(\s+container,\s+registry,'),
-            ),
-          );
-        },
-      );
+      test('the composition root binds the container through the outbox handle', () {
+        final source = _bootstrap(_spec());
+        expect(source, contains('final container = ZfaContainer('));
+        expect(source, contains('outboxStorage: outboxStorage,'));
+        // The registry is the private constructor's second positional argument
+        // (a named parameter may not start with an underscore).
+        expect(
+          source,
+          matches(
+            RegExp(r'return ZuraffaBootstrap\._\(\s+container,\s+registry,'),
+          ),
+        );
+      });
 
       test('emits no Impl suffix', () {
         for (final op in const DiBootstrapFactory().emit(

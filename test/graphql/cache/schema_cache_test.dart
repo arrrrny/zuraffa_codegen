@@ -141,9 +141,8 @@ void main() {
 
   test('read on a corrupted artifact throws SchemaCacheError', () async {
     Directory('${cache.cacheDir}/broken').createSync(recursive: true);
-    File(
-      '${cache.cacheDir}/broken/broken.schema.json',
-    ).writeAsStringSync('{not json');
+    File('${cache.cacheDir}/broken/broken.schema.json')
+        .writeAsStringSync('{not json');
     expect(
       cache.read('broken'),
       throwsA(
@@ -158,9 +157,8 @@ void main() {
 
   test('read refuses JSON without data.__schema', () async {
     Directory('${cache.cacheDir}/wrong').createSync(recursive: true);
-    File(
-      '${cache.cacheDir}/wrong/wrong.schema.json',
-    ).writeAsStringSync('{"unrelated": 1}');
+    File('${cache.cacheDir}/wrong/wrong.schema.json')
+        .writeAsStringSync('{"unrelated": 1}');
     expect(
       cache.read('wrong'),
       throwsA(

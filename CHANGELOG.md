@@ -1,5 +1,12 @@
 ## Unreleased
 
+- Raise the declared Dart SDK floor from `^3.11.0` to `^3.13.0` (#166). The
+  `^3.11.0` floor was already unsatisfiable — `zorphy` declares
+  `sdk: ">=3.12.0 <4.0.0"`, so nothing could resolve on 3.11 — and the program
+  decision is 3.13. CI pins Dart 3.14.0, so the new floor is exercised on
+  every run. The same change raises `zorphy` / `zorphy_annotation` to
+  `^3.1.0` and `zuraffa_core` to `^8.0.0-dev.9`.
+
 - Add the five-gate pre-commit pipeline (`PreCommitPipeline`, #126). Gates 1–4
   run before a byte reaches the tree: Gate 1 fails a 0-op plan closed with the
   typed `EmptyPlanException` unless the plugin declares `allowEmptyReason`;
