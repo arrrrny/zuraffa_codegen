@@ -76,8 +76,15 @@ Future<void> main(List<String> args) async {
   }
 
   final scope = _option(args, '--scope');
+  final shardArg = _option(args, '--shard');
+  if (scope == null && shardArg != null) {
+    stderr.writeln(
+      'mutation_gate: --shard <i>/<n> requires --scope <mutation-scope.xml> '
+      '(a shard without a scope would silently run a full unsharded sweep)',
+    );
+    exit(64);
+  }
   if (scope != null) {
-    final shardArg = _option(args, '--shard');
     ShardSpec? shard;
     if (shardArg != null) {
       try {
