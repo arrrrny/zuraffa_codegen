@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/mutation/mutation_gate.dart';
 
 /// ZCG-001 / issue #35 — the up-front `mutation_gate`.
@@ -359,6 +360,353 @@ var s = """
       expect(r.total, 0);
       expect(r.strictOk, isTrue);
       clean.deleteSync(recursive: true);
+    });
+  });
+
+  group('parseMutationConfig (file targets)', () {
+    test('reads <file> entries beside <target> directories', () {
+      const xml = '''
+<mutation-test>
+  <targets>
+    <target>lib/src/a</target>
+    <file>lib/src/b/one.dart</file>
+    <file>lib/src/b/two.dart</file>
+  </targets>
+  <test-command>dart test test/a</test-command>
+</mutation-test>
+''';
+      final c = parseMutationConfig(xml);
+      expect(c.targetDirs, ['lib/src/a']);
+      expect(c.targetFiles, ['lib/src/b/one.dart', 'lib/src/b/two.dart']);
+    });
+
+    test('a files-only manifest is valid — that is what a shard emits', () {
+      const xml = '''
+<mutation-test>
+  <targets><file>lib/src/b/one.dart</file></targets>
+  <test-command>dart test test/b</test-command>
+</mutation-test>
+''';
+      final c = parseMutationConfig(xml);
+      expect(c.targetDirs, isEmpty);
+      expect(c.targetFiles, ['lib/src/b/one.dart']);
+    });
+
+    test('a config with neither a target nor a file is rejected', () {
+      expect(
+        () => parseMutationConfig(
+          '<mutation-test><targets></targets>'
+          '<test-command>dart test</test-command></mutation-test>',
+        ),
+        throwsA(isA<MutationConfigError>()),
+      );
+    });
+  });
+
+  group('parseShardSpec', () {
+    test('reads index and count', () {
+      final s = parseShardSpec('3/12');
+      expect(s.index, 3);
+      expect(s.count, 12);
+      expect(s.toString(), '3/12');
+    });
+    test('0/1 is the degenerate single-shard selector', () {
+      expect(parseShardSpec('0/1').index, 0);
+    });
+    test('surrounding whitespace is tolerated', () {
+      expect(parseShardSpec(' 7/12 ').index, 7);
+    });
+    test(
+      'a malformed selector is rejected, never treated as "no sharding"',
+      () {
+        expect(() => parseShardSpec('3'), throwsA(isA<ShardSpecError>()));
+        expect(() => parseShardSpec('a/b'), throwsA(isA<ShardSpecError>()));
+        expect(() => parseShardSpec('3/'), throwsA(isA<ShardSpecError>()));
+        expect(() => parseShardSpec(''), throwsA(isA<ShardSpecError>()));
+      },
+    );
+    test('an index outside [0, count) is rejected', () {
+      expect(() => parseShardSpec('12/12'), throwsA(isA<ShardSpecError>()));
+      expect(() => parseShardSpec('99/12'), throwsA(isA<ShardSpecError>()));
+    });
+    test('a count below 1 is rejected', () {
+      expect(() => parseShardSpec('0/0'), throwsA(isA<ShardSpecError>()));
+    });
+  });
+
+  group('shardScopeFiles', () {
+    const files = [
+      'lib/src/a/one.dart',
+      'lib/src/a/two.dart',
+      'lib/src/a/three.dart',
+      'lib/src/a/four.dart',
+      'lib/src/a/five.dart',
+    ];
+
+    test('sorted entry k belongs to shard k % n', () {
+      // Sorted: five, four, one, three, two. k % 2 == 0 keeps k = 0, 2, 4.
+      expect(shardScopeFiles(files, shard: parseShardSpec('0/2')), [
+        'lib/src/a/five.dart',
+        'lib/src/a/one.dart',
+        'lib/src/a/two.dart',
+      ]);
+      expect(shardScopeFiles(files, shard: parseShardSpec('1/2')), [
+        'lib/src/a/four.dart',
+        'lib/src/a/three.dart',
+      ]);
+    });
+
+    test('the partition does not depend on the caller order', () {
+      final shuffled = List<String>.of(files)
+        ..sort()
+        ..setAll(0, files.reversed.toList());
+      expect(
+        shardScopeFiles(shuffled, shard: parseShardSpec('1/3')),
+        shardScopeFiles(files, shard: parseShardSpec('1/3')),
+      );
+    });
+
+    test('the union of every shard is exactly the scope', () {
+      final union = <String>[
+        for (var i = 0; i < 4; i++)
+          ...shardScopeFiles(files, shard: ShardSpec(index: i, count: 4)),
+      ];
+      expect(union..sort(), List<String>.of(files)..sort());
+      expect(union, hasLength(files.length), reason: 'disjoint, no dupes');
+    });
+
+    test('1/1 owns the whole scope', () {
+      expect(
+        shardScopeFiles(files, shard: parseShardSpec('0/1')),
+        List<String>.of(files)..sort(),
+      );
+    });
+
+    test(
+      'more shards than files leaves the tail shards empty, not aliased',
+      () {
+        final shards = [
+          for (var i = 0; i < 8; i++)
+            shardScopeFiles(files, shard: ShardSpec(index: i, count: 8)),
+        ];
+        expect(shards.where((s) => s.isEmpty), hasLength(3));
+        expect(
+          shards.expand((s) => s).toList()..sort(),
+          List<String>.of(files)..sort(),
+        );
+      },
+    );
+  });
+
+  group('renderShardConfig', () {
+    const config = MutationConfig(
+      targetDirs: ['lib/src/a'],
+      testCommand: 'dart test test/a',
+    );
+
+    test('round-trips through parseMutationConfig', () {
+      final xml = renderShardConfig(
+        config: config,
+        shard: parseShardSpec('1/2'),
+        files: ['lib/src/a/two.dart', 'lib/src/a/one.dart'],
+      );
+      final parsed = parseMutationConfig(xml);
+      expect(parsed.targetFiles, ['lib/src/a/one.dart', 'lib/src/a/two.dart']);
+      expect(parsed.targetDirs, isEmpty, reason: 'a shard names files only');
+      expect(parsed.testCommand, 'dart test test/a');
+    });
+
+    test('is byte-identical for the same scope and selector', () {
+      String render() => renderShardConfig(
+        config: config,
+        shard: parseShardSpec('1/2'),
+        files: ['lib/src/a/two.dart', 'lib/src/a/one.dart'],
+      );
+      expect(render(), render());
+      expect(render(), isNot(contains(DateTime.now().year.toString())));
+    });
+
+    test('escapes characters that cannot appear raw in element text', () {
+      const tricky = MutationConfig(
+        targetDirs: ['lib/src/a'],
+        testCommand: 'dart test test/a && echo <done>',
+      );
+      final xml = renderShardConfig(
+        config: tricky,
+        shard: parseShardSpec('0/1'),
+        files: ['lib/src/a/one.dart'],
+      );
+      expect(xml, contains('&amp;&amp;'));
+      expect(xml, contains('&lt;done&gt;'));
+      expect(
+        parseMutationConfig(xml).testCommand,
+        'dart test test/a && echo <done>',
+      );
+    });
+  });
+
+  group('resolveScopeFiles', () {
+    late Directory ws;
+    setUp(() {
+      ws = Directory.systemTemp.createTempSync('zfa-mgate-scope-');
+      _write(ws, 'lib/src/a/one.dart', 'void one() {}');
+      _write(ws, 'lib/src/a/deep/two.dart', 'void two() {}');
+      _write(ws, 'lib/src/b/three.dart', 'void three() {}');
+      _write(ws, 'lib/src/a/notes.txt', 'not dart');
+    });
+    tearDown(() {
+      if (ws.existsSync()) ws.deleteSync(recursive: true);
+    });
+
+    test('expands directories recursively and dedupes a file named twice', () {
+      const config = MutationConfig(
+        targetDirs: ['lib/src/a'],
+        targetFiles: ['lib/src/a/one.dart', 'lib/src/b/three.dart'],
+        testCommand: 'true',
+      );
+      expect(resolveScopeFiles(repoRoot: ws.path, config: config), [
+        'lib/src/a/deep/two.dart',
+        'lib/src/a/one.dart',
+        'lib/src/b/three.dart',
+      ]);
+    });
+
+    test('a declared file that is gone fails closed', () {
+      const config = MutationConfig(
+        targetDirs: [],
+        targetFiles: ['lib/src/b/missing.dart'],
+        testCommand: 'true',
+      );
+      expect(
+        () => resolveScopeFiles(repoRoot: ws.path, config: config),
+        throwsA(isA<MutationConfigError>()),
+      );
+    });
+  });
+
+  group('sharded run', () {
+    late Directory ws;
+    setUp(() {
+      ws = Directory.systemTemp.createTempSync('zfa-mgate-shard-');
+      _write(ws, 'lib/src/a/one.dart', 'bool a = true;\n');
+      _write(ws, 'lib/src/b/two.dart', 'bool b = false;\n');
+      _write(ws, 'test/a/one_test.dart', 'void main() {}');
+      _write(ws, 'test/b/two_test.dart', 'void main() {}');
+    });
+    tearDown(() {
+      if (ws.existsSync()) ws.deleteSync(recursive: true);
+    });
+
+    test('a shard manifest mutates only its own files', () {
+      // The full scope sees both files' mutants.
+      const full = MutationConfig(
+        targetDirs: ['lib/src'],
+        testCommand: "grep -q 'true' lib/src/a/one.dart",
+      );
+      expect(
+        runMutationGate(
+          repoRoot: ws.path,
+          config: full,
+          sourceDirs: full.targetDirs,
+        ).total,
+        2,
+      );
+
+      // The shard naming only lib/src/b never touches lib/src/a.
+      const shard = MutationConfig(
+        targetDirs: [],
+        targetFiles: ['lib/src/b/two.dart'],
+        testCommand: "grep -q 'true' lib/src/a/one.dart",
+      );
+      final r = runMutationGate(
+        repoRoot: ws.path,
+        config: shard,
+        sourceDirs: shard.targetFiles,
+      );
+      expect(r.total, 1, reason: 'only two.dart is in this shard');
+      expect(r.survivors.single, contains('lib/src/b/two.dart'));
+      expect(r.pairing.ok, isTrue, reason: 'the shard pairs its own file');
+    });
+
+    test('a shard file with no paired test fails the strict verdict', () {
+      File(p.join(ws.path, 'test/b/two_test.dart')).deleteSync();
+      const shard = MutationConfig(
+        targetDirs: [],
+        targetFiles: ['lib/src/b/two.dart'],
+        testCommand: 'true',
+      );
+      final r = runMutationGate(
+        repoRoot: ws.path,
+        config: shard,
+        sourceDirs: shard.targetFiles,
+      );
+      expect(r.pairing.unpaired, ['lib/src/b/two.dart']);
+      expect(r.strictOk, isFalse);
+    });
+  });
+
+  group('CI Gate workflow contract', () {
+    late Map<dynamic, dynamic> workflow;
+
+    setUp(() {
+      final file = File('.github/workflows/mutation-gate.yaml');
+      expect(
+        file.existsSync(),
+        isTrue,
+        reason: 'the sharded gate workflow must exist',
+      );
+      workflow = loadYaml(file.readAsStringSync()) as Map;
+    });
+
+    test('the shard matrix covers every scope file across 12 shards', () {
+      final shards = workflow['jobs']['mutation-scope-shards'] as Map;
+      final matrix = shards['strategy']['matrix'] as Map;
+      expect(matrix['shard'], List<int>.generate(12, (i) => i));
+      final scopes = (matrix['scope'] as List).cast<Map>();
+      expect(
+        scopes.map((s) => s['file']),
+        containsAll(['mutation-scope.xml', 'mutation-scope-plugins.xml']),
+      );
+    });
+
+    test('each shard emits its own manifest, then sweeps it strictly', () {
+      final steps =
+          ((workflow['jobs']['mutation-scope-shards'] as Map)['steps'] as List)
+              .cast<Map>();
+      final runs = steps.map((s) => s['run']).whereType<String>().join('\n');
+      expect(runs, contains('--emit-shard-config'));
+      expect(runs, contains('--strict'));
+      expect(
+        runs,
+        isNot(contains('--scope mutation-scope.xml\n')),
+        reason: 'no shard may sweep the unsharded scope',
+      );
+    });
+
+    test('the aggregator keeps the historic mutation-gate check name', () {
+      expect((workflow['jobs'] as Map).containsKey('mutation-gate'), isTrue);
+      final agg = (workflow['jobs'] as Map)['mutation-gate'] as Map;
+      expect(
+        agg['needs'],
+        containsAll([
+          'tdd-pairing',
+          'mutation-scope-shards',
+          'mutation-test-run',
+        ]),
+      );
+    });
+
+    test('the aggregator checks the partition — union equals the scope', () {
+      final steps =
+          ((workflow['jobs'] as Map)['mutation-gate'] as Map)['steps'] as List;
+      final shell = steps
+          .cast<Map>()
+          .map((s) => s['run'])
+          .whereType<String>()
+          .join('\n');
+      expect(shell, contains('--list-scope'));
+      expect(shell, contains('diff -u'));
+      expect(shell, contains('uniq -d'));
     });
   });
 }

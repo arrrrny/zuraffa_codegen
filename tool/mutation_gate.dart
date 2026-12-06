@@ -11,10 +11,16 @@
 ///   * `--run <mutation-test.config.xml> [--strict]` — run the real
 ///     `dart run mutation_test <config> --format xunit`, then grade the report
 ///     it writes. `--strict` propagates the kill-rate verdict to the exit code.
-///   * `--scope <mutation-scope.xml> [--strict]` — the self-contained
-///     `src/mutation` gate: apply each textual mutant itself, run the scope's
-///     own `<test-command>`, and under `--strict` fail unless no mutant
-///     survived. Independent of the `mutation_test` tool above.
+///   * `--scope <mutation-scope.xml> [--strict] [--shard <i>/<n>]` — the
+///     self-contained `src/mutation` gate: apply each textual mutant itself, run
+///     the scope's own `<test-command>`, and under `--strict` fail unless no
+///     mutant survived. Independent of the `mutation_test` tool above.
+///   * `--emit-shard-config <i>/<n> <out.xml> [--scope <in.xml>]` — write shard
+///     `i` of `n` as its own scope manifest and exit. The scope's files are
+///     sorted and entry `k` belongs to shard `k % n` (the zorphy rule), so a CI
+///     shard job sweeps exactly what the gate partitions.
+///   * `--list-scope [--scope <in.xml>]` — print the scope's resolved, sorted
+///     files, one per line, so CI can prove the shards' union IS the scope.
 ///
 /// Exit code is 0 only when the requested gate passes.
 library;
@@ -45,40 +51,195 @@ Future<void> main(List<String> args) async {
     exit(_gradeConfig(repoRoot, config, strict: args.contains('--strict')));
   }
 
+  final emit = _option(args, '--emit-shard-config');
+  if (emit != null) {
+    final out = _optionAfter(args, '--emit-shard-config');
+    if (out == null) {
+      stderr.writeln(
+        'usage: mutation_gate --emit-shard-config <i>/<n> <out.xml> '
+        '[--scope <in.xml>]',
+      );
+      exit(64);
+    }
+    exit(
+      _emitShardConfig(
+        repoRoot,
+        spec: emit,
+        out: out,
+        scope: _option(args, '--scope') ?? _defaultScope,
+      ),
+    );
+  }
+
+  if (args.contains('--list-scope')) {
+    exit(_listScope(repoRoot, scope: _option(args, '--scope') ?? _defaultScope));
+  }
+
   final scope = _option(args, '--scope');
   if (scope != null) {
-    exit(_runScope(repoRoot, scope, strict: args.contains('--strict')));
+    final shardArg = _option(args, '--shard');
+    ShardSpec? shard;
+    if (shardArg != null) {
+      try {
+        shard = parseShardSpec(shardArg);
+      } on ShardSpecError catch (e) {
+        stderr.writeln('mutation_gate: ${e.message}');
+        exit(64);
+      }
+    }
+    exit(
+      _runScope(
+        repoRoot,
+        scope,
+        strict: args.contains('--strict'),
+        shard: shard,
+      ),
+    );
   }
 
   stderr.writeln(
     'usage: mutation_gate --check-tdd-pairing [--all] '
     '| --config <report.xml> [--strict] '
     '| --run <mutation-test.config.xml> [--strict] '
-    '| --scope <mutation-scope.xml> [--strict]',
+    '| --scope <mutation-scope.xml> [--strict] [--shard <i>/<n>] '
+    '| --emit-shard-config <i>/<n> <out.xml> [--scope <in.xml>] '
+    '| --list-scope [--scope <in.xml>]',
   );
   exit(64);
 }
 
-/// The self-contained `src/mutation` gate: apply each textual mutant and run
-/// the scope's own `<test-command>`, independent of the `mutation_test` tool.
-int _runScope(String repoRoot, String scope, {required bool strict}) {
-  final path = p.isAbsolute(scope) ? scope : p.join(repoRoot, scope);
-  final file = File(path);
-  if (!file.existsSync()) {
-    stderr.writeln('scope not found: $scope');
-    return 66;
+/// The scope manifest a shard selector reads when `--scope` is not given.
+const _defaultScope = 'mutation-scope.xml';
+
+/// Write shard [spec] of the scope as its own manifest, so CI sweeps exactly the
+/// slice the gate partitions — the two agree by construction.
+int _emitShardConfig(
+  String repoRoot, {
+  required String spec,
+  required String out,
+  required String scope,
+}) {
+  final ShardSpec shard;
+  try {
+    shard = parseShardSpec(spec);
+  } on ShardSpecError catch (e) {
+    stderr.writeln('mutation_gate: ${e.message}');
+    return 64;
   }
   final MutationConfig config;
   try {
-    config = parseMutationConfig(file.readAsStringSync());
+    config = _readScope(repoRoot, scope);
   } on MutationConfigError catch (e) {
     stderr.writeln('invalid scope: ${e.message}');
     return 65;
   }
+  final List<String> files;
+  try {
+    files = resolveScopeFiles(repoRoot: repoRoot, config: config);
+  } on MutationConfigError catch (e) {
+    stderr.writeln('invalid scope: ${e.message}');
+    return 65;
+  }
+  final owned = shardScopeFiles(files, shard: shard);
+  if (owned.isEmpty) {
+    stderr.writeln(
+      'mutation_gate: FAIL — shard ${shard.index}/${shard.count} owns zero '
+      'scope files ($scope has ${files.length}).',
+    );
+    return 1;
+  }
+  final outPath = p.isAbsolute(out) ? out : p.join(repoRoot, out);
+  File(outPath).writeAsStringSync(
+    renderShardConfig(config: config, shard: shard, files: owned),
+  );
+  stdout.writeln(
+    'mutation_gate: shard ${shard.index}/${shard.count} config written to '
+    '$out (${owned.length}/${files.length} file(s))',
+  );
+  return 0;
+}
+
+/// Print the scope's resolved files, one per line — the CI aggregator's
+/// reference for "the union of the shards IS the scope".
+int _listScope(String repoRoot, {required String scope}) {
+  final MutationConfig config;
+  final List<String> files;
+  try {
+    config = _readScope(repoRoot, scope);
+    files = resolveScopeFiles(repoRoot: repoRoot, config: config);
+  } on MutationConfigError catch (e) {
+    stderr.writeln('invalid scope: ${e.message}');
+    return 65;
+  }
+  if (files.isEmpty) {
+    stderr.writeln('mutation_gate: FAIL — scope $scope resolves to no files.');
+    return 1;
+  }
+  for (final file in files) {
+    stdout.writeln(file);
+  }
+  return 0;
+}
+
+/// Read and parse a scope manifest, failing closed when it is missing.
+MutationConfig _readScope(String repoRoot, String scope) {
+  final path = p.isAbsolute(scope) ? scope : p.join(repoRoot, scope);
+  final file = File(path);
+  if (!file.existsSync()) {
+    throw MutationConfigError('scope not found: $scope');
+  }
+  return parseMutationConfig(file.readAsStringSync());
+}
+
+/// The self-contained `src/mutation` gate: apply each textual mutant and run
+/// the scope's own `<test-command>`, independent of the `mutation_test` tool.
+int _runScope(
+  String repoRoot,
+  String scope, {
+  required bool strict,
+  ShardSpec? shard,
+}) {
+  final path = p.isAbsolute(scope) ? scope : p.join(repoRoot, scope);
+  if (!File(path).existsSync()) {
+    stderr.writeln('scope not found: $scope');
+    return 66;
+  }
+  final MutationConfig config;
+  final List<String> files;
+  try {
+    config = _readScope(repoRoot, scope);
+    files = resolveScopeFiles(repoRoot: repoRoot, config: config);
+  } on MutationConfigError catch (e) {
+    stderr.writeln('invalid scope: ${e.message}');
+    return 65;
+  }
+
+  var scoped = config;
+  if (shard != null) {
+    final owned = shardScopeFiles(files, shard: shard);
+    if (owned.isEmpty) {
+      stderr.writeln(
+        'mutation_gate: FAIL — shard ${shard.index}/${shard.count} owns zero '
+        'scope files ($scope has ${files.length}).',
+      );
+      return 1;
+    }
+    stdout.writeln(
+      'mutation_gate: shard ${shard.index}/${shard.count} owns '
+      '${owned.length}/${files.length} file(s)',
+    );
+    // The shard becomes the scope: it mutates and pairs exactly its own slice.
+    scoped = MutationConfig(
+      targetDirs: const [],
+      targetFiles: owned,
+      testCommand: config.testCommand,
+    );
+  }
+
   final report = runMutationGate(
     repoRoot: repoRoot,
-    config: config,
-    sourceDirs: config.targetDirs,
+    config: scoped,
+    sourceDirs: [...scoped.targetDirs, ...scoped.targetFiles],
   );
   stdout.writeln(
     'mutation_gate: total=${report.total} survived=${report.survived}',
@@ -210,6 +371,14 @@ String? _option(List<String> args, String name) {
   final i = args.indexOf(name);
   if (i < 0 || i + 1 >= args.length) return null;
   return args[i + 1];
+}
+
+/// The argument two slots after [name] — the trailing `<out.xml>` of
+/// `--emit-shard-config <i>/<n> <out.xml>`.
+String? _optionAfter(List<String> args, String name) {
+  final i = args.indexOf(name);
+  if (i < 0 || i + 2 >= args.length) return null;
+  return args[i + 2];
 }
 
 /// Walk upward from [start] to the nearest ancestor holding a `pubspec.yaml`.
