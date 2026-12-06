@@ -35,6 +35,14 @@ dependencies:
   # `zfa.yaml` discovery (issue #61): the external-plugin loader parses the
   # manifest at runtime, so `yaml` is a real dependency, not a dev one.
   yaml: ^3.1.4
+  # The skew contract's version ordering (issue #157): `pub_semver` is pub's
+  # own versioning *policy* — prerelease precedence (`8.0.0-dev.5 <
+  # 8.0.0-dev.6`) and range satisfaction must match the resolver, not our
+  # reading of it. Already transitive via `zorphy`; depends only on
+  # `collection`. This is the issue's one new direct dependency — the
+  # clean-room `ZfaPackageConfig` / `ZfaPubspec` readers replace
+  # `package_config` / `pubspec_parse`, which are NOT added.
+  pub_semver: ^2.2.1
 
 dev_dependencies:
   lints: ^6.1.0
