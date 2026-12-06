@@ -49,10 +49,10 @@ void main() {
       );
       expect(
         core,
-        '^8.0.0-dev.5',
+        '^8.0.0-dev.7',
         reason:
             'zuraffa_core must be pinned to the currently published '
-            '8.0.0-dev.5 hosted release',
+            '8.0.0-dev.7 hosted release',
       );
     },
   );
@@ -72,16 +72,16 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      '8.0.0-dev.5',
+      '8.0.0-dev.7',
       reason:
-          'lock must pin the currently published zuraffa_core 8.0.0-dev.5 '
+          'lock must pin the currently published zuraffa_core 8.0.0-dev.7 '
           'hosted release',
     );
   });
 
-  test('pubspec + lock pin zorphy and zorphy_annotation to hosted 3.0.4', () {
-    const constraint = {'zorphy': '3.0.3', 'zorphy_annotation': '3.0.3'};
-    const locked = {'zorphy': '3.0.4', 'zorphy_annotation': '3.0.4'};
+  test('pubspec + lock pin zorphy and zorphy_annotation to hosted 3.0.5', () {
+    const constraint = {'zorphy': '3.0.5', 'zorphy_annotation': '3.0.5'};
+    const locked = {'zorphy': '3.0.5', 'zorphy_annotation': '3.0.5'};
     final doc = _pubspec(File('pubspec.yaml'));
     final deps = doc['dependencies'] as YamlMap;
     for (final entry in constraint.entries) {

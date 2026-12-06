@@ -30,15 +30,6 @@ jobs:
         with:
           sdk: ${{ env.dart_sdk_version }}
 
-      - name: Check out the stacked zuraffa_core (Q30)
-        # pubspec.yaml overrides zuraffa_core onto /tmp/zuraffa-core-79 because
-        # the durable kernel this branch consumes (#79) is not on a published
-        # release yet. This step and that override leave together, when
-        # zuraffa_core 8.0.0-dev.6 reaches pub.dev (see the PR body).
-        run: |
-          git clone --depth 1 --branch feat/issue-79 \
-            https://github.com/arrrrny/zuraffa_core /tmp/zuraffa-core-79
-
       - name: Resolve against the committed lock
         run: dart pub get --enforce-lockfile --no-example
 
