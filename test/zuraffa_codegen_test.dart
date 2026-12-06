@@ -47,4 +47,63 @@ void main() {
   test('the formatter seam is exported', () {
     expect(const DartFormatterSeam().formatDart('void main() {}'), isNotEmpty);
   });
+
+  test('the durable emitter and factory surface is exported', () {
+    // The emitters and factories a host composes the durable runtime from.
+    expect(UseCaseAstEmitter(), isA<UseCaseAstEmitter>());
+    expect(const BootstrapAstEmitter(), isA<BootstrapAstEmitter>());
+    expect(const DurableStorageFactory(), isA<DurableStorageFactory>());
+    expect(const DiBootstrapFactory(), isA<DiBootstrapFactory>());
+    expect(BootstrapStorageBackend.values, isNotEmpty);
+    expect(
+      const DurablePhaseSpec(
+        name: 'reserve',
+        inputType: 'Map<String, Object?>',
+        outputType: 'Map<String, Object?>',
+        executeExpression: '(input, runtime) async => Result.ok(input)',
+      ),
+      isA<DurablePhaseSpec>(),
+    );
+    expect(
+      const DurableUseCaseBindingSpec(
+        useCaseName: 'FulfillOrder',
+        fieldName: 'fulfillOrder',
+        importUri: 'package:app/fulfill_order.dart',
+      ),
+      isA<DurableUseCaseBindingSpec>(),
+    );
+  });
+
+  test('the proof surface is exported', () {
+    expect(const BoundaryHygieneAuditor(), isA<BoundaryHygieneAuditor>());
+    expect(
+      ProofChainRunner(root: '.', expectedMajor: '8'),
+      isA<ProofChainRunner>(),
+    );
+    expect(ReceiptVerifier(root: '.'), isA<ReceiptVerifier>());
+    expect(ProofSeverity.values, isNotEmpty);
+    expect(ProofDiagnostic, isA<Type>());
+    expect(ProofReport, isA<Type>());
+  });
+
+  test(
+    'the bare UseCaseSpec name is the plugin kernel\'s, not the emitter\'s',
+    () {
+      // Both `usecase_plugin.dart` and `usecase_ast_emitter.dart` declare a
+      // `UseCaseSpec`. The barrel exposes the plugin kernel's (`kind` /
+      // `intentType`); the emitter's is hidden from this barrel and stays
+      // reachable by its import path. If the `hide` were dropped, this library
+      // would fail to compile on the ambiguous name. `UseCaseKind` must be
+      // nameable too, or the spec's own required `kind:` parameter is not.
+      const spec = UseCaseSpec(
+        name: 'n',
+        outputType: 'o',
+        intentType: 'i',
+        kind: UseCaseKind.use,
+        dependencies: <String>[],
+      );
+      expect(spec.kind, UseCaseKind.use);
+      expect(spec.intentType, 'i');
+    },
+  );
 }

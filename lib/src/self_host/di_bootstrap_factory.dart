@@ -1,18 +1,18 @@
-/// The Layer 3 DI & bootstrap-axis factory (ZCG-011 / issue #106).
+/// The DI & bootstrap-axis factory (ZCG-011 / issue #106).
 ///
-/// [DiBootstrapFactory] consumes [ZfaLayerSpec.diContract] and emits the
-/// three dependency-injection and bootstrap files for Layer 3
-/// (`package:zuraffa`):
+/// [DiBootstrapFactory] consumes [ZfaDiBootstrapDescriptor] and emits the
+/// three dependency-injection and bootstrap files for `package:zuraffa`:
 /// - `lib/src/di/zfa_container.dart` — a zero-reflection typed locator
 /// - `lib/src/di/get_it_container_adapter.dart` — a `get_it`-shaped bridge
 /// - `lib/src/di/zuraffa_bootstrap.dart` — the composition root that registers
 ///   every `ZorphyEntityDescriptor<T>` into a [ZfaTypeRegistry], honors
-///   `ZfaDiBootstrapDescriptor.eagerSingletons` (eager vs first-resolve store),
-///   and supervises the [ZfaSyncOutbox] / [ZfaReactionBus]
+///   [ZfaDiBootstrapDescriptor.eagerSingletons] (eager vs first-resolve store),
+///   and wires the durable runtime (single-owner storage, task runner,
+///   idempotency, supervisor) under the sealed [ZfaPersistenceDescriptor]
 ///
-/// Emission is 100% `package:code_builder` (zero `StringBuffer`), byte-deterministic,
-/// and signals contract misuse through the typed [ZfaMisuseError] (`fixHint`)
-/// rather than a raw exception (AGENTS.md rule 4).
+/// Emission is 100% `package:code_builder` (zero `StringBuffer`),
+/// byte-deterministic, and signals contract misuse through the typed
+/// [ZfaMisuseError] (`fixHint`) rather than a raw exception.
 library;
 
 import 'package:code_builder/code_builder.dart';
@@ -20,8 +20,9 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
+import 'package:zuraffa_codegen/src/factories/durable_storage_factory.dart';
 
-/// The three DI & bootstrap artifacts Layer 3 emits.
+/// The three DI & bootstrap artifacts.
 enum DiArtifact {
   /// Typed service locator container.
   zfaContainer,
@@ -33,12 +34,25 @@ enum DiArtifact {
   zuraffaBootstrap,
 }
 
-/// The deterministic Layer 3 DI & bootstrap factory (ZCG-011 / issue #106).
+/// Where the durable runtime backends ship relative to the package root:
+/// beside the entity CRUD `*_store_datasource.dart` files, never merged with
+/// them (issue #76 row 8).
+const String _durableDir = 'lib/src/infrastructure/durable';
+
+const String _coreUrl = 'package:zuraffa_core/zuraffa_core.dart';
+const String _annotationUrl =
+    'package:zorphy_annotation/zorphy_annotation.dart';
+
+/// The deterministic DI & bootstrap factory (ZCG-011 / issue #106).
 final class DiBootstrapFactory {
   /// Creates a DI & bootstrap factory.
   const DiBootstrapFactory();
 
-  /// Plans the three DI & bootstrap files in sorted path order.
+  /// Plans the DI & bootstrap files in sorted path order.
+  ///
+  /// The bootstrap's exhaustive `switch (persistence)` names both durable
+  /// backends unconditionally (the descriptor is a runtime argument), so they
+  /// ship beside it whenever the composition root is emitted.
   List<FileOperation> emit({
     required ZfaLayerSpec spec,
     required String coreVersion,
@@ -52,6 +66,13 @@ final class DiBootstrapFactory {
           artifact,
         ),
     };
+    if (artifacts.contains(DiArtifact.zuraffaBootstrap)) {
+      final storage = const DurableStorageFactory();
+      files['$_durableDir/jsonl_durable_storage.dart'] = storage
+          .emitJsonlDurableStorage(coreVersion: coreVersion);
+      files['$_durableDir/sqlite_durable_storage.dart'] = storage
+          .emitSqliteDurableStorage(coreVersion: coreVersion);
+    }
     final paths = files.keys.toList()..sort();
     return [
       for (final path in paths)
@@ -59,48 +80,50 @@ final class DiBootstrapFactory {
     ];
   }
 
-  /// The snake_case module stem for [artifact].
   String _moduleStem(DiArtifact artifact) => switch (artifact) {
     DiArtifact.zfaContainer => 'zfa_container',
     DiArtifact.getItContainerAdapter => 'get_it_container_adapter',
     DiArtifact.zuraffaBootstrap => 'zuraffa_bootstrap',
   };
 
-  /// The class name for [artifact].
   String _className(DiArtifact artifact) => switch (artifact) {
     DiArtifact.zfaContainer => 'ZfaContainer',
     DiArtifact.getItContainerAdapter => 'GetItContainerAdapter',
     DiArtifact.zuraffaBootstrap => 'ZuraffaBootstrap',
   };
 
-  /// Emits one artifact library for [artifact].
   String _emitArtifact(
     ZfaDiBootstrapDescriptor contract,
     String coreVersion,
     DiArtifact artifact,
   ) {
-    final className = _className(artifact);
-    final spec = Library((lib) {
+    final library = Library((lib) {
       lib.directives.addAll(_imports(artifact));
-      lib.body.add(_buildClass(className, contract, artifact));
+      lib.body.add(_buildClass(_className(artifact), contract, artifact));
     });
-    return '${_header(coreVersion)}\n\n${CodeBuilderFactory.emit(spec)}';
+    final header =
+        '// GENERATED BY zuraffa_codegen — DO NOT EDIT\n'
+        '// proof.v2 | package:zuraffa | layer:3 | '
+        'source:zuraffa_core@$coreVersion';
+    return '$header\n\n${CodeBuilderFactory.emit(library)}';
   }
 
-  /// The directives [artifact] needs — only what it uses, so the emitted output
-  /// carries no `unused_import`.
+  /// The directives [artifact] needs — only what it uses, so the emitted
+  /// output carries no `unused_import`.
   List<Directive> _imports(DiArtifact artifact) => [
-    if (artifact == DiArtifact.zuraffaBootstrap) Directive.import('dart:async'),
-    Directive.import(_zuraffaCoreUrl),
     if (artifact == DiArtifact.zuraffaBootstrap) ...[
-      Directive.import(_zorphyAnnotationUrl),
+      Directive.import('dart:io'),
+      Directive.import(_coreUrl),
+      Directive.import(_annotationUrl),
+      Directive.import('../infrastructure/durable/jsonl_durable_storage.dart'),
+      Directive.import('../infrastructure/durable/sqlite_durable_storage.dart'),
       Directive.import('zfa_container.dart'),
     ],
+    if (artifact != DiArtifact.zuraffaBootstrap) Directive.import(_coreUrl),
     if (artifact == DiArtifact.getItContainerAdapter)
       Directive.import('zfa_container.dart'),
   ];
 
-  /// Builds the `final class <ClassName>` spec for [artifact].
   Class _buildClass(
     String className,
     ZfaDiBootstrapDescriptor contract,
@@ -109,7 +132,7 @@ final class DiBootstrapFactory {
     b
       ..name = className
       ..modifier = ClassModifier.final$
-      ..docs.add('/// Layer 3 `$className` DI & bootstrap artifact (ZCG-011).');
+      ..docs.add('/// `$className` DI & bootstrap artifact (ZCG-011).');
     switch (artifact) {
       case DiArtifact.zfaContainer:
         _configureContainer(b);
@@ -120,10 +143,11 @@ final class DiBootstrapFactory {
     }
   });
 
-  /// The typed locator: a registry, a lazily-built store, and the two reactive
-  /// seams. [ZfaDiBootstrapDescriptor.eagerSingletons] decides whether [store]
-  /// is built up front (`true`) or on first [requireStore] resolve (`false`);
-  /// when lazy, [store] starts `null` and [requireStore] builds and caches it.
+  /// The typed locator: a registry, a lazily-built store, the durable outbox
+  /// storage handle and the reaction bus. [ZfaDiBootstrapDescriptor.eagerSingletons]
+  /// decides whether [ZfaContainer.store] is built up front (`true`) or on first
+  /// `requireStore` resolve (`false`); when lazy, it starts `null` and
+  /// `requireStore` builds and caches it.
   void _configureContainer(ClassBuilder b) {
     b
       ..fields.addAll([
@@ -133,7 +157,7 @@ final class DiBootstrapFactory {
             ..name = 'store'
             ..type = refer('ZfaStore?'),
         ),
-        _finalField('outbox', 'ZfaSyncOutbox'),
+        _finalField('outboxStorage', 'ZfaOutboxStorage'),
         _finalField('reactionBus', 'ZfaReactionBus'),
       ])
       ..constructors.add(
@@ -142,13 +166,13 @@ final class DiBootstrapFactory {
             ..optionalParameters.addAll([
               _namedParam('registry', 'ZfaTypeRegistry'),
               _namedParam('store', 'ZfaStore?'),
-              _namedParam('outbox', 'ZfaSyncOutbox'),
+              _namedParam('outboxStorage', 'ZfaOutboxStorage'),
               _namedParam('reactionBus', 'ZfaReactionBus'),
             ])
             ..initializers.addAll([
               refer('registry').assign(refer('registry')).code,
               refer('store').assign(refer('store')).code,
-              refer('outbox').assign(refer('outbox')).code,
+              refer('outboxStorage').assign(refer('outboxStorage')).code,
               refer('reactionBus').assign(refer('reactionBus')).code,
             ]),
         ),
@@ -174,21 +198,37 @@ final class DiBootstrapFactory {
       ..methods.addAll([
         _getter('store', 'ZfaStore', '_container.requireStore()'),
         _getter('registry', 'ZfaTypeRegistry', '_container.registry'),
-        _getter('outbox', 'ZfaSyncOutbox', '_container.outbox'),
+        _getter(
+          'outboxStorage',
+          'ZfaOutboxStorage',
+          '_container.outboxStorage',
+        ),
         _getter('reactionBus', 'ZfaReactionBus', '_container.reactionBus'),
       ]);
   }
 
   /// The composition root: a private constructor, a static async [run] that
-  /// registers every descriptor and wires the container, and a [supervise]
-  /// method that drives the outbox / reaction bus under the [ZfaMisuseError]
-  /// contract. [ZfaDiBootstrapDescriptor.eagerSingletons] toggles whether the
-  /// store is built up front (`true`) or on first resolve (`false`).
+  /// opens the single-owner durable storage selected by `persistence`, runs
+  /// recovery, and wires the container; plus a [supervise] method that drives
+  /// the store under the [ZfaMisuseError] contract.
   void _configureBootstrap(ClassBuilder b, ZfaDiBootstrapDescriptor contract) {
     b
       ..fields.addAll([
         _finalField('_container', 'ZfaContainer'),
         _finalField('_registry', 'ZfaTypeRegistry'),
+        _finalField('taskRegistry', 'ZfaTaskRegistry'),
+        _finalField('taskRunner', 'ZfaTaskRunner'),
+        _finalField('idempotencyStore', 'ZfaIdempotencyStore'),
+        _finalField('supervisor', 'ZfaSupervisor'),
+        _finalField('walJournal', 'ZfaWalJournal'),
+        _finalField('outboxStorage', 'ZfaOutboxStorage'),
+        _finalField('_closeStorage', 'Future<void> Function()'),
+        Field(
+          (f) => f
+            ..name = 'startupTaskRecoveryResults'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Map<String, Result<Object?, AppFailure>>'),
+        ),
       ])
       ..constructors.add(
         Constructor(
@@ -198,9 +238,32 @@ final class DiBootstrapFactory {
               _param('_container', 'ZfaContainer'),
               _param('_registry', 'ZfaTypeRegistry'),
             ])
+            ..optionalParameters.addAll([
+              _namedParam('taskRegistry', 'ZfaTaskRegistry'),
+              _namedParam('taskRunner', 'ZfaTaskRunner'),
+              _namedParam('idempotencyStore', 'ZfaIdempotencyStore'),
+              _namedParam('supervisor', 'ZfaSupervisor'),
+              _namedParam('walJournal', 'ZfaWalJournal'),
+              _namedParam('outboxStorage', 'ZfaOutboxStorage'),
+              _namedParam('closeStorage', 'Future<void> Function()'),
+              _namedParam(
+                'startupTaskRecoveryResults',
+                'Map<String, Result<Object?, AppFailure>>',
+              ),
+            ])
             ..initializers.addAll([
               refer('_container').assign(refer('_container')).code,
               refer('_registry').assign(refer('_registry')).code,
+              refer('taskRegistry').assign(refer('taskRegistry')).code,
+              refer('taskRunner').assign(refer('taskRunner')).code,
+              refer('idempotencyStore').assign(refer('idempotencyStore')).code,
+              refer('supervisor').assign(refer('supervisor')).code,
+              refer('walJournal').assign(refer('walJournal')).code,
+              refer('outboxStorage').assign(refer('outboxStorage')).code,
+              refer('_closeStorage').assign(refer('closeStorage')).code,
+              refer(
+                'startupTaskRecoveryResults',
+              ).assign(refer('startupTaskRecoveryResults')).code,
             ]),
         ),
       )
@@ -208,14 +271,19 @@ final class DiBootstrapFactory {
         _runMethod(contract),
         _containerGetter(),
         _superviseMethod(),
+        _registerUseCaseMethod(),
+        _disposeMethod(),
       ]);
   }
 
   /// The static `run` factory — the `diContract.entrypoint` composition root.
-  /// [ZfaDiBootstrapDescriptor.eagerSingletons] (surfaced as the `eagerSingletons`
-  /// named parameter, defaulting to the descriptor's value) decides whether the
-  /// store is built up front (`true`) or on first `requireStore` resolve
-  /// (`false`).
+  ///
+  /// `persistence` selects the single-owner durable storage through an
+  /// exhaustive switch over the sealed [ZfaPersistenceDescriptor] (no default
+  /// arm, so a new kernel leaf is a compile error here, never a silent gap).
+  /// Q26: `resumeAll` results are retained on `startupTaskRecoveryResults`
+  /// instead of aborting startup; only a WAL recovery `Err` stays fatal.
+  /// Q27: `HiveCePersistenceDescriptor` is permanently out of scope.
   Method _runMethod(ZfaDiBootstrapDescriptor contract) => Method(
     (m) => m
       ..name = 'run'
@@ -229,7 +297,26 @@ final class DiBootstrapFactory {
             ..type = refer('List<ZorphyEntityDescriptor>'),
         ),
       )
-      ..optionalParameters.add(
+      ..optionalParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'persistence'
+            ..named = true
+            ..type = refer('ZfaPersistenceDescriptor?'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'sqliteDatabasePath'
+            ..named = true
+            ..type = refer('String')
+            ..defaultTo = literalString('zuraffa_durable.db').code,
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'context'
+            ..named = true
+            ..type = refer('ZfaContext?'),
+        ),
         Parameter(
           (p) => p
             ..name = 'eagerSingletons'
@@ -237,24 +324,128 @@ final class DiBootstrapFactory {
             ..type = refer('bool')
             ..defaultTo = literalBool(contract.eagerSingletons).code,
         ),
-      )
-      ..body = Code(
-        'final registry = ZfaTypeRegistry();\n'
-        'for (final descriptor in descriptors) {\n'
-        '  registry.register(descriptor);\n'
-        '}\n'
-        'final store = eagerSingletons ? ZfaStore(registry: registry) : null;\n'
-        'final outbox = ZfaSyncOutbox();\n'
-        'final reactionBus = ZfaReactionBus();\n'
-        'final container = ZfaContainer(\n'
-        '  registry: registry,\n'
-        '  store: store,\n'
-        '  outbox: outbox,\n'
-        '  reactionBus: reactionBus,\n'
-        ');\n'
-        'return ZuraffaBootstrap._(container, registry);',
-      ),
+        Parameter(
+          (p) => p
+            ..name = 'recoverOnStartup'
+            ..named = true
+            ..type = refer('bool')
+            ..defaultTo = literalTrue.code,
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'registerUseCases'
+            ..named = true
+            ..type = refer('void Function(ZfaSupervisor supervisor)?'),
+        ),
+      ])
+      ..body = Code(_runBody().join('\n')),
   );
+
+  /// The emitted `run` body, one statement per entry. Kept as short plain
+  /// fragments (no raw strings, no nested quotes) so the emitting source stays
+  /// trivially parseable; emitted interpolation is avoided by concatenation.
+  List<String> _runBody() => [
+    'final registry = ZfaTypeRegistry();',
+    'for (final descriptor in descriptors) {',
+    '  registry.register(descriptor);',
+    '}',
+    'final effectiveContext = context ?? ZfaContext.root();',
+    'final effectivePersistence =',
+    '    persistence ?? ZfaPersistenceDescriptor.inMemory();',
+    'late final ZfaTaskStorage taskStorage;',
+    'late final ZfaIdempotencyStorage idempotencyStorage;',
+    'late final ZfaJournalStorage journalStorage;',
+    'late final ZfaOutboxStorage outboxStorage;',
+    'Future<void> Function() closeStorage = () async {};',
+    'switch (effectivePersistence) {',
+    '  case FileWalPersistenceDescriptor(:final directoryPath):',
+    "    final walFile = File(directoryPath + '/zuraffa_durable.jsonl');",
+    '    final walStorage = await JsonlDurableStorage.open(walFile);',
+    '    taskStorage = walStorage;',
+    '    idempotencyStorage = walStorage;',
+    '    journalStorage = walStorage;',
+    '    outboxStorage = walStorage;',
+    '    closeStorage = walStorage.close;',
+    '  case SqlitePersistenceDescriptor():',
+    '    final dbFile = File(sqliteDatabasePath);',
+    '    final dbStorage = await SqliteDurableStorage.open(dbFile);',
+    '    taskStorage = dbStorage;',
+    '    idempotencyStorage = dbStorage;',
+    '    journalStorage = dbStorage;',
+    '    outboxStorage = dbStorage;',
+    '    closeStorage = dbStorage.close;',
+    '  case InMemoryPersistenceDescriptor():',
+    '    taskStorage = InMemoryTaskStorage();',
+    '    idempotencyStorage = InMemoryIdempotencyStorage();',
+    '    journalStorage = InMemoryJournalStorage();',
+    '    outboxStorage = InMemoryOutboxStorage();',
+    '  case HiveCePersistenceDescriptor(:final boxName):',
+    '    throw UnsupportedError(',
+    "      'HiveCePersistenceDescriptor(\"' +",
+    '          boxName +',
+    "          '\") does not support single-owner durable storage ' +",
+    "          '--> fix: configure FileWalPersistenceDescriptor or SqlitePersistenceDescriptor.',",
+    '    );',
+    '}',
+    'try {',
+    '  final taskRegistry = ZfaTaskRegistry();',
+    '  final taskRunner = ZfaTaskRunner(',
+    '    storage: taskStorage,',
+    '    registry: taskRegistry,',
+    '  );',
+    '  final idempotencyStore = ZfaIdempotencyStore(',
+    '    storage: idempotencyStorage,',
+    '    ownerId: effectiveContext.traceId,',
+    '  );',
+    '  final intentRegistry = ZfaIntentRegistry();',
+    '  final walJournal = ZfaWalJournal(journalStorage, intentRegistry);',
+    '  final supervisor = ZfaSupervisor(',
+    '    storage: journalStorage,',
+    '    registry: intentRegistry,',
+    '    journal: walJournal,',
+    '  );',
+    '  registerUseCases?.call(supervisor);',
+    '  if (recoverOnStartup) {',
+    '    final walRecovery = await supervisor.recover(effectiveContext);',
+    '    if (walRecovery.isErr) {',
+    '      throw StateError(',
+    "        'WAL recovery failed during ZuraffaBootstrap.run: ' +",
+    '          walRecovery.errorOrNull.toString(),',
+    '      );',
+    '    }',
+    '  }',
+    '  final startupTaskRecoveryResults = recoverOnStartup',
+    '      ? await taskRunner.resumeAll(effectiveContext)',
+    '      : <String, Result<Object?, AppFailure>>{};',
+    '  await idempotencyStore.compactOlderThan(',
+    '    const Duration(hours: 24),',
+    '    context: effectiveContext,',
+    '  );',
+    '  final store = eagerSingletons ? ZfaStore(registry: registry) : null;',
+    '  final reactionBus = ZfaReactionBus();',
+    '  final container = ZfaContainer(',
+    '    registry: registry,',
+    '    store: store,',
+    '    outboxStorage: outboxStorage,',
+    '    reactionBus: reactionBus,',
+    '  );',
+    '  return ZuraffaBootstrap._(',
+    '    container,',
+    '    registry,',
+    '    taskRegistry: taskRegistry,',
+    '    taskRunner: taskRunner,',
+    '    idempotencyStore: idempotencyStore,',
+    '    supervisor: supervisor,',
+    '    walJournal: walJournal,',
+    '    outboxStorage: outboxStorage,',
+    '    startupTaskRecoveryResults: startupTaskRecoveryResults,',
+    '    closeStorage: closeStorage,',
+    '  );',
+    '} catch (_) {',
+    '  await closeStorage();',
+    '  rethrow;',
+    '}',
+  ];
 
   /// The `container` getter.
   Method _containerGetter() => Method(
@@ -265,7 +456,7 @@ final class DiBootstrapFactory {
       ..body = Code('return _container;'),
   );
 
-  /// The `supervise` method — drives the outbox / reaction bus under the typed
+  /// The `supervise` method — drives the store under the typed
   /// [ZfaMisuseError] contract. The empty-registry diagnostic runs *before*
   /// `requireStore` (which throws on the same condition) so the
   /// supervise-specific message can actually be emitted.
@@ -274,16 +465,77 @@ final class DiBootstrapFactory {
       ..name = 'supervise'
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
-      ..body = Code(
-        'if (_registry.typeNames.isEmpty) {\n'
-        '  throw const ZfaMisuseError(\n'
-        "    'ZuraffaBootstrap supervised a host with no registered "
-        "descriptors',\n"
-        "    fixHint: 'Pass at least one ZorphyEntityDescriptor to run',\n"
-        '  );\n'
-        '}\n'
-        '_container.requireStore();',
-      ),
+      ..body = Code(_superviseBody().join('\n')),
+  );
+
+  List<String> _superviseBody() => [
+    'if (_registry.typeNames.isEmpty) {',
+    '  throw const ZfaMisuseError(',
+    "    'ZuraffaBootstrap supervised a host with no registered descriptors',",
+    "    fixHint: 'Pass at least one ZorphyEntityDescriptor to run',",
+    '  );',
+    '}',
+    '_container.requireStore();',
+  ];
+
+  /// The `registerUseCase` passthrough (Q25): the host binds a supervised use
+  /// case by intent name through the bootstrap, so dispatch and recovery share
+  /// one decoder set. Generic in `<I, O>` exactly like `ZfaSupervisor.registerUseCase`.
+  Method _registerUseCaseMethod() => Method(
+    (m) => m
+      ..name = 'registerUseCase'
+      ..types.add(
+        TypeReference(
+          (t) => t
+            ..symbol = 'I'
+            ..bound = refer('ZorphyIntentBase'),
+        ),
+      )
+      ..types.add(refer('O'))
+      ..optionalParameters.addAll([
+        _namedParam('intentName', 'String'),
+        Parameter(
+          (p) => p
+            ..name = 'decodeIntent'
+            ..named = true
+            ..required = true
+            ..type = refer('I Function(Map<String, Object?> wire)'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'useCase'
+            ..named = true
+            ..required = true
+            ..type = refer('ZfaUseCase<I, O>'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'replaySafe'
+            ..named = true
+            ..type = refer('bool')
+            ..defaultTo = literalFalse.code,
+        ),
+      ])
+      ..body = Code(_registerUseCaseBody().join('\n')),
+  );
+
+  List<String> _registerUseCaseBody() => [
+    'supervisor.registerUseCase<I, O>(',
+    '  intentName: intentName,',
+    '  decodeIntent: decodeIntent,',
+    '  useCase: useCase,',
+    '  replaySafe: replaySafe,',
+    ');',
+  ];
+
+  /// `dispose` releases the single-owner storage lock; idempotent, because a
+  /// host may tear down more than once (hot reload, repeated test teardown).
+  Method _disposeMethod() => Method(
+    (m) => m
+      ..name = 'dispose'
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..body = const Code('await _closeStorage();'),
   );
 
   /// The guarded `requireStore` accessor — throws [ZfaMisuseError] when the
@@ -294,16 +546,18 @@ final class DiBootstrapFactory {
     (m) => m
       ..name = 'requireStore'
       ..returns = refer('ZfaStore')
-      ..body = Code(
-        'if (registry.typeNames.isEmpty) {\n'
-        '  throw const ZfaMisuseError(\n'
-        "    'ZfaContainer.store was resolved before bootstrap',\n"
-        "    fixHint: 'Call ZuraffaBootstrap.run before resolving the store',\n"
-        '  );\n'
-        '}\n'
-        'return store ??= ZfaStore(registry: registry);',
-      ),
+      ..body = Code(_requireStoreBody().join('\n')),
   );
+
+  List<String> _requireStoreBody() => [
+    'if (registry.typeNames.isEmpty) {',
+    '  throw const ZfaMisuseError(',
+    "    'ZfaContainer.store was resolved before bootstrap',",
+    "    fixHint: 'Call ZuraffaBootstrap.run before resolving the store',",
+    '  );',
+    '}',
+    'return store ??= ZfaStore(registry: registry);',
+  ];
 
   /// A final field of [type].
   Field _finalField(String name, String type) => Field(
@@ -337,13 +591,4 @@ final class DiBootstrapFactory {
       ..returns = refer(type)
       ..body = Code('return $body;'),
   );
-
-  String _header(String coreVersion) =>
-      '// GENERATED BY zuraffa_codegen — DO NOT EDIT\n'
-      '// proof.v2 | package:zuraffa | layer:3 | '
-      'source:zuraffa_core@$coreVersion';
 }
-
-const String _zuraffaCoreUrl = 'package:zuraffa_core/zuraffa_core.dart';
-const String _zorphyAnnotationUrl =
-    'package:zorphy_annotation/zorphy_annotation.dart';

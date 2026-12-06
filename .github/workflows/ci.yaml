@@ -27,8 +27,8 @@ jobs:
           sdk: ${{ env.dart_sdk_version }}
 
       - name: Get dependencies
-        # Every dependency (zuraffa_core and zuraffa_codegen alike) is hosted on
-        # pub.dev; `--enforce-lockfile` guarantees CI and a local run resolve
+        # Every dependency, `zuraffa_core` and `zorphy` included, is hosted on
+        # pub.dev. `--enforce-lockfile` guarantees CI and a local run resolve
         # the identical versions (release.yml already does this).
         run: dart pub get --enforce-lockfile --no-example
 

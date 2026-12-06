@@ -1,0 +1,980 @@
+/// The durable-runtime storage factory (ZFC-023 / #79 rulings Q8, Q23).
+///
+/// [DurableStorageFactory] emits the single-owner durable storage backends a
+/// generated `ZuraffaBootstrap` wires its durable runtime onto. They are the
+/// DURABLE RUNTIME axis and are deliberately distinct artifacts from the
+/// entity-CRUD axis (`PersistenceFactory`'s `*_store_datasource.dart`,
+/// Q8): these implement the four runtime durability interfaces —
+/// `ZfaTaskStorage`, `ZfaIdempotencyStorage`, `ZfaJournalStorage`,
+/// `ZfaOutboxStorage` — under one single-owner fence, never
+/// `ZfaStoreAdapter<T>`:
+///
+/// - `jsonl_durable_storage.dart` — `JsonlDurableStorage`, an append-only
+///   JSON-lines log (one record envelope per line, write-ahead + flush before
+///   every mutation returns, compaction rewrites atomically via temp + rename).
+/// - `sqlite_durable_storage.dart` — `SqliteDurableStorage`, the same
+///   single-owner, crash-safe engine behind the same contract in a
+///   table-partitioned layout (one section per interface). The driver seam is
+///   the `package:sqlite3` swap noted on the emitted class (issue #104
+///   precedent: the emitted shape is the contract; the native driver lands
+///   behind it without touching any caller).
+///
+/// Every persisted payload round-trips through the record's own Zorphy wire
+/// codec (`toWire()` / `fromWire(...).getOrThrow()`), so a schema change is
+/// the archetype's, never this backend's. Emission is 100%
+/// `package:code_builder` (zero `StringBuffer`), byte-deterministic, and the
+/// emitted sources carry no `Impl` suffix.
+library;
+
+import 'package:code_builder/code_builder.dart';
+import 'package:meta/meta.dart';
+import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+
+/// The two durable-runtime storage backends the factory emits.
+enum DurableStorageBackend {
+  /// Append-only JSON-lines log.
+  jsonl,
+
+  /// Table-partitioned single-file store (the `package:sqlite3` seam).
+  sqlite,
+}
+
+/// The deterministic durable-runtime storage factory (ZFC-023, #79 Q8/Q23).
+@immutable
+final class DurableStorageFactory {
+  /// Creates a durable storage factory.
+  const DurableStorageFactory();
+
+  /// The module stem for [backend] (Q8: distinct from `*_store_datasource`).
+  String moduleStem(DurableStorageBackend backend) => switch (backend) {
+    DurableStorageBackend.jsonl => 'jsonl_durable_storage',
+    DurableStorageBackend.sqlite => 'sqlite_durable_storage',
+  };
+
+  /// The emitted class name for [backend].
+  String className(DurableStorageBackend backend) => switch (backend) {
+    DurableStorageBackend.jsonl => 'JsonlDurableStorage',
+    DurableStorageBackend.sqlite => 'SqliteDurableStorage',
+  };
+
+  /// Emits `jsonl_durable_storage.dart` — the JSON-lines backend.
+  String emitJsonlDurableStorage({String coreVersion = 'unversioned'}) =>
+      emit(DurableStorageBackend.jsonl, coreVersion: coreVersion);
+
+  /// Emits `sqlite_durable_storage.dart` — the table-partitioned backend.
+  String emitSqliteDurableStorage({String coreVersion = 'unversioned'}) =>
+      emit(DurableStorageBackend.sqlite, coreVersion: coreVersion);
+
+  /// Emits the backend library for [backend].
+  String emit(DurableStorageBackend backend, {required String coreVersion}) {
+    final spec = buildLibrary(backend);
+    return '${_header(backend, coreVersion)}\n\n'
+        '${CodeBuilderFactory.emit(spec)}';
+  }
+
+  /// The pure `code_builder` library of [backend], before formatting.
+  ///
+  /// Public so a composing emitter (the `AppBootstrap` emitter embedding its
+  /// storage class) merges the directives and declarations into ONE library
+  /// instead of concatenating two formatted ones, which would place the second
+  /// library's imports after the first one's declarations.
+  Library buildLibrary(DurableStorageBackend backend) {
+    final className = this.className(backend);
+    return Library((lib) {
+      lib.directives.addAll(_imports());
+      lib.body.add(_buildClass(className, backend));
+    });
+  }
+
+  List<Directive> _imports() =>
+      importUris.map(Directive.import).toList(growable: false);
+
+  /// The import URIs the emitted backend needs, in emission order.
+  ///
+  /// Public so a composing emitter (the `AppBootstrap` emitter embedding its
+  /// storage class) can union these with its own URIs without emitting the
+  /// same import twice.
+  static const List<String> importUris = <String>[
+    'dart:convert',
+    'dart:io',
+    'package:zuraffa_core/durable.dart',
+  ];
+
+  Class _buildClass(String className, DurableStorageBackend backend) =>
+      Class((b) {
+        b
+          ..name = className
+          ..modifier = ClassModifier.final$
+          ..docs.addAll(_classDocs(backend))
+          ..implements.addAll([
+            refer('ZfaTaskStorage'),
+            refer('ZfaIdempotencyStorage'),
+            refer('ZfaJournalStorage'),
+            refer('ZfaOutboxStorage'),
+          ])
+          ..fields.addAll(_fields())
+          ..constructors.add(_privateConstructor())
+          ..methods.addAll([
+            _openMethod(className, backend),
+            _closeMethod(backend),
+            ..._taskMethods(),
+            ..._idempotencyMethods(),
+            ..._journalMethods(),
+            ..._outboxMethods(),
+            ..._engineMethods(backend),
+          ]);
+      });
+
+  List<String> _classDocs(DurableStorageBackend backend) => switch (backend) {
+    DurableStorageBackend.jsonl => [
+      '/// A single-owner, crash-safe durable runtime store backed by an',
+      '/// append-only JSON-lines file.',
+      '///',
+      '/// Every mutation is written ahead as one record envelope and flushed',
+      '/// before the call returns, so a crash leaves a prefix that replay',
+      '/// reconstructs exactly; compaction rewrites the log atomically',
+      '/// (temp file + rename). The four runtime durability interfaces share',
+      '/// one file and one single-owner lock (`<file>.lock`): a second',
+      '/// [open] while the lock is held is refused, never silently shared.',
+    ],
+    DurableStorageBackend.sqlite => [
+      '/// A single-owner, crash-safe durable runtime store in a',
+      '/// table-partitioned single-file layout.',
+      '///',
+      '/// The contract is identical to [JsonlDurableStorage] — the four',
+      '/// runtime durability interfaces under one single-owner lock — with',
+      '/// the file split into one labeled section per interface (the `tasks`,',
+      '/// `checkpoints`, `idempotency`, `journal` and `outbox` tables).',
+      '///',
+      '/// TODO(#104): swap the section codec for the `package:sqlite3` driver',
+      '/// behind this same shape; the emitted interface is the contract and no',
+      '/// caller changes when the native driver lands.',
+    ],
+  };
+
+  // ---------------------------------------------------------------------------
+  // Fields + constructor
+  // ---------------------------------------------------------------------------
+
+  List<Field> _fields() => [
+    _lateFinalField('_file', 'File'),
+    _lateFinalField('_lockFile', 'File'),
+    _lateFinalField('_lockHandle', 'RandomAccessFile'),
+    _mutableField('_closed', 'bool', 'false'),
+    _finalMapField('_tasks', 'String', 'ZfaTaskRecord'),
+    _finalMapField('_checkpoints', 'String', 'ZfaTaskCheckpoint'),
+    _finalMapField('_idempotency', 'String', 'ZfaIdempotencyRecord'),
+    _finalMapField('_journal', 'String', 'ZfaWalRecord'),
+    _finalMapField('_outbox', 'String', 'ZfaOutboxEntry'),
+    _finalField('_delivered', 'Set<String>', '<String>{}'),
+    _mutableField('_walMaxSequence', 'int', '0'),
+    _finalField('_terminalOrder', 'List<String>', '<String>[]'),
+  ];
+
+  Constructor _privateConstructor() => Constructor((c) => c..name = '_');
+
+  Method _openMethod(String className, DurableStorageBackend backend) {
+    final lockMessage =
+        "'$className.open refused: the single-owner lock is already held for "
+        "'\n"
+        "        '\$file --> fix: close the current handle before '\n"
+        "        'opening another, or remove a stale <file>.lock left by a '\n"
+        "        'crashed process.'";
+    return Method(
+      (m) => m
+        ..name = 'open'
+        ..static = true
+        ..returns = refer('Future<$className>')
+        ..modifier = MethodModifier.async
+        ..requiredParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'file'
+              ..type = refer('File'),
+          ),
+        )
+        ..body = Code('''
+if (!await file.exists()) {
+  await file.create(recursive: true);
+}
+final lockFile = File('\${file.path}.lock');
+if (await lockFile.exists()) {
+  final holder = (await lockFile.readAsString()).trim();
+  final alive = holder.isNotEmpty && _pidAlive(int.tryParse(holder) ?? -1);
+  if (alive) {
+    throw StateError(
+      $lockMessage
+    );
+  }
+  await lockFile.delete();
+}
+final lockHandle = await lockFile.open(mode: FileMode.writeOnlyAppend);
+await lockHandle.writeString('\${pid}');
+await lockHandle.flush();
+final storage = $className._();
+storage._file = file;
+storage._lockFile = lockFile;
+storage._lockHandle = lockHandle;
+await storage._replay();
+return storage;
+'''),
+    );
+  }
+
+  Method _closeMethod(DurableStorageBackend backend) => Method(
+    (m) => m
+      ..name = 'close'
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..body = Code('''
+if (_closed) return;
+_closed = true;
+await _lockHandle.flush();
+await _lockHandle.close();
+if (await _lockFile.exists()) {
+  await _lockFile.delete();
+}
+'''),
+  );
+
+  // ---------------------------------------------------------------------------
+  // ZfaTaskStorage
+  // ---------------------------------------------------------------------------
+
+  List<Method> _taskMethods() => [
+    Method(
+      (m) => m
+        ..name = 'upsertTask'
+        ..returns = refer('Future<void>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('record', 'ZfaTaskRecord'))
+        ..body = Code('''
+_tasks[record.taskId] = record;
+_noteTerminal(record);
+await _append('task', 'upsert', record.taskId, record.toWire());
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'loadTask'
+        ..returns = refer('Future<ZfaTaskRecord?>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('taskId', 'String'))
+        ..body = Code('return _tasks[taskId];'),
+    ),
+    Method(
+      (m) => m
+        ..name = 'updateTaskStatus'
+        ..returns = refer('Future<void>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.addAll([
+          _param('taskId', 'String'),
+          _param('status', 'ZfaTaskStatus'),
+        ])
+        ..body = Code('''
+final existing = _tasks[taskId];
+if (existing == null) return;
+final updated = existing.copyWith(status: status);
+_tasks[taskId] = updated;
+_noteTerminal(updated);
+await _append('task', 'status', taskId, <String, Object?>{
+  'status': status.name,
+});
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'loadCheckpoints'
+        ..returns = refer('Future<List<ZfaTaskCheckpoint>>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('taskId', 'String'))
+        ..body = Code('''
+final hits = _checkpoints.values.where((c) => c.taskId == taskId).toList()
+  ..sort((a, b) => a.phaseIndex.compareTo(b.phaseIndex));
+return List<ZfaTaskCheckpoint>.unmodifiable(hits);
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'listIncompleteTasks'
+        ..returns = refer('Future<List<ZfaTaskRecord>>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..body = Code('''
+final pending = _tasks.values
+    .where(
+      (t) =>
+          t.status == ZfaTaskStatus.running ||
+          t.status == ZfaTaskStatus.aborting,
+    )
+    .toList()
+  ..sort((a, b) => a.taskId.compareTo(b.taskId));
+return List<ZfaTaskRecord>.unmodifiable(pending);
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'saveCheckpoint'
+        ..returns = refer('Future<void>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('checkpoint', 'ZfaTaskCheckpoint'))
+        ..body = Code('''
+final key = _checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
+_checkpoints[key] = checkpoint;
+await _append('cp', 'upsert', key, checkpoint.toWire());
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'compactCompletedBefore'
+        ..returns = refer('Future<void>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('maxRetainedCompleted', 'int'))
+        ..body = Code('''
+final keepCount = maxRetainedCompleted < 0 ? 0 : maxRetainedCompleted;
+if (_terminalOrder.length <= keepCount) return;
+final evictCount = _terminalOrder.length - keepCount;
+final toEvict = _terminalOrder.sublist(0, evictCount);
+for (final taskId in toEvict) {
+  _tasks.remove(taskId);
+  _checkpoints.removeWhere((key, _) => key.startsWith('\$taskId|'));
+  await _append('task', 'evict', taskId, const <String, Object?>{});
+}
+_terminalOrder.removeRange(0, evictCount);
+'''),
+    ),
+  ];
+
+  // ---------------------------------------------------------------------------
+  // ZfaIdempotencyStorage
+  // ---------------------------------------------------------------------------
+
+  List<Method> _idempotencyMethods() => [
+    Method(
+      (m) => m
+        ..name = 'load'
+        ..returns = refer('Future<ZfaIdempotencyRecord?>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('requestId', 'String'))
+        ..body = Code('return _idempotency[requestId];'),
+    ),
+    Method(
+      (m) => m
+        ..name = 'tryAcquire'
+        ..returns = refer('Future<bool>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('record', 'ZfaIdempotencyRecord'))
+        ..optionalParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'nowMillis'
+              ..named = true
+              ..required = true
+              ..type = refer('int'),
+          ),
+        )
+        ..body = Code('''
+final existing = _idempotency[record.requestId];
+if (existing != null &&
+    (existing.status == ZfaIdempotencyStatus.committed ||
+        existing.replayPolicy == ZfaReplayPolicy.unsafe ||
+        existing.leaseExpiresAtMillis > nowMillis)) {
+  return false;
+}
+_idempotency[record.requestId] = record;
+await _append('idem', 'upsert', record.requestId, record.toWire());
+return true;
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'renew'
+        ..returns = refer('Future<bool>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..optionalParameters.addAll([
+          _requiredNamed('requestId', 'String'),
+          _requiredNamed('ownerId', 'String'),
+          _requiredNamed('newLeaseExpiresAtMillis', 'int'),
+        ])
+        ..body = Code('''
+final existing = _idempotency[requestId];
+if (existing == null ||
+    existing.status != ZfaIdempotencyStatus.inFlight ||
+    existing.ownerId != ownerId) {
+  return false;
+}
+final renewed = existing.copyWith(leaseExpiresAtMillis: newLeaseExpiresAtMillis);
+_idempotency[requestId] = renewed;
+await _append('idem', 'upsert', requestId, renewed.toWire());
+return true;
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'commit'
+        ..returns = refer('Future<void>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('record', 'ZfaIdempotencyRecord'))
+        ..body = Code('''
+_idempotency[record.requestId] = record;
+await _append('idem', 'upsert', record.requestId, record.toWire());
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'release'
+        ..returns = refer('Future<void>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('requestId', 'String'))
+        ..optionalParameters.add(_requiredNamed('ownerId', 'String'))
+        ..body = Code('''
+final existing = _idempotency[requestId];
+if (existing == null ||
+    existing.status != ZfaIdempotencyStatus.inFlight ||
+    existing.ownerId != ownerId) {
+  return;
+}
+_idempotency.remove(requestId);
+await _append('idem', 'delete', requestId, const <String, Object?>{});
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'compactExpired'
+        ..returns = refer('Future<int>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..optionalParameters.add(_requiredNamed('beforeMillis', 'int'))
+        ..body = Code('''
+final doomed = <String>[];
+for (final entry in _idempotency.entries) {
+  final record = entry.value;
+  if (record.status == ZfaIdempotencyStatus.committed &&
+      record.completedAtMillis != null &&
+      record.completedAtMillis! < beforeMillis) {
+    doomed.add(entry.key);
+  }
+}
+for (final requestId in doomed) {
+  _idempotency.remove(requestId);
+  await _append('idem', 'delete', requestId, const <String, Object?>{});
+}
+return doomed.length;
+'''),
+    ),
+  ];
+
+  // ---------------------------------------------------------------------------
+  // ZfaJournalStorage
+  // ---------------------------------------------------------------------------
+
+  List<Method> _journalMethods() => [
+    Method(
+      (m) => m
+        ..name = 'append'
+        ..returns = refer('Future<void>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('record', 'ZfaWalRecord'))
+        ..body = Code('''
+if (record.sequence > _walMaxSequence) {
+  _walMaxSequence = record.sequence;
+}
+_journal[record.recordId] = record;
+await _append('wal', 'upsert', record.recordId, record.toWire());
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'markCommitted'
+        ..returns = refer('Future<void>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('recordId', 'String'))
+        ..optionalParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'commitMetadata'
+              ..named = true
+              ..type = refer('Map<String, Object?>?'),
+          ),
+        )
+        ..body = Code('''
+final existing = _journal[recordId];
+if (existing == null) return;
+final committed = existing.copyWith(status: ZfaWalStatus.committed);
+_journal[recordId] = committed;
+await _append('wal', 'upsert', recordId, committed.toWire());
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'readUncommitted'
+        ..returns = refer('Future<List<ZfaWalRecord>>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..body = Code(
+          'return _journalOrdered()'
+          '.where((r) => r.status == ZfaWalStatus.pending)'
+          '.toList(growable: false);',
+        ),
+    ),
+    Method(
+      (m) => m
+        ..name = 'readAll'
+        ..returns = refer('Future<List<ZfaWalRecord>>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..body = Code(
+          'return List<ZfaWalRecord>.unmodifiable(_journalOrdered());',
+        ),
+    ),
+    Method(
+      (m) => m
+        ..name = 'compactThrough'
+        ..returns = refer('Future<void>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('sequenceNumber', 'int'))
+        ..body = Code('''
+final doomed = _journal.values
+    .where((r) => r.sequence <= sequenceNumber)
+    .map((r) => r.recordId)
+    .toList();
+for (final recordId in doomed) {
+  _journal.remove(recordId);
+}
+await _rewrite();
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'maxSequence'
+        ..returns = refer('Future<int>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..body = Code('return _walMaxSequence;'),
+    ),
+  ];
+
+  // ---------------------------------------------------------------------------
+  // ZfaOutboxStorage
+  // ---------------------------------------------------------------------------
+
+  List<Method> _outboxMethods() => [
+    Method(
+      (m) => m
+        ..name = 'enqueue'
+        ..returns = refer('Future<void>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('entry', 'ZfaOutboxEntry'))
+        ..body = Code('''
+_outbox[entry.entryId] = entry;
+_delivered.remove(entry.entryId);
+await _append('out', 'upsert', entry.entryId, entry.toWire());
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'readPending'
+        ..returns = refer('Future<List<ZfaOutboxEntry>>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..body = Code('''
+final pending = _outbox.values
+    .where((e) => !_delivered.contains(e.entryId))
+    .toList()
+  ..sort((a, b) {
+    final byTime = a.createdAtMillis.compareTo(b.createdAtMillis);
+    return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);
+  });
+return List<ZfaOutboxEntry>.unmodifiable(pending);
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'markDelivered'
+        ..returns = refer('Future<void>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('entryId', 'String'))
+        ..body = Code('''
+if (_outbox.containsKey(entryId) && _delivered.add(entryId)) {
+  await _append('out', 'deliver', entryId, const <String, Object?>{});
+}
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'replacePending'
+        ..returns = refer('Future<void>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('entries', 'List<ZfaOutboxEntry>'))
+        ..body = Code('''
+final kept = <String, ZfaOutboxEntry>{
+  for (final e in _outbox.values)
+    if (_delivered.contains(e.entryId)) e.entryId: e,
+  for (final e in entries) e.entryId: e,
+};
+_outbox
+  ..clear()
+  ..addAll(kept);
+for (final e in entries) {
+  _delivered.remove(e.entryId);
+}
+await _rewrite();
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'compactDelivered'
+        ..returns = refer('Future<void>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..body = Code('''
+_outbox.removeWhere((id, _) => _delivered.contains(id));
+_delivered.clear();
+await _rewrite();
+'''),
+    ),
+  ];
+
+  // ---------------------------------------------------------------------------
+  // Engine: append / replay / rewrite / lock liveness
+  // ---------------------------------------------------------------------------
+
+  List<Method> _engineMethods(DurableStorageBackend backend) => [
+    _appendMethod(backend),
+    _replayMethod(backend),
+    _rewriteMethod(backend),
+    if (backend == DurableStorageBackend.sqlite) _appendSectionMethod(),
+    _readLinesMethod(),
+    _applyMethod(),
+    _encodeEnvelopeMethod(),
+    _noteTerminalMethod(),
+    _journalOrderedMethod(),
+    _checkpointKeyMethod(),
+    _pidAliveMethod(),
+  ];
+
+  Method _readLinesMethod() => Method(
+    (m) => m
+      ..name = '_readLines'
+      ..returns = refer('Future<List<String>>')
+      ..modifier = MethodModifier.async
+      ..body = Code(r'''
+if (!await _file.exists()) return const <String>[];
+final content = await _file.readAsString();
+return content.split('\n');
+'''),
+  );
+
+  Method _applyMethod() => Method(
+    (m) => m
+      ..name = '_apply'
+      ..returns = refer('void')
+      ..requiredParameters.addAll([
+        _param('kind', 'String'),
+        _param('op', 'String'),
+        _param('id', 'String'),
+        _param('wire', 'Map<String, Object?>'),
+      ])
+      ..body = Code('''
+switch (kind) {
+  case 'task':
+    if (op == 'evict') {
+      _tasks.remove(id);
+      _terminalOrder.remove(id);
+      _checkpoints.removeWhere((key, _) => key.startsWith('\$id|'));
+      return;
+    }
+    if (op == 'status') {
+      final existing = _tasks[id];
+      if (existing != null) {
+        final status = ZfaTaskStatus.values.byName(wire['status']! as String);
+        final updated = existing.copyWith(status: status);
+        _tasks[id] = updated;
+        _noteTerminal(updated);
+      }
+      return;
+    }
+    final task = ZfaTaskRecord.fromWire(wire).getOrThrow();
+    _tasks[id] = task;
+    _noteTerminal(task);
+  case 'cp':
+    _checkpoints[id] = ZfaTaskCheckpoint.fromWire(wire).getOrThrow();
+  case 'idem':
+    if (op == 'delete') {
+      _idempotency.remove(id);
+      return;
+    }
+    _idempotency[id] = ZfaIdempotencyRecord.fromWire(wire).getOrThrow();
+  case 'wal':
+    _journal[id] = ZfaWalRecord.fromWire(wire).getOrThrow();
+  case 'out':
+    if (op == 'deliver') {
+      _delivered.add(id);
+      return;
+    }
+    _outbox[id] = ZfaOutboxEntry.fromWire(wire).getOrThrow();
+    _delivered.remove(id);
+}
+'''),
+  );
+
+  Method _encodeEnvelopeMethod() => Method(
+    (m) => m
+      ..name = '_encodeEnvelope'
+      ..returns = refer('String')
+      ..static = true
+      ..requiredParameters.addAll([
+        _param('kind', 'String'),
+        _param('op', 'String'),
+        _param('id', 'String'),
+        _param('wire', 'Map<String, Object?>'),
+      ])
+      ..body = Code('''
+return jsonEncode(<String, Object?>{
+  'kind': kind,
+  'op': op,
+  'id': id,
+  'wire': wire,
+});
+'''),
+  );
+
+  /// The section-tagged append the table-partitioned backend uses: the
+  /// envelope carries its section in `kind`, and the line lands under a
+  /// `#section:<kind>` marker so the partition is visible on disk. This is
+  /// the `package:sqlite3` seam (TODO #104): the layout is the contract.
+  Method _appendSectionMethod() => Method(
+    (m) => m
+      ..name = '_appendSection'
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..requiredParameters.addAll([
+        _param('section', 'String'),
+        _param('envelope', 'Map<String, Object?>'),
+      ])
+      ..body = Code('''
+await _file.writeAsString(
+  '#section:\$section\\n' + jsonEncode(envelope) + '\\n',
+  mode: FileMode.writeOnlyAppend,
+  flush: true,
+);
+'''),
+  );
+
+  Method _noteTerminalMethod() => Method(
+    (m) => m
+      ..name = '_noteTerminal'
+      ..returns = refer('void')
+      ..requiredParameters.add(_param('record', 'ZfaTaskRecord'))
+      ..body = Code('''
+final terminal = record.status == ZfaTaskStatus.completed ||
+    record.status == ZfaTaskStatus.failed ||
+    record.status == ZfaTaskStatus.aborted;
+_terminalOrder.remove(record.taskId);
+if (terminal) {
+  _terminalOrder.add(record.taskId);
+}
+'''),
+  );
+
+  Method _appendMethod(DurableStorageBackend backend) => Method(
+    (m) => m
+      ..name = '_append'
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..requiredParameters.addAll([
+        _param('kind', 'String'),
+        _param('op', 'String'),
+        _param('id', 'String'),
+        _param('wire', 'Map<String, Object?>'),
+      ])
+      ..body = Code('''
+final envelope = <String, Object?>{
+  'kind': kind,
+  'op': op,
+  'id': id,
+  'wire': wire,
+};
+${backend == DurableStorageBackend.jsonl ? "await _file.writeAsString('\${jsonEncode(envelope)}\\n', mode: FileMode.writeOnlyAppend, flush: true);" : "await _appendSection(kind, envelope);"}
+'''),
+  );
+
+  Method _replayMethod(DurableStorageBackend backend) => Method(
+    (m) => m
+      ..name = '_replay'
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..body = Code('''
+for (final line in await _readLines()) {
+  final trimmed = line.trim();
+  if (trimmed.isEmpty) continue;
+  Object? decoded;
+  try {
+    decoded = jsonDecode(trimmed);
+  } on FormatException {
+    // A torn last write: the crash-interrupted tail is discarded, the
+    // committed prefix replays exactly.
+    continue;
+  }
+  if (decoded is! Map<String, Object?>) continue;
+  final kind = decoded['kind'];
+  final op = decoded['op'];
+  final id = decoded['id'];
+  if (kind is! String || op is! String || id is! String) continue;
+  final wire = decoded['wire'];
+  if (wire is! Map<String, Object?>) continue;
+  _apply(kind, op, id, wire);
+}
+_walMaxSequence = _journal.values.fold<int>(
+  0,
+  (max, r) => r.sequence > max ? r.sequence : max,
+);
+'''),
+  );
+
+  Method _rewriteMethod(DurableStorageBackend backend) => Method(
+    (m) => m
+      ..name = '_rewrite'
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..body = Code('''
+final lines = <String>[];
+for (final e in _tasks.entries) {
+  lines.add(_encodeEnvelope('task', 'upsert', e.key, e.value.toWire()));
+}
+for (final e in _checkpoints.entries) {
+  lines.add(_encodeEnvelope('cp', 'upsert', e.key, e.value.toWire()));
+}
+for (final e in _idempotency.entries) {
+  lines.add(_encodeEnvelope('idem', 'upsert', e.key, e.value.toWire()));
+}
+for (final e in _journal.entries) {
+  lines.add(_encodeEnvelope('wal', 'upsert', e.key, e.value.toWire()));
+}
+for (final e in _outbox.entries) {
+  lines.add(_encodeEnvelope('out', 'upsert', e.key, e.value.toWire()));
+  if (_delivered.contains(e.key)) {
+    lines.add(_encodeEnvelope('out', 'deliver', e.key, const <String, Object?>{}));
+  }
+}
+final tmp = File('\${_file.path}.tmp');
+${backend == DurableStorageBackend.jsonl ? "await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);\nawait tmp.rename(_file.path);" : "await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);\nawait tmp.rename(_file.path);"}
+'''),
+  );
+
+  Method _journalOrderedMethod() => Method(
+    (m) => m
+      ..name = '_journalOrdered'
+      ..returns = refer('List<ZfaWalRecord>')
+      ..body = Code('''
+final records = _journal.values.toList()
+  ..sort((a, b) => a.sequence.compareTo(b.sequence));
+return records;
+'''),
+  );
+
+  Method _checkpointKeyMethod() => Method(
+    (m) => m
+      ..name = '_checkpointKey'
+      ..returns = refer('String')
+      ..static = true
+      ..requiredParameters.addAll([
+        _param('taskId', 'String'),
+        _param('phaseIndex', 'int'),
+      ])
+      ..body = Code("return '\$taskId|\$phaseIndex';"),
+  );
+
+  Method _pidAliveMethod() => Method(
+    (m) => m
+      ..name = '_pidAlive'
+      ..returns = refer('bool')
+      ..static = true
+      ..requiredParameters.add(_param('pid', 'int'))
+      // `kill -0 <pid>` does not throw for a dead pid: it is a successful
+      // spawn that EXITS 1. A thrown ProcessException only means the `kill`
+      // binary itself could not run, so liveness is the exit code — reading
+      // "no exception" as "alive" would report every dead pid as alive and
+      // a crashed process's lock would never be reclaimed.
+      ..body = Code('''
+try {
+  final probe = Process.runSync('kill', <String>['-0', '\$pid']);
+  return probe.exitCode == 0;
+} on ProcessException {
+  return false;
+}
+'''),
+  );
+
+  // ---------------------------------------------------------------------------
+  // Shared builders
+  // ---------------------------------------------------------------------------
+
+  Field _finalField(String name, String type, [String? initial]) => Field(
+    (f) => f
+      ..name = name
+      ..modifier = FieldModifier.final$
+      ..type = refer(type)
+      ..assignment = initial == null ? null : Code(initial),
+  );
+
+  Field _lateFinalField(String name, String type) => Field(
+    (f) => f
+      ..name = name
+      ..modifier = FieldModifier.final$
+      ..late = true
+      ..type = refer(type),
+  );
+
+  Field _mutableField(String name, String type, String initial) => Field(
+    (f) => f
+      ..name = name
+      ..type = refer(type)
+      ..assignment = Code(initial),
+  );
+
+  Field _finalMapField(String name, String keyType, String valueType) => Field(
+    (f) => f
+      ..name = name
+      ..modifier = FieldModifier.final$
+      ..type = refer('Map<$keyType, $valueType>')
+      ..assignment = Code('<$keyType, $valueType>{}'),
+  );
+
+  Parameter _param(String name, String type) => Parameter(
+    (p) => p
+      ..name = name
+      ..type = refer(type),
+  );
+
+  Parameter _requiredNamed(String name, String type) => Parameter(
+    (p) => p
+      ..name = name
+      ..named = true
+      ..required = true
+      ..type = refer(type),
+  );
+
+  String _header(DurableStorageBackend backend, String coreVersion) =>
+      '// GENERATED BY zuraffa_codegen — DO NOT EDIT\n'
+      '// proof.v2 | package:host | layer:runtime | '
+      'backend:${moduleStem(backend)} | '
+      'source:zuraffa_core@$coreVersion';
+}

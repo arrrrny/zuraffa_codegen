@@ -114,9 +114,9 @@ void main() {
       expect(reader.read(), reader.read());
     });
 
-    test('the default core version is hosted dev.3', () {
+    test('the default core version is hosted dev.6', () {
       final manifest = ManifestReader(coreBarrelPath: barrel).read();
-      expect(manifest.coreVersion, '8.0.0-dev.3');
+      expect(manifest.coreVersion, '8.0.0-dev.6');
       expect(manifest.coreVersion, isNot(contains('git')));
       expect(manifest.coreVersion, isNot(contains('path')));
     });

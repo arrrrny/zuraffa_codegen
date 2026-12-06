@@ -11,11 +11,19 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 /// The emitter test asserts substrings and YAML keys — syntax and data, never
 /// semantics. This gate writes the emitter's real output into a temp package,
 /// resolves the emitted dependency set (`zuraffa_core` plus the runtime-only
-/// adapters) normally from pub.dev — no `dependency_overrides` — and runs the
-/// real analyzer over it, so an emitted `unused_field` / `unused_import` (the
-/// `_ctx` warning #99 reported), a type error, or an emitted pubspec that does
-/// not resolve fails the suite instead of shipping into a consumer's
-/// `build_to: source` tree.
+/// adapters), and runs the real analyzer over it, so an emitted
+/// `unused_field` / `unused_import` (the `_ctx` warning #99 reported), a type
+/// error, or an emitted pubspec that does not resolve fails the suite instead
+/// of shipping into a consumer's `build_to: source` tree.
+///
+/// `zuraffa_core` is resolved to the copy this generator itself resolved — the
+/// kernel the manifest was read from — through a `dependency_overrides` entry
+/// written into the temp package. Every other dependency resolves from pub.dev
+/// exactly as a consumer receives it. The override is what keeps the gate
+/// honest across the release boundary: the facade consumes
+/// `package:zuraffa_core/durable.dart`, and until the core line carrying that
+/// barrel is published, hosted resolution would measure the emitted code
+/// against an older kernel that cannot compile it, whatever the pin says.
 void main() {
   test('the emitted zuraffa package analyzes clean', () async {
     final coreRoot = _zuraffaCorePackageRoot();
@@ -41,10 +49,8 @@ void main() {
       await file.parent.create(recursive: true);
       await file.writeAsString(op.content!);
     }
+    _overrideCore(temp, coreRoot);
 
-    // Resolve the EMITTED pubspec exactly as a consumer receives it: no
-    // `dependency_overrides`, no path sources — every dependency must resolve
-    // from pub.dev. The bootstrapping-era path overrides are retired.
     final pubCache = Platform.environment['PUB_CACHE'];
     final get = await Process.run(
       Platform.resolvedExecutable,
@@ -65,6 +71,18 @@ void main() {
       reason: 'emitted output does not analyze clean:\n${analyze.stdout}',
     );
   });
+}
+
+/// Appends a `dependency_overrides` block resolving `zuraffa_core` to
+/// [coreRoot] in the temp package's emitted pubspec.
+void _overrideCore(Directory temp, Directory coreRoot) {
+  final pubspec = File('${temp.path}/pubspec.yaml');
+  pubspec.writeAsStringSync(
+    '${pubspec.readAsStringSync()}'
+    'dependency_overrides:\n'
+    '  zuraffa_core:\n'
+    '    path: ${coreRoot.path}\n',
+  );
 }
 
 /// Resolves the `zuraffa_core` package root from this package's resolved

@@ -84,20 +84,32 @@ void main() {
 // proof.v2 | package:zuraffa | layer:3 | source:zuraffa_core@8.0.0-dev.3
 
 export 'package:zorphy_annotation/zorphy_annotation.dart'
-    show ZorphyEntity, ZorphyIntent, ZorphyState;
+    show ZorphyEntity, ZorphyEntityDescriptor, ZorphyIntent, ZorphyState;
 export 'package:zuraffa_core/zuraffa_core.dart'
     show
         AppFailure,
+        FileWalPersistenceDescriptor,
+        HiveCePersistenceDescriptor,
+        InMemoryPersistenceDescriptor,
         Result,
+        SqlitePersistenceDescriptor,
         ZfaComputed,
         ZfaContext,
+        ZfaIdempotencyStore,
+        ZfaIntentRegistry,
+        ZfaOutboxStorage,
+        ZfaPersistenceDescriptor,
         ZfaQuery,
         ZfaReactionBus,
         ZfaSignal,
         ZfaStore,
         ZfaStreamUseCase,
+        ZfaSupervisor,
         ZfaSyncOutbox,
-        ZfaUseCase;
+        ZfaTaskRegistry,
+        ZfaTaskRunner,
+        ZfaUseCase,
+        ZfaWalJournal;
 ''');
     });
   });

@@ -27,5 +27,41 @@ The **only hand-written generator** in the Zuraffa v8 stack. It reads `zuraffa_c
    `arcadya@users.noreply.github.com`, which credited the unrelated account
    Arcadya with `5c37db2`.
 
+## Proof rules (`zfa proof check`)
+
+`BoundaryHygieneAuditor` (`lib/src/proof/boundary_hygiene_auditor.dart`) is the single source of truth: the `BoundaryRule` enum carries each rule's wire code and `fixHint`. **A rule added to the enum is added to this table in the same PR** — `test/proof/proof_rules_doc_test.dart` fails when the two drift. The codes are stable wire tokens; never renumber one. Default grade is `error` unless the row says otherwise; `--strict` changes exactly one row.
+
+| Code | Raised when | Grade | `--> fix:` |
+| --- | --- | --- | --- |
+| `ZFA000` | a file does not parse (every parser diagnostic is surfaced verbatim: a file that does not parse can be proven by none of the other rules) | `error` | fix the syntax error, then re-run the proof check |
+| `ZFA001` | CRUD axis. Directory membership is by path segment: a file under a `repositories/` segment holding an abstract interface whose name does not end `Repository`; a class implementing a `*Repository` while not under a `datasources/` segment; or one that is, but is not named `*DataSource` | `error` | name domain interfaces `<Entity>Repository` and put concrete `<Entity>DataSource` classes in `lib/src/data/datasources/` |
+| `ZFA002` | behavioral axis: the same three checks for `services/` / `*Service`, `providers/` and `*Provider` | `error` | name domain interfaces `<Capability>Service` and put concrete `<Capability>Provider` classes in `lib/src/data/providers/` |
+| `ZFA003` | a class, mixin, enum, extension type or typedef whose name ends `Impl`, or a file whose stem ends `_impl` | `error` | rename the type or file after the role it plays (Generator, Emitter, Factory) — never an `*Impl` implementation detail |
+| `ZFA004` | a file with a `domain` or `presentation` path segment imports `package:flutter`, a `/data/datasources/` or `/data/providers/` URI, or calls `.fromWire(...)` / `.fromTrusted(...)` — a pure layer takes decoded values, it does not decode | `error` | move flutter/data/platform code out of domain & presentation; decode external maps at the data boundary with `.fromWire`, not in the pure layer |
+| `ZFA005` | a `*UseCase` / `*Controller` declares a field typed `*DataSource` or `*Provider` | `error` | depend on the `*Repository` / `*Service` interface, never a concrete `*DataSource` / `*Provider` |
+| `ZFA006` | a method on a `*Repository`, `*Service`, `*UseCase` or `*Controller` does not return `Result<...>` and take `ZfaContext` as its last parameter. The one exemption is `buildTask` on a class extending `ZfaDurableUseCase` (the declarative phase-graph factory) | `error` | return `Result<T, AppFailure>` (or Future/Stream of it) and take `ZfaContext` as the last parameter |
+| `ZFA007` | a method on a repository, service, use case or controller takes a `bool` parameter; on a state model (annotated `@ZorphyState`, or named `*State`) a method takes a `bool` or does not return `AsyncSlice<T>`, or a `bool` field is named `isLoading`, `hasError` or `isSubmitting` | `error` | replace the boolean flag with an `AsyncSlice<T>` / explicit state — behavioral APIs take no lifecycle booleans |
+| `ZFA008` | **declared, not yet raised.** The enum carries the code and its fix hint, but the auditor has no detection for UI ↔ store contract skew, so no tree produces it today. Do not document it as enforced, and do not remove the code (it is a reserved wire token). | — | align the `UiScreenDocument` binding paths and `contractId` selectors with the state/entity fields and `ZfaTypeRegistry` |
+| `ZFA009` | `ZfaTask.extractIdentity` reads the wall clock (`DateTime.now` / `DateTime.timestamp`), a random source (`Uuid`, `Ulid`, `Random`, `Stopwatch`), a process-seeded hash (`Object.hash` / `hashAll` / `hashAllUnordered`) or runtime context (`context.traceId` / `spanId` / `deadline` / `clock` / `cancellation` / `budget`) — a durable task identity must derive solely from canonical domain input fields. A bare tear-off (`DateTime.now` with no call) is flagged like the call | `warning`; **`error` under `--strict`** | pass deterministic intent fields (e.g., `input.orderId`) instead of runtime context, wall-clock reads or random generators |
+| `ZFA010` | a concrete class declares a wire codec (`toWire` / `fromWire`) without a `<name>.zorphy.dart` part directive (rule 7 above) | `error` | declare the type as an abstract `$<Name>` spec carrying a `@Zorphy*` annotation and add a `<name>.zorphy.dart` part directive — never write a concrete class with a hand-rolled toWire/fromWire |
+| `ZFA011` | a `dynamic` type annotation | `error` | replace `dynamic` with `Object?` and decode payloads with `<Model>.fromWire(wire, mode: ZorphyWireMode.strict).getOrThrow()` |
+| `ZFA012` | `fromJson` / `toJson` as a declared member, a named-constructor call or an invocation | `error` | replace fromJson/toJson with Zorphy `fromWire(..., mode: ZorphyWireMode.strict).getOrThrow()` and `toWire()` |
+| `ZFA013` | a `HiveCePersistenceDescriptor` reference or a `ZfaPersistenceDescriptor.hiveCe(...)` call — the Hive backend is permanently out of scope (#79 ruling Q27) | `error` | use `ZfaPersistenceDescriptor.sqlite(...)` or `ZfaPersistenceDescriptor.fileWal(...)` — the Hive backend is out of scope |
+| `ZFA014` | a `// ignore:` or `// ignore_for_file:` comment — a suppressed warning is an unproven claim | `error` | remove the suppression and fix the underlying analyzer finding |
+
+`ZFA011`–`ZFA014` are the additive hygiene set; `ZFA008` above is the one reserved code. Note for contributors: `ZFA011`/`ZFA012` currently flag this package's own JSON-at-the-edge code (the `--json` report, the MCP stdio server, GraphQL) — tracked in `arrrrny/zuraffa_codegen#143`; do not add `// ignore:` to work around it (that is `ZFA014`).
+
+The receipt phases (`ProofChainRunner`, `lib/src/proof/proof_chain_runner.dart`) report one synthetic diagnostic per offending artifact, outside the `ZFA0NN` family:
+
+| Code | Meaning | Proof phase exit code |
+| --- | --- | --- |
+| `ZFA_RECEIPT_DRIFT` | a generated artifact's bytes no longer match its receipt's digest | `1` |
+| `ZFA_RECEIPT_SKEW` | receipt metadata disagrees with the tree it describes (version skew) | `4` |
+| `ZFA_RECEIPT_MISSING` | a `*.zfa.dart` artifact has no receipt | `3` |
+
+`ProofReport.exitCode` (the `exitCode` field of the `--json` report) is the first failing phase's own code — `0` clean, `1` drift, `2` boundary violation, `3` missing receipt, `4` version skew. It is **not** the process exit code: `bin/zfa.dart` maps the command onto `ExitProtocol` (`0` pass, `1` fail, `2` usage, `3` skew drift, `4` conflict). Read the phase from the report, the verdict from the process.
+
+**`--strict` promotes exactly one rule, `ZFA009`.** `--json` prints the `ProofReport.toJson()` wire form on stdout and nothing on stderr, so a CI log is one `jsonDecode` away from the verdict; `test/cli/proof_subprocess_test.dart` pins that contract through the real `bin/zfa.dart`.
+
 ## Version policy (prerelease-first)
 `zorphy: ^3.0.3` (and `zorphy_annotation: ^3.0.3`) and `zuraffa_core: ^8.0.0-dev.N` only. Never `^2.x` / `^7.x`. Publishes on the `8.0.0-dev.N` line through `arrrrny/zuraffa#2257`, version-locked with `zuraffa_core` and `zuraffa`.

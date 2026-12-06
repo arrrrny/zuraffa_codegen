@@ -4,15 +4,22 @@
 /// maps its verdict onto the process exit code, printing the report and, on any
 /// non-clean verdict, the runner's `--> fix:` line. `zfa proof boundary` runs
 /// only the [BoundaryHygieneAuditor]; `zfa proof skew` runs the [SkewContract].
+///
+/// `--strict` grades `ZFA009` (deterministic durable task identity) as a
+/// violation. Without it those findings are warnings: the rule is reported so
+/// an author can act on it, but the exit code is decided by every other rule.
 /// The command is a pure function of its arguments and the tree, so it is
 /// exercised end-to-end against temp directories.
 library;
+
+import 'dart:convert';
 
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/strict_args.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
+import 'package:zuraffa_codegen/src/proof/proof_diagnostic.dart';
 import 'package:zuraffa_codegen/src/skew/skew_contract.dart';
 
 /// Builds the `proof` command.
@@ -23,17 +30,47 @@ CliCommand proofCommand() => CliCommand(
   run: (args, context) async {
     final positionals = rejectUnknownFlags(
       args,
-      allowed: const {'--help', '-h'},
+      allowed: const {'--json', '--strict', '--help', '-h'},
     );
+    if (args.contains('--help') || args.contains('-h')) {
+      context.stdout.writeln(_usage);
+      return ExitProtocol.success;
+    }
+    // `--json` and `--strict` are boolean and take no value: `--json=<v>` is a
+    // grammar error, not a silent no-op (issue #134 review).
+    for (final arg in args) {
+      if (arg.startsWith('--json=') || arg.startsWith('--strict=')) {
+        throw CliUsageException(
+          'proof: ${arg.split('=').first} takes no value',
+        );
+      }
+    }
+    final strict = args.contains('--strict');
+    final asJson = args.contains('--json');
     final sub = positionals.isEmpty ? 'check' : positionals.first;
     final base = context.cwd ?? CliRunner.defaultCwd();
+    final runner = ProofChainRunner(root: base, strict: strict);
     switch (sub) {
       case 'check':
-        final result = ProofChainRunner(root: base).run();
-        context.stdout.writeln(result.report);
-        return result.ok ? ExitProtocol.success : ExitProtocol.failure;
+        // The single source of truth: one typed ProofReport from the same
+        // chain walk the text form renders, so `--json` and the terminal
+        // output can never disagree about the verdict.
+        final report = await runner.runReport(
+          projectRoot: base,
+          strict: strict,
+        );
+        if (asJson) {
+          context.stdout.writeln(jsonEncode(_wireReport(report)));
+        } else {
+          _writeTextReport(report, out: context.stdout, err: context.stderr);
+        }
+        return report.passed ? ExitProtocol.success : ExitProtocol.failure;
       case 'boundary':
-        final violations = BoundaryHygieneAuditor(root: base).audit();
+        final findings = BoundaryHygieneAuditor(root: base).audit();
+        for (final warning in findings.where((f) => !runner.isViolation(f))) {
+          context.stderr.writeln('proof: warning: ${warning.reportLine}');
+        }
+        final violations = runner.violationsOf(findings);
         if (violations.isEmpty) {
           context.stdout.writeln('proof boundary: OK');
           return ExitProtocol.success;
@@ -50,10 +87,81 @@ CliCommand proofCommand() => CliCommand(
         context.stdout.writeln(result.report);
         return result.ok ? ExitProtocol.success : ExitProtocol.drift;
       default:
-        context.stderr.writeln(
-          'usage: zfa proof <check|boundary|skew> [-C <project>]',
-        );
+        context.stderr.writeln(_usage);
         return ExitProtocol.usage;
     }
   },
 );
+
+const _usage =
+    'usage: zfa proof <check|boundary|skew> [-C <project>] [--strict] '
+    '[--json]\n'
+    '\n'
+    'check     run the boundary + receipt proof chain (the default)\n'
+    'boundary  run only the boundary hygiene auditor\n'
+    'skew      run the three-layer skew contract\n'
+    '\n'
+    'Exit codes: 0 clean, 1 a check failed, 2 usage error, 3 skew drift.\n'
+    '  --strict   grade ZFA009 (non-deterministic ZfaTask.extractIdentity)\n'
+    '             as a violation instead of a warning\n'
+    '  --json     print a machine-readable report of `check` instead of text';
+
+/// Writes the terminal form of [report]: the findings, then the one-line
+/// `PASS:` / `FAIL:` verdict, so a CI log can be grepped without parsing the
+/// finding list above it.
+///
+/// The split is by verdict, so each stream means one thing:
+///
+///  * a **passing** run writes its findings to [err] — a warning as
+///    `proof: warning: ...` with its `--> fix:` line — keeping stdout to the
+///    `OK` and `PASS:` lines, so `zfa proof check > log` stays clean;
+///  * a **failing** run writes its findings to [out], each with its `--> fix:`
+///    line, because the report is the command's output a CI captures.
+void _writeTextReport(
+  ProofReport report, {
+  required StringSink out,
+  required StringSink err,
+}) {
+  if (report.passed && report.diagnostics.isEmpty) {
+    out.writeln('proof: OK (receipts clean, no boundary violations)');
+  }
+  final findings = report.passed ? err : out;
+  final prefix = report.passed ? 'proof: warning: ' : '';
+  for (final diagnostic in report.diagnostics) {
+    findings.writeln('$prefix${diagnostic.reportLine}');
+    findings.writeln('  ${diagnostic.fixHint}');
+  }
+  final verb = report.passed ? 'PASS' : 'FAIL';
+  out.writeln(
+    '$verb: zfa proof check (${report.errorCount} error(s), '
+    '${report.warningCount} warning(s), strict=${report.strict}) '
+    'in ${report.projectRoot}',
+  );
+}
+
+/// The `--json` wire form of [report].
+///
+/// The one CLI-specific transform: a diagnostic's [ProofDiagnostic.fixHint]
+/// begins with `--> fix:` for the terminal, and the wire carries the hint
+/// without that prefix — the `fixHint` key already names it. Everything else
+/// is [ProofReport.toJson] verbatim.
+Map<String, Object?> _wireReport(ProofReport report) {
+  final wire = report.toJson();
+  final diagnostics = (wire['diagnostics'] as List<Object?>)
+      .map(
+        (raw) => <String, Object?>{
+          for (final entry in (raw as Map<String, Object?>).entries)
+            if (entry.key == 'fixHint')
+              'fixHint': _stripFixPrefix(entry.value as String)
+            else
+              entry.key: entry.value,
+        },
+      )
+      .toList(growable: false);
+  return <String, Object?>{...wire, 'diagnostics': diagnostics};
+}
+
+const String _fixPrefix = '--> fix: ';
+
+String _stripFixPrefix(String hint) =>
+    hint.startsWith(_fixPrefix) ? hint.substring(_fixPrefix.length) : hint;
