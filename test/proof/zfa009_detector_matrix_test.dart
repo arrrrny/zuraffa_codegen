@@ -122,8 +122,9 @@ final class CheckoutOrderUseCase extends ZfaDurableUseCase<CheckoutIntent, Strin
       .any((d) => d.code == 'ZFA009');
 
   bool runnerFlags(String body, Directory project) {
-    File('${project.path}/lib/application/checkout_order_usecase.dart')
-      ..parent.createSync(recursive: true);
+    File(
+      '${project.path}/lib/application/checkout_order_usecase.dart',
+    ).parent.createSync(recursive: true);
     File(
       '${project.path}/lib/application/checkout_order_usecase.dart',
     ).writeAsStringSync(auditorSource(body));
