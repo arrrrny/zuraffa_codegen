@@ -68,12 +68,39 @@ void main() {
       expect(registry.ordered().map((p) => p.id), ['entity', 'usecase', 'di']);
     });
 
-    test('keeps registration order for independent plugins', () {
+    test('orders independent plugins by id, not registration order', () {
       final a = FakePlugin('a', providesCapabilities: {Capability.entity});
       final b = FakePlugin('b', providesCapabilities: {Capability.ui});
       final registry = PluginRegistry()..registerAll([b, a]);
 
-      expect(registry.ordered().map((p) => p.id), ['b', 'a']);
+      // secondarySort (plugin id) is the tie-break, so independent plugins
+      // come out id-sorted regardless of the order they were registered in.
+      expect(registry.ordered().map((p) => p.id), ['a', 'b']);
+    });
+
+    test('is byte-identical across a shuffled insertion order', () {
+      // Independent plugins registered in two different orders must yield the
+      // same execution order (the id tie-break, never insertion order).
+      final forward = PluginRegistry()
+        ..registerAll([
+          FakePlugin('alpha', providesCapabilities: {Capability.entity}),
+          FakePlugin('bravo', providesCapabilities: {Capability.ui}),
+          FakePlugin('charlie', providesCapabilities: {Capability.route}),
+        ]);
+      final shuffled = PluginRegistry()
+        ..registerAll([
+          FakePlugin('charlie', providesCapabilities: {Capability.route}),
+          FakePlugin('alpha', providesCapabilities: {Capability.entity}),
+          FakePlugin('bravo', providesCapabilities: {Capability.ui}),
+        ]);
+
+      final forwardOrder = forward.ordered().map((p) => p.id).toList();
+      final shuffledOrder = shuffled.ordered().map((p) => p.id).toList();
+      expect(shuffledOrder, forwardOrder);
+      expect(forwardOrder, ['alpha', 'bravo', 'charlie']);
+
+      // Two runs over the same registry are identical too.
+      expect(forward.ordered().map((p) => p.id).toList(), forwardOrder);
     });
 
     test('reports a cycle instead of overflowing', () {
@@ -97,6 +124,59 @@ void main() {
             'pluginIds',
             containsAll(['a', 'b']),
           ),
+        ),
+      );
+    });
+
+    test('a 2-cycle reports exactly the two members of the cycle', () {
+      final a = FakePlugin(
+        'a',
+        providesCapabilities: {Capability.entity},
+        dependsOnCapabilities: {Capability.ui},
+      );
+      final b = FakePlugin(
+        'b',
+        providesCapabilities: {Capability.ui},
+        dependsOnCapabilities: {Capability.entity},
+      );
+      final registry = PluginRegistry()..registerAll([a, b]);
+
+      expect(
+        () => registry.ordered(),
+        throwsA(
+          isA<PluginCycleException>().having(
+            (e) => e.pluginIds.toSet(),
+            'pluginIds',
+            {'a', 'b'},
+          ),
+        ),
+      );
+    });
+
+    test('a 3-cycle reports exactly the three members of the cycle', () {
+      final a = FakePlugin(
+        'a',
+        providesCapabilities: {Capability.entity},
+        dependsOnCapabilities: {Capability.ui},
+      );
+      final b = FakePlugin(
+        'b',
+        providesCapabilities: {Capability.ui},
+        dependsOnCapabilities: {Capability.route},
+      );
+      final c = FakePlugin(
+        'c',
+        providesCapabilities: {Capability.route},
+        dependsOnCapabilities: {Capability.entity},
+      );
+      final registry = PluginRegistry()..registerAll([a, b, c]);
+
+      expect(
+        () => registry.ordered(),
+        throwsA(
+          isA<PluginCycleException>()
+              .having((e) => e.pluginIds.toSet(), 'pluginIds', {'a', 'b', 'c'})
+              .having((e) => e.pluginIds.length, 'length', 3),
         ),
       );
     });
