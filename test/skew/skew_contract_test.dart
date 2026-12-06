@@ -53,6 +53,28 @@ void main() {
         .writeAsStringSync(jsonEncode(config));
   }
 
+  /// Writes a package at [name] with a raw [pubspecBody] (the full pubspec
+  /// text), so a regression test can pin the exact legal pubspec form.
+  void writePackageRaw(String name, String pubspecBody) {
+    final pkgDir = Directory('${root.path}/packages/$name')
+      ..createSync(recursive: true);
+    File('${pkgDir.path}/pubspec.yaml').writeAsStringSync(pubspecBody);
+    File('${pkgDir.path}/lib/$name.dart').parent.createSync(recursive: true);
+    File('${pkgDir.path}/lib/$name.dart').writeAsStringSync('library;\n');
+
+    packages.add({
+      'name': name,
+      'rootUri': 'file://${pkgDir.path}',
+      'packageUri': 'lib/',
+      'languageVersion': '3.11',
+    });
+    final config = <String, Object?>{'configVersion': 2, 'packages': packages};
+    File('${root.path}/.dart_tool/package_config.json').parent
+        .createSync(recursive: true);
+    File('${root.path}/.dart_tool/package_config.json')
+        .writeAsStringSync(jsonEncode(config));
+  }
+
   SkewResult run() => SkewContract(root: root.path).run();
 
   test('matching majors at or above the floor pass', () {
@@ -139,5 +161,97 @@ void main() {
     expect(result.ok, isTrue, reason: result.report);
     expect(result.report, contains('skipped'));
     expect(result.report, contains('zuraffa_flutter'));
+  });
+
+  // Regression tests for the pubspec version reader (issue #157): the old
+  // line scanner returned the wrong value — or null — for each of these legal
+  // pubspecs, which the skew check then reported as a spurious skew or
+  // "not resolved". Each must fail before the reader port and pass after.
+  test('a quoted version is read without its quotes', () {
+    writePackageRaw('zuraffa_core', 'version: "8.0.0-dev.1"\n');
+    writePackage('zuraffa', '8.0.0-dev.1');
+    writePackage('zuraffa_flutter', '8.0.0-dev.1');
+
+    final result = run();
+
+    expect(result.ok, isTrue, reason: result.report);
+    expect(result.report, contains('OK'));
+  });
+
+  test('a nested version key before the top-level one is ignored', () {
+    writePackageRaw(
+      'zuraffa_core',
+      'dependency_overrides:\n'
+          '  some_dep:\n'
+          '    version: 1.2.3\n'
+          'version: 8.0.0-dev.1\n',
+    );
+    writePackage('zuraffa', '8.0.0-dev.1');
+    writePackage('zuraffa_flutter', '8.0.0-dev.1');
+
+    final result = run();
+
+    expect(result.ok, isTrue, reason: result.report);
+    expect(result.report, contains('OK'));
+  });
+
+  test('a trailing comment on version is ignored', () {
+    writePackageRaw('zuraffa_core', 'version: 8.0.0-dev.1 # trailing\n');
+    writePackage('zuraffa', '8.0.0-dev.1');
+    writePackage('zuraffa_flutter', '8.0.0-dev.1');
+
+    final result = run();
+
+    expect(result.ok, isTrue, reason: result.report);
+    expect(result.report, contains('OK'));
+  });
+
+  test('a CRLF pubspec version is read', () {
+    writePackageRaw(
+      'zuraffa_core',
+      'name: zuraffa_core\r\nversion: 8.0.0-dev.1\r\n',
+    );
+    writePackage('zuraffa', '8.0.0-dev.1');
+    writePackage('zuraffa_flutter', '8.0.0-dev.1');
+
+    final result = run();
+
+    expect(result.ok, isTrue, reason: result.report);
+    expect(result.report, contains('OK'));
+  });
+
+  test('a space-before-colon version is read', () {
+    writePackageRaw('zuraffa_core', 'version : 8.0.0-dev.1\n');
+    writePackage('zuraffa', '8.0.0-dev.1');
+    writePackage('zuraffa_flutter', '8.0.0-dev.1');
+
+    final result = run();
+
+    expect(result.ok, isTrue, reason: result.report);
+    expect(result.report, contains('OK'));
+  });
+
+  test('a package missing from package_config still reports not resolved', () {
+    // Negative control: zuraffa_core is required and absent, so the contract
+    // refuses and names it (the old scanner's "not resolved" path preserved).
+    writePackage('zuraffa', '8.0.0-dev.1');
+    writePackage('zuraffa_flutter', '8.0.0-dev.1');
+
+    final result = run();
+
+    expect(result.ok, isFalse);
+    expect(result.report, contains('zuraffa_core'));
+    expect(result.report, contains('not resolved'));
+  });
+
+  test('two runs produce a byte-identical report (determinism)', () {
+    writePackage('zuraffa_core', '8.0.0-dev.1', surfaceFloor: '8.0.0-dev.0');
+    writePackage('zuraffa', '8.0.0-dev.1', surfaceFloor: '8.0.0-dev.0');
+    writePackage('zuraffa_flutter', '8.0.0-dev.1', surfaceFloor: '8.0.0-dev.0');
+
+    final first = run().report;
+    final second = run().report;
+
+    expect(second, first);
   });
 }
