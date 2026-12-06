@@ -662,10 +662,30 @@ var s = """
       final shards = workflow['jobs']['mutation-scope-shards'] as Map;
       final matrix = shards['strategy']['matrix'] as Map;
       expect(matrix['shard'], List<int>.generate(12, (i) => i));
-      final scopes = (matrix['scope'] as List).cast<Map>();
       expect(
-        scopes.map((s) => s['file']),
-        containsAll(['mutation-scope.xml', 'mutation-scope-plugins.xml']),
+        workflow['env']['shard_count'],
+        '12',
+        reason: 'the matrix length and the selector count must be one number',
+      );
+      expect(workflow['env']['scope'], 'mutation-scope.xml');
+    });
+
+    test('the plugins scope is retired, not swept twice', () {
+      // `mutation-scope.xml` already contains every file of the former
+      // `mutation-scope-plugins.xml`, so running both only doubled the sweep.
+      // Assert on the executed commands, not the prose: the header still names
+      // the retired manifest to explain why it is gone.
+      final jobs = workflow['jobs'] as Map;
+      final commands = <String>[
+        for (final job in jobs.values)
+          for (final step in ((job as Map)['steps'] as List? ?? const []))
+            if ((step as Map)['run'] != null) step['run'] as String,
+      ].join('\n');
+      expect(commands, isNot(contains('mutation-scope-plugins.xml')));
+      expect(
+        File('mutation-scope-plugins.xml').existsSync(),
+        isFalse,
+        reason: 'the superseded manifest must be gone, not left to rot',
       );
     });
 

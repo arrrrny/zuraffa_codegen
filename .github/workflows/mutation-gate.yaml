@@ -4,17 +4,21 @@ name: CI Gate
 # changed lib/src Dart file has no paired asserting test, or when even one
 # mutant survives the mutation_test run.
 #
-# The sweep is SHARDED the way zorphy (`scripts/mutation_gate.sh --shard i/n`,
-# specs/440) and the kernel (`zuraffa_core`) do it: a scope's files are sorted
-# and entry `k` belongs to shard `k % n`. Each shard job derives its own scope
-# manifest with `--emit-shard-config i/n` and then sweeps exactly that file, so
-# the manifest that gets uploaded as evidence IS the manifest that was swept —
-# sweep and gate agree by construction, never by coincidence.
+# The scope sweep is SHARDED the way zorphy (`scripts/mutation_gate.sh --shard
+# i/n`, specs/440) and the kernel do it: the scope's files are sorted and entry
+# `k` belongs to shard `k % n`. Each shard job derives its own scope manifest
+# with `--emit-shard-config i/n` and then sweeps exactly that file, so the
+# manifest uploaded as evidence IS the manifest that was swept — sweep and gate
+# agree by construction, never by coincidence.
 #
 # The `mutation-gate` aggregator below unions the shard manifests and fails
 # unless their union is exactly the scope and the shards are disjoint. It keeps
 # the historic `mutation-gate` check name so required-status config survives the
 # split into a matrix.
+#
+# One scope, deliberately: `mutation-scope.xml` already contains every file of
+# the retired `mutation-scope-plugins.xml` (its plugins + factories targets), so
+# running both swept the same mutants twice for no extra kill signal.
 on:
   pull_request:
   push:
@@ -23,6 +27,7 @@ on:
 env:
   dart_sdk_version: "3.14.0"
   shard_count: "12"
+  scope: mutation-scope.xml
 
 concurrency:
   group: mutation-gate-${{ github.ref }}
@@ -52,7 +57,7 @@ jobs:
       - name: TDD file-pairing gate (changed files)
         run: dart run tool/mutation_gate.dart --check-tdd-pairing
 
-  # One job per (scope, shard). A shard owning zero files fails closed inside
+  # One job per shard. A shard owning zero files fails closed inside
   # `--emit-shard-config` — that means the shard count no longer fits the
   # scope, and a silently empty shard is a gapped gate, not a free pass.
   mutation-scope-shards:
@@ -61,9 +66,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope:
-          - { name: core, file: mutation-scope.xml }
-          - { name: plugins, file: mutation-scope-plugins.xml }
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     steps:
       - uses: actions/checkout@v4
@@ -80,16 +82,16 @@ jobs:
       - name: Emit this shard's scope manifest
         env:
           SHARD: ${{ matrix.shard }}/${{ env.shard_count }}
-          MANIFEST: shard-${{ matrix.scope.name }}-${{ matrix.shard }}.xml
+          MANIFEST: shard-${{ matrix.shard }}.xml
         run: >
           dart run tool/mutation_gate.dart
-          --scope "${{ matrix.scope.file }}"
+          --scope "${{ env.scope }}"
           --emit-shard-config "$SHARD" "$MANIFEST"
 
       - name: Mutation gate (shard ${{ matrix.shard }}/${{ env.shard_count }}, strict)
         run: >
           dart run tool/mutation_gate.dart
-          --scope shard-${{ matrix.scope.name }}-${{ matrix.shard }}.xml
+          --scope shard-${{ matrix.shard }}.xml
           --strict
 
       # Always uploaded: a red shard's manifest is the evidence the aggregator
@@ -98,8 +100,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mutation-shard-${{ matrix.scope.name }}-${{ matrix.shard }}
-          path: shard-${{ matrix.scope.name }}-${{ matrix.shard }}.xml
+          name: mutation-shard-${{ matrix.shard }}
+          path: shard-${{ matrix.shard }}.xml
           if-no-files-found: warn
           retention-days: 7
 
@@ -156,57 +158,46 @@ jobs:
       - name: Shard evidence covers every scope file exactly once
         env:
           SHARD_COUNT: ${{ env.shard_count }}
+          SCOPE: ${{ env.scope }}
         run: |
           set -euo pipefail
-          declare -A SCOPES=(
-            [core]=mutation-scope.xml
-            [plugins]=mutation-scope-plugins.xml
-          )
-          rc=0
-          for name in "${!SCOPES[@]}"; do
-            scope="${SCOPES[$name]}"
-            echo "── scope $name ($scope) ─────────────────────────────────"
 
-            # The reference partition: what the scope actually is.
-            dart run tool/mutation_gate.dart --scope "$scope" --list-scope \
-              | sort > "expected-$name.txt"
-            expected="$(wc -l < "expected-$name.txt" | tr -d ' ')"
-            echo "scope resolves to $expected file(s)"
-            if [ "$expected" -eq 0 ]; then
-              echo "FAIL: $scope resolves to no files" >&2
-              rc=1
-              continue
-            fi
+          # The reference partition: what the scope actually is.
+          dart run tool/mutation_gate.dart --scope "$SCOPE" --list-scope \
+            | sort > expected.txt
+          expected="$(wc -l < expected.txt | tr -d ' ')"
+          echo "scope $SCOPE resolves to $expected file(s)"
+          if [ "$expected" -eq 0 ]; then
+            echo "FAIL: $SCOPE resolves to no files" >&2
+            exit 1
+          fi
 
-            present="$(ls shards/"$name"-*.xml 2>/dev/null | wc -l | tr -d ' ')"
-            echo "shard manifests present: $present/$SHARD_COUNT"
-            if [ "$present" -ne "$SHARD_COUNT" ]; then
-              echo "FAIL: expected $SHARD_COUNT shard manifests for $name, found $present" >&2
-              rc=1
-            fi
+          present="$(ls shards/shard-*.xml 2>/dev/null | wc -l | tr -d ' ')"
+          echo "shard manifests present: $present/$SHARD_COUNT"
+          if [ "$present" -ne "$SHARD_COUNT" ]; then
+            echo "FAIL: expected $SHARD_COUNT shard manifests, found $present" >&2
+            exit 1
+          fi
 
-            # The union of the shards' own declarations.
-            grep -ho '<file>[^<]*</file>' shards/"$name"-*.xml 2>/dev/null \
-              | sed 's:<file>\(.*\)</file>:\1:' \
-              | sort > "actual-$name.txt"
-            actual="$(wc -l < "actual-$name.txt" | tr -d ' ')"
-            unique="$(sort -u "actual-$name.txt" | wc -l | tr -d ' ')"
-            echo "shards declare $actual entr(ies), $unique unique"
+          # The union of the shards' own declarations.
+          grep -ho '<file>[^<]*</file>' shards/shard-*.xml 2>/dev/null \
+            | sed 's:<file>\(.*\)</file>:\1:' \
+            | sort > actual.txt
+          actual="$(wc -l < actual.txt | tr -d ' ')"
+          unique="$(sort -u actual.txt | wc -l | tr -d ' ')"
+          echo "shards declare $actual entr(ies), $unique unique"
 
-            if [ "$unique" -ne "$actual" ]; then
-              echo "FAIL: shards overlap — these files appear in more than one shard:" >&2
-              uniq -d "actual-$name.txt" >&2
-              rc=1
-            fi
+          if [ "$unique" -ne "$actual" ]; then
+            echo "FAIL: shards overlap — these files appear in more than one shard:" >&2
+            uniq -d actual.txt >&2
+            exit 1
+          fi
 
-            if ! diff -u "expected-$name.txt" "actual-$name.txt"; then
-              echo "FAIL: the shards' union is not $scope (see diff above)" >&2
-              rc=1
-            else
-              echo "PASS: shards partition $scope exactly ($actual file(s))"
-            fi
-          done
-          exit "$rc"
+          if ! diff -u expected.txt actual.txt; then
+            echo "FAIL: the shards' union is not $SCOPE (see diff above)" >&2
+            exit 1
+          fi
+          echo "PASS: shards partition $SCOPE exactly ($actual file(s))"
 
       - name: Gate verdict
         env:
