@@ -3,6 +3,22 @@ name: CI Gate
 # Up-front TDD + mutation gate (issue #35 / ZCG-001). Fails the build when a
 # changed lib/src Dart file has no paired asserting test, or when even one
 # mutant survives the mutation_test run.
+#
+# The scope sweep is SHARDED the way zorphy (`scripts/mutation_gate.sh --shard
+# i/n`, specs/440) and the kernel do it: the scope's files are sorted and entry
+# `k` belongs to shard `k % n`. Each shard job derives its own scope manifest
+# with `--emit-shard-config i/n` and then sweeps exactly that file, so the
+# manifest uploaded as evidence IS the manifest that was swept — sweep and gate
+# agree by construction, never by coincidence.
+#
+# The `mutation-gate` aggregator below unions the shard manifests and fails
+# unless their union is exactly the scope and the shards are disjoint. It keeps
+# the historic `mutation-gate` check name so required-status config survives the
+# split into a matrix.
+#
+# One scope, deliberately: `mutation-scope.xml` already contains every file of
+# the retired `mutation-scope-plugins.xml` (its plugins + factories targets), so
+# running both swept the same mutants twice for no extra kill signal.
 on:
   pull_request:
   push:
@@ -10,14 +26,19 @@ on:
 
 env:
   dart_sdk_version: "3.14.0"
+  shard_count: "12"
+  scope: mutation-scope.xml
 
 concurrency:
   group: mutation-gate-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  mutation-gate:
+  # The pairing rule is one cheap pass over changed files; sharding it would
+  # only fan out git plumbing, so it stays a single job.
+  tdd-pairing:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,7 +49,7 @@ jobs:
           sdk: ${{ env.dart_sdk_version }}
 
       - name: Resolve dependencies
-        run: dart pub get
+        run: dart pub get --enforce-lockfile --no-example
 
       # Scoped to changed files: a repo-wide `--all` is red on arrival against
       # the pre-existing unpaired lib/src/core files. Backfill those pairs
@@ -36,16 +57,166 @@ jobs:
       - name: TDD file-pairing gate (changed files)
         run: dart run tool/mutation_gate.dart --check-tdd-pairing
 
-      - name: Mutation gate (run + 100% kill rate, strict)
-        run: dart run tool/mutation_gate.dart --run mutation-test.config.xml --strict
+  # One job per shard. A shard owning zero files fails closed inside
+  # `--emit-shard-config` — that means the shard count no longer fits the
+  # scope, and a silently empty shard is a gapped gate, not a free pass.
+  mutation-scope-shards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      # The self-contained src/mutation gate (PR #53): it mutates its own
-      # textual runner's target rather than shelling out to mutation_test, so
-      # it runs alongside the scope above and must also reach 0 survivors.
-      - name: Self-contained mutation scope (strict, 0 survivors)
-        run: dart run tool/mutation_gate.dart --scope mutation-scope.xml --strict
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.dart_sdk_version }}
 
-      # The plugins mutation scope (this PR's emitters): the file existed but no
-      # workflow ran it, so "every mutant must die" was decorative. Wire it in.
-      - name: Plugins mutation scope (strict, 0 survivors)
-        run: dart run tool/mutation_gate.dart --scope mutation-scope-plugins.xml --strict
+      - name: Resolve dependencies
+        run: dart pub get --enforce-lockfile --no-example
+
+      - name: Emit this shard's scope manifest
+        env:
+          SHARD: ${{ matrix.shard }}/${{ env.shard_count }}
+          MANIFEST: shard-${{ matrix.shard }}.xml
+        run: >
+          dart run tool/mutation_gate.dart
+          --scope "${{ env.scope }}"
+          --emit-shard-config "$SHARD" "$MANIFEST"
+
+      - name: Mutation gate (shard ${{ matrix.shard }}/${{ env.shard_count }}, strict)
+        run: >
+          dart run tool/mutation_gate.dart
+          --scope shard-${{ matrix.shard }}.xml
+          --strict
+
+      # Always uploaded: a red shard's manifest is the evidence the aggregator
+      # needs to tell "this shard failed" from "this shard never ran".
+      - name: Upload shard manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-shard-${{ matrix.shard }}
+          path: shard-${{ matrix.shard }}.xml
+          if-no-files-found: warn
+          retention-days: 7
+
+  # The self-contained src/mutation gate (PR #53): it mutates its own textual
+  # runner's target rather than shelling out to mutation_test, so it runs
+  # alongside the scope above and must also reach 0 survivors. Its scope is the
+  # 4-file `mutation-test.config.xml`; no shard split is worth the fan-out.
+  mutation-test-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.dart_sdk_version }}
+
+      - name: Resolve dependencies
+        run: dart pub get --enforce-lockfile --no-example
+
+      - name: mutation_test run + 100% kill rate (strict)
+        run: >
+          dart run tool/mutation_gate.dart
+          --run mutation-test.config.xml --strict
+
+  # Union == scope, shards disjoint, every shard present. Keeps the historic
+  # `mutation-gate` check name so branch protection does not need re-wiring.
+  mutation-gate:
+    needs: [tdd-pairing, mutation-scope-shards, mutation-test-run]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.dart_sdk_version }}
+
+      - name: Resolve dependencies
+        run: dart pub get --enforce-lockfile --no-example
+
+      - name: Download shard manifests
+        uses: actions/download-artifact@v4
+        with:
+          path: shards
+          pattern: mutation-shard-*
+          merge-multiple: true
+
+      - name: Shard evidence covers every scope file exactly once
+        env:
+          SHARD_COUNT: ${{ env.shard_count }}
+          SCOPE: ${{ env.scope }}
+        run: |
+          set -euo pipefail
+
+          # The reference partition: what the scope actually is.
+          dart run tool/mutation_gate.dart --scope "$SCOPE" --list-scope \
+            | sort > expected.txt
+          expected="$(wc -l < expected.txt | tr -d ' ')"
+          echo "scope $SCOPE resolves to $expected file(s)"
+          if [ "$expected" -eq 0 ]; then
+            echo "FAIL: $SCOPE resolves to no files" >&2
+            exit 1
+          fi
+
+          present="$(ls shards/shard-*.xml 2>/dev/null | wc -l | tr -d ' ')"
+          echo "shard manifests present: $present/$SHARD_COUNT"
+          # Defense-in-depth only: `--emit-shard-config` exits 1 on a zero-file
+          # shard, so a short shard never uploads a manifest and `present` is
+          # short by design. The primary guard is the `Gate verdict` step
+          # (needs.mutation-scope-shards.result != success), not this branch.
+          if [ "$present" -ne "$SHARD_COUNT" ]; then
+            echo "FAIL: expected $SHARD_COUNT shard manifests, found $present" >&2
+            exit 1
+          fi
+
+          # The union of the shards' own declarations.
+          grep -ho '<file>[^<]*</file>' shards/shard-*.xml 2>/dev/null \
+            | sed 's:<file>\(.*\)</file>:\1:' \
+            | sort > actual.txt
+          actual="$(wc -l < actual.txt | tr -d ' ')"
+          unique="$(sort -u actual.txt | wc -l | tr -d ' ')"
+          echo "shards declare $actual entr(ies), $unique unique"
+
+          if [ "$unique" -ne "$actual" ]; then
+            echo "FAIL: shards overlap — these files appear in more than one shard:" >&2
+            uniq -d actual.txt >&2
+            exit 1
+          fi
+
+          if ! diff -u expected.txt actual.txt; then
+            echo "FAIL: the shards' union is not $SCOPE (see diff above)" >&2
+            exit 1
+          fi
+          echo "PASS: shards partition $SCOPE exactly ($actual file(s))"
+
+      - name: Gate verdict
+        env:
+          SHARDS: ${{ needs.mutation-scope-shards.result }}
+          RUN: ${{ needs.mutation-test-run.result }}
+          PAIRING: ${{ needs.tdd-pairing.result }}
+        run: |
+          set -euo pipefail
+          echo "tdd-pairing: $PAIRING"
+          echo "mutation scope shards: $SHARDS"
+          echo "mutation_test run: $RUN"
+          for r in "$PAIRING" "$SHARDS" "$RUN"; do
+            if [ "$r" != "success" ]; then
+              echo "FAIL: a gate job did not succeed" >&2
+              exit 1
+            fi
+          done
+          echo "mutation_gate: PASS — every shard green and the partition is complete"

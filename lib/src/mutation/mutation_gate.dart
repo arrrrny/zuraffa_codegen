@@ -27,32 +27,52 @@ class MutationConfigError implements Exception {
 }
 
 /// A parsed `mutation-scope.xml`.
+///
+/// A scope names its sources either as whole directories (`<target>`, walked
+/// recursively) or as individual files (`<file>`), or both. The per-file form
+/// exists for `--emit-shard-config`: a shard manifest may only name the files
+/// that shard owns, and a directory entry would drag the whole tree back in.
 class MutationConfig {
   final List<String> targetDirs;
+  final List<String> targetFiles;
   final String testCommand;
-  const MutationConfig({required this.targetDirs, required this.testCommand});
+  const MutationConfig({
+    required this.targetDirs,
+    this.targetFiles = const [],
+    required this.testCommand,
+  });
 }
 
-/// Parse `<targets><target>…</target></targets>` and `<test-command>…</…>`.
+/// Parse `<targets><target>…</target>`/`<file>…</file>` and
+/// `<test-command>…</…>`.
 ///
-/// Fails closed: a config with no target dir or no test command is an error,
-/// never a silent no-op that would report a vacuous green.
+/// Fails closed: a config with no target dir, no file, or no test command is an
+/// error, never a silent no-op that would report a vacuous green.
 MutationConfig parseMutationConfig(String xml) {
   final targets = RegExp(r'<target>\s*(.+?)\s*</target>')
       .allMatches(xml)
-      .map((m) => m.group(1)!.trim())
+      .map((m) => _xmlUnescape(m.group(1)!.trim()))
       .toList();
-  if (targets.isEmpty) {
-    throw MutationConfigError('no <target> directory declared');
+  final files = RegExp(r'<file>\s*(.+?)\s*</file>')
+      .allMatches(xml)
+      .map((m) => _xmlUnescape(m.group(1)!.trim()))
+      .toList();
+  if (targets.isEmpty && files.isEmpty) {
+    throw MutationConfigError('no <target> directory or <file> declared');
   }
-  final cmd = RegExp(r'<test-command>\s*(.+?)\s*</test-command>')
+  final rawCmd = RegExp(r'<test-command>\s*(.+?)\s*</test-command>')
       .firstMatch(xml)
       ?.group(1)
       ?.trim();
+  final cmd = rawCmd == null ? null : _xmlUnescape(rawCmd);
   if (cmd == null || cmd.isEmpty) {
     throw MutationConfigError('no <test-command> declared');
   }
-  return MutationConfig(targetDirs: targets, testCommand: cmd);
+  return MutationConfig(
+    targetDirs: targets,
+    targetFiles: files,
+    testCommand: cmd,
+  );
 }
 
 /// The required test path for a `lib/src` source, or `null` when the source is
@@ -69,24 +89,180 @@ String? pairedTestPath(String sourcePath) {
   return 'test/${stem}_test.dart';
 }
 
-/// The source files under [sourceDirs] (relative to [repoRoot]) that have no
-/// paired test, sorted for a deterministic report.
+/// The sources under [sourceDirs] (relative to [repoRoot]) that have no paired
+/// test, sorted for a deterministic report.
+///
+/// An entry may be a directory (walked recursively) or a single file — the
+/// latter is how a shard manifest declares its own slice, so a sharded run
+/// pairs exactly the files it mutates.
 List<String> findUnpairedSources(String repoRoot, List<String> sourceDirs) {
   final unpaired = <String>[];
-  for (final dir in sourceDirs) {
-    final root = Directory(p.join(repoRoot, dir));
-    if (!root.existsSync()) continue;
-    for (final entity in root.listSync(recursive: true)) {
-      if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      final rel = p.relative(entity.path, from: repoRoot).replaceAll('\\', '/');
-      final test = pairedTestPath(rel);
-      if (test == null) continue;
-      if (!File(p.join(repoRoot, test)).existsSync()) unpaired.add(rel);
+  for (final entry in sourceDirs) {
+    final type = FileSystemEntity.typeSync(p.join(repoRoot, entry));
+    if (type == FileSystemEntityType.directory) {
+      final root = Directory(p.join(repoRoot, entry));
+      for (final entity in root.listSync(recursive: true)) {
+        if (entity is! File || !entity.path.endsWith('.dart')) continue;
+        final rel = p
+            .relative(entity.path, from: repoRoot)
+            .replaceAll('\\', '/');
+        final test = pairedTestPath(rel);
+        if (test == null) continue;
+        if (!File(p.join(repoRoot, test)).existsSync()) unpaired.add(rel);
+      }
+      continue;
     }
+    if (type != FileSystemEntityType.file) continue;
+    final rel = entry.replaceAll('\\', '/');
+    final test = pairedTestPath(rel);
+    if (test == null) continue;
+    if (!File(p.join(repoRoot, test)).existsSync()) unpaired.add(rel);
   }
   unpaired.sort();
   return unpaired;
 }
+
+/// The scope's source files, expanded from its directories and files, sorted.
+///
+/// Directory targets are walked recursively; explicit `<file>` targets are
+/// taken as declared and must exist — a declared file that is gone is scope
+/// drift, not an empty shard, so it fails closed with [MutationConfigError].
+///
+/// The result is deduplicated and sorted by path in code-unit order, which is
+/// the partition order `--shard <i>/<n>` relies on: entry `k` belongs to shard
+/// `k % n`.
+List<String> resolveScopeFiles({
+  required String repoRoot,
+  required MutationConfig config,
+}) {
+  final files = <String>{};
+  for (final dir in config.targetDirs) {
+    final root = Directory(p.join(repoRoot, dir));
+    if (!root.existsSync()) continue;
+    for (final entity in root.listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      files.add(p.relative(entity.path, from: repoRoot).replaceAll('\\', '/'));
+    }
+  }
+  for (final file in config.targetFiles) {
+    final rel = p
+        .relative(p.join(repoRoot, file), from: repoRoot)
+        .replaceAll('\\', '/');
+    if (!File(p.join(repoRoot, rel)).existsSync()) {
+      throw MutationConfigError('declared file not found: $file');
+    }
+    files.add(rel);
+  }
+  final sorted = files.toList()..sort();
+  return sorted;
+}
+
+/// A `--shard <index>/<count>` selector.
+class ShardSpec {
+  final int index;
+  final int count;
+  const ShardSpec({required this.index, required this.count});
+
+  @override
+  String toString() => '$index/$count';
+}
+
+/// Thrown when a shard selector is malformed or out of range.
+class ShardSpecError implements Exception {
+  final String message;
+  ShardSpecError(this.message);
+  @override
+  String toString() => 'ShardSpecError: $message';
+}
+
+/// Parse `"<index>/<count>"`.
+///
+/// Fails closed on anything else: a selector the gate cannot read is a broken
+/// gate, never an implicit "no sharding". `count` must be at least 1 and
+/// `index` must land in `[0, count)`.
+ShardSpec parseShardSpec(String spec) {
+  final m = RegExp(r'^(\d+)/(\d+)$').firstMatch(spec.trim());
+  if (m == null) {
+    throw ShardSpecError("malformed shard '$spec' (expected <index>/<count>)");
+  }
+  final index = int.parse(m.group(1)!);
+  final count = int.parse(m.group(2)!);
+  if (count < 1) {
+    throw ShardSpecError('shard count must be >= 1 (got $count)');
+  }
+  if (index >= count) {
+    throw ShardSpecError('shard index $index out of range for $count shards');
+  }
+  return ShardSpec(index: index, count: count);
+}
+
+/// Shard [files]: sorted entry `k` belongs to shard `k % shard.count`.
+///
+/// The same rule zorphy's `mutation_gate.sh --shard i/n` uses, so the fleet's
+/// partitions are shaped alike. Sorting here rather than trusting the caller
+/// keeps the partition stable whatever order discovery produced, and makes the
+/// union of every shard exactly the scope — disjoint by construction.
+List<String> shardScopeFiles(List<String> files, {required ShardSpec shard}) {
+  final sorted = List<String>.of(files)..sort();
+  return [
+    for (var k = 0; k < sorted.length; k++)
+      if (k % shard.count == shard.index) sorted[k],
+  ];
+}
+
+/// The shard's own scope manifest, as deterministic XML.
+///
+/// Same scope and selector always produce byte-identical text: the files are
+/// sorted and no timestamp, absolute path or hash-order value enters it
+/// (AGENTS.md rule 3). The `<file>` entries are why [MutationConfig] accepts
+/// them — naming the shard's files is what keeps a shard from re-walking the
+/// whole tree.
+///
+/// Written with a `List<String>`, never a `StringBuffer`: the
+/// no_string_buffer conformance gate scans all of `lib/`.
+String renderShardConfig({
+  required MutationConfig config,
+  required ShardSpec shard,
+  required List<String> files,
+}) {
+  final sorted = List<String>.of(files)..sort();
+  final lines = <String>[
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!--',
+    '  mutation-scope shard ${shard.index}/${shard.count} — generated by',
+    '  `dart run tool/mutation_gate.dart --emit-shard-config '
+        '${shard.index}/${shard.count} <out.xml>`.',
+    '',
+    '  Do not edit. The partition is sorted(scope files)[k] -> shard k % '
+        '${shard.count},',
+    '  so regenerating is the only correct way to change this file. Entries are',
+    '  sorted, so the same scope and selector always emit the same bytes.',
+    '-->',
+    '<mutation-test>',
+    '  <targets>',
+    for (final file in sorted) '    <file>${_xmlEscape(file)}</file>',
+    '  </targets>',
+    '  <test-command>${_xmlEscape(config.testCommand)}</test-command>',
+    '</mutation-test>',
+  ];
+  return '${lines.join('\n')}\n';
+}
+
+/// Read the three escapes [renderShardConfig] writes back to their characters.
+///
+/// A scope whose `<test-command>` chains two commands must be written
+/// `&amp;&amp;` to stay well-formed XML, so the parser has to give the shell
+/// back `&&` — otherwise the gate would run a literal `&amp;&amp;`.
+String _xmlUnescape(String text) => text
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&');
+
+/// Escape the three characters that cannot appear literally in element text.
+String _xmlEscape(String text) => text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
 
 /// The TDD-pairing verdict for a repo.
 class PairingReport {
@@ -308,6 +484,10 @@ String applyMutant(String source, Mutant mutant) {
 
 /// Run the configured mutation gate against [repoRoot].
 ///
+/// The scope is [resolveScopeFiles] — directory and file targets alike, walked
+/// in sorted order, so a shard manifest mutates exactly the files it names and
+/// two runs over one scope enumerate the same mutants in the same order.
+///
 /// Each mutant is applied to a working copy of its file, the configured test
 /// command runs, and the file is restored. A mutant survives when the command
 /// exits zero. The repo's own files are never left mutated.
@@ -319,25 +499,20 @@ MutationReport runMutationGate({
   final pairing = checkTddPairing(repoRoot, sourceDirs);
   var total = 0;
   final survivors = <String>[];
-  for (final dir in config.targetDirs) {
-    final root = Directory(p.join(repoRoot, dir));
-    if (!root.existsSync()) continue;
-    for (final entity in root.listSync(recursive: true)) {
-      if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      final rel = p.relative(entity.path, from: repoRoot).replaceAll('\\', '/');
-      final original = entity.readAsStringSync();
-      for (final mutant in enumerateMutants(rel, original)) {
-        total++;
-        entity.writeAsStringSync(applyMutant(original, mutant));
-        try {
-          final r = Process.runSync('sh', [
-            '-c',
-            config.testCommand,
-          ], workingDirectory: repoRoot);
-          if (r.exitCode == 0) survivors.add(mutant.toString());
-        } finally {
-          entity.writeAsStringSync(original);
-        }
+  for (final rel in resolveScopeFiles(repoRoot: repoRoot, config: config)) {
+    final entity = File(p.join(repoRoot, rel));
+    final original = entity.readAsStringSync();
+    for (final mutant in enumerateMutants(rel, original)) {
+      total++;
+      entity.writeAsStringSync(applyMutant(original, mutant));
+      try {
+        final r = Process.runSync('sh', [
+          '-c',
+          config.testCommand,
+        ], workingDirectory: repoRoot);
+        if (r.exitCode == 0) survivors.add(mutant.toString());
+      } finally {
+        entity.writeAsStringSync(original);
       }
     }
   }
