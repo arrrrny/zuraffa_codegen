@@ -261,9 +261,9 @@ final class DiBootstrapFactory {
               refer('walJournal').assign(refer('walJournal')).code,
               refer('outboxStorage').assign(refer('outboxStorage')).code,
               refer('_closeStorage').assign(refer('closeStorage')).code,
-              refer(
-                'startupTaskRecoveryResults',
-              ).assign(refer('startupTaskRecoveryResults')).code,
+              refer('startupTaskRecoveryResults')
+                  .assign(refer('startupTaskRecoveryResults'))
+                  .code,
             ]),
         ),
       )

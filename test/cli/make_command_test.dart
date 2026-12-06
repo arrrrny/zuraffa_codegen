@@ -196,9 +196,8 @@ void main() {
       );
       expect(outcome.exitCode, ExitProtocol.success);
       expect(
-        File(
-          '${temp.path}/lib/src/domain/entities/product/product.dart',
-        ).existsSync(),
+        File('${temp.path}/lib/src/domain/entities/product/product.dart')
+            .existsSync(),
         isTrue,
       );
     });
@@ -265,9 +264,8 @@ void main() {
 
     test('tears the sandbox down unless asked to keep it', () async {
       Directory(packageConfigParent(temp.path)).createSync(recursive: true);
-      File(
-        '${temp.path}/.dart_tool/package_config.json',
-      ).writeAsStringSync('{"configVersion":2,"packages":[]}');
+      File('${temp.path}/.dart_tool/package_config.json')
+          .writeAsStringSync('{"configVersion":2,"packages":[]}');
       final outcome = await runCheckSandbox(
         root: temp.path,
         operations: [
@@ -287,12 +285,10 @@ void main() {
     });
 
     test('surfaces analyzer output on failure', () async {
-      File(
-        '${temp.path}/.dart_tool/package_config.json',
-      ).createSync(recursive: true);
-      File(
-        '${temp.path}/.dart_tool/package_config.json',
-      ).writeAsStringSync('{"configVersion":2,"packages":[]}');
+      File('${temp.path}/.dart_tool/package_config.json')
+          .createSync(recursive: true);
+      File('${temp.path}/.dart_tool/package_config.json')
+          .writeAsStringSync('{"configVersion":2,"packages":[]}');
       final outcome = await runCheckSandbox(
         root: temp.path,
         operations: [

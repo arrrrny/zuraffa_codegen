@@ -46,8 +46,10 @@ const String kZfaBuildLockName = 'build.lock';
 ///
 /// Injectable so unit tests never invoke a real `dart compile exe`: the
 /// whole resolution contract is exercised against a fake runner.
-typedef ZfaCompileRunner =
-    Future<ProcessResult> Function(List<String> argv, String workingDirectory);
+typedef ZfaCompileRunner = Future<ProcessResult> Function(
+  List<String> argv,
+  String workingDirectory,
+);
 
 /// A compile that could not produce a usable artifact.
 ///

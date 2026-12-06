@@ -105,12 +105,10 @@ void main() {
 
     test('matches the checked-in golden fixture', () async {
       final fixtureDir = Directory('test/fixtures/skin');
-      final fixturePubspec = File(
-        p.join(fixtureDir.path, 'pubspec.yaml'),
-      ).readAsStringSync();
-      final golden = File(
-        p.join(fixtureDir.path, 'app_assets.golden.dart'),
-      ).readAsStringSync();
+      final fixturePubspec = File(p.join(fixtureDir.path, 'pubspec.yaml'))
+          .readAsStringSync();
+      final golden = File(p.join(fixtureDir.path, 'app_assets.golden.dart'))
+          .readAsStringSync();
       final fileSystem = InMemoryFileSystem()
         ..seed('pubspec.yaml', fixturePubspec);
       for (final asset in _fixtureFiles) {

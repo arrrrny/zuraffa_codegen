@@ -43,13 +43,15 @@ void main() {
     });
 
     test('returnType maps each kind to its wrapper', () {
-      final future =
-          ServicePatterns.returnType('Photo', ServiceReturnKind.future)
-              as TypeReference;
+      final future = ServicePatterns.returnType(
+        'Photo',
+        ServiceReturnKind.future,
+      ) as TypeReference;
       expect(future.symbol, 'Future');
-      final stream =
-          ServicePatterns.returnType('Photo', ServiceReturnKind.stream)
-              as TypeReference;
+      final stream = ServicePatterns.returnType(
+        'Photo',
+        ServiceReturnKind.stream,
+      ) as TypeReference;
       expect(stream.symbol, 'Stream');
     });
 

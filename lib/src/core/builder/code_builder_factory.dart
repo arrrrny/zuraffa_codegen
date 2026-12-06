@@ -122,9 +122,8 @@ abstract final class CodeBuilderFactory {
     final sink = deduped.accept<StringSink>(emitter);
     final source = sink.toString();
     try {
-      return DartFormatter(
-        languageVersion: DartFormatter.latestLanguageVersion,
-      ).format(source);
+      return DartFormatter(languageVersion: DartFormatter.latestLanguageVersion)
+          .format(source);
     } on FormatterException {
       return source;
     }

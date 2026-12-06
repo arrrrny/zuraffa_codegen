@@ -3,7 +3,7 @@ description: Runnable example of the zuraffa_codegen generator — the default p
 publish_to: none
 
 environment:
-  sdk: ^3.11.0
+  sdk: ^3.13.0
 
 dependencies:
   zuraffa_codegen:

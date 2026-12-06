@@ -85,9 +85,8 @@ void main() {
     });
 
     test('rejects an unknown contractId', () {
-      final result = UiPayloadValidator(
-        registry: registry,
-      ).validate(const UiPayload(contractId: 'zfa.unknown'));
+      final result = UiPayloadValidator(registry: registry)
+          .validate(const UiPayload(contractId: 'zfa.unknown'));
 
       expect(result.valid, isFalse);
       expect(result.errors, contains(contains('contractId')));
@@ -139,9 +138,8 @@ void main() {
       final generation = GenerationContext.create(
         fileSystem: InMemoryFileSystem(),
       );
-      final plan = await VocabularySchemaExporter(
-        registry: registry,
-      ).plan(generation);
+      final plan = await VocabularySchemaExporter(registry: registry)
+          .plan(generation);
 
       expect(plan.operations.map((o) => o.path), [
         'lib/src/skin/ui_vocabulary_schema.dart',

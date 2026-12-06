@@ -43,12 +43,10 @@ void main() {
     expect(r.criteriaTotal, 2);
     expect(r.criteriaCovered, 2);
 
-    final report = File(
-      p.join(featureDir, 'tdd/verification.md'),
-    ).readAsStringSync();
-    final golden = File(
-      p.join('test', 'fixtures', 'golden-verification.md'),
-    ).readAsStringSync();
+    final report = File(p.join(featureDir, 'tdd/verification.md'))
+        .readAsStringSync();
+    final golden = File(p.join('test', 'fixtures', 'golden-verification.md'))
+        .readAsStringSync();
     expect(report, golden);
   });
 

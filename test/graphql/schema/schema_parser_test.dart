@@ -194,11 +194,9 @@ void main() {
     final types =
         (json['data']!['__schema']! as Map<String, dynamic>)['types']
             as List<dynamic>;
-    final query =
-        types.firstWhere(
-              (t) => t is Map<String, dynamic> && t['name'] == 'Query',
-            )
-            as Map<String, dynamic>;
+    final query = types.firstWhere(
+      (t) => t is Map<String, dynamic> && t['name'] == 'Query',
+    ) as Map<String, dynamic>;
     (query['fields'] as List<dynamic>).first['isDeprecated'] = true;
     (query['fields'] as List<dynamic>).first['deprecationReason'] = 'gone';
 
@@ -211,11 +209,9 @@ void main() {
 
     // A field entry that omits the isDeprecated key entirely parses as not
     // deprecated.
-    final order =
-        types.firstWhere(
-              (t) => t is Map<String, dynamic> && t['name'] == 'Order',
-            )
-            as Map<String, dynamic>;
+    final order = types.firstWhere(
+      (t) => t is Map<String, dynamic> && t['name'] == 'Order',
+    ) as Map<String, dynamic>;
     final total =
         (order['fields'] as List<dynamic>).first as Map<String, dynamic>;
     total.remove('isDeprecated');

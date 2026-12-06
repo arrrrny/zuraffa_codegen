@@ -97,9 +97,9 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
       ])
       ..initializers.addAll([
         for (final intent in feature.intents)
-          refer(
-            _useCaseField(intent),
-          ).assign(refer(_useCaseParam(intent))).code,
+          refer(_useCaseField(intent))
+              .assign(refer(_useCaseParam(intent)))
+              .code,
         refer('super').call([], {
           'initialDomain': refer('initialDomain'),
           'initialUi': refer('initialUi'),

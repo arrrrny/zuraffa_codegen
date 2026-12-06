@@ -31,12 +31,11 @@ bool isVmExecutableName(String basename) {
 }
 
 /// Signature for the process spawner used to resolve a worktree HEAD.
-typedef StalenessProcessRunner =
-    Future<ProcessResult> Function(
-      String executable,
-      List<String> args,
-      String? workingDirectory,
-    );
+typedef StalenessProcessRunner = Future<ProcessResult> Function(
+  String executable,
+  List<String> args,
+  String? workingDirectory,
+);
 
 /// Why a staleness probe produced no report.
 enum StalenessSkipReason { sourceRun, noMarker, noCheckout, noHead }

@@ -47,12 +47,10 @@ void main() {
       'languageVersion': '3.11',
     });
     final config = <String, Object?>{'configVersion': 2, 'packages': packages};
-    File(
-      '${root.path}/.dart_tool/package_config.json',
-    ).parent.createSync(recursive: true);
-    File(
-      '${root.path}/.dart_tool/package_config.json',
-    ).writeAsStringSync(jsonEncode(config));
+    File('${root.path}/.dart_tool/package_config.json').parent
+        .createSync(recursive: true);
+    File('${root.path}/.dart_tool/package_config.json')
+        .writeAsStringSync(jsonEncode(config));
   }
 
   SkewResult run() => SkewContract(root: root.path).run();

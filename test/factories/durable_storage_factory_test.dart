@@ -38,12 +38,10 @@ void main() {
       jsonlSource = factory.emitJsonlDurableStorage();
       sqliteSource = factory.emitSqliteDurableStorage();
 
-      await File(
-        '${tempRoot.path}/jsonl_durable_storage.dart',
-      ).writeAsString(jsonlSource);
-      await File(
-        '${tempRoot.path}/sqlite_durable_storage.dart',
-      ).writeAsString(sqliteSource);
+      await File('${tempRoot.path}/jsonl_durable_storage.dart')
+          .writeAsString(jsonlSource);
+      await File('${tempRoot.path}/sqlite_durable_storage.dart')
+          .writeAsString(sqliteSource);
       await _materializeSandbox(tempRoot);
     });
 
@@ -53,88 +51,81 @@ void main() {
       }
     });
 
-    test(
-      'emitted backends pass AST parse, BoundaryHygieneAuditor, and dart analyze --fatal-infos',
-      () async {
-        final jsonlUnit = parseString(content: jsonlSource);
-        expect(jsonlUnit.errors, isEmpty);
-        final jsonlClass = jsonlUnit.unit.declarations
-            .whereType<ClassDeclaration>()
-            .single;
-        expect(jsonlClass.namePart.typeName.lexeme, 'JsonlDurableStorage');
+    test('emitted backends pass AST parse, BoundaryHygieneAuditor, and dart analyze --fatal-infos', () async {
+      final jsonlUnit = parseString(content: jsonlSource);
+      expect(jsonlUnit.errors, isEmpty);
+      final jsonlClass = jsonlUnit.unit.declarations
+          .whereType<ClassDeclaration>()
+          .single;
+      expect(jsonlClass.namePart.typeName.lexeme, 'JsonlDurableStorage');
 
-        final sqliteUnit = parseString(content: sqliteSource);
-        expect(sqliteUnit.errors, isEmpty);
-        final sqliteClass = sqliteUnit.unit.declarations
-            .whereType<ClassDeclaration>()
-            .single;
-        expect(sqliteClass.namePart.typeName.lexeme, 'SqliteDurableStorage');
+      final sqliteUnit = parseString(content: sqliteSource);
+      expect(sqliteUnit.errors, isEmpty);
+      final sqliteClass = sqliteUnit.unit.declarations
+          .whereType<ClassDeclaration>()
+          .single;
+      expect(sqliteClass.namePart.typeName.lexeme, 'SqliteDurableStorage');
 
-        // Never an `Impl` suffix in emitted sources (AGENTS.md, issue #2196).
-        expect(jsonlSource, isNot(contains('Impl')));
-        expect(sqliteSource, isNot(contains('Impl')));
+      // Never an `Impl` suffix in emitted sources (AGENTS.md, issue #2196).
+      expect(jsonlSource, isNot(contains('Impl')));
+      expect(sqliteSource, isNot(contains('Impl')));
 
-        final auditor = BoundaryHygieneAuditor();
-        expect(
-          auditor.auditSource(
-            source: jsonlSource,
-            filePath: 'lib/infrastructure/durable/jsonl_durable_storage.dart',
-          ),
-          isEmpty,
-        );
-        expect(
-          auditor.auditSource(
-            source: sqliteSource,
-            filePath: 'lib/infrastructure/durable/sqlite_durable_storage.dart',
-          ),
-          isEmpty,
-        );
+      final auditor = BoundaryHygieneAuditor();
+      expect(
+        auditor.auditSource(
+          source: jsonlSource,
+          filePath: 'lib/infrastructure/durable/jsonl_durable_storage.dart',
+        ),
+        isEmpty,
+      );
+      expect(
+        auditor.auditSource(
+          source: sqliteSource,
+          filePath: 'lib/infrastructure/durable/sqlite_durable_storage.dart',
+        ),
+        isEmpty,
+      );
 
-        final analyzeResult = await Process.run(
-          Platform.resolvedExecutable,
-          <String>['analyze', '--fatal-infos', 'lib'],
-          workingDirectory: tempRoot.path,
-        );
-        expect(
-          analyzeResult.exitCode,
-          0,
-          reason:
-              'dart analyze --fatal-infos failed:\n'
-              'STDOUT:\n${analyzeResult.stdout}\n'
-              'STDERR:\n${analyzeResult.stderr}',
-        );
-      },
-    );
+      final analyzeResult = await Process.run(
+        Platform.resolvedExecutable,
+        <String>['analyze', '--fatal-infos', 'lib'],
+        workingDirectory: tempRoot.path,
+      );
+      expect(
+        analyzeResult.exitCode,
+        0,
+        reason:
+            'dart analyze --fatal-infos failed:\n'
+            'STDOUT:\n${analyzeResult.stdout}\n'
+            'STDERR:\n${analyzeResult.stderr}',
+      );
+    });
 
-    test(
-      'emitted backends pass the shared conformance suites and temp-dir crash-reopen recovery proofs',
-      () async {
-        final runnerTestFile = File(
-          p.join(
-            tempRoot.path,
-            'test',
-            'emitted_storage_runtime_gate_test.dart',
-          ),
-        );
-        await runnerTestFile.create(recursive: true);
-        await runnerTestFile.writeAsString(_buildRuntimeGateHarnessSource());
+    test('emitted backends pass the shared conformance suites and temp-dir crash-reopen recovery proofs', () async {
+      final runnerTestFile = File(
+        p.join(tempRoot.path, 'test', 'emitted_storage_runtime_gate_test.dart'),
+      );
+      await runnerTestFile.create(recursive: true);
+      await runnerTestFile.writeAsString(_buildRuntimeGateHarnessSource());
 
-        final testResult =
-            await Process.run(Platform.resolvedExecutable, <String>[
-              'test',
-              '--reporter=expanded',
-              'test/emitted_storage_runtime_gate_test.dart',
-            ], workingDirectory: tempRoot.path);
-        expect(
-          testResult.exitCode,
-          0,
-          reason:
-              'Emitted durable storage runtime conformance & crash-recovery suite failed:\n'
-              'STDOUT:\n${testResult.stdout}\n'
-              'STDERR:\n${testResult.stderr}',
-        );
-      },
-    );
+      final testResult = await Process.run(
+        Platform.resolvedExecutable,
+        <String>[
+          'test',
+          '--reporter=expanded',
+          'test/emitted_storage_runtime_gate_test.dart',
+        ],
+        workingDirectory: tempRoot.path,
+      );
+      expect(
+        testResult.exitCode,
+        0,
+        reason:
+            'Emitted durable storage runtime conformance & crash-recovery suite failed:\n'
+            'STDOUT:\n${testResult.stdout}\n'
+            'STDERR:\n${testResult.stderr}',
+      );
+    });
   });
 }
 

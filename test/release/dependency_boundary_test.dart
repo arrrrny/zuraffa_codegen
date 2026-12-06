@@ -238,9 +238,9 @@ Iterable<String> _conditionalUris(
   }
 }
 
-bool _importsPackage(String source, String pkg) => _importedPackages(
-  source,
-).any((uri) => uri == 'package:$pkg' || uri.startsWith('package:$pkg/'));
+bool _importsPackage(String source, String pkg) =>
+    _importedPackages(source)
+        .any((uri) => uri == 'package:$pkg' || uri.startsWith('package:$pkg/'));
 
 bool _importsAny(String source, Iterable<String> packages) =>
     packages.any((pkg) => _importsPackage(source, pkg));

@@ -35,9 +35,8 @@ void main() {
     });
 
     test('emits a conflict-resolution strategy per entity', () async {
-      final plan = await StrategyPlugin(
-        entities: [_product()],
-      ).plan(generation);
+      final plan = await StrategyPlugin(entities: [_product()])
+          .plan(generation);
       final content = plan.operations
           .firstWhere((o) => o.path.endsWith('product_sync_strategy.dart'))
           .content!;
@@ -47,9 +46,8 @@ void main() {
     });
 
     test('emission carries no StringBuffer', () async {
-      final plan = await StrategyPlugin(
-        entities: [_product()],
-      ).plan(generation);
+      final plan = await StrategyPlugin(entities: [_product()])
+          .plan(generation);
       for (final op in plan.operations) {
         expect(op.content, isNot(contains('StringBuffer')));
       }

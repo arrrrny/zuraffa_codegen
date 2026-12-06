@@ -171,9 +171,8 @@ void main() {
     test('a parse error fails a strict proof run', () async {
       write('lib/broken.dart', 'class {\n');
 
-      final report = await ProofChainRunner(
-        root: root.path,
-      ).runReport(projectRoot: root.path, strict: true);
+      final report = await ProofChainRunner(root: root.path)
+          .runReport(projectRoot: root.path, strict: true);
 
       expect(report.passed, isFalse);
       expect(report.diagnostics.map((d) => d.code), contains('ZFA000'));
@@ -554,9 +553,8 @@ void main() {
             '}\n',
       );
 
-      final diagnostics = await BoundaryHygieneAuditor(
-        root: root.path,
-      ).auditDirectory(Directory('${root.path}/lib'));
+      final diagnostics = await BoundaryHygieneAuditor(root: root.path)
+          .auditDirectory(Directory('${root.path}/lib'));
 
       final byCode = <String, int>{};
       for (final diagnostic in diagnostics) {

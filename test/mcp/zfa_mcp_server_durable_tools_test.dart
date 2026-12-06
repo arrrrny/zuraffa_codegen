@@ -244,8 +244,7 @@ void main() {
           'inputType': 'SettleInvoiceInput',
           'outputType': 'InvoiceReceipt',
           'isDurable': true,
-          'identityExpression':
-              "<String, Object?>{'id': input.invoiceId, 'ts': DateTime.now().millisecondsSinceEpoch}",
+          'identityExpression': "<String, Object?>{'id': input.invoiceId, 'ts': DateTime.now().millisecondsSinceEpoch}",
           'phases': <Object?>[
             <String, Object?>{
               'name': 'settle',
@@ -300,42 +299,39 @@ void main() {
   });
 
   group('zfa_generate_bootstrap', () {
-    test(
-      'emits an AppBootstrap per backend with durable task registration',
-      () async {
-        for (final backend in const <String>['sqlite', 'jsonl', 'in_memory']) {
-          final result = await callTool(
-            'boot-$backend',
-            'zfa_generate_bootstrap',
-            {
-              'className': 'AppBootstrap',
-              'backend': backend,
-              'imports': <String>['usecases/order_checkout_usecase.g.dart'],
-              'tasks': <Object?>[
-                <String, Object?>{'taskName': 'OrderCheckout'},
-              ],
-            },
-          );
+    test('emits an AppBootstrap per backend with durable task registration', () async {
+      for (final backend in const <String>['sqlite', 'jsonl', 'in_memory']) {
+        final result = await callTool(
+          'boot-$backend',
+          'zfa_generate_bootstrap',
+          {
+            'className': 'AppBootstrap',
+            'backend': backend,
+            'imports': <String>['usecases/order_checkout_usecase.g.dart'],
+            'tasks': <Object?>[
+              <String, Object?>{'taskName': 'OrderCheckout'},
+            ],
+          },
+        );
 
-          expect(result['isError'], isFalse, reason: 'backend $backend');
-          final content = structured(result);
-          expect(content['backend'], backend);
-          expect(content['registeredTasks'], <String>['OrderCheckout']);
+        expect(result['isError'], isFalse, reason: 'backend $backend');
+        final content = structured(result);
+        expect(content['backend'], backend);
+        expect(content['registeredTasks'], <String>['OrderCheckout']);
 
-          final code = content['code']! as String;
-          expect(
-            code,
-            contains(
-              'registerOrderCheckoutDurableTask(registry, orderCheckoutUseCase);',
-            ),
-          );
-          expect(
-            parseString(content: code, throwIfDiagnostics: false).errors,
-            isEmpty,
-          );
-        }
-      },
-    );
+        final code = content['code']! as String;
+        expect(
+          code,
+          contains(
+            'registerOrderCheckoutDurableTask(registry, orderCheckoutUseCase);',
+          ),
+        );
+        expect(
+          parseString(content: code, throwIfDiagnostics: false).errors,
+          isEmpty,
+        );
+      }
+    });
 
     test(
       'embeds the storage backend class when embedStorage is true',

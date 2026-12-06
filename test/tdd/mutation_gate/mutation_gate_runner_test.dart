@@ -88,12 +88,10 @@ void main() {
     expect(r.strictPass, isFalse);
   });
 
-  test(
-    'shape detection is not fooled by a quoted <testsuite in a compact report',
-    () {
-      // A compact fixture whose text happens to quote `<testsuite` must still be
-      // routed to the mutant parser, not the xunit one (finding #7).
-      final r = MutationGateRunner.parseReport('''
+  test('shape detection is not fooled by a quoted <testsuite in a compact report', () {
+    // A compact fixture whose text happens to quote `<testsuite` must still be
+    // routed to the mutant parser, not the xunit one (finding #7).
+    final r = MutationGateRunner.parseReport('''
 <mutation>
   <!-- a comment that quotes <testsuite name="x"> inline -->
   <mutants>
@@ -102,11 +100,10 @@ void main() {
 </mutation>
 ''');
 
-      expect(r.totalMutants, 1);
-      expect(r.killedCount, 1);
-      expect(r.strictPass, isTrue);
-    },
-  );
+    expect(r.totalMutants, 1);
+    expect(r.killedCount, 1);
+    expect(r.strictPass, isTrue);
+  });
 
   test('parses the real mutation_test xunit report shape', () {
     // One detected (killed), one undetected (<failure>), one timeout (<error>).
@@ -204,13 +201,11 @@ void main() {
     expect(r.score, 50.0);
   });
 
-  test(
-    'a not-covered mutant on a line containing "timeout" is not a timeout',
-    () {
-      // The mutant's own source is written into the <error> body; a not-covered
-      // mutant whose Original line mentions `timeout` must still be classified by
-      // the type attribute, not the body substring (finding #3).
-      final r = MutationGateRunner.parseReport('''
+  test('a not-covered mutant on a line containing "timeout" is not a timeout', () {
+    // The mutant's own source is written into the <error> body; a not-covered
+    // mutant whose Original line mentions `timeout` must still be classified by
+    // the type attribute, not the body substring (finding #3).
+    final r = MutationGateRunner.parseReport('''
 <testsuites>
   <testsuite name="a" tests="1" failures="0" errors="1">
     <testcase name="Line5_a_0" classname="lib/src/a.dart">
@@ -220,18 +215,15 @@ void main() {
 </testsuites>
 ''');
 
-      expect(r.timeoutCount, 0);
-      expect(r.killedCount, 0);
-      expect(r.strictPass, isFalse);
-    },
-  );
+    expect(r.timeoutCount, 0);
+    expect(r.killedCount, 0);
+    expect(r.strictPass, isFalse);
+  });
 
-  test(
-    'an <error type="timeout"> is a timeout even when the body omits the word',
-    () {
-      // Classification keys on type="timeout", so a timeout whose body text does
-      // not contain the literal word is still counted as a timeout (finding #3).
-      final r = MutationGateRunner.parseReport('''
+  test('an <error type="timeout"> is a timeout even when the body omits the word', () {
+    // Classification keys on type="timeout", so a timeout whose body text does
+    // not contain the literal word is still counted as a timeout (finding #3).
+    final r = MutationGateRunner.parseReport('''
 <testsuites>
   <testsuite name="a" tests="1" failures="0" errors="1">
     <testcase name="Line9_a_0" classname="lib/src/loop.dart">
@@ -241,11 +233,10 @@ void main() {
 </testsuites>
 ''');
 
-      expect(r.timeoutCount, 1);
-      expect(r.killedCount, 0);
-      expect(r.strictPass, isFalse);
-    },
-  );
+    expect(r.timeoutCount, 1);
+    expect(r.killedCount, 0);
+    expect(r.strictPass, isFalse);
+  });
 
   test('errors attribute accumulates across multiple suites (blocked +=)', () {
     // Two suites each with non-zero `errors`: the `+=` on line 122 must

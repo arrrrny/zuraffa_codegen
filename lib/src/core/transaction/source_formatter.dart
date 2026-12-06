@@ -19,8 +19,7 @@ class DartFormatterSeam implements SourceFormatter {
 
   @override
   String formatDart(String source, {String? path}) {
-    return DartFormatter(
-      languageVersion: DartFormatter.latestLanguageVersion,
-    ).format(source, uri: path);
+    return DartFormatter(languageVersion: DartFormatter.latestLanguageVersion)
+        .format(source, uri: path);
   }
 }

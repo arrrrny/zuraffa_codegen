@@ -10,9 +10,9 @@ void main() {
         functionName: 'createAppRouter',
         routeSpecs: const [RouteSpec(className: 'HomeView', path: '/')],
       );
-      final source = DartEmitter(
-        useNullSafetySyntax: true,
-      ).visitLibrary(lib).toString();
+      final source = DartEmitter(useNullSafetySyntax: true)
+          .visitLibrary(lib)
+          .toString();
       expect(source, contains('GoRouter'));
       expect(source, contains('createAppRouter'));
       expect(source, contains('HomeViewRoute.path'));
@@ -29,9 +29,9 @@ void main() {
           ),
         ],
       );
-      final source = DartEmitter(
-        useNullSafetySyntax: true,
-      ).visitLibrary(lib).toString();
+      final source = DartEmitter(useNullSafetySyntax: true)
+          .visitLibrary(lib)
+          .toString();
       expect(
         source,
         contains(
@@ -46,9 +46,9 @@ void main() {
         functionName: 'createAppRouter',
         routeSpecs: const [RouteSpec(className: 'HomeView', path: '/')],
       );
-      final source = DartEmitter(
-        useNullSafetySyntax: true,
-      ).visitLibrary(lib).toString();
+      final source = DartEmitter(useNullSafetySyntax: true)
+          .visitLibrary(lib)
+          .toString();
       expect(source, contains('const HomeView()'));
     });
   });

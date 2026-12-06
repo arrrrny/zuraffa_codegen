@@ -32,9 +32,8 @@ void main() {
       ..writeAsStringSync('generated: $relPath\n');
     final digest = sha256.convert(file.readAsBytesSync()).toString();
     final name = relPath.replaceAll('/', '__').replaceAll('.dart', '');
-    File(
-      '${root.path}/.zfa/receipts/$name.json',
-    ).writeAsStringSync(jsonEncode({'artifact': relPath, 'sha256': digest}));
+    File('${root.path}/.zfa/receipts/$name.json')
+        .writeAsStringSync(jsonEncode({'artifact': relPath, 'sha256': digest}));
   }
 
   test('a matching receipt is ok', () {
@@ -61,18 +60,16 @@ void main() {
   });
 
   test('a receipt naming no artifact is not ok', () {
-    File(
-      '${root.path}/.zfa/receipts/empty.json',
-    ).writeAsStringSync(jsonEncode({'sha256': 'x'}));
+    File('${root.path}/.zfa/receipts/empty.json')
+        .writeAsStringSync(jsonEncode({'sha256': 'x'}));
     final check = verifier().check('.zfa/receipts/empty.json');
     expect(check.ok, isFalse);
     expect(check.reason, contains('no artifact'));
   });
 
   test('a receipt with no digest is not ok', () {
-    File(
-      '${root.path}/.zfa/receipts/nodigest.json',
-    ).writeAsStringSync(jsonEncode({'artifact': 'lib/x.zfa.dart'}));
+    File('${root.path}/.zfa/receipts/nodigest.json')
+        .writeAsStringSync(jsonEncode({'artifact': 'lib/x.zfa.dart'}));
     final check = verifier().check('.zfa/receipts/nodigest.json');
     expect(check.ok, isFalse);
     expect(check.reason, contains('no sha256'));
@@ -89,9 +86,8 @@ void main() {
 
   test('a drifted digest is not ok', () {
     receiptFor('lib/generated/product.zfa.dart');
-    File(
-      '${root.path}/lib/generated/product.zfa.dart',
-    ).writeAsStringSync('tampered\n');
+    File('${root.path}/lib/generated/product.zfa.dart')
+        .writeAsStringSync('tampered\n');
     final check = verifier().check(
       '.zfa/receipts/lib__generated__product.zfa.json',
     );

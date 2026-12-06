@@ -45,12 +45,10 @@ void main() {
     );
 
     final plugin = ThemePlugin(spec: _spec);
-    File(
-      '${lib.path}/zfa_theme_spec.dart',
-    ).writeAsStringSync(plugin.emitThemeSpec() + _concreteStub);
-    File(
-      '${lib.path}/theme_service.dart',
-    ).writeAsStringSync(plugin.emitThemeService());
+    File('${lib.path}/zfa_theme_spec.dart')
+        .writeAsStringSync(plugin.emitThemeSpec() + _concreteStub);
+    File('${lib.path}/theme_service.dart')
+        .writeAsStringSync(plugin.emitThemeService());
 
     final pubCache = Platform.environment['PUB_CACHE'];
     final get = Process.runSync(

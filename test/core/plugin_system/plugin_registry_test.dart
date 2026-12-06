@@ -184,16 +184,14 @@ void main() {
     });
 
     test('merge keeps every reason from both sides', () {
-      final merged = ValidationResult.failure([
-        'a',
-      ]).merge(ValidationResult.failure(['b']));
+      final merged = ValidationResult.failure(['a'])
+          .merge(ValidationResult.failure(['b']));
       expect(merged.reasons, ['a', 'b']);
     });
 
     test('merge of two successes stays valid', () {
-      final merged = ValidationResult.success(
-        'one',
-      ).merge(ValidationResult.success());
+      final merged = ValidationResult.success('one')
+          .merge(ValidationResult.success());
       expect(merged.isValid, isTrue);
       expect(merged.message, 'one');
     });

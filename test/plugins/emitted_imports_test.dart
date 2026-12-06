@@ -80,9 +80,8 @@ void main() {
       )..parent.createSync(recursive: true);
       sandboxConfig.writeAsStringSync(packageConfig.readAsStringSync());
 
-      final emitted = File(
-        p.join(sandbox.path, repositoryPath),
-      ).readAsStringSync();
+      final emitted = File(p.join(sandbox.path, repositoryPath))
+          .readAsStringSync();
 
       // The kernel + annotation imports are allocated from the references...
       expect(
@@ -117,8 +116,7 @@ void main() {
 /// The repository contract the plugin plans for `Product`.
 Future<List<FileOperation>> _repositoryOperations() async {
   final context = GenerationContext.create(fileSystem: InMemoryFileSystem());
-  final plan = await RepositoryPlugin(
-    entities: const ['Product'],
-  ).plan(context);
+  final plan = await RepositoryPlugin(entities: const ['Product'])
+      .plan(context);
   return plan.operations;
 }

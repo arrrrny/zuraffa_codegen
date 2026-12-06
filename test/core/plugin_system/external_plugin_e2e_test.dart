@@ -10,9 +10,9 @@ void main() {
   test(
     'a sample external plugin loads and contributes a GeneratedFileSpec',
     () async {
-      final pluginPath = File(
-        'test/fixtures/sample_external_plugin.dart',
-      ).absolute.path;
+      final pluginPath = File('test/fixtures/sample_external_plugin.dart')
+          .absolute
+          .path;
       final config = ExternalPluginConfig(
         id: 'zfa.sample',
         command: Platform.resolvedExecutable,

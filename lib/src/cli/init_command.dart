@@ -21,8 +21,10 @@ import 'verify_command.dart';
 
 /// Runs one external command in [workingDirectory]. Injectable so tests never
 /// invoke the real Dart toolchain.
-typedef InitRunner =
-    Future<ProcessResult> Function(List<String> argv, String workingDirectory);
+typedef InitRunner = Future<ProcessResult> Function(
+  List<String> argv,
+  String workingDirectory,
+);
 
 /// Builds the `init` command.
 ///

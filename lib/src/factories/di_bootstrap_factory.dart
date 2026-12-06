@@ -332,8 +332,8 @@ final class DiBootstrapFactory {
   });
 
   /// A `const Duration(milliseconds: n)` literal.
-  Expression _durationLiteral(Duration duration) =>
-      refer('Duration').constInstance(<Expression>[], <String, Expression>{
+  Expression _durationLiteral(Duration duration) => refer('Duration')
+      .constInstance(<Expression>[], <String, Expression>{
         'milliseconds': literalNum(duration.inMilliseconds),
       });
 

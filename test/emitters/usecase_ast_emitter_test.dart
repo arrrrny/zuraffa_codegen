@@ -285,45 +285,42 @@ void main() {
       );
     });
 
-    test(
-      'a durable spec with no phases, a bad version or blank phase fields is refused',
-      () {
-        expect(
-          () => emitter.emit(
-            durableSpec(
-              identityFields: const <String>['id'],
-              phases: const <DurablePhaseSpec>[],
-            ),
+    test('a durable spec with no phases, a bad version or blank phase fields is refused', () {
+      expect(
+        () => emitter.emit(
+          durableSpec(
+            identityFields: const <String>['id'],
+            phases: const <DurablePhaseSpec>[],
           ),
-          throwsA(
-            isA<ArgumentError>().having(
-              (e) => e.message.toString(),
-              'message',
-              contains('at least one'),
-            ),
+        ),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message.toString(),
+            'message',
+            contains('at least one'),
           ),
-        );
-        expect(
-          () => emitter.emit(durableSpec(taskVersion: 0)),
-          throwsA(isA<ArgumentError>()),
-        );
-        expect(
-          () => emitter.emit(
-            durableSpec(
-              phases: const <DurablePhaseSpec>[
-                DurablePhaseSpec(
-                  name: 'step',
-                  inputType: '',
-                  outputType: 'O',
-                  executeExpression: 'Result.ok(phaseInput)',
-                ),
-              ],
-            ),
+        ),
+      );
+      expect(
+        () => emitter.emit(durableSpec(taskVersion: 0)),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(
+        () => emitter.emit(
+          durableSpec(
+            phases: const <DurablePhaseSpec>[
+              DurablePhaseSpec(
+                name: 'step',
+                inputType: '',
+                outputType: 'O',
+                executeExpression: 'Result.ok(phaseInput)',
+              ),
+            ],
           ),
-          throwsA(isA<ArgumentError>()),
-        );
-      },
-    );
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
 
     test(
       'duplicate dependency names and duplicate phase names are refused',
@@ -444,8 +441,7 @@ void main() {
       () {
         final source = emitter.emit(
           durableSpec(
-            identityExpression:
-                "(input) => <String, Object?>{'key': '\${input.tenantId}:\${input.refundId}'}",
+            identityExpression: "(input) => <String, Object?>{'key': '\${input.tenantId}:\${input.refundId}'}",
           ),
         );
 
@@ -493,34 +489,31 @@ void main() {
       },
     );
 
-    test(
-      'a phase executeExpression body is wrapped as an async two-parameter lambda',
-      () {
-        final source = emitter.emit(
-          durableSpec(
-            dependencies: const <UseCaseDependencySpec>[
-              UseCaseDependencySpec(type: 'RefundLedger', name: 'ledger'),
-            ],
-            phases: const <DurablePhaseSpec>[
-              DurablePhaseSpec(
-                name: 'issue_refund',
-                inputType: 'RefundRequest',
-                outputType: 'RefundReceipt',
-                executeExpression: 'ledger.post(phaseInput, runtime.context)',
-              ),
-            ],
-          ),
-        );
+    test('a phase executeExpression body is wrapped as an async two-parameter lambda', () {
+      final source = emitter.emit(
+        durableSpec(
+          dependencies: const <UseCaseDependencySpec>[
+            UseCaseDependencySpec(type: 'RefundLedger', name: 'ledger'),
+          ],
+          phases: const <DurablePhaseSpec>[
+            DurablePhaseSpec(
+              name: 'issue_refund',
+              inputType: 'RefundRequest',
+              outputType: 'RefundReceipt',
+              executeExpression: 'ledger.post(phaseInput, runtime.context)',
+            ),
+          ],
+        ),
+      );
 
-        expect(
-          source,
-          containsIgnoringWhitespace(
-            'execute: (phaseInput, runtime) async =>\n'
-            '              ledger.post(phaseInput, runtime.context),',
-          ),
-        );
-      },
-    );
+      expect(
+        source,
+        containsIgnoringWhitespace(
+          'execute: (phaseInput, runtime) async =>\n'
+          '              ledger.post(phaseInput, runtime.context),',
+        ),
+      );
+    });
 
     test('phase wire codecs default to strict fromWire / toWire', () {
       final source = emitter.emit(durableSpec());
@@ -1028,173 +1021,159 @@ void main() {
       );
     });
 
-    test(
-      'a spec the auditor would reject as ZFA009 is refused before emission',
-      () {
-        // validate() and the auditor must agree, so a file that would fail
-        // `zfa proof check --strict` is never produced in the first place.
-        const auditor = BoundaryHygieneAuditor();
-        for (final bad in <String>[
-          "(input) => <String, Object?>{'id': input.id, 't': DateTime.now()}",
-          "(input) => <String, Object?>{'id': input.id, 'n': Random().nextInt(9)}",
-          "(input) => <String, Object?>{'id': input.id, 'k': const Uuid().v4()}",
-        ]) {
-          final diagnostics = emitter.validate(
-            durableSpec(
-              identityFields: const <String>[],
-              identityExpression: bad,
-            ),
-          );
-          expect(diagnostics, isNotEmpty, reason: 'validate missed: $bad');
+    test('a spec the auditor would reject as ZFA009 is refused before emission', () {
+      // validate() and the auditor must agree, so a file that would fail
+      // `zfa proof check --strict` is never produced in the first place.
+      const auditor = BoundaryHygieneAuditor();
+      for (final bad in <String>[
+        "(input) => <String, Object?>{'id': input.id, 't': DateTime.now()}",
+        "(input) => <String, Object?>{'id': input.id, 'n': Random().nextInt(9)}",
+        "(input) => <String, Object?>{'id': input.id, 'k': const Uuid().v4()}",
+      ]) {
+        final diagnostics = emitter.validate(
+          durableSpec(
+            identityFields: const <String>[],
+            identityExpression: bad,
+          ),
+        );
+        expect(diagnostics, isNotEmpty, reason: 'validate missed: $bad');
 
-          final source =
-              'ZfaTask<Object?, Object?> f(dynamic input) => '
-              'ZfaTask<Object?, Object?>(extractIdentity: $bad);';
-          final audited = auditor.auditSource(
-            source: source,
-            filePath: 'lib/application/probe.dart',
-          );
-          expect(audited, isNotEmpty, reason: 'auditor missed: $bad');
-        }
-      },
-    );
+        final source =
+            'ZfaTask<Object?, Object?> f(dynamic input) => '
+            'ZfaTask<Object?, Object?>(extractIdentity: $bad);';
+        final audited = auditor.auditSource(
+          source: source,
+          filePath: 'lib/application/probe.dart',
+        );
+        expect(audited, isNotEmpty, reason: 'auditor missed: $bad');
+      }
+    });
   });
 
   group('emitted output compiles clean and runs against the real core API', () {
-    test(
-      'emitted standard + durable use cases analyze clean and execute in an isolated VM',
-      () async {
-        final tempDir = await Directory.systemTemp.createTemp(
-          'zfa_emitter_vm_runtime_',
-        );
-        addTearDown(() {
-          if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
-        });
+    test('emitted standard + durable use cases analyze clean and execute in an isolated VM', () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'zfa_emitter_vm_runtime_',
+      );
+      addTearDown(() {
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
 
-        final standardSource = emitter.emit(
-          const UseCaseSpec(
-            name: 'LookupAccount',
-            inputType: 'LookupAccountInput',
-            outputType: 'AccountSummary',
-            imports: <String>['vm_models.dart'],
-            dependencies: <UseCaseDependencySpec>[
-              UseCaseDependencySpec(
-                type: 'AccountRepository',
-                name: 'accountRepository',
-              ),
-            ],
-            executeExpression:
-                'accountRepository.fetchSummary(input.accountId, context)',
-          ),
-        );
+      final standardSource = emitter.emit(
+        const UseCaseSpec(
+          name: 'LookupAccount',
+          inputType: 'LookupAccountInput',
+          outputType: 'AccountSummary',
+          imports: <String>['vm_models.dart'],
+          dependencies: <UseCaseDependencySpec>[
+            UseCaseDependencySpec(
+              type: 'AccountRepository',
+              name: 'accountRepository',
+            ),
+          ],
+          executeExpression:
+              'accountRepository.fetchSummary(input.accountId, context)',
+        ),
+      );
 
-        final durableSource = emitter.emit(
-          const UseCaseSpec(
-            name: 'TransferFunds',
-            inputType: 'TransferInput',
-            outputType: 'TransferReceipt',
-            isDurable: true,
-            imports: <String>['vm_models.dart'],
-            dependencies: <UseCaseDependencySpec>[
-              UseCaseDependencySpec(
-                type: 'LedgerService',
-                name: 'ledgerService',
-              ),
-            ],
-            identityFields: <String>['tenantId', 'transferId'],
-            phases: <DurablePhaseSpec>[
-              DurablePhaseSpec(
-                name: 'debitSource',
-                inputType: 'TransferInput',
-                outputType: 'DebitHold',
-                executeExpression:
-                    'ledgerService.debit(phaseInput, runtime.context)',
-              ),
-              DurablePhaseSpec(
-                name: 'creditDestination',
-                inputType: 'DebitHold',
-                outputType: 'TransferReceipt',
-                executeExpression:
-                    'ledgerService.credit(phaseInput, runtime.context)',
-              ),
-            ],
-          ),
-        );
+      final durableSource = emitter.emit(
+        const UseCaseSpec(
+          name: 'TransferFunds',
+          inputType: 'TransferInput',
+          outputType: 'TransferReceipt',
+          isDurable: true,
+          imports: <String>['vm_models.dart'],
+          dependencies: <UseCaseDependencySpec>[
+            UseCaseDependencySpec(type: 'LedgerService', name: 'ledgerService'),
+          ],
+          identityFields: <String>['tenantId', 'transferId'],
+          phases: <DurablePhaseSpec>[
+            DurablePhaseSpec(
+              name: 'debitSource',
+              inputType: 'TransferInput',
+              outputType: 'DebitHold',
+              executeExpression:
+                  'ledgerService.debit(phaseInput, runtime.context)',
+            ),
+            DurablePhaseSpec(
+              name: 'creditDestination',
+              inputType: 'DebitHold',
+              outputType: 'TransferReceipt',
+              executeExpression:
+                  'ledgerService.credit(phaseInput, runtime.context)',
+            ),
+          ],
+        ),
+      );
 
-        await File(
-          p.join(tempDir.path, 'vm_models.dart'),
-        ).writeAsString(_vmRuntimeModelsSource);
-        await File(
-          p.join(tempDir.path, 'lookup_account_usecase.zfa.dart'),
-        ).writeAsString(standardSource);
-        await File(
-          p.join(tempDir.path, 'transfer_funds_usecase.zfa.dart'),
-        ).writeAsString(durableSource);
-        await File(
-          p.join(tempDir.path, 'vm_runtime_main.dart'),
-        ).writeAsString(_vmRuntimeHarnessSource);
+      await File(p.join(tempDir.path, 'vm_models.dart'))
+          .writeAsString(_vmRuntimeModelsSource);
+      await File(p.join(tempDir.path, 'lookup_account_usecase.zfa.dart'))
+          .writeAsString(standardSource);
+      await File(p.join(tempDir.path, 'transfer_funds_usecase.zfa.dart'))
+          .writeAsString(durableSource);
+      await File(p.join(tempDir.path, 'vm_runtime_main.dart'))
+          .writeAsString(_vmRuntimeHarnessSource);
 
-        // Analyze with this package's resolved dependency set: the emitted
-        // code is checked against the exact `zuraffa_core` the generator is
-        // built against, which is what a consumer of the emitted code sees.
-        await _materializePackageConfig(tempDir);
-        final analyze = await Process.run(Platform.resolvedExecutable, [
-          'analyze',
-          '--fatal-infos',
-          tempDir.path,
-        ], workingDirectory: tempDir.path);
-        expect(
-          analyze.exitCode,
-          0,
-          reason: 'emitted output does not analyze clean:\n${analyze.stdout}',
-        );
+      // Analyze with this package's resolved dependency set: the emitted
+      // code is checked against the exact `zuraffa_core` the generator is
+      // built against, which is what a consumer of the emitted code sees.
+      await _materializePackageConfig(tempDir);
+      final analyze = await Process.run(Platform.resolvedExecutable, [
+        'analyze',
+        '--fatal-infos',
+        tempDir.path,
+      ], workingDirectory: tempDir.path);
+      expect(
+        analyze.exitCode,
+        0,
+        reason: 'emitted output does not analyze clean:\n${analyze.stdout}',
+      );
 
-        final receivePort = ReceivePort();
-        final errorPort = ReceivePort();
-        addTearDown(receivePort.close);
-        addTearDown(errorPort.close);
+      final receivePort = ReceivePort();
+      final errorPort = ReceivePort();
+      addTearDown(receivePort.close);
+      addTearDown(errorPort.close);
 
-        await Isolate.spawnUri(
-          Uri.file(p.join(tempDir.path, 'vm_runtime_main.dart')),
-          const <String>[],
-          receivePort.sendPort,
-          onError: errorPort.sendPort,
-        );
+      await Isolate.spawnUri(
+        Uri.file(p.join(tempDir.path, 'vm_runtime_main.dart')),
+        const <String>[],
+        receivePort.sendPort,
+        onError: errorPort.sendPort,
+      );
 
-        final rawOutcome = await Future.any<Object?>(<Future<Object?>>[
-          receivePort.first,
-          errorPort.first.then(
-            (err) => throw StateError('Uncaught isolate error: $err'),
-          ),
-        ]);
+      final rawOutcome = await Future.any<Object?>(<Future<Object?>>[
+        receivePort.first,
+        errorPort.first.then(
+          (err) => throw StateError('Uncaught isolate error: $err'),
+        ),
+      ]);
 
-        final report = (rawOutcome! as Map<Object?, Object?>)
-            .cast<String, Object?>();
-        expect(report['status'], 'OK');
-        expect(report['accountOwner'], 'Ada Lovelace');
-        // Task id is core's canonical form: `Name@v<version>#<canonical json>`.
-        expect(
-          report['registeredTaskId'],
-          'TransferFunds@v1#{"tenantId":"ten-42","transferId":"tr-99"}',
-        );
-        expect(report['receiptId'], 'rcpt-hold-tr-99');
-        // Per-step ledger counts, asserted inside the isolate and reported
-        // back: first run, idempotent replay (no phase runs), a distinct
-        // identity (both phases), and crash recovery (debit skipped, credit).
-        expect(report['firstRunDebitCalls'], 1);
-        expect(report['firstRunCreditCalls'], 1);
-        expect(report['replayDebitCalls'], 1);
-        expect(report['replayCreditCalls'], 1);
-        expect(report['distinctDebitCalls'], 2);
-        expect(report['distinctCreditCalls'], 2);
-        expect(report['recoveryDebitCalls'], 2);
-        expect(report['recoveryCreditCalls'], 3);
-        expect(report['checkpointCount'], 2);
-        expect(report['replayReceiptId'], 'rcpt-hold-tr-99');
-        expect(report['recoveryStatus'], 'resumed');
-      },
-      timeout: const Timeout(Duration(minutes: 5)),
-    );
+      final report = (rawOutcome! as Map<Object?, Object?>)
+          .cast<String, Object?>();
+      expect(report['status'], 'OK');
+      expect(report['accountOwner'], 'Ada Lovelace');
+      // Task id is core's canonical form: `Name@v<version>#<canonical json>`.
+      expect(
+        report['registeredTaskId'],
+        'TransferFunds@v1#{"tenantId":"ten-42","transferId":"tr-99"}',
+      );
+      expect(report['receiptId'], 'rcpt-hold-tr-99');
+      // Per-step ledger counts, asserted inside the isolate and reported
+      // back: first run, idempotent replay (no phase runs), a distinct
+      // identity (both phases), and crash recovery (debit skipped, credit).
+      expect(report['firstRunDebitCalls'], 1);
+      expect(report['firstRunCreditCalls'], 1);
+      expect(report['replayDebitCalls'], 1);
+      expect(report['replayCreditCalls'], 1);
+      expect(report['distinctDebitCalls'], 2);
+      expect(report['distinctCreditCalls'], 2);
+      expect(report['recoveryDebitCalls'], 2);
+      expect(report['recoveryCreditCalls'], 3);
+      expect(report['checkpointCount'], 2);
+      expect(report['replayReceiptId'], 'rcpt-hold-tr-99');
+      expect(report['recoveryStatus'], 'resumed');
+    }, timeout: const Timeout(Duration(minutes: 5)));
   });
 }
 

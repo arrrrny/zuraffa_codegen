@@ -66,9 +66,8 @@ void main() {
 
   test('a missing file is reported as drift', () async {
     await seedGoodTree();
-    File(
-      '${zuraffaDir.path}/lib/src/capabilities/system_clock_provider.dart',
-    ).deleteSync();
+    File('${zuraffaDir.path}/lib/src/capabilities/system_clock_provider.dart')
+        .deleteSync();
 
     final result = await SelfHostVerifier().verify(
       manifest: manifest,
@@ -134,27 +133,24 @@ void main() {
     expect(result.drifted, contains('zuraffa/lib/src/hand_added.dart'));
   });
 
-  test(
-    'strict mode ignores placeholder dotfiles the emitter never produced',
-    () async {
-      await seedGoodTree();
-      // `arrrrny/zuraffa` ships lib/src/plugins/skeleton/models/.gitkeep (#589);
-      // the emitter never produces it, but it must not fail a clean checkout.
-      File('${zuraffaDir.path}/lib/src/plugins/skeleton/models/.gitkeep')
-        ..createSync(recursive: true)
-        ..writeAsStringSync('');
+  test('strict mode ignores placeholder dotfiles the emitter never produced', () async {
+    await seedGoodTree();
+    // `arrrrny/zuraffa` ships lib/src/plugins/skeleton/models/.gitkeep (#589);
+    // the emitter never produces it, but it must not fail a clean checkout.
+    File('${zuraffaDir.path}/lib/src/plugins/skeleton/models/.gitkeep')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('');
 
-      final result = await SelfHostVerifier().verify(
-        manifest: manifest,
-        zuraffaDir: zuraffaDir.path,
-        zuraffaFlutterDir: zuraffaFlutterDir.path,
-        strict: true,
-      );
+    final result = await SelfHostVerifier().verify(
+      manifest: manifest,
+      zuraffaDir: zuraffaDir.path,
+      zuraffaFlutterDir: zuraffaFlutterDir.path,
+      strict: true,
+    );
 
-      expect(result.ok, isTrue, reason: 'drifted: ${result.drifted}');
-      expect(result.drifted, isEmpty);
-    },
-  );
+    expect(result.ok, isTrue, reason: 'drifted: ${result.drifted}');
+    expect(result.drifted, isEmpty);
+  });
 
   test(
     'non-strict mode ignores an extra file the emitter never produced',

@@ -121,15 +121,13 @@ void main() {
       const spec = BootstrapSpec(backend: BootstrapStorageBackend.jsonl);
       expect(spec.resolvedStorageClassName, 'JsonlDurableStorage');
       expect(
-        const BootstrapSpec(
-          backend: BootstrapStorageBackend.sqlite,
-        ).resolvedStorageClassName,
+        const BootstrapSpec(backend: BootstrapStorageBackend.sqlite)
+            .resolvedStorageClassName,
         'SqliteDurableStorage',
       );
       expect(
-        const BootstrapSpec(
-          backend: BootstrapStorageBackend.inMemory,
-        ).resolvedStorageClassName,
+        const BootstrapSpec(backend: BootstrapStorageBackend.inMemory)
+            .resolvedStorageClassName,
         'InMemoryTaskStorage',
       );
       expect(

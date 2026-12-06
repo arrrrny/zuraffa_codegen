@@ -22,20 +22,17 @@ void main() {
     );
 
     for (final mechanism in ['Remote', 'Local', 'InMemory']) {
-      test(
-        '$mechanism dataSource is a final class implementing the repository',
-        () {
-          final out = emit(RepositoryFactory.dataSource('User', mechanism));
-          expect(
-            out,
-            contains(
-              'final class ${mechanism}UserDataSource implements UserRepository',
-            ),
-          );
-          // No *Impl suffix anywhere in the emitted class name.
-          expect(out, isNot(contains('Impl')));
-        },
-      );
+      test('$mechanism dataSource is a final class implementing the repository', () {
+        final out = emit(RepositoryFactory.dataSource('User', mechanism));
+        expect(
+          out,
+          contains(
+            'final class ${mechanism}UserDataSource implements UserRepository',
+          ),
+        );
+        // No *Impl suffix anywhere in the emitted class name.
+        expect(out, isNot(contains('Impl')));
+      });
     }
 
     test('dataSource decodes at the ingress boundary with fromWire', () {

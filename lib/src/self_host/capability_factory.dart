@@ -241,9 +241,9 @@ final class CapabilityFactory {
                   ),
                 )
                 ..initializers.add(
-                  refer(
-                    '_random',
-                  ).assign(refer('Random').call([refer('seed')])).code,
+                  refer('_random')
+                      .assign(refer('Random').call([refer('seed')]))
+                      .code,
                 ),
             ),
           )

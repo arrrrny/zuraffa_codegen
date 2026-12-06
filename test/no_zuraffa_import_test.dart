@@ -40,43 +40,40 @@ void main() {
     },
   );
 
-  test(
-    'guard matches export, deferred, and conditional package:zuraffa/ directives',
-    () {
-      final importRe = RegExp(
-        r'''(?:import|export)\s+[^;]*['"]package:zuraffa/''',
+  test('guard matches export, deferred, and conditional package:zuraffa/ directives', () {
+    final importRe = RegExp(
+      r'''(?:import|export)\s+[^;]*['"]package:zuraffa/''',
+    );
+
+    const forbiddenDirectives = <String>[
+      "import 'package:zuraffa/foo.dart';",
+      'import "package:zuraffa/bar.dart" deferred as bar;',
+      "export 'package:zuraffa/barrel.dart';",
+      "export 'src/a.dart' if (dart.library.io) 'package:zuraffa/io.dart';",
+      "import 'dart:io' if (condition) 'package:zuraffa/x.dart';",
+    ];
+
+    for (final directive in forbiddenDirectives) {
+      expect(
+        importRe.hasMatch(directive),
+        isTrue,
+        reason: 'guard must reject directive: $directive',
       );
+    }
 
-      const forbiddenDirectives = <String>[
-        "import 'package:zuraffa/foo.dart';",
-        'import "package:zuraffa/bar.dart" deferred as bar;',
-        "export 'package:zuraffa/barrel.dart';",
-        "export 'src/a.dart' if (dart.library.io) 'package:zuraffa/io.dart';",
-        "import 'dart:io' if (condition) 'package:zuraffa/x.dart';",
-      ];
+    const allowedDirectives = <String>[
+      "import 'dart:io';",
+      "import 'package:zuraffa_core/zuraffa_core.dart';",
+      "import 'package:zorphy/zorphy.dart';",
+      "export 'src/generated.zfa.dart';",
+    ];
 
-      for (final directive in forbiddenDirectives) {
-        expect(
-          importRe.hasMatch(directive),
-          isTrue,
-          reason: 'guard must reject directive: $directive',
-        );
-      }
-
-      const allowedDirectives = <String>[
-        "import 'dart:io';",
-        "import 'package:zuraffa_core/zuraffa_core.dart';",
-        "import 'package:zorphy/zorphy.dart';",
-        "export 'src/generated.zfa.dart';",
-      ];
-
-      for (final directive in allowedDirectives) {
-        expect(
-          importRe.hasMatch(directive),
-          isFalse,
-          reason: 'guard must allow directive: $directive',
-        );
-      }
-    },
-  );
+    for (final directive in allowedDirectives) {
+      expect(
+        importRe.hasMatch(directive),
+        isFalse,
+        reason: 'guard must allow directive: $directive',
+      );
+    }
+  });
 }

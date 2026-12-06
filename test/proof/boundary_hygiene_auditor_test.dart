@@ -293,21 +293,24 @@ void main() {
       expect(audit(), isEmpty);
     });
 
-    test('still rejects a buildTask method on a plain (non-durable) UseCase', () {
-      write(
-        'lib/application/checkout_order_usecase.dart',
-        'final class CheckoutOrderUseCase {\n'
-            '  ZfaTask<CheckoutIntent, String> buildTask(CheckoutIntent input) {\n'
-            '    throw UnimplementedError();\n'
-            '  }\n'
-            '}\n',
-      );
+    test(
+      'still rejects a buildTask method on a plain (non-durable) UseCase',
+      () {
+        write(
+          'lib/application/checkout_order_usecase.dart',
+          'final class CheckoutOrderUseCase {\n'
+              '  ZfaTask<CheckoutIntent, String> buildTask(CheckoutIntent input) {\n'
+              '    throw UnimplementedError();\n'
+              '  }\n'
+              '}\n',
+        );
 
-      final violations = audit();
-      expect(violations, hasLength(1));
-      expect(violations.single.code, 'ZFA006');
-      expect(violations.single.message, contains('buildTask'));
-    });
+        final violations = audit();
+        expect(violations, hasLength(1));
+        expect(violations.single.code, 'ZFA006');
+        expect(violations.single.message, contains('buildTask'));
+      },
+    );
   });
 
   group('ZFA007 — no lifecycle booleans', () {

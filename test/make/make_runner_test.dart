@@ -141,9 +141,8 @@ void main() {
     );
     expect(outcome.exitCode, ExitProtocol.success);
     expect(
-      File(
-        '${temp.path}/lib/src/domain/entities/product/product.dart',
-      ).existsSync(),
+      File('${temp.path}/lib/src/domain/entities/product/product.dart')
+          .existsSync(),
       isTrue,
     );
   });
@@ -208,9 +207,8 @@ void main() {
 
       expect(seed.readAsStringSync(), before);
       expect(
-        File(
-          '${temp.path}/lib/src/domain/entities/product/product.dart',
-        ).existsSync(),
+        File('${temp.path}/lib/src/domain/entities/product/product.dart')
+            .existsSync(),
         isFalse,
         reason: 'a failing chain commits nothing',
       );

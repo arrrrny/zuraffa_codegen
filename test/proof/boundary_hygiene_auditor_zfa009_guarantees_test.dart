@@ -192,10 +192,8 @@ ZfaTask<Object?, Object?> build(Object? input, ZfaContext context) =>
       expect(named.single.message, isNot(contains('secure')));
     });
 
-    test(
-      'a prefixed ZfaTask (core.ZfaTask) is still recognised by its simple name',
-      () {
-        final v = audit009('''
+    test('a prefixed ZfaTask (core.ZfaTask) is still recognised by its simple name', () {
+      final v = audit009('''
 ZfaTask<Object?, Object?> build(Object? input, ZfaContext context) =>
     core.ZfaTask<Object?, Object?>(
       name: 'T', version: 1, input: input,
@@ -203,25 +201,21 @@ ZfaTask<Object?, Object?> build(Object? input, ZfaContext context) =>
       phases: const <Object?>[],
     );
 ''');
-        expect(v, hasLength(1));
-      },
-    );
+      expect(v, hasLength(1));
+    });
   });
 
   group('guarantee 2 — intent parameter scoping', () {
-    test(
-      'every closure parameter name scopes the permission (input, item, i)',
-      () {
-        for (final name in const <String>['input', 'item', 'i']) {
-          final v = audit009(
-            taskWith(
-              "($name) => <String, Object?>{'a': $name.deadline, 'b': $name.traceId, 'c': $name.clock}",
-            ),
-          );
-          expect(v, isEmpty, reason: 'parameter "$name" must be permitted');
-        }
-      },
-    );
+    test('every closure parameter name scopes the permission (input, item, i)', () {
+      for (final name in const <String>['input', 'item', 'i']) {
+        final v = audit009(
+          taskWith(
+            "($name) => <String, Object?>{'a': $name.deadline, 'b': $name.traceId, 'c': $name.clock}",
+          ),
+        );
+        expect(v, isEmpty, reason: 'parameter "$name" must be permitted');
+      }
+    });
 
     test(
       'a parameter named like a context receiver still permits its members',
@@ -237,18 +231,15 @@ ZfaTask<Object?, Object?> build(Object? input, ZfaContext context) =>
       },
     );
 
-    test(
-      'this.context.spanId is flagged through a this-rooted property access',
-      () {
-        final v = audit009(
-          taskWith(
-            "(input) => <String, Object?>{'id': input, 's': this.context.spanId}",
-          ),
-        );
-        expect(v, hasLength(1));
-        expect(v.single.message, contains('this.context.spanId'));
-      },
-    );
+    test('this.context.spanId is flagged through a this-rooted property access', () {
+      final v = audit009(
+        taskWith(
+          "(input) => <String, Object?>{'id': input, 's': this.context.spanId}",
+        ),
+      );
+      expect(v, hasLength(1));
+      expect(v.single.message, contains('this.context.spanId'));
+    });
 
     test('private and short receiver aliases are flagged (_context, ctx)', () {
       for (final receiver in const <String>['_context', 'ctx']) {
@@ -349,16 +340,19 @@ ZfaTask<Object?, Object?> build(Object? input, ZfaContext context) =>
   });
 
   group('guarantee 3 — one finding per ephemeral chain (the observable contract)', () {
-    test('context.clock.nowMillis is ONE finding, reported at context.clock', () {
-      final v = audit009(
-        taskWith(
-          "(input) => <String, Object?>{'id': input, 'n': context.clock.nowMillis}",
-        ),
-      );
-      expect(v, hasLength(1));
-      expect(v.single.message, contains('context.clock'));
-      expect(v.single.message, isNot(contains('nowMillis')));
-    });
+    test(
+      'context.clock.nowMillis is ONE finding, reported at context.clock',
+      () {
+        final v = audit009(
+          taskWith(
+            "(input) => <String, Object?>{'id': input, 'n': context.clock.nowMillis}",
+          ),
+        );
+        expect(v, hasLength(1));
+        expect(v.single.message, contains('context.clock'));
+        expect(v.single.message, isNot(contains('nowMillis')));
+      },
+    );
 
     test('Uuid().v4() is ONE finding, reported at Uuid', () {
       final v = audit009(
@@ -367,38 +361,31 @@ ZfaTask<Object?, Object?> build(Object? input, ZfaContext context) =>
       expect(v, hasLength(1));
     });
 
-    test(
-      'a banned expression nested inside another is reported once each — the outer at its root',
-      () {
-        // The outer node is reported at its root and still descended exactly
-        // once, so the inner banned node surfaces as its own single finding.
-        const nested = <String, String>{
-          // body -> (outer token, inner token)
-          "(input) => <String, Object?>{'n': Random().nextInt(Uuid().v4().length)}":
-              'Random|Uuid',
-          "(input) => <String, Object?>{'n': DateTime.now().add(Duration(microseconds: DateTime.timestamp().microsecondsSinceEpoch))}":
-              'DateTime.now|DateTime.timestamp',
-          "(input) => <String, Object?>{'n': Stopwatch().elapsedTicks + Random().nextInt(9)}":
-              'Stopwatch|Random',
-          "(input) => <String, Object?>{'n': Uuid().v4().substring((Stopwatch()..start()).elapsedTicks)}":
-              'Uuid|Stopwatch',
-          "(input) => <String, Object?>{'n': Random.secure().nextInt(DateTime.now().millisecond)}":
-              'Random|DateTime.now',
-        };
-        for (final entry in nested.entries) {
-          final tokens = entry.value.split('|');
-          final v = audit009(taskWith(entry.key));
-          expect(v, hasLength(2), reason: entry.key);
-          // Source order: the outer (leftmost) token first.
-          expect(
-            v.first.message,
-            contains("'${tokens[0]}'"),
-            reason: entry.key,
-          );
-          expect(v.last.message, contains("'${tokens[1]}'"), reason: entry.key);
-        }
-      },
-    );
+    test('a banned expression nested inside another is reported once each — the outer at its root', () {
+      // The outer node is reported at its root and still descended exactly
+      // once, so the inner banned node surfaces as its own single finding.
+      const nested = <String, String>{
+        // body -> (outer token, inner token)
+        "(input) => <String, Object?>{'n': Random().nextInt(Uuid().v4().length)}":
+            'Random|Uuid',
+        "(input) => <String, Object?>{'n': DateTime.now().add(Duration(microseconds: DateTime.timestamp().microsecondsSinceEpoch))}":
+            'DateTime.now|DateTime.timestamp',
+        "(input) => <String, Object?>{'n': Stopwatch().elapsedTicks + Random().nextInt(9)}":
+            'Stopwatch|Random',
+        "(input) => <String, Object?>{'n': Uuid().v4().substring((Stopwatch()..start()).elapsedTicks)}":
+            'Uuid|Stopwatch',
+        "(input) => <String, Object?>{'n': Random.secure().nextInt(DateTime.now().millisecond)}":
+            'Random|DateTime.now',
+      };
+      for (final entry in nested.entries) {
+        final tokens = entry.value.split('|');
+        final v = audit009(taskWith(entry.key));
+        expect(v, hasLength(2), reason: entry.key);
+        // Source order: the outer (leftmost) token first.
+        expect(v.first.message, contains("'${tokens[0]}'"), reason: entry.key);
+        expect(v.last.message, contains("'${tokens[1]}'"), reason: entry.key);
+      }
+    });
 
     test(
       'sibling map entries are each audited — no dedup ACROSS expressions',
@@ -463,22 +450,19 @@ ZfaTask<Object?, Object?> build(Object? input, ZfaContext context) =>
       );
     }
 
-    test(
-      'a DateTime member outside the ban set is not flagged, bare or called',
-      () {
-        for (final member in const <String>['utc', 'parse']) {
-          expect(
-            audit009(
-              taskWith(
-                "(input) => <String, Object?>{'id': input, 't': DateTime.$member}",
-              ),
+    test('a DateTime member outside the ban set is not flagged, bare or called', () {
+      for (final member in const <String>['utc', 'parse']) {
+        expect(
+          audit009(
+            taskWith(
+              "(input) => <String, Object?>{'id': input, 't': DateTime.$member}",
             ),
-            isEmpty,
-            reason: 'bare DateTime.$member',
-          );
-        }
-      },
-    );
+          ),
+          isEmpty,
+          reason: 'bare DateTime.$member',
+        );
+      }
+    });
 
     test('a non-DateTime receiver named like a static is left alone', () {
       final v = audit009(
