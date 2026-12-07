@@ -1,0 +1,269 @@
+/// The mutation-scope inventory gate (AGENTS.md rule 11, "Mutation gate").
+///
+/// `zuraffa_core` and `zorphy` each carry one manifest; this repo partitions the
+/// same rule across three (`mutation-scope.xml`, `-catalog`, `-di-bootstrap`)
+/// because the CI sweep shades those trees separately. Three manifests are
+/// still one scope, so the invariant is the same: **every hand-written
+/// `lib/**/*.dart` file is either swept or recorded as deliberately unswept,
+/// and no generated output is ever either.**
+///
+/// The recorded-unswept half lives in `mutation-scope-exempt.txt`, one
+/// `<path><TAB><reason>` per line, sorted. `zorphy` exempts its proof layer the
+/// same way — by declaration, reported, never hidden — and the reason is what
+/// makes that different from a file nobody remembered to list.
+library;
+
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+const String _scopeManifests = 'mutation-scope.xml';
+const String _catalogManifest = 'mutation-scope-catalog.xml';
+const String _diBootstrapManifest = 'mutation-scope-di-bootstrap.xml';
+const String _exemptRegistry = 'mutation-scope-exempt.txt';
+
+/// The three suffixes the builders write in place (`build_to: source`).
+final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
+
+/// The `<file>` entries a `mutation_test` manifest declares.
+Set<String> scopedTargets(String manifestXml) =>
+    RegExp('<file>([^<]+)</file>')
+        .allMatches(manifestXml)
+        .map((m) => m.group(1)!.trim())
+        .toSet();
+
+/// The `<command group="test">` bodies a manifest declares.
+List<String> manifestCommands(String manifestXml) =>
+    RegExp('<command group="test">([^<]+)</command>')
+        .allMatches(manifestXml)
+        .map((m) => m.group(1)!.trim())
+        .toList();
+
+/// The version this repo pins in every manifest header.
+String? manifestVersion(String manifestXml) =>
+    RegExp('<mutations version="([^"]+)">').firstMatch(manifestXml)?.group(1);
+
+/// `path<TAB>reason` declarations from the exemption registry.
+Map<String, String> exemptDeclarations(String registrySource) {
+  final declared = <String, String>{};
+  for (final raw in registrySource.split('\n')) {
+    final line = raw.trimRight();
+    if (line.isEmpty || line.trimLeft().startsWith('#')) continue;
+    final tab = line.indexOf('\t');
+    if (tab < 0) {
+      declared[line.trim()] = '';
+      continue;
+    }
+    declared[line.substring(0, tab).trim()] = line.substring(tab + 1).trim();
+  }
+  return declared;
+}
+
+/// Every normalized `.dart` path under [rootDir].
+List<String> dartFilesUnder(String rootDir) {
+  final directory = Directory(rootDir);
+  if (!directory.existsSync()) return const <String>[];
+  return directory
+      .listSync(recursive: true)
+      .whereType<File>()
+      .map((file) => file.path.replaceAll(r'\', '/'))
+      .where((path) => path.endsWith('.dart'))
+      .toList(growable: false)
+    ..sort();
+}
+
+/// Hand-written sources that are in neither a manifest nor the registry: a file
+/// that entered `lib/` and was never decided on.
+Set<String> undecidedSources({
+  required Iterable<String> libFiles,
+  required Set<String> scoped,
+  required Map<String, String> exempt,
+}) => libFiles
+    .where((path) => !generatedPart.hasMatch(path))
+    .where((path) => !scoped.contains(path) && !exempt.containsKey(path))
+    .toSet();
+
+/// Generated output that leaked into a manifest or the registry.
+///
+/// A generated part in scope is worse than a missing hand-written file: its
+/// mutant set is emitted boilerplate, so the gate would report survivors no
+/// hand-written test can kill.
+Set<String> generatedInScope({
+  required Set<String> scoped,
+  required Map<String, String> exempt,
+}) => {
+  ...scoped.where(generatedPart.hasMatch),
+  ...exempt.keys.where(generatedPart.hasMatch),
+};
+
+/// Declared paths that name nothing on disk.
+Set<String> ghostDeclarations({
+  required Set<String> scoped,
+  required Map<String, String> exempt,
+  required bool Function(String path) exists,
+}) => {
+  ...scoped.where((path) => !exists(path)),
+  ...exempt.keys.where((path) => !exists(path)),
+};
+
+/// Registry entries without a reason: an exemption nobody can review.
+Set<String> unreasonedExemptions(Map<String, String> exempt) =>
+    exempt.entries.where((e) => e.value.isEmpty).map((e) => e.key).toSet();
+
+/// Files declared by more than one manifest, which the sweep would mutate twice.
+Map<String, List<String>> multiplyDeclared(
+  Map<String, Set<String>> byManifest,
+) {
+  final owners = <String, List<String>>{};
+  for (final entry in byManifest.entries) {
+    for (final path in entry.value) {
+      (owners[path] ??= <String>[]).add(entry.key);
+    }
+  }
+  owners.removeWhere((_, manifests) => manifests.length < 2);
+  return owners;
+}
+
+/// The manifest set this repo commits, in the order the CI shards run them.
+const List<String> manifests = <String>[
+  _scopeManifests,
+  _catalogManifest,
+  _diBootstrapManifest,
+];
+
+void main() {
+  final libFiles = dartFilesUnder('lib');
+  final byManifest = <String, Set<String>>{
+    for (final manifest in manifests)
+      manifest: File(manifest).existsSync()
+          ? scopedTargets(File(manifest).readAsStringSync())
+          : const <String>{},
+  };
+  final scoped = byManifest.values.expand((paths) => paths).toSet();
+  final exempt = File(_exemptRegistry).existsSync()
+      ? exemptDeclarations(File(_exemptRegistry).readAsStringSync())
+      : const <String, String>{};
+
+  group('mutation scope inventory (AGENTS.md rule 11)', () {
+    test('every hand-written lib/**/*.dart source is swept or exempt-by-declaration', () {
+      expect(libFiles, isNotEmpty);
+
+      expect(
+        undecidedSources(libFiles: libFiles, scoped: scoped, exempt: exempt),
+        isEmpty,
+        reason:
+            'AGENTS.md: a hand-written lib/**/*.dart source is either added to '
+            'a mutation-scope manifest or declared in $_exemptRegistry with a '
+            'reason, in the PR that adds it. Anything else is never swept, so '
+            'its mutants are neither killed nor reported.',
+      );
+    });
+
+    test('no generated output is a scope member or an exemption', () {
+      expect(
+        generatedInScope(scoped: scoped, exempt: exempt),
+        isEmpty,
+        reason:
+            'Generated `*.zorphy.dart` / `*.g.dart` / `*.zfa.dart` output is '
+            'emitted boilerplate: mutating it grades the generator, and an '
+            'equivalent mutant in it would cost a hand-written exclusion proof. '
+            'Cover each library with the emitted '
+            'test/contracts/<library>_zorphy_contract_test.dart suite; opt into '
+            'an audit sweep with `--include-generated` instead of listing it.',
+      );
+    });
+
+    test('no file is declared by two manifests', () {
+      final doubled = multiplyDeclared(byManifest);
+      expect(
+        doubled,
+        isEmpty,
+        reason:
+            'Shards would mutate these files twice and count their mutants '
+            'twice in the aggregate: $doubled',
+      );
+    });
+
+    test('no manifest entry or exemption is a ghost', () {
+      expect(
+        ghostDeclarations(
+          scoped: scoped,
+          exempt: exempt,
+          exists: (path) => File(path).existsSync(),
+        ),
+        isEmpty,
+        reason:
+            'A declaration that names nothing makes the gate pass over nothing. '
+            'Delete the entry; a renamed file needs its new path, not a stale '
+            'one left to rot.',
+      );
+    });
+
+    test('every exemption carries a reason', () {
+      expect(
+        unreasonedExemptions(exempt),
+        isEmpty,
+        reason:
+            'An exemption without a reason is indistinguishable from a file '
+            'nobody remembered to list. State why the file is out of the sweep.',
+      );
+    });
+
+    test('every manifest pins the mutation_test schema version and a test command', () {
+      for (final manifest in manifests) {
+        final xml = File(manifest).readAsStringSync();
+        expect(
+          manifestVersion(xml),
+          '1.2',
+          reason:
+              '$manifest must pin `<mutations version="1.2">`: it is the schema '
+              'mutation_test reads, and an unpinned manifest silently follows '
+              'whatever the resolved tool declares.',
+        );
+        expect(
+          manifestCommands(xml),
+          isNotEmpty,
+          reason:
+              '$manifest declares no `<command group="test">` to sweep with.',
+        );
+      }
+    });
+
+    test('every generated part is paired with a non-empty contract suite', () {
+      final parts = libFiles.where(generatedPart.hasMatch).toList()..sort();
+      expect(
+        parts,
+        isNotEmpty,
+        reason:
+            'No generated part found: either the build_runner output moved or '
+            'the zorphy:zorphy_contract_test builder stopped running.',
+      );
+
+      final unpaired = <String>[];
+      for (final part in parts) {
+        // Non-`zorphy` output has no emitted suite; `*.g.dart` / `*.zfa.dart`
+        // are pinned by the generator's own golden gates instead.
+        if (!part.endsWith('.zorphy.dart')) continue;
+        // `lib/src/a/b.zorphy.dart` -> `test/contracts/src/a/b_zorphy_contract_test.dart`
+        final relative = part.substring(
+          'lib/'.length,
+          part.length - '.zorphy.dart'.length,
+        );
+        final suite = 'test/contracts/${relative}_zorphy_contract_test.dart';
+        if (!File(suite).existsSync() ||
+            !File(suite).readAsStringSync().contains('void main(')) {
+          unpaired.add('$part -> $suite');
+        }
+      }
+
+      expect(
+        unpaired,
+        isEmpty,
+        reason:
+            'A part outside mutation scope is covered only by its emitted '
+            'contract suite. Re-run `dart run build_runner build '
+            '--delete-conflicting-outputs`.',
+      );
+    });
+  });
+}

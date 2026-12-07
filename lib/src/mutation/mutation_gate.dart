@@ -1,14 +1,16 @@
 /// Up-front `mutation_gate` (ZCG-001 / issue #35).
 ///
-/// Two fail-closed capabilities the v8 epic's acceptance criteria name:
+/// One fail-closed capability: **TDD file-pairing** — every hand-written source
+/// under a configured `lib/src/**` tree has a paired `test/**_test.dart` mirror.
+/// `tool/mutation_gate.dart` is the CLI over it.
 ///
-///   1. **TDD file-pairing** — every hand-written source under a configured
-///      `lib/src/**` tree has a paired `test/**_test.dart` mirror.
-///   2. **A bounded, deterministic mutation runner** — driven by
-///      `mutation-scope.xml`, it applies one textual mutation at a time to the
-///      configured target files, runs the configured test command, and counts a
-///      mutant as *survived* when the suite still passes. `--strict` succeeds
-///      only at `survivedCount == 0`.
+/// The sweep itself is not here. This repo used to carry its own textual mutant
+/// runner (apply a mutation, run the suite, count survivors) — a third engine
+/// beside `zorphy`'s and `zuraffa_core`'s, with its own scope resolver and its
+/// own report model. It is deleted: `zuraffa_mutation_gate` +
+/// `mutation_test` supply the engine, the scope resolver and the xunit grading
+/// for all three repos, and `scripts/mutation_gate.sh` is this repo's adapter
+/// over them.
 ///
 /// The module is pure-Dart and emits no code, so it holds no `StringBuffer`:
 /// the no_string_buffer conformance gate scans all of `lib/`.
