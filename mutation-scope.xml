@@ -24,6 +24,12 @@
     <file>lib/src/core/builder/patterns/form_patterns.dart</file>
     <file>lib/src/core/builder/patterns/service_patterns.dart</file>
     <file>lib/src/core/builder/patterns/vpc_patterns.dart</file>
+    <file>lib/src/core/plugin_system/cycle_exception.dart</file>
+    <file>lib/src/core/plugin_system/default_registry.dart</file>
+    <file>lib/src/dda/compiler/plugin_discovery.dart</file>
+    <file>lib/src/dda/models/decorator_ast.dart</file>
+    <file>lib/src/dda/plugins/di/di_dda_plugin.dart</file>
+    <file>lib/src/dda/plugins/middleware/middleware_dda_plugin.dart</file>
     <file>lib/src/mutation/mutation_gate.dart</file>
     <file>lib/src/plugins/cache/cache_plugin.dart</file>
     <file>lib/src/plugins/controller/controller_plugin.dart</file>
@@ -75,6 +81,13 @@
     <file>lib/zuraffa_codegen.dart</file>
   </files>
   <commands>
-    <command group="test">dart test test/mutation test/core/builder test/plugins</command>
+    <!-- `test/core`, not `test/core/builder`: the scope already names files from
+         other `test/core/**` trees (plugin_system, transaction, ast), and a
+         command that does not reach a scoped file's tests makes every one of its
+         mutants survive — indistinguishable from a file with no assertions. The
+         whole of `test/core` costs +12s per mutant against `test/core/builder`
+         (51s vs 39s measured here) and is what makes the 29 `lib/src/core/**`
+         backlog files gradeable at all. -->
+    <command group="test">dart test test/mutation test/core test/plugins test/dda test/skew test/version_test.dart test/graphql test/factories test/emitters test/make test/proof test/commands test/tdd</command>
   </commands>
 </mutations>
