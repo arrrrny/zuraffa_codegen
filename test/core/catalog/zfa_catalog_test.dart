@@ -64,23 +64,26 @@ void main() {
         registry: PluginRegistry()
           ..register(_StubPlugin('zfa.entity'))
           ..register(_StubPlugin('zfa.route')),
-        input: const ZfaCatalogInput(
+        input: ZfaCatalogInput(
           entities: [
-            ZfaEntitySymbol(
+            ZfaEntitySymbol.fromTrusted(
               name: 'Product',
               principalKey: 'id',
               fields: [
-                ZfaFieldSymbol(name: 'id', valueType: 'String'),
-                ZfaFieldSymbol(name: 'title', valueType: 'String'),
+                ZfaFieldSymbol.fromTrusted(name: 'id', valueType: 'String'),
+                ZfaFieldSymbol.fromTrusted(name: 'title', valueType: 'String'),
               ],
             ),
           ],
-          services: [ZfaServiceSymbol(capability: 'Camera')],
+          services: [ZfaServiceSymbol.fromTrusted(capability: 'Camera')],
           providers: [
-            ZfaProviderSymbol(driver: 'AvFoundation', capability: 'Camera'),
+            ZfaProviderSymbol.fromTrusted(
+              driver: 'AvFoundation',
+              capability: 'Camera',
+            ),
           ],
           routes: [
-            ZfaRouteSymbol(
+            ZfaRouteSymbol.fromTrusted(
               className: 'ProductDetailView',
               path: '/products/:id',
             ),
@@ -128,17 +131,21 @@ void main() {
     test('every section is sorted, so output is byte-identical', () {
       final catalog = ZfaCatalog.fromSymbols(
         registry: PluginRegistry()..register(_StubPlugin('zfa.entity')),
-        input: const ZfaCatalogInput(
+        input: ZfaCatalogInput(
           entities: [
-            ZfaEntitySymbol(
+            ZfaEntitySymbol.fromTrusted(
               name: 'Zebra',
               principalKey: 'id',
-              fields: [ZfaFieldSymbol(name: 'id', valueType: 'String')],
+              fields: [
+                ZfaFieldSymbol.fromTrusted(name: 'id', valueType: 'String'),
+              ],
             ),
-            ZfaEntitySymbol(
+            ZfaEntitySymbol.fromTrusted(
               name: 'Apple',
               principalKey: 'id',
-              fields: [ZfaFieldSymbol(name: 'id', valueType: 'String')],
+              fields: [
+                ZfaFieldSymbol.fromTrusted(name: 'id', valueType: 'String'),
+              ],
             ),
           ],
         ),
@@ -155,7 +162,7 @@ void main() {
     test('an empty input still emits every section as an empty list', () {
       final catalog = ZfaCatalog.fromSymbols(
         registry: PluginRegistry(),
-        input: const ZfaCatalogInput(),
+        input: ZfaCatalogInput(),
       );
       final json = catalog.toJson();
       for (final key in const [
@@ -177,10 +184,18 @@ void main() {
       () {
         final catalog = ZfaCatalog.fromSymbols(
           registry: PluginRegistry(),
-          input: const ZfaCatalogInput(
+          input: ZfaCatalogInput(
             entities: [
-              ZfaEntitySymbol(name: 'Product', principalKey: 'id'),
-              ZfaEntitySymbol(name: 'Product', principalKey: 'id'),
+              ZfaEntitySymbol.fromTrusted(
+                name: 'Product',
+                principalKey: 'id',
+                fields: const [],
+              ),
+              ZfaEntitySymbol.fromTrusted(
+                name: 'Product',
+                principalKey: 'id',
+                fields: const [],
+              ),
             ],
           ),
         );
@@ -204,24 +219,30 @@ void main() {
       // Routes: same className, paths in reverse order.
       final catalog = ZfaCatalog.fromSymbols(
         registry: PluginRegistry(),
-        input: const ZfaCatalogInput(
+        input: ZfaCatalogInput(
           entities: [
-            ZfaEntitySymbol(
+            ZfaEntitySymbol.fromTrusted(
               name: 'Product',
               principalKey: 'id',
               fields: [
-                ZfaFieldSymbol(name: 'title', valueType: 'String'),
-                ZfaFieldSymbol(name: 'id', valueType: 'String'),
+                ZfaFieldSymbol.fromTrusted(name: 'title', valueType: 'String'),
+                ZfaFieldSymbol.fromTrusted(name: 'id', valueType: 'String'),
               ],
             ),
           ],
           providers: [
-            ZfaProviderSymbol(driver: 'AvFoundation', capability: 'Video'),
-            ZfaProviderSymbol(driver: 'AvFoundation', capability: 'Audio'),
+            ZfaProviderSymbol.fromTrusted(
+              driver: 'AvFoundation',
+              capability: 'Video',
+            ),
+            ZfaProviderSymbol.fromTrusted(
+              driver: 'AvFoundation',
+              capability: 'Audio',
+            ),
           ],
           routes: [
-            ZfaRouteSymbol(className: 'HomeView', path: '/home/b'),
-            ZfaRouteSymbol(className: 'HomeView', path: '/home/a'),
+            ZfaRouteSymbol.fromTrusted(className: 'HomeView', path: '/home/b'),
+            ZfaRouteSymbol.fromTrusted(className: 'HomeView', path: '/home/a'),
           ],
         ),
       );

@@ -64,24 +64,14 @@ class $ProofDiagnostic {
   final String fixHint;
 }
 
-/// The wire and report forms of a [ProofDiagnostic].
+/// The report form of a [ProofDiagnostic].
 ///
-/// The generated archetype owns `==`, `hashCode`, `toString`, `copyWith`,
-/// `toWire`/`fromWire`; the `--json` shape and the one-line report form are
-/// behavior and stay on this extension in the same library.
+/// The generated archetype owns `==`, `hashCode`, `toString`, `copyWith` and
+/// `toWire`/`toJson`/`fromWire` — and its `toWire()` emits exactly the keys
+/// [ProofReport.toJson] documents (`code`, `severity.name`, `filePath`, `line`,
+/// `column`, `message`, `fixHint`), so the wire form needs no hand-written map.
+/// The one-line report form is behavior, so it stays here.
 extension ProofDiagnosticForms on ProofDiagnostic {
-  /// The wire form of this diagnostic, under the keys [ProofReport.toJson]
-  /// documents.
-  Map<String, Object?> toJson() => <String, Object?>{
-    'code': code,
-    'severity': severity.name,
-    'filePath': filePath,
-    'line': line,
-    'column': column,
-    'message': message,
-    'fixHint': fixHint,
-  };
-
   /// `CODE SEVERITY filePath:line:column - message`, the one-line report form.
   String get reportLine =>
       '[$code] ${severity.name.toUpperCase()} '

@@ -919,12 +919,12 @@ class ZfaMcpServer {
 
     final entities = <ZfaEntitySymbol>[
       for (final entry in _listOf(input['entities']))
-        ZfaEntitySymbol(
+        ZfaEntitySymbol.fromTrusted(
           name: _string(_mapOf(entry), 'name'),
           principalKey: _string(_mapOf(entry), 'principalKey'),
           fields: [
             for (final field in _listOf(_mapOf(entry)['fields']))
-              ZfaFieldSymbol(
+              ZfaFieldSymbol.fromTrusted(
                 name: _string(_mapOf(field), 'name'),
                 valueType: _string(_mapOf(field), 'valueType'),
               ),
@@ -934,12 +934,14 @@ class ZfaMcpServer {
 
     final services = <ZfaServiceSymbol>[
       for (final entry in _listOf(input['services']))
-        ZfaServiceSymbol(capability: _string(_mapOf(entry), 'capability')),
+        ZfaServiceSymbol.fromTrusted(
+          capability: _string(_mapOf(entry), 'capability'),
+        ),
     ];
 
     final providers = <ZfaProviderSymbol>[
       for (final entry in _listOf(input['providers']))
-        ZfaProviderSymbol(
+        ZfaProviderSymbol.fromTrusted(
           driver: _string(_mapOf(entry), 'driver'),
           capability: _string(_mapOf(entry), 'capability'),
         ),
@@ -947,7 +949,7 @@ class ZfaMcpServer {
 
     final routes = <ZfaRouteSymbol>[
       for (final entry in _listOf(input['routes']))
-        ZfaRouteSymbol(
+        ZfaRouteSymbol.fromTrusted(
           className: _string(_mapOf(entry), 'className'),
           path: _string(_mapOf(entry), 'path'),
         ),

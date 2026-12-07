@@ -18,13 +18,13 @@ import 'package:zuraffa_codegen/zuraffa_codegen.dart';
 
 /// The entity this tour describes: the shape a `@ZorphyEntity` class resolves
 /// to, with its principal key and fields.
-const ZfaEntitySymbol _product = ZfaEntitySymbol(
+final ZfaEntitySymbol _product = ZfaEntitySymbol.fromTrusted(
   name: 'Product',
   principalKey: 'id',
   fields: [
-    ZfaFieldSymbol(name: 'id', valueType: 'String'),
-    ZfaFieldSymbol(name: 'name', valueType: 'String'),
-    ZfaFieldSymbol(name: 'price', valueType: 'double'),
+    ZfaFieldSymbol.fromTrusted(name: 'id', valueType: 'String'),
+    ZfaFieldSymbol.fromTrusted(name: 'name', valueType: 'String'),
+    ZfaFieldSymbol.fromTrusted(name: 'price', valueType: 'double'),
   ],
 );
 
@@ -37,10 +37,13 @@ void main() {
   // 2. The symbols a build resolves for one entity and one typed route.
   final catalog = ZfaCatalog.fromSymbols(
     registry: registry,
-    input: const ZfaCatalogInput(
+    input: ZfaCatalogInput(
       entities: [_product],
       routes: [
-        ZfaRouteSymbol(className: 'ProductDetailView', path: '/products/:id'),
+        ZfaRouteSymbol.fromTrusted(
+          className: 'ProductDetailView',
+          path: '/products/:id',
+        ),
       ],
     ),
   );
@@ -103,10 +106,13 @@ void _check(PluginRegistry registry, ZfaCatalog catalog) {
   // tests compare emitted source.
   final rebuilt = ZfaCatalog.fromSymbols(
     registry: registry,
-    input: const ZfaCatalogInput(
+    input: ZfaCatalogInput(
       entities: [_product],
       routes: [
-        ZfaRouteSymbol(className: 'ProductDetailView', path: '/products/:id'),
+        ZfaRouteSymbol.fromTrusted(
+          className: 'ProductDetailView',
+          path: '/products/:id',
+        ),
       ],
     ),
   );
