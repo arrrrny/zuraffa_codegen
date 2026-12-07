@@ -26,6 +26,15 @@ part 'mutation_gate.zorphy.dart';
 /// The three suffixes the builders emit in place (`build_to: source`).
 final RegExp _generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
 
+/// Rewrites [path] to forward slashes.
+///
+/// A pairing report is checked in and diffed, so a Windows walk and a POSIX
+/// walk have to produce the same string. Kept as its own seam because the
+/// separator only differs on one platform: asserted directly, it is gradeable
+/// everywhere; inlined into a walk, the POSIX run cannot tell it apart from a
+/// cosmic-ray edit.
+String normalizeSeparators(String path) => path.replaceAll('\\', '/');
+
 /// Whether [path] is a generated part rather than hand-written source.
 ///
 /// A generated part is neither mutated nor paired: `*.zorphy.dart` is emitted
@@ -41,7 +50,7 @@ bool isGeneratedPart(String path) => _generatedPart.hasMatch(path);
 ///
 /// `lib/src/a/b.dart` -> `test/a/b_test.dart`.
 String? pairedTestPath(String sourcePath) {
-  final norm = sourcePath.replaceAll('\\', '/');
+  final norm = normalizeSeparators(sourcePath);
   const prefix = 'lib/src/';
   if (!norm.startsWith(prefix)) return null;
   final rest = norm.substring(prefix.length);
@@ -64,10 +73,14 @@ List<String> findUnpairedSources(String repoRoot, List<String> sourceDirs) {
     if (type == FileSystemEntityType.directory) {
       final root = Directory(p.join(repoRoot, entry));
       for (final entity in root.listSync(recursive: true)) {
-        if (entity is! File || !entity.path.endsWith('.dart')) continue;
-        final rel = p
-            .relative(entity.path, from: repoRoot)
-            .replaceAll('\\', '/');
+        // `pairedTestPath` already refuses anything that is not a `.dart`
+        // under `lib/src/`, so the walk only has to reject non-files; naming
+        // the suffix here as well was a second authority that could only
+        // disagree with the first.
+        if (entity is! File) continue;
+        final rel = normalizeSeparators(
+          p.relative(entity.path, from: repoRoot),
+        );
         final test = pairedTestPath(rel);
         if (test == null) continue;
         if (!File(p.join(repoRoot, test)).existsSync()) unpaired.add(rel);
@@ -75,7 +88,7 @@ List<String> findUnpairedSources(String repoRoot, List<String> sourceDirs) {
       continue;
     }
     if (type != FileSystemEntityType.file) continue;
-    final rel = entry.replaceAll('\\', '/');
+    final rel = normalizeSeparators(entry);
     final test = pairedTestPath(rel);
     if (test == null) continue;
     if (!File(p.join(repoRoot, test)).existsSync()) unpaired.add(rel);
