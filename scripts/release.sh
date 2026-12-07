@@ -174,14 +174,23 @@ fi
 #    the gate is announced but NOT executed: `dart pub get` mutates .dart_tool/
 #    and may hit the network, which would break the "changes nothing / no
 #    network" dry-run promise. The plan still lists every step.
+#
+#    The example resolve is part of the version bump: `example/` depends on
+#    this package by `path: ../`, so `example/pubspec.lock` records the ROOT
+#    manifest's version. The `--no-example` root resolve leaves that recording
+#    stale, and the next `cd example && dart pub get --enforce-lockfile` (or
+#    any consumer of the committed lock) fails with "Unable to satisfy
+#    pubspec.yaml using pubspec.lock" — the drift class filed as #190.
 echo "release gate:"
 if [ "$DRY_RUN" = true ]; then
   echo "  [dry-run] ( cd $ROOT && dart pub get --enforce-lockfile --no-example )"
+  echo "  [dry-run] ( cd $ROOT/example && dart pub get --enforce-lockfile )"
   echo "  [dry-run] ( cd $ROOT && dart format --set-exit-if-changed lib bin test )"
   echo "  [dry-run] ( cd $ROOT && dart analyze lib bin test --fatal-infos )"
   echo "  [dry-run] ( cd $ROOT && dart test -j 2 )"
 else
   ( cd "$ROOT" && run dart pub get --enforce-lockfile --no-example )
+  ( cd "$ROOT/example" && run dart pub get --enforce-lockfile )
   ( cd "$ROOT" && run dart format --set-exit-if-changed lib bin test )
   ( cd "$ROOT" && run dart analyze lib bin test --fatal-infos )
   ( cd "$ROOT" && run dart test -j 2 )

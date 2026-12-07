@@ -28,6 +28,18 @@ void main() {
     });
   });
 
+  group('normalizeSeparators', () {
+    test('rewrites Windows separators so a POSIX and a Windows walk agree', () {
+      expect(normalizeSeparators(r'lib\src\a\b.dart'), 'lib/src/a/b.dart');
+      expect(normalizeSeparators('lib/src/a/b.dart'), 'lib/src/a/b.dart');
+    });
+
+    test('leaves a path with no separator untouched', () {
+      expect(normalizeSeparators('b.dart'), 'b.dart');
+      expect(normalizeSeparators(''), '');
+    });
+  });
+
   group('pairedTestPath', () {
     test('maps lib/src/<stem>.dart to test/<stem>_test.dart', () {
       expect(pairedTestPath('lib/src/a/b.dart'), 'test/a/b_test.dart');
