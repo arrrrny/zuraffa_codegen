@@ -18,7 +18,10 @@ void main() {
     test('declares a stable id', () {
       final plugin = ModulePlugin(module: const ModuleSpec(name: 'M'));
       expect(plugin.id, 'module');
-      expect(plugin.name, isNotEmpty);
+      // Exact, not `isNotEmpty`: the name is the catalog label, and the
+      // `micro-frontend` compound is what a reader parses it as — a `-` -> `+`
+      // edit still reads as a plausible label.
+      expect(plugin.name, 'Module plugin (micro-frontend feature facade)');
     });
   });
 }
