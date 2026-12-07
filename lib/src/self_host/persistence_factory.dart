@@ -11,6 +11,16 @@
 /// and routes every persisted payload through the schema-migration (`migrateWire`)
 /// and strict boundary (`ZorphyWireMode.strict`) seam defined on
 /// `ZorphyEntityDescriptor<T>` and `ZfaStore<T>`.
+///
+/// The three mechanism-backed adapters persist and hydrate for real (issue
+/// #192): `_persist` serializes the entity through `_descriptor.toWire` and
+/// hands the wire map to the adapter's [PersistentStoreRows] driver, `load()`
+/// reads that driver's rows back and decodes them through the same strict
+/// boundary, and `patch` / `delete` keep the backing rows in step. The driver
+/// seam is mechanism-neutral, so no adapter depends on a backend package: a
+/// `hive_ce` box wrapper and a `sqlite3` table wrapper satisfy it, and
+/// `lib/src/persistence/persistent_rows.dart` ships a real `dart:io` driver
+/// (`FileWalRows`) for the write-ahead-log mechanism.
 library;
 
 import 'package:code_builder/code_builder.dart';
@@ -38,12 +48,19 @@ final class PersistenceFactory {
   /// Creates a persistence factory.
   const PersistenceFactory();
 
-  /// Plans the four persistence adapter files in sorted path order.
+  /// Plans the persistence modules in sorted path order.
+  ///
+  /// The rows seam ([_rowsModule]) is planned whenever any mechanism-backed
+  /// adapter is asked for — those adapters are the only consumers of it.
   List<FileOperation> emit({
     required String coreVersion,
     List<PersistenceMechanism> mechanisms = PersistenceMechanism.values,
   }) {
+    final persistent = mechanisms.any(
+      (mechanism) => mechanism != PersistenceMechanism.inMemory,
+    );
     final files = <String, String>{
+      if (persistent) _rowsModule: _emitRows(coreVersion),
       for (final mechanism in mechanisms)
         'lib/src/persistence/${_moduleStem(mechanism)}_store_datasource.dart':
             _emitAdapter(coreVersion, mechanism),
@@ -75,9 +92,11 @@ final class PersistenceFactory {
   /// implementing `ZfaStoreAdapter<T>`.
   String _emitAdapter(String coreVersion, PersistenceMechanism mechanism) {
     final adapterName = _adapterClass(mechanism);
+    final persistent = mechanism != PersistenceMechanism.inMemory;
     final spec = Library((lib) {
       lib.directives.addAll([
         Directive.import('dart:async'),
+        if (persistent) Directive.import(_rowsImport),
         Directive.import(_zuraffaCoreUrl),
         Directive.import(_zorphyAnnotationUrl),
       ]);
@@ -113,11 +132,24 @@ final class PersistenceFactory {
                     _zorphyAnnotationUrl,
                   ),
               ),
+              if (persistent)
+                Field(
+                  (f) => f
+                    ..name = '_rows'
+                    ..modifier = FieldModifier.final$
+                    ..type = refer('PersistentStoreRows', _rowsImport),
+                ),
+              Field(
+                (f) => f
+                  ..name = '_changes'
+                  ..modifier = FieldModifier.final$
+                  ..type = refer('StreamController<Object?>')
+                  ..assignment = Code('StreamController<Object?>.broadcast()'),
+              ),
             ])
             ..constructors.add(
               Constructor(
                 (c) => c
-                  ..constant = true
                   ..requiredParameters.addAll([
                     Parameter(
                       (p) => p
@@ -133,9 +165,20 @@ final class PersistenceFactory {
                         ),
                     ),
                   ])
+                  ..optionalParameters.addAll([
+                    if (persistent)
+                      Parameter(
+                        (p) => p
+                          ..name = 'rows'
+                          ..named = true
+                          ..required = true
+                          ..type = refer('PersistentStoreRows', _rowsImport),
+                      ),
+                  ])
                   ..initializers.addAll([
                     refer('_store').assign(refer('store')).code,
                     refer('_descriptor').assign(refer('descriptor')).code,
+                    if (persistent) refer('_rows').assign(refer('rows')).code,
                   ]),
               ),
             )
@@ -145,9 +188,13 @@ final class PersistenceFactory {
               _readAllMethod(),
               _decodeMethod(),
               _upsertMethod(mechanism),
-              _patchMethod(),
-              _deleteMethod(),
-              if (mechanism != PersistenceMechanism.inMemory) ...[
+              _patchMethod(mechanism),
+              _deleteMethod(mechanism),
+              _queryMethod(),
+              _snapshotMethod(),
+              _watchMethod(),
+              _notifyMethod(),
+              if (persistent) ...[
                 _loadMethod(mechanism),
                 _decodeAllMethod(),
                 _persistMethod(mechanism),
@@ -232,6 +279,7 @@ final class PersistenceFactory {
         'try {\n'
         '  _store.upsert<T>(_descriptor, entity);\n'
         '${mechanism == PersistenceMechanism.inMemory ? '' : '  await _persist(entity);\n'}'
+        '  _notify();\n'
         '  return Result<T, AppFailure>.ok(entity);\n'
         '} on Object catch (error, stackTrace) {\n'
         '  return Result<T, AppFailure>.err(\n'
@@ -244,7 +292,7 @@ final class PersistenceFactory {
       ),
   );
 
-  Method _patchMethod() => Method(
+  Method _patchMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'patch'
       ..returns = refer('Future<Result<T, AppFailure>>', _zuraffaCoreUrl)
@@ -282,11 +330,13 @@ final class PersistenceFactory {
         '    ),\n'
         '  );\n'
         '}\n'
+        '${mechanism == PersistenceMechanism.inMemory ? '' : 'await _persist(next);\n'}'
+        '_notify();\n'
         'return Result<T, AppFailure>.ok(next);',
       ),
   );
 
-  Method _deleteMethod() => Method(
+  Method _deleteMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'delete'
       ..returns = refer('Future<Result<bool, AppFailure>>', _zuraffaCoreUrl)
@@ -299,29 +349,130 @@ final class PersistenceFactory {
             ..type = refer('Object'),
         ),
       )
+      ..body = Code(switch (mechanism) {
+        PersistenceMechanism.inMemory =>
+          '_notify();\n'
+              'return Result<bool, AppFailure>.ok(_store.delete<T>(_descriptor, key));',
+        PersistenceMechanism.hive ||
+        PersistenceMechanism.sqlite ||
+        PersistenceMechanism.fileWal =>
+          'try {\n'
+              '  final removed = _store.delete<T>(_descriptor, key);\n'
+              '  await _rows.erase(_descriptor.typeName, key);\n'
+              '  _notify();\n'
+              '  return Result<bool, AppFailure>.ok(removed);\n'
+              '} on Object catch (error, stackTrace) {\n'
+              '  return Result<bool, AppFailure>.err(\n'
+              '    AppFailure.storage(\n'
+              '      message: \'delete failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+              '      code: \'store.delete.failed\',\n'
+              '    ),\n'
+              '  );\n'
+              '}',
+      }),
+  );
+
+  /// The `ZfaQuery` translation surface (issue #192): the adapter exposes the
+  /// store's typed query, so a consumer translates its predicate through the
+  /// same generated `<Entity>Fields` descriptors instead of hand-filtering.
+  Method _queryMethod() => Method(
+    (m) => m
+      ..name = 'query'
+      ..docs.add(
+        '/// A typed query over this adapter\'s entity type. The optional [where] '
+        'predicate is translated into the store\'s `ZfaQuery`, so filtering and '
+        'ordering run through the generated field descriptors.',
+      )
+      ..returns = refer('ZfaQuery<T>', _zuraffaCoreUrl)
+      ..optionalParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'where'
+            ..named = true
+            ..type = refer('ZorphyFilter<T>?', _zorphyAnnotationUrl),
+        ),
+      )
       ..body = Code(
-        'return Result<bool, AppFailure>.ok(_store.delete<T>(_descriptor, key));',
+        'final base = _store.query<T>(_descriptor);\n'
+        'return where == null ? base : base.where(where);',
       ),
   );
 
+  /// The current snapshot [watch] emits — the same translation [query] gives.
+  Method _snapshotMethod() => Method(
+    (m) => m
+      ..name = '_snapshot'
+      ..returns = refer('List<T>')
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'where'
+            ..type = refer('ZorphyFilter<T>?', _zorphyAnnotationUrl),
+        ),
+      )
+      ..body = Code('return query(where: where).all();'),
+  );
+
+  /// The reactive `watch` surface (issue #192): the current snapshot on listen,
+  /// then a fresh one after every mutation this adapter performs.
+  Method _watchMethod() => Method(
+    (m) => m
+      ..name = 'watch'
+      ..docs.add(
+        '/// Emits the matching entities on listen and again after every '
+        'mutation — the reactive sibling of [query].',
+      )
+      ..returns = refer('Stream<List<T>>')
+      ..modifier = MethodModifier.asyncStar
+      ..optionalParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'where'
+            ..named = true
+            ..type = refer('ZorphyFilter<T>?', _zorphyAnnotationUrl),
+        ),
+      )
+      ..body = Code(
+        'yield _snapshot(where);\n'
+        'yield* _changes.stream.map((_) => _snapshot(where));',
+      ),
+  );
+
+  /// Notifies every [watch] listener that the adapter mutated the store.
+  Method _notifyMethod() => Method(
+    (m) => m
+      ..name = '_notify'
+      ..returns = refer('void')
+      ..body = Code('_changes.add(null);'),
+  );
+
+  /// The real hydration path (issue #192): the rows the mechanism's driver
+  /// persisted, decoded through the strict boundary by [_decodeAllMethod].
   Method _loadMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'load'
       ..returns = refer('Future<Result<List<T>, AppFailure>>', _zuraffaCoreUrl)
       ..modifier = MethodModifier.async
       ..docs.add(
-        '// TODO(#104): hydrate `rows` from the backing store; the decode loop '
-        'below is correct but currently decodes an empty snapshot.',
+        '/// Hydrates every row the backing driver persisted for this entity '
+        'type, each one decoded through the schema-migration and strict '
+        'boundary seam.',
       )
       ..body = Code(switch (mechanism) {
-        PersistenceMechanism.hive =>
-          'final rows = <Map<String, Object?>>[];\n'
-              'return _decodeAll(rows);',
-        PersistenceMechanism.sqlite =>
-          'final rows = <Map<String, Object?>>[];\n'
-              'return _decodeAll(rows);',
+        PersistenceMechanism.hive ||
+        PersistenceMechanism.sqlite ||
         PersistenceMechanism.fileWal =>
-          'final rows = <Map<String, Object?>>[];\n'
+          'final List<Map<String, Object?>> rows;\n'
+              'try {\n'
+              '  rows = await _rows.rows(_descriptor.typeName);\n'
+              '} on Object catch (error, stackTrace) {\n'
+              '  return Result<List<T>, AppFailure>.err(\n'
+              '    AppFailure.storage(\n'
+              '      message: \'load failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+              '      code: \'store.load.failed\',\n'
+              '    ),\n'
+              '  );\n'
+              '}\n'
               'return _decodeAll(rows);',
         PersistenceMechanism.inMemory => 'return readAll();',
       }),
@@ -358,10 +509,13 @@ final class PersistenceFactory {
       ),
   );
 
+  /// The real write path (issue #192): the entity is serialized through the
+  /// descriptor's wire codec and handed to the mechanism's rows driver, so an
+  /// `upsert` that reported success survives the process.
   Method _persistMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = '_persist'
-      ..returns = refer('Future<void>', _zuraffaCoreUrl)
+      ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
       ..requiredParameters.add(
         Parameter(
@@ -370,17 +524,320 @@ final class PersistenceFactory {
             ..type = refer('T'),
         ),
       )
-      ..docs.add(
-        '// TODO(#104): serialize `entity` via `_descriptor.toWire` and hand the '
-        'wire map to the backing driver; the persistence write is a no-op '
-        'scaffold until that driver lands.',
-      )
+      ..docs.add('/// Persists [entity] through the mechanism\'s rows driver.')
       ..body = Code(switch (mechanism) {
-        PersistenceMechanism.hive => 'await Future<void>.value();',
-        PersistenceMechanism.sqlite => 'await Future<void>.value();',
-        PersistenceMechanism.fileWal => 'await Future<void>.value();',
+        PersistenceMechanism.hive ||
+        PersistenceMechanism.sqlite ||
+        PersistenceMechanism.fileWal =>
+          'await _rows.put(\n'
+              '  _descriptor.typeName,\n'
+              '  _descriptor.principalKeyOf(entity),\n'
+              '  _descriptor.toWire(entity),\n'
+              ');',
         PersistenceMechanism.inMemory => 'await Future<void>.value();',
       }),
+  );
+
+  /// Emits `lib/src/persistence/persistent_rows.dart` (issue #192): the
+  /// mechanism-neutral rows seam the three persistent adapters write through,
+  /// plus the real `dart:io` write-ahead-log driver the `file_wal` mechanism
+  /// needs. The seam names no backend package, so a `hive_ce` box wrapper and a
+  /// `sqlite3` table wrapper satisfy it without the emitted facade depending on
+  /// either.
+  String _emitRows(String coreVersion) {
+    final spec = Library((lib) {
+      lib.directives.addAll([
+        Directive.import('dart:async'),
+        Directive.import('dart:convert'),
+        Directive.import('dart:io'),
+      ]);
+      lib.body.addAll([_rowsSeam(), _fileWalRows()]);
+    });
+    return '${_header(coreVersion)}\n\n${CodeBuilderFactory.emit(spec)}';
+  }
+
+  /// The `PersistentStoreRows` seam: three durable row operations, no backend.
+  Class _rowsSeam() => Class(
+    (b) => b
+      ..name = 'PersistentStoreRows'
+      ..abstract = true
+      ..modifier = ClassModifier.interface
+      ..docs.add(
+        '/// The durable rows a persistent store adapter reads and writes its '
+        'wire maps through (ZCG-011 / issue #192).\n'
+        '///\n'
+        '/// The seam is deliberately mechanism-neutral: the `hive_ce` box '
+        'wrapper, the `sqlite3` table wrapper and the emitted [FileWalRows] '
+        'driver all satisfy it, so an adapter never names — and the emitted '
+        'facade never depends on — a backend package.',
+      )
+      ..methods.addAll([
+        Method(
+          (m) => m
+            ..name = 'rows'
+            ..returns = refer('Future<List<Map<String, Object?>>>')
+            ..docs.add(
+              '/// Every row persisted for [collection], in first-write order.',
+            )
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'collection'
+                  ..type = refer('String'),
+              ),
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = 'put'
+            ..returns = refer('Future<void>')
+            ..docs.add(
+              '/// Persists [row] under [key] in [collection], replacing any '
+              'row previously stored under that key.',
+            )
+            ..requiredParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'collection'
+                  ..type = refer('String'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'key'
+                  ..type = refer('Object'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'row'
+                  ..type = refer('Map<String, Object?>'),
+              ),
+            ]),
+        ),
+        Method(
+          (m) => m
+            ..name = 'erase'
+            ..returns = refer('Future<bool>')
+            ..docs.add(
+              '/// Erases the row stored under [key] in [collection], reporting '
+              'whether one was present.',
+            )
+            ..requiredParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'collection'
+                  ..type = refer('String'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'key'
+                  ..type = refer('Object'),
+              ),
+            ]),
+        ),
+      ]),
+  );
+
+  /// The real `dart:io` rows driver: one append-only segment per collection,
+  /// one JSON record per line, last record wins, `erased` records are
+  /// tombstones, and a torn tail line is skipped instead of failing the replay.
+  Class _fileWalRows() => Class(
+    (b) => b
+      ..name = 'FileWalRows'
+      ..modifier = ClassModifier.final$
+      ..implements.add(refer('PersistentStoreRows'))
+      ..docs.add(
+        '/// An append-only, `dart:io`-backed [PersistentStoreRows].\n'
+        '///\n'
+        '/// Each collection lives in its own `<collection>.wal` segment under '
+        '[directoryPath]; every write appends one JSON record, so a replay is '
+        'the fold of that log — last record per key wins, an `erased` record '
+        'removes the key. The directory is created on the first write.',
+      )
+      ..fields.add(
+        Field(
+          (f) => f
+            ..name = 'directoryPath'
+            ..modifier = FieldModifier.final$
+            ..type = refer('String'),
+        ),
+      )
+      ..constructors.add(
+        Constructor(
+          (c) => c
+            ..constant = true
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'directoryPath'
+                  ..named = true
+                  ..required = true
+                  ..toThis = true,
+              ),
+            ),
+        ),
+      )
+      ..methods.addAll([
+        Method(
+          (m) => m
+            ..name = 'rows'
+            ..annotations.add(refer('override'))
+            ..returns = refer('Future<List<Map<String, Object?>>>')
+            ..modifier = MethodModifier.async
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'collection'
+                  ..type = refer('String'),
+              ),
+            )
+            ..body = Code(
+              'return List<Map<String, Object?>>.unmodifiable(\n'
+              '  (await _replay(collection)).values,\n'
+              ');',
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = 'put'
+            ..annotations.add(refer('override'))
+            ..returns = refer('Future<void>')
+            ..modifier = MethodModifier.async
+            ..requiredParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'collection'
+                  ..type = refer('String'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'key'
+                  ..type = refer('Object'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'row'
+                  ..type = refer('Map<String, Object?>'),
+              ),
+            ])
+            ..body = Code(
+              'await _append(collection, <String, Object?>{\n'
+              '  \'key\': \'\$key\',\n'
+              '  \'row\': row,\n'
+              '});',
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = 'erase'
+            ..annotations.add(refer('override'))
+            ..returns = refer('Future<bool>')
+            ..modifier = MethodModifier.async
+            ..requiredParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'collection'
+                  ..type = refer('String'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'key'
+                  ..type = refer('Object'),
+              ),
+            ])
+            ..body = Code(
+              'final persisted = await _replay(collection);\n'
+              'if (persisted.remove(\'\$key\') == null) return false;\n'
+              'await _append(collection, <String, Object?>{\n'
+              '  \'key\': \'\$key\',\n'
+              '  \'erased\': true,\n'
+              '});\n'
+              'return true;',
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = '_replay'
+            ..returns = refer('Future<Map<String, Map<String, Object?>>>')
+            ..modifier = MethodModifier.async
+            ..docs.add(
+              '/// Folds the collection\'s segment into the live rows.',
+            )
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'collection'
+                  ..type = refer('String'),
+              ),
+            )
+            ..body = Code(
+              'final persisted = <String, Map<String, Object?>>{};\n'
+              'final segment = _segment(collection);\n'
+              'if (!segment.existsSync()) return persisted;\n'
+              'for (final line in await segment.readAsLines()) {\n'
+              '  if (line.isEmpty) continue;\n'
+              '  final Object? record;\n'
+              '  try {\n'
+              '    record = jsonDecode(line);\n'
+              '  } on FormatException {\n'
+              '    continue;\n'
+              '  }\n'
+              '  if (record is! Map) continue;\n'
+              '  final key = record[\'key\'];\n'
+              '  final row = record[\'row\'];\n'
+              '  if (key is! String) continue;\n'
+              '  if (row is Map) {\n'
+              '    persisted[key] = <String, Object?>{\n'
+              '      for (final entry in row.entries) \'\${entry.key}\': entry.value,\n'
+              '    };\n'
+              '  } else {\n'
+              '    persisted.remove(key);\n'
+              '  }\n'
+              '}\n'
+              'return persisted;',
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = '_append'
+            ..returns = refer('Future<void>')
+            ..modifier = MethodModifier.async
+            ..docs.add('/// Appends one durable record to the segment.')
+            ..requiredParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'collection'
+                  ..type = refer('String'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'record'
+                  ..type = refer('Map<String, Object?>'),
+              ),
+            ])
+            ..body = Code(
+              'await Directory(directoryPath).create(recursive: true);\n'
+              'await _segment(collection).writeAsString(\n'
+              '  \'\${jsonEncode(record)}\\n\',\n'
+              '  mode: FileMode.append,\n'
+              '  flush: true,\n'
+              ');',
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = '_segment'
+            ..returns = refer('File')
+            ..docs.add('/// The segment file [collection] appends to.')
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'collection'
+                  ..type = refer('String'),
+              ),
+            )
+            ..body = Code('return File(\'\$directoryPath/\$collection.wal\');'),
+        ),
+      ]),
   );
 
   String _header(String coreVersion) =>
@@ -392,3 +849,9 @@ final class PersistenceFactory {
 const String _zuraffaCoreUrl = 'package:zuraffa_core/zuraffa_core.dart';
 const String _zorphyAnnotationUrl =
     'package:zorphy_annotation/zorphy_annotation.dart';
+
+/// The emitted rows module, relative to the emitted package root.
+const String _rowsModule = 'lib/src/persistence/persistent_rows.dart';
+
+/// The sibling import the persistent adapters use for [_rowsModule].
+const String _rowsImport = 'persistent_rows.dart';

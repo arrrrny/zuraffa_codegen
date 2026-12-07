@@ -12,18 +12,37 @@ import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 /// via 100% `package:code_builder`.
 void main() {
   group('PersistenceFactory', () {
-    test('emits the four persistence adapters in sorted path order', () {
-      final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
-      final paths = ops.map((o) => o.path).toList();
+    test(
+      'emits the persistence adapters and the rows seam in sorted order',
+      () {
+        final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
+        final paths = ops.map((o) => o.path).toList();
 
-      expect(paths, orderedEquals(List<String>.from(paths)..sort()));
-      expect(paths, <String>[
-        'lib/src/persistence/file_wal_store_datasource.dart',
-        'lib/src/persistence/hive_store_datasource.dart',
-        'lib/src/persistence/in_memory_store_datasource.dart',
-        'lib/src/persistence/sqlite_store_datasource.dart',
-      ]);
-    });
+        expect(paths, orderedEquals(List<String>.from(paths)..sort()));
+        expect(paths, <String>[
+          'lib/src/persistence/file_wal_store_datasource.dart',
+          'lib/src/persistence/hive_store_datasource.dart',
+          'lib/src/persistence/in_memory_store_datasource.dart',
+          'lib/src/persistence/persistent_rows.dart',
+          'lib/src/persistence/sqlite_store_datasource.dart',
+        ]);
+      },
+    );
+
+    test(
+      'the rows seam is emitted only when a persistent mechanism is asked for '
+      '(issue #192)',
+      () {
+        final ops = const PersistenceFactory().emit(
+          coreVersion: '8.0.0-dev.3',
+          mechanisms: <PersistenceMechanism>[PersistenceMechanism.inMemory],
+        );
+
+        expect(ops.map((o) => o.path), <String>[
+          'lib/src/persistence/in_memory_store_datasource.dart',
+        ]);
+      },
+    );
 
     test('every emitted file carries the proof.v2 header and implements ZfaStoreAdapter<T>', () {
       final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
@@ -41,6 +60,9 @@ void main() {
           ),
           reason: '${op.path} missing proof.v2 header',
         );
+        // The rows seam is not an adapter: it is the driver contract the three
+        // mechanism-backed adapters write through (issue #192).
+        if (op.path.endsWith('persistent_rows.dart')) continue;
         expect(
           content,
           contains('implements ZfaStoreAdapter<T>'),
@@ -81,15 +103,16 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 /// Persistent `InMemoryStoreDataSource<T>` adapter (Layer 3 / ZCG-011).
 final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
     implements ZfaStoreAdapter<T> {
-  const InMemoryStoreDataSource(
-    ZfaStore store,
-    ZorphyEntityDescriptor<T> descriptor,
-  ) : _store = store,
+  InMemoryStoreDataSource(ZfaStore store, ZorphyEntityDescriptor<T> descriptor)
+    : _store = store,
       _descriptor = descriptor;
 
   final ZfaStore _store;
 
   final ZorphyEntityDescriptor<T> _descriptor;
+
+  final StreamController<Object?> _changes =
+      StreamController<Object?>.broadcast();
 
   @override
   ZorphyEntityDescriptor<T> get descriptor {
@@ -117,6 +140,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
   Future<Result<T, AppFailure>> upsert(T entity) async {
     try {
       _store.upsert<T>(_descriptor, entity);
+      _notify();
       return Result<T, AppFailure>.ok(entity);
     } on Object catch (error, stackTrace) {
       return Result<T, AppFailure>.err(
@@ -151,12 +175,34 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         ),
       );
     }
+    _notify();
     return Result<T, AppFailure>.ok(next);
   }
 
   @override
   Future<Result<bool, AppFailure>> delete(Object key) async {
+    _notify();
     return Result<bool, AppFailure>.ok(_store.delete<T>(_descriptor, key));
+  }
+
+  /// A typed query over this adapter's entity type. The optional [where] predicate is translated into the store's `ZfaQuery`, so filtering and ordering run through the generated field descriptors.
+  ZfaQuery<T> query({ZorphyFilter<T>? where}) {
+    final base = _store.query<T>(_descriptor);
+    return where == null ? base : base.where(where);
+  }
+
+  List<T> _snapshot(ZorphyFilter<T>? where) {
+    return query(where: where).all();
+  }
+
+  /// Emits the matching entities on listen and again after every mutation — the reactive sibling of [query].
+  Stream<List<T>> watch({ZorphyFilter<T>? where}) async* {
+    yield _snapshot(where);
+    yield* _changes.stream.map((_) => _snapshot(where));
+  }
+
+  void _notify() {
+    _changes.add(null);
   }
 }
 ''');
@@ -167,8 +213,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
       final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
       for (final op in ops) {
         final content = op.content!;
-        final persistent = !op.path.endsWith('in_memory_store_datasource.dart');
-        if (persistent) {
+        if (_isPersistentAdapter(op.path)) {
           expect(
             content,
             contains('Future<Result<List<T>, AppFailure>> _decodeAll('),
@@ -183,11 +228,187 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
           expect(
             content,
             isNot(contains('_decodeAll')),
-            reason: 'in_memory must not emit the persistent _decodeAll helper',
+            reason:
+                '${op.path} must not emit the persistent-only _decodeAll helper',
           );
         }
       }
     });
+
+    test('persistent load() hydrates from the mechanism rows, not an empty '
+        'snapshot (issue #192)', () {
+      final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
+      for (final op in ops) {
+        if (!_isPersistentAdapter(op.path)) continue;
+        final content = op.content!;
+        expect(
+          content,
+          contains('rows = await _rows.rows(_descriptor.typeName);'),
+          reason: '${op.path} must hydrate its rows from the backing driver',
+        );
+        expect(
+          content,
+          contains('return _decodeAll(rows);'),
+          reason: '${op.path} must hand the hydrated rows to the decode loop',
+        );
+        expect(
+          content,
+          isNot(contains('TODO(#104)')),
+          reason:
+              '${op.path} must not carry a scaffold TODO pointing at a closed '
+              'issue',
+        );
+        expect(
+          content,
+          isNot(contains('await Future<void>.value();')),
+          reason: '${op.path} must not emit the no-op persistence scaffold',
+        );
+      }
+    });
+
+    test('persistent upsert/patch/delete write through the rows seam '
+        '(issue #192)', () {
+      final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
+      for (final op in ops) {
+        if (!_isPersistentAdapter(op.path)) continue;
+        final content = op.content!;
+        expect(
+          content,
+          contains('_descriptor.principalKeyOf(entity),'),
+          reason: '${op.path} must key the persisted row by the principal key',
+        );
+        expect(
+          content,
+          contains('_descriptor.toWire(entity),'),
+          reason: '${op.path} must serialize the entity through toWire',
+        );
+        expect(
+          content,
+          contains('await _rows.erase(_descriptor.typeName, key);'),
+          reason: '${op.path} must erase the persisted row on delete',
+        );
+        expect(
+          content,
+          contains('await _persist(next);'),
+          reason: '${op.path} must persist the patched entity',
+        );
+      }
+    });
+
+    test('every adapter exposes the ZfaQuery translation and the watch stream '
+        '(issue #192)', () {
+      final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
+      for (final op in ops) {
+        if (op.path.endsWith('persistent_rows.dart')) continue;
+        final content = op.content!;
+        expect(
+          content,
+          contains('ZfaQuery<T> query({ZorphyFilter<T>? where})'),
+          reason: '${op.path} must translate a ZfaQuery predicate',
+        );
+        expect(
+          content,
+          contains('return where == null ? base : base.where(where);'),
+          reason: '${op.path} must route the predicate into ZfaQuery.where',
+        );
+        expect(
+          content,
+          contains('Stream<List<T>> watch({ZorphyFilter<T>? where})'),
+          reason: '${op.path} must emit a reactive watch stream',
+        );
+        expect(
+          content,
+          contains('yield _snapshot(where);'),
+          reason: '${op.path} watch must emit the current snapshot on listen',
+        );
+        expect(
+          content,
+          contains('yield* _changes.stream.map((_) => _snapshot(where));'),
+          reason: '${op.path} watch must re-emit after every mutation',
+        );
+      }
+    });
+
+    test(
+      'the emitted rows driver persists across instances (issue #192)',
+      () async {
+        final temp = await Directory.systemTemp.createTemp(
+          'zcg_l3_rows_roundtrip_',
+        );
+        addTearDown(() {
+          if (temp.existsSync()) temp.deleteSync(recursive: true);
+        });
+
+        final rowsOp = const PersistenceFactory()
+            .emit(coreVersion: '8.0.0-dev.3')
+            .firstWhere((o) => o.path.endsWith('persistent_rows.dart'));
+        final lib = Directory('${temp.path}/lib')..createSync(recursive: true);
+        File('${lib.path}/persistent_rows.dart')
+            .writeAsStringSync(rowsOp.content!);
+        File('${temp.path}/pubspec.yaml').writeAsStringSync(
+          'name: l3_rows_roundtrip\n'
+          'environment:\n'
+          '  sdk: ^3.0.0\n',
+        );
+        Directory('${temp.path}/bin').createSync();
+        File('${temp.path}/bin/check.dart').writeAsStringSync(r'''
+import 'dart:io';
+
+import 'package:l3_rows_roundtrip/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('zcg_rows_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  await driver.put('Product', 'p1', <String, Object?>{'name': 'one'});
+  await driver.put('Product', 'p2', <String, Object?>{'name': 'two'});
+  final reopened = FileWalRows(directoryPath: dir.path);
+  final rows = await reopened.rows('Product');
+  stdout.writeln('ROWS=${rows.length}');
+  stdout.writeln('NAMES=${rows.map((row) => row['name']).join(',')}');
+  final replaced = FileWalRows(directoryPath: dir.path);
+  await replaced.put('Product', 'p1', <String, Object?>{'name': 'one-b'});
+  final afterReplace = await FileWalRows(directoryPath: dir.path).rows('Product');
+  stdout.writeln('REPLACED=${afterReplace.map((row) => row['name']).join(',')}');
+  final erased = await reopened.erase('Product', 'p2');
+  stdout.writeln('ERASED=$erased');
+  final absent = await reopened.erase('Product', 'nope');
+  stdout.writeln('ABSENT=$absent');
+  final afterErase = await FileWalRows(directoryPath: dir.path).rows('Product');
+  stdout.writeln('AFTER=${afterErase.map((row) => row['name']).join(',')}');
+  final segment = File('${dir.path}/Product.wal');
+  await segment.writeAsString('{"key": "p9", "row":\n', mode: FileMode.append);
+  final afterTorn = await FileWalRows(directoryPath: dir.path).rows('Product');
+  stdout.writeln('TORN=${afterTorn.length}');
+  dir.deleteSync(recursive: true);
+}
+''');
+
+        final get = await Process.run(Platform.resolvedExecutable, [
+          'pub',
+          'get',
+        ], workingDirectory: temp.path);
+        expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+
+        final run = await Process.run(Platform.resolvedExecutable, [
+          'run',
+          'bin/check.dart',
+        ], workingDirectory: temp.path);
+        expect(
+          run.stderr,
+          isEmpty,
+          reason: 'the emitted rows driver did not run clean:\n${run.stderr}',
+        );
+        expect((run.stdout as String).trim().split('\n'), <String>[
+          'ROWS=2',
+          'NAMES=one,two',
+          'REPLACED=one-b,two',
+          'ERASED=true',
+          'ABSENT=false',
+          'AFTER=one-b',
+          'TORN=1',
+        ]);
+      },
+    );
 
     test('the emitted persistent adapters analyze clean (review #112 🟡)', () async {
       final coreRoot = _zuraffaCorePackageRoot();
@@ -261,6 +482,12 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
     });
   });
 }
+
+/// Whether [path] is one of the three mechanism-backed persistence adapters
+/// (the `in_memory` adapter and the rows seam are not).
+bool _isPersistentAdapter(String path) =>
+    path.endsWith('_store_datasource.dart') &&
+    !path.endsWith('in_memory_store_datasource.dart');
 
 /// Resolves the `zuraffa_core` package root from this package's resolved
 /// `package_config.json`, or `null` when it cannot be found.
