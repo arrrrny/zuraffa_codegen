@@ -35,6 +35,10 @@ void main() {
     test('claims no capability of its own and depends on ui', () {
       final plugin = ViewPlugin();
       expect(plugin.id, 'view');
+      // The exact descriptor string, not `isNotEmpty`: the name is the only
+      // user-visible thing this plugin declares, so an operator mutation in it
+      // (`domain + ui state` -> `domain - ui state`) must fail here.
+      expect(plugin.name, 'View plugin (pure render over domain + ui state)');
       expect(plugin.provides, isEmpty);
       expect(plugin.dependsOn, contains(Capability.ui));
     });
