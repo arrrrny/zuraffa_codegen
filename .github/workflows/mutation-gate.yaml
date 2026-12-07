@@ -157,11 +157,17 @@ jobs:
           # Grade the config the sweep ran, never a re-derived slice:
           # zuraffa_mutation_gate 0.6.0 refuses `--shard` + `--report` because
           # two partitions of one scope disagree as soon as weights are used.
+          #
+          # The path must be THIS shard's manifest. It used to read
+          # `shard-config.xml`, a name no step ever writes — the emit step writes
+          # `shard-<N>.xml` — so the gate exited 2 with "no scope manifest" on
+          # every shard that reached grading, after a sweep that had already
+          # passed. The shards that stayed green were the ones that never ran.
           bash scripts/mutation_gate.sh \
             --base "$BASE" --head HEAD \
             --report shard-out/mutation-test.xunit.xml \
             --require-report \
-            --scope shard-config.xml
+            --scope shard-${{ matrix.shard }}.xml
 
       # Always uploaded: a red shard's manifest is the evidence the aggregator
       # needs to tell "this shard failed" from "this shard never ran".
@@ -186,7 +192,11 @@ jobs:
   # Union == scope, shards disjoint, every shard present. Keeps the historic
   # `mutation-gate` check name so branch protection does not need re-wiring.
   mutation-gate:
-    needs: [tdd-pairing, mutation-scope-shards]
+    # `mutation-scope-check` is the single source of "were shards scheduled":
+    # a lockfile-only or docs-only diff schedules none, and an aggregate that
+    # still demanded twelve manifests failed every such PR against zero
+    # artifacts it could never find.
+    needs: [tdd-pairing, mutation-scope-check, mutation-scope-shards]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -203,6 +213,7 @@ jobs:
         run: dart pub get --enforce-lockfile --no-example
 
       - name: Download shard manifests
+        if: needs.mutation-scope-check.outputs.sweep == 'true'
         uses: actions/download-artifact@v4
         with:
           path: shards
@@ -210,6 +221,7 @@ jobs:
           merge-multiple: true
 
       - name: Shard evidence covers every scope file exactly once
+        if: needs.mutation-scope-check.outputs.sweep == 'true'
         env:
           SHARD_COUNT: ${{ env.shard_count }}
           SCOPE: ${{ env.scope }}
@@ -261,14 +273,28 @@ jobs:
         env:
           SHARDS: ${{ needs.mutation-scope-shards.result }}
           PAIRING: ${{ needs.tdd-pairing.result }}
+          SWEEP: ${{ needs.mutation-scope-check.outputs.sweep }}
         run: |
           set -euo pipefail
           echo "tdd-pairing: $PAIRING"
+          echo "mutation sweep scheduled: $SWEEP"
           echo "mutation scope shards: $SHARDS"
-          for r in "$PAIRING" "$SHARDS"; do
-            if [ "$r" != "success" ]; then
-              echo "FAIL: a gate job did not succeed" >&2
-              exit 1
-            fi
-          done
+
+          if [ "$PAIRING" != "success" ]; then
+            echo "FAIL: the TDD pairing gate did not succeed" >&2
+            exit 1
+          fi
+
+          # No scheduled shards is a pass, not a gap: the scope check already
+          # proved the diff reaches no scoped source, so there is nothing to
+          # grade and nothing was silently dropped.
+          if [ "$SWEEP" != "true" ]; then
+            echo "mutation_gate: PASS — the diff reaches no scoped source, no shards were scheduled"
+            exit 0
+          fi
+
+          if [ "$SHARDS" != "success" ]; then
+            echo "FAIL: the shard sweep did not succeed" >&2
+            exit 1
+          fi
           echo "mutation_gate: PASS — every shard green and the partition is complete"
