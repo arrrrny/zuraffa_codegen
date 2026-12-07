@@ -81,11 +81,14 @@ final class ZuraffaPackageEmitter {
     _addAll(files, const LinkFactory().emit(coreVersion: coreVersion));
     _addAll(
       files,
-      const DiBootstrapFactory().emit(spec: spec, coreVersion: coreVersion),
+      const DiBootstrapFactory().emit(
+        spec: _kAxisSpec,
+        coreVersion: coreVersion,
+      ),
     );
     _addAll(
       files,
-      const TestingFactory().emit(spec: spec, coreVersion: coreVersion),
+      const TestingFactory().emit(spec: _kAxisSpec, coreVersion: coreVersion),
     );
 
     files['lib/zuraffa.dart'] = _barrel(manifest, files.keys);
@@ -98,6 +101,27 @@ final class ZuraffaPackageEmitter {
         FileOperation.create(path: path, content: files[path]!),
     ];
   }
+
+  /// The one axis specification the DI-bootstrap and testing factories emit
+  /// against, declared once (issue #172, the follow-up nit on
+  /// `arrrrny/zuraffa_codegen#135`).
+  ///
+  /// This is `zuraffa_core`'s `ZfaLayerSpec` — the seven-axis descriptor. The
+  /// spec [BarrelFactory] takes is a **different** type that happens to share
+  /// the name (the codegen-owned curated export allowlist in
+  /// `src/self_host/zfa_layer_spec.dart`, whose only field is
+  /// `publicExports`), so the two cannot be folded into one const: the barrel
+  /// keeps its own `const codegen.ZfaLayerSpec()`, this one is the single
+  /// declaration of the emitter's axis spec.
+  static const ZfaLayerSpec _kAxisSpec = ZfaLayerSpec(
+    publicExports: <String>[],
+    persistence: ZfaPersistenceDescriptor.inMemory(),
+    capabilities: ZfaCapabilityDescriptor.clock,
+    links: ZfaLinkDescriptor.inProcess,
+    diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
+    testingContract: ZfaTestingContract(),
+    flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
+  );
 
   /// The `zuraffa` pubspec: `zuraffa_core` plus the manifest's runtime-only
   /// adapters (exactly what the emitted files import — issue #128), and no
@@ -149,6 +173,8 @@ final class ZuraffaPackageEmitter {
           ..sort();
     final library = CodeBuilderFactory.buildLibrary(
       directives: [
+        // Not `_kAxisSpec`: `BarrelFactory` consumes the codegen-owned curated
+        // export allowlist, a different type under the same name (issue #172).
         ...const BarrelFactory().curatedDirectives(
           const codegen.ZfaLayerSpec.fromTrusted(),
         ),
