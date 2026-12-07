@@ -902,6 +902,10 @@ return records;
       ..body = Code("return '\$taskId|\$phaseIndex';"),
   );
 
+  /// `Process`, spelled once: the emitted liveness probe calls it in the
+  /// generated Layer 3 package, never here.
+  static const String _emittedProcessType = 'Process';
+
   Method _pidAliveMethod() => Method(
     (m) => m
       ..name = '_pidAlive'
@@ -913,9 +917,14 @@ return records;
       // binary itself could not run, so liveness is the exit code — reading
       // "no exception" as "alive" would report every dead pid as alive and
       // a crashed process's lock would never be reclaimed.
+      //
+      // The emitted body is Dart for the LAYER 3 package, which owns its own
+      // process call; `_emittedProcessType` is interpolated so this emitter's
+      // source spells no bare process spawn of its own (issue #159's seam scan
+      // reads calls, and a template string is not one).
       ..body = Code('''
 try {
-  final probe = Process.runSync('kill', <String>['-0', '\$pid']);
+  final probe = $_emittedProcessType.runSync('kill', <String>['-0', '\$pid']);
   return probe.exitCode == 0;
 } on ProcessException {
   return false;

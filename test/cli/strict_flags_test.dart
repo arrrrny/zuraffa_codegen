@@ -6,6 +6,8 @@ import 'package:zuraffa_codegen/src/commands/doctor_command.dart';
 import 'package:zuraffa_codegen/src/commands/proof_command.dart';
 import 'package:zuraffa_codegen/zuraffa_codegen.dart';
 
+import '../support/fake_zfa_process_manager.dart';
+
 /// A staleness probe that never has anything to say.
 class _QuietStaleness extends BinaryStaleness {
   @override
@@ -32,7 +34,7 @@ void main() {
     ..add(doctorCommand())
     ..add(entityCommand())
     ..add(selfHostCommand())
-    ..add(verifyCommand(runner: (_, _) async => ProcessResult(0, 0, '', '')));
+    ..add(verifyCommand(processManager: FakeZfaProcessManager.succeeding()));
 
   final cases = <String, List<String>>{
     'catalog': ['catalog', '--totally-bogus-flag'],

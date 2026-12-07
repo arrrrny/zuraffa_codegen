@@ -16,33 +16,28 @@ import '../make/make_chain.dart';
 import '../make/make_runner.dart';
 import 'cli_runner.dart';
 import 'exit_protocol.dart';
+import 'process_manager.dart';
 import 'scaffold.dart';
 import 'verify_command.dart';
 
-/// Runs one external command in [workingDirectory]. Injectable so tests never
-/// invoke the real Dart toolchain.
-typedef InitRunner = Future<ProcessResult> Function(
-  List<String> argv,
-  String workingDirectory,
-);
-
 /// Builds the `init` command.
 ///
-/// [runner] defaults to a real [Process.run]; tests pass a fake so the unit
-/// suite stays hermetic (no pub get / build_runner).
-CliCommand initCommand({InitRunner? runner}) {
-  final run = runner ?? _defaultRunner;
+/// [processManager] defaults to [kLocalZfaProcessManager]; tests pass a
+/// [FakeZfaProcessManager] so the unit suite stays hermetic (no pub get /
+/// build_runner).
+CliCommand initCommand({ZfaProcessManager? processManager}) {
+  final processes = processManager ?? kLocalZfaProcessManager;
   return CliCommand(
     name: 'init',
     usage: 'scaffold a starter app: init <app> [--with-flutter]',
-    run: (args, context) async => _run(args, context, run),
+    run: (args, context) async => _run(args, context, processes),
   );
 }
 
 Future<int> _run(
   List<String> args,
   CliRunContext context,
-  InitRunner run,
+  ZfaProcessManager processes,
 ) async {
   final positional = <String>[];
   var withFlutter = false;
@@ -125,7 +120,11 @@ Future<int> _run(
     ['pub', 'get'],
     ['run', 'build_runner', 'build'],
   ]) {
-    final result = await run(step, appDir.path);
+    final result = await processes.run(
+      resolveDartExecutable(),
+      step,
+      workingDirectory: appDir.path,
+    );
     if (result.exitCode != 0) {
       context.stderr
         ..writeln('`dart ${step.join(' ')}` failed (exit ${result.exitCode})')
@@ -148,12 +147,3 @@ Future<int> _run(
   out.writeln('next: cd $appName && zfa make --all --from chain.yaml');
   return ExitProtocol.success;
 }
-
-Future<ProcessResult> _defaultRunner(
-  List<String> argv,
-  String workingDirectory,
-) => Process.run(
-  resolveDartExecutable(),
-  argv,
-  workingDirectory: workingDirectory,
-);

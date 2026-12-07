@@ -1,0 +1,243 @@
+/// The one process-spawn seam for this package (zuraffa_codegen#159).
+///
+/// Every subprocess the generator launches — `dart pub get`, `dart analyze`,
+/// `git rev-parse`, the mutation gate's test command, an external plugin — goes
+/// through a [ZfaProcessManager]. Before this file existed each caller reached
+/// for `dart:io`'s process spawners directly, so every test of a spawn path
+/// either really spawned `dart` (slow, machine-dependent) or was not written
+/// at all.
+///
+/// **Provenance.** The interface follows the *shape* of `package:process` 5.0.6
+/// (`dart-lang/tools`): an abstract manager with `run` / `runSync` / `start` /
+/// `canRun`, a local implementation over `dart:io`, and a result value type.
+/// The dependency is deliberately NOT taken: `package:process` is 683 lines
+/// across 5 files and imports `file` (5,512) and `platform` (2,471) — ~8,700
+/// transitive lines, including the pluggable filesystem `zuraffa_core`
+/// declined in favour of its own seam. This is a clean-room port of the shape
+/// in roughly a hundred lines, so a future reader can compare the two APIs
+/// directly.
+///
+/// **No tree kill.** `package:process` offers `killPid` with process-group
+/// teardown. `dart:io` cannot `setpgid`, so [ZfaProcess.kill] reaps **the child
+/// pid only** — a grandchild keeps running. A caller that needs a whole process
+/// tree torn down goes through `scripts/bounded-command.sh`, which owns its
+/// process group, never through this seam.
+library;
+
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+/// The finished outcome of one child process.
+final class ZfaProcessResult {
+  const ZfaProcessResult({
+    required this.exitCode,
+    this.stdout = '',
+    this.stderr = '',
+  });
+
+  /// The child's exit code (`-1` when a signal killed it, as `dart:io` reports).
+  final int exitCode;
+
+  /// Everything the child wrote to stdout, decoded as UTF-8.
+  final String stdout;
+
+  /// Everything the child wrote to stderr, decoded as UTF-8.
+  final String stderr;
+}
+
+/// A child process this package started, as data.
+///
+/// A value type rather than a `dart:io` `Process`, so a fake can stand in for a
+/// real child: [stdout] / [stderr] are byte streams, [exitCode] settles once,
+/// [writeLine] appends one line to the child's stdin and flushes it, and [kill]
+/// terminates the child pid (never a process tree — see the library doc).
+final class ZfaProcess {
+  const ZfaProcess({
+    required this.pid,
+    required this.stdout,
+    required this.stderr,
+    required this.exitCode,
+    required this.writeLine,
+    required this.closeStdin,
+    required this.kill,
+  });
+
+  /// The child's process id.
+  final int pid;
+
+  /// The child's standard output.
+  final Stream<List<int>> stdout;
+
+  /// The child's standard error.
+  final Stream<List<int>> stderr;
+
+  /// The exit code, once the child has exited.
+  final Future<int> exitCode;
+
+  /// Writes [line] to the child's stdin followed by a newline, then flushes.
+  final Future<void> Function(String line) writeLine;
+
+  /// Closes the child's stdin, signalling EOF.
+  final Future<void> Function() closeStdin;
+
+  /// Terminates the child pid. A grandchild survives: `dart:io` cannot
+  /// `setpgid`, so tree teardown belongs to `scripts/bounded-command.sh`.
+  final void Function() kill;
+}
+
+/// Starts and observes child processes.
+///
+/// Inject this instead of calling `dart:io`'s `Process` directly: the whole
+/// spawn surface then runs under a fake in tests and under
+/// [LocalZfaProcessManager] in production.
+///
+/// The `dart:io` contract that survives the seam: [run] and [runSync] throw
+/// [ProcessException] when the executable cannot be started at all, exactly as
+/// `dart:io` answers a child that cannot be launched, so a caller that already
+/// catches it keeps working.
+abstract interface class ZfaProcessManager {
+  /// Runs [executable] to completion and captures its output.
+  Future<ZfaProcessResult> run(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+    bool runInShell = false,
+  });
+
+  /// [run], blocking the calling isolate until the child exits.
+  ZfaProcessResult runSync(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+    bool runInShell = false,
+  });
+
+  /// Starts [executable] and hands back the live child for a protocol exchange
+  /// over its stdio (an external plugin's JSON-RPC, for instance).
+  Future<ZfaProcess> start(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+    bool runInShell = false,
+  });
+
+  /// Whether [executable] is startable: an absolute or relative path that
+  /// exists, or a bare name found on `PATH`.
+  ///
+  /// Best effort and advisory — it answers for the shapes this package spawns
+  /// (`dart`, `flutter`, `git`, a plugin binary). It does not consult
+  /// `PATHEXT` on Windows, because nothing here spawns an extension-less
+  /// Windows script.
+  bool canRun(String executable);
+}
+
+/// The real manager: the only place in this package that touches `dart:io`'s
+/// process spawners — `run`, `runSync` and `start`.
+final class LocalZfaProcessManager implements ZfaProcessManager {
+  const LocalZfaProcessManager();
+
+  @override
+  Future<ZfaProcessResult> run(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+    bool runInShell = false,
+  }) async {
+    final result = await Process.run(
+      executable,
+      arguments,
+      workingDirectory: workingDirectory,
+      environment: environment,
+      includeParentEnvironment: includeParentEnvironment,
+      runInShell: runInShell,
+    );
+    return _resultOf(result);
+  }
+
+  @override
+  ZfaProcessResult runSync(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+    bool runInShell = false,
+  }) {
+    final result = Process.runSync(
+      executable,
+      arguments,
+      workingDirectory: workingDirectory,
+      environment: environment,
+      includeParentEnvironment: includeParentEnvironment,
+      runInShell: runInShell,
+    );
+    return _resultOf(result);
+  }
+
+  @override
+  Future<ZfaProcess> start(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+    bool runInShell = false,
+  }) async {
+    final process = await Process.start(
+      executable,
+      arguments,
+      workingDirectory: workingDirectory,
+      environment: environment,
+      includeParentEnvironment: includeParentEnvironment,
+      runInShell: runInShell,
+    );
+    return ZfaProcess(
+      pid: process.pid,
+      stdout: process.stdout,
+      stderr: process.stderr,
+      exitCode: process.exitCode,
+      writeLine: (line) async {
+        process.stdin.writeln(line);
+        await process.stdin.flush();
+      },
+      closeStdin: () => process.stdin.close(),
+      kill: process.kill,
+    );
+  }
+
+  @override
+  bool canRun(String executable) {
+    if (executable.isEmpty) return false;
+    if (p.isAbsolute(executable) || executable.contains(p.separator)) {
+      return File(executable).existsSync();
+    }
+    final path = Platform.environment['PATH'] ?? '';
+    for (final entry in path.split(Platform.isWindows ? ';' : ':')) {
+      if (entry.isEmpty) continue;
+      if (File(p.join(entry, executable)).existsSync()) return true;
+    }
+    return false;
+  }
+
+  static ZfaProcessResult _resultOf(ProcessResult result) => ZfaProcessResult(
+    exitCode: result.exitCode,
+    stdout: '${result.stdout}',
+    stderr: '${result.stderr}',
+  );
+}
+
+/// The manager every caller falls back to when no seam was injected.
+///
+/// One instance, so the package has exactly one `LocalZfaProcessManager`
+/// construction site and a test can assert that the production default is the
+/// real one.
+const ZfaProcessManager kLocalZfaProcessManager = LocalZfaProcessManager();

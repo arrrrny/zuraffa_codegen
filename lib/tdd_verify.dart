@@ -11,6 +11,8 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
 
+import 'src/cli/process_manager.dart';
+
 /// Composable command-line modifiers.
 typedef Modifiers = ({bool quick, bool deep, bool branch, bool noTasks});
 
@@ -122,13 +124,15 @@ Verification runAudit({
   String? verifiedAtOverride,
   bool writeReport = true,
   bool writeTasks = true,
+  ZfaProcessManager? processManager,
 }) {
+  final processes = processManager ?? kLocalZfaProcessManager;
   final profile = _read(p.join(repoRoot, '.specify/memory/tdd-profile.md'));
   final listPath = p.join(featureDir, 'tdd/test-list.md');
   final cyclePath = p.join(featureDir, 'tdd/cycle-log.md');
   final tasksPath = p.join(featureDir, 'tasks.md');
   final feature = p.basename(featureDir);
-  final verifiedAt = verifiedAtOverride ?? _shortSha(repoRoot);
+  final verifiedAt = verifiedAtOverride ?? _shortSha(repoRoot, processes);
 
   if (profile == null || !_exists(listPath)) {
     final missing = profile == null ? 'no tdd-profile.md' : 'no test-list.md';
@@ -152,8 +156,8 @@ Verification runAudit({
 
   final behaviors = _parseTestList(_read(listPath)!);
   final cycles = _parseCycleLog(_read(cyclePath) ?? '');
-  final touched = _touchedFiles(repoRoot, modifiers.branch);
-  final commits = _commits(repoRoot, modifiers.branch);
+  final touched = _touchedFiles(repoRoot, modifiers.branch, processes);
+  final commits = _commits(repoRoot, modifiers.branch, processes);
   final findings = <Finding>[];
   final evidence = <String, Evidence>{};
 
@@ -208,7 +212,7 @@ Verification runAudit({
         : touched.keys.where(_isSource).toList();
     mutationScope =
         "${files.length} ${modifiers.deep ? "touched" : "source"} file(s)";
-    final res = _runMutation(repoRoot, mutationCmd, files);
+    final res = _runMutation(repoRoot, mutationCmd, files, processes);
     mutants.addAll(res.$1);
     mutationMeasured = res.$2;
     for (final m in res.$1.where((m) => m.survived)) {
@@ -359,15 +363,23 @@ int _criteriaCovered(List<Behavior> behaviors, String featureDir) {
 
 // --- git ---------------------------------------------------------------------
 
-List<String> _commits(String root, bool branch) {
-  final range = branch ? _branchRange(root) : 'HEAD';
-  final r = _git(root, ['log', '--format=%h', range]);
+List<String> _commits(
+  String root,
+  bool branch,
+  ZfaProcessManager processes,
+) {
+  final range = branch ? _branchRange(root, processes) : 'HEAD';
+  final r = _git(root, ['log', '--format=%h', range], processes);
   return r.split('\n').where((s) => s.isNotEmpty).toList();
 }
 
-Map<String, String> _touchedFiles(String root, bool branch) {
-  final range = branch ? _branchRange(root) : 'HEAD';
-  final r = _git(root, ['log', '--name-status', '--format=', range]);
+Map<String, String> _touchedFiles(
+  String root,
+  bool branch,
+  ZfaProcessManager processes,
+) {
+  final range = branch ? _branchRange(root, processes) : 'HEAD';
+  final r = _git(root, ['log', '--name-status', '--format=', range], processes);
   final firstTouch = <String, String>{};
   for (final line in r.split('\n')) {
     final m = RegExp(r'^([AMDR])\t(.+)$').firstMatch(line.trimRight());
@@ -376,20 +388,24 @@ Map<String, String> _touchedFiles(String root, bool branch) {
   return firstTouch;
 }
 
-String _branchRange(String root) {
-  final base = _git(root, ['rev-parse', '--verify', 'origin/master']).trim();
+String _branchRange(String root, ZfaProcessManager processes) {
+  final base = _git(
+    root,
+    ['rev-parse', '--verify', 'origin/master'],
+    processes,
+  ).trim();
   final b = base.isNotEmpty ? 'origin/master' : 'master';
   return '$b..HEAD';
 }
 
-String _shortSha(String root) {
-  final s = _git(root, ['rev-parse', '--short', 'HEAD']).trim();
+String _shortSha(String root, ZfaProcessManager processes) {
+  final s = _git(root, ['rev-parse', '--short', 'HEAD'], processes).trim();
   return s.isEmpty ? 'unknown' : s;
 }
 
-String _git(String root, List<String> args) {
+String _git(String root, List<String> args, ZfaProcessManager processes) {
   try {
-    final r = Process.runSync('git', args, workingDirectory: root);
+    final r = processes.runSync('git', args, workingDirectory: root);
     return r.stdout.toString();
   } on ProcessException {
     return '';
@@ -431,13 +447,18 @@ String? _profileMutation(String profile) {
 }
 
 /// Returns (rows, measured). A tool that yields no parseable score is unmeasured.
-(List<Mutant>, bool) _runMutation(String root, String cmd, List<String> files) {
+(List<Mutant>, bool) _runMutation(
+  String root,
+  String cmd,
+  List<String> files,
+  ZfaProcessManager processes,
+) {
   if (files.isEmpty) return (const [], false);
   final substituted = cmd.replaceAll('{files}', files.join(' '));
   final parts = _tokenize(substituted);
   if (parts.isEmpty) return (const [], false);
   try {
-    final r = Process.runSync(
+    final r = processes.runSync(
       parts.first,
       parts.skip(1).toList(),
       workingDirectory: root,

@@ -19,6 +19,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../core/errors/zfa_misuse_error.dart';
+import 'process_manager.dart';
 
 /// The explicit JIT escape hatch. Exactly `1` downgrades a `.dart`
 /// entrypoint to a VM spawn (with one warning line); anything else keeps
@@ -41,15 +42,6 @@ const String kZfaBinaryName = 'zfa_exe';
 
 /// File name of the advisory build lock inside the cache directory.
 const String kZfaBuildLockName = 'build.lock';
-
-/// Runs one compiler command in `workingDirectory`.
-///
-/// Injectable so unit tests never invoke a real `dart compile exe`: the
-/// whole resolution contract is exercised against a fake runner.
-typedef ZfaCompileRunner = Future<ProcessResult> Function(
-  List<String> argv,
-  String workingDirectory,
-);
 
 /// A compile that could not produce a usable artifact.
 ///
@@ -91,8 +83,6 @@ class ZfaCompilationException implements Exception {
 /// writes: no process-global mutable state, so parallel test files and
 /// nested CLI runs contend only through the on-disk build lock.
 abstract final class ZfaExecutable {
-  static final ZfaCompileRunner _defaultCompile = _runCompiler;
-
   /// Whether [path] names a Dart SOURCE entrypoint. Anything else — a
   /// compiled executable, a snapshot, a scripted fake bin — spawns directly.
   static bool isDartScript(String path) => path.endsWith('.dart');
@@ -127,11 +117,12 @@ abstract final class ZfaExecutable {
   ///   `<sourceRoot>/.dart_tool/zfa_cli_bin/` and that artifact is returned.
   ///
   /// A compile that fails, times out or writes nothing throws
-  /// [ZfaCompilationException]. [runner] and [environment] are test seams.
+  /// [ZfaCompilationException]. [processManager] and [environment] are the
+  /// seams: a test injects a fake manager and never invokes `dart compile exe`.
   static Future<String> ensureCompiled(
     String candidate, {
     String? sourceRoot,
-    ZfaCompileRunner? runner,
+    ZfaProcessManager? processManager,
     Map<String, String>? environment,
     Duration? compileTimeout,
   }) async {
@@ -149,7 +140,7 @@ abstract final class ZfaExecutable {
     return _compileCached(
       candidate: candidate,
       sourceRoot: root,
-      runner: runner ?? _defaultCompile,
+      processManager: processManager ?? kLocalZfaProcessManager,
       environment: env,
       compileTimeout: compileTimeout,
     );
@@ -219,7 +210,7 @@ abstract final class ZfaExecutable {
   static Future<String> _compileCached({
     required String candidate,
     required String sourceRoot,
-    required ZfaCompileRunner runner,
+    required ZfaProcessManager processManager,
     required Map<String, String> environment,
     Duration? compileTimeout,
   }) async {
@@ -252,10 +243,16 @@ abstract final class ZfaExecutable {
       if (tmpFile.existsSync()) tmpFile.deleteSync();
 
       final argv = ['dart', 'compile', 'exe', candidate, '--output', tmpPath];
-      final ProcessResult result;
+      final ZfaProcessResult result;
       try {
         final budget = _compileTimeout(environment, override: compileTimeout);
-        result = await runner(argv, sourceRoot).timeout(budget);
+        result = await processManager
+            .run(
+              argv.first,
+              argv.skip(1).toList(),
+              workingDirectory: sourceRoot,
+            )
+            .timeout(budget);
       } on TimeoutException {
         _deleteQuietly(tmpFile);
         final budget = _compileTimeout(environment, override: compileTimeout);
@@ -276,9 +273,7 @@ abstract final class ZfaExecutable {
           command: argv.join(' '),
           exitCode: result.exitCode,
           stderrTail: _tail(
-            '${result.stderr}'.trim().isEmpty
-                ? '${result.stdout}'
-                : '${result.stderr}',
+            result.stderr.trim().isEmpty ? result.stdout : result.stderr,
           ),
         );
       }
@@ -289,7 +284,7 @@ abstract final class ZfaExecutable {
               '"$tmpPath"',
           command: argv.join(' '),
           exitCode: 0,
-          stderrTail: _tail('${result.stderr}'),
+          stderrTail: _tail(result.stderr),
         );
       }
       tmpFile.renameSync(exePath);
@@ -375,13 +370,4 @@ abstract final class ZfaExecutable {
     if (all.length <= lines) return all.join('\n');
     return all.sublist(all.length - lines).join('\n');
   }
-
-  static Future<ProcessResult> _runCompiler(
-    List<String> argv,
-    String workingDirectory,
-  ) => Process.run(
-    argv.first,
-    argv.skip(1).toList(),
-    workingDirectory: workingDirectory,
-  );
 }

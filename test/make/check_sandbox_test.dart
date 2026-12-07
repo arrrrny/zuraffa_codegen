@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/make/check_sandbox.dart';
+import 'package:zuraffa_codegen/src/cli/process_manager.dart';
+
+import '../support/fake_zfa_process_manager.dart';
 
 /// Gate 5 — `zfa make --check` must compile the planned tree without writing
 /// into the project's `lib/` (zuraffa_codegen#124, locked rule 4). The analyzer
@@ -35,7 +38,7 @@ void main() {
       operations: [
         FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
       ],
-      runner: (_, _) async => ProcessResult(0, 0, '', ''),
+      processManager: FakeZfaProcessManager.succeeding(),
     );
     expect(outcome.ok, isFalse);
     expect(outcome.report, contains('package_config.json'));
@@ -47,7 +50,7 @@ void main() {
       operations: [
         FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
       ],
-      runner: (_, _) async => ProcessResult(0, 0, '', ''),
+      processManager: FakeZfaProcessManager.succeeding(),
     );
     expect(outcome.ok, isTrue);
     expect(outcome.report, 'check: analyze clean');
@@ -59,7 +62,12 @@ void main() {
       operations: [
         FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
       ],
-      runner: (_, _) async => ProcessResult(0, 1, 'lib/a.dart:1:1 error', ''),
+      processManager: FakeZfaProcessManager(
+        onRun: (_, _, _) async => const ZfaProcessResult(
+          exitCode: 1,
+          stdout: 'lib/a.dart:1:1 error',
+        ),
+      ),
     );
     expect(outcome.ok, isFalse);
     expect(outcome.report, contains('error'));
@@ -71,7 +79,7 @@ void main() {
       operations: [
         FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
       ],
-      runner: (_, _) async => ProcessResult(0, 0, '', ''),
+      processManager: FakeZfaProcessManager.succeeding(),
     );
     expect(outcome.sandboxPath, isNull);
     final sandboxRoot = Directory('${root.path}/.dart_tool/zfa_check_sandbox');
@@ -88,7 +96,7 @@ void main() {
         FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
       ],
       keepSandbox: true,
-      runner: (_, _) async => ProcessResult(0, 0, '', ''),
+      processManager: FakeZfaProcessManager.succeeding(),
     );
     expect(outcome.sandboxPath, isNotNull);
     expect(Directory(outcome.sandboxPath!).existsSync(), isTrue);

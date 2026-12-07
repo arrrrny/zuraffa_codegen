@@ -14,30 +14,25 @@ import 'cli_runner.dart';
 import 'strict_args.dart';
 import 'binary_staleness.dart';
 import 'exit_protocol.dart';
-
-/// Runs one external command in [workingDirectory]. Injectable so tests never
-/// invoke the real Dart toolchain.
-typedef VerifyRunner = Future<ProcessResult> Function(
-  List<String> argv,
-  String workingDirectory,
-);
+import 'process_manager.dart';
 
 /// Builds the `verify` command.
 ///
-/// [runner] defaults to a real [Process.run]; tests pass a fake.
-CliCommand verifyCommand({VerifyRunner? runner}) {
-  final run = runner ?? _defaultRunner;
+/// [processManager] defaults to [kLocalZfaProcessManager]; tests pass a
+/// [FakeZfaProcessManager] so they never invoke the real Dart toolchain.
+CliCommand verifyCommand({ZfaProcessManager? processManager}) {
+  final processes = processManager ?? kLocalZfaProcessManager;
   return CliCommand(
     name: 'verify',
     usage: 'gate a project: dart pub get + analyze + test',
-    run: (args, context) async => _run(args, context, run),
+    run: (args, context) async => _run(args, context, processes),
   );
 }
 
 Future<int> _run(
   List<String> args,
   CliRunContext context,
-  VerifyRunner run,
+  ZfaProcessManager processes,
 ) async {
   rejectUnknownFlags(args, allowed: const {'--help', '-h'});
   if (args.contains('--help') || args.contains('-h')) {
@@ -68,13 +63,17 @@ Future<int> _run(
   out.writeln('verify ${p.basename(base)}');
   for (final step in steps) {
     out.writeln('  dart ${step.join(' ')}');
-    final result = await run([dart, ...step], base);
+    final result = await processes.run(
+      dart,
+      step,
+      workingDirectory: base,
+    );
     if (result.exitCode != 0) {
       context.stderr.writeln(
         '`dart ${step.join(' ')}` failed (exit ${result.exitCode})',
       );
-      final stepOut = result.stdout as String? ?? '';
-      final stepErr = result.stderr as String? ?? '';
+      final stepOut = result.stdout;
+      final stepErr = result.stderr;
       if (stepOut.isNotEmpty) {
         context.stderr.writeln(stepOut);
       }
@@ -117,12 +116,3 @@ String resolveDartExecutable() {
   }
   return 'dart';
 }
-
-Future<ProcessResult> _defaultRunner(
-  List<String> argv,
-  String workingDirectory,
-) => Process.run(
-  argv.first,
-  argv.skip(1).toList(),
-  workingDirectory: workingDirectory,
-);
