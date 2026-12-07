@@ -156,12 +156,30 @@ void main() {
   });
 
   group('ZfaDiagnostic', () {
-    test('renders the code, the node path and the fix line', () {
-      final rendered = SemanticsAudit.audit(bareButton).single.toString();
+    // The generated value archetype owns `toString` (its field rendering), so
+    // the operator-facing report form is the extension's `reportLine`.
+    test('reportLine renders the code, the node path and the fix line', () {
+      final rendered = SemanticsAudit.audit(bareButton).single.reportLine;
 
       expect(rendered, contains('ZFA008'));
       expect(rendered, contains('submit'));
       expect(rendered, contains('--> fix: '));
+    });
+
+    test('toString renders every field', () {
+      final rendered = SemanticsAudit.audit(bareButton).single.toString();
+
+      expect(rendered, startsWith('ZfaDiagnostic('));
+      expect(rendered, contains('nodePath: submit'));
+      expect(rendered, contains('message: '));
+    });
+
+    test('compares structurally', () {
+      final first = SemanticsAudit.audit(bareButton).single;
+      final second = SemanticsAudit.audit(bareButton).single;
+
+      expect(first, equals(second));
+      expect(first.hashCode, equals(second.hashCode));
     });
   });
 }

@@ -98,4 +98,16 @@ void main() {
     expect(r.checked, 0);
     expect(r.ok, isTrue);
   });
+
+  test('a deleted source in the changed set is not a pairing violation', () {
+    // `git diff --name-only` keeps removed paths, so a source the author
+    // deleted reaches the auditor with no file behind it — and no test the
+    // author could write would satisfy the pair.
+    final r = TddPairingAuditor(repoRoot: ws.path)
+        .auditChanged(changed: ['lib/src/removed.dart']);
+
+    expect(r.checked, 0);
+    expect(r.ok, isTrue);
+    expect(r.findings, isEmpty);
+  });
 }

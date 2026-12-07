@@ -156,6 +156,46 @@ void main() {
       expect(emitMap(manifest), emitMap(manifest));
     });
 
+    test('capabilities and bridges pin equality but not emission', () {
+      // arrrrny/zuraffa_codegen#172 (the maintainability finding on PR #135):
+      // since #128 the `zuraffa` capability surface comes from the capability
+      // axis factory, so the manifest's `capabilities` / `bridges` lists are
+      // retained for the Flutter-bridge emitter and for equality only. The
+      // documented contract is two-sided, and each list is probed on its own —
+      // a manifest differing in exactly one of them emits byte-identical
+      // `zuraffa` output, yet compares unequal because the fields pin the
+      // manifest's declared obligation set, not the emitted bytes. This fails if
+      // a capability or bridge list regains influence over `zuraffa` emission,
+      // or is dropped from `==`.
+      const variantCapabilities = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: ['Result', 'ZfaContext'],
+        capabilities: [CapabilityDescriptor(name: 'mcp')],
+        bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
+      );
+      const variantBridges = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: ['Result', 'ZfaContext'],
+        capabilities: [CapabilityDescriptor(name: 'session')],
+        bridges: [WidgetBridgeDescriptor(widgetClass: 'ControlledWidget')],
+      );
+
+      for (final variant in [variantCapabilities, variantBridges]) {
+        expect(
+          emitMap(variant),
+          emitMap(manifest),
+          reason: 'capabilities/bridges must not change the emitted bytes',
+        );
+        expect(
+          variant,
+          isNot(manifest),
+          reason: 'equality pins the declared obligation set',
+        );
+      }
+      expect(variantCapabilities.adapterSymbols, <String>['ZfaMcpAdapter']);
+      expect(variantBridges.bridgeSymbols, <String>['ControlledWidget']);
+    });
+
     test('golden: the system clock provider is pinned byte-for-byte', () {
       final provider = emitMap(
         manifest,

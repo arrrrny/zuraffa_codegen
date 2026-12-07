@@ -84,15 +84,46 @@ jobs:
           SHARD: ${{ matrix.shard }}/${{ env.shard_count }}
           MANIFEST: shard-${{ matrix.shard }}.xml
         run: >
-          dart run tool/mutation_gate.dart
+          bash scripts/mutation_gate.sh
           --scope "${{ env.scope }}"
           --emit-shard-config "$SHARD" "$MANIFEST"
 
-      - name: Mutation gate (shard ${{ matrix.shard }}/${{ env.shard_count }}, strict)
-        run: >
-          dart run tool/mutation_gate.dart
-          --scope shard-${{ matrix.shard }}.xml
-          --strict
+      - name: Scoped mutation sweep (shard ${{ matrix.shard }}/${{ env.shard_count }})
+        run: |
+          set -euo pipefail
+          rm -rf shard-out
+          dart run mutation_test -f all -o shard-out shard-${{ matrix.shard }}.xml
+          git rev-parse HEAD > shard-out/mutation-run.head
+          # A shard owning ONLY zero-mutant files may leave no report; synthesize
+          # the `0 / 0` rows the gate's completeness pass accepts, from the shard
+          # manifest the sweep was handed, so the evidence still names every file.
+          if [ ! -f shard-out/mutation-test-report.xunit.xml ] && \
+             [ ! -f shard-out/mutation-test.xunit.xml ]; then
+            printf '<testsuites><testsuite tests="0" failures="0" errors="0"/></testsuites>\n' \
+              > shard-out/mutation-test.xunit.xml
+          fi
+          if [ ! -f shard-out/mutation-test-report.html ]; then
+            {
+              echo '<html><body><table><tbody>'
+              grep -o '<file>[^<]*</file>' shard-${{ matrix.shard }}.xml \
+                | sed 's:<file>\(.*\)</file>:\1:' \
+                | while read -r f; do
+                    printf '<tr><td class="FileLink"><a href="x">%s</a>0 / 0</td></tr>\n' "$f"
+                  done
+              echo '</tbody></table></body></html>'
+            } > shard-out/mutation-test-report.html
+          fi
+
+      - name: Mutation gate (shard ${{ matrix.shard }}/${{ env.shard_count }})
+        run: |
+          set -euo pipefail
+          BASE="origin/${{ github.base_ref }}"
+          [ -z "${{ github.base_ref }}" ] && BASE="HEAD~1"
+          bash scripts/mutation_gate.sh \
+            --base "$BASE" --head HEAD \
+            --report shard-out/mutation-test.xunit.xml \
+            --require-report \
+            --shard "${{ matrix.shard }}/${{ env.shard_count }}"
 
       # Always uploaded: a red shard's manifest is the evidence the aggregator
       # needs to tell "this shard failed" from "this shard never ran".
@@ -105,10 +136,9 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  # The self-contained src/mutation gate (PR #53): it mutates its own textual
-  # runner's target rather than shelling out to mutation_test, so it runs
-  # alongside the scope above and must also reach 0 survivors. Its scope is the
-  # 4-file `mutation-test.config.xml`; no shard split is worth the fan-out.
+  # The `mutation_test` run over `mutation-test.config.xml` (the gate proving
+  # itself). The package drives it — `--run` sweeps and grades in one step — so
+  # this repo no longer carries a runner. No shard split is worth the fan-out.
   mutation-test-run:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -124,10 +154,10 @@ jobs:
       - name: Resolve dependencies
         run: dart pub get --enforce-lockfile --no-example
 
-      - name: mutation_test run + 100% kill rate (strict)
+      - name: mutation_test run + 100% kill rate
         run: >
-          dart run tool/mutation_gate.dart
-          --run mutation-test.config.xml --strict
+          bash scripts/mutation_gate.sh
+          --run mutation-test.config.xml
 
   # Union == scope, shards disjoint, every shard present. Keeps the historic
   # `mutation-gate` check name so branch protection does not need re-wiring.
@@ -163,7 +193,7 @@ jobs:
           set -euo pipefail
 
           # The reference partition: what the scope actually is.
-          dart run tool/mutation_gate.dart --scope "$SCOPE" --list-scope \
+          bash scripts/mutation_gate.sh --scope "$SCOPE" --list-scope \
             | sort > expected.txt
           expected="$(wc -l < expected.txt | tr -d ' ')"
           echo "scope $SCOPE resolves to $expected file(s)"

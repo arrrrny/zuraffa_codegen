@@ -19,7 +19,7 @@ ProofDiagnostic _error({
   int column = 5,
   String message = 'extractIdentity reads the wall clock',
   String fixHint = '--> fix: derive the identity from canonical input fields',
-}) => ProofDiagnostic(
+}) => ProofDiagnostic.fromTrusted(
   code: code,
   severity: ProofSeverity.error,
   filePath: filePath,
@@ -34,7 +34,7 @@ ProofDiagnostic _warning({
   String filePath = 'lib/src/usecase/list_things.dart',
   int line = 3,
   int column = 1,
-}) => ProofDiagnostic(
+}) => ProofDiagnostic.fromTrusted(
   code: code,
   severity: ProofSeverity.warning,
   filePath: filePath,
@@ -71,7 +71,7 @@ void main() {
     test(
       'an unlocated diagnostic reports 0/0 rather than omitting the keys',
       () {
-        final unlocated = ProofDiagnostic(
+        final unlocated = ProofDiagnostic.fromTrusted(
           code: 'ZFA001',
           severity: ProofSeverity.error,
           filePath: '<usecase_spec>',
@@ -102,13 +102,21 @@ void main() {
       );
     });
 
-    test('toString carries the fix hint on its own line', () {
+    test('toString renders every field of the value', () {
       final diagnostic = _error();
+      expect(diagnostic.toString(), startsWith('ProofDiagnostic('));
+      expect(diagnostic.toString(), contains('code: ZFA009'));
+      expect(diagnostic.toString(), contains('severity: ProofSeverity.error'));
       expect(
         diagnostic.toString(),
-        '${diagnostic.reportLine}\n'
-        '--> fix: derive the identity from canonical input fields',
+        contains('message: extractIdentity reads the wall clock'),
       );
+    });
+
+    test('compares structurally', () {
+      expect(_error(), equals(_error()));
+      expect(_error().hashCode, equals(_error().hashCode));
+      expect(_error(), isNot(equals(_warning())));
     });
   });
 

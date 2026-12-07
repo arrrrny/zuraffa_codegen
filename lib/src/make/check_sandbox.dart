@@ -14,13 +14,23 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import '../cli/process_manager.dart';
 import '../cli/verify_command.dart' show resolveDartExecutable;
 import '../core/transaction/file_operation.dart';
 
+part 'check_sandbox.zorphy.dart';
+
 /// The verdict of one sandbox compile.
-class CheckOutcome {
-  const CheckOutcome({
+///
+/// A Zorphy value archetype (AGENTS.md rule 7): the generated `CheckOutcome`
+/// owns equality, `hashCode`, `copyWith` and the wire codec.
+@ZorphyValue()
+@immutable
+class $CheckOutcome {
+  /// A verdict with the analyzer [report] and the kept [sandboxPath].
+  const $CheckOutcome({
     required this.ok,
     required this.report,
     this.sandboxPath,
@@ -41,11 +51,10 @@ Future<CheckOutcome> runCheckSandbox({
   required String root,
   required List<FileOperation> operations,
   bool keepSandbox = false,
-  Future<ProcessResult> Function(List<String> argv, String workingDirectory)?
-  runner,
+  ZfaProcessManager? processManager,
 }) async {
   if (operations.isEmpty) {
-    return const CheckOutcome(
+    return const CheckOutcome.fromTrusted(
       ok: false,
       report: 'check: nothing was planned, so there is nothing to compile',
     );
@@ -68,7 +77,7 @@ Future<CheckOutcome> runCheckSandbox({
       p.join(root, '.dart_tool', 'package_config.json'),
     );
     if (!packageConfig.existsSync()) {
-      return const CheckOutcome(
+      return const CheckOutcome.fromTrusted(
         ok: false,
         report:
             'check: no .dart_tool/package_config.json — run `dart pub get` '
@@ -80,17 +89,17 @@ Future<CheckOutcome> runCheckSandbox({
     )..parent.createSync(recursive: true);
     sandboxConfig.writeAsStringSync(packageConfig.readAsStringSync());
 
-    final run = runner ?? _defaultRunner;
-    final result = await run([
+    final processes = processManager ?? kLocalZfaProcessManager;
+    final result = await processes.run(resolveDartExecutable(), [
       'analyze',
       '--fatal-infos',
       sandbox.path,
-    ], sandbox.path);
+    ], workingDirectory: sandbox.path);
     final output = [
-      '${result.stdout}'.trim(),
-      '${result.stderr}'.trim(),
+      result.stdout.trim(),
+      result.stderr.trim(),
     ].where((s) => s.isNotEmpty).join('\n');
-    return CheckOutcome(
+    return CheckOutcome.fromTrusted(
       ok: result.exitCode == 0,
       report: output.isEmpty ? 'check: analyze clean' : output,
       sandboxPath: keepSandbox ? sandbox.path : null,
@@ -101,15 +110,6 @@ Future<CheckOutcome> runCheckSandbox({
     }
   }
 }
-
-Future<ProcessResult> _defaultRunner(
-  List<String> argv,
-  String workingDirectory,
-) => Process.run(
-  resolveDartExecutable(),
-  argv,
-  workingDirectory: workingDirectory,
-);
 
 /// A content digest so a repeated `--check` reuses the same sandbox path.
 String _digestOf(List<FileOperation> operations) {

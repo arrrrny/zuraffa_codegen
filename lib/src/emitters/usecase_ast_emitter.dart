@@ -589,15 +589,16 @@ final class UseCaseAstEmitter {
     return diagnostics;
   }
 
-  ProofDiagnostic _zfa009(String message, String fixHint) => ProofDiagnostic(
-    code: 'ZFA009',
-    severity: ProofSeverity.error,
-    filePath: specLocation,
-    line: 1,
-    column: 1,
-    message: message,
-    fixHint: fixHint,
-  );
+  ProofDiagnostic _zfa009(String message, String fixHint) =>
+      ProofDiagnostic.fromTrusted(
+        code: 'ZFA009',
+        severity: ProofSeverity.error,
+        filePath: specLocation,
+        line: 1,
+        column: 1,
+        message: message,
+        fixHint: fixHint,
+      );
 
   // ---------------------------------------------------------------------------
   // Standard ZfaUseCase

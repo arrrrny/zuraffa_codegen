@@ -1,3 +1,76 @@
+## 8.0.0-dev.10
+
+- **The mutation gate is the shared package, and this repo's own engine is
+  gone.** `tool/mutation_gate.dart` was a 402-line gate with its own scope
+  resolver, shard maths, report model and textual mutant runner — a third engine
+  beside `mutation_test`. It is now pairing-only
+  (`--check-tdd-pairing [--all]`); everything else comes from
+  `zuraffa_mutation_gate` 0.4.x through `scripts/mutation_gate.sh`, the same
+  adapter shape `zorphy` and `zuraffa_core` use. Deleted:
+  `MutationConfig`/`parseMutationConfig`/`resolveScopeFiles`,
+  `ShardSpec`/`parseShardSpec`/`shardScopeFiles`/`renderShardConfig`, the
+  `mutation_gate_runner` + `mutation_gate_report` pair, and their tests (the
+  coverage they provided is the package's own suite plus the pairing tests).
+- **The engine is `mutation_test`.** CI's shard jobs now emit their manifest with
+  the adapter, sweep with `dart run mutation_test`, and grade the xunit report
+  with the shared gate; `--run <config>` does sweep-and-grade in one step, so the
+  `mutation-test-run` job no longer needs a local driver.
+- **Generated parts are excluded from scope by the gate itself**, not by a
+  filter in this repo: `*.zorphy.dart`, `*.g.dart` and `*.zfa.dart` are builder
+  output, pinned by the contract suite the same descriptors emit.
+- `zuraffa_mutation_gate: ^0.4.1` is a dev dependency; `zorphy`/`zorphy_annotation`
+  stay at `^3.3.0` and `zuraffa_core` at `^8.0.0-dev.10`.
+
+## 8.0.0-dev.8
+
+- **Hand-written value objects became Zorphy archetypes.** Fifteen pure-data
+  classes are now `@ZorphyValue()` archetypes, each emitting its part, its
+  lenses, `copyWith`, its wire codec, its mock seeder and a contract suite under
+  `test/contracts/`: `ZfaDiagnostic`, `ProofDiagnostic`, `PairingFinding`,
+  `ReceiptCheck`, `SkewResult`, `ShadowFinding`, `MutationSurvivor`, `Mutant`,
+  `ShardSpec`, the five `ZfaCatalog` symbol types and `CheckOutcome`. This
+  package previously declared **no** archetype at all, so it also gains the
+  `zorphy` / `zorphy_annotation` builder target and the contract-suite builder.
+- **Bespoke `toString` renderings moved to extensions.** A generated archetype
+  owns `toString`, so the report-shaped renderings are now named members
+  (`ZfaDiagnosticReport.reportLine`, `ProofDiagnosticForms.reportLine`,
+  `MutantRendering.label`, `ShardSpecSelector.label`). The generated `toJson()`
+  shadows an extension member of the same name, so the catalogue projections are
+  `toCatalogJson(...)` and the byte-identical hand-written `ProofDiagnostic` map
+  is deleted in favour of the generated codec.
+- **Generated parts left mutation scope; contract suites took over.** One
+  predicate (`isGeneratedPart()`) now decides both the pairing rule and the
+  mutation scope, so a `*.zorphy.dart` part is neither paired nor mutated.
+- **Dependencies raised** to `zorphy` / `zorphy_annotation` `^3.3.0` and
+  `zuraffa_core` `^8.0.0-dev.10`.
+- **Mutation gate convergence recorded, not faked.** AGENTS.md now states that
+  the fleet's gate model is the published `zuraffa_mutation_gate`, and that this
+  repo's `tool/mutation_gate.dart` is the one declared exception — its manifest
+  is a `mutation_test` recipe (`<mutation-test><targets>`), not the
+  `<mutations><files>` shape the package serves, so convergence needs `<targets>`
+  expansion in the package first. The tool must not grow in the meantime.
+
+## 8.0.0-dev.9
+
+- **The mutation scope is a declared file list, not a directory walk.**
+  `mutation-scope.xml`, `mutation-scope-catalog.xml` and
+  `mutation-scope-di-bootstrap.xml` are now `mutation_test`'s own schema —
+  `<mutations version="1.2"><files>…</files><commands><command
+  group="test">…</command></commands></mutations>` — with every file spelled
+  out. A `<target>` directory was a scope rule that hid its own contents: when
+  the Zorphy work added `lib/src/mutation/mutation_gate.zorphy.dart`, that part
+  became mutation scope without a line changing in any manifest, and only a
+  runtime `isGeneratedPart` filter kept it out. A declared list makes scope
+  membership a reviewable diff, matches `zorphy` and `zuraffa_core`, and is the
+  shape the shared gate and `mutation_test` both read.
+- **`<command group="test">` is read as the test command** (`<test-command>`
+  still parses for a scratch scope), so the committed manifests are
+  `mutation_test`-native rather than this tool's private recipe.
+- **Fix: `lib/src/version.dart` was stale.** It still reported `8.0.0-dev.7`, so
+  the published `8.0.0-dev.8` would have answered `zuraffa_codegen --version`
+  with the previous release's number. `test/version_test.dart` caught it on the
+  next run; the constant is part of the release checklist again.
+
 ## Unreleased
 
 - Resolve **one** `UseCase` suffix for every use-case name (#171, follow-up to

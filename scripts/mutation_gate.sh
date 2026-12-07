@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Thin adapter over the shared gate (`zuraffa_mutation_gate`).
+#
+# The model — scope parsing, shard partition and manifest emission, report
+# grading, the generated-output policy and `mutation_test` execution — lives in
+# the published package, the same one `zorphy` and `zuraffa_core` run. What
+# stays here is this repository's configuration: which manifest, which report
+# pair, and which trees are in scope.
+#
+# There is no engine here any more. This repo used to carry its own textual
+# mutant runner (`lib/src/mutation/`), which applied mutants itself and spawned
+# `dart test` per mutant — a third engine, a second scope resolver and a second
+# report model. `mutation_test` does the same work with a coverage pass and an
+# xunit report the package already grades, so the runner is gone.
+#
+# Usage:
+#   scripts/mutation_gate.sh
+#     Gate the diff, as CI does:
+#       [--base <ref>] [--head <ref>] [--report <xml>] [--require-report]
+#       [--shard <i>/<n>]
+#   scripts/mutation_gate.sh --emit-shard-config <i>/<n> <out.xml>
+#   scripts/mutation_gate.sh --list-scope
+#   scripts/mutation_gate.sh --run <mutation_test config>
+#     Sweep and grade in one step (the package drives `mutation_test`).
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$HERE/.." && pwd)"
+
+args=()
+have_scope=0
+have_lib=0
+report=""
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --base|--head|--run|--out|--weights)
+            args+=("$1" "$2"); shift 2 ;;
+        --report)
+            report="$2"; args+=(--report "$2"); shift 2 ;;
+        --scope)
+            args+=(--config "$2"); have_scope=1; shift 2 ;;
+        --lib-path)
+            args+=(--lib-path "$2"); have_lib=1; shift 2 ;;
+        --require-report|--require-cover|--strict|--json|--list-scope)
+            args+=("$1"); shift ;;
+        --include-generated)
+            args+=(--include-generated); shift ;;
+        --shard)
+            args+=(--shard "$2"); shift 2 ;;
+        --emit-shard-config)
+            args+=(--emit-shard-config "$2" --emit-out "$3"); shift 3 ;;
+        *)
+            echo "mutation_gate: unknown argument: $1" >&2; exit 2 ;;
+    esac
+done
+
+[ "$have_scope" -eq 0 ] && args+=(--config mutation-scope.xml)
+[ "$have_lib" -eq 0 ] && args+=(--lib-path lib)
+
+# `--list-scope`, `--emit-shard-config` and `--run` never read a committed
+# report; everything else is graded against the pair under `mutation-out/`.
+emit=0
+for a in "${args[@]}"; do
+    case "$a" in
+        --emit-shard-config|--list-scope|--run) emit=1 ;;
+    esac
+done
+if [ "$emit" -eq 0 ]; then
+    [ -z "$report" ] && report="mutation-out/mutation-test.xunit.xml" && args+=(--report "$report")
+    args+=(--require-cover)
+    # A shard can own only pure barrels, whose sweep records zero mutants. The
+    # waiver is evidence-backed: every scoped file needs a `0 / 0` row in the
+    # HTML report, which an empty or truncated report cannot fake.
+    args+=(--allow-zero-mutants)
+    args+=(--zero-mutant-evidence "$(dirname "$report")/mutation-test-report.html")
+    args+=(--head-marker "$(dirname "$report")/mutation-run.head")
+fi
+
+TARGET="$(pwd)"
+cd "$REPO_ROOT"
+exec dart run zuraffa_mutation_gate:zmutation_gate --root "$TARGET" "${args[@]}"

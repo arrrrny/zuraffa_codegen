@@ -11,11 +11,19 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'receipt_verifier.zorphy.dart';
 
 /// One receipt's verification verdict.
-class ReceiptCheck {
+///
+/// A Zorphy value archetype (AGENTS.md rule 7): the generated `ReceiptCheck`
+/// owns equality, `hashCode`, `copyWith` and the wire codec.
+@ZorphyValue()
+@immutable
+class $ReceiptCheck {
   /// Creates a verdict.
-  const ReceiptCheck({
+  const $ReceiptCheck({
     required this.artifact,
     required this.ok,
     required this.reason,
@@ -48,7 +56,7 @@ final class ReceiptVerifier {
       p.isAbsolute(receiptPath) ? receiptPath : p.join(root, receiptPath),
     );
     if (!file.existsSync()) {
-      return ReceiptCheck(
+      return ReceiptCheck.fromTrusted(
         artifact: receiptPath,
         ok: false,
         reason: 'receipt not found',
@@ -58,14 +66,14 @@ final class ReceiptVerifier {
     try {
       decoded = jsonDecode(file.readAsStringSync());
     } on FormatException {
-      return ReceiptCheck(
+      return ReceiptCheck.fromTrusted(
         artifact: receiptPath,
         ok: false,
         reason: 'receipt is not valid JSON',
       );
     }
     if (decoded is! Map) {
-      return ReceiptCheck(
+      return ReceiptCheck.fromTrusted(
         artifact: receiptPath,
         ok: false,
         reason: 'receipt is not a JSON object',
@@ -74,14 +82,14 @@ final class ReceiptVerifier {
     final artifact = decoded['artifact'];
     final expected = decoded['sha256'];
     if (artifact is! String || artifact.isEmpty) {
-      return ReceiptCheck(
+      return ReceiptCheck.fromTrusted(
         artifact: receiptPath,
         ok: false,
         reason: 'receipt names no artifact',
       );
     }
     if (expected is! String || expected.isEmpty) {
-      return ReceiptCheck(
+      return ReceiptCheck.fromTrusted(
         artifact: artifact,
         ok: false,
         reason: 'receipt has no sha256 digest',
@@ -89,7 +97,7 @@ final class ReceiptVerifier {
     }
     final target = File(p.join(root, artifact));
     if (!target.existsSync()) {
-      return ReceiptCheck(
+      return ReceiptCheck.fromTrusted(
         artifact: artifact,
         ok: false,
         reason: 'artifact not found',
@@ -97,12 +105,12 @@ final class ReceiptVerifier {
     }
     final actual = sha256.convert(target.readAsBytesSync()).toString();
     if (actual != expected) {
-      return ReceiptCheck(
+      return ReceiptCheck.fromTrusted(
         artifact: artifact,
         ok: false,
         reason: 'digest drift (expected $expected, found $actual)',
       );
     }
-    return ReceiptCheck(artifact: artifact, ok: true, reason: '');
+    return ReceiptCheck.fromTrusted(artifact: artifact, ok: true, reason: '');
   }
 }

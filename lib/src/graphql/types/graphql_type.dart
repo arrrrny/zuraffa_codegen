@@ -21,6 +21,11 @@ enum GraphQLTypeKind {
 }
 
 /// Base class for every GraphQL type in the schema.
+///
+/// Hand-written, not a Zorphy archetype: it is the abstract base of a type
+/// EXPRESSION hierarchy whose leaves derive `name`/`dartType`/`innerType` from
+/// the type they wrap, so it is behavior, not state — and a wire codec cannot
+/// round-trip a derivation (AGENTS.md rule 7 exempts behavior types).
 abstract class GraphQLType {
   const GraphQLType({required this.name, required this.kind});
 
@@ -187,6 +192,10 @@ class GraphQLNonNullType extends GraphQLType {
 }
 
 /// Field on an object or interface type.
+///
+/// Hand-written because [type] is a [GraphQLType] — an abstract type-expression
+/// hierarchy of derived getters, not a wireable value — so the wire codec has
+/// no `GraphQLType.fromWire` to call (AGENTS.md rule 7).
 class GraphQLField {
   const GraphQLField({
     required this.name,
@@ -213,6 +222,9 @@ class GraphQLField {
 }
 
 /// Input field (input object members and field arguments).
+///
+/// Hand-written for the same reason as [GraphQLField]: its [type] is a
+/// [GraphQLType], an abstract type expression the wire codec cannot encode.
 class GraphQLInputField {
   const GraphQLInputField({
     required this.name,

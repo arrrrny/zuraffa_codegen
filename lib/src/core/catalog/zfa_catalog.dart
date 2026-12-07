@@ -9,34 +9,42 @@ library;
 
 import 'dart:convert';
 
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_registry.dart';
 
+part 'zfa_catalog.zorphy.dart';
+
 /// One field of an entity, as the catalog surfaces it.
-class ZfaFieldSymbol {
+///
+/// A Zorphy value archetype (AGENTS.md rule 7): the generated `ZfaFieldSymbol`
+/// owns equality, `hashCode`, `copyWith` and the wire codec.
+@ZorphyValue()
+@immutable
+class $ZfaFieldSymbol {
   /// A field named [name] with value type [valueType].
-  const ZfaFieldSymbol({required this.name, required this.valueType});
+  const $ZfaFieldSymbol({required this.name, required this.valueType});
 
   /// The field name, exactly as declared (e.g. `'id'`).
   final String name;
 
   /// The field's Dart value type (e.g. `'String'`).
   final String valueType;
-
-  /// This field as a JSON object, tagged with its owning [entity].
-  Map<String, Object?> toJson(String entity) => {
-    'entity': entity,
-    'name': name,
-    'valueType': valueType,
-  };
 }
 
 /// One entity the build can emit, with its fields.
-class ZfaEntitySymbol {
+///
+/// A Zorphy value archetype (AGENTS.md rule 7): the generated `ZfaEntitySymbol`
+/// owns equality, `hashCode`, `copyWith` and the wire codec. The archetype
+/// carries no field defaults, so `fields` is passed explicitly at every call
+/// site (`const []` where the old default applied).
+@ZorphyValue()
+@immutable
+class $ZfaEntitySymbol {
   /// An entity named [name] keyed by [principalKey] with [fields].
-  const ZfaEntitySymbol({
+  const $ZfaEntitySymbol({
     required this.name,
     required this.principalKey,
-    this.fields = const [],
+    required this.fields,
   });
 
   /// The clean entity name, e.g. `'Product'`.
@@ -47,52 +55,98 @@ class ZfaEntitySymbol {
 
   /// The entity's fields, in declaration order.
   final List<ZfaFieldSymbol> fields;
-
-  /// This entity as a JSON object.
-  Map<String, Object?> toJson() => {
-    'name': name,
-    'principalKey': principalKey,
-    'fields': fields.map((f) => f.name).toList(),
-  };
 }
 
 /// One capability service the build can emit.
-class ZfaServiceSymbol {
+///
+/// A Zorphy value archetype (AGENTS.md rule 7): the generated `ZfaServiceSymbol`
+/// owns equality, `hashCode`, `copyWith` and the wire codec.
+@ZorphyValue()
+@immutable
+class $ZfaServiceSymbol {
   /// A service for the capability named [capability].
-  const ZfaServiceSymbol({required this.capability});
+  const $ZfaServiceSymbol({required this.capability});
 
   /// The capability name, e.g. `'Camera'`.
   final String capability;
 }
 
 /// One provider the build can emit.
-class ZfaProviderSymbol {
+///
+/// A Zorphy value archetype (AGENTS.md rule 7): the generated
+/// `ZfaProviderSymbol` owns equality, `hashCode`, `copyWith` and the wire codec.
+@ZorphyValue()
+@immutable
+class $ZfaProviderSymbol {
   /// A provider named [driver] implementing [capability].
-  const ZfaProviderSymbol({required this.driver, required this.capability});
+  const $ZfaProviderSymbol({required this.driver, required this.capability});
 
   /// The driver name, e.g. `'AvFoundation'`.
   final String driver;
 
   /// The capability the driver implements.
   final String capability;
-
-  /// This provider as a JSON object.
-  Map<String, Object?> toJson() => {'driver': driver, 'capability': capability};
 }
 
 /// One typed route the build can emit.
-class ZfaRouteSymbol {
+///
+/// A Zorphy value archetype (AGENTS.md rule 7): the generated `ZfaRouteSymbol`
+/// owns equality, `hashCode`, `copyWith` and the wire codec.
+@ZorphyValue()
+@immutable
+class $ZfaRouteSymbol {
   /// A route for the view named [className] at [path].
-  const ZfaRouteSymbol({required this.className, required this.path});
+  const $ZfaRouteSymbol({required this.className, required this.path});
 
   /// The view's clean type name, e.g. `'ProductDetailView'`.
   final String className;
 
   /// The URL path pattern, e.g. `'/products/:id'`.
   final String path;
+}
 
-  /// This route as a JSON object.
-  Map<String, Object?> toJson() => {'className': className, 'path': path};
+/// The catalog's JSON projections of the symbol archetypes.
+///
+/// The generated archetypes own `toString`, `==`, `hashCode` and the wire
+/// codec, and every generated value carries a `toJson()` that IS its wire form.
+/// These projections are a DIFFERENT, catalog-specific shape — a field is
+/// tagged with its owning entity, and an entity lists its fields by name — so
+/// they cannot reuse `toJson()` and are named for what they produce.
+extension ZfaFieldSymbolJson on ZfaFieldSymbol {
+  /// This field as a catalog JSON object, tagged with its owning [entity].
+  Map<String, Object?> toCatalogJson(String entity) => {
+    'entity': entity,
+    'name': name,
+    'valueType': valueType,
+  };
+}
+
+/// The entity projection `zfa catalog --json` prints.
+extension ZfaEntitySymbolJson on ZfaEntitySymbol {
+  /// This entity as a catalog JSON object, its fields reduced to their names.
+  Map<String, Object?> toCatalogJson() => {
+    'name': name,
+    'principalKey': principalKey,
+    'fields': fields.map((f) => f.name).toList(),
+  };
+}
+
+/// The provider projection `zfa catalog --json` prints.
+extension ZfaProviderSymbolJson on ZfaProviderSymbol {
+  /// This provider as a catalog JSON object.
+  Map<String, Object?> toCatalogJson() => {
+    'driver': driver,
+    'capability': capability,
+  };
+}
+
+/// The route projection `zfa catalog --json` prints.
+extension ZfaRouteSymbolJson on ZfaRouteSymbol {
+  /// This route as a catalog JSON object.
+  Map<String, Object?> toCatalogJson() => {
+    'className': className,
+    'path': path,
+  };
 }
 
 /// The resolved symbol inputs a catalog is built from.
@@ -100,6 +154,10 @@ class ZfaRouteSymbol {
 /// Repositories and datasources are not listed here: they are derived from
 /// each [ZfaEntitySymbol] name (`<Entity>Repository`,
 /// `Remote/Local/Mock<Entity>DataSource`), exactly as the emitters derive them.
+///
+/// Hand-written, not a Zorphy archetype: its per-section `const []` defaults are
+/// the parameter defaults every call site (and the CLI's default argument) rely
+/// on, and the archetype drops field defaults.
 class ZfaCatalogInput {
   /// A catalog input over the given entities, services, providers and routes.
   const ZfaCatalogInput({
@@ -123,6 +181,10 @@ class ZfaCatalogInput {
 }
 
 /// The full symbol set a registry can emit, in a stable order.
+///
+/// Hand-written, not a Zorphy archetype: its factories derive and sort every
+/// section (`fromRegistry`, `fromSymbols`), so this is behavior over the symbol
+/// archetypes, not a state record.
 class ZfaCatalog {
   /// A catalog over [plugins], [capabilities] and [contractIds], each sorted.
   const ZfaCatalog({
@@ -177,13 +239,13 @@ class ZfaCatalog {
   }) {
     final base = ZfaCatalog.fromRegistry(registry);
 
-    final entities = input.entities.map((e) => e.toJson()).toList()
+    final entities = input.entities.map((e) => e.toCatalogJson()).toList()
       ..sort((a, b) => (a['name']! as String).compareTo(b['name']! as String));
 
     final fields =
         [
           for (final entity in input.entities)
-            for (final field in entity.fields) field.toJson(entity.name),
+            for (final field in entity.fields) field.toCatalogJson(entity.name),
         ]..sort((a, b) {
           final byEntity = (a['entity']! as String).compareTo(
             b['entity']! as String,
@@ -211,7 +273,7 @@ class ZfaCatalog {
 
     final services = input.services.map((s) => s.capability).toList()..sort();
 
-    final providers = input.providers.map((p) => p.toJson()).toList()
+    final providers = input.providers.map((p) => p.toCatalogJson()).toList()
       ..sort((a, b) {
         final byDriver = (a['driver']! as String).compareTo(
           b['driver']! as String,
@@ -222,7 +284,7 @@ class ZfaCatalog {
         );
       });
 
-    final routes = input.routes.map((r) => r.toJson()).toList()
+    final routes = input.routes.map((r) => r.toCatalogJson()).toList()
       ..sort((a, b) {
         final byClass = (a['className']! as String).compareTo(
           b['className']! as String,

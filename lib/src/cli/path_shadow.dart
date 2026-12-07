@@ -16,10 +16,21 @@ library;
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+import 'process_manager.dart';
+
+part 'path_shadow.zorphy.dart';
 
 /// The verdict of one PATH-shadow probe.
-class ShadowFinding {
-  const ShadowFinding({required this.path, this.package, this.version});
+///
+/// A Zorphy value archetype (AGENTS.md rule 7): the generated `ShadowFinding`
+/// owns equality, `hashCode`, `copyWith` and the wire codec.
+@ZorphyValue()
+@immutable
+class $ShadowFinding {
+  /// A shadow at [path] owned by [package] at [version], when known.
+  const $ShadowFinding({required this.path, this.package, this.version});
 
   /// The shadowing `zfa` that resolves first on `PATH`.
   final String path;
@@ -35,11 +46,17 @@ class ShadowFinding {
 class PathShadow {
   PathShadow({
     Map<String, String>? environment,
+    ZfaProcessManager? processManager,
     this.shadowedPackage,
     this.shadowedVersion,
-  }) : _environment = environment ?? Platform.environment;
+  }) : _environment = environment ?? Platform.environment,
+       _processManager = processManager ?? kLocalZfaProcessManager;
 
   final Map<String, String> _environment;
+
+  /// The seam the `--version` probe runs through, so a test observes the probe
+  /// without a real shadowing binary on `PATH`.
+  final ZfaProcessManager _processManager;
 
   /// The package the shadow belongs to, named in the warning when known.
   ///
@@ -77,7 +94,11 @@ class PathShadow {
     if (_isThisExecutable(first)) return null;
     final package = shadowedPackage ?? _probePackage(first);
     final version = shadowedVersion ?? _probeVersion(first);
-    return ShadowFinding(path: first, package: package, version: version);
+    return ShadowFinding.fromTrusted(
+      path: first,
+      package: package,
+      version: version,
+    );
   }
 
   /// Whether [candidate] is the currently running executable.
@@ -136,11 +157,11 @@ class PathShadow {
   /// exit, timeout, unrecognised output).
   RegExpMatch? _versionProbe(String path) {
     try {
-      final result = Process.runSync(path, const [
+      final result = _processManager.runSync(path, const [
         '--version',
       ], runInShell: true);
       if (result.exitCode != 0) return null;
-      final output = '${result.stdout}';
+      final output = result.stdout;
       for (final line in output.split('\n')) {
         final trimmed = line.trim();
         if (trimmed.isEmpty) continue;

@@ -913,6 +913,11 @@ return records;
       // binary itself could not run, so liveness is the exit code — reading
       // "no exception" as "alive" would report every dead pid as alive and
       // a crashed process's lock would never be reclaimed.
+      //
+      // The emitted body is Dart for the LAYER 3 package, which owns its own
+      // process call: this is emitted text, not a spawn this package makes.
+      // The seam scan in test/core/no_jit_zfa_spawn_scan_test.dart reads calls
+      // through the AST, so a template string is deliberately not flagged.
       ..body = Code('''
 try {
   final probe = Process.runSync('kill', <String>['-0', '\$pid']);
