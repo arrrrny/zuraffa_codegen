@@ -51,6 +51,9 @@ class $MutationSurvivor {
 }
 
 /// The graded result of one mutation report.
+///
+/// Hand-written, not a Zorphy archetype: the aggregate the gate compares field
+/// by field, with no hand-written equality a generated value would replace.
 class MutationResult {
   final int totalMutants;
   final int killedCount;

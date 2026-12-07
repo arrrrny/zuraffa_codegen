@@ -35,6 +35,10 @@ class MutationConfigError implements Exception {
 /// recursively) or as individual files (`<file>`), or both. The per-file form
 /// exists for `--emit-shard-config`: a shard manifest may only name the files
 /// that shard owns, and a directory entry would drag the whole tree back in.
+///
+/// Hand-written, not a Zorphy archetype: a parsed config record whose
+/// `targetFiles = const []` default every caller relies on (the archetype drops
+/// field defaults), and it declares no equality to replace.
 class MutationConfig {
   final List<String> targetDirs;
   final List<String> targetFiles;
@@ -302,6 +306,9 @@ String _xmlEscape(String text) => text
     .replaceAll('>', '&gt;');
 
 /// The TDD-pairing verdict for a repo.
+///
+/// Hand-written, not a Zorphy archetype: a positional-constructor verdict whose
+/// [ok] is derived, with no hand-written equality to replace.
 class PairingReport {
   final List<String> unpaired;
   const PairingReport(this.unpaired);

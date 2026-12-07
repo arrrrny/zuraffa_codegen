@@ -154,6 +154,10 @@ extension ZfaRouteSymbolJson on ZfaRouteSymbol {
 /// Repositories and datasources are not listed here: they are derived from
 /// each [ZfaEntitySymbol] name (`<Entity>Repository`,
 /// `Remote/Local/Mock<Entity>DataSource`), exactly as the emitters derive them.
+///
+/// Hand-written, not a Zorphy archetype: its per-section `const []` defaults are
+/// the parameter defaults every call site (and the CLI's default argument) rely
+/// on, and the archetype drops field defaults.
 class ZfaCatalogInput {
   /// A catalog input over the given entities, services, providers and routes.
   const ZfaCatalogInput({
@@ -177,6 +181,10 @@ class ZfaCatalogInput {
 }
 
 /// The full symbol set a registry can emit, in a stable order.
+///
+/// Hand-written, not a Zorphy archetype: its factories derive and sort every
+/// section (`fromRegistry`, `fromSymbols`), so this is behavior over the symbol
+/// archetypes, not a state record.
 class ZfaCatalog {
   /// A catalog over [plugins], [capabilities] and [contractIds], each sorted.
   const ZfaCatalog({

@@ -44,6 +44,9 @@ class $PairingFinding {
 }
 
 /// The result of one audit pass; [ok] is true only when nothing was flagged.
+///
+/// Hand-written, not a Zorphy archetype: a positional-constructor result whose
+/// [ok] is derived, with no hand-written equality to replace.
 class PairingResult {
   final List<PairingFinding> findings;
   final int checked;

@@ -79,6 +79,10 @@ extension ProofDiagnosticForms on ProofDiagnostic {
 }
 
 /// Aggregate result of running [ProofChainRunner] over a project workspace.
+///
+/// Hand-written, not a Zorphy archetype: it normalizes its list in the
+/// constructor (`List.unmodifiable`) and derives [errorCount]/[warningCount]
+/// from it — behavior a generated field record cannot express.
 @immutable
 final class ProofReport {
   /// Creates a report of a run over [projectRoot].
