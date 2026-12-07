@@ -161,7 +161,9 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
     });
 
     return Library((b) {
-      b.directives.add(Directive.import(core('ZfaTypeRegistry').url!));
+      // The `ZfaTypeRegistry` import is not declared here: the emitter's
+      // allocator already emits it for the parameter type below, so naming it a
+      // second time produced a directive whose deletion changed nothing.
       b.directives.add(
         Directive.import('package:zuraffa/zuraffa.dart', as: 'zfa'),
       );

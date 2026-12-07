@@ -32,21 +32,26 @@ class VpcFactory {
   );
 
   /// The `<Entity>Presenter` class holding one controller field.
+  ///
+  /// The field is built before the class rather than inline: the inline form
+  /// nested four builders deep, which gave the mutation rules a pair of
+  /// interchangeable `),` lines to swap — a mutation no assertion can see.
   Class presenterClass({
     required String className,
     required String controllerType,
-  }) => Class(
-    (b) => b
-      ..name = className
-      ..fields.add(
-        Field(
-          (f) => f
-            ..name = 'controller'
-            ..type = refer(controllerType)
-            ..modifier = FieldModifier.final$,
-        ),
-      ),
-  );
+  }) {
+    final field = Field(
+      (f) => f
+        ..name = 'controller'
+        ..type = refer(controllerType)
+        ..modifier = FieldModifier.final$,
+    );
+    return Class(
+      (b) => b
+        ..name = className
+        ..fields.add(field),
+    );
+  }
 
   /// The `<Entity>View` class holding one read-only UI-state signal.
   Class viewClass({required String className, required String uiState}) =>

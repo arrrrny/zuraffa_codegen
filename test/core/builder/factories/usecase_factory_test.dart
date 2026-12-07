@@ -24,6 +24,16 @@ void main() {
       );
       expect(out, contains('Future<Cart> execute('));
       expect(out, contains('AddToCartIntent intent'));
+      // The stub body touches every injected dependency — so the field is not
+      // reported unused — and throws a stub named after the intent. An emptied
+      // body still compiles into an `execute` that silently does nothing.
+      expect(out, contains('final _ = _cartRepository;'));
+      expect(
+        out,
+        contains(
+          "throw UnimplementedError('wire the AddToCartIntent use case body')",
+        ),
+      );
     });
 
     test('a sync use case extends ZfaSyncUseCase', () {
@@ -124,6 +134,10 @@ void main() {
       // constructor reads `super.runner`, never a bare `runner` field.
       expect(out, contains('super.runner'));
       expect(out, isNot(contains('UpdateProductUseCase(runner')));
+
+      // The task type carries both axes: a `ZfaTask` with no type arguments
+      // erases the input and output at the scheduler boundary.
+      expect(out, contains('ZfaTask<UpdateProductInput, Product>'));
     });
 
     test('a durable name already ending in UseCase is not doubled', () {

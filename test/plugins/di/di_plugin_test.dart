@@ -91,6 +91,101 @@ void main() {
       },
     );
 
+    test('pins the emitted module surface: imports and signatures', () async {
+      final plugin = DiPlugin(
+        entities: [_product()],
+        capabilities: const [
+          CapabilityBinding(name: 'Pricing', driver: 'Stripe'),
+        ],
+      );
+      final plan = await plugin.plan(generation);
+
+      String paramsOf(String flat, String signature) {
+        final start = flat.indexOf('$signature(');
+        expect(start, isNot(-1), reason: 'missing `$signature(` in:\n$flat');
+        final open = start + signature.length + 1;
+        return flat
+            .substring(open, flat.indexOf(')', open))
+            .replaceAll(RegExp(r'[\s,]'), '');
+      }
+
+      final entityModule = plan.operations.singleWhere(
+        (o) => o.path.endsWith('product_module.dart'),
+      );
+      expect(entityModule.path, 'lib/src/di/product_module.dart');
+      final entityFlat = entityModule.content!.replaceAll(RegExp(r'\s+'), ' ');
+
+      // The registry import has no alias and the zfa import does — the emitted
+      // body is written against both, so a mutated URI is an uncompilable part.
+      expect(
+        entityFlat,
+        contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+      );
+      expect(
+        entityFlat,
+        contains("import 'package:zuraffa/zuraffa.dart' as zfa;"),
+      );
+
+      // Two-axis binding: the offline-first pair, and the registry hook that
+      // makes `<Entity>.descriptor` resolvable. Dropping either parameter list
+      // yields a signature no call site can satisfy.
+      expect(entityFlat, contains('void registerProductModule('));
+      expect(
+        paramsOf(entityFlat, 'registerProductModule'),
+        contains('registry'),
+      );
+
+      expect(entityFlat, contains('bindProductRepository('));
+      final bindParams = paramsOf(entityFlat, 'bindProductRepository');
+      expect(bindParams, contains('remote'));
+      expect(bindParams, contains('local'));
+
+      final capabilityModule = plan.operations.singleWhere(
+        (o) => o.path.endsWith('pricing_module.dart'),
+      );
+      final capabilityFlat = capabilityModule.content!.replaceAll(
+        RegExp(r'\s+'),
+        ' ',
+      );
+      expect(
+        capabilityFlat,
+        contains("import 'package:zuraffa/zuraffa.dart' as zfa;"),
+      );
+      expect(capabilityFlat, contains('PricingService bindPricingService('));
+      expect(
+        paramsOf(capabilityFlat, 'bindPricingService'),
+        contains('provider'),
+      );
+      expect(capabilityFlat, contains('void wirePricingReactions('));
+      expect(paramsOf(capabilityFlat, 'wirePricingReactions'), contains('bus'));
+
+      // The reaction body is the wiring, not decoration: it names the bus call,
+      // the stable reaction id, and the pass-through intent mapping. An emptied
+      // body still compiles into a method that quietly wires nothing.
+      expect(capabilityFlat, contains('bus.onSuccess<PricingIntent'));
+      expect(capabilityFlat, contains("reactionId: 'pricing_then'"));
+      expect(capabilityFlat, contains('toIntent: (intent, result) => intent'));
+    });
+
+    test('snake-cases every internal capital of a capability name', () {
+      // The first letter is lower-cased without a leading separator, and each
+      // later upper-case letter is a word boundary — including the edges of the
+      // upper-case range itself (`A` = 0x41, `Z` = 0x5A).
+      expect(
+        const CapabilityBinding(name: 'ProductDetail').snakeName,
+        'product_detail',
+      );
+      expect(
+        const CapabilityBinding(name: 'ProductARef').snakeName,
+        'product_a_ref',
+      );
+      expect(
+        const CapabilityBinding(name: 'ProductZebra').snakeName,
+        'product_zebra',
+      );
+      expect(const CapabilityBinding(name: 'A').snakeName, 'a');
+    });
+
     test('output is deterministic — same input, byte-identical', () async {
       final a = await DiPlugin(entities: [_product()]).plan(generation);
       final b = await DiPlugin(entities: [_product()]).plan(generation);
