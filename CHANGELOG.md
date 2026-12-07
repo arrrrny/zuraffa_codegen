@@ -27,6 +27,27 @@
   `<mutations><files>` shape the package serves, so convergence needs `<targets>`
   expansion in the package first. The tool must not grow in the meantime.
 
+## 8.0.0-dev.9
+
+- **The mutation scope is a declared file list, not a directory walk.**
+  `mutation-scope.xml`, `mutation-scope-catalog.xml` and
+  `mutation-scope-di-bootstrap.xml` are now `mutation_test`'s own schema —
+  `<mutations version="1.2"><files>…</files><commands><command
+  group="test">…</command></commands></mutations>` — with every file spelled
+  out. A `<target>` directory was a scope rule that hid its own contents: when
+  the Zorphy work added `lib/src/mutation/mutation_gate.zorphy.dart`, that part
+  became mutation scope without a line changing in any manifest, and only a
+  runtime `isGeneratedPart` filter kept it out. A declared list makes scope
+  membership a reviewable diff, matches `zorphy` and `zuraffa_core`, and is the
+  shape the shared gate and `mutation_test` both read.
+- **`<command group="test">` is read as the test command** (`<test-command>`
+  still parses for a scratch scope), so the committed manifests are
+  `mutation_test`-native rather than this tool's private recipe.
+- **Fix: `lib/src/version.dart` was stale.** It still reported `8.0.0-dev.7`, so
+  the published `8.0.0-dev.8` would have answered `zuraffa_codegen --version`
+  with the previous release's number. `test/version_test.dart` caught it on the
+  next run; the constant is part of the release checklist again.
+
 ## Unreleased
 
 - Raise the declared Dart SDK floor from `^3.11.0` to `^3.13.0` (#166). The

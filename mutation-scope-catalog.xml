@@ -10,10 +10,22 @@
   The test command covers the paired tests of every targeted file, so a
   surviving mutant means a behaviour no test asserts.
 -->
-<mutation-test>
-  <targets>
-    <target>lib/src/core/catalog</target>
-    <target>lib/src/mcp</target>
-  </targets>
-  <test-command>dart test test/core/catalog test/mcp test/cli/catalog_command_test.dart</test-command>
-</mutation-test>
+
+<mutations version="1.2">
+  <files>
+    <file>lib/src/core/catalog/zfa_catalog.dart</file>
+    <file>lib/src/mcp/capabilities/arch_capability.dart</file>
+    <file>lib/src/mcp/capabilities/code_capability.dart</file>
+    <file>lib/src/mcp/capabilities/test_capability.dart</file>
+    <file>lib/src/mcp/capabilities/xray_capability.dart</file>
+    <file>lib/src/mcp/mcp_codegen_server.dart</file>
+    <file>lib/src/mcp/vm_service_xray_connection.dart</file>
+    <file>lib/src/mcp/xray_bridge/xray_bridge_handlers.dart</file>
+    <file>lib/src/mcp/xray_bridge/xray_diff.dart</file>
+    <file>lib/src/mcp/xray_vm_bridge.dart</file>
+    <file>lib/src/mcp/zfa_mcp_server.dart</file>
+  </files>
+  <commands>
+    <command group="test">dart test test/core/catalog test/mcp test/cli/catalog_command_test.dart</command>
+  </commands>
+</mutations>

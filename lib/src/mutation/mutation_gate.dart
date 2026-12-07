@@ -31,10 +31,13 @@ class MutationConfigError implements Exception {
 
 /// A parsed `mutation-scope.xml`.
 ///
-/// A scope names its sources either as whole directories (`<target>`, walked
-/// recursively) or as individual files (`<file>`), or both. The per-file form
-/// exists for `--emit-shard-config`: a shard manifest may only name the files
-/// that shard owns, and a directory entry would drag the whole tree back in.
+/// A scope is a declared file list (`<file>`), the shape `mutation_test` itself
+/// reads and the shape every repo in the fleet commits. `<target>` directories
+/// are still accepted for a hand-written scratch scope, but no committed
+/// manifest uses them: a directory is a scope rule that hides its own contents,
+/// so a new file (or a generated `*.zorphy.dart` part) enters the sweep without
+/// appearing in any diff. A declared list makes that membership a reviewable
+/// line, and it is why the shared gate can read the manifest at all.
 ///
 /// Hand-written, not a Zorphy archetype: a parsed config record whose
 /// `targetFiles = const []` default every caller relies on (the archetype drops
@@ -67,10 +70,18 @@ MutationConfig parseMutationConfig(String xml) {
   if (targets.isEmpty && files.isEmpty) {
     throw MutationConfigError('no <target> directory or <file> declared');
   }
-  final rawCmd = RegExp(r'<test-command>\s*(.+?)\s*</test-command>')
-      .firstMatch(xml)
-      ?.group(1)
-      ?.trim();
+  // `<command group="test">` is `mutation_test`'s spelling and what this repo's
+  // committed manifests use; `<test-command>` stays readable for a scratch
+  // scope written against the old recipe form.
+  final rawCmd =
+      RegExp(r'<command[^>]*group="test"[^>]*>\s*(.+?)\s*</command>')
+          .firstMatch(xml)
+          ?.group(1)
+          ?.trim() ??
+      RegExp(r'<test-command>\s*(.+?)\s*</test-command>')
+          .firstMatch(xml)
+          ?.group(1)
+          ?.trim();
   final cmd = rawCmd == null ? null : _xmlUnescape(rawCmd);
   if (cmd == null || cmd.isEmpty) {
     throw MutationConfigError('no <test-command> declared');
