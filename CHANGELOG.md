@@ -1,3 +1,21 @@
+## 8.0.0-dev.12
+
+- **The route emitter has a compiles-clean gate, and the gate is now a rule.**
+  `RoutePlugin` emitted `ZfaRoute(path: path, name: name, middleware: [...])`
+  while `zuraffa_core`'s decorator took one positional argument and had no
+  `name` field, so every generated `<View>Route` definition in the fleet was
+  uncompilable — and nothing noticed, because a per-plugin suite asserts
+  substrings and `parseString(...).errors.isEmpty`, which is syntax, never
+  semantics. `test/plugins/route/route_compiles_clean_test.dart` now emits the
+  three units one route produces into a real package, resolves
+  `zuraffa_core: ^8.0.0-dev.12`, runs `dart analyze`, and probes the kernel
+  annotation by name with the exact argument shape the emitter passes.
+- **Compiles-clean is a hard rule (AGENTS.md rule 14), enforced.**
+  `test/release/compiles_clean_inventory_test.dart` pins a floor of five gates
+  (`form`, `i18n`, `route`, `skin`, `theme`), fails a gate that stops running
+  `analyze` or stops writing a fixture `pubspec.yaml`, and fails a gate whose
+  plugin no longer exists.
+
 ## 8.0.0-dev.11
 
 - **The mutation gate actually runs again.** `mutation-scope.xml` told
