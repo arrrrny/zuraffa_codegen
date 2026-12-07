@@ -16,10 +16,19 @@ library;
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'path_shadow.zorphy.dart';
 
 /// The verdict of one PATH-shadow probe.
-class ShadowFinding {
-  const ShadowFinding({required this.path, this.package, this.version});
+///
+/// A Zorphy value archetype (AGENTS.md rule 7): the generated `ShadowFinding`
+/// owns equality, `hashCode`, `copyWith` and the wire codec.
+@ZorphyValue()
+@immutable
+class $ShadowFinding {
+  /// A shadow at [path] owned by [package] at [version], when known.
+  const $ShadowFinding({required this.path, this.package, this.version});
 
   /// The shadowing `zfa` that resolves first on `PATH`.
   final String path;
@@ -77,7 +86,11 @@ class PathShadow {
     if (_isThisExecutable(first)) return null;
     final package = shadowedPackage ?? _probePackage(first);
     final version = shadowedVersion ?? _probeVersion(first);
-    return ShadowFinding(path: first, package: package, version: version);
+    return ShadowFinding.fromTrusted(
+      path: first,
+      package: package,
+      version: version,
+    );
   }
 
   /// Whether [candidate] is the currently running executable.

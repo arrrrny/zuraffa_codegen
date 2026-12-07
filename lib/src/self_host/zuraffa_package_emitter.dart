@@ -57,6 +57,24 @@ final class ZuraffaPackageEmitter {
   List<FileOperation> emit(Manifest manifest) {
     final files = <String, String>{};
     final coreVersion = manifest.coreVersion;
+    final spec = ZfaLayerSpec.fromTrusted(
+      publicExports: <String>[],
+      persistence: ZfaPersistenceDescriptor.inMemory(),
+      capabilities: ZfaCapabilityDescriptor.clock,
+      links: ZfaLinkDescriptor.inProcess,
+      diContract: ZfaDiBootstrapDescriptor.fromTrusted(
+        entrypoint: 'bootstrap',
+        eagerSingletons: true,
+      ),
+      testingContract: ZfaTestingContract.fromTrusted(
+        injectFakes: true,
+        deterministicClock: true,
+      ),
+      flutterBridge: ZfaWidgetBridgeDescriptor.fromTrusted(
+        mountPoint: 'app',
+        hotReload: true,
+      ),
+    );
 
     _addAll(files, const CapabilityFactory().emit(coreVersion: coreVersion));
     _addAll(files, const PersistenceFactory().emit(coreVersion: coreVersion));
@@ -158,7 +176,7 @@ final class ZuraffaPackageEmitter {
         // Not `_kAxisSpec`: `BarrelFactory` consumes the codegen-owned curated
         // export allowlist, a different type under the same name (issue #172).
         ...const BarrelFactory().curatedDirectives(
-          const codegen.ZfaLayerSpec(),
+          const codegen.ZfaLayerSpec.fromTrusted(),
         ),
         for (final rel in modules) Directive.export(rel),
       ],

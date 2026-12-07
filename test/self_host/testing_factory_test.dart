@@ -62,7 +62,7 @@ void main() {
     test('the proof harness consumes the testing contract flags', () {
       final ops = const TestingFactory().emit(
         spec: _spec(
-          contract: const ZfaTestingContract(
+          contract: ZfaTestingContract.fromTrusted(
             injectFakes: false,
             deterministicClock: false,
           ),
@@ -309,14 +309,23 @@ final class FaultInjectingProvider {
   });
 }
 
-ZfaLayerSpec _spec({
-  ZfaTestingContract contract = const ZfaTestingContract(),
-}) => ZfaLayerSpec(
+ZfaLayerSpec _spec({ZfaTestingContract? contract}) => ZfaLayerSpec.fromTrusted(
   publicExports: const <String>[],
   persistence: ZfaPersistenceDescriptor.inMemory(),
   capabilities: ZfaCapabilityDescriptor.clock,
   links: ZfaLinkDescriptor.inProcess,
-  diContract: const ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
-  testingContract: contract,
-  flutterBridge: const ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
+  diContract: ZfaDiBootstrapDescriptor.fromTrusted(
+    entrypoint: 'bootstrap',
+    eagerSingletons: true,
+  ),
+  testingContract:
+      contract ??
+      ZfaTestingContract.fromTrusted(
+        injectFakes: true,
+        deterministicClock: true,
+      ),
+  flutterBridge: ZfaWidgetBridgeDescriptor.fromTrusted(
+    mountPoint: 'app',
+    hotReload: true,
+  ),
 );

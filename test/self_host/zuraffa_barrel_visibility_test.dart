@@ -23,7 +23,7 @@ import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart';
 ///   entity descriptor its `run` entrypoint registers.
 void main() {
   final barrel = const BarrelFactory()
-      .emit(spec: const ZfaLayerSpec(), coreVersion: '8.0.0-dev.3')
+      .emit(spec: const ZfaLayerSpec.fromTrusted(), coreVersion: '8.0.0-dev.3')
       .single
       .content!;
 
@@ -60,7 +60,7 @@ void main() {
   );
 
   test('the shown set is exactly the curated allowlist', () {
-    final expected = const ZfaLayerSpec().publicExports.values
+    final expected = const ZfaLayerSpec.fromTrusted().publicExports.values
         .expand((s) => s)
         .toSet();
     expect(shownNames().toSet(), expected);

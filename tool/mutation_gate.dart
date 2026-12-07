@@ -23,6 +23,15 @@
 ///     files, one per line, so CI can prove the shards' union IS the scope.
 ///
 /// Exit code is 0 only when the requested gate passes.
+///
+/// The fleet's gate MODEL — scope parsing, shard partition and manifest
+/// emission, report grading — is published as `zuraffa_mutation_gate`, and
+/// `zorphy` / `zuraffa_core` run it through a thin adapter. This repo has not
+/// converged yet for a format reason, stated in AGENTS.md: the manifest here is
+/// a `mutation_test` recipe (`<mutation-test><targets>`) while the package
+/// serves a `<mutations><files>` sweep config, so convergence is a package
+/// feature (expand `<targets>`, carry `<test-command>`), not a rewrite here.
+/// Until it lands this file is the declared exception: it must not grow.
 library;
 
 import 'dart:async';
@@ -72,7 +81,9 @@ Future<void> main(List<String> args) async {
   }
 
   if (args.contains('--list-scope')) {
-    exit(_listScope(repoRoot, scope: _option(args, '--scope') ?? _defaultScope));
+    exit(
+      _listScope(repoRoot, scope: _option(args, '--scope') ?? _defaultScope),
+    );
   }
 
   final scope = _option(args, '--scope');

@@ -779,14 +779,23 @@ String _bootstrap(ZfaLayerSpec spec) => const DiBootstrapFactory()
 
 /// The self-host spec the factory consumes: only [ZfaLayerSpec.diContract]
 /// drives this axis; the other sub-descriptors are filler for the value object.
-ZfaLayerSpec _spec() => const ZfaLayerSpec(
+ZfaLayerSpec _spec() => ZfaLayerSpec.fromTrusted(
   publicExports: <String>[],
   persistence: ZfaPersistenceDescriptor.inMemory(),
   capabilities: ZfaCapabilityDescriptor.clock,
   links: ZfaLinkDescriptor.inProcess,
-  diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
-  testingContract: ZfaTestingContract(),
-  flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
+  diContract: ZfaDiBootstrapDescriptor.fromTrusted(
+    entrypoint: 'bootstrap',
+    eagerSingletons: true,
+  ),
+  testingContract: ZfaTestingContract.fromTrusted(
+    injectFakes: true,
+    deterministicClock: true,
+  ),
+  flutterBridge: ZfaWidgetBridgeDescriptor.fromTrusted(
+    mountPoint: 'app',
+    hotReload: true,
+  ),
 );
 
 Directory? _zuraffaCorePackageRoot() {

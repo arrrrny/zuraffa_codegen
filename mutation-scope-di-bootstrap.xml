@@ -14,9 +14,22 @@
   The test command covers the paired tests of every targeted file, so a
   surviving mutant means a behaviour no test asserts.
 -->
-<mutation-test>
-  <targets>
-    <target>lib/src/self_host</target>
-  </targets>
-  <test-command>dart test test/self_host</test-command>
-</mutation-test>
+
+<mutations version="1.2">
+  <files>
+    <file>lib/src/self_host/barrel_factory.dart</file>
+    <file>lib/src/self_host/capability_factory.dart</file>
+    <file>lib/src/self_host/di_bootstrap_factory.dart</file>
+    <file>lib/src/self_host/link_factory.dart</file>
+    <file>lib/src/self_host/manifest_reader.dart</file>
+    <file>lib/src/self_host/persistence_factory.dart</file>
+    <file>lib/src/self_host/self_host_verifier.dart</file>
+    <file>lib/src/self_host/testing_factory.dart</file>
+    <file>lib/src/self_host/zfa_layer_spec.dart</file>
+    <file>lib/src/self_host/zuraffa_flutter_package_emitter.dart</file>
+    <file>lib/src/self_host/zuraffa_package_emitter.dart</file>
+  </files>
+  <commands>
+    <command group="test">dart test test/self_host</command>
+  </commands>
+</mutations>

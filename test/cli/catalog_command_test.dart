@@ -65,12 +65,17 @@ void main() {
                     provides: const {Capability.entity},
                   ),
                 ),
-              input: const ZfaCatalogInput(
+              input: ZfaCatalogInput(
                 entities: [
-                  ZfaEntitySymbol(
+                  ZfaEntitySymbol.fromTrusted(
                     name: 'Product',
                     principalKey: 'id',
-                    fields: [ZfaFieldSymbol(name: 'id', valueType: 'String')],
+                    fields: [
+                      ZfaFieldSymbol.fromTrusted(
+                        name: 'id',
+                        valueType: 'String',
+                      ),
+                    ],
                   ),
                 ],
               ),

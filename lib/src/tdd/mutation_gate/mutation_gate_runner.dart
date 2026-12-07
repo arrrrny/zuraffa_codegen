@@ -16,22 +16,44 @@ library;
 
 import 'dart:io';
 
-/// One surviving or timed-out mutant: file + line + operator.
-class MutationSurvivor {
-  final String file;
-  final int line;
-  final String operator;
-  final bool timeout;
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-  const MutationSurvivor({
+part 'mutation_gate_runner.zorphy.dart';
+
+/// One surviving or timed-out mutant: file + line + operator.
+///
+/// A Zorphy value archetype (AGENTS.md rule 7): the generated
+/// `MutationSurvivor` owns equality, `hashCode`, `copyWith` and the wire codec.
+/// The archetype carries no field defaults, so `timeout` is passed explicitly
+/// at every call site.
+@ZorphyValue()
+@immutable
+class $MutationSurvivor {
+  /// A survivor at [file]:[line] on [operator], timed out when [timeout].
+  const $MutationSurvivor({
     required this.file,
     required this.line,
     required this.operator,
-    this.timeout = false,
+    required this.timeout,
   });
+
+  /// The repo-relative file the mutant lives in.
+  final String file;
+
+  /// The 1-based line the operator was mutated on.
+  final int line;
+
+  /// The mutated operator, e.g. `==`.
+  final String operator;
+
+  /// Whether the test command timed out instead of failing.
+  final bool timeout;
 }
 
 /// The graded result of one mutation report.
+///
+/// Hand-written, not a Zorphy archetype: the aggregate the gate compares field
+/// by field, with no hand-written equality a generated value would replace.
 class MutationResult {
   final int totalMutants;
   final int killedCount;
@@ -145,7 +167,7 @@ class MutationGateRunner {
       if (isTimeout) timeout++;
       if (isUndetected || isTimeout) {
         survivors.add(
-          MutationSurvivor(
+          MutationSurvivor.fromTrusted(
             file: attrs['classname'] ?? '',
             line: line,
             operator: operator,
@@ -177,7 +199,7 @@ class MutationGateRunner {
       final attrs = _attrs(m.group(1)!);
       final isTimeout = attrs['timeout'] == 'true';
       final isKilled = attrs['killed'] == 'true';
-      final survivor = MutationSurvivor(
+      final survivor = MutationSurvivor.fromTrusted(
         file: attrs['file'] ?? '',
         line: int.tryParse(attrs['line'] ?? '') ?? 0,
         operator: attrs['operator'] ?? '',
