@@ -12,6 +12,9 @@ import 'package:zuraffa_codegen/src/commands/doctor_command.dart';
 import 'package:zuraffa_codegen/src/commands/proof_command.dart';
 import 'package:zuraffa_codegen/src/commands/self_host_command.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/default_registry.dart';
+import 'package:zuraffa_codegen/src/cli/process_manager.dart';
+
+import '../support/fake_zfa_process_manager.dart';
 
 /// The flag-strictness contract (issue #132).
 ///
@@ -29,19 +32,19 @@ void main() {
   const bogus = '--totally-bogus-flag';
 
   /// Builds the full command set exactly as `bin/zfa.dart` registers it.
-  CliRunner fullRunner({VerifyRunner? verifyRunner}) => CliRunner()
+  CliRunner fullRunner({ZfaProcessManager? verifyProcesses}) => CliRunner()
     ..add(catalogCommand(registry: zfaDefaultRegistry()))
     ..add(selfHostCommand())
     ..add(entityCommand())
     ..add(initCommand())
-    ..add(verifyCommand(runner: verifyRunner))
+    ..add(verifyCommand(processManager: verifyProcesses))
     ..add(proofCommand())
     ..add(doctorCommand());
 
   group('unknown-flag strictness (issue #132)', () {
     test('every registered command rejects a bogus flag with exit 2', () async {
       final runner = fullRunner(
-        verifyRunner: (_, _) async => ProcessResult(0, 0, '', ''),
+        verifyProcesses: FakeZfaProcessManager.succeeding(),
       );
       for (final name in runner.commandNames) {
         final out = StringBuffer();

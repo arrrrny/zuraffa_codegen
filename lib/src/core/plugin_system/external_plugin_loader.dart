@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
+import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/zfa_plugin_contract.dart';
 import 'package:yaml/yaml.dart';
@@ -176,8 +176,11 @@ const String kZfaPluginContractMethod = 'zfa/pluginContract';
 Future<ZfaPluginContract> loadExternalPlugin(
   ExternalPluginConfig config, {
   PluginTransport? transport,
+  ZfaProcessManager? processManager,
 }) async {
-  final channel = transport ?? _StdioPluginTransport();
+  final channel =
+      transport ??
+      _StdioPluginTransport(processManager ?? kLocalZfaProcessManager);
   try {
     await channel.start(config.command, config.arguments);
     final reply = await channel.request(kZfaPluginContractMethod, const {});
@@ -189,7 +192,10 @@ Future<ZfaPluginContract> loadExternalPlugin(
 
 /// A [PluginTransport] that speaks JSON-RPC 2.0 over a child process's stdio.
 class _StdioPluginTransport implements PluginTransport {
-  Process? _process;
+  _StdioPluginTransport(this._processManager);
+
+  final ZfaProcessManager _processManager;
+  ZfaProcess? _process;
   Stream<String>? _lines;
 
   /// A bounded tail of the plugin's stderr, kept for diagnostics.
@@ -203,7 +209,7 @@ class _StdioPluginTransport implements PluginTransport {
 
   @override
   Future<void> start(String command, List<String> arguments) async {
-    final process = await Process.start(command, arguments);
+    final process = await _processManager.start(command, arguments);
     _process = process;
     // Subscribe before any request is written: a one-shot `.first` read can
     // miss a line the plugin emits and flushes the moment it sees the request.
@@ -284,8 +290,7 @@ class _StdioPluginTransport implements PluginTransport {
     });
 
     try {
-      process.stdin.writeln(request);
-      await process.stdin.flush();
+      await process.writeLine(request);
       final line = await done.future;
       final decoded = jsonDecode(line);
       if (decoded is! Map<String, Object?>) {
@@ -327,7 +332,7 @@ class _StdioPluginTransport implements PluginTransport {
     if (process == null) return;
     _process = null;
     try {
-      await process.stdin.close();
+      await process.closeStdin();
     } catch (_) {
       // The process may already be gone; nothing to close.
     }

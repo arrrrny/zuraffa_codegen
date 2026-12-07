@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/path_shadow.dart';
+import 'package:zuraffa_codegen/src/cli/process_manager.dart';
+
+import '../support/fake_zfa_process_manager.dart';
 
 /// PATH-shadowing detection for the `zfa` CLI (issue #130).
 ///
@@ -69,6 +72,67 @@ void main() {
   test('detect is null when nothing shadows this tool', () {
     final shadow = PathShadow(environment: {'PATH': first.path});
     expect(shadow.detect(), isNull);
+  });
+
+  group('the --version probe runs through the seam', () {
+    /// A [PathShadow] that reads its shadow's answers from [answer] instead of
+    /// running a real shadowing binary.
+    PathShadow probeWith(ZfaProcessResult Function() answer) => PathShadow(
+      environment: {'PATH': first.path},
+      processManager: FakeZfaProcessManager(onRunSync: (_, _, _) => answer()),
+    );
+
+    test('a parsed `<package> <version>` answer names the owner', () {
+      plantZfa(first);
+
+      final finding = probeWith(
+        () => const ZfaProcessResult(exitCode: 0, stdout: 'zuraffa 7.6.1\n'),
+      ).detect();
+
+      expect(finding, isNotNull);
+      expect(finding!.package, 'zuraffa');
+      expect(finding.version, '7.6.1');
+    });
+
+    test('an unparseable answer degrades to an owner-less finding', () {
+      plantZfa(first);
+
+      final finding = probeWith(
+        () => const ZfaProcessResult(exitCode: 0, stdout: 'not a version'),
+      ).detect();
+
+      expect(finding, isNotNull);
+      expect(finding!.package, isNull);
+      expect(finding.version, isNull);
+    });
+
+    test('a non-zero exit yields no version', () {
+      plantZfa(first);
+
+      final finding = probeWith(
+        () => const ZfaProcessResult(exitCode: 1, stdout: 'zuraffa 7.6.1\n'),
+      ).detect();
+
+      expect(finding, isNotNull);
+      expect(finding!.version, isNull);
+      expect(finding.package, isNull);
+    });
+
+    test('a probe that cannot start at all does not throw', () {
+      plantZfa(first);
+
+      final shadow = PathShadow(
+        environment: {'PATH': first.path},
+        processManager: FakeZfaProcessManager(
+          onRunSync: (_, _, _) => throw ProcessException('zfa', const []),
+        ),
+      );
+
+      final finding = shadow.detect();
+      expect(finding, isNotNull);
+      expect(finding!.version, isNull);
+      expect(shadow.warning, contains('a different package'));
+    });
   });
 
   test('warning names the shadow owner and path when known', () {

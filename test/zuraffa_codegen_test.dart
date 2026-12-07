@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/zuraffa_codegen.dart';
 
@@ -11,6 +13,17 @@ void main() {
     expect(isVmExecutableName('dart'), isTrue);
     expect(BinaryStaleness.shortCommit('abcdefghijklm'), 'abcdefghijkl');
     expect(CliInvocation.parse(const []).command, 'help');
+  });
+
+  test('the process seam is exported', () {
+    // The exported initCommand / verifyCommand / runCheckSandbox accept a
+    // ZfaProcessManager, so a consumer must be able to name it from the barrel.
+    expect(kLocalZfaProcessManager, isA<ZfaProcessManager>());
+    expect(
+      const LocalZfaProcessManager().canRun(Platform.resolvedExecutable),
+      isTrue,
+    );
+    expect(const ZfaProcessResult(exitCode: 3).exitCode, 3);
   });
 
   test('the transaction kernel is exported', () {

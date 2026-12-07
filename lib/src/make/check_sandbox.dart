@@ -16,6 +16,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import '../cli/process_manager.dart';
 import '../cli/verify_command.dart' show resolveDartExecutable;
 import '../core/transaction/file_operation.dart';
 
@@ -50,8 +51,7 @@ Future<CheckOutcome> runCheckSandbox({
   required String root,
   required List<FileOperation> operations,
   bool keepSandbox = false,
-  Future<ProcessResult> Function(List<String> argv, String workingDirectory)?
-  runner,
+  ZfaProcessManager? processManager,
 }) async {
   if (operations.isEmpty) {
     return const CheckOutcome.fromTrusted(
@@ -89,15 +89,15 @@ Future<CheckOutcome> runCheckSandbox({
     )..parent.createSync(recursive: true);
     sandboxConfig.writeAsStringSync(packageConfig.readAsStringSync());
 
-    final run = runner ?? _defaultRunner;
-    final result = await run([
+    final processes = processManager ?? kLocalZfaProcessManager;
+    final result = await processes.run(resolveDartExecutable(), [
       'analyze',
       '--fatal-infos',
       sandbox.path,
-    ], sandbox.path);
+    ], workingDirectory: sandbox.path);
     final output = [
-      '${result.stdout}'.trim(),
-      '${result.stderr}'.trim(),
+      result.stdout.trim(),
+      result.stderr.trim(),
     ].where((s) => s.isNotEmpty).join('\n');
     return CheckOutcome.fromTrusted(
       ok: result.exitCode == 0,
@@ -110,15 +110,6 @@ Future<CheckOutcome> runCheckSandbox({
     }
   }
 }
-
-Future<ProcessResult> _defaultRunner(
-  List<String> argv,
-  String workingDirectory,
-) => Process.run(
-  resolveDartExecutable(),
-  argv,
-  workingDirectory: workingDirectory,
-);
 
 /// A content digest so a repeated `--check` reuses the same sandbox path.
 String _digestOf(List<FileOperation> operations) {
