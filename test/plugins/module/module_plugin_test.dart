@@ -18,7 +18,10 @@ void main() {
     test('declares a stable id', () {
       final plugin = ModulePlugin(module: const ModuleSpec(name: 'M'));
       expect(plugin.id, 'module');
-      expect(plugin.name, isNotEmpty);
+      // The exact descriptor string, not `isNotEmpty`: the name is the only
+      // user-visible thing this plugin declares, so a string mutation in it
+      // must fail here (mutation gate shard 5).
+      expect(plugin.name, 'Module plugin (micro-frontend feature facade)');
     });
   });
 }

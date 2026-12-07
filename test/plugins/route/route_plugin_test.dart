@@ -58,6 +58,21 @@ void main() {
       expect(source, contains('int.tryParse('));
     });
 
+    test('reads a bool parameter with an equality', () {
+      final source = RoutePlugin().emitRouteParams(
+        const RouteSpec(
+          className: 'ProductDetailView',
+          path: '/products/:id',
+          pathParameters: {'id': 'String'},
+          queryParameters: {'flag': 'bool'},
+        ),
+      );
+      // The operator IS the behavior here: `!=` inverts every boolean query
+      // flag, and every other assertion in this file reads the surrounding
+      // text, which a flipped operator leaves unchanged.
+      expect(source, contains("state.queryParameters['flag'] == 'true'"));
+    });
+
     test('parses as valid Dart', () {
       expect(
         parseString(content: RoutePlugin().emitRouteParams(route)).errors,

@@ -35,18 +35,25 @@ class VpcFactory {
   Class presenterClass({
     required String className,
     required String controllerType,
-  }) => Class(
-    (b) => b
-      ..name = className
-      ..fields.add(
-        Field(
-          (f) => f
-            ..name = 'controller'
-            ..type = refer(controllerType)
-            ..modifier = FieldModifier.final$,
+  }) {
+    // The field type is hoisted into a local: inlined, `refer(controllerType)`
+    // followed by the closing-paren run is what `builtin.function.arg4` reads as
+    // a four-argument call, so it emitted a spacing-only mutant no assertion can
+    // kill (AGENTS.md rule 14 — an unkillable mutant is a source-shape finding).
+    final controller = refer(controllerType);
+    return Class(
+      (b) => b
+        ..name = className
+        ..fields.add(
+          Field(
+            (f) => f
+              ..name = 'controller'
+              ..type = controller
+              ..modifier = FieldModifier.final$,
+          ),
         ),
-      ),
-  );
+    );
+  }
 
   /// The `<Entity>View` class holding one read-only UI-state signal.
   Class viewClass({required String className, required String uiState}) =>
