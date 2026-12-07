@@ -62,6 +62,42 @@ void main() {
       },
     );
 
+    test('pins the exact adapter surface: import, constructor, signatures', () async {
+      final plan = await SyncPlugin(entities: [_product()]).plan(generation);
+      final content = plan.operations
+          .firstWhere((o) => o.path.endsWith('product_sync_adapter.dart'))
+          .content!;
+      final flat = content.replaceAll(RegExp(r'\s+'), ' ');
+
+      // The import alias is what the emitted body is written against; a mutated
+      // URI is an uncompilable part, not a cosmetic change.
+      expect(flat, contains("import 'package:zuraffa/zuraffa.dart' as zfa;"));
+
+      // The outbox is constructor-injected: without the parameter the field is
+      // final-and-uninitialised and the adapter cannot be built at all.
+      expect(flat, contains('ProductSyncAdapter(this._outbox)'));
+
+      String paramsOf(String signature) {
+        final start = flat.indexOf('$signature(');
+        expect(start, isNot(-1), reason: 'missing `$signature(` in:\n$flat');
+        final open = start + signature.length + 1;
+        final close = flat.indexOf(')', open);
+        return flat.substring(open, close).replaceAll(RegExp(r'[\s,]'), '');
+      }
+
+      expect(flat, contains('Set<String> conflictingPaths('));
+      expect(
+        paramsOf('conflictingPaths'),
+        'ZorphyPatch<Product>localZorphyPatch<Product>remote',
+      );
+
+      expect(flat, contains('ZfaSyncEntry<Product> enqueue('));
+      expect(
+        paramsOf('enqueue'),
+        'ObjectkeyZorphyPatch<Product>localPatchProductbaseSnapshot',
+      );
+    });
+
     test('emission carries no StringBuffer', () async {
       final plan = await SyncPlugin(entities: [_product()]).plan(generation);
       for (final op in plan.operations) {

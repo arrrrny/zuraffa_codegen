@@ -3,6 +3,8 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:code_builder/code_builder.dart' show DartEmitter;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/vpc_patterns.dart';
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
 import 'package:zuraffa_codegen/src/plugins/state/state_plugin.dart';
 
@@ -25,7 +27,12 @@ void main() {
     test('provides the state capability and depends on entity + usecase', () {
       final plugin = StatePlugin();
       expect(plugin.id, 'state');
-      expect(plugin.name, isNotEmpty);
+      // Exact, not `isNotEmpty`: the name is the catalog label surfaced by the
+      // capability report, and a non-empty check survives any edit to it.
+      expect(
+        plugin.name,
+        'State plugin (normalized DomainState + patch-draft UiState)',
+      );
       expect(plugin.provides, contains(Capability.state));
       expect(plugin.dependsOn, contains(Capability.entity));
       expect(plugin.dependsOn, contains(Capability.usecase));
@@ -129,6 +136,36 @@ void main() {
         expect(files.values.every((s) => !s.contains('StringBuffer')), isTrue);
       },
     );
+
+    test(
+      'plans under the snake-cased feature directory of its target',
+      () async {
+        final generation = GenerationContext.create(
+          fileSystem: InMemoryFileSystem(),
+        );
+        final plan = await StatePlugin(target: 'Product').plan(generation);
+
+        // The directory is the plugin's routing contract, not a detail of
+        // `buildFiles`: a corrupted separator silently writes the parts outside
+        // `lib/`, where nothing imports them.
+        expect(plan.operations.map((o) => o.path), [
+          'lib/src/features/product/product_domain_state.zfa.dart',
+          'lib/src/features/product/product_ui_state.zfa.dart',
+        ]);
+        expect(
+          plan.operations.map((o) => o.content),
+          everyElement(contains('@ZorphyState()')),
+        );
+      },
+    );
+
+    test('plans nothing without a target', () async {
+      final generation = GenerationContext.create(
+        fileSystem: InMemoryFileSystem(),
+      );
+      final plan = await StatePlugin().plan(generation);
+      expect(plan.operations, isEmpty);
+    });
   });
 
   group('StatePlugin — emitted declaration flags', () {

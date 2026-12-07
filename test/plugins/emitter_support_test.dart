@@ -62,6 +62,38 @@ void main() {
       expect(asyncOut, contains('int load() async'));
     });
 
+    test('method carries its declared parameters into the signature', () {
+      final spec = finalClass(
+        name: 'Parser',
+        methods: [
+          method(
+            name: 'parse',
+            returns: refer('int'),
+            parameters: [
+              Parameter(
+                (p) => p
+                  ..name = 'raw'
+                  ..type = refer('String'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'fallback'
+                  ..type = refer('int'),
+              ),
+            ],
+            body: 'return fallback;',
+          ),
+        ],
+      );
+      final out = CodeBuilderFactory.emit(spec);
+      // The parameter list is emitted surface: dropping it yields a no-arg
+      // signature no call site can satisfy, which still parses and still reads
+      // like the intended method.
+      expect(out, contains('int parse('));
+      expect(out, contains('String raw'));
+      expect(out, contains('int fallback'));
+    });
+
     test('finalClass emits a constructor when one is supplied', () {
       final spec = finalClass(
         name: 'Seeded',
