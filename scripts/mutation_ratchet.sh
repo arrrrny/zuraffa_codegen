@@ -234,8 +234,31 @@ if rows:
 PY
 
 if [ -s "$REPORT" ]; then
+    survivors="$(grep -cE '^Mutation:' "$REPORT")"
+    mass="$(awk -F'\t' '{s+=$1} END {print s+0}' "$WORK/batch.txt")"
     echo "mutation_ratchet: survivors — the batch cannot land yet:"
     grep -E "^File:|^Line:|^Mutation:" "$REPORT" | sed 's/^/    /' || true
+
+    # Every mutant surviving is a signature, not a coincidence. The scope's
+    # <command> is the suite a mutant is judged by; when a promoted file's tests
+    # live outside it (the backlog spans lib/src/cli and lib/src/dda, while the
+    # command runs only test/mutation, test/core/builder and test/plugins) no
+    # test executes at all, so every mutant survives and the report reads exactly
+    # like a file with no assertions. Saying which it is saves the next pass from
+    # chasing assertions that already exist.
+    if [ "$survivors" -gt 0 ] && [ "$survivors" -eq "$mass" ]; then
+        {
+            echo
+            echo 'EVERY mutant in this batch survived ('"$survivors"' of '"$mass"'). That is the'
+            echo 'signature of a <command> that does not run the promoted files'"'"' tests, not'
+            echo 'of three files with no assertions: the scope runs'
+            echo '  dart test test/mutation test/core/builder test/plugins'
+            echo 'while the backlog reaches lib/src/cli/** and lib/src/dda/**. Widen the'
+            echo '<command> to a suite that exercises these files BEFORE promoting them'
+            echo 'again (AGENTS.md rule 13). Do not add exemptions to explain this away.'
+        } | tee -a "$REPORT"
+    fi
+
     fail_verdict "survivors in the promoted batch"
 fi
 
