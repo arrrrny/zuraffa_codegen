@@ -2,15 +2,20 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/binary_staleness.dart';
+import 'package:zuraffa_codegen/src/cli/process_manager.dart';
+
+import '../support/fake_zfa_process_manager.dart';
 
 /// A git probe that answers [head] for any `git rev-parse HEAD` call.
-StalenessProcessRunner headProbe(String? head, {int exitCode = 0}) {
-  return (executable, args, workingDirectory) async {
-    if (exitCode != 0 || head == null) {
-      return ProcessResult(1, exitCode, '', 'not a git repo');
-    }
-    return ProcessResult(1, 0, head, '');
-  };
+FakeZfaProcessManager headProbe(String? head, {int exitCode = 0}) {
+  return FakeZfaProcessManager(
+    onRun: (executable, args, workingDirectory) async {
+      if (exitCode != 0 || head == null) {
+        return ZfaProcessResult(exitCode: exitCode, stderr: 'not a git repo');
+      }
+      return ZfaProcessResult(exitCode: 0, stdout: head);
+    },
+  );
 }
 
 void main() {
@@ -119,18 +124,18 @@ void main() {
 
     test('checkoutHead is null when git fails', () async {
       final probe = BinaryStaleness(
-        processRunner: headProbe(null, exitCode: 128),
+        processManager: headProbe(null, exitCode: 128),
       );
       expect(await probe.checkoutHead(tmp.path), isNull);
     });
 
     test('checkoutHead is null when git answers empty', () async {
-      final probe = BinaryStaleness(processRunner: headProbe(''));
+      final probe = BinaryStaleness(processManager: headProbe(''));
       expect(await probe.checkoutHead(tmp.path), isNull);
     });
 
     test('probe is null for a source run (no binary dir)', () async {
-      final probe = BinaryStaleness(processRunner: headProbe('abc'));
+      final probe = BinaryStaleness(processManager: headProbe('abc'));
       expect(await probe.probe(cwd: tmp.path), isNull);
       expect(
         (await probe.probeDetailed(cwd: tmp.path)).skipReason,
@@ -161,7 +166,7 @@ void main() {
       File('${tmp.path}/$zfaBuildCommitMarker').writeAsStringSync('abc');
       final probe = BinaryStaleness(
         binaryDir: tmp.path,
-        processRunner: headProbe(null, exitCode: 1),
+        processManager: headProbe(null, exitCode: 1),
       );
       expect(
         (await probe.probeDetailed(cwd: tmp.path)).skipReason,
@@ -174,7 +179,7 @@ void main() {
       File('${tmp.path}/$zfaBuildCommitMarker').writeAsStringSync('old');
       final probe = BinaryStaleness(
         binaryDir: tmp.path,
-        processRunner: headProbe('new'),
+        processManager: headProbe('new'),
       );
 
       final report = await probe.probe(cwd: tmp.path);
@@ -191,7 +196,7 @@ void main() {
       File('${tmp.path}/$zfaBuildCommitMarker').writeAsStringSync('same');
       final probe = BinaryStaleness(
         binaryDir: tmp.path,
-        processRunner: headProbe('same'),
+        processManager: headProbe('same'),
       );
       expect(await probe.warningFor(cwd: tmp.path), isNull);
     });

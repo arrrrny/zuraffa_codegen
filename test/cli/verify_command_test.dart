@@ -7,6 +7,8 @@ import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/cli/init_command.dart';
 import 'package:zuraffa_codegen/src/cli/verify_command.dart';
 
+import '../support/fake_zfa_process_manager.dart';
+
 /// `zfa verify` — the generated app's gate (issue #62).
 ///
 /// `zfa init` promises a compiling, verify-clean starter app; `zfa verify`
@@ -49,9 +51,9 @@ void main() {
     test('verify reports the project it is gating', () async {
       File('${temp.path}/pubspec.yaml').writeAsStringSync('name: demo\n');
 
-      // A fake runner keeps this off the real toolchain; the command only
+      // A fake manager keeps this off the real toolchain; the command only
       // needs to echo the project root before delegating.
-      final code = await verifyCommand(runner: _okRunner)
+      final code = await verifyCommand(processManager: _okProcesses)
           .run([], CliRunContext(stdout: out, stderr: err, cwd: temp.path));
 
       expect(code, ExitProtocol.success);
@@ -60,14 +62,8 @@ void main() {
   });
 }
 
-/// A command runner that reports success for every step.
-typedef _Run = Future<ProcessResult> Function(
-  List<String> argv,
-  String workingDirectory,
-);
-
-_Run get _okRunner =>
-    (argv, wd) async => ProcessResult(0, 0, '', '');
+/// A process manager that reports success for every step.
+FakeZfaProcessManager get _okProcesses => FakeZfaProcessManager.succeeding();
 
 class _QuietStaleness extends BinaryStaleness {
   @override

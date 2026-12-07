@@ -2,26 +2,41 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 import 'package:zuraffa_codegen/src/cli/zfa_executable.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 
-/// Builds a fake compiler that "succeeds" by writing [bytes] to the
-/// `--output` argument, so the cache/rename path can run without a real
+import '../support/fake_zfa_process_manager.dart';
+
+/// A fake compiler that "succeeds" by writing [bytes] to the `--output`
+/// argument, so the cache/rename path can run without a real
 /// `dart compile exe`.
-ZfaCompileRunner fakeCompiler({String bytes = 'binary', int exitCode = 0}) {
-  return (argv, workingDirectory) async {
-    final outputIndex = argv.indexOf('--output');
-    if (outputIndex >= 0 && outputIndex + 1 < argv.length) {
-      File(argv[outputIndex + 1]).writeAsStringSync(bytes);
+///
+/// The handler rebuilds the argv the manager splits (`[executable, …args]`),
+/// because that is what these tests assert on.
+FakeZfaProcessManager argvCompiler({
+  String bytes = 'binary',
+  int exitCode = 0,
+  bool writeArtifact = true,
+  void Function()? onCall,
+  void Function(List<String> argv)? onArgv,
+}) => FakeZfaProcessManager(
+  onRun: (executable, arguments, workingDirectory) {
+    final argv = [executable, ...arguments];
+    onCall?.call();
+    onArgv?.call(argv);
+    if (writeArtifact) {
+      final outputIndex = argv.indexOf('--output');
+      if (outputIndex >= 0 && outputIndex + 1 < argv.length) {
+        File(argv[outputIndex + 1]).writeAsStringSync(bytes);
+      }
     }
-    return ProcessResult(
-      1,
-      exitCode,
-      '',
-      exitCode == 0 ? '' : 'compile failed',
+    return ZfaProcessResult(
+      exitCode: exitCode,
+      stderr: exitCode == 0 ? '' : 'compile failed',
     );
-  };
-}
+  },
+);
 
 void main() {
   group('ZfaExecutable.isDartScript', () {
@@ -134,11 +149,11 @@ void main() {
       'returns a compiled path unchanged without touching the cache',
       () async {
         final compiled = '${root.path}/zfa_exe';
-        final runner = fakeCompiler();
+        final processes = argvCompiler();
         expect(
           await ZfaExecutable.ensureCompiled(
             compiled,
-            runner: runner,
+            processManager: processes,
             environment: const {},
           ),
           compiled,
@@ -167,10 +182,7 @@ void main() {
       final first = await ZfaExecutable.ensureCompiled(
         '${root.path}/bin/zfa.dart',
         sourceRoot: root.path,
-        runner: (argv, cwd) {
-          compiles++;
-          return fakeCompiler()(argv, cwd);
-        },
+        processManager: argvCompiler(onCall: () => compiles++),
         environment: const {},
       );
 
@@ -181,10 +193,7 @@ void main() {
       final second = await ZfaExecutable.ensureCompiled(
         '${root.path}/bin/zfa.dart',
         sourceRoot: root.path,
-        runner: (argv, cwd) {
-          compiles++;
-          return fakeCompiler()(argv, cwd);
-        },
+        processManager: argvCompiler(onCall: () => compiles++),
         environment: const {},
       );
 
@@ -202,10 +211,7 @@ void main() {
       await ZfaExecutable.ensureCompiled(
         entry.path,
         sourceRoot: root.path,
-        runner: (argv, cwd) {
-          compiles++;
-          return fakeCompiler()(argv, cwd);
-        },
+        processManager: argvCompiler(onCall: () => compiles++),
         environment: const {},
       );
 
@@ -215,10 +221,7 @@ void main() {
       await ZfaExecutable.ensureCompiled(
         entry.path,
         sourceRoot: root.path,
-        runner: (argv, cwd) {
-          compiles++;
-          return fakeCompiler()(argv, cwd);
-        },
+        processManager: argvCompiler(onCall: () => compiles++),
         environment: const {},
       );
 
@@ -236,13 +239,13 @@ void main() {
       final first = await ZfaExecutable.ensureCompiled(
         a.path,
         sourceRoot: root.path,
-        runner: fakeCompiler(),
+        processManager: argvCompiler(),
         environment: const {},
       );
       final second = await ZfaExecutable.ensureCompiled(
         b.path,
         sourceRoot: root.path,
-        runner: fakeCompiler(),
+        processManager: argvCompiler(),
         environment: const {},
       );
 
@@ -258,7 +261,7 @@ void main() {
         () => ZfaExecutable.ensureCompiled(
           '${root.path}/bin/zfa.dart',
           sourceRoot: root.path,
-          runner: fakeCompiler(exitCode: 2),
+          processManager: argvCompiler(exitCode: 2),
           environment: const {},
         ),
         throwsA(
@@ -284,7 +287,7 @@ void main() {
           () => ZfaExecutable.ensureCompiled(
             '${root.path}/bin/zfa.dart',
             sourceRoot: root.path,
-            runner: (argv, cwd) async => ProcessResult(1, 0, '', ''),
+            processManager: argvCompiler(writeArtifact: false),
             environment: const {},
           ),
           throwsA(
@@ -305,11 +308,11 @@ void main() {
 
       // A runner that never completes on its own: the compile budget must
       // be what ends it, not a test-level timeout.
-      final never = Completer<ProcessResult>();
+      final never = Completer<ZfaProcessResult>();
       final failing = ZfaExecutable.ensureCompiled(
         '${root.path}/bin/zfa.dart',
         sourceRoot: root.path,
-        runner: (argv, cwd) => never.future,
+        processManager: FakeZfaProcessManager(onRun: (_, _, _) => never.future),
         environment: const {},
         compileTimeout: const Duration(milliseconds: 100),
       );
@@ -337,10 +340,7 @@ void main() {
       await ZfaExecutable.ensureCompiled(
         '${root.path}/bin/zfa.dart',
         sourceRoot: root.path,
-        runner: (argv, cwd) {
-          seen = argv;
-          return fakeCompiler()(argv, cwd);
-        },
+        processManager: argvCompiler(onArgv: (argv) => seen = argv),
         environment: const {},
       );
 

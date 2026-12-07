@@ -1,3 +1,26 @@
+## 8.0.0-dev.10
+
+- **The mutation gate is the shared package, and this repo's own engine is
+  gone.** `tool/mutation_gate.dart` was a 402-line gate with its own scope
+  resolver, shard maths, report model and textual mutant runner — a third engine
+  beside `mutation_test`. It is now pairing-only
+  (`--check-tdd-pairing [--all]`); everything else comes from
+  `zuraffa_mutation_gate` 0.4.x through `scripts/mutation_gate.sh`, the same
+  adapter shape `zorphy` and `zuraffa_core` use. Deleted:
+  `MutationConfig`/`parseMutationConfig`/`resolveScopeFiles`,
+  `ShardSpec`/`parseShardSpec`/`shardScopeFiles`/`renderShardConfig`, the
+  `mutation_gate_runner` + `mutation_gate_report` pair, and their tests (the
+  coverage they provided is the package's own suite plus the pairing tests).
+- **The engine is `mutation_test`.** CI's shard jobs now emit their manifest with
+  the adapter, sweep with `dart run mutation_test`, and grade the xunit report
+  with the shared gate; `--run <config>` does sweep-and-grade in one step, so the
+  `mutation-test-run` job no longer needs a local driver.
+- **Generated parts are excluded from scope by the gate itself**, not by a
+  filter in this repo: `*.zorphy.dart`, `*.g.dart` and `*.zfa.dart` are builder
+  output, pinned by the contract suite the same descriptors emit.
+- `zuraffa_mutation_gate: ^0.4.1` is a dev dependency; `zorphy`/`zorphy_annotation`
+  stay at `^3.3.0` and `zuraffa_core` at `^8.0.0-dev.10`.
+
 ## 8.0.0-dev.8
 
 - **Hand-written value objects became Zorphy archetypes.** Fifteen pure-data

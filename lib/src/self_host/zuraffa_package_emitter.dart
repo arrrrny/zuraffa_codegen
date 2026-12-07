@@ -57,24 +57,6 @@ final class ZuraffaPackageEmitter {
   List<FileOperation> emit(Manifest manifest) {
     final files = <String, String>{};
     final coreVersion = manifest.coreVersion;
-    final spec = ZfaLayerSpec.fromTrusted(
-      publicExports: <String>[],
-      persistence: ZfaPersistenceDescriptor.inMemory(),
-      capabilities: ZfaCapabilityDescriptor.clock,
-      links: ZfaLinkDescriptor.inProcess,
-      diContract: ZfaDiBootstrapDescriptor.fromTrusted(
-        entrypoint: 'bootstrap',
-        eagerSingletons: true,
-      ),
-      testingContract: ZfaTestingContract.fromTrusted(
-        injectFakes: true,
-        deterministicClock: true,
-      ),
-      flutterBridge: ZfaWidgetBridgeDescriptor.fromTrusted(
-        mountPoint: 'app',
-        hotReload: true,
-      ),
-    );
 
     _addAll(files, const CapabilityFactory().emit(coreVersion: coreVersion));
     _addAll(files, const PersistenceFactory().emit(coreVersion: coreVersion));
@@ -113,14 +95,23 @@ final class ZuraffaPackageEmitter {
   /// `publicExports`), so the two cannot be folded into one const: the barrel
   /// keeps its own `const codegen.ZfaLayerSpec()`, this one is the single
   /// declaration of the emitter's axis spec.
-  static const ZfaLayerSpec _kAxisSpec = ZfaLayerSpec(
-    publicExports: <String>[],
+  static final ZfaLayerSpec _kAxisSpec = ZfaLayerSpec.fromTrusted(
+    publicExports: const <String>[],
     persistence: ZfaPersistenceDescriptor.inMemory(),
     capabilities: ZfaCapabilityDescriptor.clock,
     links: ZfaLinkDescriptor.inProcess,
-    diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
-    testingContract: ZfaTestingContract(),
-    flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
+    diContract: ZfaDiBootstrapDescriptor.fromTrusted(
+      entrypoint: 'bootstrap',
+      eagerSingletons: true,
+    ),
+    testingContract: ZfaTestingContract.fromTrusted(
+      injectFakes: true,
+      deterministicClock: true,
+    ),
+    flutterBridge: ZfaWidgetBridgeDescriptor.fromTrusted(
+      mountPoint: 'app',
+      hotReload: true,
+    ),
   );
 
   /// The `zuraffa` pubspec: `zuraffa_core` plus the manifest's runtime-only

@@ -2,11 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/vpc_patterns.dart';
 import 'package:zuraffa_codegen/src/plugins/controller/controller_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/route/route_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/state/state_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/view/view_plugin.dart';
+
+import '../support/fake_zfa_process_manager.dart';
 
 /// Compiles-clean gate for the pure-Dart v8 emitters (AGENTS.md rule 4).
 ///
@@ -26,6 +29,15 @@ import 'package:zuraffa_codegen/src/plugins/view/view_plugin.dart';
 /// (which has no Flutter SDK dependency). The five emitters covered here are the
 /// ones that produced the reported blockers.
 void main() {
+  late Directory temp;
+
+  setUp(
+    () => temp = Directory.systemTemp.createTempSync('zcg_compiles_clean_'),
+  );
+  tearDown(() {
+    if (temp.existsSync()) temp.deleteSync(recursive: true);
+  });
+
   test(
     'state, controller, view, route-params and route emit compilable Dart',
     () {
@@ -38,43 +50,105 @@ void main() {
         return;
       }
 
-      final temp = Directory.systemTemp.createTempSync('zcg_compiles_clean_');
-      addTearDown(() {
-        if (temp.existsSync()) temp.deleteSync(recursive: true);
-      });
-
-      final lib = Directory('${temp.path}/lib')..createSync(recursive: true);
-      File('${temp.path}/pubspec.yaml').writeAsStringSync(
-        'name: zcg_compiles_clean\n'
-        'environment:\n'
-        '  sdk: ^3.11.0\n'
-        'dependencies:\n'
-        '  zuraffa:\n'
-        '    path: ${zuraffaRoot.path}\n',
+      // The positive control (issue #159): the gate keeps one test that really
+      // runs the analyzer over the emitted unit, so the fake below can never
+      // become the only path this behaviour is checked on.
+      final gate = _runGate(
+        const LocalZfaProcessManager(),
+        temp,
+        zuraffaRoot: zuraffaRoot,
       );
-      File('${lib.path}/fixture.dart').writeAsStringSync(_fixtureSource());
 
-      final pubCache = Platform.environment['PUB_CACHE'];
-      final get = Process.runSync(
-        Platform.resolvedExecutable,
-        ['pub', 'get'],
-        workingDirectory: temp.path,
-        environment: {
-          if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
-        },
-      );
-      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
-
-      final analyze = Process.runSync(Platform.resolvedExecutable, [
-        'analyze',
-      ], workingDirectory: temp.path);
       expect(
-        analyze.exitCode,
+        gate.pubGet.exitCode,
         0,
-        reason: 'emitted output does not compile:\n${analyze.stdout}',
+        reason: 'dart pub get failed:\n${gate.pubGet.stderr}',
+      );
+      expect(
+        gate.analyze.exitCode,
+        0,
+        reason: 'emitted output does not compile:\n${gate.analyze.stdout}',
       );
     },
   );
+
+  test(
+    'the gate runs end to end on FakeZfaProcessManager, spawning nothing',
+    () {
+      final fake = FakeZfaProcessManager.succeeding();
+
+      final gate = _runGate(fake, temp, zuraffaRoot: Directory(temp.path));
+
+      // The seam is what makes this suite hermetic: both toolchain steps were
+      // issued, in order, in the fixture directory — and no `dart` was spawned.
+      expect(fake.commands, [
+        [Platform.resolvedExecutable, 'pub', 'get'],
+        [Platform.resolvedExecutable, 'analyze'],
+      ]);
+      expect(
+        fake.invocations.map((i) => i.workingDirectory),
+        everyElement(temp.path),
+      );
+      expect(gate.pubGet.exitCode, 0);
+      expect(gate.analyze.exitCode, 0);
+    },
+  );
+
+  test('a failing analyzer answer fails the gate, on the fake too', () {
+    final fake = FakeZfaProcessManager(
+      onRunSync: (executable, arguments, workingDirectory) =>
+          arguments.first == 'analyze'
+          ? const ZfaProcessResult(
+              exitCode: 1,
+              stdout:
+                  'lib/fixture.dart:1:1 error - emitted code does not compile',
+            )
+          : const ZfaProcessResult(exitCode: 0),
+    );
+
+    final gate = _runGate(fake, temp, zuraffaRoot: Directory(temp.path));
+
+    expect(gate.pubGet.exitCode, 0);
+    expect(gate.analyze.exitCode, 1);
+    expect(gate.analyze.stdout, contains('does not compile'));
+  });
+}
+
+/// The gate's two toolchain steps, run through [processes].
+///
+/// Split out of the test body so the same steps can be driven by the real
+/// manager (the positive control) and by [FakeZfaProcessManager] (the hermetic
+/// lane). The order is the contract: dependencies resolve before the analyzer
+/// reads the fixture.
+({ZfaProcessResult pubGet, ZfaProcessResult analyze}) _runGate(
+  ZfaProcessManager processes,
+  Directory project, {
+  required Directory zuraffaRoot,
+}) {
+  final lib = Directory('${project.path}/lib')..createSync(recursive: true);
+  File('${project.path}/pubspec.yaml').writeAsStringSync(
+    'name: zcg_compiles_clean\n'
+    'environment:\n'
+    '  sdk: ^3.11.0\n'
+    'dependencies:\n'
+    '  zuraffa:\n'
+    '    path: ${zuraffaRoot.path}\n',
+  );
+  File('${lib.path}/fixture.dart').writeAsStringSync(_fixtureSource());
+
+  final pubCache = Platform.environment['PUB_CACHE'];
+  final pubGet = processes.runSync(
+    Platform.resolvedExecutable,
+    ['pub', 'get'],
+    workingDirectory: project.path,
+    environment: {
+      if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+    },
+  );
+  final analyze = processes.runSync(Platform.resolvedExecutable, [
+    'analyze',
+  ], workingDirectory: project.path);
+  return (pubGet: pubGet, analyze: analyze);
 }
 
 const _feature = VpcFeature(
