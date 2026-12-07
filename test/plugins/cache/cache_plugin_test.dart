@@ -42,6 +42,12 @@ void main() {
 
       expect(content, contains('class ProductCachePolicy'));
       expect(content, contains('ZfaCachePolicy'));
+      // The wrapper returns `ZfaCachePolicy`, so the emitted library must
+      // import it: the type name alone appears without the directive.
+      expect(
+        content,
+        contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+      );
     });
 
     test('emission carries no StringBuffer', () async {

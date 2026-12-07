@@ -67,8 +67,17 @@ abstract final class ServiceFactory {
     );
   }
 
+  /// The positional call arguments a provider forwards to its backend.
+  ///
+  /// A named seam because the emitted result is formatted: `dart_style`
+  /// normalizes `capture(a,b)` to `capture(a, b)`, so the separator this joins
+  /// with is invisible in the emitted text and a mutant of it survives there
+  /// forever. Asserted directly, it is observable.
+  static String callArguments(ServiceMethodSpec spec) =>
+      [for (final input in spec.inputs) input.name].join(', ');
+
   static Method _providerMethod(ServiceMethodSpec spec) {
-    final callArgs = [for (final input in spec.inputs) input.name].join(', ');
+    final callArgs = callArguments(spec);
     final signature = ServicePatterns.method(spec);
     return switch (spec.kind) {
       ServiceReturnKind.stream => Method(

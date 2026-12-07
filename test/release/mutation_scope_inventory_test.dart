@@ -22,6 +22,13 @@ const String _catalogManifest = 'mutation-scope-catalog.xml';
 const String _diBootstrapManifest = 'mutation-scope-di-bootstrap.xml';
 const String _exemptRegistry = 'mutation-scope-exempt.txt';
 
+/// The most registry entries this repo may declare (AGENTS.md rule 12).
+///
+/// A ceiling, not a target: promoting a file into a manifest lowers the real
+/// count and this constant must be lowered in the same PR. Raising it is a
+/// reviewed decision — `scripts/mutation_ratchet.sh` only ever lowers it.
+const int mutationBacklogBudget = 93;
+
 /// The three suffixes the builders write in place (`build_to: source`).
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
 
@@ -196,6 +203,19 @@ void main() {
             'A declaration that names nothing makes the gate pass over nothing. '
             'Delete the entry; a renamed file needs its new path, not a stale '
             'one left to rot.',
+      );
+    });
+
+    test('the backlog only shrinks', () {
+      expect(
+        exempt.length,
+        lessThanOrEqualTo(mutationBacklogBudget),
+        reason:
+            'AGENTS.md rule 12: $_exemptRegistry is a to-do list, so an entry '
+            'that was not there before means a file got further from coverage. '
+            'Promote it into a manifest instead, or lower the budget here and '
+            'say why in the PR. ${exempt.length} declared, budget '
+            '$mutationBacklogBudget.',
       );
     });
 
