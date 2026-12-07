@@ -306,7 +306,7 @@ final class ProofChainRunner {
         warnings: warnings,
         receiptDiagnostics: <ProofDiagnostic>[
           for (final artifact in missing)
-            ProofDiagnostic(
+            ProofDiagnostic.fromTrusted(
               code: receiptMissingCode,
               severity: ProofSeverity.error,
               filePath: artifact,
@@ -336,7 +336,7 @@ final class ProofChainRunner {
         warnings: warnings,
         receiptDiagnostics: <ProofDiagnostic>[
           for (final artifact in skew)
-            ProofDiagnostic(
+            ProofDiagnostic.fromTrusted(
               code: receiptSkewCode,
               severity: ProofSeverity.error,
               filePath: artifact,
@@ -371,7 +371,7 @@ final class ProofChainRunner {
         warnings: warnings,
         receiptDiagnostics: <ProofDiagnostic>[
           for (final artifact in drifted)
-            ProofDiagnostic(
+            ProofDiagnostic.fromTrusted(
               code: receiptDriftCode,
               severity: ProofSeverity.error,
               filePath: artifact,
@@ -513,7 +513,7 @@ final class _DurableIdentityAstVisitor extends RecursiveAstVisitor<void> {
 
     if (extractIdentityArg == null) {
       diagnostics.add(
-        ProofDiagnostic(
+        ProofDiagnostic.fromTrusted(
           code: 'ZFA009',
           severity: ProofSeverity.error,
           filePath: filePath,
@@ -583,7 +583,7 @@ final class _DurableIdentityAstVisitor extends RecursiveAstVisitor<void> {
   }
 
   ProofDiagnostic _zfa009(CharacterLocation at, String message, String fix) {
-    return ProofDiagnostic(
+    return ProofDiagnostic.fromTrusted(
       code: 'ZFA009',
       severity: ProofSeverity.error,
       filePath: filePath,

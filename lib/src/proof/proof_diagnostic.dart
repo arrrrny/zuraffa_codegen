@@ -8,7 +8,9 @@
 /// `zfa proof check --json` prints.
 library;
 
-import 'package:meta/meta.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'proof_diagnostic.zorphy.dart';
 
 /// Severity level for a [ProofDiagnostic] emitted during proof verification.
 enum ProofSeverity {
@@ -21,10 +23,15 @@ enum ProofSeverity {
 
 /// Single static or durable-workflow proof diagnostic with source location and
 /// actionable remediation hint.
+///
+/// A Zorphy value archetype (AGENTS.md rule 7): the generated `ProofDiagnostic`
+/// owns equality, `hashCode`, `copyWith` and the wire codec, so the two
+/// rendered/wire forms below are behavior over the generated type.
+@ZorphyValue()
 @immutable
-final class ProofDiagnostic {
+class $ProofDiagnostic {
   /// Creates a diagnostic at [filePath]:[line]:[column].
-  const ProofDiagnostic({
+  const $ProofDiagnostic({
     required this.code,
     required this.severity,
     required this.filePath,
@@ -55,29 +62,27 @@ final class ProofDiagnostic {
 
   /// The machine-actionable remediation, beginning with `--> fix:`.
   final String fixHint;
+}
 
-  /// The wire form of this diagnostic, under the keys [ProofReport.toJson]
-  /// documents.
-  Map<String, Object?> toJson() => <String, Object?>{
-    'code': code,
-    'severity': severity.name,
-    'filePath': filePath,
-    'line': line,
-    'column': column,
-    'message': message,
-    'fixHint': fixHint,
-  };
-
+/// The report form of a [ProofDiagnostic].
+///
+/// The generated archetype owns `==`, `hashCode`, `toString`, `copyWith` and
+/// `toWire`/`toJson`/`fromWire` — and its `toWire()` emits exactly the keys
+/// [ProofReport.toJson] documents (`code`, `severity.name`, `filePath`, `line`,
+/// `column`, `message`, `fixHint`), so the wire form needs no hand-written map.
+/// The one-line report form is behavior, so it stays here.
+extension ProofDiagnosticForms on ProofDiagnostic {
   /// `CODE SEVERITY filePath:line:column - message`, the one-line report form.
   String get reportLine =>
       '[$code] ${severity.name.toUpperCase()} '
       '$filePath:$line:$column - $message';
-
-  @override
-  String toString() => '$reportLine\n$fixHint';
 }
 
 /// Aggregate result of running [ProofChainRunner] over a project workspace.
+///
+/// Hand-written, not a Zorphy archetype: it normalizes its list in the
+/// constructor (`List.unmodifiable`) and derives [errorCount]/[warningCount]
+/// from it — behavior a generated field record cannot express.
 @immutable
 final class ProofReport {
   /// Creates a report of a run over [projectRoot].

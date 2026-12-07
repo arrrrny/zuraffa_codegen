@@ -14,9 +14,12 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:yaml/yaml.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'package_config_reader.dart';
 import 'pubspec_reader.dart';
+
+part 'skew_contract.zorphy.dart';
 
 /// One layer the contract checks.
 enum SkewLayer {
@@ -67,9 +70,14 @@ enum SkewOutcome {
 }
 
 /// The verdict of one skew run.
-class SkewResult {
+///
+/// A Zorphy value archetype (AGENTS.md rule 7): the generated `SkewResult`
+/// owns equality, `hashCode`, `copyWith` and the wire codec.
+@ZorphyValue()
+@immutable
+class $SkewResult {
   /// Creates a verdict.
-  const SkewResult({
+  const $SkewResult({
     required this.ok,
     required this.outcome,
     required this.report,
@@ -160,13 +168,13 @@ final class SkewContract {
       lines.add(
         '--> fix: none (optional layer; pass --strict to treat as a failure)',
       );
-      return SkewResult(
+      return SkewResult.fromTrusted(
         ok: true,
         outcome: SkewOutcome.skipped,
         report: '${lines.join('\n')}\n',
       );
     }
-    return SkewResult(
+    return SkewResult.fromTrusted(
       ok: true,
       outcome: SkewOutcome.clean,
       report: 'skew: OK (layers 1 & 3 on major $expectedMajor, floors clear)',
@@ -190,7 +198,7 @@ final class SkewContract {
         '$expectedMajor.x line at or above their surface floors',
       );
     }
-    return SkewResult(
+    return SkewResult.fromTrusted(
       ok: false,
       outcome: outcome,
       report: '${lines.join('\n')}\n',

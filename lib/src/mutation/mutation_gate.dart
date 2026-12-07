@@ -17,6 +17,9 @@ library;
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'mutation_gate.zorphy.dart';
 
 /// Thrown when `mutation-scope.xml` is missing a required element.
 class MutationConfigError implements Exception {
@@ -28,10 +31,17 @@ class MutationConfigError implements Exception {
 
 /// A parsed `mutation-scope.xml`.
 ///
-/// A scope names its sources either as whole directories (`<target>`, walked
-/// recursively) or as individual files (`<file>`), or both. The per-file form
-/// exists for `--emit-shard-config`: a shard manifest may only name the files
-/// that shard owns, and a directory entry would drag the whole tree back in.
+/// A scope is a declared file list (`<file>`), the shape `mutation_test` itself
+/// reads and the shape every repo in the fleet commits. `<target>` directories
+/// are still accepted for a hand-written scratch scope, but no committed
+/// manifest uses them: a directory is a scope rule that hides its own contents,
+/// so a new file (or a generated `*.zorphy.dart` part) enters the sweep without
+/// appearing in any diff. A declared list makes that membership a reviewable
+/// line, and it is why the shared gate can read the manifest at all.
+///
+/// Hand-written, not a Zorphy archetype: a parsed config record whose
+/// `targetFiles = const []` default every caller relies on (the archetype drops
+/// field defaults), and it declares no equality to replace.
 class MutationConfig {
   final List<String> targetDirs;
   final List<String> targetFiles;
@@ -60,10 +70,18 @@ MutationConfig parseMutationConfig(String xml) {
   if (targets.isEmpty && files.isEmpty) {
     throw MutationConfigError('no <target> directory or <file> declared');
   }
-  final rawCmd = RegExp(r'<test-command>\s*(.+?)\s*</test-command>')
-      .firstMatch(xml)
-      ?.group(1)
-      ?.trim();
+  // `<command group="test">` is `mutation_test`'s spelling and what this repo's
+  // committed manifests use; `<test-command>` stays readable for a scratch
+  // scope written against the old recipe form.
+  final rawCmd =
+      RegExp(r'<command[^>]*group="test"[^>]*>\s*(.+?)\s*</command>')
+          .firstMatch(xml)
+          ?.group(1)
+          ?.trim() ??
+      RegExp(r'<test-command>\s*(.+?)\s*</test-command>')
+          .firstMatch(xml)
+          ?.group(1)
+          ?.trim();
   final cmd = rawCmd == null ? null : _xmlUnescape(rawCmd);
   if (cmd == null || cmd.isEmpty) {
     throw MutationConfigError('no <test-command> declared');
@@ -75,8 +93,21 @@ MutationConfig parseMutationConfig(String xml) {
   );
 }
 
+/// The three suffixes the builders emit in place (`build_to: source`).
+final RegExp _generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
+
+/// Whether [path] is a generated part rather than hand-written source.
+///
+/// A generated part is neither mutated nor paired: `*.zorphy.dart` is emitted
+/// by the zorphy builder and pinned by its own generated
+/// `test/contracts/**` suite, and `*.g.dart` / `*.zfa.dart` are emitted output —
+/// mutating them would grade the generator through a file nobody edits, and
+/// pairing them would demand a hand-written test for a generated file.
+bool isGeneratedPart(String path) => _generatedPart.hasMatch(path);
+
 /// The required test path for a `lib/src` source, or `null` when the source is
-/// not under `lib/src/` (only `lib/src/**` is held to pairing).
+/// not under `lib/src/` (only `lib/src/**` is held to pairing) or is a
+/// generated part ([isGeneratedPart]).
 ///
 /// `lib/src/a/b.dart` -> `test/a/b_test.dart`.
 String? pairedTestPath(String sourcePath) {
@@ -85,6 +116,7 @@ String? pairedTestPath(String sourcePath) {
   if (!norm.startsWith(prefix)) return null;
   final rest = norm.substring(prefix.length);
   if (!rest.endsWith('.dart')) return null;
+  if (isGeneratedPart(norm)) return null;
   final stem = rest.substring(0, rest.length - '.dart'.length);
   return 'test/${stem}_test.dart';
 }
@@ -141,7 +173,11 @@ List<String> resolveScopeFiles({
     if (!root.existsSync()) continue;
     for (final entity in root.listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      files.add(p.relative(entity.path, from: repoRoot).replaceAll('\\', '/'));
+      final rel = p.relative(entity.path, from: repoRoot).replaceAll('\\', '/');
+      // A generated part is covered by its `test/contracts/**` suite; grading
+      // its mutants here would grade the zorphy emitter, not this package.
+      if (isGeneratedPart(rel)) continue;
+      files.add(rel);
     }
   }
   for (final file in config.targetFiles) {
@@ -158,13 +194,29 @@ List<String> resolveScopeFiles({
 }
 
 /// A `--shard <index>/<count>` selector.
-class ShardSpec {
-  final int index;
-  final int count;
-  const ShardSpec({required this.index, required this.count});
+///
+/// A Zorphy value archetype (AGENTS.md rule 7): the generated `ShardSpec` owns
+/// equality, `hashCode`, `copyWith` and the wire codec.
+@ZorphyValue()
+@immutable
+class $ShardSpec {
+  /// Shard [index] of [count].
+  const $ShardSpec({required this.index, required this.count});
 
-  @override
-  String toString() => '$index/$count';
+  /// The 0-based shard this run owns.
+  final int index;
+
+  /// How many shards the scope was split into.
+  final int count;
+}
+
+/// The `--shard` selector rendered back as `<index>/<count>`.
+///
+/// `toString()` belongs to the generated archetype (its field rendering), so
+/// the CLI's selector form is a named getter over the generated type.
+extension ShardSpecSelector on ShardSpec {
+  /// The selector exactly as `--shard` accepts it, e.g. `3/12`.
+  String get label => '$index/$count';
 }
 
 /// Thrown when a shard selector is malformed or out of range.
@@ -193,7 +245,7 @@ ShardSpec parseShardSpec(String spec) {
   if (index >= count) {
     throw ShardSpecError('shard index $index out of range for $count shards');
   }
-  return ShardSpec(index: index, count: count);
+  return ShardSpec.fromTrusted(index: index, count: count);
 }
 
 /// Shard [files]: sorted entry `k` belongs to shard `k % shard.count`.
@@ -265,6 +317,9 @@ String _xmlEscape(String text) => text
     .replaceAll('>', '&gt;');
 
 /// The TDD-pairing verdict for a repo.
+///
+/// Hand-written, not a Zorphy archetype: a positional-constructor verdict whose
+/// [ok] is derived, with no hand-written equality to replace.
 class PairingReport {
   final List<String> unpaired;
   const PairingReport(this.unpaired);
@@ -276,20 +331,41 @@ PairingReport checkTddPairing(String repoRoot, List<String> sourceDirs) =>
     PairingReport(findUnpairedSources(repoRoot, sourceDirs));
 
 /// One textual mutation: replace the first [from] on 1-based [line] with [to].
-class Mutant {
-  final String file;
-  final int line;
-  final String from;
-  final String to;
-  const Mutant({
+///
+/// A Zorphy value archetype (AGENTS.md rule 7): the generated `Mutant` owns
+/// equality, `hashCode`, `copyWith` and the wire codec.
+@ZorphyValue()
+@immutable
+class $Mutant {
+  /// A mutation of [from] to [to] on [line] of [file].
+  const $Mutant({
     required this.file,
     required this.line,
     required this.from,
     required this.to,
   });
 
-  @override
-  String toString() => '$file:$line $from->$to';
+  /// The repo-relative file the mutant lives in.
+  final String file;
+
+  /// The 1-based line the operator sits on.
+  final int line;
+
+  /// The operator text that is replaced.
+  final String from;
+
+  /// The text that replaces it.
+  final String to;
+}
+
+/// The `file:line from->to` rendering of a [Mutant], as the survivor list
+/// prints it.
+///
+/// `toString()` belongs to the generated archetype (its field rendering), so
+/// the operator-facing form is a named getter over the generated type.
+extension MutantRendering on Mutant {
+  /// e.g. `lib/src/app.dart:12 ==->!=`.
+  String get label => '$file:$line $from->$to';
 }
 
 /// The deterministic operator table: literal boolean flips and equality swaps.
@@ -315,7 +391,9 @@ List<Mutant> enumerateMutants(String file, String source) {
     final line = code[i];
     for (final op in _operators) {
       if (_firstHit(line, op.$1) != -1) {
-        mutants.add(Mutant(file: file, line: i + 1, from: op.$1, to: op.$2));
+        mutants.add(
+          Mutant.fromTrusted(file: file, line: i + 1, from: op.$1, to: op.$2),
+        );
       }
     }
   }
@@ -510,7 +588,7 @@ MutationReport runMutationGate({
           '-c',
           config.testCommand,
         ], workingDirectory: repoRoot);
-        if (r.exitCode == 0) survivors.add(mutant.toString());
+        if (r.exitCode == 0) survivors.add(mutant.label);
       } finally {
         entity.writeAsStringSync(original);
       }

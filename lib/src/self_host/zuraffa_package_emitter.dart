@@ -57,14 +57,23 @@ final class ZuraffaPackageEmitter {
   List<FileOperation> emit(Manifest manifest) {
     final files = <String, String>{};
     final coreVersion = manifest.coreVersion;
-    const spec = ZfaLayerSpec(
+    final spec = ZfaLayerSpec.fromTrusted(
       publicExports: <String>[],
       persistence: ZfaPersistenceDescriptor.inMemory(),
       capabilities: ZfaCapabilityDescriptor.clock,
       links: ZfaLinkDescriptor.inProcess,
-      diContract: ZfaDiBootstrapDescriptor(entrypoint: 'bootstrap'),
-      testingContract: ZfaTestingContract(),
-      flutterBridge: ZfaWidgetBridgeDescriptor(mountPoint: 'app'),
+      diContract: ZfaDiBootstrapDescriptor.fromTrusted(
+        entrypoint: 'bootstrap',
+        eagerSingletons: true,
+      ),
+      testingContract: ZfaTestingContract.fromTrusted(
+        injectFakes: true,
+        deterministicClock: true,
+      ),
+      flutterBridge: ZfaWidgetBridgeDescriptor.fromTrusted(
+        mountPoint: 'app',
+        hotReload: true,
+      ),
     );
 
     _addAll(files, const CapabilityFactory().emit(coreVersion: coreVersion));
@@ -141,7 +150,7 @@ final class ZuraffaPackageEmitter {
     final library = CodeBuilderFactory.buildLibrary(
       directives: [
         ...const BarrelFactory().curatedDirectives(
-          const codegen.ZfaLayerSpec(),
+          const codegen.ZfaLayerSpec.fromTrusted(),
         ),
         for (final rel in modules) Directive.export(rel),
       ],

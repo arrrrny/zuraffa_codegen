@@ -13,11 +13,50 @@
   they contribute zero mutants while their behavior is pinned by the same
   `test/core/builder` suite the command below runs.
 -->
-<mutation-test>
-  <targets>
-    <target>lib/src/mutation</target>
-    <target>lib/src/core/builder/factories</target>
-    <target>lib/src/plugins</target>
-  </targets>
-  <test-command>dart test test/mutation test/core/builder test/plugins</test-command>
-</mutation-test>
+
+<mutations version="1.2">
+  <files>
+    <file>lib/src/core/builder/factories/repository_factory.dart</file>
+    <file>lib/src/core/builder/factories/route_factory.dart</file>
+    <file>lib/src/core/builder/factories/service_factory.dart</file>
+    <file>lib/src/core/builder/factories/usecase_factory.dart</file>
+    <file>lib/src/core/builder/factories/vpc_factory.dart</file>
+    <file>lib/src/mutation/mutation_gate.dart</file>
+    <file>lib/src/plugins/cache/cache_plugin.dart</file>
+    <file>lib/src/plugins/controller/controller_plugin.dart</file>
+    <file>lib/src/plugins/datasource/datasource_plugin.dart</file>
+    <file>lib/src/plugins/di/di_plugin.dart</file>
+    <file>lib/src/plugins/emitter_support.dart</file>
+    <file>lib/src/plugins/entity/entity_plugin.dart</file>
+    <file>lib/src/plugins/entity_descriptor.dart</file>
+    <file>lib/src/plugins/form/form_plugin.dart</file>
+    <file>lib/src/plugins/i18n/i18n_plugin.dart</file>
+    <file>lib/src/plugins/migrate/upcaster_emitter.dart</file>
+    <file>lib/src/plugins/mock/mock_plugin.dart</file>
+    <file>lib/src/plugins/module/module_plugin.dart</file>
+    <file>lib/src/plugins/package/package_plugin.dart</file>
+    <file>lib/src/plugins/presenter/presenter_plugin.dart</file>
+    <file>lib/src/plugins/provider/provider_plugin.dart</file>
+    <file>lib/src/plugins/repository/repository_plugin.dart</file>
+    <file>lib/src/plugins/route/route_plugin.dart</file>
+    <file>lib/src/plugins/service/service_plugin.dart</file>
+    <file>lib/src/plugins/skeleton/skeleton_plugin.dart</file>
+    <file>lib/src/plugins/skin/pubspec_asset_scanner.dart</file>
+    <file>lib/src/plugins/skin/skin_plugin.dart</file>
+    <file>lib/src/plugins/skin/vocabulary/composite_scaffolder.dart</file>
+    <file>lib/src/plugins/skin/vocabulary/payload_validator.dart</file>
+    <file>lib/src/plugins/skin/vocabulary/ui_node_registry.dart</file>
+    <file>lib/src/plugins/skin/vocabulary/vocabulary_schema_exporter.dart</file>
+    <file>lib/src/plugins/sqlite/sqlite_plugin.dart</file>
+    <file>lib/src/plugins/state/state_plugin.dart</file>
+    <file>lib/src/plugins/strategy/strategy_plugin.dart</file>
+    <file>lib/src/plugins/sync/sync_plugin.dart</file>
+    <file>lib/src/plugins/theme/theme_plugin.dart</file>
+    <file>lib/src/plugins/tui/tui_plugin.dart</file>
+    <file>lib/src/plugins/usecase/usecase_plugin.dart</file>
+    <file>lib/src/plugins/view/view_plugin.dart</file>
+  </files>
+  <commands>
+    <command group="test">dart test test/mutation test/core/builder test/plugins</command>
+  </commands>
+</mutations>

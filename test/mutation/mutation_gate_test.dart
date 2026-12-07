@@ -81,6 +81,38 @@ void main() {
       _write(ws, 'test/a/two_test.dart', 'void main() {}');
       expect(findUnpairedSources(ws.path, ['lib/src']), isEmpty);
     });
+
+    test('a generated part is never required to pair', () {
+      // `*.zorphy.dart` is emitted by the zorphy builder and pinned by its own
+      // generated `test/contracts/**` suite, so it leaves pairing scope.
+      _write(ws, 'test/a/two_test.dart', 'void main() {}');
+      for (final part in [
+        'three.zorphy.dart',
+        'four.g.dart',
+        'five.zfa.dart',
+      ]) {
+        _write(ws, 'lib/src/a/$part', 'part of;');
+      }
+
+      expect(findUnpairedSources(ws.path, ['lib/src']), isEmpty);
+      expect(pairedTestPath('lib/src/a/three.zorphy.dart'), isNull);
+      expect(isGeneratedPart('lib/src/a/four.g.dart'), isTrue);
+      expect(isGeneratedPart('lib/src/a/one.dart'), isFalse);
+    });
+
+    test('a generated part is not a mutation-scope target', () {
+      _write(ws, 'lib/src/a/one.dart', 'var keep = true;');
+      _write(ws, 'lib/src/a/one.zorphy.dart', 'var drop = true;');
+      final config = MutationConfig(
+        targetDirs: const ['lib/src/a'],
+        testCommand: 'dart test',
+      );
+
+      final scope = resolveScopeFiles(repoRoot: ws.path, config: config);
+
+      expect(scope, contains('lib/src/a/one.dart'));
+      expect(scope, isNot(contains('lib/src/a/one.zorphy.dart')));
+    });
   });
 
   group('enumerateMutants', () {
@@ -254,22 +286,42 @@ var s = """
     });
     test('an out-of-range line returns the source unchanged', () {
       const src = 'var a = true;';
-      final m = Mutant(file: 'f.dart', line: 9, from: 'true', to: 'false');
+      final m = Mutant.fromTrusted(
+        file: 'f.dart',
+        line: 9,
+        from: 'true',
+        to: 'false',
+      );
       expect(applyMutant(src, m), src);
     });
     test('a token that is only in a string is not mutated', () {
       const src = "var s = 'true';";
-      final m = Mutant(file: 'f.dart', line: 1, from: 'true', to: 'false');
+      final m = Mutant.fromTrusted(
+        file: 'f.dart',
+        line: 1,
+        from: 'true',
+        to: 'false',
+      );
       expect(applyMutant(src, m), src);
     });
     test('a token only in a trailing comment is not mutated', () {
       const src = 'var x = 1; // true';
-      final m = Mutant(file: 'f.dart', line: 1, from: 'true', to: 'false');
+      final m = Mutant.fromTrusted(
+        file: 'f.dart',
+        line: 1,
+        from: 'true',
+        to: 'false',
+      );
       expect(applyMutant(src, m), src);
     });
     test('a code token before a trailing comment is mutated', () {
       const src = 'var x = true; // true comment';
-      final m = Mutant(file: 'f.dart', line: 1, from: 'true', to: 'false');
+      final m = Mutant.fromTrusted(
+        file: 'f.dart',
+        line: 1,
+        from: 'true',
+        to: 'false',
+      );
       expect(applyMutant(src, m), 'var x = false; // true comment');
     });
   });
@@ -408,7 +460,8 @@ var s = """
       final s = parseShardSpec('3/12');
       expect(s.index, 3);
       expect(s.count, 12);
-      expect(s.toString(), '3/12');
+      expect(s.toString(), startsWith('ShardSpec('));
+      expect(s.label, '3/12');
     });
     test('0/1 is the degenerate single-shard selector', () {
       expect(parseShardSpec('0/1').index, 0);
@@ -469,7 +522,10 @@ var s = """
     test('the union of every shard is exactly the scope', () {
       final union = <String>[
         for (var i = 0; i < 4; i++)
-          ...shardScopeFiles(files, shard: ShardSpec(index: i, count: 4)),
+          ...shardScopeFiles(
+            files,
+            shard: ShardSpec.fromTrusted(index: i, count: 4),
+          ),
       ];
       expect(union..sort(), List<String>.of(files)..sort());
       expect(union, hasLength(files.length), reason: 'disjoint, no dupes');
@@ -487,7 +543,10 @@ var s = """
       () {
         final shards = [
           for (var i = 0; i < 8; i++)
-            shardScopeFiles(files, shard: ShardSpec(index: i, count: 8)),
+            shardScopeFiles(
+              files,
+              shard: ShardSpec.fromTrusted(index: i, count: 8),
+            ),
         ];
         expect(shards.where((s) => s.isEmpty), hasLength(3));
         expect(

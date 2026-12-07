@@ -11,20 +11,42 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
+import 'package:zuraffa_codegen/src/mutation/mutation_gate.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'tdd_pairing_auditor.zorphy.dart';
 
 /// How far a pairing violation blocks the gate.
 enum PairingSeverity { high }
 
 /// One pairing violation.
-class PairingFinding {
-  final String source;
-  final PairingSeverity severity;
-  final String message;
+///
+/// A Zorphy value archetype (AGENTS.md rule 7): the generated `PairingFinding`
+/// owns equality, `hashCode`, `copyWith` and the wire codec.
+@ZorphyValue()
+@immutable
+class $PairingFinding {
+  /// A violation on [source] graded [severity] with a one-line [message].
+  const $PairingFinding({
+    required this.source,
+    required this.severity,
+    required this.message,
+  });
 
-  const PairingFinding(this.source, this.severity, this.message);
+  /// The repo-relative source file that failed to pair.
+  final String source;
+
+  /// How far the violation blocks the gate.
+  final PairingSeverity severity;
+
+  /// What is wrong with the pair, in one line.
+  final String message;
 }
 
 /// The result of one audit pass; [ok] is true only when nothing was flagged.
+///
+/// Hand-written, not a Zorphy archetype: a positional-constructor result whose
+/// [ok] is derived, with no hand-written equality to replace.
 class PairingResult {
   final List<PairingFinding> findings;
   final int checked;
@@ -77,10 +99,10 @@ class TddPairingAuditor {
       final testFile = File(p.join(repoRoot, testPath));
       if (!testFile.existsSync()) {
         findings.add(
-          PairingFinding(
-            source,
-            PairingSeverity.high,
-            'no paired test file (expected `$testPath`)',
+          PairingFinding.fromTrusted(
+            source: source,
+            severity: PairingSeverity.high,
+            message: 'no paired test file (expected `$testPath`)',
           ),
         );
         continue;
@@ -91,10 +113,10 @@ class TddPairingAuditor {
       );
       if (!asserts) {
         findings.add(
-          PairingFinding(
-            source,
-            PairingSeverity.high,
-            'paired test `$testPath` has no test()/group() assertion',
+          PairingFinding.fromTrusted(
+            source: source,
+            severity: PairingSeverity.high,
+            message: 'paired test `$testPath` has no test()/group() assertion',
           ),
         );
       }
@@ -114,9 +136,7 @@ class TddPairingAuditor {
       path.endsWith('.dart') &&
       !_isGenerated(path);
 
-  static final RegExp _generated = RegExp(r'\.(g|zfa|zorphy)\.dart$');
-
-  static bool _isGenerated(String path) => _generated.hasMatch(path);
+  static bool _isGenerated(String path) => isGeneratedPart(path);
 
   /// AST-based: true when at least one `test`/`group`/`testWidgets` invocation
   /// or `expect`/`assert` is present (never a regex over the source text).

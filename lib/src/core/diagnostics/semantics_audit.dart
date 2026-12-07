@@ -8,7 +8,10 @@
 /// yields byte-identical diagnostics.
 library;
 
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/skin_patterns.dart';
+
+part 'semantics_audit.zorphy.dart';
 
 /// A stable `ZFA0NN` diagnostic code.
 ///
@@ -37,9 +40,15 @@ enum ZfaDiagnosticCode {
 }
 
 /// One diagnostic a generation run surfaced.
-class ZfaDiagnostic {
+///
+/// A Zorphy value archetype (AGENTS.md rule 7): the generated `ZfaDiagnostic`
+/// owns equality, `hashCode`, `copyWith`, the wire codec and the field
+/// rendering of the three values the audit reports.
+@ZorphyValue()
+@immutable
+class $ZfaDiagnostic {
   /// A diagnostic of [code] at [nodePath].
-  const ZfaDiagnostic({
+  const $ZfaDiagnostic({
     required this.code,
     required this.nodePath,
     required this.message,
@@ -53,9 +62,16 @@ class ZfaDiagnostic {
 
   /// What is wrong with the node, in one line.
   final String message;
+}
 
-  @override
-  String toString() =>
+/// The operator-facing rendering of a [ZfaDiagnostic].
+///
+/// The generated archetype owns `toString()` (its field rendering), so the
+/// report form the audit writes lives on an extension over the generated type
+/// in the same library: behavior stays out of the state record.
+extension ZfaDiagnosticReport on ZfaDiagnostic {
+  /// `ZFA008 form.submit: <message>` followed by the code's `--> fix:` line.
+  String get reportLine =>
       '${code.code} $nodePath: $message\n--> fix: ${code.fixHint}';
 }
 
@@ -90,7 +106,7 @@ abstract final class SemanticsAudit {
     final path = parentPath.isEmpty ? node.name : '$parentPath.${node.name}';
     if (_needsLabel(node, registeredContractIds)) {
       out.add(
-        ZfaDiagnostic(
+        ZfaDiagnostic.fromTrusted(
           code: ZfaDiagnosticCode.zfa008,
           nodePath: path,
           message:

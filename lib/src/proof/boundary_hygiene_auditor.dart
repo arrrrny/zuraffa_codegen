@@ -205,17 +205,18 @@ class BoundaryViolation {
   ///
   /// `ZFA009` is the one rule whose grade depends on the run: a warning by
   /// default, an error under [strict]. Every other rule is always an error.
-  ProofDiagnostic toDiagnostic({required bool strict}) => ProofDiagnostic(
-    code: code,
-    severity: rule == BoundaryRule.durableTaskIdentity && !strict
-        ? ProofSeverity.warning
-        : ProofSeverity.error,
-    filePath: path,
-    line: line,
-    column: column,
-    message: message,
-    fixHint: '--> fix: ${rule.fixHint}',
-  );
+  ProofDiagnostic toDiagnostic({required bool strict}) =>
+      ProofDiagnostic.fromTrusted(
+        code: code,
+        severity: rule == BoundaryRule.durableTaskIdentity && !strict
+            ? ProofSeverity.warning
+            : ProofSeverity.error,
+        filePath: path,
+        line: line,
+        column: column,
+        message: message,
+        fixHint: '--> fix: ${rule.fixHint}',
+      );
 
   @override
   String toString() => reportLine;
