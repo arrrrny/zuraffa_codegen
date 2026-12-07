@@ -38,6 +38,9 @@ void main() {
       final field = spec.fields.single;
       expect(field.name, 'controller');
       expect(field.modifier, FieldModifier.final$);
+      // The declared type is the whole point of the field: a `final controller`
+      // with no type is `dynamic` at every call site that reads it back.
+      expect(field.type!.symbol, 'ProductController');
     });
   });
 

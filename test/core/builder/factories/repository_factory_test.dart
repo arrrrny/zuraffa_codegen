@@ -60,6 +60,19 @@ void main() {
       expect(out, contains('async'));
     });
 
+    test('pins the emitted backend calls verbatim', () {
+      final out = emit(RepositoryFactory.dataSource('OrderItem', 'Remote'));
+
+      // The backend call is the only place the storage key is built: a
+      // separator flip (`/` -> `*`) produces a key no row was ever written
+      // under, and a reordered `patch` argument swaps the delta for the id —
+      // both still compile.
+      expect(out, contains("backend.read('/order_item/\$id')"));
+      expect(out, contains('backend.patch(id, delta)'));
+      expect(out, contains('backend.delete(id)'));
+      expect(out, contains('backend.query(query)'));
+    });
+
     test('emission is deterministic', () {
       String make() => emit(RepositoryFactory.dataSource('User', 'Remote'));
       expect(make(), equals(make()));
