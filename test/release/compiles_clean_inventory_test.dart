@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-/// The compiles-clean gate is not advisory (AGENTS.md rule 14).
+/// The compiles-clean gate is not advisory (AGENTS.md rule 15).
 ///
 /// A per-plugin unit suite asserts what the emitter *says* — substrings, and
 /// `parseString(...).errors.isEmpty`, which is syntax, never semantics. That is

@@ -174,33 +174,19 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  # The `mutation_test` run over `mutation-test.config.xml` (the gate proving
-  # itself). The package drives it — `--run` sweeps and grades in one step — so
-  # this repo no longer carries a runner. No shard split is worth the fan-out.
-  mutation-test-run:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - uses: dart-lang/setup-dart@v1
-        with:
-          sdk: ${{ env.dart_sdk_version }}
-
-      - name: Resolve dependencies
-        run: dart pub get --enforce-lockfile --no-example
-
-      - name: mutation_test run + 100% kill rate
-        run: >
-          bash scripts/mutation_gate.sh
-          --run mutation-test.config.xml
-
+  # There is no second sweep. `mutation-test.config.xml` used to name
+  # `lib/src/tdd/mutation_gate/*.dart` — a GLOB, which this repo forbids because
+  # it admits a file without a line changing in any diff, and it pulled in the
+  # generated `tdd_pairing_auditor.zorphy.dart`, which the scope excludes by
+  # construction because a survivor there is a generator defect. Its hand-written
+  # half, `tdd_pairing_auditor.dart`, is declared in `mutation-scope-exempt.txt`
+  # with 24 measured mutants, so sweeping it here contradicted the registry: the
+  # same repo said the file was unswept and swept it on every run. One scope, one
+  # verdict — the file becomes graded when the ratchet promotes it.
   # Union == scope, shards disjoint, every shard present. Keeps the historic
   # `mutation-gate` check name so branch protection does not need re-wiring.
   mutation-gate:
-    needs: [tdd-pairing, mutation-scope-shards, mutation-test-run]
+    needs: [tdd-pairing, mutation-scope-shards]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -274,14 +260,12 @@ jobs:
       - name: Gate verdict
         env:
           SHARDS: ${{ needs.mutation-scope-shards.result }}
-          RUN: ${{ needs.mutation-test-run.result }}
           PAIRING: ${{ needs.tdd-pairing.result }}
         run: |
           set -euo pipefail
           echo "tdd-pairing: $PAIRING"
           echo "mutation scope shards: $SHARDS"
-          echo "mutation_test run: $RUN"
-          for r in "$PAIRING" "$SHARDS" "$RUN"; do
+          for r in "$PAIRING" "$SHARDS"; do
             if [ "$r" != "success" ]; then
               echo "FAIL: a gate job did not succeed" >&2
               exit 1
