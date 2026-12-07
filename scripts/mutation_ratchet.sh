@@ -197,14 +197,30 @@ SWEEP_OUT="$WORK/sweep-out"
 rm -rf "$SWEEP_OUT"
 dart run mutation_test "$WORK/batch.xml" -f all -o "$SWEEP_OUT" >/dev/null 2>&1 || true
 
+# A sweep that wrote no report is not a clean batch. Without this check a
+# `mutation_test` that died early (a bad command, an unresolvable config) would
+# look exactly like zero survivors, and the promotion would land unmeasured.
+SWEEP_REPORT="$SWEEP_OUT/mutation-test.xunit.xml"
+if [ ! -f "$SWEEP_REPORT" ]; then
+    cp "$WORK/registry.bak" "$REGISTRY"
+    cp "$WORK/manifest.bak" "$MANIFEST"
+    echo "mutation_ratchet: the sweep produced no report at $SWEEP_REPORT —" >&2
+    echo "  refusing to call an unmeasured batch clean; batch reverted" >&2
+    exit 2
+fi
+if ! grep -q '<testcase' "$SWEEP_REPORT"; then
+    cp "$WORK/registry.bak" "$REGISTRY"
+    cp "$WORK/manifest.bak" "$MANIFEST"
+    echo "mutation_ratchet: the report records no mutant at all — the sweep" >&2
+    echo "  measured nothing; batch reverted" >&2
+    exit 2
+fi
+
 : > "$REPORT"
-python3 - "$SWEEP_OUT" "$REPORT" <<'PY'
-import glob, html, os, re, sys
-outdir, report = sys.argv[1], sys.argv[2]
-candidates = glob.glob(os.path.join(outdir, '*.xml'))
-if not candidates:
-    sys.exit(0)
-source = open(candidates[0]).read()
+python3 - "$SWEEP_REPORT" "$REPORT" <<'PY'
+import html, re, sys
+source = open(sys.argv[1]).read()
+report = sys.argv[2]
 rows = []
 for m in re.finditer(r'<testcase\b([^>]*?)>(.*?)</testcase>', source, re.S):
     if '<failure' not in m.group(2):
