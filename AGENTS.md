@@ -26,6 +26,14 @@ The **only hand-written generator** in the Zuraffa v8 stack. It reads `zuraffa_c
    addresses that already slipped through, including
    `arcadya@users.noreply.github.com`, which credited the unrelated account
    Arcadya with `5c37db2`.
+11. **Test files are paired 1:1 with hand-written `lib/src/` sources.** A behavior-bearing
+   non-generated `lib/src/<path>/<file>.dart` source must have an asserting
+   `test/<path>/<file>_test.dart`; for example, `lib/src/skew/foo.dart` pairs
+   with `test/skew/foo_test.dart`, and `lib/src/foo.dart` pairs with
+   `test/foo_test.dart`. Combined test files do not satisfy the pair. Generated
+   `.g.dart`, `.zfa.dart`, and `.zorphy.dart` parts are exempt. The gate is
+   `dart run tool/mutation_gate.dart --check-tdd-pairing`; add the source and
+   paired test in the same PR.
 
 ## Proof rules (`zfa proof check`)
 
