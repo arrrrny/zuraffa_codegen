@@ -156,26 +156,58 @@ void main() {
       expect(emitMap(manifest), emitMap(manifest));
     });
 
-    test('the declared obligation lists do not change the emitted bytes', () {
-      // issue #172 (finding 1): `publicSurface` / `capabilities` / `bridges`
-      // are the manifest's declared obligations — collision bookkeeping and
-      // equality — not `zuraffa` emission inputs, since the barrel comes from
-      // the curated allowlist and the surface from the axis factories (#128).
-      // A manifest differing only in those lists therefore emits identical
-      // bytes while still comparing unequal; pinning both halves keeps the
-      // documented divergence from drifting into a silent emission change.
-      const other = Manifest(
+    test('the declared obligation lists pin equality but not emission', () {
+      // arrrrny/zuraffa_codegen#172 (the maintainability finding on PR #135,
+      // completed on PR #181): since #128 the `zuraffa` capability surface
+      // comes from the capability axis factory and the barrel re-exports the
+      // curated `ZfaLayerSpec` allowlist, so the manifest's `publicSurface`,
+      // `capabilities` and `bridges` lists are retained for the
+      // Flutter-bridge emitter and for equality only. The documented contract
+      // is two-sided, and each list is probed on its own — a manifest
+      // differing in exactly one of them emits byte-identical `zuraffa`
+      // output, yet compares unequal because the fields pin the manifest's
+      // declared obligation set, not the emitted bytes. This fails if any of
+      // them regains influence over `zuraffa` emission, or is dropped from
+      // `==`.
+      const variantCapabilities = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: ['Result', 'ZfaContext'],
+        capabilities: [CapabilityDescriptor(name: 'mcp')],
+        bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
+      );
+      const variantBridges = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: ['Result', 'ZfaContext'],
+        capabilities: [CapabilityDescriptor(name: 'session')],
+        bridges: [WidgetBridgeDescriptor(widgetClass: 'ControlledWidget')],
+      );
+      const variantSurface = Manifest(
         coreVersion: '8.0.0-dev.1',
         publicSurface: ['ZfaContext'],
-        capabilities: [
-          CapabilityDescriptor(name: 'share'),
-          CapabilityDescriptor(name: 'mcp'),
-        ],
-        bridges: [],
+        capabilities: [CapabilityDescriptor(name: 'session')],
+        bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
       );
 
-      expect(emitMap(other), emitMap(manifest));
-      expect(other, isNot(equals(manifest)));
+      for (final variant in [
+        variantCapabilities,
+        variantBridges,
+        variantSurface,
+      ]) {
+        expect(
+          emitMap(variant),
+          emitMap(manifest),
+          reason:
+              'publicSurface/capabilities/bridges must not change the emitted '
+              'bytes',
+        );
+        expect(
+          variant,
+          isNot(manifest),
+          reason: 'equality pins the declared obligation set',
+        );
+      }
+      expect(variantCapabilities.adapterSymbols, <String>['ZfaMcpAdapter']);
+      expect(variantBridges.bridgeSymbols, <String>['ControlledWidget']);
     });
 
     test('golden: the system clock provider is pinned byte-for-byte', () {
