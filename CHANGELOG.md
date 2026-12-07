@@ -1,3 +1,28 @@
+## 8.0.0-dev.11
+
+- **The mutation gate actually runs again.** `mutation-scope.xml` told
+  `mutation_test` to sweep with `dart test test/mutation test/core/builder
+  test/plugins`, but `8.0.0-dev.10` deleted `test/mutation/` along with the
+  runner it tested. The sweep aborted before its first mutant — `Running the
+  test commands failed with unmodified code!` — so the gate was red by
+  construction. `test/mutation/mutation_gate_test.dart` is back, this time
+  covering what survived the deletion: `isGeneratedPart`, `pairedTestPath` and
+  `findUnpairedSources` (15 tests, fixtures in a temp tree, sorted output).
+- **The scope is declared, not assumed.** `mutation-scope-exempt.txt` records
+  every hand-written source the sweep does not grade, with the *measured*
+  mutant count as its reason, and `test/release/mutation_scope_inventory_test.dart`
+  fails when a `lib/**/*.dart` file is in neither a manifest nor that registry,
+  when an entry is a ghost or unreasoned, when one file is declared by two
+  shards, when a manifest stops pinning `<mutations version="1.2">`, and when a
+  generated part is listed at all. The census over all 169 hand-written sources
+  puts the repo at 4,377 mutants; 1,192 were in scope, so this release promotes
+  the 15 zero-mutant files and registers the remaining 3,185 as backlog (#184).
+- **Census and shard-plan passthrough.** `scripts/mutation_gate.sh` forwards
+  `--measure-weights`, `--weights` and `--emit-shard-plan`, matching
+  `zuraffa_core`'s adapter, so a shard's assignment can be partitioned by
+  measured mass instead of file count.
+- `zuraffa_mutation_gate` `^0.4.1` -> `^0.5.0`.
+
 ## 8.0.0-dev.10
 
 - **The mutation gate is the shared package, and this repo's own engine is

@@ -55,6 +55,21 @@
     <file>lib/src/plugins/tui/tui_plugin.dart</file>
     <file>lib/src/plugins/usecase/usecase_plugin.dart</file>
     <file>lib/src/plugins/view/view_plugin.dart</file>
+    <file>lib/builder.dart</file>
+    <file>lib/src/cli/zfa_cli.dart</file>
+    <file>lib/src/core/ast/append_executor.dart</file>
+    <file>lib/src/core/ast/file_parser.dart</file>
+    <file>lib/src/core/ast/strategies/append_strategy.dart</file>
+    <file>lib/src/core/ast/strategies/export_append_strategy.dart</file>
+    <file>lib/src/core/builder/patterns/i18n_patterns.dart</file>
+    <file>lib/src/core/builder/patterns/theme_patterns.dart</file>
+    <file>lib/src/core/errors/zfa_misuse_error.dart</file>
+    <file>lib/src/core/plugin_system/capability.dart</file>
+    <file>lib/src/core/plugin_system/plugin_context.dart</file>
+    <file>lib/src/core/plugin_system/plugin_interface.dart</file>
+    <file>lib/src/core/transaction/source_formatter.dart</file>
+    <file>lib/src/core/transaction/transaction_result.dart</file>
+    <file>lib/zuraffa_codegen.dart</file>
   </files>
   <commands>
     <command group="test">dart test test/mutation test/core/builder test/plugins</command>
