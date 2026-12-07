@@ -12,6 +12,14 @@
 /// **before** the hardening, by replaying `recorded_mcp_session.jsonl` through
 /// [serve] and writing its output verbatim. A diff against it means the change
 /// altered a reply it promised to leave alone.
+///
+/// Two readings then, and the fixture keeps both honest: a diff in a
+/// protocol-level reply (an error line, the `initialize` handshake) is a
+/// regression in the plumbing this suite exists for, while a diff in a
+/// `tools/list` descriptor or the `zfa_catalog` payload is the registry
+/// legitimately growing. Re-record the second kind with
+/// `dart run tool/record_mcp_session.dart` and read its diff before committing
+/// it — never hand-edit the fixture.
 library;
 
 import 'dart:async';
@@ -42,7 +50,20 @@ void main() {
           server: ZfaMcpServer(),
         );
 
-        expect(sink.bytes, recordedReplies.readAsBytesSync());
+        expect(
+          sink.bytes,
+          recordedReplies.readAsBytesSync(),
+          // Byte equality is the strong form of "no reply changed", so the
+          // failure has to say which of the two meanings it carries: a
+          // protocol-level diff is the regression this test exists for, and a
+          // catalog/list diff is the registry growing.
+          reason:
+              'a reply changed. A protocol-level line (error, initialize) is a '
+              'regression; a tools/list descriptor or the zfa_catalog payload '
+              'changed intentionally — re-record it with '
+              '`dart run tool/record_mcp_session.dart`, then read the diff '
+              'before committing it.',
+        );
       },
     );
 
@@ -284,6 +305,11 @@ Future<List<String>> _runMcpEntrypoint(
 }
 
 /// An [IOSink] that keeps what the server wrote, byte for byte.
+///
+/// Every member is implemented rather than answered by `noSuchMethod`: [serve]
+/// uses `writeln` today, and the day it uses something else the analyzer names
+/// the gap here instead of the test dying at runtime on a `null` returned for a
+/// non-nullable member.
 class _CaptureSink implements IOSink {
   final StringBuffer _buffer = StringBuffer();
 
@@ -292,7 +318,39 @@ class _CaptureSink implements IOSink {
   List<int> get bytes => utf8.encode(text);
 
   @override
+  Encoding get encoding => utf8;
+
+  @override
+  set encoding(Encoding value) {
+    if (value != utf8) {
+      throw UnsupportedError('the capture sink records UTF-8 only');
+    }
+  }
+
+  @override
+  void add(List<int> data) => _buffer.write(utf8.decode(data));
+
+  @override
+  void addError(Object error, [StackTrace? stackTrace]) {
+    throw UnsupportedError('the capture sink does not expect an error: $error');
+  }
+
+  @override
+  Future<void> addStream(Stream<List<int>> stream) async {
+    await for (final chunk in stream) {
+      add(chunk);
+    }
+  }
+
+  @override
   void write(Object? object) => _buffer.write(object);
+
+  @override
+  void writeAll(Iterable<Object?> objects, [String separator = '']) =>
+      _buffer.writeAll(objects, separator);
+
+  @override
+  void writeCharCode(int charCode) => _buffer.writeCharCode(charCode);
 
   @override
   void writeln([Object? object = '']) => _buffer.writeln(object);
@@ -304,7 +362,7 @@ class _CaptureSink implements IOSink {
   Future<void> close() async {}
 
   @override
-  dynamic noSuchMethod(Invocation invocation) => null;
+  Future<void> get done => Future<void>.value();
 }
 
 /// A registry whose every enumeration throws, so a tool handler fails the way

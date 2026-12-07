@@ -109,10 +109,13 @@ class ZfaMcpServer {
   /// Two checks come before the dispatch (issue #161): a message whose
   /// `jsonrpc` member is not exactly `"2.0"` is `-32600 Invalid Request` — we
   /// emit the member on every reply and must not accept a peer that omits it —
-  /// and a handler that throws past its own guards answers `-32603 Internal
-  /// Error` instead of escaping [serve] and killing the connection. The error
-  /// carries the request's `id`, so the caller is answered rather than left
-  /// waiting on a request that never resolves.
+  /// and a handler that throws past its own guards is answered instead of
+  /// escaping [serve] and killing the connection. A `ZfaMisuseError` there is
+  /// the caller's to fix, so a `tools/call` gets the `isError` tool result
+  /// carrying its hint and anything else a hint-less `-32603`; any other throw
+  /// is a real defect and answers `-32603 Internal Error` with the detail on
+  /// stderr only. The error carries the request's `id`, so the caller is
+  /// answered rather than left waiting on a request that never resolves.
   ///
   /// The X-Ray tools await a live VM, so the handler is asynchronous end to end
   /// — one shape for every tool rather than a sync path players could diverge
@@ -138,11 +141,25 @@ class ZfaMcpServer {
     }
     try {
       return await _dispatch(id, method, message);
+    } on ZfaMisuseError catch (error) {
+      // A misuse error is the caller's to fix, so it takes the shape every
+      // other call path uses (see `_callXrayStore`/`_callXrayIntent`): a tool
+      // result carrying the `--> fix:` hint, never a wire-level error that
+      // drops it. It is reachable — `_callProofCheck` has no catch of its own,
+      // and `vm_service_xray_connection.dart` rethrows RPC failures as a
+      // `ZfaMisuseError` so they never escape as anything else.
+      if (method == 'tools/call') {
+        return _result(id, _toolError(error.toString()));
+      }
+      return _error(id, _JsonRpcError.internalError, 'internal error');
     } on Object catch (error) {
       // A throw here is a defect in a tool handler, never the client's fault:
       // answer it as an internal error and keep serving, so one bad call ends
-      // one request instead of the session.
-      return _error(id, _JsonRpcError.internalError, 'internal error: $error');
+      // one request instead of the session. The detail goes to stderr — every
+      // other message this file puts on the wire is curated, and a
+      // `FileSystemException` would carry an absolute host path.
+      stderr.writeln('zfa_mcp: internal error on $method: $error');
+      return _error(id, _JsonRpcError.internalError, 'internal error');
     }
   }
 
@@ -1177,8 +1194,9 @@ class ZfaMcpServer {
 /// A blank line is skipped; a line that is not valid JSON gets a parse error
 /// with a null id, and a line that is valid JSON but not an object gets an
 /// `-32600 Invalid Request` with a null id, both per the JSON-RPC 2.0 spec. A
-/// top-level array is a JSON-RPC batch, which MCP removed in its 2025-06-18
-/// revision, so it answers `-32600` as well rather than being executed. A
+/// top-level array is a JSON-RPC batch — legal in the 2024-11-05 revision this
+/// server negotiates, and rejected on purpose anyway (MCP dropped batching in
+/// 2025-06-18) — so it answers `-32600` as well rather than being executed. A
 /// notification (a request with no `id`) is never answered, and a server that
 /// throws past its own dispatch answers `-32603 Internal Error` with a null id
 /// while the loop keeps serving. [input] is a raw byte stream (`Stdin`); it is
@@ -1208,13 +1226,13 @@ Future<void> serve({
       continue;
     }
     if (decoded is List) {
-      // A top-level array is a JSON-RPC 2.0 batch, and this server rejects it
-      // on purpose (issue #161): MCP removed batch support in its 2025-06-18
-      // revision (spec changelog, "Remove support for JSON-RPC batching",
-      // PR #416), and no client this server serves sends one. Answering
-      // -32600 keeps the decision stated instead of half-implementing a
-      // feature the protocol dropped — do not "fix" this into a batch
-      // executor.
+      // A top-level array is a JSON-RPC 2.0 batch. This server speaks
+      // 2024-11-05, where batching is still legal, and refuses it anyway:
+      // MCP removed batching in 2025-06-18 (spec changelog, "Remove support
+      // for JSON-RPC batching", PR #416) and no client this server serves
+      // sends one. Answering -32600 keeps the decision stated instead of
+      // half-implementing a feature the protocol dropped — do not "fix" this
+      // into a batch executor.
       sink.writeln(
         jsonEncode(
           _nullIdError(
