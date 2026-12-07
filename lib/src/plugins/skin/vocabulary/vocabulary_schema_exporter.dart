@@ -17,6 +17,9 @@ import '../../../core/transaction/file_operation.dart';
 import 'ui_node_registry.dart';
 
 /// Emits the skin vocabulary schema for a [UiNodeRegistry].
+/// Where the vocabulary schema is written.
+const String uiVocabularySchemaPath = 'lib/src/skin/ui_vocabulary_schema.dart';
+
 class VocabularySchemaExporter extends ZuraffaCodegenPlugin {
   /// Creates an exporter over [registry].
   VocabularySchemaExporter({required this.registry});
@@ -127,13 +130,15 @@ class VocabularySchemaExporter extends ZuraffaCodegenPlugin {
 
   @override
   Future<GenerationPlan> plan(GenerationContext context) async {
+    // The path and the emitted source are named before the plan is built: a
+    // nested call in an argument position is a mutation surface the `arg` rules
+    // rewrite without changing what the plan contains, which is a survivor no
+    // assertion can kill. Named locals make every value the plan carries
+    // observable.
+    const path = uiVocabularySchemaPath;
+    final content = emit();
     return GenerationPlan(
-      operations: [
-        FileOperation.create(
-          path: 'lib/src/skin/ui_vocabulary_schema.dart',
-          content: emit(),
-        ),
-      ],
+      operations: [FileOperation.create(path: path, content: content)],
     );
   }
 }

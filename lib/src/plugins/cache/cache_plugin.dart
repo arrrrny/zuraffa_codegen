@@ -62,7 +62,6 @@ final class CachePlugin extends ZuraffaCodegenPlugin {
     );
 
     return Library((b) {
-      b.directives.add(Directive.import(core('ZfaCachePolicy').url!));
       b.body.add(
         finalClass(
           name: '${entity.name}CachePolicy',

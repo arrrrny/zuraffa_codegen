@@ -93,6 +93,33 @@ void main() {
       expect(second, contains('implements CameraService'));
     });
 
+    test('forwards every input as a comma-space separated call argument', () {
+      // `callArgs` joins the input names with `', '`. A separator mutant
+      // (`', '` -> `',')` only shows up once a method takes more than one
+      // input: with a single input there is nothing to join.
+      final multi = [
+        ServiceMethodSpec(
+          name: 'capture',
+          inputs: [
+            const PatternField(name: 'photoId', type: 'String'),
+            const PatternField(name: 'albumId', type: 'String'),
+          ],
+          outputType: 'Photo',
+          kind: ServiceReturnKind.future,
+        ),
+      ];
+      final out = emit(
+        ServiceFactory.provider('AvFoundation', 'Camera', multi),
+      );
+      expect(out, contains('backend.capture(photoId, albumId)'));
+      // The emitted call is formatted, so the separator itself is asserted on
+      // the seam rather than on `dart_style`'s normalized output.
+      expect(
+        ServiceFactory.callArguments(multi.single),
+        equals('photoId, albumId'),
+      );
+    });
+
     test('emission is deterministic', () {
       String make() =>
           emit(ServiceFactory.provider('AvFoundation', 'Camera', methods));
