@@ -56,7 +56,10 @@ void main() {
       final pluginDirs = Directory('lib/src/plugins')
           .listSync()
           .whereType<Directory>()
-          .map((Directory dir) => dir.uri.pathSegments.where((s) => s.isNotEmpty).last)
+          .map(
+            (Directory dir) =>
+                dir.uri.pathSegments.where((s) => s.isNotEmpty).last,
+          )
           .toSet();
 
       final orphans = _gatedPluginIds()
