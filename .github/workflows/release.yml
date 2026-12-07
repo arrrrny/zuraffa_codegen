@@ -13,6 +13,12 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
+# Never cancel a publish in progress — a half-cancelled release is worse than a
+# duplicate. The group only stops a second release queueing behind the first.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   dart_sdk_version: "3.14.0"
 
