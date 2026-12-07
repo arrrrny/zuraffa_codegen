@@ -79,9 +79,9 @@ void main() {
     );
   });
 
-  test('pubspec + lock pin zorphy and zorphy_annotation to hosted 3.1.0', () {
-    const constraint = {'zorphy': '3.1.0', 'zorphy_annotation': '3.1.0'};
-    const locked = {'zorphy': '3.1.0', 'zorphy_annotation': '3.1.0'};
+  test('pubspec + lock pin zorphy and zorphy_annotation to hosted 3.2.2', () {
+    const constraint = {'zorphy': '3.2.2', 'zorphy_annotation': '3.2.2'};
+    const locked = {'zorphy': '3.2.2', 'zorphy_annotation': '3.2.2'};
     final doc = _pubspec(File('pubspec.yaml'));
     final deps = doc['dependencies'] as YamlMap;
     for (final entry in constraint.entries) {

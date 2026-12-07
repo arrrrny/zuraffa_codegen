@@ -14,8 +14,8 @@ executables:
   zfa_codegen: zfa
 
 dependencies:
-  zorphy: ^3.1.0
-  zorphy_annotation: ^3.1.0
+  zorphy: ^3.2.2
+  zorphy_annotation: ^3.2.2
   # Layer 2 input contract (arrrrny/zuraffa#2259). The kernel is published on
   # the hosted `8.0.0-dev.N` line (arrrrny/zuraffa#2257), so the hosted
   # constraint is the source — a git source cannot be published to pub.dev.
