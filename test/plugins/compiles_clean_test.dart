@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,6 +10,7 @@ import 'package:zuraffa_codegen/src/plugins/route/route_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/state/state_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/view/view_plugin.dart';
 
+import '../support/compiles_clean_gate.dart';
 import '../support/fake_zfa_process_manager.dart';
 
 /// Compiles-clean gate for the pure-Dart v8 emitters (AGENTS.md rule 4).
@@ -23,6 +25,13 @@ import '../support/fake_zfa_process_manager.dart';
 /// use case/intents, the concrete state classes zorphy generates, the view
 /// widgets and the guards), so the fixture supplies minimal stubs for exactly
 /// those and resolves every framework symbol from the real `zuraffa` package.
+///
+/// **Fan-out.** The fixtures go through [PooledCompilesCleanGate], which bounds
+/// how many `dart analyze` children run at once (`ZfaPool`, default 4,
+/// `ZCG_COMPILES_CLEAN_CONCURRENCY`-tunable), gives each fixture its own
+/// timeout (`ZCG_COMPILES_CLEAN_TIMEOUT_SECONDS`), and reports **every**
+/// failing fixture — sorted by name, so the report order never follows
+/// completion order (zuraffa_codegen#160).
 ///
 /// **Scope.** The router emitter is excluded: a `GoRoute` builder must return a
 /// Flutter `Widget`, so its output cannot be analyzed in this pure-Dart package
@@ -40,7 +49,7 @@ void main() {
 
   test(
     'state, controller, view, route-params and route emit compilable Dart',
-    () {
+    () async {
       final zuraffaRoot = _zuraffaPackageRoot();
       if (zuraffaRoot == null) {
         markTestSkipped(
@@ -53,50 +62,55 @@ void main() {
       // The positive control (issue #159): the gate keeps one test that really
       // runs the analyzer over the emitted unit, so the fake below can never
       // become the only path this behaviour is checked on.
-      final gate = _runGate(
+      final report = await _gate(
         const LocalZfaProcessManager(),
         temp,
-        zuraffaRoot: zuraffaRoot,
-      );
+      ).run([_combinedUnit(zuraffaRoot)]);
 
+      final gate = report.outcomes.single;
       expect(
-        gate.pubGet.exitCode,
+        gate.pubGet?.exitCode,
         0,
-        reason: 'dart pub get failed:\n${gate.pubGet.stderr}',
+        reason: 'dart pub get failed:\n${gate.pubGet?.stderr}',
       );
       expect(
-        gate.analyze.exitCode,
+        gate.analyze?.exitCode,
         0,
-        reason: 'emitted output does not compile:\n${gate.analyze.stdout}',
+        reason: 'emitted output does not compile:\n${gate.analyze?.stdout}',
       );
+      expect(report.failures, isEmpty, reason: report.describe());
     },
   );
 
   test(
     'the gate runs end to end on FakeZfaProcessManager, spawning nothing',
-    () {
+    () async {
       final fake = FakeZfaProcessManager.succeeding();
 
-      final gate = _runGate(fake, temp, zuraffaRoot: Directory(temp.path));
+      final report = await _gate(
+        fake,
+        temp,
+      ).run([_combinedUnit(Directory(temp.path))]);
 
       // The seam is what makes this suite hermetic: both toolchain steps were
-      // issued, in order, in the fixture directory — and no `dart` was spawned.
+      // issued, in order, in the fixture's own project — and no `dart` was
+      // spawned.
       expect(fake.commands, [
         [Platform.resolvedExecutable, 'pub', 'get'],
         [Platform.resolvedExecutable, 'analyze'],
       ]);
       expect(
         fake.invocations.map((i) => i.workingDirectory),
-        everyElement(temp.path),
+        everyElement(report.outcomes.single.project),
       );
-      expect(gate.pubGet.exitCode, 0);
-      expect(gate.analyze.exitCode, 0);
+      expect(report.outcomes.single.pubGet?.exitCode, 0);
+      expect(report.outcomes.single.analyze?.exitCode, 0);
     },
   );
 
-  test('a failing analyzer answer fails the gate, on the fake too', () {
+  test('a failing analyzer answer fails the gate, on the fake too', () async {
     final fake = FakeZfaProcessManager(
-      onRunSync: (executable, arguments, workingDirectory) =>
+      onRun: (executable, arguments, workingDirectory) async =>
           arguments.first == 'analyze'
           ? const ZfaProcessResult(
               exitCode: 1,
@@ -106,50 +120,380 @@ void main() {
           : const ZfaProcessResult(exitCode: 0),
     );
 
-    final gate = _runGate(fake, temp, zuraffaRoot: Directory(temp.path));
+    final report = await _gate(
+      fake,
+      temp,
+    ).run([_combinedUnit(Directory(temp.path))]);
 
-    expect(gate.pubGet.exitCode, 0);
-    expect(gate.analyze.exitCode, 1);
-    expect(gate.analyze.stdout, contains('does not compile'));
+    final gate = report.outcomes.single;
+    expect(gate.pubGet?.exitCode, 0);
+    expect(gate.analyze?.exitCode, 1);
+    expect(gate.analyze?.stdout, contains('does not compile'));
+    expect(report.passed, isFalse);
+    expect(report.failures.single.name, gate.name);
+  });
+
+  group('pooled fan-out', () {
+    test('the bound is reached and never exceeded', () async {
+      var inFlight = 0;
+      var peak = 0;
+      final fake = FakeZfaProcessManager(
+        onRun: (executable, arguments, workingDirectory) async {
+          inFlight++;
+          if (inFlight > peak) peak = inFlight;
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          inFlight--;
+          return const ZfaProcessResult(exitCode: 0);
+        },
+      );
+
+      final report = await _gate(fake, temp, concurrency: 2).run([
+        for (var index = 0; index < 6; index++)
+          _combinedUnit(Directory(temp.path), name: 'fixture-$index'),
+      ]);
+
+      expect(report.outcomes, hasLength(6));
+      // Bounded AND actually used: a serial loop answers 1 here, and an
+      // unbounded fan-out answers 6.
+      expect(peak, 2);
+      expect(inFlight, 0);
+    });
+
+    test('every failure lands in one report, sorted by name not by completion '
+        'order', () async {
+      final fake = FakeZfaProcessManager(
+        onRun: (executable, arguments, workingDirectory) async {
+          final fixture = workingDirectory!.split('/').last;
+          // Completion order is the reverse of the report order.
+          final delay = switch (fixture) {
+            'delta' => 5,
+            'bravo' => 40,
+            _ => 20,
+          };
+          await Future<void>.delayed(Duration(milliseconds: delay));
+          final fails =
+              arguments.first == 'analyze' &&
+              (fixture == 'bravo' || fixture == 'delta');
+          if (!fails) return const ZfaProcessResult(exitCode: 0);
+          return ZfaProcessResult(
+            exitCode: 1,
+            stdout:
+                'lib/$fixture.dart:1:1 error - $fixture does not compile\n'
+                'lib/$fixture.dart:9:3 error - a second diagnostic',
+          );
+        },
+      );
+
+      final report = await _gate(fake, temp, concurrency: 4).run([
+        for (final name in ['alpha', 'bravo', 'charlie', 'delta'])
+          _combinedUnit(Directory(temp.path), name: name),
+      ]);
+
+      expect(report.outcomes.map((outcome) => outcome.name), [
+        'alpha',
+        'bravo',
+        'charlie',
+        'delta',
+      ]);
+      expect(report.failures.map((outcome) => outcome.name), [
+        'bravo',
+        'delta',
+      ]);
+      expect(report.failures.map((outcome) => outcome.firstDiagnostic), [
+        'lib/bravo.dart:1:1 error - bravo does not compile',
+        'lib/delta.dart:1:1 error - delta does not compile',
+      ]);
+      final reportLines = report
+          .describe()
+          .split('\n')
+          .where((line) => line.contains(' error - '))
+          .toList();
+      expect(reportLines, hasLength(2));
+      expect(reportLines.first, contains('bravo'));
+      expect(reportLines.last, contains('delta'));
+    });
+
+    test('a hanging fixture times out by name, the rest still run', () async {
+      final hanging = Completer<ZfaProcessResult>();
+      final fake = FakeZfaProcessManager(
+        onRun: (executable, arguments, workingDirectory) {
+          final hangingAnalyze =
+              workingDirectory!.endsWith('/hang') &&
+              arguments.first == 'analyze';
+          return hangingAnalyze
+              ? hanging.future
+              : Future<ZfaProcessResult>.value(
+                  const ZfaProcessResult(exitCode: 0),
+                );
+        },
+      );
+
+      final report =
+          await _gate(
+            fake,
+            temp,
+            concurrency: 2,
+            fixtureTimeout: const Duration(milliseconds: 100),
+          ).run([
+            _combinedUnit(Directory(temp.path), name: 'hang'),
+            _combinedUnit(Directory(temp.path), name: 'healthy'),
+          ]);
+
+      expect(report.outcomes.map((outcome) => outcome.name), [
+        'hang',
+        'healthy',
+      ]);
+      expect(report.failures.map((outcome) => outcome.name), ['hang']);
+      expect(report.failures.single.timeout, const Duration(milliseconds: 100));
+      expect(report.failures.single.firstDiagnostic, contains('timed out'));
+      expect(report.outcomes.last.passed, isTrue);
+    }, timeout: const Timeout(Duration(seconds: 20)));
+
+    test('a fixture that cannot spawn is reported, not thrown past the '
+        'others', () async {
+      final fake = FakeZfaProcessManager(
+        onRun: (executable, arguments, workingDirectory) {
+          if (workingDirectory!.endsWith('/unstartable')) {
+            throw const ProcessException('dart', <String>[
+              'analyze',
+            ], 'No such file or directory');
+          }
+          return const ZfaProcessResult(exitCode: 0);
+        },
+      );
+
+      final report = await _gate(fake, temp, concurrency: 2).run([
+        _combinedUnit(Directory(temp.path), name: 'unstartable'),
+        _combinedUnit(Directory(temp.path), name: 'runnable'),
+      ]);
+
+      expect(report.outcomes.map((outcome) => outcome.name), [
+        'runnable',
+        'unstartable',
+      ]);
+      expect(report.failures.map((outcome) => outcome.name), ['unstartable']);
+      expect(report.failures.single.error, contains('No such file'));
+      expect(report.passed, isFalse);
+    });
+
+    test('concurrency and fixture timeout are env-tunable, with the documented '
+        'defaults', () {
+      expect(PooledCompilesCleanGate.concurrencyFrom(const {}), 4);
+      expect(
+        PooledCompilesCleanGate.concurrencyFrom(const {
+          PooledCompilesCleanGate.concurrencyVariable: '7',
+        }),
+        7,
+      );
+      expect(
+        PooledCompilesCleanGate.concurrencyFrom(const {
+          PooledCompilesCleanGate.concurrencyVariable: '0',
+        }),
+        4,
+        reason:
+            'a non-positive bound is not a bound — fall back to the default',
+      );
+      expect(
+        PooledCompilesCleanGate.concurrencyFrom(const {
+          PooledCompilesCleanGate.concurrencyVariable: 'many',
+        }),
+        4,
+      );
+      expect(
+        PooledCompilesCleanGate.timeoutFrom(const {}),
+        const Duration(seconds: 120),
+      );
+      expect(
+        PooledCompilesCleanGate.timeoutFrom(const {
+          PooledCompilesCleanGate.timeoutVariable: '30',
+        }),
+        const Duration(seconds: 30),
+      );
+      expect(
+        PooledCompilesCleanGate.timeoutFrom(const {
+          PooledCompilesCleanGate.timeoutVariable: '-1',
+        }),
+        const Duration(seconds: 120),
+      );
+    });
+
+    test('the constructor wires the env tunables onto the fields', () {
+      final gate = PooledCompilesCleanGate(
+        processes: FakeZfaProcessManager.succeeding(),
+        workspace: temp,
+        environment: const {
+          PooledCompilesCleanGate.concurrencyVariable: '2',
+          PooledCompilesCleanGate.timeoutVariable: '7',
+        },
+      );
+
+      // The readers are asserted above; this is the wiring they feed. A swapped
+      // pair of calls, or a bare default in the initializer, keeps the reader
+      // test green while a CI job's `ZCG_COMPILES_CLEAN_CONCURRENCY` silently
+      // stops applying.
+      expect(gate.concurrency, 2);
+      expect(gate.fixtureTimeout, const Duration(seconds: 7));
+    });
+
+    test('an explicit non-positive concurrency falls back to the default, not '
+        'to a kernel failure inside run()', () {
+      final gate = PooledCompilesCleanGate(
+        processes: FakeZfaProcessManager.succeeding(),
+        workspace: temp,
+        concurrency: 0,
+      );
+
+      expect(gate.concurrency, PooledCompilesCleanGate.defaultConcurrency);
+    });
+
+    test('a deliberately broken fixture still fails the gate, named with its '
+        'first diagnostic (negative control)', () async {
+      final zuraffaRoot = _zuraffaPackageRoot();
+      if (zuraffaRoot == null) {
+        markTestSkipped(
+          'zuraffa package root not resolvable from package_config.json — '
+          'the compiles-clean gate needs the resolved zuraffa dependency',
+        );
+        return;
+      }
+
+      final report =
+          await _gate(const LocalZfaProcessManager(), temp, concurrency: 2).run(
+            [
+              _combinedUnit(zuraffaRoot),
+              CompilesCleanFixture(
+                name: 'broken',
+                files: {
+                  'pubspec.yaml': _pubspec(zuraffaRoot),
+                  'lib/broken.dart': "int broken = 'not an int';\n",
+                },
+              ),
+            ],
+          );
+
+      expect(report.outcomes.map((outcome) => outcome.name), [
+        'broken',
+        'combined',
+      ]);
+      expect(report.passed, isFalse);
+      expect(report.failures.map((outcome) => outcome.name), ['broken']);
+      expect(report.failures.single.firstDiagnostic, contains('broken.dart'));
+      expect(report.describe(), contains('broken'));
+    });
+  });
+
+  group('fixture directories', () {
+    test('a dot-only fixture name is not a directory name, so it cannot write '
+        'beside the workspace', () async {
+      final workspace = Directory('${temp.path}/ws')..createSync();
+      final report = await _gate(FakeZfaProcessManager.succeeding(), workspace)
+          .run([
+            CompilesCleanFixture(
+              name: '..',
+              files: {'pubspec.yaml': 'name: a'},
+            ),
+          ]);
+
+      final outcome = report.outcomes.single;
+      expect(
+        outcome.project,
+        '${workspace.path}/${PooledCompilesCleanGate.fallbackDirectory}',
+      );
+      // `..` resolves to the workspace's parent: a fixture written there leaves
+      // the gate's own scratch space, which is what the name guard promises it
+      // cannot do.
+      expect(File('${temp.path}/pubspec.yaml').existsSync(), isFalse);
+      expect(File('${outcome.project}/pubspec.yaml').existsSync(), isTrue);
+    });
+
+    test('a fixture file key that escapes its project is refused, before any '
+        'toolchain step runs', () async {
+      final fake = FakeZfaProcessManager.succeeding();
+      final report = await _gate(fake, temp).run([
+        CompilesCleanFixture(
+          name: 'escape',
+          files: {'lib/../../evil.dart': 'void main() {}'},
+        ),
+      ]);
+
+      expect(report.passed, isFalse);
+      expect(report.failures.single.error, contains('escapes'));
+      expect(File('${temp.path}/evil.dart').existsSync(), isFalse);
+      expect(
+        fake.commands,
+        isEmpty,
+        reason: 'the fixture never reached pub get',
+      );
+    });
+
+    test('duplicate fixture names fail fast instead of sharing one project '
+        'the pool then runs children in concurrently', () async {
+      final fake = FakeZfaProcessManager.succeeding();
+
+      await expectLater(
+        _gate(fake, temp).run([
+          _combinedUnit(Directory(temp.path), name: 'dup'),
+          _combinedUnit(Directory(temp.path), name: 'dup'),
+        ]),
+        throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.message,
+            'message',
+            contains('unique'),
+          ),
+        ),
+      );
+      expect(fake.commands, isEmpty);
+      expect(Directory('${temp.path}/dup').existsSync(), isFalse);
+    });
+
+    test('two distinct names that sanitize onto one directory are a collision '
+        'too', () async {
+      // A name-only check passes this pair and still puts both fixtures in
+      // `<ws>/a-b`; the guard reads the derived directory for that reason.
+      await expectLater(
+        _gate(FakeZfaProcessManager.succeeding(), temp).run([
+          _combinedUnit(Directory(temp.path), name: 'a b'),
+          _combinedUnit(Directory(temp.path), name: 'a-b'),
+        ]),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
   });
 }
 
-/// The gate's two toolchain steps, run through [processes].
-///
-/// Split out of the test body so the same steps can be driven by the real
-/// manager (the positive control) and by [FakeZfaProcessManager] (the hermetic
-/// lane). The order is the contract: dependencies resolve before the analyzer
-/// reads the fixture.
-({ZfaProcessResult pubGet, ZfaProcessResult analyze}) _runGate(
+/// The gate over [workspace], with the pooled defaults unless a test pins them.
+PooledCompilesCleanGate _gate(
   ZfaProcessManager processes,
-  Directory project, {
-  required Directory zuraffaRoot,
-}) {
-  final lib = Directory('${project.path}/lib')..createSync(recursive: true);
-  File('${project.path}/pubspec.yaml').writeAsStringSync(
+  Directory workspace, {
+  int? concurrency,
+  Duration? fixtureTimeout,
+}) => PooledCompilesCleanGate(
+  processes: processes,
+  workspace: workspace,
+  concurrency: concurrency,
+  fixtureTimeout: fixtureTimeout,
+);
+
+/// The combined compilation unit — every pure-Dart emitter's real output plus
+/// the feature-specific stubs the generator does not emit — as one fixture.
+CompilesCleanFixture _combinedUnit(Directory zuraffaRoot, {String? name}) =>
+    CompilesCleanFixture(
+      name: name ?? 'combined',
+      files: {
+        'pubspec.yaml': _pubspec(zuraffaRoot),
+        'lib/fixture.dart': _fixtureSource(),
+      },
+    );
+
+/// The fixture package's manifest, resolving `zuraffa` from [zuraffaRoot].
+String _pubspec(Directory zuraffaRoot) =>
     'name: zcg_compiles_clean\n'
     'environment:\n'
     '  sdk: ^3.11.0\n'
     'dependencies:\n'
     '  zuraffa:\n'
-    '    path: ${zuraffaRoot.path}\n',
-  );
-  File('${lib.path}/fixture.dart').writeAsStringSync(_fixtureSource());
-
-  final pubCache = Platform.environment['PUB_CACHE'];
-  final pubGet = processes.runSync(
-    Platform.resolvedExecutable,
-    ['pub', 'get'],
-    workingDirectory: project.path,
-    environment: {
-      if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
-    },
-  );
-  final analyze = processes.runSync(Platform.resolvedExecutable, [
-    'analyze',
-  ], workingDirectory: project.path);
-  return (pubGet: pubGet, analyze: analyze);
-}
+    '    path: ${zuraffaRoot.path}\n';
 
 const _feature = VpcFeature(
   entity: 'Product',
