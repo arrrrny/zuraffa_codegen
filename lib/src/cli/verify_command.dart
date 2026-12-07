@@ -63,11 +63,7 @@ Future<int> _run(
   out.writeln('verify ${p.basename(base)}');
   for (final step in steps) {
     out.writeln('  dart ${step.join(' ')}');
-    final result = await processes.run(
-      dart,
-      step,
-      workingDirectory: base,
-    );
+    final result = await processes.run(dart, step, workingDirectory: base);
     if (result.exitCode != 0) {
       context.stderr.writeln(
         '`dart ${step.join(' ')}` failed (exit ${result.exitCode})',

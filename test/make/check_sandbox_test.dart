@@ -63,10 +63,8 @@ void main() {
         FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
       ],
       processManager: FakeZfaProcessManager(
-        onRun: (_, _, _) async => const ZfaProcessResult(
-          exitCode: 1,
-          stdout: 'lib/a.dart:1:1 error',
-        ),
+        onRun: (_, _, _) async =>
+            const ZfaProcessResult(exitCode: 1, stdout: 'lib/a.dart:1:1 error'),
       ),
     );
     expect(outcome.ok, isFalse);

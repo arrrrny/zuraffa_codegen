@@ -81,11 +81,11 @@ Future<CheckOutcome> runCheckSandbox({
     sandboxConfig.writeAsStringSync(packageConfig.readAsStringSync());
 
     final processes = processManager ?? kLocalZfaProcessManager;
-    final result = await processes.run(
-      resolveDartExecutable(),
-      ['analyze', '--fatal-infos', sandbox.path],
-      workingDirectory: sandbox.path,
-    );
+    final result = await processes.run(resolveDartExecutable(), [
+      'analyze',
+      '--fatal-infos',
+      sandbox.path,
+    ], workingDirectory: sandbox.path);
     final output = [
       result.stdout.trim(),
       result.stderr.trim(),

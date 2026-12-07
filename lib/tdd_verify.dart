@@ -363,11 +363,7 @@ int _criteriaCovered(List<Behavior> behaviors, String featureDir) {
 
 // --- git ---------------------------------------------------------------------
 
-List<String> _commits(
-  String root,
-  bool branch,
-  ZfaProcessManager processes,
-) {
+List<String> _commits(String root, bool branch, ZfaProcessManager processes) {
   final range = branch ? _branchRange(root, processes) : 'HEAD';
   final r = _git(root, ['log', '--format=%h', range], processes);
   return r.split('\n').where((s) => s.isNotEmpty).toList();
@@ -389,11 +385,11 @@ Map<String, String> _touchedFiles(
 }
 
 String _branchRange(String root, ZfaProcessManager processes) {
-  final base = _git(
-    root,
-    ['rev-parse', '--verify', 'origin/master'],
-    processes,
-  ).trim();
+  final base = _git(root, [
+    'rev-parse',
+    '--verify',
+    'origin/master',
+  ], processes).trim();
   final b = base.isNotEmpty ? 'origin/master' : 'master';
   return '$b..HEAD';
 }

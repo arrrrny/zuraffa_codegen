@@ -63,8 +63,7 @@ void main() {
 }
 
 /// A process manager that reports success for every step.
-FakeZfaProcessManager get _okProcesses =>
-    FakeZfaProcessManager.succeeding();
+FakeZfaProcessManager get _okProcesses => FakeZfaProcessManager.succeeding();
 
 class _QuietStaleness extends BinaryStaleness {
   @override
