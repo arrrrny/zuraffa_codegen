@@ -21,7 +21,6 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 part 'mutation_gate.zorphy.dart';
 
-
 /// The three suffixes the builders emit in place (`build_to: source`).
 final RegExp _generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
 

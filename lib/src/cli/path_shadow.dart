@@ -18,9 +18,9 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
-part 'path_shadow.zorphy.dart';
-
 import 'process_manager.dart';
+
+part 'path_shadow.zorphy.dart';
 
 /// The verdict of one PATH-shadow probe.
 ///
