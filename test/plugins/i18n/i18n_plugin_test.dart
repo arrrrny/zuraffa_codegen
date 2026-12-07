@@ -57,7 +57,10 @@ void main() {
     test('provides the i18n capability and depends on nothing', () {
       final plugin = I18nPlugin(spec: spec);
       expect(plugin.id, 'i18n');
-      expect(plugin.name, isNotEmpty);
+      expect(
+        plugin.name,
+        'i18n plugin (typed <App>Strings + ICU plural/gender + activeLocale)',
+      );
       expect(plugin.provides, contains(Capability.i18n));
       expect(plugin.dependsOn, isEmpty);
     });
@@ -248,6 +251,48 @@ void main() {
       );
     });
 
+    test('names both payload separators exactly, so the reason is greppable', () async {
+      const invalid = I18nSpec(
+        className: 'AppStrings',
+        defaultLocale: 'en',
+        messages: [I18nMessage(key: 'empty')],
+      );
+
+      final result = await I18nPlugin(spec: invalid).validate(context());
+
+      // The exact sentence, not `contains('exactly one')`: every separator in
+      // it is a mutation surface, and a diagnostic a reader cannot grep for is
+      // a diagnostic that drifts.
+      expect(
+        result.reasons,
+        contains(
+          'i18n: message "empty" must set exactly one of '
+          'value / plural / gender (found 0)',
+        ),
+      );
+    });
+
+    test('derives a locale from a Windows-separated asset path', () async {
+      final fs = _BackslashListingFileSystem()
+        ..seed('assets/i18n/en.json', '{"greeting": "Hello"}')
+        ..seed('assets/i18n/de.json', '{"other": "x"}');
+
+      // `verify` is the tree-observing half: it is what reads the locale files
+      // the tree actually holds, so it is where a Windows listing is normalized.
+      final result = await I18nPlugin(spec: spec)
+          .verify(GenerationContext.create(fileSystem: fs));
+
+      expect(result.isValid, isFalse);
+      // A path that keeps its backslashes is not a `.json` file at all, and one
+      // split on the wrong separator yields the whole path as the "locale" —
+      // both shapes fail to name `de` here.
+      expect(
+        result.reasons,
+        contains('i18n: locale "de" is missing keys [greeting]'),
+        reason: 'reasons were ${result.reasons}',
+      );
+    });
+
     test('rejects a payload-less message (finding 6)', () async {
       const invalid = I18nSpec(
         className: 'AppStrings',
@@ -358,4 +403,15 @@ void main() {
       },
     );
   });
+}
+
+/// A file system that lists the same files with Windows separators, the shape a
+/// real listing returns on Windows (`assets\\i18n\\de.json`).
+final class _BackslashListingFileSystem extends InMemoryFileSystem {
+  @override
+  Future<List<String>> list(String path, {bool recursive = false}) async =>
+      (await super.list(
+        path,
+        recursive: recursive,
+      )).map((String file) => file.replaceAll('/', r'\')).toList();
 }
