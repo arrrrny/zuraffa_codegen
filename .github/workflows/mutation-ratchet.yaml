@@ -80,6 +80,9 @@ jobs:
       # while one is open and let it be merged first.
       - name: Stand down while a promotion PR is open
         id: gate
+        # Automatic runs only. A `workflow_dispatch` is a person asking for a batch
+        # now, and they can see the open PR they are about to replace.
+        if: github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
