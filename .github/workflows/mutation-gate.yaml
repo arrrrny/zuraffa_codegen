@@ -157,11 +157,17 @@ jobs:
           # Grade the config the sweep ran, never a re-derived slice:
           # zuraffa_mutation_gate 0.6.0 refuses `--shard` + `--report` because
           # two partitions of one scope disagree as soon as weights are used.
+          #
+          # The path must be THIS shard's manifest. It used to read
+          # `shard-config.xml`, a name no step ever writes — the emit step writes
+          # `shard-<N>.xml` — so the gate exited 2 with "no scope manifest" on
+          # every shard that reached grading, after a sweep that had already
+          # passed. The shards that stayed green were the ones that never ran.
           bash scripts/mutation_gate.sh \
             --base "$BASE" --head HEAD \
             --report shard-out/mutation-test.xunit.xml \
             --require-report \
-            --scope shard-config.xml
+            --scope shard-${{ matrix.shard }}.xml
 
       # Always uploaded: a red shard's manifest is the evidence the aggregator
       # needs to tell "this shard failed" from "this shard never ran".
