@@ -20,6 +20,12 @@
 #       [--shard <i>/<n>]
 #   scripts/mutation_gate.sh --emit-shard-config <i>/<n> <out.xml>
 #   scripts/mutation_gate.sh --list-scope
+#   scripts/mutation_gate.sh --measure-weights <table> --out <dir>
+#     Census: sweep with a no-op test command and record each file's mutant
+#     count. The table is the CI artifact the shards partition by.
+#   scripts/mutation_gate.sh --weights <table> --emit-shard-plan <i>/<n>
+#     Print shard `i` of `n` by measured mass (files + total), so a shard's
+#     assignment is visible in the log instead of implied by arithmetic.
 #   scripts/mutation_gate.sh --run <mutation_test config>
 #     Sweep and grade in one step (the package drives `mutation_test`).
 set -euo pipefail
@@ -34,7 +40,7 @@ report=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --base|--head|--run|--out|--weights)
+        --base|--head|--run|--out|--weights|--measure-weights|--emit-shard-plan)
             args+=("$1" "$2"); shift 2 ;;
         --report)
             report="$2"; args+=(--report "$2"); shift 2 ;;
@@ -63,7 +69,7 @@ done
 emit=0
 for a in "${args[@]}"; do
     case "$a" in
-        --emit-shard-config|--list-scope|--run) emit=1 ;;
+        --emit-shard-config|--emit-shard-plan|--measure-weights|--list-scope|--run) emit=1 ;;
     esac
 done
 if [ "$emit" -eq 0 ]; then
