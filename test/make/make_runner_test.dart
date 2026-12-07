@@ -110,6 +110,38 @@ void main() {
     );
   });
 
+  test('a durable use case appends one UseCase suffix, not two', () async {
+    // zuraffa_codegen#171: `_useCaseSpec` used to default the name to
+    // `${target}UseCase`, and `UseCaseFactory.durableUseCase` appends `UseCase`
+    // again — `usecase:UpdateProduct` emitted `class UpdateProductUseCaseUseCase`
+    // and `registerUpdateProductUseCaseDurableTask`. A doubled suffix is a valid
+    // identifier, so only an assertion on the emitted text catches it.
+    final outcome = await runMake(
+      steps: [useCaseStep()],
+      root: temp.path,
+      dryRun: true,
+    );
+    // Locate by directory, not by exact path: a doubled suffix renames the
+    // file too (`update_product_use_case.dart`), and the assertion below must
+    // be the thing that reports the bug.
+    final useCase = outcome.operations.singleWhere(
+      (operation) => operation.path.startsWith('lib/src/domain/usecases/'),
+    );
+    final content = useCase.content ?? '';
+    expect(
+      RegExp(
+        r'^final class (\w+)',
+        multiLine: true,
+      ).firstMatch(content)?.group(1),
+      'UpdateProductUseCase',
+      reason: 'the step target already names the use case',
+    );
+    expect(
+      RegExp(r'void (register\w*DurableTask)\(').firstMatch(content)?.group(1),
+      'registerUpdateProductDurableTask',
+    );
+  });
+
   test('refuses a use case step with no identityFields', () async {
     await expectLater(
       runMake(
