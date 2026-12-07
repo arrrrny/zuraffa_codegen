@@ -63,7 +63,25 @@ done
 [ -f "$MANIFEST" ] || { echo "mutation_ratchet: no manifest at $MANIFEST" >&2; exit 2; }
 
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+
+# A sweep that is killed mid-mutant leaves that mutant IN THE TREE: `mutation_test`
+# applies it to the real source, runs the tests, and only then puts it back. A CI
+# job that hits its timeout therefore ends with a mutated source file sitting in
+# the checkout, and anything that stages the tree afterwards (`git add -A`) would
+# commit it. Restore every file this batch touched, on every exit path, before
+# anything else is decided.
+restore_swept_sources() {
+    local status=$?
+    if [ -f "$WORK/batch.txt" ]; then
+        while IFS=$'\t' read -r _count path; do
+            [ -z "$path" ] && continue
+            git checkout -- "$path" 2>/dev/null || true
+        done < "$WORK/batch.txt"
+    fi
+    rm -rf "$WORK"
+    return "$status"
+}
+trap restore_swept_sources EXIT
 cp "$REGISTRY" "$WORK/registry.bak"
 cp "$MANIFEST" "$WORK/manifest.bak"
 
@@ -241,22 +259,78 @@ if [ -s "$REPORT" ]; then
 
     # Every mutant surviving is a signature, not a coincidence. The scope's
     # <command> is the suite a mutant is judged by; when a promoted file's tests
-    # live outside it (the backlog spans lib/src/cli and lib/src/dda, while the
-    # command runs only test/mutation, test/core/builder and test/plugins) no
-    # test executes at all, so every mutant survives and the report reads exactly
-    # like a file with no assertions. Saying which it is saves the next pass from
-    # chasing assertions that already exist.
+    # live outside it, no test executes at all, so every mutant survives and the
+    # report reads exactly like a file with no assertions. Saying which it is
+    # saves the next pass from chasing assertions that already exist. The command
+    # is read from the manifest, never restated here — a restated command is a
+    # second copy that goes stale the first time the real one changes.
     if [ "$survivors" -gt 0 ] && [ "$survivors" -eq "$mass" ]; then
+        scope_command="$(sed -n 's:.*<command group="test"[^>]*>\\(.*\\)</command>.*:\\1:p' "$MANIFEST" | head -1)"
         {
             echo
-            echo 'EVERY mutant in this batch survived ('"$survivors"' of '"$mass"'). That is the'
-            echo 'signature of a <command> that does not run the promoted files'"'"' tests, not'
-            echo 'of three files with no assertions: the scope runs'
-            echo '  dart test test/mutation test/core/builder test/plugins'
-            echo 'while the backlog reaches lib/src/cli/** and lib/src/dda/**. Widen the'
-            echo '<command> to a suite that exercises these files BEFORE promoting them'
-            echo 'again (AGENTS.md rule 13). Do not add exemptions to explain this away.'
+            echo "EVERY mutant in this batch survived ($survivors of $mass). That is the"
+            echo 'signature of a <command> that does not run the promoted files'"'"' tests,'
+            echo 'not of files with no assertions. The scope runs:'
+            echo "  $scope_command"
+            echo 'Widen that <command> to a suite that exercises these files BEFORE'
+            echo 'promoting them again (AGENTS.md rule 13). Do not add exemptions to'
+            echo 'explain this away.'
         } | tee -a "$REPORT"
+    fi
+
+    # Salvage the batch file by file. The sweep already attributed every survivor
+    # to its file, so a batch file the report never names was killed outright by
+    # the command that ran. Reverting the whole batch because one file survived
+    # throws that away and lets a single ungradeable file block every gradeable
+    # one it shares a batch with.
+    grep -E '^File:' "$REPORT" | sed 's/^File:[[:space:]]*//' | sort -u \
+        > "$WORK/survivor-files.txt"
+
+    python3 - "$MANIFEST" "$REGISTRY" "$WORK/registry.bak" "$WORK/survivor-files.txt" <<'PY'
+import sys
+manifest, registry, backup, failed = sys.argv[1:5]
+failed_paths = {line.strip() for line in open(failed) if line.strip()}
+
+src = open(manifest).read()
+for path in failed_paths:
+    src = src.replace(f'    <file>{path}</file>\n', '', 1)
+open(manifest, 'w').write(src)
+
+# The working registry already holds every entry the batch did NOT take, headers
+# included. Put back only the files that survived, with the reason they carried —
+# rebuilding the file from the backup here would drop the whole remaining backlog.
+reasons = {}
+for line in open(backup).read().splitlines():
+    if line.strip() and not line.lstrip().startswith('#'):
+        reasons[line.split('\t')[0].strip()] = line
+
+current = open(registry).read().splitlines()
+restored = [reasons[p] for p in sorted(failed_paths) if p in reasons]
+open(registry, 'w').write('\n'.join(current + restored) + '\n')
+print(f'    returned to the backlog: {len(restored)} file(s)')
+PY
+
+    batch_total="$(wc -l < "$WORK/batch.txt" | tr -d ' ')"
+    failed_total="$(wc -l < "$WORK/survivor-files.txt" | tr -d ' ')"
+    salvaged=$((batch_total - failed_total))
+    echo "mutation_ratchet: salvaged $salvaged of $batch_total file(s); survivors in $failed_total"
+
+    if [ "$salvaged" -gt 0 ]; then
+        # Keep the clean promotions. The workflow commits whatever is in the tree
+        # even on a red run, so a partial batch is a real advance; the exit code
+        # still fails because survivors are a finding.
+        python3 - "$REGISTRY" "$INVENTORY_TEST" <<'PY'
+import re, sys
+registry, test = sys.argv[1], sys.argv[2]
+count = sum(1 for l in open(registry) if l.strip() and not l.lstrip().startswith('#'))
+src = open(test).read()
+new, hits = re.subn(r'const int mutationBacklogBudget = \d+;',
+                    f'const int mutationBacklogBudget = {count};', src, count=1)
+if hits:
+    open(test, 'w').write(new)
+print(f'mutation_ratchet: backlog now {count} entries after a partial batch')
+PY
+        exit 1
     fi
 
     fail_verdict "survivors in the promoted batch"
