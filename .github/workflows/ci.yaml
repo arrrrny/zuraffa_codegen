@@ -41,6 +41,13 @@ jobs:
         # the identical versions (release.yml already does this).
         run: dart pub get --enforce-lockfile --no-example
 
+      - name: Get example dependencies
+        # `example/` takes this package by `path: ../`, so its committed lock
+        # records the ROOT manifest's version. Resolve it here as well, so a
+        # version bumped by hand — which `scripts/release.sh` does not see —
+        # fails this gate instead of drifting silently (#190).
+        run: cd example && dart pub get --enforce-lockfile
+
       - name: Formatter
         run: dart format --set-exit-if-changed lib bin test
 
