@@ -11,3 +11,31 @@ builders:
     build_extensions: {".yaml": [".dart"]}
     build_to: cache
     auto_apply: none
+
+# Zorphy v3 colocated archetype generation (AGENTS.md rule 11).
+#
+# `zorphy:zorphy` emits `build_to: source` outputs next to their libraries
+# (`<library>.zorphy.dart`, never an `_br_/` mirror tree).
+# `source_gen|combining_builder` is disabled so its auto-applied combiner cannot
+# claim the same part file. `generate_for` widens the builder to `test/**` as
+# well as `lib/**` so a test fixture carrying a `@Zorphy*` annotation gets its
+# concrete sibling generated in place; a file with no annotation produces no
+# output.
+#
+# `zorphy:zorphy_contract_test` emits
+# `test/contracts/<library>_zorphy_contract_test.dart` for every library that
+# declares archetypes, so a generated `.zorphy.dart` part is covered by a
+# structural suite (equality, hashCode, copyWith, wire round trip, resolvePath
+# pointers, BoundaryErr diagnostics) instead of going unguarded.
+targets:
+  $default:
+    builders:
+      zorphy:zorphy:
+        enabled: true
+        generate_for:
+          - lib/**
+          - test/**
+      source_gen|combining_builder:
+        enabled: false
+      zorphy:zorphy_contract_test:
+        enabled: true

@@ -72,7 +72,9 @@ Future<void> main(List<String> args) async {
   }
 
   if (args.contains('--list-scope')) {
-    exit(_listScope(repoRoot, scope: _option(args, '--scope') ?? _defaultScope));
+    exit(
+      _listScope(repoRoot, scope: _option(args, '--scope') ?? _defaultScope),
+    );
   }
 
   final scope = _option(args, '--scope');

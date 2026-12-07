@@ -53,6 +53,7 @@ import 'package:zuraffa_codegen/src/make/make_runner.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
+import 'package:zuraffa_codegen/src/proof/proof_diagnostic.dart';
 
 /// The MCP protocol version this server speaks.
 const String kZfaMcpProtocolVersion = '2024-11-05';

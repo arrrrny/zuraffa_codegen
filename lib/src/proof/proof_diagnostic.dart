@@ -8,7 +8,9 @@
 /// `zfa proof check --json` prints.
 library;
 
-import 'package:meta/meta.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'proof_diagnostic.zorphy.dart';
 
 /// Severity level for a [ProofDiagnostic] emitted during proof verification.
 enum ProofSeverity {
@@ -21,10 +23,15 @@ enum ProofSeverity {
 
 /// Single static or durable-workflow proof diagnostic with source location and
 /// actionable remediation hint.
+///
+/// A Zorphy value archetype (AGENTS.md rule 7): the generated `ProofDiagnostic`
+/// owns equality, `hashCode`, `copyWith` and the wire codec, so the two
+/// rendered/wire forms below are behavior over the generated type.
+@ZorphyValue()
 @immutable
-final class ProofDiagnostic {
+class $ProofDiagnostic {
   /// Creates a diagnostic at [filePath]:[line]:[column].
-  const ProofDiagnostic({
+  const $ProofDiagnostic({
     required this.code,
     required this.severity,
     required this.filePath,
@@ -55,7 +62,14 @@ final class ProofDiagnostic {
 
   /// The machine-actionable remediation, beginning with `--> fix:`.
   final String fixHint;
+}
 
+/// The wire and report forms of a [ProofDiagnostic].
+///
+/// The generated archetype owns `==`, `hashCode`, `toString`, `copyWith`,
+/// `toWire`/`fromWire`; the `--json` shape and the one-line report form are
+/// behavior and stay on this extension in the same library.
+extension ProofDiagnosticForms on ProofDiagnostic {
   /// The wire form of this diagnostic, under the keys [ProofReport.toJson]
   /// documents.
   Map<String, Object?> toJson() => <String, Object?>{
@@ -72,9 +86,6 @@ final class ProofDiagnostic {
   String get reportLine =>
       '[$code] ${severity.name.toUpperCase()} '
       '$filePath:$line:$column - $message';
-
-  @override
-  String toString() => '$reportLine\n$fixHint';
 }
 
 /// Aggregate result of running [ProofChainRunner] over a project workspace.
