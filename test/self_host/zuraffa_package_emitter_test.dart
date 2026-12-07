@@ -156,13 +156,14 @@ void main() {
       expect(emitMap(manifest), emitMap(manifest));
     });
 
-    test('the declared obligation lists pin equality but not emission', () {
+    test('the declared obligation lists pin equality but not `zuraffa` emission', () {
       // arrrrny/zuraffa_codegen#172 (the maintainability finding on PR #135,
       // completed on PR #181): since #128 the `zuraffa` capability surface
       // comes from the capability axis factory and the barrel re-exports the
-      // curated `ZfaLayerSpec` allowlist, so the manifest's `publicSurface`,
-      // `capabilities` and `bridges` lists are retained for the
-      // Flutter-bridge emitter and for equality only. The documented contract
+      // curated `ZfaLayerSpec` allowlist, so none of the manifest's
+      // `publicSurface`, `capabilities` or `bridges` lists reaches `zuraffa`
+      // emission. `bridges` is read by the Flutter-bridge emitter, and all
+      // three feed `Manifest.collisions` and equality. The documented contract
       // is two-sided, and each list is probed on its own — a manifest
       // differing in exactly one of them emits byte-identical `zuraffa`
       // output, yet compares unequal because the fields pin the manifest's
