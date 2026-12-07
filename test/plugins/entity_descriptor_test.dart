@@ -51,5 +51,21 @@ void main() {
       final info = EntityFieldResolver.resolve(src)!;
       expect(EntityDescriptor.fromIntrospection(info)!.snakeName, 'order_item');
     });
+
+    test('snake-cases every internal capital, including the range edges', () {
+      String snakeOf(String name) {
+        final src = '@ZorphyEntity(principalKey: #id)\nclass \$$name {}';
+        final info = EntityFieldResolver.resolve(src)!;
+        return EntityDescriptor.fromIntrospection(info)!.snakeName;
+      }
+
+      // The first letter is lower-cased without a leading separator, and each
+      // later upper-case letter is a word boundary — `A` (0x41) and `Z` (0x5A)
+      // are the two edges the comparison flips move.
+      expect(snakeOf('ProductDetail'), 'product_detail');
+      expect(snakeOf('ProductARef'), 'product_a_ref');
+      expect(snakeOf('ProductZebra'), 'product_zebra');
+      expect(snakeOf('A'), 'a');
+    });
   });
 }

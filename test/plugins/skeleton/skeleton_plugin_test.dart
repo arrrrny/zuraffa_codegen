@@ -1,5 +1,7 @@
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/plugins/skeleton/skeleton_plugin.dart';
 
 /// Mirror test for `skeleton_plugin.dart` (TDD pairing, ZCG-010 / issue #44).
@@ -18,7 +20,56 @@ void main() {
     test('declares a stable id', () {
       final plugin = SkeletonPlugin(skeleton: const SkeletonSpec(name: 's'));
       expect(plugin.id, 'skeleton');
-      expect(plugin.name, isNotEmpty);
+      expect(plugin.name, 'Skeleton plugin (tar.gz bone manifest)');
+    });
+
+    test('plans one create op under lib/src/skeleton', () async {
+      final plan = await SkeletonPlugin(
+        skeleton: const SkeletonSpec(name: 'feature', bones: ['lib']),
+      ).plan(GenerationContext.create(fileSystem: InMemoryFileSystem()));
+
+      expect(plan.operations, hasLength(1));
+      expect(
+        plan.operations.single.path,
+        'lib/src/skeleton/feature_skeleton.dart',
+      );
+      expect(plan.operations.single.content, isNotEmpty);
+    });
+
+    test('snake-cases the name into the part path, edges included', () async {
+      Future<String> plannedPath(String name) async {
+        final plan = await SkeletonPlugin(skeleton: SkeletonSpec(name: name))
+            .plan(GenerationContext.create(fileSystem: InMemoryFileSystem()));
+        return plan.operations.single.path;
+      }
+
+      // The separators, not just the stem: a corrupted `/` writes the manifest
+      // outside `lib/`, where nothing generates it.
+      expect(
+        await plannedPath('ProductDetail'),
+        'lib/src/skeleton/product_detail_skeleton.dart',
+      );
+      expect(
+        await plannedPath('ProductARef'),
+        'lib/src/skeleton/product_a_ref_skeleton.dart',
+      );
+      expect(
+        await plannedPath('ProductZebra'),
+        'lib/src/skeleton/product_zebra_skeleton.dart',
+      );
+    });
+
+    test('pascal-cases a snake or kebab stem into the class name', () {
+      String classNameOf(String name) =>
+          SkeletonPlugin(skeleton: SkeletonSpec(name: name))
+              .skeletonClass()
+              .name;
+
+      // Both stems are accepted and both split on runs of separators, so
+      // `api-feature` and `api_feature` name the same class.
+      expect(classNameOf('api_feature'), 'ApiFeatureSkeleton');
+      expect(classNameOf('api-feature'), 'ApiFeatureSkeleton');
+      expect(classNameOf('feature'), 'FeatureSkeleton');
     });
   });
 }

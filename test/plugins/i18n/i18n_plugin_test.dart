@@ -402,6 +402,108 @@ void main() {
         }
       },
     );
+
+    group('I18nPlugin — verify', () {
+      late InMemoryFileSystem fs;
+      late GenerationContext generation;
+
+      setUp(() {
+        fs = InMemoryFileSystem();
+        generation = GenerationContext.create(fileSystem: fs);
+      });
+
+      Future<List<String>> reasonsFor(Map<String, String> locales) async {
+        for (final entry in locales.entries) {
+          await fs.write('assets/i18n/${entry.key}.json', entry.value);
+        }
+        final result = await I18nPlugin(spec: spec).verify(generation);
+        return result.reasons;
+      }
+
+      test('a locale that matches the reference declares no problem', () async {
+        final reasons = await reasonsFor({
+          'en': '{"hello": "hello", "bye": "bye"}',
+          'tr': '{"hello": "merhaba", "bye": "hoscakal"}',
+        });
+        // The clean case is what makes the two `isNotEmpty` guards decidable: an
+        // inverted guard reports an unknown-key or missing-key problem here.
+        expect(reasons, isEmpty);
+      });
+
+      test('a locale missing a key names the key', () async {
+        final reasons = await reasonsFor({
+          'en': '{"hello": "hello", "bye": "bye"}',
+          'tr': '{"hello": "merhaba"}',
+        });
+        expect(reasons, hasLength(1));
+        expect(reasons.single, contains('is missing keys'));
+        expect(reasons.single, contains('bye'));
+      });
+
+      test('a locale with an unknown key names the key', () async {
+        final reasons = await reasonsFor({
+          'en': '{"hello": "hello"}',
+          'tr': '{"hello": "merhaba", "extra": "fazla"}',
+        });
+        expect(reasons, hasLength(1));
+        expect(reasons.single, contains('declares unknown keys'));
+        expect(reasons.single, contains('extra'));
+      });
+
+      test('an undecodable locale file is reported, not skipped', () async {
+        final reasons = await reasonsFor({
+          'en': '{"hello": "hello"}',
+          'tr': '{not json',
+        });
+        // A locale the plugin cannot read must fail the verify, not silently pass
+        // as though every key matched.
+        expect(reasons, hasLength(1));
+        expect(reasons.single, contains('tr'));
+      });
+
+      test('a non-string value in the reference is reported by key', () async {
+        final reasons = await reasonsFor({'en': '{"hello": 42}'});
+        expect(reasons, hasLength(1));
+        expect(reasons.single, contains('non-string values'));
+        expect(reasons.single, contains('hello'));
+      });
+
+      test('a missing default locale file is reported', () async {
+        final result = await I18nPlugin(spec: spec).verify(generation);
+        expect(result.reasons.single, contains('is missing'));
+      });
+    });
+
+    group('I18nPlugin — member shape', () {
+      test('a selector message is a method, a simple one is a getter', () {
+        const mixed = I18nSpec(
+          className: 'AppStrings',
+          defaultLocale: 'en',
+          messages: [
+            I18nMessage(key: 'simple', value: 'hi'),
+            I18nMessage(
+              key: 'counted',
+              plural: IcuPlural(cases: {'other': '{count} items'}),
+            ),
+          ],
+        );
+        final source = I18nPlugin(spec: mixed).emitStrings();
+
+        // `simple` carries a literal so it is a getter; `counted` takes a count so
+        // it must be a method — emitting both as getters loses the parameter.
+        expect(source, contains('String get simple'));
+        expect(source, contains('String counted('));
+        expect(source, isNot(contains('String get counted')));
+
+        // The implementation must agree with the interface: a `@override`
+        // getter where the interface declares `String counted(int count)` does
+        // not satisfy it, and the emitted class stops compiling.
+        final impl = I18nPlugin(spec: mixed).emitAppStrings();
+        expect(impl, contains('String get simple'));
+        expect(impl, contains('String counted('));
+        expect(impl, isNot(contains('String get counted')));
+      });
+    });
   });
 }
 

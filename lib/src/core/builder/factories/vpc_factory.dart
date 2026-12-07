@@ -32,26 +32,24 @@ class VpcFactory {
   );
 
   /// The `<Entity>Presenter` class holding one controller field.
+  ///
+  /// The field is built before the class rather than inline: the inline form
+  /// nested four builders deep, which gave the mutation rules a pair of
+  /// interchangeable `),` lines to swap — a mutation no assertion can see.
   Class presenterClass({
     required String className,
     required String controllerType,
   }) {
-    // The field type is hoisted into a local: inlined, `refer(controllerType)`
-    // followed by the closing-paren run is what `builtin.function.arg4` reads as
-    // a four-argument call, so it emitted a spacing-only mutant no assertion can
-    // kill (AGENTS.md rule 14 — an unkillable mutant is a source-shape finding).
-    final controller = refer(controllerType);
+    final field = Field(
+      (f) => f
+        ..name = 'controller'
+        ..type = refer(controllerType)
+        ..modifier = FieldModifier.final$,
+    );
     return Class(
       (b) => b
         ..name = className
-        ..fields.add(
-          Field(
-            (f) => f
-              ..name = 'controller'
-              ..type = controller
-              ..modifier = FieldModifier.final$,
-          ),
-        ),
+        ..fields.add(field),
     );
   }
 
