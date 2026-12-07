@@ -12,7 +12,7 @@ void main() {
   group('BarrelFactory', () {
     test('emits lib/zuraffa.dart as a single curated file', () {
       final ops = const BarrelFactory().emit(
-        spec: const ZfaLayerSpec(),
+        spec: const ZfaLayerSpec.fromTrusted(),
         coreVersion: '8.0.0-dev.3',
       );
       expect(ops.map((o) => o.path), <String>['lib/zuraffa.dart']);
@@ -20,7 +20,10 @@ void main() {
 
     test('one export directive per source library with a show clause', () {
       final content = const BarrelFactory()
-          .emit(spec: const ZfaLayerSpec(), coreVersion: '8.0.0-dev.3')
+          .emit(
+            spec: const ZfaLayerSpec.fromTrusted(),
+            coreVersion: '8.0.0-dev.3',
+          )
           .single
           .content!;
       final flat = content.replaceAll(RegExp(r'\s+'), ' ');
@@ -43,7 +46,10 @@ void main() {
 
     test('every emitted file carries the proof.v2 header', () {
       final content = const BarrelFactory()
-          .emit(spec: const ZfaLayerSpec(), coreVersion: '8.0.0-dev.3')
+          .emit(
+            spec: const ZfaLayerSpec.fromTrusted(),
+            coreVersion: '8.0.0-dev.3',
+          )
           .single
           .content!;
       expect(
@@ -61,11 +67,11 @@ void main() {
     test('emission is byte-deterministic', () {
       const factory = BarrelFactory();
       final first = factory.emit(
-        spec: const ZfaLayerSpec(),
+        spec: const ZfaLayerSpec.fromTrusted(),
         coreVersion: '8.0.0-dev.3',
       );
       final second = factory.emit(
-        spec: const ZfaLayerSpec(),
+        spec: const ZfaLayerSpec.fromTrusted(),
         coreVersion: '8.0.0-dev.3',
       );
       expect(
@@ -76,7 +82,10 @@ void main() {
 
     test('golden: lib/zuraffa.dart is pinned byte-for-byte', () {
       final content = const BarrelFactory()
-          .emit(spec: const ZfaLayerSpec(), coreVersion: '8.0.0-dev.3')
+          .emit(
+            spec: const ZfaLayerSpec.fromTrusted(),
+            coreVersion: '8.0.0-dev.3',
+          )
           .single
           .content!;
       expect(content, r'''

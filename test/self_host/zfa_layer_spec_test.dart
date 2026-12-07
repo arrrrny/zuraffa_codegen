@@ -24,7 +24,7 @@ const Set<String> _runtimeInputDescriptors = <String>{
 void main() {
   group('ZfaLayerSpec', () {
     test('exposes the curated public-export allowlist grouped by library', () {
-      const spec = ZfaLayerSpec();
+      const spec = ZfaLayerSpec.fromTrusted();
       expect(
         spec.publicExports.keys,
         contains('package:zuraffa_core/zuraffa_core.dart'),
@@ -52,7 +52,8 @@ void main() {
       // Every core type in `ZuraffaBootstrap`'s public signature and public
       // fields must be nameable through `package:zuraffa`, or an application
       // cannot use the bootstrap it was handed.
-      final shown = const ZfaLayerSpec().publicExports[SpecUrls.zuraffaCore]!
+      final shown = const ZfaLayerSpec.fromTrusted()
+          .publicExports[SpecUrls.zuraffaCore]!
           .toSet();
       for (final symbol in const <String>[
         // `initialize(persistence:)` and its sealed variants.
@@ -74,13 +75,14 @@ void main() {
       }
       // The descriptor the `run` entrypoint takes lives in zorphy_annotation.
       expect(
-        const ZfaLayerSpec().publicExports[SpecUrls.zorphyAnnotation],
+        const ZfaLayerSpec.fromTrusted().publicExports[SpecUrls
+            .zorphyAnnotation],
         contains('ZorphyEntityDescriptor'),
       );
     });
 
     test('drops the non-existent StreamUseCase / UseCase names', () {
-      const spec = ZfaLayerSpec();
+      const spec = ZfaLayerSpec.fromTrusted();
       final all = spec.publicExports.values.expand((s) => s).toSet();
       expect(all, isNot(contains('StreamUseCase')));
       expect(all, isNot(contains('UseCase')));
@@ -90,7 +92,7 @@ void main() {
     });
 
     test('every allowlist symbol is sorted within its library group', () {
-      const spec = ZfaLayerSpec();
+      const spec = ZfaLayerSpec.fromTrusted();
       spec.publicExports.forEach((url, symbols) {
         expect(
           symbols,
@@ -101,22 +103,28 @@ void main() {
     });
 
     test('two default specs are equal (value object)', () {
-      expect(const ZfaLayerSpec(), const ZfaLayerSpec());
-      expect(const ZfaLayerSpec().hashCode, const ZfaLayerSpec().hashCode);
+      expect(
+        const ZfaLayerSpec.fromTrusted(),
+        const ZfaLayerSpec.fromTrusted(),
+      );
+      expect(
+        const ZfaLayerSpec.fromTrusted().hashCode,
+        const ZfaLayerSpec.fromTrusted().hashCode,
+      );
     });
 
     test('distinct-but-equal maps are equal (non-identical path)', () {
       // Two separate map instances with equal content: forces `_mapEquals`
       // past its `identical` short-circuit into the element-wise loop.
-      final a = ZfaLayerSpec(publicExports: _copy(_base()));
-      final b = ZfaLayerSpec(publicExports: _copy(_base()));
+      final a = ZfaLayerSpec.fromTrusted(publicExports: _copy(_base()));
+      final b = ZfaLayerSpec.fromTrusted(publicExports: _copy(_base()));
       expect(a, b);
       expect(a.hashCode, b.hashCode);
     });
 
     test('specs with a different library count are unequal', () {
-      final a = ZfaLayerSpec(publicExports: _copy(_base()));
-      final b = ZfaLayerSpec(
+      final a = ZfaLayerSpec.fromTrusted(publicExports: _copy(_base()));
+      final b = ZfaLayerSpec.fromTrusted(
         publicExports: _copy({
           'package:zuraffa_core/zuraffa_core.dart': <String>['Result'],
         }),
@@ -125,8 +133,8 @@ void main() {
     });
 
     test('specs with a different symbol count in a group are unequal', () {
-      final a = ZfaLayerSpec(publicExports: _copy(_base()));
-      final b = ZfaLayerSpec(
+      final a = ZfaLayerSpec.fromTrusted(publicExports: _copy(_base()));
+      final b = ZfaLayerSpec.fromTrusted(
         publicExports: _copy({
           'package:zuraffa_core/zuraffa_core.dart': <String>['Result'],
           'package:zorphy_annotation/zorphy_annotation.dart': <String>[
@@ -138,8 +146,8 @@ void main() {
     });
 
     test('specs with a differing symbol in a group are unequal', () {
-      final a = ZfaLayerSpec(publicExports: _copy(_base()));
-      final b = ZfaLayerSpec(
+      final a = ZfaLayerSpec.fromTrusted(publicExports: _copy(_base()));
+      final b = ZfaLayerSpec.fromTrusted(
         publicExports: _copy({
           'package:zuraffa_core/zuraffa_core.dart': <String>[
             'Result',
@@ -154,15 +162,15 @@ void main() {
     });
 
     test('a spec whose group is missing a key is unequal', () {
-      final a = ZfaLayerSpec(publicExports: _copy(_base()));
-      final b = ZfaLayerSpec(
+      final a = ZfaLayerSpec.fromTrusted(publicExports: _copy(_base()));
+      final b = ZfaLayerSpec.fromTrusted(
         publicExports: _copy({
           'package:zuraffa_core/zuraffa_core.dart': <String>['Result'],
         }),
       );
       // Same length would be required to reach the per-key lookup; a missing
       // key (the `other == null` branch) must also be unequal.
-      final c = ZfaLayerSpec(
+      final c = ZfaLayerSpec.fromTrusted(
         publicExports: _copy({
           'package:zuraffa_core/zuraffa_core.dart': <String>['Result'],
           'package:other/other.dart': <String>['X'],

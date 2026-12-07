@@ -1,3 +1,32 @@
+## 8.0.0-dev.8
+
+- **Hand-written value objects became Zorphy archetypes.** Fifteen pure-data
+  classes are now `@ZorphyValue()` archetypes, each emitting its part, its
+  lenses, `copyWith`, its wire codec, its mock seeder and a contract suite under
+  `test/contracts/`: `ZfaDiagnostic`, `ProofDiagnostic`, `PairingFinding`,
+  `ReceiptCheck`, `SkewResult`, `ShadowFinding`, `MutationSurvivor`, `Mutant`,
+  `ShardSpec`, the five `ZfaCatalog` symbol types and `CheckOutcome`. This
+  package previously declared **no** archetype at all, so it also gains the
+  `zorphy` / `zorphy_annotation` builder target and the contract-suite builder.
+- **Bespoke `toString` renderings moved to extensions.** A generated archetype
+  owns `toString`, so the report-shaped renderings are now named members
+  (`ZfaDiagnosticReport.reportLine`, `ProofDiagnosticForms.reportLine`,
+  `MutantRendering.label`, `ShardSpecSelector.label`). The generated `toJson()`
+  shadows an extension member of the same name, so the catalogue projections are
+  `toCatalogJson(...)` and the byte-identical hand-written `ProofDiagnostic` map
+  is deleted in favour of the generated codec.
+- **Generated parts left mutation scope; contract suites took over.** One
+  predicate (`isGeneratedPart()`) now decides both the pairing rule and the
+  mutation scope, so a `*.zorphy.dart` part is neither paired nor mutated.
+- **Dependencies raised** to `zorphy` / `zorphy_annotation` `^3.3.0` and
+  `zuraffa_core` `^8.0.0-dev.10`.
+- **Mutation gate convergence recorded, not faked.** AGENTS.md now states that
+  the fleet's gate model is the published `zuraffa_mutation_gate`, and that this
+  repo's `tool/mutation_gate.dart` is the one declared exception — its manifest
+  is a `mutation_test` recipe (`<mutation-test><targets>`), not the
+  `<mutations><files>` shape the package serves, so convergence needs `<targets>`
+  expansion in the package first. The tool must not grow in the meantime.
+
 ## Unreleased
 
 - Raise the declared Dart SDK floor from `^3.11.0` to `^3.13.0` (#166). The

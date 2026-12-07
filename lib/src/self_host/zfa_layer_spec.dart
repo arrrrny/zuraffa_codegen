@@ -24,7 +24,7 @@ final class ZfaLayerSpec {
   /// symbols are `ZfaUseCase` / `ZfaStreamUseCase`), so they are dropped from
   /// the allowlist — the issue's "Spec clarifications needed" sanctions exactly
   /// this. Every name below is a real public symbol of its source library.
-  const ZfaLayerSpec({Map<String, List<String>>? publicExports})
+  const ZfaLayerSpec.fromTrusted({Map<String, List<String>>? publicExports})
     : publicExports = publicExports ?? _kPublicExports;
 
   /// The curated symbol allowlist, keyed by source-library `package:` URI.
@@ -92,7 +92,8 @@ final class ZfaLayerSpec {
   );
 
   @override
-  String toString() => 'ZfaLayerSpec(${publicExports.length} libraries)';
+  String toString() =>
+      'ZfaLayerSpec.fromTrusted(${publicExports.length} libraries)';
 }
 
 /// Whether two maps have the same keys and element-wise-equal list values.
