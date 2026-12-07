@@ -156,6 +156,76 @@ void main() {
     );
   });
 
+  group('PubspecAssetScanner — path normalization', () {
+    test('a ./-prefixed and a backslash entry both normalize', () async {
+      final fileSystem = InMemoryFileSystem()
+        ..seed(
+          'pubspec.yaml',
+          'name: sample_app\n'
+              'flutter:\n'
+              '  assets:\n'
+              '    - ./assets/images/logo.png\n'
+              '    - assets\\icons\\arrow.svg\n',
+        );
+
+      final spec = await const PubspecAssetScanner().scan(fileSystem);
+
+      // The emitted constants are what a widget passes to `Image.asset`: a
+      // `*` in place of `/` is a key the bundle does not contain, and a `./`
+      // left in place is a path no asset manifest declares.
+      expect(spec.assets.map((asset) => asset.path), [
+        'assets/images/logo.png',
+        'assets/icons/arrow.svg',
+      ]);
+      expect(spec.assets.map((asset) => asset.name), [
+        'imagesLogo',
+        'iconsArrow',
+      ]);
+    });
+
+    test('a directory entry whose listing comes back with backslashes', () async {
+      final fileSystem = _BackslashListingFileSystem()
+        ..seed(
+          'pubspec.yaml',
+          'name: sample_app\n'
+              'flutter:\n'
+              '  assets:\n'
+              '    - assets/icons/\n',
+        )
+        ..seed('assets/icons/arrow.svg', 'svg');
+
+      final spec = await const PubspecAssetScanner().scan(fileSystem);
+
+      // A Windows listing hands back `assets\\icons\\arrow.svg`; re-rooting it
+      // under the declared directory must still produce one forward-slash path.
+      expect(spec.assets.map((asset) => asset.path), [
+        'assets/icons/arrow.svg',
+      ]);
+    });
+
+    test('a font family that is not a string is skipped, not fatal', () async {
+      final fileSystem = InMemoryFileSystem()
+        ..seed(
+          'pubspec.yaml',
+          'name: sample_app\n'
+              'flutter:\n'
+              '  fonts:\n'
+              '    - family: 42\n'
+              '      fonts:\n'
+              '        - asset: assets/fonts/Bogus.ttf\n'
+              '    - family: Inter\n'
+              '      fonts:\n'
+              '        - asset: assets/fonts/Inter-Regular.ttf\n',
+        );
+
+      final spec = await const PubspecAssetScanner().scan(fileSystem);
+
+      // A malformed family is skipped; calling `.trim()` on it would throw and
+      // take the whole scan (including the valid family) with it.
+      expect(spec.fonts.map((font) => font.family), ['Inter']);
+    });
+  });
+
   group('PubspecAssetScanner — fonts', () {
     test('reads a font family with its declared font files', () async {
       final fileSystem = InMemoryFileSystem()..seed('pubspec.yaml', _pubspec);
@@ -288,4 +358,14 @@ void main() {
       );
     });
   });
+}
+
+/// A file system whose listing comes back the way a Windows listing does.
+final class _BackslashListingFileSystem extends InMemoryFileSystem {
+  @override
+  Future<List<String>> list(String path, {bool recursive = false}) async =>
+      (await super.list(
+        path,
+        recursive: recursive,
+      )).map((String file) => file.replaceAll('/', r'\')).toList();
 }

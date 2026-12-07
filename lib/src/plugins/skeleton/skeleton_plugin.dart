@@ -73,13 +73,10 @@ class SkeletonPlugin extends ZuraffaCodegenPlugin {
 
   @override
   Future<GenerationPlan> plan(GenerationContext context) async {
+    final path = 'lib/src/skeleton/${_snake(skeleton.name)}_skeleton.dart';
+    final content = emit();
     return GenerationPlan(
-      operations: [
-        FileOperation.create(
-          path: 'lib/src/skeleton/${_snake(skeleton.name)}_skeleton.dart',
-          content: emit(),
-        ),
-      ],
+      operations: [FileOperation.create(path: path, content: content)],
     );
   }
 

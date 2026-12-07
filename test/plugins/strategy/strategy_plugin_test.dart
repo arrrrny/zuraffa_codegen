@@ -43,6 +43,21 @@ void main() {
 
       expect(content, contains('class ProductSyncStrategy'));
       expect(content, contains('conflictingPaths'));
+
+      // The conflict resolver is the whole contract: both patches in, the
+      // engine's own `conflictingPaths` out. A cleared parameter list compiles
+      // into a `resolve()` that can no longer be called.
+      final flat = content.replaceAll(RegExp(r'\s+'), ' ');
+      expect(flat, contains("import 'package:zuraffa/zuraffa.dart' as zfa;"));
+      expect(flat, contains('Set<String> resolve('));
+      final start = flat.indexOf('resolve(') + 'resolve('.length;
+      final params = flat.substring(start, flat.indexOf(')', start));
+      expect(params, contains('local'));
+      expect(params, contains('remote'));
+      expect(
+        flat,
+        contains('Product.descriptor.conflictingPaths(local, remote);'),
+      );
     });
 
     test('emission carries no StringBuffer', () async {
