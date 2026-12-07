@@ -26,7 +26,14 @@ on:
 
 env:
   dart_sdk_version: "3.14.0"
-  shard_count: "12"
+  # 14, not 12: issue #184 widened the scope from 57 to 70 files and its
+  # measured mass from 454 to 508 mutants (`scripts/mutation_gate.sh
+  # --measure-weights`), and a shard is a slice of MASS — 12 shards would carry
+  # 42.3 mutants each where they carried 37.8. 508/14 = 36.3 holds the
+  # per-shard wall time the 12-shard partition had. The matrix below must list
+  # exactly this many shards: the aggregator fails a run whose artifact count
+  # disagrees with `shard_count`.
+  shard_count: "14"
   scope: mutation-scope.xml
 
 concurrency:
@@ -101,7 +108,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
     steps:
       - uses: actions/checkout@v4
         with:
