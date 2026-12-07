@@ -1,4 +1,4 @@
-/// The mutation-scope inventory gate (AGENTS.md rule 11, "Mutation gate").
+/// The mutation-scope inventory gate (AGENTS.md rules 11 and 13).
 ///
 /// `zuraffa_core` and `zorphy` each carry one manifest; this repo partitions the
 /// same rule across three (`mutation-scope.xml`, `-catalog`, `-di-bootstrap`)
@@ -22,12 +22,12 @@ const String _catalogManifest = 'mutation-scope-catalog.xml';
 const String _diBootstrapManifest = 'mutation-scope-di-bootstrap.xml';
 const String _exemptRegistry = 'mutation-scope-exempt.txt';
 
-/// The most registry entries this repo may declare (AGENTS.md rule 12).
+/// The most registry entries this repo may declare (AGENTS.md rule 13).
 ///
 /// A ceiling, not a target: promoting a file into a manifest lowers the real
 /// count and this constant must be lowered in the same PR. Raising it is a
 /// reviewed decision — `scripts/mutation_ratchet.sh` only ever lowers it.
-const int mutationBacklogBudget = 93;
+const int mutationBacklogBudget = 90;
 
 /// The three suffixes the builders write in place (`build_to: source`).
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
@@ -211,7 +211,7 @@ void main() {
         exempt.length,
         lessThanOrEqualTo(mutationBacklogBudget),
         reason:
-            'AGENTS.md rule 12: $_exemptRegistry is a to-do list, so an entry '
+            'AGENTS.md rule 13: $_exemptRegistry is a to-do list, so an entry '
             'that was not there before means a file got further from coverage. '
             'Promote it into a manifest instead, or lower the budget here and '
             'say why in the PR. ${exempt.length} declared, budget '

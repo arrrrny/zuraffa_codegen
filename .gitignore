@@ -4,3 +4,7 @@ pubspec_overrides.yaml
 !pubspec.lock
 coverage/
 build/
+
+# Ratchet scratch: a clean batch leaves no report, and this must never look
+# like a committed claim.
+mutation-ratchet-survivors.md
