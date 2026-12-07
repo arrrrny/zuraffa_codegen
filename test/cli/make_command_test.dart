@@ -211,6 +211,50 @@ void main() {
       expect(emitted, isNot(contains('UpdateProductUseCaseUseCase')));
       expect(emitted, contains('UpdateProductUseCase'));
     });
+
+    test('an explicitly suffixed use case name is not double-suffixed', () async {
+      // zuraffa_codegen#171: `--spec '{"name":"UpdateProductUseCase"}'` still
+      // emitted `class UpdateProductUseCaseUseCase` and
+      // `registerUpdateProductUseCaseDurableTask`, because the default-name fix
+      // only covered the bare-target spelling.
+      final suffixed = MakeStep(
+        plugin: 'usecase',
+        target: 'UpdateProduct',
+        spec: {
+          'name': 'UpdateProductUseCase',
+          'outputType': 'UpdateProduct',
+          'identityFields': const ['id'],
+          'phases': [
+            {
+              'name': 'run',
+              'inputType': 'UpdateProductIntent',
+              'outputType': 'UpdateProduct',
+              'serviceField': '_service',
+              'executeMethod': 'run',
+            },
+          ],
+        },
+      );
+      final outcome = await runMake(steps: [suffixed], root: temp.path);
+
+      expect(outcome.exitCode, ExitProtocol.success);
+      // Both spellings write the same file, named after the durable task.
+      expect(
+        outcome.operations.map((o) => o.path),
+        contains('lib/src/domain/usecases/update_product.dart'),
+      );
+      final emitted = outcome.operations
+          .map((o) => File('${temp.path}/${o.path}').readAsStringSync())
+          .join('\n');
+      expect(emitted, contains('class UpdateProductUseCase\n'));
+      expect(emitted, isNot(contains('UpdateProductUseCaseUseCase')));
+      expect(emitted, contains('void registerUpdateProductDurableTask('));
+      expect(
+        emitted,
+        isNot(contains('registerUpdateProductUseCaseDurableTask')),
+      );
+      expect(emitted, contains("taskName: 'UpdateProduct',"));
+    });
   });
 
   group('makeOutcomeJson', () {

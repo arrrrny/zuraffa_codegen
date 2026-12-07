@@ -35,4 +35,57 @@ void main() {
       expect(snakeCase(input), 'av_foundation_camera_provider');
     });
   });
+
+  group('useCaseClassName', () {
+    test('appends exactly one UseCase suffix', () {
+      expect(useCaseClassName('UpdateProduct'), 'UpdateProductUseCase');
+    });
+
+    test('does not double an already-suffixed name', () {
+      // zuraffa_codegen#171: `make usecase:UpdateProductUseCase` used to emit
+      // `class UpdateProductUseCaseUseCase`, which compiles but names the class
+      // after its own suffix.
+      expect(useCaseClassName('UpdateProductUseCase'), 'UpdateProductUseCase');
+      expect(
+        useCaseClassName('UpdateProductUseCase'),
+        isNot(endsWith('UseCaseUseCase')),
+      );
+    });
+
+    test('is idempotent', () {
+      final once = useCaseClassName('UpdateProduct');
+      expect(useCaseClassName(once), once);
+    });
+
+    test(
+      'keeps a bare UseCase rather than emitting nothing before the suffix',
+      () {
+        expect(useCaseClassName('UseCase'), 'UseCase');
+      },
+    );
+  });
+
+  group('useCaseTaskName', () {
+    test('strips the one UseCase suffix', () {
+      expect(useCaseTaskName('UpdateProductUseCase'), 'UpdateProduct');
+    });
+
+    test('leaves a bare task name alone', () {
+      expect(useCaseTaskName('UpdateProduct'), 'UpdateProduct');
+    });
+
+    test(
+      'keeps a name that is only the suffix — a task name is never empty',
+      () {
+        expect(useCaseTaskName('UseCase'), 'UseCase');
+      },
+    );
+
+    test('resolves the same task name for both spellings', () {
+      expect(
+        useCaseTaskName('UpdateProductUseCase'),
+        useCaseTaskName('UpdateProduct'),
+      );
+    });
+  });
 }

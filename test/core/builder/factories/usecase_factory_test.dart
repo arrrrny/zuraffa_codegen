@@ -125,5 +125,41 @@ void main() {
       expect(out, contains('super.runner'));
       expect(out, isNot(contains('UpdateProductUseCase(runner')));
     });
+
+    test('a durable name already ending in UseCase is not doubled', () {
+      // zuraffa_codegen#171: the factory used to append the suffix blindly, so
+      // a caller passing the class name got `UpdateProductUseCaseUseCase` and
+      // `registerUpdateProductUseCaseDurableTask`.
+      final out = CodeBuilderFactory.emit(
+        UseCaseFactory.durableUseCase(
+          name: 'UpdateProductUseCase',
+          inputType: 'UpdateProductInput',
+          outputType: 'Product',
+          version: 1,
+          identityFields: const ['id'],
+          dependencies: const ['ProductRepository'],
+          phases: const [
+            DurablePhase(
+              name: 'execute',
+              inputType: 'UpdateProductInput',
+              outputType: 'Product',
+              serviceField: '_productRepository',
+              executeMethod: 'update',
+            ),
+          ],
+        ),
+      );
+      expect(
+        out,
+        contains('class UpdateProductUseCase\n    extends ZfaDurableUseCase'),
+      );
+      expect(out, isNot(contains('UpdateProductUseCaseUseCase')));
+      expect(out, contains('void registerUpdateProductDurableTask('));
+      expect(out, isNot(contains('registerUpdateProductUseCaseDurableTask')));
+      // The task id is the class name without its suffix, so both spellings of
+      // the same use case resume the same task.
+      expect(out, contains("taskName: 'UpdateProduct',"));
+      expect(out, isNot(contains("taskName: 'UpdateProductUseCase'")));
+    });
   });
 }

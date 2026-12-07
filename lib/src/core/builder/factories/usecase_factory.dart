@@ -11,6 +11,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import '../patterns/usecase_patterns.dart';
+import '../shared/naming.dart';
 import '../shared/spec_library.dart';
 
 /// Builds one use-case class from its orchestration inputs.
@@ -63,6 +64,13 @@ abstract final class UseCaseFactory {
   /// plus the `register<Name>DurableTask` helper the Layer 3 bootstrap calls, so
   /// `ZfaTaskRegistry.resumeAll` can rehydrate it after a restart (ZFC-022).
   ///
+  /// [name] is resolved through [useCaseTaskName], so a caller may pass either
+  /// the bare task name (`ProcessRefund`) or the class name
+  /// (`ProcessRefundUseCase`): both emit `ProcessRefundUseCase` and
+  /// `registerProcessRefundDurableTask`. Appending the suffix unconditionally
+  /// would emit `ProcessRefundUseCaseUseCase` for the second spelling
+  /// (zuraffa_codegen#171).
+  ///
   /// Identity is **structural**: [identityFields] become the `extractIdentity`
   /// map and the kernel derives the task id from it, so a per-run trace or span
   /// id can never leak into a task's identity (ZFC-022 / ZFA009).
@@ -80,6 +88,8 @@ abstract final class UseCaseFactory {
     required List<String> dependencies,
     required List<DurablePhase> phases,
   }) {
+    final taskName = useCaseTaskName(name);
+    final className = useCaseClassName(taskName);
     final inputRef = refer(inputType);
     final outputRef = refer(outputType);
     final wireModeRef = refer('ZorphyWireMode', SpecUrls.zorphyAnnotation);
@@ -148,7 +158,7 @@ abstract final class UseCaseFactory {
           ].join('\n');
           return '''
     return ${a(taskType)}(
-      name: ${literalString(name)},
+      name: ${literalString(taskName)},
       version: $version,
       input: input,
       extractIdentity: (input) => <String, Object?>{
@@ -166,7 +176,7 @@ $phaseEntries
 
     final cls = Class(
       (b) => b
-        ..name = '${name}UseCase'
+        ..name = className
         ..modifier = ClassModifier.final$
         ..extend = baseType
         ..fields.addAll(fields)
@@ -176,7 +186,7 @@ $phaseEntries
 
     final register = Method(
       (m) => m
-        ..name = 'register${name}DurableTask'
+        ..name = 'register${taskName}DurableTask'
         ..returns = refer('void')
         ..requiredParameters.addAll(<Parameter>[
           Parameter(
@@ -187,14 +197,14 @@ $phaseEntries
           Parameter(
             (p) => p
               ..name = 'useCase'
-              ..type = refer('${name}UseCase'),
+              ..type = refer(className),
           ),
         ])
         ..body = Code.scope(
           (a) =>
               '''
     ${a(registryParam)}.register<${a(inputRef)}, ${a(outputRef)}>(
-      taskName: ${literalString(name)},
+      taskName: ${literalString(taskName)},
       decodeInitialInput: (wire) =>
           ${a(inputRef)}.fromWire(wire, mode: ${a(wireModeRef)}.strict).valueOrThrow,
       buildTask: useCase.buildTask,

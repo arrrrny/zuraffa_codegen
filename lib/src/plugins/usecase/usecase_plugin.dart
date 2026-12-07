@@ -70,6 +70,17 @@ class UseCaseSpec {
     this.phases = const [],
   });
 
+  /// The emitted class name: [name] with exactly one `UseCase` suffix.
+  ///
+  /// Shares [useCaseClassName] with the AST emitter and the `code_builder`
+  /// factory, so every spelling of the same use case resolves one class
+  /// (zuraffa_codegen#171).
+  String get resolvedClassName => useCaseClassName(name);
+
+  /// The durable task name behind [name]: [resolvedClassName] without its
+  /// `UseCase` suffix, and the stem the emitted file is named after.
+  String get resolvedTaskName => useCaseTaskName(name);
+
   /// Every reason this spec cannot be emitted, in the order checked.
   List<String> get problems => [
     if (!durable)
@@ -129,10 +140,15 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
     final operations = <FileOperation>[
       for (final spec in usecases)
         FileOperation.create(
-          path: 'lib/src/domain/usecases/${snakeCase(spec.name)}.dart',
+          // The file stem is the durable task name, so a spec written with or
+          // without the `UseCase` suffix lands on the same path as its sibling
+          // class (zuraffa_codegen#171).
+          path:
+              'lib/src/domain/usecases/'
+              '${snakeCase(spec.resolvedTaskName)}.dart',
           content: CodeBuilderFactory.emit(
             UseCaseFactory.durableUseCase(
-              name: spec.name,
+              name: spec.resolvedClassName,
               inputType: spec.intentType,
               outputType: spec.outputType,
               version: spec.version,

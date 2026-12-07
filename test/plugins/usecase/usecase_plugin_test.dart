@@ -75,6 +75,39 @@ void main() {
     );
   });
 
+  test('a spec named after its class emits one UseCase and one file', () async {
+    // zuraffa_codegen#171: the make path fed the raw spec name to the factory,
+    // which appended the suffix again — `CheckoutOrderUseCaseUseCase` in
+    // `checkout_order_use_case.dart`.
+    const suffixed = UseCaseSpec(
+      name: 'CheckoutOrderUseCase',
+      outputType: 'CheckoutOrderOutput',
+      intentType: 'CheckoutOrderIntent',
+      kind: UseCaseKind.use,
+      dependencies: ['PaymentGatewayService'],
+      durable: true,
+      identityFields: ['token'],
+      phases: [
+        DurablePhase(
+          name: 'capture_payment',
+          inputType: 'CheckoutOrderIntent',
+          outputType: 'CheckoutOrderOutput',
+          serviceField: '_paymentGatewayService',
+          executeMethod: 'charge',
+        ),
+      ],
+    );
+    final op = (await UseCasePlugin(usecases: const [suffixed]).plan(context()))
+        .operations
+        .single;
+
+    // The stem is the task name, so both spellings write the same file.
+    expect(op.path, 'lib/src/domain/usecases/checkout_order.dart');
+    expect(op.content, contains('class CheckoutOrderUseCase\n'));
+    expect(op.content, isNot(contains('CheckoutOrderUseCaseUseCase')));
+    expect(op.content, contains('void registerCheckoutOrderDurableTask('));
+  });
+
   test('emits the task-registry helper the bootstrap calls', () async {
     final plugin = UseCasePlugin(usecases: const [_durableSpec]);
     final op = (await plugin.plan(context())).operations.single;

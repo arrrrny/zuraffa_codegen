@@ -20,6 +20,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
 import 'package:meta/meta.dart';
 
+import '../core/builder/shared/naming.dart';
 import '../core/builder/shared/spec_library.dart';
 import '../proof/identity_determinism.dart';
 import '../proof/proof_diagnostic.dart';
@@ -165,19 +166,13 @@ final class UseCaseSpec {
   final String? decodeFinalOutputExpression;
 
   /// Resolved PascalCase use case class name (e.g. `OrderCheckoutUseCase`).
-  String get resolvedClassName {
-    final trimmed = name.trim();
-    return trimmed.endsWith('UseCase') ? trimmed : '${trimmed}UseCase';
-  }
+  ///
+  /// Shares [useCaseClassName] with the `code_builder` factory, so a spec and a
+  /// make step carrying the same spelling resolve the same class.
+  String get resolvedClassName => useCaseClassName(name);
 
   /// Resolved PascalCase durable task name (e.g. `OrderCheckout`).
-  String get resolvedTaskName {
-    final trimmed = name.trim();
-    if (trimmed.endsWith('UseCase') && trimmed.length > 'UseCase'.length) {
-      return trimmed.substring(0, trimmed.length - 'UseCase'.length);
-    }
-    return trimmed;
-  }
+  String get resolvedTaskName => useCaseTaskName(name);
 
   /// Resolved top-level task registration helper name
   /// (e.g. `registerOrderCheckoutDurableTask`).
