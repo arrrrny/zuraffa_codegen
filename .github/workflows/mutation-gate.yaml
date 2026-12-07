@@ -60,7 +60,42 @@ jobs:
   # One job per shard. A shard owning zero files fails closed inside
   # `--emit-shard-config` — that means the shard count no longer fits the
   # scope, and a silently empty shard is a gapped gate, not a free pass.
+  # Does this change reach anything the sweep grades? A docs-only PR used to
+  # schedule all 12 shard jobs anyway, each acquiring a runner to skip its steps;
+  # that is what starves the queue. Decide once, cheaply, and let the shards not
+  # exist when the answer is no.
+  mutation-scope-check:
+    runs-on: ubuntu-latest
+    outputs:
+      sweep: ${{ steps.scope.outputs.sweep }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: scope
+        name: Does the diff reach a scoped source?
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="origin/${{ github.base_ref }}"
+          else
+            base="${{ github.event.before }}"
+            if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
+              || ! git rev-parse --verify -q "$base" >/dev/null; then
+              base="HEAD~1"
+            fi
+          fi
+          changed="$(git diff --name-only "$base"...HEAD || true)"
+          if printf '%s\n' "$changed" | grep -Eq '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
+            echo "sweep=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sweep=false" >> "$GITHUB_OUTPUT"
+            echo "mutation sweep not required: the diff reaches no scoped source"
+          fi
+
   mutation-scope-shards:
+    needs: mutation-scope-check
+    if: needs.mutation-scope-check.outputs.sweep == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
