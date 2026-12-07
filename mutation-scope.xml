@@ -78,6 +78,8 @@
     <file>lib/src/core/plugin_system/plugin_interface.dart</file>
     <file>lib/src/core/transaction/source_formatter.dart</file>
     <file>lib/src/core/transaction/transaction_result.dart</file>
+    <file>lib/src/skew/pubspec_reader.dart</file>
+    <file>lib/src/version.dart</file>
     <file>lib/zuraffa_codegen.dart</file>
   </files>
   <commands>

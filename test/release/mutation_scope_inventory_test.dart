@@ -27,7 +27,7 @@ const String _exemptRegistry = 'mutation-scope-exempt.txt';
 /// A ceiling, not a target: promoting a file into a manifest lowers the real
 /// count and this constant must be lowered in the same PR. Raising it is a
 /// reviewed decision — `scripts/mutation_ratchet.sh` only ever lowers it.
-const int mutationBacklogBudget = 84;
+const int mutationBacklogBudget = 82;
 
 /// The three suffixes the builders write in place (`build_to: source`).
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
