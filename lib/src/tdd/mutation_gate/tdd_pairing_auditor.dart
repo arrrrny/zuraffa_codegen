@@ -11,6 +11,7 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
+import 'package:zuraffa_codegen/src/mutation/mutation_gate.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 part 'tdd_pairing_auditor.zorphy.dart';
@@ -126,9 +127,7 @@ class TddPairingAuditor {
       path.endsWith('.dart') &&
       !_isGenerated(path);
 
-  static final RegExp _generated = RegExp(r'\.(g|zfa|zorphy)\.dart$');
-
-  static bool _isGenerated(String path) => _generated.hasMatch(path);
+  static bool _isGenerated(String path) => isGeneratedPart(path);
 
   /// AST-based: true when at least one `test`/`group`/`testWidgets` invocation
   /// or `expect`/`assert` is present (never a regex over the source text).
