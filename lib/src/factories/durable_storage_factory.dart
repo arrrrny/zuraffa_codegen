@@ -902,10 +902,6 @@ return records;
       ..body = Code("return '\$taskId|\$phaseIndex';"),
   );
 
-  /// `Process`, spelled once: the emitted liveness probe calls it in the
-  /// generated Layer 3 package, never here.
-  static const String _emittedProcessType = 'Process';
-
   Method _pidAliveMethod() => Method(
     (m) => m
       ..name = '_pidAlive'
@@ -919,12 +915,12 @@ return records;
       // a crashed process's lock would never be reclaimed.
       //
       // The emitted body is Dart for the LAYER 3 package, which owns its own
-      // process call; `_emittedProcessType` is interpolated so this emitter's
-      // source spells no bare process spawn of its own (issue #159's seam scan
-      // reads calls, and a template string is not one).
+      // process call: this is emitted text, not a spawn this package makes.
+      // The seam scan in test/core/no_jit_zfa_spawn_scan_test.dart reads calls
+      // through the AST, so a template string is deliberately not flagged.
       ..body = Code('''
 try {
-  final probe = $_emittedProcessType.runSync('kill', <String>['-0', '\$pid']);
+  final probe = Process.runSync('kill', <String>['-0', '\$pid']);
   return probe.exitCode == 0;
 } on ProcessException {
   return false;

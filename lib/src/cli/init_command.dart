@@ -22,8 +22,8 @@ import 'verify_command.dart';
 
 /// Builds the `init` command.
 ///
-/// [processManager] defaults to [kLocalZfaProcessManager]; tests pass a
-/// [FakeZfaProcessManager] so the unit suite stays hermetic (no pub get /
+/// [processManager] defaults to [kLocalZfaProcessManager]; a test injects its
+/// own [ZfaProcessManager] so the unit suite stays hermetic (no pub get /
 /// build_runner).
 CliCommand initCommand({ZfaProcessManager? processManager}) {
   final processes = processManager ?? kLocalZfaProcessManager;

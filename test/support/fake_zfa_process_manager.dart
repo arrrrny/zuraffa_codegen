@@ -7,6 +7,9 @@ typedef ZfaInvocation = ({
   String executable,
   List<String> arguments,
   String? workingDirectory,
+  Map<String, String>? environment,
+  bool includeParentEnvironment,
+  bool runInShell,
 });
 
 /// Answers one [FakeZfaProcessManager] call.
@@ -30,8 +33,9 @@ typedef FakeZfaStart = FutureOr<ZfaProcess> Function(
 /// A [ZfaProcessManager] that spawns nothing.
 ///
 /// Scripted per command through [onRun] / [onRunSync] / [onStart], and it
-/// records every call in [invocations] so a test can assert exactly which
-/// commands ran, in which order and in which directory. Unscripted calls answer
+/// records every call in [invocations] — argv, working directory, environment
+/// and the shell flags — so a test can assert exactly what was handed to a
+/// child. Unscripted calls answer
 /// [defaultExitCode] with empty output, which is the "every step succeeds"
 /// baseline the compiles-clean gate starts from.
 final class FakeZfaProcessManager implements ZfaProcessManager {
@@ -93,6 +97,11 @@ final class FakeZfaProcessManager implements ZfaProcessManager {
       executable: executable,
       arguments: List<String>.unmodifiable(arguments),
       workingDirectory: workingDirectory,
+      environment: environment == null
+          ? null
+          : Map<String, String>.unmodifiable(environment),
+      includeParentEnvironment: includeParentEnvironment,
+      runInShell: runInShell,
     ));
     final handler = onRun;
     if (handler == null) {
@@ -114,6 +123,11 @@ final class FakeZfaProcessManager implements ZfaProcessManager {
       executable: executable,
       arguments: List<String>.unmodifiable(arguments),
       workingDirectory: workingDirectory,
+      environment: environment == null
+          ? null
+          : Map<String, String>.unmodifiable(environment),
+      includeParentEnvironment: includeParentEnvironment,
+      runInShell: runInShell,
     ));
     final handler = onRunSync ?? onRun;
     if (handler == null) {
@@ -140,6 +154,11 @@ final class FakeZfaProcessManager implements ZfaProcessManager {
       executable: executable,
       arguments: List<String>.unmodifiable(arguments),
       workingDirectory: workingDirectory,
+      environment: environment == null
+          ? null
+          : Map<String, String>.unmodifiable(environment),
+      includeParentEnvironment: includeParentEnvironment,
+      runInShell: runInShell,
     ));
     final handler = onStart;
     if (handler == null) {

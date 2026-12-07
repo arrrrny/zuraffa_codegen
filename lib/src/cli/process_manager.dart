@@ -36,7 +36,10 @@ final class ZfaProcessResult {
     this.stderr = '',
   });
 
-  /// The child's exit code (`-1` when a signal killed it, as `dart:io` reports).
+  /// The child's exit code.
+  ///
+  /// A child killed by a signal reports the negated signal number (`-15` for
+  /// SIGTERM), exactly as `dart:io` reports it — never `-1`.
   final int exitCode;
 
   /// Everything the child wrote to stdout, decoded as UTF-8.
@@ -128,8 +131,12 @@ abstract interface class ZfaProcessManager {
     bool runInShell = false,
   });
 
-  /// Whether [executable] is startable: an absolute or relative path that
-  /// exists, or a bare name found on `PATH`.
+  /// Whether [executable] is startable: an absolute or relative path naming an
+  /// executable regular file, or a bare name found on `PATH`.
+  ///
+  /// On POSIX a file counts only when it carries an execute bit; Windows has no
+  /// execute bit, so existence is the answer there. An empty `PATH` entry means
+  /// the current directory, exactly as `which` reads it.
   ///
   /// Best effort and advisory — it answers for the shapes this package spawns
   /// (`dart`, `flutter`, `git`, a plugin binary). It does not consult
@@ -217,15 +224,25 @@ final class LocalZfaProcessManager implements ZfaProcessManager {
   @override
   bool canRun(String executable) {
     if (executable.isEmpty) return false;
-    if (p.isAbsolute(executable) || executable.contains(p.separator)) {
-      return File(executable).existsSync();
+    if (p.isAbsolute(executable) || p.split(executable).length > 1) {
+      return _isRunnableFile(executable);
     }
     final path = Platform.environment['PATH'] ?? '';
     for (final entry in path.split(Platform.isWindows ? ';' : ':')) {
-      if (entry.isEmpty) continue;
-      if (File(p.join(entry, executable)).existsSync()) return true;
+      // POSIX: an empty PATH entry is the current directory.
+      if (_isRunnableFile(p.join(entry.isEmpty ? '.' : entry, executable))) {
+        return true;
+      }
     }
     return false;
+  }
+
+  /// A regular file this process may execute; Windows answers on existence
+  /// alone because it has no execute bit.
+  static bool _isRunnableFile(String path) {
+    final stat = File(path).statSync();
+    if (stat.type != FileSystemEntityType.file) return false;
+    return Platform.isWindows || stat.mode & 0x49 != 0; // 0o111
   }
 
   static ZfaProcessResult _resultOf(ProcessResult result) => ZfaProcessResult(

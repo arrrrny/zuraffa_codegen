@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 
@@ -73,6 +74,23 @@ void main() {
       expect(sync.stdout.trim(), expected);
     });
 
+    test('run forwards environment entries to the child', () async {
+      final path = script(
+        'env.dart',
+        "import 'dart:io';\n"
+            'void main() => '
+            "stdout.writeln(Platform.environment['ZFA_SEAM_PROBE']);\n",
+      );
+
+      final result = await const LocalZfaProcessManager().run(
+        Platform.resolvedExecutable,
+        [path],
+        environment: const {'ZFA_SEAM_PROBE': 'forwarded'},
+      );
+
+      expect(result.stdout.trim(), 'forwarded');
+    });
+
     test('runSync blocks and reports a non-zero exit', () {
       final path = script(
         'fail.dart',
@@ -135,8 +153,13 @@ void main() {
       child.kill();
 
       // A signalled child settles non-zero; without the kill this would wait
-      // out the 30s sleep and blow the test timeout.
-      expect(await child.exitCode, isNot(0));
+      // out the 30s sleep and blow the test timeout. On POSIX it reports the
+      // negated signal number (`-15` for SIGTERM), never `-1`.
+      final exitCode = await child.exitCode;
+      expect(exitCode, isNot(0));
+      if (!Platform.isWindows) {
+        expect(exitCode, -ProcessSignal.sigterm.signalNumber);
+      }
     });
 
     test('canRun resolves a bare name on PATH and refuses an absent one', () {
@@ -153,6 +176,74 @@ void main() {
         isFalse,
         reason: 'a path with a separator is decided by existence, not PATH',
       );
+    });
+
+    test('canRun refuses a file that exists but is not executable', () {
+      final plain = File(p.join(temp.path, 'not-executable'))
+        ..writeAsStringSync('');
+
+      expect(
+        const LocalZfaProcessManager().canRun(plain.path),
+        isFalse,
+        reason:
+            'existence is not startability: a caller that trusted this '
+            'would get the ProcessException it was told it could avoid',
+      );
+    });
+
+    test(
+      'canRun resolves a relative path with a separator against the cwd',
+      () {
+        final nested = Directory(p.join(temp.path, 'nested'))..createSync();
+        final tool = File(p.join(nested.path, 'zfa-tool'))
+          ..writeAsStringSync('#!/bin/sh\n');
+        Process.runSync('chmod', ['+x', tool.path]);
+
+        final previous = Directory.current;
+        Directory.current = temp.path;
+        addTearDown(() => Directory.current = previous);
+
+        const processes = LocalZfaProcessManager();
+        expect(processes.canRun('nested/zfa-tool'), isTrue);
+        expect(processes.canRun('nested/missing-tool'), isFalse);
+      },
+    );
+
+    test('canRun decides PATH lookups by startability, not existence', () async {
+      // A bare name is resolved against the *process's* `PATH`, so the lookup
+      // is driven from a child with a controlled environment: a
+      // non-executable `zfa-probe` shadow must not answer runnable, and an
+      // empty PATH entry must mean the current directory.
+      final bin = Directory(p.join(temp.path, 'bin'))..createSync();
+      final cwd = Directory(p.join(temp.path, 'cwd'))..createSync();
+      File(p.join(bin.path, 'zfa-probe')).writeAsStringSync('#!/bin/sh\n');
+      final inCwd = File(p.join(cwd.path, 'zfa-cwd-probe'))
+        ..writeAsStringSync('#!/bin/sh\n');
+      Process.runSync('chmod', ['+x', inCwd.path]);
+
+      final probe = script(
+        'can_run_probe.dart',
+        "import 'package:zuraffa_codegen/src/cli/process_manager.dart';\n"
+            'void main() {\n'
+            '  const processes = LocalZfaProcessManager();\n'
+            "  print('shadow=' + processes.canRun('zfa-probe').toString());\n"
+            "  print('cwd=' + processes.canRun('zfa-cwd-probe').toString());\n"
+            '}\n',
+      );
+
+      final result = await const LocalZfaProcessManager().run(
+        Platform.resolvedExecutable,
+        [
+          '--packages=${Directory.current.absolute.path}/.dart_tool/'
+              'package_config.json',
+          probe,
+        ],
+        workingDirectory: cwd.path,
+        environment: {'PATH': '${bin.path}::/usr/bin:/bin'},
+      );
+
+      expect(result.stdout, contains('shadow=false'));
+      expect(result.stdout, contains('cwd=true'));
     });
   });
 
@@ -205,6 +296,22 @@ void main() {
       final fake = FakeZfaProcessManager.succeeding();
 
       expect(() => fake.start('plugin', const []), throwsA(isA<StateError>()));
+    });
+
+    test('records the environment and shell flags it was handed', () async {
+      final fake = FakeZfaProcessManager.succeeding();
+
+      await fake.run(
+        'dart',
+        ['pub', 'get'],
+        runInShell: true,
+        environment: const {'PUB_CACHE': '/cache'},
+      );
+
+      final call = fake.invocations.single;
+      expect(call.environment, {'PUB_CACHE': '/cache'});
+      expect(call.runInShell, isTrue);
+      expect(call.includeParentEnvironment, isTrue);
     });
 
     test('canRun can name the binaries it pretends to have', () {

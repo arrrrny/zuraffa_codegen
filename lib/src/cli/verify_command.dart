@@ -18,8 +18,8 @@ import 'process_manager.dart';
 
 /// Builds the `verify` command.
 ///
-/// [processManager] defaults to [kLocalZfaProcessManager]; tests pass a
-/// [FakeZfaProcessManager] so they never invoke the real Dart toolchain.
+/// [processManager] defaults to [kLocalZfaProcessManager]; a test injects its
+/// own [ZfaProcessManager] so it never invokes the real Dart toolchain.
 CliCommand verifyCommand({ZfaProcessManager? processManager}) {
   final processes = processManager ?? kLocalZfaProcessManager;
   return CliCommand(

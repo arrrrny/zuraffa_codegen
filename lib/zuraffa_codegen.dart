@@ -7,6 +7,7 @@ library;
 export 'src/cli/catalog_command.dart';
 export 'src/cli/init_command.dart';
 export 'src/cli/make_command.dart';
+export 'src/cli/process_manager.dart';
 export 'src/cli/strict_args.dart';
 export 'src/cli/scaffold.dart';
 export 'src/cli/verify_command.dart';
