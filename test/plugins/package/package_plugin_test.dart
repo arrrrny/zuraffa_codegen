@@ -17,6 +17,20 @@ void main() {
       expect(parseString(content: source).errors, isEmpty);
     });
 
+    test('pascal-cases every separator the package name uses', () {
+      // `_pascal` splits on `_` and `-`; a mutant that drops either branch (or
+      // turns the `+` quantifier into a literal) leaves the separator in the
+      // class name, which is the only place it surfaces.
+      String name(String package) => PackagePlugin(
+        package: PackageSpec(name: package, mode: 'zfa.package_mode'),
+      ).emit();
+
+      expect(name('ledger_book'), contains('class LedgerBookPackage'));
+      expect(name('ledger-book'), contains('class LedgerBookPackage'));
+      expect(name('ledger_book'), isNot(contains('Ledger_bookPackage')));
+      expect(name('ledger-book'), isNot(contains('Ledger-bookPackage')));
+    });
+
     test('declares a stable id', () {
       final plugin = PackagePlugin(
         package: const PackageSpec(name: 'p', mode: 'zfa.package_mode'),

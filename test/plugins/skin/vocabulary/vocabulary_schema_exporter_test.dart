@@ -1,5 +1,6 @@
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/plugins/skin/vocabulary/ui_node_registry.dart';
 import 'package:zuraffa_codegen/src/plugins/skin/vocabulary/vocabulary_schema_exporter.dart';
 
@@ -16,6 +17,18 @@ void main() {
   );
 
   group('VocabularySchemaExporter', () {
+    test('plan() writes the emitted schema to the curated path', () async {
+      // `emit()` is asserted below; `plan()` is the seam the pipeline calls, and
+      // a mutant in its FileOperation arguments leaves the same `emit()` output
+      // written to nothing (or to nowhere).
+      final plan = await VocabularySchemaExporter(registry: registry)
+          .plan(GenerationContext.create());
+
+      final operation = plan.operations.single;
+      expect(operation.path, 'lib/src/skin/ui_vocabulary_schema.dart');
+      expect(operation.content, contains(r'abstract class $UiNode'));
+    });
+
     test('emits a deterministic, valid, code_builder-only schema', () {
       final source = VocabularySchemaExporter(registry: registry).emit();
       expect(source, contains('abstract class \$UiNode'));

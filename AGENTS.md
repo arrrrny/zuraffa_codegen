@@ -82,6 +82,11 @@ What stays here, because it is not a mutation concern:
   unmodified code, so a command naming a deleted test directory turns the gate
   red before its first mutant (`8.0.0-dev.10` did exactly that).
 
+## The two mutation rules that keep the gate honest
+
+12. **The backlog only shrinks.** `mutation-scope-exempt.txt` is a to-do list, never a verdict: `mutationBacklogBudget` in `test/release/mutation_scope_inventory_test.dart` is the ceiling the entry count is compared against, and the constant moves DOWN in the PR that promotes a file. Adding an entry without lowering the budget fails CI; raising the number is a reviewed decision that needs a reason in the PR body.
+13. **An unkillable mutant is a source-shape finding, not an exclusion.** `mutation_test` does not classify equivalent mutants, so a survivor means a missing assertion or code that hides the change — and the answer to both is to change the code or the tests, never the scope. Two observed shapes: `[names].join(', ')` inside an emitter is equivalent to `join(',')` because `dart_style` re-spaces the emitted call, so the fix is a named `callArguments(spec)` seam asserted directly; a `b.directives.add(...)` that `emit()` already produces is deleted, because a call whose removal changes nothing cannot be killed. Excluding a file is only for "this cannot run inside a sweep" (a compiler spawn, a network), and the reason says which.
+
 ## Proof rules (`zfa proof check`)
 
 `BoundaryHygieneAuditor` (`lib/src/proof/boundary_hygiene_auditor.dart`) is the single source of truth: the `BoundaryRule` enum carries each rule's wire code and `fixHint`. **A rule added to the enum is added to this table in the same PR** — `test/proof/proof_rules_doc_test.dart` fails when the two drift. The codes are stable wire tokens; never renumber one. Default grade is `error` unless the row says otherwise; `--strict` changes exactly one row.
