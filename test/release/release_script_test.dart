@@ -121,6 +121,15 @@ void main() {
         reason: 'plan must include gate step: $step',
       );
     }
+    // The example resolves through `path: ../`, so its committed lock records
+    // the root manifest's version. A version bump must refresh it here or the
+    // next `cd example && dart pub get --enforce-lockfile` fails on the stale
+    // stamp (#190).
+    expect(
+      text,
+      contains('${root.path}/example && dart pub get --enforce-lockfile'),
+      reason: 'plan must refresh example/pubspec.lock:\n$text',
+    );
     expect(text, contains('dart pub publish --dry-run'));
     expect(text, isNot(contains('git tag')));
   });
