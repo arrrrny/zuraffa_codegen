@@ -77,13 +77,13 @@ void main() {
     // kernel itself.
     File('${lib.path}/signed_in_guard.dart').writeAsStringSync(
       "import 'package:zuraffa/zuraffa.dart';\n"
-      "\n"
-      "/// The app-side guard the route declares.\n"
-      "class SignedInGuard {\n"
-      "  const SignedInGuard();\n"
-      "\n"
-      "  Future<bool> canActivate(ZuraffaRouteState state) async => true;\n"
-      "}\n",
+      '\n'
+      '/// The app-side guard the route declares.\n'
+      'class SignedInGuard {\n'
+      '  const SignedInGuard();\n'
+      '\n'
+      '  Future<bool> canActivate(ZuraffaRouteState state) async => true;\n'
+      '}\n',
     );
 
     // The kernel's own decorator, probed with the exact argument shape the
@@ -92,15 +92,15 @@ void main() {
     // mismatch, so this file binds `package:zuraffa_core` by name.
     File('${lib.path}/kernel_route_probe.dart').writeAsStringSync(
       "import 'package:zuraffa_core/zuraffa_core.dart';\n"
-      "\n"
+      '\n'
       "import 'signed_in_guard.dart';\n"
-      "\n"
+      '\n'
       "/// The exact call the emitter makes, against the kernel's decorator.\n"
-      "const ZfaRoute kernelRouteProbe = ZfaRoute(\n"
+      'const ZfaRoute kernelRouteProbe = ZfaRoute(\n'
       "  path: '/products/:id',\n"
       "  name: 'productDetailView',\n"
-      "  middleware: <Type>[SignedInGuard],\n"
-      ");\n",
+      '  middleware: <Type>[SignedInGuard],\n'
+      ');\n',
     );
 
     final pubCache = Platform.environment['PUB_CACHE'];
