@@ -156,6 +156,28 @@ void main() {
       expect(emitMap(manifest), emitMap(manifest));
     });
 
+    test('the declared obligation lists do not change the emitted bytes', () {
+      // issue #172 (finding 1): `publicSurface` / `capabilities` / `bridges`
+      // are the manifest's declared obligations — collision bookkeeping and
+      // equality — not `zuraffa` emission inputs, since the barrel comes from
+      // the curated allowlist and the surface from the axis factories (#128).
+      // A manifest differing only in those lists therefore emits identical
+      // bytes while still comparing unequal; pinning both halves keeps the
+      // documented divergence from drifting into a silent emission change.
+      const other = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: ['ZfaContext'],
+        capabilities: [
+          CapabilityDescriptor(name: 'share'),
+          CapabilityDescriptor(name: 'mcp'),
+        ],
+        bridges: [],
+      );
+
+      expect(emitMap(other), emitMap(manifest));
+      expect(other, isNot(equals(manifest)));
+    });
+
     test('golden: the system clock provider is pinned byte-for-byte', () {
       final provider = emitMap(
         manifest,
