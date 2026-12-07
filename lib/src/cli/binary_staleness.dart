@@ -17,6 +17,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'process_manager.dart';
+
 /// Marker file written next to the installed binary at build time.
 const String zfaBuildCommitMarker = 'zfa.build_commit';
 
@@ -29,13 +31,6 @@ bool isVmExecutableName(String basename) {
   final base = basename.toLowerCase();
   return base.startsWith('dart') || base == 'flutter_tester';
 }
-
-/// Signature for the process spawner used to resolve a worktree HEAD.
-typedef StalenessProcessRunner = Future<ProcessResult> Function(
-  String executable,
-  List<String> args,
-  String? workingDirectory,
-);
 
 /// Why a staleness probe produced no report.
 enum StalenessSkipReason { sourceRun, noMarker, noCheckout, noHead }
@@ -88,20 +83,14 @@ class StalenessProbeResult {
 
 /// Probes the running process for a stale installed binary.
 class BinaryStaleness {
-  BinaryStaleness({String? binaryDir, StalenessProcessRunner? processRunner})
+  BinaryStaleness({String? binaryDir, ZfaProcessManager? processManager})
     : _explicitBinaryDir = binaryDir,
-      _processRunner = processRunner ?? _defaultProcessRunner;
-
-  static Future<ProcessResult> _defaultProcessRunner(
-    String executable,
-    List<String> args,
-    String? workingDirectory,
-  ) => Process.run(executable, args, workingDirectory: workingDirectory);
+      _processManager = processManager ?? kLocalZfaProcessManager;
 
   /// Test seam: pretend the process is an installed binary in this
   /// directory instead of deriving it from the running executable.
   final String? _explicitBinaryDir;
-  final StalenessProcessRunner _processRunner;
+  final ZfaProcessManager _processManager;
 
   /// The directory holding the installed binary, or null when the process
   /// is a VM shape (a source run, `dart test`, a pub-global snapshot).
@@ -159,12 +148,12 @@ class BinaryStaleness {
   /// the invocation.
   Future<String?> checkoutHead(String checkoutDir) async {
     try {
-      final result = await _processRunner('git', [
+      final result = await _processManager.run('git', [
         'rev-parse',
         'HEAD',
-      ], checkoutDir);
+      ], workingDirectory: checkoutDir);
       if (result.exitCode != 0) return null;
-      final head = (result.stdout as String? ?? '').trim();
+      final head = result.stdout.trim();
       return head.isEmpty ? null : head;
     } on Object {
       return null;

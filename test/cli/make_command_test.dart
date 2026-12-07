@@ -7,6 +7,9 @@ import 'package:zuraffa_codegen/src/make/check_sandbox.dart';
 import 'package:zuraffa_codegen/src/make/make_runner.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
+import 'package:zuraffa_codegen/src/cli/process_manager.dart';
+
+import '../support/fake_zfa_process_manager.dart';
 
 /// `zfa make` is the one atomic, chainable verb (zuraffa_codegen#124).
 ///
@@ -271,7 +274,10 @@ void main() {
         operations: [
           FileOperation.create(path: 'lib/a.dart', content: 'class A {}'),
         ],
-        runner: (_, _) async => ProcessResult(0, 0, 'clean', ''),
+        processManager: FakeZfaProcessManager(
+          onRun: (_, _, _) async =>
+              const ZfaProcessResult(exitCode: 0, stdout: 'clean'),
+        ),
       );
       expect(outcome.ok, isTrue);
       expect(outcome.sandboxPath, isNull);
@@ -294,8 +300,12 @@ void main() {
         operations: [
           FileOperation.create(path: 'lib/a.dart', content: 'class A { B b; }'),
         ],
-        runner: (_, _) async =>
-            ProcessResult(1, 1, '', "error - 'B' isn't a type"),
+        processManager: FakeZfaProcessManager(
+          onRun: (_, _, _) async => const ZfaProcessResult(
+            exitCode: 1,
+            stderr: "error - 'B' isn't a type",
+          ),
+        ),
       );
       expect(outcome.ok, isFalse);
       expect(outcome.report, contains("'B' isn't a type"));

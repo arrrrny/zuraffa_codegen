@@ -20,6 +20,8 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 part 'path_shadow.zorphy.dart';
 
+import 'process_manager.dart';
+
 /// The verdict of one PATH-shadow probe.
 ///
 /// A Zorphy value archetype (AGENTS.md rule 7): the generated `ShadowFinding`
@@ -44,11 +46,17 @@ class $ShadowFinding {
 class PathShadow {
   PathShadow({
     Map<String, String>? environment,
+    ZfaProcessManager? processManager,
     this.shadowedPackage,
     this.shadowedVersion,
-  }) : _environment = environment ?? Platform.environment;
+  }) : _environment = environment ?? Platform.environment,
+       _processManager = processManager ?? kLocalZfaProcessManager;
 
   final Map<String, String> _environment;
+
+  /// The seam the `--version` probe runs through, so a test observes the probe
+  /// without a real shadowing binary on `PATH`.
+  final ZfaProcessManager _processManager;
 
   /// The package the shadow belongs to, named in the warning when known.
   ///
@@ -149,11 +157,11 @@ class PathShadow {
   /// exit, timeout, unrecognised output).
   RegExpMatch? _versionProbe(String path) {
     try {
-      final result = Process.runSync(path, const [
+      final result = _processManager.runSync(path, const [
         '--version',
       ], runInShell: true);
       if (result.exitCode != 0) return null;
-      final output = '${result.stdout}';
+      final output = result.stdout;
       for (final line in output.split('\n')) {
         final trimmed = line.trim();
         if (trimmed.isEmpty) continue;

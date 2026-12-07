@@ -6,6 +6,9 @@ import 'package:zuraffa_codegen/src/cli/init_command.dart';
 import 'package:zuraffa_codegen/src/cli/scaffold.dart';
 import 'package:zuraffa_codegen/src/make/make_chain.dart';
 import 'package:zuraffa_codegen/src/make/make_runner.dart';
+import 'package:zuraffa_codegen/src/cli/process_manager.dart';
+
+import '../support/fake_zfa_process_manager.dart';
 
 /// Issue #131 acceptance: `zfa make --all --from chain.yaml` reproduces the
 /// seeded tree byte-for-byte.
@@ -22,7 +25,7 @@ void main() {
     // 1. Scaffold with a fake toolchain (writes files + seeds domain via make).
     final initOut = StringBuffer();
     final initErr = StringBuffer();
-    final code = await initCommand(runner: fakeNoopToolchain()).run([
+    final code = await initCommand(processManager: fakeNoopToolchain()).run([
       'demo_app',
     ], CliRunContext(stdout: initOut, stderr: initErr, cwd: temp.path));
     expect(code, 0, reason: 'init failed:\n$initErr');
@@ -63,5 +66,9 @@ void main() {
 
 /// A no-op toolchain runner: init's pub get / build_runner succeed without
 /// touching the real Dart toolchain.
-InitRunner fakeNoopToolchain() =>
-    (argv, _) async => ProcessResult(0, 0, 'fake ${argv.join(' ')}', '');
+FakeZfaProcessManager fakeNoopToolchain() => FakeZfaProcessManager(
+  onRun: (executable, arguments, workingDirectory) async => ZfaProcessResult(
+    exitCode: 0,
+    stdout: 'fake ${[executable, ...arguments].join(' ')}',
+  ),
+);

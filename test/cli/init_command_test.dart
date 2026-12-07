@@ -3,8 +3,11 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/binary_staleness.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
+import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/cli/init_command.dart';
+
+import '../support/fake_zfa_process_manager.dart';
 
 /// `zfa init <app> [--with-flutter]` — greenfield scaffold (issue #62; full layout #131).
 ///
@@ -25,7 +28,7 @@ void main() {
       out = StringBuffer();
       err = StringBuffer();
       runner = CliRunner(staleness: quietStaleness())
-        ..add(initCommand(runner: fakeToolchain()));
+        ..add(initCommand(processManager: fakeToolchain()));
       temp = Directory.systemTemp.createTempSync('zfa_init_test_');
     });
 
@@ -175,8 +178,12 @@ void main() {
 /// A fake toolchain runner: `dart pub get` / `dart run build_runner build`
 /// succeed without touching the real Dart toolchain, so the unit suite stays
 /// hermetic and fast.
-InitRunner fakeToolchain() =>
-    (argv, _) async => ProcessResult(0, 0, 'fake ${argv.join(' ')}', '');
+FakeZfaProcessManager fakeToolchain() => FakeZfaProcessManager(
+  onRun: (executable, arguments, workingDirectory) async => ZfaProcessResult(
+    exitCode: 0,
+    stdout: 'fake ${[executable, ...arguments].join(' ')}',
+  ),
+);
 
 /// A staleness probe that never warns — keeps the init tests off the real
 /// install marker and git (mirrors `cli_runner_test.dart`).

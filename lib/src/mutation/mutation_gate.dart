@@ -21,6 +21,8 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 part 'mutation_gate.zorphy.dart';
 
+import '../cli/process_manager.dart';
+
 /// Thrown when `mutation-scope.xml` is missing a required element.
 class MutationConfigError implements Exception {
   final String message;
@@ -573,7 +575,9 @@ MutationReport runMutationGate({
   required String repoRoot,
   required MutationConfig config,
   required List<String> sourceDirs,
+  ZfaProcessManager? processManager,
 }) {
+  final processes = processManager ?? kLocalZfaProcessManager;
   final pairing = checkTddPairing(repoRoot, sourceDirs);
   var total = 0;
   final survivors = <String>[];
@@ -584,7 +588,7 @@ MutationReport runMutationGate({
       total++;
       entity.writeAsStringSync(applyMutant(original, mutant));
       try {
-        final r = Process.runSync('sh', [
+        final r = processes.runSync('sh', [
           '-c',
           config.testCommand,
         ], workingDirectory: repoRoot);
