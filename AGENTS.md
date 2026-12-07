@@ -70,6 +70,17 @@ What stays here, because it is not a mutation concern:
   `mutation_test`'s own schema (`<commands><command group="test">`). Never a
   `<target>` directory: that hides its own contents, so a new file enters the
   sweep without a line changing in any diff.
+- `mutation-scope-exempt.txt` — the sources the sweep does not grade, one
+  `<path><TAB><reason>` per line. A hand-written `lib/**/*.dart` file must be in
+  a manifest or in this file, in the PR that adds it: `test/release/
+  mutation_scope_inventory_test.dart` fails otherwise, and fails on an
+  unreasoned entry, a ghost entry, or any generated output named in either. The
+  reason on each line is what separates a declared exemption from a file nobody
+  remembered to list — never add one without the measured mutant count behind it.
+- `dart test test/mutation ...` in a `<command group="test">` — the pairing
+  module's own suite. `mutation_test` aborts a sweep whose command fails on
+  unmodified code, so a command naming a deleted test directory turns the gate
+  red before its first mutant (`8.0.0-dev.10` did exactly that).
 
 ## Proof rules (`zfa proof check`)
 
