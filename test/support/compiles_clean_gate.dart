@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
 import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
@@ -186,8 +187,13 @@ final class PooledCompilesCleanGate {
     required this.workspace,
     int? concurrency,
     Duration? fixtureTimeout,
-  }) : concurrency = concurrency ?? concurrencyFrom(Platform.environment),
-       fixtureTimeout = fixtureTimeout ?? timeoutFrom(Platform.environment);
+    Map<String, String>? environment,
+  }) : concurrency = _concurrencyFrom(
+         concurrency,
+         environment ?? Platform.environment,
+       ),
+       fixtureTimeout =
+           fixtureTimeout ?? timeoutFrom(environment ?? Platform.environment);
 
   /// The admission limit when neither the constructor nor the environment pins
   /// one.
@@ -225,6 +231,17 @@ final class PooledCompilesCleanGate {
     return parsed != null && parsed > 0 ? parsed : defaultConcurrency;
   }
 
+  /// The admission limit the constructor settles on: an explicit [requested]
+  /// value when it is positive, else [concurrencyFrom]'s reading of
+  /// [environment]. A non-positive explicit value falls back exactly as a
+  /// non-positive environment value does — [ZfaPool] rejects `0`, so passing it
+  /// through would fail inside `run()` instead of at the seam the documented
+  /// fallback belongs to.
+  static int _concurrencyFrom(int? requested, Map<String, String> environment) {
+    if (requested == null) return concurrencyFrom(environment);
+    return requested > 0 ? requested : defaultConcurrency;
+  }
+
   /// Reads [timeoutVariable] (seconds) out of [environment], falling back to
   /// [defaultFixtureTimeout] when it is absent, unparseable or not positive.
   static Duration timeoutFrom(Map<String, String> environment) {
@@ -238,12 +255,16 @@ final class PooledCompilesCleanGate {
   ///
   /// Never throws for a fixture's own failure: a failed `pub get`, a failed
   /// `analyze`, an unstartable child and an expired budget are all outcomes.
+  /// A fixture list that cannot be given one project directory each does throw
+  /// — see [_projectDirectories] — because that is a defect in the fixture
+  /// definition, not in the code under analysis.
   Future<CompilesCleanReport> run(List<CompilesCleanFixture> fixtures) async {
+    final projects = _projectDirectories(fixtures);
     final pool = ZfaPool(concurrency);
     try {
-      final outcomes = await Future.wait<CompilesCleanOutcome>([
-        for (final fixture in fixtures)
-          pool.withResource(() => _runFixture(fixture)),
+      final outcomes = await pool.withResources<CompilesCleanOutcome>([
+        for (var index = 0; index < fixtures.length; index++)
+          () => _runFixture(fixtures[index], projects[index]),
       ]);
       return CompilesCleanReport(outcomes);
     } finally {
@@ -251,11 +272,41 @@ final class PooledCompilesCleanGate {
     }
   }
 
-  Future<CompilesCleanOutcome> _runFixture(CompilesCleanFixture fixture) async {
+  /// One project directory per fixture, in input order.
+  ///
+  /// Fanning out is only safe because no two fixtures share a project: before
+  /// the pool, a collision meant one run quietly overwrote the other's files;
+  /// with the pool it is a race, two `dart pub get`s contending for one
+  /// `.dart_tool/package_config.json` while a sibling `dart analyze` reads it,
+  /// and the resulting false failure is exactly the signal this gate exists to
+  /// prevent. The check is on the **derived** directory, not the raw name: two
+  /// distinct names can sanitize onto one directory (`a b` and `a-b`, `.` and
+  /// `..`), so a name-only check would leave the race in place.
+  List<Directory> _projectDirectories(List<CompilesCleanFixture> fixtures) {
+    final projects = <Directory>[];
+    final claimed = <String, String>{};
+    for (final fixture in fixtures) {
+      final directory = _directoryName(fixture.name);
+      final owner = claimed[directory];
+      if (owner != null) {
+        throw ArgumentError.value(
+          [for (final fixture in fixtures) fixture.name],
+          'fixtures',
+          'fixture names must be unique: each one owns a project directory, '
+              'and "$owner" and "${fixture.name}" both map to "$directory"',
+        );
+      }
+      claimed[directory] = fixture.name;
+      projects.add(Directory('${workspace.path}/$directory'));
+    }
+    return projects;
+  }
+
+  Future<CompilesCleanOutcome> _runFixture(
+    CompilesCleanFixture fixture,
+    Directory project,
+  ) async {
     final stopwatch = Stopwatch()..start();
-    final project = Directory(
-      '${workspace.path}/${_directoryName(fixture.name)}',
-    );
     ZfaProcessResult? pubGet;
     ZfaProcessResult? analyze;
 
@@ -307,9 +358,28 @@ final class PooledCompilesCleanGate {
   Future<void> _withinBudget(Future<void> Function() body) =>
       body().timeout(fixtureTimeout);
 
+  /// Writes a fixture's files into [project], refusing any key that resolves
+  /// outside it.
+  ///
+  /// A file key is fixture-authored, so `../x.dart` would leave the throwaway
+  /// project exactly as a `.`/`..` name would — and land in the shared temp
+  /// directory the sibling fixtures read from. The check is on the **resolved**
+  /// path, not the key's text: `..` is not the only escape (`lib/../../x.dart`
+  /// leaves just as cleanly, with no `..` prefix), and neither
+  /// `File.absolute` nor a raw prefix comparison collapses one — only
+  /// `p.normalize` does.
   void _materialize(Directory project, Map<String, String> files) {
+    final root = p.normalize(project.absolute.path);
     for (final entry in files.entries) {
-      final file = File('${project.path}/${entry.key}');
+      final path = p.normalize(p.join(root, entry.key));
+      if (!p.isWithin(root, path)) {
+        throw ArgumentError.value(
+          entry.key,
+          'files',
+          'escapes the fixture project',
+        );
+      }
+      final file = File(path);
       file.parent.createSync(recursive: true);
       file.writeAsStringSync(entry.value);
     }
@@ -323,10 +393,24 @@ final class PooledCompilesCleanGate {
     return {if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache};
   }
 
-  /// One directory per fixture, derived from its name: two fixtures may not
-  /// share a project, and a name may not escape the workspace.
+  /// One directory per fixture, derived from its name: a name may not escape
+  /// the workspace, and a name that is not a directory name at all (empty, or
+  /// nothing but dots) becomes [fallbackDirectory].
+  ///
+  /// `.` and `..` survive the allowed class below because a dot is legal in a
+  /// file name, and they are the two names that resolve elsewhere — `..` writes
+  /// a fixture's files beside the workspace. Uniqueness is [_projectDirectories]'
+  /// job, not this function's: deriving a directory name from a fixture name
+  /// cannot promise two names stay distinct.
   static String _directoryName(String name) {
     final sanitized = name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '-');
-    return sanitized.isEmpty ? 'fixture' : sanitized;
+    if (sanitized.isEmpty || RegExp(r'^\.+$').hasMatch(sanitized)) {
+      return fallbackDirectory;
+    }
+    return sanitized;
   }
+
+  /// The project directory a fixture name maps to when it carries no usable
+  /// characters.
+  static const String fallbackDirectory = 'fixture';
 }

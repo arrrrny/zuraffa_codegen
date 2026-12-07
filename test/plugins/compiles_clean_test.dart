@@ -317,6 +317,35 @@ void main() {
       );
     });
 
+    test('the constructor wires the env tunables onto the fields', () {
+      final gate = PooledCompilesCleanGate(
+        processes: FakeZfaProcessManager.succeeding(),
+        workspace: temp,
+        environment: const {
+          PooledCompilesCleanGate.concurrencyVariable: '2',
+          PooledCompilesCleanGate.timeoutVariable: '7',
+        },
+      );
+
+      // The readers are asserted above; this is the wiring they feed. A swapped
+      // pair of calls, or a bare default in the initializer, keeps the reader
+      // test green while a CI job's `ZCG_COMPILES_CLEAN_CONCURRENCY` silently
+      // stops applying.
+      expect(gate.concurrency, 2);
+      expect(gate.fixtureTimeout, const Duration(seconds: 7));
+    });
+
+    test('an explicit non-positive concurrency falls back to the default, not '
+        'to a kernel failure inside run()', () {
+      final gate = PooledCompilesCleanGate(
+        processes: FakeZfaProcessManager.succeeding(),
+        workspace: temp,
+        concurrency: 0,
+      );
+
+      expect(gate.concurrency, PooledCompilesCleanGate.defaultConcurrency);
+    });
+
     test('a deliberately broken fixture still fails the gate, named with its '
         'first diagnostic (negative control)', () async {
       final zuraffaRoot = _zuraffaPackageRoot();
@@ -350,6 +379,85 @@ void main() {
       expect(report.failures.map((outcome) => outcome.name), ['broken']);
       expect(report.failures.single.firstDiagnostic, contains('broken.dart'));
       expect(report.describe(), contains('broken'));
+    });
+  });
+
+  group('fixture directories', () {
+    test('a dot-only fixture name is not a directory name, so it cannot write '
+        'beside the workspace', () async {
+      final workspace = Directory('${temp.path}/ws')..createSync();
+      final report = await _gate(FakeZfaProcessManager.succeeding(), workspace)
+          .run([
+            CompilesCleanFixture(
+              name: '..',
+              files: {'pubspec.yaml': 'name: a'},
+            ),
+          ]);
+
+      final outcome = report.outcomes.single;
+      expect(
+        outcome.project,
+        '${workspace.path}/${PooledCompilesCleanGate.fallbackDirectory}',
+      );
+      // `..` resolves to the workspace's parent: a fixture written there leaves
+      // the gate's own scratch space, which is what the name guard promises it
+      // cannot do.
+      expect(File('${temp.path}/pubspec.yaml').existsSync(), isFalse);
+      expect(File('${outcome.project}/pubspec.yaml').existsSync(), isTrue);
+    });
+
+    test('a fixture file key that escapes its project is refused, before any '
+        'toolchain step runs', () async {
+      final fake = FakeZfaProcessManager.succeeding();
+      final report = await _gate(fake, temp).run([
+        CompilesCleanFixture(
+          name: 'escape',
+          files: {'lib/../../evil.dart': 'void main() {}'},
+        ),
+      ]);
+
+      expect(report.passed, isFalse);
+      expect(report.failures.single.error, contains('escapes'));
+      expect(File('${temp.path}/evil.dart').existsSync(), isFalse);
+      expect(
+        fake.commands,
+        isEmpty,
+        reason: 'the fixture never reached pub get',
+      );
+    });
+
+    test('duplicate fixture names fail fast instead of sharing one project '
+        'the pool then runs children in concurrently', () async {
+      final fake = FakeZfaProcessManager.succeeding();
+
+      await expectLater(
+        _gate(fake, temp).run([
+          _combinedUnit(Directory(temp.path), name: 'dup'),
+          _combinedUnit(Directory(temp.path), name: 'dup'),
+        ]),
+        throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.message,
+            'message',
+            contains('unique'),
+          ),
+        ),
+      );
+      expect(fake.commands, isEmpty);
+      expect(Directory('${temp.path}/dup').existsSync(), isFalse);
+    });
+
+    test('two distinct names that sanitize onto one directory are a collision '
+        'too', () async {
+      // A name-only check passes this pair and still puts both fixtures in
+      // `<ws>/a-b`; the guard reads the derived directory for that reason.
+      await expectLater(
+        _gate(FakeZfaProcessManager.succeeding(), temp).run([
+          _combinedUnit(Directory(temp.path), name: 'a b'),
+          _combinedUnit(Directory(temp.path), name: 'a-b'),
+        ]),
+        throwsA(isA<ArgumentError>()),
+      );
     });
   });
 }
