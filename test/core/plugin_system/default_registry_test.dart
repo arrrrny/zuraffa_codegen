@@ -38,6 +38,40 @@ void main() {
       expect(registry.ordered().length, registry.plugins.length);
     });
 
+    test('pins the emitted order of the full default registry', () {
+      // The id tie-break (secondarySort) makes this order ours, not the sort
+      // package's DFS discovery order. A change here is golden-affecting.
+      const expected = [
+        'entity',
+        'cache',
+        'di',
+        'i18n',
+        'mock',
+        'module',
+        'package',
+        'provider',
+        'repository',
+        'datasource',
+        'service',
+        'skeleton',
+        'sqlite',
+        'strategy',
+        'sync',
+        'usecase',
+        'state',
+        'controller',
+        'presenter',
+        'route',
+        'view',
+      ];
+
+      final first = zfaDefaultRegistry().ordered().map((p) => p.id).toList();
+      final second = zfaDefaultRegistry().ordered().map((p) => p.id).toList();
+      expect(first, expected);
+      // Byte-identical across two fresh runs.
+      expect(second, first);
+    });
+
     test('provides the capabilities an agent can rely on', () {
       final registry = zfaDefaultRegistry();
 

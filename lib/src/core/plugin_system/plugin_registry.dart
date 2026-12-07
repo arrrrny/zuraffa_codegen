@@ -9,9 +9,11 @@ library;
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
 
+import 'cycle_exception.dart';
 import 'plugin_context.dart';
 import 'plugin_interface.dart';
 import 'plugin_lifecycle.dart';
+import 'topological_sort.dart';
 
 /// A plugin already registered twice.
 class DuplicatePluginException implements Exception {
@@ -103,9 +105,12 @@ class PluginRegistry {
 
   /// The plugins in execution order.
   ///
-  /// Sorts by `dependsOn` using a depth-first topological sort that reports
-  /// the actual cycle instead of overflowing the stack. An unprovided
-  /// dependency throws [MissingCapabilityException] before any plugin runs.
+  /// Orders by `dependsOn` using [topologicalSort] over the capability graph,
+  /// with the plugin id as the secondary sort so the tie-break is ours (not the
+  /// package's DFS discovery order) and the order is byte-identical across runs
+  /// and insertion orders. An unprovided dependency throws
+  /// [MissingCapabilityException] before any plugin runs; a cycle throws
+  /// [PluginCycleException] carrying exactly the plugin ids in the cycle.
   List<ZuraffaCodegenPlugin> ordered() {
     final capabilityProvider = {
       for (final plugin in _plugins)
@@ -120,30 +125,28 @@ class PluginRegistry {
       }
     }
 
-    final ordered = <ZuraffaCodegenPlugin>[];
-    final done = <String>{};
-    final stack = <String>[];
-
-    void visit(ZuraffaCodegenPlugin plugin) {
-      if (done.contains(plugin.id)) return;
-      final index = stack.indexOf(plugin.id);
-      if (index >= 0) {
-        throw PluginCycleException([...stack.sublist(index), plugin.id]);
-      }
-      stack.add(plugin.id);
-      for (final capability in plugin.dependsOn) {
-        final provider = capabilityProvider[capability];
-        if (provider != null) visit(provider);
-      }
-      stack.removeLast();
-      done.add(plugin.id);
-      ordered.add(plugin);
-    }
-
+    // Edge direction: `topologicalSort` places each node after the nodes with
+    // edges leading to it, so an edge must point from a provider to the plugin
+    // that consumes it — i.e. `edges(provider)` is the provider's dependents.
+    final dependents = <ZuraffaCodegenPlugin, List<ZuraffaCodegenPlugin>>{
+      for (final plugin in _plugins) plugin: <ZuraffaCodegenPlugin>[],
+    };
     for (final plugin in _plugins) {
-      visit(plugin);
+      for (final capability in plugin.dependsOn) {
+        dependents[capabilityProvider[capability]!]!.add(plugin);
+      }
     }
-    return List.unmodifiable(ordered);
+
+    try {
+      final ordered = topologicalSort<ZuraffaCodegenPlugin>(
+        _plugins,
+        (plugin) => dependents[plugin]!,
+        secondarySort: (a, b) => a.id.compareTo(b.id),
+      );
+      return List.unmodifiable(ordered);
+    } on CycleException<ZuraffaCodegenPlugin> catch (cycle) {
+      throw PluginCycleException([for (final plugin in cycle.cycle) plugin.id]);
+    }
   }
 
   /// Validates every plugin in execution order, merging every failure.
