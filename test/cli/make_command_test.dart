@@ -238,10 +238,18 @@ void main() {
       final outcome = await runMake(steps: [suffixed], root: temp.path);
 
       expect(outcome.exitCode, ExitProtocol.success);
-      // Both spellings write the same file, named after the durable task.
+      // Both spellings write the same file, named after the durable task —
+      // equality on the use-case operations, so a second stray operation (the
+      // old `update_product_use_case.dart`) cannot pass as a `contains`. The
+      // step's capability closure also plans the `entity` step, hence the
+      // filter rather than `operations.single`.
+      final useCasePaths = outcome.operations
+          .map((o) => o.path)
+          .where((p) => p.startsWith('lib/src/domain/usecases/'))
+          .toList();
       expect(
-        outcome.operations.map((o) => o.path),
-        contains('lib/src/domain/usecases/update_product.dart'),
+        useCasePaths.single,
+        'lib/src/domain/usecases/update_product.dart',
       );
       final emitted = outcome.operations
           .map((o) => File('${temp.path}/${o.path}').readAsStringSync())

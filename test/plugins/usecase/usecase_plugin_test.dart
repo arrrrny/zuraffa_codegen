@@ -158,6 +158,71 @@ void main() {
     );
   });
 
+  test('two spellings of one use case fail with a nameable misuse', () async {
+    // zuraffa_codegen#171: both spellings now share one file stem, so the pair
+    // used to abort the transaction with "duplicate operation in one batch" —
+    // a message that named neither spec.
+    const bare = UseCaseSpec(
+      name: 'UpdateProduct',
+      outputType: 'UpdateProduct',
+      intentType: 'UpdateProductIntent',
+      kind: UseCaseKind.use,
+      dependencies: ['ProductRepository'],
+      durable: true,
+      identityFields: ['id'],
+      phases: [
+        DurablePhase(
+          name: 'run',
+          inputType: 'UpdateProductIntent',
+          outputType: 'UpdateProduct',
+          serviceField: '_productRepository',
+          executeMethod: 'update',
+        ),
+      ],
+    );
+    const suffixed = UseCaseSpec(
+      name: 'UpdateProductUseCase',
+      outputType: 'UpdateProduct',
+      intentType: 'UpdateProductIntent',
+      kind: UseCaseKind.use,
+      dependencies: ['ProductRepository'],
+      durable: true,
+      identityFields: ['id'],
+      phases: [
+        DurablePhase(
+          name: 'run',
+          inputType: 'UpdateProductIntent',
+          outputType: 'UpdateProduct',
+          serviceField: '_productRepository',
+          executeMethod: 'update',
+        ),
+      ],
+    );
+
+    await expectLater(
+      UseCasePlugin(usecases: const [bare, suffixed]).plan(context()),
+      throwsA(
+        isA<ZfaMisuseError>()
+            .having((e) => e.message, 'message', contains('"UpdateProduct"'))
+            .having(
+              (e) => e.message,
+              'message',
+              contains('"UpdateProductUseCase"'),
+            )
+            .having(
+              (e) => e.message,
+              'message',
+              contains('lib/src/domain/usecases/update_product.dart'),
+            )
+            .having(
+              (e) => e.fixHint,
+              'fixHint',
+              contains('suffix is optional'),
+            ),
+      ),
+    );
+  });
+
   test('validate reports every problem without running the plan', () async {
     final plugin = UseCasePlugin(
       usecases: const [

@@ -7,9 +7,12 @@
   `class UpdateProductUseCaseUseCase`, `registerUpdateProductUseCaseDurableTask`,
   `taskName: 'UpdateProductUseCase'` and wrote `update_product_use_case.dart`.
   `naming.dart` now owns the rule (`useCaseClassName` / `useCaseTaskName`) and
-  the AST emitter's spec, the plugin's spec and the factory all resolve through
-  it, so both spellings of a use case emit the same class, registry helper,
-  task id and file stem.
+  the AST emitter's spec, the plugin's spec, the factory and
+  `DurableUseCaseBindingSpec` all resolve through it, so both spellings of a
+  use case emit the same class, registry helper, task id and file stem. A
+  project generated from the suffixed spelling keeps its old
+  `update_product_use_case.dart`: nothing deletes it, so delete that file by
+  hand — the new `update_product.dart` is its replacement, not a duplicate.
 
 - Raise the declared Dart SDK floor from `^3.11.0` to `^3.13.0` (#166). The
   `^3.11.0` floor was already unsatisfiable — `zorphy` declares
