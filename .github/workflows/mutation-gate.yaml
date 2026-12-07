@@ -119,11 +119,14 @@ jobs:
           set -euo pipefail
           BASE="origin/${{ github.base_ref }}"
           [ -z "${{ github.base_ref }}" ] && BASE="HEAD~1"
+          # Grade the config the sweep ran, never a re-derived slice:
+          # zuraffa_mutation_gate 0.6.0 refuses `--shard` + `--report` because
+          # two partitions of one scope disagree as soon as weights are used.
           bash scripts/mutation_gate.sh \
             --base "$BASE" --head HEAD \
             --report shard-out/mutation-test.xunit.xml \
             --require-report \
-            --shard "${{ matrix.shard }}/${{ env.shard_count }}"
+            --scope shard-config.xml
 
       # Always uploaded: a red shard's manifest is the evidence the aggregator
       # needs to tell "this shard failed" from "this shard never ran".
