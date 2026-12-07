@@ -1,5 +1,16 @@
 ## Unreleased
 
+- Resolve **one** `UseCase` suffix for every use-case name (#171, follow-up to
+  #138). The default-name fix only covered the bare-target spelling: an
+  explicitly suffixed spec still reached `UseCaseFactory.durableUseCase`, which
+  appended `UseCase` again, so `make usecase:UpdateProductUseCase` emitted
+  `class UpdateProductUseCaseUseCase`, `registerUpdateProductUseCaseDurableTask`,
+  `taskName: 'UpdateProductUseCase'` and wrote `update_product_use_case.dart`.
+  `naming.dart` now owns the rule (`useCaseClassName` / `useCaseTaskName`) and
+  the AST emitter's spec, the plugin's spec and the factory all resolve through
+  it, so both spellings of a use case emit the same class, registry helper,
+  task id and file stem.
+
 - Raise the declared Dart SDK floor from `^3.11.0` to `^3.13.0` (#166). The
   `^3.11.0` floor was already unsatisfiable — `zorphy` declares
   `sdk: ">=3.12.0 <4.0.0"`, so nothing could resolve on 3.11 — and the program
