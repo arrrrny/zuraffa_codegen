@@ -62,11 +62,17 @@ class TddPairingAuditor {
   }
 
   PairingResult _audit(List<String> sources) {
+    // A removed source is not an unpaired one: `git diff --name-only` keeps
+    // deleted paths, and demanding a test for a file the author deliberately
+    // deleted is a gate nobody can pass.
+    final present = sources
+        .where((s) => File(p.join(repoRoot, s)).existsSync())
+        .toList();
     final findings = <PairingFinding>[];
     // Cache each paired test's parsed assertion verdict so a test shared by
     // several sources is AST-parsed once, not once per source (finding #8).
     final assertionCache = <String, bool>{};
-    for (final source in sources) {
+    for (final source in present) {
       final testPath = pairedTestPath(source);
       final testFile = File(p.join(repoRoot, testPath));
       if (!testFile.existsSync()) {
@@ -93,7 +99,7 @@ class TddPairingAuditor {
         );
       }
     }
-    return PairingResult(findings, sources.length);
+    return PairingResult(findings, present.length);
   }
 
   /// `lib/src/foo.dart` -> `test/foo_test.dart`.

@@ -26,14 +26,21 @@ The **only hand-written generator** in the Zuraffa v8 stack. It reads `zuraffa_c
    addresses that already slipped through, including
    `arcadya@users.noreply.github.com`, which credited the unrelated account
    Arcadya with `5c37db2`.
-11. **Test files are paired 1:1 with hand-written `lib/src/` sources.** A behavior-bearing
+11. **Test files are paired 1:1 with hand-written `lib/src/` sources.** Every
    non-generated `lib/src/<path>/<file>.dart` source must have an asserting
-   `test/<path>/<file>_test.dart`; for example, `lib/src/skew/foo.dart` pairs
-   with `test/skew/foo_test.dart`, and `lib/src/foo.dart` pairs with
-   `test/foo_test.dart`. Combined test files do not satisfy the pair. Generated
-   `.g.dart`, `.zfa.dart`, and `.zorphy.dart` parts are exempt. The gate is
+   `test/<path>/<file>_test.dart`; for example,
+   `lib/src/skew/skew_contract.dart` pairs with
+   `test/skew/skew_contract_test.dart`, and `lib/src/version.dart` pairs with
+   `test/version_test.dart`. Combined test files do not satisfy the pair.
+   Generated `.g.dart`, `.zfa.dart`, and `.zorphy.dart` parts are exempt, and a
+   removed source is not a violation — the auditor pairs only sources that still
+   exist. The gate is
    `dart run tool/mutation_gate.dart --check-tdd-pairing`; add the source and
-   paired test in the same PR.
+   paired test in the same PR. It audits only the files changed against
+   `origin/master`, which is the scope CI runs; `--all` audits the whole
+   `lib/src/` tree and is red on arrival with 13 pre-existing unpaired sources
+   under `lib/src/cli/` and `lib/src/core/`. Backfilling those pairs is tracked
+   separately, so an `--all` failure there is not a regression you introduced.
 
 ## Proof rules (`zfa proof check`)
 
