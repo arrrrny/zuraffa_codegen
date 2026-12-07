@@ -50,6 +50,31 @@ void main() {
       expect(content, contains('price'));
     });
 
+    test('pins the import URI and the class surface exactly', () async {
+      final plan = await SqlitePlugin(entities: [_product()]).plan(generation);
+      final content = plan.operations
+          .firstWhere((o) => o.path.endsWith('sqlite_product_data_source.dart'))
+          .content!;
+
+      // The zfa import is a URI, not a label: `contains('zuraffa')` survives a
+      // mutation that corrupts the separator, and a corrupt import is an
+      // uncompilable file. Assert the whole directive.
+      expect(
+        content,
+        contains("import 'package:zuraffa/zuraffa.dart' as zfa;"),
+      );
+
+      // The two fields ARE the generated class: `_store` is the sink every
+      // accessor writes through and `row` is the column source. A test that only
+      // looks for the accessor names survives an emission that drops both.
+      expect(content, contains('final ZfaStore _store;'));
+      expect(content, contains('final Map<String, Object?> row;'));
+      expect(
+        content,
+        contains('SqliteProductDataSource(this._store, this.row);'),
+      );
+    });
+
     test('emission carries no StringBuffer', () async {
       final plan = await SqlitePlugin(entities: [_product()]).plan(generation);
       for (final op in plan.operations) {
