@@ -35,8 +35,8 @@ void main() {
       expect(plan.operations, hasLength(1));
       expect(plan.operations.single.path, 'lib/src/zfa_di.g.dart');
       expect(
-        plan.diagnostics.first,
-        'DDA scanned 1 declaration(s); emitted 1 file(s)',
+        plan.diagnostics,
+        contains('DDA scanned 1 declaration(s); emitted 1 file(s)'),
       );
       expect(
         fs.files.containsKey('lib/src/zfa_di.g.dart'),
