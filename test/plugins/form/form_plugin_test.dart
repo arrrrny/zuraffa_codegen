@@ -27,7 +27,12 @@ void main() {
     test('provides the form capability and depends on entity', () {
       final plugin = FormPlugin(spec: spec);
       expect(plugin.id, 'form');
-      expect(plugin.name, isNotEmpty);
+      // Exact, not `isNotEmpty`: the name is the catalog label, and a `-` -> `+`
+      // edit to the `form-field` compound still reads as a plausible label.
+      expect(
+        plugin.name,
+        'Form plugin (ZfaFormSlice<T> reactive form-field state)',
+      );
       expect(plugin.provides, contains(Capability.form));
       expect(plugin.dependsOn, contains(Capability.entity));
     });
@@ -114,6 +119,25 @@ void main() {
         parseString(content: FormPlugin(spec: spec).emitFormSlice()).errors,
         isEmpty,
       );
+    });
+
+    test('completes the in-flight debounce, and only when it is pending', () async {
+      final source = FormPlugin(spec: spec).emitFormSlice();
+
+      // Disposing or re-debouncing must settle the completer a caller is
+      // awaiting — but only when one is outstanding and unfinished. Each half of
+      // that guard is load-bearing: `!= null` alone completes twice, and
+      // dropping the `isCompleted` half throws on an already-completed future.
+      const guard =
+          'if (_debounceCompleter != null && '
+          '!_debounceCompleter!.isCompleted) {';
+      expect(
+        guard.allMatches(source).length,
+        2,
+        reason: 'the dispose method and the debounce method each guard it',
+      );
+      expect(source, contains('_debounceCompleter!.complete();'));
+      expect(source, contains('_debounceTimer?.cancel();'));
     });
   });
 
