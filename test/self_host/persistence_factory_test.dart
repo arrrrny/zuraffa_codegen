@@ -181,8 +181,19 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
 
   @override
   Future<Result<bool, AppFailure>> delete(Object key) async {
-    _notify();
-    return Result<bool, AppFailure>.ok(_store.delete<T>(_descriptor, key));
+    try {
+      final removed = _store.delete<T>(_descriptor, key);
+      _notify();
+      return Result<bool, AppFailure>.ok(removed);
+    } on Object catch (error, stackTrace) {
+      return Result<bool, AppFailure>.err(
+        AppFailure.storage(
+          message:
+              'delete failed: ${AppFailure.from(error, stackTrace).message}',
+          code: 'store.delete.failed',
+        ),
+      );
+    }
   }
 
   /// A typed query over this adapter's entity type. The optional [where] predicate is translated into the store's `ZfaQuery`, so filtering and ordering run through the generated field descriptors.
@@ -196,12 +207,27 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
   }
 
   /// Emits the matching entities on listen and again after every mutation — the reactive sibling of [query].
-  Stream<List<T>> watch({ZorphyFilter<T>? where}) async* {
-    yield _snapshot(where);
-    yield* _changes.stream.map((_) => _snapshot(where));
+  Stream<List<T>> watch({ZorphyFilter<T>? where}) {
+    final controller = StreamController<List<T>>();
+    late final StreamSubscription<void> subscription;
+    controller.onListen = () {
+      subscription = _changes.stream.listen(
+        (_) => controller.add(_snapshot(where)),
+        onDone: () => controller.close(),
+      );
+      controller.add(_snapshot(where));
+    };
+    controller.onCancel = () => subscription.cancel();
+    return controller.stream;
+  }
+
+  /// Closes the mutation stream; a disposed adapter serves no watchers.
+  Future<void> dispose() {
+    return _changes.close();
   }
 
   void _notify() {
+    if (_changes.isClosed) return;
     _changes.add(null);
   }
 }
@@ -248,8 +274,15 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         );
         expect(
           content,
-          contains('return _decodeAll(rows);'),
-          reason: '${op.path} must hand the hydrated rows to the decode loop',
+          contains('final decoded = await _decodeAll(rows);'),
+          reason: '${op.path} must decode the hydrated rows',
+        );
+        expect(
+          content,
+          contains('_store.upsert<T>(_descriptor, entity);'),
+          reason:
+              '${op.path} must mirror the decoded rows into the store, so '
+              'query()/watch() agree with load() (review #193)',
         );
         expect(
           content,
@@ -292,6 +325,18 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
           contains('await _persist(next);'),
           reason: '${op.path} must persist the patched entity',
         );
+        expect(
+          content,
+          contains("code: 'store.patch.failed'"),
+          reason:
+              '${op.path} must answer a durable-write failure from patch() as '
+              'a Result.err, never as a thrown error (review #193)',
+        );
+        expect(
+          content,
+          contains('Future<void> dispose()'),
+          reason: '${op.path} must expose the one method a container needs',
+        );
       }
     });
 
@@ -318,13 +363,23 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         );
         expect(
           content,
-          contains('yield _snapshot(where);'),
-          reason: '${op.path} watch must emit the current snapshot on listen',
+          contains('controller.onListen = () {'),
+          reason:
+              '${op.path} watch must establish its subscription from '
+              'onListen, before the consumer can receive anything',
         );
         expect(
           content,
-          contains('yield* _changes.stream.map((_) => _snapshot(where));'),
-          reason: '${op.path} watch must re-emit after every mutation',
+          contains('subscription = _changes.stream.listen('),
+          reason: '${op.path} watch must subscribe before the first snapshot',
+        );
+        expect(
+          content,
+          isNot(contains('yield _snapshot(where);')),
+          reason:
+              '${op.path} watch must not emit from an async* body — the yield '
+              'gap leaves _changes with no subscriber and drops the mutation '
+              '(review #193)',
         );
       }
     });
@@ -379,7 +434,48 @@ Future<void> main() async {
   await segment.writeAsString('{"key": "p9", "row":\n', mode: FileMode.append);
   final afterTorn = await FileWalRows(directoryPath: dir.path).rows('Product');
   stdout.writeln('TORN=${afterTorn.length}');
+
+  // A crash leaves a partial record with NO trailing newline: the next write
+  // must not be appended into that torn tail (review #193).
+  final tails = Directory.systemTemp.createTempSync('zcg_rows_tail_');
+  final tornDriver = FileWalRows(directoryPath: tails.path);
+  await tornDriver.put('Product', 'p1', <String, Object?>{'name': 'one'});
+  await File('${tails.path}/Product.wal')
+      .writeAsString('{"key": "p2", "row"', mode: FileMode.append);
+  await tornDriver.put('Product', 'p3', <String, Object?>{'name': 'three'});
+  final afterTornTail = await tornDriver.rows('Product');
+  stdout.writeln('TORN_TAIL=${afterTornTail.map((row) => row['name']).join(',')}');
+
+  // Distinct principal keys stay distinct rows: `1` and `'1'` are two keys.
+  final typedKeys = Directory.systemTemp.createTempSync('zcg_rows_keys_');
+  final typed = FileWalRows(directoryPath: typedKeys.path);
+  await typed.put('Product', 1, <String, Object?>{'name': 'int-one'});
+  await typed.put('Product', '1', <String, Object?>{'name': 'string-one'});
+  final typedRows = await typed.rows('Product');
+  stdout.writeln('TYPED_KEYS=${typedRows.length}');
+  stdout.writeln('TYPED_NAMES=${typedRows.map((row) => row['name']).join(',')}');
+
+  // Compaction rewrites the log as the live rows alone.
+  final compactDir = Directory.systemTemp.createTempSync('zcg_rows_compact_');
+  final compactDriver = FileWalRows(directoryPath: compactDir.path);
+  await compactDriver.put('Product', 'p1', <String, Object?>{'name': 'one'});
+  await compactDriver.put('Product', 'p1', <String, Object?>{'name': 'one-b'});
+  await compactDriver.put('Product', 'p2', <String, Object?>{'name': 'two'});
+  await compactDriver.erase('Product', 'p2');
+  final walBefore =
+      File('${compactDir.path}/Product.wal').readAsLinesSync().length;
+  await compactDriver.compact('Product');
+  final walAfter =
+      File('${compactDir.path}/Product.wal').readAsLinesSync().length;
+  final compactRows = await compactDriver.rows('Product');
+  stdout.writeln('WAL_BEFORE=$walBefore');
+  stdout.writeln('WAL_AFTER=$walAfter');
+  stdout.writeln('COMPACTED=${compactRows.map((row) => row['name']).join(',')}');
+
   dir.deleteSync(recursive: true);
+  tails.deleteSync(recursive: true);
+  typedKeys.deleteSync(recursive: true);
+  compactDir.deleteSync(recursive: true);
 }
 ''');
 
@@ -398,6 +494,13 @@ Future<void> main() async {
           isEmpty,
           reason: 'the emitted rows driver did not run clean:\n${run.stderr}',
         );
+        expect(
+          run.exitCode,
+          0,
+          reason:
+              'the emitted rows driver exited ${run.exitCode}:\n'
+              '${run.stderr}\n${run.stdout}',
+        );
         expect((run.stdout as String).trim().split('\n'), <String>[
           'ROWS=2',
           'NAMES=one,two',
@@ -406,9 +509,421 @@ Future<void> main() async {
           'ABSENT=false',
           'AFTER=one-b',
           'TORN=1',
+          'TORN_TAIL=one,three',
+          'TYPED_KEYS=2',
+          'TYPED_NAMES=int-one,string-one',
+          'WAL_BEFORE=4',
+          'WAL_AFTER=1',
+          'COMPACTED=one-b',
         ]);
       },
     );
+
+    test('the emitted adapters honour their Result and stream contracts '
+        '(review #193)', () async {
+      final coreRoot = _zuraffaCorePackageRoot();
+      if (coreRoot == null) {
+        markTestSkipped(
+          'zuraffa_core package root not resolvable from package_config.json — '
+          'the adapter behaviour probe needs the resolved zuraffa_core '
+          'dependency',
+        );
+        return;
+      }
+      final annotationRoot = _hostedPackageRoot('zorphy_annotation');
+      if (annotationRoot == null) {
+        markTestSkipped(
+          'zorphy_annotation package root not resolvable from the pub cache — '
+          'the adapter behaviour probe needs the emitted annotation dep '
+          'resolved',
+        );
+        return;
+      }
+
+      final temp = await Directory.systemTemp.createTemp(
+        'zcg_l3_persistence_behaviour_',
+      );
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+
+      for (final op in const PersistenceFactory().emit(
+        coreVersion: '8.0.0-dev.3',
+      )) {
+        final file = File('${temp.path}/${op.path}');
+        await file.parent.create(recursive: true);
+        await file.writeAsString(op.content!);
+      }
+
+      File('${temp.path}/lib/src/persistence/probe_support.dart')
+          .writeAsStringSync(r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+import 'persistent_rows.dart';
+
+/// A minimal entity carrying just the identity and one payload field.
+final class Widget implements ZorphyEntityBase<String> {
+  const Widget({required this.id, required this.name});
+
+  final String id;
+
+  final String name;
+}
+
+Object? _idOf(Widget widget) => widget.id;
+
+Object? _nameOf(Widget widget) => widget.name;
+
+/// The descriptor the emitted adapters receive — the generated
+/// `<Entity>descriptor` seam, minimal but real.
+final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
+  const WidgetDescriptor();
+
+  @override
+  String get typeName => 'Widget';
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?>, int)? get migrateWire =>
+      null;
+
+  @override
+  Field<Widget, Object?> get principalKeyField =>
+      const Field<Widget, Object?>('id', _idOf);
+
+  @override
+  List<Field<Widget, Object?>> get fields => const <Field<Widget, Object?>>[
+    Field<Widget, Object?>('id', _idOf),
+    Field<Widget, Object?>('name', _nameOf),
+  ];
+
+  @override
+  ZorphyPatch<Widget> diff(Widget previous, Widget next) =>
+      throw UnimplementedError();
+
+  @override
+  Widget applyPatch(Widget entity, ZorphyPatch<Widget> patch) =>
+      patch.apply(entity);
+
+  @override
+  Map<String, Object?> toWire(Widget entity) =>
+      <String, Object?>{'id': entity.id, 'name': entity.name};
+
+  @override
+  ZorphyBoundaryResult<Widget> fromWire(Map<String, Object?> raw) =>
+      BoundaryOk<Widget>(
+        Widget(id: raw['id']! as String, name: raw['name']! as String),
+      );
+
+  @override
+  Object principalKeyOf(Widget entity) => entity.id;
+
+  @override
+  Field<Widget, Object?>? fieldByPath(String jsonPointer) => null;
+
+  @override
+  Set<String> conflictingPaths(
+    ZorphyPatch<Widget> a,
+    ZorphyPatch<Widget> b,
+  ) => const <String>{};
+
+  @override
+  ZorphyPatch<Widget> composePatches(
+    ZorphyPatch<Widget> a,
+    ZorphyPatch<Widget> b,
+  ) => a.compose(b);
+}
+
+/// An empty patch: it applies to whatever it is given.
+final class WidgetPatch implements ZorphyPatch<Widget> {
+  const WidgetPatch();
+
+  @override
+  bool get isEmpty => true;
+
+  @override
+  bool get isNotEmpty => !isEmpty;
+
+  @override
+  Widget apply(Widget target) => target;
+
+  @override
+  ZorphyPatch<Widget> compose(ZorphyPatch<Widget> next) => this;
+
+  @override
+  ZorphyPatch<Widget> invert(Widget before) => this;
+
+  @override
+  Map<String, Object?> toWire() => <String, Object?>{};
+}
+
+/// A rows driver that keeps its rows in memory — the happy path.
+final class MemoryRows implements PersistentStoreRows {
+  MemoryRows();
+
+  final Map<String, Map<Object, Map<String, Object?>>> _data =
+      <String, Map<Object, Map<String, Object?>>>{};
+
+  @override
+  Future<List<Map<String, Object?>>> rows(String collection) async =>
+      _data[collection]?.values.toList(growable: false) ??
+      const <Map<String, Object?>>[];
+
+  @override
+  Future<void> put(
+    String collection,
+    Object key,
+    Map<String, Object?> row,
+  ) async {
+    _data.putIfAbsent(
+      collection,
+      () => <Object, Map<String, Object?>>{},
+    )[key] = row;
+  }
+
+  @override
+  Future<bool> erase(String collection, Object key) async =>
+      _data[collection]?.remove(key) != null;
+}
+
+/// A rows driver whose durable write always fails — the ENOSPC case.
+final class FailingRows implements PersistentStoreRows {
+  const FailingRows();
+
+  @override
+  Future<List<Map<String, Object?>>> rows(String collection) async =>
+      const <Map<String, Object?>>[];
+
+  @override
+  Future<void> put(
+    String collection,
+    Object key,
+    Map<String, Object?> row,
+  ) async {
+    throw StateError('No space left on device');
+  }
+
+  @override
+  Future<bool> erase(String collection, Object key) async => false;
+}
+
+/// A rows driver that already holds the rows a cold start finds.
+final class SeededRows implements PersistentStoreRows {
+  const SeededRows(this.seeded);
+
+  final List<Map<String, Object?>> seeded;
+
+  @override
+  Future<List<Map<String, Object?>>> rows(String collection) async => seeded;
+
+  @override
+  Future<void> put(
+    String collection,
+    Object key,
+    Map<String, Object?> row,
+  ) async {}
+
+  @override
+  Future<bool> erase(String collection, Object key) async => false;
+}
+''');
+
+      File('${temp.path}/pubspec.yaml').writeAsStringSync(
+        'name: l3_persistence_behaviour\n'
+        'environment:\n'
+        '  sdk: ^3.0.0\n'
+        'dependencies:\n'
+        '  zuraffa_core: any\n'
+        '  zorphy_annotation: any\n'
+        'dependency_overrides:\n'
+        '  zuraffa_core:\n'
+        '    path: ${coreRoot.path}\n'
+        '  zorphy_annotation:\n'
+        '    path: ${annotationRoot.path}\n',
+      );
+
+      Directory('${temp.path}/bin').createSync();
+      File('${temp.path}/bin/probe.dart').writeAsStringSync(r'''
+import 'dart:async';
+import 'dart:io';
+
+import 'package:l3_persistence_behaviour/src/persistence/file_wal_store_datasource.dart';
+import 'package:l3_persistence_behaviour/src/persistence/in_memory_store_datasource.dart';
+import 'package:l3_persistence_behaviour/src/persistence/probe_support.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+const descriptor = WidgetDescriptor();
+
+const widget = Widget(id: 'w1', name: 'one');
+
+ZfaStore freshStore() =>
+    ZfaStore(registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[descriptor]));
+
+Future<void> main() async {
+  await patchFault();
+  await loadHydrates();
+  await watchGap();
+  await disposeCloses();
+  await deleteNotifies();
+}
+
+/// patch() answers a durable-write failure as a Result, never a thrown error.
+Future<void> patchFault() async {
+  final store = freshStore();
+  store.upsert(descriptor, widget);
+  final adapter = FileWalStoreDataSource<Widget>(
+    store,
+    descriptor,
+    rows: const FailingRows(),
+  );
+  final patched = await adapter.patch('w1', const WidgetPatch());
+  switch (patched) {
+    case Ok():
+      stdout.writeln('PATCH_ERR=false');
+      stdout.writeln('PATCH_CODE=none');
+    case Err(:final failure):
+      stdout.writeln('PATCH_ERR=true');
+      stdout.writeln('PATCH_CODE=${failure.code}');
+  }
+  await adapter.dispose();
+}
+
+/// load() fills the store query()/watch() read.
+Future<void> loadHydrates() async {
+  final adapter = FileWalStoreDataSource<Widget>(
+    freshStore(),
+    descriptor,
+    rows: const SeededRows(<Map<String, Object?>>[
+      <String, Object?>{'id': 'w1', 'name': 'one'},
+      <String, Object?>{'id': 'w2', 'name': 'two'},
+    ]),
+  );
+  final loaded = await adapter.load();
+  final loadedCount = switch (loaded) {
+    Ok(:final value) => value.length,
+    Err() => -1,
+  };
+  stdout.writeln('LOADED=$loadedCount');
+  stdout.writeln('QUERY_ALL=${adapter.query().all().length}');
+  final readAll = await adapter.readAll();
+  final readAllCount = switch (readAll) {
+    Ok(:final value) => value.length,
+    Err() => -1,
+  };
+  stdout.writeln('READ_ALL=$readAllCount');
+  final watched = await adapter.watch().first;
+  stdout.writeln('WATCH_FIRST=${watched.length}');
+  await adapter.dispose();
+}
+
+/// A mutation made from onData is delivered, not dropped in the yield gap.
+Future<void> watchGap() async {
+  final adapter = FileWalStoreDataSource<Widget>(
+    freshStore(),
+    descriptor,
+    rows: MemoryRows(),
+  );
+  final events = <int>[];
+  final second = Completer<void>();
+  final subscription = adapter.watch().listen((entities) {
+    events.add(entities.length);
+    if (events.length == 1) {
+      unawaited(adapter.upsert(widget));
+    } else if (!second.isCompleted) {
+      second.complete();
+    }
+  });
+  await second.future.timeout(
+    const Duration(seconds: 10),
+    onTimeout: () => stdout.writeln('WATCH_TIMEOUT=true'),
+  );
+  stdout.writeln('WATCH_EVENTS=${events.join(',')}');
+  await subscription.cancel();
+  await adapter.dispose();
+}
+
+/// dispose() ends the watchers instead of leaking them.
+Future<void> disposeCloses() async {
+  final adapter = InMemoryStoreDataSource<Widget>(freshStore(), descriptor);
+  var closed = false;
+  final finished = Completer<void>();
+  adapter.watch().listen(
+    (_) {},
+    onDone: () {
+      closed = true;
+      if (!finished.isCompleted) finished.complete();
+    },
+  );
+  await adapter.dispose();
+  await finished.future.timeout(
+    const Duration(seconds: 5),
+    onTimeout: () => stdout.writeln('DISPOSE_TIMEOUT=true'),
+  );
+  stdout.writeln('DISPOSED=$closed');
+}
+
+/// delete() notifies after the removal, so the watcher never re-reads the dead
+/// entity.
+Future<void> deleteNotifies() async {
+  final adapter = InMemoryStoreDataSource<Widget>(freshStore(), descriptor);
+  await adapter.upsert(widget);
+  final events = <int>[];
+  final second = Completer<void>();
+  final subscription = adapter.watch().listen((entities) {
+    events.add(entities.length);
+    if (events.length == 1) {
+      unawaited(adapter.delete('w1'));
+    } else if (!second.isCompleted) {
+      second.complete();
+    }
+  });
+  await second.future.timeout(
+    const Duration(seconds: 10),
+    onTimeout: () => stdout.writeln('DELETE_TIMEOUT=true'),
+  );
+  stdout.writeln('DELETE_EVENTS=${events.join(',')}');
+  await subscription.cancel();
+  await adapter.dispose();
+}
+''');
+
+      final pubCache = Platform.environment['PUB_CACHE'];
+      final get = await Process.run(
+        Platform.resolvedExecutable,
+        ['pub', 'get'],
+        workingDirectory: temp.path,
+        environment: {
+          if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+        },
+      );
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+
+      final run = await Process.run(Platform.resolvedExecutable, [
+        'run',
+        'bin/probe.dart',
+      ], workingDirectory: temp.path);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the adapter behaviour probe failed:\n'
+            '${run.stderr}\n${run.stdout}',
+      );
+      expect((run.stdout as String).trim().split('\n'), <String>[
+        'PATCH_ERR=true',
+        'PATCH_CODE=store.patch.failed',
+        'LOADED=2',
+        'QUERY_ALL=2',
+        'READ_ALL=2',
+        'WATCH_FIRST=2',
+        'WATCH_EVENTS=0,1',
+        'DISPOSED=true',
+        'DELETE_EVENTS=1,0',
+      ]);
+    });
 
     test('the emitted persistent adapters analyze clean (review #112 🟡)', () async {
       final coreRoot = _zuraffaCorePackageRoot();

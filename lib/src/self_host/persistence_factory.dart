@@ -193,6 +193,7 @@ final class PersistenceFactory {
               _queryMethod(),
               _snapshotMethod(),
               _watchMethod(),
+              _disposeMethod(),
               _notifyMethod(),
               if (persistent) ...[
                 _loadMethod(mechanism),
@@ -292,6 +293,13 @@ final class PersistenceFactory {
       ),
   );
 
+  /// The `patch` arm of [_emitAdapter].
+  ///
+  /// The durable write sits inside its own `try`/`catch` (review #193), mirroring
+  /// `upsert` and the persistent `delete` arm: a durable-write failure —
+  /// `ENOSPC`, `EACCES`, a read-only volume — is a `Result.err` from every arm
+  /// of the adapter, never an unhandled throw out of a method declared
+  /// `Future<Result<T, AppFailure>>`.
   Method _patchMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'patch'
@@ -330,12 +338,35 @@ final class PersistenceFactory {
         '    ),\n'
         '  );\n'
         '}\n'
-        '${mechanism == PersistenceMechanism.inMemory ? '' : 'await _persist(next);\n'}'
+        '${mechanism == PersistenceMechanism.inMemory ? '' : _persistPatchBlock}'
         '_notify();\n'
         'return Result<T, AppFailure>.ok(next);',
       ),
   );
 
+  /// The durable-write half of `patch` for the mechanism-backed adapters.
+  ///
+  /// Kept as a named seam so the emitted arm wraps the write once, in the same
+  /// `try`/`catch` shape `upsert` uses (review #193).
+  static const String _persistPatchBlock =
+      'try {\n'
+      '  await _persist(next);\n'
+      '} on Object catch (error, stackTrace) {\n'
+      '  return Result<T, AppFailure>.err(\n'
+      '    AppFailure.storage(\n'
+      '      message: \'patch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+      '      code: \'store.patch.failed\',\n'
+      '    ),\n'
+      '  );\n'
+      '}\n';
+
+  /// The `delete` arm of [_emitAdapter].
+  ///
+  /// The in-memory arm notifies *after* the removal and wraps it, like the
+  /// mechanism-backed arm below (review #193): a watcher woken before the
+  /// removal re-reads the pre-delete state and emits the entity that is about
+  /// to disappear, and an unwrapped `_store.delete` escape is an unhandled
+  /// throw out of a method declared `Future<Result<bool, AppFailure>>`.
   Method _deleteMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'delete'
@@ -351,8 +382,18 @@ final class PersistenceFactory {
       )
       ..body = Code(switch (mechanism) {
         PersistenceMechanism.inMemory =>
-          '_notify();\n'
-              'return Result<bool, AppFailure>.ok(_store.delete<T>(_descriptor, key));',
+          'try {\n'
+              '  final removed = _store.delete<T>(_descriptor, key);\n'
+              '  _notify();\n'
+              '  return Result<bool, AppFailure>.ok(removed);\n'
+              '} on Object catch (error, stackTrace) {\n'
+              '  return Result<bool, AppFailure>.err(\n'
+              '    AppFailure.storage(\n'
+              '      message: \'delete failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+              '      code: \'store.delete.failed\',\n'
+              '    ),\n'
+              '  );\n'
+              '}',
         PersistenceMechanism.hive ||
         PersistenceMechanism.sqlite ||
         PersistenceMechanism.fileWal =>
@@ -415,6 +456,14 @@ final class PersistenceFactory {
 
   /// The reactive `watch` surface (issue #192): the current snapshot on listen,
   /// then a fresh one after every mutation this adapter performs.
+  ///
+  /// The snapshot is emitted from [StreamController.onListen] of a per-listen
+  /// controller, never from an `async*` body: an `async*` body suspends at its
+  /// `yield` with no subscriber on [_changes], and a broadcast controller
+  /// discards an `add()` nobody is listening for — so a mutation landing
+  /// between the first snapshot and the subscription was silently dropped
+  /// (review #193). `onListen` runs before the consumer receives anything, so
+  /// no mutation can fall in that gap.
   Method _watchMethod() => Method(
     (m) => m
       ..name = 'watch'
@@ -423,7 +472,6 @@ final class PersistenceFactory {
         'mutation — the reactive sibling of [query].',
       )
       ..returns = refer('Stream<List<T>>')
-      ..modifier = MethodModifier.asyncStar
       ..optionalParameters.add(
         Parameter(
           (p) => p
@@ -433,21 +481,57 @@ final class PersistenceFactory {
         ),
       )
       ..body = Code(
-        'yield _snapshot(where);\n'
-        'yield* _changes.stream.map((_) => _snapshot(where));',
+        'final controller = StreamController<List<T>>();\n'
+        'late final StreamSubscription<void> subscription;\n'
+        'controller.onListen = () {\n'
+        '  subscription = _changes.stream.listen(\n'
+        '    (_) => controller.add(_snapshot(where)),\n'
+        '    onDone: () => controller.close(),\n'
+        '  );\n'
+        '  controller.add(_snapshot(where));\n'
+        '};\n'
+        'controller.onCancel = () => subscription.cancel();\n'
+        'return controller.stream;',
       ),
   );
 
   /// Notifies every [watch] listener that the adapter mutated the store.
+  ///
+  /// A disposed adapter has nothing to notify — [dispose] closed the stream —
+  /// so a late mutation is a no-op instead of a `StateError` (review #193).
   Method _notifyMethod() => Method(
     (m) => m
       ..name = '_notify'
       ..returns = refer('void')
-      ..body = Code('_changes.add(null);'),
+      ..body = Code(
+        'if (_changes.isClosed) return;\n'
+        '_changes.add(null);',
+      ),
+  );
+
+  /// The one method a container needs to release an adapter's mutation stream
+  /// (review #193): without it a scoped adapter keeps the feeding half of every
+  /// watcher it ever served reachable for as long as the adapter lives.
+  Method _disposeMethod() => Method(
+    (m) => m
+      ..name = 'dispose'
+      ..docs.add(
+        '/// Closes the mutation stream; a disposed adapter serves no watchers.',
+      )
+      ..returns = refer('Future<void>')
+      ..body = Code('return _changes.close();'),
   );
 
   /// The real hydration path (issue #192): the rows the mechanism's driver
-  /// persisted, decoded through the strict boundary by [_decodeAllMethod].
+  /// persisted, decoded through the strict boundary by [_decodeAllMethod],
+  /// then written into the in-memory mirror so [query] / [watch] read the same
+  /// truth the durable side holds.
+  ///
+  /// Without the mirror write the two read surfaces disagreed: `[query().all()]`
+  /// reads the store through `ZfaStore.readAll`, which `load()` never filled,
+  /// so a cold-started adapter answered `Ok([p1, p2])` from `load()` and `[]`
+  /// from `query()` for the same two rows (review #193). The durable rows are
+  /// the authority after a load: the mirror is replaced, not merged.
   Method _loadMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'load'
@@ -456,7 +540,8 @@ final class PersistenceFactory {
       ..docs.add(
         '/// Hydrates every row the backing driver persisted for this entity '
         'type, each one decoded through the schema-migration and strict '
-        'boundary seam.',
+        'boundary seam, and mirrors the decoded rows into the store so [query] '
+        'and [watch] agree with what was loaded.',
       )
       ..body = Code(switch (mechanism) {
         PersistenceMechanism.hive ||
@@ -473,7 +558,20 @@ final class PersistenceFactory {
               '    ),\n'
               '  );\n'
               '}\n'
-              'return _decodeAll(rows);',
+              'final decoded = await _decodeAll(rows);\n'
+              'if (decoded case Ok(: final value)) {\n'
+              '  for (final stale in _store.readAll<T>(_descriptor)) {\n'
+              '    _store.delete<T>(\n'
+              '      _descriptor,\n'
+              '      _descriptor.principalKeyOf(stale),\n'
+              '    );\n'
+              '  }\n'
+              '  for (final entity in value) {\n'
+              '    _store.upsert<T>(_descriptor, entity);\n'
+              '  }\n'
+              '  _notify();\n'
+              '}\n'
+              'return decoded;',
         PersistenceMechanism.inMemory => 'return readAll();',
       }),
   );
@@ -593,7 +691,12 @@ final class PersistenceFactory {
             ..returns = refer('Future<void>')
             ..docs.add(
               '/// Persists [row] under [key] in [collection], replacing any '
-              'row previously stored under that key.',
+              'row previously stored under that key.\n'
+              '///\n'
+              '/// The key\'s JSON encoding identifies the row, never its '
+              '`toString()`: `1` and `\'1\'` are distinct principal keys to '
+              '[ZfaStore] and must stay distinct rows here. A driver may '
+              'reject a key `jsonEncode` cannot represent.',
             )
             ..requiredParameters.addAll([
               Parameter(
@@ -651,7 +754,18 @@ final class PersistenceFactory {
         '/// Each collection lives in its own `<collection>.wal` segment under '
         '[directoryPath]; every write appends one JSON record, so a replay is '
         'the fold of that log — last record per key wins, an `erased` record '
-        'removes the key. The directory is created on the first write.',
+        'removes the key. The directory is created on the first write.\n'
+        '///\n'
+        '/// The key is persisted as its JSON value, not as text: `1` and '
+        "`'1'` are distinct principal keys to [ZfaStore], so flattening them "
+        'through `toString()` would silently collapse two rows into one. A key '
+        '`jsonEncode` cannot represent is rejected by the write rather than '
+        'flattened.\n'
+        '///\n'
+        '/// The log is **append-only until an explicit [compact]**: a segment '
+        'grows with the number of writes, not the number of live rows, so a '
+        'host that rewrites one row a thousand times pays a thousand records '
+        'until it compacts.',
       )
       ..fields.add(
         Field(
@@ -721,7 +835,7 @@ final class PersistenceFactory {
             ])
             ..body = Code(
               'await _append(collection, <String, Object?>{\n'
-              '  \'key\': \'\$key\',\n'
+              '  \'key\': key,\n'
               '  \'row\': row,\n'
               '});',
             ),
@@ -746,9 +860,9 @@ final class PersistenceFactory {
             ])
             ..body = Code(
               'final persisted = await _replay(collection);\n'
-              'if (persisted.remove(\'\$key\') == null) return false;\n'
+              'if (persisted.remove(jsonEncode(key)) == null) return false;\n'
               'await _append(collection, <String, Object?>{\n'
-              '  \'key\': \'\$key\',\n'
+              '  \'key\': key,\n'
               '  \'erased\': true,\n'
               '});\n'
               'return true;',
@@ -782,15 +896,14 @@ final class PersistenceFactory {
               '    continue;\n'
               '  }\n'
               '  if (record is! Map) continue;\n'
-              '  final key = record[\'key\'];\n'
+              '  final slot = jsonEncode(record[\'key\']);\n'
               '  final row = record[\'row\'];\n'
-              '  if (key is! String) continue;\n'
               '  if (row is Map) {\n'
-              '    persisted[key] = <String, Object?>{\n'
+              '    persisted[slot] = <String, Object?>{\n'
               '      for (final entry in row.entries) \'\${entry.key}\': entry.value,\n'
               '    };\n'
               '  } else {\n'
-              '    persisted.remove(key);\n'
+              '    persisted.remove(slot);\n'
               '  }\n'
               '}\n'
               'return persisted;',
@@ -816,11 +929,69 @@ final class PersistenceFactory {
             ])
             ..body = Code(
               'await Directory(directoryPath).create(recursive: true);\n'
-              'await _segment(collection).writeAsString(\n'
-              '  \'\${jsonEncode(record)}\\n\',\n'
+              'final segment = _segment(collection);\n'
+              'var prefix = \'\';\n'
+              'if (segment.existsSync() && segment.lengthSync() > 0) {\n'
+              '  final tail = await segment\n'
+              '      .openRead(segment.lengthSync() - 1, segment.lengthSync())\n'
+              '      .first;\n'
+              '  if (tail.isEmpty || tail.first != 0x0A) prefix = \'\\n\';\n'
+              '}\n'
+              'await segment.writeAsString(\n'
+              '  \'\$prefix\${jsonEncode(record)}\\n\',\n'
               '  mode: FileMode.append,\n'
               '  flush: true,\n'
               ');',
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = 'compact'
+            ..returns = refer('Future<void>')
+            ..modifier = MethodModifier.async
+            ..docs.add(
+              '/// Rewrites [collection]\'s segment as the live rows alone: one '
+              'record per key, tombstones dropped, and the segment swapped '
+              'atomically through a scratch file and a rename.\n'
+              '///\n'
+              '/// The log is otherwise append-only, so a segment grows with the '
+              'number of writes rather than live rows; call this when a host '
+              'decides the cost of a replay is no longer worth the write '
+              'history.',
+            )
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'collection'
+                  ..type = refer('String'),
+              ),
+            )
+            ..body = Code(
+              'final segment = _segment(collection);\n'
+              'if (!segment.existsSync()) return;\n'
+              'final latest = <String, String>{};\n'
+              'for (final line in await segment.readAsLines()) {\n'
+              '  if (line.isEmpty) continue;\n'
+              '  final Object? record;\n'
+              '  try {\n'
+              '    record = jsonDecode(line);\n'
+              '  } on FormatException {\n'
+              '    continue;\n'
+              '  }\n'
+              '  if (record is! Map) continue;\n'
+              '  final slot = jsonEncode(record[\'key\']);\n'
+              '  if (record[\'row\'] is Map) {\n'
+              '    latest[slot] = line;\n'
+              '  } else {\n'
+              '    latest.remove(slot);\n'
+              '  }\n'
+              '}\n'
+              'final scratch = File(\'\${segment.path}.tmp\');\n'
+              'await scratch.writeAsString(\n'
+              '  latest.isEmpty ? \'\' : \'\${latest.values.join(\'\\n\')}\\n\',\n'
+              '  flush: true,\n'
+              ');\n'
+              'await scratch.rename(segment.path);',
             ),
         ),
         Method(
