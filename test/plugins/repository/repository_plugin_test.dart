@@ -20,6 +20,10 @@ void main() {
     final op = (await plugin.plan(context())).operations.single;
     expect(op.path, 'lib/src/domain/repositories/user_repository.dart');
     expect(op.content, contains('abstract interface class UserRepository'));
+    // The contract imports its entity by a relative path built from the same
+    // snake-cased stem twice: a corrupted separator points the import at a
+    // directory that does not exist, and the emitted file stops compiling.
+    expect(op.content, contains("import '../entities/user/user.dart';"));
   });
 
   test('an empty entity list plans no operations', () async {

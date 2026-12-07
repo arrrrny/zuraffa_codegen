@@ -188,8 +188,13 @@ class PubspecAssetScanner {
     final normalized = listed.replaceAll(r'\', '/');
     final index = normalized.indexOf(directory);
     if (index < 0) return p.posix.join(directory, p.posix.basename(normalized));
-    final tail = normalized.substring(index + directory.length);
-    return tail.startsWith('/') ? '$directory$tail' : '$directory/$tail';
+    final tail = normalized
+        .substring(index + directory.length)
+        .replaceFirst(RegExp(r'^/+'), '');
+    // One join over a separator-free tail: spelling the two cases out by hand
+    // gave the rules a ternary whose branches the only reachable input cannot
+    // tell apart.
+    return p.posix.join(directory, tail);
   }
 
   /// [path] with separators normalized and any trailing slash dropped.

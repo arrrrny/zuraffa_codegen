@@ -260,6 +260,61 @@ void main() {
     expect(result.reasons, hasLength(2));
     expect(result.reasons.first, contains('NoIdentity'));
     expect(result.reasons.last, contains('Ephemeral'));
+    // The messages are user-facing diagnostics, pinned verbatim: `use-case` is
+    // the spelling a reader searches for, and `non-empty` is the instruction.
+    expect(
+      result.reasons.last,
+      contains('is not durable: ephemeral use-case emission is disabled'),
+    );
+  });
+
+  test('a failing plan carries the durable fix hint verbatim', () async {
+    final plugin = UseCasePlugin(
+      usecases: const [
+        UseCaseSpec(
+          name: 'Ephemeral',
+          outputType: 'Out',
+          intentType: 'In',
+          kind: UseCaseKind.use,
+          dependencies: [],
+        ),
+      ],
+    );
+
+    // Fail closed even when the caller skipped `validate`: a plugin that planned
+    // nothing would look like a successful no-op.
+    await expectLater(
+      plugin.plan(context()),
+      throwsA(
+        isA<ZfaMisuseError>().having(
+          (ZfaMisuseError e) => e.fixHint,
+          'fixHint',
+          contains(
+            'set "durable": true with non-empty "identityFields" and "phases"',
+          ),
+        ),
+      ),
+    );
+  });
+
+  test('a multi-problem validation names how many specs failed', () async {
+    final plugin = UseCasePlugin(
+      usecases: const [
+        UseCaseSpec(
+          name: 'Ephemeral',
+          outputType: 'Out',
+          intentType: 'In',
+          kind: UseCaseKind.use,
+          dependencies: [],
+        ),
+      ],
+    );
+    final result = await plugin.validate(
+      PluginContext(generation: context(), capabilities: const {}),
+    );
+    // The summary line is surfaced by the CLI, so it is pinned: the count and
+    // the `use-case` compound are the two halves a reader parses.
+    expect(result.message, contains('use-case spec problem(s)'));
   });
 
   test('an empty use-case list plans no operations', () async {
