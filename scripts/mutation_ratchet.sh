@@ -197,14 +197,30 @@ SWEEP_OUT="$WORK/sweep-out"
 rm -rf "$SWEEP_OUT"
 dart run mutation_test "$WORK/batch.xml" -f all -o "$SWEEP_OUT" >/dev/null 2>&1 || true
 
+# A sweep that wrote no report is not a clean batch. Without this check a
+# `mutation_test` that died early (a bad command, an unresolvable config) would
+# look exactly like zero survivors, and the promotion would land unmeasured.
+SWEEP_REPORT="$SWEEP_OUT/mutation-test.xunit.xml"
+if [ ! -f "$SWEEP_REPORT" ]; then
+    cp "$WORK/registry.bak" "$REGISTRY"
+    cp "$WORK/manifest.bak" "$MANIFEST"
+    echo "mutation_ratchet: the sweep produced no report at $SWEEP_REPORT —" >&2
+    echo "  refusing to call an unmeasured batch clean; batch reverted" >&2
+    exit 2
+fi
+if ! grep -q '<testcase' "$SWEEP_REPORT"; then
+    cp "$WORK/registry.bak" "$REGISTRY"
+    cp "$WORK/manifest.bak" "$MANIFEST"
+    echo "mutation_ratchet: the report records no mutant at all — the sweep" >&2
+    echo "  measured nothing; batch reverted" >&2
+    exit 2
+fi
+
 : > "$REPORT"
-python3 - "$SWEEP_OUT" "$REPORT" <<'PY'
-import glob, html, os, re, sys
-outdir, report = sys.argv[1], sys.argv[2]
-candidates = glob.glob(os.path.join(outdir, '*.xml'))
-if not candidates:
-    sys.exit(0)
-source = open(candidates[0]).read()
+python3 - "$SWEEP_REPORT" "$REPORT" <<'PY'
+import html, re, sys
+source = open(sys.argv[1]).read()
+report = sys.argv[2]
 rows = []
 for m in re.finditer(r'<testcase\b([^>]*?)>(.*?)</testcase>', source, re.S):
     if '<failure' not in m.group(2):
@@ -218,8 +234,31 @@ if rows:
 PY
 
 if [ -s "$REPORT" ]; then
+    survivors="$(grep -cE '^Mutation:' "$REPORT")"
+    mass="$(awk -F'\t' '{s+=$1} END {print s+0}' "$WORK/batch.txt")"
     echo "mutation_ratchet: survivors — the batch cannot land yet:"
     grep -E "^File:|^Line:|^Mutation:" "$REPORT" | sed 's/^/    /' || true
+
+    # Every mutant surviving is a signature, not a coincidence. The scope's
+    # <command> is the suite a mutant is judged by; when a promoted file's tests
+    # live outside it (the backlog spans lib/src/cli and lib/src/dda, while the
+    # command runs only test/mutation, test/core/builder and test/plugins) no
+    # test executes at all, so every mutant survives and the report reads exactly
+    # like a file with no assertions. Saying which it is saves the next pass from
+    # chasing assertions that already exist.
+    if [ "$survivors" -gt 0 ] && [ "$survivors" -eq "$mass" ]; then
+        {
+            echo
+            echo 'EVERY mutant in this batch survived ('"$survivors"' of '"$mass"'). That is the'
+            echo 'signature of a <command> that does not run the promoted files'"'"' tests, not'
+            echo 'of three files with no assertions: the scope runs'
+            echo '  dart test test/mutation test/core/builder test/plugins'
+            echo 'while the backlog reaches lib/src/cli/** and lib/src/dda/**. Widen the'
+            echo '<command> to a suite that exercises these files BEFORE promoting them'
+            echo 'again (AGENTS.md rule 13). Do not add exemptions to explain this away.'
+        } | tee -a "$REPORT"
+    fi
+
     fail_verdict "survivors in the promoted batch"
 fi
 
