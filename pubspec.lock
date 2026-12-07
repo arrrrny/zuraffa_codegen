@@ -701,9 +701,9 @@ packages:
     dependency: "direct dev"
     description:
       name: zuraffa_mutation_gate
-      sha256: a234b441cdb75e388ee3eb2fa8489c3370ec20b980b47a63bc9d4c32583137e7
+      sha256: "9b53299122a89bb2958477fd8606839ad0f7763f29498aafa81582f414473b05"
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.1"
+    version: "0.6.0"
 sdks:
   dart: ">=3.14.0 <4.0.0"

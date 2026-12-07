@@ -18,6 +18,9 @@
 #     Gate the diff, as CI does:
 #       [--base <ref>] [--head <ref>] [--report <xml>] [--require-report]
 #       [--shard <i>/<n>]
+#                            (`--shard` sweeps a slice for `--run` and
+#                            planning; it cannot grade a report — grade the
+#                            config the sweep wrote, via `--scope`. Gate 0.6.0.)
 #   scripts/mutation_gate.sh --emit-shard-config <i>/<n> <out.xml>
 #   scripts/mutation_gate.sh --list-scope
 #   scripts/mutation_gate.sh --measure-weights <table> --out <dir>
