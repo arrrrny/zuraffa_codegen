@@ -64,13 +64,10 @@ class CompositeScaffolder extends ZuraffaCodegenPlugin {
 
   @override
   Future<GenerationPlan> plan(GenerationContext context) async {
+    final path = 'lib/src/skin/${_snake(_surfaceName)}.dart';
+    final content = emit();
     return GenerationPlan(
-      operations: [
-        FileOperation.create(
-          path: 'lib/src/skin/${_snake(_surfaceName)}.dart',
-          content: emit(),
-        ),
-      ],
+      operations: [FileOperation.create(path: path, content: content)],
     );
   }
 

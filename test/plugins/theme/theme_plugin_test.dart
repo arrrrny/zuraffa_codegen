@@ -39,7 +39,13 @@ void main() {
     test('provides the theme capability and depends on nothing', () {
       final plugin = ThemePlugin(spec: spec);
       expect(plugin.id, 'theme');
-      expect(plugin.name, isNotEmpty);
+      // Exact, not `isNotEmpty`: the name is surfaced in the plugin catalog and
+      // the capability report, and a non-empty check survives any single-character
+      // edit to it (`+` -> `-` in the token list included).
+      expect(
+        plugin.name,
+        'Theme plugin (ZfaThemeSpec tokens + reactive ThemeService)',
+      );
       expect(plugin.provides, contains(Capability.theme));
       expect(plugin.dependsOn, isEmpty);
     });
@@ -106,6 +112,16 @@ void main() {
       // Override holds an explicit mode and clears it back to system.
       expect(source, contains('this._mode'));
       expect(source, contains("return 'system';"));
+
+      // The docs are emitted surface, not commentary: the override provider
+      // explains what it is for, and why its platform source is empty. Dropping
+      // either `docs:` list leaves a provider nobody can tell apart from the
+      // system one at the call site.
+      expect(
+        source,
+        contains('Holds an explicit mode override and clears it back'),
+      );
+      expect(source, contains('the override provider has no platform source'));
     });
 
     test('Override provider round-trips setOverride -> clearOverride', () {
