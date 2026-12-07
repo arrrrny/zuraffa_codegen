@@ -281,9 +281,14 @@ class I18nPlugin extends ZuraffaCodegenPlugin {
     return (keys: keys, error: null);
   }
 
+  /// The locale a locale-file path declares.
+  ///
+  /// [path] arrives from [_localeFiles], which has already normalized Windows
+  /// separators — so this splits on `'/'` and does not normalize again. A second
+  /// `replaceAll` here is unreachable defensive code: no test can reach it (the
+  /// sweep could not), which makes it a source-shape finding, not coverage debt.
   String _localeOf(String path) {
-    final normalized = path.replaceAll('\\', '/');
-    final name = normalized.split('/').last;
+    final name = path.split('/').last;
     return name.endsWith('.json')
         ? name.substring(0, name.length - '.json'.length)
         : name;

@@ -6,6 +6,15 @@ on:
     branches: [master, main]
   workflow_dispatch:
 
+# One run per ref. Without this every push queues another full set (four
+# workflows, one commit each) and nothing supersedes them: a morning of pushes
+# leaves a dozen queued runs and the newest head waits behind its own ancestors.
+# A PR supersedes its predecessor; a push keeps running (so a commit gets
+# verified) but the queue collapses to running + one pending (zuraffa_codegen).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   dart_sdk_version: "3.14.0"
 

@@ -1,0 +1,60 @@
+# CI queue janitor — cancel the runs that can never be anybody's verdict.
+#
+# Concurrency groups stop a *newer* run from queueing behind an older one, but
+# they cannot help once the ref stops moving: a PR that merges while its run is
+# still queued leaves that run with nothing newer coming, so it holds a slot
+# forever. The same happens to a force-pushed branch's queued run and to a run
+# from before a group key existed.
+#
+# `scripts/ci_queue_janitor.sh` cancels exactly those three shapes and nothing
+# else: never an in-progress run (its work is already paid for), never the
+# default branch's committed runs (bisecting needs each verdict), never a tag
+# build, never a release/publish workflow.
+#
+# Every 30 minutes is enough: the queue stalls are measured in hours, and a
+# stale run costs nothing while it waits.
+name: CI queue janitor
+
+on:
+  schedule:
+    - cron: '13,43 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Report what would be cancelled, cancel nothing'
+        type: boolean
+        default: false
+      max_age_hours:
+        description: 'Also cancel any run queued longer than this many hours (0 = off)'
+        required: false
+        default: '0'
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: read
+
+jobs:
+  janitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+      MAX_AGE_HOURS: ${{ github.event.inputs.max_age_hours || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cancel stale queued runs
+        run: |
+          set -euo pipefail
+          args=(--repo "$REPO" --max-age-hours "$MAX_AGE_HOURS")
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          bash scripts/ci_queue_janitor.sh "${args[@]}"
