@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zuraffa_mutation_gate/zuraffa_mutation_gate.dart';
 
 /// The committed partition table must describe the committed scope.
 ///
@@ -68,7 +69,71 @@ void main() {
             'the table):\n${stale.join('\n')}',
       );
     });
+
+    test('the shards the workflow runs are a balanced slice of that mass', () {
+      final scoped = _entries(
+        File('mutation-scope.xml').readAsStringSync(),
+        'file',
+      );
+      final table = _table(File('mutation-weights.txt').readAsStringSync());
+      final count = _shardCount(
+        File('.github/workflows/mutation-gate.yaml').readAsStringSync(),
+      );
+
+      // The same partition `--emit-shard-config i/n` derives, from the same
+      // package, so this cannot prove a partition CI does not run.
+      final plan = ShardPlan.partition(
+        files: scoped,
+        count: count,
+        weights: table,
+      );
+      expect(
+        plan.assigned,
+        scoped,
+        reason: 'the shards must cover the scope exactly once',
+      );
+
+      final masses = <int>[
+        for (final shard in plan.shards)
+          shard.fold<int>(
+            0,
+            (int sum, String file) => sum + (table[file] ?? 0),
+          ),
+      ];
+      final mean = masses.reduce((int a, int b) => a + b) / count;
+      final heaviest = masses.reduce((int a, int b) => a > b ? a : b);
+      expect(
+        heaviest,
+        lessThan(2 * mean),
+        reason:
+            'shard masses $masses: the heaviest shard is $heaviest mutants, '
+            'twice the mean ${mean.toStringAsFixed(1)} or more — re-partition '
+            'instead of letting one shard set the gate wall time',
+      );
+    });
   });
+}
+
+/// The `<path> <mass>` rows of a weights table, comments skipped.
+Map<String, int> _table(String source) {
+  final table = <String, int>{};
+  for (final line in source.split('\n')) {
+    final trimmed = line.trim();
+    if (trimmed.isEmpty || trimmed.startsWith('#')) continue;
+    final parts = trimmed.split(RegExp(r'\s+'));
+    if (parts.length < 2) continue;
+    table[parts.first] = int.tryParse(parts[1]) ?? 0;
+  }
+  return table;
+}
+
+/// The shard count the mutation workflow declares.
+int _shardCount(String workflow) {
+  final match = RegExp(r'shard_count:\s*"(\d+)"').firstMatch(workflow);
+  if (match == null) {
+    throw StateError('mutation-gate.yaml declares no shard_count');
+  }
+  return int.parse(match.group(1)!);
 }
 
 /// The text of every `<tag>…</tag>` in [xml], trimmed.

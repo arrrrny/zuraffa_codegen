@@ -30,7 +30,7 @@ on:
 
 env:
   dart_sdk_version: "3.14.0"
-  # 14, not 12: issue #184 widened the scope to 72 files / 494 measured mutants
+  # 14, not 12: issue #184 widened the scope to 72 files / 500 measured mutants
   # (`scripts/mutation_gate.sh --measure-weights`), and a shard is a slice of
   # MASS. What that buys is a smaller MEDIAN shard, not a shorter gate: a
   # sharded sweep finishes when its largest shard does, and
@@ -46,7 +46,9 @@ env:
   # scoped file contributes, so slices carry equal *work* rather than equal file
   # counts. Regenerate when the scope changes:
   #   bash scripts/mutation_gate.sh --measure-weights mutation-weights.txt
-  # A file missing from the table is swept with mass 0 — correct, just unbalanced.
+  # A file missing from the table is swept with mass 0, so the aggregator
+  # fails closed on a table that does not describe the scope (see the shard
+  # evidence step).
 
 concurrency:
   group: mutation-gate-${{ github.ref }}
@@ -277,6 +279,19 @@ jobs:
             echo "FAIL: $SCOPE resolves to no files" >&2
             exit 1
           fi
+
+          # The partition table must describe this scope. A scoped file the
+          # table does not name is swept with mass 0: its shard looks light,
+          # finishes last, and the imbalance the mass partition removed comes
+          # back silently. Fail closed instead of sweeping blind.
+          awk '!/^#/ && NF {print $1}' mutation-weights.txt \
+            | sort -u > weighted.txt
+          if ! diff -u expected.txt weighted.txt; then
+            echo "FAIL: mutation-weights.txt does not describe $SCOPE (diff above)." >&2
+            echo "Re-measure it: bash scripts/mutation_gate.sh --measure-weights mutation-weights.txt --out mutation-out" >&2
+            exit 1
+          fi
+          echo "PASS: mutation-weights.txt names exactly the $SCOPE files"
 
           present="$(ls shards/shard-*.xml 2>/dev/null | wc -l | tr -d ' ')"
           echo "shard manifests present: $present/$SHARD_COUNT"
