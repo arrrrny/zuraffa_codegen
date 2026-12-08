@@ -28,7 +28,10 @@ void main() {
     final File file = File(path);
     expect(file.existsSync(), isTrue, reason: 'missing $path');
     final YamlMap doc = loadYaml(file.readAsStringSync()) as YamlMap;
-    final YamlMap environment = doc['environment'] as YamlMap;
+    final Object? environment = doc['environment'];
+    if (environment is! YamlMap) {
+      fail('$path declares no environment: block');
+    }
     final Object? sdk = environment['sdk'];
     if (sdk is! String) {
       fail('$path declares no environment.sdk');
@@ -41,7 +44,10 @@ void main() {
     final File file = File(path);
     expect(file.existsSync(), isTrue, reason: 'missing $path');
     final YamlMap lock = loadYaml(file.readAsStringSync()) as YamlMap;
-    final YamlMap sdks = lock['sdks'] as YamlMap;
+    final Object? sdks = lock['sdks'];
+    if (sdks is! YamlMap) {
+      fail('$path records no sdks: block');
+    }
     final Object? dart = sdks['dart'];
     if (dart is! String) {
       fail('$path records no sdks.dart floor');
@@ -68,7 +74,7 @@ void main() {
     );
   });
 
-  test('example/pubspec.lock resolves at the example\'s declared SDK floor', () {
+  test('the lock floor stays inside the example\'s declared SDK floor', () {
     final VersionConstraint declared = sdkFloor('example/pubspec.yaml');
     final VersionConstraint locked = lockFloor('example/pubspec.lock');
     expect(
@@ -82,6 +88,20 @@ void main() {
           'job fails before it builds anything. Regenerate it in the same '
           'commit as the bump:\n'
           '  cd example && dart pub get',
+    );
+    expect(
+      locked.allowsAll(declared),
+      isTrue,
+      reason:
+          'example/pubspec.lock records `sdks: dart: "$locked"`, above the '
+          '`sdk: $declared` the example declares: a resolved dependency now '
+          'needs a newer SDK than the example admits, so `cd example && '
+          'dart pub get` fails on an SDK the `environment:` still claims to '
+          'support. Unlike the case above, regenerating the lock reproduces '
+          'it — raise the declaration instead:\n'
+          '  example/pubspec.yaml\n'
+          '  environment:\n'
+          '    sdk: $locked',
     );
   });
 }
