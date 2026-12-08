@@ -3,7 +3,10 @@
 #
 # Three byte-identical copies: zorphy, zuraffa_core, zuraffa_codegen. Edit all
 # three in one change — the same rule `ci_queue_janitor.sh` follows — and check
-# with `md5 -q scripts/ci_failure_triage.sh` across the three trees.
+# with `md5 -q scripts/ci_failure_triage.sh` across the three trees. While the
+# close-query fix (zorphy#840, zuraffa_core#144, zuraffa_codegen#218) lands the
+# copies diverge; this comment is copy-agnostic on purpose so each PR can carry
+# it verbatim and `md5 -q` matches again once all three merge.
 #
 # The mutation ratchet proved the shape: a scheduled job that finds what is
 # broken, writes it down where a human will see it, and needs no one watching.
@@ -384,10 +387,38 @@ print("\t".join(m.group(2, 3, 5)) if m else "")
         [ -z "$parsed" ] && continue
         IFS=$'\t' read -r workflow branch at <<< "$parsed"
 
+        # `gh` binds no jq variable: `--jq` takes the program and nothing else,
+        # so `--jq --arg at "$at" '…'` hands gh one positional per extra token and
+        # it answers `unknown command "at" for "gh run list"` — a query that can
+        # never return a run. (That is why a recovered issue never closed itself.)
+        # Pick the run NEWER than the filing here instead; python3 already parses
+        # every other timestamp in this script, and it compares offsets properly.
         local green
         green="$(gh run list --repo "$REPO" --workflow "$workflow" --branch "$branch" \
-            --status success --limit 5 --json createdAt,url \
-            --jq --arg at "$at" '.[] | select(.createdAt > $at) | .url' 2>/dev/null | head -1 || true)"
+            --status success --limit 5 --json createdAt,url 2>/dev/null \
+            | python3 -c '
+import datetime, json, sys
+try:
+    since = datetime.datetime.fromisoformat(sys.argv[1].replace("Z", "+00:00"))
+except (IndexError, ValueError):
+    sys.exit(0)              # an unparseable filing date closes nothing
+if since.tzinfo is None:
+    since = since.replace(tzinfo=datetime.timezone.utc)
+try:
+    runs = json.load(sys.stdin)
+except json.JSONDecodeError:
+    runs = []
+newer = []
+for run in runs:
+    try:
+        when = datetime.datetime.fromisoformat(str(run["createdAt"]).replace("Z", "+00:00"))
+    except (KeyError, ValueError):
+        continue
+    if when > since:
+        newer.append((when, run["url"]))
+newer.sort()
+print(newer[0][1] if newer else "")
+' "$at" 2>/dev/null || true)"
         [ -z "$green" ] && continue
 
         if [ "$DRY_RUN" = "1" ]; then
