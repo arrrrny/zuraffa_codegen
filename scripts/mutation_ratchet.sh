@@ -354,4 +354,23 @@ PY
 # measured something and found nothing", which this pass did not do.
 rm -f "$REPORT"
 
+# A promotion is not finished until the partition knows about it: a scoped file
+# with no row in `mutation-weights.txt` sweeps with mass 0 and lands in whichever
+# slice has room, and `test/release/mutation_weights_inventory_test.dart` fails on
+# exactly that. Re-measure the table for the wider scope on the same branch.
+if [ -f mutation-weights.txt ]; then
+    # Through the adapter, like the census above: `--measure-weights` with no
+    # `--scope` measures the committed `mutation-scope.xml`, which is the scope we
+    # just widened.
+    if scripts/mutation_gate.sh --measure-weights "$WORK/rewoven.txt" \
+            --out "$WORK/reweigh" >/dev/null 2>&1; then
+        cp "$WORK/rewoven.txt" mutation-weights.txt
+    else
+        cp "$WORK/registry.bak" "$REGISTRY"
+        git checkout -- mutation-scope.xml 2>/dev/null || true
+        echo "mutation_ratchet: could not re-measure mutation-weights.txt — batch reverted" >&2
+        exit 1
+    fi
+fi
+
 echo "mutation_ratchet: batch landed cleanly"
