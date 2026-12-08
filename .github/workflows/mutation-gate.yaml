@@ -94,12 +94,20 @@ jobs:
               base="HEAD~1"
             fi
           fi
-          changed="$(git diff --name-only "$base"...HEAD || true)"
-          if printf '%s\n' "$changed" | grep -Eq '^(lib/|mutation-scope\.xml$|scripts/mutation_gate\.sh$)'; then
+          # One authority (`scripts/mutation_scope_delta.sh`), byte-identical in
+          # zorphy, zuraffa_core and here. It judges the manifests this tree
+          # actually has — `mutation-scope.xml` plus the catalog and di-bootstrap
+          # manifests — and it counts a manifest only when the file set or the
+          # test command changed, so re-indenting the scope cannot schedule
+          # fourteen shard sweeps to re-prove identical mutants. A base it cannot
+          # resolve exits 2, which `set -e` turns into a red job rather than a
+          # silent "no sweep".
+          delta="$(bash scripts/mutation_scope_delta.sh "$base")"
+          if printf '%s\n' "$delta" | grep -qx 'required=true'; then
             echo "sweep=true" >> "$GITHUB_OUTPUT"
           else
             echo "sweep=false" >> "$GITHUB_OUTPUT"
-            echo "mutation sweep not required: the diff reaches no scoped source"
+            echo "mutation sweep not required: the diff changes nothing the sweep judges"
           fi
 
   mutation-scope-shards:
