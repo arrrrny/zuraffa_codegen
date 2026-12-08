@@ -22,7 +22,11 @@ import '../../core/transaction/file_operation.dart';
 
 /// One use case to emit.
 class UseCaseSpec {
-  /// The use-case class name.
+  /// The use-case name, written with or without the `UseCase` suffix.
+  ///
+  /// [resolvedClassName] owns the class name and [resolvedTaskName] the task
+  /// name and file stem, so both spellings of one use case emit one class, one
+  /// registry helper and one file.
   final String name;
 
   /// The success output type `O`.
@@ -69,6 +73,17 @@ class UseCaseSpec {
     this.identityFields = const [],
     this.phases = const [],
   });
+
+  /// The emitted class name: [name] with exactly one `UseCase` suffix.
+  ///
+  /// Shares [useCaseClassName] with the AST emitter and the `code_builder`
+  /// factory, so every spelling of the same use case resolves one class
+  /// (zuraffa_codegen#171).
+  String get resolvedClassName => useCaseClassName(name);
+
+  /// The durable task name behind [name]: [resolvedClassName] without its
+  /// `UseCase` suffix, and the stem the emitted file is named after.
+  String get resolvedTaskName => useCaseTaskName(name);
 
   /// Every reason this spec cannot be emitted, in the order checked.
   List<String> get problems => [
@@ -126,13 +141,39 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
       );
     }
 
+    // Two spellings of one use case now converge on one file stem, so a batch
+    // that names the same use case twice would reach
+    // `GenerationTransaction.validate` as a bare "duplicate operation in one
+    // batch" — a message that names neither spelling. Fail here instead, where
+    // both can be named (zuraffa_codegen#171).
+    final byStem = <String, String>{};
+    for (final spec in usecases) {
+      final stem = snakeCase(spec.resolvedTaskName);
+      final previous = byStem[stem];
+      if (previous != null) {
+        throw ZfaMisuseError(
+          'use cases "$previous" and "${spec.name}" both resolve to '
+          'lib/src/domain/usecases/$stem.dart (zuraffa_codegen#171)',
+          fixHint:
+              'declare the use case once — the `UseCase` suffix is optional, '
+              'so both spellings name the same class, task and file',
+        );
+      }
+      byStem[stem] = spec.name;
+    }
+
     final operations = <FileOperation>[
       for (final spec in usecases)
         FileOperation.create(
-          path: 'lib/src/domain/usecases/${snakeCase(spec.name)}.dart',
+          // The file stem is the durable task name, so a spec written with or
+          // without the `UseCase` suffix lands on the same path as its sibling
+          // class (zuraffa_codegen#171).
+          path:
+              'lib/src/domain/usecases/'
+              '${snakeCase(spec.resolvedTaskName)}.dart',
           content: CodeBuilderFactory.emit(
             UseCaseFactory.durableUseCase(
-              name: spec.name,
+              name: spec.resolvedClassName,
               inputType: spec.intentType,
               outputType: spec.outputType,
               version: spec.version,
