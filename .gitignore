@@ -1,5 +1,19 @@
 .dart_tool/
 pubspec_overrides.yaml
+# …except the one deliberate override: `zuraffa_mutation_gate 0.7.0` is
+# publish-blocked on pub.dev's per-day limit, so the gate resolves from a
+# pinned git ref until it clears. Committed because CI needs it; delete the
+# file (and this negation) once 0.7.0 is published.
+!pubspec_overrides.yaml
+
+# Sweep output is scratch, never a committed claim: `--measure-weights` and
+# `--run` write their reports here, and only the tracked `shard-scope.xml`
+# fixture belongs in the tree.
+mutation-out/*.html
+mutation-out/*.md
+mutation-out/*.xml
+mutation-out/lib/
+!mutation-out/shard-scope.xml
 *.lock
 !pubspec.lock
 coverage/
