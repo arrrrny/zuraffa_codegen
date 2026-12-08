@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 
 /// The Layer 3 capability-axis factory (ZCG-011 / issue #110).
 ///
@@ -335,5 +336,69 @@ final class PersistedSessionProvider implements SessionService {
         );
       },
     );
+  });
+
+  group('CapabilityFactory capability axis', () {
+    test('the emittable set is exactly the manifest default', () {
+      expect(
+        CapabilityFactory.capabilityNames,
+        ManifestReader.kCapabilities,
+        reason:
+            'a capability the manifest may declare must have an emitter, and an '
+            'emittable capability must be declarable — the two drifted before '
+            '(six declared with no emitter, three emitted but undeclared)',
+      );
+    });
+
+    test('no capability emits nothing', () {
+      final ops = const CapabilityFactory().emit(
+        coreVersion: '8.0.0-dev.13',
+        capabilities: const <String>[],
+      );
+      expect(ops, isEmpty);
+    });
+
+    test('one capability emits exactly its providers', () {
+      final ops = const CapabilityFactory().emit(
+        coreVersion: '8.0.0-dev.13',
+        capabilities: const <String>['session'],
+      );
+      expect(ops.map((o) => o.path), <String>[
+        'lib/src/capabilities/in_memory_session_provider.dart',
+        'lib/src/capabilities/persisted_session_provider.dart',
+      ]);
+    });
+
+    test('every declared capability resolves to at least one provider', () {
+      for (final name in CapabilityFactory.capabilityNames) {
+        expect(
+          CapabilityFactory.resolve(<String>[name]),
+          isNotEmpty,
+          reason: '$name is declared but resolves to no provider',
+        );
+      }
+    });
+
+    test('an unknown capability fails closed with the emittable set', () {
+      expect(
+        () => CapabilityFactory.resolve(const <String>['biometrics']),
+        throwsA(
+          isA<ArgumentError>()
+              .having(
+                (error) => error.invalidValue,
+                'invalidValue',
+                'biometrics',
+              )
+              .having(
+                (error) => error.message,
+                'message',
+                allOf(contains('clock'), contains('session')),
+              ),
+        ),
+        reason:
+            'a v7-only capability must be rejected, not silently emitted as '
+            'nothing — that silence is how six dead capabilities survived',
+      );
+    });
   });
 }

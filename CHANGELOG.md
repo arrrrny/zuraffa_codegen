@@ -1,3 +1,26 @@
+## 8.0.0-dev.14
+
+- **The capability axis is load-bearing.** `Manifest.capabilities` now drives
+  the capability providers `zfa self-host emit` writes, and the two vocabularies
+  are one: `CapabilityFactory.capabilityProviders` is the only set a manifest may
+  declare, and `ManifestReader.kCapabilities` is that same set. Before, the
+  manifest listed **nine** capabilities of which **six had no emitter**
+  (`secure_storage`, `biometrics`, `share`, `clipboard`, `app_update`, `device`,
+  `mcp`) while three emittable ones (`clock`, `random_id`, `crypto_hash`) were
+  emitted unconditionally and never declared — so the facade shipped providers
+  nobody asked for and silently dropped capabilities somebody did. Declaring an
+  unemittable name now fails closed with `ArgumentError` listing the emittable
+  set instead of emitting nothing.
+  `kCapabilities` is now `clock`, `crypto_hash`, `i18n`, `random_id`, `session`
+  — the five that fit the facade's dependency floor (`zuraffa_core`, `crypto`,
+  `uuid`, `zorphy_annotation`).
+- **The persisted data sources write and hydrate for real** (#192, #193): the
+  four `ZfaStore` data sources take a `PersistentStoreRows` seam and emit
+  `lib/src/persistence/persistent_rows.dart`, so a facade's persistence path is
+  exercised rather than stubbed. This is a **breaking change to the emitted
+  facade** — `zuraffa` and `zuraffa_flutter` must be re-emitted against this
+  release (their `8.0.0-dev.13` trees predate it).
+
 ## 8.0.0-dev.13
 
 - **The Layer 3 pins are read from the kernel, never literals.** `zfa self-host

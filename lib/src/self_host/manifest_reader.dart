@@ -256,17 +256,22 @@ final class ManifestReader {
   /// The `zorphy_annotation` floor used when the core package cannot be read.
   static const String defaultZorphyAnnotationConstraint = '^3.0.2';
 
-  /// The nine capabilities the three-layer split requires Layer 3 to adapt.
+  /// The capabilities Layer 3 adapts, and the only ones it may declare.
+  ///
+  /// Must equal `CapabilityFactory.capabilityNames`: a name here without an
+  /// emitter is a manifest that silently emits nothing, and a name the factory
+  /// can emit but this list omits is a capability nobody can ask for. The pair
+  /// is pinned by `test/self_host/capability_factory_test.dart`.
+  ///
+  /// The v7 line also shipped `secure_storage`, `biometrics`, `share`,
+  /// `clipboard`, `app_update`, `device` and `mcp`; none has an emitter, and
+  /// none is in the v8 facade.
   static const List<String> kCapabilities = <String>[
-    'session',
-    'secure_storage',
-    'biometrics',
-    'share',
-    'clipboard',
-    'app_update',
-    'device',
+    'clock',
+    'crypto_hash',
     'i18n',
-    'mcp',
+    'random_id',
+    'session',
   ];
 
   /// The five Flutter-bridge widgets Layer 3 exposes.
