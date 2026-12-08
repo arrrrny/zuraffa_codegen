@@ -6,10 +6,13 @@ pubspec_overrides.yaml
 # file (and this negation) once 0.7.0 is published.
 !pubspec_overrides.yaml
 
-# Sweep output. `mutation-out/shard-scope.xml` is a committed fixture, so the
-# directory cannot be ignored outright — the reports beside it can.
-mutation-out/**/*.html
+# Sweep output is scratch, never a committed claim: `--measure-weights` and
+# `--run` write their reports here, and only the tracked `shard-scope.xml`
+# fixture belongs in the tree.
+mutation-out/*.html
+mutation-out/*.md
 mutation-out/*.xml
+mutation-out/lib/
 !mutation-out/shard-scope.xml
 *.lock
 !pubspec.lock
