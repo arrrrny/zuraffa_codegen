@@ -26,16 +26,16 @@ on:
 
 env:
   dart_sdk_version: "3.14.0"
-  # 14, not 12: issue #184 widened the scope to 72 files / 506 measured mutants
+  # 14, not 12: issue #184 widened the scope to 72 files / 494 measured mutants
   # (`scripts/mutation_gate.sh --measure-weights`), and a shard is a slice of
   # MASS. What that buys is a smaller MEDIAN shard, not a shorter gate: a
   # sharded sweep finishes when its largest shard does, and
   # `--emit-shard-plan i/n` over the measured census puts
   # `lib/src/plugins/i18n/i18n_plugin.dart` (51 mutants) alone in shard 0 at
-  # both counts — the rest is 41-42 at 12 shards and 35 at 14. Bump this only if
-  # the median is what you are buying. The matrix below must list exactly this
-  # many shards: the aggregator fails a run whose artifact count disagrees with
-  # `shard_count`.
+  # both counts — the rest is 40-41 at 12 shards and 34-35 at 14. Bump this
+  # only if the median is what you are buying. The matrix below must list
+  # exactly this many shards: the aggregator fails a run whose artifact count
+  # disagrees with `shard_count`.
   shard_count: "14"
   scope: mutation-scope.xml
   # Mass-weighted partition: `mutation-weights.txt` is the mutant mass each
