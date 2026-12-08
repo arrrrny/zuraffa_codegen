@@ -1,6 +1,7 @@
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
 /// The `package:zuraffa` Layer 3 emitter (ZCG-011 / issue #45).
@@ -253,6 +254,166 @@ final class SystemClockProvider implements ClockService {
   }
 }
 ''');
+    });
+  });
+
+  /// The axis selection `--axes` drives (issue #201): one Layer 3 axis can land
+  /// on its own, because a consumer's per-axis chain moves the pin for exactly
+  /// one axis at a time and the first step used to take the whole facade.
+  group('ZuraffaPackageEmitter --axes selection', () {
+    /// The three files every selection derives (barrel, pubspec, smoke test).
+    const shared = <String>[
+      'lib/zuraffa.dart',
+      'pubspec.yaml',
+      'test/smoke_test.dart',
+    ];
+
+    Map<String, String> emitWith(Set<SelfHostAxis> axes) => {
+      for (final op in ZuraffaPackageEmitter().emit(manifest, axes: axes))
+        op.path: op.content!,
+    };
+
+    test('emits only the selected axis files', () {
+      final capabilityOnly = emitWith({SelfHostAxis.capability});
+
+      // The two capabilities the fixture manifest declares (`clock`,
+      // `session`) expand to eight providers, and nothing else is written.
+      expect(capabilityOnly.keys.toSet(), <String>{
+        ...shared,
+        'lib/src/capabilities/in_memory_session_provider.dart',
+        'lib/src/capabilities/map_i18n_provider.dart',
+        'lib/src/capabilities/persisted_session_provider.dart',
+        'lib/src/capabilities/seeded_random_id_provider.dart',
+        'lib/src/capabilities/sha256_crypto_hash_provider.dart',
+        'lib/src/capabilities/system_clock_provider.dart',
+        'lib/src/capabilities/uuid_random_id_provider.dart',
+        'lib/src/capabilities/virtual_clock_provider.dart',
+      });
+      // The unselected axes leave no file behind — each factory is skipped, not
+      // emptied.
+      for (final path in capabilityOnly.keys) {
+        expect(path, anyOf(startsWith('lib/src/capabilities/'), isIn(shared)));
+      }
+    });
+
+    test('each axis selects only its own files', () {
+      Set<String> pathsOf(SelfHostAxis axis) =>
+          emitWith({axis}).keys.toSet().difference(shared.toSet());
+
+      expect(
+        pathsOf(SelfHostAxis.capability),
+        everyElement(startsWith('lib/src/capabilities/')),
+      );
+      expect(
+        pathsOf(SelfHostAxis.persistence),
+        everyElement(startsWith('lib/src/persistence/')),
+      );
+      expect(
+        pathsOf(SelfHostAxis.link),
+        everyElement(startsWith('lib/src/link/')),
+      );
+      expect(
+        pathsOf(SelfHostAxis.di),
+        everyElement(
+          anyOf(
+            startsWith('lib/src/di/'),
+            startsWith('lib/src/infrastructure/durable/'),
+          ),
+        ),
+      );
+      expect(
+        pathsOf(SelfHostAxis.testing),
+        everyElement(
+          anyOf(
+            startsWith('lib/src/testing/'),
+            equals('lib/zuraffa_testing.dart'),
+          ),
+        ),
+      );
+      // Every axis is non-empty: a selection that emitted nothing would make a
+      // per-axis pin move look landed while nothing changed.
+      for (final axis in SelfHostAxis.ordered) {
+        expect(pathsOf(axis), isNotEmpty, reason: '${axis.wireName} is empty');
+      }
+    });
+
+    test(
+      'the five per-axis emissions plus the shared files are the default',
+      () {
+        final union = <String>{
+          ...shared,
+          for (final axis in SelfHostAxis.ordered) ...emitWith({axis}).keys,
+        };
+
+        expect(emitWith(SelfHostAxis.all).keys.toSet(), union);
+        expect(
+          emitWith(SelfHostAxis.all),
+          emitMap(manifest),
+          reason: 'an absent --axes stays today\'s all-five emission',
+        );
+      },
+    );
+
+    test('the subset barrel re-exports the selected modules only', () {
+      final barrel = emitWith({SelfHostAxis.capability})['lib/zuraffa.dart']!;
+
+      expect(
+        barrel,
+        contains("export 'src/capabilities/system_clock_provider.dart';"),
+      );
+      expect(barrel, isNot(contains("export 'src/persistence/")));
+      expect(barrel, isNot(contains("export 'src/link/")));
+      expect(barrel, isNot(contains("export 'src/di/")));
+      expect(barrel, isNot(contains("export 'src/testing/")));
+      // The curated core surface is selection-independent: every selection
+      // re-exports it.
+      expect(
+        barrel.replaceAll(RegExp(r'\s+'), ' '),
+        contains("export 'package:zuraffa_core/zuraffa_core.dart' show "),
+      );
+    });
+
+    test('the subset pubspec declares only what its own files import', () {
+      final persistence = loadYaml(
+        emitWith({SelfHostAxis.persistence})['pubspec.yaml']!,
+      ) as YamlMap;
+      final persistenceDeps =
+          (persistence['dependencies'] as YamlMap).keys.toList()..sort();
+
+      // `crypto` and `uuid` are capability-only imports: a persistence
+      // selection must not carry them (issue #201).
+      expect(persistenceDeps, <String>['zorphy_annotation', 'zuraffa_core']);
+
+      final testing = loadYaml(
+        emitWith({SelfHostAxis.testing})['pubspec.yaml']!,
+      ) as YamlMap;
+      // `zorphy_annotation` reaches a testing-only selection through the
+      // barrel's re-export, not through an import of its own.
+      expect(
+        (testing['dependencies'] as YamlMap).keys.toList()..sort(),
+        <String>['zorphy_annotation', 'zuraffa_core'],
+      );
+
+      final capability = loadYaml(
+        emitWith({SelfHostAxis.capability})['pubspec.yaml']!,
+      ) as YamlMap;
+      expect(
+        (capability['dependencies'] as YamlMap).keys.toList()..sort(),
+        <String>['crypto', 'uuid', 'zorphy_annotation', 'zuraffa_core'],
+      );
+    });
+
+    test('the smoke test names an axis provider only when it was emitted', () {
+      expect(
+        emitWith({SelfHostAxis.capability})['test/smoke_test.dart']!,
+        contains('SystemClockProvider'),
+      );
+      final persistenceSmoke = emitWith({
+        SelfHostAxis.persistence,
+      })['test/smoke_test.dart']!;
+
+      expect(persistenceSmoke, isNot(contains('SystemClockProvider')));
+      expect(persistenceSmoke, contains('ZfaContext.root()'));
     });
   });
 }

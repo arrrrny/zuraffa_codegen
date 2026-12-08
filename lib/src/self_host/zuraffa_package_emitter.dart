@@ -39,6 +39,7 @@ import 'package:zuraffa_codegen/src/self_host/di_bootstrap_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/link_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart' as codegen;
 
@@ -49,41 +50,58 @@ final class ZuraffaPackageEmitter {
 
   /// Plans every file of the `zuraffa` package, in sorted path order.
   ///
-  /// The five axis factories own their file sets; this emitter composes them,
-  /// then derives the curated barrel from the emitted module paths and appends
-  /// the pubspec and the smoke test. The manifest's `capabilities` / `bridges`
+  /// The five axis factories own their file sets; this emitter composes the
+  /// ones [axes] selects, then derives the curated barrel from the emitted
+  /// module paths, the pubspec from what those files import, and the smoke test
+  /// from what is actually there. The manifest's `capabilities` / `bridges`
   /// lists no longer drive empty adapters — the real capability surface comes
   /// from [CapabilityFactory] (issue #128).
-  List<FileOperation> emit(Manifest manifest) {
+  ///
+  /// [axes] defaults to [SelfHostAxis.all], so a caller that does not state a
+  /// selection gets today's whole-facade emission byte-for-byte (issue #201).
+  List<FileOperation> emit(
+    Manifest manifest, {
+    Set<SelfHostAxis> axes = SelfHostAxis.all,
+  }) {
     final files = <String, String>{};
     final coreVersion = manifest.coreVersion;
 
-    _addAll(
-      files,
-      const CapabilityFactory().emit(
-        coreVersion: coreVersion,
-        capabilities: manifest.capabilities
-            .map((capability) => capability.name)
-            .toList(growable: false),
-      ),
-    );
-    _addAll(files, const PersistenceFactory().emit(coreVersion: coreVersion));
-    _addAll(files, const LinkFactory().emit(coreVersion: coreVersion));
-    _addAll(
-      files,
-      const DiBootstrapFactory().emit(
-        spec: _kAxisSpec,
-        coreVersion: coreVersion,
-      ),
-    );
-    _addAll(
-      files,
-      const TestingFactory().emit(spec: _kAxisSpec, coreVersion: coreVersion),
-    );
+    if (axes.contains(SelfHostAxis.capability)) {
+      _addAll(
+        files,
+        const CapabilityFactory().emit(
+          coreVersion: coreVersion,
+          capabilities: manifest.capabilities
+              .map((capability) => capability.name)
+              .toList(growable: false),
+        ),
+      );
+    }
+    if (axes.contains(SelfHostAxis.persistence)) {
+      _addAll(files, const PersistenceFactory().emit(coreVersion: coreVersion));
+    }
+    if (axes.contains(SelfHostAxis.link)) {
+      _addAll(files, const LinkFactory().emit(coreVersion: coreVersion));
+    }
+    if (axes.contains(SelfHostAxis.di)) {
+      _addAll(
+        files,
+        const DiBootstrapFactory().emit(
+          spec: _kAxisSpec,
+          coreVersion: coreVersion,
+        ),
+      );
+    }
+    if (axes.contains(SelfHostAxis.testing)) {
+      _addAll(
+        files,
+        const TestingFactory().emit(spec: _kAxisSpec, coreVersion: coreVersion),
+      );
+    }
 
     files['lib/zuraffa.dart'] = _barrel(manifest, files.keys);
-    files['pubspec.yaml'] = _pubspec(manifest);
-    files['test/smoke_test.dart'] = _smokeTest(manifest);
+    files['pubspec.yaml'] = _pubspec(manifest, files.values);
+    files['test/smoke_test.dart'] = _smokeTest(manifest, axes);
 
     final paths = files.keys.toList()..sort();
     return [
@@ -123,20 +141,26 @@ final class ZuraffaPackageEmitter {
   );
 
   /// The `zuraffa` pubspec: `zuraffa_core` plus the manifest's runtime-only
-  /// adapters (exactly what the emitted files import — issue #128), and no
+  /// adapters **that the emitted files actually import** (issue #128), and no
   /// tool-time package (the zero-tool-time-deps invariant). The dependency set
   /// is owned by [Manifest.runtimeDependencies]
-  /// (`arrrrny/zuraffa_codegen#99`) — the emitter renders it, never a literal.
-  /// `zorphy_annotation` is added because the curated barrel re-exports the
-  /// `@ZorphyEntity` / `@ZorphyState` / `@ZorphyIntent` archetype annotations,
-  /// which live there, not in core (ZFA-002 / issue #116). The `test`
-  /// dev-dependency lets the emitted package run its own `dart test`
-  /// (`zfa self-host verify` acceptance, issue #128).
-  String _pubspec(Manifest manifest) {
+  /// (`arrrrny/zuraffa_codegen#99`) — the emitter renders it, never a literal —
+  /// and an axis selection narrows it to the adapters its own files reference,
+  /// so `--axes persistence` does not carry the capability axis's `crypto` /
+  /// `uuid` (issue #201). `zorphy_annotation` is added because the curated
+  /// barrel re-exports the `@ZorphyEntity` / `@ZorphyState` / `@ZorphyIntent`
+  /// archetype annotations, which live there, not in core (ZFA-002 / issue
+  /// #116). The `test` dev-dependency lets the emitted package run its own
+  /// `dart test` (`zfa self-host verify` acceptance, issue #128).
+  String _pubspec(Manifest manifest, Iterable<String> emittedSources) {
+    final imported = _importedPackages(emittedSources);
     final deps = <String, String>{
-      ...manifest.runtimeDependencies,
-      'zorphy_annotation': manifest.zorphyAnnotationConstraint,
-      'zuraffa_core': '^${manifest.coreVersion}',
+      for (final entry in manifest.runtimeDependencies.entries)
+        if (imported.contains(entry.key)) entry.key: entry.value,
+      if (imported.contains('zorphy_annotation'))
+        'zorphy_annotation': manifest.zorphyAnnotationConstraint,
+      if (imported.contains('zuraffa_core'))
+        'zuraffa_core': '^${manifest.coreVersion}',
     };
     final lines = <String>[
       'name: zuraffa',
@@ -152,6 +176,26 @@ final class ZuraffaPackageEmitter {
     }
     lines.addAll(<String>['dev_dependencies:', '  test: ^1.25.0']);
     return '${lines.join('\n')}\n';
+  }
+
+  /// The `package:` URIs the emitted [sources] import or re-export, by package
+  /// name.
+  ///
+  /// The scan is over this emitter's **own** output, whose
+  /// `package:`-imported directives `code_builder` renders one per line; it is
+  /// never a scan of an input library, whose types are resolved through the
+  /// analyzer (AGENTS.md rule 1). The `import` / `export` forms both count: the
+  /// barrel contributes `zorphy_annotation` through a re-export, and the
+  /// capability providers contribute `crypto` / `uuid` through imports.
+  Set<String> _importedPackages(Iterable<String> sources) {
+    final packages = <String>{};
+    for (final source in sources) {
+      for (final line in source.split('\n')) {
+        final match = _packageDirective.firstMatch(line.trim());
+        if (match != null) packages.add(match.group(1)!);
+      }
+    }
+    return packages;
   }
 
   /// The `zuraffa` barrel: the **curated** core + annotation public surface
@@ -185,10 +229,11 @@ final class ZuraffaPackageEmitter {
 
   /// The emitted `test/smoke_test.dart`: passing tests that import the facade
   /// barrel, so the package's own `dart test` is green (issue #128). It asserts
-  /// the curated core surface (`ZfaContext.root()`) **and** exercises one real
-  /// emitted axis symbol (`SystemClockProvider`), so the test proves the façade
-  /// surface the axis factories compose rather than core alone.
-  String _smokeTest(Manifest manifest) =>
+  /// the curated core surface (`ZfaContext.root()`) — selection-independent —
+  /// and, when the capability axis is part of [axes], exercises one real
+  /// emitted axis symbol (`SystemClockProvider`), because an axis-provider case
+  /// has to be a symbol that this selection actually emitted (issue #201).
+  String _smokeTest(Manifest manifest, Set<SelfHostAxis> axes) =>
       '${_header(manifest.coreVersion)}\n\n'
       "import 'package:test/test.dart';\n"
       "import '${SpecUrls.zuraffa}';\n"
@@ -197,11 +242,19 @@ final class ZuraffaPackageEmitter {
       "  test('the facade exposes the curated core surface', () {\n"
       '    expect(ZfaContext.root(), isA<ZfaContext>());\n'
       '  });\n'
-      '\n'
-      "  test('the facade wires a real emitted axis provider', () {\n"
-      '    expect(const SystemClockProvider().now(), isA<DateTime>());\n'
-      '  });\n'
+      '${_capabilitySmoke(axes)}'
       '}\n';
+
+  /// The axis-provider smoke case: emitted only when the capability axis is
+  /// selected, since both the assertion and `SystemClockProvider` itself belong
+  /// to that axis (issue #201).
+  String _capabilitySmoke(Set<SelfHostAxis> axes) =>
+      axes.contains(SelfHostAxis.capability)
+      ? '\n'
+            "  test('the facade wires a real emitted axis provider', () {\n"
+            '    expect(const SystemClockProvider().now(), isA<DateTime>());\n'
+            '  });\n'
+      : '';
 
   /// Adds every content-bearing [ops] entry to [files], skipping any operation
   /// that carries no content — the single guard the five axis loops share so
@@ -229,3 +282,9 @@ final class ZuraffaPackageEmitter {
   /// it. Kept on the same prerelease line the generator itself targets
   /// (AGENTS.md version policy).
 }
+
+/// A `package:`-imported directive line: `import 'package:<name>/…'` or
+/// `export 'package:<name>/…'`.
+final RegExp _packageDirective = RegExp(
+  "^(?:import|export) 'package:([^/']+)/",
+);

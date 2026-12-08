@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_verifier.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
@@ -199,5 +200,145 @@ void main() {
 
     expect(result.ok, isFalse);
     expect(result.drifted, isEmpty);
+  });
+
+  /// `--axes` grading (issue #201): the verifier grades the **stated** subset,
+  /// so a per-axis pin move can verify only the axis it moved.
+  group('SelfHostVerifier --axes selection', () {
+    /// Writes the emission of [axes] into the target checkouts.
+    Future<void> seedSelected(Set<SelfHostAxis> axes) async {
+      for (final op in ZuraffaPackageEmitter().emit(manifest, axes: axes)) {
+        final file = File('${zuraffaDir.path}/${op.path}');
+        await file.parent.create(recursive: true);
+        await file.writeAsString(op.content!);
+      }
+      for (final op in ZuraffaFlutterPackageEmitter().emit(manifest)) {
+        final file = File('${zuraffaFlutterDir.path}/${op.path}');
+        await file.parent.create(recursive: true);
+        await file.writeAsString(op.content!);
+      }
+    }
+
+    const capabilityOnly = <SelfHostAxis>{SelfHostAxis.capability};
+
+    test('a matching subset emit verifies clean', () async {
+      await seedSelected(capabilityOnly);
+
+      final result = await SelfHostVerifier().verify(
+        manifest: manifest,
+        zuraffaDir: zuraffaDir.path,
+        zuraffaFlutterDir: zuraffaFlutterDir.path,
+        strict: true,
+        axes: capabilityOnly,
+      );
+
+      expect(result.ok, isTrue, reason: 'drifted: ${result.drifted}');
+      expect(result.outcome, VerifyOutcome.ok);
+    });
+
+    test('an edited file of the selected axis is drift', () async {
+      await seedSelected(capabilityOnly);
+      File('${zuraffaDir.path}/lib/src/capabilities/system_clock_provider.dart')
+          .writeAsStringSync('// manual edit\n');
+
+      final result = await SelfHostVerifier().verify(
+        manifest: manifest,
+        zuraffaDir: zuraffaDir.path,
+        zuraffaFlutterDir: zuraffaFlutterDir.path,
+        strict: true,
+        axes: capabilityOnly,
+      );
+
+      expect(result.ok, isFalse);
+      expect(result.outcome, VerifyOutcome.drift);
+      expect(result.drifted, <String>[
+        'zuraffa/lib/src/capabilities/system_clock_provider.dart',
+      ]);
+    });
+
+    test('a missing file of the selected axis is drift', () async {
+      await seedSelected(capabilityOnly);
+      File('${zuraffaDir.path}/lib/src/capabilities/system_clock_provider.dart')
+          .deleteSync();
+
+      final result = await SelfHostVerifier().verify(
+        manifest: manifest,
+        zuraffaDir: zuraffaDir.path,
+        zuraffaFlutterDir: zuraffaFlutterDir.path,
+        axes: capabilityOnly,
+      );
+
+      expect(result.ok, isFalse);
+      expect(
+        result.drifted,
+        contains('zuraffa/lib/src/capabilities/system_clock_provider.dart'),
+      );
+    });
+
+    test('a file of an unselected axis is neither expected nor drift', () async {
+      await seedSelected(capabilityOnly);
+      // A persistence file left in the checkout by the previous pin: strict
+      // mode must not call it drift, and must not expect it either.
+      final persistence = File(
+        '${zuraffaDir.path}/lib/src/persistence/in_memory_store_datasource.dart',
+      );
+      await persistence.parent.create(recursive: true);
+      persistence.writeAsStringSync('// an axis this run does not grade\n');
+
+      final result = await SelfHostVerifier().verify(
+        manifest: manifest,
+        zuraffaDir: zuraffaDir.path,
+        zuraffaFlutterDir: zuraffaFlutterDir.path,
+        strict: true,
+        axes: capabilityOnly,
+      );
+
+      expect(result.ok, isTrue, reason: 'drifted: ${result.drifted}');
+      expect(
+        result.drifted,
+        isNot(
+          contains(
+            'zuraffa/lib/src/persistence/in_memory_store_datasource.dart',
+          ),
+        ),
+      );
+    });
+
+    test('a hand-added file is still drift under a subset selection', () async {
+      await seedSelected(capabilityOnly);
+      File('${zuraffaDir.path}/lib/src/hand_added.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('// not emitted\n');
+
+      final result = await SelfHostVerifier().verify(
+        manifest: manifest,
+        zuraffaDir: zuraffaDir.path,
+        zuraffaFlutterDir: zuraffaFlutterDir.path,
+        strict: true,
+        axes: capabilityOnly,
+      );
+
+      expect(result.ok, isFalse);
+      expect(result.drifted, contains('zuraffa/lib/src/hand_added.dart'));
+    });
+
+    test('an absent selection keeps the whole-tree contract', () async {
+      // No `--axes`: the subset tree is missing four axes, so every one of
+      // their files is expected-and-missing drift (today's contract).
+      await seedSelected(capabilityOnly);
+
+      final result = await SelfHostVerifier().verify(
+        manifest: manifest,
+        zuraffaDir: zuraffaDir.path,
+        zuraffaFlutterDir: zuraffaFlutterDir.path,
+        strict: true,
+      );
+
+      expect(result.ok, isFalse);
+      expect(
+        result.drifted,
+        contains('zuraffa/lib/src/persistence/in_memory_store_datasource.dart'),
+      );
+    });
   });
 }
