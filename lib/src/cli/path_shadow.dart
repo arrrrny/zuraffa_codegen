@@ -11,8 +11,16 @@
 /// tells the operator how to clear it. The detection is a pure function of the
 /// environment and the running executable, so a test simulates a shadowing
 /// binary by pointing `PATH` at a temp directory.
+///
+/// Whose `zfa` a candidate is comes from the header `dart pub global activate`
+/// stamps on the shim (`# Package:` / `# Version:`) — a file read, not a
+/// `--version` subprocess — because every activation writes into the ONE shared
+/// `~/.pub-cache/bin`, so the header is the only place the owner is recorded
+/// (issue #224). A shim naming this package IS this tool; the subprocess probe
+/// stays as the fallback for a compiled binary, which carries no header.
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -21,6 +29,30 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'process_manager.dart';
 
 part 'path_shadow.zorphy.dart';
+
+/// The package this tool publishes its `zfa` executable under.
+///
+/// A global-activation shim whose header names it runs THIS tool, so it must
+/// never be reported as a shadow: that healthy install is the case the probe
+/// is asked about most, and a false warning there would be worse than none.
+const String zfaPackageName = 'zuraffa_codegen';
+
+/// How much of a candidate file is read to find the pub shim header.
+///
+/// A global-activation shim is a ~600-byte shell script while a compiled `zfa`
+/// binary is megabytes, so the cap keeps the probe from slurping a binary it
+/// can only fall back to executing.
+const int _shimHeaderBytes = 4096;
+
+final RegExp _shimPackageLine = RegExp(
+  r'^#\s*Package:\s*(\S+)\s*$',
+  multiLine: true,
+);
+
+final RegExp _shimVersionLine = RegExp(
+  r'^#\s*Version:\s*(\S+)\s*$',
+  multiLine: true,
+);
 
 /// The verdict of one PATH-shadow probe.
 ///
@@ -92,8 +124,13 @@ class PathShadow {
     final first = firstZfa;
     if (first == null) return null;
     if (_isThisExecutable(first)) return null;
-    final package = shadowedPackage ?? _probePackage(first);
-    final version = shadowedVersion ?? _probeVersion(first);
+    final header = _shimHeader(first);
+    // A shim owned by this package IS this tool: `dart pub global activate`
+    // writes every executable into the one shared `~/.pub-cache/bin`, so a
+    // healthy install resolves to a shim whose payload is this very CLI.
+    if (header?.package == zfaPackageName) return null;
+    final package = shadowedPackage ?? header?.package ?? _probePackage(first);
+    final version = shadowedVersion ?? header?.version ?? _probeVersion(first);
     return ShadowFinding.fromTrusted(
       path: first,
       package: package,
@@ -131,6 +168,41 @@ class PathShadow {
       }
     }
     return false;
+  }
+
+  /// The owner a global-activation shim declares in its header, when the
+  /// candidate is one.
+  ///
+  /// `dart pub global activate` writes EVERY executable into the one shared
+  /// `~/.pub-cache/bin` and stamps each with `# Package:` / `# Version:` lines,
+  /// so the header — not a `--version` subprocess — is the cheap, side-effect
+  /// free answer to "whose `zfa` is this?". Returns null for anything that is
+  /// not a shim (a compiled binary, an unreadable file), leaving the caller on
+  /// the `--version` probe.
+  ({String? package, String? version})? _shimHeader(String path) {
+    RandomAccessFile? handle;
+    try {
+      handle = File(path).openSync();
+      if (handle.lengthSync() > _shimHeaderBytes) return null;
+      final text = utf8.decode(
+        handle.readSync(_shimHeaderBytes),
+        allowMalformed: true,
+      );
+      final package = _shimPackageLine.firstMatch(text)?.group(1);
+      if (package == null) return null;
+      return (
+        package: package,
+        version: _shimVersionLine.firstMatch(text)?.group(1),
+      );
+    } on FileSystemException {
+      return null;
+    } finally {
+      try {
+        handle?.closeSync();
+      } on FileSystemException {
+        // A handle that could not close is already past its last read.
+      }
+    }
   }
 
   /// Reads the shadow's owning package from its `--version` output, when it

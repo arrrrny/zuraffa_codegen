@@ -10,9 +10,25 @@
 /// zuraffa_core 8.0.0-dev.5  zorphy 3.0.3
 /// ```
 ///
+/// With a foreign `zfa` first on `PATH`, stderr adds:
+///
+/// ```text
+/// warn: `zfa` resolves to a different package (zuraffa 8.0.0-dev.1) at …
+/// --> fix: deactivate the v7 generator …
+/// ```
+///
 /// The bound `zuraffa_core` and `zorphy` versions are resolved from the
 /// project's `.dart_tool/package_config.json`; an unreadable tree degrades each
 /// to `unknown` rather than failing the probe.
+///
+/// The version block is stdout and stays machine-parseable. A `zfa` first on
+/// `PATH` that belongs to ANOTHER package is named on stderr with the fix line,
+/// because that is the one way this report can disagree with
+/// `dart pub global list`: every global activation writes its executables into
+/// the one shared `~/.pub-cache/bin`, so activating a second package that ships
+/// `zfa` (a retired `zuraffa`) silently swaps the tool an operator runs — and
+/// then `--version` answered another CLI's version with no hint at all
+/// (issue #224).
 library;
 
 import 'dart:convert';
@@ -22,10 +38,16 @@ import 'package:path/path.dart' as p;
 
 import 'cli_runner.dart';
 import 'exit_protocol.dart';
+import 'path_shadow.dart';
 import '../version.dart';
 
 /// Builds the `version` command.
-CliCommand versionCommand() => CliCommand(
+///
+/// [shadow] is the PATH-shadow probe (issue #224); when omitted the command
+/// builds one from the live environment. The probe is advisory here — a shadow
+/// is reported on stderr and the command still succeeds, so a script that reads
+/// the version off stdout keeps working.
+CliCommand versionCommand({PathShadow? shadow}) => CliCommand(
   name: '--version',
   usage: 'print the generator + bound layer versions',
   run: (args, context) async {
@@ -38,6 +60,12 @@ CliCommand versionCommand() => CliCommand(
       return ExitProtocol.success;
     }
     context.stdout.writeln(renderVersion(cwd: context.cwd));
+    final warning = (shadow ?? PathShadow()).warning;
+    if (warning != null) {
+      context.stderr
+        ..writeln(warning)
+        ..writeln(PathShadow.fixLine);
+    }
     return ExitProtocol.success;
   },
 );

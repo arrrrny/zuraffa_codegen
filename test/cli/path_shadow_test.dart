@@ -135,6 +135,57 @@ void main() {
     });
   });
 
+  group('a pub global-activation shim', () {
+    /// A `zfa` shim carrying the owner header `dart pub global activate`
+    /// writes into the shared `~/.pub-cache/bin` (issue #224).
+    String plantShim(String package, String version) {
+      final file = File(p.join(first.path, 'zfa'))
+        ..writeAsStringSync(
+          '#!/usr/bin/env sh\n'
+          '# This file was created by pub v3.14.0.\n'
+          '# Package: $package\n'
+          '# Version: $version\n'
+          '# Executable: zfa\n'
+          'dart "snapshot" "\$@"\n',
+        );
+      return file.path;
+    }
+
+    /// A probe whose `--version` call would throw: an assertion that reads the
+    /// shim header must never execute the shim.
+    FakeZfaProcessManager unrunnableProbe() => FakeZfaProcessManager(
+      onRunSync: (_, _, _) => throw ProcessException('zfa', const []),
+    );
+
+    test('owned by zuraffa_codegen is this tool, not a shadow', () {
+      plantShim('zuraffa_codegen', '8.0.0-dev.13');
+
+      final shadow = PathShadow(
+        environment: {'PATH': first.path},
+        processManager: unrunnableProbe(),
+      );
+
+      expect(shadow.detect(), isNull);
+      expect(shadow.warning, isNull);
+    });
+
+    test('owned by another package names that owner without running it', () {
+      final shadowPath = plantShim('zuraffa', '8.0.0-dev.1');
+      final probe = unrunnableProbe();
+
+      final finding = PathShadow(
+        environment: {'PATH': first.path},
+        processManager: probe,
+      ).detect();
+
+      expect(finding, isNotNull);
+      expect(finding!.path, shadowPath);
+      expect(finding.package, 'zuraffa');
+      expect(finding.version, '8.0.0-dev.1');
+      expect(probe.invocations, isEmpty);
+    });
+  });
+
   test('warning names the shadow owner and path when known', () {
     plantZfa(first);
     final shadow = PathShadow(

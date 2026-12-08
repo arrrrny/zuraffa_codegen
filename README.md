@@ -47,6 +47,14 @@ dart pub global deactivate zuraffa        # v7 must drop its executables: entry
 zfa doctor --strict                        # warns + exits 3 on a PATH shadow
 ```
 
+Every activation writes its executables into the one shared `~/.pub-cache/bin`,
+so activating any other package that ships `zfa` silently swaps the tool you
+run. `zfa --version` names that swap instead of reporting a version that
+disagrees with `dart pub global list`: the version block stays on stdout and
+stderr carries the `warn:` line naming the package that owns it, plus the fix
+line. A compiled binary carries no owner header, so for `~/.local/bin/zfa` the
+probe asks it `--version` — either way a mismatch explains itself.
+
 ## Usage
 
 The `zfa` CLI is the entrypoint. Every command exits `0` on success and a
