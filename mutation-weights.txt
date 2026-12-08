@@ -1,6 +1,7 @@
 # Mutant-mass weights for zmutation_gate
 # <repo-relative path> <mutant count>
 lib/builder.dart 0
+lib/src/cli/exit_protocol.dart 3
 lib/src/cli/zfa_cli.dart 0
 lib/src/core/ast/append_executor.dart 0
 lib/src/core/ast/file_parser.dart 0
@@ -25,6 +26,7 @@ lib/src/core/plugin_system/plugin_interface.dart 0
 lib/src/core/transaction/source_formatter.dart 0
 lib/src/core/transaction/transaction_result.dart 0
 lib/src/dda/compiler/plugin_discovery.dart 1
+lib/src/dda/compiler/zorphy_decorator_plugin.dart 2
 lib/src/dda/models/decorator_ast.dart 1
 lib/src/dda/plugins/di/di_dda_plugin.dart 1
 lib/src/dda/plugins/middleware/middleware_dda_plugin.dart 1

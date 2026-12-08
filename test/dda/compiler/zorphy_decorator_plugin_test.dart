@@ -35,6 +35,15 @@ void main() {
       expect(plan.operations, hasLength(1));
       expect(plan.operations.single.path, 'lib/src/zfa_di.g.dart');
       expect(
+        plan.diagnostics,
+        <String>['DDA scanned 1 declaration(s); emitted 1 file(s)'],
+        reason:
+            'the diagnostic is the run summary an operator reads: the counts '
+            'and the `declaration(s)` label are the contract, and asserting '
+            'only the operations accepted an emitter that dropped them '
+            '(issue #194)',
+      );
+      expect(
         fs.files.containsKey('lib/src/zfa_di.g.dart'),
         isFalse,
         reason: 'a plugin plan must not write to disk',

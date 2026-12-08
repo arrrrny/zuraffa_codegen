@@ -10,6 +10,18 @@ void main() {
     expect(ExitProtocol.conflict, 4);
   });
 
+  test('the legacy EX_USAGE code is the literal 64', () {
+    expect(
+      ExitProtocol.legacyUsage,
+      64,
+      reason:
+          'EX_USAGE is a wire constant that callers outside this package '
+          'already emit: canonicalize compares against it, so a test that '
+          'reaches it only through the constant accepts whatever value it '
+          'flips to (issue #194)',
+    );
+  });
+
   test('canonicalize maps the legacy EX_USAGE code onto usage', () {
     expect(
       ExitProtocol.canonicalize(ExitProtocol.legacyUsage),
@@ -25,6 +37,19 @@ void main() {
 
   test('fixLine is the machine-actionable convention', () {
     expect(ExitProtocol.fixLine('run zfa help'), '--> fix: run zfa help');
+  });
+
+  test('tableDoc prints the conflict row verbatim', () {
+    expect(
+      ExitProtocol.tableDoc,
+      contains(
+        '4  conflict  state conflict - concurrent ownership, stale evidence',
+      ),
+      reason:
+          'the row is the contract `zfa --help` prints, so its whole text is '
+          'pinned: asserting only the leading code accepts any edit to the '
+          'rest of the line (issue #194)',
+    );
   });
 
   test('tableDoc documents every canonical code', () {
