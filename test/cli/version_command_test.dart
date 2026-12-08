@@ -114,10 +114,7 @@ void main() {
         expect(err.toString(), contains('zuraffa 8.0.0-dev.1'));
         // The remedy follows the finding: this shim is a pub install, so pub
         // is the command that clears it (issue #224 review).
-        expect(
-          err.toString(),
-          contains('dart pub global deactivate zuraffa'),
-        );
+        expect(err.toString(), contains('dart pub global deactivate zuraffa'));
       },
     );
 

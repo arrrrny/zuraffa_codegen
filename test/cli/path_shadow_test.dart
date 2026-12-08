@@ -197,61 +197,70 @@ void main() {
       onRun: (_, _, _) => throw ProcessException('zfa', const []),
     );
 
-    test('owned by this package at this version is this tool, not a shadow', () async {
-      plantShim(zfaPackageName, packageVersion);
-      final probe = unrunnableProbe();
+    test(
+      'owned by this package at this version is this tool, not a shadow',
+      () async {
+        plantShim(zfaPackageName, packageVersion);
+        final probe = unrunnableProbe();
 
-      final shadow = PathShadow(
-        environment: {'PATH': first.path},
-        processManager: probe,
-      );
+        final shadow = PathShadow(
+          environment: {'PATH': first.path},
+          processManager: probe,
+        );
 
-      expect(await shadow.detect(), isNull);
-      expect(await shadow.warning, isNull);
-      expect(probe.invocations, isEmpty);
-    });
+        expect(await shadow.detect(), isNull);
+        expect(await shadow.warning, isNull);
+        expect(probe.invocations, isEmpty);
+      },
+    );
 
-    test('owned by another package names that owner without running it', () async {
-      final shadowPath = plantShim('zuraffa', '8.0.0-dev.1');
-      final probe = unrunnableProbe();
+    test(
+      'owned by another package names that owner without running it',
+      () async {
+        final shadowPath = plantShim('zuraffa', '8.0.0-dev.1');
+        final probe = unrunnableProbe();
 
-      final finding = await PathShadow(
-        environment: {'PATH': first.path},
-        processManager: probe,
-      ).detect();
+        final finding = await PathShadow(
+          environment: {'PATH': first.path},
+          processManager: probe,
+        ).detect();
 
-      expect(finding, isNotNull);
-      expect(finding!.path, shadowPath);
-      expect(finding.package, 'zuraffa');
-      expect(finding.version, '8.0.0-dev.1');
-      expect(probe.invocations, isEmpty);
-    });
+        expect(finding, isNotNull);
+        expect(finding!.path, shadowPath);
+        expect(finding.package, 'zuraffa');
+        expect(finding.version, '8.0.0-dev.1');
+        expect(probe.invocations, isEmpty);
+      },
+    );
 
-    test('owned by this package at ANOTHER version is a build skew, not silence', () async {
-      final shadowPath = plantShim(zfaPackageName, '8.0.0-dev.7');
-      final probe = unrunnableProbe();
+    test(
+      'owned by this package at ANOTHER version is a build skew, not silence',
+      () async {
+        final shadowPath = plantShim(zfaPackageName, '8.0.0-dev.7');
+        final probe = unrunnableProbe();
 
-      final shadow = PathShadow(
-        environment: {'PATH': first.path},
-        processManager: probe,
-      );
-      final finding = await shadow.detect();
+        final shadow = PathShadow(
+          environment: {'PATH': first.path},
+          processManager: probe,
+        );
+        final finding = await shadow.detect();
 
-      // A stale activation of THIS package first on PATH still runs the older
-      // generator, so it is a shadow whose owner is this very package.
-      expect(finding, isNotNull);
-      expect(finding!.path, shadowPath);
-      expect(finding.package, zfaPackageName);
-      expect(finding.version, '8.0.0-dev.7');
-      expect(probe.invocations, isEmpty);
-      expect(
-        await shadow.warning,
-        allOf(
-          contains('$zfaPackageName 8.0.0-dev.7'),
-          contains('not this $zfaPackageName $packageVersion'),
-        ),
-      );
-    });
+        // A stale activation of THIS package first on PATH still runs the older
+        // generator, so it is a shadow whose owner is this very package.
+        expect(finding, isNotNull);
+        expect(finding!.path, shadowPath);
+        expect(finding.package, zfaPackageName);
+        expect(finding.version, '8.0.0-dev.7');
+        expect(probe.invocations, isEmpty);
+        expect(
+          await shadow.warning,
+          allOf(
+            contains('$zfaPackageName 8.0.0-dev.7'),
+            contains('not this $zfaPackageName $packageVersion'),
+          ),
+        );
+      },
+    );
   });
 
   test('warning names the shadow owner and path when known', () async {
@@ -265,12 +274,15 @@ void main() {
     expect(await shadow.warning, contains(first.path));
   });
 
-  test('warning degrades to a version-agnostic line when owner unknown', () async {
-    plantZfa(first);
-    final shadow = PathShadow(environment: {'PATH': first.path});
-    expect(await shadow.warning, contains('a different package'));
-    expect(await shadow.warning, isNot(contains('(')));
-  });
+  test(
+    'warning degrades to a version-agnostic line when owner unknown',
+    () async {
+      plantZfa(first);
+      final shadow = PathShadow(environment: {'PATH': first.path});
+      expect(await shadow.warning, contains('a different package'));
+      expect(await shadow.warning, isNot(contains('(')));
+    },
+  );
 
   test('warning is null when nothing shadows this tool', () async {
     final shadow = PathShadow(environment: {'PATH': first.path});
@@ -284,9 +296,8 @@ void main() {
         '# Package: zuraffa\n'
         '# Version: 8.0.0-dev.1\n',
       );
-      final finding = await PathShadow(
-        environment: {'PATH': first.path},
-      ).detect();
+      final finding = await PathShadow(environment: {'PATH': first.path})
+          .detect();
 
       expect(
         PathShadow.fixLine(finding!),
