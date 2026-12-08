@@ -4,12 +4,16 @@ name: CI Gate
 # changed lib/src Dart file has no paired asserting test, or when even one
 # mutant survives the mutation_test run.
 #
-# The scope sweep is SHARDED the way zorphy (`scripts/mutation_gate.sh --shard
-# i/n`, specs/440) and the kernel do it: the scope's files are sorted and entry
-# `k` belongs to shard `k % n`. Each shard job derives its own scope manifest
-# with `--emit-shard-config i/n` and then sweeps exactly that file, so the
-# manifest uploaded as evidence IS the manifest that was swept — sweep and gate
-# agree by construction, never by coincidence.
+# The scope sweep is SHARDED: each shard job derives its own scope manifest with
+# `--emit-shard-config i/n` and then sweeps exactly that file, so the manifest
+# uploaded as evidence IS the manifest that was swept — sweep and gate agree by
+# construction, never by coincidence.
+#
+# The partition is by MEASURED MASS, not by index: `mutation-weights.txt` is the
+# mutant count each scoped file contributes (`--measure-weights`), and slices are
+# filled heaviest-first. Index round-robin (`k % n`) gave shard 0 four heavy files
+# and 73 mutants — ~43 minutes against a 45-minute ceiling — so that shard was
+# cancelled by the limit, not by a survivor, on nearly every PR.
 #
 # The `mutation-gate` aggregator below unions the shard manifests and fails
 # unless their union is exactly the scope and the shards are disjoint. It keeps
