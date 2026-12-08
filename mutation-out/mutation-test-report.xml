@@ -1,0 +1,3930 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<undetected-mutations>
+<program-version>mutation-test version: 1.8.1</program-version>
+<elapsed>0:00:02.721333</elapsed>
+<result rating="F" success="false"/>
+<rules>
+<ruleset document="/var/folders/8p/30xfytr548l64k4bhtks_4dr0000gn/T/zmg_weights_eSpOeA/weights-config.xml"/><ruleset document="Builtin Rules"/></rules>
+<file name="lib/src/core/builder/factories/repository_factory.dart">
+<mutation line="25">
+<original>        methods: RepositoryPatterns.crudMethods(entityType),
+      );</original>
+<modified>        methods: RepositoryPatterns.crudMethods(
+      ,entityType));</modified>
+</mutation>
+<mutation line="35">
+<original>    final methods = &lt;Method&gt;[
+      _override(
+        RepositoryPatterns.getById(entityType),
+        &quot;final raw = await backend.read(&apos;/$path/\$id&apos;);\n&quot;
+        &apos;return Result.success($entityType.fromWire(raw));&apos;,
+      ),
+      _override(
+        RepositoryPatterns.query(entityType),
+        &apos;final rows = await backend.query(query);\n&apos;
+        &apos;return Result.success(rows.map($entityType.fromWire).toList());&apos;,
+      ),
+      _streamOverride(
+        RepositoryPatterns.watch(entityType),
+        &apos;return backend.watch(query).map(\n&apos;
+        &apos;  (rows) =&gt; Result.success(rows.map($entityType.fromWire).toList()),\n&apos;
+        &apos;);&apos;,
+      ),
+      _override(
+        RepositoryPatterns.save(entityType),
+        &apos;final raw = await backend.write(entity.toWire());\n&apos;
+        &apos;return Result.success($entityType.fromWire(raw));&apos;,
+      ),
+      _override(
+        RepositoryPatterns.patch(entityType),
+        &apos;final raw = await backend.patch(id, delta);\n&apos;
+        &apos;return Result.success($entityType.fromWire(raw));&apos;,
+      ),
+      _override(
+        RepositoryPatterns.delete(entityType),
+        &apos;await backend.delete(id);\n&apos;
+        &apos;return Result.success(null);&apos;,
+      ),
+    ];</original>
+<modified>    final methods = &lt;Method&gt;[];</modified>
+</mutation>
+<mutation line="38">
+<original>        &quot;final raw = await backend.read(&apos;/$path/\$id&apos;);\n&quot;</original>
+<modified>        &quot;final raw = await backend.read(&apos;*$path/\$id&apos;);\n&quot;</modified>
+</mutation>
+<mutation line="38">
+<original>        &quot;final raw = await backend.read(&apos;/$path/\$id&apos;);\n&quot;</original>
+<modified>        &quot;final raw = await backend.read(&apos;/$path*\$id&apos;);\n&quot;</modified>
+</mutation>
+<mutation line="59">
+<original>        &apos;final raw = await backend.patch(id, delta);\n&apos;</original>
+<modified>        &apos;final raw = await backend.patch( delta,id);\n&apos;</modified>
+</mutation>
+<mutation line="118">
+<original>      ..body = Code(body),
+  );</original>
+<modified>      ..body = Code(
+  ,body));</modified>
+</mutation>
+</file>
+<file name="lib/src/core/builder/factories/route_factory.dart">
+<mutation line="36">
+<original>          route.guards.isNotEmpty || route.hasParameters || route.isTabShell,</original>
+<modified>          route.guards.isNotEmpty &amp;&amp; route.hasParameters || route.isTabShell,</modified>
+</mutation>
+<mutation line="36">
+<original>          route.guards.isNotEmpty || route.hasParameters || route.isTabShell,</original>
+<modified>          route.guards.isNotEmpty || route.hasParameters &amp;&amp; route.isTabShell,</modified>
+</mutation>
+<mutation line="36">
+<original>          route.guards.isNotEmpty || route.hasParameters || route.isTabShell,</original>
+<modified>          route.guards.isNotEmpty ||!( route.hasParameters )|| route.isTabShell,</modified>
+</mutation>
+<mutation line="36">
+<original>          route.guards.isNotEmpty || route.hasParameters || route.isTabShell,
+    );</original>
+<modified>          route.guards.isNotEmpty || route.hasParameters ||!( route.isTabShell,
+    ));</modified>
+</mutation>
+<mutation line="45">
+<original>          if (needsAdapter) _zuraffaRouteStateAdapter(),
+          _routerFunction(functionName, routeSpecs, notFoundRoute),
+        ]),
+    );
+  }
+
+  Method _routerFunction(
+    String functionName,
+    List&lt;RouteSpec&gt; routeSpecs,
+    String notFoundRoute,
+  ) =&gt; Method(
+    (m) =&gt; m
+      ..name = functionName
+      ..returns = refer(&apos;GoRouter&apos;)
+      ..body = Code(
+        &apos;return GoRouter(\n&apos;
+        &apos;  routes: [\n&apos;
+        &apos;${routeSpecs.map((route) =&gt; _goRoute(route, notFoundRoute)).join(&apos;\n&apos;)}\n&apos;
+        &apos;  ],\n&apos;
+        &apos;  redirect: (context, state) =&gt; null,\n&apos;
+        &apos;);&apos;,
+      ),
+  );
+
+  /// The pure-Dart `GoRouterState` → `ZuraffaRouteState` adapter a guard&apos;s
+  /// `canActivate` / `onRejected` consume.
+  Method _zuraffaRouteStateAdapter() =&gt; Method(
+    (m) =&gt; m
+      ..name = &apos;_zuraffaRouteState&apos;
+      ..returns = refer(&apos;ZuraffaRouteState&apos;)
+      ..requiredParameters.add(
+        Parameter(
+          (p) =&gt; p
+            ..name = &apos;state&apos;
+            ..type = refer(&apos;GoRouterState&apos;),
+        ),
+      )
+      ..body = Code(
+        &apos;return ZuraffaRouteState(\n&apos;
+        &apos;  location: state.uri.toString(),\n&apos;
+        &apos;  path: state.fullPath ?? state.matchedLocation,\n&apos;
+        &apos;  matchedLocation: state.matchedLocation,\n&apos;
+        &apos;  queryParameters: state.uri.queryParameters,\n&apos;
+        &apos;  pathParameters: state.pathParameters,\n&apos;
+        &apos;  extra: state.extra,\n&apos;
+        &apos;);&apos;,
+      ),
+  );
+
+  String _goRoute(RouteSpec route, String notFoundRoute) {</original>
+<modified>          if (!(needsAdapter) _zuraffaRouteStateAdapter(),
+          _routerFunction(functionName, routeSpecs, notFoundRoute),
+        ]),
+    );
+  }
+
+  Method _routerFunction(
+    String functionName,
+    List&lt;RouteSpec&gt; routeSpecs,
+    String notFoundRoute,
+  ) =&gt; Method(
+    (m) =&gt; m
+      ..name = functionName
+      ..returns = refer(&apos;GoRouter&apos;)
+      ..body = Code(
+        &apos;return GoRouter(\n&apos;
+        &apos;  routes: [\n&apos;
+        &apos;${routeSpecs.map((route) =&gt; _goRoute(route, notFoundRoute)).join(&apos;\n&apos;)}\n&apos;
+        &apos;  ],\n&apos;
+        &apos;  redirect: (context, state) =&gt; null,\n&apos;
+        &apos;);&apos;,
+      ),
+  );
+
+  /// The pure-Dart `GoRouterState` → `ZuraffaRouteState` adapter a guard&apos;s
+  /// `canActivate` / `onRejected` consume.
+  Method _zuraffaRouteStateAdapter() =&gt; Method(
+    (m) =&gt; m
+      ..name = &apos;_zuraffaRouteState&apos;
+      ..returns = refer(&apos;ZuraffaRouteState&apos;)
+      ..requiredParameters.add(
+        Parameter(
+          (p) =&gt; p
+            ..name = &apos;state&apos;
+            ..type = refer(&apos;GoRouterState&apos;),
+        ),
+      )
+      ..body = Code(
+        &apos;return ZuraffaRouteState(\n&apos;
+        &apos;  location: state.uri.toString(),\n&apos;
+        &apos;  path: state.fullPath ?? state.matchedLocation,\n&apos;
+        &apos;  matchedLocation: state.matchedLocation,\n&apos;
+        &apos;  queryParameters: state.uri.queryParameters,\n&apos;
+        &apos;  pathParameters: state.pathParameters,\n&apos;
+        &apos;  extra: state.extra,\n&apos;
+        &apos;);&apos;,
+      ),
+  );
+
+  String _goRoute(RouteSpec route, String notFoundRoute)) {</modified>
+</mutation>
+<mutation line="61">
+<original>        &apos;  routes: [\n&apos;
+        &apos;${routeSpecs.map((route) =&gt; _goRoute(route, notFoundRoute)).join(&apos;\n&apos;)}\n&apos;
+        &apos;  ],\n&apos;</original>
+<modified>        &apos;  routes: [],\n&apos;</modified>
+</mutation>
+<mutation line="62">
+<original>        &apos;${routeSpecs.map((route) =&gt; _goRoute(route, notFoundRoute)).join(&apos;\n&apos;)}\n&apos;
+        &apos;  ],\n&apos;
+        &apos;  redirect: (context, state) =&gt; null,\n&apos;
+        &apos;);&apos;,</original>
+<modified>        &apos;${&apos;,</modified>
+</mutation>
+<mutation line="64">
+<original>        &apos;  redirect: (context, state) =&gt; null,\n&apos;
+        &apos;);&apos;,</original>
+<modified>        &apos;  redirect:( state) =&gt; null,context,\n&apos;
+        &apos;);&apos;,</modified>
+</mutation>
+<mutation line="64">
+<original>        &apos;  redirect: (context, state) =&gt; null,\n&apos;
+        &apos;);&apos;,</original>
+<modified>        &apos;  redirect:(context,\n&apos;
+        &apos;, state) =&gt; null);&apos;,</modified>
+</mutation>
+<mutation line="105">
+<original>        ? &apos;\n      routes: [\n&apos;
+              &apos;${route.tabs.map((tab) =&gt; _goRoute(tab, notFoundRoute)).join(&apos;\n&apos;)}\n&apos;
+              &apos;      ],\n&apos;</original>
+<modified>        ? &apos;\n      routes: [],\n&apos;</modified>
+</mutation>
+<mutation line="130">
+<original>    if (route.guards.isEmpty &amp;&amp; !route.hasParameters) return &apos;&apos;;</original>
+<modified>    if (route.guards.isEmpty || !route.hasParameters) return &apos;&apos;;</modified>
+</mutation>
+<mutation line="130">
+<original>    if (route.guards.isEmpty &amp;&amp; !route.hasParameters) return &apos;&apos;;
+    final checks = &lt;String&gt;[
+      for (var i = 0; i &lt; route.guards.length; i++)
+        &apos;final _g$i = ${route.guards[i]}();\n&apos;
+            &apos;      if (!await _g$i.canActivate(_zuraffaRouteState(state))) {\n&apos;</original>
+<modified>    if (!(route.guards.isEmpty &amp;&amp; !route.hasParameters) return &apos;&apos;;
+    final checks = &lt;String&gt;[
+      for (var i = 0; i &lt; route.guards.length; i++)
+        &apos;final _g$i = ${route.guards[i]}();\n&apos;
+            &apos;      if (!await _g$i.canActivate(_zuraffaRouteState(state)))) {\n&apos;</modified>
+</mutation>
+<mutation line="130">
+<original>    if (route.guards.isEmpty &amp;&amp; !route.hasParameters) return &apos;&apos;;</original>
+<modified>    if (!(route.guards.isEmpty )&amp;&amp; !route.hasParameters) return &apos;&apos;;</modified>
+</mutation>
+<mutation line="130">
+<original>    if (route.guards.isEmpty &amp;&amp; !route.hasParameters) return &apos;&apos;;</original>
+<modified>    if (route.guards.isEmpty &amp;&amp;!( !route.hasParameters)) return &apos;&apos;;</modified>
+</mutation>
+<mutation line="130">
+<original>    if (route.guards.isEmpty &amp;&amp; !route.hasParameters) return &apos;&apos;;</original>
+<modified>    if (!(route.guards.isEmpty )&amp;&amp; !route.hasParameters) return &apos;&apos;;</modified>
+</mutation>
+<mutation line="130">
+<original>    if (route.guards.isEmpty &amp;&amp; !route.hasParameters) return &apos;&apos;;</original>
+<modified>    if (route.guards.isEmpty &amp;&amp;!( !route.hasParameters)) return &apos;&apos;;</modified>
+</mutation>
+<mutation line="137">
+<original>      if (route.hasParameters)
+        &apos;try {\n&apos;
+            &apos;        ${route.argsSchemaClass}.fromState(state: _zuraffaRouteState(state));\n&apos;
+            &apos;      } on BoundaryViolationFailure catch (_) {\n&apos;</original>
+<modified>      if (!(route.hasParameters)
+        &apos;try {\n&apos;
+            &apos;        ${route.argsSchemaClass}.fromState(state: _zuraffaRouteState(state));\n&apos;
+            &apos;      } on BoundaryViolationFailure catch (_)) {\n&apos;</modified>
+</mutation>
+<mutation line="139">
+<original>            &apos;        ${route.argsSchemaClass}.fromState(state: _zuraffaRouteState(state));\n&apos;</original>
+<modified>            &apos;        ${route.argsSchemaClass}\n&apos;</modified>
+</mutation>
+</file>
+<file name="lib/src/core/builder/factories/service_factory.dart">
+<mutation line="27">
+<original>    methods: [for (final method in methods) ServicePatterns.method(method)],
+  );</original>
+<modified>    methods: [for (final method in methods) ServicePatterns.method(
+  ,method)]);</modified>
+</mutation>
+<mutation line="134">
+<original>      ..body = Code(&apos;return AppFailure.from(error, stackTrace);&apos;),</original>
+<modified>      ..body = Code(&apos;return AppFailure.from( stackTrace,error);&apos;),</modified>
+</mutation>
+</file>
+<file name="lib/src/core/builder/factories/usecase_factory.dart">
+<mutation line="85">
+<original>    final wireModeRef = refer(&apos;ZorphyWireMode&apos;, SpecUrls.zorphyAnnotation);</original>
+<modified>    final wireModeRef = refer( SpecUrls.zorphyAnnotation,&apos;ZorphyWireMode&apos;);</modified>
+</mutation>
+<mutation line="86">
+<original>    final phaseRef = refer(&apos;ZfaTaskPhase&apos;, SpecUrls.zuraffaCore);</original>
+<modified>    final phaseRef = refer( SpecUrls.zuraffaCore,&apos;ZfaTaskPhase&apos;);</modified>
+</mutation>
+<mutation line="87">
+<original>    final registryRef = refer(&apos;ZfaTaskRegistry&apos;, SpecUrls.zuraffaCore);</original>
+<modified>    final registryRef = refer( SpecUrls.zuraffaCore,&apos;ZfaTaskRegistry&apos;);</modified>
+</mutation>
+<mutation line="93">
+<original>        ..types.addAll(&lt;Reference&gt;[inputRef, outputRef]),</original>
+<modified>        ..types.addAll(&lt;Reference&gt;[]),</modified>
+</mutation>
+<mutation line="99">
+<original>        ..types.addAll(&lt;Reference&gt;[inputRef, outputRef]),</original>
+<modified>        ..types.addAll(&lt;Reference&gt;[]),</modified>
+</mutation>
+<mutation line="223">
+<original>    final wireMode = refer(&apos;ZorphyWireMode&apos;, SpecUrls.zorphyAnnotation);</original>
+<modified>    final wireMode = refer( SpecUrls.zorphyAnnotation,&apos;ZorphyWireMode&apos;);</modified>
+</mutation>
+<mutation line="224">
+<original>    final phaseRef = refer(&apos;ZfaTaskPhase&apos;, SpecUrls.zuraffaCore);</original>
+<modified>    final phaseRef = refer( SpecUrls.zuraffaCore,&apos;ZfaTaskPhase&apos;);</modified>
+</mutation>
+<mutation line="225">
+<original>    final compensate = phase.compensateMethod == null</original>
+<modified>    final compensate = phase.compensateMethod != null</modified>
+</mutation>
+<mutation line="258">
+<original>    final signature = UseCasePatterns.executeMethod(
+      outputType,
+      intentType,
+      kind,
+    );</original>
+<modified>    final signature = UseCasePatterns.executeMethod(
+      intentType,
+      outputType,
+      kind,
+    );</modified>
+</mutation>
+<mutation line="258">
+<original>    final signature = UseCasePatterns.executeMethod(
+      outputType,
+      intentType,
+      kind,
+    );</original>
+<modified>    final signature = UseCasePatterns.executeMethod(
+      outputType,
+      kind,
+      intentType,
+    );</modified>
+</mutation>
+<mutation line="258">
+<original>    final signature = UseCasePatterns.executeMethod(
+      outputType,
+      intentType,
+      kind,
+    );</original>
+<modified>    final signature = UseCasePatterns.executeMethod(
+      outputType,
+      intentType,
+    ,
+      kind);</modified>
+</mutation>
+<mutation line="268">
+<original>    final touched = [
+      for (final dependency in dependencies)
+        &apos;  final _ = ${_fieldName(dependency)};&apos;,
+    ].join(&apos;\n&apos;);</original>
+<modified>    final touched = [].join(&apos;\n&apos;);</modified>
+</mutation>
+<mutation line="272">
+<original>    final body = [
+      if (touched.isNotEmpty) touched,
+      &quot;  throw UnimplementedError(&apos;wire the $intentType use case body&apos;);&quot;,
+    ].join(&apos;\n&apos;);</original>
+<modified>    final body = [].join(&apos;\n&apos;);</modified>
+</mutation>
+<mutation line="282">
+<original>        ..modifier = kind == UseCaseKind.use ? MethodModifier.async : null</original>
+<modified>        ..modifier = kind != UseCaseKind.use ? MethodModifier.async : null</modified>
+</mutation>
+<mutation line="283">
+<original>        ..body = Code(body),
+    );</original>
+<modified>        ..body = Code(
+    ,body));</modified>
+</mutation>
+</file>
+<file name="lib/src/core/builder/factories/vpc_factory.dart">
+<mutation line="20">
+<original>      ..types.addAll([refer(domainState), refer(uiState)]),
+  );</original>
+<modified>      ..types.addAll([refer(domainState), refer(
+  ,uiState)]));</modified>
+</mutation>
+<mutation line="46">
+<original>        ..type = refer(controllerType)
+        ..modifier = FieldModifier.final$,
+    );</original>
+<modified>        ..type = refer(
+    ,controllerType)
+        ..modifier = FieldModifier.final$);</modified>
+</mutation>
+</file>
+<file name="lib/src/core/builder/patterns/form_patterns.dart">
+<mutation line="29">
+<original>    this.debounce = const Duration(milliseconds: 300),</original>
+<modified>    this.debounce = const Duration(milliseconds: -300),</modified>
+</mutation>
+</file>
+<file name="lib/src/core/builder/patterns/service_patterns.dart">
+<mutation line="56">
+<original>    final parameters = &lt;Parameter&gt;[
+      for (final input in spec.inputs)
+        Parameter(
+          (b) =&gt; b
+            ..name = input.name
+            ..type = refer(input.type),
+        ),
+      Parameter(
+        (b) =&gt; b
+          ..name = &apos;ctx&apos;
+          ..type = ZfaReferences.zfaContext(),
+      ),
+    ];</original>
+<modified>    final parameters = &lt;Parameter&gt;[];</modified>
+</mutation>
+</file>
+<file name="lib/src/core/builder/patterns/vpc_patterns.dart">
+<mutation line="124">
+<original>      pathParameters.isNotEmpty || queryParameters.isNotEmpty;</original>
+<modified>      pathParameters.isNotEmpty &amp;&amp; queryParameters.isNotEmpty;</modified>
+</mutation>
+</file>
+<file name="lib/src/core/plugin_system/cycle_exception.dart">
+<mutation line="17">
+<original>  final List&lt;T&gt; cycle;
+
+  CycleException(Iterable&lt;T&gt; cycle) : cycle = List.unmodifiable(cycle);</original>
+<modified>  final List&lt;T&gt; cycle;
+
+  </modified>
+</mutation>
+<mutation line="24">
+<original>      &apos;${cycle.map((node) =&gt; &apos;* $node&apos;).join(&apos;\n&apos;)}&apos;;</original>
+<modified>      &apos;${cycle.map((node) =&gt; &apos;/ $node&apos;).join(&apos;\n&apos;)}&apos;;</modified>
+</mutation>
+</file>
+<file name="lib/src/core/plugin_system/default_registry.dart">
+<mutation line="37">
+<original>  final registry = PluginRegistry();
+  registry.registerAll([
+    EntityPlugin(entities: const []),
+    UseCasePlugin(usecases: const []),
+    RepositoryPlugin(entities: const []),
+    DataSourcePlugin(dataSources: const []),
+    ServicePlugin(services: const []),
+    ProviderPlugin(providers: const []),
+    RoutePlugin(),
+    StatePlugin(),
+    ViewPlugin(),
+    ControllerPlugin(),
+    PresenterPlugin(),
+    DiPlugin(entities: const []),
+    MockPlugin(entities: const []),
+    CachePlugin(entities: const []),
+    SyncPlugin(entities: const []),
+    SqlitePlugin(entities: const []),
+    StrategyPlugin(entities: const []),
+    // ZCG-010 ecosystem emitters (issue #44). The `ui`-providing skin/TUI
+    // plugins (TuiPlugin, CompositeScaffolder, VocabularySchemaExporter) are
+    // exported from the barrel but not registered here: this registry enforces
+    // one provider per capability and ControllerPlugin already provides
+    // `Capability.ui`, so registering a second `ui` provider throws
+    // CapabilityConflictException by design. The three below declare no
+    // capability and register cleanly.
+    ModulePlugin(module: const ModuleSpec(name: &apos;example&apos;)),
+    PackagePlugin(
+      package: const PackageSpec(name: &apos;example&apos;, mode: &apos;zfa.package_mode&apos;),
+    ),
+    SkeletonPlugin(skeleton: const SkeletonSpec(name: &apos;example&apos;)),
+    I18nPlugin(
+      spec: const I18nSpec(className: &apos;AppStrings&apos;, defaultLocale: &apos;en&apos;),
+    ),
+  ]);</original>
+<modified>  final registry = PluginRegistry();
+  </modified>
+</mutation>
+</file>
+<file name="lib/src/dda/compiler/plugin_discovery.dart">
+<mutation line="19">
+<original>  List&lt;DdaPlugin&gt; discover() =&gt; &lt;DdaPlugin&gt;[
+    DIDdaPlugin(),
+    RouteDdaPlugin(),
+    CacheDdaPlugin(),
+    MiddlewareDdaPlugin(),
+  ];</original>
+<modified>  List&lt;DdaPlugin&gt; discover() =&gt; &lt;DdaPlugin&gt;[];</modified>
+</mutation>
+</file>
+<file name="lib/src/dda/models/decorator_ast.dart">
+<mutation line="72">
+<original>      if (decorator.name == name) return decorator;</original>
+<modified>      if (decorator.name != name) return decorator;</modified>
+</mutation>
+</file>
+<file name="lib/src/dda/plugins/di/di_dda_plugin.dart">
+<mutation line="32">
+<original>    methods: &lt;Method&gt;[
+      CodeBuilderFactory.buildMethod(
+        name: &apos;register&apos;,
+        returns: refer(&apos;Object&apos;),
+        body: Code(&apos;return ${node.name}();&apos;),
+        static: true,
+      ),
+    ],</original>
+<modified>    methods: &lt;Method&gt;[],</modified>
+</mutation>
+</file>
+<file name="lib/src/dda/plugins/middleware/middleware_dda_plugin.dart">
+<mutation line="37">
+<original>      methods: &lt;Method&gt;[
+        CodeBuilderFactory.buildMethod(
+          name: &apos;pipeline&apos;,
+          returns: refer(&apos;Object&apos;),
+          body: Code(&apos;return $stage();&apos;),
+          static: true,
+        ),
+      ],</original>
+<modified>      methods: &lt;Method&gt;[],</modified>
+</mutation>
+</file>
+<file name="lib/src/mutation/mutation_gate.dart">
+<mutation line="27">
+<original>final RegExp _generatedPart = RegExp(r&apos;\.(g|zfa|zorphy)\.dart$&apos;);</original>
+<modified>final RegExp _generatedPart = RegExp(r&apos;\.(g|!(zfa)|zorphy)\.dart$&apos;);</modified>
+</mutation>
+<mutation line="36">
+<original>String normalizeSeparators(String path) =&gt; path.replaceAll(&apos;\\&apos;, &apos;/&apos;);</original>
+<modified>String normalizeSeparators(String path) =&gt; path.replaceAll( &apos;/&apos;,&apos;\\&apos;);</modified>
+</mutation>
+<mutation line="36">
+<original>String normalizeSeparators(String path) =&gt; path.replaceAll(&apos;\\&apos;, &apos;/&apos;);</original>
+<modified>String normalizeSeparators(String path) =&gt; path.replaceAll(&apos;\\&apos;, &apos;*&apos;);</modified>
+</mutation>
+<mutation line="54">
+<original>  const prefix = &apos;lib/src/&apos;;</original>
+<modified>  const prefix = &apos;lib*src/&apos;;</modified>
+</mutation>
+<mutation line="54">
+<original>  const prefix = &apos;lib/src/&apos;;</original>
+<modified>  const prefix = &apos;lib/src*&apos;;</modified>
+</mutation>
+<mutation line="55">
+<original>  if (!norm.startsWith(prefix)) return null;
+  final rest = norm.substring(prefix.length);
+  if (!rest.endsWith(&apos;.dart&apos;)) return null;
+  if (isGeneratedPart(norm)) return null;
+  final stem = rest.substring(0, rest.length - &apos;.dart&apos;.length);
+  return &apos;test/${stem}_test.dart&apos;;
+}
+
+/// The sources under [sourceDirs] (relative to [repoRoot]) that have no paired
+/// test, sorted for a deterministic report.
+///
+/// An entry may be a directory (walked recursively) or a single file — the
+/// latter is how a shard manifest declares its own slice, so a sharded run
+/// pairs exactly the files it mutates.
+List&lt;String&gt; findUnpairedSources(String repoRoot, List&lt;String&gt; sourceDirs) {</original>
+<modified>  if (!(!norm.startsWith(prefix)) return null;
+  final rest = norm.substring(prefix.length);
+  if (!rest.endsWith(&apos;.dart&apos;)) return null;
+  if (isGeneratedPart(norm)) return null;
+  final stem = rest.substring(0, rest.length - &apos;.dart&apos;.length);
+  return &apos;test/${stem}_test.dart&apos;;
+}
+
+/// The sources under [sourceDirs] (relative to [repoRoot]) that have no paired
+/// test, sorted for a deterministic report.
+///
+/// An entry may be a directory (walked recursively) or a single file — the
+/// latter is how a shard manifest declares its own slice, so a sharded run
+/// pairs exactly the files it mutates.
+List&lt;String&gt; findUnpairedSources(String repoRoot, List&lt;String&gt; sourceDirs)) {</modified>
+</mutation>
+<mutation line="59">
+<original>  final stem = rest.substring(0, rest.length - &apos;.dart&apos;.length);</original>
+<modified>  final stem = rest.substring( rest.length - &apos;.dart&apos;.length,0);</modified>
+</mutation>
+<mutation line="59">
+<original>  final stem = rest.substring(0, rest.length - &apos;.dart&apos;.length);</original>
+<modified>  final stem = rest.substring(0, rest.length + &apos;.dart&apos;.length);</modified>
+</mutation>
+<mutation line="60">
+<original>  return &apos;test/${stem}_test.dart&apos;;</original>
+<modified>  return &apos;test*${stem}_test.dart&apos;;</modified>
+</mutation>
+<mutation line="73">
+<original>    if (type == FileSystemEntityType.directory) {</original>
+<modified>    if (type != FileSystemEntityType.directory) {</modified>
+</mutation>
+<mutation line="73">
+<original>    if (type == FileSystemEntityType.directory) {</original>
+<modified>    if (!(type == FileSystemEntityType.directory)) {</modified>
+</mutation>
+<mutation line="85">
+<original>        if (test == null) continue;</original>
+<modified>        if (test != null) continue;</modified>
+</mutation>
+<mutation line="90">
+<original>    if (type != FileSystemEntityType.file) continue;</original>
+<modified>    if (type == FileSystemEntityType.file) continue;</modified>
+</mutation>
+<mutation line="93">
+<original>    if (test == null) continue;</original>
+<modified>    if (test != null) continue;</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/cache/cache_plugin.dart">
+<mutation line="64">
+<original>    return Library((b) {
+      b.body.add(
+        finalClass(
+          name: &apos;${entity.name}CachePolicy&apos;,
+          methods: [policyMethod, offlineMethod],
+        ),
+      );</original>
+<modified>    return Library((b) {
+      </modified>
+</mutation>
+<mutation line="68">
+<original>          methods: [policyMethod, offlineMethod],</original>
+<modified>          methods: [],</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/controller/controller_plugin.dart">
+<mutation line="158">
+<original>        &apos;  return ui.copyWith(${intent.slice}: AsyncSlice&lt;${intent.resultType}&gt;.loading());\n&apos;</original>
+<modified>        &apos;  return ui.copyWith(${intent.slice}: AsyncSlice&lt;${intent.resultType}\n&apos;</modified>
+</mutation>
+<mutation line="160">
+<original>        &apos;final result = await ${_useCaseField(intent)}.call(intent, ctx);\n&apos;</original>
+<modified>        &apos;final result = await ${\n&apos;</modified>
+</mutation>
+<mutation line="160">
+<original>        &apos;final result = await ${_useCaseField(intent)}.call(intent, ctx);\n&apos;</original>
+<modified>        &apos;final result = await ${_useCaseField(intent)}\n&apos;</modified>
+</mutation>
+<mutation line="164">
+<original>        &apos;      (value) =&gt; AsyncSlice&lt;${intent.resultType}&gt;.ready(value),\n&apos;
+        &apos;      (failure) =&gt; AsyncSlice&lt;${intent.resultType}&gt;.failed(failure),\n&apos;
+        &apos;    ),\n&apos;
+        &apos;  );\n&apos;</original>
+<modified>        &apos;      (value) =&gt; AsyncSlice&lt;${intent.resultType}\n&apos;</modified>
+</mutation>
+<mutation line="171">
+<original>        &apos;  (failure) =&gt; Result.failure(failure),\n&apos;
+        &apos;);&apos;,</original>
+<modified>        &apos;  (failure) =&gt; Result.failure(\n&apos;
+        &apos;,failure));&apos;,</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/datasource/datasource_plugin.dart">
+<mutation line="47">
+<original>    final operations = &lt;FileOperation&gt;[
+      for (final spec in dataSources)
+        FileOperation.create(
+          path:
+              &apos;lib/src/data/datasources/&apos;
+              &apos;${snakeCase(&apos;${spec.mechanism}${spec.entityType}DataSource&apos;)}.dart&apos;,
+          content: CodeBuilderFactory.emit(
+            RepositoryFactory.dataSource(spec.entityType, spec.mechanism),
+          ),
+        ),
+    ];</original>
+<modified>    final operations = &lt;FileOperation&gt;[];</modified>
+</mutation>
+<mutation line="51">
+<original>              &apos;lib/src/data/datasources/&apos;</original>
+<modified>              &apos;lib*src/data/datasources/&apos;</modified>
+</mutation>
+<mutation line="51">
+<original>              &apos;lib/src/data/datasources/&apos;</original>
+<modified>              &apos;lib/src*data/datasources/&apos;</modified>
+</mutation>
+<mutation line="51">
+<original>              &apos;lib/src/data/datasources/&apos;</original>
+<modified>              &apos;lib/src/data*datasources/&apos;</modified>
+</mutation>
+<mutation line="51">
+<original>              &apos;lib/src/data/datasources/&apos;</original>
+<modified>              &apos;lib/src/data/datasources*&apos;</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/di/di_plugin.dart">
+<mutation line="54">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 || code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="54">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 || code &lt;= 0x5A) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="54">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code == 0x5A) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="54">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt; 0x5A) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="54">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp; code == 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="54">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp; code &gt; 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="54">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);
+      chars.add(char.toLowerCase());
+    }
+    return chars.join();
+  }
+}
+
+/// The two-axis DI emitter.
+final class DiPlugin extends ZuraffaCodegenPlugin {
+  /// Creates a DI plugin for [entities] and optional [capabilities].
+  DiPlugin({
+    required this.entities,
+    this.capabilities = const [],
+    this.mockFirst = false,
+  });
+
+  /// The entities to emit `&lt;entity&gt;_module.dart` for.
+  final List&lt;EntityDescriptor&gt; entities;
+
+  /// The capability services to bind to providers.
+  final List&lt;CapabilityBinding&gt; capabilities;
+
+  /// Bind repositories to the mock data source (the mock/test world).
+  final bool mockFirst;
+
+  @override
+  String get id =&gt; &apos;di&apos;;
+
+  @override
+  String get name =&gt; &apos;v8 DI emitter&apos;;
+
+  @override
+  Set&lt;Capability&gt; get provides =&gt; {Capability.di};
+
+  @override
+  Set&lt;Capability&gt; get dependsOn =&gt; {Capability.entity};
+
+  @override
+  Future&lt;GenerationPlan&gt; plan(GenerationContext context) async {
+    final operations = &lt;FileOperation&gt;[
+      for (final entity in entities)
+        generatedFile(
+          path: &apos;lib/src/di/${entity.snakeName}_module.dart&apos;,
+          spec: _entityModule(entity),
+        ),
+      for (final capability in capabilities)
+        generatedFile(
+          path: &apos;lib/src/di/${capability.snakeName}_module.dart&apos;,
+          spec: _capabilityModule(capability),
+        ),
+    ];
+    return GenerationPlan(operations: operations);
+  }
+
+  Library _entityModule(EntityDescriptor entity) {</original>
+<modified>      if (!(i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);
+      chars.add(char.toLowerCase());
+    }
+    return chars.join();
+  }
+}
+
+/// The two-axis DI emitter.
+final class DiPlugin extends ZuraffaCodegenPlugin {
+  /// Creates a DI plugin for [entities] and optional [capabilities].
+  DiPlugin({
+    required this.entities,
+    this.capabilities = const [],
+    this.mockFirst = false,
+  });
+
+  /// The entities to emit `&lt;entity&gt;_module.dart` for.
+  final List&lt;EntityDescriptor&gt; entities;
+
+  /// The capability services to bind to providers.
+  final List&lt;CapabilityBinding&gt; capabilities;
+
+  /// Bind repositories to the mock data source (the mock/test world).
+  final bool mockFirst;
+
+  @override
+  String get id =&gt; &apos;di&apos;;
+
+  @override
+  String get name =&gt; &apos;v8 DI emitter&apos;;
+
+  @override
+  Set&lt;Capability&gt; get provides =&gt; {Capability.di};
+
+  @override
+  Set&lt;Capability&gt; get dependsOn =&gt; {Capability.entity};
+
+  @override
+  Future&lt;GenerationPlan&gt; plan(GenerationContext context) async {
+    final operations = &lt;FileOperation&gt;[
+      for (final entity in entities)
+        generatedFile(
+          path: &apos;lib/src/di/${entity.snakeName}_module.dart&apos;,
+          spec: _entityModule(entity),
+        ),
+      for (final capability in capabilities)
+        generatedFile(
+          path: &apos;lib/src/di/${capability.snakeName}_module.dart&apos;,
+          spec: _capabilityModule(capability),
+        ),
+    ];
+    return GenerationPlan(operations: operations);
+  }
+
+  Library _entityModule(EntityDescriptor entity)) {</modified>
+</mutation>
+<mutation line="54">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp;!( code &gt;= 0x41 )&amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="54">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (!(i &gt; 0 )&amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="54">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp;!( code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A)) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="54">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (!(i &gt; 0 )&amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="54">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp;!( code &lt;= 0x5A)) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="54">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);
+      chars.add(char.toLowerCase());</original>
+<modified>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);
+      </modified>
+</mutation>
+<mutation line="112">
+<original>      parameters: [
+        Parameter(
+          (b) =&gt; b
+            ..name = &apos;registry&apos;
+            ..type = core(&apos;ZfaTypeRegistry&apos;),
+        ),
+      ],</original>
+<modified>      parameters: [],</modified>
+</mutation>
+<mutation line="119">
+<original>      body: &apos;registry.register&lt;${entity.name}&gt;(${entity.descriptorName});&apos;,</original>
+<modified>      body: &apos;registry.register&lt;${entity.name}&apos;,</modified>
+</mutation>
+<mutation line="130">
+<original>    if (mockFirst) {</original>
+<modified>    if (!(mockFirst)) {</modified>
+</mutation>
+<mutation line="130">
+<original>    if (mockFirst) {
+      bindParameters.add(
+        Parameter(
+          (b) =&gt; b
+            ..name = &apos;dataSource&apos;
+            ..type = refer(entity.mockDataSourceName),
+        ),
+      );</original>
+<modified>    if (mockFirst) {
+      </modified>
+</mutation>
+<mutation line="135">
+<original>            ..type = refer(entity.mockDataSourceName),
+        ),
+      );</original>
+<modified>            ..type = refer(
+        ),entity.mockDataSourceName),
+      );</modified>
+</mutation>
+<mutation line="135">
+<original>            ..type = refer(entity.mockDataSourceName),
+        ),
+      );</original>
+<modified>            ..type = refer(entity.mockDataSourceName),
+      ,
+        ));</modified>
+</mutation>
+<mutation line="151">
+<original>              ..type = refer(entity.localDataSourceName),
+          ),
+        );</original>
+<modified>              ..type = refer(
+          ),entity.localDataSourceName),
+        );</modified>
+</mutation>
+<mutation line="151">
+<original>              ..type = refer(entity.localDataSourceName),
+          ),
+        );</original>
+<modified>              ..type = refer(entity.localDataSourceName),
+        ,
+          ));</modified>
+</mutation>
+<mutation line="158">
+<original>      b.returns = refer(entity.repositoryName);
+      b.requiredParameters.addAll(bindParameters);</original>
+<modified>      b.returns = refer(entity.repositoryName);
+      </modified>
+</mutation>
+<mutation line="168">
+<original>        Directive.import(&apos;package:zuraffa/zuraffa.dart&apos;, as: &apos;zfa&apos;),</original>
+<modified>        Directive.import(&apos;package:zuraffa*zuraffa.dart&apos;, as: &apos;zfa&apos;),</modified>
+</mutation>
+<mutation line="169">
+<original>      );
+      b.body.add(
+        finalClass(
+          name: &apos;${entity.name}Module&apos;,
+          methods: [registryBody, bindMethod],
+        ),
+      );</original>
+<modified>      );
+      </modified>
+</mutation>
+<mutation line="173">
+<original>          methods: [registryBody, bindMethod],</original>
+<modified>          methods: [],</modified>
+</mutation>
+<mutation line="186">
+<original>      parameters: [
+        Parameter(
+          (b) =&gt; b
+            ..name = &apos;provider&apos;
+            ..type = refer(provider),
+        ),
+      ],</original>
+<modified>      parameters: [],</modified>
+</mutation>
+<mutation line="198">
+<original>        &apos;${capability.name}Intent&gt;(&apos;
+        &apos;reactionId: \&apos;${capability.snakeName}_then\&apos;, &apos;
+        &apos;toIntent: (intent, result) =&gt; intent);&apos;;</original>
+<modified>        &apos;${capability.name}&apos;;</modified>
+</mutation>
+<mutation line="205">
+<original>      parameters: [
+        Parameter(
+          (b) =&gt; b
+            ..name = &apos;bus&apos;
+            ..type = core(&apos;ZfaReactionBus&apos;),
+        ),
+      ],</original>
+<modified>      parameters: [],</modified>
+</mutation>
+<mutation line="215">
+<original>    return Library((b) {
+      b.directives.add(
+        Directive.import(&apos;package:zuraffa/zuraffa.dart&apos;, as: &apos;zfa&apos;),
+      );</original>
+<modified>    return Library((b) {
+      </modified>
+</mutation>
+<mutation line="217">
+<original>        Directive.import(&apos;package:zuraffa/zuraffa.dart&apos;, as: &apos;zfa&apos;),</original>
+<modified>        Directive.import(&apos;package:zuraffa*zuraffa.dart&apos;, as: &apos;zfa&apos;),</modified>
+</mutation>
+<mutation line="218">
+<original>      );
+      b.body.add(
+        finalClass(
+          name: &apos;${capability.name}Module&apos;,
+          methods: [bindMethod, reactionMethod],
+        ),
+      );</original>
+<modified>      );
+      </modified>
+</mutation>
+<mutation line="222">
+<original>          methods: [bindMethod, reactionMethod],</original>
+<modified>          methods: [],</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/emitter_support.dart">
+<mutation line="41">
+<original>  b.modifier = ClassModifier.final$;
+  b.fields.addAll(fields);</original>
+<modified>  b.modifier = ClassModifier.final$;
+  </modified>
+</mutation>
+<mutation line="43">
+<original>  b.methods.addAll(methods);
+  b.constructors.addAll(constructors);</original>
+<modified>  b.methods.addAll(methods);
+  </modified>
+</mutation>
+<mutation line="66">
+<original>  b.returns = returns;
+  b.requiredParameters.addAll(parameters);</original>
+<modified>  b.returns = returns;
+  </modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/entity/entity_plugin.dart">
+<mutation line="105">
+<original>    final classes = &lt;Spec&gt;[
+      Class(
+        (b) =&gt; b
+          ..name = &apos;\$${entity.name}&apos;
+          ..abstract = true
+          ..annotations.add(
+            refer(
+              &apos;ZorphyEntity&apos;,
+              SpecUrls.zorphyAnnotation,
+            ).call([], {&apos;principalKey&apos;: refer(&apos;#${entity.principalKey}&apos;)}),</original>
+<modified>    final classes = &lt;Spec&gt;[], {&apos;principalKey&apos;: refer(&apos;#${entity.principalKey}&apos;)}),</modified>
+</mutation>
+<mutation line="136">
+<original>          Directive.part(&apos;${snakeCase(entity.name)}.zorphy.dart&apos;),
+        )
+        ..body.addAll(classes),
+    );</original>
+<modified>          Directive.part(&apos;${</modified>
+</mutation>
+<mutation line="142">
+<original>  List&lt;Method&gt; _getters(List&lt;PatternField&gt; fields) =&gt; [
+    for (final field in fields)
+      Method(
+        (m) =&gt; m
+          ..name = field.name
+          ..type = MethodType.getter
+          ..returns = refer(field.type),
+      ),
+  ];</original>
+<modified>  List&lt;Method&gt; _getters(List&lt;PatternField&gt; fields) =&gt; [];</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/entity_descriptor.dart">
+<mutation line="27">
+<original>    if (info.archetype != ZorphyArchetype.entity) return null;</original>
+<modified>    if (info.archetype == ZorphyArchetype.entity) return null;</modified>
+</mutation>
+<mutation line="27">
+<original>    if (info.archetype != ZorphyArchetype.entity) return null;
+    return EntityDescriptor(
+      name: info.entityName,
+      principalKey: info.principalKey ?? &apos;id&apos;,
+      fields: List&lt;ResolvedField&gt;.unmodifiable(info.fields),
+    );
+  }
+
+  /// The clean entity name, e.g. `&apos;Product&apos;`.
+  final String name;
+
+  /// The principal-key field name, e.g. `&apos;id&apos;`.
+  final String principalKey;
+
+  /// The fields recovered from `&lt;Entity&gt;Fields`, in declaration order.
+  final List&lt;ResolvedField&gt; fields;
+
+  /// The `&lt;Entity&gt;Repository` contract name this entity binds in DI.
+  String get repositoryName =&gt; &apos;${name}Repository&apos;;
+
+  /// The `&lt;Entity&gt;.descriptor` static the DI module registers.
+  String get descriptorName =&gt; &apos;$name.descriptor&apos;;
+
+  /// The `Remote&lt;Entity&gt;DataSource` the repository binds to by default.
+  String get remoteDataSourceName =&gt; &apos;Remote${name}DataSource&apos;;
+
+  /// The `Local&lt;Entity&gt;DataSource` the repository binds to offline-first.
+  String get localDataSourceName =&gt; &apos;Local${name}DataSource&apos;;
+
+  /// The deterministic `Mock&lt;Entity&gt;DataSource` the mock world binds.
+  String get mockDataSourceName =&gt; &apos;Mock${name}DataSource&apos;;
+
+  /// The generated `&lt;Entity&gt;MockData` seed the mock data source reads.
+  String get mockDataName =&gt; &apos;${name}MockData&apos;;
+
+  /// The snake_case module/part stem, e.g. `&apos;product&apos;`.
+  String get snakeName =&gt; _snake(name);
+
+  static String _snake(String pascal) {</original>
+<modified>    if (!(info.archetype != ZorphyArchetype.entity) return null;
+    return EntityDescriptor(
+      name: info.entityName,
+      principalKey: info.principalKey ?? &apos;id&apos;,
+      fields: List&lt;ResolvedField&gt;.unmodifiable(info.fields),
+    );
+  }
+
+  /// The clean entity name, e.g. `&apos;Product&apos;`.
+  final String name;
+
+  /// The principal-key field name, e.g. `&apos;id&apos;`.
+  final String principalKey;
+
+  /// The fields recovered from `&lt;Entity&gt;Fields`, in declaration order.
+  final List&lt;ResolvedField&gt; fields;
+
+  /// The `&lt;Entity&gt;Repository` contract name this entity binds in DI.
+  String get repositoryName =&gt; &apos;${name}Repository&apos;;
+
+  /// The `&lt;Entity&gt;.descriptor` static the DI module registers.
+  String get descriptorName =&gt; &apos;$name.descriptor&apos;;
+
+  /// The `Remote&lt;Entity&gt;DataSource` the repository binds to by default.
+  String get remoteDataSourceName =&gt; &apos;Remote${name}DataSource&apos;;
+
+  /// The `Local&lt;Entity&gt;DataSource` the repository binds to offline-first.
+  String get localDataSourceName =&gt; &apos;Local${name}DataSource&apos;;
+
+  /// The deterministic `Mock&lt;Entity&gt;DataSource` the mock world binds.
+  String get mockDataSourceName =&gt; &apos;Mock${name}DataSource&apos;;
+
+  /// The generated `&lt;Entity&gt;MockData` seed the mock data source reads.
+  String get mockDataName =&gt; &apos;${name}MockData&apos;;
+
+  /// The snake_case module/part stem, e.g. `&apos;product&apos;`.
+  String get snakeName =&gt; _snake(name);
+
+  static String _snake(String pascal)) {</modified>
+</mutation>
+<mutation line="31">
+<original>      fields: List&lt;ResolvedField&gt;.unmodifiable(info.fields),
+    );</original>
+<modified>      fields: List&lt;ResolvedField&gt;.unmodifiable(
+    ,info.fields));</modified>
+</mutation>
+<mutation line="70">
+<original>      final isUpper = code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A;</original>
+<modified>      final isUpper = code &gt;= 0x41 || code &lt;= 0x5A;</modified>
+</mutation>
+<mutation line="70">
+<original>      final isUpper = code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A;</original>
+<modified>      final isUpper = code &gt;= 0x41 &amp;&amp; code == 0x5A;</modified>
+</mutation>
+<mutation line="70">
+<original>      final isUpper = code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A;</original>
+<modified>      final isUpper = code &gt;= 0x41 &amp;&amp; code &lt; 0x5A;</modified>
+</mutation>
+<mutation line="70">
+<original>      final isUpper = code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A;</original>
+<modified>      final isUpper = code == 0x41 &amp;&amp; code &lt;= 0x5A;</modified>
+</mutation>
+<mutation line="70">
+<original>      final isUpper = code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A;</original>
+<modified>      final isUpper = code &gt; 0x41 &amp;&amp; code &lt;= 0x5A;</modified>
+</mutation>
+<mutation line="71">
+<original>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 || isUpper) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="71">
+<original>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);</original>
+<modified>      if (!(i &gt; 0 )&amp;&amp; isUpper) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="71">
+<original>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp;!( isUpper)) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="71">
+<original>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);</original>
+<modified>      if (!(i &gt; 0 )&amp;&amp; isUpper) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="71">
+<original>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp;!( isUpper)) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="71">
+<original>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);
+      chars.add(char.toLowerCase());</original>
+<modified>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);
+      </modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/form/form_plugin.dart">
+<mutation line="41">
+<original>  String get name =&gt; &apos;Form plugin (ZfaFormSlice&lt;T&gt; reactive form-field state)&apos;;</original>
+<modified>  String get name =&gt; &apos;Form plugin (ZfaFormSlice&lt;T&gt; reactive form+field state)&apos;;</modified>
+</mutation>
+<mutation line="113">
+<original>    final operations = &lt;FileOperation&gt;[
+      FileOperation.create(
+        path: &apos;lib/src/forms/zfa_form_slice.dart&apos;,
+        content: emitFormSlice(),
+      ),
+    ];</original>
+<modified>    final operations = &lt;FileOperation&gt;[];</modified>
+</mutation>
+<mutation line="115">
+<original>        path: &apos;lib/src/forms/zfa_form_slice.dart&apos;,</original>
+<modified>        path: &apos;lib*src/forms/zfa_form_slice.dart&apos;,</modified>
+</mutation>
+<mutation line="115">
+<original>        path: &apos;lib/src/forms/zfa_form_slice.dart&apos;,</original>
+<modified>        path: &apos;lib/src*forms/zfa_form_slice.dart&apos;,</modified>
+</mutation>
+<mutation line="115">
+<original>        path: &apos;lib/src/forms/zfa_form_slice.dart&apos;,</original>
+<modified>        path: &apos;lib/src/forms*zfa_form_slice.dart&apos;,</modified>
+</mutation>
+<mutation line="205">
+<original>        &apos;dirtyOf(lens).value = current != initial;&apos;,</original>
+<modified>        &apos;dirtyOf(lens).value = current == initial;&apos;,</modified>
+</mutation>
+<mutation line="261">
+<original>        &apos;if (_debounceCompleter != null &amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</original>
+<modified>        &apos;if (_debounceCompleter != null || !_debounceCompleter!.isCompleted) {\n&apos;</modified>
+</mutation>
+<mutation line="261">
+<original>        &apos;if (_debounceCompleter != null &amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</original>
+<modified>        &apos;if (_debounceCompleter == null &amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</modified>
+</mutation>
+<mutation line="261">
+<original>        &apos;if (_debounceCompleter != null &amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</original>
+<modified>        &apos;if (!(_debounceCompleter != null )&amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</modified>
+</mutation>
+<mutation line="261">
+<original>        &apos;if (_debounceCompleter != null &amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</original>
+<modified>        &apos;if (_debounceCompleter != null &amp;&amp;!( !_debounceCompleter!.isCompleted)) {\n&apos;</modified>
+</mutation>
+<mutation line="261">
+<original>        &apos;if (_debounceCompleter != null &amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</original>
+<modified>        &apos;if (!(_debounceCompleter != null )&amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</modified>
+</mutation>
+<mutation line="261">
+<original>        &apos;if (_debounceCompleter != null &amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</original>
+<modified>        &apos;if (_debounceCompleter != null &amp;&amp;!( !_debounceCompleter!.isCompleted)) {\n&apos;</modified>
+</mutation>
+<mutation line="269">
+<original>        &apos;  if (!completer.isCompleted) completer.complete();\n&apos;
+        &apos;});\n&apos;
+        &apos;return completer.future;&apos;,
+      ),
+  );
+
+  Method _disposeMethod() =&gt; Method(
+    (m) =&gt; m
+      ..name = &apos;dispose&apos;
+      ..returns = refer(&apos;void&apos;)
+      ..body = const Code(
+        &apos;_debounceTimer?.cancel();\n&apos;
+        &apos;if (_debounceCompleter != null &amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</original>
+<modified>        &apos;  if (!(!completer.isCompleted) completer.complete();\n&apos;
+        &apos;});\n&apos;
+        &apos;return completer.future;&apos;,
+      ),
+  );
+
+  Method _disposeMethod() =&gt; Method(
+    (m) =&gt; m
+      ..name = &apos;dispose&apos;
+      ..returns = refer(&apos;void&apos;)
+      ..body = const Code(
+        &apos;_debounceTimer?.cancel();\n&apos;
+        &apos;if (_debounceCompleter != null &amp;&amp; !_debounceCompleter!.isCompleted)) {\n&apos;</modified>
+</mutation>
+<mutation line="281">
+<original>        &apos;if (_debounceCompleter != null &amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</original>
+<modified>        &apos;if (_debounceCompleter != null || !_debounceCompleter!.isCompleted) {\n&apos;</modified>
+</mutation>
+<mutation line="281">
+<original>        &apos;if (_debounceCompleter != null &amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</original>
+<modified>        &apos;if (_debounceCompleter == null &amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</modified>
+</mutation>
+<mutation line="281">
+<original>        &apos;if (_debounceCompleter != null &amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</original>
+<modified>        &apos;if (!(_debounceCompleter != null )&amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</modified>
+</mutation>
+<mutation line="281">
+<original>        &apos;if (_debounceCompleter != null &amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</original>
+<modified>        &apos;if (_debounceCompleter != null &amp;&amp;!( !_debounceCompleter!.isCompleted)) {\n&apos;</modified>
+</mutation>
+<mutation line="281">
+<original>        &apos;if (_debounceCompleter != null &amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</original>
+<modified>        &apos;if (!(_debounceCompleter != null )&amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</modified>
+</mutation>
+<mutation line="281">
+<original>        &apos;if (_debounceCompleter != null &amp;&amp; !_debounceCompleter!.isCompleted) {\n&apos;</original>
+<modified>        &apos;if (_debounceCompleter != null &amp;&amp;!( !_debounceCompleter!.isCompleted)) {\n&apos;</modified>
+</mutation>
+<mutation line="292">
+<original>      ..body = Code(body),
+  );</original>
+<modified>      ..body = Code(
+  ,body));</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/i18n/i18n_plugin.dart">
+<mutation line="49">
+<original>  static const String assetsDir = &apos;assets/i18n&apos;;</original>
+<modified>  static const String assetsDir = &apos;assets*i18n&apos;;</modified>
+</mutation>
+<mutation line="56">
+<original>      &apos;i18n plugin (typed &lt;App&gt;Strings + ICU plural/gender + activeLocale)&apos;;</original>
+<modified>      &apos;i18n plugin (typed &lt;App&gt;Strings - ICU plural/gender + activeLocale)&apos;;</modified>
+</mutation>
+<mutation line="56">
+<original>      &apos;i18n plugin (typed &lt;App&gt;Strings + ICU plural/gender + activeLocale)&apos;;</original>
+<modified>      &apos;i18n plugin (typed &lt;App&gt;Strings + ICU plural/gender - activeLocale)&apos;;</modified>
+</mutation>
+<mutation line="56">
+<original>      &apos;i18n plugin (typed &lt;App&gt;Strings + ICU plural/gender + activeLocale)&apos;;</original>
+<modified>      &apos;i18n plugin (typed &lt;App&gt;Strings + ICU plural*gender + activeLocale)&apos;;</modified>
+</mutation>
+<mutation line="81">
+<original>      final payloads = [
+        message.value,
+        message.plural,
+        message.gender,
+      ].where((payload) =&gt; payload != null).length;</original>
+<modified>      final payloads = [].where((payload) =&gt; payload != null).length;</modified>
+</mutation>
+<mutation line="85">
+<original>      ].where((payload) =&gt; payload != null).length;</original>
+<modified>      ].where((payload) =&gt; payload == null).length;</modified>
+</mutation>
+<mutation line="86">
+<original>      if (payloads != 1) {</original>
+<modified>      if (payloads == 1) {</modified>
+</mutation>
+<mutation line="86">
+<original>      if (payloads != 1) {
+        reasons.add(
+          &apos;i18n: message &quot;${message.key}&quot; must set exactly one of &apos;
+          &apos;value / plural / gender (found $payloads)&apos;,
+        );</original>
+<modified>      if (payloads != 1) {
+        </modified>
+</mutation>
+<mutation line="86">
+<original>      if (payloads != 1) {</original>
+<modified>      if (!(payloads != 1)) {</modified>
+</mutation>
+<mutation line="89">
+<original>          &apos;value / plural / gender (found $payloads)&apos;,</original>
+<modified>          &apos;value / plural * gender (found $payloads)&apos;,</modified>
+</mutation>
+<mutation line="89">
+<original>          &apos;value / plural / gender (found $payloads)&apos;,
+        );</original>
+<modified>          &apos;value / plural / gender(
+        ,found $payloads)&apos;);</modified>
+</mutation>
+<mutation line="89">
+<original>          &apos;value / plural / gender (found $payloads)&apos;,</original>
+<modified>          &apos;value * plural / gender (found $payloads)&apos;,</modified>
+</mutation>
+<mutation line="93">
+<original>      if (plural != null) {</original>
+<modified>      if (plural == null) {</modified>
+</mutation>
+<mutation line="93">
+<original>      if (plural != null) {</original>
+<modified>      if (!(plural != null)) {</modified>
+</mutation>
+<mutation line="95">
+<original>          if (!_pluralCaseKeys.contains(key)) {</original>
+<modified>          if (!(!_pluralCaseKeys.contains(key))) {</modified>
+</mutation>
+<mutation line="95">
+<original>          if (!_pluralCaseKeys.contains(key)) {
+            reasons.add(
+              &apos;i18n: message &quot;${message.key}&quot; has invalid plural case &apos;
+              &apos;&quot;$key&quot; (allowed: ${_pluralCaseKeys.join(&apos;, &apos;)})&apos;,
+            );</original>
+<modified>          if (!_pluralCaseKeys.contains(key)) {
+            </modified>
+</mutation>
+<mutation line="104">
+<original>      if (gender != null) {</original>
+<modified>      if (gender == null) {</modified>
+</mutation>
+<mutation line="104">
+<original>      if (gender != null) {</original>
+<modified>      if (!(gender != null)) {</modified>
+</mutation>
+<mutation line="106">
+<original>          if (!_genderCaseKeys.contains(key)) {</original>
+<modified>          if (!(!_genderCaseKeys.contains(key))) {</modified>
+</mutation>
+<mutation line="106">
+<original>          if (!_genderCaseKeys.contains(key)) {
+            reasons.add(
+              &apos;i18n: message &quot;${message.key}&quot; has invalid gender case &apos;
+              &apos;&quot;$key&quot; (allowed: ${_genderCaseKeys.join(&apos;, &apos;)})&apos;,
+            );</original>
+<modified>          if (!_genderCaseKeys.contains(key)) {
+            </modified>
+</mutation>
+<mutation line="200">
+<original>    final baseDecoded = _decodeLocale(await fs.read(base), base);</original>
+<modified>    final baseDecoded = _decodeLocale(await fs.read( base,base));</modified>
+</mutation>
+<mutation line="201">
+<original>    if (baseDecoded.error != null) {</original>
+<modified>    if (baseDecoded.error == null) {</modified>
+</mutation>
+<mutation line="201">
+<original>    if (baseDecoded.error != null) {</original>
+<modified>    if (!(baseDecoded.error != null)) {</modified>
+</mutation>
+<mutation line="208">
+<original>      if (path == base) continue;
+      final decoded = _decodeLocale(await fs.read(path), path);
+      if (decoded.error != null) {</original>
+<modified>      if (!(path == base) continue;
+      final decoded = _decodeLocale(await fs.read(path), path);
+      if (decoded.error != null)) {</modified>
+</mutation>
+<mutation line="208">
+<original>      if (path == base) continue;</original>
+<modified>      if (path != base) continue;</modified>
+</mutation>
+<mutation line="209">
+<original>      final decoded = _decodeLocale(await fs.read(path), path);</original>
+<modified>      final decoded = _decodeLocale(await fs.read( path,path));</modified>
+</mutation>
+<mutation line="210">
+<original>      if (decoded.error != null) {
+        reasons.add(decoded.error!);</original>
+<modified>      if (decoded.error != null) {
+        </modified>
+</mutation>
+<mutation line="210">
+<original>      if (decoded.error != null) {</original>
+<modified>      if (decoded.error == null) {</modified>
+</mutation>
+<mutation line="218">
+<original>      if (missing.isNotEmpty) {</original>
+<modified>      if (!(missing.isNotEmpty)) {</modified>
+</mutation>
+<mutation line="218">
+<original>      if (missing.isNotEmpty) {
+        reasons.add(
+          &apos;i18n: locale &quot;$locale&quot; is missing keys &apos;
+          &apos;${missing.toList()..sort()}&apos;,
+        );</original>
+<modified>      if (missing.isNotEmpty) {
+        </modified>
+</mutation>
+<mutation line="224">
+<original>      if (extra.isNotEmpty) {</original>
+<modified>      if (!(extra.isNotEmpty)) {</modified>
+</mutation>
+<mutation line="224">
+<original>      if (extra.isNotEmpty) {
+        reasons.add(
+          &apos;i18n: locale &quot;$locale&quot; declares unknown keys &apos;
+          &apos;${extra.toList()..sort()}&apos;,
+        );</original>
+<modified>      if (extra.isNotEmpty) {
+        </modified>
+</mutation>
+<mutation line="240">
+<original>            .map((p) =&gt; p.replaceAll(&apos;\\&apos;, &apos;/&apos;))</original>
+<modified>            .map((p) =&gt; p.replaceAll(&apos;\\&apos;, &apos;*&apos;))</modified>
+</mutation>
+<mutation line="263">
+<original>    if (decoded is! Map) {</original>
+<modified>    if (!(decoded is! Map)) {</modified>
+</mutation>
+<mutation line="269">
+<original>    final nonString = &lt;String&gt;[];
+    decoded.forEach((key, value) {
+      if (value is! String) nonString.add(&apos;$key&apos;);</original>
+<modified>    final nonString = &lt;String&gt;[];
+    </modified>
+</mutation>
+<mutation line="271">
+<original>      if (value is! String) nonString.add(&apos;$key&apos;);
+    });
+    final keys = decoded.keys.cast&lt;String&gt;().toSet();
+    if (nonString.isNotEmpty) {</original>
+<modified>      if (!(value is! String) nonString.add(&apos;$key&apos;);
+    });
+    final keys = decoded.keys.cast&lt;String&gt;().toSet();
+    if (nonString.isNotEmpty)) {</modified>
+</mutation>
+<mutation line="278">
+<original>        error: &apos;i18n: $path has non-string values for keys $nonString&apos;,</original>
+<modified>        error: &apos;i18n: $path has non+string values for keys $nonString&apos;,</modified>
+</mutation>
+<mutation line="291">
+<original>    final name = path.split(&apos;/&apos;).last;</original>
+<modified>    final name = path.split(&apos;*&apos;).last;</modified>
+</mutation>
+<mutation line="293">
+<original>        ? name.substring(0, name.length - &apos;.json&apos;.length)</original>
+<modified>        ? name.substring(0, name.length + &apos;.json&apos;.length)</modified>
+</mutation>
+<mutation line="301">
+<original>      ..type = message.value != null ? MethodType.getter : null</original>
+<modified>      ..type = message.value == null ? MethodType.getter : null</modified>
+</mutation>
+<mutation line="309">
+<original>      ..type = message.value != null ? MethodType.getter : null</original>
+<modified>      ..type = message.value == null ? MethodType.getter : null</modified>
+</mutation>
+<mutation line="315">
+<original>  List&lt;Parameter&gt; _selectorParameters(I18nMessage message) =&gt; [
+    if (message.plural != null)
+      Parameter(
+        (p) =&gt; p
+          ..name = &apos;count&apos;
+          ..type = refer(&apos;int&apos;),
+      ),
+    if (message.gender != null)
+      Parameter(
+        (p) =&gt; p
+          ..name = &apos;gender&apos;
+          ..type = refer(&apos;String&apos;),
+      ),
+  ];</original>
+<modified>  List&lt;Parameter&gt; _selectorParameters(I18nMessage message) =&gt; [];</modified>
+</mutation>
+<mutation line="316">
+<original>    if (message.plural != null)
+      Parameter(
+        (p) =&gt; p
+          ..name = &apos;count&apos;
+          ..type = refer(&apos;int&apos;),
+      ),
+    if (message.gender != null)
+      Parameter(
+        (p) =&gt; p
+          ..name = &apos;gender&apos;
+          ..type = refer(&apos;String&apos;),
+      ),
+  ];
+
+  String _body(I18nMessage message) {</original>
+<modified>    if (!(message.plural != null)
+      Parameter(
+        (p) =&gt; p
+          ..name = &apos;count&apos;
+          ..type = refer(&apos;int&apos;),
+      ),
+    if (message.gender != null)
+      Parameter(
+        (p) =&gt; p
+          ..name = &apos;gender&apos;
+          ..type = refer(&apos;String&apos;),
+      ),
+  ];
+
+  String _body(I18nMessage message)) {</modified>
+</mutation>
+<mutation line="316">
+<original>    if (message.plural != null)</original>
+<modified>    if (message.plural == null)</modified>
+</mutation>
+<mutation line="322">
+<original>    if (message.gender != null)</original>
+<modified>    if (message.gender == null)</modified>
+</mutation>
+<mutation line="331">
+<original>    if (message.plural != null) {</original>
+<modified>    if (!(message.plural != null)) {</modified>
+</mutation>
+<mutation line="331">
+<original>    if (message.plural != null) {</original>
+<modified>    if (message.plural == null) {</modified>
+</mutation>
+<mutation line="333">
+<original>          &apos;${_namedArgs(message.plural!.cases, isPlural: true)});&apos;;</original>
+<modified>          &apos;${&apos;;</modified>
+</mutation>
+<mutation line="335">
+<original>    if (message.gender != null) {</original>
+<modified>    if (message.gender == null) {</modified>
+</mutation>
+<mutation line="335">
+<original>    if (message.gender != null) {</original>
+<modified>    if (!(message.gender != null)) {</modified>
+</mutation>
+<mutation line="337">
+<original>          &apos;${_namedArgs(message.gender!.cases, isPlural: false)});&apos;;</original>
+<modified>          &apos;${&apos;;</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/migrate/upcaster_emitter.dart">
+<mutation line="85">
+<original>  final body = &lt;Code&gt;[
+    const Code(&apos;var current = Map&lt;String, Object?&gt;.of(raw);&apos;),
+    Code(
+      &apos;if (fromVersion &lt; $fromVersion) { &apos;
+      &apos;throw RangeError.range(fromVersion, $fromVersion, null, &apos;
+      &quot;&apos;fromVersion&apos;, &apos;payload predates the baked --from ($fromVersion)&apos;); }&quot;,
+    ),
+    for (var version = fromVersion; version &lt; toVersion; version++)
+      Code(
+        &apos;if (fromVersion &lt;= $version) &apos;
+        &apos;{ current = _${snake}V${version}ToV${version + 1}(current); }&apos;,
+      ),
+    Code(&quot;current[&apos;schemaVersion&apos;] = $toVersion;&quot;),</original>
+<modified>  final body = &lt;Code&gt;[] = $toVersion;&quot;),</modified>
+</mutation>
+<mutation line="94">
+<original>        &apos;if (fromVersion &lt;= $version) &apos;</original>
+<modified>        &apos;if (fromVersion == $version) &apos;</modified>
+</mutation>
+<mutation line="94">
+<original>        &apos;if (fromVersion &lt;= $version) &apos;</original>
+<modified>        &apos;if (fromVersion &lt; $version) &apos;</modified>
+</mutation>
+<mutation line="95">
+<original>        &apos;{ current = _${snake}V${version}ToV${version + 1}(current); }&apos;,</original>
+<modified>        &apos;{ current = _${snake}V${version}ToV${version - 1}(current); }&apos;,</modified>
+</mutation>
+<mutation line="118">
+<original>      ..body = Block.of(body),
+  );</original>
+<modified>      ..body = Block.of(
+  ,body));</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/mock/mock_plugin.dart">
+<mutation line="77">
+<original>      parameters: [
+        Parameter(
+          (b) =&gt; b
+            ..name = &apos;query&apos;
+            ..type = TypeReference(
+              (b) =&gt; b
+                ..symbol = &apos;ZfaQuery&apos;
+                ..types.add(refer(entity.name)),
+            ),
+        ),
+      ],</original>
+<modified>      parameters: [],</modified>
+</mutation>
+<mutation line="94">
+<original>      parameters: [
+        Parameter(
+          (b) =&gt; b
+            ..name = &apos;value&apos;
+            ..type = refer(entity.name),
+        ),
+      ],</original>
+<modified>      parameters: [],</modified>
+</mutation>
+<mutation line="107">
+<original>      parameters: [
+        Parameter(
+          (b) =&gt; b
+            ..name = &apos;key&apos;
+            ..type = refer(&apos;Object&apos;),
+        ),
+      ],</original>
+<modified>      parameters: [],</modified>
+</mutation>
+<mutation line="115">
+<original>          &apos;return _store.watch&lt;${entity.name}&gt;(key, () {}).map((_) =&gt; &apos;
+          &apos;_store.get&lt;${entity.name}&gt;(key)!);&apos;,</original>
+<modified>          &apos;return _store.watch&lt;${entity.name}&apos;,</modified>
+</mutation>
+<mutation line="122">
+<original>      body: &apos;_backend.seed(${entity.mockDataName}.list(count: 10));&apos;,</original>
+<modified>      body: &apos;_backend.seed(${entity.mockDataName}.list(count: -10));&apos;,</modified>
+</mutation>
+<mutation line="122">
+<original>      body: &apos;_backend.seed(${entity.mockDataName}.list(count: 10));&apos;,</original>
+<modified>      body: &apos;_backend.seed(${entity.mockDataName}&apos;,</modified>
+</mutation>
+<mutation line="125">
+<original>    return Library((b) {
+      b.directives.add(
+        Directive.import(&apos;package:zuraffa/zuraffa.dart&apos;, as: &apos;zfa&apos;),
+      );</original>
+<modified>    return Library((b) {
+      </modified>
+</mutation>
+<mutation line="127">
+<original>        Directive.import(&apos;package:zuraffa/zuraffa.dart&apos;, as: &apos;zfa&apos;),</original>
+<modified>        Directive.import(&apos;package:zuraffa*zuraffa.dart&apos;, as: &apos;zfa&apos;),</modified>
+</mutation>
+<mutation line="132">
+<original>          fields: [
+            finalField(name: &apos;_store&apos;, type: core(&apos;ZfaStore&apos;)),
+            Field((f) {
+              f.name = &apos;_backend&apos;;
+              f.late = true;
+              f.modifier = FieldModifier.final$;
+              f.type = backendType;
+            }),
+          ],</original>
+<modified>          fields: [],</modified>
+</mutation>
+<mutation line="141">
+<original>          methods: [seedMethod, queryMethod, upsertMethod, watchMethod],</original>
+<modified>          methods: [],</modified>
+</mutation>
+<mutation line="142">
+<original>          constructors: [
+            Constructor((c) {
+              c.requiredParameters.add(
+                Parameter(
+                  (p) =&gt; p
+                    ..name = &apos;_store&apos;
+                    ..toThis = true,
+                ),
+              );
+              c.initializers.add(
+                Code(&apos;_backend = _store.backend&lt;${entity.name}&gt;()&apos;),
+              );
+            }),
+          ],</original>
+<modified>          constructors: [],</modified>
+</mutation>
+<mutation line="143">
+<original>            Constructor((c) {
+              c.requiredParameters.add(
+                Parameter(
+                  (p) =&gt; p
+                    ..name = &apos;_store&apos;
+                    ..toThis = true,
+                ),
+              );</original>
+<modified>            Constructor((c) {
+              </modified>
+</mutation>
+<mutation line="150">
+<original>              );
+              c.initializers.add(
+                Code(&apos;_backend = _store.backend&lt;${entity.name}&gt;()&apos;),
+              );</original>
+<modified>              );
+              </modified>
+</mutation>
+<mutation line="172">
+<original>      parameters: [
+        Parameter(
+          (b) =&gt; b
+            ..name = &apos;error&apos;
+            ..type = refer(&apos;Object&apos;),
+        ),
+      ],</original>
+<modified>      parameters: [],</modified>
+</mutation>
+<mutation line="191">
+<original>    return Library((b) {
+      b.directives.add(
+        Directive.import(&apos;package:zuraffa/zuraffa.dart&apos;, as: &apos;zfa&apos;),
+      );</original>
+<modified>    return Library((b) {
+      </modified>
+</mutation>
+<mutation line="193">
+<original>        Directive.import(&apos;package:zuraffa/zuraffa.dart&apos;, as: &apos;zfa&apos;),</original>
+<modified>        Directive.import(&apos;package:zuraffa*zuraffa.dart&apos;, as: &apos;zfa&apos;),</modified>
+</mutation>
+<mutation line="194">
+<original>      );
+      b.body.add(
+        finalClass(
+          name: &apos;Mock${capability}Provider&apos;,
+          fields: [
+            finalField(name: &apos;_clock&apos;, type: refer(&apos;VirtualClock&apos;)),
+            finalField(name: &apos;_latency&apos;, type: refer(&apos;Duration&apos;)),
+          ],
+          methods: [latencyMethod, failMethod, asServiceMethod],
+          implements: [refer(service)],
+          constructors: [
+            Constructor((c) {
+              c.requiredParameters.add(
+                Parameter(
+                  (p) =&gt; p
+                    ..name = &apos;_clock&apos;
+                    ..toThis = true,
+                ),
+              );</original>
+<modified>      );
+      </modified>
+</mutation>
+<mutation line="198">
+<original>          fields: [
+            finalField(name: &apos;_clock&apos;, type: refer(&apos;VirtualClock&apos;)),
+            finalField(name: &apos;_latency&apos;, type: refer(&apos;Duration&apos;)),
+          ],</original>
+<modified>          fields: [],</modified>
+</mutation>
+<mutation line="202">
+<original>          methods: [latencyMethod, failMethod, asServiceMethod],</original>
+<modified>          methods: [],</modified>
+</mutation>
+<mutation line="204">
+<original>          constructors: [
+            Constructor((c) {
+              c.requiredParameters.add(
+                Parameter(
+                  (p) =&gt; p
+                    ..name = &apos;_clock&apos;
+                    ..toThis = true,
+                ),
+              );
+              c.requiredParameters.add(
+                Parameter(
+                  (p) =&gt; p
+                    ..name = &apos;_latency&apos;
+                    ..toThis = true,
+                ),
+              );
+            }),
+          ],</original>
+<modified>          constructors: [],</modified>
+</mutation>
+<mutation line="205">
+<original>            Constructor((c) {
+              c.requiredParameters.add(
+                Parameter(
+                  (p) =&gt; p
+                    ..name = &apos;_clock&apos;
+                    ..toThis = true,
+                ),
+              );</original>
+<modified>            Constructor((c) {
+              </modified>
+</mutation>
+<mutation line="232">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 || code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="232">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 || code &lt;= 0x5A) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="232">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code == 0x5A) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="232">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt; 0x5A) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="232">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp; code == 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="232">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp; code &gt; 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="232">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp;!( code &gt;= 0x41 )&amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="232">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (!(i &gt; 0 )&amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="232">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp;!( code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A)) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="232">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (!(i &gt; 0 )&amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="232">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp;!( code &lt;= 0x5A)) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="232">
+<original>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);
+      chars.add(char.toLowerCase());</original>
+<modified>      if (i &gt; 0 &amp;&amp; code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A) chars.add(&apos;_&apos;);
+      </modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/module/module_plugin.dart">
+<mutation line="38">
+<original>  String get name =&gt; &apos;Module plugin (micro-frontend feature facade)&apos;;</original>
+<modified>  String get name =&gt; &apos;Module plugin (micro+frontend feature facade)&apos;;</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/package/package_plugin.dart">
+<mutation line="55">
+<original>      ..body = literalString(package.mode).code,
+  );</original>
+<modified>      ..body = literalString(
+  ,package.mode).code);</modified>
+</mutation>
+<mutation line="61">
+<original>      ..name = &apos;${_pascal(package.name)}Package&apos;
+      ..modifier = ClassModifier.final$
+      ..implements.addAll([
+        SpecLibrary.zuraffa(&apos;PackageCompatibility&apos;),
+        SpecLibrary.zuraffa(&apos;PackageAgentTools&apos;),
+      ])
+      ..methods.add(modeGetter()),
+  );</original>
+<modified>      ..name = &apos;${</modified>
+</mutation>
+<mutation line="80">
+<original>    final parts = snake.split(RegExp(r&apos;[_\-]+&apos;));</original>
+<modified>    final parts = snake.split(RegExp(r&apos;[_\-]-&apos;));</modified>
+</mutation>
+<mutation line="80">
+<original>    final parts = snake.split(RegExp(r&apos;[_\-]+&apos;));</original>
+<modified>    final parts = snake.split(RegExp(r&apos;[_\+]+&apos;));</modified>
+</mutation>
+<mutation line="83">
+<original>      if (part.isEmpty) continue;
+      buffer.add(part[0].toUpperCase() + part.substring(1));</original>
+<modified>      if (part.isEmpty) continue;
+      </modified>
+</mutation>
+<mutation line="84">
+<original>      buffer.add(part[0].toUpperCase() + part.substring(1));</original>
+<modified>      buffer.add(part[0].toUpperCase() - part.substring(1));</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/presenter/presenter_plugin.dart">
+<mutation line="86">
+<original>      ..name = &apos;${intent.name[0].toLowerCase()}${intent.name.substring(1)}&apos;
+      ..returns = refer(&apos;Future&lt;Result&lt;Object?, AppFailure&gt;&gt;&apos;)
+      ..optionalParameters.add(
+        Parameter(
+          (p) =&gt; p
+            ..name = &apos;ctx&apos;
+            ..named = true
+            ..type = TypeReference(
+              (t) =&gt; t
+                ..symbol = &apos;ZfaContext&apos;
+                ..isNullable = true,
+            ),
+        ),
+      )
+      ..body = Code(
+        &apos;return controller.dispatchIntent(&apos;
+        &apos;const ${intent.name}Intent(), &apos;
+        &apos;ctx ?? ZfaContext.root(),&apos;
+        &apos;);&apos;,</original>
+<modified>      ..name = &apos;${&apos;,</modified>
+</mutation>
+<mutation line="86">
+<original>      ..name = &apos;${intent.name[0].toLowerCase()}${intent.name.substring(1)}&apos;
+      ..returns = refer(&apos;Future&lt;Result&lt;Object?, AppFailure&gt;&gt;&apos;)
+      ..optionalParameters.add(
+        Parameter(
+          (p) =&gt; p
+            ..name = &apos;ctx&apos;
+            ..named = true
+            ..type = TypeReference(
+              (t) =&gt; t
+                ..symbol = &apos;ZfaContext&apos;
+                ..isNullable = true,
+            ),
+        ),
+      )
+      ..body = Code(
+        &apos;return controller.dispatchIntent(&apos;
+        &apos;const ${intent.name}Intent(), &apos;
+        &apos;ctx ?? ZfaContext.root(),&apos;
+        &apos;);&apos;,</original>
+<modified>      ..name = &apos;${intent.name[0].toLowerCase()}&apos;,</modified>
+</mutation>
+<mutation line="103">
+<original>        &apos;ctx ?? ZfaContext.root(),&apos;
+        &apos;);&apos;,</original>
+<modified>        &apos;ctx ?? ZfaContext.root(&apos;
+        &apos;,));&apos;,</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/provider/provider_plugin.dart">
+<mutation line="52">
+<original>    final operations = &lt;FileOperation&gt;[
+      for (final spec in providers)
+        FileOperation.create(
+          path:
+              &apos;lib/src/data/providers/&apos;
+              &apos;${snakeCase(&apos;${spec.driver}${spec.capability}Provider&apos;)}.dart&apos;,
+          content: CodeBuilderFactory.emit(
+            ServiceFactory.provider(spec.driver, spec.capability, spec.methods),
+          ),
+        ),
+    ];</original>
+<modified>    final operations = &lt;FileOperation&gt;[];</modified>
+</mutation>
+<mutation line="56">
+<original>              &apos;lib/src/data/providers/&apos;</original>
+<modified>              &apos;lib*src/data/providers/&apos;</modified>
+</mutation>
+<mutation line="56">
+<original>              &apos;lib/src/data/providers/&apos;</original>
+<modified>              &apos;lib/src*data/providers/&apos;</modified>
+</mutation>
+<mutation line="56">
+<original>              &apos;lib/src/data/providers/&apos;</original>
+<modified>              &apos;lib/src/data*providers/&apos;</modified>
+</mutation>
+<mutation line="56">
+<original>              &apos;lib/src/data/providers/&apos;</original>
+<modified>              &apos;lib/src/data/providers*&apos;</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/repository/repository_plugin.dart">
+<mutation line="37">
+<original>    final operations = &lt;FileOperation&gt;[
+      for (final entity in entities)
+        FileOperation.create(
+          path:
+              &apos;lib/src/domain/repositories/&apos;
+              &apos;${snakeCase(entity)}_repository.dart&apos;,
+          content: CodeBuilderFactory.emit(
+            Library(
+              (b) =&gt; b
+                ..directives.add(
+                  Directive.import(
+                    &apos;../entities/${snakeCase(entity)}/${snakeCase(entity)}.dart&apos;,
+                  ),
+                )
+                ..body.add(RepositoryFactory.repositoryInterface(entity)),
+            ),
+          ),
+        ),
+    ];</original>
+<modified>    final operations = &lt;FileOperation&gt;[];</modified>
+</mutation>
+<mutation line="41">
+<original>              &apos;lib/src/domain/repositories/&apos;</original>
+<modified>              &apos;lib*src/domain/repositories/&apos;</modified>
+</mutation>
+<mutation line="41">
+<original>              &apos;lib/src/domain/repositories/&apos;</original>
+<modified>              &apos;lib/src*domain/repositories/&apos;</modified>
+</mutation>
+<mutation line="41">
+<original>              &apos;lib/src/domain/repositories/&apos;</original>
+<modified>              &apos;lib/src/domain*repositories/&apos;</modified>
+</mutation>
+<mutation line="41">
+<original>              &apos;lib/src/domain/repositories/&apos;</original>
+<modified>              &apos;lib/src/domain/repositories*&apos;</modified>
+</mutation>
+<mutation line="48">
+<original>                    &apos;../entities/${snakeCase(entity)}/${snakeCase(entity)}.dart&apos;,</original>
+<modified>                    &apos;..*entities/${snakeCase(entity)}/${snakeCase(entity)}.dart&apos;,</modified>
+</mutation>
+<mutation line="48">
+<original>                    &apos;../entities/${snakeCase(entity)}/${snakeCase(entity)}.dart&apos;,</original>
+<modified>                    &apos;../entities*${snakeCase(entity)}/${snakeCase(entity)}.dart&apos;,</modified>
+</mutation>
+<mutation line="48">
+<original>                    &apos;../entities/${snakeCase(entity)}/${snakeCase(entity)}.dart&apos;,</original>
+<modified>                    &apos;../entities/${snakeCase(entity)}*${snakeCase(entity)}.dart&apos;,</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/route/route_plugin.dart">
+<mutation line="104">
+<original>                if (route.guards.isNotEmpty)
+                  &apos;middleware&apos;: literalList(route.guards.map(refer)),
+              }).code,
+          ),
+        )
+        ..methods.add(
+          Method(
+            (m) =&gt; m
+              ..name = &apos;paramsFrom&apos;
+              ..static = true
+              ..returns = refer(route.paramsClass)
+              ..requiredParameters.add(
+                Parameter(
+                  (p) =&gt; p
+                    ..name = &apos;state&apos;
+                    ..type = refer(&apos;ZuraffaRouteState&apos;),
+                ),
+              )
+              ..body = Code(
+                &apos;return ${route.paramsClass}.fromState(state: state);&apos;,
+              ),
+          ),
+        ),
+    );
+  }
+
+  /// The guard adapter: `canActivate` consults every declared guard in order
+  /// and rejects the route as soon as one says no.
+  Class guardedActivationClass(RouteSpec route) {</original>
+<modified>                if (!(route.guards.isNotEmpty)
+                  &apos;middleware&apos;: literalList(route.guards.map(refer)),
+              }).code,
+          ),
+        )
+        ..methods.add(
+          Method(
+            (m) =&gt; m
+              ..name = &apos;paramsFrom&apos;
+              ..static = true
+              ..returns = refer(route.paramsClass)
+              ..requiredParameters.add(
+                Parameter(
+                  (p) =&gt; p
+                    ..name = &apos;state&apos;
+                    ..type = refer(&apos;ZuraffaRouteState&apos;),
+                ),
+              )
+              ..body = Code(
+                &apos;return ${route.paramsClass}.fromState(state: state);&apos;,
+              ),
+          ),
+        ),
+    );
+  }
+
+  /// The guard adapter: `canActivate` consults every declared guard in order
+  /// and rejects the route as soon as one says no.
+  Class guardedActivationClass(RouteSpec route)) {</modified>
+</mutation>
+<mutation line="123">
+<original>                &apos;return ${route.paramsClass}.fromState(state: state);&apos;,</original>
+<modified>                &apos;return ${route.paramsClass}&apos;,</modified>
+</mutation>
+<mutation line="386">
+<original>      &apos;bool&apos; =&gt; &quot;$raw == &apos;true&apos;&quot;,</original>
+<modified>      &apos;bool&apos; =&gt; &quot;$raw != &apos;true&apos;&quot;,</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/service/service_plugin.dart">
+<mutation line="45">
+<original>    final operations = &lt;FileOperation&gt;[
+      for (final spec in services)
+        FileOperation.create(
+          path:
+              &apos;lib/src/domain/services/&apos;
+              &apos;${snakeCase(&apos;${spec.capability}Service&apos;)}.dart&apos;,
+          content: CodeBuilderFactory.emit(
+            ServiceFactory.serviceInterface(spec.capability, spec.methods),
+          ),
+        ),
+    ];</original>
+<modified>    final operations = &lt;FileOperation&gt;[];</modified>
+</mutation>
+<mutation line="49">
+<original>              &apos;lib/src/domain/services/&apos;</original>
+<modified>              &apos;lib*src/domain/services/&apos;</modified>
+</mutation>
+<mutation line="49">
+<original>              &apos;lib/src/domain/services/&apos;</original>
+<modified>              &apos;lib/src*domain/services/&apos;</modified>
+</mutation>
+<mutation line="49">
+<original>              &apos;lib/src/domain/services/&apos;</original>
+<modified>              &apos;lib/src/domain*services/&apos;</modified>
+</mutation>
+<mutation line="49">
+<original>              &apos;lib/src/domain/services/&apos;</original>
+<modified>              &apos;lib/src/domain/services*&apos;</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/skeleton/skeleton_plugin.dart">
+<mutation line="65">
+<original>      ..name = &apos;${_pascal(skeleton.name)}Skeleton&apos;
+      ..modifier = ClassModifier.final$
+      ..methods.add(bonesMethod()),
+  );</original>
+<modified>      ..name = &apos;${</modified>
+</mutation>
+<mutation line="76">
+<original>    final path = &apos;lib/src/skeleton/${_snake(skeleton.name)}_skeleton.dart&apos;;</original>
+<modified>    final path = &apos;lib*src/skeleton/${_snake(skeleton.name)}_skeleton.dart&apos;;</modified>
+</mutation>
+<mutation line="76">
+<original>    final path = &apos;lib/src/skeleton/${_snake(skeleton.name)}_skeleton.dart&apos;;</original>
+<modified>    final path = &apos;lib/src*skeleton/${_snake(skeleton.name)}_skeleton.dart&apos;;</modified>
+</mutation>
+<mutation line="76">
+<original>    final path = &apos;lib/src/skeleton/${_snake(skeleton.name)}_skeleton.dart&apos;;</original>
+<modified>    final path = &apos;lib/src/skeleton*${_snake(skeleton.name)}_skeleton.dart&apos;;</modified>
+</mutation>
+<mutation line="79">
+<original>      operations: [FileOperation.create(path: path, content: content)],</original>
+<modified>      operations: [],</modified>
+</mutation>
+<mutation line="84">
+<original>    final parts = snake.split(RegExp(r&apos;[_\-]+&apos;));</original>
+<modified>    final parts = snake.split(RegExp(r&apos;[_\-]-&apos;));</modified>
+</mutation>
+<mutation line="84">
+<original>    final parts = snake.split(RegExp(r&apos;[_\-]+&apos;));</original>
+<modified>    final parts = snake.split(RegExp(r&apos;[_\+]+&apos;));</modified>
+</mutation>
+<mutation line="87">
+<original>      if (part.isEmpty) continue;
+      buffer.add(part[0].toUpperCase() + part.substring(1));
+    }
+    return buffer.join();
+  }
+
+  static String _snake(String input) {</original>
+<modified>      if (!(part.isEmpty) continue;
+      buffer.add(part[0].toUpperCase() + part.substring(1));
+    }
+    return buffer.join();
+  }
+
+  static String _snake(String input)) {</modified>
+</mutation>
+<mutation line="87">
+<original>      if (part.isEmpty) continue;
+      buffer.add(part[0].toUpperCase() + part.substring(1));</original>
+<modified>      if (part.isEmpty) continue;
+      </modified>
+</mutation>
+<mutation line="88">
+<original>      buffer.add(part[0].toUpperCase() + part.substring(1));</original>
+<modified>      buffer.add(part[0].toUpperCase() - part.substring(1));</modified>
+</mutation>
+<mutation line="98">
+<original>      final isUpper = code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A;</original>
+<modified>      final isUpper = code &gt;= 0x41 || code &lt;= 0x5A;</modified>
+</mutation>
+<mutation line="98">
+<original>      final isUpper = code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A;</original>
+<modified>      final isUpper = code &gt;= 0x41 &amp;&amp; code == 0x5A;</modified>
+</mutation>
+<mutation line="98">
+<original>      final isUpper = code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A;</original>
+<modified>      final isUpper = code &gt;= 0x41 &amp;&amp; code &lt; 0x5A;</modified>
+</mutation>
+<mutation line="98">
+<original>      final isUpper = code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A;</original>
+<modified>      final isUpper = code == 0x41 &amp;&amp; code &lt;= 0x5A;</modified>
+</mutation>
+<mutation line="98">
+<original>      final isUpper = code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A;</original>
+<modified>      final isUpper = code &gt; 0x41 &amp;&amp; code &lt;= 0x5A;</modified>
+</mutation>
+<mutation line="99">
+<original>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 || isUpper) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="99">
+<original>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);</original>
+<modified>      if (!(i &gt; 0 )&amp;&amp; isUpper) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="99">
+<original>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp;!( isUpper)) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="99">
+<original>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);</original>
+<modified>      if (!(i &gt; 0 )&amp;&amp; isUpper) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="99">
+<original>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp;!( isUpper)) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="99">
+<original>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);
+      chars.add(char.toLowerCase());</original>
+<modified>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);
+      </modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/skin/pubspec_asset_scanner.dart">
+<mutation line="38">
+<original>    return hint == null</original>
+<modified>    return hint != null</modified>
+</mutation>
+<mutation line="62">
+<original>    if (flutter is! Map) return const SkinSpec();
+
+    final declared = &lt;SkinAssetDeclaration&gt;[];
+    final assets = &lt;SkinAsset&gt;[];
+    final usedNames = &lt;String&gt;{};
+    for (final entry in _entries(flutter[&apos;assets&apos;])) {</original>
+<modified>    if (!(flutter is! Map) return const SkinSpec();
+
+    final declared = &lt;SkinAssetDeclaration&gt;[];
+    final assets = &lt;SkinAsset&gt;[];
+    final usedNames = &lt;String&gt;{};
+    for (final entry in _entries(flutter[&apos;assets&apos;]))) {</modified>
+</mutation>
+<mutation line="69">
+<original>      if (path == null) continue;</original>
+<modified>      if (path != null) continue;</modified>
+</mutation>
+<mutation line="69">
+<original>      if (path == null) continue;
+      final isDirectory = path.endsWith(&apos;/&apos;);
+      final normalized = _normalizePath(path);
+      if (normalized.isEmpty) continue;
+      declared.add(
+        SkinAssetDeclaration(path: normalized, isDirectory: isDirectory),
+      );
+      if (!isDirectory) {</original>
+<modified>      if (!(path == null) continue;
+      final isDirectory = path.endsWith(&apos;/&apos;);
+      final normalized = _normalizePath(path);
+      if (normalized.isEmpty) continue;
+      declared.add(
+        SkinAssetDeclaration(path: normalized, isDirectory: isDirectory),
+      );
+      if (!isDirectory)) {</modified>
+</mutation>
+<mutation line="70">
+<original>      final isDirectory = path.endsWith(&apos;/&apos;);</original>
+<modified>      final isDirectory = path.endsWith(&apos;*&apos;);</modified>
+</mutation>
+<mutation line="72">
+<original>      if (normalized.isEmpty) continue;
+      declared.add(
+        SkinAssetDeclaration(path: normalized, isDirectory: isDirectory),
+      );</original>
+<modified>      if (normalized.isEmpty) continue;
+      </modified>
+</mutation>
+<mutation line="76">
+<original>      if (!isDirectory) {
+        assets.add(
+          SkinAsset(
+            name: _uniqueName(skinAssetConstantName(normalized), usedNames),
+            path: normalized,
+          ),
+        );</original>
+<modified>      if (!isDirectory) {
+        </modified>
+</mutation>
+<mutation line="86">
+<original>        final assetPath = _joinUnder(normalized, file);
+        assets.add(
+          SkinAsset(
+            name: _uniqueName(skinAssetConstantName(assetPath), usedNames),
+            path: assetPath,
+          ),
+        );</original>
+<modified>        final assetPath = _joinUnder(normalized, file);
+        </modified>
+</mutation>
+<mutation line="98">
+<original>      if (entry is! Map) continue;
+      final family = entry[&apos;family&apos;];
+      if (family is! String || family.trim().isEmpty) continue;
+      final files = &lt;String&gt;[];
+      for (final font in _entries(entry[&apos;fonts&apos;])) {</original>
+<modified>      if (!(entry is! Map) continue;
+      final family = entry[&apos;family&apos;];
+      if (family is! String || family.trim().isEmpty) continue;
+      final files = &lt;String&gt;[];
+      for (final font in _entries(entry[&apos;fonts&apos;]))) {</modified>
+</mutation>
+<mutation line="100">
+<original>      if (family is! String || family.trim().isEmpty) continue;</original>
+<modified>      if (family is! String &amp;&amp; family.trim().isEmpty) continue;</modified>
+</mutation>
+<mutation line="100">
+<original>      if (family is! String || family.trim().isEmpty) continue;</original>
+<modified>      if (!(family is! String )|| family.trim().isEmpty) continue;</modified>
+</mutation>
+<mutation line="100">
+<original>      if (family is! String || family.trim().isEmpty) continue;</original>
+<modified>      if (family is! String ||!( family.trim()).isEmpty) continue;</modified>
+</mutation>
+<mutation line="103">
+<original>        if (font is! Map) continue;
+        final asset = font[&apos;asset&apos;];
+        if (asset is! String) continue;
+        final normalized = _normalizePath(asset);
+        if (normalized.isEmpty) continue;
+        files.add(normalized);
+        declared.add(
+          SkinAssetDeclaration(path: normalized, isDirectory: false),
+        );
+      }
+      fonts.add(
+        SkinFont(
+          name: _uniqueName(
+            skinFontFamilyConstantName(family.trim()),
+            usedNames,
+          ),
+          family: family.trim(),
+          assets: files,
+        ),
+      );
+    }
+
+    return SkinSpec(declared: declared, assets: assets, fonts: fonts);
+  }
+
+  Future&lt;String&gt; _read(FileSystem fileSystem) async {
+    try {
+      return await fileSystem.read(pubspecPath);
+    } on Object catch (error) {</original>
+<modified>        if (!(font is! Map) continue;
+        final asset = font[&apos;asset&apos;];
+        if (asset is! String) continue;
+        final normalized = _normalizePath(asset);
+        if (normalized.isEmpty) continue;
+        files.add(normalized);
+        declared.add(
+          SkinAssetDeclaration(path: normalized, isDirectory: false),
+        );
+      }
+      fonts.add(
+        SkinFont(
+          name: _uniqueName(
+            skinFontFamilyConstantName(family.trim()),
+            usedNames,
+          ),
+          family: family.trim(),
+          assets: files,
+        ),
+      );
+    }
+
+    return SkinSpec(declared: declared, assets: assets, fonts: fonts);
+  }
+
+  Future&lt;String&gt; _read(FileSystem fileSystem) async {
+    try {
+      return await fileSystem.read(pubspecPath);
+    } on Object catch (error)) {</modified>
+</mutation>
+<mutation line="107">
+<original>        if (normalized.isEmpty) continue;
+        files.add(normalized);</original>
+<modified>        if (normalized.isEmpty) continue;
+        </modified>
+</mutation>
+<mutation line="112">
+<original>      }
+      fonts.add(
+        SkinFont(
+          name: _uniqueName(
+            skinFontFamilyConstantName(family.trim()),
+            usedNames,
+          ),
+          family: family.trim(),
+          assets: files,
+        ),
+      );</original>
+<modified>      }
+      </modified>
+</mutation>
+<mutation line="149">
+<original>    if (document is! Map) {</original>
+<modified>    if (!(document is! Map)) {</modified>
+</mutation>
+<mutation line="165">
+<original>    if (entry is String) return entry;
+    if (entry is Map) {</original>
+<modified>    if (!(entry is String) return entry;
+    if (entry is Map)) {</modified>
+</mutation>
+<mutation line="168">
+<original>      if (path is String) return path;
+    }
+    return null;
+  }
+
+  /// The FILES under [directory], as sorted paths, so the expansion is
+  /// deterministic and subdirectories never become constants.
+  Future&lt;List&lt;String&gt;&gt; _filesUnder(
+    FileSystem fileSystem,
+    String directory,
+  ) async {
+    final listed = await fileSystem.list(directory, recursive: true);
+    return listed.where((path) =&gt; !fileSystem.isDirectorySync(path)).toList()
+      ..sort();
+  }
+
+  /// [listed] (which a real filesystem resolves absolutely) re-rooted under the
+  /// declared [directory], so an absolute claim-stamp path can never leak into
+  /// the emitted constant.
+  String _joinUnder(String directory, String listed) {</original>
+<modified>      if (!(path is String) return path;
+    }
+    return null;
+  }
+
+  /// The FILES under [directory], as sorted paths, so the expansion is
+  /// deterministic and subdirectories never become constants.
+  Future&lt;List&lt;String&gt;&gt; _filesUnder(
+    FileSystem fileSystem,
+    String directory,
+  ) async {
+    final listed = await fileSystem.list(directory, recursive: true);
+    return listed.where((path) =&gt; !fileSystem.isDirectorySync(path)).toList()
+      ..sort();
+  }
+
+  /// [listed] (which a real filesystem resolves absolutely) re-rooted under the
+  /// declared [directory], so an absolute claim-stamp path can never leak into
+  /// the emitted constant.
+  String _joinUnder(String directory, String listed)) {</modified>
+</mutation>
+<mutation line="188">
+<original>    final normalized = listed.replaceAll(r&apos;\&apos;, &apos;/&apos;);</original>
+<modified>    final normalized = listed.replaceAll( &apos;/&apos;,r&apos;\&apos;);</modified>
+</mutation>
+<mutation line="188">
+<original>    final normalized = listed.replaceAll(r&apos;\&apos;, &apos;/&apos;);</original>
+<modified>    final normalized = listed.replaceAll(r&apos;\&apos;, &apos;*&apos;);</modified>
+</mutation>
+<mutation line="190">
+<original>    if (index &lt; 0) return p.posix.join(directory, p.posix.basename(normalized));
+    final tail = normalized
+        .substring(index + directory.length)
+        .replaceFirst(RegExp(r&apos;^/+&apos;), &apos;&apos;);
+    // One join over a separator-free tail: spelling the two cases out by hand
+    // gave the rules a ternary whose branches the only reachable input cannot
+    // tell apart.
+    return p.posix.join(directory, tail);
+  }
+
+  /// [path] with separators normalized and any trailing slash dropped.
+  String _normalizePath(String path) {</original>
+<modified>    if (!(index &lt; 0) return p.posix.join(directory, p.posix.basename(normalized));
+    final tail = normalized
+        .substring(index + directory.length)
+        .replaceFirst(RegExp(r&apos;^/+&apos;), &apos;&apos;);
+    // One join over a separator-free tail: spelling the two cases out by hand
+    // gave the rules a ternary whose branches the only reachable input cannot
+    // tell apart.
+    return p.posix.join(directory, tail);
+  }
+
+  /// [path] with separators normalized and any trailing slash dropped.
+  String _normalizePath(String path)) {</modified>
+</mutation>
+<mutation line="192">
+<original>        .substring(index + directory.length)</original>
+<modified>        .substring(index - directory.length)</modified>
+</mutation>
+<mutation line="193">
+<original>        .replaceFirst(RegExp(r&apos;^/+&apos;), &apos;&apos;);</original>
+<modified>        .replaceFirst(RegExp(r&apos;^/-&apos;), &apos;&apos;);</modified>
+</mutation>
+<mutation line="193">
+<original>        .replaceFirst(RegExp(r&apos;^/+&apos;), &apos;&apos;);</original>
+<modified>        .replaceFirst(RegExp(r&apos;^*+&apos;), &apos;&apos;);</modified>
+</mutation>
+<mutation line="197">
+<original>    return p.posix.join(directory, tail);</original>
+<modified>    return p.posix.join( tail,directory);</modified>
+</mutation>
+<mutation line="202">
+<original>    var normalized = path.replaceAll(r&apos;\&apos;, &apos;/&apos;).trim();</original>
+<modified>    var normalized = path.replaceAll(r&apos;\&apos;, &apos;*&apos;).trim();</modified>
+</mutation>
+<mutation line="206">
+<original>    if (normalized.startsWith(&apos;./&apos;)) normalized = normalized.substring(2);
+    if (normalized.endsWith(&apos;/&apos;)) {</original>
+<modified>    if (!(normalized.startsWith(&apos;./&apos;)) normalized = normalized.substring(2);
+    if (normalized.endsWith(&apos;/&apos;))) {</modified>
+</mutation>
+<mutation line="206">
+<original>    if (normalized.startsWith(&apos;./&apos;)) normalized = normalized.substring(2);</original>
+<modified>    if (normalized.startsWith(&apos;.*&apos;)) normalized = normalized.substring(2);</modified>
+</mutation>
+<mutation line="207">
+<original>    if (normalized.endsWith(&apos;/&apos;)) {</original>
+<modified>    if (normalized.endsWith(&apos;*&apos;)) {</modified>
+</mutation>
+<mutation line="208">
+<original>      normalized = normalized.substring(0, normalized.length - 1);</original>
+<modified>      normalized = normalized.substring( normalized.length - 1,0);</modified>
+</mutation>
+<mutation line="208">
+<original>      normalized = normalized.substring(0, normalized.length - 1);</original>
+<modified>      normalized = normalized.substring(0, normalized.length + 1);</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/skin/skin_plugin.dart">
+<mutation line="44">
+<original>  static const String appAssetsPath = &apos;lib/src/skin/app_assets.dart&apos;;</original>
+<modified>  static const String appAssetsPath = &apos;lib*src/skin/app_assets.dart&apos;;</modified>
+</mutation>
+<mutation line="44">
+<original>  static const String appAssetsPath = &apos;lib/src/skin/app_assets.dart&apos;;</original>
+<modified>  static const String appAssetsPath = &apos;lib/src*skin/app_assets.dart&apos;;</modified>
+</mutation>
+<mutation line="44">
+<original>  static const String appAssetsPath = &apos;lib/src/skin/app_assets.dart&apos;;</original>
+<modified>  static const String appAssetsPath = &apos;lib/src/skin*app_assets.dart&apos;;</modified>
+</mutation>
+<mutation line="124">
+<original>      if (present) continue;
+      missing.add(
+        declaration.isDirectory
+            ? &apos;missing asset directory: ${declaration.path}&apos;
+            : &apos;missing asset: ${declaration.path}&apos;,
+      );</original>
+<modified>      if (present) continue;
+      </modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/skin/vocabulary/composite_scaffolder.dart">
+<mutation line="67">
+<original>    final path = &apos;lib/src/skin/${_snake(_surfaceName)}.dart&apos;;</original>
+<modified>    final path = &apos;lib*src/skin/${_snake(_surfaceName)}.dart&apos;;</modified>
+</mutation>
+<mutation line="67">
+<original>    final path = &apos;lib/src/skin/${_snake(_surfaceName)}.dart&apos;;</original>
+<modified>    final path = &apos;lib/src*skin/${_snake(_surfaceName)}.dart&apos;;</modified>
+</mutation>
+<mutation line="67">
+<original>    final path = &apos;lib/src/skin/${_snake(_surfaceName)}.dart&apos;;</original>
+<modified>    final path = &apos;lib/src/skin*${_snake(_surfaceName)}.dart&apos;;</modified>
+</mutation>
+<mutation line="70">
+<original>      operations: [FileOperation.create(path: path, content: content)],</original>
+<modified>      operations: [],</modified>
+</mutation>
+<mutation line="79">
+<original>      final isUpper = code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A;</original>
+<modified>      final isUpper = code &gt;= 0x41 || code &lt;= 0x5A;</modified>
+</mutation>
+<mutation line="79">
+<original>      final isUpper = code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A;</original>
+<modified>      final isUpper = code &gt;= 0x41 &amp;&amp; code == 0x5A;</modified>
+</mutation>
+<mutation line="79">
+<original>      final isUpper = code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A;</original>
+<modified>      final isUpper = code &gt;= 0x41 &amp;&amp; code &lt; 0x5A;</modified>
+</mutation>
+<mutation line="79">
+<original>      final isUpper = code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A;</original>
+<modified>      final isUpper = code == 0x41 &amp;&amp; code &lt;= 0x5A;</modified>
+</mutation>
+<mutation line="79">
+<original>      final isUpper = code &gt;= 0x41 &amp;&amp; code &lt;= 0x5A;</original>
+<modified>      final isUpper = code &gt; 0x41 &amp;&amp; code &lt;= 0x5A;</modified>
+</mutation>
+<mutation line="80">
+<original>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 || isUpper) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="80">
+<original>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);</original>
+<modified>      if (!(i &gt; 0 )&amp;&amp; isUpper) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="80">
+<original>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp;!( isUpper)) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="80">
+<original>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);</original>
+<modified>      if (!(i &gt; 0 )&amp;&amp; isUpper) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="80">
+<original>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);</original>
+<modified>      if (i &gt; 0 &amp;&amp;!( isUpper)) chars.add(&apos;_&apos;);</modified>
+</mutation>
+<mutation line="80">
+<original>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);
+      chars.add(char.toLowerCase());</original>
+<modified>      if (i &gt; 0 &amp;&amp; isUpper) chars.add(&apos;_&apos;);
+      </modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/skin/vocabulary/payload_validator.dart">
+<mutation line="58">
+<original>    if (!registry.knows(payload.contractId)) {</original>
+<modified>    if (!(!registry.knows(payload.contractId))) {</modified>
+</mutation>
+<mutation line="58">
+<original>    if (!registry.knows(payload.contractId)) {
+      errors.add(&apos;unknown contractId: ${payload.contractId}&apos;);</original>
+<modified>    if (!registry.knows(payload.contractId)) {
+      </modified>
+</mutation>
+<mutation line="63">
+<original>    if (binding != null &amp;&amp; binding.isNotEmpty) {</original>
+<modified>    if (binding != null || binding.isNotEmpty) {</modified>
+</mutation>
+<mutation line="63">
+<original>    if (binding != null &amp;&amp; binding.isNotEmpty) {</original>
+<modified>    if (binding == null &amp;&amp; binding.isNotEmpty) {</modified>
+</mutation>
+<mutation line="63">
+<original>    if (binding != null &amp;&amp; binding.isNotEmpty) {</original>
+<modified>    if (!(binding != null &amp;&amp; binding.isNotEmpty)) {</modified>
+</mutation>
+<mutation line="63">
+<original>    if (binding != null &amp;&amp; binding.isNotEmpty) {</original>
+<modified>    if (!(binding != null )&amp;&amp; binding.isNotEmpty) {</modified>
+</mutation>
+<mutation line="63">
+<original>    if (binding != null &amp;&amp; binding.isNotEmpty) {</original>
+<modified>    if (binding != null &amp;&amp;!( binding.isNotEmpty)) {</modified>
+</mutation>
+<mutation line="63">
+<original>    if (binding != null &amp;&amp; binding.isNotEmpty) {</original>
+<modified>    if (!(binding != null )&amp;&amp; binding.isNotEmpty) {</modified>
+</mutation>
+<mutation line="63">
+<original>    if (binding != null &amp;&amp; binding.isNotEmpty) {</original>
+<modified>    if (binding != null &amp;&amp;!( binding.isNotEmpty)) {</modified>
+</mutation>
+<mutation line="65">
+<original>      if (!knownSchemes.contains(scheme)) {</original>
+<modified>      if (!(!knownSchemes.contains(scheme))) {</modified>
+</mutation>
+<mutation line="65">
+<original>      if (!knownSchemes.contains(scheme)) {
+        errors.add(&apos;unknown binding scheme: $scheme&apos;);</original>
+<modified>      if (!knownSchemes.contains(scheme)) {
+        </modified>
+</mutation>
+<mutation line="71">
+<original>    if (visibleWhen != null &amp;&amp; !_balanced(visibleWhen)) {</original>
+<modified>    if (visibleWhen != null || !_balanced(visibleWhen)) {</modified>
+</mutation>
+<mutation line="71">
+<original>    if (visibleWhen != null &amp;&amp; !_balanced(visibleWhen)) {</original>
+<modified>    if (visibleWhen == null &amp;&amp; !_balanced(visibleWhen)) {</modified>
+</mutation>
+<mutation line="71">
+<original>    if (visibleWhen != null &amp;&amp; !_balanced(visibleWhen)) {</original>
+<modified>    if (!(visibleWhen != null &amp;&amp; !_balanced(visibleWhen))) {</modified>
+</mutation>
+<mutation line="71">
+<original>    if (visibleWhen != null &amp;&amp; !_balanced(visibleWhen)) {</original>
+<modified>    if (!(visibleWhen != null )&amp;&amp; !_balanced(visibleWhen)) {</modified>
+</mutation>
+<mutation line="71">
+<original>    if (visibleWhen != null &amp;&amp; !_balanced(visibleWhen)) {</original>
+<modified>    if (visibleWhen != null &amp;&amp;!( !_balanced(visibleWhen))) {</modified>
+</mutation>
+<mutation line="71">
+<original>    if (visibleWhen != null &amp;&amp; !_balanced(visibleWhen)) {
+      errors.add(&apos;malformed visibleWhen: $visibleWhen&apos;);</original>
+<modified>    if (visibleWhen != null &amp;&amp; !_balanced(visibleWhen)) {
+      </modified>
+</mutation>
+<mutation line="81">
+<original>      if (char == &apos;(&apos;) {</original>
+<modified>      if (char != &apos;(&apos;) {</modified>
+</mutation>
+<mutation line="81">
+<original>      if (char == &apos;(&apos;) {</original>
+<modified>      if (!(char == &apos;(&apos;)) {</modified>
+</mutation>
+<mutation line="83">
+<original>      } else if (char == &apos;)&apos;) {</original>
+<modified>      } else if (char != &apos;)&apos;) {</modified>
+</mutation>
+<mutation line="83">
+<original>      } else if (char == &apos;)&apos;) {</original>
+<modified>      } else if (!(char == &apos;)&apos;)) {</modified>
+</mutation>
+<mutation line="88">
+<original>    return depth == 0;</original>
+<modified>    return depth != 0;</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/skin/vocabulary/ui_node_registry.dart">
+<mutation line="69">
+<original>    if (_byId.containsKey(node.contractId)) {</original>
+<modified>    if (!(_byId.containsKey(node.contractId))) {</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/skin/vocabulary/vocabulary_schema_exporter.dart">
+<mutation line="21">
+<original>const String uiVocabularySchemaPath = &apos;lib/src/skin/ui_vocabulary_schema.dart&apos;;</original>
+<modified>const String uiVocabularySchemaPath = &apos;lib*src/skin/ui_vocabulary_schema.dart&apos;;</modified>
+</mutation>
+<mutation line="21">
+<original>const String uiVocabularySchemaPath = &apos;lib/src/skin/ui_vocabulary_schema.dart&apos;;</original>
+<modified>const String uiVocabularySchemaPath = &apos;lib/src*skin/ui_vocabulary_schema.dart&apos;;</modified>
+</mutation>
+<mutation line="21">
+<original>const String uiVocabularySchemaPath = &apos;lib/src/skin/ui_vocabulary_schema.dart&apos;;</original>
+<modified>const String uiVocabularySchemaPath = &apos;lib/src/skin*ui_vocabulary_schema.dart&apos;;</modified>
+</mutation>
+<mutation line="108">
+<original>    refer(r&apos;$UiNode&apos;),
+  );</original>
+<modified>    refer(
+  ,r&apos;$UiNode&apos;));</modified>
+</mutation>
+<mutation line="141">
+<original>      operations: [FileOperation.create(path: path, content: content)],</original>
+<modified>      operations: [],</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/sqlite/sqlite_plugin.dart">
+<mutation line="93">
+<original>        Directive.import(&apos;package:zuraffa/zuraffa.dart&apos;, as: &apos;zfa&apos;),</original>
+<modified>        Directive.import(&apos;package:zuraffa*zuraffa.dart&apos;, as: &apos;zfa&apos;),</modified>
+</mutation>
+<mutation line="94">
+<original>      );
+      b.body.add(
+        finalClass(
+          name: &apos;Sqlite${entity.name}DataSource&apos;,
+          fields: [
+            finalField(name: &apos;_store&apos;, type: core(&apos;ZfaStore&apos;)),
+            finalField(name: &apos;row&apos;, type: refer(&apos;Map&lt;String, Object?&gt;&apos;)),
+          ],
+          methods: [...columnMethods, upsertMethod, getMethod],
+          constructors: [
+            Constructor((c) {
+              c.requiredParameters.add(
+                Parameter(
+                  (p) =&gt; p
+                    ..name = &apos;_store&apos;
+                    ..toThis = true,
+                ),
+              );</original>
+<modified>      );
+      </modified>
+</mutation>
+<mutation line="98">
+<original>          fields: [
+            finalField(name: &apos;_store&apos;, type: core(&apos;ZfaStore&apos;)),
+            finalField(name: &apos;row&apos;, type: refer(&apos;Map&lt;String, Object?&gt;&apos;)),
+          ],</original>
+<modified>          fields: [],</modified>
+</mutation>
+<mutation line="102">
+<original>          methods: [...columnMethods, upsertMethod, getMethod],</original>
+<modified>          methods: [],</modified>
+</mutation>
+<mutation line="103">
+<original>          constructors: [
+            Constructor((c) {
+              c.requiredParameters.add(
+                Parameter(
+                  (p) =&gt; p
+                    ..name = &apos;_store&apos;
+                    ..toThis = true,
+                ),
+              );
+              c.requiredParameters.add(
+                Parameter(
+                  (p) =&gt; p
+                    ..name = &apos;row&apos;
+                    ..toThis = true,
+                ),
+              );
+            }),
+          ],</original>
+<modified>          constructors: [],</modified>
+</mutation>
+<mutation line="104">
+<original>            Constructor((c) {
+              c.requiredParameters.add(
+                Parameter(
+                  (p) =&gt; p
+                    ..name = &apos;_store&apos;
+                    ..toThis = true,
+                ),
+              );</original>
+<modified>            Constructor((c) {
+              </modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/state/state_plugin.dart">
+<mutation line="47">
+<original>      &apos;State plugin (normalized DomainState + patch-draft UiState)&apos;;</original>
+<modified>      &apos;State plugin (normalized DomainState - patch-draft UiState)&apos;;</modified>
+</mutation>
+<mutation line="47">
+<original>      &apos;State plugin (normalized DomainState + patch-draft UiState)&apos;;</original>
+<modified>      &apos;State plugin (normalized DomainState + patch+draft UiState)&apos;;</modified>
+</mutation>
+<mutation line="61">
+<original>    if (entity == null) return const GenerationPlan();</original>
+<modified>    if (entity != null) return const GenerationPlan();</modified>
+</mutation>
+<mutation line="61">
+<original>    if (entity == null) return const GenerationPlan();
+    final feature = VpcFeature(entity: entity, feature: snakeCase(entity));
+    final files = buildFiles(
+      feature,
+      directory: &apos;lib/src/features/${snakeCase(entity)}&apos;,
+    );
+    return GenerationPlan(
+      operations: [
+        for (final entry in files.entries)
+          FileOperation.create(path: entry.key, content: entry.value),
+      ],
+    );
+  }
+
+  /// The `@ZorphyState` domain-state root: an ID-keyed `AsyncSlice&lt;T&gt;`
+  /// registry over [VpcFeature.entity].
+  ///
+  /// `sliceFor` reads a slice by id; `bindEntity` writes one, keyed by the
+  /// entity&apos;s principal key read through its generated
+  /// `ZorphyEntityDescriptor` — the AOT-safe seam, never a `runtimeType`
+  /// switch.
+  Class domainStateClass(VpcFeature feature) {</original>
+<modified>    if (!(entity == null) return const GenerationPlan();
+    final feature = VpcFeature(entity: entity, feature: snakeCase(entity));
+    final files = buildFiles(
+      feature,
+      directory: &apos;lib/src/features/${snakeCase(entity)}&apos;,
+    );
+    return GenerationPlan(
+      operations: [
+        for (final entry in files.entries)
+          FileOperation.create(path: entry.key, content: entry.value),
+      ],
+    );
+  }
+
+  /// The `@ZorphyState` domain-state root: an ID-keyed `AsyncSlice&lt;T&gt;`
+  /// registry over [VpcFeature.entity].
+  ///
+  /// `sliceFor` reads a slice by id; `bindEntity` writes one, keyed by the
+  /// entity&apos;s principal key read through its generated
+  /// `ZorphyEntityDescriptor` — the AOT-safe seam, never a `runtimeType`
+  /// switch.
+  Class domainStateClass(VpcFeature feature)) {</modified>
+</mutation>
+<mutation line="65">
+<original>      directory: &apos;lib/src/features/${snakeCase(entity)}&apos;,</original>
+<modified>      directory: &apos;lib*src/features/${snakeCase(entity)}&apos;,</modified>
+</mutation>
+<mutation line="65">
+<original>      directory: &apos;lib/src/features/${snakeCase(entity)}&apos;,</original>
+<modified>      directory: &apos;lib/src*features/${snakeCase(entity)}&apos;,</modified>
+</mutation>
+<mutation line="65">
+<original>      directory: &apos;lib/src/features/${snakeCase(entity)}&apos;,</original>
+<modified>      directory: &apos;lib/src/features*${snakeCase(entity)}&apos;,</modified>
+</mutation>
+<mutation line="65">
+<original>      directory: &apos;lib/src/features/${snakeCase(entity)}&apos;,
+    );</original>
+<modified>      directory: &apos;lib/src/features/${</modified>
+</mutation>
+<mutation line="159">
+<original>    &apos;$directory/${feature.feature}_domain_state.zfa.dart&apos;: emitDomainState(</original>
+<modified>    &apos;$directory*${feature.feature}_domain_state.zfa.dart&apos;: emitDomainState(</modified>
+</mutation>
+<mutation line="162">
+<original>    &apos;$directory/${feature.feature}_ui_state.zfa.dart&apos;: emitUiState(feature),</original>
+<modified>    &apos;$directory*${feature.feature}_ui_state.zfa.dart&apos;: emitUiState(feature),</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/strategy/strategy_plugin.dart">
+<mutation line="55">
+<original>      parameters: [
+        Parameter(
+          (b) =&gt; b
+            ..name = &apos;local&apos;
+            ..type = refer(&apos;ZorphyPatch&lt;${entity.name}&gt;&apos;),
+        ),
+        Parameter(
+          (b) =&gt; b
+            ..name = &apos;remote&apos;
+            ..type = refer(&apos;ZorphyPatch&lt;${entity.name}&gt;&apos;),
+        ),
+      ],</original>
+<modified>      parameters: [],</modified>
+</mutation>
+<mutation line="67">
+<original>      body: &apos;return ${entity.name}.descriptor.conflictingPaths(local, remote);&apos;,</original>
+<modified>      body: &apos;return ${entity.name}&apos;,</modified>
+</mutation>
+<mutation line="70">
+<original>    return Library((b) {
+      b.directives.add(
+        Directive.import(&apos;package:zuraffa/zuraffa.dart&apos;, as: &apos;zfa&apos;),
+      );</original>
+<modified>    return Library((b) {
+      </modified>
+</mutation>
+<mutation line="72">
+<original>        Directive.import(&apos;package:zuraffa/zuraffa.dart&apos;, as: &apos;zfa&apos;),</original>
+<modified>        Directive.import(&apos;package:zuraffa*zuraffa.dart&apos;, as: &apos;zfa&apos;),</modified>
+</mutation>
+<mutation line="73">
+<original>      );
+      b.body.add(
+        finalClass(
+          name: &apos;${entity.name}SyncStrategy&apos;,
+          methods: [resolveMethod],
+        ),
+      );</original>
+<modified>      );
+      </modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/sync/sync_plugin.dart">
+<mutation line="62">
+<original>      parameters: [
+        Parameter(
+          (b) =&gt; b
+            ..name = &apos;local&apos;
+            ..type = refer(&apos;ZorphyPatch&lt;${entity.name}&gt;&apos;),
+        ),
+        Parameter(
+          (b) =&gt; b
+            ..name = &apos;remote&apos;
+            ..type = refer(&apos;ZorphyPatch&lt;${entity.name}&gt;&apos;),
+        ),
+      ],</original>
+<modified>      parameters: [],</modified>
+</mutation>
+<mutation line="74">
+<original>      body: &apos;return ${entity.name}.descriptor.conflictingPaths(local, remote);&apos;,</original>
+<modified>      body: &apos;return ${entity.name}&apos;,</modified>
+</mutation>
+<mutation line="80">
+<original>      parameters: [
+        Parameter(
+          (b) =&gt; b
+            ..name = &apos;key&apos;
+            ..type = refer(&apos;Object&apos;),
+        ),
+        Parameter(
+          (b) =&gt; b
+            ..name = &apos;localPatch&apos;
+            ..type = refer(&apos;ZorphyPatch&lt;${entity.name}&gt;&apos;),
+        ),
+        Parameter(
+          (b) =&gt; b
+            ..name = &apos;baseSnapshot&apos;
+            ..type = refer(entity.name),
+        ),
+      ],</original>
+<modified>      parameters: [],</modified>
+</mutation>
+<mutation line="102">
+<original>    return Library((b) {
+      b.directives.add(
+        Directive.import(&apos;package:zuraffa/zuraffa.dart&apos;, as: &apos;zfa&apos;),
+      );</original>
+<modified>    return Library((b) {
+      </modified>
+</mutation>
+<mutation line="104">
+<original>        Directive.import(&apos;package:zuraffa/zuraffa.dart&apos;, as: &apos;zfa&apos;),</original>
+<modified>        Directive.import(&apos;package:zuraffa*zuraffa.dart&apos;, as: &apos;zfa&apos;),</modified>
+</mutation>
+<mutation line="109">
+<original>          fields: [
+            Field((f) {
+              f.name = &apos;_outbox&apos;;
+              f.modifier = FieldModifier.final$;
+              f.type = outboxType;
+            }),
+          ],</original>
+<modified>          fields: [],</modified>
+</mutation>
+<mutation line="116">
+<original>          methods: [conflictMethod, enqueueMethod],</original>
+<modified>          methods: [],</modified>
+</mutation>
+<mutation line="117">
+<original>          constructors: [
+            Constructor((c) {
+              c.requiredParameters.add(
+                Parameter(
+                  (p) =&gt; p
+                    ..name = &apos;_outbox&apos;
+                    ..toThis = true,
+                ),
+              );
+            }),
+          ],</original>
+<modified>          constructors: [],</modified>
+</mutation>
+<mutation line="118">
+<original>            Constructor((c) {
+              c.requiredParameters.add(
+                Parameter(
+                  (p) =&gt; p
+                    ..name = &apos;_outbox&apos;
+                    ..toThis = true,
+                ),
+              );</original>
+<modified>            Constructor((c) {
+              </modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/theme/theme_plugin.dart">
+<mutation line="41">
+<original>      &apos;Theme plugin (ZfaThemeSpec tokens + reactive ThemeService)&apos;;</original>
+<modified>      &apos;Theme plugin (ZfaThemeSpec tokens - reactive ThemeService)&apos;;</modified>
+</mutation>
+<mutation line="64">
+<original>              ..type = refer(token.type)
+              ..modifier = FieldModifier.final$,
+          ),
+      ]),
+  );</original>
+<modified>              ..type = refer(
+          ),token.type)
+              ..modifier = FieldModifier.final$,
+      ]),
+  );</modified>
+</mutation>
+<mutation line="64">
+<original>              ..type = refer(token.type)
+              ..modifier = FieldModifier.final$,
+          ),
+      ]),
+  );</original>
+<modified>              ..type = refer(token.type)
+              ..modifier = FieldModifier.final$,
+      ]),
+          ),
+  );</modified>
+</mutation>
+<mutation line="64">
+<original>              ..type = refer(token.type)
+              ..modifier = FieldModifier.final$,
+          ),
+      ]),
+  );</original>
+<modified>              ..type = refer(token.type)
+              ..modifier = FieldModifier.final$,
+          ),
+  ,
+      ]));</modified>
+</mutation>
+<mutation line="75">
+<original>    methods: [
+      _getter(&apos;spec&apos;, refer(&apos;ZfaThemeSpec&apos;)),
+      _getter(&apos;mode&apos;, refer(&apos;String&apos;)),
+      _getter(&apos;highContrast&apos;, refer(&apos;bool&apos;)),
+      _getter(&apos;platformBrightness&apos;, _streamOf(refer(&apos;String&apos;))),
+      _voidMethod(&apos;setOverride&apos;, [
+        Parameter(
+          (p) =&gt; p
+            ..name = &apos;mode&apos;
+            ..type = refer(&apos;String&apos;),
+        ),
+      ]),</original>
+<modified>    methods: []),</modified>
+</mutation>
+<mutation line="100">
+<original>    fields: [
+      _finalField(&apos;_spec&apos;, refer(&apos;ZfaThemeSpec&apos;)),
+      _finalField(&apos;_platformBrightness&apos;, _streamOf(refer(&apos;String&apos;))),
+    ],</original>
+<modified>    fields: [],</modified>
+</mutation>
+<mutation line="104">
+<original>    getters: [
+      _typedGetter(&apos;spec&apos;, refer(&apos;ZfaThemeSpec&apos;), &apos;return _spec;&apos;),
+      _typedGetter(&apos;mode&apos;, refer(&apos;String&apos;), &quot;return &apos;system&apos;;&quot;),
+      _typedGetter(
+        &apos;highContrast&apos;,
+        refer(&apos;bool&apos;),
+        &apos;return false;&apos;,
+        docs: [
+          &apos;/// Placeholder: high-contrast tokens are not yet wired from the&apos;,
+          &apos;/// ThemeSpec (follow-up to #65).&apos;,
+        ],</original>
+<modified>    getters: [],</modified>
+</mutation>
+<mutation line="129">
+<original>    docs: [
+      &apos;/// Holds an explicit mode override and clears it back to `system`.&apos;,
+    ],</original>
+<modified>    docs: [],</modified>
+</mutation>
+<mutation line="132">
+<original>    fields: [
+      _finalField(&apos;_spec&apos;, refer(&apos;ZfaThemeSpec&apos;)),
+      Field(
+        (f) =&gt; f
+          ..name = &apos;_mode&apos;
+          ..type = refer(&apos;String&apos;),
+      ),
+    ],</original>
+<modified>    fields: [],</modified>
+</mutation>
+<mutation line="140">
+<original>    getters: [
+      _typedGetter(&apos;spec&apos;, refer(&apos;ZfaThemeSpec&apos;), &apos;return _spec;&apos;),
+      _typedGetter(&apos;mode&apos;, refer(&apos;String&apos;), &apos;return _mode;&apos;),
+      _typedGetter(
+        &apos;highContrast&apos;,
+        refer(&apos;bool&apos;),
+        &apos;return false;&apos;,
+        docs: [
+          &apos;/// Placeholder: high-contrast tokens are not yet wired from the&apos;,
+          &apos;/// ThemeSpec (follow-up to #65).&apos;,
+        ],</original>
+<modified>    getters: [],</modified>
+</mutation>
+<mutation line="156">
+<original>        docs: [
+          &apos;/// Placeholder: the override provider has no platform source, so it&apos;,
+          &apos;/// emits an empty stream (follow-up to #65).&apos;,
+        ],</original>
+<modified>        docs: [],</modified>
+</mutation>
+<mutation line="183">
+<original>          overrideProvider(),
+        ]),
+    ),
+  );</original>
+<modified>          overrideProvider(
+        ]),),
+    ),
+  );</modified>
+</mutation>
+<mutation line="183">
+<original>          overrideProvider(),
+        ]),
+    ),
+  );</original>
+<modified>          overrideProvider(),
+    ),
+        ]),
+  );</modified>
+</mutation>
+<mutation line="183">
+<original>          overrideProvider(),
+        ]),
+    ),
+  );</original>
+<modified>          overrideProvider(),
+        ]),
+  ,
+    ));</modified>
+</mutation>
+<mutation line="190">
+<original>    final operations = &lt;FileOperation&gt;[
+      FileOperation.create(
+        path: &apos;lib/src/theme/zfa_theme_spec.dart&apos;,
+        content: emitThemeSpec(),
+      ),
+      FileOperation.create(
+        path: &apos;lib/src/theme/theme_service.dart&apos;,
+        content: emitThemeService(),
+      ),
+    ];</original>
+<modified>    final operations = &lt;FileOperation&gt;[];</modified>
+</mutation>
+<mutation line="192">
+<original>        path: &apos;lib/src/theme/zfa_theme_spec.dart&apos;,</original>
+<modified>        path: &apos;lib*src/theme/zfa_theme_spec.dart&apos;,</modified>
+</mutation>
+<mutation line="192">
+<original>        path: &apos;lib/src/theme/zfa_theme_spec.dart&apos;,</original>
+<modified>        path: &apos;lib/src*theme/zfa_theme_spec.dart&apos;,</modified>
+</mutation>
+<mutation line="192">
+<original>        path: &apos;lib/src/theme/zfa_theme_spec.dart&apos;,</original>
+<modified>        path: &apos;lib/src/theme*zfa_theme_spec.dart&apos;,</modified>
+</mutation>
+<mutation line="196">
+<original>        path: &apos;lib/src/theme/theme_service.dart&apos;,</original>
+<modified>        path: &apos;lib*src/theme/theme_service.dart&apos;,</modified>
+</mutation>
+<mutation line="196">
+<original>        path: &apos;lib/src/theme/theme_service.dart&apos;,</original>
+<modified>        path: &apos;lib/src*theme/theme_service.dart&apos;,</modified>
+</mutation>
+<mutation line="196">
+<original>        path: &apos;lib/src/theme/theme_service.dart&apos;,</original>
+<modified>        path: &apos;lib/src/theme*theme_service.dart&apos;,</modified>
+</mutation>
+<mutation line="274">
+<original>      ..body = Code(body),
+  );</original>
+<modified>      ..body = Code(
+  ,body));</modified>
+</mutation>
+<mutation line="294">
+<original>      ..body = Code(body),
+  );</original>
+<modified>      ..body = Code(
+  ,body));</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/tui/tui_plugin.dart">
+</file>
+<file name="lib/src/plugins/usecase/usecase_plugin.dart">
+<mutation line="74">
+<original>  List&lt;String&gt; get problems =&gt; [
+    if (!durable)
+      &apos;&quot;$name&quot; is not durable: ephemeral use-case emission is disabled &apos;
+          &apos;(zuraffa_codegen#123)&apos;,
+    if (durable &amp;&amp; identityFields.isEmpty)
+      &apos;&quot;$name&quot; is durable but declares no identityFields&apos;,
+    if (durable &amp;&amp; phases.isEmpty) &apos;&quot;$name&quot; is durable but declares no phases&apos;,
+  ];</original>
+<modified>  List&lt;String&gt; get problems =&gt; [];</modified>
+</mutation>
+<mutation line="75">
+<original>    if (!durable)
+      &apos;&quot;$name&quot; is not durable: ephemeral use-case emission is disabled &apos;
+          &apos;(zuraffa_codegen#123)&apos;,
+    if (durable &amp;&amp; identityFields.isEmpty)
+      &apos;&quot;$name&quot; is durable but declares no identityFields&apos;,
+    if (durable &amp;&amp; phases.isEmpty) &apos;&quot;$name&quot; is durable but declares no phases&apos;,
+  ];
+}
+
+/// Emits durable use-case classes plus their task-registry helpers.
+class UseCasePlugin extends ZuraffaCodegenPlugin {
+  /// Creates the plugin for [usecases].
+  UseCasePlugin({required this.usecases});
+
+  /// The use cases to emit.
+  final List&lt;UseCaseSpec&gt; usecases;
+
+  @override
+  String get id =&gt; &apos;usecase&apos;;
+
+  @override
+  String get name =&gt; &apos;UseCase Plugin&apos;;
+
+  @override
+  Set&lt;Capability&gt; get provides =&gt; {Capability.usecase};
+
+  @override
+  Set&lt;Capability&gt; get dependsOn =&gt; {Capability.entity};
+
+  @override
+  Future&lt;ValidationResult&gt; validate(PluginContext context) async {
+    final reasons = [for (final spec in usecases) ...spec.problems];
+    if (reasons.isEmpty) return ValidationResult.success();
+    return ValidationResult.failure(
+      reasons,
+      &apos;${reasons.length} use-case spec problem(s)&apos;,
+    );
+  }
+
+  @override
+  Future&lt;GenerationPlan&gt; plan(GenerationContext context) async {
+    // Fail closed even when a caller skipped `validate`: a plugin that planned
+    // nothing would look like a successful no-op, which is the defect this wave
+    // exists to remove.
+    final reasons = [for (final spec in usecases) ...spec.problems];
+    if (reasons.isNotEmpty) {</original>
+<modified>    if (!(!durable)
+      &apos;&quot;$name&quot; is not durable: ephemeral use-case emission is disabled &apos;
+          &apos;(zuraffa_codegen#123)&apos;,
+    if (durable &amp;&amp; identityFields.isEmpty)
+      &apos;&quot;$name&quot; is durable but declares no identityFields&apos;,
+    if (durable &amp;&amp; phases.isEmpty) &apos;&quot;$name&quot; is durable but declares no phases&apos;,
+  ];
+}
+
+/// Emits durable use-case classes plus their task-registry helpers.
+class UseCasePlugin extends ZuraffaCodegenPlugin {
+  /// Creates the plugin for [usecases].
+  UseCasePlugin({required this.usecases});
+
+  /// The use cases to emit.
+  final List&lt;UseCaseSpec&gt; usecases;
+
+  @override
+  String get id =&gt; &apos;usecase&apos;;
+
+  @override
+  String get name =&gt; &apos;UseCase Plugin&apos;;
+
+  @override
+  Set&lt;Capability&gt; get provides =&gt; {Capability.usecase};
+
+  @override
+  Set&lt;Capability&gt; get dependsOn =&gt; {Capability.entity};
+
+  @override
+  Future&lt;ValidationResult&gt; validate(PluginContext context) async {
+    final reasons = [for (final spec in usecases) ...spec.problems];
+    if (reasons.isEmpty) return ValidationResult.success();
+    return ValidationResult.failure(
+      reasons,
+      &apos;${reasons.length} use-case spec problem(s)&apos;,
+    );
+  }
+
+  @override
+  Future&lt;GenerationPlan&gt; plan(GenerationContext context) async {
+    // Fail closed even when a caller skipped `validate`: a plugin that planned
+    // nothing would look like a successful no-op, which is the defect this wave
+    // exists to remove.
+    final reasons = [for (final spec in usecases) ...spec.problems];
+    if (reasons.isNotEmpty)) {</modified>
+</mutation>
+<mutation line="76">
+<original>      &apos;&quot;$name&quot; is not durable: ephemeral use-case emission is disabled &apos;</original>
+<modified>      &apos;&quot;$name&quot; is not durable: ephemeral use+case emission is disabled &apos;</modified>
+</mutation>
+<mutation line="78">
+<original>    if (durable &amp;&amp; identityFields.isEmpty)</original>
+<modified>    if (durable || identityFields.isEmpty)</modified>
+</mutation>
+<mutation line="78">
+<original>    if (durable &amp;&amp; identityFields.isEmpty)</original>
+<modified>    if (!(durable )&amp;&amp; identityFields.isEmpty)</modified>
+</mutation>
+<mutation line="78">
+<original>    if (durable &amp;&amp; identityFields.isEmpty)</original>
+<modified>    if (durable &amp;&amp;!( identityFields.isEmpty))</modified>
+</mutation>
+<mutation line="78">
+<original>    if (durable &amp;&amp; identityFields.isEmpty)</original>
+<modified>    if (!(durable )&amp;&amp; identityFields.isEmpty)</modified>
+</mutation>
+<mutation line="78">
+<original>    if (durable &amp;&amp; identityFields.isEmpty)</original>
+<modified>    if (durable &amp;&amp;!( identityFields.isEmpty))</modified>
+</mutation>
+<mutation line="80">
+<original>    if (durable &amp;&amp; phases.isEmpty) &apos;&quot;$name&quot; is durable but declares no phases&apos;,</original>
+<modified>    if (durable || phases.isEmpty) &apos;&quot;$name&quot; is durable but declares no phases&apos;,</modified>
+</mutation>
+<mutation line="80">
+<original>    if (durable &amp;&amp; phases.isEmpty) &apos;&quot;$name&quot; is durable but declares no phases&apos;,</original>
+<modified>    if (!(durable )&amp;&amp; phases.isEmpty) &apos;&quot;$name&quot; is durable but declares no phases&apos;,</modified>
+</mutation>
+<mutation line="80">
+<original>    if (durable &amp;&amp; phases.isEmpty) &apos;&quot;$name&quot; is durable but declares no phases&apos;,</original>
+<modified>    if (durable &amp;&amp;!( phases.isEmpty)) &apos;&quot;$name&quot; is durable but declares no phases&apos;,</modified>
+</mutation>
+<mutation line="80">
+<original>    if (durable &amp;&amp; phases.isEmpty) &apos;&quot;$name&quot; is durable but declares no phases&apos;,</original>
+<modified>    if (!(durable )&amp;&amp; phases.isEmpty) &apos;&quot;$name&quot; is durable but declares no phases&apos;,</modified>
+</mutation>
+<mutation line="80">
+<original>    if (durable &amp;&amp; phases.isEmpty) &apos;&quot;$name&quot; is durable but declares no phases&apos;,</original>
+<modified>    if (durable &amp;&amp;!( phases.isEmpty)) &apos;&quot;$name&quot; is durable but declares no phases&apos;,</modified>
+</mutation>
+<mutation line="110">
+<original>      &apos;${reasons.length} use-case spec problem(s)&apos;,
+    );</original>
+<modified>      &apos;${reasons.length} use-case spec problem(
+    ,s)&apos;);</modified>
+</mutation>
+<mutation line="110">
+<original>      &apos;${reasons.length} use-case spec problem(s)&apos;,</original>
+<modified>      &apos;${reasons.length} use+case spec problem(s)&apos;,</modified>
+</mutation>
+<mutation line="124">
+<original>            &apos;set &quot;durable&quot;: true with non-empty &quot;identityFields&quot; and &quot;phases&quot;, &apos;</original>
+<modified>            &apos;set &quot;durable&quot;: true with non+empty &quot;identityFields&quot; and &quot;phases&quot;, &apos;</modified>
+</mutation>
+<mutation line="129">
+<original>    final operations = &lt;FileOperation&gt;[
+      for (final spec in usecases)
+        FileOperation.create(
+          path: &apos;lib/src/domain/usecases/${snakeCase(spec.name)}.dart&apos;,
+          content: CodeBuilderFactory.emit(
+            UseCaseFactory.durableUseCase(
+              name: spec.name,
+              inputType: spec.intentType,
+              outputType: spec.outputType,
+              version: spec.version,
+              identityFields: spec.identityFields,
+              dependencies: spec.dependencies,
+              phases: spec.phases,
+            ),
+          ),
+        ),
+    ];</original>
+<modified>    final operations = &lt;FileOperation&gt;[];</modified>
+</mutation>
+<mutation line="132">
+<original>          path: &apos;lib/src/domain/usecases/${snakeCase(spec.name)}.dart&apos;,</original>
+<modified>          path: &apos;lib*src/domain/usecases/${snakeCase(spec.name)}.dart&apos;,</modified>
+</mutation>
+<mutation line="132">
+<original>          path: &apos;lib/src/domain/usecases/${snakeCase(spec.name)}.dart&apos;,</original>
+<modified>          path: &apos;lib/src*domain/usecases/${snakeCase(spec.name)}.dart&apos;,</modified>
+</mutation>
+<mutation line="132">
+<original>          path: &apos;lib/src/domain/usecases/${snakeCase(spec.name)}.dart&apos;,</original>
+<modified>          path: &apos;lib/src/domain*usecases/${snakeCase(spec.name)}.dart&apos;,</modified>
+</mutation>
+<mutation line="132">
+<original>          path: &apos;lib/src/domain/usecases/${snakeCase(spec.name)}.dart&apos;,</original>
+<modified>          path: &apos;lib/src/domain/usecases*${snakeCase(spec.name)}.dart&apos;,</modified>
+</mutation>
+</file>
+<file name="lib/src/plugins/view/view_plugin.dart">
+<mutation line="23">
+<original>  String get name =&gt; &apos;View plugin (pure render over domain + ui state)&apos;;</original>
+<modified>  String get name =&gt; &apos;View plugin (pure render over domain - ui state)&apos;;</modified>
+</mutation>
+</file>
+<file name="lib/builder.dart">
+</file>
+<file name="lib/src/cli/zfa_cli.dart">
+</file>
+<file name="lib/src/core/ast/append_executor.dart">
+</file>
+<file name="lib/src/core/ast/file_parser.dart">
+</file>
+<file name="lib/src/core/ast/strategies/append_strategy.dart">
+</file>
+<file name="lib/src/core/ast/strategies/export_append_strategy.dart">
+</file>
+<file name="lib/src/core/builder/patterns/i18n_patterns.dart">
+</file>
+<file name="lib/src/core/builder/patterns/theme_patterns.dart">
+</file>
+<file name="lib/src/core/errors/zfa_misuse_error.dart">
+</file>
+<file name="lib/src/core/plugin_system/capability.dart">
+</file>
+<file name="lib/src/core/plugin_system/plugin_context.dart">
+</file>
+<file name="lib/src/core/plugin_system/plugin_interface.dart">
+</file>
+<file name="lib/src/core/plugin_system/plugin_lifecycle.dart">
+<mutation line="12">
+<original>  const ValidationResult._(this.isValid, this.message, this.reasons);</original>
+<modified>  const ValidationResult._( this.message,this.isValid, this.reasons);</modified>
+</mutation>
+<mutation line="12">
+<original>  const ValidationResult._(this.isValid, this.message, this.reasons);</original>
+<modified>  const ValidationResult._(this.isValid, this.reasons, this.message);</modified>
+</mutation>
+<mutation line="16">
+<original>      ValidationResult._(true, message, const []);</original>
+<modified>      ValidationResult._( message,true, const []);</modified>
+</mutation>
+<mutation line="16">
+<original>      ValidationResult._(true, message, const []);</original>
+<modified>      ValidationResult._(true, const [], message);</modified>
+</mutation>
+<mutation line="33">
+<original>    final merged = &lt;String&gt;[...reasons, ...other.reasons];</original>
+<modified>    final merged = &lt;String&gt;[];</modified>
+</mutation>
+<mutation line="36">
+<original>    return ValidationResult.failure(merged, summary);</original>
+<modified>    return ValidationResult.failure( summary,merged);</modified>
+</mutation>
+</file>
+<file name="lib/src/core/transaction/source_formatter.dart">
+</file>
+<file name="lib/src/core/transaction/transaction_result.dart">
+</file>
+<file name="lib/src/dda/compiler/ast_scanner.dart">
+<mutation line="41">
+<original>      if (declaration is! ClassDeclaration) continue;
+      final decorators = _decoratorsOf(declaration);
+      if (decorators.isEmpty) continue;
+      nodes.add(
+        DecoratorAST(
+          name: declaration.namePart.typeName.lexeme,
+          decorators: decorators,
+          fields: _fieldsOf(declaration),
+        ),
+      );
+    }
+    return nodes;
+  }
+
+  /// Reads [path] through [fileSystem] and scans it.
+  Future&lt;List&lt;DecoratorAST&gt;&gt; scanFile(
+    FileSystem fileSystem,
+    String path,
+  ) async =&gt; scan(await fileSystem.read(path));
+
+  /// Scans every non-generated `.dart` file under [directory].
+  Future&lt;List&lt;DecoratorAST&gt;&gt; scanDirectory(
+    FileSystem fileSystem,
+    String directory,
+  ) async {
+    final nodes = &lt;DecoratorAST&gt;[];
+    final paths = await fileSystem.list(directory, recursive: true)
+      ..sort();
+    for (final path in paths) {</original>
+<modified>      if (!(declaration is! ClassDeclaration) continue;
+      final decorators = _decoratorsOf(declaration);
+      if (decorators.isEmpty) continue;
+      nodes.add(
+        DecoratorAST(
+          name: declaration.namePart.typeName.lexeme,
+          decorators: decorators,
+          fields: _fieldsOf(declaration),
+        ),
+      );
+    }
+    return nodes;
+  }
+
+  /// Reads [path] through [fileSystem] and scans it.
+  Future&lt;List&lt;DecoratorAST&gt;&gt; scanFile(
+    FileSystem fileSystem,
+    String path,
+  ) async =&gt; scan(await fileSystem.read(path));
+
+  /// Scans every non-generated `.dart` file under [directory].
+  Future&lt;List&lt;DecoratorAST&gt;&gt; scanDirectory(
+    FileSystem fileSystem,
+    String directory,
+  ) async {
+    final nodes = &lt;DecoratorAST&gt;[];
+    final paths = await fileSystem.list(directory, recursive: true)
+      ..sort();
+    for (final path in paths)) {</modified>
+</mutation>
+<mutation line="43">
+<original>      if (decorators.isEmpty) continue;
+      nodes.add(
+        DecoratorAST(
+          name: declaration.namePart.typeName.lexeme,
+          decorators: decorators,
+          fields: _fieldsOf(declaration),
+        ),
+      );</original>
+<modified>      if (decorators.isEmpty) continue;
+      </modified>
+</mutation>
+<mutation line="70">
+<original>      if (!_isScannable(path)) continue;
+      nodes.addAll(await scanFile(fileSystem, path));
+    }
+    return nodes;
+  }
+
+  bool _isScannable(String path) =&gt;
+      path.endsWith(&apos;.dart&apos;) &amp;&amp; !_isGenerated(path);
+
+  bool _isGenerated(String path) =&gt;
+      path.endsWith(&apos;.g.dart&apos;) ||
+      path.endsWith(&apos;.zfa.dart&apos;) ||
+      path.endsWith(&apos;.zorphy.dart&apos;);
+
+  List&lt;DecoratorAnnotation&gt; _decoratorsOf(ClassDeclaration declaration) {</original>
+<modified>      if (!(!_isScannable(path)) continue;
+      nodes.addAll(await scanFile(fileSystem, path));
+    }
+    return nodes;
+  }
+
+  bool _isScannable(String path) =&gt;
+      path.endsWith(&apos;.dart&apos;) &amp;&amp; !_isGenerated(path);
+
+  bool _isGenerated(String path) =&gt;
+      path.endsWith(&apos;.g.dart&apos;) ||
+      path.endsWith(&apos;.zfa.dart&apos;) ||
+      path.endsWith(&apos;.zorphy.dart&apos;);
+
+  List&lt;DecoratorAnnotation&gt; _decoratorsOf(ClassDeclaration declaration)) {</modified>
+</mutation>
+<mutation line="70">
+<original>      if (!_isScannable(path)) continue;
+      nodes.addAll(await scanFile(fileSystem, path));</original>
+<modified>      if (!_isScannable(path)) continue;
+      </modified>
+</mutation>
+<mutation line="71">
+<original>      nodes.addAll(await scanFile(fileSystem, path));</original>
+<modified>      nodes.addAll(await scanFile( path),fileSystem);</modified>
+</mutation>
+<mutation line="77">
+<original>      path.endsWith(&apos;.dart&apos;) &amp;&amp; !_isGenerated(path);</original>
+<modified>      path.endsWith(&apos;.dart&apos;) || !_isGenerated(path);</modified>
+</mutation>
+<mutation line="77">
+<original>      path.endsWith(&apos;.dart&apos;) &amp;&amp; !_isGenerated(path);</original>
+<modified>      path.endsWith(&apos;.dart&apos;) &amp;&amp;!( !_isGenerated(path));</modified>
+</mutation>
+<mutation line="80">
+<original>      path.endsWith(&apos;.g.dart&apos;) ||</original>
+<modified>      path.endsWith(&apos;.g.dart&apos;) &amp;&amp;</modified>
+</mutation>
+<mutation line="80">
+<original>      path.endsWith(&apos;.g.dart&apos;) ||
+      path.endsWith(&apos;.zfa.dart&apos;) ||</original>
+<modified>      path.endsWith(&apos;.g.dart&apos;) ||!(
+      path.endsWith(&apos;.zfa.dart&apos;)) ||</modified>
+</mutation>
+<mutation line="81">
+<original>      path.endsWith(&apos;.zfa.dart&apos;) ||</original>
+<modified>      path.endsWith(&apos;.zfa.dart&apos;) &amp;&amp;</modified>
+</mutation>
+<mutation line="81">
+<original>      path.endsWith(&apos;.zfa.dart&apos;) ||
+      path.endsWith(&apos;.zorphy.dart&apos;);</original>
+<modified>      path.endsWith(&apos;.zfa.dart&apos;) ||!(
+      path.endsWith(&apos;.zorphy.dart&apos;));</modified>
+</mutation>
+<mutation line="88">
+<original>      if (!annotations.contains(name)) continue;
+      result.add(
+        DecoratorAnnotation(name: name, arguments: _argumentsOf(annotation)),
+      );
+    }
+    return result;
+  }
+
+  Map&lt;String, Object?&gt; _argumentsOf(Annotation annotation) {</original>
+<modified>      if (!(!annotations.contains(name)) continue;
+      result.add(
+        DecoratorAnnotation(name: name, arguments: _argumentsOf(annotation)),
+      );
+    }
+    return result;
+  }
+
+  Map&lt;String, Object?&gt; _argumentsOf(Annotation annotation)) {</modified>
+</mutation>
+<mutation line="88">
+<original>      if (!annotations.contains(name)) continue;
+      result.add(
+        DecoratorAnnotation(name: name, arguments: _argumentsOf(annotation)),
+      );</original>
+<modified>      if (!annotations.contains(name)) continue;
+      </modified>
+</mutation>
+<mutation line="98">
+<original>    if (arguments == null) return const &lt;String, Object?&gt;{};</original>
+<modified>    if (arguments != null) return const &lt;String, Object?&gt;{};</modified>
+</mutation>
+<mutation line="98">
+<original>    if (arguments == null) return const &lt;String, Object?&gt;{};
+    final result = &lt;String, Object?&gt;{};
+    for (final argument in arguments) {</original>
+<modified>    if (!(arguments == null) return const &lt;String, Object?&gt;{};
+    final result = &lt;String, Object?&gt;{};
+    for (final argument in arguments)) {</modified>
+</mutation>
+<mutation line="102">
+<original>      if (argument is NamedArgument) {</original>
+<modified>      if (!(argument is NamedArgument)) {</modified>
+</mutation>
+<mutation line="127">
+<original>      if (member is! FieldDeclaration) continue;
+      final type = member.fields.type?.toSource() ?? &apos;dynamic&apos;;
+      for (final variable in member.fields.variables) {</original>
+<modified>      if (!(member is! FieldDeclaration) continue;
+      final type = member.fields.type?.toSource() ?? &apos;dynamic&apos;;
+      for (final variable in member.fields.variables)) {</modified>
+</mutation>
+</file>
+<file name="lib/src/dda/compiler/build_pipeline.dart">
+<mutation line="120">
+<original>      if (specs == null || specs.isEmpty) continue;</original>
+<modified>      if (specs == null &amp;&amp; specs.isEmpty) continue;</modified>
+</mutation>
+<mutation line="120">
+<original>      if (specs == null || specs.isEmpty) continue;</original>
+<modified>      if (specs != null || specs.isEmpty) continue;</modified>
+</mutation>
+<mutation line="120">
+<original>      if (specs == null || specs.isEmpty) continue;</original>
+<modified>      if (!(specs == null )|| specs.isEmpty) continue;</modified>
+</mutation>
+<mutation line="120">
+<original>      if (specs == null || specs.isEmpty) continue;</original>
+<modified>      if (specs == null ||!( specs.isEmpty)) continue;</modified>
+</mutation>
+<mutation line="120">
+<original>      if (specs == null || specs.isEmpty) continue;</original>
+<modified>      if (!(specs == null )|| specs.isEmpty) continue;</modified>
+</mutation>
+<mutation line="120">
+<original>      if (specs == null || specs.isEmpty) continue;</original>
+<modified>      if (specs == null ||!( specs.isEmpty)) continue;</modified>
+</mutation>
+</file>
+<file name="lib/src/dda/compiler/decorator_dispatcher.dart">
+<mutation line="57">
+<original>class DecoratorDispatcher {
+  DecoratorDispatcher(this.plugins);</original>
+<modified>class DecoratorDispatcher {
+  </modified>
+</mutation>
+<mutation line="70">
+<original>          if (plugin.handles(decorator.name)) matched.add(decorator);
+        }
+        if (matched.isEmpty) continue;
+        handled.addAll(matched.map((d) =&gt; d.name));
+        // Emit one result per matched decorator so a node carrying two
+        // decorators the SAME plugin handles (e.g. @Auth + @Retry) records
+        // both instead of silently dropping all but the first.
+        for (final decorator in matched) {</original>
+<modified>          if (!(plugin.handles(decorator.name)) matched.add(decorator);
+        }
+        if (matched.isEmpty) continue;
+        handled.addAll(matched.map((d) =&gt; d.name));
+        // Emit one result per matched decorator so a node carrying two
+        // decorators the SAME plugin handles (e.g. @Auth + @Retry) records
+        // both instead of silently dropping all but the first.
+        for (final decorator in matched)) {</modified>
+</mutation>
+<mutation line="72">
+<original>        if (matched.isEmpty) continue;
+        handled.addAll(matched.map((d) =&gt; d.name));</original>
+<modified>        if (matched.isEmpty) continue;
+        </modified>
+</mutation>
+<mutation line="83">
+<original>              spec: plugin.emit(node),
+            ),
+          );</original>
+<modified>              spec: plugin.emit(
+            ),node),
+          );</modified>
+</mutation>
+<mutation line="83">
+<original>              spec: plugin.emit(node),
+            ),
+          );</original>
+<modified>              spec: plugin.emit(node),
+          ,
+            ));</modified>
+</mutation>
+<mutation line="89">
+<original>        if (!handled.contains(decorator.name)) {</original>
+<modified>        if (!(!handled.contains(decorator.name))) {</modified>
+</mutation>
+<mutation line="89">
+<original>        if (!handled.contains(decorator.name)) {
+          undispatched.add(decorator.name);</original>
+<modified>        if (!handled.contains(decorator.name)) {
+          </modified>
+</mutation>
+</file>
+<file name="lib/src/dda/compiler/zorphy_decorator_plugin.dart">
+<mutation line="16">
+<original>class ZorphyDecoratorPlugin extends ZuraffaCodegenPlugin {
+  ZorphyDecoratorPlugin({BuildPipeline? pipeline})
+    : _pipeline = pipeline ?? BuildPipeline();</original>
+<modified>class ZorphyDecoratorPlugin extends ZuraffaCodegenPlugin {
+  </modified>
+</mutation>
+<mutation line="37">
+<original>        &apos;DDA scanned ${plan.scanned.length} declaration(s); &apos;</original>
+<modified>        &apos;DDA scanned ${plan.scanned.length}  &apos;</modified>
+</mutation>
+</file>
+<file name="lib/src/dda/plugins/cache/cache_dda_plugin.dart">
+<mutation line="30">
+<original>      fields: &lt;Field&gt;[
+        CodeBuilderFactory.buildConstField(
+          name: &apos;ttl&apos;,
+          type: refer(&apos;int&apos;),
+          assignment: Code(&apos;$ttl&apos;),
+        ),
+      ],</original>
+<modified>      fields: &lt;Field&gt;[],</modified>
+</mutation>
+<mutation line="34">
+<original>          assignment: Code(&apos;$ttl&apos;),
+        ),
+      ],
+    );</original>
+<modified>          assignment: Code(
+        ),&apos;$ttl&apos;),
+      ],
+    );</modified>
+</mutation>
+<mutation line="34">
+<original>          assignment: Code(&apos;$ttl&apos;),
+        ),
+      ],
+    );</original>
+<modified>          assignment: Code(&apos;$ttl&apos;),
+      ],
+        ),
+    );</modified>
+</mutation>
+<mutation line="34">
+<original>          assignment: Code(&apos;$ttl&apos;),
+        ),
+      ],
+    );</original>
+<modified>          assignment: Code(&apos;$ttl&apos;),
+        ),
+    ,
+      ]);</modified>
+</mutation>
+</file>
+<file name="lib/src/dda/plugins/route/route_dda_plugin.dart">
+<mutation line="26">
+<original>    final path = raw is String ? raw : &apos;/&apos;;</original>
+<modified>    final path = raw is String ? raw : &apos;*&apos;;</modified>
+</mutation>
+<mutation line="29">
+<original>      fields: &lt;Field&gt;[
+        CodeBuilderFactory.buildConstField(
+          name: &apos;path&apos;,
+          type: refer(&apos;String&apos;),
+          assignment: Code(&quot;&apos;$path&apos;&quot;),
+        ),
+      ],</original>
+<modified>      fields: &lt;Field&gt;[],</modified>
+</mutation>
+<mutation line="33">
+<original>          assignment: Code(&quot;&apos;$path&apos;&quot;),
+        ),
+      ],
+    );</original>
+<modified>          assignment: Code(
+        ),&quot;&apos;$path&apos;&quot;),
+      ],
+    );</modified>
+</mutation>
+<mutation line="33">
+<original>          assignment: Code(&quot;&apos;$path&apos;&quot;),
+        ),
+      ],
+    );</original>
+<modified>          assignment: Code(&quot;&apos;$path&apos;&quot;),
+      ],
+        ),
+    );</modified>
+</mutation>
+<mutation line="33">
+<original>          assignment: Code(&quot;&apos;$path&apos;&quot;),
+        ),
+      ],
+    );</original>
+<modified>          assignment: Code(&quot;&apos;$path&apos;&quot;),
+        ),
+    ,
+      ]);</modified>
+</mutation>
+</file>
+<file name="lib/src/skew/pubspec_reader.dart">
+<mutation line="17">
+<original>class ZfaPubspec {
+  ZfaPubspec._(this.version);</original>
+<modified>class ZfaPubspec {
+  </modified>
+</mutation>
+</file>
+<file name="lib/src/version.dart">
+<mutation line="8">
+<original>const String packageVersion = &apos;8.0.0-dev.12&apos;;</original>
+<modified>const String packageVersion = &apos;8.0.0+dev.12&apos;;</modified>
+</mutation>
+</file>
+<file name="lib/zuraffa_codegen.dart">
+</file>
+</undetected-mutations>
