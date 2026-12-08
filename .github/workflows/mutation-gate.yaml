@@ -28,6 +28,11 @@ env:
   dart_sdk_version: "3.14.0"
   shard_count: "12"
   scope: mutation-scope.xml
+  # Mass-weighted partition: `mutation-weights.txt` is the mutant mass each
+  # scoped file contributes, so slices carry equal *work* rather than equal file
+  # counts. Regenerate when the scope changes:
+  #   bash scripts/mutation_gate.sh --measure-weights mutation-weights.txt
+  # A file missing from the table is swept with mass 0 — correct, just unbalanced.
 
 concurrency:
   group: mutation-gate-${{ github.ref }}
@@ -97,7 +102,13 @@ jobs:
     needs: mutation-scope-check
     if: needs.mutation-scope-check.outputs.sweep == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Sized to the heaviest slice, not to the average: with the mass-weighted
+    # partition that is one 51-mutant file (~30 min at ~35 s/mutant). The job
+    # used to carry 45 minutes over an *index* partition, where round-robin put
+    # four heavy files in shard 0 (73 mutants, ~43 min) and the limit — not a
+    # survivor — cancelled it. That is the shape that read as "shard 0 and 3 are
+    # red on almost every PR".
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -121,6 +132,7 @@ jobs:
         run: >
           bash scripts/mutation_gate.sh
           --scope "${{ env.scope }}"
+          --weights mutation-weights.txt
           --emit-shard-config "$SHARD" "$MANIFEST"
 
       - name: Scoped mutation sweep (shard ${{ matrix.shard }}/${{ env.shard_count }})
@@ -290,6 +302,16 @@ jobs:
           # grade and nothing was silently dropped.
           if [ "$SWEEP" != "true" ]; then
             echo "mutation_gate: PASS — the diff reaches no scoped source, no shards were scheduled"
+            exit 0
+          fi
+
+          # `cancelled` is not a verdict: the concurrency group cancels a run
+          # the moment a newer commit supersedes it, and the replacement run is
+          # the one that grades. Calling that a gate failure reds a PR nobody is
+          # waiting on any more — and, worse, makes a superseded run look like a
+          # real defect in the log.
+          if [ "$SHARDS" = "cancelled" ]; then
+            echo "mutation_gate: SUPERSEDED — the shard matrix was cancelled by a newer run; this run grades nothing"
             exit 0
           fi
 
