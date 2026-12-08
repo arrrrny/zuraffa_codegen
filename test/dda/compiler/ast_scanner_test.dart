@@ -120,6 +120,16 @@ class OrdersController {
           '@Repository()\nclass Gen {\n'
               '  final int id;\n  Gen(this.id);\n}\n',
         )
+        ..seed(
+          'lib/b.zfa.dart',
+          '@Repository()\nclass ZfaGen {\n'
+              '  final int id;\n  ZfaGen(this.id);\n}\n',
+        )
+        ..seed(
+          'lib/b.zorphy.dart',
+          '@Repository()\nclass ZorphyGen {\n'
+              '  final int id;\n  ZorphyGen(this.id);\n}\n',
+        )
         ..seed('lib/notes.txt', '@Repository() class Nope {}');
 
       final nodes = await const AstScanner().scanDirectory(fs, 'lib');
