@@ -1,0 +1,14 @@
+# Temporary: `zuraffa_mutation_gate 0.7.0` is blocked by pub.dev's per-day publish
+# limit, so the gate is resolved from a git ref until it clears. This file is
+# never published (pub ignores `pubspec_overrides.yaml`), and 0.7.0 satisfies the
+# `^0.6.0` constraint in `pubspec.yaml` — so deleting this file after the publish
+# is the only step the real release needs.
+#
+# Pinned to a commit rather than a branch: CI must resolve identical gate code on
+# every run, and `--emit-changed-config` (new in 0.7.0) is what the push workflow
+# calls to sweep the diff instead of the whole scope.
+dependency_overrides:
+  zuraffa_mutation_gate:
+    git:
+      url: https://github.com/arrrrny/zuraffa_mutation_gate.git
+      ref: 4c01de0cca4d02ab5b09281ff25c8fc4a8cce30e
