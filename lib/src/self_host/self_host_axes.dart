@@ -9,6 +9,27 @@
 /// inferred from a target tree, so a subset checkout can never be silently
 /// verified against the all-axes default. An absent selection means [all],
 /// which keeps the default emission byte-identical.
+///
+/// ## The mixed-tree contract: a selection is the facade's ACCUMULATED content
+///
+/// The shared trio — the `lib/zuraffa.dart` barrel, the `pubspec.yaml` and the
+/// smoke test — is derived from the **selection alone** (stated, never read off
+/// the target). So the selection does not mean "re-emit these files and leave
+/// everything else as it was": it IS the facade's content. A per-axis chain
+/// step therefore states **every axis that has already landed plus its own**
+/// — ZFA-003 `persistence`, then ZFA-004 `persistence,capability`, then
+/// `persistence,capability,link`, … — and the emitted tree is `dart pub get` /
+/// `dart analyze` clean at every step, because the on-disk files and the derived
+/// pubspec describe the same axes.
+///
+/// A step that DROPS an axis whose files the target still carries (a full
+/// emission followed by `--axes persistence`) is outside the contract: the
+/// derived pubspec declares only the persistence imports while the tolerated
+/// capability providers still import `crypto` / `uuid`, so the tree no longer
+/// resolves. `SelfHostVerifier` tolerates a file of an unselected axis — it is
+/// neither expected nor drift — which is what makes an **in-flight** step
+/// gradeable, not a licence to subtract an axis from a landed facade
+/// (arrrrny/zuraffa_codegen#244).
 library;
 
 /// One Layer 3 axis of the `zuraffa` facade: the factory family that emits it.

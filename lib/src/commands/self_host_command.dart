@@ -155,7 +155,13 @@ const String _verifyHelp =
     '             of an axis outside --axes is neither expected nor drift\n'
     '  --axes <list>  comma-separated axis selection both `emit` and `verify`\n'
     '             grade: capability, persistence, link, di, testing\n'
-    '             (absent = all five, which keeps the whole-tree contract)';
+    '             (absent = all five, which keeps the whole-tree contract)\n'
+    '             The selection is the facade\'s accumulated content, because\n'
+    '             the barrel and pubspec are derived from it alone: a per-axis\n'
+    '             chain step states every axis that already landed plus its own\n'
+    '             (persistence, then persistence,capability, ...), never a step\n'
+    '             that drops an axis whose files the target still carries —\n'
+    '             that tree no longer resolves against the derived pubspec.';
 
 /// The `emit` report's selection suffix: empty for the all-axis default, so the
 /// default line is unchanged, and the stated names otherwise so a subset run

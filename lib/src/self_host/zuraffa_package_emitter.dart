@@ -147,11 +147,14 @@ final class ZuraffaPackageEmitter {
   /// (`arrrrny/zuraffa_codegen#99`) — the emitter renders it, never a literal —
   /// and an axis selection narrows it to the adapters its own files reference,
   /// so `--axes persistence` does not carry the capability axis's `crypto` /
-  /// `uuid` (issue #201). `zorphy_annotation` is added because the curated
-  /// barrel re-exports the `@ZorphyEntity` / `@ZorphyState` / `@ZorphyIntent`
-  /// archetype annotations, which live there, not in core (ZFA-002 / issue
-  /// #116). The `test` dev-dependency lets the emitted package run its own
-  /// `dart test` (`zfa self-host verify` acceptance, issue #128).
+  /// `uuid` (issue #201). Because the set narrows with the selection, the
+  /// selection is the facade's **accumulated** content — a chain step states
+  /// every axis that already landed plus its own, never a subtraction (the
+  /// mixed-tree contract on `SelfHostAxis`). `zorphy_annotation` is added
+  /// because the curated barrel re-exports the `@ZorphyEntity` / `@ZorphyState`
+  /// / `@ZorphyIntent` archetype annotations, which live there, not in core
+  /// (ZFA-002 / issue #116). The `test` dev-dependency lets the emitted package
+  /// run its own `dart test` (`zfa self-host verify` acceptance, issue #128).
   String _pubspec(Manifest manifest, Iterable<String> emittedSources) {
     final imported = _importedPackages(emittedSources);
     final deps = <String, String>{

@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
@@ -388,6 +391,29 @@ final class SystemClockProvider implements ClockService {
       },
     );
 
+    test('golden: the full emission is its exact file set plus the shared trio', () {
+      // The checked-in golden pins "no `--axes` is byte-identical to the
+      // pre-selection emission" against a fixed reference instead of against
+      // another call to the same emitter (AGENTS.md rule 3, issue #244 review
+      // nitpick): the file set, and the three files the selection derives — the
+      // barrel, the pubspec and the smoke test — byte-for-byte. Regenerating it
+      // is a deliberate act: an intentional change to the shared derivation
+      // updates these fixtures in the same commit.
+      final files = emitMap(manifest);
+      String golden(String name) => File(
+        p.join('test', 'self_host', 'fixtures', 'full_emission.$name.txt'),
+      ).readAsStringSync();
+
+      expect(
+        files.keys.toList(),
+        orderedEquals(golden('files').split('\n')..removeLast()),
+        reason: 'the default emission is a fixed, sorted file set',
+      );
+      expect(files['lib/zuraffa.dart'], golden('barrel'));
+      expect(files['pubspec.yaml'], golden('pubspec'));
+      expect(files['test/smoke_test.dart'], golden('smoke_test'));
+    });
+
     test('the subset barrel re-exports the selected modules only', () {
       final barrel = emitWith({SelfHostAxis.capability})['lib/zuraffa.dart']!;
 
@@ -448,6 +474,110 @@ final class SystemClockProvider implements ClockService {
 
       expect(persistenceSmoke, isNot(contains('SystemClockProvider')));
       expect(persistenceSmoke, contains('ZfaContext.root()'));
+    });
+  });
+
+  /// The mixed-tree contract a `--axes` selection implies (issue #244): the
+  /// barrel and the pubspec are derived from the selection ALONE, so the
+  /// selection states the facade's **accumulated** content. A per-axis chain
+  /// step re-emits every axis that already landed plus its own, and the tree it
+  /// leaves behind resolves — every `package:` import on disk is declared in the
+  /// emitted `pubspec.yaml`. A step that DROPS an axis whose files the target
+  /// still carries is outside the contract, and the second test pins that limit
+  /// so the documented invariant cannot silently drift back into a bug.
+  group('ZuraffaPackageEmitter --axes mixed tree', () {
+    late Directory root;
+
+    setUp(() => root = Directory.systemTemp.createTempSync('zcg_axes_tree_'));
+    tearDown(() => root.deleteSync(recursive: true));
+
+    /// Writes the emission for [axes] under [root], exactly as
+    /// `zfa self-host emit` writes it into its target.
+    void emitInto(Set<SelfHostAxis> axes) {
+      for (final op in ZuraffaPackageEmitter().emit(manifest, axes: axes)) {
+        final file = File(p.join(root.path, op.path));
+        file.parent.createSync(recursive: true);
+        file.writeAsStringSync(op.content!);
+      }
+    }
+
+    /// The dependency names the `pubspec.yaml` at [root] declares.
+    Set<String> declaredDependencies() {
+      final pubspec = loadYaml(
+        File(p.join(root.path, 'pubspec.yaml')).readAsStringSync(),
+      ) as YamlMap;
+      return (pubspec['dependencies'] as YamlMap).keys.cast<String>().toSet();
+    }
+
+    /// The `package:` URIs the `lib/**.dart` files at [root] import or re-export,
+    /// by package name.
+    Set<String> onDiskImports() {
+      final packages = <String>{};
+      final uri = RegExp(r"""(?:import|export)\s+'package:([^/']+)/""");
+      final lib = Directory(p.join(root.path, 'lib'));
+      for (final entity in lib.listSync(recursive: true, followLinks: false)) {
+        if (entity is! File || !entity.path.endsWith('.dart')) continue;
+        for (final match in uri.allMatches(entity.readAsStringSync())) {
+          packages.add(match.group(1)!);
+        }
+      }
+      return packages;
+    }
+
+    test(
+      'a cumulative per-axis chain leaves a tree whose imports all resolve',
+      () {
+        final accumulated = <SelfHostAxis>{};
+        for (final axis in SelfHostAxis.ordered) {
+          accumulated.add(axis);
+          emitInto({...accumulated});
+
+          expect(
+            onDiskImports().difference(declaredDependencies()),
+            isEmpty,
+            reason:
+                'after the ${axis.wireName} step every package: import on disk '
+                'must be declared in the emitted pubspec.yaml (issue #244)',
+          );
+        }
+        // The loop above has to end on the full facade, or the invariant was never
+        // exercised for the axes it skipped.
+        expect(accumulated, SelfHostAxis.all);
+        expect(
+          declaredDependencies(),
+          containsAll(<String>['crypto', 'uuid', 'zorphy_annotation']),
+          reason: 'the full facade declares the adapters its files import',
+        );
+      },
+    );
+
+    test('a step that drops a landed axis is the documented limit', () {
+      emitInto(SelfHostAxis.all);
+      expect(declaredDependencies(), containsAll(<String>['crypto', 'uuid']));
+
+      // `--axes persistence` over the full tree: the capability providers stay
+      // on disk (verify tolerates a file of an unselected axis), while the
+      // derived pubspec drops the adapters only they import. That is why the
+      // selection is the accumulated set, never a subtraction.
+      emitInto({SelfHostAxis.persistence});
+
+      expect(
+        File(
+          p.join(
+            root.path,
+            'lib/src/capabilities/sha256_crypto_hash_provider.dart',
+          ),
+        ).existsSync(),
+        isTrue,
+        reason: 'the tolerated capability file is still on disk',
+      );
+      expect(
+        onDiskImports().difference(declaredDependencies()),
+        containsAll(<String>['crypto', 'uuid']),
+        reason:
+            'a dropping step under-declares the tolerated files imports — the '
+            'documented mixed-tree limit on SelfHostAxis (issue #244)',
+      );
     });
   });
 }
