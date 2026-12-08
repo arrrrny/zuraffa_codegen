@@ -44,11 +44,10 @@ CliCommand doctorCommand({PathShadow? shadow}) => CliCommand(
     final strict = args.contains('--strict');
     final base = context.cwd ?? CliRunner.defaultCwd();
 
-    final shadowProbe = shadow ?? PathShadow();
-    final shadowWarning = shadowProbe.warning;
-    if (shadowWarning != null) {
-      context.stdout.writeln(shadowWarning);
-      context.stdout.writeln(PathShadow.fixLine);
+    final shadowFinding = await (shadow ?? PathShadow()).detect();
+    if (shadowFinding != null) {
+      context.stdout.writeln(PathShadow.warningFor(shadowFinding));
+      context.stdout.writeln(PathShadow.fixLine(shadowFinding));
     }
 
     final proof = ProofChainRunner(root: base).run();
@@ -58,7 +57,7 @@ CliCommand doctorCommand({PathShadow? shadow}) => CliCommand(
     context.stdout.writeln(skew.report);
 
     if (!proof.ok) return ExitProtocol.failure;
-    if (shadowWarning != null && strict) return ExitProtocol.drift;
+    if (shadowFinding != null && strict) return ExitProtocol.drift;
     switch (skew.outcome) {
       case SkewOutcome.skewed:
         return ExitProtocol.drift;

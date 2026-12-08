@@ -126,8 +126,13 @@ void main() {
       'a shadowing zfa earlier on PATH warns and exits 3 under --strict',
       () async {
         final shadowDir = root.path;
-        File('$shadowDir/zfa')
-            .writeAsStringSync('#!/bin/sh\necho "zfa v7.6.1"\n');
+        // A real global-activation shim: the remedy printed for it is pub's,
+        // and a compiled binary gets a path remedy instead (issue #224 review).
+        File('$shadowDir/zfa').writeAsStringSync(
+          '#!/usr/bin/env sh\n'
+          '# Package: zuraffa\n'
+          '# Version: 7.6.1\n',
+        );
         final shadow = PathShadow(
           environment: {'PATH': shadowDir},
           shadowedPackage: 'zuraffa',

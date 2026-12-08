@@ -1,6 +1,6 @@
 name: zuraffa_codegen
 description: The hand-written Zuraffa v8 code generator — reads zuraffa_core descriptors and emits 100% code_builder output for zuraffa, zuraffa_flutter and every plugin. Dev-time only.
-version: 8.0.0-dev.12
+version: 8.0.0-dev.14
 repository: https://github.com/arrrrny/zuraffa_codegen
 homepage: https://github.com/arrrrny/zuraffa_codegen
 issue_tracker: https://github.com/arrrrny/zuraffa_codegen/issues

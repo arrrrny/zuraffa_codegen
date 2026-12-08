@@ -1,8 +1,14 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
+import 'package:zuraffa_codegen/src/cli/path_shadow.dart';
 import 'package:zuraffa_codegen/src/cli/version_command.dart';
 import 'package:zuraffa_codegen/src/version.dart';
+
+import '../support/fake_zfa_process_manager.dart';
 
 /// The `zfa --version` / `-v` surface (issue #130).
 ///
@@ -60,4 +66,76 @@ void main() {
       }
     },
   );
+
+  group('a `zfa` first on PATH that is not this tool (issue #224)', () {
+    late Directory tmp;
+
+    setUp(() {
+      tmp = Directory.systemTemp.createTempSync('version_command_test');
+    });
+
+    tearDown(() {
+      if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+    });
+
+    /// A pub global-activation shim in [tmp] owned by [package] at [version].
+    void plantShim(String package, String version) {
+      File(p.join(tmp.path, 'zfa')).writeAsStringSync(
+        '#!/usr/bin/env sh\n'
+        '# Package: $package\n'
+        '# Version: $version\n',
+      );
+    }
+
+    /// A shadow probe over [tmp] that would throw if it executed the shim.
+    PathShadow probeOverShim({FakeZfaProcessManager? processManager}) =>
+        PathShadow(
+          environment: {'PATH': tmp.path},
+          processManager:
+              processManager ??
+              FakeZfaProcessManager(
+                onRun: (_, _, _) => throw ProcessException('zfa', const []),
+              ),
+        );
+
+    test(
+      'the mismatch is named on stderr, the version block on stdout',
+      () async {
+        plantShim('zuraffa', '8.0.0-dev.1');
+        final out = StringBuffer();
+        final err = StringBuffer();
+
+        final code = await versionCommand(shadow: probeOverShim())
+            .run(const [], CliRunContext(stdout: out, stderr: err));
+
+        expect(code, ExitProtocol.success);
+        expect(out.toString(), contains('zuraffa_codegen $packageVersion'));
+        expect(err.toString(), contains('warn: `zfa` resolves to'));
+        expect(err.toString(), contains('zuraffa 8.0.0-dev.1'));
+        // The remedy follows the finding: this shim is a pub install, so pub
+        // is the command that clears it (issue #224 review).
+        expect(err.toString(), contains('dart pub global deactivate zuraffa'));
+      },
+    );
+
+    test('a shim owned by zuraffa_codegen warns about nothing', () async {
+      plantShim(zfaPackageName, packageVersion);
+      final out = StringBuffer();
+      final err = StringBuffer();
+      // The handle on the fake is what proves the guard is WHY stderr is empty:
+      // a header-matched shim must never be executed.
+      final probe = FakeZfaProcessManager(
+        onRun: (_, _, _) => throw ProcessException('zfa', const []),
+      );
+
+      final code = await versionCommand(
+        shadow: probeOverShim(processManager: probe),
+      ).run(const [], CliRunContext(stdout: out, stderr: err));
+
+      expect(code, ExitProtocol.success);
+      expect(out.toString(), contains('zuraffa_codegen $packageVersion'));
+      expect(err.toString(), isEmpty);
+      expect(probe.invocations, isEmpty);
+    });
+  });
 }

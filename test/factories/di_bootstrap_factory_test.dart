@@ -106,6 +106,54 @@ void main() {
       expect(emitted, isNot(contains('Impl')));
     });
 
+    test(
+      'a suffixed useCaseName binds one class, one helper, one task name',
+      () {
+        // zuraffa_codegen#171: this spec used to concatenate both names, so a
+        // binding built from the class-name spelling emitted
+        // `UpdateProductUseCaseUseCase` and `registerUpdateProductUseCaseDurableTask`
+        // — neither of which `usecases/update_product.dart` declares.
+        const suffixed = DiBootstrapSpec(
+          className: 'ZuraffaBootstrap',
+          durableUseCases: <DurableUseCaseBindingSpec>[
+            DurableUseCaseBindingSpec(
+              useCaseName: 'UpdateProductUseCase',
+              fieldName: 'updateProduct',
+              importUri: 'package:my_app/usecases/update_product.dart',
+            ),
+          ],
+        );
+        final emitted = const DiBootstrapFactory().emitBootstrap(suffixed);
+
+        expect(parseString(content: emitted).errors, isEmpty);
+        expect(
+          emitted,
+          contains('final updateProduct = UpdateProductUseCase('),
+        );
+        expect(
+          emitted,
+          contains(
+            'registerUpdateProductDurableTask(taskRegistry, updateProduct);',
+          ),
+        );
+        expect(
+          emitted,
+          matches(
+            RegExp(
+              r'static const List<String> expectedDurableTaskNames = '
+              r'<String>\[\s*["\x27]UpdateProduct["\x27],?\s*\];',
+            ),
+          ),
+        );
+        expect(emitted, contains("registeredTaskNames.add('UpdateProduct');"));
+        expect(emitted, isNot(contains('UpdateProductUseCaseUseCase')));
+        expect(
+          emitted,
+          isNot(contains('registerUpdateProductUseCaseDurableTask')),
+        );
+      },
+    );
+
     test('emits empty expectedDurableTaskNames with no durable use cases', () {
       final emitted = const DiBootstrapFactory().emitBootstrap(
         const DiBootstrapSpec(),

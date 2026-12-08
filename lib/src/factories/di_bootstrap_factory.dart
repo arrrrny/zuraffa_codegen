@@ -21,6 +21,10 @@ import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
 import 'package:meta/meta.dart';
 
+// Prefixed: the spec's own `useCaseClassName` getter would shadow the
+// same-named rule function inside this library.
+import '../core/builder/shared/naming.dart' as naming;
+
 /// One durable use case the emitted bootstrap instantiates and registers.
 @immutable
 final class DurableUseCaseBindingSpec {
@@ -33,6 +37,11 @@ final class DurableUseCaseBindingSpec {
   });
 
   /// The durable task name the registry hydrates by.
+  ///
+  /// Either spelling is accepted: a name that already carries the `UseCase`
+  /// suffix is passed through [taskName] unchanged, so both
+  /// `UpdateProduct` and `UpdateProductUseCase` bind the same class, helper and
+  /// task id.
   final String useCaseName;
 
   /// The field and `initialize` parameter name for the use case instance.
@@ -46,11 +55,20 @@ final class DurableUseCaseBindingSpec {
   /// external dependencies.
   final Map<String, String> constructorArgs;
 
-  /// `<useCaseName>UseCase`.
-  String get useCaseClassName => '${useCaseName}UseCase';
+  /// The emitted class name: [useCaseName] with exactly one `UseCase` suffix.
+  ///
+  /// Shares the `naming.dart` rule (`useCaseClassName`) with the plugin
+  /// and the `code_builder` factory, so a binding built from either spelling
+  /// names the class the use-case library declares (zuraffa_codegen#171).
+  String get useCaseClassName => naming.useCaseClassName(useCaseName);
 
-  /// `register<useCaseName>DurableTask`.
-  String get registerFunctionName => 'register${useCaseName}DurableTask';
+  /// `register<taskName>DurableTask`, the helper the emitter declares.
+  String get registerFunctionName =>
+      'register${naming.useCaseTaskName(useCaseName)}DurableTask';
+
+  /// The durable task name the registry hydrates by: [useCaseName] without its
+  /// `UseCase` suffix, matching the `taskName` the generated use case declares.
+  String get taskName => naming.useCaseTaskName(useCaseName);
 }
 
 /// One supervised intent the emitted bootstrap binds to the supervisor.
@@ -181,7 +199,7 @@ final class DiBootstrapFactory {
       ..modifier = FieldModifier.constant
       ..type = refer('List<String>')
       ..assignment = literalConstList(<Object?>[
-        for (final useCase in spec.durableUseCases) useCase.useCaseName,
+        for (final useCase in spec.durableUseCases) useCase.taskName,
       ], refer('String')).code;
   });
 
@@ -449,7 +467,7 @@ final class DiBootstrapFactory {
         '    ${argument.key}: ${argument.value},',
       '  );',
       '  ${useCase.registerFunctionName}(taskRegistry, ${useCase.fieldName});',
-      "  registeredTaskNames.add('${useCase.useCaseName}');",
+      "  registeredTaskNames.add('${useCase.taskName}');",
     ],
   ];
 

@@ -1,0 +1,85 @@
+# CI self-heal — the hourly twin of the mutation ratchet.
+#
+# The ratchet proved the shape: a scheduled job finds what is broken, writes it
+# down where a human will see it, and opens the fix as work rather than as a log
+# line nobody reads. This is that shape for CI itself, in two steps:
+#
+#   1. `scripts/ci_queue_janitor.sh` cancels the queued runs that can never be
+#      anybody's verdict (merged PR, superseded branch, ancient queue entry), so
+#      the runners this job needs are not held by work that is already moot.
+#   2. `scripts/ci_failure_triage.sh` reads the repository's failed runs, extracts
+#      the error each one actually reported, files ONE issue per distinct failure
+#      (deduped by workflow + job + the leading diagnostic line), and closes that
+#      issue the first time the same workflow/branch goes green again.
+#
+# Hourly, not more often: a red shard matrix takes 30-200 minutes to produce a
+# verdict, so a shorter period would read failure after failure of the same run
+# and file the same issue twice.
+#
+# `workflow_dispatch` exists to answer "what would it do?" without writing
+# anything — `dry_run: true` prints the issues it would file and the ones it
+# would close.
+name: CI self-heal
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Report what would be filed or closed, change nothing'
+        type: boolean
+        default: false
+      since_hours:
+        description: 'How far back to read failed runs'
+        required: false
+        default: '24'
+      max_issues:
+        description: 'At most this many new issues per run'
+        required: false
+        default: '3'
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  actions: write # the janitor cancels queued runs
+  contents: read
+  issues: write # the triage files and closes
+  pull-requests: read
+
+jobs:
+  heal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+      SINCE_HOURS: ${{ github.event.inputs.since_hours || '24' }}
+      MAX_ISSUES: ${{ github.event.inputs.max_issues || '3' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cancel the queued runs that can never be a verdict
+        run: |
+          set -euo pipefail
+          args=(--repo "$REPO")
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          bash scripts/ci_queue_janitor.sh "${args[@]}"
+
+      # `continue-on-error` would hide a bug in the filer behind a green check,
+      # and this is the one job whose failure nobody would notice — so it fails
+      # loudly. It cannot file an issue about itself: the triage skips its own
+      # workflow name.
+      - name: File an issue per distinct failure, close the recovered ones
+        run: |
+          set -euo pipefail
+          args=(--repo "$REPO" --since-hours "$SINCE_HOURS" --max-issues "$MAX_ISSUES")
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          bash scripts/ci_failure_triage.sh "${args[@]}"

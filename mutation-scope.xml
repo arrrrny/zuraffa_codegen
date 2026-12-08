@@ -12,6 +12,15 @@
   targets: they declare no `==`/`!=`/boolean operator for a mutant to flip, so
   they contribute zero mutants while their behavior is pinned by the same
   `test/core/builder` suite the command below runs.
+
+  Issue #184 widens the sweep out of the backlog, and it widens the command in
+  the SAME commit: `test/dda` and `test/core/plugin_system` now run with the
+  sweep, so the `lib/src/dda/**` and `lib/src/core/plugin_system/**` entries
+  below are judged by the suites that actually exercise them. The order matters
+  (AGENTS.md rule 13): the ratchet's first widening attempt promoted three
+  files whose tests the command never ran and all three mutants survived
+  (arrrrny/zuraffa_codegen#194) — a file moves here only behind a command that
+  reaches it.
 -->
 
 <mutations version="1.2">
@@ -27,7 +36,6 @@
     <file>lib/src/core/plugin_system/cycle_exception.dart</file>
     <file>lib/src/core/plugin_system/default_registry.dart</file>
     <file>lib/src/dda/compiler/plugin_discovery.dart</file>
-    <file>lib/src/dda/compiler/zorphy_decorator_plugin.dart</file>
     <file>lib/src/dda/models/decorator_ast.dart</file>
     <file>lib/src/dda/plugins/di/di_dda_plugin.dart</file>
     <file>lib/src/dda/plugins/middleware/middleware_dda_plugin.dart</file>
@@ -78,8 +86,15 @@
     <file>lib/src/core/plugin_system/capability.dart</file>
     <file>lib/src/core/plugin_system/plugin_context.dart</file>
     <file>lib/src/core/plugin_system/plugin_interface.dart</file>
+    <file>lib/src/core/plugin_system/plugin_lifecycle.dart</file>
     <file>lib/src/core/transaction/source_formatter.dart</file>
     <file>lib/src/core/transaction/transaction_result.dart</file>
+    <file>lib/src/dda/compiler/ast_scanner.dart</file>
+    <file>lib/src/dda/compiler/build_pipeline.dart</file>
+    <file>lib/src/dda/compiler/decorator_dispatcher.dart</file>
+    <file>lib/src/dda/compiler/zorphy_decorator_plugin.dart</file>
+    <file>lib/src/dda/plugins/cache/cache_dda_plugin.dart</file>
+    <file>lib/src/dda/plugins/route/route_dda_plugin.dart</file>
     <file>lib/src/skew/pubspec_reader.dart</file>
     <file>lib/src/version.dart</file>
     <file>lib/zuraffa_codegen.dart</file>

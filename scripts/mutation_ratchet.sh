@@ -184,6 +184,7 @@ fail_verdict() {
     local why="$1"
     cp "$WORK/registry.bak" "$REGISTRY"
     cp "$WORK/manifest.bak" "$MANIFEST"
+    [ -f "$WORK/weights.bak" ] && cp "$WORK/weights.bak" mutation-weights.txt
     echo "mutation_ratchet: $why — batch reverted"
     exit 1
 }
@@ -196,17 +197,50 @@ done < "$WORK/batch.txt"
 # The batch manifest reuses the scope's own `<commands>` so the sweep runs exactly
 # what the gate runs — never a second, drifting test command.
 python3 - "$MANIFEST" "$WORK/batch.txt" "$WORK/batch.xml" <<'PY'
-import re, sys
+import os, re, sys
 manifest, batchfile, out = sys.argv[1], sys.argv[2], sys.argv[3]
 src = open(manifest).read()
 commands = re.search(r'<commands>.*?</commands>', src, re.S).group(0)
 entries = [line.strip().split('\t', 1)[1] for line in open(batchfile)
            if line.strip() and not line.startswith('#')]
+# `working-directory` is resolved against this manifest's own directory, and this
+# manifest lives in $WORK — so `.` pointed at a temp dir with no pubspec.yaml, the
+# test command failed on unmutated source, mutation_test aborted before grading
+# ("Running the test commands failed with unmodified code!"), wrote no report, and
+# every batch was reverted as unmeasured. Pin it to the package instead.
+pkg_abs = os.getcwd()
+if re.search(r'working-directory="', commands):
+    commands = re.sub(r'working-directory="[^"]*"',
+                      'working-directory="%s"' % pkg_abs, commands)
+else:
+    commands = commands.replace('<command ', '<command working-directory="%s" ' % pkg_abs)
 with open(out, 'w') as handle:
     handle.write('<?xml version="1.0" encoding="UTF-8"?>\n<mutations version="1.2">\n  <files>\n')
     handle.write(''.join(f'    <file>{e}</file>\n' for e in entries))
     handle.write('  </files>\n  ' + commands + '\n</mutations>\n')
 PY
+
+# Re-measure the partition BEFORE the sweep. The sweep's `<command>` is the suite
+# that grades every mutant, and that suite contains
+# `test/release/mutation_weights_inventory_test.dart`, which asserts the table
+# describes the scope exactly — so a promoted file with no row fails the suite on
+# unmutated source and mutation_test aborts with "Running the test commands failed
+# with unmodified code!" before it grades a single mutant.
+if [ -f mutation-weights.txt ]; then
+    cp mutation-weights.txt "$WORK/weights.bak"
+    # Through the adapter, like the census above: `--measure-weights` with no
+    # `--scope` measures the committed `mutation-scope.xml`, which is the scope we
+    # just widened.
+    if scripts/mutation_gate.sh --measure-weights "$WORK/rewoven.txt" \
+            --out "$WORK/reweigh" >/dev/null 2>&1; then
+        cp "$WORK/rewoven.txt" mutation-weights.txt
+    else
+        cp "$WORK/registry.bak" "$REGISTRY"
+        git checkout -- mutation-scope.xml 2>/dev/null || true
+        echo "mutation_ratchet: could not re-measure mutation-weights.txt — batch reverted" >&2
+        exit 1
+    fi
+fi
 
 # The sweep output goes to scratch, never to the repo: `mutation-out/` carries a
 # tracked `shard-scope.xml` fixture, so a `rm -rf mutation-out` here would delete

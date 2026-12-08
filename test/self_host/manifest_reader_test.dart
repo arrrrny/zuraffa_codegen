@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 
 /// The Layer 3 manifest reader (ZCG-011 / issue #45).
@@ -60,7 +61,7 @@ void main() {
       expect(manifest.coreVersion, '8.0.0-dev.1');
     });
 
-    test('carries the nine-capability catalog the issue enumerates', () {
+    test('carries the capability catalog the manifest may declare', () {
       final manifest = ManifestReader(coreBarrelPath: barrel).read();
 
       expect(
@@ -73,10 +74,12 @@ void main() {
       );
       expect(session.adapterClass, 'ZfaSessionAdapter');
       expect(session.moduleStem, 'session');
-      final secureStorage = manifest.capabilities.firstWhere(
-        (c) => c.name == 'secure_storage',
+      // Every declared name must have an emitter — `secure_storage` and the
+      // other v7 capabilities do not, so they are not declarable.
+      expect(
+        manifest.capabilities.map((c) => c.name),
+        everyElement(isIn(CapabilityFactory.capabilityNames)),
       );
-      expect(secureStorage.adapterClass, 'ZfaSecureStorageAdapter');
     });
 
     test('carries the five Flutter-bridge descriptors', () {
@@ -114,11 +117,73 @@ void main() {
       expect(reader.read(), reader.read());
     });
 
-    test('the default core version is hosted dev.6', () {
+    test('a fixture barrel with no pubspec falls back to the defaults', () {
       final manifest = ManifestReader(coreBarrelPath: barrel).read();
-      expect(manifest.coreVersion, '8.0.0-dev.6');
+      expect(manifest.coreVersion, ManifestReader.defaultCoreVersion);
+      expect(
+        manifest.zorphyAnnotationConstraint,
+        ManifestReader.defaultZorphyAnnotationConstraint,
+      );
       expect(manifest.coreVersion, isNot(contains('git')));
       expect(manifest.coreVersion, isNot(contains('path')));
+    });
+
+    test(
+      'the pins are derived from the core package the barrel belongs to',
+      () {
+        // <root>/core/lib/zuraffa_core.dart + <root>/core/pubspec.yaml, the
+        // layout every resolved `zuraffa_core` dependency has.
+        final core = Directory('${root.path}/core')
+          ..createSync(recursive: true);
+        File('${core.path}/pubspec.yaml').writeAsStringSync(
+          'name: zuraffa_core\n'
+          'version: 8.0.0-dev.12\n'
+          'dependencies:\n'
+          '  zorphy_annotation: ^3.3.1\n',
+        );
+        _write(core, 'lib/zuraffa_core.dart', "export 'src/a.dart';\n");
+        _write(core, 'lib/src/a.dart', 'class Alpha {}\n');
+
+        final manifest = ManifestReader(
+          coreBarrelPath: '${core.path}/lib/zuraffa_core.dart',
+        ).read();
+
+        expect(
+          manifest.coreVersion,
+          '8.0.0-dev.12',
+          reason:
+              'the facade must pin the kernel it was read from, not a literal '
+              'that drifts as the core line advances',
+        );
+        expect(
+          manifest.zorphyAnnotationConstraint,
+          '^3.3.1',
+          reason:
+              'the annotation floor must equal the kernel\'s own floor — a '
+              'facade that declares a lower one resolves an incompatible pair',
+        );
+        expect(manifest.publicSurface, contains('Alpha'));
+      },
+    );
+
+    test('an explicit pin wins over the derived one', () {
+      final core = Directory('${root.path}/core2')..createSync(recursive: true);
+      File('${core.path}/pubspec.yaml').writeAsStringSync(
+        'name: zuraffa_core\n'
+        'version: 8.0.0-dev.99\n'
+        'dependencies:\n'
+        '  zorphy_annotation: ^9.9.9\n',
+      );
+      _write(core, 'lib/zuraffa_core.dart', 'class Alpha {}\n');
+
+      final manifest = ManifestReader(
+        coreBarrelPath: '${core.path}/lib/zuraffa_core.dart',
+        coreVersion: '8.0.0-dev.1',
+        zorphyAnnotationConstraint: '^3.0.2',
+      ).read();
+
+      expect(manifest.coreVersion, '8.0.0-dev.1');
+      expect(manifest.zorphyAnnotationConstraint, '^3.0.2');
     });
   });
 }

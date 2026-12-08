@@ -1,3 +1,42 @@
+## 8.0.0-dev.14
+
+- **The capability axis is load-bearing.** `Manifest.capabilities` now drives
+  the capability providers `zfa self-host emit` writes, and the two vocabularies
+  are one: `CapabilityFactory.capabilityProviders` is the only set a manifest may
+  declare, and `ManifestReader.kCapabilities` is that same set. Before, the
+  manifest listed **nine** capabilities of which **six had no emitter**
+  (`secure_storage`, `biometrics`, `share`, `clipboard`, `app_update`, `device`,
+  `mcp`) while three emittable ones (`clock`, `random_id`, `crypto_hash`) were
+  emitted unconditionally and never declared — so the facade shipped providers
+  nobody asked for and silently dropped capabilities somebody did. Declaring an
+  unemittable name now fails closed with `ArgumentError` listing the emittable
+  set instead of emitting nothing.
+  `kCapabilities` is now `clock`, `crypto_hash`, `i18n`, `random_id`, `session`
+  — the five that fit the facade's dependency floor (`zuraffa_core`, `crypto`,
+  `uuid`, `zorphy_annotation`).
+- **The persisted data sources write and hydrate for real** (#192, #193): the
+  four `ZfaStore` data sources take a `PersistentStoreRows` seam and emit
+  `lib/src/persistence/persistent_rows.dart`, so a facade's persistence path is
+  exercised rather than stubbed. This is a **breaking change to the emitted
+  facade** — `zuraffa` and `zuraffa_flutter` must be re-emitted against this
+  release (their `8.0.0-dev.13` trees predate it).
+
+## 8.0.0-dev.13
+
+- **The Layer 3 pins are read from the kernel, never literals.** `zfa self-host
+  emit` wrote its own version and floors from two constants
+  (`defaultCoreVersion = '8.0.0-dev.6'`, `_zorphyAnnotationConstraint =
+  '^3.0.2'`), so against the published `8.0.0-dev.12` kernel it emitted a
+  facade pinning `zuraffa_core: ^8.0.0-dev.6` — six prereleases behind the
+  surface it had just read — plus an annotation floor below the kernel's own
+  `^3.3.1`. Because `pubspec.yaml` is emitter output, the drift could not be
+  patched downstream. `ManifestReader` now reads `<coreRoot>/pubspec.yaml` for
+  the package owning the barrel and takes `version` and
+  `dependencies.zorphy_annotation` from it; explicit arguments still win and an
+  unreadable pubspec falls back to the documented defaults.
+  `Manifest.zorphyAnnotationConstraint` sits in `==`/`hashCode`/`toString`, so
+  the determinism gate covers it.
+
 ## 8.0.0-dev.12
 
 - **The route emitter has a compiles-clean gate, and the gate is now a rule.**
@@ -115,6 +154,20 @@
   next run; the constant is part of the release checklist again.
 
 ## Unreleased
+
+- Resolve **one** `UseCase` suffix for every use-case name (#171, follow-up to
+  #138). The default-name fix only covered the bare-target spelling: an
+  explicitly suffixed spec still reached `UseCaseFactory.durableUseCase`, which
+  appended `UseCase` again, so `make usecase:UpdateProductUseCase` emitted
+  `class UpdateProductUseCaseUseCase`, `registerUpdateProductUseCaseDurableTask`,
+  `taskName: 'UpdateProductUseCase'` and wrote `update_product_use_case.dart`.
+  `naming.dart` now owns the rule (`useCaseClassName` / `useCaseTaskName`) and
+  the AST emitter's spec, the plugin's spec, the factory and
+  `DurableUseCaseBindingSpec` all resolve through it, so both spellings of a
+  use case emit the same class, registry helper, task id and file stem. A
+  project generated from the suffixed spelling keeps its old
+  `update_product_use_case.dart`: nothing deletes it, so delete that file by
+  hand — the new `update_product.dart` is its replacement, not a duplicate.
 
 - Raise the declared Dart SDK floor from `^3.11.0` to `^3.13.0` (#166). The
   `^3.11.0` floor was already unsatisfiable — `zorphy` declares
