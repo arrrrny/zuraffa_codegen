@@ -22,6 +22,8 @@
 #                            planning; it cannot grade a report — grade the
 #                            config the sweep wrote, via `--scope`. Gate 0.6.0.)
 #   scripts/mutation_gate.sh --emit-shard-config <i>/<n> <out.xml>
+#   scripts/mutation_gate.sh --emit-changed-config <out.xml> --base <ref> --head <ref>
+#     The slice a pushed range touches, for a push sweep that costs the diff.
 #   scripts/mutation_gate.sh --list-scope
 #   scripts/mutation_gate.sh --measure-weights <table> --out <dir>
 #     Census: sweep with a no-op test command and record each file's mutant
@@ -59,6 +61,12 @@ while [ $# -gt 0 ]; do
             args+=(--shard "$2"); shift 2 ;;
         --emit-shard-config)
             args+=(--emit-shard-config "$2" --emit-out "$3"); shift 3 ;;
+        # The push half of the gate: write a manifest of just the scoped files
+        # `--base`/`--head` touch, so a post-merge run costs the diff instead of
+        # the whole scope. The path is the caller's (CI writes it beside the
+        # manifest the sweep will then be handed).
+        --emit-changed-config)
+            args+=(--emit-changed-config "$2"); shift 2 ;;
         *)
             echo "mutation_gate: unknown argument: $1" >&2; exit 2 ;;
     esac
@@ -72,7 +80,8 @@ done
 emit=0
 for a in "${args[@]}"; do
     case "$a" in
-        --emit-shard-config|--emit-shard-plan|--measure-weights|--list-scope|--run) emit=1 ;;
+        --emit-shard-config|--emit-shard-plan|--emit-changed-config|\
+            --measure-weights|--list-scope|--run) emit=1 ;;
     esac
 done
 if [ "$emit" -eq 0 ]; then
