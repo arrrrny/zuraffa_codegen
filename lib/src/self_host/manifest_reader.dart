@@ -73,11 +73,16 @@ class WidgetBridgeDescriptor {
 
 /// The resolved Layer 3 self-host manifest.
 ///
-/// [publicSurface] is the sorted, de-duplicated set of symbols the core
-/// allowlist exports; [capabilities] and [bridges] are the typed obligations
-/// the emitters turn into adapters and widgets. The manifest is a value object:
-/// two manifests with equal fields are equal, which is what the determinism
-/// gate pins.
+/// [coreVersion] and [runtimeDependencies] are the only declarations the
+/// `zuraffa` emitter renders its version line and dependency set from;
+/// [publicSurface], [capabilities] and [bridges] record the manifest's
+/// declared obligations — the collision set and equality — and do not drive
+/// `zuraffa` emission, whose barrels come from the curated `ZfaLayerSpec`
+/// allowlist and the axis factories (issue #128). The manifest is a value
+/// object: two
+/// manifests with equal fields are equal, which is what the determinism gate
+/// pins; equality deliberately follows the declared obligations, not the
+/// emitted bytes.
 class Manifest {
   /// Creates a manifest.
   const Manifest({
@@ -94,25 +99,32 @@ class Manifest {
   /// `'8.0.0-dev.1'`.
   final String coreVersion;
 
-  /// The sorted core public-surface symbols Layer 3 re-exports.
+  /// The sorted, de-duplicated core public-surface symbols the manifest was
+  /// read from.
+  ///
+  /// Bookkeeping only — the collision set and equality. It does **not** drive
+  /// `zuraffa` emission: since issue #128 the facade barrel re-exports the
+  /// curated `ZfaLayerSpec` allowlist, so a manifest differing only in this
+  /// list emits a byte-identical `zuraffa` package while comparing unequal.
   final List<String> publicSurface;
 
   /// The capability adapters Layer 3 declares.
   ///
-  /// Retained for the Flutter-bridge emitter and the collision/equality
-  /// bookkeeping only: since issue #128 the `zuraffa` package's capability
-  /// surface comes from the capability axis factory, so this list no longer
-  /// drives `zuraffa` emission. Two manifests differing only in this list emit
-  /// byte-identical `zuraffa` output while still comparing unequal — the field
-  /// stays in `==` / `hashCode` to pin the manifest's full declared obligation
-  /// set, not the emitted bytes.
+  /// Retained for the collision/equality bookkeeping only (via
+  /// [Manifest.adapterSymbols]): since issue #128 the `zuraffa` package's
+  /// capability surface comes from the capability axis factory, and the
+  /// Flutter-bridge emitter reads [Manifest.bridges], not this list. Two
+  /// manifests differing only in this list emit byte-identical `zuraffa`
+  /// output while still comparing unequal — the field stays in `==` /
+  /// `hashCode` to pin the manifest's full declared obligation set, not the
+  /// emitted bytes.
   final List<CapabilityDescriptor> capabilities;
 
   /// The Flutter-bridge widgets Layer 3 declares.
   ///
-  /// Like [Manifest.capabilities], retained for the Flutter-bridge
-  /// emitter and collision/equality bookkeeping; it does not affect `zuraffa`
-  /// emission (issue #128).
+  /// Consumed by the Flutter-bridge emitter (one bridge file per widget) and by
+  /// the collision/equality bookkeeping; like [Manifest.capabilities] it does
+  /// not affect `zuraffa` emission (issue #128).
   final List<WidgetBridgeDescriptor> bridges;
 
   /// The `zorphy_annotation` constraint the emitted `zuraffa` pubspec declares.
