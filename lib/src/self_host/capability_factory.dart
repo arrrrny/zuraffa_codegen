@@ -57,10 +57,76 @@ final class CapabilityFactory {
   /// Creates a capability factory.
   const CapabilityFactory();
 
-  /// Plans the eight capability provider files in sorted path order.
+  /// Capability name → the providers that implement it.
+  ///
+  /// This map is the only set of capabilities a manifest may declare. It exists
+  /// because the two sides had drifted: the manifest listed nine capabilities
+  /// of which six had no emitter (`secure_storage`, `biometrics`, `share`,
+  /// `clipboard`, `app_update`, `device`, `mcp`), while three emittable ones
+  /// (`clock`, `random_id`, `crypto_hash`) were never declared — so the facade
+  /// shipped providers nobody asked for and silently dropped capabilities
+  /// somebody did.
+  static const Map<String, List<CapabilityProvider>> capabilityProviders =
+      <String, List<CapabilityProvider>>{
+        'clock': <CapabilityProvider>[
+          CapabilityProvider.systemClock,
+          CapabilityProvider.virtualClock,
+        ],
+        'crypto_hash': <CapabilityProvider>[
+          CapabilityProvider.sha256CryptoHash,
+        ],
+        'i18n': <CapabilityProvider>[CapabilityProvider.mapI18n],
+        'random_id': <CapabilityProvider>[
+          CapabilityProvider.seededRandomId,
+          CapabilityProvider.uuidRandomId,
+        ],
+        'session': <CapabilityProvider>[
+          CapabilityProvider.inMemorySession,
+          CapabilityProvider.persistedSession,
+        ],
+      };
+
+  /// The capability names this factory can emit, sorted.
+  static List<String> get capabilityNames =>
+      capabilityProviders.keys.toList()..sort();
+
+  /// Resolves [capabilities] to their providers, failing closed on an unknown
+  /// name — a declared capability without an emitter is a manifest bug, not an
+  /// empty emission.
+  static List<CapabilityProvider> resolve(List<String> capabilities) {
+    final providers = <CapabilityProvider>{};
+    for (final name in capabilities) {
+      final resolved = capabilityProviders[name];
+      if (resolved == null) {
+        throw ArgumentError.value(
+          name,
+          'capabilities',
+          'no emitter for this capability; the emittable set is '
+              '${capabilityNames.join(', ')}',
+        );
+      }
+      providers.addAll(resolved);
+    }
+    return providers.toList()..sort((a, b) => a.index.compareTo(b.index));
+  }
+
+  /// Plans the capability provider files for [capabilities] (or an explicit
+  /// [providers] list) in sorted path order.
   List<FileOperation> emit({
     required String coreVersion,
-    List<CapabilityProvider> providers = CapabilityProvider.values,
+    List<CapabilityProvider>? providers,
+    List<String>? capabilities,
+  }) {
+    final resolved = capabilities == null
+        ? (providers ?? CapabilityProvider.values)
+        : CapabilityFactory.resolve(capabilities);
+    return _emitProviders(coreVersion: coreVersion, providers: resolved);
+  }
+
+  /// Plans the provider files for an already-resolved [providers] list.
+  List<FileOperation> _emitProviders({
+    required String coreVersion,
+    required List<CapabilityProvider> providers,
   }) {
     final files = <String, String>{
       for (final provider in providers)

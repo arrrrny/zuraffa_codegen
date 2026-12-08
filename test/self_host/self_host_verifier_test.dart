@@ -17,7 +17,10 @@ void main() {
   const manifest = Manifest(
     coreVersion: '8.0.0-dev.1',
     publicSurface: ['Result', 'ZfaContext'],
-    capabilities: [CapabilityDescriptor(name: 'session')],
+    capabilities: [
+      CapabilityDescriptor(name: 'clock'),
+      CapabilityDescriptor(name: 'session'),
+    ],
     bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
   );
 
