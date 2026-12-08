@@ -17,7 +17,13 @@ void main() {
   const manifest = Manifest(
     coreVersion: '8.0.0-dev.1',
     publicSurface: ['Result', 'ZfaContext'],
-    capabilities: [CapabilityDescriptor(name: 'session')],
+    capabilities: [
+      CapabilityDescriptor(name: 'clock'),
+      CapabilityDescriptor(name: 'crypto_hash'),
+      CapabilityDescriptor(name: 'i18n'),
+      CapabilityDescriptor(name: 'random_id'),
+      CapabilityDescriptor(name: 'session'),
+    ],
     bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
   );
 
@@ -156,58 +162,67 @@ void main() {
       expect(emitMap(manifest), emitMap(manifest));
     });
 
-    test('the declared obligation lists pin equality but not `zuraffa` emission', () {
-      // arrrrny/zuraffa_codegen#172 (the maintainability finding on PR #135,
-      // completed on PR #181): since #128 the `zuraffa` capability surface
-      // comes from the capability axis factory and the barrel re-exports the
-      // curated `ZfaLayerSpec` allowlist, so none of the manifest's
-      // `publicSurface`, `capabilities` or `bridges` lists reaches `zuraffa`
-      // emission. `bridges` is read by the Flutter-bridge emitter, and all
-      // three feed `Manifest.collisions` and equality. The documented contract
-      // is two-sided, and each list is probed on its own — a manifest
-      // differing in exactly one of them emits byte-identical `zuraffa`
-      // output, yet compares unequal because the fields pin the manifest's
-      // declared obligation set, not the emitted bytes. This fails if any of
-      // them regains influence over `zuraffa` emission, or is dropped from
-      // `==`.
-      const variantCapabilities = Manifest(
-        coreVersion: '8.0.0-dev.1',
+    test('capabilities drive `zuraffa` emission; bridges and surface do not', () {
+      // The capability axis is load-bearing: a manifest that declares `clock`
+      // gets clock providers, one that declares nothing gets none, and a name
+      // without an emitter fails closed. `publicSurface` and `bridges` still
+      // do not reach `zuraffa` (the barrel re-exports the curated
+      // `ZfaLayerSpec` allowlist; `bridges` feeds the Flutter emitter), and all
+      // three still pin equality.
+      const onlySession = Manifest(
+        coreVersion: '8.0.0-dev.13',
         publicSurface: ['Result', 'ZfaContext'],
-        capabilities: [CapabilityDescriptor(name: 'mcp')],
+        capabilities: [CapabilityDescriptor(name: 'session')],
+        bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
+      );
+      const noCapabilities = Manifest(
+        coreVersion: '8.0.0-dev.13',
+        publicSurface: ['Result', 'ZfaContext'],
+        capabilities: [],
         bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
       );
       const variantBridges = Manifest(
-        coreVersion: '8.0.0-dev.1',
+        coreVersion: '8.0.0-dev.13',
         publicSurface: ['Result', 'ZfaContext'],
         capabilities: [CapabilityDescriptor(name: 'session')],
         bridges: [WidgetBridgeDescriptor(widgetClass: 'ControlledWidget')],
       );
       const variantSurface = Manifest(
-        coreVersion: '8.0.0-dev.1',
+        coreVersion: '8.0.0-dev.13',
         publicSurface: ['ZfaContext'],
         capabilities: [CapabilityDescriptor(name: 'session')],
         bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
       );
 
-      for (final variant in [
-        variantCapabilities,
-        variantBridges,
-        variantSurface,
-      ]) {
+      List<String> capabilityFiles(Manifest m) =>
+          emitMap(m).keys
+              .where((path) => path.contains('/capabilities/'))
+              .toList()
+            ..sort();
+
+      expect(capabilityFiles(onlySession), <String>[
+        'lib/src/capabilities/in_memory_session_provider.dart',
+        'lib/src/capabilities/persisted_session_provider.dart',
+      ], reason: 'declaring one capability emits exactly its providers');
+      expect(
+        capabilityFiles(noCapabilities),
+        isEmpty,
+        reason: 'declaring nothing emits no capability provider at all',
+      );
+
+      // Surface and bridges stay out of `zuraffa` emission and out of the barrel.
+      for (final variant in [variantBridges, variantSurface]) {
         expect(
           emitMap(variant),
-          emitMap(manifest),
-          reason:
-              'publicSurface/capabilities/bridges must not change the emitted '
-              'bytes',
+          emitMap(onlySession),
+          reason: 'publicSurface/bridges must not change the emitted bytes',
         );
         expect(
           variant,
-          isNot(manifest),
-          reason: 'equality pins the declared obligation set',
+          isNot(onlySession),
+          reason: 'equality pins the declared set',
         );
       }
-      expect(variantCapabilities.adapterSymbols, <String>['ZfaMcpAdapter']);
       expect(variantBridges.bridgeSymbols, <String>['ControlledWidget']);
     });
 

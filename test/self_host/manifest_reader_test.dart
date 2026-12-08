@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 
 /// The Layer 3 manifest reader (ZCG-011 / issue #45).
@@ -60,7 +61,7 @@ void main() {
       expect(manifest.coreVersion, '8.0.0-dev.1');
     });
 
-    test('carries the nine-capability catalog the issue enumerates', () {
+    test('carries the capability catalog the manifest may declare', () {
       final manifest = ManifestReader(coreBarrelPath: barrel).read();
 
       expect(
@@ -73,10 +74,12 @@ void main() {
       );
       expect(session.adapterClass, 'ZfaSessionAdapter');
       expect(session.moduleStem, 'session');
-      final secureStorage = manifest.capabilities.firstWhere(
-        (c) => c.name == 'secure_storage',
+      // Every declared name must have an emitter — `secure_storage` and the
+      // other v7 capabilities do not, so they are not declarable.
+      expect(
+        manifest.capabilities.map((c) => c.name),
+        everyElement(isIn(CapabilityFactory.capabilityNames)),
       );
-      expect(secureStorage.adapterClass, 'ZfaSecureStorageAdapter');
     });
 
     test('carries the five Flutter-bridge descriptors', () {

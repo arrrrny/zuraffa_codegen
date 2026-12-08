@@ -58,7 +58,15 @@ final class ZuraffaPackageEmitter {
     final files = <String, String>{};
     final coreVersion = manifest.coreVersion;
 
-    _addAll(files, const CapabilityFactory().emit(coreVersion: coreVersion));
+    _addAll(
+      files,
+      const CapabilityFactory().emit(
+        coreVersion: coreVersion,
+        capabilities: manifest.capabilities
+            .map((capability) => capability.name)
+            .toList(growable: false),
+      ),
+    );
     _addAll(files, const PersistenceFactory().emit(coreVersion: coreVersion));
     _addAll(files, const LinkFactory().emit(coreVersion: coreVersion));
     _addAll(
