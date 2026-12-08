@@ -88,12 +88,15 @@ void main() {
     }
 
     /// A shadow probe over [tmp] that would throw if it executed the shim.
-    PathShadow probeOverShim() => PathShadow(
-      environment: {'PATH': tmp.path},
-      processManager: FakeZfaProcessManager(
-        onRunSync: (_, _, _) => throw ProcessException('zfa', const []),
-      ),
-    );
+    PathShadow probeOverShim({FakeZfaProcessManager? processManager}) =>
+        PathShadow(
+          environment: {'PATH': tmp.path},
+          processManager:
+              processManager ??
+              FakeZfaProcessManager(
+                onRun: (_, _, _) => throw ProcessException('zfa', const []),
+              ),
+        );
 
     test(
       'the mismatch is named on stderr, the version block on stdout',
@@ -109,20 +112,33 @@ void main() {
         expect(out.toString(), contains('zuraffa_codegen $packageVersion'));
         expect(err.toString(), contains('warn: `zfa` resolves to'));
         expect(err.toString(), contains('zuraffa 8.0.0-dev.1'));
-        expect(err.toString(), contains(PathShadow.fixLine));
+        // The remedy follows the finding: this shim is a pub install, so pub
+        // is the command that clears it (issue #224 review).
+        expect(
+          err.toString(),
+          contains('dart pub global deactivate zuraffa'),
+        );
       },
     );
 
     test('a shim owned by zuraffa_codegen warns about nothing', () async {
-      plantShim('zuraffa_codegen', '8.0.0-dev.13');
+      plantShim(zfaPackageName, packageVersion);
       final out = StringBuffer();
       final err = StringBuffer();
+      // The handle on the fake is what proves the guard is WHY stderr is empty:
+      // a header-matched shim must never be executed.
+      final probe = FakeZfaProcessManager(
+        onRun: (_, _, _) => throw ProcessException('zfa', const []),
+      );
 
-      await versionCommand(shadow: probeOverShim())
-          .run(const [], CliRunContext(stdout: out, stderr: err));
+      final code = await versionCommand(
+        shadow: probeOverShim(processManager: probe),
+      ).run(const [], CliRunContext(stdout: out, stderr: err));
 
+      expect(code, ExitProtocol.success);
       expect(out.toString(), contains('zuraffa_codegen $packageVersion'));
       expect(err.toString(), isEmpty);
+      expect(probe.invocations, isEmpty);
     });
   });
 }

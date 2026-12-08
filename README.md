@@ -51,9 +51,13 @@ Every activation writes its executables into the one shared `~/.pub-cache/bin`,
 so activating any other package that ships `zfa` silently swaps the tool you
 run. `zfa --version` names that swap instead of reporting a version that
 disagrees with `dart pub global list`: the version block stays on stdout and
-stderr carries the `warn:` line naming the package that owns it, plus the fix
-line. A compiled binary carries no owner header, so for `~/.local/bin/zfa` the
-probe asks it `--version` — either way a mismatch explains itself.
+stderr carries the `warn:` line naming the package that owns it, plus a fix line
+derived from what the shadow actually is — a pub-installed shim is cleared with
+`dart pub global deactivate <owner>`, while a compiled binary pub never wrote
+(`~/.local/bin/zfa`) has to be removed, `chmod -x`-ed or aliased away. A
+compiled binary carries no owner header, so the probe asks it `--version` —
+either way a mismatch explains itself, and a stale activation of *this* package
+is reported as a build skew rather than staying silent.
 
 ## Usage
 

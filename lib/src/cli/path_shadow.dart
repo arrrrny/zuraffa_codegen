@@ -16,8 +16,15 @@
 /// stamps on the shim (`# Package:` / `# Version:`) — a file read, not a
 /// `--version` subprocess — because every activation writes into the ONE shared
 /// `~/.pub-cache/bin`, so the header is the only place the owner is recorded
-/// (issue #224). A shim naming this package IS this tool; the subprocess probe
-/// stays as the fallback for a compiled binary, which carries no header.
+/// (issue #224). A shim naming this package at the running version IS this
+/// tool; one naming it at another version is a stale activation and is reported
+/// as such; the subprocess probe stays as the fallback for a compiled binary,
+/// which carries no header.
+///
+/// Because detection reaches a finding by two routes, the remedy
+/// ([fixLine]) is derived from the finding rather than printed as one fixed
+/// sentence: only a pub-installed shim can be cleared by pub, while a compiled
+/// binary has to be moved, disabled or aliased away.
 library;
 
 import 'dart:convert';
@@ -27,6 +34,7 @@ import 'package:path/path.dart' as p;
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'process_manager.dart';
+import '../version.dart';
 
 part 'path_shadow.zorphy.dart';
 
@@ -43,6 +51,16 @@ const String zfaPackageName = 'zuraffa_codegen';
 /// binary is megabytes, so the cap keeps the probe from slurping a binary it
 /// can only fall back to executing.
 const int _shimHeaderBytes = 4096;
+
+/// How long the `--version` probe may run before it is abandoned.
+///
+/// The probe executes a file this tool does not own, so it can block for any
+/// reason the file likes (a wrapper waiting on the network, a shim whose `dart`
+/// bootstrap stalls). `zfa --version` is a command other tooling calls in a
+/// loop, so an unbounded spawn would hang the caller forever; a probe that
+/// overruns degrades to a finding with no version, exactly as a missing binary
+/// does (issue #224).
+const Duration _probeTimeout = Duration(seconds: 5);
 
 final RegExp _shimPackageLine = RegExp(
   r'^#\s*Package:\s*(\S+)\s*$',
@@ -81,6 +99,7 @@ class PathShadow {
     ZfaProcessManager? processManager,
     this.shadowedPackage,
     this.shadowedVersion,
+    this.probeTimeout = _probeTimeout,
   }) : _environment = environment ?? Platform.environment,
        _processManager = processManager ?? kLocalZfaProcessManager;
 
@@ -89,6 +108,12 @@ class PathShadow {
   /// The seam the `--version` probe runs through, so a test observes the probe
   /// without a real shadowing binary on `PATH`.
   final ZfaProcessManager _processManager;
+
+  /// How long one `--version` probe may run before it is abandoned.
+  ///
+  /// A seam rather than a constant only so a test can prove the degradation
+  /// without waiting [_probeTimeout]; production never passes it.
+  final Duration probeTimeout;
 
   /// The package the shadow belongs to, named in the warning when known.
   ///
@@ -120,17 +145,38 @@ class PathShadow {
   }
 
   /// The shadow finding, or null when `zfa` resolves to this running tool.
-  ShadowFinding? detect() {
+  ///
+  /// Asynchronous because the `--version` fallback spawns the candidate and a
+  /// spawn this tool does not own has to be bounded — `Process.runSync` cannot
+  /// time out, so the probe goes through the async seam.
+  Future<ShadowFinding?> detect() async {
     final first = firstZfa;
     if (first == null) return null;
     if (_isThisExecutable(first)) return null;
-    final header = _shimHeader(first);
-    // A shim owned by this package IS this tool: `dart pub global activate`
-    // writes every executable into the one shared `~/.pub-cache/bin`, so a
-    // healthy install resolves to a shim whose payload is this very CLI.
-    if (header?.package == zfaPackageName) return null;
-    final package = shadowedPackage ?? header?.package ?? _probePackage(first);
-    final version = shadowedVersion ?? header?.version ?? _probeVersion(first);
+    final header = _readShimHeader(first);
+    // A shim owned by this package IS this tool — but only when it is the SAME
+    // build. `~/.pub-cache/bin/zfa` left at an older activation while the
+    // running tool is a dev checkout (`dart run bin/zfa.dart`) or a newer
+    // compiled binary means typing `zfa` still runs the older generator, so a
+    // version we can read and disagree with is reported instead of swallowed
+    // (issue #130's silence).
+    if (header?.package == zfaPackageName) {
+      if (header?.version == packageVersion) return null;
+      return ShadowFinding.fromTrusted(
+        path: first,
+        package: zfaPackageName,
+        version: header?.version,
+      );
+    }
+    // ONE probe spawn for the whole detection: it used to run twice (once for
+    // the owner, once for the version), doubling the cost of a compiled-binary
+    // shadow, and only when the file itself did not answer.
+    final needsProbe =
+        (shadowedPackage ?? header?.package) == null ||
+        (shadowedVersion ?? header?.version) == null;
+    final probed = needsProbe ? await _versionProbe(first) : null;
+    final package = shadowedPackage ?? header?.package ?? _packageOf(probed);
+    final version = shadowedVersion ?? header?.version ?? _versionOf(probed);
     return ShadowFinding.fromTrusted(
       path: first,
       package: package,
@@ -179,7 +225,10 @@ class PathShadow {
   /// free answer to "whose `zfa` is this?". Returns null for anything that is
   /// not a shim (a compiled binary, an unreadable file), leaving the caller on
   /// the `--version` probe.
-  ({String? package, String? version})? _shimHeader(String path) {
+  ///
+  /// Static because [fixLine] derives a remedy from a finding alone, and the
+  /// file's own header is what decides whether pub can clear it.
+  static ({String? package, String? version})? _readShimHeader(String path) {
     RandomAccessFile? handle;
     try {
       handle = File(path).openSync();
@@ -205,63 +254,91 @@ class PathShadow {
     }
   }
 
-  /// Reads the shadow's owning package from its `--version` output, when it
-  /// prints the `zuraffa_codegen <v>` / `<package> <v>` shape. Returns null
-  /// when the probe fails or the output is not recognisable, so the warning
-  /// degrades to a version-agnostic line rather than asserting a wrong owner.
-  String? _probePackage(String path) {
-    final match = _versionProbe(path);
-    if (match == null) return null;
-    final package = match.group(1)?.trim();
+  /// The package named on a recognised `--version` line, when known.
+  ///
+  /// Paired with [_versionOf] so one probe answer feeds both halves of a
+  /// finding: the old shape called the probe once per half, spawning a
+  /// compiled shadow twice for one `detect()`.
+  static String? _packageOf(RegExpMatch? match) {
+    final package = match?.group(1)?.trim();
     return (package == null || package.isEmpty) ? null : package;
   }
 
-  /// Reads the shadow's version from its `--version` output, when known.
-  String? _probeVersion(String path) {
-    final match = _versionProbe(path);
-    if (match == null) return null;
-    final version = match.group(2)?.trim();
+  /// The version named on a recognised `--version` line, when known.
+  static String? _versionOf(RegExpMatch? match) {
+    final version = match?.group(2)?.trim();
     return (version == null || version.isEmpty) ? null : version;
   }
 
   /// Runs `<path> --version` once and matches `<name> <version>` on the first
   /// non-empty line. Returns null on any failure (missing binary, non-zero
   /// exit, timeout, unrecognised output).
-  RegExpMatch? _versionProbe(String path) {
+  Future<RegExpMatch?> _versionProbe(String path) async {
     try {
-      final result = _processManager.runSync(path, const [
-        '--version',
-      ], runInShell: true);
+      final result = await _processManager
+          .run(path, const ['--version'], runInShell: true)
+          .timeout(probeTimeout);
       if (result.exitCode != 0) return null;
-      final output = result.stdout;
-      for (final line in output.split('\n')) {
+      for (final line in result.stdout.split('\n')) {
         final trimmed = line.trim();
         if (trimmed.isEmpty) continue;
         final match = RegExp(r'^(\S+)\s+(\S+)$').firstMatch(trimmed);
         if (match != null) return match;
       }
     } on Object {
+      // Includes the timeout above: a probe that does not answer in time is a
+      // probe that told us nothing, not a failure of this command.
       return null;
     }
     return null;
   }
 
   /// The one-line operator warning, or null when nothing shadows this tool.
-  String? get warning {
-    final finding = detect();
-    if (finding == null) return null;
+  Future<String?> get warning async {
+    final finding = await detect();
+    return finding == null ? null : warningFor(finding);
+  }
+
+  /// [warning] for an already-detected [finding].
+  ///
+  /// Separate from [detect] so a caller that also prints [fixLine] probes the
+  /// shadow exactly once instead of three times.
+  static String warningFor(ShadowFinding finding) {
     final owner = [
       finding.package,
       finding.version,
     ].where((part) => part != null && part.isNotEmpty).join(' ');
+    // Owned by THIS package but at another version: the honest warning is the
+    // build skew, not a "different package" claim.
+    if (finding.package == zfaPackageName) {
+      return 'warn: `zfa` resolves to ${owner.isEmpty ? zfaPackageName : owner} '
+          'at ${finding.path}, not this $zfaPackageName $packageVersion';
+    }
     final described = owner.isEmpty
         ? 'a different package'
         : 'a different package ($owner)';
     return 'warn: `zfa` resolves to $described at ${finding.path}';
   }
 
-  /// The machine-actionable fix line printed under a shadow warning.
-  static const String fixLine =
-      '--> fix: deactivate the v7 generator '
-      '(`dart pub global deactivate zuraffa`) or put ~/.pub-cache/bin first';
+  /// The machine-actionable fix line printed under [warning], derived from the
+  /// finding instead of a fixed sentence (issue #224 review).
+  ///
+  /// Detection reaches a finding by two routes and only one of them is pub's:
+  ///
+  /// - a global-activation **shim** lives in the one shared `~/.pub-cache/bin`
+  ///   that `dart pub global` owns, so deactivating its package really does
+  ///   remove it;
+  /// - a **compiled binary** (`~/.local/bin/zfa`) carries no header and pub
+  ///   never wrote it, so `dart pub global deactivate` is a no-op there and
+  ///   reordering `PATH` may land on another foreign shim — the file itself is
+  ///   the only thing that can be moved, disabled or aliased away.
+  static String fixLine(ShadowFinding finding) {
+    final owner = _readShimHeader(finding.path)?.package;
+    if (owner != null) {
+      return '--> fix: dart pub global deactivate $owner, or activate the '
+          'build you mean to run, then re-check `which -a zfa`';
+    }
+    return '--> fix: ${finding.path} is not a pub install — remove it, '
+        'chmod -x it, or alias it away';
+  }
 }

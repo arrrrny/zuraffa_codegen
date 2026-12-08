@@ -60,11 +60,11 @@ CliCommand versionCommand({PathShadow? shadow}) => CliCommand(
       return ExitProtocol.success;
     }
     context.stdout.writeln(renderVersion(cwd: context.cwd));
-    final warning = (shadow ?? PathShadow()).warning;
-    if (warning != null) {
+    final finding = await (shadow ?? PathShadow()).detect();
+    if (finding != null) {
       context.stderr
-        ..writeln(warning)
-        ..writeln(PathShadow.fixLine);
+        ..writeln(PathShadow.warningFor(finding))
+        ..writeln(PathShadow.fixLine(finding));
     }
     return ExitProtocol.success;
   },
