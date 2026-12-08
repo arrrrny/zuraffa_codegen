@@ -26,19 +26,11 @@ import 'package:test/test.dart';
 /// instead of looking like "nothing recovered yet".
 ///
 /// Fixtures are minimal but structurally faithful: gh's own `--json` output (a
-/// JSON array, newest run first) filtered through real `jq` exactly as gh
-/// filters it, and the open `ci-failure` issues the close pass reads — one whose
-/// marker precedes a successful run, one whose marker does not.
+/// JSON array, newest run first) filtered the way gh's `--jq` engine filters it,
+/// and the open `ci-failure` issues the close pass reads — one whose marker
+/// precedes a successful run, one whose marker does not.
 void main() {
   final script = File('scripts/ci_failure_triage.sh').absolute.path;
-
-  /// gh has its own `--jq` engine; the fixture stands in for it with the real
-  /// `jq`. That makes jq a requirement of this gate, not of the script — which
-  /// checks for `gh` and `python3` only — so a host without it reports a skip
-  /// instead of a red the script never caused.
-  final hasJq =
-      Process.runSync('sh', const <String>['-c', 'command -v jq']).exitCode ==
-      0;
 
   /// The successful run the close pass is pointed at: a `CI Gate` run on
   /// `master` created after the marker of the issue that must close.
@@ -114,7 +106,63 @@ value_of() {
 through_jq() {
   local expr
   if expr="$(value_of --jq "$@" || value_of -q "$@")"; then
-    jq -r "$expr"
+    # gh has its own `--jq` engine. The fixture stands in for it with `python3`,
+    # which the script already requires for the recovery comparison, so this
+    # gate never skips: a host without `jq` cannot report a green suite that
+    # asserted nothing. Only the expression shapes the script asks for are
+    # rendered; anything else fails loudly rather than echoing the payload.
+    python3 -c '
+import json, sys
+
+def render(value):
+    if value is True:
+        return "true"
+    if value is False:
+        return "false"
+    if value is None:
+        return "null"
+    if isinstance(value, str):
+        return value
+    return json.dumps(value, separators=(",", ":"))
+
+def dig(item, path):
+    cursor = item
+    for part in path.split("."):
+        if part != "":
+            cursor = cursor[part]
+    return cursor
+
+def expand(item, template):
+    out, index = [], 0
+    while index < len(template):
+        if template.startswith("\\(", index):
+            end = template.index(")", index)
+            out.append(render(dig(item, template[index + 2:end])))
+            index = end + 1
+        elif template[index] == "\\" and index + 1 < len(template):
+            out.append({"t": "\t", "n": "\n"}.get(template[index + 1],
+                                                  template[index + 1]))
+            index += 2
+        else:
+            out.append(template[index])
+            index += 1
+    return "".join(out)
+
+expr = sys.argv[1]
+rows = json.load(sys.stdin)
+head, tail = ".[] | [", "] | @tsv"
+if expr.startswith(head) and expr.endswith(tail):
+    fields = [field.strip() for field in expr[len(head):-len(tail)].split(",")]
+    for row in rows:
+        print("\t".join(render(dig(row, field)) for field in fields))
+elif expr.startswith(".[] | \"") and expr.endswith("\""):
+    template = expr[len(".[] | \""):-1]
+    for row in rows:
+        print(expand(row, template))
+else:
+    sys.stderr.write("gh: fixture --jq does not implement: %s\n" % expr)
+    raise SystemExit(1)
+' "$expr"
   else
     cat
   fi
@@ -175,6 +223,13 @@ case "$sub" in
     fi
     status="$(value_of --status "$@" || value_of -s "$@" || true)"
     if [ "$status" = "success" ]; then
+      # A wrapper or proxy banner on stdout: not JSON at all, exit 0. The close
+      # pass must say so instead of folding it into an empty run list. Opted
+      # into by the test.
+      if [ -n "${TRIAGE_GARBAGE_RUN_LIST:-}" ]; then
+        echo "note: gh release 2.80.0 is available"
+        exit 0
+      fi
       through_jq "$@" < "$fixture/successful-runs.json"
     else
       printf '[]\n' | through_jq "$@"
@@ -221,10 +276,14 @@ esac
 
   /// Writes the fixture repo: a `gh` stand-in on `PATH`, one successful run
   /// created at 2026-12-08T06:25:25Z, and the open issues given.
-  String install(List<(int, String)> openIssues) {
-    fixture = Directory.systemTemp.createTempSync('zfc_triage_');
+  String install(
+    List<(int, String)> openIssues, {
+    Map<String, String>? successfulRun,
+  }) {
+    final created = Directory.systemTemp.createTempSync('zfc_triage_');
+    fixture = created;
     addTearDown(() {
-      if (fixture.existsSync()) fixture.deleteSync(recursive: true);
+      if (created.existsSync()) created.deleteSync(recursive: true);
     });
 
     final bin = Directory(path('bin'))..createSync(recursive: true);
@@ -240,10 +299,12 @@ esac
 
     File(path('successful-runs.json')).writeAsStringSync(
       jsonEncode(<Map<String, String>>[
-        <String, String>{
-          'createdAt': '2026-12-08T06:25:25Z',
-          'url': greenRunUrl,
-        },
+        successfulRun ??
+            <String, String>{
+              'createdAt': '2026-12-08T06:25:25Z',
+              'startedAt': '2026-12-08T06:25:25Z',
+              'url': greenRunUrl,
+            },
       ]),
     );
     File(path('open-issues.json')).writeAsStringSync(
@@ -366,7 +427,68 @@ esac
             'a warning on stderr must not put the close pass back to sleep:\n'
             '${result.stdout}${result.stderr}',
       );
+      expect(result.exitCode, 0);
+      expect(result.stderr, isNot(contains('could not read successful runs')));
     });
+
+    test('a run that only went green on a re-run still closes its issue', () {
+      final bin = install(
+        <(int, String)>[(134, marker(at: '2026-12-08T06:01:03Z'))],
+        // Attempt 1 failed and was re-run: `createdAt` precedes the marker,
+        // while the attempt that went green started after it.
+        successfulRun: <String, String>{
+          'createdAt': '2026-12-08T05:40:00Z',
+          'startedAt': '2026-12-08T06:22:00Z',
+          'url': greenRunUrl,
+        },
+      );
+
+      final result = runTriage(bin);
+
+      expect(
+        result.exitCode,
+        0,
+        reason: 'triage exited non-zero:\n${result.stdout}${result.stderr}',
+      );
+      expect(
+        readLines('closed.txt'),
+        <String>['134'],
+        reason:
+            '`createdAt` does not move on a re-run, so a recovery by "Re-run '
+            'failed jobs" is only visible through `startedAt`:\n'
+            '${result.stdout}${result.stderr}',
+      );
+    });
+
+    test(
+      'an unreadable successful-runs payload is reported, not swallowed',
+      () {
+        final bin = install(<(int, String)>[
+          (134, marker(at: '2026-12-08T06:01:03Z')),
+        ]);
+
+        // gh exits 0 and writes a non-JSON banner on stdout.
+        final result = runTriage(
+          bin,
+          extraEnv: <String, String>{'TRIAGE_GARBAGE_RUN_LIST': '1'},
+        );
+
+        expect(result.exitCode, 0);
+        expect(
+          result.stderr,
+          contains('unreadable successful-runs payload'),
+          reason:
+              'a payload the script cannot read must leave a line in the run '
+              'log, or it is the original silence again:\n${result.stderr}',
+        );
+        expect(
+          readLines('closed.txt'),
+          isEmpty,
+          reason:
+              'a payload that could not be read proves nothing about recovery',
+        );
+      },
+    );
 
     test('a marker without a timezone is read as UTC, not fatal', () {
       final bin = install(<(int, String)>[
@@ -434,5 +556,30 @@ esac
       expect(rejection.exitCode, isNot(0));
       expect(rejection.stderr.toString(), contains('unknown flag: --arg'));
     });
-  }, skip: hasJq ? null : 'the fixture pipes through real jq, absent here');
+
+    test('the fixture refuses a --jq expression it cannot render', () {
+      // The stand-in for gh's `--jq` engine implements the shapes this script
+      // asks for. A fourth shape must fail loudly here rather than echo the
+      // payload, which is how a skip-free gate stays honest as the script grows.
+      final bin = install(const <(int, String)>[]);
+
+      final rejection = Process.runSync(
+        '$bin/gh',
+        <String>[
+          'issue',
+          'list',
+          '--repo',
+          'arrrrny/zuraffa_codegen',
+          '--json',
+          'number,body',
+          '--jq',
+          '.[] | .body',
+        ],
+        environment: <String, String>{'TRIAGE_FIXTURE': fixture.path},
+      );
+
+      expect(rejection.exitCode, isNot(0));
+      expect(rejection.stderr.toString(), contains('does not implement'));
+    });
+  });
 }
