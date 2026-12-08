@@ -3,7 +3,9 @@
 #
 # Three byte-identical copies: zorphy, zuraffa_core, zuraffa_codegen. Edit all
 # three in one change — the same rule `ci_queue_janitor.sh` follows — and check
-# with `md5 -q scripts/ci_failure_triage.sh` across the three trees.
+# with `md5 -q scripts/ci_failure_triage.sh` across the three trees. Each copy
+# may carry this note verbatim: it names no PR, so `md5 -q` still matches once
+# the trees converge.
 #
 # The mutation ratchet proved the shape: a scheduled job that finds what is
 # broken, writes it down where a human will see it, and needs no one watching.
