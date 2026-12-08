@@ -156,17 +156,20 @@ void main() {
       expect(emitMap(manifest), emitMap(manifest));
     });
 
-    test('capabilities and bridges pin equality but not emission', () {
-      // arrrrny/zuraffa_codegen#172 (the maintainability finding on PR #135):
-      // since #128 the `zuraffa` capability surface comes from the capability
-      // axis factory, so the manifest's `capabilities` / `bridges` lists are
-      // retained for the Flutter-bridge emitter and for equality only. The
-      // documented contract is two-sided, and each list is probed on its own —
-      // a manifest differing in exactly one of them emits byte-identical
-      // `zuraffa` output, yet compares unequal because the fields pin the
-      // manifest's declared obligation set, not the emitted bytes. This fails if
-      // a capability or bridge list regains influence over `zuraffa` emission,
-      // or is dropped from `==`.
+    test('the declared obligation lists pin equality but not `zuraffa` emission', () {
+      // arrrrny/zuraffa_codegen#172 (the maintainability finding on PR #135,
+      // completed on PR #181): since #128 the `zuraffa` capability surface
+      // comes from the capability axis factory and the barrel re-exports the
+      // curated `ZfaLayerSpec` allowlist, so none of the manifest's
+      // `publicSurface`, `capabilities` or `bridges` lists reaches `zuraffa`
+      // emission. `bridges` is read by the Flutter-bridge emitter, and all
+      // three feed `Manifest.collisions` and equality. The documented contract
+      // is two-sided, and each list is probed on its own — a manifest
+      // differing in exactly one of them emits byte-identical `zuraffa`
+      // output, yet compares unequal because the fields pin the manifest's
+      // declared obligation set, not the emitted bytes. This fails if any of
+      // them regains influence over `zuraffa` emission, or is dropped from
+      // `==`.
       const variantCapabilities = Manifest(
         coreVersion: '8.0.0-dev.1',
         publicSurface: ['Result', 'ZfaContext'],
@@ -179,12 +182,24 @@ void main() {
         capabilities: [CapabilityDescriptor(name: 'session')],
         bridges: [WidgetBridgeDescriptor(widgetClass: 'ControlledWidget')],
       );
+      const variantSurface = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: ['ZfaContext'],
+        capabilities: [CapabilityDescriptor(name: 'session')],
+        bridges: [WidgetBridgeDescriptor(widgetClass: 'CleanView')],
+      );
 
-      for (final variant in [variantCapabilities, variantBridges]) {
+      for (final variant in [
+        variantCapabilities,
+        variantBridges,
+        variantSurface,
+      ]) {
         expect(
           emitMap(variant),
           emitMap(manifest),
-          reason: 'capabilities/bridges must not change the emitted bytes',
+          reason:
+              'publicSurface/capabilities/bridges must not change the emitted '
+              'bytes',
         );
         expect(
           variant,

@@ -13,6 +13,7 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 /// One capability Layer 3 adapts (e.g. `session`, `secure_storage`).
 ///
@@ -72,11 +73,16 @@ class WidgetBridgeDescriptor {
 
 /// The resolved Layer 3 self-host manifest.
 ///
-/// [publicSurface] is the sorted, de-duplicated set of symbols the core
-/// allowlist exports; [capabilities] and [bridges] are the typed obligations
-/// the emitters turn into adapters and widgets. The manifest is a value object:
-/// two manifests with equal fields are equal, which is what the determinism
-/// gate pins.
+/// [coreVersion] and [runtimeDependencies] are the only declarations the
+/// `zuraffa` emitter renders its version line and dependency set from;
+/// [publicSurface], [capabilities] and [bridges] record the manifest's
+/// declared obligations — the collision set and equality — and do not drive
+/// `zuraffa` emission, whose barrels come from the curated `ZfaLayerSpec`
+/// allowlist and the axis factories (issue #128). The manifest is a value
+/// object: two
+/// manifests with equal fields are equal, which is what the determinism gate
+/// pins; equality deliberately follows the declared obligations, not the
+/// emitted bytes.
 class Manifest {
   /// Creates a manifest.
   const Manifest({
@@ -85,32 +91,49 @@ class Manifest {
     required this.capabilities,
     required this.bridges,
     this.runtimeDependencies = ManifestReader.kRuntimeDependencies,
+    this.zorphyAnnotationConstraint =
+        ManifestReader.defaultZorphyAnnotationConstraint,
   });
 
   /// The `zuraffa_core` version the surface was read from, e.g.
   /// `'8.0.0-dev.1'`.
   final String coreVersion;
 
-  /// The sorted core public-surface symbols Layer 3 re-exports.
+  /// The sorted, de-duplicated core public-surface symbols the manifest was
+  /// read from.
+  ///
+  /// Bookkeeping only — the collision set and equality. It does **not** drive
+  /// `zuraffa` emission: since issue #128 the facade barrel re-exports the
+  /// curated `ZfaLayerSpec` allowlist, so a manifest differing only in this
+  /// list emits a byte-identical `zuraffa` package while comparing unequal.
   final List<String> publicSurface;
 
   /// The capability adapters Layer 3 declares.
   ///
-  /// Retained for the Flutter-bridge emitter and the collision/equality
-  /// bookkeeping only: since issue #128 the `zuraffa` package's capability
-  /// surface comes from the capability axis factory, so this list no longer
-  /// drives `zuraffa` emission. Two manifests differing only in this list emit
-  /// byte-identical `zuraffa` output while still comparing unequal — the field
-  /// stays in `==` / `hashCode` to pin the manifest's full declared obligation
-  /// set, not the emitted bytes.
+  /// Retained for the collision/equality bookkeeping only (via
+  /// [Manifest.adapterSymbols]): since issue #128 the `zuraffa` package's
+  /// capability surface comes from the capability axis factory, and the
+  /// Flutter-bridge emitter reads [Manifest.bridges], not this list. Two
+  /// manifests differing only in this list emit byte-identical `zuraffa`
+  /// output while still comparing unequal — the field stays in `==` /
+  /// `hashCode` to pin the manifest's full declared obligation set, not the
+  /// emitted bytes.
   final List<CapabilityDescriptor> capabilities;
 
   /// The Flutter-bridge widgets Layer 3 declares.
   ///
-  /// Like [Manifest.capabilities], retained for the Flutter-bridge
-  /// emitter and collision/equality bookkeeping; it does not affect `zuraffa`
-  /// emission (issue #128).
+  /// Consumed by the Flutter-bridge emitter (one bridge file per widget) and by
+  /// the collision/equality bookkeeping; like [Manifest.capabilities] it does
+  /// not affect `zuraffa` emission (issue #128).
   final List<WidgetBridgeDescriptor> bridges;
+
+  /// The `zorphy_annotation` constraint the emitted `zuraffa` pubspec declares.
+  ///
+  /// Derived from the `zuraffa_core` package the surface was read from, so the
+  /// facade can never declare an annotation floor its own kernel does not
+  /// accept. A hand-built manifest falls back to
+  /// [ManifestReader.defaultZorphyAnnotationConstraint].
+  final String zorphyAnnotationConstraint;
 
   /// The versioned runtime-only adapters the `zuraffa` facade depends on
   /// (never `zuraffa_core`, which the emitter pins to [coreVersion], and never
@@ -148,7 +171,8 @@ class Manifest {
       _listEquals(other.publicSurface, publicSurface) &&
       _listEquals(other.capabilities, capabilities) &&
       _listEquals(other.bridges, bridges) &&
-      _mapEquals(other.runtimeDependencies, runtimeDependencies);
+      _mapEquals(other.runtimeDependencies, runtimeDependencies) &&
+      other.zorphyAnnotationConstraint == zorphyAnnotationConstraint;
 
   @override
   int get hashCode => Object.hash(
@@ -160,6 +184,7 @@ class Manifest {
       runtimeDependencies.entries.map((e) => '${e.key}:${e.value}').toList()
         ..sort(),
     ),
+    zorphyAnnotationConstraint,
   );
 
   @override
@@ -169,7 +194,8 @@ class Manifest {
       '${publicSurface.length} symbols, '
       '${capabilities.length} capabilities, '
       '${bridges.length} bridges, '
-      '${runtimeDependencies.length} runtime deps)';
+      '${runtimeDependencies.length} runtime deps, '
+      'zorphy_annotation: $zorphyAnnotationConstraint)';
 }
 
 /// Reads a [Manifest] from a `zuraffa_core` allowlist barrel.
@@ -188,9 +214,34 @@ class Manifest {
 /// expose its surface is out of scope.
 final class ManifestReader {
   /// Creates a reader over the allowlist barrel at [coreBarrelPath].
-  ManifestReader({
+  ///
+  /// The pins are **derived from the `zuraffa_core` package that owns
+  /// [coreBarrelPath]** — its `pubspec.yaml` supplies the version the facade
+  /// must pin and the `zorphy_annotation` constraint the facade must declare.
+  /// A literal default drifted (the emitted facade pinned `8.0.0-dev.6` while
+  /// the kernel was on `8.0.0-dev.12`, and `^3.0.2` while the kernel required
+  /// `^3.3.1`), so the value is read, never assumed.
+  ///
+  /// When the barrel's package has no readable `pubspec.yaml` — a fixture
+  /// barrel, or a caller that supplies its own pins — the defaults apply.
+  factory ManifestReader({
+    required String coreBarrelPath,
+    String? coreVersion,
+    String? zorphyAnnotationConstraint,
+  }) {
+    final pin = _readCorePin(coreBarrelPath);
+    return ManifestReader._(
+      coreBarrelPath: coreBarrelPath,
+      coreVersion: coreVersion ?? pin.coreVersion,
+      zorphyAnnotationConstraint:
+          zorphyAnnotationConstraint ?? pin.zorphyAnnotationConstraint,
+    );
+  }
+
+  const ManifestReader._({
     required this.coreBarrelPath,
-    this.coreVersion = defaultCoreVersion,
+    required this.coreVersion,
+    required this.zorphyAnnotationConstraint,
   });
 
   /// The default `zuraffa_core` prerelease line this generator targets.
@@ -201,6 +252,9 @@ final class ManifestReader {
   /// older pin resolves to a core without that barrel, and the emitted package
   /// fails to compile against the very kernel it was read from.
   static const String defaultCoreVersion = '8.0.0-dev.6';
+
+  /// The `zorphy_annotation` floor used when the core package cannot be read.
+  static const String defaultZorphyAnnotationConstraint = '^3.0.2';
 
   /// The nine capabilities the three-layer split requires Layer 3 to adapt.
   static const List<String> kCapabilities = <String>[
@@ -250,6 +304,9 @@ final class ManifestReader {
   /// The `zuraffa_core` version recorded on the manifest.
   final String coreVersion;
 
+  /// The `zorphy_annotation` constraint recorded on the manifest.
+  final String zorphyAnnotationConstraint;
+
   /// Reads the manifest. Deterministic: the same barrel yields an equal result.
   Manifest read() {
     final symbols = <String>{};
@@ -264,6 +321,39 @@ final class ManifestReader {
           .map((name) => WidgetBridgeDescriptor(widgetClass: name))
           .toList(growable: false),
       runtimeDependencies: kRuntimeDependencies,
+      zorphyAnnotationConstraint: zorphyAnnotationConstraint,
+    );
+  }
+
+  /// Reads the pins out of the `zuraffa_core` package that owns [coreBarrelPath].
+  ///
+  /// [coreBarrelPath] is `<coreRoot>/lib/<barrel>.dart`, so the package root is
+  /// two directories up. Anything unreadable falls back to the documented
+  /// defaults rather than guessing.
+  static ({String coreVersion, String zorphyAnnotationConstraint}) _readCorePin(
+    String coreBarrelPath,
+  ) {
+    const fallback = (
+      coreVersion: defaultCoreVersion,
+      zorphyAnnotationConstraint: defaultZorphyAnnotationConstraint,
+    );
+    final root = p.dirname(p.dirname(p.absolute(coreBarrelPath)));
+    final pubspec = File(p.join(root, 'pubspec.yaml'));
+    if (!pubspec.existsSync()) return fallback;
+    final doc = loadYaml(pubspec.readAsStringSync());
+    if (doc is! YamlMap) return fallback;
+    final version = doc['version'];
+    final dependencies = doc['dependencies'];
+    final zorphy = dependencies is YamlMap
+        ? dependencies['zorphy_annotation']
+        : null;
+    return (
+      coreVersion: version is String && version.trim().isNotEmpty
+          ? version.trim()
+          : fallback.coreVersion,
+      zorphyAnnotationConstraint: zorphy is String && zorphy.trim().isNotEmpty
+          ? zorphy.trim()
+          : fallback.zorphyAnnotationConstraint,
     );
   }
 

@@ -1,3 +1,19 @@
+## 8.0.0-dev.13
+
+- **The Layer 3 pins are read from the kernel, never literals.** `zfa self-host
+  emit` wrote its own version and floors from two constants
+  (`defaultCoreVersion = '8.0.0-dev.6'`, `_zorphyAnnotationConstraint =
+  '^3.0.2'`), so against the published `8.0.0-dev.12` kernel it emitted a
+  facade pinning `zuraffa_core: ^8.0.0-dev.6` — six prereleases behind the
+  surface it had just read — plus an annotation floor below the kernel's own
+  `^3.3.1`. Because `pubspec.yaml` is emitter output, the drift could not be
+  patched downstream. `ManifestReader` now reads `<coreRoot>/pubspec.yaml` for
+  the package owning the barrel and takes `version` and
+  `dependencies.zorphy_annotation` from it; explicit arguments still win and an
+  unreadable pubspec falls back to the documented defaults.
+  `Manifest.zorphyAnnotationConstraint` sits in `==`/`hashCode`/`toString`, so
+  the determinism gate covers it.
+
 ## 8.0.0-dev.12
 
 - **The route emitter has a compiles-clean gate, and the gate is now a rule.**

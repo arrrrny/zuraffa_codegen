@@ -127,7 +127,7 @@ final class ZuraffaPackageEmitter {
   String _pubspec(Manifest manifest) {
     final deps = <String, String>{
       ...manifest.runtimeDependencies,
-      'zorphy_annotation': _zorphyAnnotationConstraint,
+      'zorphy_annotation': manifest.zorphyAnnotationConstraint,
       'zuraffa_core': '^${manifest.coreVersion}',
     };
     final lines = <String>[
@@ -220,5 +220,4 @@ final class ZuraffaPackageEmitter {
   /// annotations, which live in `zorphy_annotation`, so the facade depends on
   /// it. Kept on the same prerelease line the generator itself targets
   /// (AGENTS.md version policy).
-  static const String _zorphyAnnotationConstraint = '^3.0.2';
 }

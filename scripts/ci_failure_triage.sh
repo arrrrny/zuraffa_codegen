@@ -387,38 +387,68 @@ print("\t".join(m.group(2, 3, 5)) if m else "")
         [ -z "$parsed" ] && continue
         IFS=$'\t' read -r workflow branch at <<< "$parsed"
 
-        # `gh` binds no jq variable: `--jq` takes the program and nothing else,
-        # so `--jq --arg at "$at" '…'` hands gh one positional per extra token and
-        # it answers `unknown command "at" for "gh run list"` — a query that can
-        # never return a run. (That is why a recovered issue never closed itself.)
-        # Pick the run NEWER than the filing here instead; python3 already parses
-        # every other timestamp in this script, and it compares offsets properly.
-        local green
-        green="$(gh run list --repo "$REPO" --workflow "$workflow" --branch "$branch" \
-            --status success --limit 5 --json createdAt,url 2>/dev/null \
-            | python3 -c '
+        # `gh run list` takes `--jq` but NOT `--arg` (that is a jq CLI flag): the
+        # old form `--jq --arg at "$at" …` made gh answer `unknown command "at"`
+        # and exit 1, and the `2>/dev/null || true` beside it turned that into an
+        # empty result — so no recovered issue ever closed and the fallback read
+        # as "nothing recovered yet" (zuraffa_core#134). The comparison therefore
+        # runs where the timestamp is an argument rather than filter source:
+        # gh is asked for the newest successful runs, and python3 — already a
+        # hard dependency of this script — keeps the first one that started
+        # after the failure's marker.
+        # stderr goes to its own file, never into the payload: gh writes
+        # warnings on stderr, and a warning merged into `[` makes json.load
+        # fail, `runs` empty, and the pass report `closed 0` with exit 0 —
+        # byte-for-byte the silence this fix exists to remove.
+        local green_json green green_err
+        # A failed `mktemp` must skip one issue, not kill the run: `2>""` is an
+        # ambiguous redirect, which `set -e` makes fatal.
+        green_err="$(mktemp)" || continue
+        if ! green_json="$(gh run list --repo "$REPO" --workflow "$workflow" \
+                --branch "$branch" --status success --limit 5 \
+                --json startedAt,createdAt,url 2>"$green_err")"; then
+            log "could not read successful runs of '$workflow' on '$branch': $(cat "$green_err")"
+            rm -f "$green_err"
+            continue
+        fi
+        rm -f "$green_err"
+        green="$(printf '%s' "$green_json" | python3 -c '
 import datetime, json, sys
-try:
-    since = datetime.datetime.fromisoformat(sys.argv[1].replace("Z", "+00:00"))
-except (IndexError, ValueError):
-    sys.exit(0)              # an unparseable filing date closes nothing
-if since.tzinfo is None:
-    since = since.replace(tzinfo=datetime.timezone.utc)
+
+def parse(stamp):
+    try:
+        when = datetime.datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    # A hand-edited marker can carry no offset; assume UTC rather than raise
+    # TypeError against the aware stamps gh returns, which killed the run.
+    return when if when.tzinfo else when.replace(tzinfo=datetime.timezone.utc)
+
+since = parse(sys.argv[1])
+if since is None:
+    print("skipping issue: unparseable ci-triage marker timestamp", file=sys.stderr)
+    raise SystemExit(0)
 try:
     runs = json.load(sys.stdin)
-except json.JSONDecodeError:
-    runs = []
-newer = []
+except ValueError:
+    # A `gh` wrapper, an updater notice, or a proxy writing a banner to stdout
+    # reproduces the original symptom byte for byte — an empty `runs` prints
+    # nothing, closes nothing, and exits 0. Say so, as the gh failure above does.
+    print("skipping issue: unreadable successful-runs payload", file=sys.stderr)
+    raise SystemExit(0)
+# `startedAt` is what moves on "Re-run failed jobs" / "Re-run all jobs", while
+# `createdAt` is the creation time of the run and stays put — so a branch that
+# recovered by re-running the failed job never looked recovered and its issue
+# stayed open. Fall back to `createdAt` for a run that has not started yet.
+# Both stamps carry the gh timezone, and the order is the newest-first one
+# gh returned, so the first match is the run the old `head -1` picked.
+recovered = []
 for run in runs:
-    try:
-        when = datetime.datetime.fromisoformat(str(run["createdAt"]).replace("Z", "+00:00"))
-    except (KeyError, ValueError):
-        continue
-    if when > since:
-        newer.append((when, run["url"]))
-newer.sort()
-print(newer[0][1] if newer else "")
-' "$at" 2>/dev/null || true)"
+    when = parse(run.get("startedAt") or run.get("createdAt"))
+    if when is not None and when > since:
+        recovered.append(run)
+print(recovered[0].get("url", "") if recovered else "")
+' "$at")"
         [ -z "$green" ] && continue
 
         if [ "$DRY_RUN" = "1" ]; then
