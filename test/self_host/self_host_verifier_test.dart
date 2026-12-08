@@ -68,6 +68,76 @@ void main() {
     expect(result.drifted, isEmpty);
   });
 
+  group('VerifyResult', () {
+    /// A verdict whose `drifted` list is NOT canonicalized, so equality has to
+    /// walk it element-wise rather than take the `identical` fast path.
+    VerifyResult verdict({
+      bool ok = true,
+      VerifyOutcome outcome = VerifyOutcome.ok,
+      List<String> drifted = const <String>[],
+      String? message,
+    }) => VerifyResult(
+      ok: ok,
+      outcome: outcome,
+      drifted: List<String>.of(drifted),
+      message: message,
+    );
+
+    test('equality follows every field', () {
+      final baseline = verdict(drifted: ['zuraffa/lib/a.dart']);
+
+      expect(
+        baseline,
+        verdict(drifted: ['zuraffa/lib/a.dart']),
+        reason: 'equal verdicts are equal whatever the field object identity',
+      );
+      expect(
+        baseline.hashCode,
+        verdict(drifted: ['zuraffa/lib/a.dart']).hashCode,
+      );
+      expect(
+        baseline == verdict(ok: false, drifted: ['zuraffa/lib/a.dart']),
+        isFalse,
+      );
+      expect(
+        baseline ==
+            verdict(
+              outcome: VerifyOutcome.drift,
+              drifted: ['zuraffa/lib/a.dart'],
+            ),
+        isFalse,
+      );
+      expect(
+        baseline ==
+            verdict(drifted: ['zuraffa/lib/a.dart'], message: 'refused'),
+        isFalse,
+      );
+      expect(baseline == verdict(drifted: ['zuraffa/lib/b.dart']), isFalse);
+      expect(baseline == verdict(drifted: const <String>[]), isFalse);
+      expect(baseline == Object(), isFalse);
+    });
+
+    test('toString names the class of verdict', () {
+      expect(verdict().toString(), 'VerifyResult(ok)');
+      expect(
+        verdict(
+          ok: false,
+          outcome: VerifyOutcome.drift,
+          drifted: ['a', 'b'],
+        ).toString(),
+        'VerifyResult(drifted: a, b)',
+      );
+      expect(
+        verdict(
+          ok: false,
+          outcome: VerifyOutcome.notV8Target,
+          message: 'v7 target',
+        ).toString(),
+        'VerifyResult(notV8Target: v7 target)',
+      );
+    });
+  });
+
   test('a missing file is reported as drift', () async {
     await seedGoodTree();
     File('${zuraffaDir.path}/lib/src/capabilities/system_clock_provider.dart')

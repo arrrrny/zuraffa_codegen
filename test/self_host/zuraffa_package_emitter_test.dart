@@ -159,6 +159,40 @@ void main() {
       expect(barrel, contains("export 'src/di/zfa_container.dart';"));
     });
 
+    test('the barrel exports emitted lib modules only', () {
+      // The two filters that build the module list: `lib/`-prefixed `.dart`
+      // paths, minus the two barrels. Each half is asserted on its own, so a
+      // filter that admits a non-module (or drops the prefix) fails here
+      // instead of surviving as an equivalent-looking mutant (AGENTS.md rule
+      // 14).
+      final barrel = emitMap(manifest)['lib/zuraffa.dart']!;
+
+      for (final excluded in const [
+        "export 'zuraffa.dart';",
+        "export 'zuraffa_testing.dart';",
+      ]) {
+        expect(
+          barrel,
+          isNot(contains(excluded)),
+          reason: 'the barrel must not export itself: $excluded',
+        );
+      }
+      expect(barrel, isNot(contains('test/smoke_test.dart')));
+      expect(barrel, isNot(contains('pubspec')));
+      for (final line in barrel.split('\n')) {
+        if (!line.startsWith('export ')) continue;
+        expect(
+          line,
+          anyOf(
+            contains("export 'package:"),
+            matches(RegExp(r"^export 'src/[^']+\.dart';$")),
+          ),
+          reason:
+              'a barrel export must be a package URI or an src module: $line',
+        );
+      }
+    });
+
     test('emission is byte-deterministic', () {
       expect(emitMap(manifest), emitMap(manifest));
     });

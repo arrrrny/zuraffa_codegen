@@ -191,11 +191,30 @@ final class ZuraffaPackageEmitter {
     final packages = <String>{};
     for (final source in sources) {
       for (final line in source.split('\n')) {
-        final match = _packageDirective.firstMatch(line.trim());
-        if (match != null) packages.add(match.group(1)!);
+        final uri = _packageUri(line);
+        if (uri == null) continue;
+        packages.add(uri.split('/').first);
       }
     }
     return packages;
+  }
+
+  /// The `package:` URI one emitted [line] imports or re-exports, or `null`.
+  ///
+  /// Deliberately not a regular expression: every equivalent character-class
+  /// rewrite of one (`[^/']` → `[^*']`) lands the same package name, so the
+  /// mutation gate can never kill it (AGENTS.md rule 14 — change the shape, not
+  /// the scope).
+  String? _packageUri(String line) {
+    for (final directive in const <String>['import ', 'export ']) {
+      if (!line.startsWith(directive)) continue;
+      final rest = line.substring(directive.length);
+      if (!rest.startsWith(_kPackageScheme)) continue;
+      final close = rest.indexOf("'", 1);
+      if (close < 0) return null;
+      return rest.substring(_kPackageScheme.length, close);
+    }
+    return null;
   }
 
   /// The `zuraffa` barrel: the **curated** core + annotation public surface
@@ -208,7 +227,10 @@ final class ZuraffaPackageEmitter {
     final modules =
         emittedPaths
             .where((path) => path.startsWith('lib/') && path.endsWith('.dart'))
-            .map((path) => path.substring('lib/'.length))
+            // `replaceFirst` rather than a `'lib/'.length` slice: a mutated
+            // prefix then fails to match and the barrel names a `lib/…` module
+            // instead of silently keeping the same offset (AGENTS.md rule 14).
+            .map((path) => path.replaceFirst('lib/', ''))
             .where(
               (rel) => rel != 'zuraffa.dart' && rel != 'zuraffa_testing.dart',
             )
@@ -283,8 +305,5 @@ final class ZuraffaPackageEmitter {
   /// (AGENTS.md version policy).
 }
 
-/// A `package:`-imported directive line: `import 'package:<name>/…'` or
-/// `export 'package:<name>/…'`.
-final RegExp _packageDirective = RegExp(
-  "^(?:import|export) 'package:([^/']+)/",
-);
+/// The `package:` scheme an emitted directive URI starts with.
+const String _kPackageScheme = "'package:";
