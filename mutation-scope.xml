@@ -106,6 +106,6 @@
          whole of `test/core` costs +12s per mutant against `test/core/builder`
          (51s vs 39s measured here) and is what makes the 29 `lib/src/core/**`
          backlog files gradeable at all. -->
-    <command group="test">dart test test/mutation test/core test/plugins test/dda test/skew test/version_test.dart test/graphql test/factories test/emitters test/make test/proof test/commands test/tdd</command>
+    <command group="test" timeout="900">dart test test/mutation test/core test/plugins test/dda test/skew test/version_test.dart test/graphql test/factories test/emitters test/make test/proof test/commands test/tdd</command>
   </commands>
 </mutations>
