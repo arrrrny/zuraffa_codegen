@@ -118,6 +118,6 @@
          whole gate (#194); each promoted cli file names its own paired suite
          here, the way `mutation-scope-catalog.xml` already names a single
          `test/cli/**` file. -->
-    <command group="test">dart test test/mutation test/core test/plugins test/dda test/skew test/version_test.dart test/graphql test/factories test/emitters test/make test/proof test/commands test/tdd test/cli/exit_protocol_test.dart</command>
+    <command group="test" timeout="900">dart test test/mutation test/core test/plugins test/dda test/skew test/version_test.dart test/graphql test/factories test/emitters test/make test/proof test/commands test/tdd test/cli/exit_protocol_test.dart</command>
   </commands>
 </mutations>

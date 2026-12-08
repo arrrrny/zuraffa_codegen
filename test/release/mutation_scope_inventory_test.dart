@@ -47,8 +47,15 @@ Set<String> scopedTargets(String manifestXml) =>
         .toSet();
 
 /// The `<command group="test">` bodies a manifest declares.
+///
+/// Tolerant of the other attributes a `<command>` carries — `expected-return`,
+/// `working-directory`, `timeout`. The previous pattern matched the literal
+/// `<command group="test">`, which held only because every manifest in this repo
+/// happened to declare group alone; the moment one carried a per-mutant
+/// `timeout` the helper reported no commands at all and every manifest looked
+/// like it declared none.
 List<String> manifestCommands(String manifestXml) =>
-    RegExp('<command group="test">([^<]+)</command>')
+    RegExp(r'<command\b[^>]*\bgroup="test"[^>]*>([^<]+)</command>')
         .allMatches(manifestXml)
         .map((m) => m.group(1)!.trim())
         .toList();
