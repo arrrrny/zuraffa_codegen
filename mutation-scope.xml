@@ -97,7 +97,7 @@
          14 files and their paired suites are what grade them, but the whole tree
          is a spawn gate, not a unit suite. Measured on the lane host: this
          command alone 152s, +`test/cli/exit_protocol_test.dart` 159s, +`test/cli`
-         300s — and 104s of that 120s delta is `scaffold_verify_test.dart`,
+         300s — and 104s of that 148s delta is `scaffold_verify_test.dart`,
          `proof_subprocess_test.dart` and `zfa_executable_test.dart`, which
          compile and spawn. At the 60-minute shard limit that difference is the
          whole gate (#194); each promoted cli file names its own paired suite
