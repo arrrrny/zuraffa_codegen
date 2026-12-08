@@ -130,7 +130,13 @@ jobs:
     # four heavy files in shard 0 (73 mutants, ~43 min) and the limit — not a
     # survivor — cancelled it. That is the shape that read as "shard 0 and 3 are
     # red on almost every PR".
-    timeout-minutes: 60
+    # No `timeout-minutes`: a shard inherits GitHub's 360-minute ceiling.
+    # The old 200 (60 in zuraffa_codegen) killed shards that were still
+    # sweeping — and killed ones that had *hung* even later. A job-level cap
+    # cannot tell those apart, and the killed shard loses every mutant it had
+    # already proved. Hangs are bounded where they actually happen now: the
+    # scope's `<command timeout="900">` caps one mutant, and the gate grades a
+    # timeout as "not killed" instead of as a kill.
     strategy:
       fail-fast: false
       matrix:
