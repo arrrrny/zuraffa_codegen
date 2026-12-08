@@ -58,6 +58,36 @@ void main() {
       expect(source, contains('int.tryParse('));
     });
 
+    test('decodes a bool parameter as == true, not != true', () {
+      final source = RoutePlugin().emitRouteParams(
+        const RouteSpec(
+          className: 'SettingsView',
+          path: '/settings',
+          queryParameters: {'enabled': 'bool'},
+        ),
+      );
+      // `!= 'true'` inverts the flag on every deep link — the kind of edit that
+      // still compiles and still parses.
+      expect(source, contains("state.queryParameters['enabled'] == 'true'"));
+      expect(
+        source,
+        isNot(contains("state.queryParameters['enabled'] != 'true'")),
+      );
+    });
+
+    test(
+      'paramsFrom delegates to the typed decoder with the state passed on',
+      () {
+        final source = RoutePlugin().emitRoute(route);
+        expect(
+          source,
+          contains(
+            'return ProductDetailViewRouteParams.fromState(state: state);',
+          ),
+        );
+      },
+    );
+
     test('parses as valid Dart', () {
       expect(
         parseString(content: RoutePlugin().emitRouteParams(route)).errors,
