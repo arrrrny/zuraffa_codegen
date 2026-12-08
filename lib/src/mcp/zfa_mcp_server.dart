@@ -69,6 +69,7 @@ class _JsonRpcError {
   static const int invalidRequest = -32600;
   static const int methodNotFound = -32601;
   static const int invalidParams = -32602;
+  static const int internalError = -32603;
 }
 
 /// The stdio JSON-RPC server exposing the `zuraffa_catalog`, X-Ray and
@@ -105,17 +106,69 @@ class ZfaMcpServer {
   /// call: those become a JSON-RPC error or an `isError` tool result. A
   /// non-object message is an invalid request.
   ///
+  /// Two checks come before the dispatch (issue #161): a message whose
+  /// `jsonrpc` member is not exactly `"2.0"` is `-32600 Invalid Request` — we
+  /// emit the member on every reply and must not accept a peer that omits it —
+  /// and a handler that throws past its own guards is answered instead of
+  /// escaping [serve] and killing the connection. A `ZfaMisuseError` there is
+  /// the caller's to fix, so a `tools/call` gets the `isError` tool result
+  /// carrying its hint and anything else a hint-less `-32603`; any other throw
+  /// is a real defect and answers `-32603 Internal Error` with the detail on
+  /// stderr only. The error carries the request's `id`, so the caller is
+  /// answered rather than left waiting on a request that never resolves.
+  ///
   /// The X-Ray tools await a live VM, so the handler is asynchronous end to end
   /// — one shape for every tool rather than a sync path players could diverge
   /// from.
   Future<Map<String, Object?>?> handle(Map<String, Object?> message) async {
     final id = message['id'];
+    // No JSON-RPC 2.0 message may omit the version, and an id-less message
+    // that omits it is not a notification either (a notification is a
+    // well-formed 2.0 request without an `id`), so it is still answered — with
+    // a null id, the same shape a parse error takes.
+    if (message['jsonrpc'] != '2.0') {
+      return _error(
+        id,
+        _JsonRpcError.invalidRequest,
+        'invalid request: jsonrpc must be "2.0"',
+      );
+    }
     // A notification carries no `id` and MUST NOT be answered (JSON-RPC 2.0).
     if (!message.containsKey('id')) return null;
     final method = message['method'];
     if (method is! String) {
       return _error(id, _JsonRpcError.invalidParams, 'missing method');
     }
+    try {
+      return await _dispatch(id, method, message);
+    } on ZfaMisuseError catch (error) {
+      // A misuse error is the caller's to fix, so it takes the shape every
+      // other call path uses (see `_callXrayStore`/`_callXrayIntent`): a tool
+      // result carrying the `--> fix:` hint, never a wire-level error that
+      // drops it. It is reachable — `_callProofCheck` has no catch of its own,
+      // and `vm_service_xray_connection.dart` rethrows RPC failures as a
+      // `ZfaMisuseError` so they never escape as anything else.
+      if (method == 'tools/call') {
+        return _result(id, _toolError(error.toString()));
+      }
+      return _error(id, _JsonRpcError.internalError, 'internal error');
+    } on Object catch (error) {
+      // A throw here is a defect in a tool handler, never the client's fault:
+      // answer it as an internal error and keep serving, so one bad call ends
+      // one request instead of the session. The detail goes to stderr — every
+      // other message this file puts on the wire is curated, and a
+      // `FileSystemException` would carry an absolute host path.
+      stderr.writeln('zfa_mcp: internal error on $method: $error');
+      return _error(id, _JsonRpcError.internalError, 'internal error');
+    }
+  }
+
+  /// Routes one validated request to its handler.
+  Future<Map<String, Object?>> _dispatch(
+    Object? id,
+    String method,
+    Map<String, Object?> message,
+  ) async {
     switch (method) {
       case 'initialize':
         return _result(id, _initializeResult(message['params']));
@@ -1141,10 +1194,15 @@ class ZfaMcpServer {
 /// A blank line is skipped; a line that is not valid JSON gets a parse error
 /// with a null id, and a line that is valid JSON but not an object gets an
 /// `-32600 Invalid Request` with a null id, both per the JSON-RPC 2.0 spec. A
-/// notification (a request with no `id`) is never answered. [input] is a raw
-/// byte stream (`Stdin`); it is decoded as UTF-8 and split on newlines before
-/// parsing. [xray] is the bridge the X-Ray tools answer through, and is
-/// ignored when an explicit [server] is handed in.
+/// top-level array is a JSON-RPC batch — legal in the 2024-11-05 revision this
+/// server negotiates, and rejected on purpose anyway (MCP dropped batching in
+/// 2025-06-18) — so it answers `-32600` as well rather than being executed. A
+/// notification (a request with no `id`) is never answered, and a server that
+/// throws past its own dispatch answers `-32603 Internal Error` with a null id
+/// while the loop keeps serving. [input] is a raw byte stream (`Stdin`); it is
+/// decoded as UTF-8 and split on newlines before parsing. [xray] is the bridge
+/// the X-Ray tools answer through, and is ignored when an explicit [server] is
+/// handed in.
 Future<void> serve({
   Stream<List<int>>? input,
   IOSink? output,
@@ -1164,30 +1222,65 @@ Future<void> serve({
     try {
       decoded = jsonDecode(text);
     } on FormatException catch (error) {
+      sink.writeln(jsonEncode(_nullIdError(-32700, 'parse error: $error')));
+      continue;
+    }
+    if (decoded is List) {
+      // A top-level array is a JSON-RPC 2.0 batch. This server speaks
+      // 2024-11-05, where batching is still legal, and refuses it anyway:
+      // MCP removed batching in 2025-06-18 (spec changelog, "Remove support
+      // for JSON-RPC batching", PR #416) and no client this server serves
+      // sends one. Answering -32600 keeps the decision stated instead of
+      // half-implementing a feature the protocol dropped — do not "fix" this
+      // into a batch executor.
       sink.writeln(
-        jsonEncode({
-          'jsonrpc': '2.0',
-          'id': null,
-          'error': {'code': -32700, 'message': 'parse error: $error'},
-        }),
+        jsonEncode(
+          _nullIdError(
+            _JsonRpcError.invalidRequest,
+            'invalid request: this server does not accept a JSON-RPC batch '
+            '(a top-level array) — MCP removed batch support in its '
+            '2025-06-18 revision',
+          ),
+        ),
       );
       continue;
     }
     if (decoded is! Map<String, Object?>) {
       sink.writeln(
-        jsonEncode({
-          'jsonrpc': '2.0',
-          'id': null,
-          'error': {
-            'code': _JsonRpcError.invalidRequest,
-            'message': 'invalid request: expected a JSON object',
-          },
-        }),
+        jsonEncode(
+          _nullIdError(
+            _JsonRpcError.invalidRequest,
+            'invalid request: expected a JSON object',
+          ),
+        ),
       );
       continue;
     }
-    final response = await theServer.handle(decoded);
+    final Map<String, Object?>? response;
+    try {
+      response = await theServer.handle(decoded);
+    } on Object catch (error) {
+      // Defense in depth: [ZfaMcpServer.handle] already turns a throwing
+      // handler into -32603, but a server that throws past its own dispatch
+      // must still not take the loop down with it. No id is attributable
+      // here, so the answer carries a null one and the next line is served.
+      sink.writeln(
+        jsonEncode(
+          _nullIdError(_JsonRpcError.internalError, 'internal error: $error'),
+        ),
+      );
+      continue;
+    }
     if (response == null) continue; // a notification is never answered
     sink.writeln(jsonEncode(response));
   }
 }
+
+/// A JSON-RPC error envelope carrying a null id — the shape every failure
+/// detected before a request is attributable takes (parse error, invalid
+/// request, an internal error outside dispatch).
+Map<String, Object?> _nullIdError(int code, String message) => {
+  'jsonrpc': '2.0',
+  'id': null,
+  'error': {'code': code, 'message': message},
+};
