@@ -107,7 +107,17 @@ jobs:
     needs: mutation-scope-check
     if: needs.mutation-scope-check.outputs.sweep == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # 90, not 45: `--emit-shard-config` balances a shard by FILE COUNT (5-6
+    # files each), not by measured mass, so the mutant count per shard spans
+    # 9 to 76 on the 72-file scope this PR promotes into. The heaviest shard
+    # therefore needs as long as the whole sweep would: run 47960875655 cut
+    # shards 2 (74 mutants, 56 done, ~14m short) and 11 (76 mutants, 44 done,
+    # ~31m short) at exactly 45m0s, while every other shard finished in
+    # 9-41m. A ceiling under a shard's real cost yields no verdict at all -
+    # the grading below is untouched and the sweep still fails closed on a
+    # survivor. Weighting the partition itself is the durable fix, filed
+    # separately; this knob only lets a shard reach its verdict.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
