@@ -226,6 +226,41 @@ void main() {
       expect(variantBridges.bridgeSymbols, <String>['ControlledWidget']);
     });
 
+    test('a narrowed manifest emits a facade its own tests can compile', () {
+      const onlySession = Manifest(
+        coreVersion: '8.0.0-dev.13',
+        publicSurface: ['Result', 'ZfaContext'],
+        capabilities: [CapabilityDescriptor(name: 'session')],
+        bridges: [],
+      );
+      final files = emitMap(onlySession);
+      final smoke = files['test/smoke_test.dart']!;
+
+      expect(
+        smoke,
+        isNot(contains('SystemClockProvider')),
+        reason: 'clock is not declared, so the facade does not emit it',
+      );
+      expect(smoke, contains('InMemorySessionProvider'));
+
+      final deps =
+          (((loadYaml(files['pubspec.yaml']!) as YamlMap)['dependencies'])
+                  as YamlMap)
+              .keys
+              .cast<String>();
+      expect(
+        deps,
+        isNot(contains('crypto')),
+        reason: 'no crypto_hash capability, so no provider imports crypto',
+      );
+      expect(
+        deps,
+        isNot(contains('uuid')),
+        reason: 'no random_id capability, so no provider imports uuid',
+      );
+      expect(deps, contains('zuraffa_core'));
+    });
+
     test('golden: the system clock provider is pinned byte-for-byte', () {
       final provider = emitMap(
         manifest,

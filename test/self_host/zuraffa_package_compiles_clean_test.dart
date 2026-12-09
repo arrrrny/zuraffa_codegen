@@ -11,10 +11,15 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 /// The emitter test asserts substrings and YAML keys — syntax and data, never
 /// semantics. This gate writes the emitter's real output into a temp package,
 /// resolves the emitted dependency set (`zuraffa_core` plus the runtime-only
-/// adapters), and runs the real analyzer over it, so an emitted
-/// `unused_field` / `unused_import` (the `_ctx` warning #99 reported), a type
-/// error, or an emitted pubspec that does not resolve fails the suite instead
-/// of shipping into a consumer's `build_to: source` tree.
+/// adapters the manifest's capabilities select), and runs the real analyzer
+/// over it, so an emitted `unused_field` / `unused_import` (the `_ctx`
+/// warning #99 reported), a type error, or an emitted pubspec that does not
+/// resolve fails the suite instead of shipping into a consumer's
+/// `build_to: source` tree.
+///
+/// It runs for the full capability set **and** for a narrowed one: the smoke
+/// test and the pubspec are capability-aware now, and a facade emitted from a
+/// one-capability manifest must still compile and pass its own tests.
 ///
 /// `zuraffa_core` is resolved to the copy this generator itself resolved — the
 /// kernel the manifest was read from — through a `dependency_overrides` entry
@@ -25,52 +30,87 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 /// barrel is published, hosted resolution would measure the emitted code
 /// against an older kernel that cannot compile it, whatever the pin says.
 void main() {
-  test('the emitted zuraffa package analyzes clean', () async {
-    final coreRoot = _zuraffaCorePackageRoot();
-    if (coreRoot == null) {
-      markTestSkipped(
-        'zuraffa_core package root not resolvable from package_config.json — '
-        'the compiles-clean gate needs the resolved zuraffa_core dependency',
-      );
-      return;
-    }
-
-    final manifest = ManifestReader(
-      coreBarrelPath: '${coreRoot.path}/lib/zuraffa_core.dart',
-    ).read();
-
-    final temp = await Directory.systemTemp.createTemp('zcg_zuraffa_compiles_');
-    addTearDown(() {
-      if (temp.existsSync()) temp.deleteSync(recursive: true);
+  group('the emitted zuraffa package analyzes clean', () {
+    test('for the full capability set', () async {
+      final coreRoot = _zuraffaCorePackageRoot();
+      if (coreRoot == null) {
+        markTestSkipped(
+          'zuraffa_core package root not resolvable from package_config.json '
+          '— the compiles-clean gate needs the resolved zuraffa_core '
+          'dependency',
+        );
+        return;
+      }
+      final manifest = ManifestReader(
+        coreBarrelPath: '${coreRoot.path}/lib/zuraffa_core.dart',
+      ).read();
+      await _expectAnalyzesClean(manifest, coreRoot);
     });
 
-    for (final op in ZuraffaPackageEmitter().emit(manifest)) {
-      final file = File('${temp.path}/${op.path}');
-      await file.parent.create(recursive: true);
-      await file.writeAsString(op.content!);
-    }
-    _overrideCore(temp, coreRoot);
-
-    final pubCache = Platform.environment['PUB_CACHE'];
-    final get = await Process.run(
-      Platform.resolvedExecutable,
-      ['pub', 'get'],
-      workingDirectory: temp.path,
-      environment: {
-        if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
-      },
-    );
-    expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
-
-    final analyze = await Process.run(Platform.resolvedExecutable, [
-      'analyze',
-    ], workingDirectory: temp.path);
-    expect(
-      analyze.exitCode,
-      0,
-      reason: 'emitted output does not analyze clean:\n${analyze.stdout}',
-    );
+    test('for a narrowed capability set', () async {
+      final coreRoot = _zuraffaCorePackageRoot();
+      if (coreRoot == null) {
+        markTestSkipped(
+          'zuraffa_core package root not resolvable from package_config.json '
+          '— the compiles-clean gate needs the resolved zuraffa_core '
+          'dependency',
+        );
+        return;
+      }
+      final full = ManifestReader(
+        coreBarrelPath: '${coreRoot.path}/lib/zuraffa_core.dart',
+      ).read();
+      // The hand-built shape any caller can produce: the same kernel pins,
+      // one declared capability. Before the capability axis reached the smoke
+      // test and the pubspec, this emitted a facade whose own `dart test` did
+      // not compile.
+      final narrowed = Manifest(
+        coreVersion: full.coreVersion,
+        publicSurface: full.publicSurface,
+        capabilities: const [CapabilityDescriptor(name: 'session')],
+        bridges: const [],
+        runtimeDependencies: full.runtimeDependencies,
+        zorphyAnnotationConstraint: full.zorphyAnnotationConstraint,
+      );
+      await _expectAnalyzesClean(narrowed, coreRoot);
+    });
   });
+}
+
+/// Emits [manifest] into a temp package, resolves it, and asserts the real
+/// analyzer reports it clean.
+Future<void> _expectAnalyzesClean(Manifest manifest, Directory coreRoot) async {
+  final temp = await Directory.systemTemp.createTemp('zcg_zuraffa_compiles_');
+  addTearDown(() {
+    if (temp.existsSync()) temp.deleteSync(recursive: true);
+  });
+
+  for (final op in ZuraffaPackageEmitter().emit(manifest)) {
+    final file = File('${temp.path}/${op.path}');
+    await file.parent.create(recursive: true);
+    await file.writeAsString(op.content!);
+  }
+  _overrideCore(temp, coreRoot);
+
+  final pubCache = Platform.environment['PUB_CACHE'];
+  final get = await Process.run(
+    Platform.resolvedExecutable,
+    ['pub', 'get'],
+    workingDirectory: temp.path,
+    environment: {
+      if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+    },
+  );
+  expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+
+  final analyze = await Process.run(Platform.resolvedExecutable, [
+    'analyze',
+  ], workingDirectory: temp.path);
+  expect(
+    analyze.exitCode,
+    0,
+    reason: 'emitted output does not analyze clean:\n${analyze.stdout}',
+  );
 }
 
 /// Appends a `dependency_overrides` block resolving `zuraffa_core` to
