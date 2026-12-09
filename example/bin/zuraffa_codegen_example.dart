@@ -18,6 +18,7 @@ import 'package:zuraffa_codegen/zuraffa_codegen.dart';
 
 /// The entity this tour describes: the shape a `@ZorphyEntity` class resolves
 /// to, with its principal key and fields.
+// #region entity
 final ZfaEntitySymbol _product = ZfaEntitySymbol.fromTrusted(
   name: 'Product',
   principalKey: 'id',
@@ -27,6 +28,7 @@ final ZfaEntitySymbol _product = ZfaEntitySymbol.fromTrusted(
     ZfaFieldSymbol.fromTrusted(name: 'price', valueType: 'double'),
   ],
 );
+// #endregion entity
 
 void main() {
   // 1. The registry: every built-in emitter the generator ships with, with
@@ -35,6 +37,7 @@ void main() {
   final registry = zfaDefaultRegistry();
 
   // 2. The symbols a build resolves for one entity and one typed route.
+  // #region catalog
   final catalog = ZfaCatalog.fromSymbols(
     registry: registry,
     input: ZfaCatalogInput(
@@ -47,6 +50,7 @@ void main() {
       ],
     ),
   );
+  // #endregion catalog
 
   // 3. The catalog is the discoverability surface an agent reads to learn what
   //    a build can emit — here, as indented JSON.
