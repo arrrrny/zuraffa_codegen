@@ -106,18 +106,16 @@
          mutants survive — indistinguishable from a file with no assertions. The
          whole of `test/core` costs +12s per mutant against `test/core/builder`
          (51s vs 39s measured here) and is what makes the 29 `lib/src/core/**`
-         backlog files gradeable at all.
-
-         `test/cli/exit_protocol_test.dart`, not `test/cli`: the cli backlog is
-         14 files and their paired suites are what grade them, but the whole tree
-         is a spawn gate, not a unit suite. Measured on the lane host: this
-         command alone 152s, +`test/cli/exit_protocol_test.dart` 159s, +`test/cli`
-         300s — and 104s of that 148s delta is `scaffold_verify_test.dart`,
-         `proof_subprocess_test.dart` and `zfa_executable_test.dart`, which
-         compile and spawn. At the 60-minute shard limit that difference is the
-         whole gate (#194); each promoted cli file names its own paired suite
-         here, the way `mutation-scope-catalog.xml` already names a single
-         `test/cli/**` file. -->
+         backlog files gradeable at all. -->
+    <!-- `test/cli/exit_protocol_test.dart`, not `test/cli`: the backlog reaches
+         `lib/src/cli/exit_protocol.dart`, whose only asserting test lives in
+         `test/cli`, which the command above does not run — the ratchet promoted
+         it, and two of its three mutants survived with every test passing
+         (arrrrny/zuraffa_codegen#208). Only the file that grades it is added:
+         the whole `test/cli` tree measured 2m14s per mutant here against 2.98s
+         for this one file, and 35 mutants a shard would spend +79 minutes inside
+         a 45-minute ceiling. `mutation-scope-catalog.xml` already narrows
+         `test/cli` to `catalog_command_test.dart` the same way. -->
     <command group="test" timeout="900">dart test test/mutation test/core test/plugins test/dda test/skew test/version_test.dart test/graphql test/factories test/emitters test/make test/proof test/commands test/tdd test/cli/exit_protocol_test.dart</command>
   </commands>
 </mutations>
