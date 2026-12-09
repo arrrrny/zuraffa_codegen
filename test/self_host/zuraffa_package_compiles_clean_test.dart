@@ -28,10 +28,7 @@ void main() {
   test('the emitted zuraffa package analyzes clean', () async {
     final coreRoot = _zuraffaCorePackageRoot();
     if (coreRoot == null) {
-      markTestSkipped(
-        'zuraffa_core package root not resolvable from package_config.json — '
-        'the compiles-clean gate needs the resolved zuraffa_core dependency',
-      );
+      _skipNoCore();
       return;
     }
 
@@ -39,38 +36,76 @@ void main() {
       coreBarrelPath: '${coreRoot.path}/lib/zuraffa_core.dart',
     ).read();
 
-    final temp = await Directory.systemTemp.createTemp('zcg_zuraffa_compiles_');
-    addTearDown(() {
-      if (temp.existsSync()) temp.deleteSync(recursive: true);
-    });
-
-    for (final op in ZuraffaPackageEmitter().emit(manifest)) {
-      final file = File('${temp.path}/${op.path}');
-      await file.parent.create(recursive: true);
-      await file.writeAsString(op.content!);
-    }
-    _overrideCore(temp, coreRoot);
-
-    final pubCache = Platform.environment['PUB_CACHE'];
-    final get = await Process.run(
-      Platform.resolvedExecutable,
-      ['pub', 'get'],
-      workingDirectory: temp.path,
-      environment: {
-        if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
-      },
-    );
-    expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
-
-    final analyze = await Process.run(Platform.resolvedExecutable, [
-      'analyze',
-    ], workingDirectory: temp.path);
-    expect(
-      analyze.exitCode,
-      0,
-      reason: 'emitted output does not analyze clean:\n${analyze.stdout}',
-    );
+    await _expectAnalyzesClean(manifest, coreRoot);
   });
+
+  test('a narrowed manifest emits a package that analyzes clean', () async {
+    // The capability axis is load-bearing, so a manifest may declare a subset
+    // of it. The smoke test and the pubspec are derived from that subset; when
+    // they were not, a session-only manifest emitted a smoke test naming a
+    // `SystemClockProvider` no emitted file declared, so the facade's own
+    // `dart test` did not compile (arrrrny/zuraffa_codegen#243).
+    final coreRoot = _zuraffaCorePackageRoot();
+    if (coreRoot == null) {
+      _skipNoCore();
+      return;
+    }
+
+    final full = ManifestReader(
+      coreBarrelPath: '${coreRoot.path}/lib/zuraffa_core.dart',
+    ).read();
+    final narrowed = Manifest(
+      coreVersion: full.coreVersion,
+      publicSurface: full.publicSurface,
+      capabilities: const [CapabilityDescriptor(name: 'session')],
+      bridges: full.bridges,
+      runtimeDependencies: full.runtimeDependencies,
+      zorphyAnnotationConstraint: full.zorphyAnnotationConstraint,
+    );
+
+    await _expectAnalyzesClean(narrowed, coreRoot);
+  });
+}
+
+void _skipNoCore() => markTestSkipped(
+  'zuraffa_core package root not resolvable from package_config.json — '
+  'the compiles-clean gate needs the resolved zuraffa_core dependency',
+);
+
+/// Emits [manifest] into a throwaway package, resolves it against [coreRoot],
+/// and asserts the real analyzer accepts it.
+Future<void> _expectAnalyzesClean(Manifest manifest, Directory coreRoot) async {
+  final temp = await Directory.systemTemp.createTemp('zcg_zuraffa_compiles_');
+  addTearDown(() {
+    if (temp.existsSync()) temp.deleteSync(recursive: true);
+  });
+
+  for (final op in ZuraffaPackageEmitter().emit(manifest)) {
+    final file = File('${temp.path}/${op.path}');
+    await file.parent.create(recursive: true);
+    await file.writeAsString(op.content!);
+  }
+  _overrideCore(temp, coreRoot);
+
+  final pubCache = Platform.environment['PUB_CACHE'];
+  final get = await Process.run(
+    Platform.resolvedExecutable,
+    ['pub', 'get'],
+    workingDirectory: temp.path,
+    environment: {
+      if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+    },
+  );
+  expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+
+  final analyze = await Process.run(Platform.resolvedExecutable, [
+    'analyze',
+  ], workingDirectory: temp.path);
+  expect(
+    analyze.exitCode,
+    0,
+    reason: 'emitted output does not analyze clean:\n${analyze.stdout}',
+  );
 }
 
 /// Appends a `dependency_overrides` block resolving `zuraffa_core` to

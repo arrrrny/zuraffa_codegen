@@ -369,6 +369,30 @@ final class PersistedSessionProvider implements SessionService {
       ]);
     });
 
+    test('an explicit provider list emits exactly those providers', () {
+      final ops = const CapabilityFactory().emit(
+        coreVersion: '8.0.0-dev.13',
+        providers: const <CapabilityProvider>[CapabilityProvider.systemClock],
+      );
+      expect(ops.map((o) => o.path), <String>[
+        'lib/src/capabilities/system_clock_provider.dart',
+      ]);
+    });
+
+    test('passing both providers and capabilities is rejected', () {
+      expect(
+        () => const CapabilityFactory().emit(
+          coreVersion: '8.0.0-dev.13',
+          providers: const <CapabilityProvider>[CapabilityProvider.systemClock],
+          capabilities: const <String>['session'],
+        ),
+        throwsA(isA<ArgumentError>()),
+        reason:
+            'the two inputs are alternatives: silently preferring one hides '
+            'the caller\'s contradictory request',
+      );
+    });
+
     test('every declared capability resolves to at least one provider', () {
       for (final name in CapabilityFactory.capabilityNames) {
         expect(

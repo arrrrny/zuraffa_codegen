@@ -66,14 +66,24 @@ final class ZuraffaPackageEmitter {
     final files = <String, String>{};
     final coreVersion = manifest.coreVersion;
 
+    // Resolved once and shared: the capability axis emits exactly these
+    // providers, and the smoke test may only assert on one of them
+    // (`arrrrny/zuraffa_codegen#243`). A manifest can declare a subset of the
+    // capabilities, so "the capability axis is selected" does NOT imply
+    // `SystemClockProvider` exists.
+    final capabilityProviders = axes.contains(SelfHostAxis.capability)
+        ? CapabilityFactory.resolve(
+            manifest.capabilities
+                .map((capability) => capability.name)
+                .toList(growable: false),
+          )
+        : const <CapabilityProvider>[];
     if (axes.contains(SelfHostAxis.capability)) {
       _addAll(
         files,
         const CapabilityFactory().emit(
           coreVersion: coreVersion,
-          capabilities: manifest.capabilities
-              .map((capability) => capability.name)
-              .toList(growable: false),
+          providers: capabilityProviders,
         ),
       );
     }
@@ -101,7 +111,7 @@ final class ZuraffaPackageEmitter {
 
     files['lib/zuraffa.dart'] = _barrel(manifest, files.keys);
     files['pubspec.yaml'] = _pubspec(manifest, files.values);
-    files['test/smoke_test.dart'] = _smokeTest(manifest, axes);
+    files['test/smoke_test.dart'] = _smokeTest(manifest, capabilityProviders);
 
     final paths = files.keys.toList()..sort();
     return [
@@ -255,10 +265,14 @@ final class ZuraffaPackageEmitter {
   /// The emitted `test/smoke_test.dart`: passing tests that import the facade
   /// barrel, so the package's own `dart test` is green (issue #128). It asserts
   /// the curated core surface (`ZfaContext.root()`) — selection-independent —
-  /// and, when the capability axis is part of [axes], exercises one real
-  /// emitted axis symbol (`SystemClockProvider`), because an axis-provider case
-  /// has to be a symbol that this selection actually emitted (issue #201).
-  String _smokeTest(Manifest manifest, Set<SelfHostAxis> axes) =>
+  /// and, when `SystemClockProvider` is among [capabilityProviders], exercises
+  /// it: an axis-provider case has to be a symbol this emission actually
+  /// wrote, and a narrowed manifest may omit `clock` entirely
+  /// (`arrrrny/zuraffa_codegen#243`).
+  String _smokeTest(
+    Manifest manifest,
+    List<CapabilityProvider> capabilityProviders,
+  ) =>
       '${_header(manifest.coreVersion)}\n\n'
       "import 'package:test/test.dart';\n"
       "import '${SpecUrls.zuraffa}';\n"
@@ -267,14 +281,14 @@ final class ZuraffaPackageEmitter {
       "  test('the facade exposes the curated core surface', () {\n"
       '    expect(ZfaContext.root(), isA<ZfaContext>());\n'
       '  });\n'
-      '${_capabilitySmoke(axes)}'
+      '${_capabilitySmoke(capabilityProviders)}'
       '}\n';
 
-  /// The axis-provider smoke case: emitted only when the capability axis is
-  /// selected, since both the assertion and `SystemClockProvider` itself belong
-  /// to that axis (issue #201).
-  String _capabilitySmoke(Set<SelfHostAxis> axes) =>
-      axes.contains(SelfHostAxis.capability)
+  /// The axis-provider smoke case: emitted only when the capability axis wrote
+  /// `SystemClockProvider`, since the assertion and the class both belong to
+  /// that provider (`arrrrny/zuraffa_codegen#201`, `#243`).
+  String _capabilitySmoke(List<CapabilityProvider> capabilityProviders) =>
+      capabilityProviders.contains(CapabilityProvider.systemClock)
       ? '\n'
             "  test('the facade wires a real emitted axis provider', () {\n"
             '    expect(const SystemClockProvider().now(), isA<DateTime>());\n'

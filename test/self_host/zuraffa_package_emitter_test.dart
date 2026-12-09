@@ -475,6 +475,40 @@ final class SystemClockProvider implements ClockService {
       expect(persistenceSmoke, isNot(contains('SystemClockProvider')));
       expect(persistenceSmoke, contains('ZfaContext.root()'));
     });
+
+    test('the smoke test follows the manifest capabilities, not the axis', () {
+      // Selecting the capability axis is not enough: the manifest may narrow
+      // the capability set, and a smoke test naming a provider the emission
+      // left out makes the facade's own `dart test` fail to compile
+      // (arrrrny/zuraffa_codegen#243).
+      Manifest narrowed(List<String> capabilities) => Manifest(
+        coreVersion: '8.0.0-dev.13',
+        publicSurface: const ['Result', 'ZfaContext'],
+        capabilities: [
+          for (final name in capabilities) CapabilityDescriptor(name: name),
+        ],
+        bridges: const [],
+      );
+
+      String smokeOf(List<String> capabilities) =>
+          emitMap(narrowed(capabilities))['test/smoke_test.dart']!;
+
+      expect(smokeOf(const ['clock']), contains('SystemClockProvider'));
+      for (final capabilities in const [
+        <String>['session'],
+        <String>['crypto_hash', 'random_id'],
+        <String>[],
+      ]) {
+        expect(
+          smokeOf(capabilities),
+          isNot(contains('SystemClockProvider')),
+          reason:
+              'no clock provider is emitted for $capabilities, so the smoke '
+              'test must not name one',
+        );
+        expect(smokeOf(capabilities), contains('ZfaContext.root()'));
+      }
+    });
   });
 
   /// The mixed-tree contract a `--axes` selection implies (issue #244): the

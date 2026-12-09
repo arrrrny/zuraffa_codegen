@@ -112,11 +112,21 @@ final class CapabilityFactory {
 
   /// Plans the capability provider files for [capabilities] (or an explicit
   /// [providers] list) in sorted path order.
+  ///
+  /// The two inputs are alternatives, never a pair: [capabilities] resolves
+  /// through [resolve], while [providers] is already resolved. A call passing
+  /// both is rejected instead of silently preferring one, because the caller
+  /// then holds two answers to which providers to emit.
   List<FileOperation> emit({
     required String coreVersion,
     List<CapabilityProvider>? providers,
     List<String>? capabilities,
   }) {
+    if (providers != null && capabilities != null) {
+      throw ArgumentError(
+        'emit() takes `providers` or `capabilities`, not both',
+      );
+    }
     final resolved = capabilities == null
         ? (providers ?? CapabilityProvider.values)
         : CapabilityFactory.resolve(capabilities);
