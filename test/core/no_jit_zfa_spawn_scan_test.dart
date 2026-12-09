@@ -4,6 +4,8 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:test/test.dart';
 
+import '../support/file_matchers.dart';
+
 /// AOT executable spawning gate (ZCG-002 / arrrrny/zuraffa#531).
 ///
 /// The generator is invoked through a compiled AOT `ZfaExecutable`, never by
@@ -58,8 +60,8 @@ void main() {
   test('the seam scan is not vacuous: the seam itself holds the only sites', () {
     final seam = File(_processSeamPath);
     expect(
-      seam.existsSync(),
-      isTrue,
+      seam,
+      isFile,
       reason: 'the process seam must exist at $_processSeamPath',
     );
     final calls = _processSpawnCalls(seam.readAsStringSync());

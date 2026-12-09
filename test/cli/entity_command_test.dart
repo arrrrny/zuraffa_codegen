@@ -6,6 +6,8 @@ import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/entity_command.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 
+import '../support/file_matchers.dart';
+
 /// `zfa entity migrate <Entity> --from <n> --to <m>` — CLI grammar and the
 /// file it writes (issue #71 / ZCG-005). The emitted upcaster's shape and
 /// runtime behavior are pinned in
@@ -51,7 +53,7 @@ void main() {
 
       expect(code, ExitProtocol.success);
       final target = File('${temp.path}/lib/migrations/product_migrate.dart');
-      expect(target.existsSync(), isTrue);
+      expect(target, isFile);
       final source = target.readAsStringSync();
       expect(source, contains('migrateProduct('));
       expect(source, contains("current['schemaVersion'] = 2;"));
@@ -150,8 +152,8 @@ void main() {
         expect(code, ExitProtocol.usage);
         expect(err.toString(), contains('--> fix:'));
         expect(
-          File('${temp.path}/lib/migrations/product_migrate.dart').existsSync(),
-          isFalse,
+          File('${temp.path}/lib/migrations/product_migrate.dart'),
+          isNot(isFile),
         );
       },
     );
@@ -197,8 +199,8 @@ void main() {
       expect(code, ExitProtocol.usage);
       expect(err.toString(), contains('invalid entity name "Product_"'));
       expect(
-        File('${temp.path}/lib/migrations/product__migrate.dart').existsSync(),
-        isFalse,
+        File('${temp.path}/lib/migrations/product__migrate.dart'),
+        isNot(isFile),
       );
     });
 
@@ -247,9 +249,8 @@ void main() {
 
         expect(code, ExitProtocol.success);
         expect(
-          File('${temp.path}/lib/migrations/product_item_migrate.dart')
-              .existsSync(),
-          isTrue,
+          File('${temp.path}/lib/migrations/product_item_migrate.dart'),
+          isFile,
         );
       },
     );

@@ -12,6 +12,7 @@ import 'package:zuraffa_codegen/src/plugins/view/view_plugin.dart';
 
 import '../support/compiles_clean_gate.dart';
 import '../support/fake_zfa_process_manager.dart';
+import '../support/file_matchers.dart';
 
 /// Compiles-clean gate for the pure-Dart v8 emitters (AGENTS.md rule 4).
 ///
@@ -402,8 +403,8 @@ void main() {
       // `..` resolves to the workspace's parent: a fixture written there leaves
       // the gate's own scratch space, which is what the name guard promises it
       // cannot do.
-      expect(File('${temp.path}/pubspec.yaml').existsSync(), isFalse);
-      expect(File('${outcome.project}/pubspec.yaml').existsSync(), isTrue);
+      expect(File('${temp.path}/pubspec.yaml'), isNot(isFile));
+      expect(File('${outcome.project}/pubspec.yaml'), isFile);
     });
 
     test('a fixture file key that escapes its project is refused, before any '
@@ -418,7 +419,7 @@ void main() {
 
       expect(report.passed, isFalse);
       expect(report.failures.single.error, contains('escapes'));
-      expect(File('${temp.path}/evil.dart').existsSync(), isFalse);
+      expect(File('${temp.path}/evil.dart'), isNot(isFile));
       expect(
         fake.commands,
         isEmpty,
@@ -444,7 +445,7 @@ void main() {
         ),
       );
       expect(fake.commands, isEmpty);
-      expect(Directory('${temp.path}/dup').existsSync(), isFalse);
+      expect(Directory('${temp.path}/dup'), isNot(isDirectory));
     });
 
     test('two distinct names that sanitize onto one directory are a collision '

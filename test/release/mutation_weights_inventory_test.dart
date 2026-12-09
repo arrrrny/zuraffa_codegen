@@ -4,6 +4,8 @@ import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:zuraffa_mutation_gate/zuraffa_mutation_gate.dart';
 
+import '../support/file_matchers.dart';
+
 /// The committed partition table must describe the committed scope.
 ///
 /// `mutation-weights.txt` is the mutant mass each scoped file contributes, and
@@ -30,14 +32,10 @@ void main() {
       // configs and carry no weights table.
       final scope = File('mutation-scope.xml');
       final weights = File('mutation-weights.txt');
+      expect(scope, isFile, reason: 'mutation-scope.xml is missing');
       expect(
-        scope.existsSync(),
-        isTrue,
-        reason: 'mutation-scope.xml is missing',
-      );
-      expect(
-        weights.existsSync(),
-        isTrue,
+        weights,
+        isFile,
         reason:
             'mutation-weights.txt is missing — the shards partition by it, and '
             'without it they fall back to file counts',

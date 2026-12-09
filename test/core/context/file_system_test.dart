@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 
+import '../../support/file_matchers.dart';
+
 void main() {
   group('InMemoryFileSystem', () {
     test('writes, reads, and reports existence', () async {
@@ -16,11 +18,11 @@ void main() {
     test('reading a missing path throws', () async {
       expect(
         () => InMemoryFileSystem().read('missing'),
-        throwsA(isA<FileSystemException>()),
+        throwsFileSystemException(),
       );
       expect(
         () => InMemoryFileSystem().readSync('missing'),
-        throwsA(isA<FileSystemException>()),
+        throwsFileSystemException(),
       );
     });
 
@@ -115,12 +117,12 @@ void main() {
       final file = '${tmp.path}/f.dart';
       File(file).writeAsStringSync('x');
       await fs.delete(file);
-      expect(File(file).existsSync(), isFalse);
+      expect(File(file), isNot(isFile));
 
       final dir = Directory('${tmp.path}/nested')..createSync();
       File('${dir.path}/inner.dart').writeAsStringSync('x');
       await fs.delete(dir.path);
-      expect(dir.existsSync(), isFalse);
+      expect(dir, isNot(isDirectory));
     });
 
     test('delete on a missing path is a no-op', () async {
@@ -145,7 +147,7 @@ void main() {
     test('createDir is recursive when asked', () async {
       const fs = DefaultFileSystem();
       await fs.createDir('${tmp.path}/x/y/z', recursive: true);
-      expect(Directory('${tmp.path}/x/y/z').existsSync(), isTrue);
+      expect(Directory('${tmp.path}/x/y/z'), isDirectory);
     });
 
     test('FileSystem.create builds the default implementation', () {

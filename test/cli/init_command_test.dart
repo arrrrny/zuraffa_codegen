@@ -8,6 +8,7 @@ import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/cli/init_command.dart';
 
 import '../support/fake_zfa_process_manager.dart';
+import '../support/file_matchers.dart';
 
 /// `zfa init <app> [--with-flutter]` — greenfield scaffold (issue #62; full layout #131).
 ///
@@ -46,10 +47,10 @@ void main() {
       );
 
       expect(code, ExitProtocol.success);
-      expect(appDir.existsSync(), isTrue);
+      expect(appDir, isDirectory);
 
       final pubspec = File('${appDir.path}/pubspec.yaml');
-      expect(pubspec.existsSync(), isTrue);
+      expect(pubspec, isFile);
       final pubspecSource = pubspec.readAsStringSync();
       expect(pubspecSource, contains('name: my_app'));
       expect(
@@ -68,19 +69,18 @@ void main() {
 
       // The lib/src/domain feature tree is seeded through make.
       expect(
-        File('${appDir.path}/lib/src/domain/entities/workout/workout.dart')
-            .existsSync(),
-        isTrue,
+        File('${appDir.path}/lib/src/domain/entities/workout/workout.dart'),
+        isFile,
       );
       expect(
         File(
           '${appDir.path}/lib/src/domain/repositories/workout_repository.dart',
-        ).existsSync(),
-        isTrue,
+        ),
+        isFile,
       );
 
       // chain.yaml + build.yaml + README are present.
-      expect(File('${appDir.path}/chain.yaml').existsSync(), isTrue);
+      expect(File('${appDir.path}/chain.yaml'), isFile);
       expect(
         File('${appDir.path}/build.yaml').readAsStringSync(),
         contains('zorphy:zorphy'),
@@ -91,11 +91,11 @@ void main() {
       );
 
       final seedTest = File('${appDir.path}/test/seed_test.dart');
-      expect(seedTest.existsSync(), isTrue);
+      expect(seedTest, isFile);
       expect(seedTest.readAsStringSync(), contains('Workout'));
 
       final analysis = File('${appDir.path}/analysis_options.yaml');
-      expect(analysis.existsSync(), isTrue);
+      expect(analysis, isFile);
 
       // The plan is reported on stdout, one created path per line.
       expect(out.toString(), contains('my_app/pubspec.yaml'));
@@ -156,7 +156,7 @@ void main() {
       expect(code, ExitProtocol.usage);
       expect(err.toString(), contains('invalid app name "class"'));
       expect(err.toString(), contains('--> fix:'));
-      expect(Directory('${temp.path}/class').existsSync(), isFalse);
+      expect(Directory('${temp.path}/class'), isNot(isDirectory));
     });
 
     test('an existing non-empty target is a conflict, not a clobber', () async {
