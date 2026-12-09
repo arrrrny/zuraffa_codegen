@@ -263,6 +263,224 @@ void main() {
     expect(File('${zuraffaDir.path}/lib/zuraffa.dart').existsSync(), isTrue);
   });
 
+  group('--axes', () {
+    /// Every file under [dir], relative to it, sorted.
+    List<String> filesUnder(String dir) =>
+        Directory(dir)
+            .listSync(recursive: true)
+            .whereType<File>()
+            .map((file) => file.path.substring(dir.length + 1))
+            .toList()
+          ..sort();
+
+    test('emit --axes capability writes only the capability axis', () async {
+      final (code, out, err) = await runCaptured([
+        'emit',
+        '--axes',
+        'capability',
+        '--zuraffa',
+        zuraffaDir.path,
+        '--zuraffa-flutter',
+        flutterDir.path,
+      ]);
+
+      expect(code, ExitProtocol.success, reason: err);
+      final written = filesUnder(zuraffaDir.path);
+      expect(written, isNotEmpty);
+      expect(
+        written.where(
+          (path) =>
+              path.startsWith('lib/src/') &&
+              !path.startsWith('lib/src/capabilities/'),
+        ),
+        isEmpty,
+        reason: 'an unselected axis wrote a file: $written',
+      );
+      expect(
+        written,
+        contains('lib/src/capabilities/system_clock_provider.dart'),
+      );
+      expect(
+        written,
+        isNot(contains('lib/src/persistence/in_memory_store_datasource.dart')),
+      );
+      // The report names the selection instead of claiming the full facade.
+      expect(out, contains('axes: capability'));
+    });
+
+    test(
+      'emit without --axes writes the full facade, equal in two destinations',
+      () async {
+        final secondZuraffa = Directory('${root.path}/second/zuraffa');
+        final secondFlutter = Directory('${root.path}/second/zuraffa_flutter');
+
+        expect(
+          await run([
+            'emit',
+            '--zuraffa',
+            zuraffaDir.path,
+            '--zuraffa-flutter',
+            flutterDir.path,
+          ]),
+          ExitProtocol.success,
+        );
+        final (secondCode, secondOut, secondErr) = await runCaptured([
+          'emit',
+          '--zuraffa',
+          secondZuraffa.path,
+          '--zuraffa-flutter',
+          secondFlutter.path,
+        ]);
+
+        expect(secondCode, ExitProtocol.success, reason: secondErr);
+        expect(secondOut, isNot(contains('axes:')));
+        expect(
+          filesUnder(zuraffaDir.path),
+          filesUnder(secondZuraffa.path),
+          reason: 'the file set must not depend on the destination',
+        );
+        for (final path in filesUnder(zuraffaDir.path)) {
+          expect(
+            File('${secondZuraffa.path}/$path').readAsBytesSync(),
+            File('${zuraffaDir.path}/$path').readAsBytesSync(),
+            reason: '$path differs between destinations',
+          );
+        }
+      },
+    );
+
+    test(
+      'verify --axes exits 0 on a matching subset and 3 on an edited one',
+      () async {
+        await run([
+          'emit',
+          '--axes',
+          'capability',
+          '--zuraffa',
+          zuraffaDir.path,
+          '--zuraffa-flutter',
+          flutterDir.path,
+        ]);
+
+        expect(
+          await run([
+            'verify',
+            '--strict',
+            '--axes',
+            'capability',
+            '--zuraffa',
+            zuraffaDir.path,
+            '--zuraffa-flutter',
+            flutterDir.path,
+          ]),
+          ExitProtocol.success,
+        );
+
+        File(
+          '${zuraffaDir.path}/lib/src/capabilities/system_clock_provider.dart',
+        ).writeAsStringSync('// manual edit\n');
+
+        expect(
+          await run([
+            'verify',
+            '--strict',
+            '--axes',
+            'capability',
+            '--zuraffa',
+            zuraffaDir.path,
+            '--zuraffa-flutter',
+            flutterDir.path,
+          ]),
+          ExitProtocol.drift,
+        );
+      },
+    );
+
+    test(
+      'an unknown axis is a usage error with the standard fix line',
+      () async {
+        final err = StringBuffer();
+        final runner = CliRunner()
+          ..add(selfHostCommand(coreBarrelPath: barrel));
+        final code = await runner.run(
+          ['self-host', 'emit', '--axes', 'capability,frobnicate'],
+          out: StringBuffer(),
+          err: err,
+        );
+
+        expect(code, ExitProtocol.usage);
+        expect(err.toString(), contains('unknown axis frobnicate'));
+        expect(
+          err.toString(),
+          contains(ExitProtocol.fixLine('run `zfa self-host --help`')),
+        );
+      },
+    );
+
+    test(
+      'an empty --axes is a usage error, not a silent full emission',
+      () async {
+        final err = StringBuffer();
+        final runner = CliRunner()
+          ..add(selfHostCommand(coreBarrelPath: barrel));
+        final code = await runner.run(
+          ['self-host', 'emit', '--axes=', '--zuraffa', zuraffaDir.path],
+          out: StringBuffer(),
+          err: err,
+        );
+
+        expect(code, ExitProtocol.usage);
+        expect(err.toString(), contains('empty axis name'));
+        expect(
+          File('${zuraffaDir.path}/lib/zuraffa.dart').existsSync(),
+          isFalse,
+          reason: 'a refused selection must write nothing',
+        );
+      },
+    );
+
+    test('--axes takes a value and the inline form', () async {
+      final err = StringBuffer();
+      final runner = CliRunner()..add(selfHostCommand(coreBarrelPath: barrel));
+
+      expect(
+        await runner.run(
+          ['self-host', 'emit', '--axes'],
+          out: StringBuffer(),
+          err: err,
+        ),
+        ExitProtocol.usage,
+      );
+      expect(err.toString(), contains('missing value after --axes'));
+
+      expect(
+        await run([
+          'emit',
+          '--axes=link,testing',
+          '--zuraffa',
+          zuraffaDir.path,
+          '--zuraffa-flutter',
+          flutterDir.path,
+        ]),
+        ExitProtocol.success,
+      );
+      final written = filesUnder(zuraffaDir.path);
+      expect(written, contains('lib/src/link/in_process_zfa_link.dart'));
+      expect(written, contains('lib/zuraffa_testing.dart'));
+      expect(
+        written,
+        isNot(contains('lib/src/capabilities/system_clock_provider.dart')),
+      );
+    });
+
+    test('verify --help documents --axes', () async {
+      final (_, out, _) = await runCaptured(['verify', '--help']);
+
+      expect(out, contains('--axes'));
+      expect(out, contains('capability, persistence, link, di, testing'));
+    });
+  });
+
   test(
     'resolves the core barrel from a relative rootUri against the config dir',
     () async {
