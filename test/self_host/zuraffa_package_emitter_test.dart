@@ -96,6 +96,15 @@ void main() {
       }
     });
 
+    test('the pubspec declares the canonical repository url', () {
+      final doc = loadYaml(emitMap(manifest)['pubspec.yaml']!) as YamlMap;
+
+      // `dart pub publish --dry-run` exits 65 when neither `homepage` nor
+      // `repository` is declared, so the emitter owns this line
+      // (issue #267 / zuraffa#2332).
+      expect(doc['repository'], 'https://github.com/arrrrny/zuraffa');
+    });
+
     test('every emitted Dart file carries the proof.v2 provenance header', () {
       final files = emitMap(manifest);
       files.forEach((path, content) {
