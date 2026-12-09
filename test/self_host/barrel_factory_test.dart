@@ -110,6 +110,7 @@ export 'package:zuraffa_core/zuraffa_core.dart'
         ZfaPersistenceDescriptor,
         ZfaQuery,
         ZfaReactionBus,
+        ZfaRoute,
         ZfaSignal,
         ZfaStore,
         ZfaStreamUseCase,

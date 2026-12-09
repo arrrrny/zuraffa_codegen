@@ -57,6 +57,8 @@ void main() {
       expect(paths, contains('lib/src/link/in_process_zfa_link.dart'));
       expect(paths, contains('lib/src/di/zfa_container.dart'));
       expect(paths, contains('lib/zuraffa_testing.dart'));
+      // The route contract the emitted route surface binds to (issue #239).
+      expect(paths, contains('lib/src/route/route_runtime.dart'));
     });
 
     test('the pubspec dependency set is exactly what the files import', () {
@@ -156,6 +158,7 @@ void main() {
         contains("export 'src/capabilities/system_clock_provider.dart';"),
       );
       expect(barrel, contains("export 'src/di/zfa_container.dart';"));
+      expect(barrel, contains("export 'src/route/route_runtime.dart';"));
     });
 
     test('emission is byte-deterministic', () {

@@ -97,6 +97,8 @@ void main() {
       'ZfaSignal',
       'ZfaComputed',
       'ZfaReactionBus',
+      // The kernel route decorator the emitted route surface carries (#239).
+      'ZfaRoute',
       'ZfaStore',
       'ZfaQuery',
       'ZfaSyncOutbox',

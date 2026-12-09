@@ -19,6 +19,13 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 ///
 /// The gate emits the real facade, writes a consumer library against it, and
 /// runs the real analyzer with `--fatal-infos`.
+///
+/// The same consumer also names the facade's **route contract** — `ZfaRoute`,
+/// `ZuraffaRouteState`, `ZuraffaRouteGuard` and `RouteParams` (issue #239).
+/// `RoutePlugin` emits code that references all four, so an app must be able to
+/// name them through the barrel too, exactly as it names the bootstrap's
+/// surface: `ZfaRoute` is the kernel decorator the allowlist re-exports, and
+/// the other three are the facade's own `lib/src/route/route_runtime.dart`.
 void main() {
   test('an app importing only package:zuraffa can use the bootstrap', () async {
     final coreRoot = _zuraffaCorePackageRoot();
@@ -125,12 +132,46 @@ Future<ZfaTaskRunner> start({
           supervisor.hashCode ^
           recovered.length ^
           again.length ^
-          describe(persistence ?? ZfaPersistenceDescriptor.inMemory()).length <
+          describe(persistence ?? ZfaPersistenceDescriptor.inMemory()).length ^
+          routeState().matchedLocation.length ^
+          productRoute.path.length ^
+          const <Type>[ProductRouteParams, SignedInGuard].length <
       0) {
     throw StateError('unreachable');
   }
   return runner;
 }
+
+/// The guard an application writes: it extends the facade's base class and
+/// receives the facade's state type.
+class SignedInGuard extends ZuraffaRouteGuard {
+  @override
+  Future<bool> canActivate(ZuraffaRouteState state) async => true;
+
+  @override
+  String onRejected(ZuraffaRouteState state) => '/';
+}
+
+/// The typed params base a generated `<View>RouteParams` extends.
+abstract class ProductRouteParams extends RouteParams {
+  const ProductRouteParams();
+}
+
+/// The kernel decorator the emitted `<View>Route.route` carries.
+const ZfaRoute productRoute = ZfaRoute(
+  path: '/products/:id',
+  name: 'productDetail',
+  middleware: <Type>[SignedInGuard],
+);
+
+/// The state the emitted router adapter builds for a guard.
+ZuraffaRouteState routeState() => const ZuraffaRouteState(
+  location: '/products/42',
+  path: '/products/:id',
+  matchedLocation: '/products/42',
+  queryParameters: <String, String>{},
+  pathParameters: <String, String>{'id': '42'},
+);
 ''';
 
 /// Appends a `dependency_overrides` block resolving `zuraffa_core` to

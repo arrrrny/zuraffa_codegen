@@ -81,6 +81,17 @@ void main() {
       );
     });
 
+    test('re-exports the kernel route decorator (issue #239)', () {
+      // `RoutePlugin` emits `<View>Route.route = const ZfaRoute(...)`, so the
+      // decorator has to be nameable through `package:zuraffa` — the barrel is
+      // an allowlist, and an omission left every generated route definition
+      // referencing a symbol no published package exported.
+      expect(
+        const ZfaLayerSpec.fromTrusted().publicExports[SpecUrls.zuraffaCore],
+        contains('ZfaRoute'),
+      );
+    });
+
     test('drops the non-existent StreamUseCase / UseCase names', () {
       const spec = ZfaLayerSpec.fromTrusted();
       final all = spec.publicExports.values.expand((s) => s).toSet();

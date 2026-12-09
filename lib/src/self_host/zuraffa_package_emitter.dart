@@ -1,11 +1,11 @@
 /// The deterministic `package:zuraffa` Layer 3 emitter (ZCG-011 / issue #45).
 ///
 /// [ZuraffaPackageEmitter] is a pure function of a [Manifest] to the file
-/// set of the `zuraffa` runtime facade. It is the composition root of the five
-/// real Layer 3 axis factories — capability, persistence, link, DI/bootstrap and
-/// testing — so the emitted package carries **real** `code_builder`
-/// implementations behind every factory instead of the empty `Zfa*Adapter {}`
-/// placeholders the façade shipped before (issue #128):
+/// set of the `zuraffa` runtime facade. It is the composition root of the six
+/// real Layer 3 axis factories — capability, persistence, link, DI/bootstrap,
+/// testing and route-runtime — so the emitted package carries **real**
+/// `code_builder` implementations behind every factory instead of the empty
+/// `Zfa*Adapter {}` placeholders the façade shipped before (issue #128):
 ///
 /// - `lib/src/capabilities/*` — the eight capability providers
 ///   ([CapabilityFactory]);
@@ -15,7 +15,9 @@
 /// - `lib/src/di/*` — the container, `get_it`-shaped adapter and bootstrap
 ///   ([DiBootstrapFactory]);
 /// - `lib/src/testing/*` + `lib/zuraffa_testing.dart` — the proof harness and
-///   world differential gate ([TestingFactory]).
+///   world differential gate ([TestingFactory]);
+/// - `lib/src/route/route_runtime.dart` — the app-facing route contract the
+///   emitted route surface binds to ([RouteRuntimeFactory], issue #239).
 ///
 /// On top of those it emits a curated `lib/zuraffa.dart` barrel (the core +
 /// annotation allowlist plus every emitted module), a `pubspec.yaml` whose
@@ -39,6 +41,7 @@ import 'package:zuraffa_codegen/src/self_host/di_bootstrap_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/link_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/route_runtime_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart' as codegen;
 
@@ -49,7 +52,7 @@ final class ZuraffaPackageEmitter {
 
   /// Plans every file of the `zuraffa` package, in sorted path order.
   ///
-  /// The five axis factories own their file sets; this emitter composes them,
+  /// The six axis factories own their file sets; this emitter composes them,
   /// then derives the curated barrel from the emitted module paths and appends
   /// the pubspec and the smoke test. The manifest's `capabilities` / `bridges`
   /// lists no longer drive empty adapters — the real capability surface comes
@@ -80,6 +83,7 @@ final class ZuraffaPackageEmitter {
       files,
       const TestingFactory().emit(spec: _kAxisSpec, coreVersion: coreVersion),
     );
+    _addAll(files, const RouteRuntimeFactory().emit(coreVersion: coreVersion));
 
     files['lib/zuraffa.dart'] = _barrel(manifest, files.keys);
     files['pubspec.yaml'] = _pubspec(manifest);
