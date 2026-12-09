@@ -56,3 +56,28 @@ jobs:
 
       - name: Test
         run: dart test -j 2
+
+  snippets:
+    # README code-sample drift gate (issue #162). Every fenced `dart` block that
+    # carries an `@example <path>#<region>` info string is extracted from the
+    # source region it cites, so a renamed parameter or a changed catalog shape
+    # fails here instead of leaving the docs confidently wrong. `validate` exits
+    # 1 on drift; `update` would rewrite the fence, and CI must never do that.
+    # Runs from the package root because that is the `dart run` context the
+    # example/ paths resolve against. Unannotated fences are illustrative and
+    # are not checked (test/release/readme_samples_test.dart holds that split).
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configuring Dart environment
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.dart_sdk_version }}
+
+      - name: Get dependencies
+        run: dart pub get --enforce-lockfile --no-example
+
+      - name: Validate README code samples against the sources they cite
+        run: dart run snippets validate

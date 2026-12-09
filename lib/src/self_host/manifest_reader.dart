@@ -157,6 +157,13 @@ class Manifest {
   /// subset the resolved capabilities import, so the boundary is data, not a
   /// literal in the emitter (`arrrrny/zuraffa_codegen#99`). Sorted by name when
   /// rendered.
+  ///
+  /// It is the **ceiling**, not the rendered set: the emitter declares the
+  /// entries its emitted files actually import, so an `--axes` selection
+  /// narrows it to the adapters that selection references — `--axes persistence`
+  /// carries no `crypto` / `uuid`, which belong to the capability axis
+  /// (arrrrny/zuraffa_codegen#201, and the accumulated-selection contract on
+  /// `SelfHostAxis`).
   final Map<String, String> runtimeDependencies;
 
   /// The adapter class names the `zuraffa` package declares.

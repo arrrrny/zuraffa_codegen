@@ -24,6 +24,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
@@ -95,15 +96,23 @@ final class SelfHostVerifier {
   /// write path is exercised), then each file's SHA-256 is compared to the
   /// target's. The temp tree is always removed.
   ///
+  /// [axes] is the selection graded: only the files those axes emit are
+  /// expected, and only they are byte-compared (issue #201). A file an
+  /// unselected axis owns is neither expected nor drift, so a per-axis pin move
+  /// verifies the axis it moved instead of the whole facade. The default is
+  /// every axis, which keeps the whole-tree contract unchanged.
+  ///
   /// When [strict] is true, files under a target package's `lib/` that the
   /// emitter never produced are also reported as drift (the "any manual edit /
-  /// missing / **extra** file under `zuraffa/lib/` fails CI" contract). When
-  /// false (the default), only emitted paths are checked.
+  /// missing / **extra** file under `zuraffa/lib/` fails CI" contract), except
+  /// for the paths an unselected axis owns. When false (the default), only
+  /// emitted paths are checked.
   Future<VerifyResult> verify({
     required Manifest manifest,
     required String zuraffaDir,
     required String zuraffaFlutterDir,
     bool strict = false,
+    Set<SelfHostAxis> axes = SelfHostAxis.all,
   }) async {
     // A target that is not a v8 Layer 3 checkout (e.g. a v7 tree) can only ever
     // produce permanent false drift against v8 output, so refuse before diffing
@@ -120,7 +129,7 @@ final class SelfHostVerifier {
         message: notV8Target,
       );
     }
-    final emitted = _emit(manifest);
+    final emitted = _emit(manifest, axes);
     final temp = await Directory.systemTemp.createTemp('zcg_selfhost_verify_');
     try {
       for (final entry in emitted.entries) {
@@ -144,6 +153,7 @@ final class SelfHostVerifier {
       }
       if (strict) {
         final emittedPaths = emitted.keys.toSet();
+        final unselectedPaths = _unselectedPaths(manifest, axes);
         for (final pkg in const ['zuraffa', 'zuraffa_flutter']) {
           final targetDir = pkg == 'zuraffa' ? zuraffaDir : zuraffaFlutterDir;
           final libDir = Directory(p.join(targetDir, 'lib'));
@@ -162,6 +172,9 @@ final class SelfHostVerifier {
             // emitted but must not fail the gate on a clean checkout.
             if (p.basename(relPath).startsWith('.')) continue;
             final key = '$pkg/lib/$relPath';
+            // A file of an axis outside the stated selection is neither
+            // expected nor drift (issue #201).
+            if (unselectedPaths.contains(key)) continue;
             if (!emittedPaths.contains(key)) drifted.add(key);
           }
         }
@@ -206,15 +219,35 @@ final class SelfHostVerifier {
   }
 
   /// The `<package>/<path>` -> content map of both emitted packages.
-  Map<String, String> _emit(Manifest manifest) {
+  Map<String, String> _emit(Manifest manifest, Set<SelfHostAxis> axes) {
     final emitted = <String, String>{};
-    for (final op in ZuraffaPackageEmitter().emit(manifest)) {
+    for (final op in ZuraffaPackageEmitter().emit(manifest, axes: axes)) {
       emitted['zuraffa/${op.path}'] = op.content!;
     }
     for (final op in ZuraffaFlutterPackageEmitter().emit(manifest)) {
       emitted['zuraffa_flutter/${op.path}'] = op.content!;
     }
     return emitted;
+  }
+
+  /// The `zuraffa/<path>` keys the axes **outside** [axes] own.
+  ///
+  /// Strict mode grades the stated selection only (issue #201), so a capability
+  /// selection must tolerate the persistence file a previous pin left on disk.
+  /// The set is derived by emitting the complement rather than by naming paths,
+  /// so it cannot drift from the factories themselves. The complement also
+  /// emits the two selections' shared derived files (the barrel, the pubspec
+  /// and the smoke test), which are keys of the graded emission too and are
+  /// therefore still byte-compared.
+  Set<String> _unselectedPaths(Manifest manifest, Set<SelfHostAxis> axes) {
+    final unselected = <SelfHostAxis>{
+      for (final axis in SelfHostAxis.ordered)
+        if (!axes.contains(axis)) axis,
+    };
+    return <String>{
+      for (final op in ZuraffaPackageEmitter().emit(manifest, axes: unselected))
+        'zuraffa/${op.path}',
+    };
   }
 
   /// The lowercase hex SHA-256 of [bytes].
