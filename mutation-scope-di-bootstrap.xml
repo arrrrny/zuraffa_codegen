@@ -24,6 +24,7 @@
     <file>lib/src/self_host/manifest_reader.dart</file>
     <file>lib/src/self_host/persistence_factory.dart</file>
     <file>lib/src/self_host/route_runtime_factory.dart</file>
+    <file>lib/src/self_host/self_host_axes.dart</file>
     <file>lib/src/self_host/self_host_verifier.dart</file>
     <file>lib/src/self_host/testing_factory.dart</file>
     <file>lib/src/self_host/zfa_layer_spec.dart</file>

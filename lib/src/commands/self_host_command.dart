@@ -17,6 +17,7 @@ import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_verifier.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
@@ -67,10 +68,14 @@ CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
         options.zuraffaDir ?? p.join(context.cwd ?? '.', 'zuraffa');
     final flutterDir =
         options.flutterDir ?? p.join(context.cwd ?? '.', 'zuraffa_flutter');
+    final axes = options.axes ?? SelfHostAxis.all;
 
     switch (sub) {
       case 'emit':
-        await _writePackage(ZuraffaPackageEmitter().emit(manifest), zuraffaDir);
+        await _writePackage(
+          ZuraffaPackageEmitter().emit(manifest, axes: axes),
+          zuraffaDir,
+        );
         await _writePackage(
           ZuraffaFlutterPackageEmitter().emit(manifest),
           flutterDir,
@@ -78,7 +83,8 @@ CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
         context.stdout.writeln(
           'self-host emit: zuraffa (${manifest.capabilities.length} '
           'capabilities) + zuraffa_flutter '
-          '(${manifest.bridges.length} bridges) -> $zuraffaDir, $flutterDir',
+          '(${manifest.bridges.length} bridges)${_axesSuffix(axes)} -> '
+          '$zuraffaDir, $flutterDir',
         );
         return ExitProtocol.success;
       case 'verify':
@@ -91,6 +97,7 @@ CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
           zuraffaDir: zuraffaDir,
           zuraffaFlutterDir: flutterDir,
           strict: options.strict,
+          axes: axes,
         );
         if (result.outcome == VerifyOutcome.notV8Target) {
           context.stderr.writeln('self-host verify: ${result.message}');
@@ -127,7 +134,7 @@ CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
         context.stderr.writeln(
           'usage: zfa self-host <emit|verify> '
           '[--zuraffa <dir>] [--zuraffa-flutter <dir>] '
-          '[--core-barrel <path>] [--strict]',
+          '[--core-barrel <path>] [--strict] [--axes <list>]',
         );
         return ExitProtocol.usage;
     }
@@ -137,13 +144,36 @@ CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
 /// The `zfa self-host verify --help` text.
 const String _verifyHelp =
     'usage: zfa self-host verify [--zuraffa <dir>] '
-    '[--zuraffa-flutter <dir>] [--core-barrel <path>] [--strict]\n'
+    '[--zuraffa-flutter <dir>] [--core-barrel <path>] [--strict] '
+    '[--axes <list>]\n'
     '\n'
     'Re-emits the Layer 3 packages and diffs them against the target checkouts.\n'
     'A target whose pubspec is not on the 8.x line is refused with exit 2\n'
     '("not a v8 Layer 3 checkout") instead of reporting permanent false drift.\n'
     '  --strict   also flag extra files under the target lib/ the emitter never\n'
-    '             produced (manual edit / missing / extra file fails CI)';
+    '             produced (manual edit / missing / extra file fails CI); a file\n'
+    '             of an axis outside --axes is neither expected nor drift\n'
+    '  --axes <list>  comma-separated axis selection both `emit` and `verify`\n'
+    '             grade: capability, persistence, link, di, testing\n'
+    '             (absent = all five, which keeps the whole-tree contract)\n'
+    '             The selection is the facade\'s accumulated content, because\n'
+    '             the barrel and pubspec are derived from it alone: a per-axis\n'
+    '             chain step states every axis that already landed plus its own\n'
+    '             (persistence, then persistence,capability, ...), never a step\n'
+    '             that drops an axis whose files the target still carries —\n'
+    '             that tree no longer resolves against the derived pubspec.';
+
+/// The `emit` report's selection suffix: empty for the all-axis default, so the
+/// default line is unchanged, and the stated names otherwise so a subset run
+/// cannot be mistaken for a full one (issue #201).
+String _axesSuffix(Set<SelfHostAxis> axes) {
+  if (axes.containsAll(SelfHostAxis.ordered)) return '';
+  final named = [
+    for (final axis in SelfHostAxis.ordered)
+      if (axes.contains(axis)) axis.wireName,
+  ];
+  return ' [axes: ${named.join(', ')}]';
+}
 
 /// Writes each file operation under [rootDir].
 Future<void> _writePackage(
@@ -157,7 +187,8 @@ Future<void> _writePackage(
   }
 }
 
-/// The parsed `--zuraffa` / `--zuraffa-flutter` / `--core-barrel` options.
+/// The parsed `--zuraffa` / `--zuraffa-flutter` / `--core-barrel` / `--axes`
+/// options.
 class _Options {
   const _Options({
     this.zuraffaDir,
@@ -165,6 +196,7 @@ class _Options {
     this.coreBarrel,
     this.strict = false,
     this.help = false,
+    this.axes,
   });
 
   final String? zuraffaDir;
@@ -177,6 +209,10 @@ class _Options {
   /// Whether `--help` was passed (print the `verify` usage and exit 0).
   final bool help;
 
+  /// The stated axis selection, or `null` when `--axes` was absent (which
+  /// means every axis — today's whole-facade emission, issue #201).
+  final Set<SelfHostAxis>? axes;
+
   /// Parses [args], throwing [CliUsageException] on a grammar error.
   ///
   /// A token that does not start with `--` is a stray positional and is
@@ -184,11 +220,14 @@ class _Options {
   /// value). Both `--flag value` and `--flag=value` forms are accepted for
   /// value-taking flags; `--strict` and `--help` are boolean and take none.
   /// Every grammar error throws so the [CliRunner] funnel prints the standard
-  /// per-command `--> fix:` line (issue #134 review).
+  /// per-command `--> fix:` line (issue #134 review), and an axis name outside
+  /// the vocabulary throws through that same funnel instead of being ignored
+  /// (issue #201).
   static _Options parse(List<String> args) {
     String? zuraffa;
     String? flutter;
     String? core;
+    Set<SelfHostAxis>? axes;
     var strict = false;
     var help = false;
     for (var i = 0; i < args.length; i++) {
@@ -224,6 +263,8 @@ class _Options {
           flutter = value;
         case '--core-barrel':
           core = value;
+        case '--axes':
+          axes = _parseAxes(value);
         default:
           throw CliUsageException('self-host: unknown option $name');
       }
@@ -234,7 +275,18 @@ class _Options {
       coreBarrel: core,
       strict: strict,
       help: help,
+      axes: axes,
     );
+  }
+
+  /// Parses one `--axes` value, rethrowing a vocabulary refusal as the
+  /// command's usage error.
+  static Set<SelfHostAxis> _parseAxes(String value) {
+    try {
+      return SelfHostAxis.parse(value);
+    } on SelfHostAxisFormatException catch (error) {
+      throw CliUsageException('self-host: ${error.message}');
+    }
   }
 }
 
