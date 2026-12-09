@@ -194,7 +194,7 @@ void main() {
         expect(
           source,
           contains(
-            'final Map<String, Result<Object?, AppFailure>> '
+            'final List<ZfaTaskRecoveryOutcome> '
             'startupTaskRecoveryResults',
           ),
         );
@@ -407,8 +407,7 @@ final class ZuraffaBootstrap {
     required ZfaWalJournal walJournal,
     required ZfaOutboxStorage outboxStorage,
     required Future<void> Function() closeStorage,
-    required Map<String, Result<Object?, AppFailure>>
-    startupTaskRecoveryResults,
+    required List<ZfaTaskRecoveryOutcome> startupTaskRecoveryResults,
   }) : _container = _container,
        _registry = _registry,
        taskRegistry = taskRegistry,
@@ -438,7 +437,7 @@ final class ZuraffaBootstrap {
 
   final Future<void> Function() _closeStorage;
 
-  final Map<String, Result<Object?, AppFailure>> startupTaskRecoveryResults;
+  final List<ZfaTaskRecoveryOutcome> startupTaskRecoveryResults;
 
   static Future<ZuraffaBootstrap> run(
     List<ZorphyEntityDescriptor> descriptors, {
@@ -496,6 +495,7 @@ final class ZuraffaBootstrap {
       final taskRunner = ZfaTaskRunner(
         storage: taskStorage,
         registry: taskRegistry,
+        ownerId: pid.toString(),
       );
       final idempotencyStore = ZfaIdempotencyStore(
         storage: idempotencyStorage,
@@ -520,7 +520,7 @@ final class ZuraffaBootstrap {
       }
       final startupTaskRecoveryResults = recoverOnStartup
           ? await taskRunner.resumeAll(effectiveContext)
-          : <String, Result<Object?, AppFailure>>{};
+          : <ZfaTaskRecoveryOutcome>[];
       await idempotencyStore.compactOlderThan(
         const Duration(hours: 24),
         context: effectiveContext,

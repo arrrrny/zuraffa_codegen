@@ -68,6 +68,7 @@ final class ZfaLayerSpec {
           'ZfaStreamUseCase',
           'ZfaSupervisor',
           'ZfaSyncOutbox',
+          'ZfaTaskRecoveryOutcome',
           'ZfaTaskRegistry',
           'ZfaTaskRunner',
           'ZfaUseCase',

@@ -49,10 +49,10 @@ void main() {
       );
       expect(
         core,
-        '^8.0.0-dev.14',
+        '^8.0.0-dev.15',
         reason:
             'zuraffa_core must be pinned to the currently published '
-            '8.0.0-dev.14 hosted release',
+            '8.0.0-dev.15 hosted release',
       );
     },
   );
@@ -72,52 +72,57 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      '8.0.0-dev.14',
+      '8.0.0-dev.15',
       reason:
-          'lock must pin the currently published zuraffa_core 8.0.0-dev.14 '
+          'lock must pin the currently published zuraffa_core 8.0.0-dev.15 '
           'hosted release',
     );
   });
 
-  test('pubspec declares the zorphy floors and the lock pins hosted 3.3.1', () {
-    // Two facts, named separately: the *declared* floors below, and the
-    // *locked* versions. `zorphy_annotation` declares the kernel's own
-    // `^3.3.1` floor; `zorphy` stays on its `^3.3.0` stable floor.
-    const constraint = {'zorphy': '3.3.0', 'zorphy_annotation': '3.3.1'};
-    const locked = {'zorphy': '3.3.1', 'zorphy_annotation': '3.3.1'};
-    final doc = _pubspec(File('pubspec.yaml'));
-    final deps = doc['dependencies'] as YamlMap;
-    for (final entry in constraint.entries) {
+  test(
+    'pubspec declares the zorphy floors and the lock pins hosted versions',
+    () {
+      // Two facts, named separately: the *declared* floors below, and the
+      // *locked* versions. `zorphy_annotation` declares the kernel's own
+      // `^3.3.1` floor; `zorphy` stays on its `^3.3.0` stable floor. The
+      // resolved lock follows the kernel: zuraffa_core 8.0.0-dev.15 requires
+      // `zorphy_annotation ^3.3.2`, while `zorphy` resolves independently.
+      const constraint = {'zorphy': '3.3.0', 'zorphy_annotation': '3.3.1'};
+      const locked = {'zorphy': '3.3.1', 'zorphy_annotation': '3.3.2'};
+      final doc = _pubspec(File('pubspec.yaml'));
+      final deps = doc['dependencies'] as YamlMap;
+      for (final entry in constraint.entries) {
+        expect(
+          deps[entry.key],
+          '^${entry.value}',
+          reason:
+              '${entry.key} must declare the hosted ^${entry.value} stable '
+              'release (the 3.0.0-dev.N prerelease line is retired)',
+        );
+      }
       expect(
-        deps[entry.key],
-        '^${entry.value}',
+        doc.containsKey('dependency_overrides'),
+        isFalse,
         reason:
-            '${entry.key} must declare the hosted ^${entry.value} stable '
-            'release (the 3.0.0-dev.N prerelease line is retired)',
+            'a published package must resolve zorphy from pub.dev, never a '
+            'git override',
       );
-    }
-    expect(
-      doc.containsKey('dependency_overrides'),
-      isFalse,
-      reason:
-          'a published package must resolve zorphy from pub.dev, never a '
-          'git override',
-    );
 
-    final lock = loadYaml(File('pubspec.lock').readAsStringSync()) as YamlMap;
-    final packages = lock['packages'] as YamlMap;
-    for (final entry in locked.entries) {
-      final lockedPkg = packages[entry.key] as YamlMap;
-      expect(lockedPkg['source'], 'hosted', reason: '${entry.key} source');
-      expect(
-        lockedPkg['version'],
-        entry.value,
-        reason: 'lock must pin ${entry.key} ${entry.value} hosted',
-      );
-      final description = lockedPkg['description'] as YamlMap;
-      expect(description['url'], 'https://pub.dev', reason: entry.key);
-    }
-  });
+      final lock = loadYaml(File('pubspec.lock').readAsStringSync()) as YamlMap;
+      final packages = lock['packages'] as YamlMap;
+      for (final entry in locked.entries) {
+        final lockedPkg = packages[entry.key] as YamlMap;
+        expect(lockedPkg['source'], 'hosted', reason: '${entry.key} source');
+        expect(
+          lockedPkg['version'],
+          entry.value,
+          reason: 'lock must pin ${entry.key} ${entry.value} hosted',
+        );
+        final description = lockedPkg['description'] as YamlMap;
+        expect(description['url'], 'https://pub.dev', reason: entry.key);
+      }
+    },
+  );
 
   test('pubspec declares none of the forbidden runtime packages', () {
     final doc = _pubspec(File('pubspec.yaml'));

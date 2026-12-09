@@ -65,6 +65,7 @@ void main() {
         // `registerUseCases`'s callback parameter.
         'ZfaSupervisor',
         // The public runtime fields.
+        'ZfaTaskRecoveryOutcome',
         'ZfaTaskRegistry',
         'ZfaTaskRunner',
         'ZfaIdempotencyStore',

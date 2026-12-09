@@ -14,9 +14,10 @@
 ///    from [DurableStorageFactory], or core's `InMemoryTaskStorage`) is opened
 ///    through its own `static Future<T> open(File file)` seam;
 ///  * `ZfaTaskRegistry` is core's hydrator registry, and
-///    `ZfaTaskRunner(storage:, registry:)` its executor;
+///    `ZfaTaskRunner(storage:, registry:, ownerId:)` its executor;
 ///  * `resumeAll()` is the runner's crash-recovery entry, answering one
-///    `Result` per interrupted task (Q26: recovery never aborts startup).
+///    `ZfaTaskRecoveryOutcome` per interrupted task (Q26: recovery never
+///    aborts startup).
 ///
 /// Emission is 100% `package:code_builder` (zero `StringBuffer`),
 /// byte-deterministic, and refuses an `*Impl` name with an [ArgumentError].
@@ -218,17 +219,15 @@ final class BootstrapAstEmitter {
     final tasks = _validateTasks(spec.tasks);
     final embedded = spec.embeddedBackend;
 
-    // `dart:io` is named only by `open(File)` and the embedded storage class;
-    // an in-memory bootstrap declares neither, and an unused import is an
-    // error under `--fatal-infos`.
-    final takesFile = spec.backend != BootstrapStorageBackend.inMemory;
+    // `dart:io` is named by `open(File)` and by the runner's process owner id;
+    // an in-memory bootstrap still names `pid`, so the import is never unused.
 
     // One import per URI: the embedded backend shares `dart:io` and
     // `durable.dart` with the bootstrap, and a duplicate is a warning under
     // `--fatal-infos`. A linked set keeps first-seen emission order.
     final importUris = <String>{
       if (embedded != null) ...DurableStorageFactory.importUris,
-      if (takesFile) 'dart:io',
+      'dart:io',
       // `resumeAll` names `Result`, `AppFailure` and `ZfaContext`, which only
       // the runtime kernel exports; `durable.dart` stays isolated from it by
       // contract, so the bootstrap imports both.
@@ -505,6 +504,11 @@ final class BootstrapAstEmitter {
   /// Mirrors the storage backends' own `open` seam. A file-backed backend
   /// requires the `File` it persists to; the in-memory backend opens nothing.
   ///
+  /// [ownerId] is the identity the task runner leases tasks under. The host
+  /// supplies it when a stable replica identity matters (a crashed process's
+  /// successor resumes inside the old lease only when it presents the same
+  /// owner); it defaults to this process's `pid`.
+  ///
   /// Every registered task is a required FACTORY `UseCase Function(ZfaTaskRunner
   /// runner)`. The bootstrap mints the runner first and builds each use case on
   /// it, so a direct call and the crash-recovery sweep share one storage; a use
@@ -539,6 +543,12 @@ final class BootstrapAstEmitter {
       );
     }
     m.optionalParameters.addAll([
+      Parameter((p) {
+        p
+          ..name = 'ownerId'
+          ..type = refer('String?')
+          ..named = true;
+      }),
       for (final task in tasks)
         Parameter((p) {
           p
@@ -576,6 +586,11 @@ final class BootstrapAstEmitter {
                   .call(const <Expression>[], <String, Expression>{
                     'storage': refer('storage'),
                     'registry': refer('registry'),
+                    'ownerId': refer('ownerId').ifNullThen(
+                      refer('pid')
+                          .property('toString')
+                          .call(const <Expression>[]),
+                    ),
                   }),
             )
             .statement,
@@ -602,8 +617,8 @@ final class BootstrapAstEmitter {
     });
   });
 
-  /// `resumeAll(ZfaContext)`: crash recovery, one `Result` per interrupted
-  /// task.
+  /// `resumeAll(ZfaContext)`: crash recovery, one [ZfaTaskRecoveryOutcome] per
+  /// interrupted task.
   ///
   /// Takes the caller's [ZfaContext] rather than minting a root one, so the
   /// recovery sweep is cancelled, traced and clocked like any other dispatch
@@ -611,7 +626,7 @@ final class BootstrapAstEmitter {
   Method _resumeAllMethod() => Method((m) {
     m
       ..name = 'resumeAll'
-      ..returns = refer('Future<Map<String, Result<Object?, AppFailure>>>')
+      ..returns = refer('Future<List<ZfaTaskRecoveryOutcome>>')
       ..requiredParameters.add(
         Parameter((p) {
           p
