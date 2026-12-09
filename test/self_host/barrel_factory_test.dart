@@ -97,6 +97,7 @@ export 'package:zorphy_annotation/zorphy_annotation.dart'
 export 'package:zuraffa_core/zuraffa_core.dart'
     show
         AppFailure,
+        BoundaryViolationFailure,
         FileWalPersistenceDescriptor,
         HiveCePersistenceDescriptor,
         InMemoryPersistenceDescriptor,

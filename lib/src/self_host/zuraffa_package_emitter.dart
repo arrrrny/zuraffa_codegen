@@ -208,7 +208,7 @@ final class ZuraffaPackageEmitter {
       '}\n';
 
   /// Adds every content-bearing [ops] entry to [files], skipping any operation
-  /// that carries no content — the single guard the five axis loops share so
+  /// that carries no content — the single guard the six axis loops share so
   /// none repeats a `content!` non-null assertion.
   static void _addAll(Map<String, String> files, Iterable<FileOperation> ops) {
     for (final op in ops) {

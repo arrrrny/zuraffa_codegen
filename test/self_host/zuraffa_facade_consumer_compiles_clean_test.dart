@@ -1,9 +1,10 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
+
+import '../support/zuraffa_core_gate.dart';
 
 /// Consumer-side compiles-clean gate for the `package:zuraffa` facade barrel.
 ///
@@ -28,7 +29,7 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 /// the other three are the facade's own `lib/src/route/route_runtime.dart`.
 void main() {
   test('an app importing only package:zuraffa can use the bootstrap', () async {
-    final coreRoot = _zuraffaCorePackageRoot();
+    final coreRoot = zuraffaCorePackageRoot();
     if (coreRoot == null) {
       markTestSkipped(
         'zuraffa_core package root not resolvable from package_config.json — '
@@ -52,7 +53,7 @@ void main() {
       file.parent.createSync(recursive: true);
       file.writeAsStringSync(op.content!);
     }
-    _overrideCore(facade, coreRoot);
+    overrideCore(facade, coreRoot);
 
     final consumer = Directory('${temp.path}/app')..createSync();
     File('${consumer.path}/pubspec.yaml').writeAsStringSync(
@@ -174,41 +175,3 @@ ZuraffaRouteState routeState() => const ZuraffaRouteState(
 );
 ''';
 
-/// Appends a `dependency_overrides` block resolving `zuraffa_core` to
-/// [coreRoot] in the emitted facade's pubspec, so the consumer measures the
-/// emitted code against the kernel it was read from.
-void _overrideCore(Directory facade, Directory coreRoot) {
-  final pubspec = File('${facade.path}/pubspec.yaml');
-  pubspec.writeAsStringSync(
-    '${pubspec.readAsStringSync()}'
-    'dependency_overrides:\n'
-    '  zuraffa_core:\n'
-    '    path: ${coreRoot.path}\n',
-  );
-}
-
-/// Resolves the `zuraffa_core` package root from this package's resolved
-/// `package_config.json`, or `null` when it cannot be found.
-Directory? _zuraffaCorePackageRoot() {
-  final config = File('.dart_tool/package_config.json');
-  if (!config.existsSync()) return null;
-  try {
-    final decoded = jsonDecode(config.readAsStringSync());
-    if (decoded is! Map) return null;
-    final packages = decoded['packages'];
-    if (packages is! List) return null;
-    for (final entry in packages) {
-      if (entry is Map && entry['name'] == 'zuraffa_core') {
-        final uri = entry['rootUri'] as String?;
-        if (uri == null) return null;
-        var path = uri;
-        if (path.startsWith('file://')) path = path.substring('file://'.length);
-        final dir = Directory(path);
-        return dir.existsSync() ? dir : null;
-      }
-    }
-  } on FormatException {
-    return null;
-  }
-  return null;
-}

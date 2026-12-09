@@ -59,6 +59,7 @@ final class ZfaLayerSpec {
       <String, List<String>>{
         SpecUrls.zuraffaCore: <String>[
           'AppFailure',
+          'BoundaryViolationFailure',
           'FileWalPersistenceDescriptor',
           'HiveCePersistenceDescriptor',
           'InMemoryPersistenceDescriptor',

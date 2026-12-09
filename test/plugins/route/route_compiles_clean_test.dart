@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:code_builder/code_builder.dart';
@@ -9,6 +8,8 @@ import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/plugins/route/route_plugin.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
+
+import '../../support/zuraffa_core_gate.dart';
 
 /// Compiles-clean gate for the route emitter (AGENTS.md rules 4 and 15 /
 /// arrrrny/zuraffa_codegen#125, #239).
@@ -39,7 +40,7 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 /// hide behind the facade's re-export.
 void main() {
   test('the emitted route surface compiles against the emitted facade', () {
-    final coreRoot = _zuraffaCorePackageRoot();
+    final coreRoot = zuraffaCorePackageRoot();
     if (coreRoot == null) {
       markTestSkipped(
         'zuraffa_core package root not resolvable from package_config.json — '
@@ -64,7 +65,7 @@ void main() {
       file.parent.createSync(recursive: true);
       file.writeAsStringSync(op.content!);
     }
-    _overrideCore(facade, coreRoot);
+    overrideCore(facade, coreRoot);
 
     // A consumer application: the emitted route surface plus the app-side
     // guard and stub the generator legitimately does not emit.
@@ -177,42 +178,3 @@ const _spec = RouteSpec(
   guards: ['SignedInGuard'],
 );
 
-/// Appends a `dependency_overrides` block resolving `zuraffa_core` to
-/// [coreRoot] in the emitted facade's pubspec, so the gate measures the emitted
-/// code against the kernel the manifest was read from.
-void _overrideCore(Directory facade, Directory coreRoot) {
-  final pubspec = File('${facade.path}/pubspec.yaml');
-  pubspec.writeAsStringSync(
-    '${pubspec.readAsStringSync()}'
-    'dependency_overrides:\n'
-    '  zuraffa_core:\n'
-    '    path: ${coreRoot.path}\n',
-  );
-}
-
-/// Resolves the `zuraffa_core` package root from this package's resolved
-/// `package_config.json`, or `null` when it cannot be found.
-Directory? _zuraffaCorePackageRoot() {
-  final config = File('.dart_tool/package_config.json');
-  if (!config.existsSync()) return null;
-  try {
-    final decoded = jsonDecode(config.readAsStringSync());
-    if (decoded is! Map) return null;
-    final packages = decoded['packages'];
-    if (packages is! List) return null;
-    for (final entry in packages) {
-      if (entry is Map && entry['name'] == 'zuraffa_core') {
-        final uri = entry['rootUri'] as String?;
-        if (uri == null) return null;
-        final base = config.parent.parent.uri;
-        final resolved = base.resolve(uri);
-        if (resolved.scheme != 'file') return null;
-        final dir = Directory.fromUri(resolved);
-        return dir.existsSync() ? dir : null;
-      }
-    }
-  } on FormatException {
-    return null;
-  }
-  return null;
-}
