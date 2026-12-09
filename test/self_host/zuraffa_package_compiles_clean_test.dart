@@ -39,38 +39,81 @@ void main() {
       coreBarrelPath: '${coreRoot.path}/lib/zuraffa_core.dart',
     ).read();
 
-    final temp = await Directory.systemTemp.createTemp('zcg_zuraffa_compiles_');
-    addTearDown(() {
-      if (temp.existsSync()) temp.deleteSync(recursive: true);
-    });
-
-    for (final op in ZuraffaPackageEmitter().emit(manifest)) {
-      final file = File('${temp.path}/${op.path}');
-      await file.parent.create(recursive: true);
-      await file.writeAsString(op.content!);
-    }
-    _overrideCore(temp, coreRoot);
-
-    final pubCache = Platform.environment['PUB_CACHE'];
-    final get = await Process.run(
-      Platform.resolvedExecutable,
-      ['pub', 'get'],
-      workingDirectory: temp.path,
-      environment: {
-        if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
-      },
-    );
-    expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
-
-    final analyze = await Process.run(Platform.resolvedExecutable, [
-      'analyze',
-    ], workingDirectory: temp.path);
-    expect(
-      analyze.exitCode,
-      0,
-      reason: 'emitted output does not analyze clean:\n${analyze.stdout}',
-    );
+    await _expectEmittedPackageAnalyzesClean(manifest, coreRoot);
   });
+
+  test('the facade emitted for a narrowed manifest analyzes clean', () async {
+    // `capabilities` drives emission (issue #241), so the emitted package must
+    // be coherent for a manifest that declares fewer capabilities than the
+    // default. Measured at 917b670 with `capabilities: [session]`, the emitted
+    // `test/smoke_test.dart` still named `SystemClockProvider` — a class no
+    // emitted file declared and the barrel did not export — so the facade's own
+    // `dart test` did not compile (issue #242).
+    final coreRoot = _zuraffaCorePackageRoot();
+    if (coreRoot == null) {
+      markTestSkipped(
+        'zuraffa_core package root not resolvable from package_config.json — '
+        'the compiles-clean gate needs the resolved zuraffa_core dependency',
+      );
+      return;
+    }
+
+    final full = ManifestReader(
+      coreBarrelPath: '${coreRoot.path}/lib/zuraffa_core.dart',
+    ).read();
+    final narrowed = Manifest(
+      coreVersion: full.coreVersion,
+      publicSurface: full.publicSurface,
+      capabilities: const <CapabilityDescriptor>[
+        CapabilityDescriptor(name: 'session'),
+      ],
+      bridges: full.bridges,
+      runtimeDependencies: full.runtimeDependencies,
+      zorphyAnnotationConstraint: full.zorphyAnnotationConstraint,
+    );
+
+    await _expectEmittedPackageAnalyzesClean(narrowed, coreRoot);
+  });
+}
+
+/// Emits [manifest] into a temp package, resolves it, and asserts the real
+/// analyzer passes over the whole tree — the emitted `lib/` and its own
+/// `test/smoke_test.dart`.
+Future<void> _expectEmittedPackageAnalyzesClean(
+  Manifest manifest,
+  Directory coreRoot,
+) async {
+  final temp = await Directory.systemTemp.createTemp('zcg_zuraffa_compiles_');
+  addTearDown(() {
+    if (temp.existsSync()) temp.deleteSync(recursive: true);
+  });
+
+  for (final op in ZuraffaPackageEmitter().emit(manifest)) {
+    final file = File('${temp.path}/${op.path}');
+    await file.parent.create(recursive: true);
+    await file.writeAsString(op.content!);
+  }
+  _overrideCore(temp, coreRoot);
+
+  final pubCache = Platform.environment['PUB_CACHE'];
+  final get = await Process.run(
+    Platform.resolvedExecutable,
+    ['pub', 'get'],
+    workingDirectory: temp.path,
+    environment: {
+      if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+    },
+  );
+  expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+
+  final analyze = await Process.run(Platform.resolvedExecutable, [
+    'analyze',
+  ], workingDirectory: temp.path);
+  expect(
+    analyze.exitCode,
+    0,
+    reason: 'emitted output does not analyze clean:\n${analyze.stdout}',
+  );
 }
 
 /// Appends a `dependency_overrides` block resolving `zuraffa_core` to

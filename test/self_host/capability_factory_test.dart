@@ -400,5 +400,82 @@ final class PersistedSessionProvider implements SessionService {
             'nothing — that silence is how six dead capabilities survived',
       );
     });
+
+    test('emit rejects a call that passes both providers and capabilities', () {
+      expect(
+        () => const CapabilityFactory().emit(
+          coreVersion: '8.0.0-dev.13',
+          providers: const <CapabilityProvider>[CapabilityProvider.systemClock],
+          capabilities: const <String>['session'],
+        ),
+        throwsA(isA<ArgumentError>()),
+        reason:
+            'silently preferring one argument leaves the caller believing the '
+            'other was honoured (issue #241 nit, #242)',
+      );
+    });
+
+    test('dependenciesOf names the packages the emitted providers import', () {
+      expect(
+        CapabilityFactory.dependenciesOf(const <CapabilityProvider>[]),
+        isEmpty,
+        reason: 'no provider imports anything outside the kernel',
+      );
+      expect(
+        CapabilityFactory.dependenciesOf(const <CapabilityProvider>[
+          CapabilityProvider.sha256CryptoHash,
+        ]),
+        <String>{'crypto'},
+      );
+      expect(
+        CapabilityFactory.dependenciesOf(const <CapabilityProvider>[
+          CapabilityProvider.uuidRandomId,
+        ]),
+        <String>{'uuid'},
+      );
+      expect(
+        CapabilityFactory.dependenciesOf(const <CapabilityProvider>[
+          CapabilityProvider.inMemorySession,
+          CapabilityProvider.mapI18n,
+        ]),
+        isEmpty,
+        reason:
+            'the session and i18n providers import only package:zuraffa_core, '
+            'so they add no runtime dependency (issue #242)',
+      );
+      expect(
+        CapabilityFactory.dependenciesOf(CapabilityProvider.values),
+        <String>{'crypto', 'uuid'},
+      );
+    });
+
+    test('dependenciesOf matches the imports each provider emits', () {
+      // The emitted pubspec is rendered from `dependenciesOf`, while the files
+      // are rendered from the provider bodies. The two must name the same
+      // packages, or the facade declares a dependency nothing imports — or
+      // imports one it never declared (issue #242).
+      for (final provider in CapabilityProvider.values) {
+        final source = const CapabilityFactory()
+            .emit(
+              coreVersion: '8.0.0-dev.13',
+              providers: <CapabilityProvider>[provider],
+            )
+            .single
+            .content!;
+        final imported =
+            RegExp(r"import 'package:([a-z0-9_]+)/")
+                .allMatches(source)
+                .map((match) => match.group(1)!)
+                .toSet()
+              ..remove('zuraffa_core');
+        expect(
+          imported,
+          CapabilityFactory.dependenciesOf(<CapabilityProvider>[provider]),
+          reason:
+              '$provider imports $imported but declares '
+              '${CapabilityFactory.dependenciesOf(<CapabilityProvider>[provider])}',
+        );
+      }
+    });
   });
 }

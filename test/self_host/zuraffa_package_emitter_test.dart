@@ -226,6 +226,169 @@ void main() {
       expect(variantBridges.bridgeSymbols, <String>['ControlledWidget']);
     });
 
+    test('the smoke test names only a provider the manifest emitted', () {
+      // The emitted `test/smoke_test.dart` is the facade's own `dart test`
+      // (`zfa self-host verify`, issue #128). Once capabilities drive emission
+      // (issue #241 / #242), a probe naming a provider the manifest did not ask
+      // for makes that test not compile — measured at 917b670 with
+      // `capabilities: [session]`, where the smoke test still named
+      // `SystemClockProvider`.
+      const subsets = <List<CapabilityDescriptor>>[
+        <CapabilityDescriptor>[],
+        <CapabilityDescriptor>[CapabilityDescriptor(name: 'clock')],
+        <CapabilityDescriptor>[CapabilityDescriptor(name: 'crypto_hash')],
+        <CapabilityDescriptor>[CapabilityDescriptor(name: 'i18n')],
+        <CapabilityDescriptor>[CapabilityDescriptor(name: 'random_id')],
+        <CapabilityDescriptor>[CapabilityDescriptor(name: 'session')],
+        <CapabilityDescriptor>[
+          CapabilityDescriptor(name: 'clock'),
+          CapabilityDescriptor(name: 'crypto_hash'),
+          CapabilityDescriptor(name: 'i18n'),
+          CapabilityDescriptor(name: 'random_id'),
+          CapabilityDescriptor(name: 'session'),
+        ],
+      ];
+
+      for (final capabilities in subsets) {
+        final files = emitMap(
+          Manifest(
+            coreVersion: '8.0.0-dev.13',
+            publicSurface: const ['ZfaContext'],
+            capabilities: capabilities,
+            bridges: const [],
+          ),
+        );
+        final smoke = files['test/smoke_test.dart']!;
+        final named = RegExp(r'\b[A-Z][A-Za-z0-9]*Provider\b')
+            .allMatches(smoke)
+            .map((match) => match.group(0)!)
+            .toSet();
+
+        if (capabilities.isEmpty) {
+          expect(
+            named,
+            isEmpty,
+            reason:
+                'a manifest that declares no capability emits no capability '
+                'provider, so the smoke test can probe none',
+          );
+          continue;
+        }
+
+        expect(
+          named,
+          isNotEmpty,
+          reason:
+              'the smoke test must exercise a real emitted axis provider, so '
+              'the facade proves its axis surface for $capabilities',
+        );
+        for (final name in named) {
+          expect(
+            files.entries.any(
+              (entry) =>
+                  entry.key.endsWith('.dart') &&
+                  entry.key != 'test/smoke_test.dart' &&
+                  entry.value.contains('class $name '),
+            ),
+            isTrue,
+            reason:
+                'test/smoke_test.dart names $name, which no emitted file '
+                'declares — a facade emitted for $capabilities whose own '
+                '`dart test` cannot compile (issue #242)',
+          );
+        }
+      }
+    });
+
+    test('every declared dependency is imported, for any capability set', () {
+      // The dependency gate (`zuraffa_dependency_gate_test.dart`) emits only the
+      // full-capability fixture, so a dependency the narrowed set cannot import
+      // stayed invisible (issue #242). This runs the same invariant over every
+      // single-capability subset.
+      const subsets = <List<CapabilityDescriptor>>[
+        <CapabilityDescriptor>[],
+        <CapabilityDescriptor>[CapabilityDescriptor(name: 'clock')],
+        <CapabilityDescriptor>[CapabilityDescriptor(name: 'crypto_hash')],
+        <CapabilityDescriptor>[CapabilityDescriptor(name: 'i18n')],
+        <CapabilityDescriptor>[CapabilityDescriptor(name: 'random_id')],
+        <CapabilityDescriptor>[CapabilityDescriptor(name: 'session')],
+      ];
+
+      for (final capabilities in subsets) {
+        final files = emitMap(
+          Manifest(
+            coreVersion: '8.0.0-dev.13',
+            publicSurface: const ['ZfaContext'],
+            capabilities: capabilities,
+            bridges: const [],
+          ),
+        );
+        final doc = loadYaml(files['pubspec.yaml']!) as YamlMap;
+        final deps = (doc['dependencies'] as YamlMap).keys.cast<String>();
+        final dartSources = files.entries
+            .where((entry) => entry.key.endsWith('.dart'))
+            .map((entry) => entry.value)
+            .join('\n');
+
+        for (final dep in deps) {
+          expect(
+            dartSources.contains('package:$dep/'),
+            isTrue,
+            reason:
+                'dependency "$dep" is declared for $capabilities but no '
+                'emitted file imports package:$dep/ (issue #242)',
+          );
+        }
+      }
+    });
+
+    test('the emitted dependency set follows the resolved capabilities', () {
+      Map<String, String> dependencies(
+        List<CapabilityDescriptor> capabilities,
+      ) {
+        final files = emitMap(
+          Manifest(
+            coreVersion: '8.0.0-dev.13',
+            publicSurface: const ['ZfaContext'],
+            capabilities: capabilities,
+            bridges: const [],
+          ),
+        );
+        final doc = loadYaml(files['pubspec.yaml']!) as YamlMap;
+        return (doc['dependencies'] as YamlMap).map(
+          (key, value) => MapEntry(key as String, value as String),
+        );
+      }
+
+      const session = <CapabilityDescriptor>[
+        CapabilityDescriptor(name: 'session'),
+      ];
+      const cryptoHash = <CapabilityDescriptor>[
+        CapabilityDescriptor(name: 'crypto_hash'),
+      ];
+      const randomId = <CapabilityDescriptor>[
+        CapabilityDescriptor(name: 'random_id'),
+      ];
+
+      expect(
+        dependencies(session).keys.toList()..sort(),
+        <String>['zorphy_annotation', 'zuraffa_core'],
+        reason:
+            'a facade without a SHA-256 or UUID provider imports neither '
+            'crypto nor uuid, so it must not declare them (issue #242)',
+      );
+      expect(dependencies(cryptoHash).keys, contains('crypto'));
+      expect(dependencies(cryptoHash).keys, isNot(contains('uuid')));
+      expect(dependencies(randomId).keys, contains('uuid'));
+      expect(dependencies(randomId).keys, isNot(contains('crypto')));
+      expect(
+        dependencies(cryptoHash)['crypto'],
+        '^3.0.0',
+        reason: 'the constraint stays owned by the manifest boundary',
+      );
+      expect(dependencies(randomId)['uuid'], '^4.0.0');
+    });
+
     test('golden: the system clock provider is pinned byte-for-byte', () {
       final provider = emitMap(
         manifest,

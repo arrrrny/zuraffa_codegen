@@ -15,6 +15,14 @@
 /// (`ClockService`, `RandomIdService`, `CryptoHashService`, `I18nService`,
 /// `SessionService`) with a deterministic test double and a production variant.
 ///
+/// The eight providers are grouped into the five capabilities a manifest
+/// declares ([capabilityProviders]): `clock` and `random_id` each own a
+/// test-double/production pair, `crypto_hash`, `i18n` and `session` own two
+/// providers. The manifest's capability list is the axis that decides which of
+/// these files exist, so this factory is also the single owner of the external
+/// packages they pull in ([dependenciesOf]) — a facade that omits `crypto_hash`
+/// imports no `package:crypto/`, and must therefore declare no `crypto`.
+///
 /// Emission is 100% `package:code_builder` (zero `StringBuffer`), byte-deterministic,
 /// and each provider imports only `package:zuraffa_core` plus the single external
 /// driver package it needs (`uuid`, `crypto`) — no cross-factory imports (leaf axis).
@@ -112,15 +120,55 @@ final class CapabilityFactory {
 
   /// Plans the capability provider files for [capabilities] (or an explicit
   /// [providers] list) in sorted path order.
+  ///
+  /// Pass one of the two, never both: `providers` is the already-resolved set
+  /// (the emitter resolves the manifest once and reuses it for the pubspec and
+  /// the smoke test), `capabilities` is resolved here. Passing both used to
+  /// silently ignore `providers` (`arrrrny/zuraffa_codegen#241` nit, #242), so
+  /// the caller believed a set it did not get.
   List<FileOperation> emit({
     required String coreVersion,
     List<CapabilityProvider>? providers,
     List<String>? capabilities,
   }) {
+    if (providers != null && capabilities != null) {
+      throw ArgumentError(
+        'pass either `providers` (already resolved) or `capabilities` '
+        '(resolved here), not both — capabilities take precedence, so the '
+        'providers list would be silently dropped (issue #242)',
+      );
+    }
     final resolved = capabilities == null
         ? (providers ?? CapabilityProvider.values)
         : CapabilityFactory.resolve(capabilities);
     return _emitProviders(coreVersion: coreVersion, providers: resolved);
+  }
+
+  /// The external pub packages each provider imports, keyed by provider.
+  ///
+  /// [_imports] is where a provider declares its imports; this map is the
+  /// pub-name projection the emitted `pubspec.yaml` is rendered from, so a
+  /// facade that omits `crypto_hash` / `random_id` declares neither `crypto`
+  /// nor `uuid` — a declared-but-unimported dependency is exactly what the
+  /// dependency gate forbids (`test/self_host/zuraffa_dependency_gate_test.dart`,
+  /// issue #242). A provider absent from this map imports only
+  /// `package:zuraffa_core`.
+  static const Map<CapabilityProvider, List<String>> _kDependencies =
+      <CapabilityProvider, List<String>>{
+        CapabilityProvider.uuidRandomId: <String>['uuid'],
+        CapabilityProvider.sha256CryptoHash: <String>['crypto'],
+      };
+
+  /// The external pub packages [providers] import, sorted.
+  ///
+  /// The set the emitted `pubspec.yaml` may declare from — the capability
+  /// factory owns it, never the emitter's literal.
+  static Set<String> dependenciesOf(Iterable<CapabilityProvider> providers) {
+    final dependencies = <String>{};
+    for (final provider in providers) {
+      dependencies.addAll(_kDependencies[provider] ?? const <String>[]);
+    }
+    return dependencies;
   }
 
   /// Plans the provider files for an already-resolved [providers] list.
