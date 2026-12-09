@@ -177,4 +177,3 @@ const _spec = RouteSpec(
   pathParameters: {'id': 'String'},
   guards: ['SignedInGuard'],
 );
-

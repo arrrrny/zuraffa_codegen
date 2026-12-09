@@ -174,4 +174,3 @@ ZuraffaRouteState routeState() => const ZuraffaRouteState(
   pathParameters: <String, String>{'id': '42'},
 );
 ''';
-
