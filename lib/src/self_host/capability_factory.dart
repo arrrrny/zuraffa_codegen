@@ -1,7 +1,8 @@
 /// The Layer 3 capability-axis factory (ZCG-011 / issue #110).
 ///
 /// [CapabilityFactory] emits the eight `Service -> Provider` implementations
-/// for Layer 3 (`package:zuraffa`):
+/// Layer 3 **can** emit (`package:zuraffa`), the set a manifest's
+/// `Manifest.capabilities` selects from:
 /// - `lib/src/capabilities/system_clock_provider.dart`
 /// - `lib/src/capabilities/virtual_clock_provider.dart`
 /// - `lib/src/capabilities/uuid_random_id_provider.dart`
@@ -10,6 +11,12 @@
 /// - `lib/src/capabilities/map_i18n_provider.dart`
 /// - `lib/src/capabilities/in_memory_session_provider.dart`
 /// - `lib/src/capabilities/persisted_session_provider.dart`
+///
+/// The capability axis is load-bearing: a declared capability selects its
+/// providers, a name without one fails closed, and the emitted dependency set
+/// follows from the providers actually emitted
+/// ([providerDependencies]) — so a capability-free or narrowed manifest never
+/// declares a package no emitted file imports.
 ///
 /// Each provider is a `final class` implementing its Layer 1 service interface
 /// (`ClockService`, `RandomIdService`, `CryptoHashService`, `I18nService`,
@@ -90,6 +97,43 @@ final class CapabilityFactory {
   static List<String> get capabilityNames =>
       capabilityProviders.keys.toList()..sort();
 
+  /// The runtime package each provider imports — the dependency half of the
+  /// capability axis.
+  ///
+  /// A provider is emitted only when its capability is declared, so the
+  /// facade's declared dependency set is a function of the *emitted* providers
+  /// rather than a static map (`arrrrny/zuraffa_codegen#243`). A provider
+  /// absent from this map imports `dart:` libraries and `package:zuraffa_core`
+  /// only.
+  static const Map<CapabilityProvider, String> providerDependencies =
+      <CapabilityProvider, String>{
+        CapabilityProvider.sha256CryptoHash: 'crypto',
+        CapabilityProvider.uuidRandomId: 'uuid',
+      };
+
+  /// The runtime packages [providers] import — sorted, de-duplicated, and
+  /// empty when every provider needs only `zuraffa_core`.
+  static List<String> runtimeDependencies(List<CapabilityProvider> providers) {
+    final packages = <String>{};
+    for (final provider in providers) {
+      final package = providerDependencies[provider];
+      if (package != null) packages.add(package);
+    }
+    return packages.toList()..sort();
+  }
+
+  /// The public class name emitted for [provider], e.g. `SystemClockProvider`.
+  static String className(CapabilityProvider provider) => switch (provider) {
+    CapabilityProvider.systemClock => 'SystemClockProvider',
+    CapabilityProvider.virtualClock => 'VirtualClockProvider',
+    CapabilityProvider.uuidRandomId => 'UuidRandomIdProvider',
+    CapabilityProvider.seededRandomId => 'SeededRandomIdProvider',
+    CapabilityProvider.sha256CryptoHash => 'Sha256CryptoHashProvider',
+    CapabilityProvider.mapI18n => 'MapI18nProvider',
+    CapabilityProvider.inMemorySession => 'InMemorySessionProvider',
+    CapabilityProvider.persistedSession => 'PersistedSessionProvider',
+  };
+
   /// Resolves [capabilities] to their providers, failing closed on an unknown
   /// name — a declared capability without an emitter is a manifest bug, not an
   /// empty emission.
@@ -117,6 +161,13 @@ final class CapabilityFactory {
     List<CapabilityProvider>? providers,
     List<String>? capabilities,
   }) {
+    if (providers != null && capabilities != null) {
+      throw ArgumentError(
+        'Pass `providers` or `capabilities`, never both: a capability list '
+        'resolves through `capabilityProviders`, an explicit provider list is '
+        'already resolved, and silently preferring one drops the other',
+      );
+    }
     final resolved = capabilities == null
         ? (providers ?? CapabilityProvider.values)
         : CapabilityFactory.resolve(capabilities);
@@ -154,18 +205,6 @@ final class CapabilityFactory {
     CapabilityProvider.persistedSession => 'persisted_session_provider',
   };
 
-  /// The class name for [provider].
-  String _className(CapabilityProvider provider) => switch (provider) {
-    CapabilityProvider.systemClock => 'SystemClockProvider',
-    CapabilityProvider.virtualClock => 'VirtualClockProvider',
-    CapabilityProvider.uuidRandomId => 'UuidRandomIdProvider',
-    CapabilityProvider.seededRandomId => 'SeededRandomIdProvider',
-    CapabilityProvider.sha256CryptoHash => 'Sha256CryptoHashProvider',
-    CapabilityProvider.mapI18n => 'MapI18nProvider',
-    CapabilityProvider.inMemorySession => 'InMemorySessionProvider',
-    CapabilityProvider.persistedSession => 'PersistedSessionProvider',
-  };
-
   /// The Layer 1 service interface implemented by [provider].
   String _serviceInterface(CapabilityProvider provider) => switch (provider) {
     CapabilityProvider.systemClock ||
@@ -180,7 +219,7 @@ final class CapabilityFactory {
 
   /// Emits one `final class <ClassName> implements <Service>` with real bodies.
   String _emitProvider(String coreVersion, CapabilityProvider provider) {
-    final className = _className(provider);
+    final className = CapabilityFactory.className(provider);
     final service = _serviceInterface(provider);
     final spec = Library((lib) {
       lib.directives.addAll(_imports(provider));

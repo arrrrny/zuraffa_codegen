@@ -30,35 +30,54 @@ void main() {
     bridges: [],
   );
 
+  // The gate used to emit the full-capability fixture only, so a narrowed
+  // manifest — the exact shape `Manifest.capabilities` can now express — was
+  // never measured (`arrrrny/zuraffa_codegen#243`).
+  const narrowed = Manifest(
+    coreVersion: '8.0.0-dev.5',
+    publicSurface: ['Result', 'ZfaContext'],
+    capabilities: [CapabilityDescriptor(name: 'session')],
+    bridges: [],
+  );
+
+  for (final fixture in {'full': manifest, 'narrowed': narrowed}.entries) {
+    gate(fixture.key, fixture.value);
+  }
+}
+
+void gate(String name, Manifest manifest) {
   Map<String, String> emitMap() => {
     for (final op in ZuraffaPackageEmitter().emit(manifest))
       op.path: op.content!,
   };
 
-  test('every pubspec dependency is imported by an emitted Dart file', () {
-    final files = emitMap();
-    final pubspec = loadYaml(files['pubspec.yaml']!) as YamlMap;
-    final deps = (pubspec['dependencies'] as YamlMap).keys
-        .cast<String>()
-        .toList();
-    final dartSources = files.entries
-        .where((e) => e.key.endsWith('.dart'))
-        .map((e) => e.value)
-        .join('\n');
+  test(
+    '[$name] every pubspec dependency is imported by an emitted Dart file',
+    () {
+      final files = emitMap();
+      final pubspec = loadYaml(files['pubspec.yaml']!) as YamlMap;
+      final deps = (pubspec['dependencies'] as YamlMap).keys
+          .cast<String>()
+          .toList();
+      final dartSources = files.entries
+          .where((e) => e.key.endsWith('.dart'))
+          .map((e) => e.value)
+          .join('\n');
 
-    expect(deps, isNotEmpty, reason: 'the facade must declare dependencies');
-    for (final dep in deps) {
-      expect(
-        dartSources.contains('package:$dep/'),
-        isTrue,
-        reason:
-            'dependency "$dep" is declared in pubspec.yaml but no emitted '
-            'file imports package:$dep/ — the dependency gate (#128) fails',
-      );
-    }
-  });
+      expect(deps, isNotEmpty, reason: 'the facade must declare dependencies');
+      for (final dep in deps) {
+        expect(
+          dartSources.contains('package:$dep/'),
+          isTrue,
+          reason:
+              'dependency "$dep" is declared in pubspec.yaml but no emitted '
+              'file imports package:$dep/ — the dependency gate (#128) fails',
+        );
+      }
+    },
+  );
 
-  test('no emitted Dart file is an empty class', () {
+  test('[$name] no emitted Dart file is an empty class', () {
     final files = emitMap();
     // Assumption: this regex is a heuristic for the stubbed-adapter shape
     // `class X {}` the façade shipped before #128. It also matches a legitimate

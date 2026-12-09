@@ -226,6 +226,88 @@ void main() {
       expect(variantBridges.bridgeSymbols, <String>['ControlledWidget']);
     });
 
+    test('the emitted smoke test only names providers the manifest emits', () {
+      // The emitted facade must compile its OWN `dart test`: `_smokeTest` used
+      // to hardcode `SystemClockProvider`, so a manifest without `clock` (a
+      // required public field) emitted a facade whose tests did not compile
+      // (`arrrrny/zuraffa_codegen#243`).
+      const onlySession = Manifest(
+        coreVersion: '8.0.0-dev.13',
+        publicSurface: ['Result', 'ZfaContext'],
+        capabilities: [CapabilityDescriptor(name: 'session')],
+        bridges: [],
+      );
+      final narrowed = emitMap(onlySession)['test/smoke_test.dart']!;
+      expect(
+        narrowed,
+        isNot(contains('SystemClockProvider')),
+        reason: 'a facade without `clock` must not name its provider',
+      );
+      expect(narrowed, contains('InMemorySessionProvider'));
+      expect(narrowed, contains('PersistedSessionProvider'));
+
+      final full = emitMap(manifest)['test/smoke_test.dart']!;
+      expect(full, contains('SystemClockProvider'));
+      expect(full, contains('Sha256CryptoHashProvider'));
+      expect(full, contains('UuidRandomIdProvider'));
+
+      const noCapabilities = Manifest(
+        coreVersion: '8.0.0-dev.13',
+        publicSurface: ['Result', 'ZfaContext'],
+        capabilities: [],
+        bridges: [],
+      );
+      expect(
+        emitMap(noCapabilities)['test/smoke_test.dart'],
+        isNot(contains('Provider')),
+        reason: 'a manifest declaring no capability emits no axis probe',
+      );
+    });
+
+    test('the pubspec declares only what the emitted capabilities import', () {
+      // `kRuntimeDependencies` was rendered unconditionally, so a facade
+      // without `crypto_hash` / `random_id` declared `crypto` / `uuid` that no
+      // emitted file imports — the shape the dependency gate forbids
+      // (`arrrrny/zuraffa_codegen#243`).
+      List<String> deps(Manifest m) {
+        final doc = loadYaml(emitMap(m)['pubspec.yaml']!) as YamlMap;
+        return (doc['dependencies'] as YamlMap).keys.cast<String>().toList()
+          ..sort();
+      }
+
+      const onlySession = Manifest(
+        coreVersion: '8.0.0-dev.13',
+        publicSurface: ['Result', 'ZfaContext'],
+        capabilities: [CapabilityDescriptor(name: 'session')],
+        bridges: [],
+      );
+      expect(deps(onlySession), <String>['zorphy_annotation', 'zuraffa_core']);
+
+      const onlyCrypto = Manifest(
+        coreVersion: '8.0.0-dev.13',
+        publicSurface: ['Result', 'ZfaContext'],
+        capabilities: [CapabilityDescriptor(name: 'crypto_hash')],
+        bridges: [],
+      );
+      expect(deps(onlyCrypto), <String>[
+        'crypto',
+        'zorphy_annotation',
+        'zuraffa_core',
+      ]);
+
+      const onlyRandomId = Manifest(
+        coreVersion: '8.0.0-dev.13',
+        publicSurface: ['Result', 'ZfaContext'],
+        capabilities: [CapabilityDescriptor(name: 'random_id')],
+        bridges: [],
+      );
+      expect(deps(onlyRandomId), <String>[
+        'uuid',
+        'zorphy_annotation',
+        'zuraffa_core',
+      ]);
+    });
+
     test('golden: the system clock provider is pinned byte-for-byte', () {
       final provider = emitMap(
         manifest,

@@ -369,6 +369,20 @@ final class PersistedSessionProvider implements SessionService {
       ]);
     });
 
+    test('rejects a call that passes both providers and capabilities', () {
+      // Passing both used to silently prefer `capabilities`, so the caller's
+      // explicit `providers` list was dropped without a word
+      // (`arrrrny/zuraffa_codegen#243`).
+      expect(
+        () => const CapabilityFactory().emit(
+          coreVersion: '8.0.0-dev.13',
+          providers: const [CapabilityProvider.systemClock],
+          capabilities: const ['session'],
+        ),
+        throwsArgumentError,
+      );
+    });
+
     test('every declared capability resolves to at least one provider', () {
       for (final name in CapabilityFactory.capabilityNames) {
         expect(
