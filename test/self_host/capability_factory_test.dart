@@ -447,6 +447,13 @@ final class PersistedSessionProvider implements SessionService {
         CapabilityFactory.dependenciesOf(CapabilityProvider.values),
         <String>{'crypto', 'uuid'},
       );
+      expect(
+        CapabilityFactory.dependenciesOf(CapabilityProvider.values).toList(),
+        <String>['crypto', 'uuid'],
+        reason:
+            'dependenciesOf is documented as sorted; provider order inserts '
+            'uuid before crypto, so a dropped sort is caught here',
+      );
     });
 
     test('dependenciesOf matches the imports each provider emits', () {

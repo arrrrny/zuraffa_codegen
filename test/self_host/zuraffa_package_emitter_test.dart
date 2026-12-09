@@ -275,28 +275,28 @@ void main() {
           continue;
         }
 
+        // Every emitted provider must be probed, not just the one that
+        // happens to lead the resolved list: `_probe` is exhaustive over
+        // [CapabilityProvider] but was only ever reached for
+        // `providers.first`, so three branches were compiled by no test or
+        // gate (review nit on #274). The probes are derived from the emitted
+        // capability files, so an unprobed or mis-probed provider fails here.
+        final declared = <String>{
+          for (final entry in files.entries)
+            if (entry.key.startsWith('lib/src/capabilities/'))
+              ...RegExp(r'\bclass ([A-Z][A-Za-z0-9]*Provider)\b')
+                  .allMatches(entry.value)
+                  .map((match) => match.group(1)!),
+        };
         expect(
           named,
-          isNotEmpty,
+          declared,
           reason:
-              'the smoke test must exercise a real emitted axis provider, so '
-              'the facade proves its axis surface for $capabilities',
+              'the smoke test must probe exactly the providers the manifest '
+              'emitted for $capabilities: naming an undeclared provider makes '
+              "the facade's own `dart test` not compile, and leaving one "
+              'unprobed leaves its `_probe` branch dead (issue #242)',
         );
-        for (final name in named) {
-          expect(
-            files.entries.any(
-              (entry) =>
-                  entry.key.endsWith('.dart') &&
-                  entry.key != 'test/smoke_test.dart' &&
-                  entry.value.contains('class $name '),
-            ),
-            isTrue,
-            reason:
-                'test/smoke_test.dart names $name, which no emitted file '
-                'declares — a facade emitted for $capabilities whose own '
-                '`dart test` cannot compile (issue #242)',
-          );
-        }
       }
     });
 
@@ -387,6 +387,32 @@ void main() {
         reason: 'the constraint stays owned by the manifest boundary',
       );
       expect(dependencies(randomId)['uuid'], '^4.0.0');
+    });
+
+    test('a boundary that omits an emitted import fails closed', () {
+      // `_pubspec` throws when the manifest boundary declares no constraint
+      // for a package an emitted capability provider imports: the facade
+      // would not resolve. Nothing exercised that branch before (review
+      // finding on #274), so a mutant deleting the guard had nothing to kill
+      // it.
+      expect(
+        () => ZuraffaPackageEmitter().emit(
+          const Manifest(
+            coreVersion: '8.0.0-dev.13',
+            publicSurface: ['ZfaContext'],
+            capabilities: [CapabilityDescriptor(name: 'crypto_hash')],
+            bridges: [],
+            runtimeDependencies: <String, String>{},
+          ),
+        ),
+        throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.message,
+            'message',
+            contains('declares no constraint'),
+          ),
+        ),
+      );
     });
 
     test('golden: the system clock provider is pinned byte-for-byte', () {

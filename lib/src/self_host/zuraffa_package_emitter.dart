@@ -216,17 +216,20 @@ final class ZuraffaPackageEmitter {
 
   /// The emitted `test/smoke_test.dart`: passing tests that import the facade
   /// barrel, so the package's own `dart test` is green (issue #128). It asserts
-  /// the curated core surface (`ZfaContext.root()`) **and** exercises one real
-  /// emitted axis symbol, so the test proves the façade surface the axis
+  /// the curated core surface (`ZfaContext.root()`) **and** exercises every real
+  /// emitted axis provider, so the test proves the façade surface the axis
   /// factories compose rather than core alone.
   ///
-  /// The axis probe is derived from the providers the manifest's capabilities
+  /// The axis probes are derived from the providers the manifest's capabilities
   /// actually emitted: a facade without `clock` has no `SystemClockProvider` to
   /// name, and naming it made the package's own `dart test` fail to compile
-  /// (measured at `917b670` with `capabilities: [session]`, issue #242). A
-  /// manifest that declares no capability emits only the core-surface test.
+  /// (measured at `917b670` with `capabilities: [session]`, issue #242). Every
+  /// emitted provider is probed, not just the first: a probe reachable only
+  /// when its provider happens to lead the resolved list is a `_probe` branch no
+  /// test or gate ever compiles (review nit on #274). A manifest that declares
+  /// no capability emits only the core-surface test.
   String _smokeTest(Manifest manifest, List<CapabilityProvider> providers) {
-    final probe = providers.isEmpty ? null : _probe(providers.first);
+    final probes = providers.map(_probe).toList(growable: false);
     final lines = <String>[
       _header(manifest.coreVersion),
       '',
@@ -237,10 +240,11 @@ final class ZuraffaPackageEmitter {
       "  test('the facade exposes the curated core surface', () {",
       '    expect(ZfaContext.root(), isA<ZfaContext>());',
       '  });',
-      if (probe != null) ...<String>[
+      if (probes.isNotEmpty) ...<String>[
         '',
-        "  test('the facade wires a real emitted axis provider', () {",
-        '    expect(${probe.expression}, ${probe.matcher});',
+        "  test('the facade wires real emitted axis providers', () {",
+        for (final probe in probes)
+          '    expect(${probe.expression}, ${probe.matcher});',
         '  });',
       ],
       '}',

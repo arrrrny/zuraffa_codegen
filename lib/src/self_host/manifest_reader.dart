@@ -153,9 +153,10 @@ class Manifest {
   /// The versioned runtime-only adapters the `zuraffa` facade depends on
   /// (never `zuraffa_core`, which the emitter pins to [coreVersion], and never
   /// a tool-time package). This is the single owner of the Layer 3 runtime
-  /// boundary (`arrrrny/zuraffa#2324` / `#2325`): the emitter renders exactly
-  /// this set, so the boundary is data, not a literal in the emitter
-  /// (`arrrrny/zuraffa_codegen#99`). Sorted by name when rendered.
+  /// boundary (`arrrrny/zuraffa#2324` / `#2325`): the emitter renders the
+  /// subset the resolved capabilities import, so the boundary is data, not a
+  /// literal in the emitter (`arrrrny/zuraffa_codegen#99`). Sorted by name when
+  /// rendered.
   final Map<String, String> runtimeDependencies;
 
   /// The adapter class names the `zuraffa` package declares.

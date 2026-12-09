@@ -168,7 +168,9 @@ final class CapabilityFactory {
     for (final provider in providers) {
       dependencies.addAll(_kDependencies[provider] ?? const <String>[]);
     }
-    return dependencies;
+    // Sorted for the doc above and for deterministic iteration: the insertion
+    // order is provider order, which is not name order (uuid precedes crypto).
+    return Set<String>.of(dependencies.toList()..sort());
   }
 
   /// Plans the provider files for an already-resolved [providers] list.
