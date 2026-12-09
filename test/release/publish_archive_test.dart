@@ -32,12 +32,23 @@ void main() {
   bool ignoredBy(List<String> rules, String path) {
     final dir = Directory.systemTemp.createTempSync('zcg286_ignore');
     try {
-      Process.runSync('git', ['-C', dir.path, 'init', '-q']);
+      // `-c core.excludesFile=` disables the developer's global excludes so
+      // the oracle depends only on the rules under test (hermetic check).
+      Process.runSync('git', [
+        '-c',
+        'core.excludesFile=',
+        '-C',
+        dir.path,
+        'init',
+        '-q',
+      ]);
       File('${dir.path}/.gitignore').writeAsStringSync('${rules.join('\n')}\n');
       File('${dir.path}/$path')
         ..parent.createSync(recursive: true)
         ..writeAsStringSync('');
       final result = Process.runSync('git', [
+        '-c',
+        'core.excludesFile=',
         '-C',
         dir.path,
         'check-ignore',
@@ -84,12 +95,19 @@ void main() {
         .where((line) => line.isNotEmpty && !line.startsWith('#'))
         .where((line) => line != '!pubspec_overrides.yaml')
         .toSet();
+    // Exact equality, not containsAll: an EXTRA rule in .pubignore silently
+    // drops files from the published archive while a one-way check stays
+    // green. Compare the effective rules (comments and blanks stripped).
+    final pubRules = rules
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty && !line.startsWith('#'))
+        .toSet();
     expect(
-      rules.map((line) => line.trim()).toSet(),
-      containsAll(gitRules),
+      pubRules,
+      gitRules,
       reason:
           'keep .pubignore in sync with .gitignore (minus the override '
-          'negation)',
+          'negation): an extra exclusion would strip files from the archive',
     );
     // Scratch and build output stay out of the archive…
     for (final path in [
