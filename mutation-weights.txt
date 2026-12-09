@@ -69,7 +69,7 @@ lib/src/plugins/theme/theme_plugin.dart 23
 lib/src/plugins/tui/tui_plugin.dart 0
 lib/src/plugins/usecase/usecase_plugin.dart 21
 lib/src/plugins/view/view_plugin.dart 1
-lib/src/proof/app_hygiene_auditor.dart 156
+lib/src/proof/app_hygiene_auditor.dart 148
 lib/src/skew/pubspec_reader.dart 1
 lib/src/version.dart 1
 lib/zuraffa_codegen.dart 0

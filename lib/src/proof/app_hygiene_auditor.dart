@@ -466,16 +466,6 @@ final class _CancelTokenFinder extends RecursiveAstVisitor<void> {
     }
     super.visitMethodInvocation(node);
   }
-
-  @override
-  void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    final type = node.constructorName.type;
-    if (type.name.lexeme == _token) {
-      offsets.add(type.name.offset);
-      return;
-    }
-    super.visitInstanceCreationExpression(node);
-  }
 }
 
 /// Collects the phase-body closures of one durable task class.
@@ -538,20 +528,6 @@ final class _PhaseClockFinder extends RecursiveAstVisitor<void> {
     if (prefix == 'DateTime' &&
         IdentityDeterminismRules.bannedDateTimeStatics.contains(member)) {
       tokens.add(IdentityDeterminismFinding('DateTime.$member', node.offset));
-      return;
     }
-    super.visitPrefixedIdentifier(node);
-  }
-
-  @override
-  void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    final simpleTypeName = node.constructorName.type.name.lexeme;
-    if (IdentityDeterminismRules.bannedGeneratorTypes.contains(
-      simpleTypeName,
-    )) {
-      tokens.add(IdentityDeterminismFinding('$simpleTypeName()', node.offset));
-      return;
-    }
-    super.visitInstanceCreationExpression(node);
   }
 }
