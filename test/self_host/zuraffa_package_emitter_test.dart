@@ -510,6 +510,34 @@ final class SystemClockProvider implements ClockService {
       expect(persistenceSmoke, isNot(contains('SystemClockProvider')));
       expect(persistenceSmoke, contains('ZfaContext.root()'));
     });
+
+    test('a non-capability selection does not validate capability names', () {
+      const unknownCapability = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: ['ZfaContext'],
+        capabilities: [CapabilityDescriptor(name: 'biometrics')],
+        bridges: [],
+      );
+
+      // `biometrics` has no emitter, but a persistence-only selection emits no
+      // capability file, so resolving the name eagerly would fail closed on a
+      // capability the selection never touches.
+      expect(
+        () => ZuraffaPackageEmitter().emit(
+          unknownCapability,
+          axes: {SelfHostAxis.persistence},
+        ),
+        returnsNormally,
+      );
+      // The capability axis itself still fails closed on the same manifest.
+      expect(
+        () => ZuraffaPackageEmitter().emit(
+          unknownCapability,
+          axes: {SelfHostAxis.capability},
+        ),
+        throwsArgumentError,
+      );
+    });
   });
 
   /// The mixed-tree contract a `--axes` selection implies (issue #244): the

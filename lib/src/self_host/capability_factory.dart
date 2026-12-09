@@ -18,8 +18,8 @@
 /// The manifest speaks capability names; [capabilityProviders] is the single
 /// translation from a name to the providers it emits, and
 /// [providerDependencies] the translation to the external packages those
-/// providers import. The facade's pubspec is rendered from the second map, so
-/// the declared dependency set follows the emitted files, never a static list.
+/// providers import. The facade's pubspec is derived from what the emitted
+/// files actually import, never from a static list.
 ///
 /// Emission is 100% `package:code_builder` (zero `StringBuffer`), byte-deterministic,
 /// and each provider imports only `package:zuraffa_core` plus the single external
@@ -101,10 +101,11 @@ final class CapabilityFactory {
   /// The dependency side of [capabilityProviders]:
   /// [CapabilityProvider.uuidRandomId] imports `uuid` and
   /// [CapabilityProvider.sha256CryptoHash] imports `crypto`; every other
-  /// provider imports only `package:zuraffa_core`. The facade's pubspec
-  /// declares exactly the packages of the providers a manifest resolves to, so
-  /// a narrowed manifest never declares a dependency no emitted file imports
-  /// (the issue #128 dependency gate).
+  /// provider imports only `package:zuraffa_core`. This is the
+  /// provider→external-package contract used by tests and validation, not the
+  /// pubspec source: the facade's pubspec is derived from what the emitted
+  /// files actually import, so a narrowed manifest never declares a dependency
+  /// no emitted file imports (the issue #128 dependency gate).
   static const Map<CapabilityProvider, String> providerDependencies =
       <CapabilityProvider, String>{
         CapabilityProvider.uuidRandomId: 'uuid',

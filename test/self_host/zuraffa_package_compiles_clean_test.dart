@@ -11,10 +11,11 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 /// The emitter test asserts substrings and YAML keys — syntax and data, never
 /// semantics. This gate writes the emitter's real output into a temp package,
 /// resolves the emitted dependency set (`zuraffa_core` plus the runtime-only
-/// adapters the manifest's capabilities select), and runs the real analyzer
-/// over it, so an emitted `unused_field` / `unused_import` (the `_ctx`
-/// warning #99 reported), a type error, or an emitted pubspec that does not
-/// resolve fails the suite instead of shipping into a consumer's
+/// adapters the manifest's capabilities select), runs the real analyzer over
+/// it, and runs the package's own `dart test`, so an emitted `unused_field` /
+/// `unused_import` (the `_ctx` warning #99 reported), a type error, an emitted
+/// pubspec that does not resolve, or a smoke probe with a wrong expected value
+/// fails the suite instead of shipping into a consumer's
 /// `build_to: source` tree.
 ///
 /// It runs for the full capability set **and** for a narrowed one: the smoke
@@ -77,8 +78,8 @@ void main() {
   });
 }
 
-/// Emits [manifest] into a temp package, resolves it, and asserts the real
-/// analyzer reports it clean.
+/// Emits [manifest] into a temp package, resolves it, then asserts the real
+/// analyzer reports it clean and the package passes its own `dart test`.
 Future<void> _expectAnalyzesClean(Manifest manifest, Directory coreRoot) async {
   final temp = await Directory.systemTemp.createTemp('zcg_zuraffa_compiles_');
   addTearDown(() {
@@ -110,6 +111,19 @@ Future<void> _expectAnalyzesClean(Manifest manifest, Directory coreRoot) async {
     analyze.exitCode,
     0,
     reason: 'emitted output does not analyze clean:\n${analyze.stdout}',
+  );
+
+  final test = await Process.run(
+    Platform.resolvedExecutable,
+    ['test'],
+    workingDirectory: temp.path,
+  );
+  expect(
+    test.exitCode,
+    0,
+    reason:
+        'the emitted package fails its own tests:\n'
+        '${test.stdout}\n${test.stderr}',
   );
 }
 

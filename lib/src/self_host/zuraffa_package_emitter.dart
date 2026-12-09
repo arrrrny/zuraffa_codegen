@@ -65,13 +65,14 @@ final class ZuraffaPackageEmitter {
   }) {
     final files = <String, String>{};
     final coreVersion = manifest.coreVersion;
-    final capabilityProviders = CapabilityFactory.resolve(
-      manifest.capabilities
-          .map((capability) => capability.name)
-          .toList(growable: false),
-    );
+    var capabilityProviders = const <CapabilityProvider>[];
 
     if (axes.contains(SelfHostAxis.capability)) {
+      capabilityProviders = CapabilityFactory.resolve(
+        manifest.capabilities
+            .map((capability) => capability.name)
+            .toList(growable: false),
+      );
       _addAll(
         files,
         const CapabilityFactory().emit(
