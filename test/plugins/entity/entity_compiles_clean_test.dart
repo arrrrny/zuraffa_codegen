@@ -1,0 +1,153 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/cli/process_manager.dart';
+import 'package:zuraffa_codegen/src/core/ast/entity_field_resolver.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
+import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
+
+import '../../support/compiles_clean_gate.dart';
+
+/// Compiles-clean gate for the entity emitter (AGENTS.md rule 15).
+///
+/// The plugin suite asserts substrings and the emitted shape, which is syntax
+/// at best: an annotation argument zorphy does not accept, an `implements`
+/// branch with no matching declaration, or a `part` directive that names the
+/// wrong stem would all still pass it. This gate writes the emitter's real
+/// output into a throwaway package that resolves the actual `zorphy_annotation`
+/// and runs `dart analyze` over it.
+///
+/// The `.zorphy.dart` part is supplied as an empty `part of` file: it is
+/// zorphy's generated output, not this emitter's, and the gate is about the
+/// source the emitter writes.
+void main() {
+  late Directory temp;
+
+  setUp(
+    () => temp = Directory.systemTemp.createTempSync('zcg_entity_compiles_'),
+  );
+  tearDown(() {
+    if (temp.existsSync()) temp.deleteSync(recursive: true);
+  });
+
+  test('emitted @ZorphyValue hierarchy and @ZorphyEntity compile', () async {
+    final zorphyAnnotationRoot = _packageRoot('zorphy_annotation');
+    if (zorphyAnnotationRoot == null) {
+      markTestSkipped(
+        'zorphy_annotation package root not resolvable from '
+        'package_config.json — the compiles-clean gate needs the resolved '
+        'annotation package',
+      );
+      return;
+    }
+
+    final plugin = EntityPlugin(
+      entities: [
+        EntitySpec(
+          name: 'UiNode',
+          archetype: ZorphyArchetype.value,
+          path: 'lib/src/ast/ui_node.dart',
+          discriminator: 'nodeType',
+          explicitSubTypes: const ['LayoutUiNode', 'DisplayUiNode'],
+          fields: const [PatternField(name: 'contractId', type: 'String')],
+        ),
+        EntitySpec(
+          name: 'LayoutUiNode',
+          archetype: ZorphyArchetype.value,
+          path: 'lib/src/ast/ui_node.dart',
+          implementsType: 'UiNode',
+          fields: const [PatternField(name: 'children', type: 'List<UiNode>')],
+        ),
+        EntitySpec(
+          name: 'DisplayUiNode',
+          archetype: ZorphyArchetype.value,
+          path: 'lib/src/ast/ui_node.dart',
+          implementsType: 'UiNode',
+        ),
+        EntitySpec(
+          name: 'StackUiNode',
+          archetype: ZorphyArchetype.value,
+          path: 'lib/src/ast/ui_node.dart',
+          implementsType: 'LayoutUiNode',
+        ),
+        EntitySpec(
+          name: 'UiScreenDocument',
+          principalKey: 'screenId',
+          path: 'lib/src/ast/ui_screen_document.dart',
+          fields: const [
+            PatternField(name: 'screenId', type: 'String'),
+            PatternField(name: 'title', type: 'String'),
+          ],
+        ),
+      ],
+    );
+
+    final plan = await plugin.plan(
+      GenerationContext.create(fileSystem: InMemoryFileSystem()),
+    );
+    final files = <String, String>{
+      'pubspec.yaml':
+          'name: zcg_entity_compiles\n'
+          'environment:\n'
+          '  sdk: ^3.13.0\n'
+          'dependencies:\n'
+          '  zorphy_annotation:\n'
+          '    path: ${zorphyAnnotationRoot.path}\n',
+    };
+    for (final operation in plan.operations) {
+      files[operation.path] = operation.content!;
+      final stem = operation.path.split('/').last.replaceAll('.dart', '');
+      // The generated part is zorphy's output, not this emitter's: an empty
+      // `part of` file keeps the library analyzable, and the concrete `UiNode`
+      // stub is the sibling type the emitted getter refers to (the same one
+      // zorphy would generate from the `$UiNode` root).
+      files['${operation.path.substring(0, operation.path.length - 5)}.zorphy.dart'] =
+          "part of '$stem.dart';\n"
+          '${stem == 'ui_node' ? '\nclass UiNode {}\n' : ''}';
+    }
+
+    final report = await PooledCompilesCleanGate(
+      processes: const LocalZfaProcessManager(),
+      workspace: temp,
+      concurrency: 1,
+    ).run([CompilesCleanFixture(name: 'entity_value_hierarchy', files: files)]);
+
+    final outcome = report.outcomes.single;
+    expect(
+      outcome.pubGet?.exitCode,
+      0,
+      reason: 'dart pub get failed:\n${outcome.pubGet?.stderr}',
+    );
+    expect(
+      outcome.analyze?.exitCode,
+      0,
+      reason: 'emitted output does not compile:\n${outcome.analyze?.stdout}',
+    );
+    expect(report.passed, isTrue, reason: report.describe());
+  });
+}
+
+/// Resolves a package root from this package's resolved
+/// `package_config.json`, or `null` when it cannot be found.
+Directory? _packageRoot(String name) {
+  final config = File('.dart_tool/package_config.json');
+  if (!config.existsSync()) return null;
+  final decoded = jsonDecode(config.readAsStringSync());
+  if (decoded is! Map) return null;
+  final packages = decoded['packages'];
+  if (packages is! List) return null;
+  for (final entry in packages) {
+    if (entry is! Map || entry['name'] != name) continue;
+    final uri = entry['rootUri'] as String?;
+    if (uri == null) return null;
+    final path = uri.startsWith('file://')
+        ? uri.substring('file://'.length)
+        : uri;
+    final dir = Directory(path);
+    return dir.existsSync() ? dir : null;
+  }
+  return null;
+}

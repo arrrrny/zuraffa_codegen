@@ -32,7 +32,7 @@ import 'make_step.dart';
 ZuraffaCodegenPlugin pluginFromStep(MakeStep step) {
   switch (step.plugin) {
     case 'entity':
-      return EntityPlugin(entities: [_entitySpec(step)]);
+      return EntityPlugin(entities: _entitySpecs(step));
     case 'repository':
       return RepositoryPlugin(entities: [_requireTarget(step)]);
     case 'usecase':
@@ -121,41 +121,113 @@ EntityDescriptor _diEntity(MakeStep step) {
   );
 }
 
-EntitySpec _entitySpec(MakeStep step) {
+/// The archetype specs one `entity:` step emits.
+///
+/// The step itself is the hierarchy ROOT; an optional `hierarchy` list adds
+/// branches (each `implements` a node by name) that share the root's output
+/// path unless they override it. A `value` root emits `@ZorphyValue` with its
+/// `discriminator` / `explicitSubTypes` instead of `@ZorphyEntity` (#306).
+List<EntitySpec> _entitySpecs(MakeStep step) {
   final target = _requireTarget(step);
-  final spec = _mergeDefaults(step);
-  final principalKey = spec['principalKey'] as String? ?? 'id';
-  final rawFields = spec['fields'];
-  final fields = _fieldsFrom(rawFields);
-  if (fields.isEmpty) {
+  final archetype = _archetypeOf(step.spec['archetype']);
+  // The entity defaults (`principalKey: id`, one `id` field) only make sense
+  // for an entity; a value hierarchy declares exactly the fields it wants.
+  final spec = archetype == ZorphyArchetype.entity
+      ? _mergeDefaults(step)
+      : step.spec;
+  final path = _outputPath(spec['path'], step);
+  final fields = _fieldsFrom(spec['fields']);
+  if (fields.isEmpty && archetype == ZorphyArchetype.entity) {
     throw CliUsageException(
       'spec for "${step.label}" declares no fields '
       '(expected {"fields": {"id": "String"}})',
     );
   }
-  final intents = <IntentSpec>[];
-  final rawIntents = spec['intents'];
-  if (rawIntents is List) {
-    for (final raw in rawIntents) {
+  final entities = <EntitySpec>[
+    EntitySpec(
+      name: target,
+      principalKey: spec['principalKey'] as String? ?? 'id',
+      fields: fields,
+      intents: _intentsFrom(spec['intents']),
+      archetype: archetype,
+      path: path,
+      discriminator: spec['discriminator'] as String?,
+      explicitSubTypes: _stringList(spec['explicitSubTypes']),
+    ),
+  ];
+  final rawHierarchy = spec['hierarchy'];
+  if (rawHierarchy is List) {
+    for (final raw in rawHierarchy) {
       if (raw is! Map) continue;
       final name = raw['name'] as String?;
       if (name == null) continue;
-      final replaySafe = raw['replaySafe'] as bool? ?? false;
-      intents.add(
-        IntentSpec(
+      entities.add(
+        EntitySpec(
           name: name,
+          principalKey: raw['principalKey'] as String?,
           fields: _fieldsFrom(raw['fields']),
-          replaySafe: replaySafe,
+          archetype: _archetypeOf(raw['archetype'] ?? archetype.name),
+          path: _outputPath(raw['path'], step) ?? path,
+          discriminator: raw['discriminator'] as String?,
+          explicitSubTypes: _stringList(raw['explicitSubTypes']),
+          implementsType: raw['implements'] as String?,
+          replaySafe: raw['replaySafe'] as bool? ?? false,
         ),
       );
     }
   }
-  return EntitySpec(
-    name: target,
-    principalKey: principalKey,
-    fields: fields,
-    intents: intents,
+  return entities;
+}
+
+/// Parses an archetype name, defaulting to `entity`.
+ZorphyArchetype _archetypeOf(Object? raw) {
+  if (raw == null) return ZorphyArchetype.entity;
+  final name = '$raw';
+  return ZorphyArchetype.values.firstWhere(
+    (archetype) => archetype.name == name,
+    orElse: () => throw CliUsageException(
+      'unknown archetype "$name" '
+      '(expected entity|value|union|state|intent)',
+    ),
   );
+}
+
+/// A caller-chosen output path, rejecting anything that is not a Dart file.
+String? _outputPath(Object? raw, MakeStep step) {
+  if (raw == null) return null;
+  final path = '$raw';
+  if (!path.endsWith('.dart')) {
+    throw CliUsageException(
+      'spec for "${step.label}" has path "$path", which is not a .dart file',
+    );
+  }
+  return path;
+}
+
+/// The string entries of a JSON list, ignoring anything else.
+List<String> _stringList(Object? raw) => [
+  if (raw is List)
+    for (final item in raw)
+      if (item is String && item.isNotEmpty) item,
+];
+
+/// The `@ZorphyIntent` command types a spec declares.
+List<IntentSpec> _intentsFrom(Object? raw) {
+  final intents = <IntentSpec>[];
+  if (raw is! List) return intents;
+  for (final item in raw) {
+    if (item is! Map) continue;
+    final name = item['name'] as String?;
+    if (name == null) continue;
+    intents.add(
+      IntentSpec(
+        name: name,
+        fields: _fieldsFrom(item['fields']),
+        replaySafe: item['replaySafe'] as bool? ?? false,
+      ),
+    );
+  }
+  return intents;
 }
 
 UseCaseSpec _useCaseSpec(MakeStep step) {
