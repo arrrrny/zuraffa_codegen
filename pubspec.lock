@@ -481,6 +481,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.0"
+  snippets:
+    dependency: "direct dev"
+    description:
+      name: snippets
+      sha256: "60c503820a886c64ea2b65339dfaf2e9579618b2052eb48b3c870fed12d04b63"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.9.0"
   source_gen:
     dependency: transitive
     description:
