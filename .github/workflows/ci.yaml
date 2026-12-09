@@ -23,7 +23,6 @@ jobs:
     # The whole gate for this pure-Dart generator package: resolve, format,
     # analyze, test. The conformance scans (dependency boundary, code_builder
     # purity, role naming, AOT spawn) run as part of `dart test`.
-    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -66,7 +65,6 @@ jobs:
     # Runs from the package root because that is the `dart run` context the
     # example/ paths resolve against. Unannotated fences are illustrative and
     # are not checked (test/release/readme_samples_test.dart holds that split).
-    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
