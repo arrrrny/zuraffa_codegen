@@ -10,6 +10,13 @@
 # On survivors it opens or updates ONE issue naming the exact mutants, so the next
 # tiered pass knows which assertions are missing instead of re-deriving them.
 #
+# The PR is opened with the workflow's own GITHUB_TOKEN, and a repository may
+# forbid Actions from creating pull requests (Settings -> Actions -> General ->
+# "Allow GitHub Actions to create and approve pull requests"). A denial is not
+# something this job can fix, so instead of running red every four hours it
+# files the promotion as an issue carrying a one-click compare link and stands
+# down until someone opens that PR: the batch stays reviewable, the job is green.
+#
 # Every four hours, not twice a day. A promotion only counts once it is merged, so
 # the gap between runs is the window to fix the survivors the last run reported and
 # merge the PR it opened. Twelve hours left a batch waiting all day; this gives the
@@ -57,6 +64,7 @@ env:
   MAX_FILES: ${{ github.event.inputs.max_files || '3' }}
   RATCHET_BRANCH: mutation-ratchet/auto
   ISSUE_TITLE: 'mutation ratchet: survivors in the promoted batch'
+  PROMOTION_ISSUE_TITLE: 'mutation ratchet: promotion batch waiting for a pull request'
 
 jobs:
   ratchet:
@@ -77,7 +85,8 @@ jobs:
       # A promotion is a PR to review, and a second run force-pushes a different
       # batch over it (`git push -f origin "$RATCHET_BRANCH"` below). Four runs a
       # day against an unmerged PR is four rewrites of the same diff, so stand down
-      # while one is open and let it be merged first.
+      # while one is open and let it be merged first. The same holds for a
+      # promotion whose PR could not be created and waits as an issue.
       - name: Stand down while a promotion PR is open
         id: gate
         # Automatic runs only. A `workflow_dispatch` is a person asking for a batch
@@ -89,14 +98,18 @@ jobs:
           set -euo pipefail
           open="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$RATCHET_BRANCH" \
             --state open --json number --jq '.[0].number // empty')"
-          echo "open=$open" >> "$GITHUB_OUTPUT"
+          pending="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "$PROMOTION_ISSUE_TITLE in:title" --json number --jq '.[0].number // empty')"
+          echo "blocked=${open:-$pending}" >> "$GITHUB_OUTPUT"
           if [ -n "$open" ]; then
             echo "promotion PR #$open is open — nothing to do until it is merged"
+          elif [ -n "$pending" ]; then
+            echo "promotion issue #$pending is waiting for its PR — nothing to do until it is opened"
           fi
 
       - name: Pick and sweep one batch
         id: batch
-        if: steps.gate.outputs.open == ''
+        if: steps.gate.outputs.blocked == ''
         continue-on-error: true
         run: scripts/mutation_ratchet.sh --budget "$BUDGET" --max-files "$MAX_FILES"
 
@@ -184,9 +197,57 @@ jobs:
           if [ -n "$pr" ]; then
             gh pr comment "$pr" --repo "$GITHUB_REPOSITORY" \
               --body "Ratchet batch refreshed: budget $BUDGET mutants, $MAX_FILES files. $files"
-          else
-            gh pr create --repo "$GITHUB_REPOSITORY" --base master \
+            exit 0
+          fi
+
+          # A repository can forbid Actions from creating pull requests, and the
+          # workflow token cannot change that setting. The batch is already pushed,
+          # so hand a human the one-click compare link instead of going red: only
+          # that denial is handled this way, any other create failure stays fatal.
+          if out="$(gh pr create --repo "$GITHUB_REPOSITORY" --base master \
               --head "$RATCHET_BRANCH" \
               --title 'chore(mutation): ratchet the sweep backlog down one batch' \
-              --body-file /tmp/pr-body.txt
+              --body-file /tmp/pr-body.txt 2>&1)"; then
+            echo "$out"
+            exit 0
+          fi
+          echo "$out" >&2
+          case "$out" in
+            *'not permitted to create or approve pull requests'*) ;;
+            *) exit 1 ;;
+          esac
+
+          echo '::warning::Actions may not create pull requests here; filing the promotion as an issue with a compare link'
+          compare="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/master...$RATCHET_BRANCH?expand=1"
+          {
+            echo 'The ratchet swept a batch clean and pushed `'"$RATCHET_BRANCH"'`, but'
+            echo 'GitHub Actions is not permitted to create pull requests in this'
+            echo 'repository, so it could not open the promotion PR itself:'
+            echo
+            echo '```'
+            echo "$out"
+            echo '```'
+            echo
+            echo "Open it here: $compare"
+            echo
+            echo "Touched: $files"
+            echo
+            echo 'To let the ratchet open its own PR again, an admin enables'
+            echo '**Settings → Actions → General → "Allow GitHub Actions to create and'
+            echo 'approve pull requests"**.'
+            echo
+            echo 'This issue stands the ratchet down while it is open, so the branch'
+            echo 'under review is not rewritten. Close it once the PR exists.'
+            echo
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > /tmp/promotion-issue.md
+          gh label create mutation --repo "$GITHUB_REPOSITORY" \
+            --color B60205 --description "A mutant no test kills" --force >/dev/null 2>&1 || true
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "$PROMOTION_ISSUE_TITLE in:title" --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body-file /tmp/promotion-issue.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$PROMOTION_ISSUE_TITLE" \
+              --body-file /tmp/promotion-issue.md --label mutation
           fi
