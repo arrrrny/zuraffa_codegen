@@ -1,5 +1,6 @@
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:code_builder/code_builder.dart'
     show FieldModifier, TypeReference;
 import 'package:test/test.dart';
@@ -82,6 +83,29 @@ void main() {
       expect(source, contains('isRefreshing: false'));
     });
 
+    test('normalizes a raw use-case error at the dispatch boundary', () {
+      final source = ControllerPlugin().emitController(feature);
+
+      // The kernel assigns normalization to `dispatch`: a stray error from a
+      // use case must become `Result.err` + a failed slice, never escape.
+      expect(source, contains('on Object catch (error, stackTrace)'));
+      expect(
+        source,
+        contains('final failure = AppFailure.from(error, stackTrace);'),
+      );
+      expect(
+        source,
+        contains('return Result<Object?, AppFailure>.err(failure);'),
+      );
+
+      final unit = parseString(content: source).unit;
+      final collector = _CatchCollector();
+      unit.accept(collector);
+      final caught = collector.catchClauses.single.toSource();
+      expect(caught, contains('AsyncSlice<Product>.failed('));
+      expect(caught, contains('failure: failure'));
+    });
+
     test('is deterministic', () {
       expect(
         ControllerPlugin().emitController(feature),
@@ -142,4 +166,16 @@ void main() {
       expect(base.types, hasLength(3));
     });
   });
+}
+
+/// Collects every `catch` clause in an emitted compilation unit so a test can
+/// assert on the dispatch boundary's normalization block in isolation.
+class _CatchCollector extends RecursiveAstVisitor<void> {
+  final catchClauses = <CatchClause>[];
+
+  @override
+  void visitCatchClause(CatchClause node) {
+    catchClauses.add(node);
+    super.visitCatchClause(node);
+  }
 }

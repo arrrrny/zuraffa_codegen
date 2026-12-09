@@ -20,8 +20,8 @@ void overrideCore(Directory facade, Directory coreRoot) {
 /// `rootUri` is resolved exactly as the package config defines it: relative to
 /// the config's own directory. One resolution shared by every gate, so the two
 /// copies cannot drift apart again.
-Directory? zuraffaCorePackageRoot() {
-  final config = File('.dart_tool/package_config.json');
+Directory? zuraffaCorePackageRoot({File? configFile}) {
+  final config = configFile ?? File('.dart_tool/package_config.json');
   if (!config.existsSync()) return null;
   try {
     final decoded = jsonDecode(config.readAsStringSync());
@@ -32,7 +32,9 @@ Directory? zuraffaCorePackageRoot() {
       if (entry is Map && entry['name'] == 'zuraffa_core') {
         final uri = entry['rootUri'] as String?;
         if (uri == null) return null;
-        final base = config.parent.parent.uri;
+        // `rootUri` is relative to the directory holding package_config.json
+        // (`.dart_tool/`), not the package root.
+        final base = config.parent.uri;
         final resolved = base.resolve(uri);
         if (resolved.scheme != 'file') return null;
         final dir = Directory.fromUri(resolved);
