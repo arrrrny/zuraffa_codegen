@@ -30,7 +30,7 @@ on:
 
 env:
   dart_sdk_version: "3.14.0"
-  # 14, not 12: issue #184 widened the scope to 72 files / 494 measured mutants
+  # 14, not 12: issue #184 widened the scope to 72 files / 500 measured mutants
   # (`scripts/mutation_gate.sh --measure-weights`), and a shard is a slice of
   # MASS. What that buys is a smaller MEDIAN shard, not a shorter gate: a
   # sharded sweep finishes when its largest shard does, and
@@ -46,7 +46,16 @@ env:
   # scoped file contributes, so slices carry equal *work* rather than equal file
   # counts. Regenerate when the scope changes:
   #   bash scripts/mutation_gate.sh --measure-weights mutation-weights.txt
-  # A file missing from the table is swept with mass 0 — correct, just unbalanced.
+  # A file missing from the table is swept with mass 0, so CI fails closed on a
+  # table that does not describe the scope (see the mutation-scope-check step).
+  #
+  # What that guard covers is the FILE SET only. A row whose path is unchanged
+  # but whose mass drifted (the census moved, the path stayed) passes it and the
+  # release test alike, because both read the masses FROM this file. Mass
+  # freshness has one source of truth, a census pass (`--measure-weights`), so
+  # it belongs to a scheduled job that re-measures the scope and diffs the
+  # committed table — not to a per-PR step that would have to sweep the whole
+  # scope to learn the same numbers.
 
 concurrency:
   group: mutation-gate-${{ github.ref }}
@@ -91,6 +100,39 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.dart_sdk_version }}
+
+      - name: Resolve dependencies
+        run: dart pub get --enforce-lockfile --no-example
+
+      # Unconditional, and BEFORE the sweep decision: `mutation_scope_delta.sh`
+      # does not gate `mutation-weights.txt`, so a table-only diff answers
+      # sweep=false and a check living in the aggregator would never run on
+      # exactly the PR that edited the table. This is the file-set guard only
+      # (see the `scope:` comment above for what it cannot see).
+      - name: The weights table describes the scope
+        env:
+          SCOPE: ${{ env.scope }}
+        run: |
+          set -euo pipefail
+          bash scripts/mutation_gate.sh --scope "$SCOPE" --list-scope \
+            | sort > expected.txt
+          # Same reading as `MutationWeights.parse`: the line is trimmed, THEN
+          # a leading `#` makes it a comment, so an indented comment is a
+          # comment. (`sort -u` is deliberate: the gate ADDS a repeated path's
+          # masses, so the table is a set of paths, not a list.)
+          awk '$1 !~ /^#/ && NF {print $1}' mutation-weights.txt \
+            | sort -u > weighted.txt
+          if ! diff -u expected.txt weighted.txt; then
+            echo "FAIL: mutation-weights.txt does not describe $SCOPE (diff above)." >&2
+            echo "Re-measure it: bash scripts/mutation_gate.sh --measure-weights mutation-weights.txt --out mutation-out" >&2
+            exit 1
+          fi
+          echo "PASS: mutation-weights.txt names exactly the $SCOPE files"
+
       - id: scope
         name: Does the diff reach a scoped source?
         run: |
@@ -277,6 +319,11 @@ jobs:
             echo "FAIL: $SCOPE resolves to no files" >&2
             exit 1
           fi
+
+          # The weights table is checked unconditionally in
+          # `mutation-scope-check` (a table-only diff schedules no sweep, so a
+          # check here would never run on the PR that edited it). What is left
+          # in this step is the partition evidence itself.
 
           present="$(ls shards/shard-*.xml 2>/dev/null | wc -l | tr -d ' ')"
           echo "shard manifests present: $present/$SHARD_COUNT"
