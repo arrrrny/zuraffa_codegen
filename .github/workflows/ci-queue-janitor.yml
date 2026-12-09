@@ -49,7 +49,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Step-level, not job-level: this job produces no verdict, so a hang here
+      # must not hold a cron slot for GitHub's six-hour default. The sweep jobs
+      # stay uncapped; a bound belongs where a hang cannot be an answer.
       - name: Cancel stale queued runs
+        timeout-minutes: 10
         run: |
           set -euo pipefail
           args=(--repo "$REPO" --max-age-hours "$MAX_AGE_HOURS")
