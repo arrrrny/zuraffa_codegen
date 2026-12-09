@@ -367,9 +367,9 @@ final class _ZuraffaPackages {
       if (rootUri is! String) continue;
       // rootUri is a URI reference (a relative path or an absolute file
       // URI), never a plain path to join.
-      final packageRoot = Uri.directory(
-        configDir,
-      ).resolve(rootUri).toFilePath();
+      final packageRoot = Uri.directory(configDir)
+          .resolve(rootUri)
+          .toFilePath();
       final version = _pubspecVersion(packageRoot);
       if (version == null) continue;
       versions[name] = version;
