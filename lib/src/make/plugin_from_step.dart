@@ -153,19 +153,36 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
       path: path,
       discriminator: spec['discriminator'] as String?,
       explicitSubTypes: _stringList(spec['explicitSubTypes']),
+      replaySafe: spec['replaySafe'] as bool? ?? false,
     ),
   ];
   final rawHierarchy = spec['hierarchy'];
+  if (rawHierarchy != null && rawHierarchy is! List) {
+    throw CliUsageException(
+      'spec for "${step.label}" has "hierarchy" that is not a list',
+    );
+  }
   if (rawHierarchy is List) {
-    for (final raw in rawHierarchy) {
-      if (raw is! Map) continue;
+    for (var index = 0; index < rawHierarchy.length; index++) {
+      final raw = rawHierarchy[index];
+      if (raw is! Map) {
+        throw CliUsageException(
+          'spec for "${step.label}" has hierarchy[$index] that is not an '
+          'object',
+        );
+      }
       final name = raw['name'] as String?;
-      if (name == null) continue;
+      if (name == null) {
+        throw CliUsageException(
+          'spec for "${step.label}" has hierarchy[$index] without a "name"',
+        );
+      }
       entities.add(
         EntitySpec(
           name: name,
           principalKey: raw['principalKey'] as String?,
           fields: _fieldsFrom(raw['fields']),
+          intents: _intentsFrom(raw['intents']),
           archetype: _archetypeOf(raw['archetype'] ?? archetype.name),
           path: _outputPath(raw['path'], step) ?? path,
           discriminator: raw['discriminator'] as String?,
@@ -204,12 +221,21 @@ String? _outputPath(Object? raw, MakeStep step) {
   return path;
 }
 
-/// The string entries of a JSON list, ignoring anything else.
-List<String> _stringList(Object? raw) => [
-  if (raw is List)
-    for (final item in raw)
-      if (item is String && item.isNotEmpty) item,
-];
+/// The string entries of a JSON list, rejecting anything malformed.
+List<String> _stringList(Object? raw) {
+  if (raw == null) return const [];
+  if (raw is! List) {
+    throw CliUsageException('expected a list of names, got $raw');
+  }
+  final names = <String>[];
+  for (final item in raw) {
+    if (item is! String || item.isEmpty) {
+      throw CliUsageException('expected a non-empty name, got "$item"');
+    }
+    names.add(item);
+  }
+  return names;
+}
 
 /// The `@ZorphyIntent` command types a spec declares.
 List<IntentSpec> _intentsFrom(Object? raw) {

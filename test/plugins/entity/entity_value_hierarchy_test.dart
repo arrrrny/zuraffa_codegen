@@ -137,6 +137,82 @@ void main() {
       expect(content, isNot(contains('principalKey')));
     });
 
+    test('emits every hierarchy node beside its ROOT when a branch overrides '
+        'the path', () async {
+      final plugin = EntityPlugin(
+        entities: [
+          EntitySpec(
+            name: 'UiNode',
+            archetype: ZorphyArchetype.value,
+            path: 'lib/src/ast/ui_node.dart',
+            fields: const [PatternField(name: 'contractId', type: 'String')],
+          ),
+          EntitySpec(
+            name: 'LayoutUiNode',
+            archetype: ZorphyArchetype.value,
+            path: 'lib/src/ast/layout_ui_node.dart',
+            implementsType: 'UiNode',
+          ),
+        ],
+      );
+
+      final plan = await plugin.plan(context());
+
+      expect(plan.operations, hasLength(1));
+      expect(plan.operations.single.path, 'lib/src/ast/ui_node.dart');
+      expect(plan.operations.single.content, contains('class \$LayoutUiNode'));
+    });
+
+    test('keeps a hierarchy together at the root legacy path when no path '
+        'is chosen', () async {
+      final plugin = EntityPlugin(
+        entities: [
+          EntitySpec(
+            name: 'UiNode',
+            archetype: ZorphyArchetype.value,
+            fields: const [PatternField(name: 'contractId', type: 'String')],
+          ),
+          EntitySpec(
+            name: 'LayoutUiNode',
+            archetype: ZorphyArchetype.value,
+            implementsType: 'UiNode',
+          ),
+        ],
+      );
+
+      final plan = await plugin.plan(context());
+
+      expect(plan.operations, hasLength(1));
+      expect(
+        plan.operations.single.path,
+        'lib/src/domain/entities/ui_node/ui_node.dart',
+      );
+    });
+
+    test(
+      'omits explicitSubTypes on a union, which does not accept it',
+      () async {
+        final plugin = EntityPlugin(
+          entities: [
+            EntitySpec(
+              name: 'Shape',
+              archetype: ZorphyArchetype.union,
+              discriminator: 'shapeKind',
+              explicitSubTypes: const ['Circle'],
+            ),
+          ],
+        );
+
+        final content = (await plugin.plan(context()))
+            .operations
+            .single
+            .content!;
+
+        expect(content, contains("@ZorphyUnion(discriminator: 'shapeKind')"));
+        expect(content, isNot(contains('explicitSubTypes')));
+      },
+    );
+
     test('groups entities by path and preserves declaration order', () async {
       final plugin = EntityPlugin(
         entities: [

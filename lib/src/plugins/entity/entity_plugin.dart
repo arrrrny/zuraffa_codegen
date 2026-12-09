@@ -86,6 +86,10 @@ class EntitySpec {
   final ZorphyArchetype archetype;
 
   /// The caller-chosen output path, or `null` for the legacy entity path.
+  ///
+  /// A hierarchy is one library: a branch is emitted at its ROOT's resolved
+  /// path, so a branch's own path never splits `implements $Parent` or
+  /// `explicitSubTypes: [$Child]` across compilation units.
   final String? path;
 
   /// The wire discriminator field, emitted when non-null.
@@ -145,11 +149,15 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
   @override
   Future<GenerationPlan> plan(GenerationContext context) async {
     // One library per output path: a hierarchy is several specs that must land
-    // in the same compilation unit (the emitted `implements $Parent` is
-    // library-local), while unrelated entities keep their own files.
+    // in the same compilation unit (the emitted `implements $Parent` and
+    // `explicitSubTypes: [$Child]` are bare identifiers, so a split hierarchy
+    // would not compile), while unrelated entities keep their own files. The
+    // ROOT's path owns the hierarchy.
     final byPath = <String, List<EntitySpec>>{};
     for (final entity in entities) {
-      byPath.putIfAbsent(entity.outputPath, () => <EntitySpec>[]).add(entity);
+      byPath
+          .putIfAbsent(_hierarchyPath(entity), () => <EntitySpec>[])
+          .add(entity);
     }
     final operations = <FileOperation>[
       for (final entry in byPath.entries)
@@ -159,6 +167,28 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
         ),
     ];
     return GenerationPlan(operations: operations);
+  }
+
+  /// The output path of [entity]'s hierarchy root.
+  ///
+  /// The `implements` chain is followed by name to the topmost spec declared in
+  /// [entities]; that root's [EntitySpec.outputPath] is the library every node
+  /// of the hierarchy is emitted to. A parent that is not part of this request
+  /// (a type from another library) stops the walk, keeping the node's own path.
+  String _hierarchyPath(EntitySpec entity) {
+    final byName = <String, EntitySpec>{
+      for (final candidate in entities) candidate.name: candidate,
+    };
+    var current = entity;
+    final seen = <String>{entity.name};
+    while (true) {
+      final parentName = current.implementsType;
+      if (parentName == null) break;
+      final parent = byName[parentName];
+      if (parent == null || !seen.add(parent.name)) break;
+      current = parent;
+    }
+    return current.outputPath;
   }
 
   Library _library(String path, List<EntitySpec> group) {
@@ -204,9 +234,10 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
 
   /// The archetype annotation with only the arguments the archetype accepts.
   ///
-  /// `principalKey` belongs to `@ZorphyEntity` alone; `discriminator` and
-  /// `explicitSubTypes` are shared by every polymorphic archetype;
-  /// `replaySafe` is `@ZorphyIntent`'s required decision.
+  /// `principalKey` belongs to `@ZorphyEntity` alone; `discriminator` is shared
+  /// by every archetype; `explicitSubTypes` by every archetype except
+  /// `@ZorphyUnion`, which declares only `discriminator` (zorphy_annotation
+  /// 3.3.1); `replaySafe` is `@ZorphyIntent`'s required decision.
   Expression _archetypeAnnotation(EntitySpec entity) {
     final args = <String, Expression>{
       if (entity.archetype == ZorphyArchetype.entity &&
@@ -216,7 +247,8 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
         'replaySafe': literalBool(entity.replaySafe),
       if (entity.discriminator != null)
         'discriminator': literalString(entity.discriminator!),
-      if (entity.explicitSubTypes.isNotEmpty)
+      if (entity.explicitSubTypes.isNotEmpty &&
+          entity.archetype != ZorphyArchetype.union)
         'explicitSubTypes': literalList([
           for (final name in entity.explicitSubTypes) refer('\$$name'),
         ]),

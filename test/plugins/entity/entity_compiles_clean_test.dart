@@ -70,8 +70,27 @@ void main() {
         EntitySpec(
           name: 'StackUiNode',
           archetype: ZorphyArchetype.value,
-          path: 'lib/src/ast/ui_node.dart',
+          // A branch path override must not split the hierarchy: the emitted
+          // `implements $LayoutUiNode` is library-local.
+          path: 'lib/src/ast/stack_ui_node.dart',
           implementsType: 'LayoutUiNode',
+        ),
+        EntitySpec(
+          name: 'Shape',
+          archetype: ZorphyArchetype.union,
+          path: 'lib/src/ast/shape.dart',
+          discriminator: 'shapeKind',
+          // `@ZorphyUnion` accepts only `discriminator`; the emitter gates the
+          // argument off or the annotation does not analyze.
+          explicitSubTypes: const ['Circle'],
+          fields: const [PatternField(name: 'area', type: 'double')],
+        ),
+        EntitySpec(
+          name: 'Ping',
+          archetype: ZorphyArchetype.intent,
+          path: 'lib/src/ast/ping.dart',
+          replaySafe: true,
+          fields: const [PatternField(name: 'id', type: 'String')],
         ),
         EntitySpec(
           name: 'UiScreenDocument',
@@ -143,10 +162,11 @@ Directory? _packageRoot(String name) {
     if (entry is! Map || entry['name'] != name) continue;
     final uri = entry['rootUri'] as String?;
     if (uri == null) return null;
-    final path = uri.startsWith('file://')
-        ? uri.substring('file://'.length)
-        : uri;
-    final dir = Directory(path);
+    // `rootUri` is resolved against the config file's own directory: pub writes
+    // RELATIVE URIs for path dependencies (the root package itself is "../"),
+    // so a bare path would otherwise be read relative to the process CWD and
+    // the gate would silently skip.
+    final dir = Directory(config.parent.uri.resolve(uri).toFilePath());
     return dir.existsSync() ? dir : null;
   }
   return null;
