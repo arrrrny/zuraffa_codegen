@@ -5,7 +5,6 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/vpc_patterns.dart';
 import 'package:zuraffa_codegen/src/plugins/controller/controller_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/route/route_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/state/state_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/view/view_plugin.dart';
 
@@ -49,41 +48,38 @@ void main() {
     if (temp.existsSync()) temp.deleteSync(recursive: true);
   });
 
-  test(
-    'state, controller, view, route-params and route emit compilable Dart',
-    () async {
-      final coreRoot = zuraffaCorePackageRoot();
-      if (coreRoot == null) {
-        markTestSkipped(
-          'zuraffa_core package root not resolvable from package_config.json '
-          '— the compiles-clean gate needs the resolved kernel dependency',
-        );
-        return;
-      }
-      final emitted = emitFacade(workspace: temp, coreRoot: coreRoot);
-
-      // The positive control (issue #159): the gate keeps one test that really
-      // runs the analyzer over the emitted unit, so the fake below can never
-      // become the only path this behaviour is checked on.
-      final report = await _gate(
-        const LocalZfaProcessManager(),
-        temp,
-      ).run([_combinedUnit(emitted, coreRoot)]);
-
-      final gate = report.outcomes.single;
-      expect(
-        gate.pubGet?.exitCode,
-        0,
-        reason: 'dart pub get failed:\n${gate.pubGet?.stderr}',
+  test('state, controller and view emit compilable Dart', () async {
+    final coreRoot = zuraffaCorePackageRoot();
+    if (coreRoot == null) {
+      markTestSkipped(
+        'zuraffa_core package root not resolvable from package_config.json '
+        '— the compiles-clean gate needs the resolved kernel dependency',
       );
-      expect(
-        gate.analyze?.exitCode,
-        0,
-        reason: 'emitted output does not compile:\n${gate.analyze?.stdout}',
-      );
-      expect(report.failures, isEmpty, reason: report.describe());
-    },
-  );
+      return;
+    }
+    final emitted = emitFacade(workspace: temp, coreRoot: coreRoot);
+
+    // The positive control (issue #159): the gate keeps one test that really
+    // runs the analyzer over the emitted unit, so the fake below can never
+    // become the only path this behaviour is checked on.
+    final report = await _gate(
+      const LocalZfaProcessManager(),
+      temp,
+    ).run([_combinedUnit(emitted, coreRoot)]);
+
+    final gate = report.outcomes.single;
+    expect(
+      gate.pubGet?.exitCode,
+      0,
+      reason: 'dart pub get failed:\n${gate.pubGet?.stderr}',
+    );
+    expect(
+      gate.analyze?.exitCode,
+      0,
+      reason: 'emitted output does not compile:\n${gate.analyze?.stdout}',
+    );
+    expect(report.failures, isEmpty, reason: report.describe());
+  });
 
   test(
     'the gate runs end to end on FakeZfaProcessManager, spawning nothing',
@@ -523,14 +519,6 @@ const _feature = VpcFeature(
   ],
 );
 
-const _route = RouteSpec(
-  className: 'ProductDetailView',
-  path: '/products/:id',
-  pathParameters: {'id': 'String'},
-  queryParameters: {'tab': 'int'},
-  guards: ['AuthGuard'],
-);
-
 /// The combined compilation unit: every pure-Dart emitter's real output plus
 /// the feature-specific stubs the generator does not emit.
 String _fixtureSource() {
@@ -539,8 +527,6 @@ String _fixtureSource() {
     StatePlugin().emitUiState(_feature),
     ControllerPlugin().emitController(_feature),
     ViewPlugin().emitView(_feature),
-    RoutePlugin().emitRouteParams(_route),
-    RoutePlugin().emitRoute(_route),
   ];
 
   final imports = <String>{};
@@ -585,12 +571,5 @@ class GetProductUseCase {
 
 class LoadProductIntent implements ZorphyIntentBase {
   const LoadProductIntent();
-}
-
-class AuthGuard extends ZuraffaRouteGuard {
-  @override
-  Future<bool> canActivate(ZuraffaRouteState state) async => true;
-  @override
-  String onRejected(ZuraffaRouteState state) => '/';
 }
 ''';

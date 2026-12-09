@@ -38,6 +38,11 @@ final class ZfaLayerSpec {
   /// value-algebra surface the emitted state / controller / form code names
   /// (which lives in `zorphy_annotation`, not core).
   ///
+  /// `ZfaRoute` is here because the decorator is written by the *application*:
+  /// an app annotates its view with `@ZfaRoute(path: …)` and reaches it through
+  /// this barrel, so a facade that omits it makes the annotation unusable while
+  /// the emitter that consumes it keeps compiling.
+  ///
   /// The durable runtime types are the public surface of the emitted
   /// `ZuraffaBootstrap`: the `persistence` parameter and its sealed variants,
   /// the `registerUseCases` callback parameter, and the six public runtime
@@ -67,6 +72,7 @@ final class ZfaLayerSpec {
           'ZfaPersistenceDescriptor',
           'ZfaQuery',
           'ZfaReactionBus',
+          'ZfaRoute',
           'ZfaSignal',
           'ZfaStore',
           'ZfaStreamUseCase',
