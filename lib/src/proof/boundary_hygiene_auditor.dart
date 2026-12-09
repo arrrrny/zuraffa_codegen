@@ -38,6 +38,20 @@
 ///  * `ZFA014` — no `// ignore:` / `// ignore_for_file:` lint suppression
 ///    comments: a suppressed warning is an unproven claim.
 ///
+/// The consumer-application family (`ZFA015`–`ZFA018`) is carried by
+/// `AppHygieneAuditor` (`zfa proof check --app <path>`) — it proves a consumer
+/// app consumes the generated framework completely, so its rules are declared
+/// here (one `BoundaryRule` enum is the single source of truth for the wire
+/// codes and their `--> fix:` hints) and detected there.
+///
+///  * `ZFA015` — no hand-written architecture glue where a generated artifact
+///    belongs.
+///  * `ZFA016` — no `get_it` / `provider` locator or notifier reactivity
+///    outside `presentation/`.
+///  * `ZFA017` — no v7 `CancelToken`, and no `package:zuraffa*` import resolved
+///    from a 7.x package.
+///  * `ZFA018` — no wall clock / random source inside a durable phase body.
+///
 /// Violations are sorted by `(path, code, message)` so the same tree always
 /// yields the same report.
 library;
@@ -103,7 +117,20 @@ enum BoundaryRule {
   noHivePersistence('ZFA013'),
 
   /// No `// ignore:` / `// ignore_for_file:` suppressions (`ZFA014`).
-  noLintSuppression('ZFA014');
+  noLintSuppression('ZFA014'),
+
+  /// Consumer apps hold no hand-written architecture glue (`ZFA015`).
+  handWrittenGlue('ZFA015'),
+
+  /// Consumer apps hold no v7 locator / reactivity (`ZFA016`).
+  v7Locator('ZFA016'),
+
+  /// Consumer apps hold no v7 cancellation tokens or 7.x framework imports
+  /// (`ZFA017`).
+  v7Cancellation('ZFA017'),
+
+  /// A durable phase body reads the wall clock or a random source (`ZFA018`).
+  phaseWallClock('ZFA018');
 
   /// Creates a rule with its wire [code].
   const BoundaryRule(this.code);
@@ -157,6 +184,18 @@ enum BoundaryRule {
           'scope',
     noLintSuppression =>
       'remove the suppression and fix the underlying analyzer finding',
+    handWrittenGlue =>
+      'regenerate with zfa make; if the shape cannot be generated, that is a '
+          'zuraffa_codegen gap — file it, do not hand-write',
+    v7Locator =>
+      'resolve through ZfaContainer; reactive state is ZfaSignal / '
+          'AsyncSlice',
+    v7Cancellation =>
+      'call ZfaContext.throwIfCancelled() and return Result instead of a '
+          'CancelToken; bump to the v8 line',
+    phaseWallClock =>
+      'take time from ZfaContext.clock / ZfaPhaseRuntime and ids from '
+          'RandomIdService',
   };
 }
 
