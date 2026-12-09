@@ -1,6 +1,10 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
 /// The `package:zuraffa` Layer 3 emitter (ZCG-011 / issue #45).
@@ -158,6 +162,40 @@ void main() {
       expect(barrel, contains("export 'src/di/zfa_container.dart';"));
     });
 
+    test('the barrel exports emitted lib modules only', () {
+      // The two filters that build the module list: `lib/`-prefixed `.dart`
+      // paths, minus the two barrels. Each half is asserted on its own, so a
+      // filter that admits a non-module (or drops the prefix) fails here
+      // instead of surviving as an equivalent-looking mutant (AGENTS.md rule
+      // 14).
+      final barrel = emitMap(manifest)['lib/zuraffa.dart']!;
+
+      for (final excluded in const [
+        "export 'zuraffa.dart';",
+        "export 'zuraffa_testing.dart';",
+      ]) {
+        expect(
+          barrel,
+          isNot(contains(excluded)),
+          reason: 'the barrel must not export itself: $excluded',
+        );
+      }
+      expect(barrel, isNot(contains('test/smoke_test.dart')));
+      expect(barrel, isNot(contains('pubspec')));
+      for (final line in barrel.split('\n')) {
+        if (!line.startsWith('export ')) continue;
+        expect(
+          line,
+          anyOf(
+            contains("export 'package:"),
+            matches(RegExp(r"^export 'src/[^']+\.dart';$")),
+          ),
+          reason:
+              'a barrel export must be a package URI or an src module: $line',
+        );
+      }
+    });
+
     test('emission is byte-deterministic', () {
       expect(emitMap(manifest), emitMap(manifest));
     });
@@ -288,6 +326,293 @@ final class SystemClockProvider implements ClockService {
   }
 }
 ''');
+    });
+  });
+
+  /// The axis selection `--axes` drives (issue #201): one Layer 3 axis can land
+  /// on its own, because a consumer's per-axis chain moves the pin for exactly
+  /// one axis at a time and the first step used to take the whole facade.
+  group('ZuraffaPackageEmitter --axes selection', () {
+    /// The three files every selection derives (barrel, pubspec, smoke test).
+    const shared = <String>[
+      'lib/zuraffa.dart',
+      'pubspec.yaml',
+      'test/smoke_test.dart',
+    ];
+
+    Map<String, String> emitWith(Set<SelfHostAxis> axes) => {
+      for (final op in ZuraffaPackageEmitter().emit(manifest, axes: axes))
+        op.path: op.content!,
+    };
+
+    test('emits only the selected axis files', () {
+      final capabilityOnly = emitWith({SelfHostAxis.capability});
+
+      // The two capabilities the fixture manifest declares (`clock`,
+      // `session`) expand to eight providers, and nothing else is written.
+      expect(capabilityOnly.keys.toSet(), <String>{
+        ...shared,
+        'lib/src/capabilities/in_memory_session_provider.dart',
+        'lib/src/capabilities/map_i18n_provider.dart',
+        'lib/src/capabilities/persisted_session_provider.dart',
+        'lib/src/capabilities/seeded_random_id_provider.dart',
+        'lib/src/capabilities/sha256_crypto_hash_provider.dart',
+        'lib/src/capabilities/system_clock_provider.dart',
+        'lib/src/capabilities/uuid_random_id_provider.dart',
+        'lib/src/capabilities/virtual_clock_provider.dart',
+      });
+      // The unselected axes leave no file behind — each factory is skipped, not
+      // emptied.
+      for (final path in capabilityOnly.keys) {
+        expect(path, anyOf(startsWith('lib/src/capabilities/'), isIn(shared)));
+      }
+    });
+
+    test('each axis selects only its own files', () {
+      Set<String> pathsOf(SelfHostAxis axis) =>
+          emitWith({axis}).keys.toSet().difference(shared.toSet());
+
+      expect(
+        pathsOf(SelfHostAxis.capability),
+        everyElement(startsWith('lib/src/capabilities/')),
+      );
+      expect(
+        pathsOf(SelfHostAxis.persistence),
+        everyElement(startsWith('lib/src/persistence/')),
+      );
+      expect(
+        pathsOf(SelfHostAxis.link),
+        everyElement(startsWith('lib/src/link/')),
+      );
+      expect(
+        pathsOf(SelfHostAxis.di),
+        everyElement(
+          anyOf(
+            startsWith('lib/src/di/'),
+            startsWith('lib/src/infrastructure/durable/'),
+          ),
+        ),
+      );
+      expect(
+        pathsOf(SelfHostAxis.testing),
+        everyElement(
+          anyOf(
+            startsWith('lib/src/testing/'),
+            equals('lib/zuraffa_testing.dart'),
+          ),
+        ),
+      );
+      // Every axis is non-empty: a selection that emitted nothing would make a
+      // per-axis pin move look landed while nothing changed.
+      for (final axis in SelfHostAxis.ordered) {
+        expect(pathsOf(axis), isNotEmpty, reason: '${axis.wireName} is empty');
+      }
+    });
+
+    test(
+      'the five per-axis emissions plus the shared files are the default',
+      () {
+        final union = <String>{
+          ...shared,
+          for (final axis in SelfHostAxis.ordered) ...emitWith({axis}).keys,
+        };
+
+        expect(emitWith(SelfHostAxis.all).keys.toSet(), union);
+        expect(
+          emitWith(SelfHostAxis.all),
+          emitMap(manifest),
+          reason: 'an absent --axes stays today\'s all-five emission',
+        );
+      },
+    );
+
+    test('golden: the full emission is its exact file set plus the shared trio', () {
+      // The checked-in golden pins "no `--axes` is byte-identical to the
+      // pre-selection emission" against a fixed reference instead of against
+      // another call to the same emitter (AGENTS.md rule 3, issue #244 review
+      // nitpick): the file set, and the three files the selection derives — the
+      // barrel, the pubspec and the smoke test — byte-for-byte. Regenerating it
+      // is a deliberate act: an intentional change to the shared derivation
+      // updates these fixtures in the same commit.
+      final files = emitMap(manifest);
+      String golden(String name) => File(
+        p.join('test', 'self_host', 'fixtures', 'full_emission.$name.txt'),
+      ).readAsStringSync();
+
+      expect(
+        files.keys.toList(),
+        orderedEquals(golden('files').split('\n')..removeLast()),
+        reason: 'the default emission is a fixed, sorted file set',
+      );
+      expect(files['lib/zuraffa.dart'], golden('barrel'));
+      expect(files['pubspec.yaml'], golden('pubspec'));
+      expect(files['test/smoke_test.dart'], golden('smoke_test'));
+    });
+
+    test('the subset barrel re-exports the selected modules only', () {
+      final barrel = emitWith({SelfHostAxis.capability})['lib/zuraffa.dart']!;
+
+      expect(
+        barrel,
+        contains("export 'src/capabilities/system_clock_provider.dart';"),
+      );
+      expect(barrel, isNot(contains("export 'src/persistence/")));
+      expect(barrel, isNot(contains("export 'src/link/")));
+      expect(barrel, isNot(contains("export 'src/di/")));
+      expect(barrel, isNot(contains("export 'src/testing/")));
+      // The curated core surface is selection-independent: every selection
+      // re-exports it.
+      expect(
+        barrel.replaceAll(RegExp(r'\s+'), ' '),
+        contains("export 'package:zuraffa_core/zuraffa_core.dart' show "),
+      );
+    });
+
+    test('the subset pubspec declares only what its own files import', () {
+      final persistence = loadYaml(
+        emitWith({SelfHostAxis.persistence})['pubspec.yaml']!,
+      ) as YamlMap;
+      final persistenceDeps =
+          (persistence['dependencies'] as YamlMap).keys.toList()..sort();
+
+      // `crypto` and `uuid` are capability-only imports: a persistence
+      // selection must not carry them (issue #201).
+      expect(persistenceDeps, <String>['zorphy_annotation', 'zuraffa_core']);
+
+      final testing = loadYaml(
+        emitWith({SelfHostAxis.testing})['pubspec.yaml']!,
+      ) as YamlMap;
+      // `zorphy_annotation` reaches a testing-only selection through the
+      // barrel's re-export, not through an import of its own.
+      expect(
+        (testing['dependencies'] as YamlMap).keys.toList()..sort(),
+        <String>['zorphy_annotation', 'zuraffa_core'],
+      );
+
+      final capability = loadYaml(
+        emitWith({SelfHostAxis.capability})['pubspec.yaml']!,
+      ) as YamlMap;
+      expect(
+        (capability['dependencies'] as YamlMap).keys.toList()..sort(),
+        <String>['crypto', 'uuid', 'zorphy_annotation', 'zuraffa_core'],
+      );
+    });
+
+    test('the smoke test names an axis provider only when it was emitted', () {
+      expect(
+        emitWith({SelfHostAxis.capability})['test/smoke_test.dart']!,
+        contains('SystemClockProvider'),
+      );
+      final persistenceSmoke = emitWith({
+        SelfHostAxis.persistence,
+      })['test/smoke_test.dart']!;
+
+      expect(persistenceSmoke, isNot(contains('SystemClockProvider')));
+      expect(persistenceSmoke, contains('ZfaContext.root()'));
+    });
+  });
+
+  /// The mixed-tree contract a `--axes` selection implies (issue #244): the
+  /// barrel and the pubspec are derived from the selection ALONE, so the
+  /// selection states the facade's **accumulated** content. A per-axis chain
+  /// step re-emits every axis that already landed plus its own, and the tree it
+  /// leaves behind resolves — every `package:` import on disk is declared in the
+  /// emitted `pubspec.yaml`. A step that DROPS an axis whose files the target
+  /// still carries is outside the contract, and the second test pins that limit
+  /// so the documented invariant cannot silently drift back into a bug.
+  group('ZuraffaPackageEmitter --axes mixed tree', () {
+    late Directory root;
+
+    setUp(() => root = Directory.systemTemp.createTempSync('zcg_axes_tree_'));
+    tearDown(() => root.deleteSync(recursive: true));
+
+    /// Writes the emission for [axes] under [root], exactly as
+    /// `zfa self-host emit` writes it into its target.
+    void emitInto(Set<SelfHostAxis> axes) {
+      for (final op in ZuraffaPackageEmitter().emit(manifest, axes: axes)) {
+        final file = File(p.join(root.path, op.path));
+        file.parent.createSync(recursive: true);
+        file.writeAsStringSync(op.content!);
+      }
+    }
+
+    /// The dependency names the `pubspec.yaml` at [root] declares.
+    Set<String> declaredDependencies() {
+      final pubspec = loadYaml(
+        File(p.join(root.path, 'pubspec.yaml')).readAsStringSync(),
+      ) as YamlMap;
+      return (pubspec['dependencies'] as YamlMap).keys.cast<String>().toSet();
+    }
+
+    /// The `package:` URIs the `lib/**.dart` files at [root] import or re-export,
+    /// by package name.
+    Set<String> onDiskImports() {
+      final packages = <String>{};
+      final uri = RegExp(r"""(?:import|export)\s+'package:([^/']+)/""");
+      final lib = Directory(p.join(root.path, 'lib'));
+      for (final entity in lib.listSync(recursive: true, followLinks: false)) {
+        if (entity is! File || !entity.path.endsWith('.dart')) continue;
+        for (final match in uri.allMatches(entity.readAsStringSync())) {
+          packages.add(match.group(1)!);
+        }
+      }
+      return packages;
+    }
+
+    test(
+      'a cumulative per-axis chain leaves a tree whose imports all resolve',
+      () {
+        final accumulated = <SelfHostAxis>{};
+        for (final axis in SelfHostAxis.ordered) {
+          accumulated.add(axis);
+          emitInto({...accumulated});
+
+          expect(
+            onDiskImports().difference(declaredDependencies()),
+            isEmpty,
+            reason:
+                'after the ${axis.wireName} step every package: import on disk '
+                'must be declared in the emitted pubspec.yaml (issue #244)',
+          );
+        }
+        // The loop above has to end on the full facade, or the invariant was never
+        // exercised for the axes it skipped.
+        expect(accumulated, SelfHostAxis.all);
+        expect(
+          declaredDependencies(),
+          containsAll(<String>['crypto', 'uuid', 'zorphy_annotation']),
+          reason: 'the full facade declares the adapters its files import',
+        );
+      },
+    );
+
+    test('a step that drops a landed axis is the documented limit', () {
+      emitInto(SelfHostAxis.all);
+      expect(declaredDependencies(), containsAll(<String>['crypto', 'uuid']));
+
+      // `--axes persistence` over the full tree: the capability providers stay
+      // on disk (verify tolerates a file of an unselected axis), while the
+      // derived pubspec drops the adapters only they import. That is why the
+      // selection is the accumulated set, never a subtraction.
+      emitInto({SelfHostAxis.persistence});
+
+      expect(
+        File(
+          p.join(
+            root.path,
+            'lib/src/capabilities/sha256_crypto_hash_provider.dart',
+          ),
+        ).existsSync(),
+        isTrue,
+        reason: 'the tolerated capability file is still on disk',
+      );
+      expect(
+        onDiskImports().difference(declaredDependencies()),
+        containsAll(<String>['crypto', 'uuid']),
+        reason:
+            'a dropping step under-declares the tolerated files imports — the '
+            'documented mixed-tree limit on SelfHostAxis (issue #244)',
+      );
     });
   });
 }

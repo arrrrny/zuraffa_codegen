@@ -143,12 +143,17 @@ class Manifest {
   /// The versioned runtime-only adapters the `zuraffa` facade depends on
   /// (never `zuraffa_core`, which the emitter pins to [coreVersion], and never
   /// a tool-time package). This is the single owner of the Layer 3 runtime
-  /// boundary (`arrrrny/zuraffa#2324` / `#2325`): the versions are data, not a
-  /// literal in the emitter (`arrrrny/zuraffa_codegen#99`). The emitter
-  /// declares the subset the resolved capabilities actually import
-  /// (`crypto` iff `crypto_hash`, `uuid` iff `random_id`) and keeps every
-  /// non-capability entry as given, so a narrowed manifest never declares a
-  /// dependency no emitted file imports. Sorted by name when rendered.
+  /// boundary (`arrrrny/zuraffa#2324` / `#2325`): the emitter renders its
+  /// dependency set from this map, so the boundary is data, not a literal in
+  /// the emitter (`arrrrny/zuraffa_codegen#99`). Sorted by name when rendered.
+  ///
+  /// It is the **ceiling**, not the rendered set: the emitter declares the
+  /// entries its emitted files actually import, so a narrowed manifest never
+  /// declares a dependency no emitted file imports, and an `--axes` selection
+  /// narrows it to the adapters that selection references — `--axes persistence`
+  /// carries no `crypto` / `uuid`, which belong to the capability axis
+  /// (arrrrny/zuraffa_codegen#201, and the accumulated-selection contract on
+  /// `SelfHostAxis`).
   final Map<String, String> runtimeDependencies;
 
   /// The legacy adapter class names, kept for collision bookkeeping only.
