@@ -20,7 +20,6 @@ lib/src/cli/binary_staleness.dart	widening backlog: 38 measured mutants, unswept
 lib/src/cli/catalog_command.dart	widening backlog: 17 measured mutants, unswept until they are killed (#184)
 lib/src/cli/cli_runner.dart	widening backlog: 64 measured mutants, unswept until they are killed (#184)
 lib/src/cli/entity_command.dart	widening backlog: 72 measured mutants, unswept until they are killed (#184)
-lib/src/cli/exit_protocol.dart	widening backlog: its tests live in test/cli, which the scope command does not run (#184)
 lib/src/cli/init_command.dart	widening backlog: 42 measured mutants, unswept until they are killed (#184)
 lib/src/cli/make_command.dart	widening backlog: 46 measured mutants, unswept until they are killed (#184)
 lib/src/cli/path_shadow.dart	widening backlog: 39 measured mutants, unswept until they are killed (#184)

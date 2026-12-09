@@ -27,7 +27,14 @@ const String _exemptRegistry = 'mutation-scope-exempt.txt';
 /// A ceiling, not a target: promoting a file into a manifest lowers the real
 /// count and this constant must be lowered in the same PR. Raising it is a
 /// reviewed decision — `scripts/mutation_ratchet.sh` only ever lowers it.
-const int mutationBacklogBudget = 75;
+const int mutationBacklogBudget = 74;
+
+/// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
+///
+/// `zfa_cli.dart` is a handful of `export` directives (`weight 0` in
+/// `mutation-weights.txt`), so no suite can grade it — the gate that pairs a
+/// cli promotion with its suite must not demand one for it.
+const Set<String> zeroMutantCliBarrels = <String>{'lib/src/cli/zfa_cli.dart'};
 
 /// The three suffixes the builders write in place (`build_to: source`).
 final RegExp generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
@@ -52,6 +59,31 @@ List<String> manifestCommands(String manifestXml) =>
         .allMatches(manifestXml)
         .map((m) => m.group(1)!.trim())
         .toList();
+
+/// Scoped `lib/src/cli/**` files whose paired suite the test command never runs.
+///
+/// A mutant is judged by the suites its `<command>` names, so promoting a cli
+/// file without widening the command leaves every one of its mutants alive —
+/// and the sweep report then reads exactly like a file with no assertions,
+/// which is the loop #194 closed by hand. `scripts/mutation_ratchet.sh` copies
+/// the command block verbatim into a batch manifest (`:196-208`) and edits only
+/// `<files>` (`:147-180`), so it cannot satisfy rule 13 on its own: this set is
+/// what makes the duty a gate instead of prose.
+Set<String> ungradedCliFiles({
+  required Set<String> scoped,
+  required List<String> commands,
+}) {
+  final command = commands.join(' ');
+  return scoped
+      .where((path) => path.startsWith('lib/src/cli/'))
+      .where((path) => !zeroMutantCliBarrels.contains(path))
+      .where(
+        (path) => !command.contains(
+          'test/cli/${path.split('/').last.replaceAll('.dart', '_test.dart')}',
+        ),
+      )
+      .toSet();
+}
 
 /// The version this repo pins in every manifest header.
 String? manifestVersion(String manifestXml) =>
@@ -254,6 +286,37 @@ void main() {
               '$manifest declares no `<command group="test">` to sweep with.',
         );
       }
+    });
+
+    test('every scoped cli file is graded by its own paired suite', () {
+      final cliTargets = scoped.where(
+        (path) =>
+            path.startsWith('lib/src/cli/') &&
+            !zeroMutantCliBarrels.contains(path),
+      );
+      expect(
+        cliTargets,
+        isNotEmpty,
+        reason:
+            'No mutable `lib/src/cli/**` file is in scope, so this gate grades '
+            'nothing: a promotion that names its paired suite must keep at '
+            'least one file here.',
+      );
+
+      expect(
+        ungradedCliFiles(
+          scoped: scoped,
+          commands: manifestCommands(File(_scopeManifests).readAsStringSync()),
+        ),
+        isEmpty,
+        reason:
+            'AGENTS.md rule 13: a `lib/src/cli/**` file in scope whose paired '
+            'suite `test/cli/<stem>_test.dart` the `<command>` never runs has '
+            'every mutant survive, and the sweep report cannot be told apart '
+            'from a file with no assertions (#194). Widen the command in the '
+            'PR that promotes the file; `lib/src/cli/zfa_cli.dart` is an '
+            'export barrel and carries no mutant.',
+      );
     });
 
     test('every generated part is paired with a non-empty contract suite', () {

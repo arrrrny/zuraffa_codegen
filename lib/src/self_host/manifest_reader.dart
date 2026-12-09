@@ -143,15 +143,21 @@ class Manifest {
   /// [ManifestReader.defaultZorphyAnnotationConstraint].
   final String zorphyAnnotationConstraint;
 
-  /// The version constraints of the runtime-only packages the capability
-  /// providers import, keyed by package name (never `zuraffa_core`, which the
+  /// The version constraints of the runtime-only packages the emitted facade's
+  /// files import, keyed by package name (never `zuraffa_core`, which the
   /// emitter pins to [coreVersion], and never a tool-time package). This is the
   /// single owner of the Layer 3 runtime boundary's *versions*
-  /// (`arrrrny/zuraffa#2324` / `#2325`, `arrrrny/zuraffa_codegen#99`); which of
-  /// them the facade declares is decided by the resolved capabilities
-  /// (`CapabilityFactory.providerDependencies`), so this is a constraint table,
-  /// not the emitted set (`arrrrny/zuraffa_codegen#243`). Sorted by name when
+  /// (`arrrrny/zuraffa#2324` / `#2325`, `arrrrny/zuraffa_codegen#99`), so the
+  /// boundary is data, not a literal in the emitter. Sorted by name when
   /// rendered.
+  ///
+  /// It is the **ceiling**, not the rendered set: the emitter declares the
+  /// entries its emitted files actually import, so an `--axes` selection narrows
+  /// it to the adapters that selection references — `--axes persistence` carries
+  /// no `crypto` / `uuid`, which belong to the capability axis
+  /// (arrrrny/zuraffa_codegen#201, and the accumulated-selection contract on
+  /// `SelfHostAxis`) — and a manifest whose capabilities select no `crypto_hash`
+  /// / `random_id` provider declares neither (`arrrrny/zuraffa_codegen#243`).
   final Map<String, String> runtimeDependencies;
 
   /// The adapter class names the `zuraffa` package declares.

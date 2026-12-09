@@ -39,6 +39,28 @@ void main() {
       expect(fs.listSync('lib/'), ['lib/a.dart', 'lib/b.dart']);
     });
 
+    test('a non-recursive list keeps nested paths out', () async {
+      // The prefix filter alone would admit `lib/nested/c.dart`: its remainder
+      // is non-empty and carries a separator, which is exactly what the
+      // non-recursive branch exists to reject.
+      final fs = InMemoryFileSystem()
+        ..seed('lib/a.dart', '')
+        ..seed('lib/b.dart', '')
+        ..seed('lib/nested/c.dart', '');
+      expect(await fs.list('lib/'), ['lib/a.dart', 'lib/b.dart']);
+      expect(fs.listSync('lib/'), ['lib/a.dart', 'lib/b.dart']);
+      expect(await fs.list('lib/', recursive: true), [
+        'lib/a.dart',
+        'lib/b.dart',
+        'lib/nested/c.dart',
+      ]);
+      expect(fs.listSync('lib/', recursive: true), [
+        'lib/a.dart',
+        'lib/b.dart',
+        'lib/nested/c.dart',
+      ]);
+    });
+
     test('files is an unmodifiable snapshot', () {
       final fs = InMemoryFileSystem()..seed('a.dart', 'one');
       expect(fs.files, {'a.dart': 'one'});

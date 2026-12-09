@@ -36,6 +36,10 @@ zfa --version            # zuraffa_codegen <version> + bound zuraffa_core/zorphy
 zfa_codegen --version    # the unambiguous alias
 ```
 
+That transcript is illustrative: it activates the package globally, so no CI job
+runs it. The `--version` contract it shows is pinned by
+`test/cli/version_command_test.dart`.
+
 **Coexistence with a retired `zuraffa` v7.** A v7 `zuraffa` install also owns a
 `zfa` shim, and whichever directory comes first on `PATH` wins — silently. If
 `zfa` still runs v7 after activating v8, either deactivate the old generator or
@@ -46,6 +50,10 @@ dart pub global deactivate zuraffa        # v7 must drop its executables: entry
 # or: export PATH="$HOME/.pub-cache/bin:$PATH"
 zfa doctor --strict                        # warns + exits 3 on a PATH shadow
 ```
+
+Illustrative as well: it deactivates a global package and rewrites `PATH` —
+host state no CI job may touch. The shadow detection it calls is pinned by
+`test/cli/path_shadow_test.dart`.
 
 Every activation writes its executables into the one shared `~/.pub-cache/bin`,
 so activating any other package that ships `zfa` silently swaps the tool you
@@ -85,6 +93,13 @@ dart run zuraffa_codegen:zfa verify
 dart run zuraffa_codegen:zfa self-host
 ```
 
+`test/release/readme_samples_test.dart` runs `catalog --json` and `proof check`
+from that fence verbatim, so those two lines cannot drift. `init`, `verify` and
+`self-host` are illustrative: they write a project and run `dart pub get` /
+`analyze` / `test`, so their real invocation coverage is the hermetic CLI
+suites (`test/cli/init_command_test.dart`, `test/cli/verify_command_test.dart`,
+`test/self_host/`).
+
 ### Commands
 
 | Command | What it does |
@@ -96,6 +111,46 @@ dart run zuraffa_codegen:zfa self-host
 | `proof check\|boundary\|skew` | Audit trust boundaries, receipts and layer skew. |
 | `self-host` | Emit or verify the Layer 3 `zuraffa` + `zuraffa_flutter` packages. |
 | `verify` | Gate a project: `dart pub get` + `analyze` + `test`. |
+
+## Quick reference (validated by `package:snippets`)
+
+These fences are extracted from the `example/` source they cite and checked in
+CI by `dart run snippets validate`, so they cannot drift from the real catalog
+API. A fence that carries no `@example` info string is deliberately
+illustrative and is not compiled.
+
+The catalog starts from the symbols a build resolved — here one entity, with
+its principal key and fields:
+
+```dart @example example/bin/zuraffa_codegen_example.dart#entity
+final ZfaEntitySymbol _product = ZfaEntitySymbol.fromTrusted(
+  name: 'Product',
+  principalKey: 'id',
+  fields: [
+    ZfaFieldSymbol.fromTrusted(name: 'id', valueType: 'String'),
+    ZfaFieldSymbol.fromTrusted(name: 'name', valueType: 'String'),
+    ZfaFieldSymbol.fromTrusted(name: 'price', valueType: 'double'),
+  ],
+);
+```
+
+`ZfaCatalog.fromSymbols` then resolves what a build can emit for those symbols
+and the typed routes beside them — the same JSON `zfa catalog --json` prints:
+
+```dart @example example/bin/zuraffa_codegen_example.dart#catalog
+final catalog = ZfaCatalog.fromSymbols(
+  registry: registry,
+  input: ZfaCatalogInput(
+    entities: [_product],
+    routes: [
+      ZfaRouteSymbol.fromTrusted(
+        className: 'ProductDetailView',
+        path: '/products/:id',
+      ),
+    ],
+  ),
+);
+```
 
 ## How it fits the three-layer split
 
