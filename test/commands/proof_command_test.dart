@@ -280,6 +280,20 @@ void registerOrder(Object container) {}
       );
     });
 
+    test('a --app path without a lib/ tree is a usage error, never a PASS', () {
+      expect(
+        () => runProof(['check', '--app', 'does-not-exist']),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    test('--app --json is a usage error: a flag is not a path', () {
+      expect(
+        () => runProof(['check', '--app', '--json']),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
     test('--app=<path> is a usage error, never a silent no-op', () {
       expect(
         () => runProof(['check', '--app=app']),

@@ -18,6 +18,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/strict_args.dart';
@@ -73,8 +74,15 @@ CliCommand proofCommand() => CliCommand(
     switch (sub) {
       case 'check':
         if (app != null) {
+          final appRoot = p.normalize(p.absolute(p.join(base, app)));
+          if (!Directory(p.join(appRoot, 'lib')).existsSync()) {
+            throw CliUsageException(
+              'proof: --app <path> must be a consumer app with a lib/ tree: '
+              '$appRoot',
+            );
+          }
           return _runAppAudit(
-            app: p.normalize(p.absolute(p.join(base, app))),
+            app: appRoot,
             strict: strict,
             asJson: asJson,
             context: context,

@@ -168,7 +168,7 @@ final class AppHygieneAuditor {
     // ZFA015 — hand-written architecture glue where a generated artifact
     // belongs. The header is what separates "generated" from "hand-written":
     // the generator's own output in the same tree is what the app SHOULD hold.
-    if (!source.contains(generatedHeader) && _inGeneratedTree(relPath)) {
+    if (!_opensWithGeneratedHeader(source) && _inGeneratedTree(relPath)) {
       for (final declaration in unit.declarations) {
         if (declaration is ClassDeclaration) {
           final name = declaration.namePart.typeName.lexeme;
@@ -292,6 +292,19 @@ final class AppHygieneAuditor {
     return false;
   }
 
+  /// Whether [source] opens with the generated header as a line comment.
+  ///
+  /// A whole-file substring is too weak: a hand-written file that merely
+  /// mentions the header in a comment deeper down is not generated output.
+  static bool _opensWithGeneratedHeader(String source) {
+    for (final line in const LineSplitter().convert(source)) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty) continue;
+      return trimmed.startsWith('//') && trimmed.contains(generatedHeader);
+    }
+    return false;
+  }
+
   /// Whether [uri] imports [library] or a library under it.
   static bool _imports(String uri, String library) =>
       uri == library || uri.startsWith('$library/');
@@ -352,7 +365,12 @@ final class _ZuraffaPackages {
       final rootUri = entry['rootUri'];
       if (name is! String || !name.startsWith('zuraffa')) continue;
       if (rootUri is! String) continue;
-      final version = _pubspecVersion(p.join(configDir, rootUri));
+      // rootUri is a URI reference (a relative path or an absolute file
+      // URI), never a plain path to join.
+      final packageRoot = Uri.directory(
+        configDir,
+      ).resolve(rootUri).toFilePath();
+      final version = _pubspecVersion(packageRoot);
       if (version == null) continue;
       versions[name] = version;
     }
@@ -511,7 +529,10 @@ final class _PhaseClockFinder extends RecursiveAstVisitor<void> {
         tokens.add(IdentityDeterminismFinding('DateTime.$name()', node.offset));
         return;
       }
-      if (IdentityDeterminismRules.bannedGeneratorTypes.contains(target.name)) {
+      // A prefixed generator (`math.Random()`, `uuid.Uuid()`) carries the
+      // constructor in the method name; the target is only the import prefix.
+      if (IdentityDeterminismRules.bannedGeneratorTypes.contains(target.name) ||
+          IdentityDeterminismRules.bannedGeneratorTypes.contains(name)) {
         tokens.add(
           IdentityDeterminismFinding('${target.name}.$name()', node.offset),
         );
