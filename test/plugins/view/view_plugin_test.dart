@@ -8,7 +8,7 @@ import 'package:zuraffa_codegen/src/plugins/view/view_plugin.dart';
 
 /// `ViewPlugin` — the pure v8 render surface (ZCG-006 / issue #40).
 ///
-/// A v8 view holds no mutable state: it binds to the read-only UI-state signal
+/// A v8 view holds no mutable state: it binds to the UI-state signal
 /// and exposes one `AsyncSlice` getter per intent slice. Every form edit lives
 /// in the `UiState` patch draft, never in the widget.
 void main() {
@@ -45,13 +45,13 @@ void main() {
   });
 
   group('ViewPlugin — pure render surface', () {
-    test('binds to the read-only UI-state signal', () {
+    test('binds to the UI-state signal', () {
       final source = ViewPlugin().emitView(feature);
 
       expect(source, contains('class ProductView'));
       expect(
         source,
-        contains('final ZfaReadonlySignal<ProductUiState> uiState;'),
+        contains('final ZfaSignal<ProductUiState> uiState;'),
       );
       expect(source, contains('ProductUiState current()'));
       expect(source, contains('return uiState.value;'));
