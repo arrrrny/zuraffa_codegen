@@ -108,11 +108,11 @@ jobs:
       - name: Resolve dependencies
         run: dart pub get --enforce-lockfile --no-example
 
-      # Unconditional, and BEFORE the sweep decision: `mutation_scope_delta.sh`
-      # does not gate `mutation-weights.txt`, so a table-only diff answers
-      # sweep=false and a check living in the aggregator would never run on
-      # exactly the PR that edited the table. This is the file-set guard only
-      # (see the `scope:` comment above for what it cannot see).
+      # Unconditional, and BEFORE the sweep decision: the sweep decision gates
+      # `mutation-weights.txt` (`#254`), but this file-set guard must run on the
+      # table's PR whether or not the sweep fires, so it does not sit behind it.
+      # This is the file-set guard only (see the `scope:` comment above for what
+      # it cannot see).
       - name: The weights table describes the scope
         env:
           SCOPE: ${{ env.scope }}
