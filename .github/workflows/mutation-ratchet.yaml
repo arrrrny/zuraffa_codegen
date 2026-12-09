@@ -57,6 +57,7 @@ env:
   MAX_FILES: ${{ github.event.inputs.max_files || '3' }}
   RATCHET_BRANCH: mutation-ratchet/auto
   ISSUE_TITLE: 'mutation ratchet: survivors in the promoted batch'
+  PROMOTION_ISSUE_TITLE: 'mutation ratchet: a promotion batch is waiting for review'
 
 jobs:
   ratchet:
@@ -184,9 +185,53 @@ jobs:
           if [ -n "$pr" ]; then
             gh pr comment "$pr" --repo "$GITHUB_REPOSITORY" \
               --body "Ratchet batch refreshed: budget $BUDGET mutants, $MAX_FILES files. $files"
+          elif gh pr create --repo "$GITHUB_REPOSITORY" --base master \
+            --head "$RATCHET_BRANCH" \
+            --title 'chore(mutation): ratchet the sweep backlog down one batch' \
+            --body-file /tmp/pr-body.txt; then
+            echo 'ratchet: promotion PR opened'
           else
-            gh pr create --repo "$GITHUB_REPOSITORY" --base master \
-              --head "$RATCHET_BRANCH" \
-              --title 'chore(mutation): ratchet the sweep backlog down one batch' \
-              --body-file /tmp/pr-body.txt
+            # `GITHUB_TOKEN` cannot open a PR while the repository has
+            # "Allow GitHub Actions to create and approve pull requests" off
+            # (`can_approve_pull_request_reviews: false`), and the workflow's
+            # `permissions:` block cannot grant it. Every scheduled run since
+            # 2026-12-07 died here, after doing the census, the promotion commit
+            # and the push — so the batch was rebuilt and thrown away every four
+            # hours and the backlog never moved.
+            #
+            # The branch is pushed and stays pushed, so the work is not lost:
+            # file the promotion as an issue carrying the compare link, which is
+            # one click from a PR, and name the one-line fix.
+            compare="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/master...$RATCHET_BRANCH?expand=1"
+            {
+              echo "The ratchet prepared a promotion batch and could not open its PR:"
+              echo '`gh pr create` answered "GitHub Actions is not permitted to create or approve pull requests".'
+              echo
+              echo "Branch: \`$RATCHET_BRANCH\` (pushed, force-updated by every run)"
+              echo "Open it as a PR: $compare"
+              echo
+              echo "Touched: $files"
+              echo
+              echo 'Permanent fix, either:'
+              echo
+              echo '1. Settings → Actions → General → *Allow GitHub Actions to create and approve pull requests*, or'
+              echo "2. \`gh api -X PUT repos/$GITHUB_REPOSITORY/actions/permissions/workflow -f can_approve_pull_request_reviews=true\`"
+              echo
+              echo '```'
+              cat /tmp/pr-body.txt
+              echo '```'
+            } > /tmp/promotion-issue.md
+            gh label create mutation --repo "$GITHUB_REPOSITORY" \
+              --color B60205 --description 'A mutant no test kills' --force >/dev/null 2>&1 || true
+            existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+              --search "$PROMOTION_ISSUE_TITLE in:title" --json number --jq '.[0].number // empty')"
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" \
+                --body-file /tmp/promotion-issue.md
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" \
+                --title "$PROMOTION_ISSUE_TITLE" \
+                --body-file /tmp/promotion-issue.md --label mutation
+            fi
+            echo "::warning title=ratchet PR blocked::promotion $RATCHET_BRANCH filed as an issue; enable Actions PR creation to get the PR instead"
           fi
