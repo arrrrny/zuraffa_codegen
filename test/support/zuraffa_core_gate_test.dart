@@ -17,9 +17,7 @@ import 'zuraffa_core_gate.dart';
 void main() {
   late Directory temp;
 
-  setUp(
-    () => temp = Directory.systemTemp.createTempSync('zcg_core_gate_'),
-  );
+  setUp(() => temp = Directory.systemTemp.createTempSync('zcg_core_gate_'));
   tearDown(() {
     if (temp.existsSync()) temp.deleteSync(recursive: true);
   });
@@ -32,11 +30,7 @@ void main() {
       jsonEncode({
         'configVersion': 2,
         'packages': [
-          {
-            'name': 'zuraffa_core',
-            'rootUri': rootUri,
-            'packageUri': 'lib/',
-          },
+          {'name': 'zuraffa_core', 'rootUri': rootUri, 'packageUri': 'lib/'},
         ],
       }),
     );

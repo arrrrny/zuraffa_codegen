@@ -49,10 +49,7 @@ void main() {
       final source = ViewPlugin().emitView(feature);
 
       expect(source, contains('class ProductView'));
-      expect(
-        source,
-        contains('final ZfaSignal<ProductUiState> uiState;'),
-      );
+      expect(source, contains('final ZfaSignal<ProductUiState> uiState;'));
       expect(source, contains('ProductUiState current()'));
       expect(source, contains('return uiState.value;'));
     });

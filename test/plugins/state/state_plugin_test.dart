@@ -71,7 +71,9 @@ void main() {
       expect(source, contains('featureState.put('));
       expect(
         source,
-        contains('AsyncSlice<Product>.ready(data: entity, isRefreshing: false)'),
+        contains(
+          'AsyncSlice<Product>.ready(data: entity, isRefreshing: false)',
+        ),
       );
     });
 
