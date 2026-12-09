@@ -113,11 +113,9 @@ Future<void> _expectAnalyzesClean(Manifest manifest, Directory coreRoot) async {
     reason: 'emitted output does not analyze clean:\n${analyze.stdout}',
   );
 
-  final test = await Process.run(
-    Platform.resolvedExecutable,
-    ['test'],
-    workingDirectory: temp.path,
-  );
+  final test = await Process.run(Platform.resolvedExecutable, [
+    'test',
+  ], workingDirectory: temp.path);
   expect(
     test.exitCode,
     0,

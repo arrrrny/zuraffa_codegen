@@ -105,8 +105,11 @@ final class ZuraffaPackageEmitter {
 
     files['lib/zuraffa.dart'] = _barrel(manifest, files.keys);
     files['pubspec.yaml'] = _pubspec(manifest, files.values);
-    files['test/smoke_test.dart'] =
-        _smokeTest(manifest, axes, capabilityProviders);
+    files['test/smoke_test.dart'] = _smokeTest(
+      manifest,
+      axes,
+      capabilityProviders,
+    );
 
     final paths = files.keys.toList()..sort();
     return [
