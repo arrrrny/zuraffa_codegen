@@ -11,13 +11,16 @@
 # default branch's committed runs (bisecting needs each verdict), never a tag
 # build, never a release/publish workflow.
 #
-# Every 30 minutes is enough: the queue stalls are measured in hours, and a
-# stale run costs nothing while it waits.
+# Twice a day is what the queue actually needs. It ran every 30 minutes while
+# the Action quota was healthy, but the stalls this job targets are measured in
+# hours, and a scheduled run that cannot start within its own interval only
+# competes with the runs it is trying to rescue: on 2026-12-10 the fleet was
+# scheduling ~228 runs a day and the queue was starving every one of them.
 name: CI queue janitor
 
 on:
   schedule:
-    - cron: '13,43 * * * *'
+    - cron: '13 3,15 * * * *'
   workflow_dispatch:
     inputs:
       dry_run:
