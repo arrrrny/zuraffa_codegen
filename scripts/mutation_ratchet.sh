@@ -284,7 +284,7 @@ fi
 # a committed file in the name of cleaning a build artifact.
 SWEEP_OUT="$WORK/sweep-out"
 rm -rf "$SWEEP_OUT"
-dart run mutation_test "$WORK/batch.xml" -f all -o "$SWEEP_OUT" >/dev/null 2>&1 || true
+dart run mutation_test "$WORK/batch.xml" -f all -o "$SWEEP_OUT" >"$WORK/sweep.log" 2>&1 || true
 
 # A sweep that wrote no report is not a clean batch. Without this check a
 # `mutation_test` that died early (a bad command, an unresolvable config) would
@@ -295,6 +295,24 @@ if [ ! -f "$SWEEP_REPORT" ]; then
     cp "$WORK/manifest.bak" "$MANIFEST"
     echo "mutation_ratchet: the sweep produced no report at $SWEEP_REPORT —" >&2
     echo "  refusing to call an unmeasured batch clean; batch reverted" >&2
+    # The sweep's own words are the only way to tell an aborted run from a clean
+    # one. They used to go to /dev/null, so the job said "no report" and nothing
+    # else, and the next pass had to reproduce the abort by hand. Read with
+    # errors='replace' (a crashed sweep can emit bytes that are not UTF-8) and
+    # indent every line, so a pasted log cannot read as a File:/Line:/Mutation:
+    # finding when the report is re-grepped.
+    python3 - "$WORK/sweep.log" <<'PY'
+import sys
+
+path = sys.argv[1]
+try:
+    lines = open(path, 'r', errors='replace').read().splitlines()[-40:]
+except OSError:
+    lines = ['(no sweep log at %s)' % path]
+sys.stderr.write('  sweep output (last 40 lines):\n')
+for line in lines:
+    sys.stderr.write('    ' + line + '\n')
+PY
     exit 2
 fi
 if ! grep -q '<testcase' "$SWEEP_REPORT"; then
