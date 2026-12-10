@@ -1,3 +1,30 @@
+## [8.0.0-dev.21] - 2026-12-10
+
+### Added
+
+- **Declarative durable task generation (`#232`).** `zfa make` emits the task
+  graph the spec declares — phases, their ordering, the commit phase and its
+  compensating call — instead of leaving the producer to hand-write the runtime
+  wiring.
+- **`zfa app` composes an application from `.zfa.json` (`#234`).** The CLI reads
+  the application spec and emits the composition root, so a v8 app is declared
+  once and generated rather than assembled by hand.
+
+### Fixed
+
+- **Every emitted Dart file is `dart format` clean (`#365`).** Self-host emit
+  produced files the formatter disagreed with, so a generated package could not
+  pass its own format gate.
+
+### Changed
+
+- **On the fleet's dev.21 line.** `zuraffa_core: ^8.0.0-dev.21`, and the
+  `zorphy` / `zorphy_annotation` floors at `^3.3.6`. 3.3.6 carries the
+  intent-descriptor fix the emitted intent surface depends on: a generic intent
+  leaf's descriptor fails closed and names the call to make, instead of emitting
+  a `fromWire(raw)` call the compiler rejects because the static takes one
+  decoder per type parameter.
+
 ## [8.0.0-dev.20] - 2026-12-10
 
 ### Changed
