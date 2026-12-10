@@ -110,19 +110,105 @@ void main() {
             (int sum, String file) => sum + (table[file] ?? 0),
           ),
       ];
-      final mean = masses.reduce((int a, int b) => a + b) / plan.shards.length;
       final heaviest = masses.reduce((int a, int b) => a > b ? a : b);
-      // 1.6x, not 2x: the accepted property is max/min 1.5x and the heaviest
-      // shard is 1.43x the mean, so 2x could not fail at the invariant the
-      // census was accepted on. The extra 0.1 leaves headroom for one new
-      // heavy file.
+      // The heaviest single file: one shard sweeps it whole, so no partition
+      // can make the heaviest shard lighter than it.
+      final heaviestFile = plan.assigned
+          .map((String file) => table[file] ?? 0)
+          .reduce((int a, int b) => a > b ? a : b);
+      final limit = _heaviestShardLimit(
+        masses: masses,
+        heaviestFile: heaviestFile,
+      );
       expect(
         heaviest,
-        lessThan(1.6 * mean),
+        lessThan(limit),
         reason:
             'shard masses $masses: the heaviest shard is $heaviest mutants, '
-            '1.6x the mean ${mean.toStringAsFixed(1)} or more — re-partition '
-            'instead of letting one shard set the gate wall time',
+            'past the ${limit.toStringAsFixed(1)} limit (the heaviest file '
+            'carries $heaviestFile mutants, so the mean alone is not a floor '
+            'any partition can meet) — re-partition instead of letting one '
+            'shard set the gate wall time',
+      );
+    });
+  });
+
+  // The bound's own contract (issue #308): one file above 1.6x the mean makes
+  // the historical assertion unsatisfiable for EVERY partition, so it must
+  // grade the partition against the floor that file imposes instead.
+  group('the heaviest-shard limit accounts for an indivisible file', () {
+    // The masses the committed table produces over 14 shards: one 148-mutant
+    // file, one 51, then 38s and 37s.
+    const reported = <int>[
+      148,
+      51,
+      38,
+      38,
+      38,
+      38,
+      38,
+      38,
+      38,
+      38,
+      37,
+      37,
+      37,
+      37,
+    ];
+
+    test(
+      'the mean-based bound was unsatisfiable for it (the reported bug)',
+      () {
+        final mean = reported.reduce((int a, int b) => a + b) / reported.length;
+        expect(
+          reported.reduce((int a, int b) => a > b ? a : b),
+          greaterThanOrEqualTo(1.6 * mean),
+          reason: 'without a dominant file this test proves nothing',
+        );
+      },
+    );
+
+    test(
+      'the reported partition passes once the heaviest file is the floor',
+      () {
+        expect(
+          reported.reduce((int a, int b) => a > b ? a : b),
+          lessThan(_heaviestShardLimit(masses: reported, heaviestFile: 148)),
+        );
+      },
+    );
+
+    test('a table with no dominant file keeps the 1.6x-mean bound', () {
+      const masses = <int>[40, 41, 42, 43];
+      expect(
+        _heaviestShardLimit(masses: masses, heaviestFile: 40),
+        closeTo(1.6 * 41.5, 1e-9),
+      );
+    });
+
+    test('stacking a second heavy file on the heaviest shard is still red', () {
+      // 148 + 51 in one shard: the shape the balance check exists to catch.
+      const stacked = <int>[
+        199,
+        38,
+        38,
+        38,
+        38,
+        38,
+        38,
+        38,
+        38,
+        38,
+        37,
+        37,
+        37,
+        37,
+      ];
+      expect(
+        stacked.reduce((int a, int b) => a > b ? a : b),
+        greaterThanOrEqualTo(
+          _heaviestShardLimit(masses: stacked, heaviestFile: 148),
+        ),
       );
     });
   });
@@ -266,6 +352,25 @@ int _shardCount(String workflow) {
     throw StateError('mutation-gate.yaml declares no shard_count');
   }
   return int.parse('$count');
+}
+
+/// The heaviest shard mass a balanced partition of [masses] may reach.
+///
+/// A file's mass is indivisible across shards: the shard that sweeps the
+/// [heaviestFile]-mutant file cannot be lighter than that file, however the
+/// partition is drawn. `1.6 * mean` ignores that floor, so once one file
+/// outweighs the mean the assertion is unsatisfiable for every partition and
+/// grades the table's shape rather than the partition (issue #308). The bound
+/// is the achievable floor (`max(heaviestFile, mean)`) plus the historical
+/// `0.6 * mean` of slack: exactly `1.6 * mean` while no file dominates, and
+/// still red when heavy files are stacked onto one shard.
+double _heaviestShardLimit({
+  required List<int> masses,
+  required int heaviestFile,
+}) {
+  final mean = masses.reduce((int a, int b) => a + b) / masses.length;
+  final floor = heaviestFile > mean ? heaviestFile.toDouble() : mean;
+  return floor + 0.6 * mean;
 }
 
 /// The text of every `<tag>…</tag>` in [xml], trimmed.
