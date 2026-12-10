@@ -38,6 +38,7 @@ lib/src/dda/compiler/zorphy_decorator_plugin.dart 2
 lib/src/dda/models/decorator_ast.dart 1
 lib/src/dda/plugins/cache/cache_dda_plugin.dart 4
 lib/src/dda/plugins/di/di_dda_plugin.dart 1
+lib/src/dda/plugins/durable/durable_dda_plugin.dart 135
 lib/src/dda/plugins/middleware/middleware_dda_plugin.dart 1
 lib/src/dda/plugins/route/route_dda_plugin.dart 5
 lib/src/make/type_library_resolver.dart 85

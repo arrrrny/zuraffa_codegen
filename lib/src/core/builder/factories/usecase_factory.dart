@@ -79,6 +79,13 @@ abstract final class UseCaseFactory {
   /// wire codecs, and carries an optional compensating call keyed
   /// `runtime.idempotencyKey('compensate')` — the kernel runs it on a
   /// non-cancelled cleanup context.
+  ///
+  /// A phase whose input and output are the same type is emitted through
+  /// `ZfaTaskPhase.typed`, so its wire plumbing is derived from ONE codec pair
+  /// instead of four hand-written closures. A [DurablePhase.fanOut] phase runs
+  /// its declared children through `ZfaPhaseRuntime.childTask` at the
+  /// deterministic `parentId/childKey` lineage id, and the task's registry
+  /// helper then registers a child hydrator as well.
   static Library durableUseCase({
     required String name,
     required String inputType,
@@ -101,7 +108,6 @@ abstract final class UseCaseFactory {
     final wireModeRef = refer('ZorphyWireMode', SpecUrls.zorphyAnnotation);
     final phaseRef = refer('ZfaTaskPhase', SpecUrls.zuraffaCore);
     final registryRef = refer('ZfaTaskRegistry', SpecUrls.zuraffaCore);
-    final registryParam = refer('registry');
     final taskType = TypeReference(
       (b) => b
         ..symbol = 'ZfaTask'
@@ -114,6 +120,9 @@ abstract final class UseCaseFactory {
         ..url = SpecUrls.zuraffaCore
         ..types.addAll(<Reference>[inputRef, outputRef]),
     );
+    // A fan-out task also persists children, so it registers a child
+    // hydrator and builds them at their lineage id (kernel dev.18).
+    final hasFanOut = phases.any((phase) => phase.fanOut != null);
 
     final fields = <Field>[
       for (final dependency in dependencies)
@@ -143,6 +152,19 @@ abstract final class UseCaseFactory {
         ]),
     );
 
+    final taskBody = _taskBody(
+      taskName: taskName,
+      version: version,
+      identityFields: identityFields,
+      phases: phases,
+      typeImports: typeImports,
+      taskType: taskType,
+      outputRef: outputRef,
+      wireModeRef: wireModeRef,
+      phaseRef: phaseRef,
+      lineage: hasFanOut,
+    );
+
     final buildTask = Method(
       (m) => m
         ..name = 'buildTask'
@@ -155,29 +177,63 @@ abstract final class UseCaseFactory {
               ..type = inputRef,
           ),
         )
-        ..body = Code.scope((a) {
-          final identityEntries = [
-            for (final field in identityFields) "      '$field': input.$field,",
-          ].join('\n');
-          final phaseEntries = [
-            for (final phase in phases) _durablePhase(a, phase, typeImports),
-          ].join('\n');
-          return '''
-    return ${a(taskType)}(
-      name: ${literalString(taskName)},
-      version: $version,
-      input: input,
-      extractIdentity: (input) => <String, Object?>{
-$identityEntries
-      },
-      encodeInitialInput: (value) => value.toWire(),
-      decodeFinalOutput: (wire) =>
-          ${a(outputRef)}.fromWire(wire, mode: ${a(wireModeRef)}.strict).getOrThrow(),
-      phases: <${a(phaseRef)}<Object?, Object?>>[
-$phaseEntries
-      ],
-    );''';
-        }),
+        ..body = hasFanOut ? const Code('return _buildTask(input);') : taskBody,
+    );
+
+    // A child task is the same declaration resumed at a lineage id: the
+    // registry's `buildChildTask` hook is what makes a fan-out resumable.
+    final buildChildTask = Method(
+      (m) => m
+        ..name = 'buildChildTask'
+        ..returns = taskType
+        ..requiredParameters.addAll(<Parameter>[
+          Parameter(
+            (p) => p
+              ..name = 'input'
+              ..type = inputRef,
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'parentId'
+              ..type = refer('String'),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'childKey'
+              ..type = refer('String'),
+          ),
+        ])
+        ..body = const Code(
+          'return _buildTask(input, parentId: parentId, childKey: childKey);',
+        ),
+    );
+
+    final buildTaskCore = Method(
+      (m) => m
+        ..name = '_buildTask'
+        ..returns = taskType
+        ..requiredParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'input'
+              ..type = inputRef,
+          ),
+        )
+        ..optionalParameters.addAll(<Parameter>[
+          Parameter(
+            (p) => p
+              ..name = 'parentId'
+              ..named = true
+              ..type = refer('String?'),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'childKey'
+              ..named = true
+              ..type = refer('String?'),
+          ),
+        ])
+        ..body = taskBody,
     );
 
     final cls = Class(
@@ -187,7 +243,10 @@ $phaseEntries
         ..extend = baseType
         ..fields.addAll(fields)
         ..constructors.add(constructor)
-        ..methods.add(buildTask),
+        ..methods.addAll(<Method>[
+          buildTask,
+          if (hasFanOut) ...<Method>[buildChildTask, buildTaskCore],
+        ]),
     );
 
     final register = Method(
@@ -209,11 +268,11 @@ $phaseEntries
         ..body = Code.scope(
           (a) =>
               '''
-    ${a(registryParam)}.register<${a(inputRef)}, ${a(outputRef)}>(
+    ${a(refer('registry'))}.register<${a(inputRef)}, ${a(outputRef)}>(
       taskName: ${literalString(taskName)},
       decodeInitialInput: (wire) =>
           ${a(inputRef)}.fromWire(wire, mode: ${a(wireModeRef)}.strict).getOrThrow(),
-      buildTask: useCase.buildTask,
+      buildTask: useCase.buildTask,${hasFanOut ? '\n      buildChildTask: useCase.buildChildTask,' : ''}
     );''',
         ),
     );
@@ -223,6 +282,45 @@ $phaseEntries
         ..body.add(cls)
         ..body.add(register),
     );
+  }
+
+  /// The `ZfaTask(...)` expression shared by `buildTask` (and, for a fan-out
+  /// task, `_buildTask`, which adds the lineage pair).
+  static Code _taskBody({
+    required String taskName,
+    required int version,
+    required List<String> identityFields,
+    required List<DurablePhase> phases,
+    required Map<String, String> typeImports,
+    required Reference taskType,
+    required Reference outputRef,
+    required Reference wireModeRef,
+    required Reference phaseRef,
+    required bool lineage,
+  }) {
+    return Code.scope((a) {
+      final identityEntries = [
+        for (final field in identityFields) "      '$field': input.$field,",
+      ].join('\n');
+      final phaseEntries = [
+        for (final phase in phases) _durablePhase(a, phase, typeImports),
+      ].join('\n');
+      return '''
+    return ${a(taskType)}(
+      name: ${literalString(taskName)},
+      version: $version,
+      input: input,
+      extractIdentity: (input) => <String, Object?>{
+$identityEntries
+      },
+      encodeInitialInput: (value) => value.toWire(),
+      decodeFinalOutput: (wire) =>
+          ${a(outputRef)}.fromWire(wire, mode: ${a(wireModeRef)}.strict).getOrThrow(),
+      phases: <${a(phaseRef)}<Object?, Object?>>[
+$phaseEntries
+      ],${lineage ? '\n      parentId: parentId,\n      childKey: childKey,' : ''}
+    );''';
+    });
   }
 
   /// One emitted `ZfaTaskPhase` entry.
@@ -239,15 +337,25 @@ $phaseEntries
     final outRef = refer(phase.outputType, typeImports[phase.outputType]);
     final wireMode = refer('ZorphyWireMode', SpecUrls.zorphyAnnotation);
     final phaseRef = refer('ZfaTaskPhase', SpecUrls.zuraffaCore);
+    final execute = _executeExpression(a, phase, typeImports: typeImports);
     final compensate = phase.compensateMethod == null
         ? ''
-        : '''
-        compensate: (committedOutput, runtime) =>
-            ${phase.serviceField}.${phase.compensateMethod}(
-              committedOutput,
-              requestId: runtime.idempotencyKey('compensate'),
-              context: runtime.context,
-            ),''';
+        : _compensateExpression(phase);
+    // `typed<T>` derives all four codecs from one pair, so it is only valid
+    // when the phase's input and output are the same wire shape. A fan-out
+    // phase keeps the explicit constructor: its execute closure builds
+    // children, not one service call.
+    final typed = phase.inputType == phase.outputType && phase.fanOut == null;
+    if (typed) {
+      return '''
+        ${a(phaseRef)}.typed<${a(inRef)}>(
+          name: ${literalString(phase.name)},
+          decodeInput: (wire) =>
+              ${a(inRef)}.fromWire(wire, mode: ${a(wireMode)}.strict).getOrThrow(),
+          encodeOutput: (value) => value.toWire(),
+          execute: $execute,$compensate
+        ),''';
+    }
     return '''
         ${a(phaseRef)}<${a(inRef)}, ${a(outRef)}>(
           name: ${literalString(phase.name)},
@@ -257,13 +365,141 @@ $phaseEntries
           decodeOutput: (wire) =>
               ${a(outRef)}.fromWire(wire, mode: ${a(wireMode)}.strict).getOrThrow(),
           encodeOutput: (value) => value.toWire(),
-          execute: (stepInput, runtime) =>
-              ${phase.serviceField}.${phase.executeMethod}(
-                stepInput,
-                requestId: runtime.idempotencyKey(),
-                context: runtime.context,
-              ),$compensate
+          execute: $execute,$compensate
         ),''';
+  }
+
+  /// The `execute` closure of one phase.
+  ///
+  /// A [DurablePhaseCall.requestIdContext] phase (the repository/service
+  /// shape) gets a kernel-derived request id; a
+  /// [DurablePhaseCall.phaseRuntime] phase (a declarative task method) gets
+  /// the runtime itself. A memoized phase wraps the call in
+  /// `ZfaPhaseRuntime.memoize`, keyed by the phase's idempotency key.
+  static String _executeExpression(
+    String Function(Reference) a,
+    DurablePhase phase, {
+    required Map<String, String> typeImports,
+  }) {
+    final service = phase.serviceField;
+    final method = phase.executeMethod;
+    final fanOut = phase.fanOut;
+    if (fanOut != null) {
+      return _fanOutExecute(a, phase, fanOut, typeImports: typeImports);
+    }
+    final call = phase.call == DurablePhaseCall.phaseRuntime
+        ? '$service.$method(stepInput, runtime)'
+        : '$service.$method(stepInput, requestId: runtime.idempotencyKey(), '
+              'context: runtime.context)';
+    if (!phase.memoized) return '(stepInput, runtime) => $call';
+
+    final outType = phase.outputType;
+    final outRef = refer(outType, typeImports[outType]);
+    final wireMode = refer('ZorphyWireMode', SpecUrls.zorphyAnnotation);
+    final resultRef = refer('Result', SpecUrls.zuraffaCore);
+    final failureRef = refer('AppFailure', SpecUrls.zuraffaCore);
+    return '''(stepInput, runtime) async {
+          try {
+            final value = await runtime.memoize<${a(outRef)}>(
+              key: runtime.idempotencyKey('memo'),
+              toWire: (value) => value.toWire(),
+              fromWire: (wire) => ${a(outRef)}.fromWire(
+                wire,
+                mode: ${a(wireMode)}.strict,
+              ).getOrThrow(),
+              compute: () async {
+                final outcome = await $call;
+                return outcome.fold(
+                  (value) => value,
+                  (failure) => throw failure,
+                );
+              },
+            );
+            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.ok(value);
+          } on ${a(failureRef)} catch (failure) {
+            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(failure);
+          }
+        }''';
+  }
+
+  /// The `execute` closure of a fan-out phase.
+  ///
+  /// Every declared child runs through `ZfaPhaseRuntime.childTask` at its
+  /// deterministic `parentId/childKey` id: re-running the phase after a crash
+  /// resumes a committed child instead of repeating its work. The committed
+  /// child outputs are handed to the phase method, which owns the aggregate
+  /// result.
+  static String _fanOutExecute(
+    String Function(Reference) a,
+    DurablePhase phase,
+    DurableFanOut fanOut, {
+    required Map<String, String> typeImports,
+  }) {
+    final childInRef = refer(
+      fanOut.childInputType,
+      typeImports[fanOut.childInputType],
+    );
+    final childOutRef = refer(
+      fanOut.childOutputType,
+      typeImports[fanOut.childOutputType],
+    );
+    final outRef = refer(phase.outputType, typeImports[phase.outputType]);
+    final taskRef = refer('ZfaTask', SpecUrls.zuraffaCore);
+    final resultRef = refer('Result', SpecUrls.zuraffaCore);
+    final failureRef = refer('AppFailure', SpecUrls.zuraffaCore);
+    return '''(stepInput, runtime) async {
+          final children = ${phase.serviceField}.${fanOut.childMapMethod}(stepInput);
+          final committed = <String, ${a(childOutRef)}>{};
+          for (final entry in children.entries) {
+            final outcome = await runtime
+                .childTask<${a(childInRef)}, ${a(childOutRef)}>(
+                  childKey: entry.key,
+                  build: (parentId, childKey) {
+                    final child = entry.value;
+                    return ${a(taskRef)}<${a(childInRef)}, ${a(childOutRef)}>(
+                      name: child.name,
+                      version: child.version,
+                      input: child.input,
+                      extractIdentity: child.extractIdentity,
+                      encodeInitialInput: child.encodeInitialInput,
+                      decodeFinalOutput: child.decodeFinalOutput,
+                      phases: child.phases,
+                      parentId: parentId,
+                      childKey: childKey,
+                    );
+                  },
+                );
+            final failure = outcome.errorOrNull;
+            if (failure != null) {
+              return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(failure);
+            }
+            committed[entry.key] = outcome.valueOrNull!;
+          }
+          return ${phase.serviceField}.${phase.executeMethod}(
+            stepInput,
+            committed,
+            runtime,
+          );
+        }''';
+  }
+
+  /// The `compensate` closure of one phase.
+  static String _compensateExpression(DurablePhase phase) {
+    if (phase.call == DurablePhaseCall.phaseRuntime) {
+      return '''
+        compensate: (committedOutput, runtime) =>
+            ${phase.serviceField}.${phase.compensateMethod}(
+              committedOutput,
+              runtime,
+            ),''';
+    }
+    return '''
+        compensate: (committedOutput, runtime) =>
+            ${phase.serviceField}.${phase.compensateMethod}(
+              committedOutput,
+              requestId: runtime.idempotencyKey('compensate'),
+              context: runtime.context,
+            ),''';
   }
 
   static Method _execute(
@@ -301,16 +537,51 @@ $phaseEntries
     );
   }
 
-  static String _fieldName(String typeName) =>
-      '_${typeName[0].toLowerCase()}${typeName.substring(1)}';
+  static String _fieldName(String typeName) => dependencyFieldName(typeName);
+}
+
+/// How a generated phase invokes its service method.
+enum DurablePhaseCall {
+  /// `service.method(input, requestId: runtime.idempotencyKey(),
+  /// context: runtime.context)` — the repository/service shape.
+  requestIdContext,
+
+  /// `service.method(input, runtime)` — a declarative task method that
+  /// already takes the phase runtime.
+  phaseRuntime,
+}
+
+/// The child-task seam of one fan-out phase.
+///
+/// The named [childMapMethod] builds one `ZfaTask<ChildInput, ChildOutput>`
+/// per key; the generated phase runs each through
+/// `ZfaPhaseRuntime.childTask` and hands the committed outputs back to the
+/// phase method.
+final class DurableFanOut {
+  /// Creates a fan-out descriptor.
+  const DurableFanOut({
+    required this.childMapMethod,
+    required this.childInputType,
+    required this.childOutputType,
+  });
+
+  /// The task method returning `Map<String, ZfaTask<ChildInput, ChildOutput>>`.
+  final String childMapMethod;
+
+  /// The child task's input type.
+  final String childInputType;
+
+  /// The child task's output type.
+  final String childOutputType;
 }
 
 /// One checkpointed step of a durable use case.
 ///
 /// [serviceField] is the constructor-injected dependency the phase calls;
-/// [executeMethod] and [compensateMethod] are its capability methods. Both take
-/// a `requestId`, so exactly-once is enforced by the kernel's idempotency store
-/// rather than by the emitter.
+/// [executeMethod] and [compensateMethod] are its capability methods. By
+/// default both take a `requestId`, so exactly-once is enforced by the
+/// kernel's idempotency store rather than by the emitter; a
+/// [DurablePhaseCall.phaseRuntime] phase receives the runtime instead.
 final class DurablePhase {
   /// Creates one phase description.
   const DurablePhase({
@@ -320,6 +591,9 @@ final class DurablePhase {
     required this.serviceField,
     required this.executeMethod,
     this.compensateMethod,
+    this.call = DurablePhaseCall.requestIdContext,
+    this.memoized = false,
+    this.fanOut,
   });
 
   /// The phase name recorded in every checkpoint.
@@ -339,4 +613,13 @@ final class DurablePhase {
 
   /// The capability method that reverses it, when the effect is compensatable.
   final String? compensateMethod;
+
+  /// How [executeMethod] is invoked.
+  final DurablePhaseCall call;
+
+  /// Whether the phase result is memoized through the runtime.
+  final bool memoized;
+
+  /// The child-task seam, when this phase fans out.
+  final DurableFanOut? fanOut;
 }

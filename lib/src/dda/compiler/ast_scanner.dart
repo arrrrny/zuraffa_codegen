@@ -31,21 +31,28 @@ class AstScanner {
     'Auth',
     'Retry',
     'TrackEvent',
+    'ZfaDurableTask',
+    'ZfaPhase',
   };
 
   /// Scans [source] and returns one node per annotated class.
-  List<DecoratorAST> scan(String source) {
+  ///
+  /// [origin] is the source path, recorded on every node so a later emitter
+  /// can import the library it generates for.
+  List<DecoratorAST> scan(String source, {String? origin}) {
     final unit = FileParser.parseString(source);
     final nodes = <DecoratorAST>[];
     for (final declaration in unit.declarations) {
       if (declaration is! ClassDeclaration) continue;
-      final decorators = _decoratorsOf(declaration);
+      final decorators = _decoratorsOf(declaration.metadata);
       if (decorators.isEmpty) continue;
       nodes.add(
         DecoratorAST(
           name: declaration.namePart.typeName.lexeme,
           decorators: decorators,
           fields: _fieldsOf(declaration),
+          methods: _methodsOf(declaration),
+          origin: origin,
         ),
       );
     }
@@ -56,7 +63,7 @@ class AstScanner {
   Future<List<DecoratorAST>> scanFile(
     FileSystem fileSystem,
     String path,
-  ) async => scan(await fileSystem.read(path));
+  ) async => scan(await fileSystem.read(path), origin: path);
 
   /// Scans every non-generated `.dart` file under [directory].
   Future<List<DecoratorAST>> scanDirectory(
@@ -81,9 +88,9 @@ class AstScanner {
       path.endsWith('.zfa.dart') ||
       path.endsWith('.zorphy.dart');
 
-  List<DecoratorAnnotation> _decoratorsOf(ClassDeclaration declaration) {
+  List<DecoratorAnnotation> _decoratorsOf(List<Annotation> metadata) {
     final result = <DecoratorAnnotation>[];
-    for (final annotation in declaration.metadata) {
+    for (final annotation in metadata) {
       final name = annotation.name.name;
       if (!annotations.contains(name)) continue;
       result.add(
@@ -112,14 +119,65 @@ class AstScanner {
   ///
   /// A non-literal argument (e.g. `@ZfaRoute(path: someConst)`) yields null so
   /// the consuming plugin falls back to its documented default instead of
-  /// stringifying the expression source into malformed output.
+  /// stringifying the expression source into malformed output. The same
+  /// fail-closed rule covers a list: one non-literal element makes the whole
+  /// list null, never a truncated list that looks complete.
   Object? _literalValue(Expression expression) => switch (expression) {
     BooleanLiteral(value: final value) => value,
     StringLiteral(stringValue: final value?) => value,
     IntegerLiteral(value: final value) => value,
     DoubleLiteral(value: final value) => value,
+    NullLiteral() => null,
+    SymbolLiteral(components: final components) => DecoratorSymbol(
+      components.map((component) => component.lexeme).join('.'),
+    ),
+    ListLiteral(elements: final elements) => _listValue(elements),
+    ParenthesizedExpression(expression: final inner) => _literalValue(inner),
     _ => null,
   };
+
+  /// The decoded elements of a list literal, or null when any element is not
+  /// a plain literal expression.
+  List<Object?>? _listValue(List<CollectionElement> elements) {
+    final values = <Object?>[];
+    for (final element in elements) {
+      if (element is! Expression) return null;
+      final value = _literalValue(element);
+      // A null element is ambiguous with a non-literal one (both decode to
+      // null), so only an explicit `null` literal is accepted as null.
+      if (value == null && element is! NullLiteral) return null;
+      values.add(value);
+    }
+    return values;
+  }
+
+  List<DecoratorMethod> _methodsOf(ClassDeclaration declaration) {
+    final methods = <DecoratorMethod>[];
+    for (final member in declaration.body.members) {
+      if (member is! MethodDeclaration) continue;
+      final parameters = <DecoratorParameter>[];
+      final parameterList = member.parameters?.parameters ?? const [];
+      for (var index = 0; index < parameterList.length; index++) {
+        final parameter = parameterList[index];
+        parameters.add(
+          DecoratorParameter(
+            name: parameter.name?.lexeme ?? '',
+            type: parameter.type?.toSource() ?? '',
+            position: index,
+          ),
+        );
+      }
+      methods.add(
+        DecoratorMethod(
+          name: member.name.lexeme,
+          returnType: member.returnType?.toSource() ?? '',
+          parameters: parameters,
+          annotations: _decoratorsOf(member.metadata),
+        ),
+      );
+    }
+    return methods;
+  }
 
   List<DecoratorField> _fieldsOf(ClassDeclaration declaration) {
     final fields = <DecoratorField>[];

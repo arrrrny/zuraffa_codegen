@@ -26,6 +26,14 @@ dependencies:
   # Pinned to the *currently published* release: because the committed lock IS
   # the pin (#1986), a pin one release behind turns the guard below red on the
   # next `pub upgrade` (PR #240 finding 1).
+  #
+  # dev.18 is the floor for the declarative durable-task generator (#232): it
+  # is the release carrying `@ZfaDurableTask` / `@ZfaPhase`,
+  # `ZfaTaskPhase.typed`, the child-task lineage seam and the lease-aware
+  # registry. A lower floor would declare a dependency the emitted code cannot
+  # compile against.
+  # The floor is still dev.18 — that is what first carried the seams the
+  # emitted code names — but the pin tracks the fleet's published line.
   zuraffa_core: ^8.0.0-dev.20
   analyzer: ^14.7.0
   code_builder: ^4.12.0

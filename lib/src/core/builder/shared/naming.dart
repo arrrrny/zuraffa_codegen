@@ -31,6 +31,14 @@ String snakeCase(String input) {
   return acronym.toLowerCase();
 }
 
+/// The private field name one injected dependency type is stored under:
+/// `InventoryService` -> `_inventoryService`.
+///
+/// Shared by the use-case factory that declares the field and the durable DDA
+/// plugin that emits a call through it, so the two can never disagree.
+String dependencyFieldName(String typeName) =>
+    '_${typeName[0].toLowerCase()}${typeName.substring(1)}';
+
 /// The `UseCase` suffix the framework appends to a use-case type name.
 const String _useCaseSuffix = 'UseCase';
 

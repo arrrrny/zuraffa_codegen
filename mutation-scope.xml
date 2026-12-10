@@ -41,6 +41,7 @@
     <file>lib/src/core/plugin_system/default_registry.dart</file>
     <file>lib/src/dda/compiler/plugin_discovery.dart</file>
     <file>lib/src/dda/models/decorator_ast.dart</file>
+    <file>lib/src/dda/plugins/durable/durable_dda_plugin.dart</file>
     <file>lib/src/dda/plugins/di/di_dda_plugin.dart</file>
     <file>lib/src/dda/plugins/middleware/middleware_dda_plugin.dart</file>
     <file>lib/src/make/type_library_resolver.dart</file>

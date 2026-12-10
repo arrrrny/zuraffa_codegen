@@ -8,6 +8,7 @@ library;
 import 'package:zuraffa_codegen/src/dda/compiler/decorator_dispatcher.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/cache/cache_dda_plugin.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/di/di_dda_plugin.dart';
+import 'package:zuraffa_codegen/src/dda/plugins/durable/durable_dda_plugin.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/middleware/middleware_dda_plugin.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/route/route_dda_plugin.dart';
 
@@ -21,5 +22,6 @@ class PluginDiscovery {
     RouteDdaPlugin(),
     CacheDdaPlugin(),
     MiddlewareDdaPlugin(),
+    DurableDdaPlugin(),
   ];
 }
