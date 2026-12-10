@@ -2,8 +2,8 @@
 ///
 /// For every [EntityDescriptor] it plans a `<entity>_sync_strategy.dart` whose
 /// `<Entity>SyncStrategy` names the deterministic resolution a three-way merge
-/// applies, reading the conflict set from
-/// `<Entity>.descriptor.conflictingPaths(local, remote)`. Emission is 100%
+/// applies, reading the conflict set from the two patches'
+/// `conflictingPaths` intersection. Emission is 100%
 /// `package:code_builder` and deterministic.
 library;
 
@@ -64,13 +64,18 @@ final class StrategyPlugin extends ZuraffaCodegenPlugin {
             ..type = refer('ZorphyPatch<${entity.name}>'),
         ),
       ],
-      body: 'return ${entity.name}.descriptor.conflictingPaths(local, remote);',
+      // The conflict set is a property of the two patches, not of the entity's
+      // descriptor: the descriptor declares no `conflictingPaths`.
+      body: 'return local.conflictingPaths(remote);',
     );
 
     return Library((b) {
-      b.directives.add(
-        Directive.import('package:zuraffa/zuraffa.dart', as: 'zfa'),
-      );
+      b.directives.addAll([
+        Directive.import('package:zorphy_annotation/zorphy_annotation.dart'),
+        Directive.import(
+          '../domain/entities/${entity.snakeName}/${entity.snakeName}.dart',
+        ),
+      ]);
       b.body.add(
         finalClass(
           name: '${entity.name}SyncStrategy',

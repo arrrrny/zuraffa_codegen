@@ -45,22 +45,19 @@ void main() {
           .firstWhere((o) => o.path.endsWith('product_sync_adapter.dart'))
           .content!;
 
-      expect(content, contains('ZfaSyncOutbox<Product>'));
+      expect(content, contains('ZfaSyncOutbox<Product, String>'));
       expect(content, contains('class ProductSyncAdapter'));
     });
 
-    test(
-      'uses descriptor.conflictingPaths(local, remote) for the merge',
-      () async {
-        final plan = await SyncPlugin(entities: [_product()]).plan(generation);
-        final content = plan.operations
-            .firstWhere((o) => o.path.endsWith('product_sync_adapter.dart'))
-            .content!;
+    test('resolves conflicts from the two patches, never the descriptor', () async {
+      final plan = await SyncPlugin(entities: [_product()]).plan(generation);
+      final content = plan.operations
+          .firstWhere((o) => o.path.endsWith('product_sync_adapter.dart'))
+          .content!;
 
-        expect(content, contains('conflictingPaths'));
-        expect(content, contains('Product.descriptor'));
-      },
-    );
+      expect(content, contains('local.conflictingPaths(remote)'));
+      expect(content, isNot(contains('Product.descriptor.conflictingPaths')));
+    });
 
     test('pins the exact adapter surface: import, constructor, signatures', () async {
       final plan = await SyncPlugin(entities: [_product()]).plan(generation);
@@ -69,13 +66,20 @@ void main() {
           .content!;
       final flat = content.replaceAll(RegExp(r'\s+'), ' ');
 
-      // The import alias is what the emitted body is written against; a mutated
-      // URI is an uncompilable part, not a cosmetic change.
-      expect(flat, contains("import 'package:zuraffa/zuraffa.dart' as zfa;"));
+      // The imports are what the emitted body is written against.
+      expect(
+        flat,
+        contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
+      );
+      expect(
+        flat,
+        contains("import '../domain/entities/product/product.dart';"),
+      );
 
-      // The outbox is constructor-injected: without the parameter the field is
-      // final-and-uninitialised and the adapter cannot be built at all.
+      // Every collaborator is constructor-injected: the outbox (two type
+      // arguments), its codec and the clock that stamps the entry.
       expect(flat, contains('ProductSyncAdapter(this._outbox)'));
+      expect(flat, contains('final ZfaSyncOutbox<Product, String> _outbox;'));
 
       String paramsOf(String signature) {
         final start = flat.indexOf('$signature(');
@@ -91,11 +95,20 @@ void main() {
         'ZorphyPatch<Product>localZorphyPatch<Product>remote',
       );
 
-      expect(flat, contains('ZfaSyncEntry<Product> enqueue('));
+      expect(flat, contains('Future<void> enqueue('));
       expect(
         paramsOf('enqueue'),
-        'ObjectkeyZorphyPatch<Product>localPatchProductbaseSnapshot',
+        'StringkeyZorphyPatch<Product>localPatch{requiredStringrequestId}',
       );
+
+      // The outbox owns the entry: the adapter queues through its keyed
+      // `enqueue` and rebuilds no entry, codec or timestamp of its own.
+      expect(
+        flat,
+        contains('_outbox.enqueue(key, localPatch, requestId: requestId);'),
+      );
+      expect(flat, isNot(contains('ZfaOutboxEntry')));
+      expect(flat, isNot(contains('ZfaSyncEntry')));
     });
 
     test('emission carries no StringBuffer', () async {

@@ -63,7 +63,7 @@ final class SqlitePlugin extends ZuraffaCodegenPlugin {
 
     final upsertMethod = method(
       name: 'upsert',
-      returns: refer('Future<void>'),
+      returns: refer('void'),
       parameters: [
         Parameter(
           (b) => b
@@ -71,8 +71,7 @@ final class SqlitePlugin extends ZuraffaCodegenPlugin {
             ..type = refer(entity.name),
         ),
       ],
-      body: 'await _store.upsert<${entity.name}>(value);',
-      isAsync: true,
+      body: '_store.upsert<${entity.name}>(${entity.name}.descriptor, value);',
     );
 
     final getMethod = method(
@@ -85,12 +84,16 @@ final class SqlitePlugin extends ZuraffaCodegenPlugin {
             ..type = refer('Object'),
         ),
       ],
-      body: 'return _store.get<${entity.name}>(key)?.value;',
+      body: 'return _store.read<${entity.name}>(${entity.name}.descriptor, key);',
     );
 
     return Library((b) {
+      // The entity's own library: the descriptor the store resolves the type
+      // through is a member of the generated class, and no facade re-exports it.
       b.directives.add(
-        Directive.import('package:zuraffa/zuraffa.dart', as: 'zfa'),
+        Directive.import(
+          '../../domain/entities/${entity.snakeName}/${entity.snakeName}.dart',
+        ),
       );
       b.body.add(
         finalClass(

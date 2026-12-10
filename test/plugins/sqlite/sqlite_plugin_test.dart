@@ -58,10 +58,16 @@ void main() {
 
       // The zfa import is a URI, not a label: `contains('zuraffa')` survives a
       // mutation that corrupts the separator, and a corrupt import is an
-      // uncompilable file. Assert the whole directive.
+      // uncompilable file. Assert the whole directive. The kernel import comes
+      // from the `ZfaStore` reference; the entity import is the descriptor's
+      // own library, which no facade re-exports.
       expect(
         content,
-        contains("import 'package:zuraffa/zuraffa.dart' as zfa;"),
+        contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+      );
+      expect(
+        content,
+        contains("import '../../domain/entities/product/product.dart';"),
       );
 
       // The two fields ARE the generated class: `_store` is the sink every
@@ -73,6 +79,18 @@ void main() {
         content,
         contains('SqliteProductDataSource(this._store, this.row);'),
       );
+
+      // The real store surface: a descriptor-scoped upsert and read. The old
+      // `_store.upsert<T>(value)` / `_store.get<T>(key)?.value` do not exist.
+      expect(
+        content,
+        contains('_store.upsert<Product>(Product.descriptor, value);'),
+      );
+      expect(
+        content,
+        contains('_store.read<Product>(Product.descriptor, key);'),
+      );
+      expect(content, isNot(contains('_store.get<')));
     });
 
     test('emission carries no StringBuffer', () async {

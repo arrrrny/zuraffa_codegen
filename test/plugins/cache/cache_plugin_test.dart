@@ -41,8 +41,13 @@ void main() {
           .content!;
 
       expect(content, contains('class ProductCachePolicy'));
-      expect(content, contains('ZfaCachePolicy'));
-      // The wrapper returns `ZfaCachePolicy`, so the emitted library must
+      // The kernel's own union and factory names: a wrapper naming a policy
+      // the kernel does not declare compiles to nothing.
+      expect(content, contains('CachePolicy.staleWhileRevalidate('));
+      expect(content, contains('CachePolicy.networkFirst('));
+      expect(content, isNot(contains('ZfaCachePolicy')));
+      expect(content, isNot(contains('ZfaCachePolicy.offlineFirst')));
+      // The wrapper returns `CachePolicy`, so the emitted library must
       // import it: the type name alone appears without the directive.
       expect(
         content,
