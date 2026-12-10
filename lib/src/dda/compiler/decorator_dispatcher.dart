@@ -25,6 +25,25 @@ abstract class DdaPlugin {
 
   /// Emits the member spec for [node] under the handled decorator.
   Spec emit(DecoratorAST node);
+
+  /// Every spec [emit] produces for [node].
+  ///
+  /// Defaults to the single [emit] result; a plugin that emits a whole library
+  /// (a use case class plus its registry helper) overrides this so one
+  /// annotation can contribute several declarations to one file.
+  List<Spec> emitAll(DecoratorAST node) => <Spec>[emit(node)];
+
+  /// The generated file [node]'s specs are written into, relative to the run's
+  /// output directory.
+  ///
+  /// Defaults to the plugin-wide [outputFile]; a plugin that emits one file
+  /// per annotated declaration (colocated beside its source) overrides this.
+  String outputFileFor(DecoratorAST node, {String outputDir = '.'}) =>
+      outputFile;
+
+  /// The provenance header written at the top of every file this plugin
+  /// contributes to, or null for none.
+  String? get generatedHeader => null;
 }
 
 /// One plugin's emission for one decorator on one node.
@@ -34,12 +53,16 @@ class DdaEmitResult {
     required this.outputFile,
     required this.annotation,
     required this.spec,
+    this.header,
   });
 
   final String pluginId;
   final String outputFile;
   final String annotation;
   final Spec spec;
+
+  /// The plugin's provenance header for [outputFile], or null.
+  final String? header;
 }
 
 /// The outcome of one dispatch pass.
@@ -59,7 +82,7 @@ class DecoratorDispatcher {
 
   final List<DdaPlugin> plugins;
 
-  DispatchResult dispatch(List<DecoratorAST> nodes) {
+  DispatchResult dispatch(List<DecoratorAST> nodes, {String outputDir = '.'}) {
     final results = <DdaEmitResult>[];
     final undispatched = <String>[];
     for (final node in nodes) {
@@ -71,18 +94,22 @@ class DecoratorDispatcher {
         }
         if (matched.isEmpty) continue;
         handled.addAll(matched.map((d) => d.name));
-        // Emit one result per matched decorator so a node carrying two
-        // decorators the SAME plugin handles (e.g. @Auth + @Retry) records
-        // both instead of silently dropping all but the first.
+        // Emit every spec the plugin produces once per matched decorator, so
+        // a node carrying two decorators the SAME plugin handles (e.g.
+        // @Auth + @Retry) records both instead of silently dropping all but
+        // the first.
         for (final decorator in matched) {
-          results.add(
-            DdaEmitResult(
-              pluginId: plugin.id,
-              outputFile: plugin.outputFile,
-              annotation: decorator.name,
-              spec: plugin.emit(node),
-            ),
-          );
+          for (final spec in plugin.emitAll(node)) {
+            results.add(
+              DdaEmitResult(
+                pluginId: plugin.id,
+                outputFile: plugin.outputFileFor(node, outputDir: outputDir),
+                annotation: decorator.name,
+                spec: spec,
+                header: plugin.generatedHeader,
+              ),
+            );
+          }
         }
       }
       for (final decorator in node.decorators) {

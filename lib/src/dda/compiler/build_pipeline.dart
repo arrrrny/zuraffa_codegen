@@ -74,8 +74,9 @@ class BuildPipeline {
       context.outputDir,
     );
     final plugins = _discovery.discover();
-    final dispatch = DecoratorDispatcher(plugins).dispatch(scanned);
-    final outputs = _assemble(dispatch, plugins);
+    final dispatch = DecoratorDispatcher(plugins)
+        .dispatch(scanned, outputDir: context.outputDir);
+    final outputs = _assemble(dispatch);
     final operations = <FileOperation>[
       for (final entry in outputs.entries)
         FileOperation.create(
@@ -104,22 +105,32 @@ class BuildPipeline {
   }
 
   /// Groups the dispatched specs into one `code_builder` library per file.
-  Map<String, String> _assemble(
-    DispatchResult dispatch,
-    List<DdaPlugin> plugins,
-  ) {
+  ///
+  /// Iterates the dispatched files, not the plugin list: a plugin that emits
+  /// one file per annotated declaration produces file keys the plugin's own
+  /// [DdaPlugin.outputFile] never names.
+  Map<String, String> _assemble(DispatchResult dispatch) {
     final specsByFile = <String, List<Spec>>{};
+    final headersByFile = <String, Set<String>>{};
     for (final result in dispatch.results) {
       specsByFile
           .putIfAbsent(result.outputFile, () => <Spec>[])
           .add(result.spec);
+      final header = result.header;
+      if (header != null) {
+        headersByFile
+            .putIfAbsent(result.outputFile, () => <String>{})
+            .add(header);
+      }
     }
     final outputs = <String, String>{};
-    for (final plugin in plugins) {
-      final specs = specsByFile[plugin.outputFile];
-      if (specs == null || specs.isEmpty) continue;
-      final library = Library((b) => b.body.addAll(specs));
-      outputs[plugin.outputFile] = CodeBuilderFactory.emit(library);
+    for (final entry in specsByFile.entries) {
+      final library = Library(
+        (b) => b
+          ..comments.addAll(headersByFile[entry.key] ?? const <String>{})
+          ..body.addAll(entry.value),
+      );
+      outputs[entry.key] = CodeBuilderFactory.emit(library);
     }
     return outputs;
   }

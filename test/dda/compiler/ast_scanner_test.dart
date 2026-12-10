@@ -1,6 +1,7 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/ast_scanner.dart';
+import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
 
 void main() {
   group('AstScanner.scan', () {
@@ -92,6 +93,80 @@ class OrdersController {
         ]),
       );
     });
+
+    test('reads symbol and list literal arguments', () {
+      const source = '''
+@ZfaDurableTask(
+  name: 'RefreshListings',
+  version: 2,
+  identity: [#sellerId, #configVersion],
+)
+class RefreshListings {}
+''';
+
+      final arguments = scanner
+          .scan(source)
+          .single
+          .annotation('ZfaDurableTask')!
+          .arguments;
+
+      expect(arguments['name'], 'RefreshListings');
+      expect(arguments['version'], 2);
+      expect(arguments['identity'], const <Object?>[
+        DecoratorSymbol('sellerId'),
+        DecoratorSymbol('configVersion'),
+      ]);
+    });
+
+    test('a non-literal list argument is null, never a partial list', () {
+      const source = '''
+@ZfaDurableTask(name: 'X', identity: [#kept, someConst])
+class X {}
+''';
+
+      final arguments = scanner
+          .scan(source)
+          .single
+          .annotation('ZfaDurableTask')!
+          .arguments;
+
+      expect(arguments['identity'], isNull);
+    });
+
+    test('captures annotated methods with their signature', () {
+      const source = '''
+@ZfaDurableTask(name: 'Refresh', version: 1, identity: [#sellerId])
+class Refresh {
+  @ZfaPhase(name: 'fetch', memoized: true, compensate: #undoFetch)
+  Future<Result<FetchOutput, AppFailure>> fetch(
+    RefreshInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Future<Result<void, AppFailure>> undoFetch(
+    FetchOutput output,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      final node = scanner.scan(source).single;
+
+      expect(node.methods.map((method) => method.name), <String>[
+        'fetch',
+        'undoFetch',
+      ]);
+      final fetch = node.methods.first;
+      expect(fetch.returnType, 'Future<Result<FetchOutput, AppFailure>>');
+      expect(fetch.parameters.map((p) => p.name), <String>['input', 'runtime']);
+      expect(fetch.parameters.first.type, 'RefreshInput');
+      expect(fetch.parameters.last.type, 'ZfaPhaseRuntime');
+      final phase = fetch.annotation('ZfaPhase')!;
+      expect(phase.arguments['name'], 'fetch');
+      expect(phase.arguments['memoized'], true);
+      expect(phase.arguments['compensate'], const DecoratorSymbol('undoFetch'));
+      expect(node.methods.last.hasAnnotation('ZfaPhase'), isFalse);
+    });
   });
 
   group('AstScanner.scanFile / scanDirectory', () {
@@ -159,5 +234,20 @@ class OrdersController {
         expect(nodes.map((n) => n.name), ['A', 'B', 'C']);
       },
     );
+
+    test('scanFile records the source path as the node origin', () async {
+      final fs = InMemoryFileSystem()
+        ..seed(
+          'lib/tasks/refresh.dart',
+          '@ZfaDurableTask(name: "Refresh")\nclass Refresh {}\n',
+        );
+
+      final nodes = await const AstScanner().scanFile(
+        fs,
+        'lib/tasks/refresh.dart',
+      );
+
+      expect(nodes.single.origin, 'lib/tasks/refresh.dart');
+    });
   });
 }

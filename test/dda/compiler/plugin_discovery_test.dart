@@ -6,7 +6,7 @@ void main() {
   group('PluginDiscovery', () {
     const discovery = PluginDiscovery();
 
-    test('discovers the four DDA plugins', () {
+    test('discovers the five DDA plugins', () {
       final plugins = discovery.discover();
 
       expect(
@@ -16,9 +16,10 @@ void main() {
           'dda.route',
           'dda.cache',
           'dda.middleware',
+          'dda.durable',
         ]),
       );
-      expect(plugins, hasLength(4));
+      expect(plugins, hasLength(5));
     });
 
     test('every discovered plugin is a DdaPlugin', () {

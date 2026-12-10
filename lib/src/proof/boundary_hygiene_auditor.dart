@@ -549,6 +549,9 @@ final class BoundaryHygieneAuditor {
       }
     }
 
+    // ZFA004 (durable half) — no hand-written wire plumbing in buildTask.
+    _auditDurableBuildTaskWire(unit, relPath, out);
+
     // ZFA009 — deterministic durable task identity.
     _auditDurableTaskIdentity(unit, relPath, out);
 
@@ -662,6 +665,61 @@ final class BoundaryHygieneAuditor {
         }
       }
     }
+  }
+
+  /// `ZFA004` (durable half): a `ZfaDurableUseCase.buildTask` body carries no
+  /// hand-written wire plumbing.
+  ///
+  /// The generator owns `fromWire` / `toWire` in a durable task: a phase
+  /// declares its wire types and the emitter derives the codecs, so a
+  /// hand-written codec inside `buildTask` is the drift this rule stops. A
+  /// file whose leading comments carry the generator's `GENERATED` provenance
+  /// header is exempt by definition.
+  void _auditDurableBuildTaskWire(
+    CompilationUnit unit,
+    String filePath,
+    List<BoundaryViolation> out,
+  ) {
+    if (_carriesGeneratedHeader(unit)) return;
+    for (final declaration in unit.declarations.whereType<ClassDeclaration>()) {
+      if (!_extendsDurableUseCase(declaration)) continue;
+      for (final member in declaration.body.members) {
+        if (member is! MethodDeclaration || member.name.lexeme != 'buildTask') {
+          continue;
+        }
+        final visitor = _WireCodecVisitor();
+        member.body.accept(visitor);
+        for (final invocation in visitor.invocations) {
+          final location = unit.lineInfo.getLocation(invocation.offset);
+          out.add(
+            BoundaryViolation(
+              rule: BoundaryRule.purity,
+              path: filePath,
+              line: location.lineNumber,
+              column: location.columnNumber,
+              message:
+                  'calls .${invocation.methodName.name}(...) inside '
+                  '${declaration.namePart.typeName.lexeme}.buildTask; durable '
+                  'wire plumbing is generated, never hand-written',
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  /// Whether the unit's leading comments carry a generated-code marker.
+  ///
+  /// The marker is read from the trivia before the first token, which is where
+  /// a file-level provenance header lands, so a generated file is recognized
+  /// without depending on one exact wording.
+  bool _carriesGeneratedHeader(CompilationUnit unit) {
+    Token? comment = unit.beginToken.precedingComments;
+    while (comment != null) {
+      if (comment.lexeme.contains('GENERATED')) return true;
+      comment = comment.next;
+    }
+    return false;
   }
 
   Map<String, FunctionExpression> _collectLocalFunctions(CompilationUnit unit) {
@@ -1310,6 +1368,18 @@ final class _FromWireVisitor extends RecursiveAstVisitor<void> {
   void visitMethodInvocation(MethodInvocation node) {
     final name = node.methodName.name;
     if (name == 'fromWire' || name == 'fromTrusted') names.add(name);
+    super.visitMethodInvocation(node);
+  }
+}
+
+/// Collects `fromWire` / `toWire` invocations in a `buildTask` body (ZFA004).
+final class _WireCodecVisitor extends RecursiveAstVisitor<void> {
+  final List<MethodInvocation> invocations = <MethodInvocation>[];
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    final name = node.methodName.name;
+    if (name == 'fromWire' || name == 'toWire') invocations.add(node);
     super.visitMethodInvocation(node);
   }
 }

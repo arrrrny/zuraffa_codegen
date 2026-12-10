@@ -1,0 +1,342 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:code_builder/code_builder.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/dda/compiler/ast_scanner.dart';
+import 'package:zuraffa_codegen/src/dda/plugins/durable/durable_dda_plugin.dart';
+
+/// Compiles-clean gate for the declarative durable-task plugin (AGENTS.md
+/// rule 4 / rule 15, issue #232).
+///
+/// The unit golden asserts what the emitter *says*; this gate writes the
+/// plugin's REAL output into a temp package that depends on the resolved
+/// `zuraffa_core`, resolves it, and runs the real analyzer with
+/// `--fatal-infos`. It also pins the two kernel shapes the emitted code
+/// depends on by name: `ZfaTaskPhase.typed<T>` and
+/// `ZfaDurableUseCase.buildTask`.
+void main() {
+  final coreRoot = _zuraffaCorePackageRoot();
+  if (coreRoot == null) {
+    markTestSkipped(
+      'zuraffa_core package root not resolvable from package_config.json: '
+      'the compiles-clean gate needs the resolved zuraffa_core dependency',
+    );
+    return;
+  }
+
+  /// The annotated source the plugin reads. It also declares every wire type
+  /// the generated use case names, so the generated file's single import of
+  /// this library is enough.
+  const taskSource = r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+final class RefreshInput implements ZorphyIntentBase {
+  const RefreshInput({required this.sellerId, required this.configVersion});
+
+  final String sellerId;
+  final int configVersion;
+
+  Map<String, Object?> toWire() => <String, Object?>{
+    'sellerId': sellerId,
+    'configVersion': configVersion,
+  };
+
+  static ZorphyBoundaryResult<RefreshInput> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) {
+    final sellerId = wire['sellerId'];
+    final configVersion = wire['configVersion'];
+    if (sellerId is! String || configVersion is! int) {
+      return BoundaryErr<RefreshInput>(
+        targetType: 'RefreshInput',
+        violations: const <FieldViolation>[],
+      );
+    }
+    return BoundaryOk<RefreshInput>(
+      RefreshInput(sellerId: sellerId, configVersion: configVersion),
+    );
+  }
+}
+
+final class FetchOutput {
+  const FetchOutput({required this.listingId});
+
+  final String listingId;
+
+  Map<String, Object?> toWire() => <String, Object?>{'listingId': listingId};
+
+  static ZorphyBoundaryResult<FetchOutput> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) {
+    final listingId = wire['listingId'];
+    if (listingId is! String) {
+      return BoundaryErr<FetchOutput>(
+        targetType: 'FetchOutput',
+        violations: const <FieldViolation>[],
+      );
+    }
+    return BoundaryOk<FetchOutput>(FetchOutput(listingId: listingId));
+  }
+}
+
+final class PublishSummary {
+  const PublishSummary({required this.published});
+
+  final int published;
+
+  Map<String, Object?> toWire() => <String, Object?>{'published': published};
+
+  static ZorphyBoundaryResult<PublishSummary> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) {
+    final published = wire['published'];
+    if (published is! int) {
+      return BoundaryErr<PublishSummary>(
+        targetType: 'PublishSummary',
+        violations: const <FieldViolation>[],
+      );
+    }
+    return BoundaryOk<PublishSummary>(PublishSummary(published: published));
+  }
+}
+
+final class FanOutSummary {
+  const FanOutSummary({required this.committed});
+
+  final int committed;
+
+  Map<String, Object?> toWire() => <String, Object?>{'committed': committed};
+
+  static ZorphyBoundaryResult<FanOutSummary> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) {
+    final committed = wire['committed'];
+    if (committed is! int) {
+      return BoundaryErr<FanOutSummary>(
+        targetType: 'FanOutSummary',
+        violations: const <FieldViolation>[],
+      );
+    }
+    return BoundaryOk<FanOutSummary>(FanOutSummary(committed: committed));
+  }
+}
+
+final class ChildInput {
+  const ChildInput({required this.key});
+
+  final String key;
+
+  Map<String, Object?> toWire() => <String, Object?>{'key': key};
+
+  static ZorphyBoundaryResult<ChildInput> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) {
+    final key = wire['key'];
+    if (key is! String) {
+      return BoundaryErr<ChildInput>(
+        targetType: 'ChildInput',
+        violations: const <FieldViolation>[],
+      );
+    }
+    return BoundaryOk<ChildInput>(ChildInput(key: key));
+  }
+}
+
+final class ChildOutput {
+  const ChildOutput({required this.done});
+
+  final bool done;
+
+  Map<String, Object?> toWire() => <String, Object?>{'done': done};
+
+  static ZorphyBoundaryResult<ChildOutput> fromWire(
+    Map<String, Object?> wire, {
+    required ZorphyWireMode mode,
+  }) {
+    final done = wire['done'];
+    if (done is! bool) {
+      return BoundaryErr<ChildOutput>(
+        targetType: 'ChildOutput',
+        violations: const <FieldViolation>[],
+      );
+    }
+    return BoundaryOk<ChildOutput>(ChildOutput(done: done));
+  }
+}
+
+@ZfaDurableTask(
+  name: 'RefreshListings',
+  version: 1,
+  identity: [#sellerId, #configVersion],
+)
+class RefreshListings {
+  const RefreshListings();
+
+  @ZfaPhase(name: 'fetch', memoized: true)
+  Future<Result<FetchOutput, AppFailure>> fetch(
+    RefreshInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => Result<FetchOutput, AppFailure>.ok(
+    FetchOutput(listingId: input.sellerId),
+  );
+
+  @ZfaPhase(name: 'publish', compensate: #undoPublish)
+  Future<Result<PublishSummary, AppFailure>> publish(
+    FetchOutput input,
+    ZfaPhaseRuntime runtime,
+  ) async => Result<PublishSummary, AppFailure>.ok(
+    PublishSummary(published: input.listingId.length),
+  );
+
+  Future<Result<void, AppFailure>> undoPublish(
+    PublishSummary output,
+    ZfaPhaseRuntime runtime,
+  ) async => const Result<void, AppFailure>.ok(null);
+
+  @ZfaPhase(name: 'verify')
+  Future<Result<PublishSummary, AppFailure>> verify(
+    PublishSummary input,
+    ZfaPhaseRuntime runtime,
+  ) async => Result<PublishSummary, AppFailure>.ok(input);
+
+  @ZfaPhase(name: 'fanOut', children: [#childTasks])
+  Future<Result<FanOutSummary, AppFailure>> fanOut(
+    PublishSummary input,
+    Map<String, ChildOutput> committed,
+    ZfaPhaseRuntime runtime,
+  ) async => Result<FanOutSummary, AppFailure>.ok(
+    FanOutSummary(committed: committed.length + input.published),
+  );
+
+  Map<String, ZfaTask<ChildInput, ChildOutput>> childTasks(
+    PublishSummary input,
+  ) => const <String, ZfaTask<ChildInput, ChildOutput>>{};
+}
+''';
+
+  /// Explicitly probes the kernel shapes the emitted code relies on, so a
+  /// kernel re-export cannot hide a signature change (AGENTS.md rule 15).
+  const probe = r'''
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+import 'refresh_listings.dart';
+import 'refresh_listings_usecase.dart';
+
+ZfaTask<RefreshInput, FanOutSummary> probeBuildTask(
+  RefreshListingsUseCase useCase,
+  RefreshInput input,
+) => useCase.buildTask(input);
+
+ZfaTask<RefreshInput, FanOutSummary> probeBuildChildTask(
+  RefreshListingsUseCase useCase,
+  RefreshInput input,
+) => useCase.buildChildTask(input, 'parent', 'child');
+
+ZfaTaskPhase<int, int> probeTypedPhase() => ZfaTaskPhase.typed<int>(
+  name: 'probe',
+  decodeInput: (wire) => wire['value']! as int,
+  encodeOutput: (value) => <String, Object?>{'value': value},
+  execute: (input, runtime) async =>
+      Result<int, AppFailure>.ok(input),
+);
+''';
+
+  /// Writes the support library, the plugin's emitted use case and the probe
+  /// into a fresh package that depends on the resolved `zuraffa_core`,
+  /// resolves it, and runs the real analyzer.
+  Future<Directory> analyzeEmitted() async {
+    final node = const AstScanner()
+        .scan(taskSource, origin: 'lib/refresh_listings.dart')
+        .single;
+    final plugin = DurableDdaPlugin();
+    final header = plugin.generatedHeader;
+    final useCase = CodeBuilderFactory.emit(
+      Library((library) {
+        if (header != null) library.comments.add(header);
+        library.body.addAll(plugin.emitAll(node));
+      }),
+    );
+
+    final temp = await Directory.systemTemp.createTemp('zcg_dda_durable_');
+    addTearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+    File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync(
+      'name: zcg_dda_durable_fixture\n'
+      'publish_to: none\n'
+      'environment:\n  sdk: ^3.9.0\n'
+      'dependencies:\n'
+      '  zorphy_annotation: ^3.3.4\n'
+      '  zuraffa_core:\n'
+      '    path: ${coreRoot.path}\n',
+    );
+    for (final entry in <String, String>{
+      'lib/refresh_listings.dart': taskSource,
+      'lib/refresh_listings_usecase.dart': useCase,
+      'lib/probe.dart': probe,
+    }.entries) {
+      final file = File(p.join(temp.path, entry.key));
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(entry.value);
+    }
+    final get = await Process.run(Platform.resolvedExecutable, <String>[
+      'pub',
+      'get',
+    ], workingDirectory: temp.path);
+    expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+
+    final analyze = await Process.run(Platform.resolvedExecutable, <String>[
+      'analyze',
+      '--fatal-infos',
+    ], workingDirectory: temp.path);
+    expect(
+      analyze.exitCode,
+      0,
+      reason:
+          'emitted output does not analyze clean:\n'
+          '${analyze.stdout}\n'
+          '--- emitted use case ---\n$useCase',
+    );
+    return temp;
+  }
+
+  test(
+    'the declarative durable use case analyzes clean against the kernel',
+    () async {
+      await analyzeEmitted();
+    },
+  );
+}
+
+/// Resolves the `zuraffa_core` package root from this package's resolved
+/// `package_config.json`, or `null` when it cannot be found.
+Directory? _zuraffaCorePackageRoot() {
+  final config = File('.dart_tool/package_config.json');
+  if (!config.existsSync()) return null;
+  final decoded = jsonDecode(config.readAsStringSync());
+  if (decoded is! Map) return null;
+  final packages = decoded['packages'];
+  if (packages is! List) return null;
+  for (final entry in packages) {
+    if (entry is Map && entry['name'] == 'zuraffa_core') {
+      final uri = entry['rootUri'] as String?;
+      if (uri == null) return null;
+      var path = uri;
+      if (path.startsWith('file://')) path = path.substring('file://'.length);
+      final dir = Directory(path);
+      return dir.existsSync() ? dir : null;
+    }
+  }
+  return null;
+}
