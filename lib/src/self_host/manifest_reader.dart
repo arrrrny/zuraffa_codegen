@@ -287,7 +287,10 @@ final class ManifestReader {
     'clock',
     'crypto_hash',
     'i18n',
+    'idempotency_owner',
+    'key_value_store',
     'random_id',
+    'scheduler',
     'session',
   ];
 

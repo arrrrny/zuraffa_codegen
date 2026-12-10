@@ -151,6 +151,13 @@ final class ZuraffaPackageEmitter {
     persistence: ZfaPersistenceDescriptor.inMemory(),
     capabilities: const <ZfaCapabilityDescriptor>[
       ZfaCapabilityDescriptor.clock,
+      ZfaCapabilityDescriptor.randomId,
+      ZfaCapabilityDescriptor.cryptoHash,
+      ZfaCapabilityDescriptor.i18n,
+      ZfaCapabilityDescriptor.session,
+      ZfaCapabilityDescriptor.idempotencyOwner,
+      ZfaCapabilityDescriptor.scheduler,
+      ZfaCapabilityDescriptor.keyValueStore,
     ],
     links: ZfaLinkDescriptor.inProcess,
     diContract: ZfaDiBootstrapDescriptor.fromTrusted(
@@ -303,6 +310,11 @@ final class ZuraffaPackageEmitter {
             "'v');",
         CapabilityProvider.inMemorySession:
             "expect(InMemorySessionProvider().read('k'), isNull);",
+        CapabilityProvider.processIdempotencyOwner:
+            'expect(ProcessIdempotencyOwnerProvider().ownerId, isNotEmpty);',
+        CapabilityProvider.inMemoryKeyValueStore:
+            "expect(InMemoryKeyValueStoreProvider().watch('k'), "
+            'isA<ZfaSignal<Object?>>());',
       };
 
   /// The emitted `test/smoke_test.dart`: passing tests that import the facade

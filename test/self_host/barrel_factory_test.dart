@@ -109,6 +109,7 @@ export 'package:zuraffa_core/zuraffa_core.dart'
         BoundaryViolationFailure,
         FileWalPersistenceDescriptor,
         HiveCePersistenceDescriptor,
+        IdempotencyOwnerService,
         InMemoryPersistenceDescriptor,
         Result,
         SqlitePersistenceDescriptor,

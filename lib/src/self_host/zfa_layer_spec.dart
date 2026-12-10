@@ -69,6 +69,7 @@ final class ZfaLayerSpec {
           'BoundaryViolationFailure',
           'FileWalPersistenceDescriptor',
           'HiveCePersistenceDescriptor',
+          'IdempotencyOwnerService',
           'InMemoryPersistenceDescriptor',
           'Result',
           'SqlitePersistenceDescriptor',

@@ -102,10 +102,12 @@ Future<ZfaTaskRunner> start({
   ZfaPersistenceDescriptor? persistence,
   List<ZorphyEntityDescriptor>? descriptors,
   void Function(ZfaSupervisor supervisor)? registerUseCases,
+  String? ownerId,
 }) async {
   final bootstrap = await ZuraffaBootstrap.run(
     descriptors ?? const <ZorphyEntityDescriptor>[],
     persistence: persistence ?? ZfaPersistenceDescriptor.inMemory(),
+    ownerId: ownerId,
     registerUseCases: registerUseCases,
   );
 
@@ -173,4 +175,5 @@ ZuraffaRouteState routeState() => const ZuraffaRouteState(
   queryParameters: <String, String>{},
   pathParameters: <String, String>{'id': '42'},
 );
+
 ''';
