@@ -3,10 +3,18 @@
 /// `--check` must never write into the project's `lib/`, yet the only honest
 /// compile verdict is a real `dart analyze`. So the planned files are
 /// materialized into `.dart_tool/zfa_check_sandbox/<digest>/`, the project's
-/// `package_config.json` is copied in beside them (its project entry is
-/// `rootUri: "../"`, which resolves to the sandbox root — so `lib/…` maps
-/// exactly as it does in the project), the analyzer runs there, and the tree is
-/// torn down again (zuraffa_codegen#124, locked rule 4).
+/// `lib/` tree and `package_config.json` are copied in beside them (the
+/// config's project entry is `rootUri: "../"`, which resolves to the sandbox
+/// root — so `lib/…` maps exactly as it does in the project), the analyzer runs
+/// over the planned paths only, and the tree is torn down again
+/// (zuraffa_codegen#124, locked rule 4).
+///
+/// The `lib/` copy is what makes an app-local import resolvable: a planned use
+/// case names the consumer package's own types, and a sandbox holding only the
+/// planned files answered `undefined_class` for every one of them
+/// (zuraffa_codegen#349). Analyzing the planned paths rather than the whole
+/// sandbox keeps the verdict about the planned slice, not pre-existing app
+/// errors.
 library;
 
 import 'dart:convert';
@@ -67,6 +75,7 @@ Future<CheckOutcome> runCheckSandbox({
   sandbox.createSync(recursive: true);
 
   try {
+    _seedProjectLibrary(root, sandbox);
     for (final operation in operations) {
       final target = File(p.join(sandbox.path, operation.path));
       target.parent.createSync(recursive: true);
@@ -93,7 +102,9 @@ Future<CheckOutcome> runCheckSandbox({
     final result = await processes.run(resolveDartExecutable(), [
       'analyze',
       '--fatal-infos',
-      sandbox.path,
+      // Only the planned files: the sandbox now carries a copy of the whole
+      // project library, and a pre-existing app error is not this slice's red.
+      for (final operation in operations) p.join(sandbox.path, operation.path),
     ], workingDirectory: sandbox.path);
     final output = [
       result.stdout.trim(),
@@ -108,6 +119,22 @@ Future<CheckOutcome> runCheckSandbox({
     if (!keepSandbox && sandbox.existsSync()) {
       sandbox.deleteSync(recursive: true);
     }
+  }
+}
+
+/// Copies the project's `lib/` tree into [sandbox] before the planned files
+/// are written over it, so an app-local import resolves as it does in the
+/// project. A project without a `lib/` (a bare fixture) contributes nothing.
+void _seedProjectLibrary(String root, Directory sandbox) {
+  final projectLib = Directory(p.join(root, 'lib'));
+  if (!projectLib.existsSync()) return;
+  for (final entity in projectLib.listSync(recursive: true)) {
+    if (entity is! File) continue;
+    final target = File(
+      p.join(sandbox.path, p.relative(entity.path, from: root)),
+    );
+    target.parent.createSync(recursive: true);
+    target.writeAsBytesSync(entity.readAsBytesSync());
   }
 }
 

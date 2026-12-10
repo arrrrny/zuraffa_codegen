@@ -101,4 +101,5 @@ const List<String> _gateFloorExamples = <String>[
   'route',
   'skin',
   'theme',
+  'usecase',
 ];

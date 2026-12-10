@@ -9,6 +9,7 @@ import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 
+import '../support/consumer_package.dart';
 import '../support/fake_zfa_process_manager.dart';
 import '../support/file_matchers.dart';
 
@@ -28,6 +29,7 @@ MakeStep useCaseStep({
   plugin: 'usecase',
   target: target,
   spec: {
+    'intentType': '${target}Intent',
     'outputType': outputType,
     'identityFields': const ['id'],
     'phases': [
@@ -110,6 +112,14 @@ void main() {
     test(
       'expands the capability closure and states the target it chose',
       () async {
+        seedConsumerPackage(
+          temp,
+          types: [
+            'UpdateProductIntent',
+            'UpdateProduct',
+            'UpdateProductRepository',
+          ],
+        );
         final outcome = await runMake(
           steps: [useCaseStep()],
           root: temp.path,
@@ -127,6 +137,10 @@ void main() {
     );
 
     test('a use case names its entity through outputType', () async {
+      seedConsumerPackage(
+        temp,
+        types: ['UpdateProductIntent', 'Product', 'UpdateProductRepository'],
+      );
       final outcome = await runMake(
         steps: [useCaseStep(outputType: 'Product')],
         root: temp.path,
@@ -144,6 +158,14 @@ void main() {
     });
 
     test('--only does not expand the closure', () async {
+      seedConsumerPackage(
+        temp,
+        types: [
+          'UpdateProductIntent',
+          'UpdateProduct',
+          'UpdateProductRepository',
+        ],
+      );
       final outcome = await runMake(
         steps: [useCaseStep()],
         root: temp.path,
@@ -206,6 +228,14 @@ void main() {
     });
 
     test('a default use case name is not double-suffixed', () async {
+      seedConsumerPackage(
+        temp,
+        types: [
+          'UpdateProductIntent',
+          'UpdateProduct',
+          'UpdateProductRepository',
+        ],
+      );
       final outcome = await runMake(steps: [useCaseStep()], root: temp.path);
       expect(outcome.exitCode, ExitProtocol.success);
       final emitted = outcome.operations
@@ -225,6 +255,7 @@ void main() {
         target: 'UpdateProduct',
         spec: {
           'name': 'UpdateProductUseCase',
+          'intentType': 'UpdateProductIntent',
           'outputType': 'UpdateProduct',
           'identityFields': const ['id'],
           'phases': [
@@ -237,6 +268,14 @@ void main() {
             },
           ],
         },
+      );
+      seedConsumerPackage(
+        temp,
+        types: [
+          'UpdateProductIntent',
+          'UpdateProduct',
+          'UpdateProductRepository',
+        ],
       );
       final outcome = await runMake(steps: [suffixed], root: temp.path);
 

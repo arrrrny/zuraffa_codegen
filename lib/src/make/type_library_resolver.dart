@@ -1,0 +1,299 @@
+/// Resolves the type names a make spec references to the libraries that
+/// declare them (zuraffa_codegen#349).
+///
+/// A make spec names types as bare identifiers (`RefreshListingIntent`,
+/// `FetchedDocument`, `ScrapePhaseService`) and the use-case emitter used to
+/// reference them with `refer(name)` and no url, so the emitted file imported
+/// none of them and never compiled outside the fixture tree. This resolver
+/// walks the consumer package's `lib/` through the analyzer and answers, for
+/// every requested name, the one library URI an import must carry.
+///
+/// The search is element-based, never a string match (AGENTS.md rule 1): a
+/// file is only a candidate if its parsed AST declares the name top-level, and
+/// the declaration is confirmed on the resolved [LibraryElement] before it is
+/// reported. A name declared by no library is reported unresolved, and one
+/// declared by two is reported ambiguous with both URIs.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/dart/analysis/results.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/element/element.dart';
+import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
+
+import '../core/ast/file_parser.dart';
+import '../core/errors/zfa_misuse_error.dart';
+
+/// The resolution of every type name one make spec references.
+final class TypeImportResolution {
+  /// Creates a resolution from its verdicts.
+  const TypeImportResolution({
+    required this.imports,
+    this.unresolved = const <String>[],
+    this.ambiguous = const <String, List<String>>{},
+  });
+
+  /// A resolution with nothing requested and nothing to report.
+  static const TypeImportResolution empty = TypeImportResolution(
+    imports: <String, String>{},
+  );
+
+  /// Type name -> the one import URI whose library declares it.
+  final Map<String, String> imports;
+
+  /// Names no library of the consumer package declares, in request order.
+  final List<String> unresolved;
+
+  /// Names more than one library declares: name -> every declaring URI, sorted.
+  final Map<String, List<String>> ambiguous;
+
+  /// Every distinct import URI, sorted, so a caller emits each exactly once.
+  List<String> get importUris => imports.values.toSet().toList()..sort();
+
+  /// Whether every requested name resolved to exactly one library.
+  bool get isComplete => unresolved.isEmpty && ambiguous.isEmpty;
+}
+
+/// Resolves spec type names through the analyzer against the package at [root].
+final class TypeLibraryResolver {
+  /// Creates a resolver for the consumer package rooted at [root].
+  ///
+  /// [sdkPath] pins the Dart SDK the analyzer reads; when omitted it is derived
+  /// from the running executable, `FLUTTER_ROOT`, or `dart` on `PATH`.
+  TypeLibraryResolver({required this.root, this.sdkPath});
+
+  /// The consumer package root (the `zfa make` project directory).
+  final String root;
+
+  /// The Dart SDK root, or `null` to discover it.
+  final String? sdkPath;
+
+  /// Resolves [typeNames] to the libraries declaring them under `<root>/lib`.
+  ///
+  /// Never throws for an unresolvable name: it is a verdict in the returned
+  /// resolution. It throws [ZfaMisuseError] only when the project itself cannot
+  /// be imported from (no package name), because then no correct import exists
+  /// to emit.
+  Future<TypeImportResolution> resolve(Iterable<String> typeNames) async {
+    final requested = <String>[];
+    final seen = <String>{};
+    for (final raw in typeNames) {
+      final name = raw.trim();
+      if (name.isEmpty) continue;
+      if (seen.add(name)) requested.add(name);
+    }
+    if (requested.isEmpty) return TypeImportResolution.empty;
+
+    final projectRoot = p.normalize(p.absolute(root));
+    final libDir = Directory(p.join(projectRoot, 'lib'));
+    if (!libDir.existsSync()) {
+      return TypeImportResolution(
+        imports: const <String, String>{},
+        unresolved: requested,
+      );
+    }
+
+    // A file can only declare a requested name if its parsed AST does, so the
+    // analyzer resolves the few candidates instead of the whole tree.
+    final candidates = <String>[
+      for (final entity in libDir.listSync(recursive: true))
+        if (entity is File &&
+            entity.path.endsWith('.dart') &&
+            _topLevelTypeNames(entity.readAsStringSync())
+                .any(requested.contains))
+          p.normalize(entity.path),
+    ]..sort();
+
+    final declaredBy = <String, List<String>>{};
+    if (candidates.isNotEmpty) {
+      final collection = AnalysisContextCollection(
+        includedPaths: [p.normalize(libDir.absolute.path)],
+        sdkPath: _resolveSdkPath(),
+      );
+      try {
+        for (final path in candidates) {
+          final context = collection.contextFor(path);
+          final result = await context.currentSession.getResolvedUnit(path);
+          if (result is! ResolvedUnitResult) continue;
+          final library = result.libraryElement;
+          final importUri = _importUriOf(library, libDir.path, projectRoot);
+          for (final name in requested) {
+            if (_declares(library, name)) {
+              (declaredBy[name] ??= <String>[]).add(importUri);
+            }
+          }
+        }
+      } finally {
+        await collection.dispose();
+      }
+    }
+
+    final imports = <String, String>{};
+    final unresolved = <String>[];
+    final ambiguous = <String, List<String>>{};
+    for (final name in requested) {
+      final uris = (declaredBy[name] ?? const <String>[]).toSet().toList()
+        ..sort();
+      if (uris.isEmpty) {
+        unresolved.add(name);
+      } else if (uris.length > 1) {
+        ambiguous[name] = uris;
+      } else {
+        imports[name] = uris.single;
+      }
+    }
+    return TypeImportResolution(
+      imports: imports,
+      unresolved: unresolved,
+      ambiguous: ambiguous,
+    );
+  }
+
+  /// The import URI for [library]: its own package URI when the analyzer has
+  /// one, else the package-relative path reconstructed from its file.
+  String _importUriOf(
+    LibraryElement library,
+    String libRoot,
+    String projectRoot,
+  ) {
+    final uri = library.uri;
+    if (uri.scheme == 'package') return uri.toString();
+    final ownerPath = uri.scheme == 'file'
+        ? uri.toFilePath()
+        : library.firstFragment.source.fullName;
+    final packageName = _packageName(projectRoot);
+    if (packageName == null) {
+      throw ZfaMisuseError(
+        'cannot import the type declared in '
+        '${p.relative(ownerPath, from: projectRoot)}: the package has no name',
+        fixHint:
+            'declare the package name in pubspec.yaml and run `dart pub get`, '
+            'then re-run the make',
+      );
+    }
+    final relative = p.posix.joinAll(
+      p.split(p.relative(ownerPath, from: libRoot)),
+    );
+    return 'package:$packageName/$relative';
+  }
+
+  /// The package's own name, from the root `package_config.json` entry or
+  /// `pubspec.yaml`.
+  String? _packageName(String projectRoot) {
+    final config = File(
+      p.join(projectRoot, '.dart_tool', 'package_config.json'),
+    );
+    if (config.existsSync()) {
+      try {
+        final decoded = jsonDecode(config.readAsStringSync());
+        if (decoded is Map && decoded['packages'] is List) {
+          final configDir = p.dirname(config.path);
+          for (final entry in decoded['packages'] as List) {
+            if (entry is! Map) continue;
+            final name = entry['name'];
+            final rootUri = entry['rootUri'];
+            if (name is! String || rootUri is! String) continue;
+            if (p.equals(_resolveRootUri(rootUri, configDir), projectRoot)) {
+              return name;
+            }
+          }
+        }
+      } on FormatException {
+        // A corrupt config is not a name source; the pubspec still is.
+      }
+    }
+    final pubspec = File(p.join(projectRoot, 'pubspec.yaml'));
+    if (pubspec.existsSync()) {
+      final yaml = loadYaml(pubspec.readAsStringSync());
+      if (yaml is Map && yaml['name'] is String) return yaml['name'] as String;
+    }
+    return null;
+  }
+
+  static String _resolveRootUri(String rootUri, String configDir) {
+    if (rootUri.startsWith('file:')) {
+      try {
+        return p.normalize(Uri.parse(rootUri).toFilePath());
+      } on UnsupportedError {
+        // Fall through to path joining.
+      }
+    }
+    return p.normalize(
+      p.isAbsolute(rootUri) ? rootUri : p.join(configDir, rootUri),
+    );
+  }
+
+  /// Whether [library] declares [name] as a top-level type.
+  static bool _declares(LibraryElement library, String name) =>
+      library.classes.any((element) => element.name == name) ||
+      library.enums.any((element) => element.name == name) ||
+      library.mixins.any((element) => element.name == name) ||
+      library.extensionTypes.any((element) => element.name == name) ||
+      library.typeAliases.any((element) => element.name == name);
+
+  /// The names of every top-level type declaration in [source].
+  static Set<String> _topLevelTypeNames(String source) {
+    final names = <String>{};
+    for (final declaration in FileParser.parseString(source).declarations) {
+      final name = switch (declaration) {
+        ClassDeclaration() => declaration.namePart.typeName.lexeme,
+        MixinDeclaration() => declaration.name.lexeme,
+        EnumDeclaration() => declaration.namePart.typeName.lexeme,
+        ExtensionTypeDeclaration() => declaration.namePart.typeName.lexeme,
+        TypeAlias() => declaration.name.lexeme,
+        _ => null,
+      };
+      if (name != null) names.add(name);
+    }
+    return names;
+  }
+
+  /// The Dart SDK root the analyzer reads, or `null` to let it decide.
+  String? _resolveSdkPath() {
+    final explicit = sdkPath;
+    if (explicit != null && explicit.isNotEmpty) {
+      return p.normalize(p.absolute(explicit));
+    }
+    final executable = _resolvedIfExists(Platform.resolvedExecutable);
+    if (executable != null &&
+        p.basenameWithoutExtension(executable) == 'dart') {
+      final candidate = p.dirname(p.dirname(executable));
+      if (_isDartSdk(candidate)) return candidate;
+    }
+    final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+    if (flutterRoot != null && flutterRoot.isNotEmpty) {
+      final candidate = p.join(flutterRoot, 'bin', 'cache', 'dart-sdk');
+      if (_isDartSdk(candidate)) return candidate;
+    }
+    final pathVariable = Platform.environment['PATH'] ?? '';
+    for (final dir in pathVariable.split(Platform.isWindows ? ';' : ':')) {
+      if (dir.isEmpty) continue;
+      final dart = _resolvedIfExists(
+        p.join(dir, Platform.isWindows ? 'dart.exe' : 'dart'),
+      );
+      if (dart == null) continue;
+      final candidate = p.dirname(p.dirname(dart));
+      if (_isDartSdk(candidate)) return candidate;
+    }
+    return null;
+  }
+
+  static String? _resolvedIfExists(String path) {
+    final file = File(path);
+    if (!file.existsSync()) return null;
+    try {
+      return file.resolveSymbolicLinksSync();
+    } on FileSystemException {
+      return path;
+    }
+  }
+
+  static bool _isDartSdk(String path) =>
+      File(p.join(path, 'lib', 'libraries.json')).existsSync() ||
+      File(p.join(path, 'lib', '_internal', 'allowed_experiments.json'))
+          .existsSync();
+}

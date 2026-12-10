@@ -78,7 +78,7 @@ Future<MakeOutcome> runMake({
   final operations = <FileOperation>[];
 
   for (final step in ordered) {
-    final plugin = pluginFromStep(step);
+    final plugin = pluginFromStep(step, root: root);
     final plan = await plugin.plan(context);
     // Gate 1 — non-empty plan (zuraffa_codegen#126). A 0-op plan without a
     // per-plugin opt-in is a fail-closed misuse, not a silent success: the

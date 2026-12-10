@@ -19,6 +19,7 @@ import '../../core/plugin_system/plugin_context.dart';
 import '../../core/plugin_system/plugin_interface.dart';
 import '../../core/plugin_system/plugin_lifecycle.dart';
 import '../../core/transaction/file_operation.dart';
+import '../../make/type_library_resolver.dart';
 
 /// One use case to emit.
 class UseCaseSpec {
@@ -99,10 +100,17 @@ class UseCaseSpec {
 /// Emits durable use-case classes plus their task-registry helpers.
 class UseCasePlugin extends ZuraffaCodegenPlugin {
   /// Creates the plugin for [usecases].
-  UseCasePlugin({required this.usecases});
+  ///
+  /// [root] is the consumer package the spec's type names are resolved
+  /// against; when omitted (a bare plugin test) the named types are referenced
+  /// without an import, the behaviour before zuraffa_codegen#349.
+  UseCasePlugin({required this.usecases, this.root});
 
   /// The use cases to emit.
   final List<UseCaseSpec> usecases;
+
+  /// The consumer package root, or `null` to skip type resolution.
+  final String? root;
 
   @override
   String get id => 'usecase';
@@ -162,6 +170,7 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
       byStem[stem] = spec.name;
     }
 
+    final typeImports = await _resolveTypeImports();
     final operations = <FileOperation>[
       for (final spec in usecases)
         FileOperation.create(
@@ -180,10 +189,68 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
               identityFields: spec.identityFields,
               dependencies: spec.dependencies,
               phases: spec.phases,
+              typeImports: typeImports,
             ),
           ),
         ),
     ];
     return GenerationPlan(operations: operations);
   }
+
+  /// Resolves every type the specs name to its library's import URI.
+  ///
+  /// A name that resolves to no library (or to more than one) is a typed
+  /// diagnostic, never a plausible-looking file: the emitted use case would
+  /// name a type it cannot import (zuraffa_codegen#349).
+  Future<Map<String, String>> _resolveTypeImports() async {
+    final projectRoot = root;
+    if (projectRoot == null) return const <String, String>{};
+    final resolution = await TypeLibraryResolver(root: projectRoot)
+        .resolve(_referencedTypeNames());
+    if (!resolution.isComplete) {
+      throw UnresolvedTypeException(
+        useCase: usecases.map((spec) => spec.resolvedClassName).join(', '),
+        resolution: resolution,
+      );
+    }
+    return resolution.imports;
+  }
+
+  /// Every type name the specs reference: intent, output, each phase's wire
+  /// types, and each injected interface.
+  Set<String> _referencedTypeNames() => <String>{
+    for (final spec in usecases) ...[
+      spec.intentType,
+      spec.outputType,
+      for (final phase in spec.phases) ...[phase.inputType, phase.outputType],
+      ...spec.dependencies,
+    ],
+  };
+}
+
+/// A use-case spec names a type that does not resolve to exactly one library.
+///
+/// Extends [ZfaMisuseError], so the CLI funnel renders its `--> fix:` line and
+/// no file is committed: planning aborts before the transaction.
+final class UnresolvedTypeException extends ZfaMisuseError {
+  /// Describes [resolution]'s unresolved and ambiguous names for [useCase].
+  UnresolvedTypeException({
+    required String useCase,
+    required TypeImportResolution resolution,
+  }) : this._(
+         'usecase "$useCase" references type(s) that do not resolve to '
+         'exactly one library: ${_problems(resolution)}',
+         fixHint:
+             'declare each named type in exactly one library under lib/, '
+             'then re-run the make',
+       );
+
+  UnresolvedTypeException._(super.message, {required super.fixHint});
+
+  static String _problems(TypeImportResolution resolution) => <String>[
+    for (final name in resolution.unresolved)
+      '"$name" is declared by no library',
+    for (final entry in resolution.ambiguous.entries)
+      '"${entry.key}" is declared by ${entry.value.join(' and ')}',
+  ].join('; ');
 }
