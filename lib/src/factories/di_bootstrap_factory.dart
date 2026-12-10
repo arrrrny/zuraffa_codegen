@@ -176,8 +176,9 @@ final class DiBootstrapFactory {
   /// carries no `unused_import` under `--fatal-infos`.
   ///
   /// `durable.dart` is strictly isolated from the runtime kernel by contract,
-  /// but `resumeAll` and `startupTaskRecoveryResults` name `Result`,
-  /// `AppFailure` and `ZfaContext`, so both are imported. `zorphy_annotation`
+  /// but `resumeAll` and `startupTaskRecoveryResults` name
+  /// `ZfaTaskRecoveryOutcome` and `ZfaContext`, so both are imported.
+  /// `zorphy_annotation`
   /// supplies `ZorphyIntentBase` for the supervised-intent type arguments.
   List<String> _imports(DiBootstrapSpec spec) => <String>{
     'dart:io',
@@ -322,6 +323,12 @@ final class DiBootstrapFactory {
     }),
     Parameter((p) {
       p
+        ..name = 'ownerId'
+        ..named = true
+        ..type = refer('String?');
+    }),
+    Parameter((p) {
+      p
         ..name = 'idempotencyTtl'
         ..named = true
         ..type = refer('Duration')
@@ -442,7 +449,7 @@ final class DiBootstrapFactory {
     '  final taskRunner = ZfaTaskRunner(',
     '    storage: taskStorage,',
     '    registry: taskRegistry,',
-    '    ownerId: pid.toString(),',
+    '    ownerId: ownerId ?? pid.toString(),',
     '  );',
     '  final idempotencyStore = ZfaIdempotencyStore(',
     '    storage: idempotencyStorage,',

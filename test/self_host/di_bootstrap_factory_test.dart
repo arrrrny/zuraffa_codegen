@@ -214,6 +214,13 @@ void main() {
         expect(source, contains('bool recoverOnStartup = true'));
       });
 
+      test('threads an optional ownerId into the emitted run, defaulting to '
+          'this process id', () {
+        final source = _bootstrap(_spec());
+        expect(source, contains('String? ownerId'));
+        expect(source, contains('ownerId: ownerId ?? pid.toString()'));
+      });
+
       test('registers supervised use cases through the supervisor (Q25)', () {
         final source = _bootstrap(_spec());
         expect(source, contains('ZfaSupervisor('));
@@ -444,6 +451,7 @@ final class ZuraffaBootstrap {
     ZfaPersistenceDescriptor? persistence,
     String sqliteDatabasePath = 'zuraffa_durable.db',
     ZfaContext? context,
+    String? ownerId,
     bool eagerSingletons = true,
     bool recoverOnStartup = true,
     void Function(ZfaSupervisor supervisor)? registerUseCases,
@@ -495,7 +503,7 @@ final class ZuraffaBootstrap {
       final taskRunner = ZfaTaskRunner(
         storage: taskStorage,
         registry: taskRegistry,
-        ownerId: pid.toString(),
+        ownerId: ownerId ?? pid.toString(),
       );
       final idempotencyStore = ZfaIdempotencyStore(
         storage: idempotencyStorage,

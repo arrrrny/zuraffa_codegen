@@ -154,6 +154,14 @@ void main() {
       },
     );
 
+    test('threads an optional ownerId into the emitted initialize, defaulting '
+        'to this process id', () {
+      final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
+
+      expect(emitted, contains('String? ownerId'));
+      expect(emitted, contains('ownerId: ownerId ?? pid.toString()'));
+    });
+
     test('emits empty expectedDurableTaskNames with no durable use cases', () {
       final emitted = const DiBootstrapFactory().emitBootstrap(
         const DiBootstrapSpec(),

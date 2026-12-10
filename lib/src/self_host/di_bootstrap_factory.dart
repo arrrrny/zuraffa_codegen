@@ -319,6 +319,12 @@ final class DiBootstrapFactory {
         ),
         Parameter(
           (p) => p
+            ..name = 'ownerId'
+            ..named = true
+            ..type = refer('String?'),
+        ),
+        Parameter(
+          (p) => p
             ..name = 'eagerSingletons'
             ..named = true
             ..type = refer('bool')
@@ -392,7 +398,7 @@ final class DiBootstrapFactory {
     '  final taskRunner = ZfaTaskRunner(',
     '    storage: taskStorage,',
     '    registry: taskRegistry,',
-    '    ownerId: pid.toString(),',
+    '    ownerId: ownerId ?? pid.toString(),',
     '  );',
     '  final idempotencyStore = ZfaIdempotencyStore(',
     '    storage: idempotencyStorage,',

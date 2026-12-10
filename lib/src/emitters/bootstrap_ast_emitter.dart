@@ -228,9 +228,9 @@ final class BootstrapAstEmitter {
     final importUris = <String>{
       if (embedded != null) ...DurableStorageFactory.importUris,
       'dart:io',
-      // `resumeAll` names `Result`, `AppFailure` and `ZfaContext`, which only
-      // the runtime kernel exports; `durable.dart` stays isolated from it by
-      // contract, so the bootstrap imports both.
+      // `resumeAll` names `ZfaTaskRecoveryOutcome` and `ZfaContext`, which
+      // only the runtime kernel exports; `durable.dart` stays isolated from
+      // it by contract, so the bootstrap imports both.
       'package:zuraffa_core/durable.dart',
       'package:zuraffa_core/runtime.dart',
       ...spec.imports,
