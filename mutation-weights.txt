@@ -40,6 +40,7 @@ lib/src/dda/plugins/cache/cache_dda_plugin.dart 4
 lib/src/dda/plugins/di/di_dda_plugin.dart 1
 lib/src/dda/plugins/middleware/middleware_dda_plugin.dart 1
 lib/src/dda/plugins/route/route_dda_plugin.dart 5
+lib/src/make/type_library_resolver.dart 85
 lib/src/mutation/mutation_gate.dart 14
 lib/src/plugins/cache/cache_plugin.dart 2
 lib/src/plugins/controller/controller_plugin.dart 5

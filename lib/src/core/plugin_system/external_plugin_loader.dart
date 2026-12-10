@@ -1,3 +1,12 @@
+/// External-plugin discovery: the `zfa.yaml` manifest and the stdio JSON-RPC
+/// contract behind it.
+///
+/// `package:extension_discovery` was considered and declined (issue #165): it
+/// resolves Dart packages through `package_config`, but a zfa plugin is an
+/// out-of-process executable that need not be a Dart package, so `zfa.yaml`
+/// plus the wire-level `pluginApiVersion` handshake is the unit that fits.
+library;
+
 import 'dart:async';
 import 'dart:convert';
 

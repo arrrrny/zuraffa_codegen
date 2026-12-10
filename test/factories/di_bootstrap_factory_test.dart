@@ -114,9 +114,13 @@ void main() {
       expect(emitted, isNot(contains('taskRunner.resumeAll(')));
       expect(emitted, contains('pool.withResource<ZfaTaskResumeOutcome>('));
 
-      // The runner's owner identity is host-supplied, defaulting to the pid.
+      // The runner's owner identity is host-supplied, defaulting to the pid —
+      // applied ONCE, into the one owner both lease-holding seams read (#347).
       expect(emitted, contains('String? ownerId,'));
-      expect(emitted, contains('_ProcessOwner(ownerId ?? pid.toString())'));
+      expect(
+        emitted,
+        contains('final owner = _ProcessOwner(ownerId ?? pid.toString());'),
+      );
 
       // Storage lock cleanup on initialization error and dispose().
       expect(emitted, contains('await closeStorage();'));
@@ -179,7 +183,19 @@ void main() {
       final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
 
       expect(emitted, contains('String? ownerId'));
-      expect(emitted, contains('_ProcessOwner(ownerId ?? pid.toString())'));
+      // One owner, built from the host value with the pid as the fallback; the
+      // task runner and the idempotency store then BOTH read `owner.ownerId`,
+      // so a process can never lease under two identities (#347).
+      expect(
+        emitted,
+        contains('final owner = _ProcessOwner(ownerId ?? pid.toString());'),
+      );
+      final consumers = RegExp(r'ownerId: ([^,\n]+),')
+          .allMatches(emitted)
+          .map((match) => match.group(1)!.trim())
+          .toList();
+      expect(consumers, hasLength(2));
+      expect(consumers.every((value) => value == 'owner.ownerId'), isTrue);
     });
 
     test('emits empty expectedDurableTaskNames with no durable use cases', () {
