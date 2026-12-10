@@ -48,6 +48,14 @@ final class ZuraffaPackageEmitter {
   /// Creates an emitter.
   const ZuraffaPackageEmitter();
 
+  /// The canonical `zuraffa` repository URL the emitted pubspec declares.
+  ///
+  /// `dart pub publish --dry-run` exits 65 when neither `homepage` nor
+  /// `repository` is present, and the emitted pubspec is emitter-owned: a
+  /// hand-added field is reverted by the next emit (issue #267 /
+  /// `arrrrny/zuraffa#2332`).
+  static const String _repositoryUrl = 'https://github.com/arrrrny/zuraffa';
+
   /// Plans every file of the `zuraffa` package, in sorted path order.
   ///
   /// The five axis factories own their file sets; this emitter composes the
@@ -170,6 +178,7 @@ final class ZuraffaPackageEmitter {
       'description: Layer 3 runtime facade generated from zuraffa_core by '
           'zuraffa_codegen.',
       'version: ${manifest.coreVersion}',
+      'repository: $_repositoryUrl',
       'environment:',
       '  sdk: ^3.11.0',
       'dependencies:',
