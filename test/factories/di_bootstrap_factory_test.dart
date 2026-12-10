@@ -108,7 +108,11 @@ void main() {
       // emitted binding carries no call-site flag.
       expect(emitted, isNot(contains('replaySafe')));
       expect(emitted, contains('supervisor.recover(effectiveContext)'));
-      expect(emitted, contains('taskRunner.resumeAll('));
+      // #233: the resume sweep is bounded per task, never the unbounded
+      // sequential resumeAll.
+      expect(emitted, contains('.resumeOne(record, taskContext)'));
+      expect(emitted, isNot(contains('taskRunner.resumeAll(')));
+      expect(emitted, contains('pool.withResource<ZfaTaskResumeOutcome>('));
 
       // The runner's owner identity is host-supplied, defaulting to the pid —
       // applied ONCE, into the one owner both lease-holding seams read (#347).
@@ -174,8 +178,8 @@ void main() {
       },
     );
 
-    test('threads an optional ownerId into the emitted initialize, defaulting '
-        'to this process id', () {
+    test('threads an optional ownerId into the emitted run, defaulting to '
+        'this process id', () {
       final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
 
       expect(emitted, contains('String? ownerId'));

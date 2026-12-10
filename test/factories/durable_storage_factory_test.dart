@@ -577,11 +577,13 @@ void main() {
           await expectLater(
             () => backend.openStorage(backingFile),
             throwsA(
-              isA<StateError>().having(
-                (e) => e.message,
-                'message',
-                contains('single-owner lock is already held'),
-              ),
+              isA<StorageFailure>()
+                  .having((e) => e.code, 'code', 'storage.lock_held')
+                  .having(
+                    (e) => e.message,
+                    'message',
+                    contains('single-owner lock is already held'),
+                  ),
             ),
           );
 
@@ -629,6 +631,69 @@ void main() {
           await backend.closeStorage(reclaimed);
         },
       );
+
+      // 2c. A torn tail must leave the FILE, not only memory. `_append` only
+      //     ever appends, so a partial last line that stays on disk stops being
+      //     last the moment the next record lands after it — and every later
+      //     open reads it as `storage.corrupt_record` forever. One crash
+      //     mid-write plus one write would brick the store. JSONL is the
+      //     journal file itself, so this is the strict-replay backend.
+      if (backend.name == 'JsonlDurableStorage') {
+        test(
+          'discards a torn tail from the file, so the next record is not '
+          'appended into it',
+          () async {
+            final dir = await _freshDir('zfa_torn_tail_${backend.name}_');
+            final backingFile = await backend.createBackingFile(dir);
+
+            final first = await backend.openStorage(backingFile);
+            await (first as ZfaJournalStorage).append(
+              ZfaWalRecord(
+                sequence: 1,
+                intentName: 'CheckoutOrder',
+                intentDigest: 'digest-1',
+                status: ZfaWalStatus.committed,
+              ),
+            );
+            await backend.closeStorage(first);
+
+            // A crash mid-write leaves a PARTIAL last line and no trailing
+            // newline. A prefix of the committed record is exactly that: not
+            // JSON, and not a whole record.
+            final committed = await backingFile.readAsString();
+            await backingFile.writeAsString(
+              committed.substring(0, committed.length ~/ 2),
+              mode: FileMode.writeOnlyAppend,
+            );
+
+            // The reopen replays the committed prefix and REMOVES the tear.
+            final second = await backend.openStorage(backingFile);
+            await (second as ZfaJournalStorage).append(
+              ZfaWalRecord(
+                sequence: 2,
+                intentName: 'CheckoutOrder',
+                intentDigest: 'digest-2',
+                status: ZfaWalStatus.committed,
+              ),
+            );
+            await backend.closeStorage(second);
+
+            // Third open: the tear is no longer last. Without the truncation
+            // this throws `storage.corrupt_record` on every open from here on.
+            final third = await backend.openStorage(backingFile);
+            final records = await (third as ZfaJournalStorage).readAll();
+            await backend.closeStorage(third);
+
+            expect(
+              records.map((r) => r.sequence).toList(),
+              <int>[1, 2],
+              reason:
+                  'both committed records must survive; the torn tail must '
+                  'not poison the journal',
+            );
+          },
+        );
+      }
 
       // 3. Multi-phase ZfaTaskRunner crash mid-phase -> reopen -> resumeAll
       test(

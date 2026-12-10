@@ -98,6 +98,9 @@ final class DurableStorageFactory {
     'dart:convert',
     'dart:io',
     'package:zuraffa_core/durable.dart',
+    // The typed failure every refused open answers with (a held lock, a
+    // corrupt persisted record): `AppFailure` lives in the runtime domain.
+    'package:zuraffa_core/runtime.dart',
   ];
 
   Class _buildClass(String className, DurableStorageBackend backend) =>
@@ -208,8 +211,9 @@ if (await lockFile.exists()) {
   final holder = (await lockFile.readAsString()).trim();
   final alive = holder.isNotEmpty && _pidAlive(int.tryParse(holder) ?? -1);
   if (alive) {
-    throw StateError(
-      $lockMessage
+    throw AppFailure.storage(
+      message: $lockMessage,
+      code: 'storage.lock_held',
     );
   }
   await lockFile.delete();
@@ -221,7 +225,18 @@ final storage = $className._();
 storage._file = file;
 storage._lockFile = lockFile;
 storage._lockHandle = lockHandle;
-await storage._replay();
+try {
+  await storage._replay();
+} on Object {
+  // A refused open must not leak the single-owner lock: replay is the only
+  // step after acquisition that can fail, and a caller that receives the
+  // failure has no handle to close.
+  await lockHandle.close();
+  if (await lockFile.exists()) {
+    await lockFile.delete();
+  }
+  rethrow;
+}
 return storage;
 '''),
     );
@@ -1027,9 +1042,22 @@ ${backend == DurableStorageBackend.jsonl ? "await _file.writeAsString('\${jsonEn
       ..name = '_replay'
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
-      ..body = Code('''
-for (final line in await _readLines()) {
-  final trimmed = line.trim();
+      ..body = Code(
+        backend == DurableStorageBackend.jsonl
+            ? _strictReplayBody()
+            : _lenientReplayBody(),
+      ),
+  );
+
+  /// JSONL is the journal file itself, so every record must decode: a torn
+  /// tail is the crash-interrupted write, anything else is corruption the
+  /// caller must hear about instead of a silent gap in the replayed state.
+  String _strictReplayBody() => '''
+final lines = await _readLines();
+final lastContentIndex = lines.lastIndexWhere((line) => line.trim().isNotEmpty);
+var discardedTornTail = false;
+for (var index = 0; index < lines.length; index++) {
+  final trimmed = lines[index].trim();
   if (trimmed.isEmpty) continue;
   Object? decoded;
   try {
@@ -1037,6 +1065,74 @@ for (final line in await _readLines()) {
   } on FormatException {
     // A torn last write: the crash-interrupted tail is discarded, the
     // committed prefix replays exactly.
+    if (index == lastContentIndex) {
+      discardedTornTail = true;
+      continue;
+    }
+    throw AppFailure.storage(
+      message: 'Corrupt durable record at line \${index + 1} of '
+          '\${_file.path}: not JSON',
+      code: 'storage.corrupt_record',
+    );
+  }
+  if (decoded is! Map<String, Object?>) {
+    throw AppFailure.storage(
+      message: 'Corrupt durable record at line \${index + 1} of '
+          '\${_file.path}: not an envelope object',
+      code: 'storage.corrupt_record',
+    );
+  }
+  final kind = decoded['kind'];
+  final op = decoded['op'];
+  final id = decoded['id'];
+  if (kind is! String || op is! String || id is! String) {
+    throw AppFailure.storage(
+      message: 'Corrupt durable record at line \${index + 1} of '
+          '\${_file.path}: envelope without kind/op/id',
+      code: 'storage.corrupt_record',
+    );
+  }
+  final wire = decoded['wire'];
+  if (wire is! Map<String, Object?>) {
+    throw AppFailure.storage(
+      message: 'Corrupt durable record "\$id" at line \${index + 1} of '
+          '\${_file.path}: envelope without a wire map',
+      code: 'storage.corrupt_record',
+    );
+  }
+  try {
+    _apply(kind, op, id, wire);
+  } on Object catch (error) {
+    throw AppFailure.storage(
+      message: 'Corrupt durable record "\$id" at line \${index + 1} of '
+          '\${_file.path}: \$error',
+      code: 'storage.corrupt_record',
+    );
+  }
+}
+_walMaxSequence = _journal.values.fold<int>(
+  0,
+  (max, r) => r.sequence > max ? r.sequence : max,
+);
+// The torn tail is gone from MEMORY, so it must leave the FILE too: `_append`
+// only ever appends, so a torn line left in place stops being last the moment
+// the next record lands after it, and every later open would read it as
+// corruption forever. One crash mid-write plus one write would brick the store.
+if (discardedTornTail) await _rewrite();
+''';
+
+  /// SQLite persists through its own tables ([_appendSection]); its database
+  /// file is not a JSONL journal, so the line scan applies nothing. It keeps
+  /// the historical shape (and its helpers in use) rather than pretending the
+  /// database is a journal.
+  String _lenientReplayBody() => '''
+for (final line in await _readLines()) {
+  final trimmed = line.trim();
+  if (trimmed.isEmpty) continue;
+  Object? decoded;
+  try {
+    decoded = jsonDecode(trimmed);
+  } on FormatException {
     continue;
   }
   if (decoded is! Map<String, Object?>) continue;
@@ -1052,8 +1148,7 @@ _walMaxSequence = _journal.values.fold<int>(
   0,
   (max, r) => r.sequence > max ? r.sequence : max,
 );
-'''),
-  );
+''';
 
   Method _rewriteMethod(DurableStorageBackend backend) => Method(
     (m) => m
