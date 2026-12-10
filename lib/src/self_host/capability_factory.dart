@@ -15,6 +15,12 @@
 /// (`ClockService`, `RandomIdService`, `CryptoHashService`, `I18nService`,
 /// `SessionService`) with a deterministic test double and a production variant.
 ///
+/// The manifest speaks capability names; [capabilityProviders] is the single
+/// translation from a name to the providers it emits, and
+/// [providerDependencies] the translation to the external packages those
+/// providers import. The facade's pubspec is derived from what the emitted
+/// files actually import, never from a static list.
+///
 /// Emission is 100% `package:code_builder` (zero `StringBuffer`), byte-deterministic,
 /// and each provider imports only `package:zuraffa_core` plus the single external
 /// driver package it needs (`uuid`, `crypto`) — no cross-factory imports (leaf axis).
@@ -90,6 +96,32 @@ final class CapabilityFactory {
   static List<String> get capabilityNames =>
       capabilityProviders.keys.toList()..sort();
 
+  /// The external runtime package each provider imports, if any.
+  ///
+  /// The dependency side of [capabilityProviders]:
+  /// [CapabilityProvider.uuidRandomId] imports `uuid` and
+  /// [CapabilityProvider.sha256CryptoHash] imports `crypto`; every other
+  /// provider imports only `package:zuraffa_core`. This is the
+  /// provider→external-package contract used by tests and validation, not the
+  /// pubspec source: the facade's pubspec is derived from what the emitted
+  /// files actually import, so a narrowed manifest never declares a dependency
+  /// no emitted file imports (the issue #128 dependency gate).
+  static const Map<CapabilityProvider, String> providerDependencies =
+      <CapabilityProvider, String>{
+        CapabilityProvider.uuidRandomId: 'uuid',
+        CapabilityProvider.sha256CryptoHash: 'crypto',
+      };
+
+  /// The external runtime packages [providers] import, sorted by name.
+  static List<String> dependenciesOf(List<CapabilityProvider> providers) {
+    final names = <String>{};
+    for (final provider in providers) {
+      final dependency = providerDependencies[provider];
+      if (dependency != null) names.add(dependency);
+    }
+    return names.toList()..sort();
+  }
+
   /// Resolves [capabilities] to their providers, failing closed on an unknown
   /// name — a declared capability without an emitter is a manifest bug, not an
   /// empty emission.
@@ -112,11 +144,23 @@ final class CapabilityFactory {
 
   /// Plans the capability provider files for [capabilities] (or an explicit
   /// [providers] list) in sorted path order.
+  ///
+  /// Pass at most one of the two: [capabilities] are resolved through
+  /// [capabilityProviders], so a provider list alongside them is ambiguous and
+  /// fails closed with an [ArgumentError]. With neither, every provider is
+  /// emitted.
   List<FileOperation> emit({
     required String coreVersion,
     List<CapabilityProvider>? providers,
     List<String>? capabilities,
   }) {
+    if (providers != null && capabilities != null) {
+      throw ArgumentError(
+        'pass either providers or capabilities, not both: capabilities are '
+        'resolved through CapabilityFactory.capabilityProviders, so a provider '
+        'list alongside them is ambiguous',
+      );
+    }
     final resolved = capabilities == null
         ? (providers ?? CapabilityProvider.values)
         : CapabilityFactory.resolve(capabilities);

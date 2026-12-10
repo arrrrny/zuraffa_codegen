@@ -15,23 +15,30 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
-/// One capability Layer 3 adapts (e.g. `session`, `secure_storage`).
+/// One capability Layer 3 adapts (e.g. `session`, `i18n`).
 ///
-/// A capability becomes a typed `<Pascal>Adapter` class in `package:zuraffa`,
-/// one module per capability. The descriptor is the Layer 2 record of that
-/// obligation; it carries no kernel type (AGENTS.md rule 1).
+/// A capability selects the capability-axis providers that implement it
+/// (`clock` → `SystemClockProvider` + `VirtualClockProvider`, `session` →
+/// `InMemorySessionProvider` + `PersistedSessionProvider`); the pairing lives
+/// in `CapabilityFactory.capabilityProviders`, and the `zuraffa` emitter
+/// declares exactly these providers. The descriptor is the Layer 2 record of
+/// that obligation; it carries no kernel type (AGENTS.md rule 1).
 class CapabilityDescriptor {
   /// Creates a capability descriptor for [name] (snake_case).
   const CapabilityDescriptor({required this.name});
 
-  /// The clean capability name, e.g. `'session'`, `'secure_storage'`.
+  /// The clean capability name, e.g. `'session'`, `'i18n'`.
   final String name;
 
-  /// The typed adapter class emitted for this capability, e.g.
-  /// `ZfaSessionAdapter`, `ZfaSecureStorageAdapter`.
+  /// The legacy typed-adapter name for this capability, e.g.
+  /// `ZfaSessionAdapter`.
+  ///
+  /// Retained for the collision bookkeeping ([Manifest.adapterSymbols]) and
+  /// equality only: the capability axis emits real provider classes from
+  /// `CapabilityFactory`, not adapters.
   String get adapterClass => 'Zfa${_pascal(name)}Adapter';
 
-  /// The snake_case module stem, e.g. `'session'`, `'secure_storage'`.
+  /// The snake_case module stem, e.g. `'session'`, `'i18n'`.
   String get moduleStem => name;
 
   @override
@@ -73,13 +80,14 @@ class WidgetBridgeDescriptor {
 
 /// The resolved Layer 3 self-host manifest.
 ///
-/// [coreVersion] and [runtimeDependencies] are the only declarations the
-/// `zuraffa` emitter renders its version line and dependency set from;
-/// [publicSurface], [capabilities] and [bridges] record the manifest's
-/// declared obligations — the collision set and equality — and do not drive
-/// `zuraffa` emission, whose barrels come from the curated `ZfaLayerSpec`
-/// allowlist and the axis factories (issue #128). The manifest is a value
-/// object: two
+/// [coreVersion] and [runtimeDependencies] are the declarations the `zuraffa`
+/// emitter renders its version line and dependency set from;
+/// [capabilities] now drives which capability providers (and which of those
+/// dependencies) the facade emits. [publicSurface] and [bridges] record the
+/// manifest's declared obligations for collision bookkeeping and equality
+/// only — they do not drive `zuraffa` emission, whose barrel comes from the
+/// curated `ZfaLayerSpec` allowlist (issue #128) and whose bridge widgets
+/// belong to the Flutter emitter. The manifest is a value object: two
 /// manifests with equal fields are equal, which is what the determinism gate
 /// pins; equality deliberately follows the declared obligations, not the
 /// emitted bytes.
@@ -110,21 +118,18 @@ class Manifest {
 
   /// The capability adapters Layer 3 declares.
   ///
-  /// Retained for the collision/equality bookkeeping only (via
-  /// [Manifest.adapterSymbols]): since issue #128 the `zuraffa` package's
-  /// capability surface comes from the capability axis factory, and the
-  /// Flutter-bridge emitter reads [Manifest.bridges], not this list. Two
-  /// manifests differing only in this list emit byte-identical `zuraffa`
-  /// output while still comparing unequal — the field stays in `==` /
-  /// `hashCode` to pin the manifest's full declared obligation set, not the
-  /// emitted bytes.
+  /// Drives the `zuraffa` capability emission: each name is resolved through
+  /// `CapabilityFactory.capabilityProviders` to the provider modules the
+  /// facade emits (an unknown name fails closed). The list is also part of
+  /// `==` / `hashCode`, so a manifest differing only here compares unequal
+  /// while emitting a different facade too.
   final List<CapabilityDescriptor> capabilities;
 
   /// The Flutter-bridge widgets Layer 3 declares.
   ///
   /// Consumed by the Flutter-bridge emitter (one bridge file per widget) and by
-  /// the collision/equality bookkeeping; like [Manifest.capabilities] it does
-  /// not affect `zuraffa` emission (issue #128).
+  /// the collision/equality bookkeeping; it does not affect `zuraffa` emission
+  /// (issue #128).
   final List<WidgetBridgeDescriptor> bridges;
 
   /// The `zorphy_annotation` constraint the emitted `zuraffa` pubspec declares.
@@ -143,14 +148,19 @@ class Manifest {
   /// the emitter (`arrrrny/zuraffa_codegen#99`). Sorted by name when rendered.
   ///
   /// It is the **ceiling**, not the rendered set: the emitter declares the
-  /// entries its emitted files actually import, so an `--axes` selection
+  /// entries its emitted files actually import, so a narrowed manifest never
+  /// declares a dependency no emitted file imports, and an `--axes` selection
   /// narrows it to the adapters that selection references — `--axes persistence`
   /// carries no `crypto` / `uuid`, which belong to the capability axis
   /// (arrrrny/zuraffa_codegen#201, and the accumulated-selection contract on
   /// `SelfHostAxis`).
   final Map<String, String> runtimeDependencies;
 
-  /// The adapter class names the `zuraffa` package declares.
+  /// The legacy adapter class names, kept for collision bookkeeping only.
+  ///
+  /// The capability axis emits provider classes, not adapters; the names still
+  /// participate in [collisions] and equality so the manifest's declared
+  /// obligation set stays comparable.
   List<String> get adapterSymbols =>
       capabilities.map((c) => c.adapterClass).toList(growable: false);
 
@@ -298,13 +308,15 @@ final class ManifestReader {
   /// Flutter-consumer concern and is deliberately absent
   /// (`arrrrny/zuraffa_codegen#99`).
   ///
-  /// The set is exactly what the emitted files import (issue #128): `crypto`
-  /// by the SHA-256 capability provider and `uuid` by the UUID random-id
-  /// provider. `get_it` / `hive_ce` / `sqlite3` are NOT declared — the
-  /// persistence adapters route every payload through `ZfaStore<T>` and the
-  /// `get_it`-shaped container is a plain Dart locator, so no emitted file
-  /// imports those drivers. A declared-but-unimported dependency fails the
-  /// dependency gate (`test/self_host/zuraffa_dependency_gate_test.dart`).
+  /// This is the full-capability set (issue #128): `crypto` for the SHA-256
+  /// capability provider and `uuid` for the UUID random-id provider. The
+  /// emitter declares only the entries the manifest's capabilities resolve
+  /// to, so a facade narrowed to `session` declares neither. `get_it` /
+  /// `hive_ce` / `sqlite3` are NOT declared — the persistence adapters route
+  /// every payload through `ZfaStore<T>` and the `get_it`-shaped container is
+  /// a plain Dart locator, so no emitted file imports those drivers. A
+  /// declared-but-unimported dependency fails the dependency gate
+  /// (`test/self_host/zuraffa_dependency_gate_test.dart`).
   static const Map<String, String> kRuntimeDependencies = <String, String>{
     'crypto': '^3.0.0',
     'uuid': '^4.0.0',
