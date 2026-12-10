@@ -6,6 +6,7 @@ import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/make/make_runner.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 
+import '../support/consumer_package.dart';
 import '../support/file_matchers.dart';
 
 /// `runMake` is the one seam behind the `zfa make` verb: atomic, chainable, and
@@ -17,6 +18,7 @@ MakeStep useCaseStep({String target = 'UpdateProduct', String? outputType}) {
     plugin: 'usecase',
     target: target,
     spec: {
+      'intentType': '${target}Intent',
       'outputType': resolvedOutput,
       'identityFields': const ['id'],
       'phases': [
@@ -56,6 +58,14 @@ void main() {
   test(
     'expands the capability closure and names the target it chose',
     () async {
+      seedConsumerPackage(
+        temp,
+        types: [
+          'UpdateProductIntent',
+          'UpdateProduct',
+          'UpdateProductRepository',
+        ],
+      );
       final outcome = await runMake(
         steps: [useCaseStep()],
         root: temp.path,
@@ -71,6 +81,10 @@ void main() {
   );
 
   test('a use case names its entity through outputType', () async {
+    seedConsumerPackage(
+      temp,
+      types: ['UpdateProductIntent', 'Product', 'UpdateProductRepository'],
+    );
     final outcome = await runMake(
       steps: [useCaseStep(outputType: 'Product')],
       root: temp.path,
@@ -87,6 +101,14 @@ void main() {
   });
 
   test('--only (withDeps: false) does not expand the closure', () async {
+    seedConsumerPackage(
+      temp,
+      types: [
+        'UpdateProductIntent',
+        'UpdateProduct',
+        'UpdateProductRepository',
+      ],
+    );
     final outcome = await runMake(
       steps: [useCaseStep()],
       root: temp.path,
@@ -118,6 +140,14 @@ void main() {
     // again — `usecase:UpdateProduct` emitted `class UpdateProductUseCaseUseCase`
     // and `registerUpdateProductUseCaseDurableTask`. A doubled suffix is a valid
     // identifier, so only an assertion on the emitted text catches it.
+    seedConsumerPackage(
+      temp,
+      types: [
+        'UpdateProductIntent',
+        'UpdateProduct',
+        'UpdateProductRepository',
+      ],
+    );
     final outcome = await runMake(
       steps: [useCaseStep()],
       root: temp.path,
@@ -183,6 +213,15 @@ void main() {
   test(
     'state:Product --with-deps produces entity + use case + state files',
     () async {
+      seedConsumerPackage(
+        temp,
+        types: [
+          'Product',
+          'ProductIntent',
+          'ProductRepository',
+          'UpdateProduct',
+        ],
+      );
       final outcome = await runMake(
         steps: [parseStepToken('state:Product')],
         root: temp.path,

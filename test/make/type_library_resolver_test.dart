@@ -1,0 +1,149 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
+import 'package:zuraffa_codegen/src/make/type_library_resolver.dart';
+
+/// The type resolver turns the bare names a make spec carries into the import
+/// each one needs, through the analyzer against the consumer package
+/// (zuraffa_codegen#349). These pin the four verdicts a name can reach:
+/// resolved, unresolved, ambiguous, and shared-library dedup.
+void main() {
+  late Directory consumer;
+
+  setUp(() {
+    consumer = Directory.systemTemp.createTempSync('zfa_type_resolver_');
+    _write(consumer, 'pubspec.yaml', 'name: shop_app\n');
+    // The root package entry is what maps lib/ files onto package: URIs.
+    _write(
+      consumer,
+      '.dart_tool/package_config.json',
+      const JsonEncoder.withIndent('  ').convert({
+        'configVersion': 2,
+        'packages': [
+          {
+            'name': 'shop_app',
+            'rootUri': '../',
+            'packageUri': 'lib/',
+            'languageVersion': '3.9',
+          },
+        ],
+      }),
+    );
+  });
+
+  tearDown(() => consumer.deleteSync(recursive: true));
+
+  Future<TypeImportResolution> resolve(List<String> names) =>
+      TypeLibraryResolver(root: consumer.path).resolve(names);
+
+  test('resolves a declared type to the library that declares it', () async {
+    _write(
+      consumer,
+      'lib/src/domain/intents/refresh_listing_intent.dart',
+      'final class RefreshListingIntent {}\n',
+    );
+
+    final resolution = await resolve(['RefreshListingIntent']);
+
+    expect(resolution.imports, {
+      'RefreshListingIntent':
+          'package:shop_app/src/domain/intents/refresh_listing_intent.dart',
+    });
+    expect(resolution.unresolved, isEmpty);
+    expect(resolution.ambiguous, isEmpty);
+    expect(resolution.importUris, [
+      'package:shop_app/src/domain/intents/refresh_listing_intent.dart',
+    ]);
+  });
+
+  test('reports a name no library declares as unresolved', () async {
+    _write(
+      consumer,
+      'lib/src/domain/models/known.dart',
+      'final class Known {}\n',
+    );
+
+    final resolution = await resolve(['Known', 'Missing']);
+
+    expect(resolution.imports.keys, ['Known']);
+    expect(resolution.unresolved, ['Missing']);
+    expect(resolution.ambiguous, isEmpty);
+  });
+
+  test('reports a name two libraries declare as ambiguous', () async {
+    _write(consumer, 'lib/src/a/product.dart', 'final class Product {}\n');
+    _write(consumer, 'lib/src/b/product.dart', 'final class Product {}\n');
+
+    final resolution = await resolve(['Product']);
+
+    expect(resolution.imports, isEmpty);
+    expect(resolution.unresolved, isEmpty);
+    expect(resolution.ambiguous['Product'], [
+      'package:shop_app/src/a/product.dart',
+      'package:shop_app/src/b/product.dart',
+    ]);
+  });
+
+  test('two types from one library share exactly one import', () async {
+    _write(
+      consumer,
+      'lib/src/domain/models/documents.dart',
+      'final class FetchedDocument {}\n'
+          'final class ParsedDocument {}\n',
+    );
+
+    final resolution = await resolve(['FetchedDocument', 'ParsedDocument']);
+
+    expect(resolution.imports.keys, ['FetchedDocument', 'ParsedDocument']);
+    expect(resolution.importUris, [
+      'package:shop_app/src/domain/models/documents.dart',
+    ]);
+  });
+
+  test('a type declared in a part resolves to the owning library', () async {
+    _write(
+      consumer,
+      'lib/src/domain/models/documents.dart',
+      "part 'documents.zorphy.dart';\n"
+          'final class Documents {}\n',
+    );
+    _write(
+      consumer,
+      'lib/src/domain/models/documents.zorphy.dart',
+      'part of \'documents.dart\';\n'
+          'final class FetchedDocument {}\n',
+    );
+
+    final resolution = await resolve(['FetchedDocument']);
+
+    expect(resolution.imports, {
+      'FetchedDocument': 'package:shop_app/src/domain/models/documents.dart',
+    });
+  });
+
+  test('a project whose root package cannot be named fails closed', () async {
+    final bare = Directory.systemTemp.createTempSync('zfa_type_resolver_bare_');
+    addTearDown(() => bare.deleteSync(recursive: true));
+    _write(bare, 'lib/src/thing.dart', 'final class Thing {}\n');
+
+    await expectLater(
+      TypeLibraryResolver(root: bare.path).resolve(['Thing']),
+      throwsA(
+        isA<ZfaMisuseError>().having(
+          (error) => error.fixHint,
+          'fixHint',
+          contains('pubspec.yaml'),
+        ),
+      ),
+    );
+  });
+}
+
+void _write(Directory root, String path, String content) {
+  final file = File(p.join(root.path, path));
+  file.parent.createSync(recursive: true);
+  file.writeAsStringSync(content);
+}

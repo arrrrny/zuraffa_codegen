@@ -87,11 +87,17 @@ abstract final class UseCaseFactory {
     required List<String> identityFields,
     required List<String> dependencies,
     required List<DurablePhase> phases,
+    Map<String, String> typeImports = const <String, String>{},
   }) {
+    // Every type the spec names is referenced with the url its library was
+    // resolved to (zuraffa_codegen#349), so the emitter's allocator imports
+    // each one exactly once and never an unused library. Kernel symbols keep
+    // their own SpecUrls references below.
+    Reference typeRef(String type) => refer(type, typeImports[type]);
     final taskName = useCaseTaskName(name);
     final className = useCaseClassName(taskName);
-    final inputRef = refer(inputType);
-    final outputRef = refer(outputType);
+    final inputRef = typeRef(inputType);
+    final outputRef = typeRef(outputType);
     final wireModeRef = refer('ZorphyWireMode', SpecUrls.zorphyAnnotation);
     final phaseRef = refer('ZfaTaskPhase', SpecUrls.zuraffaCore);
     final registryRef = refer('ZfaTaskRegistry', SpecUrls.zuraffaCore);
@@ -115,7 +121,7 @@ abstract final class UseCaseFactory {
           (f) => f
             ..name = _fieldName(dependency)
             ..modifier = FieldModifier.final$
-            ..type = refer(dependency),
+            ..type = typeRef(dependency),
         ),
     ];
     final constructor = Constructor(
@@ -154,7 +160,7 @@ abstract final class UseCaseFactory {
             for (final field in identityFields) "      '$field': input.$field,",
           ].join('\n');
           final phaseEntries = [
-            for (final phase in phases) _durablePhase(a, phase),
+            for (final phase in phases) _durablePhase(a, phase, typeImports),
           ].join('\n');
           return '''
     return ${a(taskType)}(
@@ -166,7 +172,7 @@ $identityEntries
       },
       encodeInitialInput: (value) => value.toWire(),
       decodeFinalOutput: (wire) =>
-          ${a(outputRef)}.fromWire(wire, mode: ${a(wireModeRef)}.strict).valueOrThrow,
+          ${a(outputRef)}.fromWire(wire, mode: ${a(wireModeRef)}.strict).getOrThrow(),
       phases: <${a(phaseRef)}<Object?, Object?>>[
 $phaseEntries
       ],
@@ -206,7 +212,7 @@ $phaseEntries
     ${a(registryParam)}.register<${a(inputRef)}, ${a(outputRef)}>(
       taskName: ${literalString(taskName)},
       decodeInitialInput: (wire) =>
-          ${a(inputRef)}.fromWire(wire, mode: ${a(wireModeRef)}.strict).valueOrThrow,
+          ${a(inputRef)}.fromWire(wire, mode: ${a(wireModeRef)}.strict).getOrThrow(),
       buildTask: useCase.buildTask,
     );''',
         ),
@@ -227,9 +233,10 @@ $phaseEntries
   static String _durablePhase(
     String Function(Reference) a,
     DurablePhase phase,
+    Map<String, String> typeImports,
   ) {
-    final inRef = refer(phase.inputType);
-    final outRef = refer(phase.outputType);
+    final inRef = refer(phase.inputType, typeImports[phase.inputType]);
+    final outRef = refer(phase.outputType, typeImports[phase.outputType]);
     final wireMode = refer('ZorphyWireMode', SpecUrls.zorphyAnnotation);
     final phaseRef = refer('ZfaTaskPhase', SpecUrls.zuraffaCore);
     final compensate = phase.compensateMethod == null
@@ -245,10 +252,10 @@ $phaseEntries
         ${a(phaseRef)}<${a(inRef)}, ${a(outRef)}>(
           name: ${literalString(phase.name)},
           decodeInput: (wire) =>
-              ${a(inRef)}.fromWire(wire, mode: ${a(wireMode)}.strict).valueOrThrow,
+              ${a(inRef)}.fromWire(wire, mode: ${a(wireMode)}.strict).getOrThrow(),
           encodeInput: (value) => value.toWire(),
           decodeOutput: (wire) =>
-              ${a(outRef)}.fromWire(wire, mode: ${a(wireMode)}.strict).valueOrThrow,
+              ${a(outRef)}.fromWire(wire, mode: ${a(wireMode)}.strict).getOrThrow(),
           encodeOutput: (value) => value.toWire(),
           execute: (stepInput, runtime) =>
               ${phase.serviceField}.${phase.executeMethod}(

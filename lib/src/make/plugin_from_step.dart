@@ -29,14 +29,14 @@ import 'make_step.dart';
 ///
 /// The exception is the contract: an unknown or unwired plugin is a grammar
 /// problem (exit `2`), never a quiet success.
-ZuraffaCodegenPlugin pluginFromStep(MakeStep step) {
+ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
   switch (step.plugin) {
     case 'entity':
       return EntityPlugin(entities: [_entitySpec(step)]);
     case 'repository':
       return RepositoryPlugin(entities: [_requireTarget(step)]);
     case 'usecase':
-      return UseCasePlugin(usecases: [_useCaseSpec(step)]);
+      return UseCasePlugin(usecases: [_useCaseSpec(step)], root: root);
     case 'state':
       return StatePlugin(target: _requireTarget(step));
     case 'di':
@@ -171,7 +171,7 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
   );
   final dependencies = <String>[
     for (final dep in (spec['dependencies'] as List? ?? const []))
-      if (dep is String) dep,
+      if (dep is String && dep.trim().isNotEmpty) dep.trim(),
   ];
 
   // A use case is durable or nothing (zuraffa_codegen#123). The grammar — not
@@ -197,9 +197,9 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
   }
 
   return UseCaseSpec(
-    name: spec['name'] as String? ?? target,
-    outputType: spec['outputType'] as String? ?? target,
-    intentType: spec['intentType'] as String? ?? 'Update$target',
+    name: _trimmed(spec['name']) ?? target,
+    outputType: _trimmed(spec['outputType']) ?? target,
+    intentType: _trimmed(spec['intentType']) ?? 'Update$target',
     kind: kind,
     dependencies: dependencies.isEmpty ? ['${target}Repository'] : dependencies,
     durable: true,
@@ -228,12 +228,12 @@ DurablePhase _durablePhase(Map<Object?, Object?> raw, MakeStep step) {
   }
   final compensate = raw['compensateMethod'];
   return DurablePhase(
-    name: name,
-    inputType: inputType,
-    outputType: outputType,
-    serviceField: serviceField,
-    executeMethod: executeMethod,
-    compensateMethod: compensate is String ? compensate : null,
+    name: name.trim(),
+    inputType: inputType.trim(),
+    outputType: outputType.trim(),
+    serviceField: serviceField.trim(),
+    executeMethod: executeMethod.trim(),
+    compensateMethod: compensate is String ? compensate.trim() : null,
   );
 }
 
@@ -284,4 +284,11 @@ List<PatternField> _fieldsFrom(Object? raw) {
     ];
   }
   return const [];
+}
+
+/// [raw] as a non-empty trimmed string, or `null`.
+String? _trimmed(Object? raw) {
+  if (raw is! String) return null;
+  final value = raw.trim();
+  return value.isEmpty ? null : value;
 }

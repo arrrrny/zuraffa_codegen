@@ -42,6 +42,7 @@
     <file>lib/src/dda/models/decorator_ast.dart</file>
     <file>lib/src/dda/plugins/di/di_dda_plugin.dart</file>
     <file>lib/src/dda/plugins/middleware/middleware_dda_plugin.dart</file>
+    <file>lib/src/make/type_library_resolver.dart</file>
     <file>lib/src/mutation/mutation_gate.dart</file>
     <file>lib/src/plugins/cache/cache_plugin.dart</file>
     <file>lib/src/plugins/controller/controller_plugin.dart</file>

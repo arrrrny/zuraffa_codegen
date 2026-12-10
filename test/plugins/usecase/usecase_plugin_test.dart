@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
@@ -7,6 +9,8 @@ import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_context.dart';
 import 'package:zuraffa_codegen/src/plugins/usecase/usecase_plugin.dart';
+
+import '../../support/consumer_package.dart';
 
 GenerationContext context() =>
     GenerationContext.create(fileSystem: InMemoryFileSystem());
@@ -320,5 +324,70 @@ void main() {
   test('an empty use-case list plans no operations', () async {
     final plan = await UseCasePlugin(usecases: const []).plan(context());
     expect(plan.operations, isEmpty);
+  });
+
+  test('imports every spec type from the library that declares it', () async {
+    // zuraffa_codegen#349: the intent, each phase's wire types and each
+    // injected interface were referenced with a bare `refer(name)`, so the
+    // emitted file named types it never imported.
+    final project = Directory.systemTemp.createTempSync('zfa_usecase_types_');
+    addTearDown(() => project.deleteSync(recursive: true));
+    seedConsumerPackage(
+      project,
+      types: [
+        'CheckoutOrderIntent',
+        'CheckoutOrderOutput',
+        'PaymentGatewayService',
+      ],
+    );
+
+    final plugin = UseCasePlugin(
+      usecases: const [_durableSpec],
+      root: project.path,
+    );
+    final content = (await plugin.plan(context())).operations.single.content!;
+
+    // Three distinct types, one shared library: exactly one import, and it is
+    // the package URI the analyzer resolved the declarations to.
+    expect(
+      RegExp("import 'package:consumer_app/src/domain/consumer_types.dart';")
+          .allMatches(content),
+      hasLength(1),
+    );
+    expect(
+      content,
+      contains('final PaymentGatewayService _paymentGatewayService;'),
+    );
+    expect(
+      content,
+      contains('ZfaTaskPhase<CheckoutOrderIntent, CheckoutOrderOutput>'),
+    );
+  });
+
+  test('an unresolvable spec type is a named diagnostic, not a file', () async {
+    final project = Directory.systemTemp.createTempSync('zfa_usecase_types_');
+    addTearDown(() => project.deleteSync(recursive: true));
+    seedConsumerPackage(project, types: ['CheckoutOrderIntent']);
+
+    final plugin = UseCasePlugin(
+      usecases: const [_durableSpec],
+      root: project.path,
+    );
+
+    await expectLater(
+      plugin.plan(context()),
+      throwsA(
+        isA<UnresolvedTypeException>()
+            .having(
+              (e) => e.message,
+              'message',
+              allOf(
+                contains('CheckoutOrderOutput'),
+                contains('PaymentGatewayService'),
+              ),
+            )
+            .having((e) => e.fixHint, 'fixHint', contains('declare')),
+      ),
+    );
   });
 }

@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:build/build.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/make/make_builder.dart';
+
+import '../support/consumer_package.dart';
+
 import 'package:zuraffa_codegen/src/make/make_runner.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 
@@ -93,6 +96,17 @@ void main() {
     test('inline chain preserves each step spec', () async {
       final root = Directory.systemTemp.createTempSync('zfa_builder_inline_');
       addTearDown(() => root.deleteSync(recursive: true));
+      // The use-case make path resolves every type its spec names through the
+      // analyzer (zuraffa_codegen#349).
+      seedConsumerPackage(
+        root,
+        types: [
+          'UpdateUpdateProduct',
+          'Product',
+          'UpdateProductIntent',
+          'UpdateProductRepository',
+        ],
+      );
 
       final builder = makeBuilder(
         BuilderOptions({
