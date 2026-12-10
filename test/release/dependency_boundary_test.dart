@@ -49,10 +49,10 @@ void main() {
       );
       expect(
         core,
-        '^8.0.0-dev.19',
+        '^8.0.0-dev.20',
         reason:
             'zuraffa_core must be pinned to the currently published '
-            '8.0.0-dev.19 hosted release',
+            '8.0.0-dev.20 hosted release',
       );
     },
   );
@@ -72,9 +72,9 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      '8.0.0-dev.19',
+      '8.0.0-dev.20',
       reason:
-          'lock must pin the currently published zuraffa_core 8.0.0-dev.19 '
+          'lock must pin the currently published zuraffa_core 8.0.0-dev.20 '
           'hosted release',
     );
   });
@@ -85,7 +85,7 @@ void main() {
       // Two facts, named separately: the *declared* floors below, and the
       // *locked* versions. `zorphy_annotation` declares the kernel's own
       // `^3.3.5` floor; `zorphy` moves with it in the lockstep line. The
-      // resolved lock follows the kernel: zuraffa_core 8.0.0-dev.19 requires
+      // resolved lock follows the kernel: zuraffa_core 8.0.0-dev.20 requires
       // `zorphy_annotation ^3.3.5`, which zorphy 3.3.5 published.
       const constraint = {'zorphy': '3.3.5', 'zorphy_annotation': '3.3.5'};
       const locked = {'zorphy': '3.3.5', 'zorphy_annotation': '3.3.5'};

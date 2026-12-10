@@ -1,3 +1,11 @@
+## [8.0.0-dev.20] - 2026-12-10
+
+### Changed
+
+- **On the fleet's dev.20 line.** `zuraffa_core: ^8.0.0-dev.20` and both version
+  sources at 8.0.0-dev.20, so the four published layers report one version and
+  the lockstep parity gate closes. dev.19's content is carried unchanged below.
+
 ## [8.0.0-dev.19] - 2026-12-10
 
 ### Changed
