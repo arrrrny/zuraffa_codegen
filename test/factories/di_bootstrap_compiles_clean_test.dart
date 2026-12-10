@@ -173,6 +173,19 @@ final class CountingSyncCatalogUseCase extends ZfaUseCase<SyncCatalogIntent, int
     return intent.region.length;
   }
 }
+
+/// Probes the kernel's owner port by name: the emitted bootstrap reads its
+/// process identity from this seam, so the gate pins the type and its getter
+/// against the real kernel (#347).
+String probeIdempotencyOwner(IdempotencyOwnerService service) =>
+    service.ownerId;
+
+final class ProbeOwner implements IdempotencyOwnerService {
+  const ProbeOwner(this.ownerId);
+
+  @override
+  final String ownerId;
+}
 ''';
 
   /// The durable use case the bootstrap wires: one checkpointed phase.
@@ -262,7 +275,6 @@ final class CountingSyncCatalogUseCase extends ZfaUseCase<SyncCatalogIntent, int
           outputType: 'int',
           useCaseParamName: 'syncCatalogUseCase',
           useCaseType: 'ZfaUseCase<SyncCatalogIntent, int>',
-          replaySafe: true,
           importUris: <String>['support.dart'],
         ),
       ],
@@ -316,9 +328,27 @@ Future<void> main() async {
   final syncCatalog = CountingSyncCatalogUseCase();
   final bootstrap = await ZuraffaBootstrap.initialize(
     persistence: ZfaPersistenceDescriptor.inMemory(),
+    ownerId: 'host-owner-7',
     inventory: inventory,
     syncCatalogUseCase: syncCatalog,
   );
+
+  // ONE process owner reaches BOTH lease-holding seams (#347).
+  if (bootstrap.taskRunner.ownerId != 'host-owner-7') {
+    stderr.writeln('task runner did not take the host owner');
+    exitCode = 1;
+    return;
+  }
+  if (bootstrap.idempotencyStore.ownerId != 'host-owner-7') {
+    stderr.writeln('idempotency store did not take the host owner');
+    exitCode = 1;
+    return;
+  }
+  if (probeIdempotencyOwner(const ProbeOwner('probe')) != 'probe') {
+    stderr.writeln('the kernel owner port did not answer its ownerId');
+    exitCode = 1;
+    return;
+  }
 
   if (bootstrap.startupTaskRecoveryResults.isNotEmpty) {
     stderr.writeln('recovery on a fresh store must answer nothing');

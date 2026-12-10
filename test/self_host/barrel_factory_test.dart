@@ -106,8 +106,10 @@ export 'package:zuraffa_core/zuraffa_core.dart'
     show
         AppFailure,
         AsyncSlice,
+        BoundaryViolationFailure,
         FileWalPersistenceDescriptor,
         HiveCePersistenceDescriptor,
+        IdempotencyOwnerService,
         InMemoryPersistenceDescriptor,
         Result,
         SqlitePersistenceDescriptor,
@@ -127,8 +129,8 @@ export 'package:zuraffa_core/zuraffa_core.dart'
         ZfaStreamUseCase,
         ZfaSupervisor,
         ZfaSyncOutbox,
-        ZfaTaskRecoveryOutcome,
         ZfaTaskRegistry,
+        ZfaTaskResumeOutcome,
         ZfaTaskRunner,
         ZfaUseCase,
         ZfaWalJournal;

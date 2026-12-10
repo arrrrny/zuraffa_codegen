@@ -93,10 +93,15 @@ void main() {
     for (final symbol in const <String>[
       'Result',
       'AppFailure',
+      // The kernel failure the emitted router catches on a malformed link
+      // (route_factory.dart `_redirect`), so the barrel must re-export it.
+      'BoundaryViolationFailure',
       'ZfaContext',
       'ZfaSignal',
       'ZfaComputed',
       'ZfaReactionBus',
+      // The kernel route decorator the emitted route surface carries (#239).
+      'ZfaRoute',
       'ZfaStore',
       'ZfaQuery',
       'ZfaSyncOutbox',

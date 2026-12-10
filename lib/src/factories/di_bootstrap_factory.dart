@@ -81,7 +81,6 @@ final class SupervisedIntentBindingSpec {
     required this.outputType,
     required this.useCaseParamName,
     required this.useCaseType,
-    this.replaySafe = false,
     this.importUris = const <String>[],
   });
 
@@ -99,9 +98,6 @@ final class SupervisedIntentBindingSpec {
 
   /// The use case's static type.
   final String useCaseType;
-
-  /// Whether recovery may replay the intent after an uncertain outcome.
-  final bool replaySafe;
 
   /// The libraries declaring [intentType] and [outputType].
   final List<String> importUris;
@@ -160,7 +156,7 @@ final class DiBootstrapFactory {
   String emitBootstrap(DiBootstrapSpec spec) {
     final library = Library((lib) {
       lib.directives.addAll(_imports(spec).map(Directive.import));
-      lib.body.add(_buildClass(spec));
+      lib.body.addAll(<Spec>[_buildClass(spec), _processOwnerClass()]);
     });
     final emitter = DartEmitter(
       orderDirectives: true,
@@ -176,10 +172,9 @@ final class DiBootstrapFactory {
   /// carries no `unused_import` under `--fatal-infos`.
   ///
   /// `durable.dart` is strictly isolated from the runtime kernel by contract,
-  /// but `resumeAll` and `startupTaskRecoveryResults` name
-  /// `ZfaTaskRecoveryOutcome`, and the runner is built with a `ZfaContext`, so
-  /// both are imported. `zorphy_annotation` supplies `ZorphyIntentBase` for
-  /// the supervised-intent type arguments.
+  /// but `resumeAll` and `startupTaskRecoveryResults` name `Result`,
+  /// `AppFailure` and `ZfaContext`, so both are imported. `zorphy_annotation`
+  /// supplies `ZorphyIntentBase` for the supervised-intent type arguments.
   List<String> _imports(DiBootstrapSpec spec) => <String>{
     'dart:io',
     'package:zorphy_annotation/zorphy_annotation.dart',
@@ -257,10 +252,7 @@ final class DiBootstrapFactory {
       ..fields.add(_finalField('_closeStorage', 'Future<void> Function()'))
       // Q26: recovery outcomes are retained for the application to inspect.
       ..fields.add(
-        _finalField(
-          'startupTaskRecoveryResults',
-          'List<ZfaTaskRecoveryOutcome>',
-        ),
+        _finalField('startupTaskRecoveryResults', 'List<ZfaTaskResumeOutcome>'),
       )
       ..constructors.add(
         Constructor((c) {
@@ -292,12 +284,46 @@ final class DiBootstrapFactory {
       ]);
   });
 
-  /// The static `initialize` factory — the application's composition root.
+  /// The process-scoped owner both durable seams lease under (#347).
   ///
-  /// `ownerId` is the identity the task runner leases tasks under; it defaults
-  /// to this process's `pid`, and a host that needs a stable replica identity
-  /// supplies it so a crashed process's successor resumes inside the old lease
-  /// instead of waiting it out.
+  /// One kernel port, one instance, one [ownerId] read by the task runner and
+  /// the idempotency store together. The host supplies the identity through
+  /// `initialize`; without one the process id stands in, so two processes
+  /// never share an owner and a crashed process's successor can resume inside
+  /// the old lease by presenting the same id.
+  Class _processOwnerClass() => Class((c) {
+    c
+      ..docs.add(
+        '/// The identity this process leases durable work under.',
+      )
+      ..name = '_ProcessOwner'
+      ..modifier = ClassModifier.final$
+      ..implements.add(refer('IdempotencyOwnerService'))
+      ..constructors.add(
+        Constructor((constructor) {
+          constructor
+            ..constant = true
+            ..requiredParameters.add(
+              Parameter((parameter) {
+                parameter
+                  ..name = 'ownerId'
+                  ..toThis = true;
+              }),
+            );
+        }),
+      )
+      ..fields.add(
+        Field((field) {
+          field
+            ..name = 'ownerId'
+            ..annotations.add(refer('override'))
+            ..modifier = FieldModifier.final$
+            ..type = refer('String');
+        }),
+      );
+  });
+
+  /// The static `initialize` factory — the application's composition root.
   Method _initializeMethod(DiBootstrapSpec spec) => Method((m) {
     m
       ..name = 'initialize'
@@ -326,6 +352,9 @@ final class DiBootstrapFactory {
         ..named = true
         ..type = refer('ZfaContext?');
     }),
+    // One process identity for both lease-holding seams (#347): the host
+    // supplies it when a crashed process's successor must resume inside the
+    // old lease; it defaults to this process's pid.
     Parameter((p) {
       p
         ..name = 'ownerId'
@@ -432,7 +461,7 @@ final class DiBootstrapFactory {
     '  }',
     '  final startupTaskRecoveryResults = recoverOnStartup',
     '      ? await taskRunner.resumeAll(effectiveContext)',
-    '      : <ZfaTaskRecoveryOutcome>[];',
+    '      : <ZfaTaskResumeOutcome>[];',
     '',
     '  return ${spec.className}._(',
     for (final field in _runtimeFields) '    ${field.name}: ${field.name},',
@@ -449,16 +478,22 @@ final class DiBootstrapFactory {
 
   /// The task runner, idempotency store, intent registry, WAL journal and
   /// supervisor, each built from the single-owner storage opened above.
+  ///
+  /// ONE owner identity for the process (#347): both lease-holding seams read
+  /// `IdempotencyOwnerService.ownerId` from the same [_processOwnerClass]
+  /// instance, so a host-supplied `ownerId` reaches them together and a
+  /// diagnostic can correlate the two leases.
   List<String> _runtimeWiringStatements() => <String>[
+    '  final owner = _ProcessOwner(ownerId ?? pid.toString());',
     '  final taskRegistry = ZfaTaskRegistry();',
     '  final taskRunner = ZfaTaskRunner(',
     '    storage: taskStorage,',
     '    registry: taskRegistry,',
-    '    ownerId: ownerId ?? pid.toString(),',
+    '    ownerId: owner.ownerId,',
     '  );',
     '  final idempotencyStore = ZfaIdempotencyStore(',
     '    storage: idempotencyStorage,',
-    '    ownerId: effectiveContext.traceId,',
+    '    ownerId: owner.ownerId,',
     '  );',
     '  final intentRegistry = ZfaIntentRegistry();',
     '  final walJournal = ZfaWalJournal(journalStorage, intentRegistry);',
@@ -496,7 +531,6 @@ final class DiBootstrapFactory {
       '          mode: ZorphyWireMode.strict,',
       '        ).getOrThrow(),',
       '    useCase: ${intent.useCaseParamName},',
-      '    replaySafe: ${intent.replaySafe},',
       '  );',
     ],
   ];
