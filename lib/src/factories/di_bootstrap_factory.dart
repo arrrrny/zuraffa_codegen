@@ -325,6 +325,7 @@ final class DiBootstrapFactory {
   /// `zorphy_annotation` supplies `ZorphyIntentBase` for the
   /// supervised-intent type arguments.
   List<String> _imports(DiBootstrapSpec spec) => <String>{
+    'dart:async',
     'dart:io',
     'package:zorphy_annotation/zorphy_annotation.dart',
     'package:zuraffa_core/durable.dart',
@@ -790,7 +791,13 @@ final class DiBootstrapFactory {
     '    }',
     '    hydratedEntities += loaded.valueOrNull?.length ?? 0;',
     '  }',
-    '  final pendingTasks = await taskStorage.listIncompleteTasks();',
+    // The sweep is gated by the SAME policy as the WAL replay. The kernel
+    // documents `deferRecovery` as "the caller drives recovery after bootstrap
+    // returns", so a deferred bootstrap must not re-drive the backlog itself —
+    // otherwise the policy only defers the replay half and resumes anyway.
+    '  final pendingTasks = recovery is RecoverOnStartupPolicy',
+    '      ? await taskStorage.listIncompleteTasks()',
+    '      : const <ZfaTaskRecord>[];',
     '  final pool = recoveryPool ?? ZfaPool(resumeConcurrency);',
     '  final durationsMillis = <String, int>{};',
     '  final settled = await Future.wait(',
@@ -801,11 +808,21 @@ final class DiBootstrapFactory {
     // startup report needs would be lost.
     '        pool.withResource<ZfaTaskResumeOutcome>(() async {',
     '          final taskWatch = Stopwatch()..start();',
+    // The timeout bounds how long the sweep WAITS; cancelling the child
+    // context is what actually stops the task. Without it `withResource`
+    // releases the pool slot while `resumeOne` keeps running, so a hung
+    // backlog can exceed `resumeConcurrency` and keep touching storage after
+    // `run` has returned.
+    '          final taskContext = effectiveContext.child();',
+    '          final runaway = Timer(perTaskDeadline, () {',
+    '            taskContext.cancellation.cancel(\'resume deadline exceeded\');',
+    '          });',
     '          try {',
     '            return await taskRunner',
-    '                .resumeOne(record, effectiveContext)',
+    '                .resumeOne(record, taskContext)',
     '                .timeout(perTaskDeadline);',
     '          } finally {',
+    '            runaway.cancel();',
     '            durationsMillis[record.taskId] =',
     '                taskWatch.elapsedMilliseconds;',
     '          }',

@@ -7,6 +7,8 @@ import 'package:zuraffa_codegen/src/emitters/usecase_ast_emitter.dart';
 import 'package:zuraffa_codegen/src/factories/di_bootstrap_factory.dart';
 import 'package:zuraffa_codegen/src/factories/durable_storage_factory.dart';
 
+import 'locked_zorphy_annotation.dart';
+
 /// Compiles-clean gate for [DiBootstrapFactory] (AGENTS.md rule 4, #106/#233).
 ///
 /// `di_bootstrap_factory_test` asserts shape and parse-validity: syntax,
@@ -255,7 +257,7 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
       // The repo's own lock is the pin: a newer zorphy_annotation patch
       // declares extensions that clash with zuraffa_core's for the same
       // members, and the code compiles under analysis but not under the VM.
-      '  zorphy_annotation: ${_lockedZorphyAnnotation()}\n'
+      '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
       '  zuraffa_core:\n'
       '    path: ${coreRoot.path}\n',
     );
@@ -618,22 +620,6 @@ Future<void> main() async {
 }
 ''', marker: 'CORRUPT_WAL_OK');
   });
-}
-
-/// The `zorphy_annotation` version this repo's lock pins.
-///
-/// `^3.3.1` (the kernel's own constraint) resolves a newer patch whose
-/// extensions collide with `zuraffa_core`'s on `ZorphyEntityDescriptor`:
-/// analysis accepts the code, the VM compiler rejects it. The lock is the
-/// pin (AGENTS.md), so the throwaway fixture resolves exactly what this
-/// checkout does.
-String _lockedZorphyAnnotation() {
-  final lock = File('pubspec.lock');
-  if (!lock.existsSync()) return '^3.0.3';
-  final match = RegExp(
-    r'  zorphy_annotation:\n(?:.*\n)*?    version: "([^"]+)"',
-  ).firstMatch(lock.readAsStringSync());
-  return match?.group(1) ?? '^3.0.3';
 }
 
 /// Resolves the `zuraffa_core` package root from this package's resolved
