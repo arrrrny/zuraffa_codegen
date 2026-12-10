@@ -7,15 +7,20 @@
 #
 # On a clean batch the job pushes a branch and opens a PR — never straight to
 # master, because a promotion is a coverage claim and coverage claims get a diff.
-# On survivors it opens or updates ONE issue naming the exact mutants, so the next
-# tiered pass knows which assertions are missing instead of re-deriving them.
+# When `gh pr create` is refused (the repository can forbid Actions-created PRs),
+# the pushed branch is filed as ONE deduped promotion issue carrying the compare
+# link and gh's own answer; every later scheduled run retries the create from that
+# branch instead of re-paying the sweep. On survivors it opens or updates ONE issue
+# naming the exact mutants, so the next tiered pass knows which assertions are
+# missing instead of re-deriving them.
 #
 # Every four hours, not twice a day. A promotion only counts once it is merged, so
 # the gap between runs is the window to fix the survivors the last run reported and
 # merge the PR it opened. Twelve hours left a batch waiting all day; this gives the
 # window without letting two unmerged batches stack. The cadence only works because
 # the job stands down while a promotion PR is open — otherwise a faster clock just
-# rewrites the diff under review.
+# rewrites the diff under review. The same hold covers an open promotion issue: the
+# batch it advertises is already pushed, so a second sweep would only rewrite it.
 #
 # The batch stays small by design (default budget 60 mutants, three files): at the
 # measured ~50 s per mutant that is ~50 minutes, and the old default of 120 would
@@ -57,6 +62,7 @@ env:
   MAX_FILES: ${{ github.event.inputs.max_files || '3' }}
   RATCHET_BRANCH: mutation-ratchet/auto
   ISSUE_TITLE: 'mutation ratchet: survivors in the promoted batch'
+  PROMOTION_ISSUE_TITLE: 'mutation ratchet: a promotion batch is waiting for review'
 
 jobs:
   ratchet:
@@ -77,7 +83,13 @@ jobs:
       # batch over it (`git push -f origin "$RATCHET_BRANCH"` below). Four runs a
       # day against an unmerged PR is four rewrites of the same diff, so stand down
       # while one is open and let it be merged first.
-      - name: Stand down while a promotion PR is open
+      #
+      # The same hold applies when the PR could not be opened and the batch was
+      # filed as a promotion issue: the branch is already pushed, so re-running
+      # the census and the ~50-minute sweep would only force-push a different
+      # batch over the one the issue advertises. Record it, retry the create from
+      # the existing branch below, and skip the sweep.
+      - name: Stand down while a promotion PR or issue is open
         id: gate
         # Automatic runs only. A `workflow_dispatch` is a person asking for a batch
         # now, and they can see the open PR they are about to replace.
@@ -91,11 +103,100 @@ jobs:
           echo "open=$open" >> "$GITHUB_OUTPUT"
           if [ -n "$open" ]; then
             echo "promotion PR #$open is open — nothing to do until it is merged"
+            exit 0
           fi
+          held="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "$PROMOTION_ISSUE_TITLE in:title" --json number \
+            --jq '.[0].number // empty')"
+          echo "issue=$held" >> "$GITHUB_OUTPUT"
+          if [ -n "$held" ]; then
+            echo "promotion issue #$held is open with $RATCHET_BRANCH already pushed — skipping the sweep and retrying the PR"
+          fi
+
+      # The branch outlives a refused create (the promotion step force-pushes it
+      # before calling `gh pr create`), so a held issue is retried here: one cheap
+      # API call instead of a whole re-swept batch. On success the promotion
+      # issue closes itself in the next step.
+      #
+      # A held issue whose branch is gone — or whose batch already landed on
+      # master — would otherwise hold the ratchet forever, so that case is
+      # detected first, closed out, and the sweep is let through.
+      - name: Retry the promotion PR from the pushed branch
+        id: retry
+        if: steps.gate.outputs.open == '' && steps.gate.outputs.issue != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          issue="${{ steps.gate.outputs.issue }}"
+          ahead=''
+          if git ls-remote --exit-code --heads origin "$RATCHET_BRANCH" >/dev/null 2>&1; then
+            git fetch --no-tags origin \
+              "+refs/heads/$RATCHET_BRANCH:refs/remotes/origin/$RATCHET_BRANCH" \
+              "+refs/heads/master:refs/remotes/origin/master" >/dev/null 2>&1
+            ahead="$(git rev-list --count "origin/master..origin/$RATCHET_BRANCH")"
+          fi
+          if [ -z "$ahead" ] || [ "$ahead" = '0' ]; then
+            echo "promotion issue #$issue is stale — $RATCHET_BRANCH is gone or already merged"
+            gh issue close "$issue" --repo "$GITHUB_REPOSITORY" \
+              --comment "\`$RATCHET_BRANCH\` no longer carries a promotion (gone, or already merged); closing so the next sweep can run."
+            echo 'stale=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh label create mutation --repo "$GITHUB_REPOSITORY" \
+            --color B60205 --description 'A mutant no test kills' --force >/dev/null 2>&1 || true
+          compare="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/master...$RATCHET_BRANCH?expand=1"
+          body="$(mktemp)"
+          {
+            echo "Automated by .github/workflows/mutation-ratchet.yaml."
+            echo
+            echo "Promoted by scripts/mutation_ratchet.sh; the batch was swept clean"
+            echo "before it was pushed. Retried from the pushed branch because the"
+            echo "create had been refused earlier and was filed as issue #$issue."
+            echo
+            echo "Open it: $compare"
+          } > "$body"
+          if create_out="$(gh pr create --repo "$GITHUB_REPOSITORY" --base master \
+            --head "$RATCHET_BRANCH" \
+            --title 'chore(mutation): ratchet the sweep backlog down one batch' \
+            --body-file "$body" 2>&1)"; then
+            echo 'ratchet: promotion PR opened from the pushed branch'
+          else
+            echo "$create_out"
+            note="$(mktemp)"
+            {
+              echo "Retried \`gh pr create\` for \`$RATCHET_BRANCH\` and it is still refused:"
+              echo
+              echo '```'
+              printf '%s\n' "$create_out"
+              echo '```'
+            } > "$note"
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" \
+              --body-file "$note"
+            echo "::warning title=ratchet PR blocked::promotion $RATCHET_BRANCH is still filed as issue #$issue"
+          fi
+
+      # Close path for the promotion issue: once a PR exists (opened here or by an
+      # admin from the compare link) the issue has served its purpose. Mirrors the
+      # CI self-heal issue, which closes itself when its workflow goes green.
+      - name: Close the promotion issue once a PR exists
+        if: steps.gate.outputs.issue != '' && steps.retry.outputs.stale != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          pr="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$RATCHET_BRANCH" \
+            --state open --json number --jq '.[0].number // empty')"
+          if [ -z "$pr" ]; then
+            echo 'ratchet: no promotion PR yet — leaving the issue open'
+            exit 0
+          fi
+          gh issue close "${{ steps.gate.outputs.issue }}" --repo "$GITHUB_REPOSITORY" \
+            --comment "Promotion PR #$pr now exists for \`$RATCHET_BRANCH\`; closing this in favour of it."
 
       - name: Pick and sweep one batch
         id: batch
-        if: steps.gate.outputs.open == ''
+        if: steps.gate.outputs.open == '' && (steps.gate.outputs.issue == '' || steps.retry.outputs.stale == 'true')
         continue-on-error: true
         run: scripts/mutation_ratchet.sh --budget "$BUDGET" --max-files "$MAX_FILES"
 
@@ -183,9 +284,61 @@ jobs:
           if [ -n "$pr" ]; then
             gh pr comment "$pr" --repo "$GITHUB_REPOSITORY" \
               --body "Ratchet batch refreshed: budget $BUDGET mutants, $MAX_FILES files. $files"
+          elif create_out="$(gh pr create --repo "$GITHUB_REPOSITORY" --base master \
+            --head "$RATCHET_BRANCH" \
+            --title 'chore(mutation): ratchet the sweep backlog down one batch' \
+            --body-file /tmp/pr-body.txt 2>&1)"; then
+            echo 'ratchet: promotion PR opened'
           else
-            gh pr create --repo "$GITHUB_REPOSITORY" --base master \
-              --head "$RATCHET_BRANCH" \
-              --title 'chore(mutation): ratchet the sweep backlog down one batch' \
-              --body-file /tmp/pr-body.txt
+            # `GITHUB_TOKEN` cannot open a PR while the repository has
+            # "Allow GitHub Actions to create and approve pull requests" off
+            # (`can_approve_pull_request_reviews: false`), and the workflow's
+            # `permissions:` block cannot grant it. Every scheduled run since
+            # 2026-12-07 died here, after doing the census, the promotion commit
+            # and the push — so the batch was rebuilt and thrown away every four
+            # hours and the backlog never moved.
+            #
+            # The branch is pushed and stays pushed, so the work is not lost:
+            # file the promotion as an issue carrying the compare link, which is
+            # one click from a PR, and name the one-line fix. Quote gh's own
+            # answer instead of naming a cause: the refusal is not the only way
+            # this call fails, and a rate limit misreported as a settings problem
+            # sends an admin to flip a toggle that was never wrong.
+            compare="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/master...$RATCHET_BRANCH?expand=1"
+            {
+              echo 'The ratchet prepared a promotion batch and could not open its PR.'
+              echo
+              echo '`gh pr create` answered:'
+              echo
+              echo '```'
+              printf '%s\n' "$create_out"
+              echo '```'
+              echo
+              echo "Branch: \`$RATCHET_BRANCH\` (pushed, force-updated by every run)"
+              echo "Open it as a PR: $compare"
+              echo
+              echo "Touched: $files"
+              echo
+              echo 'If the answer above is the Actions PR permission, the permanent fix is either:'
+              echo
+              echo '1. Settings → Actions → General → *Allow GitHub Actions to create and approve pull requests*, or'
+              echo "2. \`gh api -X PUT repos/$GITHUB_REPOSITORY/actions/permissions/workflow -f can_approve_pull_request_reviews=true\`"
+              echo
+              echo '```'
+              cat /tmp/pr-body.txt
+              echo '```'
+            } > /tmp/promotion-issue.md
+            gh label create mutation --repo "$GITHUB_REPOSITORY" \
+              --color B60205 --description 'A mutant no test kills' --force >/dev/null 2>&1 || true
+            existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+              --search "$PROMOTION_ISSUE_TITLE in:title" --json number --jq '.[0].number // empty')"
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" \
+                --body-file /tmp/promotion-issue.md
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" \
+                --title "$PROMOTION_ISSUE_TITLE" \
+                --body-file /tmp/promotion-issue.md --label mutation
+            fi
+            echo "::warning title=ratchet PR blocked::promotion $RATCHET_BRANCH filed as an issue; enable Actions PR creation to get the PR instead"
           fi
