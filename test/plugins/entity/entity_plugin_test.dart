@@ -111,4 +111,23 @@ void main() {
       expect(test.content, contains('UserMockData.single()'));
     },
   );
+
+  test('imports the paired test by package when the session declares a '
+      'pubspec name', () async {
+    final fileSystem = InMemoryFileSystem()
+      ..seed('pubspec.yaml', 'name: browser_core\n');
+    final plan = await plugin.plan(
+      GenerationContext.create(fileSystem: fileSystem),
+    );
+    final test = plan.operations.singleWhere(
+      (operation) =>
+          operation.path == 'test/domain/entities/user/user_test.dart',
+    );
+    expect(
+      test.content,
+      contains(
+        "import 'package:browser_core/src/domain/entities/user/user.dart';",
+      ),
+    );
+  });
 }

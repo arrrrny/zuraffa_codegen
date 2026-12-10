@@ -84,10 +84,13 @@ class EntityTestEmitter {
     String? packageName,
   }) {
     final testPath = testPathFor(entityPath);
-    final entityImport = packageName == null
-        ? p.url.relative(entityPath, from: p.url.dirname(testPath))
-        : 'package:$packageName/${entityPath.substring('lib/'.length)}';
-    final imports = packageName == null
+    final packageImport = packageName != null && entityPath.startsWith('lib/')
+        ? 'package:$packageName/${entityPath.substring('lib/'.length)}'
+        : null;
+    final entityImport =
+        packageImport ??
+        p.url.relative(entityPath, from: p.url.dirname(testPath));
+    final imports = packageImport == null
         ? ['package:test/test.dart', entityImport]
         : [entityImport, 'package:test/test.dart'];
     return Library(
@@ -206,9 +209,6 @@ class EntityTestEmitter {
   Code _lensTest(EntityTestTarget entity) {
     final name = entity.name;
     final field = entity.fields.last.name;
-    final untouched = entity.fields.first.name == field
-        ? null
-        : entity.fields.first.name;
     final baseline = refer('baseline');
     final updated = refer('updated');
     final other = refer('other');
@@ -225,9 +225,10 @@ class EntityTestEmitter {
         'updated',
         _invoke(refer('lens'), 'set', [baseline, other.property(field)]),
       ),
-      _expect(updated.property(field), other.property(field)),
-      if (untouched != null)
-        _expect(updated.property(untouched), baseline.property(untouched)),
+      _expect(
+        updated,
+        baseline.property('copyWith').call([], {field: other.property(field)}),
+      ),
       _expect(
         refer('${name}Fields').property(field).property('pointer'),
         literalString('/$field'),
@@ -283,7 +284,7 @@ class EntityTestEmitter {
     final key = entity.principalKey;
     if (key != null) {
       for (final field in entity.fields) {
-        if (field.name == key) return required(field) ? key : null;
+        if (field.name == key && required(field)) return key;
       }
     }
     for (final field in entity.fields) {

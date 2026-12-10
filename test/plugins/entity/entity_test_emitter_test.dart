@@ -72,6 +72,16 @@ void main() {
       );
     });
 
+    test('keeps the relative import for a path outside lib even when the '
+        'package name is known', () {
+      final content = emit(
+        entityPath: 'domain/user.dart',
+        packageName: 'browser_core',
+      );
+      expect(content, contains("import '../../domain/user.dart';"));
+      expect(content, isNot(contains('package:browser_core/')));
+    });
+
     test('pins the principal key, patch, lens and wire surface', () {
       final content = emit();
       expect(content, contains("group('User'"));
@@ -124,6 +134,28 @@ void main() {
         ],
       );
       expect(content, isNot(contains('wire.remove')));
+    });
+
+    test('falls through to a required field when the principal key is '
+        'nullable', () {
+      final content = emit(
+        entities: const [
+          EntityTestTarget(
+            name: 'Note',
+            principalKey: 'id',
+            fields: [
+              PatternField(name: 'id', type: 'String?'),
+              PatternField(name: 'body', type: 'String'),
+            ],
+          ),
+        ],
+      );
+      expect(content, contains("wire.remove('body')"));
+    });
+
+    test('pins the whole lens result against copyWith', () {
+      final content = emit();
+      expect(content, contains('baseline.copyWith(name: other.name)'));
     });
 
     test('one group per entity, in declaration order', () {
