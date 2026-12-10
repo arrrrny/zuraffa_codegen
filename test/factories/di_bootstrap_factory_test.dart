@@ -2,6 +2,7 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/factories/di_bootstrap_factory.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 
 const _twoTaskSpec = DiBootstrapSpec(
   className: 'ZuraffaBootstrap',
@@ -239,6 +240,82 @@ void main() {
       // The identity comes from the kernel's owner port, not a per-call
       // invention.
       expect(emitted, contains('implements IdempotencyOwnerService'));
+    });
+  });
+
+  group('DiBootstrapSpec field propagation (review finding on #358)', () {
+    const original = DiBootstrapSpec(
+      className: 'CustomBootstrap',
+      jsonlStorageImport: 'custom_jsonl_storage.dart',
+      sqliteStorageImport: 'custom_sqlite_storage.dart',
+      durableUseCases: <DurableUseCaseBindingSpec>[
+        DurableUseCaseBindingSpec(
+          useCaseName: 'CheckoutOrder',
+          fieldName: 'checkoutOrder',
+          importUri: 'package:my_app/checkout_order.dart',
+          constructorArgs: <String, String>{'paymentGateway': 'paymentGateway'},
+        ),
+      ],
+      supervisedIntents: <SupervisedIntentBindingSpec>[
+        SupervisedIntentBindingSpec(
+          intentName: 'SyncCatalogIntent',
+          intentType: 'SyncCatalogIntent',
+          outputType: 'int',
+          useCaseParamName: 'syncCatalogUseCase',
+          useCaseType: 'ZfaUseCase<SyncCatalogIntent, int>',
+          importUris: <String>['package:my_app/sync_catalog_intent.dart'],
+        ),
+      ],
+      externalDependencies: <String, String>{
+        'paymentGateway': 'PaymentGateway',
+      },
+      extraImports: <String>['package:my_app/extra.dart'],
+      defaultIdempotencyTtl: Duration(minutes: 5),
+      singletonPolicy: ZfaSingletonPolicy.lazy(),
+      recoveryPolicy: ZfaRecoveryPolicy.deferRecovery(),
+      includeContainer: false,
+    );
+    const contract = ZfaDiBootstrapDescriptor(
+      entrypoint: 'main',
+      singletonPolicy: ZfaSingletonPolicy.eager(),
+      recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
+    );
+
+    void expectEveryFieldOf(
+      DiBootstrapSpec result,
+      DiBootstrapSpec source, {
+      required ZfaSingletonPolicy singletonPolicy,
+      required ZfaRecoveryPolicy recoveryPolicy,
+    }) {
+      expect(result.className, source.className);
+      expect(result.jsonlStorageImport, source.jsonlStorageImport);
+      expect(result.sqliteStorageImport, source.sqliteStorageImport);
+      expect(result.durableUseCases, source.durableUseCases);
+      expect(result.supervisedIntents, source.supervisedIntents);
+      expect(result.externalDependencies, source.externalDependencies);
+      expect(result.extraImports, source.extraImports);
+      expect(result.defaultIdempotencyTtl, source.defaultIdempotencyTtl);
+      expect(result.includeContainer, source.includeContainer);
+      expect(result.singletonPolicy, singletonPolicy);
+      expect(result.recoveryPolicy, recoveryPolicy);
+    }
+
+    test('copyWith() with no argument preserves every field', () {
+      expectEveryFieldOf(
+        original.copyWith(),
+        original,
+        singletonPolicy: original.singletonPolicy,
+        recoveryPolicy: original.recoveryPolicy,
+      );
+    });
+
+    test('withContract replaces only the two policies', () {
+      expectEveryFieldOf(
+        original.withContract(contract),
+        original,
+        singletonPolicy: contract.singletonPolicy,
+        recoveryPolicy: contract.recoveryPolicy,
+      );
     });
   });
 }
