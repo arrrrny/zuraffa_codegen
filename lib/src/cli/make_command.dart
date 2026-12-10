@@ -247,11 +247,22 @@ Future<int> _run(
 /// the mechanism name for `--persistence`. It is parsed back rather than
 /// type-switched so the CLI and a hand-written `--spec` produce the same
 /// payload — one grammar, one plan.
+///
+/// The axis belongs to the `repository` plugin, so the step it binds to must be
+/// one: `zfa make repository:X --then entity:Y --store` would otherwise fold
+/// `store` into the entity step, where the entity spec ignores it and the flag
+/// silently does nothing.
 void _foldAxis(List<MakeStep> steps, String key, String value) {
   if (steps.isEmpty) {
     throw CliUsageException('--$key must follow a plugin step');
   }
-  final current = steps.removeLast();
+  final current = steps.last;
+  if (current.plugin != 'repository') {
+    throw CliUsageException(
+      '--$key must follow a repository step, not ${current.label}',
+    );
+  }
+  steps.removeLast();
   final spec = <String, Object?>{
     for (final entry in {...current.spec, key: _scalar(value)}.entries)
       entry.key: entry.value,

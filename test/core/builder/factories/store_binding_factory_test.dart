@@ -83,6 +83,49 @@ void main() {
       expect(source, contains('requestId: ctx.traceId'));
     });
 
+    test('a failed pre-read returns before the write, never create', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+      final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+      expect(source, isNot(contains('Err() => null')));
+      expect(
+        normalized,
+        contains(
+          'final Product? prior; switch (previous) { '
+          'case Ok(:final value): prior = value; '
+          'case Err(:final failure): '
+          'return Result<Product, AppFailure>.err(failure); }',
+        ),
+      );
+    });
+
+    test('an outbox failure is folded into Result after notifying', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+      final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+      expect(
+        normalized,
+        contains(
+          '} on Object catch (error, stackTrace) { _notify(); '
+          'return Result<Product, AppFailure>.err( '
+          'AppFailure.from(error, stackTrace), ); }',
+        ),
+      );
+    });
+
+    test('a watch completes when the data source is disposed', () {
+      final source = emit(StoreBindingFactory.dataSource('Product'));
+
+      expect(
+        source.replaceAll(RegExp(r'\s+'), ' '),
+        contains('onDone: () { controller.close(); },'),
+      );
+    });
+
     test('without --sync the emission carries no outbox at all', () {
       final source = emit(StoreBindingFactory.dataSource('Product'));
 
@@ -146,6 +189,31 @@ void main() {
         contains('Future<StoreProductDataSource> registerProduct('),
       );
       expect(source, isNot(contains('registerStoreAdapter')));
+    });
+
+    test('--sync threads the outbox through the registration', () {
+      final source = emit(
+        StoreBindingFactory.registration(
+          'Product',
+          StorePersistence.sqlite,
+          sync: true,
+        ),
+      );
+
+      expect(source, contains('ZfaSyncOutbox<Product, Object>? outbox'));
+      expect(
+        source,
+        contains('return StoreProductDataSource(adapter, outbox: outbox);'),
+      );
+    });
+
+    test('without --sync the registration takes no outbox', () {
+      final source = emit(
+        StoreBindingFactory.registration('Product', StorePersistence.sqlite),
+      );
+
+      expect(source, isNot(contains('ZfaSyncOutbox')));
+      expect(source, isNot(contains('outbox')));
     });
   });
 

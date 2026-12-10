@@ -76,7 +76,10 @@ abstract final class StoreBindingFactory {
   /// `<Entity>Patch.diff(prior, next)` on a save, the delta itself on a patch —
   /// under the context's trace id. A create enqueues nothing: `ZorphyPatch`
   /// models a delta between two entities and carries no "insert" form, so
-  /// first-load semantics stay the outbox driver's.
+  /// first-load semantics stay the outbox driver's. A delete enqueues nothing
+  /// either: the outbox carries patches, not tombstones, so a peer store
+  /// reconciles a removed row through the driver, never through this
+  /// repository.
   static Class dataSource(String entityType, {bool sync = false}) {
     final patchType = '${entityType}Patch';
     return Class(
@@ -133,7 +136,16 @@ abstract final class StoreBindingFactory {
   /// `load()` and fail loudly when that hydration reports an `Err`: a
   /// registration that silently serves an empty store is the failure this
   /// artifact exists to prevent.
-  static Method registration(String entityType, StorePersistence mechanism) {
+  ///
+  /// [sync] threads the outbox axis through the registration: the unit takes
+  /// an optional `ZfaSyncOutbox<Entity, Object>` and hands it to the data
+  /// source, so an app that wires itself through the registration can enable
+  /// sync without constructing the data source by hand.
+  static Method registration(
+    String entityType,
+    StorePersistence mechanism, {
+    bool sync = false,
+  }) {
     final arguments = mechanism.requiresRows
         ? 'container.requireStore(), $entityType.descriptor, rows: rows'
         : 'container.requireStore(), $entityType.descriptor';
@@ -150,8 +162,24 @@ abstract final class StoreBindingFactory {
             "store: \${failure.message}');",
         '}',
       ],
-      'return Store${entityType}DataSource(adapter);',
+      if (sync)
+        'return Store${entityType}DataSource(adapter, outbox: outbox);'
+      else
+        'return Store${entityType}DataSource(adapter);',
     ];
+    final docs = StringBuffer(
+      '/// Registers `$entityType` with [container] and resolves its\n'
+      '/// `${mechanism.adapterClassName}<$entityType>` adapter as the\n'
+      '/// store-bound data source the app injects.',
+    );
+    if (sync) {
+      docs
+        ..write('\n///\n')
+        ..write(
+          '/// The optional `outbox` enables the sync axis: every write\n'
+          '/// of the returned data source enqueues its delta through it.',
+        );
+    }
     return Method(
       (b) => b
         ..name = 'register$entityType'
@@ -177,12 +205,15 @@ abstract final class StoreBindingFactory {
                 ..required = true
                 ..type = refer('PersistentStoreRows'),
             ),
+          if (sync)
+            Parameter(
+              (p) => p
+                ..name = 'outbox'
+                ..named = true
+                ..type = refer('ZfaSyncOutbox<$entityType, Object>?'),
+            ),
         ])
-        ..docs.add(
-          '/// Registers `$entityType` with [container] and resolves its\n'
-          '/// `${mechanism.adapterClassName}<$entityType>` adapter as the\n'
-          '/// store-bound data source the app injects.',
-        )
+        ..docs.add(docs.toString())
         ..body = Code(lines.join('\n')),
     );
   }
@@ -277,6 +308,9 @@ abstract final class StoreBindingFactory {
         'controller.onListen = () {\n'
         '  subscription = _changes.stream.listen(\n'
         '    (_) => controller.add(_snapshot(query)),\n'
+        '    onDone: () {\n'
+        '      controller.close();\n'
+        '    },\n'
         '  );\n'
         '  controller.add(_snapshot(query));\n'
         '};\n'
@@ -293,20 +327,30 @@ abstract final class StoreBindingFactory {
   }) {
     final previous = sync
         ? 'final previous = await adapter.read(key);\n'
-              'final prior = switch (previous) {\n'
-              '  Ok(:final value) => value,\n'
-              '  Err() => null,\n'
-              '};\n'
+              'final $entityType? prior;\n'
+              'switch (previous) {\n'
+              '  case Ok(:final value):\n'
+              '    prior = value;\n'
+              '  case Err(:final failure):\n'
+              '    return Result<$entityType, AppFailure>.err(failure);\n'
+              '}\n'
         : '';
     final enqueue = sync
         ? 'final outbox = _outbox;\n'
               'if (prior != null && outbox != null) {\n'
-              '  await outbox.enqueue(\n'
-              '    key,\n'
-              '    $patchType.diff(prior, value),\n'
-              '    requestId: ctx.traceId,\n'
-              '    context: ctx,\n'
-              '  );\n'
+              '  try {\n'
+              '    await outbox.enqueue(\n'
+              '      key,\n'
+              '      $patchType.diff(prior, value),\n'
+              '      requestId: ctx.traceId,\n'
+              '      context: ctx,\n'
+              '    );\n'
+              '  } on Object catch (error, stackTrace) {\n'
+              '    _notify();\n'
+              '    return Result<$entityType, AppFailure>.err(\n'
+              '      AppFailure.from(error, stackTrace),\n'
+              '    );\n'
+              '  }\n'
               '}\n'
         : '';
     return Method(
@@ -349,12 +393,19 @@ abstract final class StoreBindingFactory {
     final enqueue = sync
         ? 'final outbox = _outbox;\n'
               'if (outbox != null) {\n'
-              '  await outbox.enqueue(\n'
-              '    id,\n'
-              '    delta,\n'
-              '    requestId: ctx.traceId,\n'
-              '    context: ctx,\n'
-              '  );\n'
+              '  try {\n'
+              '    await outbox.enqueue(\n'
+              '      id,\n'
+              '      delta,\n'
+              '      requestId: ctx.traceId,\n'
+              '      context: ctx,\n'
+              '    );\n'
+              '  } on Object catch (error, stackTrace) {\n'
+              '    _notify();\n'
+              '    return Result<$entityType, AppFailure>.err(\n'
+              '      AppFailure.from(error, stackTrace),\n'
+              '    );\n'
+              '  }\n'
               '}\n'
         : '';
     return Method(

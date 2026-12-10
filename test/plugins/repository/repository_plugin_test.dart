@@ -89,17 +89,28 @@ void main() {
     });
 
     test(
-      '--sync threads the outbox through the store-bound data source',
+      '--sync threads the outbox through the data source and the registration',
       () async {
         final plan = await RepositoryPlugin(
           entities: ['User'],
           store: true,
+          persistence: StorePersistence.inMemory,
           sync: true,
         ).plan(context());
 
+        final dataSource = plan.operations
+            .firstWhere((op) => op.path.contains('datasources'))
+            .content!;
+        expect(dataSource, contains('ZfaSyncOutbox<User, Object>'));
+
+        final registration = plan.operations
+            .firstWhere((op) => op.path.contains('di/'))
+            .content!;
+        expect(registration, contains('ZfaSyncOutbox<User, Object>? outbox'));
+        expect(registration, contains('outbox: outbox'));
         expect(
-          plan.operations.last.content,
-          contains('ZfaSyncOutbox<User, Object>'),
+          registration,
+          contains('ZfaContainer, InMemoryStoreDataSource, ZfaSyncOutbox;'),
         );
       },
     );

@@ -56,6 +56,9 @@ final class StoreProductDataSource implements ProductRepository {
     controller.onListen = () {
       subscription = _changes.stream.listen(
         (_) => controller.add(_snapshot(query)),
+        onDone: () {
+          controller.close();
+        },
       );
       controller.add(_snapshot(query));
     };
@@ -70,21 +73,31 @@ final class StoreProductDataSource implements ProductRepository {
   ) async {
     final key = Product.descriptor.principalKeyOf(entity);
     final previous = await adapter.read(key);
-    final prior = switch (previous) {
-      Ok(:final value) => value,
-      Err() => null,
-    };
+    final Product? prior;
+    switch (previous) {
+      case Ok(:final value):
+        prior = value;
+      case Err(:final failure):
+        return Result<Product, AppFailure>.err(failure);
+    }
     final saved = await adapter.upsert(entity);
     switch (saved) {
       case Ok(:final value):
         final outbox = _outbox;
         if (prior != null && outbox != null) {
-          await outbox.enqueue(
-            key,
-            ProductPatch.diff(prior, value),
-            requestId: ctx.traceId,
-            context: ctx,
-          );
+          try {
+            await outbox.enqueue(
+              key,
+              ProductPatch.diff(prior, value),
+              requestId: ctx.traceId,
+              context: ctx,
+            );
+          } on Object catch (error, stackTrace) {
+            _notify();
+            return Result<Product, AppFailure>.err(
+              AppFailure.from(error, stackTrace),
+            );
+          }
         }
         _notify();
         return Result<Product, AppFailure>.ok(value);
@@ -104,7 +117,19 @@ final class StoreProductDataSource implements ProductRepository {
       case Ok(:final value):
         final outbox = _outbox;
         if (outbox != null) {
-          await outbox.enqueue(id, delta, requestId: ctx.traceId, context: ctx);
+          try {
+            await outbox.enqueue(
+              id,
+              delta,
+              requestId: ctx.traceId,
+              context: ctx,
+            );
+          } on Object catch (error, stackTrace) {
+            _notify();
+            return Result<Product, AppFailure>.err(
+              AppFailure.from(error, stackTrace),
+            );
+          }
         }
         _notify();
         return Result<Product, AppFailure>.ok(value);

@@ -110,28 +110,31 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
             ..directives.addAll([
               Directive.import(
                 SpecUrls.zuraffa,
-                show: ['ZfaContainer', ..._facadeShows(mechanism)],
+                show: ['ZfaContainer', ..._facadeShows(mechanism, sync)],
               ),
               Directive.import('../domain/entities/$path/$path.dart'),
               Directive.import(_dataSourceImport(path)),
             ])
-            ..body.add(StoreBindingFactory.registration(entity, mechanism)),
+            ..body.add(
+              StoreBindingFactory.registration(entity, mechanism, sync: sync),
+            ),
         ),
       ),
     );
   }
 
   /// The `package:zuraffa` symbols the registration reaches besides
-  /// `ZfaContainer`: the mechanism's adapter and, for a durable one, the rows
-  /// driver it needs.
+  /// `ZfaContainer`: the mechanism's adapter, the rows driver a durable one
+  /// needs, and the outbox when the sync axis is on.
   ///
   /// `show` is what keeps the import unambiguous: `package:zuraffa` also
   /// re-exports `Result`, `AppFailure` and the store types the data source file
   /// imports from `zuraffa_core`, and an unprefixed import of both would make
   /// every one of those names ambiguous.
-  List<String> _facadeShows(StorePersistence mechanism) => [
+  List<String> _facadeShows(StorePersistence mechanism, bool sync) => [
     mechanism.adapterClassName,
     if (mechanism.requiresRows) 'PersistentStoreRows',
+    if (sync) 'ZfaSyncOutbox',
   ];
 
   String _dataSourcePath(String path) =>

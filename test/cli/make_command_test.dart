@@ -450,6 +450,24 @@ void storeAxisTests() {
       expect(err.toString(), contains('--store must follow a plugin step'));
     });
 
+    test(
+      'an axis binds to a repository step, not whatever came last',
+      () async {
+        final code = await invokeViaRunner(<String>[
+          'repository:Product',
+          '--then',
+          'entity:Order',
+          '--store',
+        ]);
+
+        expect(code, ExitProtocol.usage);
+        expect(
+          err.toString(),
+          contains('--store must follow a repository step, not entity:Order'),
+        );
+      },
+    );
+
     test('the spaced spelling plans the same registration', () async {
       final code = await invoke(<String>[
         'repository:Order',
