@@ -300,9 +300,7 @@ return true;
         ..body = Code('''
 final existing = _tasks[taskId];
 if (existing == null ||
-    existing.status == ZfaTaskStatus.completed ||
-    existing.status == ZfaTaskStatus.failed ||
-    existing.status == ZfaTaskStatus.aborted ||
+    _isTerminal(existing.status) ||
     existing.ownerId != ownerId) {
   return false;
 }
@@ -334,12 +332,7 @@ return List<ZfaTaskCheckpoint>.unmodifiable(hits);
         ..annotations.add(refer('override'))
         ..body = Code('''
 final pending = _tasks.values
-    .where(
-      (t) =>
-          t.status != ZfaTaskStatus.completed &&
-          t.status != ZfaTaskStatus.failed &&
-          t.status != ZfaTaskStatus.aborted,
-    )
+    .where((t) => !_isTerminal(t.status))
     .toList()
   ..sort((a, b) => a.taskId.compareTo(b.taskId));
 return List<ZfaTaskRecord>.unmodifiable(pending);
@@ -729,6 +722,7 @@ await _rewrite();
     _applyMethod(),
     _encodeEnvelopeMethod(),
     _noteTerminalMethod(),
+    _isTerminalMethod(),
     _journalOrderedMethod(),
     _checkpointKeyMethod(),
     _pidAliveMethod(),
@@ -848,13 +842,26 @@ await _file.writeAsString(
       ..returns = refer('void')
       ..requiredParameters.add(_param('record', 'ZfaTaskRecord'))
       ..body = Code('''
-final terminal = record.status == ZfaTaskStatus.completed ||
-    record.status == ZfaTaskStatus.failed ||
-    record.status == ZfaTaskStatus.aborted;
+final terminal = _isTerminal(record.status);
 _terminalOrder.remove(record.taskId);
 if (terminal) {
   _terminalOrder.add(record.taskId);
 }
+'''),
+  );
+
+  /// The one terminal-status predicate: the kernel keeps a single
+  /// `_isTerminal`, and re-encoding its set per call site drifts the moment a
+  /// kernel release adds a terminal status.
+  Method _isTerminalMethod() => Method(
+    (m) => m
+      ..name = '_isTerminal'
+      ..returns = refer('bool')
+      ..requiredParameters.add(_param('status', 'ZfaTaskStatus'))
+      ..body = Code('''
+return status == ZfaTaskStatus.completed ||
+    status == ZfaTaskStatus.failed ||
+    status == ZfaTaskStatus.aborted;
 '''),
   );
 

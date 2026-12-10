@@ -98,6 +98,10 @@ void main() {
       expect(emitted, contains('supervisor.recover(effectiveContext)'));
       expect(emitted, contains('taskRunner.resumeAll('));
 
+      // The runner's owner identity is host-supplied, defaulting to the pid.
+      expect(emitted, contains('String? ownerId,'));
+      expect(emitted, contains('ownerId: ownerId ?? pid.toString(),'));
+
       // Storage lock cleanup on initialization error and dispose().
       expect(emitted, contains('await closeStorage();'));
       expect(emitted, contains('await _closeStorage();'));

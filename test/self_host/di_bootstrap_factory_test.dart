@@ -444,6 +444,7 @@ final class ZuraffaBootstrap {
     ZfaPersistenceDescriptor? persistence,
     String sqliteDatabasePath = 'zuraffa_durable.db',
     ZfaContext? context,
+    String? ownerId,
     bool eagerSingletons = true,
     bool recoverOnStartup = true,
     void Function(ZfaSupervisor supervisor)? registerUseCases,
@@ -495,7 +496,7 @@ final class ZuraffaBootstrap {
       final taskRunner = ZfaTaskRunner(
         storage: taskStorage,
         registry: taskRegistry,
-        ownerId: pid.toString(),
+        ownerId: ownerId ?? pid.toString(),
       );
       final idempotencyStore = ZfaIdempotencyStore(
         storage: idempotencyStorage,

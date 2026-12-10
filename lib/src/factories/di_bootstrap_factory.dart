@@ -176,9 +176,10 @@ final class DiBootstrapFactory {
   /// carries no `unused_import` under `--fatal-infos`.
   ///
   /// `durable.dart` is strictly isolated from the runtime kernel by contract,
-  /// but `resumeAll` and `startupTaskRecoveryResults` name `Result`,
-  /// `AppFailure` and `ZfaContext`, so both are imported. `zorphy_annotation`
-  /// supplies `ZorphyIntentBase` for the supervised-intent type arguments.
+  /// but `resumeAll` and `startupTaskRecoveryResults` name
+  /// `ZfaTaskRecoveryOutcome`, and the runner is built with a `ZfaContext`, so
+  /// both are imported. `zorphy_annotation` supplies `ZorphyIntentBase` for
+  /// the supervised-intent type arguments.
   List<String> _imports(DiBootstrapSpec spec) => <String>{
     'dart:io',
     'package:zorphy_annotation/zorphy_annotation.dart',
@@ -292,6 +293,11 @@ final class DiBootstrapFactory {
   });
 
   /// The static `initialize` factory — the application's composition root.
+  ///
+  /// `ownerId` is the identity the task runner leases tasks under; it defaults
+  /// to this process's `pid`, and a host that needs a stable replica identity
+  /// supplies it so a crashed process's successor resumes inside the old lease
+  /// instead of waiting it out.
   Method _initializeMethod(DiBootstrapSpec spec) => Method((m) {
     m
       ..name = 'initialize'
@@ -319,6 +325,12 @@ final class DiBootstrapFactory {
         ..name = 'context'
         ..named = true
         ..type = refer('ZfaContext?');
+    }),
+    Parameter((p) {
+      p
+        ..name = 'ownerId'
+        ..named = true
+        ..type = refer('String?');
     }),
     Parameter((p) {
       p
@@ -442,7 +454,7 @@ final class DiBootstrapFactory {
     '  final taskRunner = ZfaTaskRunner(',
     '    storage: taskStorage,',
     '    registry: taskRegistry,',
-    '    ownerId: pid.toString(),',
+    '    ownerId: ownerId ?? pid.toString(),',
     '  );',
     '  final idempotencyStore = ZfaIdempotencyStore(',
     '    storage: idempotencyStorage,',

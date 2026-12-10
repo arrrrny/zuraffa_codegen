@@ -284,6 +284,11 @@ final class DiBootstrapFactory {
   /// Q26: `resumeAll` results are retained on `startupTaskRecoveryResults`
   /// instead of aborting startup; only a WAL recovery `Err` stays fatal.
   /// Q27: `HiveCePersistenceDescriptor` is permanently out of scope.
+  ///
+  /// [ownerId] is the identity the task runner leases tasks under; it
+  /// defaults to this process's `pid`, and a host that needs a stable replica
+  /// identity supplies it so a crashed process's successor resumes inside the
+  /// old lease instead of waiting it out.
   Method _runMethod(ZfaDiBootstrapDescriptor contract) => Method(
     (m) => m
       ..name = 'run'
@@ -316,6 +321,12 @@ final class DiBootstrapFactory {
             ..name = 'context'
             ..named = true
             ..type = refer('ZfaContext?'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'ownerId'
+            ..named = true
+            ..type = refer('String?'),
         ),
         Parameter(
           (p) => p
@@ -392,7 +403,7 @@ final class DiBootstrapFactory {
     '  final taskRunner = ZfaTaskRunner(',
     '    storage: taskStorage,',
     '    registry: taskRegistry,',
-    '    ownerId: pid.toString(),',
+    '    ownerId: ownerId ?? pid.toString(),',
     '  );',
     '  final idempotencyStore = ZfaIdempotencyStore(',
     '    storage: idempotencyStorage,',
