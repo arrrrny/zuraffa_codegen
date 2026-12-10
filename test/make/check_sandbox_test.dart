@@ -6,6 +6,7 @@ import 'package:zuraffa_codegen/src/make/check_sandbox.dart';
 import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 
 import '../support/fake_zfa_process_manager.dart';
+import '../support/file_matchers.dart';
 
 /// Gate 5 — `zfa make --check` must compile the planned tree without writing
 /// into the project's `lib/` (zuraffa_codegen#124, locked rule 4). The analyzer
@@ -97,6 +98,6 @@ void main() {
       processManager: FakeZfaProcessManager.succeeding(),
     );
     expect(outcome.sandboxPath, isNotNull);
-    expect(Directory(outcome.sandboxPath!).existsSync(), isTrue);
+    expect(Directory(outcome.sandboxPath!), isDirectory);
   });
 }

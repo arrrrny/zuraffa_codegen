@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../support/file_matchers.dart';
+
 /// `example/pubspec.lock` must record the version this package is at.
 ///
 /// The example resolves `zuraffa_codegen` from `path: ..`, and a path
@@ -26,7 +28,7 @@ void main() {
 
   String read(String relative) {
     final File file = File('${root.path}/$relative');
-    expect(file.existsSync(), isTrue, reason: 'missing $relative');
+    expect(file, isFile, reason: 'missing $relative');
     return file.readAsStringSync();
   }
 

@@ -10,6 +10,7 @@ import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 
 import '../support/fake_zfa_process_manager.dart';
+import '../support/file_matchers.dart';
 
 /// `zfa make` is the one atomic, chainable verb (zuraffa_codegen#124).
 ///
@@ -199,9 +200,8 @@ void main() {
       );
       expect(outcome.exitCode, ExitProtocol.success);
       expect(
-        File('${temp.path}/lib/src/domain/entities/product/product.dart')
-            .existsSync(),
-        isTrue,
+        File('${temp.path}/lib/src/domain/entities/product/product.dart'),
+        isFile,
       );
     });
 

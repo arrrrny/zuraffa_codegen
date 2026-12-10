@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import 'support/file_matchers.dart';
+
 /// The forbidden-directive pattern the guard scans `lib/` with, and the same
 /// pattern the meta-test below asserts against — one copy, so the guard cannot
 /// drift from the behaviour its test pins.
@@ -44,7 +46,7 @@ void main() {
     'no lib/ source imports package:zuraffa/ (forbidden dependency direction)',
     () {
       final libDir = Directory('lib');
-      expect(libDir.existsSync(), isTrue, reason: 'lib/ must exist');
+      expect(libDir, isDirectory, reason: 'lib/ must exist');
 
       final offenders = <String>[];
 

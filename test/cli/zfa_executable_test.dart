@@ -7,6 +7,7 @@ import 'package:zuraffa_codegen/src/cli/zfa_executable.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 
 import '../support/fake_zfa_process_manager.dart';
+import '../support/file_matchers.dart';
 
 /// A fake compiler that "succeeds" by writing [bytes] to the `--output`
 /// argument, so the cache/rename path can run without a real
@@ -158,7 +159,7 @@ void main() {
           ),
           compiled,
         );
-        expect(Directory('${root.path}/.dart_tool').existsSync(), isFalse);
+        expect(Directory('${root.path}/.dart_tool'), isNot(isDirectory));
       },
     );
 
@@ -187,7 +188,7 @@ void main() {
       );
 
       expect(first, '${root.path}/.dart_tool/zfa_cli_bin/zfa_exe');
-      expect(File(first).existsSync(), isTrue);
+      expect(File(first), isFile);
       expect(compiles, 1);
 
       final second = await ZfaExecutable.ensureCompiled(
@@ -326,8 +327,8 @@ void main() {
         ),
       );
       expect(
-        File('${root.path}/.dart_tool/zfa_cli_bin/zfa_exe').existsSync(),
-        isFalse,
+        File('${root.path}/.dart_tool/zfa_cli_bin/zfa_exe'),
+        isNot(isFile),
       );
     });
 

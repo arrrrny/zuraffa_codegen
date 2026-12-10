@@ -6,6 +6,8 @@ import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/make/make_runner.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 
+import '../support/file_matchers.dart';
+
 /// `runMake` is the one seam behind the `zfa make` verb: atomic, chainable, and
 /// capability-closed (zuraffa_codegen#124). These pin the dry-run planner, the
 /// capability closure, and the JSON report without touching the disk.
@@ -173,9 +175,8 @@ void main() {
     );
     expect(outcome.exitCode, ExitProtocol.success);
     expect(
-      File('${temp.path}/lib/src/domain/entities/product/product.dart')
-          .existsSync(),
-      isTrue,
+      File('${temp.path}/lib/src/domain/entities/product/product.dart'),
+      isFile,
     );
   });
 
@@ -207,8 +208,8 @@ void main() {
       );
       for (final operation in outcome.operations) {
         expect(
-          File('${temp.path}/${operation.path}').existsSync(),
-          isTrue,
+          File('${temp.path}/${operation.path}'),
+          isFile,
           reason: 'a real commit writes ${operation.path}',
         );
       }
@@ -239,9 +240,8 @@ void main() {
 
       expect(seed.readAsStringSync(), before);
       expect(
-        File('${temp.path}/lib/src/domain/entities/product/product.dart')
-            .existsSync(),
-        isFalse,
+        File('${temp.path}/lib/src/domain/entities/product/product.dart'),
+        isNot(isFile),
         reason: 'a failing chain commits nothing',
       );
     },

@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../support/file_matchers.dart';
+
 /// The README code-sample gate (issue #162).
 ///
 /// `package:snippets` keeps an **annotated** fence — a code block whose info
@@ -50,8 +52,8 @@ void main() {
         final path = match!.group(1)!;
         final source = File(path);
         expect(
-          source.existsSync(),
-          isTrue,
+          source,
+          isFile,
           reason:
               'the fence cites `$path`, which is resolved from README.md — '
               'there is no such file in this checkout',

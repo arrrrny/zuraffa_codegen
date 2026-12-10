@@ -6,6 +6,8 @@ import 'package:zuraffa_codegen/src/make/make_builder.dart';
 import 'package:zuraffa_codegen/src/make/make_runner.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 
+import '../support/file_matchers.dart';
+
 /// `dart run build_runner build` is the third adapter over the one `MakeRunner`
 /// seam (zuraffa_codegen#124). These prove the builder DRIVES that seam — the
 /// runner is invoked with the chain, and a real builder writes the files —
@@ -57,9 +59,8 @@ void main() {
       await builder.build(_FakeBuildStep());
 
       expect(
-        File('${root.path}/lib/src/domain/entities/product/product.dart')
-            .existsSync(),
-        isTrue,
+        File('${root.path}/lib/src/domain/entities/product/product.dart'),
+        isFile,
       );
     });
   });
@@ -77,9 +78,8 @@ void main() {
       await builder.build(_FakeBuildStep());
 
       expect(
-        File('${root.path}/lib/src/domain/entities/widget/widget.dart')
-            .existsSync(),
-        isTrue,
+        File('${root.path}/lib/src/domain/entities/widget/widget.dart'),
+        isFile,
       );
     });
 
@@ -123,9 +123,8 @@ void main() {
       // The usecase plugin generated against the spec payload, not an empty
       // spec — an empty spec would have thrown or emitted the wrong files.
       expect(
-        File('${root.path}/lib/src/domain/usecases/update_product.dart')
-            .existsSync(),
-        isTrue,
+        File('${root.path}/lib/src/domain/usecases/update_product.dart'),
+        isFile,
       );
     });
   });

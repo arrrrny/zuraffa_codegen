@@ -7,6 +7,8 @@ import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
+import '../support/file_matchers.dart';
+
 /// The `package:zuraffa` Layer 3 emitter (ZCG-011 / issue #45).
 ///
 /// The emitter is the composition root of the five real Layer 3 axis factories
@@ -639,8 +641,8 @@ final class SystemClockProvider implements ClockService {
             root.path,
             'lib/src/capabilities/sha256_crypto_hash_provider.dart',
           ),
-        ).existsSync(),
-        isTrue,
+        ),
+        isFile,
         reason: 'the tolerated capability file is still on disk',
       );
       expect(
