@@ -31,6 +31,12 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 /// barrel is published, hosted resolution would measure the emitted code
 /// against an older kernel that cannot compile it, whatever the pin says.
 void main() {
+  // Each test runs a nested toolchain: `pub get`, the analyzer and the emitted
+  // package's own test suite. That is ~17s on an idle host and well over the
+  // 30s default under a loaded full-suite run, where it was observed timing
+  // out. The budget is declared here; no assertion is relaxed.
+  const toolchainTimeout = Timeout(Duration(minutes: 5));
+
   group('the emitted zuraffa package analyzes clean', () {
     test('for the full capability set', () async {
       final coreRoot = _zuraffaCorePackageRoot();
@@ -46,7 +52,7 @@ void main() {
         coreBarrelPath: '${coreRoot.path}/lib/zuraffa_core.dart',
       ).read();
       await _expectAnalyzesClean(manifest, coreRoot);
-    });
+    }, timeout: toolchainTimeout);
 
     test('for a narrowed capability set', () async {
       final coreRoot = _zuraffaCorePackageRoot();
@@ -74,7 +80,7 @@ void main() {
         zorphyAnnotationConstraint: full.zorphyAnnotationConstraint,
       );
       await _expectAnalyzesClean(narrowed, coreRoot);
-    });
+    }, timeout: toolchainTimeout);
   });
 }
 
