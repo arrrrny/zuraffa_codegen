@@ -1,9 +1,12 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:stack_trace/stack_trace.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/binary_staleness.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 
 /// A staleness probe that never has anything to say — keeps the CLI tests
 /// off the real install marker and git.
@@ -129,6 +132,138 @@ void main() {
         expect(err.toString(), contains('--> fix:'));
       },
     );
+
+    test('an async failure prints a causal chain, not a root frame', () async {
+      final err = StringBuffer();
+      final runner = CliRunner(staleness: quietStaleness())
+        ..add(
+          CliCommand(
+            name: 'make',
+            usage: 'generate a feature',
+            run: (args, context) async {
+              await Future<void>.delayed(Duration.zero);
+              throw StateError('boom');
+            },
+          ),
+        );
+
+      final code = await Chain.capture(
+        () => runner.run(['make'], out: StringBuffer(), err: err),
+      );
+
+      expect(code, ExitProtocol.failure);
+      final output = err.toString();
+      expect(output, contains('Bad state: boom'));
+      expect(
+        output,
+        contains('asynchronous gap'),
+        reason: 'the chain must link the cause to the site that awaited it',
+      );
+      expect(output, contains('cli_runner_test.dart'));
+    });
+
+    test(
+      'the fix line is the last line of stderr on an unexpected error',
+      () async {
+        final err = StringBuffer();
+        final runner = CliRunner(staleness: quietStaleness())
+          ..add(
+            CliCommand(
+              name: 'make',
+              usage: 'generate a feature',
+              run: (args, context) async {
+                await Future<void>.delayed(Duration.zero);
+                throw StateError('boom');
+              },
+            ),
+          );
+
+        await Chain.capture(
+          () => runner.run(['make'], out: StringBuffer(), err: err),
+        );
+
+        expect(
+          nonEmptyLines(err.toString()).last,
+          startsWith('--> fix:'),
+          reason: 'agents parse the fix line as the final line of a failure',
+        );
+      },
+    );
+
+    test('the fix line is the last line of stderr on a usage error', () async {
+      final err = StringBuffer();
+      final runner = CliRunner(staleness: quietStaleness());
+
+      await runner.run(['nope'], out: StringBuffer(), err: err);
+
+      expect(nonEmptyLines(err.toString()).last, startsWith('--> fix:'));
+    });
+
+    test('a ZfaMisuseError renders only its own report', () async {
+      final err = StringBuffer();
+      final runner = CliRunner(staleness: quietStaleness())
+        ..add(
+          CliCommand(
+            name: 'make',
+            usage: 'generate a feature',
+            run: (args, context) async =>
+                throw ZfaMisuseError('bad spec', fixHint: 'pass a JSON object'),
+          ),
+        );
+
+      final code = await runner.run(['make'], out: StringBuffer(), err: err);
+
+      expect(code, ExitProtocol.failure);
+      expect(nonEmptyLines(err.toString()), [
+        'ZfaMisuseError: bad spec',
+        '--> fix: pass a JSON object',
+      ]);
+    });
+
+    test('--verbose is a global flag, never a command argument', () async {
+      List<String>? seenArgs;
+      final runner = CliRunner(staleness: quietStaleness())
+        ..add(
+          CliCommand(
+            name: 'make',
+            usage: 'generate a feature',
+            run: (args, context) async {
+              seenArgs = args;
+              return ExitProtocol.success;
+            },
+          ),
+        );
+
+      await runner.run(
+        const ['make', '--verbose', 'Product'],
+        out: StringBuffer(),
+        err: StringBuffer(),
+      );
+
+      expect(seenArgs, ['Product']);
+    });
+
+    test('--verbose switches the fix hint from re-run to fix', () async {
+      final err = StringBuffer();
+      final runner = CliRunner(staleness: quietStaleness())
+        ..add(
+          CliCommand(
+            name: 'make',
+            usage: 'generate a feature',
+            run: (args, context) async => throw StateError('boom'),
+          ),
+        );
+
+      await Chain.capture(
+        () => runner.run(
+          const ['make', '--verbose'],
+          out: StringBuffer(),
+          err: err,
+        ),
+      );
+
+      expect(err.toString(), isNot(contains('re-run with --verbose')));
+    });
 
     test(
       'a body returning a legacy 64 exits as the canonical usage code',
@@ -288,4 +423,81 @@ void main() {
       expect(CliRunner.defaultCwd(), Directory.current.path);
     });
   });
+
+  group('CausalFailureFormatter', () {
+    Chain chainOf(List<String> traces) => Chain(traces.map(Trace.parseVM));
+
+    test('keeps this package frames and drops foreign machinery', () {
+      final chain = chainOf([
+        '#0      cause (package:zuraffa_codegen/src/cli/cli_runner.dart:10:3)\n'
+            '#1      deep (package:consumer/src/thing.dart:20:5)\n'
+            '#2      outer (package:zuraffa_codegen/src/cli/cli_runner.dart:30:7)',
+      ]);
+
+      final rendered = const CausalFailureFormatter().format(chain);
+
+      expect(rendered, isNotNull);
+      expect(rendered, contains('cause'));
+      expect(rendered, contains('outer'));
+      expect(
+        rendered,
+        isNot(contains('thing.dart')),
+        reason: 'a consumer package frame must not dominate the report',
+      );
+    });
+
+    test('a link made only of foreign frames keeps its innermost frame', () {
+      final chain = chainOf([
+        '#0      thrower (package:consumer/src/thing.dart:20:5)\n'
+            '#1      helper (package:consumer/src/other.dart:9:1)',
+      ]);
+
+      final rendered = const CausalFailureFormatter().format(chain);
+
+      expect(rendered, contains('thrower'));
+      expect(rendered, isNot(contains('helper')));
+    });
+
+    test('caps each link by default and shows every own frame verbose', () {
+      final frames = [
+        for (var i = 0; i < 6; i++)
+          '#$i      own$i (package:zuraffa_codegen/src/cli/cli_runner.dart:${i + 1}:1)',
+      ];
+      final chain = chainOf([frames.join('\n')]);
+      const formatter = CausalFailureFormatter(maxFramesPerLink: 2);
+
+      final terse = formatter.format(chain)!;
+      expect(terse, contains('own0'));
+      expect(terse, contains('own1'));
+      expect(terse, isNot(contains('own2')));
+
+      final verbose = formatter.format(chain, verbose: true)!;
+      expect(verbose, contains('own5'));
+    });
+
+    test('separates links with the asynchronous gap marker', () {
+      final chain = chainOf([
+        '#0      cause (package:zuraffa_codegen/src/a.dart:1:1)',
+        '#0      awaitSite (package:zuraffa_codegen/src/b.dart:2:2)',
+      ]);
+
+      final rendered = const CausalFailureFormatter().format(chain)!;
+
+      expect(rendered, contains('asynchronous gap'));
+      expect(
+        rendered.indexOf('cause'),
+        lessThan(rendered.indexOf('awaitSite')),
+      );
+    });
+
+    test('returns null when no frame survives', () {
+      expect(const CausalFailureFormatter().format(Chain(<Trace>[])), isNull);
+    });
+  });
 }
+
+/// The lines of [text] that carry content, in order.
+List<String> nonEmptyLines(String text) => const LineSplitter()
+    .convert(text)
+    .where((line) => line.trim().isNotEmpty)
+    .toList();

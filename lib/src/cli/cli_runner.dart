@@ -11,7 +11,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:stack_trace/stack_trace.dart';
 
+import '../core/errors/zfa_misuse_error.dart';
 import 'binary_staleness.dart';
 import 'exit_protocol.dart';
 import 'version_command.dart';
@@ -62,6 +64,61 @@ class CliRunContext {
   final String? cwd;
 }
 
+/// Renders the causal chain of an unexpected failure for the CLI error funnel.
+///
+/// A plain [StackTrace] from an async failure stops at the frame where the
+/// current synchronous run started. A [Chain] links each such run to the site
+/// that awaited it, so the report can name both the cause and the await.
+///
+/// The formatter keeps this package's frames plus the innermost frame of every
+/// link (the throw site, or the site the link resumed at), and drops the core,
+/// async and foreign-package machinery between them: a consumer package's own
+/// stack never dominates the report. File-URI frames count as this package's
+/// because the CLI entrypoint and the suites that drive it are file-based,
+/// while a foreign package arrives as a `package:` URI (issue #164).
+class CausalFailureFormatter {
+  const CausalFailureFormatter({
+    this.packageName = 'zuraffa_codegen',
+    this.maxFramesPerLink = 4,
+  });
+
+  /// The package whose frames are kept; all others are folded away.
+  final String packageName;
+
+  /// The most frames one link may print in the default (terse) mode.
+  final int maxFramesPerLink;
+
+  /// Renders [stackTrace], or `null` when no frame survives.
+  ///
+  /// [verbose] removes the per-link cap; the default keeps each link to
+  /// [maxFramesPerLink] frames so one headline plus the chain stays readable.
+  String? format(StackTrace stackTrace, {bool verbose = false}) {
+    final chain = Chain.forTrace(stackTrace);
+    final traces = <Trace>[];
+    for (final trace in chain.traces) {
+      final filtered = _filter(trace, verbose: verbose);
+      if (filtered.frames.isNotEmpty) traces.add(filtered);
+    }
+    if (traces.isEmpty) return null;
+    final rendered = Chain(traces).toString().trimRight();
+    return rendered.isEmpty ? null : rendered;
+  }
+
+  /// One link with foreign frames dropped, keeping its innermost frame.
+  Trace _filter(Trace trace, {required bool verbose}) {
+    final frames = trace.frames;
+    if (frames.isEmpty) return trace;
+    final kept = <Frame>[frames.first];
+    for (final frame in frames.skip(1)) {
+      if (_isOwnFrame(frame)) kept.add(frame);
+    }
+    return Trace(verbose ? kept : kept.take(maxFramesPerLink));
+  }
+
+  bool _isOwnFrame(Frame frame) =>
+      frame.package == packageName || frame.uri.scheme == 'file';
+}
+
 /// Registers commands and runs exactly one of them.
 class CliRunner {
   CliRunner({
@@ -100,25 +157,35 @@ class CliRunner {
   /// The registered command names, sorted, for `help`.
   List<String> get commandNames => _commands.keys.toList()..sort();
 
-  /// The `-C <dir>` override from [args], with the flag removed.
+  /// The global flags from [args], with the flags removed.
   ///
-  /// A `-C` with no directory after it is a grammar error: it is reported as
-  /// a [CliUsageException] rather than left in the arguments for the
+  /// `-C <dir>` (or `-C<dir>`) selects the working directory; `--verbose`
+  /// widens an unexpected failure's causal chain to every frame. A `-C` with
+  /// no directory after it is a grammar error: it is reported as a
+  /// [CliUsageException] rather than left in the arguments for the
   /// subcommand to misinterpret.
-  ({String? cwd, List<String> args}) _extractCwd(List<String> args) {
+  ({String? cwd, bool verbose, List<String> args}) _extractGlobalFlags(
+    List<String> args,
+  ) {
+    String? cwd;
+    var verbose = false;
+    final rest = <String>[];
     for (var i = 0; i < args.length; i++) {
       final arg = args[i];
-      if (arg == '-C') {
+      if (arg == '--verbose') {
+        verbose = true;
+      } else if (arg == '-C') {
         if (i + 1 >= args.length) {
           throw CliUsageException('missing directory after -C');
         }
-        return (cwd: args[i + 1], args: [...args]..removeRange(i, i + 2));
-      }
-      if (arg.startsWith('-C') && arg.length > 2) {
-        return (cwd: arg.substring(2), args: [...args]..removeAt(i));
+        cwd = args[++i];
+      } else if (arg.startsWith('-C') && arg.length > 2) {
+        cwd = arg.substring(2);
+      } else {
+        rest.add(arg);
       }
     }
-    return (cwd: null, args: args);
+    return (cwd: cwd, verbose: verbose, args: rest);
   }
 
   /// Runs [argv] and returns the process exit code.
@@ -128,9 +195,9 @@ class CliRunner {
   Future<int> run(List<String> argv, {StringSink? out, StringSink? err}) async {
     final stdoutSink = out ?? stdout;
     final stderrSink = err ?? stderr;
-    final ({String? cwd, List<String> args}) extracted;
+    final ({String? cwd, bool verbose, List<String> args}) extracted;
     try {
-      extracted = _extractCwd(argv);
+      extracted = _extractGlobalFlags(argv);
     } on CliUsageException catch (error) {
       stderrSink
         ..writeln(error.message)
@@ -182,11 +249,25 @@ class CliRunner {
         ..writeln(error.message)
         ..writeln(ExitProtocol.fixLine('run `zfa ${command.name} --help`'));
       return ExitProtocol.usage;
+    } on ZfaMisuseError catch (error) {
+      // Already the correct report: toString() carries the message and the
+      // --> fix: hint as its last line, so nothing is appended after it.
+      stderrSink.writeln(error);
+      return ExitProtocol.failure;
     } on Object catch (error, stackTrace) {
-      stderrSink
-        ..writeln('$error')
-        ..writeln(ExitProtocol.fixLine('see the stack trace below'))
-        ..writeln(stackTrace);
+      stderrSink.writeln('$error');
+      final chain = const CausalFailureFormatter().format(
+        stackTrace,
+        verbose: extracted.verbose,
+      );
+      if (chain != null) stderrSink.writeln(chain);
+      stderrSink.writeln(
+        ExitProtocol.fixLine(
+          extracted.verbose
+              ? 'fix the failure named by the innermost frame above'
+              : 're-run with --verbose for the full causal chain',
+        ),
+      );
       return ExitProtocol.failure;
     }
   }
@@ -201,6 +282,10 @@ class CliRunner {
       ..writeln('zfa — the Zuraffa v8 code generator')
       ..writeln()
       ..writeln('Usage: zfa <command> [args]')
+      ..writeln()
+      ..writeln('Global flags:')
+      ..writeln('  -C <dir>   run as if started in <dir>')
+      ..writeln('  --verbose  widen the causal chain of an unexpected failure')
       ..writeln()
       ..writeln('Commands:');
     for (final name in commandNames) {
