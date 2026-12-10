@@ -227,7 +227,7 @@ final class DiBootstrapFactory {
           (f) => f
             ..name = 'startupTaskRecoveryResults'
             ..modifier = FieldModifier.final$
-            ..type = refer('Map<String, Result<Object?, AppFailure>>'),
+            ..type = refer('List<ZfaTaskRecoveryOutcome>'),
         ),
       ])
       ..constructors.add(
@@ -248,7 +248,7 @@ final class DiBootstrapFactory {
               _namedParam('closeStorage', 'Future<void> Function()'),
               _namedParam(
                 'startupTaskRecoveryResults',
-                'Map<String, Result<Object?, AppFailure>>',
+                'List<ZfaTaskRecoveryOutcome>',
               ),
             ])
             ..initializers.addAll([
@@ -392,6 +392,7 @@ final class DiBootstrapFactory {
     '  final taskRunner = ZfaTaskRunner(',
     '    storage: taskStorage,',
     '    registry: taskRegistry,',
+    '    ownerId: pid.toString(),',
     '  );',
     '  final idempotencyStore = ZfaIdempotencyStore(',
     '    storage: idempotencyStorage,',
@@ -416,7 +417,7 @@ final class DiBootstrapFactory {
     '  }',
     '  final startupTaskRecoveryResults = recoverOnStartup',
     '      ? await taskRunner.resumeAll(effectiveContext)',
-    '      : <String, Result<Object?, AppFailure>>{};',
+    '      : <ZfaTaskRecoveryOutcome>[];',
     '  await idempotencyStore.compactOlderThan(',
     '    const Duration(hours: 24),',
     '    context: effectiveContext,',

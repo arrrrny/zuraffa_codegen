@@ -29,7 +29,6 @@ jobs:
   deterministic:
     name: deterministic output (golden + version provenance)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:

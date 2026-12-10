@@ -7,6 +7,8 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
 
+import '../support/file_matchers.dart';
+
 /// 100% `package:code_builder` conformance (ZCG-002 / arrrrny/zuraffa#2259).
 ///
 /// The zorphy constitution forbids hand-rolled string emission: every generator
@@ -53,8 +55,8 @@ void main() {
 
   test('lib/ and bin/ exist so the code_builder gate has a scope', () {
     expect(
-      Directory('lib').existsSync(),
-      isTrue,
+      Directory('lib'),
+      isDirectory,
       reason: 'lib must exist — the generator source lives there',
     );
   });

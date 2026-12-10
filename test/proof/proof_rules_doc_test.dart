@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
+import 'package:zuraffa_codegen/src/proof/app_hygiene_auditor.dart';
 import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 
@@ -102,6 +103,58 @@ void main() {
         );
         expect(cells[3].trim(), '`error`');
       }
+    });
+
+    test('the four consumer-app rules are documented as errors (#230)', () {
+      // The exact row text each code must carry: the app scope (`--app`) and
+      // the shape it forbids, so a row that drifts from its detector fails
+      // here instead of teaching the wrong rule.
+      const appRules = <String, String>{
+        'ZFA015': 'hand-written class',
+        'ZFA016': 'package:get_it',
+        'ZFA017': 'CancelToken',
+        'ZFA018': 'phase body',
+      };
+      for (final entry in appRules.entries) {
+        final cells = cellsOf(entry.key);
+        expect(cells[2], contains(entry.value), reason: entry.key);
+        expect(
+          cells[2],
+          contains('--app'),
+          reason: '${entry.key} is a consumer-app rule — say so',
+        );
+        expect(cells[3].trim(), '`error`', reason: entry.key);
+        expect(cells[4].trim(), isNotEmpty, reason: '${entry.key} fix');
+      }
+    });
+
+    test('the app auditor detects exactly the four documented app rules', () {
+      final auditor = File('lib/src/proof/app_hygiene_auditor.dart')
+          .readAsStringSync();
+      final appRules = BoundaryRule.values.where(
+        (rule) =>
+            rule.code.compareTo('ZFA015') >= 0 &&
+            rule.code.compareTo('ZFA018') <= 0,
+      );
+      expect(appRules.map((rule) => rule.code).toList(), [
+        'ZFA015',
+        'ZFA016',
+        'ZFA017',
+        'ZFA018',
+      ]);
+      for (final rule in appRules) {
+        expect(
+          auditor,
+          contains('BoundaryRule.${rule.name}'),
+          reason: '${rule.code} is documented but never raised',
+        );
+      }
+    });
+
+    test('the allowlist discipline and its synthetic code are documented', () {
+      expect(agents, contains(AppHygieneAuditor.allowlistPath));
+      expect(agents, contains(AppHygieneAuditor.allowlistCode));
+      expect(agents, contains(AppHygieneAuditor.generatedHeader));
     });
 
     test('the receipt phase codes and exit codes match the chain runner', () {

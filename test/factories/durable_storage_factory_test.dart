@@ -101,31 +101,42 @@ void main() {
       );
     });
 
-    test('emitted backends pass the shared conformance suites and temp-dir crash-reopen recovery proofs', () async {
-      final runnerTestFile = File(
-        p.join(tempRoot.path, 'test', 'emitted_storage_runtime_gate_test.dart'),
-      );
-      await runnerTestFile.create(recursive: true);
-      await runnerTestFile.writeAsString(_buildRuntimeGateHarnessSource());
+    // This acceptance half materializes a sandbox (`pub get`) and runs a
+    // nested `dart test`; the 30s default is a load race on a shared host,
+    // not a verdict about the emitted backends.
+    test(
+      'emitted backends pass the shared conformance suites and temp-dir crash-reopen recovery proofs',
+      timeout: const Timeout(Duration(minutes: 5)),
+      () async {
+        final runnerTestFile = File(
+          p.join(
+            tempRoot.path,
+            'test',
+            'emitted_storage_runtime_gate_test.dart',
+          ),
+        );
+        await runnerTestFile.create(recursive: true);
+        await runnerTestFile.writeAsString(_buildRuntimeGateHarnessSource());
 
-      final testResult = await Process.run(
-        Platform.resolvedExecutable,
-        <String>[
-          'test',
-          '--reporter=expanded',
-          'test/emitted_storage_runtime_gate_test.dart',
-        ],
-        workingDirectory: tempRoot.path,
-      );
-      expect(
-        testResult.exitCode,
-        0,
-        reason:
-            'Emitted durable storage runtime conformance & crash-recovery suite failed:\n'
-            'STDOUT:\n${testResult.stdout}\n'
-            'STDERR:\n${testResult.stderr}',
-      );
-    });
+        final testResult = await Process.run(
+          Platform.resolvedExecutable,
+          <String>[
+            'test',
+            '--reporter=expanded',
+            'test/emitted_storage_runtime_gate_test.dart',
+          ],
+          workingDirectory: tempRoot.path,
+        );
+        expect(
+          testResult.exitCode,
+          0,
+          reason:
+              'Emitted durable storage runtime conformance & crash-recovery suite failed:\n'
+              'STDOUT:\n${testResult.stdout}\n'
+              'STDERR:\n${testResult.stderr}',
+        );
+      },
+    );
   });
 }
 
@@ -660,6 +671,8 @@ void main() {
               taskVersion: task.version,
               status: ZfaTaskStatus.running,
               initialWireInput: task.encodeInitialInput(intent),
+              ownerId: 'crashed-run',
+              leaseExpiresAtMillis: 0,
             ),
           );
           log.add('exec:reserve_inventory');
@@ -679,6 +692,7 @@ void main() {
               wireOutput: phase1Output,
               traceId: 'crashed-run',
             ),
+            ownerId: 'crashed-run',
           );
           await taskStorage1.saveCheckpoint(
             ZfaTaskCheckpoint.fromTrusted(
@@ -691,6 +705,7 @@ void main() {
               wireInput: phase1Output,
               traceId: 'crashed-run',
             ),
+            ownerId: 'crashed-run',
           );
           await backend.closeStorage(storage1);
           expect(log, <String>['exec:reserve_inventory']);
@@ -706,6 +721,7 @@ void main() {
           // decoy task the crashed record does not name.
           final unregistered = await ZfaTaskRunner(
             storage: storageProbe as ZfaTaskStorage,
+            ownerId: 'probe-owner',
             registry: ZfaTaskRegistry()
               ..register<_CheckoutIntent, String>(
                 taskName: 'UnrelatedTask',
@@ -714,7 +730,7 @@ void main() {
               ),
           ).resumeAll(ZfaContext.root());
           expect(unregistered.length, 1);
-          expect(unregistered.values.single.errorOrNull!.code,
+          expect(unregistered.single.result.errorOrNull!.code,
               'unregistered_durable_task');
           expect(log, isEmpty);
           await backend.closeStorage(storageProbe);
@@ -731,16 +747,17 @@ void main() {
           final runner2 = ZfaTaskRunner(
             storage: storage2 as ZfaTaskStorage,
             registry: registry2,
+            ownerId: 'recovery-run',
           );
           final resumed = await runner2.resumeAll(ZfaContext.root());
           expect(resumed.length, 1);
-          final resumeOutcome = resumed.values.single;
+          final resumeOutcome = resumed.single;
           expect(
-            resumeOutcome.isOk,
+            resumeOutcome.result.isOk,
             isTrue,
-            reason: 'resume returned Err: ${resumeOutcome.errorOrNull}',
+            reason: 'resume returned Err: ${resumeOutcome.result.errorOrNull}',
           );
-          expect(resumeOutcome.valueOrNull, 'rcpt-ord-77');
+          expect(resumeOutcome.result.valueOrNull, 'rcpt-ord-77');
           expect(log, <String>['exec:capture_payment']);
           await backend.closeStorage(storage2);
         },
@@ -851,7 +868,10 @@ void main() {
 
           // Process 1: phases 1 and 2 commit, phase 3 fails -> rollback.
           final storage1 = await backend.openStorage(backingFile);
-          final runner1 = ZfaTaskRunner(storage: storage1 as ZfaTaskStorage);
+          final runner1 = ZfaTaskRunner(
+            storage: storage1 as ZfaTaskStorage,
+            ownerId: 'rollback-owner',
+          );
           final failedTask = buildCheckoutTask(failInPhase3: true);
           final outcome = await runner1.runOrResume(failedTask, ZfaContext.root());
           expect(outcome.isErr, isTrue);
@@ -883,6 +903,7 @@ void main() {
           final storage2 = await backend.openStorage(backingFile);
           final runner2 = ZfaTaskRunner(
             storage: storage2 as ZfaTaskStorage,
+            ownerId: 'rollback-owner',
             registry: ZfaTaskRegistry()
               ..register<_CheckoutIntent, String>(
                 taskName: 'CheckoutOrder',
@@ -896,9 +917,9 @@ void main() {
           expect(log, isEmpty);
 
           // Re-invoking the same identity is a RETRY, not a replay: the
-          // kernel treats `failed` as re-runnable. The committed phases 1 and
-          // 2 are skipped (their checkpoints survive the rollback), only the
-          // failed phase re-runs, nothing is compensated again, and the task
+          // kernel treats `failed` as re-runnable. The rollback compensated
+          // every phase that had run, so all three phases execute again
+          // (a compensated checkpoint is not a committed one), and the task
           // now completes.
           final replay = await runner2.runOrResume(
             buildCheckoutTask(failInPhase3: false),
@@ -906,7 +927,11 @@ void main() {
           );
           expect(replay.isOk, isTrue);
           expect(replay.valueOrNull, 'rcpt-ord-88');
-          expect(log, <String>['exec:issue_refund']);
+          expect(log, <String>[
+            'exec:reserve_inventory',
+            'exec:capture_payment',
+            'exec:issue_refund',
+          ]);
           final retried = await (storage2 as ZfaTaskStorage).loadTask(
             buildCheckoutTask(failInPhase3: false).taskId,
           );

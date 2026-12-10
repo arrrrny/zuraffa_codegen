@@ -65,6 +65,7 @@ void main() {
         // `registerUseCases`'s callback parameter.
         'ZfaSupervisor',
         // The public runtime fields.
+        'ZfaTaskRecoveryOutcome',
         'ZfaTaskRegistry',
         'ZfaTaskRunner',
         'ZfaIdempotencyStore',
@@ -81,11 +82,12 @@ void main() {
       );
     });
 
-    test('re-exports the kernel route decorator (issue #239)', () {
-      // `RoutePlugin` emits `<View>Route.route = const ZfaRoute(...)`, so the
-      // decorator has to be nameable through `package:zuraffa` — the barrel is
-      // an allowlist, and an omission left every generated route definition
-      // referencing a symbol no published package exported.
+    test('shows the `@ZfaRoute` decorator an application annotates with', () {
+      // The route emitter's output names `ZfaRoute`, and the *application*
+      // annotates its views with it. Both reach it through this barrel, so a
+      // curated allowlist that omits the decorator leaves the app unable to
+      // write the annotation while `RoutePlugin` keeps emitting a definition
+      // for it — the shape this pin exists to catch.
       expect(
         const ZfaLayerSpec.fromTrusted().publicExports[SpecUrls.zuraffaCore],
         contains('ZfaRoute'),

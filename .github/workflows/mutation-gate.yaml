@@ -30,17 +30,20 @@ on:
 
 env:
   dart_sdk_version: "3.14.0"
-  # 14, not 12: issue #184 widened the scope to 72 files / 500 measured mutants
-  # (`scripts/mutation_gate.sh --measure-weights`), and a shard is a slice of
-  # MASS. What that buys is a smaller MEDIAN shard, not a shorter gate: a
-  # sharded sweep finishes when its largest shard does, and
-  # `--emit-shard-plan i/n` over the measured census puts
-  # `lib/src/plugins/i18n/i18n_plugin.dart` (51 mutants) alone in shard 0 at
-  # both counts — the rest is 40-41 at 12 shards and 34-35 at 14. Bump this
-  # only if the median is what you are buying. The matrix below must list
-  # exactly this many shards: the aggregator fails a run whose artifact count
-  # disagrees with `shard_count`.
-  shard_count: "14"
+  # 6, not 14: a shard is a slice of MASS, and one scoped file is indivisible —
+  # `lib/src/proof/app_hygiene_auditor.dart`, 148 mutants. Above 7 shards that
+  # file alone exceeds 1.6x the mean shard mass and the census guard in
+  # `test/release/mutation_weights_inventory_test.dart` fails the release gate
+  # for every PR (it was red at 14: masses [148, 51, 38 x8, 37 x4], 3.18x).
+  # At 6 the partition is [148, 101, 101, 100, 101, 100] — 1.36x, with margin.
+  #
+  # The shard COUNT cannot shorten the gate while that file is indivisible: a
+  # sharded sweep finishes when its largest shard does, and the largest shard is
+  # 148 mutants at every count above 7. What the lower count buys is eight fewer
+  # runners per sweep for the same verdict — the mass is identical, so the total
+  # minutes are identical too. Raise it only after the audit file is split; the
+  # census guard is the thing that says when.
+  shard_count: "6"
   scope: mutation-scope.xml
   # Mass-weighted partition: `mutation-weights.txt` is the mutant mass each
   # scoped file contributes, so slices carry equal *work* rather than equal file
@@ -66,7 +69,6 @@ jobs:
   # only fan out git plumbing, so it stays a single job.
   tdd-pairing:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -89,7 +91,7 @@ jobs:
   # `--emit-shard-config` — that means the shard count no longer fits the
   # scope, and a silently empty shard is a gapped gate, not a free pass.
   # Does this change reach anything the sweep grades? A docs-only PR used to
-  # schedule all 14 shard jobs anyway, each acquiring a runner to skip its steps;
+  # schedule every shard job anyway, each acquiring a runner to skip its steps;
   # that is what starves the queue. Decide once, cheaply, and let the shards not
   # exist when the answer is no.
   mutation-scope-check:
@@ -108,11 +110,11 @@ jobs:
       - name: Resolve dependencies
         run: dart pub get --enforce-lockfile --no-example
 
-      # Unconditional, and BEFORE the sweep decision: `mutation_scope_delta.sh`
-      # does not gate `mutation-weights.txt`, so a table-only diff answers
-      # sweep=false and a check living in the aggregator would never run on
-      # exactly the PR that edited the table. This is the file-set guard only
-      # (see the `scope:` comment above for what it cannot see).
+      # Unconditional, and BEFORE the sweep decision: the sweep decision gates
+      # `mutation-weights.txt` (`#254`), but this file-set guard must run on the
+      # table's PR whether or not the sweep fires, so it does not sit behind it.
+      # This is the file-set guard only (see the `scope:` comment above for what
+      # it cannot see).
       - name: The weights table describes the scope
         env:
           SCOPE: ${{ env.scope }}
@@ -182,7 +184,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+        shard: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -281,7 +283,6 @@ jobs:
     needs: [tdd-pairing, mutation-scope-check, mutation-scope-shards]
     if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:

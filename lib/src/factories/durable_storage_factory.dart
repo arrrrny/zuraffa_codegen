@@ -118,6 +118,7 @@ final class DurableStorageFactory {
             _openMethod(className, backend),
             _closeMethod(backend),
             ..._taskMethods(),
+            _tryAcquireMethod(),
             ..._idempotencyMethods(),
             ..._journalMethods(),
             ..._outboxMethods(),
@@ -267,22 +268,49 @@ await _append('task', 'upsert', record.taskId, record.toWire());
     Method(
       (m) => m
         ..name = 'updateTaskStatus'
-        ..returns = refer('Future<void>')
+        ..returns = refer('Future<bool>')
         ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.addAll([
           _param('taskId', 'String'),
           _param('status', 'ZfaTaskStatus'),
         ])
+        ..optionalParameters.add(_requiredNamed('ownerId', 'String'))
         ..body = Code('''
 final existing = _tasks[taskId];
-if (existing == null) return;
+if (existing == null || existing.ownerId != ownerId) return false;
 final updated = existing.copyWith(status: status);
 _tasks[taskId] = updated;
 _noteTerminal(updated);
-await _append('task', 'status', taskId, <String, Object?>{
-  'status': status.name,
-});
+await _append('task', 'upsert', taskId, updated.toWire());
+return true;
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'renewLease'
+        ..returns = refer('Future<bool>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..optionalParameters.addAll([
+          _requiredNamed('taskId', 'String'),
+          _requiredNamed('ownerId', 'String'),
+          _requiredNamed('newLeaseExpiresAtMillis', 'int'),
+        ])
+        ..body = Code('''
+final existing = _tasks[taskId];
+if (existing == null ||
+    existing.status == ZfaTaskStatus.completed ||
+    existing.status == ZfaTaskStatus.failed ||
+    existing.status == ZfaTaskStatus.aborted ||
+    existing.ownerId != ownerId) {
+  return false;
+}
+final renewed =
+    existing.copyWith(leaseExpiresAtMillis: newLeaseExpiresAtMillis);
+_tasks[taskId] = renewed;
+await _append('task', 'upsert', taskId, renewed.toWire());
+return true;
 '''),
     ),
     Method(
@@ -308,8 +336,9 @@ return List<ZfaTaskCheckpoint>.unmodifiable(hits);
 final pending = _tasks.values
     .where(
       (t) =>
-          t.status == ZfaTaskStatus.running ||
-          t.status == ZfaTaskStatus.aborting,
+          t.status != ZfaTaskStatus.completed &&
+          t.status != ZfaTaskStatus.failed &&
+          t.status != ZfaTaskStatus.aborted,
     )
     .toList()
   ..sort((a, b) => a.taskId.compareTo(b.taskId));
@@ -319,14 +348,18 @@ return List<ZfaTaskRecord>.unmodifiable(pending);
     Method(
       (m) => m
         ..name = 'saveCheckpoint'
-        ..returns = refer('Future<void>')
+        ..returns = refer('Future<bool>')
         ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('checkpoint', 'ZfaTaskCheckpoint'))
+        ..optionalParameters.add(_requiredNamed('ownerId', 'String'))
         ..body = Code('''
+final task = _tasks[checkpoint.taskId];
+if (task == null || task.ownerId != ownerId) return false;
 final key = _checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
 _checkpoints[key] = checkpoint;
 await _append('cp', 'upsert', key, checkpoint.toWire());
+return true;
 '''),
     ),
     Method(
@@ -352,6 +385,66 @@ _terminalOrder.removeRange(0, evictCount);
   ];
 
   // ---------------------------------------------------------------------------
+  // The shared leased acquire
+  // ---------------------------------------------------------------------------
+
+  /// The one `tryAcquire` both leased interfaces declare.
+  ///
+  /// `ZfaTaskStorage.tryAcquire` takes a `ZfaTaskRecord` and
+  /// `ZfaIdempotencyStorage.tryAcquire` a `ZfaIdempotencyRecord`; one class
+  /// implementing both can only override them with a parameter type that is a
+  /// supertype of both, so the emitted method takes `Object` and dispatches on
+  /// what it was handed (an unrelated record is refused).
+  Method _tryAcquireMethod() => Method(
+    (m) => m
+      ..name = 'tryAcquire'
+      ..returns = refer('Future<bool>')
+      ..modifier = MethodModifier.async
+      ..annotations.add(refer('override'))
+      ..requiredParameters.add(_param('record', 'Object'))
+      ..optionalParameters.add(_requiredNamed('nowMillis', 'int'))
+      ..body = Code('''
+if (record is ZfaTaskRecord) {
+  final existing = _tasks[record.taskId];
+  if (existing == null) {
+    _tasks[record.taskId] = record;
+    _noteTerminal(record);
+    await _append('task', 'upsert', record.taskId, record.toWire());
+    return true;
+  }
+  if (existing.status == ZfaTaskStatus.completed) return false;
+  final sameOwner = existing.ownerId == record.ownerId;
+  final leaseExpired = existing.leaseExpiresAtMillis <= nowMillis;
+  final parkedForRecovery =
+      existing.status == ZfaTaskStatus.compensationFailed;
+  if (!sameOwner && !leaseExpired && !parkedForRecovery) return false;
+  final acquired = existing.copyWith(
+    ownerId: record.ownerId,
+    leaseExpiresAtMillis: record.leaseExpiresAtMillis,
+    status: record.status,
+  );
+  _tasks[record.taskId] = acquired;
+  _noteTerminal(acquired);
+  await _append('task', 'upsert', record.taskId, acquired.toWire());
+  return true;
+}
+if (record is ZfaIdempotencyRecord) {
+  final existing = _idempotency[record.requestId];
+  if (existing != null &&
+      (existing.status == ZfaIdempotencyStatus.committed ||
+          existing.replayPolicy == ZfaReplayPolicy.unsafe ||
+          existing.leaseExpiresAtMillis > nowMillis)) {
+    return false;
+  }
+  _idempotency[record.requestId] = record;
+  await _append('idem', 'upsert', record.requestId, record.toWire());
+  return true;
+}
+return false;
+'''),
+  );
+
+  // ---------------------------------------------------------------------------
   // ZfaIdempotencyStorage
   // ---------------------------------------------------------------------------
 
@@ -364,35 +457,6 @@ _terminalOrder.removeRange(0, evictCount);
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('requestId', 'String'))
         ..body = Code('return _idempotency[requestId];'),
-    ),
-    Method(
-      (m) => m
-        ..name = 'tryAcquire'
-        ..returns = refer('Future<bool>')
-        ..modifier = MethodModifier.async
-        ..annotations.add(refer('override'))
-        ..requiredParameters.add(_param('record', 'ZfaIdempotencyRecord'))
-        ..optionalParameters.add(
-          Parameter(
-            (p) => p
-              ..name = 'nowMillis'
-              ..named = true
-              ..required = true
-              ..type = refer('int'),
-          ),
-        )
-        ..body = Code('''
-final existing = _idempotency[record.requestId];
-if (existing != null &&
-    (existing.status == ZfaIdempotencyStatus.committed ||
-        existing.replayPolicy == ZfaReplayPolicy.unsafe ||
-        existing.leaseExpiresAtMillis > nowMillis)) {
-  return false;
-}
-_idempotency[record.requestId] = record;
-await _append('idem', 'upsert', record.requestId, record.toWire());
-return true;
-'''),
     ),
     Method(
       (m) => m
@@ -711,7 +775,7 @@ switch (kind) {
       }
       return;
     }
-    final task = ZfaTaskRecord.fromWire(wire).getOrThrow();
+    final task = zfaDecodeTaskRecord(wire).getOrThrow();
     _tasks[id] = task;
     _noteTerminal(task);
   case 'cp':

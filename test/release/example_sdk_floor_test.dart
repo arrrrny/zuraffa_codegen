@@ -4,6 +4,8 @@ import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
+import '../support/file_matchers.dart';
+
 /// `example/pubspec.yaml` must declare an SDK floor this package can honour.
 ///
 /// The example resolves `zuraffa_codegen` from `path: ..`, so its *effective*
@@ -26,7 +28,7 @@ void main() {
   /// The `environment.sdk` a pubspec declares.
   VersionConstraint sdkFloor(String path) {
     final File file = File(path);
-    expect(file.existsSync(), isTrue, reason: 'missing $path');
+    expect(file, isFile, reason: 'missing $path');
     final YamlMap doc = loadYaml(file.readAsStringSync()) as YamlMap;
     final Object? environment = doc['environment'];
     if (environment is! YamlMap) {
@@ -42,7 +44,7 @@ void main() {
   /// The SDK floor a lockfile records for the resolution it pins.
   VersionConstraint lockFloor(String path) {
     final File file = File(path);
-    expect(file.existsSync(), isTrue, reason: 'missing $path');
+    expect(file, isFile, reason: 'missing $path');
     final YamlMap lock = loadYaml(file.readAsStringSync()) as YamlMap;
     final Object? sdks = lock['sdks'];
     if (sdks is! YamlMap) {

@@ -34,8 +34,14 @@ final class ZfaLayerSpec {
   final Map<String, List<String>> publicExports;
 
   /// The default curated allowlist: the runtime types an application imports
-  /// from `package:zuraffa`, plus the three `zorphy_annotation` archetype
-  /// annotations (which live in `zorphy_annotation`, not core).
+  /// from `package:zuraffa`, plus the `zorphy_annotation` archetype and
+  /// value-algebra surface the emitted state / controller / form code names
+  /// (which lives in `zorphy_annotation`, not core).
+  ///
+  /// `ZfaRoute` is here because the decorator is written by the *application*:
+  /// an app annotates its view with `@ZfaRoute(path: …)` and reaches it through
+  /// this barrel, so a facade that omits it makes the annotation unusable while
+  /// the emitter that consumes it keeps compiling.
   ///
   /// The durable runtime types are the public surface of the emitted
   /// `ZuraffaBootstrap`: the `persistence` parameter and its sealed variants,
@@ -59,6 +65,7 @@ final class ZfaLayerSpec {
       <String, List<String>>{
         SpecUrls.zuraffaCore: <String>[
           'AppFailure',
+          'AsyncSlice',
           'BoundaryViolationFailure',
           'FileWalPersistenceDescriptor',
           'HiveCePersistenceDescriptor',
@@ -67,6 +74,8 @@ final class ZfaLayerSpec {
           'SqlitePersistenceDescriptor',
           'ZfaComputed',
           'ZfaContext',
+          'ZfaController',
+          'ZfaFeatureState',
           'ZfaIdempotencyStore',
           'ZfaIntentRegistry',
           'ZfaOutboxStorage',
@@ -79,15 +88,20 @@ final class ZfaLayerSpec {
           'ZfaStreamUseCase',
           'ZfaSupervisor',
           'ZfaSyncOutbox',
+          'ZfaTaskRecoveryOutcome',
           'ZfaTaskRegistry',
           'ZfaTaskRunner',
           'ZfaUseCase',
           'ZfaWalJournal',
         ],
         SpecUrls.zorphyAnnotation: <String>[
+          'FieldViolation',
           'ZorphyEntity',
           'ZorphyEntityDescriptor',
           'ZorphyIntent',
+          'ZorphyIntentBase',
+          'ZorphyLens',
+          'ZorphyPatch',
           'ZorphyState',
         ],
       };

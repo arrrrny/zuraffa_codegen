@@ -5,6 +5,8 @@ import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/commands/self_host_command.dart';
 
+import '../support/file_matchers.dart';
+
 /// The `zfa self-host` command (ZCG-011 / issue #45).
 ///
 /// `emit` writes the deterministic Layer 3 packages; `verify` re-emits and
@@ -58,12 +60,9 @@ void main() {
     ]);
 
     expect(code, ExitProtocol.success);
-    expect(File('${zuraffaDir.path}/pubspec.yaml').existsSync(), isTrue);
-    expect(File('${zuraffaDir.path}/lib/zuraffa.dart').existsSync(), isTrue);
-    expect(
-      File('${flutterDir.path}/lib/zuraffa_flutter.dart').existsSync(),
-      isTrue,
-    );
+    expect(File('${zuraffaDir.path}/pubspec.yaml'), isFile);
+    expect(File('${zuraffaDir.path}/lib/zuraffa.dart'), isFile);
+    expect(File('${flutterDir.path}/lib/zuraffa_flutter.dart'), isFile);
   });
 
   test('verify succeeds on a freshly emitted tree', () async {
@@ -260,7 +259,7 @@ void main() {
     ]);
 
     expect(code, ExitProtocol.success);
-    expect(File('${zuraffaDir.path}/lib/zuraffa.dart').existsSync(), isTrue);
+    expect(File('${zuraffaDir.path}/lib/zuraffa.dart'), isFile);
   });
 
   group('--axes', () {
@@ -432,8 +431,8 @@ void main() {
         expect(code, ExitProtocol.usage);
         expect(err.toString(), contains('empty axis name'));
         expect(
-          File('${zuraffaDir.path}/lib/zuraffa.dart').existsSync(),
-          isFalse,
+          File('${zuraffaDir.path}/lib/zuraffa.dart'),
+          isNot(isFile),
           reason: 'a refused selection must write nothing',
         );
       },
@@ -517,7 +516,7 @@ void main() {
       ], CliRunContext(stdout: out, stderr: err, cwd: root.path));
 
       expect(code, ExitProtocol.success, reason: err.toString());
-      expect(File('${zuraffaDir.path}/lib/zuraffa.dart').existsSync(), isTrue);
+      expect(File('${zuraffaDir.path}/lib/zuraffa.dart'), isFile);
     },
   );
 }

@@ -369,6 +369,36 @@ final class PersistedSessionProvider implements SessionService {
       ]);
     });
 
+    test('the external dependency set follows the resolved providers', () {
+      expect(
+        CapabilityFactory.dependenciesOf(
+          CapabilityFactory.resolve(const <String>['session']),
+        ),
+        isEmpty,
+        reason: 'session providers import only zuraffa_core',
+      );
+      expect(
+        CapabilityFactory.dependenciesOf(
+          CapabilityFactory.resolve(const <String>['crypto_hash', 'random_id']),
+        ),
+        <String>['crypto', 'uuid'],
+      );
+    });
+
+    test('passing both providers and capabilities fails closed', () {
+      expect(
+        () => const CapabilityFactory().emit(
+          coreVersion: '8.0.0-dev.13',
+          providers: const [CapabilityProvider.systemClock],
+          capabilities: const <String>['clock'],
+        ),
+        throwsA(isA<ArgumentError>()),
+        reason:
+            'capabilities are resolved through the provider map; an explicit '
+            'provider list alongside them is ambiguous',
+      );
+    });
+
     test('every declared capability resolves to at least one provider', () {
       for (final name in CapabilityFactory.capabilityNames) {
         expect(

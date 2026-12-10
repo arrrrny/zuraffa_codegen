@@ -258,7 +258,7 @@ final class DiBootstrapFactory {
       ..fields.add(
         _finalField(
           'startupTaskRecoveryResults',
-          'Map<String, Result<Object?, AppFailure>>',
+          'List<ZfaTaskRecoveryOutcome>',
         ),
       )
       ..constructors.add(
@@ -420,7 +420,7 @@ final class DiBootstrapFactory {
     '  }',
     '  final startupTaskRecoveryResults = recoverOnStartup',
     '      ? await taskRunner.resumeAll(effectiveContext)',
-    '      : <String, Result<Object?, AppFailure>>{};',
+    '      : <ZfaTaskRecoveryOutcome>[];',
     '',
     '  return ${spec.className}._(',
     for (final field in _runtimeFields) '    ${field.name}: ${field.name},',
@@ -442,6 +442,7 @@ final class DiBootstrapFactory {
     '  final taskRunner = ZfaTaskRunner(',
     '    storage: taskStorage,',
     '    registry: taskRegistry,',
+    '    ownerId: pid.toString(),',
     '  );',
     '  final idempotencyStore = ZfaIdempotencyStore(',
     '    storage: idempotencyStorage,',

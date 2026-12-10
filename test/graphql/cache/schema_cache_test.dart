@@ -6,6 +6,8 @@ import 'package:zuraffa_codegen/src/graphql/cache/schema_cache.dart';
 import 'package:zuraffa_codegen/src/graphql/introspection/introspection_client.dart';
 import 'package:zuraffa_codegen/src/graphql/types/graphql_type.dart';
 
+import '../../support/file_matchers.dart';
+
 Map<String, dynamic> fixtureEnvelope({String currency = 'USD'}) => {
   'data': {
     '__schema': {
@@ -50,17 +52,11 @@ void main() {
     expect(cached.sdlFile, isNotNull);
     expect(cached.sdlFile!.path, endsWith('shop/shop.schema.graphql'));
 
+    expect(File('${cache.cacheDir}/shop/shop.schema.json'), isFile);
+    expect(File('${cache.cacheDir}/shop/shop.schema.graphql'), isFile);
     expect(
-      File('${cache.cacheDir}/shop/shop.schema.json').existsSync(),
-      isTrue,
-    );
-    expect(
-      File('${cache.cacheDir}/shop/shop.schema.graphql').existsSync(),
-      isTrue,
-    );
-    expect(
-      File('${cache.cacheDir}/shop.schema.json').existsSync(),
-      isTrue,
+      File('${cache.cacheDir}/shop.schema.json'),
+      isFile,
       reason: 'flat compatibility copy exists',
     );
     final persisted = jsonDecode(

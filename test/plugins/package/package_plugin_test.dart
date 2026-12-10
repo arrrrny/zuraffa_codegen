@@ -5,14 +5,16 @@ import 'package:zuraffa_codegen/src/plugins/package/package_plugin.dart';
 /// Mirror test for `package_plugin.dart` (TDD pairing, ZCG-010 / issue #44).
 void main() {
   group('PackagePlugin', () {
-    test('emits a v8 package scaffold with compatibility + usecase tool', () {
+    test('emits a v8 package scaffold carrying its mode contract', () {
       final source = PackagePlugin(
         package: const PackageSpec(name: 'ledger', mode: 'zfa.package_mode'),
       ).emit();
-      expect(source, contains('class LedgerPackage'));
-      expect(source, contains('PackageCompatibility'));
-      expect(source, contains('PackageAgentTools'));
-      expect(source, contains("import 'package:zuraffa/zuraffa.dart';"));
+      expect(source, contains('final class LedgerPackage'));
+      expect(source, contains("String get mode => 'zfa.package_mode';"));
+      // The v7 marker interfaces are retired: the v8 facade does not carry
+      // them, and a scaffold that implements them cannot compile (#272).
+      expect(source, isNot(contains('PackageCompatibility')));
+      expect(source, isNot(contains('PackageAgentTools')));
       expect(source, isNot(contains('StringBuffer')));
       expect(parseString(content: source).errors, isEmpty);
     });

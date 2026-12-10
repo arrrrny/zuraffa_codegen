@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
+import '../support/file_matchers.dart';
+
 /// Gate for `scripts/release.sh` (issue #95 — the publish-flow contract).
 ///
 /// The fleet PUBLISH task invokes this script verbatim as
@@ -212,8 +214,8 @@ void main() {
     // `dart pub get` would create <root>/.dart_tool, breaking the dry-run
     // "changes nothing / no network" promise.
     expect(
-      Directory('${root.path}/.dart_tool').existsSync(),
-      isFalse,
+      Directory('${root.path}/.dart_tool'),
+      isNot(isDirectory),
       reason: 'dry-run must not run `dart pub get` (no .dart_tool)',
     );
   });

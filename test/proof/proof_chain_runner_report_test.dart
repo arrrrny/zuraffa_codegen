@@ -266,6 +266,38 @@ void main() {
       );
     });
 
+    test('byCode counts every finding per code, ordered by code', () async {
+      nondeterministicTask();
+      write(
+        'lib/src/data/datasources/order_datasource.dart',
+        'final class OrderDataSource {\n'
+            '  final Map<String, dynamic> raw;\n'
+            '  final dynamic extra;\n'
+            '  const OrderDataSource(this.raw, this.extra);\n'
+            '}\n',
+      );
+
+      final json = (await runReport(strict: true)).toJson();
+
+      // One ZFA009 (the wall-clock identity) and two ZFA011 (the `dynamic`
+      // annotation and the `Map<String, dynamic>` field) — a map that counts,
+      // not a list a consumer has to re-derive.
+      expect(json['byCode'], {'ZFA009': 1, 'ZFA011': 2});
+      expect((json['byCode'] as Map<String, Object?>).keys.toList(), [
+        'ZFA009',
+        'ZFA011',
+      ], reason: 'the map is ordered by code so the bytes are deterministic');
+    });
+
+    test('byCode is an empty map on a clean tree', () async {
+      receiptFor('lib/generated/product.zfa.dart');
+
+      final json = (await runReport()).toJson();
+
+      expect(json['byCode'], isEmpty);
+      expect(json['summary'], {'errors': 0, 'warnings': 0, 'total': 0});
+    });
+
     test(
       'the text surface and the typed surface never disagree on diagnostics',
       () async {

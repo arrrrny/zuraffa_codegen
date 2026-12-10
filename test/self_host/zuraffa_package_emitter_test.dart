@@ -7,6 +7,8 @@ import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
+import '../support/file_matchers.dart';
+
 /// The `package:zuraffa` Layer 3 emitter (ZCG-011 / issue #45).
 ///
 /// The emitter is the composition root of the five real Layer 3 axis factories
@@ -100,6 +102,15 @@ void main() {
           reason: 'Layer 3 must not depend on tool-time package $pkg',
         );
       }
+    });
+
+    test('the pubspec declares the canonical repository url', () {
+      final doc = loadYaml(emitMap(manifest)['pubspec.yaml']!) as YamlMap;
+
+      // `dart pub publish --dry-run` exits 65 when neither `homepage` nor
+      // `repository` is declared, so the emitter owns this line
+      // (issue #267 / zuraffa#2332).
+      expect(doc['repository'], 'https://github.com/arrrrny/zuraffa');
     });
 
     test('every emitted Dart file carries the proof.v2 provenance header', () {
@@ -265,6 +276,41 @@ void main() {
         );
       }
       expect(variantBridges.bridgeSymbols, <String>['ControlledWidget']);
+    });
+
+    test('a narrowed manifest emits a facade its own tests can compile', () {
+      const onlySession = Manifest(
+        coreVersion: '8.0.0-dev.13',
+        publicSurface: ['Result', 'ZfaContext'],
+        capabilities: [CapabilityDescriptor(name: 'session')],
+        bridges: [],
+      );
+      final files = emitMap(onlySession);
+      final smoke = files['test/smoke_test.dart']!;
+
+      expect(
+        smoke,
+        isNot(contains('SystemClockProvider')),
+        reason: 'clock is not declared, so the facade does not emit it',
+      );
+      expect(smoke, contains('InMemorySessionProvider'));
+
+      final deps =
+          (((loadYaml(files['pubspec.yaml']!) as YamlMap)['dependencies'])
+                  as YamlMap)
+              .keys
+              .cast<String>();
+      expect(
+        deps,
+        isNot(contains('crypto')),
+        reason: 'no crypto_hash capability, so no provider imports crypto',
+      );
+      expect(
+        deps,
+        isNot(contains('uuid')),
+        reason: 'no random_id capability, so no provider imports uuid',
+      );
+      expect(deps, contains('zuraffa_core'));
     });
 
     test('golden: the system clock provider is pinned byte-for-byte', () {
@@ -478,6 +524,34 @@ final class SystemClockProvider implements ClockService {
       expect(persistenceSmoke, isNot(contains('SystemClockProvider')));
       expect(persistenceSmoke, contains('ZfaContext.root()'));
     });
+
+    test('a non-capability selection does not validate capability names', () {
+      const unknownCapability = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: ['ZfaContext'],
+        capabilities: [CapabilityDescriptor(name: 'biometrics')],
+        bridges: [],
+      );
+
+      // `biometrics` has no emitter, but a persistence-only selection emits no
+      // capability file, so resolving the name eagerly would fail closed on a
+      // capability the selection never touches.
+      expect(
+        () => ZuraffaPackageEmitter().emit(
+          unknownCapability,
+          axes: {SelfHostAxis.persistence},
+        ),
+        returnsNormally,
+      );
+      // The capability axis itself still fails closed on the same manifest.
+      expect(
+        () => ZuraffaPackageEmitter().emit(
+          unknownCapability,
+          axes: {SelfHostAxis.capability},
+        ),
+        throwsArgumentError,
+      );
+    });
   });
 
   /// The mixed-tree contract a `--axes` selection implies (issue #244): the
@@ -570,8 +644,8 @@ final class SystemClockProvider implements ClockService {
             root.path,
             'lib/src/capabilities/sha256_crypto_hash_provider.dart',
           ),
-        ).existsSync(),
-        isTrue,
+        ),
+        isFile,
         reason: 'the tolerated capability file is still on disk',
       );
       expect(

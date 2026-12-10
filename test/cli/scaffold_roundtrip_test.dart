@@ -9,6 +9,7 @@ import 'package:zuraffa_codegen/src/make/make_runner.dart';
 import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 
 import '../support/fake_zfa_process_manager.dart';
+import '../support/file_matchers.dart';
 
 /// Issue #131 acceptance: `zfa make --all --from chain.yaml` reproduces the
 /// seeded tree byte-for-byte.
@@ -32,7 +33,7 @@ void main() {
 
     final appDir = Directory('${temp.path}/demo_app');
     final chainFile = File('${appDir.path}/chain.yaml');
-    expect(chainFile.existsSync(), isTrue);
+    expect(chainFile, isFile);
 
     // 2. Replay the app's own chain.yaml into a fresh directory.
     final replayDir = Directory('${temp.path}/replay')
@@ -49,7 +50,7 @@ void main() {
       ),
     ];
     for (final file in seeded) {
-      expect(file.existsSync(), isTrue, reason: 'missing ${file.path}');
+      expect(file, isFile, reason: 'missing ${file.path}');
       final relative = file.path.substring(appDir.path.length + 1);
       final replayed = File('${replayDir.path}/$relative');
       expect(

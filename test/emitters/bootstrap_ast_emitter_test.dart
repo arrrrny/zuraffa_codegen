@@ -45,7 +45,11 @@ void main() {
       expect(
         code,
         contains(
-          'final runner = ZfaTaskRunner(storage: storage, registry: registry);',
+          'final runner = ZfaTaskRunner(\n'
+          '      storage: storage,\n'
+          '      registry: registry,\n'
+          '      ownerId: ownerId ?? pid.toString(),\n'
+          '    );',
         ),
       );
       // The constructor receives that same runner (as a `this.` parameter)
@@ -76,13 +80,12 @@ void main() {
           'registerOrderCheckoutDurableTask(registry, orderCheckoutUseCase);',
         ),
       );
-      // `resumeAll` takes the recovery context and returns the runner's map.
+      // `resumeAll` takes the recovery context and returns the runner's
+      // recovery outcomes.
       expect(
         code,
         contains(
-          'Future<Map<String, Result<Object?, AppFailure>>> resumeAll(\n'
-          '    ZfaContext context,\n'
-          '  )',
+          'Future<List<ZfaTaskRecoveryOutcome>> resumeAll(ZfaContext context)',
         ),
       );
       expect(code, contains('return runner.resumeAll(context);'));

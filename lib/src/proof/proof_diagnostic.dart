@@ -126,6 +126,20 @@ final class ProofReport {
   int get warningCount =>
       diagnostics.where((d) => d.severity == ProofSeverity.warning).length;
 
+  /// How many [diagnostics] carry each `ZFA0NN` code, ordered by code.
+  ///
+  /// A CI gate reads one map instead of counting the diagnostic list, and the
+  /// ordering is by code so the same tree always serializes the same bytes
+  /// (AGENTS.md rule 3). Codes with no finding are absent, never zero.
+  Map<String, int> get byCode {
+    final counts = <String, int>{};
+    for (final diagnostic in diagnostics) {
+      counts[diagnostic.code] = (counts[diagnostic.code] ?? 0) + 1;
+    }
+    final codes = counts.keys.toList()..sort();
+    return <String, int>{for (final code in codes) code: counts[code]!};
+  }
+
   /// The wire form `zfa proof check --json` prints.
   Map<String, Object?> toJson() => <String, Object?>{
     'projectRoot': projectRoot,
@@ -138,6 +152,7 @@ final class ProofReport {
       'warnings': warningCount,
       'total': diagnostics.length,
     },
+    'byCode': byCode,
     'diagnostics': diagnostics.map((d) => d.toJson()).toList(growable: false),
   };
 

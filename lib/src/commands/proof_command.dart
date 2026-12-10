@@ -5,6 +5,11 @@
 /// non-clean verdict, the runner's `--> fix:` line. `zfa proof boundary` runs
 /// only the [BoundaryHygieneAuditor]; `zfa proof skew` runs the [SkewContract].
 ///
+/// `--app <path>` switches the boundary phase from "is this generated package
+/// clean" to "does this consumer application consume the framework completely"
+/// (issue #230): [AppHygieneAuditor] reports `ZFA015`–`ZFA018` over the app's
+/// `lib/` tree instead of the package chain.
+///
 /// `--strict` grades `ZFA009` (deterministic durable task identity) as a
 /// violation. Without it those findings are warnings: the rule is reported so
 /// an author can act on it, but the exit code is decided by every other rule.
@@ -13,10 +18,13 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/strict_args.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
+import 'package:path/path.dart' as p;
+import 'package:zuraffa_codegen/src/proof/app_hygiene_auditor.dart';
 import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 import 'package:zuraffa_codegen/src/proof/proof_diagnostic.dart';
@@ -31,17 +39,23 @@ CliCommand proofCommand() => CliCommand(
     final positionals = rejectUnknownFlags(
       args,
       allowed: const {'--json', '--strict', '--help', '-h'},
+      valued: const {'--app'},
     );
     if (args.contains('--help') || args.contains('-h')) {
       context.stdout.writeln(_usage);
       return ExitProtocol.success;
     }
     // `--json` and `--strict` are boolean and take no value: `--json=<v>` is a
-    // grammar error, not a silent no-op (issue #134 review).
+    // grammar error, not a silent no-op (issue #134 review). `--app` takes its
+    // path as the NEXT argument, so an inline `--app=<path>` is refused too
+    // rather than silently exempting nothing.
     for (final arg in args) {
-      if (arg.startsWith('--json=') || arg.startsWith('--strict=')) {
+      if (arg.startsWith('--json=') ||
+          arg.startsWith('--strict=') ||
+          arg.startsWith('--app=')) {
         throw CliUsageException(
-          'proof: ${arg.split('=').first} takes no value',
+          'proof: ${arg.split('=').first} takes its value as the next '
+          'argument, never inline',
         );
       }
     }
@@ -49,9 +63,31 @@ CliCommand proofCommand() => CliCommand(
     final asJson = args.contains('--json');
     final sub = positionals.isEmpty ? 'check' : positionals.first;
     final base = context.cwd ?? CliRunner.defaultCwd();
+    final app = _flagValue(args, '--app');
+    if (app != null && sub != 'check') {
+      throw CliUsageException(
+        'proof: --app audits a consumer application through `check`, not '
+        '`$sub`',
+      );
+    }
     final runner = ProofChainRunner(root: base, strict: strict);
     switch (sub) {
       case 'check':
+        if (app != null) {
+          final appRoot = p.normalize(p.absolute(p.join(base, app)));
+          if (!Directory(p.join(appRoot, 'lib')).existsSync()) {
+            throw CliUsageException(
+              'proof: --app <path> must be a consumer app with a lib/ tree: '
+              '$appRoot',
+            );
+          }
+          return _runAppAudit(
+            app: appRoot,
+            strict: strict,
+            asJson: asJson,
+            context: context,
+          );
+        }
         // The single source of truth: one typed ProofReport from the same
         // chain walk the text form renders, so `--json` and the terminal
         // output can never disagree about the verdict.
@@ -93,9 +129,45 @@ CliCommand proofCommand() => CliCommand(
   },
 );
 
+/// Runs the consumer-application audit (`--app`) and maps it onto the exit
+/// codes: a finding fails the run, a clean tree passes.
+int _runAppAudit({
+  required String app,
+  required bool strict,
+  required bool asJson,
+  required CliRunContext context,
+}) {
+  final diagnostics = AppHygieneAuditor(root: app).audit();
+  final report = ProofReport(
+    projectRoot: app,
+    strict: strict,
+    passed: diagnostics.isEmpty,
+    exitCode: diagnostics.isEmpty
+        ? ProofReport.exitClean
+        : ProofChainRunner.exitBoundary,
+    diagnostics: diagnostics,
+  );
+  if (asJson) {
+    context.stdout.writeln(jsonEncode(_wireReport(report)));
+  } else {
+    _writeTextReport(report, out: context.stdout, err: context.stderr);
+  }
+  return report.passed ? ExitProtocol.success : ExitProtocol.failure;
+}
+
+/// The value of the [flag] argument, or `null` when it is absent.
+///
+/// The grammar already proved the value exists: [rejectUnknownFlags] consumed
+/// it, so an index read is safe here.
+String? _flagValue(List<String> args, String flag) {
+  final index = args.indexOf(flag);
+  if (index < 0) return null;
+  return args[index + 1];
+}
+
 const _usage =
     'usage: zfa proof <check|boundary|skew> [-C <project>] [--strict] '
-    '[--json]\n'
+    '[--json] [--app <path>]\n'
     '\n'
     'check     run the boundary + receipt proof chain (the default)\n'
     'boundary  run only the boundary hygiene auditor\n'
@@ -104,7 +176,9 @@ const _usage =
     'Exit codes: 0 clean, 1 a check failed, 2 usage error, 3 skew drift.\n'
     '  --strict   grade ZFA009 (non-deterministic ZfaTask.extractIdentity)\n'
     '             as a violation instead of a warning\n'
-    '  --json     print a machine-readable report of `check` instead of text';
+    '  --json     print a machine-readable report of `check` instead of text\n'
+    '  --app      audit the consumer application at <path> for hand-written\n'
+    '             v7 glue (ZFA015-ZFA018) instead of the package chain';
 
 /// Writes the terminal form of [report]: the findings, then the one-line
 /// `PASS:` / `FAIL:` verdict, so a CI log can be grepped without parsing the

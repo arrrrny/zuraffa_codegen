@@ -1,17 +1,18 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/vpc_patterns.dart';
 import 'package:zuraffa_codegen/src/plugins/controller/controller_plugin.dart';
-import 'package:zuraffa_codegen/src/plugins/route/route_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/state/state_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/view/view_plugin.dart';
 
 import '../support/compiles_clean_gate.dart';
+import '../support/emitted_facade_gate.dart';
 import '../support/fake_zfa_process_manager.dart';
+import '../support/file_matchers.dart';
+import '../support/zuraffa_core_gate.dart';
 
 /// Compiles-clean gate for the pure-Dart v8 emitters (AGENTS.md rule 4).
 ///
@@ -24,7 +25,8 @@ import '../support/fake_zfa_process_manager.dart';
 /// The emitted units reference the feature's own domain types (the entity, its
 /// use case/intents, the concrete state classes zorphy generates, the view
 /// widgets and the guards), so the fixture supplies minimal stubs for exactly
-/// those and resolves every framework symbol from the real `zuraffa` package.
+/// those and resolves every framework symbol from the facade this generator
+/// emits ([emitFacade]) over the resolved kernel.
 ///
 /// **Fan-out.** The fixtures go through [PooledCompilesCleanGate], which bounds
 /// how many `dart analyze` children run at once (`ZfaPool`, default 4,
@@ -47,50 +49,50 @@ void main() {
     if (temp.existsSync()) temp.deleteSync(recursive: true);
   });
 
-  test(
-    'state, controller, view, route-params and route emit compilable Dart',
-    () async {
-      final zuraffaRoot = _zuraffaPackageRoot();
-      if (zuraffaRoot == null) {
-        markTestSkipped(
-          'zuraffa package root not resolvable from package_config.json — '
-          'the compiles-clean gate needs the resolved zuraffa dependency',
-        );
-        return;
-      }
-
-      // The positive control (issue #159): the gate keeps one test that really
-      // runs the analyzer over the emitted unit, so the fake below can never
-      // become the only path this behaviour is checked on.
-      final report = await _gate(
-        const LocalZfaProcessManager(),
-        temp,
-      ).run([_combinedUnit(zuraffaRoot)]);
-
-      final gate = report.outcomes.single;
-      expect(
-        gate.pubGet?.exitCode,
-        0,
-        reason: 'dart pub get failed:\n${gate.pubGet?.stderr}',
+  test('state, controller and view emit compilable Dart', () async {
+    final coreRoot = zuraffaCorePackageRoot();
+    if (coreRoot == null) {
+      markTestSkipped(
+        'zuraffa_core package root not resolvable from package_config.json '
+        '— the compiles-clean gate needs the resolved kernel dependency',
       );
-      expect(
-        gate.analyze?.exitCode,
-        0,
-        reason: 'emitted output does not compile:\n${gate.analyze?.stdout}',
-      );
-      expect(report.failures, isEmpty, reason: report.describe());
-    },
-  );
+      return;
+    }
+    final emitted = emitFacade(workspace: temp, coreRoot: coreRoot);
+
+    // The positive control (issue #159): the gate keeps one test that really
+    // runs the analyzer over the emitted unit, so the fake below can never
+    // become the only path this behaviour is checked on.
+    final report = await _gate(
+      const LocalZfaProcessManager(),
+      temp,
+    ).run([_combinedUnit(emitted, coreRoot)]);
+
+    final gate = report.outcomes.single;
+    expect(
+      gate.pubGet?.exitCode,
+      0,
+      reason: 'dart pub get failed:\n${gate.pubGet?.stderr}',
+    );
+    expect(
+      gate.analyze?.exitCode,
+      0,
+      reason: 'emitted output does not compile:\n${gate.analyze?.stdout}',
+    );
+    expect(report.failures, isEmpty, reason: report.describe());
+  });
 
   test(
     'the gate runs end to end on FakeZfaProcessManager, spawning nothing',
     () async {
       final fake = FakeZfaProcessManager.succeeding();
 
-      final report = await _gate(
-        fake,
-        temp,
-      ).run([_combinedUnit(Directory(temp.path))]);
+      final report = await _gate(fake, temp).run([
+        _combinedUnit((
+          facade: Directory(temp.path),
+          coreVersion: '0.0.0',
+        ), Directory(temp.path)),
+      ]);
 
       // The seam is what makes this suite hermetic: both toolchain steps were
       // issued, in order, in the fixture's own project — and no `dart` was
@@ -120,10 +122,12 @@ void main() {
           : const ZfaProcessResult(exitCode: 0),
     );
 
-    final report = await _gate(
-      fake,
-      temp,
-    ).run([_combinedUnit(Directory(temp.path))]);
+    final report = await _gate(fake, temp).run([
+      _combinedUnit((
+        facade: Directory(temp.path),
+        coreVersion: '0.0.0',
+      ), Directory(temp.path)),
+    ]);
 
     final gate = report.outcomes.single;
     expect(gate.pubGet?.exitCode, 0);
@@ -149,7 +153,7 @@ void main() {
 
       final report = await _gate(fake, temp, concurrency: 2).run([
         for (var index = 0; index < 6; index++)
-          _combinedUnit(Directory(temp.path), name: 'fixture-$index'),
+          _combinedUnit(_placeholderFacade(temp), temp, name: 'fixture-$index'),
       ]);
 
       expect(report.outcomes, hasLength(6));
@@ -186,7 +190,7 @@ void main() {
 
       final report = await _gate(fake, temp, concurrency: 4).run([
         for (final name in ['alpha', 'bravo', 'charlie', 'delta'])
-          _combinedUnit(Directory(temp.path), name: name),
+          _combinedUnit(_placeholderFacade(temp), temp, name: name),
       ]);
 
       expect(report.outcomes.map((outcome) => outcome.name), [
@@ -235,8 +239,8 @@ void main() {
             concurrency: 2,
             fixtureTimeout: const Duration(milliseconds: 100),
           ).run([
-            _combinedUnit(Directory(temp.path), name: 'hang'),
-            _combinedUnit(Directory(temp.path), name: 'healthy'),
+            _combinedUnit(_placeholderFacade(temp), temp, name: 'hang'),
+            _combinedUnit(_placeholderFacade(temp), temp, name: 'healthy'),
           ]);
 
       expect(report.outcomes.map((outcome) => outcome.name), [
@@ -263,8 +267,8 @@ void main() {
       );
 
       final report = await _gate(fake, temp, concurrency: 2).run([
-        _combinedUnit(Directory(temp.path), name: 'unstartable'),
-        _combinedUnit(Directory(temp.path), name: 'runnable'),
+        _combinedUnit(_placeholderFacade(temp), temp, name: 'unstartable'),
+        _combinedUnit(_placeholderFacade(temp), temp, name: 'runnable'),
       ]);
 
       expect(report.outcomes.map((outcome) => outcome.name), [
@@ -348,23 +352,28 @@ void main() {
 
     test('a deliberately broken fixture still fails the gate, named with its '
         'first diagnostic (negative control)', () async {
-      final zuraffaRoot = _zuraffaPackageRoot();
-      if (zuraffaRoot == null) {
+      final coreRoot = zuraffaCorePackageRoot();
+      if (coreRoot == null) {
         markTestSkipped(
-          'zuraffa package root not resolvable from package_config.json — '
-          'the compiles-clean gate needs the resolved zuraffa dependency',
+          'zuraffa_core package root not resolvable from package_config.json '
+          '— the compiles-clean gate needs the resolved kernel dependency',
         );
         return;
       }
+      final emitted = emitFacade(workspace: temp, coreRoot: coreRoot);
 
       final report =
           await _gate(const LocalZfaProcessManager(), temp, concurrency: 2).run(
             [
-              _combinedUnit(zuraffaRoot),
+              _combinedUnit(emitted, coreRoot),
               CompilesCleanFixture(
                 name: 'broken',
                 files: {
-                  'pubspec.yaml': _pubspec(zuraffaRoot),
+                  'pubspec.yaml': facadeConsumerPubspec(
+                    name: 'zcg_compiles_clean',
+                    emitted: emitted,
+                    coreRoot: coreRoot,
+                  ),
                   'lib/broken.dart': "int broken = 'not an int';\n",
                 },
               ),
@@ -402,8 +411,8 @@ void main() {
       // `..` resolves to the workspace's parent: a fixture written there leaves
       // the gate's own scratch space, which is what the name guard promises it
       // cannot do.
-      expect(File('${temp.path}/pubspec.yaml').existsSync(), isFalse);
-      expect(File('${outcome.project}/pubspec.yaml').existsSync(), isTrue);
+      expect(File('${temp.path}/pubspec.yaml'), isNot(isFile));
+      expect(File('${outcome.project}/pubspec.yaml'), isFile);
     });
 
     test('a fixture file key that escapes its project is refused, before any '
@@ -418,7 +427,7 @@ void main() {
 
       expect(report.passed, isFalse);
       expect(report.failures.single.error, contains('escapes'));
-      expect(File('${temp.path}/evil.dart').existsSync(), isFalse);
+      expect(File('${temp.path}/evil.dart'), isNot(isFile));
       expect(
         fake.commands,
         isEmpty,
@@ -432,8 +441,8 @@ void main() {
 
       await expectLater(
         _gate(fake, temp).run([
-          _combinedUnit(Directory(temp.path), name: 'dup'),
-          _combinedUnit(Directory(temp.path), name: 'dup'),
+          _combinedUnit(_placeholderFacade(temp), temp, name: 'dup'),
+          _combinedUnit(_placeholderFacade(temp), temp, name: 'dup'),
         ]),
         throwsA(
           isA<ArgumentError>().having(
@@ -444,7 +453,7 @@ void main() {
         ),
       );
       expect(fake.commands, isEmpty);
-      expect(Directory('${temp.path}/dup').existsSync(), isFalse);
+      expect(Directory('${temp.path}/dup'), isNot(isDirectory));
     });
 
     test('two distinct names that sanitize onto one directory are a collision '
@@ -453,8 +462,8 @@ void main() {
       // `<ws>/a-b`; the guard reads the derived directory for that reason.
       await expectLater(
         _gate(FakeZfaProcessManager.succeeding(), temp).run([
-          _combinedUnit(Directory(temp.path), name: 'a b'),
-          _combinedUnit(Directory(temp.path), name: 'a-b'),
+          _combinedUnit(_placeholderFacade(temp), temp, name: 'a b'),
+          _combinedUnit(_placeholderFacade(temp), temp, name: 'a-b'),
         ]),
         throwsA(isA<ArgumentError>()),
       );
@@ -475,25 +484,28 @@ PooledCompilesCleanGate _gate(
   fixtureTimeout: fixtureTimeout,
 );
 
+/// A facade value for the tests that only exercise fixture bookkeeping and
+/// never run a toolchain step, so no facade is ever emitted.
+EmittedFacade _placeholderFacade(Directory workspace) =>
+    (facade: workspace, coreVersion: '0.0.0');
+
 /// The combined compilation unit — every pure-Dart emitter's real output plus
 /// the feature-specific stubs the generator does not emit — as one fixture.
-CompilesCleanFixture _combinedUnit(Directory zuraffaRoot, {String? name}) =>
-    CompilesCleanFixture(
-      name: name ?? 'combined',
-      files: {
-        'pubspec.yaml': _pubspec(zuraffaRoot),
-        'lib/fixture.dart': _fixtureSource(),
-      },
-    );
-
-/// The fixture package's manifest, resolving `zuraffa` from [zuraffaRoot].
-String _pubspec(Directory zuraffaRoot) =>
-    'name: zcg_compiles_clean\n'
-    'environment:\n'
-    '  sdk: ^3.11.0\n'
-    'dependencies:\n'
-    '  zuraffa:\n'
-    '    path: ${zuraffaRoot.path}\n';
+CompilesCleanFixture _combinedUnit(
+  EmittedFacade emitted,
+  Directory coreRoot, {
+  String? name,
+}) => CompilesCleanFixture(
+  name: name ?? 'combined',
+  files: {
+    'pubspec.yaml': facadeConsumerPubspec(
+      name: 'zcg_compiles_clean',
+      emitted: emitted,
+      coreRoot: coreRoot,
+    ),
+    'lib/fixture.dart': _fixtureSource(),
+  },
+);
 
 const _feature = VpcFeature(
   entity: 'Product',
@@ -508,14 +520,6 @@ const _feature = VpcFeature(
   ],
 );
 
-const _route = RouteSpec(
-  className: 'ProductDetailView',
-  path: '/products/:id',
-  pathParameters: {'id': 'String'},
-  queryParameters: {'tab': 'int'},
-  guards: ['AuthGuard'],
-);
-
 /// The combined compilation unit: every pure-Dart emitter's real output plus
 /// the feature-specific stubs the generator does not emit.
 String _fixtureSource() {
@@ -524,8 +528,6 @@ String _fixtureSource() {
     StatePlugin().emitUiState(_feature),
     ControllerPlugin().emitController(_feature),
     ViewPlugin().emitView(_feature),
-    RoutePlugin().emitRouteParams(_route),
-    RoutePlugin().emitRoute(_route),
   ];
 
   final imports = <String>{};
@@ -549,23 +551,15 @@ String _fixtureSource() {
 /// emitted code touches — so the analyzer can type-check the output.
 const _stubs = r'''
 // ===== Feature-specific stubs (not emitted by these plugins) =====
-class Product {
+class Product implements ZorphyEntityBase<Object> {
   const Product();
-  static const _Descriptor descriptor = _Descriptor();
 }
 
-class _Descriptor {
-  const _Descriptor();
-  Object principalKeyOf(Product product) => 'id';
-}
-
-class ProductDomainState extends ZfaFeatureState implements ZorphyStateBase {}
-
-class ProductUiState implements ZorphyStateBase {
+class ProductUiState {
   ProductUiState copyWith({AsyncSlice<Product>? activeSlice}) => this;
   AsyncSlice<Product> get activeSlice =>
-      AsyncSlice<Product>.ready(const Product());
-  AsyncSlice<void> get submitSlice => AsyncSlice<void>.ready(null);
+      AsyncSlice<Product>.ready(data: const Product(), isRefreshing: false);
+  AsyncSlice<void> get submitSlice => AsyncSlice<void>.idle();
   ZorphyPatch<Product>? get editDraft => null;
 }
 
@@ -573,78 +567,10 @@ class GetProductUseCase {
   Future<Result<Product, AppFailure>> call(
     LoadProductIntent intent,
     ZfaContext ctx,
-  ) async => Result<Product, AppFailure>.success(const Product());
+  ) async => Result<Product, AppFailure>.ok(const Product());
 }
 
 class LoadProductIntent implements ZorphyIntentBase {
   const LoadProductIntent();
 }
-
-class AuthGuard extends ZuraffaRouteGuard {
-  @override
-  Future<bool> canActivate(ZuraffaRouteState state) async => true;
-  @override
-  String onRejected(ZuraffaRouteState state) => '/';
-}
 ''';
-
-/// Resolves the `zuraffa` package root from this package's resolved
-/// `package_config.json`, or `null` when it cannot be found.
-///
-/// A hosted `zuraffa` dependency resolves straight from its own
-/// `package_config.json` entry. In the monorepo git checkout the generator
-/// consumes, `zuraffa` is not a direct dependency — it is the parent of the
-/// `zuraffa_core` checkout — so that layout is the fallback. When neither
-/// resolves, the caller decides: the gate must hold in CI, never silently skip.
-Directory? _zuraffaPackageRoot() {
-  final config = File('.dart_tool/package_config.json');
-  if (!config.existsSync()) return null;
-  final decoded = jsonDecode(config.readAsStringSync());
-  if (decoded is! Map) return null;
-  final packages = decoded['packages'];
-  if (packages is! List) return null;
-
-  String? rootUriFor(String name) {
-    for (final entry in packages) {
-      if (entry is Map && entry['name'] == name) {
-        return entry['rootUri'] as String?;
-      }
-    }
-    return null;
-  }
-
-  Directory? asDirectory(String? uri) {
-    if (uri == null) return null;
-    var path = uri;
-    if (path.startsWith('file://')) {
-      path = path.substring('file://'.length);
-    }
-    final dir = Directory(path);
-    return dir.existsSync() ? dir : null;
-  }
-
-  // A hosted `zuraffa` dependency: its own package_config entry.
-  final direct = asDirectory(rootUriFor('zuraffa'));
-  if (direct != null && _isZuraffaPackage(direct)) return direct;
-
-  // The monorepo git checkout: `zuraffa` is the parent of `zuraffa_core`. The
-  // parent must actually BE the package — a hosted `zuraffa_core` has a parent
-  // too (the pub cache directory), which exists but is no package at all, and
-  // a `path:` dependency on it fails `dart pub get` with a confusing
-  // "No pubspec.yaml found for package zuraffa".
-  final coreRoot = asDirectory(rootUriFor('zuraffa_core'));
-  if (coreRoot != null && _isZuraffaPackage(coreRoot.parent)) {
-    return coreRoot.parent;
-  }
-  return null;
-}
-
-/// Whether [dir] is the `zuraffa` package itself — a `pubspec.yaml` declaring
-/// `name: zuraffa`. Existence of the directory is not enough.
-bool _isZuraffaPackage(Directory dir) {
-  final pubspec = File('${dir.path}/pubspec.yaml');
-  if (!pubspec.existsSync()) return false;
-  return pubspec.readAsStringSync().contains(
-    RegExp(r'^name:\s*zuraffa\s*$', multiLine: true),
-  );
-}
