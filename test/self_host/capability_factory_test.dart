@@ -303,14 +303,19 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 /// virtual clock in a test makes [schedule] and [tick] fire exactly
 /// when time is advanced, with zero wall-clock waits.
 final class ClockSchedulerProvider implements SchedulerService {
-  ClockSchedulerProvider(ClockService _clock) : _clock = _clock;
+  ClockSchedulerProvider(this._clock);
 
   final ClockService _clock;
 
   @override
   ZfaCancellation schedule(Duration delay, void Function() fire) {
     final cancellation = CancellationToken();
-    unawaited(_fireAfter(delay, cancellation, fire));
+    unawaited(
+      _fireAfter(delay, cancellation, fire).catchError(
+        (Object error, StackTrace stackTrace) =>
+            Zone.current.handleUncaughtError(error, stackTrace),
+      ),
+    );
     return cancellation;
   }
 
@@ -363,12 +368,10 @@ typedef FileRowsWriter = Future<void> Function(
 /// importing the persistence axis.
 final class FileKeyValueStoreProvider implements KeyValueStore {
   FileKeyValueStoreProvider({
-    required FileRowsReader rows,
-    required FileRowsWriter put,
-    String collection = 'key_value_store',
-  }) : rows = rows,
-       put = put,
-       collection = collection;
+    required this.rows,
+    required this.put,
+    this.collection = 'key_value_store',
+  });
 
   final FileRowsReader rows;
 
@@ -378,17 +381,24 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
 
   final Map<String, ZfaSignal<Object?>> _watchers = {};
 
+  final Map<String, int> _writes = {};
+
   @override
   Future<Result<Object?, AppFailure>> read(String key) async {
+    final seen = _writes[key] ?? 0;
     try {
       for (final row in await rows(collection)) {
         if (row['key'] == key) {
           final value = row['value'];
-          _watchers[key]?.value = value;
+          if ((_writes[key] ?? 0) == seen) {
+            _watchers[key]?.value = value;
+          }
           return Result<Object?, AppFailure>.ok(value);
         }
       }
-      _watchers[key]?.value = null;
+      if ((_writes[key] ?? 0) == seen) {
+        _watchers[key]?.value = null;
+      }
       return Result<Object?, AppFailure>.ok(null);
     } on Object catch (error, stackTrace) {
       return Result<Object?, AppFailure>.err(
@@ -404,6 +414,7 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
 
   @override
   Future<Result<void, AppFailure>> write(String key, Object? value) async {
+    _writes[key] = (_writes[key] ?? 0) + 1;
     try {
       await put(collection, key, <String, Object?>{'key': key, 'value': value});
       _watchers[key]?.value = value;
@@ -493,6 +504,10 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 /// A durable lease is renewed only when its record carries this id,
 /// so it must be stable for the process's whole life and distinct
 /// across processes; pass [ownerId] to override it in tests.
+///
+/// VM-only: reads `dart:io` ([Platform], [pid], [File]), so a web
+/// build cannot compile this provider; keep it out of a web
+/// manifest's capability list.
 final class ProcessIdempotencyOwnerProvider implements IdempotencyOwnerService {
   ProcessIdempotencyOwnerProvider({String? ownerId})
     : ownerId = ownerId ?? '${Platform.localHostname}-$pid-${_bootId()}';
@@ -500,12 +515,15 @@ final class ProcessIdempotencyOwnerProvider implements IdempotencyOwnerService {
   @override
   final String ownerId;
 
+  static final String _fallbackBootId = DateTime.now().microsecondsSinceEpoch
+      .toRadixString(16);
+
   static String _bootId() {
     final procBootId = File('/proc/sys/kernel/random/boot_id');
     if (procBootId.existsSync()) {
       return procBootId.readAsStringSync().trim();
     }
-    return DateTime.now().microsecondsSinceEpoch.toRadixString(16);
+    return _fallbackBootId;
   }
 }
 ''',

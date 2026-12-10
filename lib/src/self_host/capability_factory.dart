@@ -307,7 +307,11 @@ final class CapabilityFactory {
           '/// [ownerId] is this process\'s identity — `<host>-<pid>-<bootId>`.\n'
           '/// A durable lease is renewed only when its record carries this id,\n'
           '/// so it must be stable for the process\'s whole life and distinct\n'
-          '/// across processes; pass [ownerId] to override it in tests.',
+          '/// across processes; pass [ownerId] to override it in tests.\n'
+          '///\n'
+          '/// VM-only: reads `dart:io` ([Platform], [pid], [File]), so a web\n'
+          '/// build cannot compile this provider; keep it out of a web\n'
+          '/// manifest\'s capability list.',
     CapabilityProvider.clockScheduler =>
       '\n'
           '///\n'
@@ -568,7 +572,7 @@ final class CapabilityFactory {
           ..methods.addAll(_sessionMethods());
       case CapabilityProvider.processIdempotencyOwner:
         b
-          ..fields.add(
+          ..fields.addAll([
             Field(
               (f) => f
                 ..name = 'ownerId'
@@ -576,7 +580,17 @@ final class CapabilityFactory {
                 ..type = refer('String')
                 ..annotations.add(refer('override')),
             ),
-          )
+            Field(
+              (f) => f
+                ..name = '_fallbackBootId'
+                ..modifier = FieldModifier.final$
+                ..static = true
+                ..type = refer('String')
+                ..assignment = Code(
+                  'DateTime.now().microsecondsSinceEpoch.toRadixString(16)',
+                ),
+            ),
+          ])
           ..constructors.add(
             Constructor(
               (c) => c
@@ -602,8 +616,7 @@ final class CapabilityFactory {
                   'if (procBootId.existsSync()) {\n'
                   '  return procBootId.readAsStringSync().trim();\n'
                   '}\n'
-                  'return DateTime.now().microsecondsSinceEpoch'
-                  '.toRadixString(16);',
+                  'return _fallbackBootId;',
               returnType: 'String',
               override: false,
               static: true,
@@ -623,14 +636,7 @@ final class CapabilityFactory {
             Constructor(
               (c) => c
                 ..requiredParameters.add(
-                  Parameter(
-                    (p) => p
-                      ..name = '_clock'
-                      ..type = refer('ClockService'),
-                  ),
-                )
-                ..initializers.add(
-                  refer('_clock').assign(refer('_clock')).code,
+                  Parameter((p) => p..name = '_clock'..toThis = true),
                 ),
             ),
           )
@@ -638,7 +644,12 @@ final class CapabilityFactory {
             _method(
               'schedule',
               'final cancellation = CancellationToken();\n'
-                  'unawaited(_fireAfter(delay, cancellation, fire));\n'
+                  'unawaited(\n'
+                  '  _fireAfter(delay, cancellation, fire).catchError(\n'
+                  '    (Object error, StackTrace stackTrace) =>\n'
+                  '        Zone.current.handleUncaughtError(error, stackTrace),\n'
+                  '  ),\n'
+                  ');\n'
                   'return cancellation;',
               returnType: 'ZfaCancellation',
               params: [
@@ -749,6 +760,13 @@ final class CapabilityFactory {
                 ..type = refer('Map<String, ZfaSignal<Object?>>')
                 ..assignment = literalMap(<String, Object?>{}).code,
             ),
+            Field(
+              (f) => f
+                ..name = '_writes'
+                ..modifier = FieldModifier.final$
+                ..type = refer('Map<String, int>')
+                ..assignment = literalMap(<String, Object?>{}).code,
+            ),
           ])
           ..constructors.add(
             Constructor(
@@ -759,42 +777,42 @@ final class CapabilityFactory {
                       ..name = 'rows'
                       ..named = true
                       ..required = true
-                      ..type = refer('FileRowsReader'),
+                      ..toThis = true,
                   ),
                   Parameter(
                     (p) => p
                       ..name = 'put'
                       ..named = true
                       ..required = true
-                      ..type = refer('FileRowsWriter'),
+                      ..toThis = true,
                   ),
                   Parameter(
                     (p) => p
                       ..name = 'collection'
                       ..named = true
-                      ..type = refer('String')
+                      ..toThis = true
                       ..defaultTo = literalString('key_value_store').code,
                   ),
-                ])
-                ..initializers.addAll([
-                  refer('rows').assign(refer('rows')).code,
-                  refer('put').assign(refer('put')).code,
-                  refer('collection').assign(refer('collection')).code,
                 ]),
             ),
           )
           ..methods.addAll([
             _method(
               'read',
-              'try {\n'
+              'final seen = _writes[key] ?? 0;\n'
+                  'try {\n'
                   '  for (final row in await rows(collection)) {\n'
                   "    if (row['key'] == key) {\n"
                   "      final value = row['value'];\n"
-                  '      _watchers[key]?.value = value;\n'
+                  '      if ((_writes[key] ?? 0) == seen) {\n'
+                  '        _watchers[key]?.value = value;\n'
+                  '      }\n'
                   '      return Result<Object?, AppFailure>.ok(value);\n'
                   '    }\n'
                   '  }\n'
-                  '  _watchers[key]?.value = null;\n'
+                  '  if ((_writes[key] ?? 0) == seen) {\n'
+                  '    _watchers[key]?.value = null;\n'
+                  '  }\n'
                   '  return Result<Object?, AppFailure>.ok(null);\n'
                   '} on Object catch (error, stackTrace) {\n'
                   '  return Result<Object?, AppFailure>.err(\n'
@@ -811,7 +829,8 @@ final class CapabilityFactory {
             ),
             _method(
               'write',
-              'try {\n'
+              '_writes[key] = (_writes[key] ?? 0) + 1;\n'
+                  'try {\n'
                   '  await put(collection, key, <String, Object?>{\n'
                   "    'key': key,\n"
                   "    'value': value,\n"
