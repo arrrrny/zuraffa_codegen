@@ -98,6 +98,7 @@ const List<String> _gateFloorExamples = <String>[
   'entity',
   'form',
   'i18n',
+  'repository',
   'route',
   'skin',
   'theme',

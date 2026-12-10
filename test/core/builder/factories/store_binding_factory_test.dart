@@ -1,0 +1,246 @@
+import 'package:code_builder/code_builder.dart';
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/store_binding_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
+
+/// The store-binding emitter (zuraffa_codegen#231).
+///
+/// The issue's defect is that nothing binds a generated repository to the v8
+/// store: a consumer app has no generated path from "I declared an entity" to
+/// "its data lives in a `ZfaStore`, is persisted by a generated adapter, and
+/// syncs through the outbox". These assertions pin the shape that closes it —
+/// a `<Entity>Repository` implementation answered by a `ZfaStoreAdapter<T>`,
+/// plus the DI registration that binds the descriptor and resolves the
+/// generated persistence adapter.
+void main() {
+  /// Emits [spec] into one compilation unit the way the plugin does.
+  String emit(Spec spec) => CodeBuilderFactory.emit(
+    Library(
+      (b) => b
+        ..directives.addAll([
+          Directive.import(SpecUrls.zuraffa),
+          Directive.import('dart:async'),
+          Directive.import('../../domain/entities/product/product.dart'),
+          Directive.import('../../domain/repositories/product_repository.dart'),
+        ])
+        ..body.add(spec),
+    ),
+  );
+
+  group('store-bound data source', () {
+    test('implements the entity repository over a store adapter', () {
+      final source = emit(StoreBindingFactory.dataSource('Product'));
+
+      expect(
+        source,
+        contains(
+          'final class StoreProductDataSource implements '
+          'ProductRepository',
+        ),
+      );
+      // The adapter IS the seam: a concrete datasource field would be ZFA005's
+      // drift, and a consumer could not hand the app's own adapter in.
+      expect(source, contains('final ZfaStoreAdapter<Product> adapter;'));
+      expect(source, contains('this.adapter'));
+    });
+
+    test('folds a missing read onto store.missing instead of throwing', () {
+      final source = emit(StoreBindingFactory.dataSource('Product'));
+
+      expect(source, contains('final result = await adapter.read(id);'));
+      expect(source, contains('AppFailure.notFound('));
+      expect(source, contains("code: 'store.missing'"));
+    });
+
+    test('answers query and watch through the adapter snapshot', () {
+      final source = emit(StoreBindingFactory.dataSource('Product'));
+
+      expect(source, contains('Result<List<Product>, AppFailure>> query('));
+      expect(
+        source,
+        contains('Stream<Result<List<Product>, AppFailure>> watch('),
+      );
+      expect(source, contains('Future<void> dispose()'));
+    });
+
+    test('writes go through the adapter and notify watchers', () {
+      final source = emit(StoreBindingFactory.dataSource('Product'));
+
+      expect(source, contains('await adapter.upsert(entity)'));
+      expect(source, contains('await adapter.patch(id, delta)'));
+      expect(source, contains('await adapter.delete(id)'));
+      expect(source, contains('void _notify()'));
+    });
+
+    test('--sync wraps writes through the outbox by trace id', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+
+      expect(source, contains('ZfaSyncOutbox<Product, Object>? outbox'));
+      expect(source, contains('ProductPatch.diff('));
+      expect(source, contains('requestId: ctx.traceId'));
+    });
+
+    test('a failed pre-read returns before the write, never create', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+      final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+      expect(source, isNot(contains('Err() => null')));
+      expect(
+        normalized,
+        contains(
+          'final Product? prior; switch (previous) { '
+          'case Ok(:final value): prior = value; '
+          'case Err(:final failure): '
+          'return Result<Product, AppFailure>.err(failure); }',
+        ),
+      );
+    });
+
+    test('an outbox failure is folded into Result after notifying', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+      final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+      expect(
+        normalized,
+        contains(
+          '} on Object catch (error, stackTrace) { _notify(); '
+          'return Result<Product, AppFailure>.err( '
+          'AppFailure.from(error, stackTrace), ); }',
+        ),
+      );
+    });
+
+    test('a watch completes when the data source is disposed', () {
+      final source = emit(StoreBindingFactory.dataSource('Product'));
+
+      expect(
+        source.replaceAll(RegExp(r'\s+'), ' '),
+        contains('onDone: () { controller.close(); },'),
+      );
+    });
+
+    test('without --sync the emission carries no outbox at all', () {
+      final source = emit(StoreBindingFactory.dataSource('Product'));
+
+      expect(source, isNot(contains('ZfaSyncOutbox')));
+      expect(source, isNot(contains('ProductPatch')));
+    });
+
+    test('is byte-deterministic', () {
+      final first = emit(StoreBindingFactory.dataSource('Product', sync: true));
+      final second = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+
+      expect(second, first);
+    });
+  });
+
+  group('persistence registration', () {
+    test('sqlite binds the descriptor and hydrates the generated adapter', () {
+      final source = emit(
+        StoreBindingFactory.registration('Product', StorePersistence.sqlite),
+      );
+
+      expect(
+        source,
+        contains('container.registry.register(Product.descriptor)'),
+      );
+      expect(source, contains('SqliteStoreDataSource<Product>('));
+      expect(source, contains('container.requireStore(),'));
+      expect(source, contains('rows: rows,'));
+      expect(source, contains('await adapter.load()'));
+      expect(source, contains('return StoreProductDataSource(adapter);'));
+    });
+
+    test('fileWal resolves the file-WAL adapter', () {
+      final source = emit(
+        StoreBindingFactory.registration('Product', StorePersistence.fileWal),
+      );
+
+      expect(source, contains('FileWalStoreDataSource<Product>('));
+      expect(source, contains('required PersistentStoreRows rows'));
+    });
+
+    test('inMemory needs no rows driver and no hydration', () {
+      final source = emit(
+        StoreBindingFactory.registration('Product', StorePersistence.inMemory),
+      );
+
+      expect(source, contains('InMemoryStoreDataSource<Product>('));
+      expect(source, isNot(contains('PersistentStoreRows')));
+      expect(source, isNot(contains('load()')));
+    });
+
+    test('the registration names the store-bound data source it returns', () {
+      final source = emit(
+        StoreBindingFactory.registration('Product', StorePersistence.sqlite),
+      );
+
+      expect(
+        source,
+        contains('Future<StoreProductDataSource> registerProduct('),
+      );
+      expect(source, isNot(contains('registerStoreAdapter')));
+    });
+
+    test('--sync threads the outbox through the registration', () {
+      final source = emit(
+        StoreBindingFactory.registration(
+          'Product',
+          StorePersistence.sqlite,
+          sync: true,
+        ),
+      );
+
+      expect(source, contains('ZfaSyncOutbox<Product, Object>? outbox'));
+      expect(
+        source,
+        contains('return StoreProductDataSource(adapter, outbox: outbox);'),
+      );
+    });
+
+    test('without --sync the registration takes no outbox', () {
+      final source = emit(
+        StoreBindingFactory.registration('Product', StorePersistence.sqlite),
+      );
+
+      expect(source, isNot(contains('ZfaSyncOutbox')));
+      expect(source, isNot(contains('outbox')));
+    });
+  });
+
+  group('mechanism parsing', () {
+    test('parses the three declared mechanisms', () {
+      expect(StorePersistence.parse('sqlite'), StorePersistence.sqlite);
+      expect(StorePersistence.parse('fileWal'), StorePersistence.fileWal);
+      expect(StorePersistence.parse('inMemory'), StorePersistence.inMemory);
+    });
+
+    test('rejects a mechanism the adapter set does not define', () {
+      expect(
+        () => StorePersistence.parse('hiveCe'),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('every mechanism names the adapter class the facade exports', () {
+      expect(StorePersistence.sqlite.adapterClassName, 'SqliteStoreDataSource');
+      expect(
+        StorePersistence.fileWal.adapterClassName,
+        'FileWalStoreDataSource',
+      );
+      expect(
+        StorePersistence.inMemory.adapterClassName,
+        'InMemoryStoreDataSource',
+      );
+    });
+  });
+}

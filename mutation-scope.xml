@@ -26,6 +26,7 @@
 <mutations version="1.2">
   <files>
     <file>lib/src/core/builder/factories/repository_factory.dart</file>
+    <file>lib/src/core/builder/factories/store_binding_factory.dart</file>
     <file>lib/src/core/builder/factories/route_factory.dart</file>
     <file>lib/src/core/builder/factories/service_factory.dart</file>
     <file>lib/src/core/builder/factories/usecase_factory.dart</file>

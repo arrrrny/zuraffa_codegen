@@ -8,6 +8,7 @@ import 'package:zuraffa_codegen/src/make/make_runner.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/cli/process_manager.dart';
+import 'package:zuraffa_codegen/src/cli/make_command.dart';
 
 import '../support/consumer_package.dart';
 import '../support/fake_zfa_process_manager.dart';
@@ -49,6 +50,8 @@ void main() {
 
   setUp(() => temp = Directory.systemTemp.createTempSync('zfa_make_'));
   tearDown(() => temp.deleteSync(recursive: true));
+
+  storeAxisTests();
 
   group('parseStepToken', () {
     test('splits plugin and target', () {
@@ -405,3 +408,119 @@ void main() {
 }
 
 String packageConfigParent(String root) => '$root/.dart_tool';
+
+/// The store axes on the command line (zuraffa_codegen#231).
+///
+/// `zfa make repository:Product --store --persistence=sqlite --sync` is the
+/// issue's own spelling. The flags fold into the step's `--spec` payload, so the
+/// grammar stays one surface: a flag run and an equivalent `--spec` run plan the
+/// same files.
+void storeAxisTests() {
+  group('store axes', () {
+    late Directory root;
+    late StringBuffer err;
+
+    setUp(() {
+      root = Directory.systemTemp.createTempSync('zfa_make_store_');
+      err = StringBuffer();
+    });
+    tearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+    });
+
+    Future<int> invoke(List<String> args) => makeCommand(root: root.path).run(
+      args,
+      CliRunContext(stdout: StringBuffer(), stderr: err, cwd: root.path),
+    );
+
+    /// The same call through [CliRunner], which is what maps a thrown
+    /// `CliUsageException` onto exit 2 with its `--> fix:` line — the grammar
+    /// errors below are graded there, not by the command function alone.
+    Future<int> invokeViaRunner(List<String> args) {
+      final runner = CliRunner()..add(makeCommand(root: root.path));
+      return runner.run(
+        <String>['make', ...args, '-C', root.path],
+        out: StringBuffer(),
+        err: err,
+      );
+    }
+
+    test('the flags write the contract, the data source and the registration', () async {
+      final code = await invoke(<String>[
+        'repository:Product',
+        '--store',
+        '--persistence=sqlite',
+        '--sync',
+      ]);
+
+      expect(code, ExitProtocol.success, reason: err.toString());
+      for (final path in <String>[
+        'lib/src/domain/repositories/product_repository.dart',
+        'lib/src/data/datasources/store_product_data_source.dart',
+        'lib/src/di/product_registration.dart',
+      ]) {
+        expect(File('${root.path}/$path').existsSync(), isTrue, reason: path);
+      }
+      expect(
+        File(
+          '${root.path}/lib/src/data/datasources/store_product_data_source.dart',
+        ).readAsStringSync(),
+        contains('ZfaSyncOutbox<Product, Object>'),
+      );
+    });
+
+    test('an unknown persistence mechanism is a usage error', () async {
+      final code = await invokeViaRunner(<String>[
+        'repository:Product',
+        '--persistence=hiveCe',
+      ]);
+
+      expect(code, ExitProtocol.usage);
+      expect(err.toString(), contains('unknown persistence "hiveCe"'));
+    });
+
+    test('an axis before its step is a usage error', () async {
+      final code = await invokeViaRunner(<String>[
+        '--store',
+        'repository:Product',
+      ]);
+
+      expect(code, ExitProtocol.usage);
+      expect(err.toString(), contains('--store must follow a plugin step'));
+    });
+
+    test(
+      'an axis binds to a repository step, not whatever came last',
+      () async {
+        final code = await invokeViaRunner(<String>[
+          'repository:Product',
+          '--then',
+          'entity:Order',
+          '--store',
+        ]);
+
+        expect(code, ExitProtocol.usage);
+        expect(
+          err.toString(),
+          contains('--store must follow a repository step, not entity:Order'),
+        );
+      },
+    );
+
+    test('the spaced spelling plans the same registration', () async {
+      final code = await invoke(<String>[
+        'repository:Order',
+        '--store',
+        '--persistence',
+        'fileWal',
+      ]);
+
+      expect(code, ExitProtocol.success, reason: err.toString());
+      expect(
+        File('${root.path}/lib/src/di/order_registration.dart')
+            .readAsStringSync(),
+        contains('FileWalStoreDataSource<Order>'),
+      );
+    });
+  });
+}
