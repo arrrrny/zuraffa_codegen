@@ -262,7 +262,6 @@ final class CountingSyncCatalogUseCase extends ZfaUseCase<SyncCatalogIntent, int
           outputType: 'int',
           useCaseParamName: 'syncCatalogUseCase',
           useCaseType: 'ZfaUseCase<SyncCatalogIntent, int>',
-          replaySafe: true,
           importUris: <String>['support.dart'],
         ),
       ],

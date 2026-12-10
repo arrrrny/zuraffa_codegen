@@ -81,7 +81,6 @@ final class SupervisedIntentBindingSpec {
     required this.outputType,
     required this.useCaseParamName,
     required this.useCaseType,
-    this.replaySafe = false,
     this.importUris = const <String>[],
   });
 
@@ -99,9 +98,6 @@ final class SupervisedIntentBindingSpec {
 
   /// The use case's static type.
   final String useCaseType;
-
-  /// Whether recovery may replay the intent after an uncertain outcome.
-  final bool replaySafe;
 
   /// The libraries declaring [intentType] and [outputType].
   final List<String> importUris;
@@ -256,10 +252,7 @@ final class DiBootstrapFactory {
       ..fields.add(_finalField('_closeStorage', 'Future<void> Function()'))
       // Q26: recovery outcomes are retained for the application to inspect.
       ..fields.add(
-        _finalField(
-          'startupTaskRecoveryResults',
-          'List<ZfaTaskRecoveryOutcome>',
-        ),
+        _finalField('startupTaskRecoveryResults', 'List<ZfaTaskResumeOutcome>'),
       )
       ..constructors.add(
         Constructor((c) {
@@ -420,7 +413,7 @@ final class DiBootstrapFactory {
     '  }',
     '  final startupTaskRecoveryResults = recoverOnStartup',
     '      ? await taskRunner.resumeAll(effectiveContext)',
-    '      : <ZfaTaskRecoveryOutcome>[];',
+    '      : <ZfaTaskResumeOutcome>[];',
     '',
     '  return ${spec.className}._(',
     for (final field in _runtimeFields) '    ${field.name}: ${field.name},',
@@ -484,7 +477,6 @@ final class DiBootstrapFactory {
       '          mode: ZorphyWireMode.strict,',
       '        ).getOrThrow(),',
       '    useCase: ${intent.useCaseParamName},',
-      '    replaySafe: ${intent.replaySafe},',
       '  );',
     ],
   ];

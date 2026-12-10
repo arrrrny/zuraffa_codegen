@@ -85,7 +85,7 @@ void main() {
       expect(
         code,
         contains(
-          'Future<List<ZfaTaskRecoveryOutcome>> resumeAll(ZfaContext context)',
+          'Future<List<ZfaTaskResumeOutcome>> resumeAll(ZfaContext context)',
         ),
       );
       expect(code, contains('return runner.resumeAll(context);'));

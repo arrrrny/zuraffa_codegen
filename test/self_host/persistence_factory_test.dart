@@ -230,6 +230,11 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
     if (_changes.isClosed) return;
     _changes.add(null);
   }
+
+  /// Answers [readAll] for the in-memory mechanism: no backing driver persists rows, so there is nothing to hydrate or mirror.
+  Future<Result<List<T>, AppFailure>> load() async {
+    return readAll();
+  }
 }
 ''');
     });
