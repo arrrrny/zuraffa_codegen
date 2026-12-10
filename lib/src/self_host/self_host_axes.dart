@@ -1,7 +1,7 @@
 /// The Layer 3 axis vocabulary `zfa self-host emit|verify --axes` selects
 /// (issue #201).
 ///
-/// `zfa self-host emit` composed all five axis factories unconditionally, so a
+/// `zfa self-host emit` composed every axis factory unconditionally, so a
 /// consumer whose per-axis chain moves the codegen pin **one axis at a time**
 /// could not land a single step: the first step that moved the pin took the
 /// whole facade with it (`arrrrny/zuraffa#2367`, the option-1 decision record).
@@ -49,7 +49,11 @@ enum SelfHostAxis {
 
   /// The proof harness and world differential gate (`lib/src/testing/**` plus
   /// the `lib/zuraffa_testing.dart` barrel).
-  testing('testing');
+  testing('testing'),
+
+  /// The `ZfaRoute` runtime a generated `<View>Route` binds against
+  /// (`lib/src/route/**`, issue #239).
+  route('route');
 
   const SelfHostAxis(this.wireName);
 
@@ -63,6 +67,7 @@ enum SelfHostAxis {
     SelfHostAxis.link,
     SelfHostAxis.di,
     SelfHostAxis.testing,
+    SelfHostAxis.route,
   ];
 
   /// Every axis — what an absent `--axes` means.
@@ -72,6 +77,7 @@ enum SelfHostAxis {
     SelfHostAxis.link,
     SelfHostAxis.di,
     SelfHostAxis.testing,
+    SelfHostAxis.route,
   };
 
   /// Resolves a wire [name] to its axis, or `null` when [name] is no axis.

@@ -106,6 +106,7 @@ export 'package:zuraffa_core/zuraffa_core.dart'
     show
         AppFailure,
         AsyncSlice,
+        BoundaryViolationFailure,
         FileWalPersistenceDescriptor,
         HiveCePersistenceDescriptor,
         InMemoryPersistenceDescriptor,
