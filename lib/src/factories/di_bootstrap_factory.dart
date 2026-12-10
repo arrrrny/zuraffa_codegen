@@ -123,6 +123,10 @@ final class SupervisedIntentBindingSpec {
 @immutable
 final class DiBootstrapSpec {
   /// Creates a bootstrap spec.
+  ///
+  /// [contract] wins over [singletonPolicy] / [recoveryPolicy] when given: a
+  /// self-host contract is the source of the policy values, and the explicit
+  /// parameters exist for a spec built without one.
   const DiBootstrapSpec({
     this.className = 'ZuraffaBootstrap',
     this.jsonlStorageImport = 'jsonl_durable_storage.dart',
@@ -132,10 +136,13 @@ final class DiBootstrapSpec {
     this.externalDependencies = const <String, String>{},
     this.extraImports = const <String>[],
     this.defaultIdempotencyTtl = const Duration(hours: 24),
-    this.singletonPolicy = const ZfaSingletonPolicy.eager(),
-    this.recoveryPolicy = const ZfaRecoveryPolicy.recoverOnStartup(),
+    ZfaSingletonPolicy singletonPolicy = const ZfaSingletonPolicy.eager(),
+    ZfaRecoveryPolicy recoveryPolicy =
+        const ZfaRecoveryPolicy.recoverOnStartup(),
     this.includeContainer = true,
-  });
+    this.contract,
+  }) : _singletonPolicy = singletonPolicy,
+       _recoveryPolicy = recoveryPolicy;
 
   /// The emitted class name; a PascalCase identifier without `Impl`.
   final String className;
@@ -163,15 +170,24 @@ final class DiBootstrapSpec {
   /// The default TTL committed idempotency records are compacted after.
   final Duration defaultIdempotencyTtl;
 
+  final ZfaSingletonPolicy _singletonPolicy;
+
+  final ZfaRecoveryPolicy _recoveryPolicy;
+
+  /// The self-host contract this spec's policies come from, if any.
+  final ZfaDiBootstrapDescriptor? contract;
+
   /// The singleton policy the emitted `run` defaults to (ZFC-D1).
   ///
   /// A policy value, never a behavioural `bool`: the emitted `switch` over it
   /// is exhaustive, so a third policy cannot be added without revisiting the
   /// composition root.
-  final ZfaSingletonPolicy singletonPolicy;
+  ZfaSingletonPolicy get singletonPolicy =>
+      contract?.singletonPolicy ?? _singletonPolicy;
 
   /// The recovery policy the emitted `run` defaults to (ZFC-D1).
-  final ZfaRecoveryPolicy recoveryPolicy;
+  ZfaRecoveryPolicy get recoveryPolicy =>
+      contract?.recoveryPolicy ?? _recoveryPolicy;
 
   /// Whether the emitted bootstrap library declares [ZfaContainer] itself.
   ///
@@ -179,22 +195,6 @@ final class DiBootstrapSpec {
   /// it, so it sets this to `false`; an application receives one bootstrap
   /// library, so it keeps the default `true`.
   final bool includeContainer;
-
-  /// This spec with its policy defaults taken from a self-host contract.
-  DiBootstrapSpec withContract(ZfaDiBootstrapDescriptor contract) =>
-      DiBootstrapSpec(
-        className: className,
-        jsonlStorageImport: jsonlStorageImport,
-        sqliteStorageImport: sqliteStorageImport,
-        durableUseCases: durableUseCases,
-        supervisedIntents: supervisedIntents,
-        externalDependencies: externalDependencies,
-        extraImports: extraImports,
-        defaultIdempotencyTtl: defaultIdempotencyTtl,
-        singletonPolicy: contract.singletonPolicy,
-        recoveryPolicy: contract.recoveryPolicy,
-        includeContainer: includeContainer,
-      );
 }
 
 /// AST-based generator emitting `ZuraffaBootstrap` (#106) via `code_builder`.
@@ -254,13 +254,14 @@ final class DiBootstrapFactory {
     required String coreVersion,
     List<DiArtifact> artifacts = DiArtifact.values,
   }) {
-    final bootstrapSpec = const DiBootstrapSpec(
+    final bootstrapSpec = DiBootstrapSpec(
       includeContainer: false,
       jsonlStorageImport:
           '../infrastructure/durable/jsonl_durable_storage.dart',
       sqliteStorageImport:
           '../infrastructure/durable/sqlite_durable_storage.dart',
-    ).withContract(spec.diContract);
+      contract: spec.diContract,
+    );
     final files = <String, String>{
       for (final artifact in artifacts)
         'lib/src/di/${_moduleStem(artifact)}.dart': _emitArtifact(
@@ -325,6 +326,7 @@ final class DiBootstrapFactory {
   /// `zorphy_annotation` supplies `ZorphyIntentBase` for the
   /// supervised-intent type arguments.
   List<String> _imports(DiBootstrapSpec spec) => <String>{
+    'dart:async',
     'dart:io',
     'package:zorphy_annotation/zorphy_annotation.dart',
     'package:zuraffa_core/durable.dart',
@@ -790,7 +792,9 @@ final class DiBootstrapFactory {
     '    }',
     '    hydratedEntities += loaded.valueOrNull?.length ?? 0;',
     '  }',
-    '  final pendingTasks = await taskStorage.listIncompleteTasks();',
+    '  final pendingTasks = recovery is RecoverOnStartupPolicy',
+    '      ? await taskStorage.listIncompleteTasks()',
+    '      : const <ZfaTaskRecord>[];',
     '  final pool = recoveryPool ?? ZfaPool(resumeConcurrency);',
     '  final durationsMillis = <String, int>{};',
     '  final settled = await Future.wait(',
@@ -801,10 +805,16 @@ final class DiBootstrapFactory {
     // startup report needs would be lost.
     '        pool.withResource<ZfaTaskResumeOutcome>(() async {',
     '          final taskWatch = Stopwatch()..start();',
+    '          final taskContext = effectiveContext.child();',
     '          try {',
     '            return await taskRunner',
-    '                .resumeOne(record, effectiveContext)',
+    '                .resumeOne(record, taskContext)',
     '                .timeout(perTaskDeadline);',
+    '          } on TimeoutException {',
+    // A timeout stops only the WAIT. Cancelling the per-task child is what
+    // stops the still-running resume at its next cooperative checkpoint.
+    '            taskContext.cancellation.cancel();',
+    '            rethrow;',
     '          } finally {',
     '            durationsMillis[record.taskId] =',
     '                taskWatch.elapsedMilliseconds;',

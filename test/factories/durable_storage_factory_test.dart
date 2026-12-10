@@ -595,6 +595,52 @@ void main() {
         },
       );
 
+      // 2c. A torn last write is a crash artifact, not corruption: it is
+      //     discarded at open AND removed from the file. Left on disk, the next
+      //     append would place valid records after it and the following open
+      //     would refuse the whole store as corrupt.
+      test(
+        'discards a torn WAL tail at open and keeps the next append readable',
+        () async {
+          if (backend.name != 'JsonlDurableStorage') return;
+          final dir = await _freshDir('zfa_torn_tail_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          ZfaTaskRecord record(String id) => ZfaTaskRecord.fromTrusted(
+            taskId: id,
+            taskName: 'TornTask',
+            taskVersion: 1,
+            status: ZfaTaskStatus.running,
+            initialWireInput: const <String, Object?>{},
+            ownerId: '',
+            leaseExpiresAtMillis: 0,
+          );
+
+          final first = await backend.openStorage(backingFile);
+          await (first as ZfaTaskStorage).upsertTask(record('torn-1'));
+          await backend.closeStorage(first);
+
+          // The crash-interrupted write: a prefix of an envelope, no newline.
+          await backingFile.writeAsString(
+            '{"kind":"task","op":"upsert","id":"torn',
+            mode: FileMode.append,
+          );
+
+          final second = await backend.openStorage(backingFile);
+          await (second as ZfaTaskStorage).upsertTask(record('torn-2'));
+          await backend.closeStorage(second);
+
+          // Before the fix this open throws: the torn line is no longer last.
+          final third = await backend.openStorage(backingFile);
+          final incomplete = await (third as ZfaTaskStorage)
+              .listIncompleteTasks();
+          expect(
+            incomplete.map((r) => r.taskId),
+            containsAll(<String>['torn-1', 'torn-2']),
+          );
+          await backend.closeStorage(third);
+        },
+      );
+
       // 2b. The stale-lock half of single ownership: a lock left behind by a
       //     CRASHED holder names a pid that no longer exists, and `open()`
       //     must reclaim it. This is what makes crash recovery possible at

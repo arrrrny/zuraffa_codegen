@@ -1055,6 +1055,7 @@ ${backend == DurableStorageBackend.jsonl ? "await _file.writeAsString('\${jsonEn
   String _strictReplayBody() => '''
 final lines = await _readLines();
 final lastContentIndex = lines.lastIndexWhere((line) => line.trim().isNotEmpty);
+var discardedTornTail = false;
 for (var index = 0; index < lines.length; index++) {
   final trimmed = lines[index].trim();
   if (trimmed.isEmpty) continue;
@@ -1064,7 +1065,10 @@ for (var index = 0; index < lines.length; index++) {
   } on FormatException {
     // A torn last write: the crash-interrupted tail is discarded, the
     // committed prefix replays exactly.
-    if (index == lastContentIndex) continue;
+    if (index == lastContentIndex) {
+      discardedTornTail = true;
+      continue;
+    }
     throw AppFailure.storage(
       message: 'Corrupt durable record at line \${index + 1} of '
           '\${_file.path}: not JSON',
@@ -1110,6 +1114,12 @@ _walMaxSequence = _journal.values.fold<int>(
   0,
   (max, r) => r.sequence > max ? r.sequence : max,
 );
+if (discardedTornTail) {
+  // The torn line was only skipped in memory. Left on disk, the next append
+  // would place valid records after it and the next open would refuse the
+  // whole store as corrupt; rewrite the committed state while it is clean.
+  await _rewrite();
+}
 ''';
 
   /// SQLite persists through its own tables ([_appendSection]); its database

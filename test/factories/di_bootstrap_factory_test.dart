@@ -110,7 +110,7 @@ void main() {
       expect(emitted, contains('supervisor.recover(effectiveContext)'));
       // #233: the resume sweep is bounded per task, never the unbounded
       // sequential resumeAll.
-      expect(emitted, contains('.resumeOne(record, effectiveContext)'));
+      expect(emitted, contains('.resumeOne(record, taskContext)'));
       expect(emitted, isNot(contains('taskRunner.resumeAll(')));
       expect(emitted, contains('pool.withResource<ZfaTaskResumeOutcome>('));
 
