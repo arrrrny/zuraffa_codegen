@@ -230,6 +230,11 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
     if (_changes.isClosed) return;
     _changes.add(null);
   }
+
+  /// Answers [readAll] for the in-memory mechanism: no backing driver persists rows, so there is nothing to hydrate or mirror.
+  Future<Result<List<T>, AppFailure>> load() async {
+    return readAll();
+  }
 }
 ''');
     });
@@ -619,6 +624,33 @@ final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
 
   @override
   Object principalKeyOf(Widget entity) => entity.id;
+
+  // zorphy_annotation 3.3.3 moved the scalar pair onto
+  // `ZorphySingleKeyDescriptor` and put the composite-safe surface on the base,
+  // so a double has to answer both.
+  @override
+  List<Field<Widget, Object?>> get principalKeyFields =>
+      <Field<Widget, Object?>>[principalKeyField];
+
+  @override
+  Map<String, Object?> encodeKey(Widget entity) => <String, Object?>{
+    principalKeyField.name: entity.id,
+  };
+
+  @override
+  ZorphyBoundaryResult<void> validateKey(Widget entity) =>
+      const BoundaryOk<void>(null);
+
+  @override
+  String keyDigest(Widget entity) {
+    final String text = '${entity.id}';
+    final String name = principalKeyField.name;
+    return '${name.length}:$name^@=${text.length}:$text|';
+  }
+
+  @override
+  Object? keyComponent(Widget entity, String field) =>
+      field == principalKeyField.name ? entity.id : null;
 
   @override
   Field<Widget, Object?>? fieldByPath(String jsonPointer) => null;

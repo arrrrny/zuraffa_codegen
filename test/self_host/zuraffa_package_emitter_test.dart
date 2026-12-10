@@ -63,6 +63,8 @@ void main() {
       expect(paths, contains('lib/src/link/in_process_zfa_link.dart'));
       expect(paths, contains('lib/src/di/zfa_container.dart'));
       expect(paths, contains('lib/zuraffa_testing.dart'));
+      // The route contract the emitted route surface binds to (issue #239).
+      expect(paths, contains('lib/src/route/route_runtime.dart'));
     });
 
     test('the pubspec dependency set is exactly what the files import', () {
@@ -171,6 +173,7 @@ void main() {
         contains("export 'src/capabilities/system_clock_provider.dart';"),
       );
       expect(barrel, contains("export 'src/di/zfa_container.dart';"));
+      expect(barrel, contains("export 'src/route/route_runtime.dart';"));
     });
 
     test('the barrel exports emitted lib modules only', () {
@@ -477,6 +480,32 @@ final class SystemClockProvider implements ClockService {
         barrel.replaceAll(RegExp(r'\s+'), ' '),
         contains("export 'package:zuraffa_core/zuraffa_core.dart' show "),
       );
+    });
+
+    test('the barrel re-exports every emitted durable-substrate provider', () {
+      const durable = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: ['Result', 'ZfaContext'],
+        capabilities: [
+          CapabilityDescriptor(name: 'idempotency_owner'),
+          CapabilityDescriptor(name: 'scheduler'),
+          CapabilityDescriptor(name: 'key_value_store'),
+        ],
+        bridges: [],
+      );
+      final barrel = emitMap(durable)['lib/zuraffa.dart']!;
+      for (final module in <String>[
+        'process_idempotency_owner_provider',
+        'clock_scheduler_provider',
+        'in_memory_key_value_store_provider',
+        'file_key_value_store_provider',
+      ]) {
+        expect(
+          barrel,
+          contains("export 'src/capabilities/$module.dart';"),
+          reason: 'the barrel must export the emitted $module',
+        );
+      }
     });
 
     test('the subset pubspec declares only what its own files import', () {

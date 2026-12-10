@@ -194,7 +194,7 @@ void main() {
         expect(
           source,
           contains(
-            'final List<ZfaTaskRecoveryOutcome> '
+            'final List<ZfaTaskResumeOutcome> '
             'startupTaskRecoveryResults',
           ),
         );
@@ -214,11 +214,18 @@ void main() {
         expect(source, contains('bool recoverOnStartup = true'));
       });
 
-      test('threads an optional ownerId into the emitted run, defaulting to '
-          'this process id', () {
-        final source = _bootstrap(_spec());
-        expect(source, contains('String? ownerId'));
-        expect(source, contains('ownerId: ownerId ?? pid.toString()'));
+      test('maps the ZFC-D1 policies onto the emitted bool defaults', () {
+        final source = _bootstrap(
+          _spec(
+            diContract: ZfaDiBootstrapDescriptor.fromTrusted(
+              entrypoint: 'bootstrap',
+              singletonPolicy: ZfaSingletonPolicy.lazy(),
+              recoveryPolicy: ZfaRecoveryPolicy.deferRecovery(),
+            ),
+          ),
+        );
+        expect(source, contains('bool eagerSingletons = false'));
+        expect(source, contains('bool recoverOnStartup = false'));
       });
 
       test('registers supervised use cases through the supervisor (Q25)', () {
@@ -232,13 +239,43 @@ void main() {
         expect(source, contains('registerUseCases?.call(supervisor);'));
         expect(source, contains('ZfaTaskRegistry()'));
         expect(source, contains('ZfaIdempotencyStore('));
-        expect(source, contains('ownerId: effectiveContext.traceId'));
+        // The startup trace id is per-operation; the owner is per-process
+        // (#347). No emitted bootstrap leases idempotency under the trace.
+        expect(source, isNot(contains('ownerId: effectiveContext.traceId')));
         expect(source, contains('compactOlderThan('));
         expect(
           source,
           contains('void Function(ZfaSupervisor supervisor)? registerUseCases'),
         );
       });
+
+      test(
+        'leases tasks and idempotency under ONE owner, read from '
+        'IdempotencyOwnerService and supplied by the host (#347)',
+        () {
+          final source = _bootstrap(_spec());
+
+          // No emitted bootstrap passes the startup trace id as an owner.
+          expect(
+            source,
+            isNot(matches(RegExp(r'ownerId:\s*[^,\n]*traceId'))),
+          );
+
+          // The host supplies the identity, and both lease-holding seams
+          // read the SAME expression.
+          expect(source, matches(RegExp(r'String\?\s+ownerId')));
+          final owners = RegExp(r'ownerId: ([^,\n]+),')
+              .allMatches(source)
+              .map((match) => match.group(1)!.trim())
+              .toList();
+          expect(owners, hasLength(2));
+          expect(owners[0], owners[1]);
+          expect(owners[0], contains('ownerId'));
+
+          // The identity comes from the kernel's owner port.
+          expect(source, contains('implements IdempotencyOwnerService'));
+        },
+      );
 
       test('the durable surfaces are public final fields on the bootstrap', () {
         final source = _bootstrap(_spec());
@@ -414,7 +451,7 @@ final class ZuraffaBootstrap {
     required ZfaWalJournal walJournal,
     required ZfaOutboxStorage outboxStorage,
     required Future<void> Function() closeStorage,
-    required List<ZfaTaskRecoveryOutcome> startupTaskRecoveryResults,
+    required List<ZfaTaskResumeOutcome> startupTaskRecoveryResults,
   }) : _container = _container,
        _registry = _registry,
        taskRegistry = taskRegistry,
@@ -444,7 +481,7 @@ final class ZuraffaBootstrap {
 
   final Future<void> Function() _closeStorage;
 
-  final List<ZfaTaskRecoveryOutcome> startupTaskRecoveryResults;
+  final List<ZfaTaskResumeOutcome> startupTaskRecoveryResults;
 
   static Future<ZuraffaBootstrap> run(
     List<ZorphyEntityDescriptor> descriptors, {
@@ -499,15 +536,16 @@ final class ZuraffaBootstrap {
         );
     }
     try {
+      final owner = _ProcessOwner(ownerId ?? pid.toString());
       final taskRegistry = ZfaTaskRegistry();
       final taskRunner = ZfaTaskRunner(
         storage: taskStorage,
         registry: taskRegistry,
-        ownerId: ownerId ?? pid.toString(),
+        ownerId: owner.ownerId,
       );
       final idempotencyStore = ZfaIdempotencyStore(
         storage: idempotencyStorage,
-        ownerId: effectiveContext.traceId,
+        ownerId: owner.ownerId,
       );
       final intentRegistry = ZfaIntentRegistry();
       final walJournal = ZfaWalJournal(journalStorage, intentRegistry);
@@ -528,7 +566,7 @@ final class ZuraffaBootstrap {
       }
       final startupTaskRecoveryResults = recoverOnStartup
           ? await taskRunner.resumeAll(effectiveContext)
-          : <ZfaTaskRecoveryOutcome>[];
+          : <ZfaTaskResumeOutcome>[];
       await idempotencyStore.compactOlderThan(
         const Duration(hours: 24),
         context: effectiveContext,
@@ -577,19 +615,25 @@ final class ZuraffaBootstrap {
     required String intentName,
     required I Function(Map<String, Object?> wire) decodeIntent,
     required ZfaUseCase<I, O> useCase,
-    bool replaySafe = false,
   }) {
     supervisor.registerUseCase<I, O>(
       intentName: intentName,
       decodeIntent: decodeIntent,
       useCase: useCase,
-      replaySafe: replaySafe,
     );
   }
 
   Future<void> dispose() async {
     await _closeStorage();
   }
+}
+
+/// The identity this process leases durable work under.
+final class _ProcessOwner implements IdempotencyOwnerService {
+  const _ProcessOwner(this.ownerId);
+
+  @override
+  final String ownerId;
 }
 ''',
       );
@@ -787,24 +831,30 @@ String _bootstrap(ZfaLayerSpec spec) => const DiBootstrapFactory()
 
 /// The self-host spec the factory consumes: only [ZfaLayerSpec.diContract]
 /// drives this axis; the other sub-descriptors are filler for the value object.
-ZfaLayerSpec _spec() => ZfaLayerSpec.fromTrusted(
-  publicExports: <String>[],
-  persistence: ZfaPersistenceDescriptor.inMemory(),
-  capabilities: ZfaCapabilityDescriptor.clock,
-  links: ZfaLinkDescriptor.inProcess,
-  diContract: ZfaDiBootstrapDescriptor.fromTrusted(
-    entrypoint: 'bootstrap',
-    eagerSingletons: true,
-  ),
-  testingContract: ZfaTestingContract.fromTrusted(
-    injectFakes: true,
-    deterministicClock: true,
-  ),
-  flutterBridge: ZfaWidgetBridgeDescriptor.fromTrusted(
-    mountPoint: 'app',
-    hotReload: true,
-  ),
-);
+ZfaLayerSpec _spec({ZfaDiBootstrapDescriptor? diContract}) =>
+    ZfaLayerSpec.fromTrusted(
+      publicExports: <String>[],
+      persistence: ZfaPersistenceDescriptor.inMemory(),
+      capabilities: const <ZfaCapabilityDescriptor>[
+        ZfaCapabilityDescriptor.clock,
+      ],
+      links: ZfaLinkDescriptor.inProcess,
+      diContract:
+          diContract ??
+          ZfaDiBootstrapDescriptor.fromTrusted(
+            entrypoint: 'bootstrap',
+            singletonPolicy: ZfaSingletonPolicy.eager(),
+            recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
+          ),
+      testingContract: ZfaTestingContract.fromTrusted(
+        injectFakes: true,
+        deterministicClock: true,
+      ),
+      flutterBridge: ZfaWidgetBridgeDescriptor.fromTrusted(
+        mountPoint: 'app',
+        hotReload: true,
+      ),
+    );
 
 Directory? _zuraffaCorePackageRoot() {
   final config = File('.dart_tool/package_config.json');

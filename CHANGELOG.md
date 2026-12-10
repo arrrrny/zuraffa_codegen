@@ -1,3 +1,51 @@
+## [8.0.0-dev.17] - 2026-12-10
+
+### Changed
+
+- **`zuraffa_mutation_gate` 0.10.0.** `--command-timeout SECONDS`, with
+  `MUTATION_COMMAND_TIMEOUT` as the fallback, bounds each mutant's test command
+  in the manifest a run emits. The scope manifest keeps its own value by
+  default, so nothing changes unless a caller asks; the gate adapter now
+  forwards the flag.
+- **`zuraffa_ci` 0.3.0** is the local runner: `--mutation` runs the whole
+  mutation chain and grades it, `--parallel N` runs jobs concurrently with a
+  `git worktree` per job, `--optimal` derives the parallelism from this machine,
+  and `--timeout` bounds a step.
+
+### Fixed
+
+- **The queue janitor's schedule was invalid.** `cron: '13 3,15 * * * *'` has six
+  fields and GitHub takes five, so the workflow never scheduled and every push
+  created a run named after the file path that failed with no job. The one job
+  whose purpose is to free starved concurrency slots had itself been starved.
+  `test/release/workflow_cron_test.dart` now fails on any cron that is not five
+  fields, naming the file, line and expression.
+
+### Fixed
+
+- **The `zuraffa` constraint still named `^8.0.0-dev.1`**, three releases behind
+  the package this generator emits into. It now names `^8.0.0-dev.17`.
+
+## 8.0.0-dev.16
+
+### Dependencies
+
+- **The shared mutation gate is a hosted dependency again.**
+  `zuraffa_mutation_gate: ^0.9.0` resolves from pub.dev, and the temporary
+  `pubspec_overrides.yaml` — a git pin at `4c01de0c` — is deleted, together with
+  the `.gitignore` ignore/`!` negation pair and the `.pubignore` rule that
+  existed only to keep that file out of the archive. CI now runs exactly the gate
+  code every consumer resolves, instead of a commit only this repository knew.
+- **`zuraffa_core: ^8.0.0-dev.16`**, the kernel release that carries the same
+  cleanup, so the three framework repositories stand on one number.
+
+### Changed
+
+- `test/release/publish_archive_test.dart` asserts the override's **absence**
+  rather than its exclusion. A rule that excludes nothing proves nothing, and
+  leaving the old assertion would have kept a passing test next to a deleted
+  file.
+
 ## 8.0.0-dev.14
 
 - **The capability axis is load-bearing.** `Manifest.capabilities` now drives

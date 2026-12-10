@@ -15,8 +15,10 @@ export 'package:zuraffa_core/zuraffa_core.dart'
     show
         AppFailure,
         AsyncSlice,
+        BoundaryViolationFailure,
         FileWalPersistenceDescriptor,
         HiveCePersistenceDescriptor,
+        IdempotencyOwnerService,
         InMemoryPersistenceDescriptor,
         Result,
         SqlitePersistenceDescriptor,
@@ -36,8 +38,8 @@ export 'package:zuraffa_core/zuraffa_core.dart'
         ZfaStreamUseCase,
         ZfaSupervisor,
         ZfaSyncOutbox,
-        ZfaTaskRecoveryOutcome,
         ZfaTaskRegistry,
+        ZfaTaskResumeOutcome,
         ZfaTaskRunner,
         ZfaUseCase,
         ZfaWalJournal;
@@ -63,6 +65,7 @@ export 'src/persistence/hive_store_datasource.dart';
 export 'src/persistence/in_memory_store_datasource.dart';
 export 'src/persistence/persistent_rows.dart';
 export 'src/persistence/sqlite_store_datasource.dart';
+export 'src/route/route_runtime.dart';
 export 'src/testing/fault_injecting_datasource.dart';
 export 'src/testing/fault_injecting_provider.dart';
 export 'src/testing/world_differential_gate.dart';

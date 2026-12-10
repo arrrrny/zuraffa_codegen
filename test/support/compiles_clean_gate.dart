@@ -266,7 +266,14 @@ final class PooledCompilesCleanGate {
         for (var index = 0; index < fixtures.length; index++)
           () => _runFixture(fixtures[index], projects[index]),
       ]);
-      return CompilesCleanReport(outcomes);
+      return CompilesCleanReport(
+        outcomes.fold(
+          (value) => value,
+          (failure) => throw StateError(
+            'the compiles-clean fixture pool failed: $failure',
+          ),
+        ),
+      );
     } finally {
       await pool.close();
     }

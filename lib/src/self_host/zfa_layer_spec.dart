@@ -52,13 +52,24 @@ final class ZfaLayerSpec {
   /// `initialize(persistence:)`, and the entity descriptor `run` registers —
   /// not compiler-only descriptors, which is why they are the exceptions to
   /// the suffix rule.
+  ///
+  /// `ZfaRoute` is the kernel's route decorator (`zuraffa_core`'s
+  /// `src/runtime/annotation/zfa_route.dart`) and the symbol the emitted route
+  /// surface carries (issue #239): `<View>Route.route` is a
+  /// `const ZfaRoute(path:, name:, middleware:)`, so an application — and the
+  /// route compiles-clean gate — can only declare or read one through
+  /// `package:zuraffa` if this allowlist names it. The guard side of the route
+  /// contract is the facade's own `lib/src/route/route_runtime.dart`
+  /// ([RouteRuntimeFactory]), re-exported with the rest of the emitted modules.
   static const Map<String, List<String>> _kPublicExports =
       <String, List<String>>{
         SpecUrls.zuraffaCore: <String>[
           'AppFailure',
           'AsyncSlice',
+          'BoundaryViolationFailure',
           'FileWalPersistenceDescriptor',
           'HiveCePersistenceDescriptor',
+          'IdempotencyOwnerService',
           'InMemoryPersistenceDescriptor',
           'Result',
           'SqlitePersistenceDescriptor',
@@ -78,8 +89,8 @@ final class ZfaLayerSpec {
           'ZfaStreamUseCase',
           'ZfaSupervisor',
           'ZfaSyncOutbox',
-          'ZfaTaskRecoveryOutcome',
           'ZfaTaskRegistry',
+          'ZfaTaskResumeOutcome',
           'ZfaTaskRunner',
           'ZfaUseCase',
           'ZfaWalJournal',

@@ -16,7 +16,7 @@
 ///  * `ZfaTaskRegistry` is core's hydrator registry, and
 ///    `ZfaTaskRunner(storage:, registry:, ownerId:)` its executor;
 ///  * `resumeAll()` is the runner's crash-recovery entry, answering one
-///    `ZfaTaskRecoveryOutcome` per interrupted task (Q26: recovery never
+///    `ZfaTaskResumeOutcome` per interrupted task (Q26: recovery never
 ///    aborts startup).
 ///
 /// Emission is 100% `package:code_builder` (zero `StringBuffer`),
@@ -241,6 +241,7 @@ final class BootstrapAstEmitter {
       lib.body.addAll([
         if (embedded != null) ..._embeddedStorageClasses(embedded),
         _buildClass(className, storageClassName, spec.backend, tasks),
+        _processOwnerClass(),
       ]);
     });
   }
@@ -504,10 +505,11 @@ final class BootstrapAstEmitter {
   /// Mirrors the storage backends' own `open` seam. A file-backed backend
   /// requires the `File` it persists to; the in-memory backend opens nothing.
   ///
-  /// [ownerId] is the identity the task runner leases tasks under. The host
-  /// supplies it when a stable replica identity matters (a crashed process's
-  /// successor resumes inside the old lease only when it presents the same
-  /// owner); it defaults to this process's `pid`.
+  /// [ownerId] is the identity the bootstrap's durable seams lease under,
+  /// read through the kernel's `IdempotencyOwnerService`. The host supplies
+  /// it when a stable replica identity matters (a crashed process's successor
+  /// resumes inside the old lease only when it presents the same owner); it
+  /// defaults to this process's `pid`, never to a per-operation trace id.
   ///
   /// Every registered task is a required FACTORY `UseCase Function(ZfaTaskRunner
   /// runner)`. The bootstrap mints the runner first and builds each use case on
@@ -575,6 +577,20 @@ final class BootstrapAstEmitter {
     m.body = Block((body) {
       body.statements.addAll([
         declareFinal('storage').assign(storageExpression.awaited).statement,
+        // ONE owner identity for the process (#347), read through the
+        // kernel's owner port: the runner leases tasks under it, and any
+        // other lease-holding seam of this bootstrap reads the same value.
+        declareFinal('owner')
+            .assign(
+              refer('_ProcessOwner').call(<Expression>[
+                refer('ownerId').ifNullThen(
+                  refer('pid')
+                      .property('toString')
+                      .call(const <Expression>[]),
+                ),
+              ]),
+            )
+            .statement,
         // The registry and the runner are minted here, once, so every use
         // case is built on — and every registration lands on — this pair.
         declareFinal('registry')
@@ -586,11 +602,7 @@ final class BootstrapAstEmitter {
                   .call(const <Expression>[], <String, Expression>{
                     'storage': refer('storage'),
                     'registry': refer('registry'),
-                    'ownerId': refer('ownerId').ifNullThen(
-                      refer('pid')
-                          .property('toString')
-                          .call(const <Expression>[]),
-                    ),
+                    'ownerId': refer('owner').property('ownerId'),
                   }),
             )
             .statement,
@@ -617,7 +629,7 @@ final class BootstrapAstEmitter {
     });
   });
 
-  /// `resumeAll(ZfaContext)`: crash recovery, one [ZfaTaskRecoveryOutcome] per
+  /// `resumeAll(ZfaContext)`: crash recovery, one [ZfaTaskResumeOutcome] per
   /// interrupted task.
   ///
   /// Takes the caller's [ZfaContext] rather than minting a root one, so the
@@ -626,7 +638,7 @@ final class BootstrapAstEmitter {
   Method _resumeAllMethod() => Method((m) {
     m
       ..name = 'resumeAll'
-      ..returns = refer('Future<List<ZfaTaskRecoveryOutcome>>')
+      ..returns = refer('Future<List<ZfaTaskResumeOutcome>>')
       ..requiredParameters.add(
         Parameter((p) {
           p
@@ -657,5 +669,42 @@ final class BootstrapAstEmitter {
         .call(const <Expression>[])
         .returned
         .statement;
+  });
+
+  /// The process-scoped owner the bootstrap's durable seams lease under
+  /// (#347).
+  ///
+  /// One kernel port, one instance, one `ownerId`: the host supplies the
+  /// identity through `open`; without one the process id stands in, so two
+  /// processes never share an owner and a crashed process's successor can
+  /// resume inside the old lease by presenting the same id.
+  Class _processOwnerClass() => Class((c) {
+    c
+      ..docs.add('/// The identity this process leases durable work under.')
+      ..name = '_ProcessOwner'
+      ..modifier = ClassModifier.final$
+      ..implements.add(refer('IdempotencyOwnerService'))
+      ..constructors.add(
+        Constructor((constructor) {
+          constructor
+            ..constant = true
+            ..requiredParameters.add(
+              Parameter((parameter) {
+                parameter
+                  ..name = 'ownerId'
+                  ..toThis = true;
+              }),
+            );
+        }),
+      )
+      ..fields.add(
+        Field((field) {
+          field
+            ..name = 'ownerId'
+            ..annotations.add(refer('override'))
+            ..modifier = FieldModifier.final$
+            ..type = refer('String');
+        }),
+      );
   });
 }
