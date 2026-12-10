@@ -349,6 +349,7 @@ final class SystemClockProvider implements ClockService {
   group('ZuraffaPackageEmitter --axes selection', () {
     /// The three files every selection derives (barrel, pubspec, smoke test).
     const shared = <String>[
+      'lib/src/version.dart',
       'lib/zuraffa.dart',
       'pubspec.yaml',
       'test/smoke_test.dart',
@@ -440,7 +441,7 @@ final class SystemClockProvider implements ClockService {
       },
     );
 
-    test('golden: the full emission is its exact file set plus the shared trio', () {
+    test('golden: the full emission is its exact file set plus the shared files', () {
       // The checked-in golden pins "no `--axes` is byte-identical to the
       // pre-selection emission" against a fixed reference instead of against
       // another call to the same emitter (AGENTS.md rule 3, issue #244 review
@@ -461,6 +462,14 @@ final class SystemClockProvider implements ClockService {
       expect(files['lib/zuraffa.dart'], golden('barrel'));
       expect(files['pubspec.yaml'], golden('pubspec'));
       expect(files['test/smoke_test.dart'], golden('smoke_test'));
+      expect(
+        files['lib/src/version.dart'],
+        golden('version'),
+        reason:
+            'the version constants are emitter output: the Layer 3 publish gate '
+            'reads them, and a hand-written copy inside a generated package is '
+            'the drift `verify --strict` exists to catch',
+      );
     });
 
     test('the subset barrel re-exports the selected modules only', () {

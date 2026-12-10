@@ -1,3 +1,18 @@
+## 8.0.0-dev.18
+
+- **The facade's version constants are emitter output.** `lib/src/version.dart`
+  was hand-written inside the generated `zuraffa` package — the one file under
+  its `lib/` the emitter never produced, invisible until `verify --strict`
+  ran. It exists because the Layer 3 publish gate extracts the `version`
+  constant and refuses a release whose two sources disagree, which made it
+  load-bearing and therefore the emitter's job. `zuraffa` now emits it (with
+  `packageVersion` as the fleet-wide alias), exports it from the barrel, and
+  pins it byte-for-byte in the full-emission golden as a fourth shared derived
+  file.
+- The doc comments in that file deliberately avoid reproducing the gate's
+  matcher pattern: a doc line repeating it is read as the version (measured in
+  the Layer 3 repo).
+
 ## [8.0.0-dev.17] - 2026-12-10
 
 ### Changed

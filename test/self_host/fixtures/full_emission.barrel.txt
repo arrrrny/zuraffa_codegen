@@ -70,3 +70,4 @@ export 'src/testing/fault_injecting_datasource.dart';
 export 'src/testing/fault_injecting_provider.dart';
 export 'src/testing/world_differential_gate.dart';
 export 'src/testing/zfa_proof_harness.dart';
+export 'src/version.dart';
