@@ -1,0 +1,495 @@
+/// Builds the store-binding specs: the `<Entity>Repository` implementation that
+/// answers through a `ZfaStoreAdapter<T>`, and the DI registration that binds
+/// the entity's descriptor and resolves the generated persistence adapter
+/// (zuraffa_codegen#231).
+///
+/// The gap this closes: `zfa make` emitted a repository *contract* and nothing
+/// that bound it to the v8 store, so every consumer app hand-wrote the glue
+/// between "I declared an entity" and "its data lives in a `ZfaStore`, is
+/// persisted by a generated adapter, and syncs through the outbox".
+///
+/// Three axes, each independent:
+///
+///  * the data source takes `ZfaStoreAdapter<T>` — never a concrete datasource,
+///    so `ZFA005` stays satisfied and the app chooses the mechanism;
+///  * `ZfaStoreAdapter<T>` carries `read` / `readAll` / `decode` / `upsert` /
+///    `patch` / `delete` only (`zuraffa_core` 8.0.0-dev.14/15). `query` /
+///    `watch` / `load` are the *generated adapter's* extras
+///    (`SqliteStoreDataSource`, `FileWalStoreDataSource`), so the registration
+///    unit calls `load()` on the concrete adapter it constructs while the data
+///    source answers `query` from the store-bound `ZfaQuery` it is handed;
+///  * every write reports through `Result`, and a missing row is
+///    `AppFailure.notFound(code: 'store.missing')` — never a throw.
+library;
+
+import 'package:code_builder/code_builder.dart';
+
+import '../shared/zfa_references.dart';
+
+/// The persistence mechanism a `--persistence=<name>` axis selects.
+///
+/// The names are the flag's values, and each one names a store adapter the
+/// emitted `zuraffa` facade exports (ZCG-011), so the registration resolves a
+/// real class rather than a name this generator invented.
+enum StorePersistence {
+  /// `SqliteStoreDataSource<T>` — durable rows behind the sqlite driver.
+  sqlite('SqliteStoreDataSource', requiresRows: true),
+
+  /// `FileWalStoreDataSource<T>` — durable rows behind the append-only WAL.
+  fileWal('FileWalStoreDataSource', requiresRows: true),
+
+  /// `InMemoryStoreDataSource<T>` — reactive, process-lifetime only.
+  inMemory('InMemoryStoreDataSource', requiresRows: false);
+
+  const StorePersistence(this.adapterClassName, {required this.requiresRows});
+
+  /// The adapter class the registration constructs.
+  final String adapterClassName;
+
+  /// Whether the adapter needs a `PersistentStoreRows` driver.
+  ///
+  /// The two durable mechanisms read and write wire maps through the seam; the
+  /// in-memory one keeps them in its store and has nothing to persist.
+  final bool requiresRows;
+
+  /// Parses a `--persistence=<name>` value.
+  ///
+  /// An unknown name is a `FormatException` — the CLI maps it onto a usage
+  /// error — never a silently defaulted mechanism: a wrong persistence choice
+  /// is a data-loss bug, not a cosmetic default.
+  static StorePersistence parse(String value) {
+    for (final mechanism in values) {
+      if (mechanism.name == value) return mechanism;
+    }
+    throw FormatException(
+      'unknown persistence "$value" (expected '
+      '${values.map((mechanism) => mechanism.name).join(', ')})',
+    );
+  }
+}
+
+/// Builds the store-bound data source and its DI registration.
+abstract final class StoreBindingFactory {
+  /// The `<Entity>Repository` implementation answered by a store adapter.
+  ///
+  /// [sync] adds the outbox axis: every write enqueues the delta it applied —
+  /// `<Entity>Patch.diff(prior, next)` on a save, the delta itself on a patch —
+  /// under the context's trace id. A create enqueues nothing: `ZorphyPatch`
+  /// models a delta between two entities and carries no "insert" form, so
+  /// first-load semantics stay the outbox driver's.
+  static Class dataSource(String entityType, {bool sync = false}) {
+    final patchType = '${entityType}Patch';
+    return Class(
+      (b) => b
+        ..name = 'Store${entityType}DataSource'
+        ..modifier = ClassModifier.final$
+        ..implements.add(refer('${entityType}Repository'))
+        ..docs.add(
+          '/// The store-bound `$entityType` repository: every read and write\n'
+          '/// answers through a `ZfaStoreAdapter<$entityType>`, so the app\n'
+          '/// chooses the mechanism and the repository never names one.',
+        )
+        ..constructors.add(_constructor(entityType, sync: sync))
+        ..fields.addAll([
+          Field(
+            (f) => f
+              ..name = 'adapter'
+              ..modifier = FieldModifier.final$
+              ..type = refer('ZfaStoreAdapter<$entityType>'),
+          ),
+          if (sync)
+            Field(
+              (f) => f
+                ..name = '_outbox'
+                ..modifier = FieldModifier.final$
+                ..type = refer('ZfaSyncOutbox<$entityType, Object>?'),
+            ),
+          Field(
+            (f) => f
+              ..name = '_changes'
+              ..modifier = FieldModifier.final$
+              ..type = refer('StreamController<void>')
+              ..assignment = const Code('StreamController<void>.broadcast()'),
+          ),
+        ])
+        ..methods.addAll([
+          getById(entityType),
+          query(entityType),
+          watch(entityType),
+          save(entityType, patchType, sync: sync),
+          patch(entityType, sync: sync),
+          _delete(entityType),
+          _snapshot(entityType),
+          notify(),
+          dispose(),
+        ]),
+    );
+  }
+
+  /// The `register<Entity>` DI unit that binds the descriptor and resolves the
+  /// generated [mechanism] adapter.
+  ///
+  /// The durable mechanisms hydrate the persisted rows with the adapter's own
+  /// `load()` and fail loudly when that hydration reports an `Err`: a
+  /// registration that silently serves an empty store is the failure this
+  /// artifact exists to prevent.
+  static Method registration(String entityType, StorePersistence mechanism) {
+    final arguments = mechanism.requiresRows
+        ? 'container.requireStore(), $entityType.descriptor, rows: rows'
+        : 'container.requireStore(), $entityType.descriptor';
+    final lines = <String>[
+      'container.registry.register($entityType.descriptor);',
+      'final adapter = ${mechanism.adapterClassName}<$entityType>(',
+      '  $arguments',
+      ');',
+      if (mechanism.requiresRows) ...[
+        'final hydrated = await adapter.load();',
+        'final failure = hydrated.errorOrNull;',
+        'if (failure != null) {',
+        "  throw StateError('$entityType registration could not hydrate its "
+            "store: \${failure.message}');",
+        '}',
+      ],
+      'return Store${entityType}DataSource(adapter);',
+    ];
+    return Method(
+      (b) => b
+        ..name = 'register$entityType'
+        ..returns = refer(
+          mechanism.requiresRows
+              ? 'Future<Store${entityType}DataSource>'
+              : 'Store${entityType}DataSource',
+        )
+        ..modifier = mechanism.requiresRows ? MethodModifier.async : null
+        ..requiredParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'container'
+              ..type = refer('ZfaContainer'),
+          ),
+        )
+        ..optionalParameters.addAll([
+          if (mechanism.requiresRows)
+            Parameter(
+              (p) => p
+                ..name = 'rows'
+                ..named = true
+                ..required = true
+                ..type = refer('PersistentStoreRows'),
+            ),
+        ])
+        ..docs.add(
+          '/// Registers `$entityType` with [container] and resolves its\n'
+          '/// `${mechanism.adapterClassName}<$entityType>` adapter as the\n'
+          '/// store-bound data source the app injects.',
+        )
+        ..body = Code(lines.join('\n')),
+    );
+  }
+
+  /// The `getById` method: the adapter read, folded onto `Result`.
+  static Method getById(String entityType) => Method(
+    (b) => b
+      ..name = 'getById'
+      ..returns = ZfaReferences.future(ZfaReferences.result(entityType))
+      ..modifier = MethodModifier.async
+      ..annotations.add(refer('override'))
+      ..requiredParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'id'
+            ..type = refer('String'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'ctx'
+            ..type = ZfaReferences.zfaContext(),
+        ),
+      ])
+      ..body = Code(
+        'final result = await adapter.read(id);\n'
+        'switch (result) {\n'
+        '  case Ok(:final value):\n'
+        '    if (value != null) {\n'
+        '      return Result<$entityType, AppFailure>.ok(value);\n'
+        '    }\n'
+        '    return Result<$entityType, AppFailure>.err(\n'
+        '      AppFailure.notFound(\n'
+        "        message: 'No $entityType is stored under \$id',\n"
+        "        code: 'store.missing',\n"
+        '      ),\n'
+        '    );\n'
+        '  case Err(:final failure):\n'
+        '    return Result<$entityType, AppFailure>.err(failure);\n'
+        '}',
+      ),
+  );
+
+  /// The `query` method: the store-bound query the contract hands in.
+  static Method query(String entityType) => Method(
+    (b) => b
+      ..name = 'query'
+      ..returns = ZfaReferences.future(
+        ZfaReferences.result('List<$entityType>'),
+      )
+      ..modifier = MethodModifier.async
+      ..annotations.add(refer('override'))
+      ..requiredParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'query'
+            ..type = ZfaReferences.zfaQuery(entityType),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'ctx'
+            ..type = ZfaReferences.zfaContext(),
+        ),
+      ])
+      ..body = const Code('return _snapshot(query);'),
+  );
+
+  /// The `watch` method: the snapshot on listen, and again after every write
+  /// this data source performs.
+  static Method watch(String entityType) => Method(
+    (b) => b
+      ..name = 'watch'
+      ..returns = ZfaReferences.stream(
+        ZfaReferences.result('List<$entityType>'),
+      )
+      ..annotations.add(refer('override'))
+      ..requiredParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'query'
+            ..type = ZfaReferences.zfaQuery(entityType),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'ctx'
+            ..type = ZfaReferences.zfaContext(),
+        ),
+      ])
+      ..body = Code(
+        'final controller = '
+        'StreamController<Result<List<$entityType>, AppFailure>>();\n'
+        'late final StreamSubscription<void> subscription;\n'
+        'controller.onListen = () {\n'
+        '  subscription = _changes.stream.listen(\n'
+        '    (_) => controller.add(_snapshot(query)),\n'
+        '  );\n'
+        '  controller.add(_snapshot(query));\n'
+        '};\n'
+        'controller.onCancel = () => subscription.cancel();\n'
+        'return controller.stream;',
+      ),
+  );
+
+  /// The `save` method: upsert, then (with `--sync`) the outbox delta.
+  static Method save(
+    String entityType,
+    String patchType, {
+    required bool sync,
+  }) {
+    final previous = sync
+        ? 'final previous = await adapter.read(key);\n'
+              'final prior = switch (previous) {\n'
+              '  Ok(:final value) => value,\n'
+              '  Err() => null,\n'
+              '};\n'
+        : '';
+    final enqueue = sync
+        ? 'final outbox = _outbox;\n'
+              'if (prior != null && outbox != null) {\n'
+              '  await outbox.enqueue(\n'
+              '    key,\n'
+              '    $patchType.diff(prior, value),\n'
+              '    requestId: ctx.traceId,\n'
+              '    context: ctx,\n'
+              '  );\n'
+              '}\n'
+        : '';
+    return Method(
+      (b) => b
+        ..name = 'save'
+        ..returns = ZfaReferences.future(ZfaReferences.result(entityType))
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.addAll([
+          Parameter(
+            (p) => p
+              ..name = 'entity'
+              ..type = refer(entityType),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'ctx'
+              ..type = ZfaReferences.zfaContext(),
+          ),
+        ])
+        ..body = Code(
+          'final key = $entityType.descriptor.principalKeyOf(entity);\n'
+          '$previous'
+          'final saved = await adapter.upsert(entity);\n'
+          'switch (saved) {\n'
+          '  case Ok(:final value):\n'
+          '$enqueue'
+          '    _notify();\n'
+          '    return Result<$entityType, AppFailure>.ok(value);\n'
+          '  case Err(:final failure):\n'
+          '    return Result<$entityType, AppFailure>.err(failure);\n'
+          '}',
+        ),
+    );
+  }
+
+  /// The `patch` method: the adapter applies the delta, and `--sync` queues
+  /// that same delta.
+  static Method patch(String entityType, {required bool sync}) {
+    final enqueue = sync
+        ? 'final outbox = _outbox;\n'
+              'if (outbox != null) {\n'
+              '  await outbox.enqueue(\n'
+              '    id,\n'
+              '    delta,\n'
+              '    requestId: ctx.traceId,\n'
+              '    context: ctx,\n'
+              '  );\n'
+              '}\n'
+        : '';
+    return Method(
+      (b) => b
+        ..name = 'patch'
+        ..returns = ZfaReferences.future(ZfaReferences.result(entityType))
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.addAll([
+          Parameter(
+            (p) => p
+              ..name = 'id'
+              ..type = refer('String'),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'delta'
+              ..type = ZfaReferences.zorphyPatch(entityType),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'ctx'
+              ..type = ZfaReferences.zfaContext(),
+          ),
+        ])
+        ..body = Code(
+          'final result = await adapter.patch(id, delta);\n'
+          'switch (result) {\n'
+          '  case Ok(:final value):\n'
+          '$enqueue'
+          '    _notify();\n'
+          '    return Result<$entityType, AppFailure>.ok(value);\n'
+          '  case Err(:final failure):\n'
+          '    return Result<$entityType, AppFailure>.err(failure);\n'
+          '}',
+        ),
+    );
+  }
+
+  /// Notifies every live `watch` subscription.
+  static Method notify() => Method(
+    (b) => b
+      ..name = '_notify'
+      ..returns = refer('void')
+      ..body = const Code(
+        'if (_changes.isClosed) return;\n'
+        '_changes.add(null);',
+      ),
+  );
+
+  /// Closes the mutation stream; a disposed data source serves no watchers.
+  static Method dispose() => Method(
+    (b) => b
+      ..name = 'dispose'
+      ..returns = refer('Future<void>')
+      ..body = const Code('return _changes.close();'),
+  );
+
+  /// The constructor: the adapter is the only mechanism seam.
+  ///
+  /// The outbox is a named optional so a `--sync` data source is still
+  /// constructible without one — a read-only host wires the adapter alone.
+  static Constructor _constructor(String entityType, {required bool sync}) =>
+      Constructor(
+        (c) => c
+          ..requiredParameters.add(
+            Parameter(
+              (p) => p
+                ..name = 'adapter'
+                ..toThis = true,
+            ),
+          )
+          ..optionalParameters.addAll([
+            if (sync)
+              Parameter(
+                (p) => p
+                  ..name = 'outbox'
+                  ..named = true
+                  ..type = refer('ZfaSyncOutbox<$entityType, Object>?'),
+              ),
+          ])
+          ..initializers.addAll([if (sync) const Code('_outbox = outbox')]),
+      );
+
+  /// The `delete` method: the adapter removes the row and reports the outcome.
+  static Method _delete(String entityType) => Method(
+    (b) => b
+      ..name = 'delete'
+      ..returns = ZfaReferences.future(ZfaReferences.result('void'))
+      ..modifier = MethodModifier.async
+      ..annotations.add(refer('override'))
+      ..requiredParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'id'
+            ..type = refer('String'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'ctx'
+            ..type = ZfaReferences.zfaContext(),
+        ),
+      ])
+      ..body = Code(
+        'final result = await adapter.delete(id);\n'
+        'switch (result) {\n'
+        '  case Ok():\n'
+        '    _notify();\n'
+        '    return Result<void, AppFailure>.ok(null);\n'
+        '  case Err(:final failure):\n'
+        '    return Result<void, AppFailure>.err(failure);\n'
+        '}',
+      ),
+  );
+
+  /// The one place a query is evaluated, so `query` and `watch` cannot drift.
+  static Method _snapshot(String entityType) => Method(
+    (b) => b
+      ..name = '_snapshot'
+      ..returns = ZfaReferences.result('List<$entityType>')
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'query'
+            ..type = ZfaReferences.zfaQuery(entityType),
+        ),
+      )
+      ..body = Code(
+        'try {\n'
+        '  return Result<List<$entityType>, AppFailure>.ok(query.all());\n'
+        '} on Object catch (error, stackTrace) {\n'
+        '  return Result<List<$entityType>, AppFailure>.err(\n'
+        '    AppFailure.from(error, stackTrace),\n'
+        '  );\n'
+        '}',
+      ),
+  );
+}

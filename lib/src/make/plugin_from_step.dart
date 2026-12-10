@@ -13,6 +13,7 @@ library;
 
 import '../cli/cli_runner.dart';
 import '../core/ast/entity_field_resolver.dart';
+import '../core/builder/factories/store_binding_factory.dart';
 import '../core/builder/factories/usecase_factory.dart';
 import '../core/builder/patterns/common_patterns.dart';
 import '../core/builder/patterns/usecase_patterns.dart';
@@ -34,7 +35,12 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step) {
     case 'entity':
       return EntityPlugin(entities: [_entitySpec(step)]);
     case 'repository':
-      return RepositoryPlugin(entities: [_requireTarget(step)]);
+      return RepositoryPlugin(
+        entities: [_requireTarget(step)],
+        store: _boolFlag(step, 'store'),
+        persistence: _persistenceFlag(step),
+        sync: _boolFlag(step, 'sync'),
+      );
     case 'usecase':
       return UseCasePlugin(usecases: [_useCaseSpec(step)]);
     case 'state':
@@ -265,6 +271,32 @@ Map<String, Object?> _mergeDefaults(MakeStep step) => {
   ...defaultSpecFor(step),
   ...step.spec,
 };
+
+/// A boolean axis flag (`store`, `sync`) folded into the step's spec.
+///
+/// The flag is absent unless the payload names it, so a step without the axis
+/// keeps the emission it had before the axis existed.
+bool _boolFlag(MakeStep step, String key) => step.spec[key] == true;
+
+/// The `persistence` axis: the mechanism the DI registration resolves.
+///
+/// An absent value means "emit no registration"; an unknown one is a grammar
+/// problem (exit 2), never a silently defaulted mechanism.
+StorePersistence? _persistenceFlag(MakeStep step) {
+  final raw = step.spec['persistence'];
+  if (raw == null) return null;
+  if (raw is! String) {
+    throw CliUsageException(
+      'step "${step.label}" needs a string "persistence" '
+      '(expected ${StorePersistence.values.map((m) => m.name).join('|')})',
+    );
+  }
+  try {
+    return StorePersistence.parse(raw);
+  } on FormatException catch (error) {
+    throw CliUsageException(error.message);
+  }
+}
 
 List<PatternField> _fieldsFrom(Object? raw) {
   if (raw is Map) {

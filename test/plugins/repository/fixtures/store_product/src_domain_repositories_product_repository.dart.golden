@@ -1,0 +1,23 @@
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+import '../entities/product/product.dart';
+
+abstract interface class ProductRepository {
+  Future<Result<Product, AppFailure>> getById(String id, ZfaContext ctx);
+  Future<Result<List<Product>, AppFailure>> query(
+    ZfaQuery<Product> query,
+    ZfaContext ctx,
+  );
+  Stream<Result<List<Product>, AppFailure>> watch(
+    ZfaQuery<Product> query,
+    ZfaContext ctx,
+  );
+  Future<Result<Product, AppFailure>> save(Product entity, ZfaContext ctx);
+  Future<Result<Product, AppFailure>> patch(
+    String id,
+    ZorphyPatch<Product> delta,
+    ZfaContext ctx,
+  );
+  Future<Result<void, AppFailure>> delete(String id, ZfaContext ctx);
+}

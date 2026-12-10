@@ -29,6 +29,9 @@ import 'strict_args.dart';
 const _knownFlags = {
   '--then',
   '--spec',
+  '--store',
+  '--persistence',
+  '--sync',
   '--from',
   '--all',
   '--with-deps',
@@ -44,7 +47,24 @@ const _knownFlags = {
 const _usage =
     'usage: zfa make <plugin[:Target]> [--spec <json|file>] '
     '[--then <plugin[:Target]>]… [--from <chain.yaml>] [--all] '
+    '[--store] [--persistence=<sqlite|fileWal|inMemory>] [--sync] '
     '[--check] [--dry-run] [--json] [--with-deps|--only]';
+
+/// Splits the `--persistence=<mechanism>` spelling into the two tokens the
+/// shared flag grammar reads.
+///
+/// The store axes fold into the step's spec before the plugin sees it, so the
+/// grammar stays one surface: `--store --persistence=sqlite --sync` and the
+/// equivalent `--spec '{"store":true,"persistence":"sqlite","sync":true}'` plan
+/// the same operations.
+List<String> _splitValuedAxes(List<String> args) => [
+  for (final arg in args)
+    if (arg.startsWith('--persistence=')) ...[
+      '--persistence',
+      arg.substring('--persistence='.length),
+    ] else
+      arg,
+];
 
 /// Builds the `make` command.
 CliCommand makeCommand({String? root}) => CliCommand(
@@ -74,14 +94,25 @@ Future<int> _run(
       );
     context.stdout
       ..writeln('         run `dart analyze --fatal-infos`, write nothing')
-      ..writeln('--only   disable --with-deps capability closure (default on)');
+      ..writeln('--only   disable --with-deps capability closure (default on)')
+      ..writeln(
+        '--store  emit the store-bound <Entity>Repository over '
+        'ZfaStoreAdapter<T>',
+      )
+      ..writeln(
+        '--persistence=<mechanism>  sqlite|fileWal|inMemory: emit the DI '
+        'registration',
+      )
+      ..writeln('         that binds the descriptor and resolves the adapter')
+      ..writeln('--sync   wrap every write through the outbox');
     return ExitProtocol.success;
   }
 
+  final argv = _splitValuedAxes(args);
   rejectUnknownFlags(
-    args,
+    argv,
     allowed: _knownFlags,
-    valued: const {'--then', '--spec', '--from'},
+    valued: const {'--then', '--spec', '--from', '--persistence'},
   );
 
   final base = root ?? context.cwd ?? CliRunner.defaultCwd();
@@ -93,15 +124,15 @@ Future<int> _run(
   var keepSandbox = false;
   String? chainFile;
 
-  for (var i = 0; i < args.length; i++) {
-    final arg = args[i];
+  for (var i = 0; i < argv.length; i++) {
+    final arg = argv[i];
     switch (arg) {
       case '--then':
         i++;
-        steps.add(_stepFrom(args[i]));
+        steps.add(_stepFrom(argv[i]));
       case '--from':
         i++;
-        chainFile = args[i];
+        chainFile = argv[i];
       case '--all':
         withDeps = true;
       case '--spec':
@@ -119,7 +150,7 @@ Future<int> _run(
           MakeStep(
             plugin: current.plugin,
             target: current.target,
-            spec: _readSpec(args[i], base),
+            spec: _readSpec(argv[i], base),
           ),
         );
       case '--with-deps':
@@ -134,6 +165,13 @@ Future<int> _run(
         json = true;
       case '--keep-sandbox':
         keepSandbox = true;
+      case '--store':
+        _foldAxis(steps, 'store', 'true');
+      case '--sync':
+        _foldAxis(steps, 'sync', 'true');
+      case '--persistence':
+        i++;
+        _foldAxis(steps, 'persistence', argv[i]);
       default:
         steps.add(_stepFrom(arg));
     }
@@ -202,6 +240,29 @@ Future<int> _run(
   }
   return outcome.exitCode;
 }
+
+/// Folds one store axis onto the step it precedes, as a spec entry.
+///
+/// [value] is the literal JSON scalar the axis means: `true` for a boolean axis,
+/// the mechanism name for `--persistence`. It is parsed back rather than
+/// type-switched so the CLI and a hand-written `--spec` produce the same
+/// payload — one grammar, one plan.
+void _foldAxis(List<MakeStep> steps, String key, String value) {
+  if (steps.isEmpty) {
+    throw CliUsageException('--$key must follow a plugin step');
+  }
+  final current = steps.removeLast();
+  final spec = <String, Object?>{
+    for (final entry in {...current.spec, key: _scalar(value)}.entries)
+      entry.key: entry.value,
+  };
+  steps.add(
+    MakeStep(plugin: current.plugin, target: current.target, spec: spec),
+  );
+}
+
+/// A folded axis value as the JSON scalar it stands for.
+Object? _scalar(String value) => value == 'true' ? true : value;
 
 MakeStep _stepFrom(String token) {
   try {

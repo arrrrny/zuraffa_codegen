@@ -10,6 +10,7 @@ lib/src/core/ast/strategies/export_append_strategy.dart 0
 lib/src/core/builder/factories/repository_factory.dart 6
 lib/src/core/builder/factories/route_factory.dart 18
 lib/src/core/builder/factories/service_factory.dart 2
+lib/src/core/builder/factories/store_binding_factory.dart 28
 lib/src/core/builder/factories/usecase_factory.dart 15
 lib/src/core/builder/factories/vpc_factory.dart 2
 lib/src/core/builder/patterns/form_patterns.dart 1
