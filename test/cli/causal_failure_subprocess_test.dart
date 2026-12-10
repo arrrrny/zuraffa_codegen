@@ -1,0 +1,60 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
+
+/// The real `bin/zfa.dart` entrypoint, driven as a subprocess (issue #164).
+///
+/// The in-process tests pin the funnel's formatting; this one pins that the
+/// entrypoint actually wraps the run in `Chain.capture`, so a real binary
+/// prints a causal chain too, and that the `--> fix:` contract survives a real
+/// process boundary.
+void main() {
+  late Directory scratch;
+
+  setUp(() {
+    scratch = Directory.systemTemp.createTempSync('zfa_causal_subprocess_');
+  });
+
+  tearDown(() {
+    if (scratch.existsSync()) scratch.deleteSync(recursive: true);
+  });
+
+  Future<ProcessResult> runZfa(List<String> args) => Process.run(
+    Platform.resolvedExecutable,
+    [p.join('bin', 'zfa.dart'), ...args],
+    workingDirectory: Directory.current.path,
+  );
+
+  List<String> nonEmptyLines(Object? text) => const LineSplitter()
+      .convert(text! as String)
+      .where((line) => line.trim().isNotEmpty)
+      .toList();
+
+  test(
+    'an unexpected failure prints a chain and ends with the fix line',
+    () async {
+      // A regular file where a directory is required: `zfa init` writes under
+      // its `-C <dir>`, so this is a deterministic FileSystemException from a
+      // real command path, not a synthetic throw.
+      final blocker = File(p.join(scratch.path, 'not-a-dir'))
+        ..writeAsStringSync('x');
+
+      final result = await runZfa(['init', 'probeapp', '-C', blocker.path]);
+
+      expect(result.exitCode, ExitProtocol.failure);
+      final stderrText = result.stderr as String;
+      expect(stderrText, contains('FileSystemException'));
+      expect(
+        stderrText,
+        contains('asynchronous gap'),
+        reason: 'the entrypoint must run inside Chain.capture',
+      );
+      expect(stderrText, contains('zfa.dart'));
+      expect(nonEmptyLines(stderrText).last, startsWith('--> fix:'));
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+}

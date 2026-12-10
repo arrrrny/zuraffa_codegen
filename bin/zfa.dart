@@ -7,6 +7,7 @@ library;
 
 import 'dart:io';
 
+import 'package:stack_trace/stack_trace.dart';
 import 'package:zuraffa_codegen/src/cli/catalog_command.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/entity_command.dart';
@@ -28,5 +29,8 @@ Future<void> main(List<String> argv) async {
     ..add(verifyCommand())
     ..add(proofCommand())
     ..add(doctorCommand());
-  exitCode = await runner.run(argv);
+  // Chain.capture links each async cause to the site that awaited it, so the
+  // runner's one error funnel can report a causal chain instead of a bare
+  // root-frame trace (issue #164).
+  exitCode = await Chain.capture(() => runner.run(argv));
 }
