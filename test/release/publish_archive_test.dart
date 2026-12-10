@@ -6,10 +6,10 @@ import 'package:test/test.dart';
 ///
 /// `dart pub publish` includes every non-hidden file under the package root
 /// except the ones matched by `.pubignore` — or by `.gitignore` when no
-/// `.pubignore` exists (dart.dev/tools/pub/publishing). This repo commits
-/// `pubspec_overrides.yaml` because CI resolves the mutation gate through it,
-/// and `.gitignore` deliberately re-includes the file with a `!` negation, so
-/// the override shipped inside the archive.
+/// `.pubignore` exists (dart.dev/tools/pub/publishing). Until dev.16 this repo
+/// committed `pubspec_overrides.yaml` (a git pin for the mutation gate) and the
+/// rules existed to keep it out of the archive; the gate now comes from pub.dev,
+/// so the file is gone and the rules only have to exclude scratch output.
 ///
 /// Git is the semantics engine here: `.pubignore` uses exactly the
 /// `.gitignore` format, so the rules are evaluated by `git check-ignore` in a
@@ -67,13 +67,14 @@ void main() {
     }
   }
 
-  test('pubspec_overrides.yaml is kept out of the published archive', () {
+  test('there is no committed dependency override to leak', () {
+    // The gate is `zuraffa_mutation_gate: ^0.9.0` from pub.dev, so the temporary
+    // git pin is gone. Asserting the file's absence is the honest replacement
+    // for asserting its exclusion: a rule that excludes nothing proves nothing.
     expect(
-      ignoredBy(effectiveRules(), 'pubspec_overrides.yaml'),
-      isTrue,
-      reason:
-          'the committed override must not ship (issue #286): a .pubignore '
-          'must exclude it, because .gitignore re-includes it for CI',
+      File('${repoRoot.path}/pubspec_overrides.yaml').existsSync(),
+      isFalse,
+      reason: 'the temporary override was deleted in dev.16',
     );
   });
 
@@ -83,17 +84,14 @@ void main() {
     expect(
       pubignore.existsSync(),
       isTrue,
-      reason: '.gitignore alone re-includes pubspec_overrides.yaml',
     );
     final rules = pubignore.readAsLinesSync();
-    // Every rule .gitignore carries (except the override negation this file
-    // exists to undo) is mirrored, so taking over the selection cannot
-    // silently re-include something git ignores.
+    // Every rule .gitignore carries is mirrored, so taking over the selection
+    // cannot silently re-include something git ignores.
     final gitRules = File('${repoRoot.path}/.gitignore')
         .readAsLinesSync()
         .map((line) => line.trim())
         .where((line) => line.isNotEmpty && !line.startsWith('#'))
-        .where((line) => line != '!pubspec_overrides.yaml')
         .toSet();
     // Exact equality, not containsAll: an EXTRA rule in .pubignore silently
     // drops files from the published archive while a one-way check stays
