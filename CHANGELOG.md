@@ -1,3 +1,46 @@
+## [8.0.0-dev.20] - 2026-12-10
+
+### Changed
+
+- **On the fleet's dev.20 line.** `zuraffa_core: ^8.0.0-dev.20` and both version
+  sources at 8.0.0-dev.20, so the four published layers report one version and
+  the lockstep parity gate closes. dev.19's content is carried unchanged below.
+
+## [8.0.0-dev.19] - 2026-12-10
+
+### Changed
+
+- **One `DiBootstrapFactory`, and `run` returns a `Result` (`#233`).** The
+  self-host copy is gone; `ZuraffaPackageEmitter` composes the single
+  `factories/` implementation. `ZuraffaBootstrap.run(...)` answers
+  `Result<ZuraffaBootstrap, AppFailure>`, and the `eagerSingletons` /
+  `recoverOnStartup` booleans became `ZfaSingletonPolicy` / `ZfaRecoveryPolicy`
+  values whose defaults derive from the spec.
+- **Emitted bindings call the kernel's `zfaPrincipalKeyOf`.** `zorphy_annotation`
+  3.3.4 publishes `ZorphyScalarKeyAccess` on `ZorphyEntityDescriptor`, the same
+  on-type the kernel extends, so the kernel renamed its pair to
+  `zfaPrincipalKeyField` / `zfaPrincipalKeyOf`. The emitted member is the
+  composite-safe one; a composite identity previously had nothing to resolve to.
+- zorphy floors move to `^3.3.5`, `zuraffa_core` to `^8.0.0-dev.19`.
+
+### Fixed
+
+- **A crashed write no longer bricks the JSONL journal.** `_replay` discarded a
+  torn tail from memory but left it on disk, and `_append` only ever appends — so
+  the next record landed after the tear, the torn line stopped being last, and
+  every later open failed with `storage.corrupt_record`. The reopen now rewrites
+  the file from the replayed state.
+- **The resume sweep honours `DeferRecoveryPolicy`**, and a per-task `Timer`
+  cancels the child context so a deadline stops the task instead of only
+  bounding the wait.
+- **`_isTerminalMethod` was declared once and emitted once.** It existed twice in
+  the factory and twice in `_engineMethods`, so every emitted backend carried a
+  duplicate `_isTerminal`.
+- **No `StringBuffer` under `lib/`.** The store binding's doc comment is built by
+  a list join, which is what AGENTS rule 2 requires.
+- `mutation-weights.txt` gains `lib/src/make/type_library_resolver.dart 85`,
+  measured with the gate's own `--measure-weights`.
+
 ## 8.0.0-dev.18
 
 - **The facade's version constants are emitter output.** `lib/src/version.dart`

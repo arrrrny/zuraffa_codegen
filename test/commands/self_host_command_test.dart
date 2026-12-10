@@ -290,7 +290,14 @@ void main() {
         written.where(
           (path) =>
               path.startsWith('lib/src/') &&
-              !path.startsWith('lib/src/capabilities/'),
+              !path.startsWith('lib/src/capabilities/') &&
+              // `lib/src/version.dart` is a SHARED derived file, not an axis
+              // member: #362 moved it into the emitter so `verify --strict` can
+              // pin it, and it is written with the barrel, the pubspec and the
+              // smoke test on every run (it is the full-emission golden's
+              // fourth shared derived file). Flagging it here would demand the
+              // capability axis emit a file that belongs to none.
+              path != 'lib/src/version.dart',
         ),
         isEmpty,
         reason: 'an unselected axis wrote a file: $written',
