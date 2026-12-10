@@ -17,7 +17,10 @@ lib/src/core/builder/patterns/i18n_patterns.dart 0
 lib/src/core/builder/patterns/service_patterns.dart 1
 lib/src/core/builder/patterns/theme_patterns.dart 0
 lib/src/core/builder/patterns/vpc_patterns.dart 1
+lib/src/core/builder/shared/zfa_references.dart 3
+lib/src/core/context/file_system.dart 3
 lib/src/core/errors/zfa_misuse_error.dart 0
+lib/src/core/generation/generation_context.dart 3
 lib/src/core/plugin_system/capability.dart 0
 lib/src/core/plugin_system/cycle_exception.dart 2
 lib/src/core/plugin_system/default_registry.dart 1

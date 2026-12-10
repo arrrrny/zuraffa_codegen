@@ -1,9 +1,13 @@
 /// The v8 view emitter (ZCG-006 / issue #40).
 ///
-/// A v8 view is a pure render function over the two state axes: it reads the
-/// controller's `domainState` / `uiState` signals and exposes one watched
-/// builder per intent slice. No view holds mutable state of its own — the
-/// patch draft in `UiState` is the only edit buffer.
+/// A v8 view is a pure render function over the state axis: it reads the
+/// controller's `uiState` signal and exposes one watched builder per intent
+/// slice. No view holds mutable state of its own — the patch draft in
+/// `UiState` is the only edit buffer, and the view only reads the signal.
+///
+/// The kernel has no read-only signal type (`ZfaSignal` is its one reactive
+/// value), so the view holds a `ZfaSignal<UiState>` and never writes it
+/// (issue #272 retires the pre-v8 `ZfaReadonlySignal`).
 library;
 
 import 'package:code_builder/code_builder.dart';
@@ -29,13 +33,13 @@ class ViewPlugin extends ZuraffaCodegenPlugin {
   @override
   Set<Capability> get dependsOn => const {Capability.ui};
 
-  /// The `<Entity>View` class: one `AsyncSlice` getter per intent's slice and
-  /// the draft accessor, so a renderer binds to state instead of to methods.
+  /// The `<Entity>View` class: one `AsyncSlice` getter per intent's slice, so
+  /// a renderer binds to state instead of to methods.
   Class viewClass(VpcFeature feature) {
     final className = '${feature.entity}View';
     final signalType = TypeReference(
       (t) => t
-        ..symbol = 'ZfaReadonlySignal'
+        ..symbol = 'ZfaSignal'
         ..types.add(refer(feature.uiStateClass)),
     );
     return Class(
