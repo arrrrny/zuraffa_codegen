@@ -577,11 +577,13 @@ void main() {
           await expectLater(
             () => backend.openStorage(backingFile),
             throwsA(
-              isA<StateError>().having(
-                (e) => e.message,
-                'message',
-                contains('single-owner lock is already held'),
-              ),
+              isA<StorageFailure>()
+                  .having((e) => e.code, 'code', 'storage.lock_held')
+                  .having(
+                    (e) => e.message,
+                    'message',
+                    contains('single-owner lock is already held'),
+                  ),
             ),
           );
 

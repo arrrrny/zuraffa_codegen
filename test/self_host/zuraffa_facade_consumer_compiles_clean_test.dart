@@ -104,12 +104,16 @@ Future<ZfaTaskRunner> start({
   void Function(ZfaSupervisor supervisor)? registerUseCases,
   String? ownerId,
 }) async {
-  final bootstrap = await ZuraffaBootstrap.run(
-    descriptors ?? const <ZorphyEntityDescriptor>[],
+  final boot = await ZuraffaBootstrap.run(
+    descriptors: descriptors ?? const <ZorphyEntityDescriptor>[],
     persistence: persistence ?? ZfaPersistenceDescriptor.inMemory(),
     ownerId: ownerId,
     registerUseCases: registerUseCases,
   );
+  final bootstrap = boot.valueOrNull;
+  if (bootstrap == null) {
+    throw boot.errorOrNull!;
+  }
 
   final ZfaTaskRegistry registry = bootstrap.taskRegistry;
   final ZfaTaskRunner runner = bootstrap.taskRunner;

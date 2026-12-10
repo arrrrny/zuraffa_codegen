@@ -7,7 +7,7 @@ import 'package:zuraffa_codegen/src/emitters/usecase_ast_emitter.dart';
 import 'package:zuraffa_codegen/src/factories/di_bootstrap_factory.dart';
 import 'package:zuraffa_codegen/src/factories/durable_storage_factory.dart';
 
-/// Compiles-clean gate for [DiBootstrapFactory] (AGENTS.md rule 4, #106).
+/// Compiles-clean gate for [DiBootstrapFactory] (AGENTS.md rule 4, #106/#233).
 ///
 /// `di_bootstrap_factory_test` asserts shape and parse-validity: syntax,
 /// never semantics. This gate writes the factory's REAL output into a temp
@@ -23,7 +23,8 @@ import 'package:zuraffa_codegen/src/factories/durable_storage_factory.dart';
 ///    declared;
 ///  * the execution half catches a contract the analyzer accepts: wiring that
 ///    type-checks but whose behaviour is wrong (a task that never runs, a
-///    supervised dispatch that never reaches its use case).
+///    supervised dispatch that never reaches its use case, a corrupt WAL that
+///    is silently half-replayed).
 ///
 /// The input/output/dependency types are hand-written here on the wire
 /// surface a generated `@ZorphyEntity` exposes (`toWire()` and `static
@@ -43,8 +44,15 @@ void main() {
   /// The hand-written types the emitted code names: the durable use case's
   /// input and output on the generated wire surface, the supervised intent,
   /// its use case, and the injected dependency.
+  ///
+  /// The probe functions at the end name the kernel seams the issue pins by
+  /// name (`ZfaSingletonPolicy.eager`, `ZfaRecoveryPolicy.recoverOnStartup`,
+  /// `ZfaTaskRunner.resumeOne`, `ZfaStoreAdapter.load`): the analyzer is what
+  /// proves each name still resolves against the real kernel, so a kernel
+  /// rename breaks this gate instead of the generated code.
   const fixtureSupport = r'''
 import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
 
 /// A hand-written value intent standing in for a generated `@ZorphyIntent`,
@@ -180,12 +188,27 @@ final class CountingSyncCatalogUseCase extends ZfaUseCase<SyncCatalogIntent, int
 String probeIdempotencyOwner(IdempotencyOwnerService service) =>
     service.ownerId;
 
-final class ProbeOwner implements IdempotencyOwnerService {
-  const ProbeOwner(this.ownerId);
+/// #233 probe: the policy vocabulary the emitted `run` takes instead of bools.
+ZfaSingletonPolicy probeSingletonPolicy() =>
+    const ZfaSingletonPolicy.eager();
 
-  @override
-  final String ownerId;
-}
+/// #233 probe: the recovery vocabulary the emitted `run` takes instead of a
+/// bool.
+ZfaRecoveryPolicy probeRecoveryPolicy() =>
+    const ZfaRecoveryPolicy.recoverOnStartup();
+
+/// #233 probe: the per-task resume entry the bounded sweep drives.
+Future<ZfaTaskResumeOutcome> probeResumeOne(
+  ZfaTaskRunner runner,
+  ZfaTaskRecord record,
+  ZfaContext context,
+) => runner.resumeOne(record, context);
+
+/// #233 probe: the hydration entry every bound store adapter is loaded
+/// through.
+Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
+  ZfaStoreAdapter<T> adapter,
+) => adapter.load();
 ''';
 
   /// The durable use case the bootstrap wires: one checkpointed phase.
@@ -229,7 +252,10 @@ final class ProbeOwner implements IdempotencyOwnerService {
       'publish_to: none\n'
       'environment:\n  sdk: ^3.9.0\n'
       'dependencies:\n'
-      '  zorphy_annotation: ^3.0.3\n'
+      // The repo's own lock is the pin: a newer zorphy_annotation patch
+      // declares extensions that clash with zuraffa_core's for the same
+      // members, and the code compiles under analysis but not under the VM.
+      '  zorphy_annotation: ${_lockedZorphyAnnotation()}\n'
       '  zuraffa_core:\n'
       '    path: ${coreRoot.path}\n',
     );
@@ -256,8 +282,30 @@ final class ProbeOwner implements IdempotencyOwnerService {
     return temp;
   }
 
+  /// Writes [driver] as the package's `bin/main.dart`, runs it, and asserts
+  /// it exited 0 printing [marker].
+  Future<void> runDriver(
+    Directory temp,
+    String driver, {
+    required String marker,
+  }) async {
+    File(p.join(temp.path, 'bin', 'main.dart'))
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(driver);
+    final run = await Process.run(Platform.resolvedExecutable, <String>[
+      'run',
+      p.join(temp.path, 'bin', 'main.dart'),
+    ], workingDirectory: temp.path);
+    expect(
+      run.exitCode,
+      0,
+      reason: 'emitted code failed to run:\n${run.stdout}\n${run.stderr}',
+    );
+    expect(run.stdout, contains(marker));
+  }
+
   /// The bootstrap under test: one durable use case with an injected
-  /// dependency, one supervised intent, in-memory persistence.
+  /// dependency and one supervised intent.
   final bootstrap = const DiBootstrapFactory().emitBootstrap(
     const DiBootstrapSpec(
       durableUseCases: <DurableUseCaseBindingSpec>[
@@ -308,30 +356,37 @@ final class ProbeOwner implements IdempotencyOwnerService {
     },
   );
 
-  test('the emitted bootstrap initializes, runs a durable task, dispatches a supervised intent and disposes', () async {
+  test('the emitted bootstrap runs a durable task, dispatches a supervised '
+      'intent and disposes', () async {
     final temp = await analyzeEmitted(emittedPackageFiles());
 
     // The driver is what an application's composition root writes. In-memory
-    // storage keeps the run hermetic; Q26 is observed directly — recovery on
-    // a fresh store answers an empty map rather than aborting startup.
-    File(p.join(temp.path, 'bin', 'main.dart'))
-      ..parent.createSync(recursive: true)
-      ..writeAsStringSync('''
+    // storage keeps the run hermetic; the startup report is observed directly
+    // — recovery on a fresh store answers nothing rather than aborting.
+    await runDriver(temp, '''
 import 'dart:io';
 
 import 'package:zcg_di_compiles_fixture/bootstrap.g.dart';
 import 'package:zcg_di_compiles_fixture/support.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/runtime.dart';
 
 Future<void> main() async {
   final inventory = RecordingInventoryService();
   final syncCatalog = CountingSyncCatalogUseCase();
-  final bootstrap = await ZuraffaBootstrap.initialize(
+  final result = await ZuraffaBootstrap.run(
+    descriptors: const <ZorphyEntityDescriptor>[],
     persistence: ZfaPersistenceDescriptor.inMemory(),
     ownerId: 'host-owner-7',
     inventory: inventory,
     syncCatalogUseCase: syncCatalog,
   );
+  if (result.isErr) {
+    stderr.writeln('run failed: \${result.errorOrNull}');
+    exitCode = 1;
+    return;
+  }
+  final bootstrap = result.valueOrNull!;
 
   // ONE process owner reaches BOTH lease-holding seams (#347).
   if (bootstrap.taskRunner.ownerId != 'host-owner-7') {
@@ -344,7 +399,7 @@ Future<void> main() async {
     exitCode = 1;
     return;
   }
-  if (probeIdempotencyOwner(const ProbeOwner('probe')) != 'probe') {
+  if (probeIdempotencyOwner(const _ProbeOwner('probe')) != 'probe') {
     stderr.writeln('the kernel owner port did not answer its ownerId');
     exitCode = 1;
     return;
@@ -352,6 +407,11 @@ Future<void> main() async {
 
   if (bootstrap.startupTaskRecoveryResults.isNotEmpty) {
     stderr.writeln('recovery on a fresh store must answer nothing');
+    exitCode = 1;
+    return;
+  }
+  if (bootstrap.startupReport.recoveredTasks != 0) {
+    stderr.writeln('a fresh store must recover no task');
     exitCode = 1;
     return;
   }
@@ -390,18 +450,190 @@ Future<void> main() async {
   await bootstrap.dispose();
   stdout.writeln('BOOTSTRAP_OK');
 }
-''');
-    final run = await Process.run(Platform.resolvedExecutable, <String>[
-      'run',
-      p.join(temp.path, 'bin', 'main.dart'),
-    ], workingDirectory: temp.path);
-    expect(
-      run.exitCode,
-      0,
-      reason: 'emitted code failed to run:\n${run.stderr}',
-    );
-    expect(run.stdout, contains('BOOTSTRAP_OK'));
+
+final class _ProbeOwner implements IdempotencyOwnerService {
+  const _ProbeOwner(this.ownerId);
+
+  @override
+  final String ownerId;
+}
+''', marker: 'BOOTSTRAP_OK');
   });
+
+  test('a clean file WAL with two pending tasks boots Ok and reports '
+      'recoveredTasks == 2', () async {
+    final temp = await analyzeEmitted(emittedPackageFiles());
+
+    await runDriver(temp, '''
+import 'dart:io';
+
+import 'package:zcg_di_compiles_fixture/bootstrap.g.dart';
+import 'package:zcg_di_compiles_fixture/jsonl_durable_storage.dart';
+import 'package:zcg_di_compiles_fixture/support.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+Future<void> main() async {
+  final directory = Directory.systemTemp.createTempSync('zcg_clean_wal_');
+  final file = File('\${directory.path}/zuraffa_durable.jsonl');
+  final storage = await JsonlDurableStorage.open(file);
+  for (final orderId in <String>['ord-1', 'ord-2']) {
+    final input = CheckoutInput(orderId: orderId, cents: 100);
+    await storage.upsertTask(
+      ZfaTaskRecord.fromTrusted(
+        taskId:
+            'OrderCheckout@v1#' +
+            zfaCanonicalJson(<String, Object?>{'orderId': orderId}),
+        taskName: 'OrderCheckout',
+        taskVersion: 1,
+        status: ZfaTaskStatus.running,
+        initialWireInput: input.toWire(),
+        ownerId: '',
+        leaseExpiresAtMillis: 0,
+      ),
+    );
+  }
+  await storage.close();
+
+  final inventory = RecordingInventoryService();
+  final result = await ZuraffaBootstrap.run(
+    descriptors: const <ZorphyEntityDescriptor>[],
+    persistence: ZfaPersistenceDescriptor.fileWal(
+      directoryPath: directory.path,
+    ),
+    inventory: inventory,
+    syncCatalogUseCase: CountingSyncCatalogUseCase(),
+  );
+  if (result.isErr) {
+    stderr.writeln('run failed: \${result.errorOrNull}');
+    exitCode = 1;
+    return;
+  }
+  final bootstrap = result.valueOrNull!;
+  if (bootstrap.startupReport.recoveredTasks != 2) {
+    stderr.writeln(
+      'recoveredTasks was \${bootstrap.startupReport.recoveredTasks}, not 2',
+    );
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
+  if (bootstrap.startupReport.failedRecoveries.isNotEmpty) {
+    stderr.writeln('unexpected failed recoveries');
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
+  if (inventory.reserved.length != 2) {
+    stderr.writeln('the sweep ran \${inventory.reserved.length} phase(s), not 2');
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
+  await bootstrap.dispose();
+  directory.deleteSync(recursive: true);
+  stdout.writeln('CLEAN_WAL_OK');
+}
+''', marker: 'CLEAN_WAL_OK');
+  });
+
+  test('a file WAL with one corrupt record boots Err(AppFailure.storage) '
+      'naming it, releases the lock and produces no report', () async {
+    final temp = await analyzeEmitted(emittedPackageFiles());
+
+    await runDriver(temp, '''
+import 'dart:io';
+
+import 'package:zcg_di_compiles_fixture/bootstrap.g.dart';
+import 'package:zcg_di_compiles_fixture/jsonl_durable_storage.dart';
+import 'package:zcg_di_compiles_fixture/support.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+Future<void> main() async {
+  final directory = Directory.systemTemp.createTempSync('zcg_corrupt_wal_');
+  final file = File('\${directory.path}/zuraffa_durable.jsonl');
+  final storage = await JsonlDurableStorage.open(file);
+  final input = CheckoutInput(orderId: 'ord-1', cents: 100);
+  await storage.upsertTask(
+    ZfaTaskRecord.fromTrusted(
+      taskId:
+          'OrderCheckout@v1#' +
+          zfaCanonicalJson(<String, Object?>{'orderId': 'ord-1'}),
+      taskName: 'OrderCheckout',
+      taskVersion: 1,
+      status: ZfaTaskStatus.running,
+      initialWireInput: input.toWire(),
+      ownerId: '',
+      leaseExpiresAtMillis: 0,
+    ),
+  );
+  await storage.close();
+  await file.writeAsString(
+    '{"kind":"task","op":"upsert","id":"corrupt-task-7",'
+    '"wire":{"not":"a task record"}}\\n',
+    mode: FileMode.writeOnlyAppend,
+    flush: true,
+  );
+
+  final result = await ZuraffaBootstrap.run(
+    descriptors: const <ZorphyEntityDescriptor>[],
+    persistence: ZfaPersistenceDescriptor.fileWal(
+      directoryPath: directory.path,
+    ),
+    inventory: RecordingInventoryService(),
+    syncCatalogUseCase: CountingSyncCatalogUseCase(),
+  );
+  if (result.isOk) {
+    stderr.writeln('a corrupt WAL must not boot');
+    exitCode = 1;
+    return;
+  }
+  if (result.valueOrNull != null) {
+    stderr.writeln('a refused boot must not produce a report');
+    exitCode = 1;
+    return;
+  }
+  final failure = result.errorOrNull!;
+  if (failure is! StorageFailure) {
+    stderr.writeln('failure was \${failure.runtimeType}, not StorageFailure');
+    exitCode = 1;
+    return;
+  }
+  if (!failure.message.contains('corrupt-task-7')) {
+    stderr.writeln('failure does not name the record: \${failure.message}');
+    exitCode = 1;
+    return;
+  }
+  final lock = File('\${file.path}.lock');
+  if (lock.existsSync()) {
+    stderr.writeln('the single-owner lock was not released');
+    exitCode = 1;
+    return;
+  }
+  directory.deleteSync(recursive: true);
+  stdout.writeln('CORRUPT_WAL_OK');
+}
+''', marker: 'CORRUPT_WAL_OK');
+  });
+}
+
+/// The `zorphy_annotation` version this repo's lock pins.
+///
+/// `^3.3.1` (the kernel's own constraint) resolves a newer patch whose
+/// extensions collide with `zuraffa_core`'s on `ZorphyEntityDescriptor`:
+/// analysis accepts the code, the VM compiler rejects it. The lock is the
+/// pin (AGENTS.md), so the throwaway fixture resolves exactly what this
+/// checkout does.
+String _lockedZorphyAnnotation() {
+  final lock = File('pubspec.lock');
+  if (!lock.existsSync()) return '^3.0.3';
+  final match = RegExp(
+    r'  zorphy_annotation:\n(?:.*\n)*?    version: "([^"]+)"',
+  ).firstMatch(lock.readAsStringSync());
+  return match?.group(1) ?? '^3.0.3';
 }
 
 /// Resolves the `zuraffa_core` package root from this package's resolved
