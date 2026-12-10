@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:dart_style/dart_style.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
@@ -214,6 +215,23 @@ void main() {
       expect(emitMap(manifest), emitMap(manifest));
     });
 
+    test('every emitted Dart file is dart format clean', () {
+      // The facade CI gate is `dart format --set-exit-if-changed`, and the
+      // verify pin is the emitter's bytes: a file the emitter writes
+      // unformatted makes the two gates mutually exclusive (issue #365).
+      final formatter = DartFormatter(
+        languageVersion: DartFormatter.latestLanguageVersion,
+      );
+      emitMap(manifest).forEach((path, content) {
+        if (!path.endsWith('.dart')) return;
+        expect(
+          formatter.format(content),
+          content,
+          reason: '$path is not dart format clean',
+        );
+      });
+    });
+
     test('capabilities drive `zuraffa` emission; bridges and surface do not', () {
       // The capability axis is load-bearing: a manifest that declares `clock`
       // gets clock providers, one that declares nothing gets none, and a name
@@ -421,6 +439,25 @@ final class SystemClockProvider implements ClockService {
       // per-axis pin move look landed while nothing changed.
       for (final axis in SelfHostAxis.ordered) {
         expect(pathsOf(axis), isNotEmpty, reason: '${axis.wireName} is empty');
+      }
+    });
+
+    test('a single-axis emission is dart format clean', () {
+      // A per-axis chain step moves one axis's pin and the facade gate formats
+      // the whole tree it lands in, so every selection must be clean on its
+      // own, not just the all-axis default (issue #365).
+      final formatter = DartFormatter(
+        languageVersion: DartFormatter.latestLanguageVersion,
+      );
+      for (final axis in SelfHostAxis.ordered) {
+        emitWith({axis}).forEach((path, content) {
+          if (!path.endsWith('.dart')) return;
+          expect(
+            formatter.format(content),
+            content,
+            reason: '${axis.wireName}: $path is not dart format clean',
+          );
+        });
       }
     });
 
