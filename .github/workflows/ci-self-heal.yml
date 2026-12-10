@@ -1,4 +1,4 @@
-# CI self-heal — the hourly twin of the mutation ratchet.
+# CI self-heal — the twice-daily twin of the mutation ratchet.
 #
 # The ratchet proved the shape: a scheduled job finds what is broken, writes it
 # down where a human will see it, and opens the fix as work rather than as a log
@@ -23,7 +23,7 @@ name: CI self-heal
 
 on:
   schedule:
-    - cron: '23 * * * *'
+    - cron: '23 5,17 * * *'
   workflow_dispatch:
     inputs:
       dry_run:

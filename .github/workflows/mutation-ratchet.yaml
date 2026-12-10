@@ -1,4 +1,5 @@
-# The mutation ratchet: walk the backlog down every four hours, unattended.
+# The mutation ratchet: walk the backlog down every eight hours,
+# unattended.
 #
 # The backlog (`mutation-scope-exempt.txt`) is a to-do list of hand-written
 # sources the sweep does not grade yet. `scripts/mutation_ratchet.sh` promotes
@@ -13,7 +14,7 @@
 # The PR is opened with the workflow's own GITHUB_TOKEN, and a repository may
 # forbid Actions from creating pull requests (Settings -> Actions -> General ->
 # "Allow GitHub Actions to create and approve pull requests"). A denial is not
-# something this job can fix, so instead of running red every four hours it
+# something this job can fix, so instead of running red every eight hours it
 # files the promotion as an issue carrying a one-click compare link: the batch
 # stays reviewable, the job is green. The gate stands down until a pull request
 # for the branch exists — the stand-down record closes itself the moment that
@@ -43,7 +44,7 @@ on:
   schedule:
     # Every four hours at :47 — off the hour, and 30 minutes after zorphy's :17 so
     # the two ratchets never run their weight measurements at the same time.
-    - cron: '47 */4 * * *'
+    - cron: '47 */8 * * *'
   workflow_dispatch:
     inputs:
       budget:
