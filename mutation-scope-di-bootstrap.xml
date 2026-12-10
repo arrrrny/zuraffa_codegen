@@ -19,7 +19,6 @@
   <files>
     <file>lib/src/self_host/barrel_factory.dart</file>
     <file>lib/src/self_host/capability_factory.dart</file>
-    <file>lib/src/self_host/di_bootstrap_factory.dart</file>
     <file>lib/src/self_host/link_factory.dart</file>
     <file>lib/src/self_host/manifest_reader.dart</file>
     <file>lib/src/self_host/persistence_factory.dart</file>
