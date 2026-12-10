@@ -584,9 +584,7 @@ final class BootstrapAstEmitter {
             .assign(
               refer('_ProcessOwner').call(<Expression>[
                 refer('ownerId').ifNullThen(
-                  refer('pid')
-                      .property('toString')
-                      .call(const <Expression>[]),
+                  refer('pid').property('toString').call(const <Expression>[]),
                 ),
               ]),
             )

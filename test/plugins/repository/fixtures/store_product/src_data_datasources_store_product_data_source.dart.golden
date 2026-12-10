@@ -71,7 +71,7 @@ final class StoreProductDataSource implements ProductRepository {
     Product entity,
     ZfaContext ctx,
   ) async {
-    final key = Product.descriptor.principalKeyOf(entity);
+    final key = Product.descriptor.zfaPrincipalKeyOf(entity);
     final previous = await adapter.read(key);
     final Product? prior;
     switch (previous) {

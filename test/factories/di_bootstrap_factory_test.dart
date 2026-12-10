@@ -108,11 +108,19 @@ void main() {
       // emitted binding carries no call-site flag.
       expect(emitted, isNot(contains('replaySafe')));
       expect(emitted, contains('supervisor.recover(effectiveContext)'));
-      expect(emitted, contains('taskRunner.resumeAll('));
+      // #233: the resume sweep is bounded per task, never the unbounded
+      // sequential resumeAll.
+      expect(emitted, contains('.resumeOne(record, taskContext)'));
+      expect(emitted, isNot(contains('taskRunner.resumeAll(')));
+      expect(emitted, contains('pool.withResource<ZfaTaskResumeOutcome>('));
 
-      // The runner's owner identity is host-supplied, defaulting to the pid.
+      // The runner's owner identity is host-supplied, defaulting to the pid —
+      // applied ONCE, into the one owner both lease-holding seams read (#347).
       expect(emitted, contains('String? ownerId,'));
-      expect(emitted, contains('ownerId: ownerId ?? pid.toString(),'));
+      expect(
+        emitted,
+        contains('final owner = _ProcessOwner(ownerId ?? pid.toString());'),
+      );
 
       // Storage lock cleanup on initialization error and dispose().
       expect(emitted, contains('await closeStorage();'));
@@ -170,12 +178,24 @@ void main() {
       },
     );
 
-    test('threads an optional ownerId into the emitted initialize, defaulting '
-        'to this process id', () {
+    test('threads an optional ownerId into the emitted run, defaulting to '
+        'this process id', () {
       final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
 
       expect(emitted, contains('String? ownerId'));
-      expect(emitted, contains('ownerId: ownerId ?? pid.toString()'));
+      // One owner, built from the host value with the pid as the fallback; the
+      // task runner and the idempotency store then BOTH read `owner.ownerId`,
+      // so a process can never lease under two identities (#347).
+      expect(
+        emitted,
+        contains('final owner = _ProcessOwner(ownerId ?? pid.toString());'),
+      );
+      final consumers = RegExp(r'ownerId: ([^,\n]+),')
+          .allMatches(emitted)
+          .map((match) => match.group(1)!.trim())
+          .toList();
+      expect(consumers, hasLength(2));
+      expect(consumers.every((value) => value == 'owner.ownerId'), isTrue);
     });
 
     test('emits empty expectedDurableTaskNames with no durable use cases', () {
@@ -196,32 +216,29 @@ void main() {
       );
     });
 
-    test(
-      'leases tasks and idempotency under ONE owner, read from '
-      'IdempotencyOwnerService and supplied by the host (#347)',
-      () {
-        final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
-        expect(parseString(content: emitted).errors, isEmpty);
+    test('leases tasks and idempotency under ONE owner, read from '
+        'IdempotencyOwnerService and supplied by the host (#347)', () {
+      final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
+      expect(parseString(content: emitted).errors, isEmpty);
 
-        // No emitted bootstrap passes the startup trace id as an owner: the
-        // trace is per-operation, the owner is per-process.
-        expect(emitted, isNot(matches(RegExp(r'ownerId:\s*[^,\n]*traceId'))));
+      // No emitted bootstrap passes the startup trace id as an owner: the
+      // trace is per-operation, the owner is per-process.
+      expect(emitted, isNot(matches(RegExp(r'ownerId:\s*[^,\n]*traceId'))));
 
-        // The host supplies the identity, and both lease-holding seams read
-        // the SAME expression, so one process can never lease under two.
-        expect(emitted, matches(RegExp(r'String\?\s+ownerId')));
-        final owners = RegExp(r'ownerId: ([^,\n]+),')
-            .allMatches(emitted)
-            .map((match) => match.group(1)!.trim())
-            .toList();
-        expect(owners, hasLength(2));
-        expect(owners[0], owners[1]);
-        expect(owners[0], contains('ownerId'));
+      // The host supplies the identity, and both lease-holding seams read
+      // the SAME expression, so one process can never lease under two.
+      expect(emitted, matches(RegExp(r'String\?\s+ownerId')));
+      final owners = RegExp(r'ownerId: ([^,\n]+),')
+          .allMatches(emitted)
+          .map((match) => match.group(1)!.trim())
+          .toList();
+      expect(owners, hasLength(2));
+      expect(owners[0], owners[1]);
+      expect(owners[0], contains('ownerId'));
 
-        // The identity comes from the kernel's owner port, not a per-call
-        // invention.
-        expect(emitted, contains('implements IdempotencyOwnerService'));
-      },
-    );
+      // The identity comes from the kernel's owner port, not a per-call
+      // invention.
+      expect(emitted, contains('implements IdempotencyOwnerService'));
+    });
   });
 }

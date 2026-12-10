@@ -567,7 +567,7 @@ final class PersistenceFactory {
               '  for (final stale in _store.readAll<T>(_descriptor)) {\n'
               '    _store.delete<T>(\n'
               '      _descriptor,\n'
-              '      _descriptor.principalKeyOf(stale),\n'
+              '      _descriptor.zfaPrincipalKeyOf(stale),\n'
               '    );\n'
               '  }\n'
               '  for (final entity in value) {\n'
@@ -633,7 +633,7 @@ final class PersistenceFactory {
         PersistenceMechanism.fileWal =>
           'await _rows.put(\n'
               '  _descriptor.typeName,\n'
-              '  _descriptor.principalKeyOf(entity),\n'
+              '  _descriptor.zfaPrincipalKeyOf(entity),\n'
               '  _descriptor.toWire(entity),\n'
               ');',
         PersistenceMechanism.inMemory => 'await Future<void>.value();',

@@ -5,7 +5,9 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
 /// Re-emits the `zuraffa` facade from a kernel checkout into [args][1].
 ///
-///   dart run tool/regen_facade.dart <core-root> <zuraffa-lib-dir>
+/// ```sh
+/// dart run tool/regen_facade.dart <core-root> <zuraffa-lib-dir>
+/// ```
 ///
 /// The emitted facade IS the released one (AGENTS rule 6: Layer 3 ships no
 /// hand-written `lib/`), so this is the only supported way to refresh it.
