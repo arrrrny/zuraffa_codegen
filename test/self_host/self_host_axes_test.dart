@@ -3,7 +3,7 @@ import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 
 /// The `--axes` vocabulary (issue #201).
 ///
-/// `zfa self-host emit` composed all five Layer 3 axis factories
+/// `zfa self-host emit` composed all Layer 3 axis factories
 /// unconditionally, so a consumer moving one axis could not land it alone: the
 /// first pin move took the whole facade with it. The selection is now
 /// **stated** — `--axes capability,persistence` — never inferred from the
@@ -11,21 +11,22 @@ import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 /// emission stays byte-identical.
 void main() {
   group('SelfHostAxis', () {
-    test('the five axes carry the wire names the CLI accepts', () {
+    test('the six axes carry the wire names the CLI accepts', () {
       expect(
         SelfHostAxis.ordered.map((axis) => axis.wireName).toList(),
-        <String>['capability', 'persistence', 'link', 'di', 'testing'],
+        <String>['capability', 'persistence', 'link', 'di', 'testing', 'route'],
       );
     });
 
     test('the default selection is every axis', () {
       expect(SelfHostAxis.all, SelfHostAxis.ordered.toSet());
-      expect(SelfHostAxis.all, hasLength(5));
+      expect(SelfHostAxis.all, hasLength(6));
     });
 
     test('a wire name resolves to its axis, and nothing else does', () {
       expect(SelfHostAxis.fromWireName('capability'), SelfHostAxis.capability);
       expect(SelfHostAxis.fromWireName('testing'), SelfHostAxis.testing);
+      expect(SelfHostAxis.fromWireName('route'), SelfHostAxis.route);
       expect(SelfHostAxis.fromWireName('Capability'), isNull);
       expect(SelfHostAxis.fromWireName('capabilities'), isNull);
       expect(SelfHostAxis.fromWireName(''), isNull);
@@ -40,7 +41,7 @@ void main() {
         SelfHostAxis.testing,
       });
       expect(
-        SelfHostAxis.parse('di,link,persistence,testing,capability'),
+        SelfHostAxis.parse('di,link,persistence,testing,capability,route'),
         SelfHostAxis.all,
       );
     });
