@@ -162,9 +162,9 @@ version: 0.1.0
 environment:
   sdk: ^3.11.0
 dependencies:
-$flutterDep  zuraffa_core: ^8.0.0-dev.5
-  zorphy: ^3.0.3
-  zorphy_annotation: ^3.0.3
+$flutterDep  zuraffa_core: ^8.0.0-dev.17
+  zorphy: ^3.3.3
+  zorphy_annotation: ^3.3.3
 dev_dependencies:
   build_runner: ^2.17.1
   lints: ^6.1.0
