@@ -92,9 +92,10 @@ String _gatePathFor(String plugin) =>
 
 /// The gates that exist today. Lowering this number is how a gate gets deleted
 /// without anyone noticing; raising it is the point of the rule.
-const int _gateFloor = 5;
+const int _gateFloor = 6;
 
 const List<String> _gateFloorExamples = <String>[
+  'entity',
   'form',
   'i18n',
   'route',

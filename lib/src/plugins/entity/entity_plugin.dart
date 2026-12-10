@@ -1,19 +1,30 @@
-/// The `entity` plugin: emits the v8 `@ZorphyEntity` contract and its
+/// The `entity` plugin: emits the v8 Zorphy archetype contracts and their
 /// `@ZorphyIntent` command types for each requested entity.
 ///
-/// Output is a plain annotated library under `lib/src/domain/entities/` with a
-/// `part '<name>.zorphy.dart';` directive and no legacy v2 `@Zorphy()` —
-/// zorphy's own build generates the part from these annotations.
+/// Output is a plain annotated library with a `part '<stem>.zorphy.dart';`
+/// directive and no legacy v2 `@Zorphy()` — zorphy's own build generates the
+/// part from these annotations. The default path is
+/// `lib/src/domain/entities/<snake>/<snake>.dart`; a caller-chosen [EntitySpec.path]
+/// overrides it, and every spec sharing a path is emitted into ONE library, so a
+/// polymorphic hierarchy (root + multi-level `implements` branches) is a single
+/// file.
 ///
-/// The emitted archetypes follow the zorphy 3.0.3 contract (issue #122): the
+/// The emitted archetypes follow the zorphy 3.x contract (issue #122): the
 /// abstract spec class carries the `$` prefix (`$Product`), declares abstract
 /// getters rather than concrete fields, the library imports the annotations and
 /// attaches the `.zorphy.dart` part, and every `@ZorphyIntent` states its
 /// required `replaySafe` explicitly.
+///
+/// Issue #306 adds the value/union side: a `@ZorphyValue` hierarchy carries its
+/// `discriminator` (`nodeType`), its `explicitSubTypes`, and multi-level
+/// `implements $Parent` branches, and any archetype can be emitted at a
+/// caller-chosen path.
 library;
 
 import 'package:code_builder/code_builder.dart';
+import 'package:path/path.dart' as p;
 
+import '../../core/ast/entity_field_resolver.dart' show ZorphyArchetype;
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/patterns/common_patterns.dart';
 import '../../core/builder/shared/naming.dart';
@@ -33,7 +44,7 @@ class IntentSpec {
 
   /// Whether replaying this intent is side-effect-safe.
   ///
-  /// Emitted verbatim as `@ZorphyIntent(replaySafe: <value>)` — zorphy 3.0.3
+  /// Emitted verbatim as `@ZorphyIntent(replaySafe: <value>)` — zorphy 3.x
   /// declares `replaySafe` required with no default, so the spec must decide it
   /// (issue #122). Defaults to `false`: a command is a mutation, so replaying
   /// it is not assumed safe.
@@ -47,30 +58,78 @@ class IntentSpec {
   });
 }
 
-/// One entity to emit a contract for.
+/// One Zorphy archetype to emit.
+///
+/// A hierarchy is expressed as several specs sharing a [path]: the root names
+/// its [explicitSubTypes] and [discriminator], and each branch declares the
+/// [implementsType] it extends. [archetype] picks the annotation
+/// (`@ZorphyEntity` by default, `@ZorphyValue` for a polymorphic value
+/// hierarchy), so one emitter covers the whole v3 archetype family instead of
+/// only `@ZorphyEntity`.
 class EntitySpec {
-  /// The entity class name.
+  /// The archetype class name, without the `$` prefix (e.g. `'UiNode'`).
   final String name;
 
   /// The principal-key field name (becomes `#<principalKey>`).
-  final String principalKey;
+  ///
+  /// Only emitted for [ZorphyArchetype.entity]; a value archetype has no
+  /// identity, so it is omitted there even when supplied.
+  final String? principalKey;
 
-  /// The entity's fields.
+  /// The archetype's fields.
   final List<PatternField> fields;
 
   /// The command types declared with the entity.
   final List<IntentSpec> intents;
 
+  /// Which v3 archetype annotation the class carries.
+  final ZorphyArchetype archetype;
+
+  /// The caller-chosen output path, or `null` for the legacy entity path.
+  ///
+  /// A hierarchy is one library: a branch is emitted at its ROOT's resolved
+  /// path, so a branch's own path never splits `implements $Parent` or
+  /// `explicitSubTypes: [$Child]` across compilation units.
+  final String? path;
+
+  /// The wire discriminator field, emitted when non-null.
+  final String? discriminator;
+
+  /// Subtype names the generator cannot infer, emitted as `$<name>` literals.
+  final List<String> explicitSubTypes;
+
+  /// The parent archetype this class `implements`, without the `$` prefix.
+  final String? implementsType;
+
+  /// Whether replaying this archetype is side-effect-safe.
+  ///
+  /// Used only by [ZorphyArchetype.intent] — zorphy requires the argument
+  /// there and has no default. [IntentSpec] carries the same decision for the
+  /// command types emitted alongside an entity.
+  final bool replaySafe;
+
   /// Creates an entity spec.
   const EntitySpec({
     required this.name,
-    required this.principalKey,
-    required this.fields,
+    this.principalKey,
+    this.fields = const [],
     this.intents = const [],
+    this.archetype = ZorphyArchetype.entity,
+    this.path,
+    this.discriminator,
+    this.explicitSubTypes = const [],
+    this.implementsType,
+    this.replaySafe = false,
   });
+
+  /// The file this archetype is emitted to: [path] when given, else the legacy
+  /// `lib/src/domain/entities/<snake>/<snake>.dart` location.
+  String get outputPath =>
+      path ??
+      'lib/src/domain/entities/${snakeCase(name)}/${snakeCase(name)}.dart';
 }
 
-/// Emits `@ZorphyEntity` contracts and `@ZorphyIntent` command types.
+/// Emits Zorphy archetype contracts and `@ZorphyIntent` command types.
 class EntityPlugin extends ZuraffaCodegenPlugin {
   /// Creates the plugin for [entities].
   EntityPlugin({required this.entities});
@@ -89,55 +148,125 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
 
   @override
   Future<GenerationPlan> plan(GenerationContext context) async {
+    // One library per output path: a hierarchy is several specs that must land
+    // in the same compilation unit (the emitted `implements $Parent` and
+    // `explicitSubTypes: [$Child]` are bare identifiers, so a split hierarchy
+    // would not compile), while unrelated entities keep their own files. The
+    // ROOT's path owns the hierarchy.
+    final byPath = <String, List<EntitySpec>>{};
+    for (final entity in entities) {
+      byPath
+          .putIfAbsent(_hierarchyPath(entity), () => <EntitySpec>[])
+          .add(entity);
+    }
     final operations = <FileOperation>[
-      for (final entity in entities)
+      for (final entry in byPath.entries)
         FileOperation.create(
-          path:
-              'lib/src/domain/entities/${snakeCase(entity.name)}/'
-              '${snakeCase(entity.name)}.dart',
-          content: CodeBuilderFactory.emit(_library(entity)),
+          path: entry.key,
+          content: CodeBuilderFactory.emit(_library(entry.key, entry.value)),
         ),
     ];
     return GenerationPlan(operations: operations);
   }
 
-  Library _library(EntitySpec entity) {
+  /// The output path of [entity]'s hierarchy root.
+  ///
+  /// The `implements` chain is followed by name to the topmost spec declared in
+  /// [entities]; that root's [EntitySpec.outputPath] is the library every node
+  /// of the hierarchy is emitted to. A parent that is not part of this request
+  /// (a type from another library) stops the walk, keeping the node's own path.
+  String _hierarchyPath(EntitySpec entity) {
+    final byName = <String, EntitySpec>{
+      for (final candidate in entities) candidate.name: candidate,
+    };
+    var current = entity;
+    final seen = <String>{entity.name};
+    while (true) {
+      final parentName = current.implementsType;
+      if (parentName == null) break;
+      final parent = byName[parentName];
+      if (parent == null || !seen.add(parent.name)) break;
+      current = parent;
+    }
+    return current.outputPath;
+  }
+
+  Library _library(String path, List<EntitySpec> group) {
     final classes = <Spec>[
-      Class(
-        (b) => b
-          ..name = '\$${entity.name}'
-          ..abstract = true
-          ..annotations.add(
-            refer(
-              'ZorphyEntity',
-              SpecUrls.zorphyAnnotation,
-            ).call([], {'principalKey': refer('#${entity.principalKey}')}),
-          )
-          ..methods.addAll(_getters(entity.fields)),
-      ),
-      for (final intent in entity.intents)
-        Class(
-          (b) => b
-            ..name = '\$${intent.name}'
-            ..abstract = true
-            ..annotations.add(
-              refer(
-                'ZorphyIntent',
-                SpecUrls.zorphyAnnotation,
-              ).call([], {'replaySafe': literalBool(intent.replaySafe)}),
-            )
-            ..methods.addAll(_getters(intent.fields)),
-        ),
+      for (final entity in group) ...[
+        _archetypeClass(entity),
+        for (final intent in entity.intents) _intentClass(intent),
+      ],
     ];
     return Library(
       (b) => b
         ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
         ..directives.add(
-          Directive.part('${snakeCase(entity.name)}.zorphy.dart'),
+          Directive.part('${p.basenameWithoutExtension(path)}.zorphy.dart'),
         )
         ..body.addAll(classes),
     );
   }
+
+  Class _archetypeClass(EntitySpec entity) => Class(
+    (b) => b
+      ..name = '\$${entity.name}'
+      ..abstract = true
+      ..annotations.add(_archetypeAnnotation(entity))
+      ..implements.addAll([
+        if (entity.implementsType != null) refer('\$${entity.implementsType}'),
+      ])
+      ..methods.addAll(_getters(entity.fields)),
+  );
+
+  Class _intentClass(IntentSpec intent) => Class(
+    (b) => b
+      ..name = '\$${intent.name}'
+      ..abstract = true
+      ..annotations.add(
+        refer(
+          'ZorphyIntent',
+          SpecUrls.zorphyAnnotation,
+        ).call([], {'replaySafe': literalBool(intent.replaySafe)}),
+      )
+      ..methods.addAll(_getters(intent.fields)),
+  );
+
+  /// The archetype annotation with only the arguments the archetype accepts.
+  ///
+  /// `principalKey` belongs to `@ZorphyEntity` alone; `discriminator` is shared
+  /// by every archetype; `explicitSubTypes` by every archetype except
+  /// `@ZorphyUnion`, which declares only `discriminator` (zorphy_annotation
+  /// 3.3.1); `replaySafe` is `@ZorphyIntent`'s required decision.
+  Expression _archetypeAnnotation(EntitySpec entity) {
+    final args = <String, Expression>{
+      if (entity.archetype == ZorphyArchetype.entity &&
+          entity.principalKey != null)
+        'principalKey': refer('#${entity.principalKey}'),
+      if (entity.archetype == ZorphyArchetype.intent)
+        'replaySafe': literalBool(entity.replaySafe),
+      if (entity.discriminator != null)
+        'discriminator': literalString(entity.discriminator!),
+      if (entity.explicitSubTypes.isNotEmpty &&
+          entity.archetype != ZorphyArchetype.union)
+        'explicitSubTypes': literalList([
+          for (final name in entity.explicitSubTypes) refer('\$$name'),
+        ]),
+    };
+    return refer(
+      _archetypeAnnotationName(entity.archetype),
+      SpecUrls.zorphyAnnotation,
+    ).call([], args);
+  }
+
+  static String _archetypeAnnotationName(ZorphyArchetype archetype) =>
+      switch (archetype) {
+        ZorphyArchetype.entity => 'ZorphyEntity',
+        ZorphyArchetype.value => 'ZorphyValue',
+        ZorphyArchetype.union => 'ZorphyUnion',
+        ZorphyArchetype.state => 'ZorphyState',
+        ZorphyArchetype.intent => 'ZorphyIntent',
+      };
 
   List<Method> _getters(List<PatternField> fields) => [
     for (final field in fields)
