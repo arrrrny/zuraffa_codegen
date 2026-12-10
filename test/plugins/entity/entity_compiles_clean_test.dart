@@ -116,7 +116,9 @@ void main() {
           '  zorphy_annotation:\n'
           '    path: ${zorphyAnnotationRoot.path}\n',
     };
-    for (final operation in plan.operations) {
+    for (final operation in plan.operations.where(
+      (operation) => !operation.path.startsWith('test/'),
+    )) {
       files[operation.path] = operation.content!;
       final stem = operation.path.split('/').last.replaceAll('.dart', '');
       // The generated part is zorphy's output, not this emitter's: an empty
@@ -147,6 +149,89 @@ void main() {
     );
     expect(report.passed, isTrue, reason: report.describe());
   });
+
+  test('the emitted domain-entity test compiles AND passes against real zorphy output', () async {
+    final zorphyAnnotationRoot = _packageRoot('zorphy_annotation');
+    final testRoot = _packageRoot('test');
+    if (zorphyAnnotationRoot == null || testRoot == null) {
+      markTestSkipped(
+        'zorphy_annotation or test package root not resolvable from '
+        'package_config.json — the gate needs the resolved packages',
+      );
+      return;
+    }
+
+    // The checked-in part is REAL zorphy output for this exact spec
+    // (`$User` with String id/name, principalKey #id). A live `zorphy build`
+    // costs ~3 minutes (it AOT-compiles the build script), so the fixture is
+    // committed and regenerated only when zorphy's generated surface moves:
+    // the gate then fails on the drift, which is the point.
+    final generatedPart = File('test/fixtures/entity_gate/user.zorphy.dart')
+        .readAsStringSync();
+    final plugin = EntityPlugin(
+      entities: [
+        EntitySpec(
+          name: 'User',
+          principalKey: 'id',
+          fields: const [
+            PatternField(name: 'id', type: 'String'),
+            PatternField(name: 'name', type: 'String'),
+          ],
+        ),
+      ],
+    );
+    final plan = await plugin.plan(
+      GenerationContext.create(fileSystem: InMemoryFileSystem()),
+    );
+    final files = <String, String>{
+      'pubspec.yaml':
+          'name: fixture_app\n'
+          'environment:\n'
+          '  sdk: ^3.13.0\n'
+          'dependencies:\n'
+          '  zorphy_annotation:\n'
+          '    path: ${zorphyAnnotationRoot.path}\n'
+          'dev_dependencies:\n'
+          '  test:\n'
+          '    path: ${testRoot.path}\n',
+      'lib/src/domain/entities/user/user.zorphy.dart': generatedPart,
+      for (final operation in plan.operations)
+        operation.path: operation.content!,
+    };
+
+    const processes = LocalZfaProcessManager();
+    final report = await PooledCompilesCleanGate(
+      processes: processes,
+      workspace: temp,
+      concurrency: 1,
+      fixtureTimeout: const Duration(seconds: 240),
+    ).run([CompilesCleanFixture(name: 'entity_test', files: files)]);
+
+    final outcome = report.outcomes.single;
+    expect(
+      outcome.pubGet?.exitCode,
+      0,
+      reason: 'dart pub get failed:\n${outcome.pubGet?.stderr}',
+    );
+    expect(
+      outcome.analyze?.exitCode,
+      0,
+      reason: 'emitted test does not compile:\n${outcome.analyze?.stdout}',
+    );
+    expect(report.passed, isTrue, reason: report.describe());
+
+    // Compiling is not passing: the rows assert the real generated surface,
+    // so a wrong assertion (a renamed getter, a changed principalKey shape)
+    // must be red here, not green-by-analyzer.
+    final run = await processes.run(Platform.resolvedExecutable, const [
+      'test',
+    ], workingDirectory: outcome.project);
+    expect(
+      run.exitCode,
+      0,
+      reason: 'the emitted test does not pass:\n${run.stdout}\n${run.stderr}',
+    );
+  }, timeout: const Timeout(Duration(minutes: 5)));
 }
 
 /// Resolves a package root from this package's resolved

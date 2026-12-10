@@ -29,7 +29,15 @@ void main() {
       });
 
       expect(result['capability'], 'entity');
-      expect((result['operations'] as List).single, contains('product'));
+      final operations = (result['operations'] as List).cast<String>();
+      expect(
+        operations,
+        contains('lib/src/domain/entities/product/product.dart'),
+      );
+      expect(
+        operations,
+        contains('test/domain/entities/product/product_test.dart'),
+      );
     });
 
     test('zfa_entity_create without a name is a misuse error', () {

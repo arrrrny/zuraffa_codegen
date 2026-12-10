@@ -1,0 +1,148 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
+import 'package:zuraffa_codegen/src/plugins/entity/entity_test_emitter.dart';
+
+void main() {
+  const emitter = EntityTestEmitter();
+
+  String emit({
+    String entityPath = 'lib/src/domain/entities/user/user.dart',
+    List<EntityTestTarget> entities = const [
+      EntityTestTarget(
+        name: 'User',
+        principalKey: 'id',
+        fields: [
+          PatternField(name: 'id', type: 'String'),
+          PatternField(name: 'name', type: 'String'),
+        ],
+      ),
+    ],
+    String? packageName,
+  }) => CodeBuilderFactory.emit(
+    emitter.emitLibrary(
+      entityPath: entityPath,
+      entities: entities,
+      packageName: packageName,
+    ),
+  );
+
+  group('testPathFor', () {
+    test('pairs lib/src with test (AGENTS.md rule 11)', () {
+      expect(
+        emitter.testPathFor('lib/src/domain/entities/user/user.dart'),
+        'test/domain/entities/user/user_test.dart',
+      );
+    });
+
+    test('strips a bare lib/ prefix', () {
+      expect(
+        emitter.testPathFor('lib/ast/ui_node.dart'),
+        'test/ast/ui_node_test.dart',
+      );
+    });
+
+    test('keeps a path that is not under lib', () {
+      expect(
+        emitter.testPathFor('domain/user.dart'),
+        'test/domain/user_test.dart',
+      );
+    });
+  });
+
+  group('emitLibrary', () {
+    test('imports the entity by package when the package name is known', () {
+      final content = emit(packageName: 'browser_core');
+      expect(
+        content,
+        contains(
+          "import 'package:browser_core/src/domain/entities/user/user.dart';",
+        ),
+      );
+      expect(content, contains("import 'package:test/test.dart';"));
+    });
+
+    test('imports the entity relatively when the package name is unknown', () {
+      final content = emit();
+      expect(
+        content,
+        contains(
+          "import '../../../../lib/src/domain/entities/user/user.dart';",
+        ),
+      );
+    });
+
+    test('pins the principal key, patch, lens and wire surface', () {
+      final content = emit();
+      expect(content, contains("group('User'"));
+      expect(content, contains('UserMockData.single()'));
+      expect(content, contains('UserMockData.single(seed: 1)'));
+      expect(
+        content,
+        contains('User.descriptor.principalKeyFields.single.name'),
+      );
+      expect(content, contains('User.descriptor.encodeKey(baseline)'));
+      expect(content, contains('User.descriptor.validateKey(baseline).isOk'));
+      expect(content, contains('User.descriptor.keyDigest(baseline)'));
+      expect(
+        content,
+        contains('User.descriptor.keyComponent(baseline, \'id\')'),
+      );
+      expect(content, contains('UserPatch.diff(baseline, applied)'));
+      expect(content, contains('UserPatch.fromWire('));
+      expect(content, contains('User.lenses.name'));
+      expect(content, contains('UserFields.name.pointer'));
+      expect(content, contains("User.resolvePath('/name')"));
+      expect(content, contains('User.fromWire(wire)'));
+      expect(content, contains("wire.remove('id')"));
+    });
+
+    test('omits the principal-key row for an entity that declares none', () {
+      final content = emit(
+        entities: const [
+          EntityTestTarget(
+            name: 'Money',
+            fields: [PatternField(name: 'cents', type: 'int')],
+          ),
+        ],
+      );
+      expect(content, isNot(contains('principalKeyFields')));
+      expect(content, isNot(contains('principalKey')));
+    });
+
+    test('omits the corrupt-wire row when every field is nullable', () {
+      final content = emit(
+        entities: const [
+          EntityTestTarget(
+            name: 'Note',
+            principalKey: 'id',
+            fields: [
+              PatternField(name: 'id', type: 'String?'),
+              PatternField(name: 'body', type: 'String?'),
+            ],
+          ),
+        ],
+      );
+      expect(content, isNot(contains('wire.remove')));
+    });
+
+    test('one group per entity, in declaration order', () {
+      final content = emit(
+        entities: const [
+          EntityTestTarget(name: 'User', principalKey: 'id'),
+          EntityTestTarget(name: 'Post', principalKey: 'id'),
+        ],
+      );
+      expect(content, contains("group('User'"));
+      expect(content, contains("group('Post'"));
+      expect(
+        content.indexOf("group('User'"),
+        lessThan(content.indexOf("group('Post'")),
+      );
+    });
+
+    test('emission is deterministic', () {
+      expect(emit(), emit());
+    });
+  });
+}

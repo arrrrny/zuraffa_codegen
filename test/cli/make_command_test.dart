@@ -73,20 +73,27 @@ void main() {
   });
 
   group('runMake', () {
-    test('plans one file for entity:Product with no spec', () async {
-      final outcome = await runMake(
-        steps: [parseStepToken('entity:Product')],
-        root: temp.path,
-        dryRun: true,
-      );
-      expect(outcome.exitCode, ExitProtocol.success);
-      expect(outcome.operations, hasLength(1));
-      expect(
-        outcome.operations.single.path,
-        'lib/src/domain/entities/product/product.dart',
-      );
-      expect(temp.listSync(), isEmpty, reason: 'a dry run writes nothing');
-    });
+    test(
+      'plans the entity and its paired test for entity:Product with no spec',
+      () async {
+        final outcome = await runMake(
+          steps: [parseStepToken('entity:Product')],
+          root: temp.path,
+          dryRun: true,
+        );
+        expect(outcome.exitCode, ExitProtocol.success);
+        expect(outcome.operations, hasLength(2));
+        expect(
+          outcome.operations.first.path,
+          'lib/src/domain/entities/product/product.dart',
+        );
+        expect(
+          outcome.operations.last.path,
+          'test/domain/entities/product/product_test.dart',
+        );
+        expect(temp.listSync(), isEmpty, reason: 'a dry run writes nothing');
+      },
+    );
 
     test('binds --spec to the step before it', () async {
       final outcome = await runMake(
