@@ -1,11 +1,12 @@
 /// `SyncPlugin` — `ZfaSyncOutbox` three-way patch-merge adapter codegen.
 ///
 /// For every [EntityDescriptor] it plans a
-/// `<entity>_sync_adapter.dart` whose `<Entity>SyncAdapter` wraps a
-/// `ZfaSyncOutbox<Entity>` and resolves conflicts through the registered
-/// `Product.descriptor.conflictingPaths(local, remote)` — the exact conflict
-/// set a three-way merge surfaces. Emission is 100% `package:code_builder` and
-/// deterministic.
+/// `<entity>_sync_adapter.dart` whose `<Entity>SyncAdapter` wraps the kernel's
+/// two-parameter `ZfaSyncOutbox<Entity, Key>`, resolves conflicts through the
+/// two patches' `conflictingPaths` intersection, and queues a patch through the
+/// outbox's own keyed `enqueue` (which composes onto the pending entry and owns
+/// the codec and the timestamp). Emission is 100%
+/// `package:code_builder` and deterministic.
 library;
 
 import 'package:code_builder/code_builder.dart';
@@ -50,11 +51,12 @@ final class SyncPlugin extends ZuraffaCodegenPlugin {
   }
 
   Library _syncAdapter(EntityDescriptor entity) {
-    final outboxType = TypeReference(
-      (b) => b
-        ..symbol = 'ZfaSyncOutbox'
-        ..types.add(refer(entity.name)),
-    );
+    // The outbox is generic over the entity AND its principal-key type: the
+    // key field the descriptor declares is the `K` the codec encodes.
+    final keyType = entity.fields
+        .firstWhere((field) => field.name == entity.principalKey)
+        .valueType;
+    final patchType = refer('ZorphyPatch<${entity.name}>');
 
     final conflictMethod = method(
       name: 'conflictingPaths',
@@ -63,55 +65,67 @@ final class SyncPlugin extends ZuraffaCodegenPlugin {
         Parameter(
           (b) => b
             ..name = 'local'
-            ..type = refer('ZorphyPatch<${entity.name}>'),
+            ..type = patchType,
         ),
         Parameter(
           (b) => b
             ..name = 'remote'
-            ..type = refer('ZorphyPatch<${entity.name}>'),
+            ..type = patchType,
         ),
       ],
-      body: 'return ${entity.name}.descriptor.conflictingPaths(local, remote);',
+      body: 'return local.conflictingPaths(remote);',
     );
 
-    final enqueueMethod = method(
-      name: 'enqueue',
-      returns: refer('ZfaSyncEntry<${entity.name}>'),
-      parameters: [
+    // Built directly (not through [method]) because `requestId` is a REQUIRED
+    // NAMED parameter: code_builder renders those from optionalParameters with
+    // `named: true`, which the shared helper's single positional list cannot
+    // express.
+    final enqueueMethod = Method((m) {
+      m
+        ..name = 'enqueue'
+        ..returns = refer('Future<void>')
+        ..body = const Code(
+          'return _outbox.enqueue(key, localPatch, requestId: requestId);',
+        );
+      m.requiredParameters.addAll([
         Parameter(
           (b) => b
             ..name = 'key'
-            ..type = refer('Object'),
+            ..type = refer(keyType),
         ),
         Parameter(
           (b) => b
             ..name = 'localPatch'
-            ..type = refer('ZorphyPatch<${entity.name}>'),
+            ..type = patchType,
         ),
+      ]);
+      m.optionalParameters.add(
         Parameter(
           (b) => b
-            ..name = 'baseSnapshot'
-            ..type = refer(entity.name),
+            ..name = 'requestId'
+            ..type = refer('String')
+            ..named = true
+            ..required = true,
         ),
-      ],
-      body:
-          'return _outbox.enqueue('
-          'key: key, localPatch: localPatch, baseSnapshot: baseSnapshot);',
-    );
+      );
+    });
 
     return Library((b) {
-      b.directives.add(
-        Directive.import('package:zuraffa/zuraffa.dart', as: 'zfa'),
-      );
+      b.directives.addAll([
+        Directive.import('package:zorphy_annotation/zorphy_annotation.dart'),
+        Directive.import('package:zuraffa_core/zuraffa_core.dart'),
+        Directive.import(
+          '../domain/entities/${entity.snakeName}/${entity.snakeName}.dart',
+        ),
+      ]);
       b.body.add(
         finalClass(
           name: '${entity.name}SyncAdapter',
           fields: [
-            Field((f) {
-              f.name = '_outbox';
-              f.modifier = FieldModifier.final$;
-              f.type = outboxType;
-            }),
+            finalField(
+              name: '_outbox',
+              type: refer('ZfaSyncOutbox<${entity.name}, $keyType>'),
+            ),
           ],
           methods: [conflictMethod, enqueueMethod],
           constructors: [

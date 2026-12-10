@@ -44,20 +44,27 @@ void main() {
       expect(content, contains('class ProductSyncStrategy'));
       expect(content, contains('conflictingPaths'));
 
-      // The conflict resolver is the whole contract: both patches in, the
-      // engine's own `conflictingPaths` out. A cleared parameter list compiles
-      // into a `resolve()` that can no longer be called.
       final flat = content.replaceAll(RegExp(r'\s+'), ' ');
-      expect(flat, contains("import 'package:zuraffa/zuraffa.dart' as zfa;"));
+
+      // The import URI is what the emitted body is written against; a mutated
+      // URI is an uncompilable part, not a cosmetic change.
+      expect(
+        flat,
+        contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
+      );
+      expect(
+        flat,
+        contains("import '../domain/entities/product/product.dart';"),
+      );
       expect(flat, contains('Set<String> resolve('));
       final start = flat.indexOf('resolve(') + 'resolve('.length;
       final params = flat.substring(start, flat.indexOf(')', start));
       expect(params, contains('local'));
       expect(params, contains('remote'));
-      expect(
-        flat,
-        contains('Product.descriptor.conflictingPaths(local, remote);'),
-      );
+      // The conflict set belongs to the two patches, not to the entity's
+      // descriptor (which declares no `conflictingPaths`).
+      expect(flat, contains('local.conflictingPaths(remote);'));
+      expect(flat, isNot(contains('Product.descriptor.conflictingPaths')));
     });
 
     test('emission carries no StringBuffer', () async {
