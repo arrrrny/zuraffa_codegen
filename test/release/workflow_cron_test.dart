@@ -30,8 +30,9 @@ void main() {
       }
       final lines = entity.readAsLinesSync();
       for (var index = 0; index < lines.length; index++) {
-        final match = RegExp(r"""^\s*-?\s*cron:\s*["']?(.*?)["']?\s*(?:#.*)?$""")
-            .firstMatch(lines[index]);
+        final match = RegExp(
+          r"""^\s*-?\s*cron:\s*["']?(.*?)["']?\s*(?:#.*)?$""",
+        ).firstMatch(lines[index]);
         if (match == null) continue;
         final expression = match.group(1)!.trim();
         if (expression.isEmpty) continue;
