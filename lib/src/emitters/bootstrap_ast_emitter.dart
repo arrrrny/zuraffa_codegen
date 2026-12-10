@@ -16,7 +16,7 @@
 ///  * `ZfaTaskRegistry` is core's hydrator registry, and
 ///    `ZfaTaskRunner(storage:, registry:, ownerId:)` its executor;
 ///  * `resumeAll()` is the runner's crash-recovery entry, answering one
-///    `ZfaTaskRecoveryOutcome` per interrupted task (Q26: recovery never
+///    `ZfaTaskResumeOutcome` per interrupted task (Q26: recovery never
 ///    aborts startup).
 ///
 /// Emission is 100% `package:code_builder` (zero `StringBuffer`),

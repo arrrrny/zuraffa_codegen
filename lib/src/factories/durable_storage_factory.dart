@@ -168,6 +168,11 @@ final class DurableStorageFactory {
     _finalMapField('_journal', 'String', 'ZfaWalRecord'),
     _finalMapField('_outbox', 'String', 'ZfaOutboxEntry'),
     _finalField('_delivered', 'Set<String>', '<String>{}'),
+    _finalField(
+      '_entryIdByKey',
+      'Map<String, Map<String, String>>',
+      '<String, Map<String, String>>{}',
+    ),
     _mutableField('_walMaxSequence', 'int', '0'),
     _finalField('_terminalOrder', 'List<String>', '<String>[]'),
   ];
@@ -644,11 +649,7 @@ await _rewrite();
         ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('entry', 'ZfaOutboxEntry'))
-        ..body = Code('''
-_outbox[entry.entryId] = entry;
-_delivered.remove(entry.entryId);
-await _append('out', 'upsert', entry.entryId, entry.toWire());
-'''),
+        ..body = Code('return upsert(entry);'),
     ),
     Method(
       (m) => m
@@ -658,8 +659,13 @@ await _append('out', 'upsert', entry.entryId, entry.toWire());
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('entry', 'ZfaOutboxEntry'))
         ..body = Code('''
+final previous = _outbox[entry.entryId];
+if (previous != null) {
+  _dropOutboxKey(previous);
+}
 _outbox[entry.entryId] = entry;
 _delivered.remove(entry.entryId);
+_indexOutboxEntry(entry);
 await _append('out', 'upsert', entry.entryId, entry.toWire());
 '''),
     ),
@@ -674,15 +680,10 @@ await _append('out', 'upsert', entry.entryId, entry.toWire());
           _param('entityKeyWire', 'Map<String, Object?>'),
         ])
         ..body = Code('''
-final digest = zfaPrincipalKeyWireDigest(entityKeyWire);
-for (final entry in _outbox.values) {
-  if (_delivered.contains(entry.entryId)) continue;
-  if (entry.entityType == entityType &&
-      zfaPrincipalKeyWireDigest(entry.entityKeyWire) == digest) {
-    return entry;
-  }
-}
-return null;
+final entryId =
+    _entryIdByKey[entityType]?[zfaPrincipalKeyWireDigest(entityKeyWire)];
+if (entryId == null) return null;
+return _outbox[entryId];
 '''),
     ),
     Method(
@@ -742,9 +743,10 @@ return List<ZfaOutboxEntry>.unmodifiable(
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('entryId', 'String'))
         ..body = Code('''
-if (_outbox.containsKey(entryId) && _delivered.add(entryId)) {
-  await _append('out', 'deliver', entryId, const <String, Object?>{});
-}
+final entry = _outbox[entryId];
+if (entry == null || !_delivered.add(entryId)) return;
+_dropOutboxKey(entry);
+await _append('out', 'deliver', entryId, const <String, Object?>{});
 '''),
     ),
     Method(
@@ -816,6 +818,8 @@ await _rewrite();
     if (backend == DurableStorageBackend.sqlite) _appendSectionMethod(),
     _readLinesMethod(),
     _applyMethod(),
+    _indexOutboxEntryMethod(),
+    _dropOutboxKeyMethod(),
     _encodeEnvelopeMethod(),
     _noteTerminalMethod(),
     _journalOrderedMethod(),
@@ -880,10 +884,52 @@ switch (kind) {
   case 'out':
     if (op == 'deliver') {
       _delivered.add(id);
+      final deliveredEntry = _outbox[id];
+      if (deliveredEntry != null) {
+        _dropOutboxKey(deliveredEntry);
+      }
       return;
     }
-    _outbox[id] = ZfaOutboxEntry.fromWire(wire).getOrThrow();
+    final previousEntry = _outbox[id];
+    if (previousEntry != null) {
+      _dropOutboxKey(previousEntry);
+    }
+    final appliedEntry = ZfaOutboxEntry.fromWire(wire).getOrThrow();
+    _outbox[id] = appliedEntry;
     _delivered.remove(id);
+    _indexOutboxEntry(appliedEntry);
+}
+'''),
+  );
+
+  /// Records [entry]'s `(entityType, keyDigest)` row in the keyed-read index.
+  Method _indexOutboxEntryMethod() => Method(
+    (m) => m
+      ..name = '_indexOutboxEntry'
+      ..returns = refer('void')
+      ..requiredParameters.add(_param('entry', 'ZfaOutboxEntry'))
+      ..body = Code('''
+final byKey = _entryIdByKey[entry.entityType] ??= <String, String>{};
+byKey[zfaPrincipalKeyWireDigest(entry.entityKeyWire)] = entry.entryId;
+'''),
+  );
+
+  /// Drops [entry]'s keyed-read row, but only while it still names [entry] —
+  /// a delivered tombstone and a newer entry can share the same key.
+  Method _dropOutboxKeyMethod() => Method(
+    (m) => m
+      ..name = '_dropOutboxKey'
+      ..returns = refer('void')
+      ..requiredParameters.add(_param('entry', 'ZfaOutboxEntry'))
+      ..body = Code('''
+final byKey = _entryIdByKey[entry.entityType];
+if (byKey == null) return;
+final digest = zfaPrincipalKeyWireDigest(entry.entityKeyWire);
+if (byKey[digest] == entry.entryId) {
+  byKey.remove(digest);
+}
+if (byKey.isEmpty) {
+  _entryIdByKey.remove(entry.entityType);
 }
 '''),
   );
