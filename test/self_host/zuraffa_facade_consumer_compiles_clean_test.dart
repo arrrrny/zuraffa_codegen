@@ -102,12 +102,12 @@ Future<ZfaTaskRunner> start({
   ZfaPersistenceDescriptor? persistence,
   List<ZorphyEntityDescriptor>? descriptors,
   void Function(ZfaSupervisor supervisor)? registerUseCases,
-  IdempotencyOwnerService? idempotencyOwner,
+  String? ownerId,
 }) async {
   final bootstrap = await ZuraffaBootstrap.run(
     descriptors ?? const <ZorphyEntityDescriptor>[],
     persistence: persistence ?? ZfaPersistenceDescriptor.inMemory(),
-    idempotencyOwner: idempotencyOwner ?? const _ProcessOwner(),
+    ownerId: ownerId,
     registerUseCases: registerUseCases,
   );
 
@@ -143,12 +143,6 @@ Future<ZfaTaskRunner> start({
     throw StateError('unreachable');
   }
   return runner;
-}
-
-final class _ProcessOwner implements IdempotencyOwnerService {
-  const _ProcessOwner();
-  @override
-  String get ownerId => 'consumer-process';
 }
 
 /// The guard an application writes: it extends the facade's base class and
