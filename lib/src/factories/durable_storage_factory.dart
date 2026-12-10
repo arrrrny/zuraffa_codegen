@@ -998,21 +998,6 @@ if (terminal) {
 '''),
   );
 
-  /// The one terminal-status predicate: the kernel keeps a single
-  /// `_isTerminal`, and re-encoding its set per call site drifts the moment a
-  /// kernel release adds a terminal status.
-  Method _isTerminalMethod() => Method(
-    (m) => m
-      ..name = '_isTerminal'
-      ..returns = refer('bool')
-      ..requiredParameters.add(_param('status', 'ZfaTaskStatus'))
-      ..body = Code('''
-return status == ZfaTaskStatus.completed ||
-    status == ZfaTaskStatus.failed ||
-    status == ZfaTaskStatus.aborted;
-'''),
-  );
-
   Method _appendMethod(DurableStorageBackend backend) => Method(
     (m) => m
       ..name = '_append'
