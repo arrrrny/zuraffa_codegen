@@ -138,7 +138,23 @@ class DurableDdaPlugin extends DdaPlugin {
       );
     }
     final identityFields = <String>[];
-    for (final symbol in _symbols(annotation.arguments['identity'])) {
+    final identityValue = annotation.arguments['identity'];
+    final identitySymbols = <DecoratorSymbol>[];
+    if (identityValue is List) {
+      for (final element in identityValue) {
+        if (element is! DecoratorSymbol) {
+          throw ZfaMisuseError(
+            'durable task "$name" declares identity element $element, which '
+            'is not a field symbol',
+            fixHint:
+                'list identity fields as symbols: '
+                'identity: [#orderId, #tenantId]',
+          );
+        }
+        identitySymbols.add(element);
+      }
+    }
+    for (final symbol in identitySymbols) {
       if (nonDeterministicIdentityNames.contains(symbol.name)) {
         throw ZfaMisuseError(
           'durable task "$name" declares identity field "#${symbol.name}", '
@@ -267,7 +283,15 @@ class DurableDdaPlugin extends DdaPlugin {
               'ZfaPhaseRuntime runtime)',
         );
       }
-      if (!method.parameters[1].type.contains(childTypes.output)) {
+      final committedMapType = method.parameters[1].type;
+      final mapOpen = committedMapType.indexOf('Map<');
+      final committedArgs = mapOpen < 0
+          ? const <String>[]
+          : _splitTopLevel(
+              _typeArguments(committedMapType, mapOpen + 'Map'.length),
+            );
+      if (committedArgs.length != 2 ||
+          committedArgs.last.trim() != childTypes.output) {
         throw ZfaMisuseError(
           'fan-out phase "$name" takes "${method.parameters[1].type}" as its '
           'committed map, but #${childMethod.name} builds '

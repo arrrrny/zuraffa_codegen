@@ -302,5 +302,69 @@ class Duplicated {
 
       expect(() => emit(source), throwsA(isA<ZfaMisuseError>()));
     });
+
+    test(
+      'rejects a committed map whose value type is not the child output',
+      () {
+        const source = '''
+@ZfaDurableTask(name: 'BadFanOut', identity: [#id])
+class BadFanOut {
+  @ZfaPhase(name: 'fanOut', children: [#childTasks])
+  Future<Result<FanOutSummary, AppFailure>> fanOut(
+    FanOutInput input,
+    Map<String, WrappedChildOutput> committed,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+
+  Map<String, ZfaTask<ChildInput, ChildOutput>> childTasks(
+    FanOutInput input,
+  ) => throw UnimplementedError();
+}
+''';
+
+        expect(
+          () => emit(source),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  contains('committed map'),
+                )
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  contains('Map<String, ChildOutput>'),
+                ),
+          ),
+        );
+      },
+    );
+
+    test('rejects a mixed identity list instead of truncating it', () {
+      const source = '''
+@ZfaDurableTask(name: 'Mixed', identity: [#sellerId, 'tenantId'])
+class Mixed {
+  @ZfaPhase(name: 'run')
+  Future<Result<RunInput, AppFailure>> run(
+    RunInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having((error) => error.message, 'message', contains('tenantId'))
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('identity:'),
+              ),
+        ),
+      );
+    });
   });
 }

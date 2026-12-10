@@ -18,13 +18,20 @@ import 'package:zuraffa_codegen/src/dda/plugins/durable/durable_dda_plugin.dart'
 /// depends on by name: `ZfaTaskPhase.typed<T>` and
 /// `ZfaDurableUseCase.buildTask`.
 void main() {
-  final coreRoot = _zuraffaCorePackageRoot();
-  if (coreRoot == null) {
+  final config = File('.dart_tool/package_config.json');
+  if (!config.existsSync()) {
     markTestSkipped(
-      'zuraffa_core package root not resolvable from package_config.json: '
-      'the compiles-clean gate needs the resolved zuraffa_core dependency',
+      'package_config.json not found (run `dart pub get`): the compiles-clean '
+      'gate needs the resolved zuraffa_core dependency',
     );
     return;
+  }
+  final coreRoot = _zuraffaCorePackageRoot(config);
+  if (coreRoot == null) {
+    fail(
+      'zuraffa_core is a direct dependency but its package root is not '
+      'resolvable from package_config.json: the compiles-clean gate cannot run',
+    );
   }
 
   /// The annotated source the plugin reads. It also declares every wire type
@@ -321,9 +328,11 @@ ZfaTaskPhase<int, int> probeTypedPhase() => ZfaTaskPhase.typed<int>(
 
 /// Resolves the `zuraffa_core` package root from this package's resolved
 /// `package_config.json`, or `null` when it cannot be found.
-Directory? _zuraffaCorePackageRoot() {
-  final config = File('.dart_tool/package_config.json');
-  if (!config.existsSync()) return null;
+///
+/// `rootUri` is commonly relative (`../../.pub-cache/hosted/pub.dev/...`),
+/// resolved against the config file's directory, so a relative URI is joined
+/// to [config].parent before it is probed on disk.
+Directory? _zuraffaCorePackageRoot(File config) {
   final decoded = jsonDecode(config.readAsStringSync());
   if (decoded is! Map) return null;
   final packages = decoded['packages'];
@@ -332,9 +341,10 @@ Directory? _zuraffaCorePackageRoot() {
     if (entry is Map && entry['name'] == 'zuraffa_core') {
       final uri = entry['rootUri'] as String?;
       if (uri == null) return null;
-      var path = uri;
-      if (path.startsWith('file://')) path = path.substring('file://'.length);
-      final dir = Directory(path);
+      final resolved = uri.startsWith('file://')
+          ? uri.substring('file://'.length)
+          : p.normalize(p.join(config.parent.path, uri));
+      final dir = Directory(resolved);
       return dir.existsSync() ? dir : null;
     }
   }

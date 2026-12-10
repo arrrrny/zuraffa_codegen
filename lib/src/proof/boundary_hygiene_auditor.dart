@@ -534,8 +534,11 @@ final class BoundaryHygieneAuditor {
       }
     }
 
-    // ZFA004 — .fromWire calls anywhere in a pure layer.
-    if (inDomain || inPresentation) {
+    // ZFA004 — .fromWire calls anywhere in a pure layer. A generated file is
+    // exempt: its wire plumbing is builder output, not a hand-written decode
+    // (the durable plugin colocated under a `domain/` path is the canonical
+    // case, and the durable half below applies the same header exemption).
+    if ((inDomain || inPresentation) && !_carriesGeneratedHeader(unit)) {
       final visitor = _FromWireVisitor();
       unit.accept(visitor);
       for (final name in visitor.names) {
