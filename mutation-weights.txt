@@ -52,6 +52,7 @@ lib/src/plugins/datasource/datasource_plugin.dart 5
 lib/src/plugins/di/di_plugin.dart 32
 lib/src/plugins/emitter_support.dart 3
 lib/src/plugins/entity/entity_plugin.dart 3
+lib/src/plugins/entity/entity_test_emitter.dart 35
 lib/src/plugins/entity_descriptor.dart 14
 lib/src/plugins/form/form_plugin.dart 20
 lib/src/plugins/i18n/i18n_plugin.dart 51
