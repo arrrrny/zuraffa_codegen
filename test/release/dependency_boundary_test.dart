@@ -88,7 +88,7 @@ void main() {
       // resolved lock follows the kernel: zuraffa_core 8.0.0-dev.15 requires
       // `zorphy_annotation ^3.3.2`, while `zorphy` resolves independently.
       const constraint = {'zorphy': '3.3.0', 'zorphy_annotation': '3.3.1'};
-      const locked = {'zorphy': '3.3.1', 'zorphy_annotation': '3.3.2'};
+      const locked = {'zorphy': '3.3.2', 'zorphy_annotation': '3.3.2'};
       final doc = _pubspec(File('pubspec.yaml'));
       final deps = doc['dependencies'] as YamlMap;
       for (final entry in constraint.entries) {
