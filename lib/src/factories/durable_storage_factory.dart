@@ -816,7 +816,6 @@ await _rewrite();
     _encodeEnvelopeMethod(),
     _isTerminalMethod(),
     _noteTerminalMethod(),
-    _isTerminalMethod(),
     _journalOrderedMethod(),
     _checkpointKeyMethod(),
     _pidAliveMethod(),

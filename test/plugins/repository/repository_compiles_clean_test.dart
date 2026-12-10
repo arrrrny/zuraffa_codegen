@@ -55,7 +55,7 @@ void main() {
     'the emitted store binding compiles against the real zuraffa facade',
     () async {
       final lib = Directory('${project.path}/lib');
-      for (final name in <String>['product.dart', 'product.g.dart']) {
+      for (final name in <String>['product.dart', 'product.zorphy.dart']) {
         _copyFixture(
           'entity/$name',
           '${lib.path}/src/domain/entities/product/$name',

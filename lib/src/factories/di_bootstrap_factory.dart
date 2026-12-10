@@ -293,9 +293,7 @@ final class DiBootstrapFactory {
   /// the old lease by presenting the same id.
   Class _processOwnerClass() => Class((c) {
     c
-      ..docs.add(
-        '/// The identity this process leases durable work under.',
-      )
+      ..docs.add('/// The identity this process leases durable work under.')
       ..name = '_ProcessOwner'
       ..modifier = ClassModifier.final$
       ..implements.add(refer('IdempotencyOwnerService'))

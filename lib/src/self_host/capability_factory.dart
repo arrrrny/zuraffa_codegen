@@ -636,7 +636,11 @@ final class CapabilityFactory {
             Constructor(
               (c) => c
                 ..requiredParameters.add(
-                  Parameter((p) => p..name = '_clock'..toThis = true),
+                  Parameter(
+                    (p) => p
+                      ..name = '_clock'
+                      ..toThis = true,
+                  ),
                 ),
             ),
           )

@@ -167,19 +167,18 @@ abstract final class StoreBindingFactory {
       else
         'return Store${entityType}DataSource(adapter);',
     ];
-    final docs = StringBuffer(
+    // A list joined with newlines, not a StringBuffer: AGENTS rule 2 bans
+    // StringBuffer anywhere under lib/ (code_builder is the only emitter), and
+    // the join reproduces exactly the bytes the buffer accumulated.
+    final docs = <String>[
       '/// Registers `$entityType` with [container] and resolves its\n'
-      '/// `${mechanism.adapterClassName}<$entityType>` adapter as the\n'
-      '/// store-bound data source the app injects.',
-    );
-    if (sync) {
-      docs
-        ..write('\n///\n')
-        ..write(
-          '/// The optional `outbox` enables the sync axis: every write\n'
-          '/// of the returned data source enqueues its delta through it.',
-        );
-    }
+          '/// `${mechanism.adapterClassName}<$entityType>` adapter as the\n'
+          '/// store-bound data source the app injects.',
+      if (sync)
+        '///\n'
+            '/// The optional `outbox` enables the sync axis: every write\n'
+            '/// of the returned data source enqueues its delta through it.',
+    ].join('\n');
     return Method(
       (b) => b
         ..name = 'register$entityType'

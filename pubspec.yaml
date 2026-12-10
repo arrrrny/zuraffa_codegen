@@ -26,7 +26,7 @@ dependencies:
   # Pinned to the *currently published* release: because the committed lock IS
   # the pin (#1986), a pin one release behind turns the guard below red on the
   # next `pub upgrade` (PR #240 finding 1).
-  zuraffa_core: ^8.0.0-dev.17
+  zuraffa_core: ^8.0.0-dev.18
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0

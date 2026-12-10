@@ -617,7 +617,10 @@ final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
       <String, Object?>{'id': entity.id, 'name': entity.name};
 
   @override
-  ZorphyBoundaryResult<Widget> fromWire(Map<String, Object?> raw) =>
+  ZorphyBoundaryResult<Widget> fromWire(
+      Map<String, Object?> raw, {
+        ZorphyWireMode mode = ZorphyWireMode.tolerant,
+      }) =>
       BoundaryOk<Widget>(
         Widget(id: raw['id']! as String, name: raw['name']! as String),
       );
