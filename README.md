@@ -104,6 +104,7 @@ suites (`test/cli/init_command_test.dart`, `test/cli/verify_command_test.dart`,
 
 | Command | What it does |
 |---|---|
+| `app` | Compose the application bootstrap, barrel, v8 pubspec and smoke test from `.zfa.json`. |
 | `catalog` | List the symbols a build can emit (`--json` for machine output). |
 | `doctor` | Run the proof chain + three-layer skew health check. |
 | `entity migrate <E> --from <n> --to <m>` | Emit a wire migration for an entity. |

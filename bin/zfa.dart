@@ -8,6 +8,7 @@ library;
 import 'dart:io';
 
 import 'package:stack_trace/stack_trace.dart';
+import 'package:zuraffa_codegen/src/cli/app_command.dart';
 import 'package:zuraffa_codegen/src/cli/catalog_command.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/entity_command.dart';
@@ -23,6 +24,7 @@ Future<void> main(List<String> argv) async {
   final runner = CliRunner.withVersionFlag()
     ..add(catalogCommand(registry: zfaDefaultRegistry()))
     ..add(selfHostCommand())
+    ..add(appCommand())
     ..add(entityCommand())
     ..add(makeCommand())
     ..add(initCommand())

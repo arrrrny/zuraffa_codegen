@@ -4,6 +4,9 @@
 /// output. Dev-time-only dependency; never ships in a runtime import graph.
 library;
 
+export 'src/app/app_composition_factory.dart';
+export 'src/app/app_manifest.dart';
+export 'src/cli/app_command.dart';
 export 'src/cli/catalog_command.dart';
 export 'src/cli/init_command.dart';
 export 'src/cli/make_command.dart';
