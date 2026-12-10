@@ -6,22 +6,19 @@ import 'package:zuraffa_codegen/src/core/builder/factories/vpc_factory.dart';
 /// (ZCG-006 / issue #40).
 void main() {
   group('VpcFactory — controller shells', () {
-    test('controllerBase is a generic ZfaController over both axes', () {
-      final base = VpcFactory().controllerBase(
-        domainState: 'ProductDomainState',
-        uiState: 'ProductUiState',
-      );
+    test('controllerBase is the kernel ZfaController over its three axes', () {
+      final base = VpcFactory().controllerBase(uiState: 'ProductUiState');
       expect(base.symbol, 'ZfaController');
       expect(base.types.map((t) => t.symbol), [
-        'ProductDomainState',
         'ProductUiState',
+        'ZorphyIntentBase',
+        'Object',
       ]);
     });
 
     test('controllerClass extends that base under the feature name', () {
       final spec = VpcFactory().controllerClass(
         className: 'ProductController',
-        domainState: 'ProductDomainState',
         uiState: 'ProductUiState',
       );
       expect(spec.name, 'ProductController');
@@ -54,7 +51,7 @@ void main() {
       expect(field.name, 'uiState');
       expect(field.modifier, FieldModifier.final$);
       final fieldType = field.type! as TypeReference;
-      expect(fieldType.symbol, 'ZfaReadonlySignal');
+      expect(fieldType.symbol, 'ZfaSignal');
       expect(fieldType.types.single.symbol, 'ProductUiState');
     });
   });

@@ -1,16 +1,19 @@
 /// The package SDK plugin (ZCG-010 / issue #44) — `zfa package create`.
 ///
 /// Scaffolds a reusable Zuraffa v8 package: a `<Name>Package` class carrying
-/// its `zfa.package_mode`, a `PackageCompatibility` declaration and the
-/// `PackageAgentTools` bridge (both from `package:zuraffa/zuraffa.dart`).
-/// Emission is 100% `package:code_builder`, deterministic, and free of any
-/// Flutter / `nocterm` import (AGENTS.md 2, 6).
+/// its `zfa.package_mode`.
+///
+/// The pre-v8 scaffold also emitted `implements PackageCompatibility,
+/// PackageAgentTools` — two hand-written v7 Layer 3 marker interfaces the v8
+/// facade does not carry (issue #272). They are retired rather than re-homed:
+/// nothing in the v8 kernel reads them, so the emitted class declares only the
+/// mode contract it actually owns. Emission is 100% `package:code_builder`,
+/// deterministic, and free of any Flutter / `nocterm` import (AGENTS.md 2, 6).
 library;
 
 import 'package:code_builder/code_builder.dart';
 
 import '../../core/builder/code_builder_factory.dart';
-import '../../core/builder/shared/spec_library.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
 
@@ -55,26 +58,17 @@ class PackagePlugin extends ZuraffaCodegenPlugin {
       ..body = literalString(package.mode).code,
   );
 
-  /// The `<Name>Package` class implementing compatibility + usecase tooling.
+  /// The `<Name>Package` class carrying the package mode contract.
   Class packageClass() => Class(
     (b) => b
       ..name = '${_pascal(package.name)}Package'
       ..modifier = ClassModifier.final$
-      ..implements.addAll([
-        SpecLibrary.zuraffa('PackageCompatibility'),
-        SpecLibrary.zuraffa('PackageAgentTools'),
-      ])
       ..methods.add(modeGetter()),
   );
 
   /// Emits the package scaffold as a standalone compilation unit.
-  String emit() => CodeBuilderFactory.emit(
-    Library(
-      (b) => b
-        ..directives.add(Directive.import(SpecUrls.zuraffa))
-        ..body.add(packageClass()),
-    ),
-  );
+  String emit() =>
+      CodeBuilderFactory.emit(Library((b) => b..body.add(packageClass())));
 
   static String _pascal(String snake) {
     final parts = snake.split(RegExp(r'[_\-]+'));

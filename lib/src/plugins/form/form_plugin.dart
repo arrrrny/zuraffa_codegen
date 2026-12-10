@@ -55,7 +55,7 @@ class FormPlugin extends ZuraffaCodegenPlugin {
       ..types.add(refer('T'))
       ..constructors.add(_constructor())
       ..fields.addAll([
-        _finalField('_value', _signalOf(refer('T'))),
+        _lateFinalField('_value', _signalOf(refer('T'))),
         _finalField('_errors', _signalMap(refer('String?'))),
         _finalField('_touched', _signalMap(refer('bool'))),
         _finalField('_dirty', _signalMap(refer('bool'))),
@@ -77,19 +77,19 @@ class FormPlugin extends ZuraffaCodegenPlugin {
           'errorOf',
           _signalOf(refer('String?')),
           '_errors',
-          'ZfaSignal<String?>(null)',
+          'ZfaSignal<String?>(this, null)',
         ),
         _lensMethod(
           'touchedOf',
           _signalOf(refer('bool')),
           '_touched',
-          'ZfaSignal<bool>(false)',
+          'ZfaSignal<bool>(this, false)',
         ),
         _lensMethod(
           'dirtyOf',
           _signalOf(refer('bool')),
           '_dirty',
-          'ZfaSignal<bool>(false)',
+          'ZfaSignal<bool>(this, false)',
         ),
         _touchMethod(),
         _applyViolationsMethod(),
@@ -141,13 +141,13 @@ class FormPlugin extends ZuraffaCodegenPlugin {
         ),
       )
       ..initializers.addAll([
-        refer('_value')
-            .assign(_signalOf(refer('T')).call([refer('initial')]))
-            .code,
         const Code('_errors = <String, ZfaSignal<String?>>{}'),
         const Code('_touched = <String, ZfaSignal<bool>>{}'),
         const Code('_dirty = <String, ZfaSignal<bool>>{}'),
-      ]),
+      ])
+      // `ZfaSignal` is owner-keyed and `this` is not nameable in the
+      // initializer list, so the value signal is built in the body.
+      ..body = Code('_value = ZfaSignal<T>(this, initial);'),
   );
 
   Method _lensMethod(
@@ -234,7 +234,10 @@ class FormPlugin extends ZuraffaCodegenPlugin {
       ..body = const Code(
         'for (final violation in violations) {\n'
         '  _errors\n'
-        '      .putIfAbsent(violation.path, () => ZfaSignal<String?>(null))\n'
+        '      .putIfAbsent(\n'
+        '        violation.path,\n'
+        '        () => ZfaSignal<String?>(this, null),\n'
+        '      )\n'
         '      .value = violation.actual;\n'
         '}',
       ),
@@ -297,6 +300,14 @@ class FormPlugin extends ZuraffaCodegenPlugin {
       ..name = name
       ..type = type
       ..modifier = FieldModifier.final$,
+  );
+
+  static Field _lateFinalField(String name, Reference type) => Field(
+    (b) => b
+      ..name = name
+      ..type = type
+      ..modifier = FieldModifier.final$
+      ..late = true,
   );
 
   static TypeReference _signalOf(Reference inner) => TypeReference(

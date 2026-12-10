@@ -3,7 +3,7 @@
 ///
 /// `SpecLibrary` names a single symbol per layer; these helpers name the
 /// parameterized shapes the domain & data layers repeat (`Result`,
-/// `Future`, `Stream`, `List`, `ZfaQuery`, `ZorphyPatch`, `ZfaReadonlySignal`)
+/// `Future`, `Stream`, `List`, `ZfaQuery`, `ZorphyPatch`, `ZfaSignal`)
 /// so the type arguments and the package URI each symbol comes from are
 /// declared in exactly one place.
 library;
@@ -62,10 +62,13 @@ abstract final class ZfaReferences {
   /// `ZfaContext` from Layer 1 — the trailing coordination context.
   static Reference zfaContext() => refer('ZfaContext', SpecUrls.zuraffaCore);
 
-  /// `ZfaReadonlySignal<[inner]>` from Layer 1.
-  static Reference zfaReadonlySignal(String inner) => TypeReference(
+  /// `ZfaSignal<[inner]>` from Layer 1.
+  ///
+  /// The kernel's one reactive value: there is no separate read-only signal
+  /// type, so a view holds this and only reads it (issue #272).
+  static Reference zfaSignal(String inner) => TypeReference(
     (b) => b
-      ..symbol = 'ZfaReadonlySignal'
+      ..symbol = 'ZfaSignal'
       ..url = SpecUrls.zuraffaCore
       ..types.add(refer(inner)),
   );

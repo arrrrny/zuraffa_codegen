@@ -1,5 +1,6 @@
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:code_builder/code_builder.dart'
     show FieldModifier, TypeReference;
 import 'package:test/test.dart';
@@ -13,8 +14,9 @@ import 'package:zuraffa_codegen/src/plugins/controller/controller_plugin.dart';
 ///
 /// The contract under test:
 ///
-///  * one `ZfaController<DomainState, UiState>` subclass per feature with a
-///    single `dispatch(ZorphyIntent, ZfaContext)` entry point;
+///  * one `ZfaController<UiState, ZorphyIntentBase, Object>` subclass per
+///    feature with a single `dispatch(ZorphyIntentBase, ZfaContext)` entry
+///    point (the kernel's own contract, issue #272);
 ///  * the dispatch loop routes `@ZorphyIntent` commands through the feature's
 ///    `UseCase`s and writes the result into the `AsyncSlice` the intent names —
 ///    retiring the multi-method presenter boilerplate;
@@ -43,18 +45,21 @@ void main() {
   });
 
   group('ControllerPlugin — lean dispatch controller', () {
-    test('emits a ZfaController subclass over the two state axes', () {
+    test('emits a ZfaController subclass over the kernel axes', () {
       final source = ControllerPlugin().emitController(feature);
 
-      expect(source, contains('class ProductController'));
+      expect(source, contains('final class ProductController'));
       expect(
         source,
-        contains('extends ZfaController<ProductDomainState, ProductUiState>'),
+        contains(
+          'extends ZfaController<ProductUiState, ZorphyIntentBase, Object>',
+        ),
       );
       expect(source, contains('ProductController('));
-      expect(source, contains('initialDomain: initialDomain'));
-      expect(source, contains('initialUi: initialUi'));
-      expect(source, contains('runner: runner'));
+      expect(source, contains('ProductUiState initialUi'));
+      // The pre-v8 super parameters are gone: the kernel base takes none.
+      expect(source, isNot(contains('initialDomain')));
+      expect(source, isNot(contains('runner:')));
     });
 
     test('dispatches every @ZorphyIntent through its UseCase', () {
@@ -62,8 +67,9 @@ void main() {
 
       expect(source, contains('LoadProductIntent()'));
       expect(source, contains('GetProductUseCase'));
-      // The single dispatch entry point the v8 controller carries.
-      expect(source, contains('dispatchIntent'));
+      // The single dispatch entry point the kernel contract declares.
+      expect(source, contains('Future<Result<Object?, AppFailure>> dispatch('));
+      expect(source, isNot(contains('dispatchIntent')));
       expect(source, contains('_runLoadProduct(intent, ctx)'));
     });
 
@@ -74,6 +80,30 @@ void main() {
       expect(source, contains('AsyncSlice<Product>.loading()'));
       expect(source, contains('AsyncSlice<Product>.failed('));
       expect(source, contains('AsyncSlice<Product>.ready('));
+      expect(source, contains('isRefreshing: false'));
+    });
+
+    test('normalizes a raw use-case error at the dispatch boundary', () {
+      final source = ControllerPlugin().emitController(feature);
+
+      // The kernel assigns normalization to `dispatch`: a stray error from a
+      // use case must become `Result.err` + a failed slice, never escape.
+      expect(source, contains('on Object catch (error, stackTrace)'));
+      expect(
+        source,
+        contains('final failure = AppFailure.from(error, stackTrace);'),
+      );
+      expect(
+        source,
+        contains('return Result<Object?, AppFailure>.err(failure);'),
+      );
+
+      final unit = parseString(content: source).unit;
+      final collector = _CatchCollector();
+      unit.accept(collector);
+      final caught = collector.catchClauses.single.toSource();
+      expect(caught, contains('AsyncSlice<Product>.failed('));
+      expect(caught, contains('failure: failure'));
     });
 
     test('is deterministic', () {
@@ -99,7 +129,6 @@ void main() {
     test('builds the controller class spec without hand-rolled strings', () {
       final spec = VpcFactory().controllerClass(
         className: 'ProductController',
-        domainState: 'ProductDomainState',
         uiState: 'ProductUiState',
       );
       expect(spec.name, 'ProductController');
@@ -121,20 +150,32 @@ void main() {
       expect(useCaseParam.required, isTrue);
     });
 
-    test('the runner fields are late final, not mutable', () {
+    test('the use-case fields are final, not mutable', () {
       final spec = ControllerPlugin().controllerClass(feature);
       final field = spec.fields.singleWhere(
         (f) => f.name == '_loadProductUseCase',
       );
       expect(field.modifier, FieldModifier.final$);
-      expect(field.late, isTrue);
+      expect(field.late, isFalse);
     });
 
     test('the controller extends the generic base, not a bare one', () {
       final spec = ControllerPlugin().controllerClass(feature);
       final base = spec.extend! as TypeReference;
       expect(base.symbol, 'ZfaController');
-      expect(base.types, hasLength(2));
+      expect(base.types, hasLength(3));
     });
   });
+}
+
+/// Collects every `catch` clause in an emitted compilation unit so a test can
+/// assert on the dispatch boundary's normalization block in isolation.
+class _CatchCollector extends RecursiveAstVisitor<void> {
+  final catchClauses = <CatchClause>[];
+
+  @override
+  void visitCatchClause(CatchClause node) {
+    catchClauses.add(node);
+    super.visitCatchClause(node);
+  }
 }

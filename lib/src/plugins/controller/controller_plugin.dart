@@ -1,11 +1,21 @@
 /// The lean v8 controller emitter plus its class-shell factory
-/// (ZCG-006 / issue #40).
+/// (ZCG-006 / issue #40, retargeted at the v8 kernel in issue #272).
 ///
 /// The v8 controller retires the v6/v7 multi-method `Controller` +
-/// `Presenter` ceremony. One `<Entity>Controller extends ZfaController<D, U>`
-/// exposes a single `dispatch` loop: the intent is matched to the `UseCase`
+/// `Presenter` ceremony. One `<Entity>Controller` extends
+/// `ZfaController<UiState, ZorphyIntentBase, Object>` and exposes the
+/// kernel's single `dispatch` loop: the intent is matched to the `UseCase`
 /// that runs it, and the result lands in the named `AsyncSlice` of the UI
 /// state — `loading` before the call, `ready`/`failed` after it.
+///
+/// **The kernel contract is the shape, not a suggestion.** `ZfaController` is
+/// an `abstract base class` with a const constructor, an owner-keyed `state`
+/// signal, an abstract `dispatch`, and an abstract `dispose`; the old emitted
+/// shell (`extends ZfaController<DomainState, UiState>` plus super parameters
+/// `initialDomain` / `initialUi` / `runner`) named a surface the kernel never
+/// had. The emitted controller now implements exactly that contract, and
+/// composes its UI state into the owner-keyed `ZfaSignal` the base class
+/// declares.
 library;
 
 import 'package:code_builder/code_builder.dart';
@@ -31,26 +41,41 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
   @override
   Set<Capability> get dependsOn => const {Capability.state};
 
-  /// The `<Entity>Controller` class: one `ZfaController<D, U>` subclass per
-  /// feature whose `dispatchIntent` routes an intent to its `UseCase` and
-  /// settles the named slice.
+  /// The `<Entity>Controller` class: one `ZfaController` subclass per feature
+  /// whose `dispatch` routes an intent to its `UseCase` and settles the named
+  /// slice.
   ///
-  /// The three runner fields are `late final` and wired by the constructor, so
-  /// the controller holds no mutable wiring state after construction.
+  /// The use-case fields are immutable finals wired by the constructor, and
+  /// the `state` signal is the one late field: it is owner-keyed by `this`, so
+  /// it can only be built once the instance exists (in the constructor body).
   Class controllerClass(VpcFeature feature) {
+    final uiState = feature.uiStateClass;
     return Class(
       (b) => b
         ..name = feature.controllerClass
-        ..extend = VpcFactory().controllerBase(
-          domainState: feature.domainStateClass,
-          uiState: feature.uiStateClass,
-        )
+        ..modifier = ClassModifier.final$
+        ..extend = VpcFactory().controllerBase(uiState: uiState)
         ..constructors.add(_constructor(feature))
         ..fields.addAll([
+          Field(
+            (f) => f
+              ..name = '_state'
+              ..type = _signalOf(refer(uiState))
+              ..modifier = FieldModifier.final$
+              ..late = true,
+          ),
           for (final intent in feature.intents)
-            _lateFinal(_useCaseField(intent), refer(intent.usecase)),
+            Field(
+              (f) => f
+                ..name = _useCaseField(intent)
+                ..type = refer(intent.usecase)
+                ..modifier = FieldModifier.final$,
+            ),
         ])
+        ..methods.add(_stateGetter(feature))
         ..methods.add(_dispatchMethod(feature))
+        ..methods.add(_patchUiStateMethod(feature))
+        ..methods.add(_disposeMethod())
         ..methods.addAll([
           for (final intent in feature.intents) _intentHandler(intent),
         ]),
@@ -68,23 +93,13 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
 
   Constructor _constructor(VpcFeature feature) => Constructor(
     (c) => c
-      ..requiredParameters.addAll([
-        Parameter(
-          (p) => p
-            ..name = 'initialDomain'
-            ..type = refer(feature.domainStateClass),
-        ),
+      ..requiredParameters.add(
         Parameter(
           (p) => p
             ..name = 'initialUi'
             ..type = refer(feature.uiStateClass),
         ),
-        Parameter(
-          (p) => p
-            ..name = 'runner'
-            ..type = refer('ReactionRunner'),
-        ),
-      ])
+      )
       ..optionalParameters.addAll([
         for (final intent in feature.intents)
           Parameter(
@@ -100,17 +115,27 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
           refer(_useCaseField(intent))
               .assign(refer(_useCaseParam(intent)))
               .code,
-        refer('super').call([], {
-          'initialDomain': refer('initialDomain'),
-          'initialUi': refer('initialUi'),
-          'runner': refer('runner'),
-        }).code,
-      ]),
+      ])
+      // `ZfaSignal` is owner-keyed: the owner is the controller, and `this`
+      // is only nameable once the initializer list has run.
+      ..body = Code(
+        '_state = ZfaSignal<${feature.uiStateClass}>(this, initialUi);',
+      ),
+  );
+
+  Method _stateGetter(VpcFeature feature) => Method(
+    (m) => m
+      ..name = 'state'
+      ..type = MethodType.getter
+      ..annotations.add(refer('override'))
+      ..returns = _signalOf(refer(feature.uiStateClass))
+      ..body = const Code('return _state;'),
   );
 
   Method _dispatchMethod(VpcFeature feature) => Method(
     (m) => m
-      ..name = 'dispatchIntent'
+      ..name = 'dispatch'
+      ..annotations.add(refer('override'))
       ..returns = refer('Future<Result<Object?, AppFailure>>')
       ..requiredParameters.addAll([
         Parameter(
@@ -128,12 +153,38 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
         'return switch (intent) {\n'
         '${feature.intents.map((i) => '  ${i.name}Intent() => _run${i.name}(intent, ctx),').join('\n')}\n'
         '  _ => Future.value(\n'
-        '    Result.failure(\n'
+        '    Result<Object?, AppFailure>.err(\n'
         '      AppFailure.unexpected(message: \'Unhandled intent \$intent\'),\n'
         '    ),\n'
         '  ),\n'
         '};',
       ),
+  );
+
+  Method _patchUiStateMethod(VpcFeature feature) => Method(
+    (m) => m
+      ..name = 'patchUiState'
+      ..returns = refer('void')
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'patch'
+            ..type = FunctionType(
+              (f) => f
+                ..returnType = refer(feature.uiStateClass)
+                ..requiredParameters.add(refer(feature.uiStateClass)),
+            ),
+        ),
+      )
+      ..body = const Code('_state.value = patch(_state.value);'),
+  );
+
+  Method _disposeMethod() => Method(
+    (m) => m
+      ..name = 'dispose'
+      ..annotations.add(refer('override'))
+      ..returns = refer('void')
+      ..body = const Code(''),
   );
 
   Method _intentHandler(VpcIntent intent) => Method(
@@ -157,20 +208,44 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
         'patchUiState((ui) {\n'
         '  return ui.copyWith(${intent.slice}: AsyncSlice<${intent.resultType}>.loading());\n'
         '});\n'
-        'final result = await ${_useCaseField(intent)}.call(intent, ctx);\n'
-        'patchUiState((ui) {\n'
-        '  return ui.copyWith(\n'
-        '    ${intent.slice}: result.fold(\n'
-        '      (value) => AsyncSlice<${intent.resultType}>.ready(value),\n'
-        '      (failure) => AsyncSlice<${intent.resultType}>.failed(failure),\n'
-        '    ),\n'
+        'try {\n'
+        '  final result = await ${_useCaseField(intent)}.call(intent, ctx);\n'
+        '  patchUiState((ui) {\n'
+        '    return ui.copyWith(\n'
+        '      ${intent.slice}: result.fold(\n'
+        '        (value) => AsyncSlice<${intent.resultType}>.ready(\n'
+        '          data: value,\n'
+        '          isRefreshing: false,\n'
+        '        ),\n'
+        '        (failure) => AsyncSlice<${intent.resultType}>.failed(\n'
+        '          failure: failure,\n'
+        '        ),\n'
+        '      ),\n'
+        '    );\n'
+        '  });\n'
+        '  final normalized = result.fold(\n'
+        '    (value) => Result<Object?, AppFailure>.ok(value),\n'
+        '    (failure) => Result<Object?, AppFailure>.err(failure),\n'
         '  );\n'
-        '});\n'
-        'return result.fold(\n'
-        '  (value) => Result<Object?, AppFailure>.success(value),\n'
-        '  (failure) => Result.failure(failure),\n'
-        ');',
+        '  return normalized;\n'
+        '} on Object catch (error, stackTrace) {\n'
+        '  final failure = AppFailure.from(error, stackTrace);\n'
+        '  patchUiState((ui) {\n'
+        '    return ui.copyWith(\n'
+        '      ${intent.slice}: AsyncSlice<${intent.resultType}>.failed(\n'
+        '        failure: failure,\n'
+        '      ),\n'
+        '    );\n'
+        '  });\n'
+        '  return Result<Object?, AppFailure>.err(failure);\n'
+        '}',
       ),
+  );
+
+  static TypeReference _signalOf(Reference inner) => TypeReference(
+    (b) => b
+      ..symbol = 'ZfaSignal'
+      ..types.add(inner),
   );
 
   static String _useCaseField(VpcIntent intent) =>
@@ -178,12 +253,4 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
 
   static String _useCaseParam(VpcIntent intent) =>
       '${intent.name[0].toLowerCase()}${intent.name.substring(1)}UseCase';
-
-  static Field _lateFinal(String name, Reference type) => Field(
-    (b) => b
-      ..name = name
-      ..type = type
-      ..modifier = FieldModifier.final$
-      ..late = true,
-  );
 }

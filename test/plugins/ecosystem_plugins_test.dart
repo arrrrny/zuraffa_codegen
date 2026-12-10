@@ -88,15 +88,15 @@ void main() {
   });
 
   group('PackagePlugin — zfa package create SDK scaffold', () {
-    test('emits a v8 package scaffold with compatibility + usecase tool', () {
+    test('emits a v8 package scaffold carrying its mode contract', () {
       final source = PackagePlugin(
         package: const PackageSpec(name: 'ledger', mode: 'zfa.package_mode'),
       ).emit();
 
-      expect(source, contains('class LedgerPackage'));
-      expect(source, contains('PackageCompatibility'));
-      expect(source, contains('PackageAgentTools'));
-      expect(source, contains("import 'package:zuraffa/zuraffa.dart';"));
+      expect(source, contains('final class LedgerPackage'));
+      // The v7 marker interfaces retired with the hand-written facade (#272).
+      expect(source, isNot(contains('PackageCompatibility')));
+      expect(source, isNot(contains('PackageAgentTools')));
       expect(source, contains("'zfa.package_mode'"));
       expect(source, isNot(contains('StringBuffer')));
       expect(parseString(content: source).errors, isEmpty);
