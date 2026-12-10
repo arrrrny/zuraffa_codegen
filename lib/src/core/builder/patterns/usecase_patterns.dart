@@ -62,20 +62,23 @@ abstract final class UseCasePatterns {
     String outputType,
     String intentType,
     UseCaseKind kind,
-  ) => CodeBuilderFactory.buildMethod(
-    name: 'execute',
-    returns: returnType(outputType, kind),
-    parameters: [
-      Parameter(
-        (b) => b
-          ..name = 'intent'
-          ..type = refer(intentType),
-      ),
-      Parameter(
-        (b) => b
-          ..name = 'ctx'
-          ..type = ZfaReferences.zfaContext(),
-      ),
-    ],
-  );
+  ) {
+    final context = ZfaReferences.zfaContext();
+    return CodeBuilderFactory.buildMethod(
+      name: 'execute',
+      returns: returnType(outputType, kind),
+      parameters: [
+        Parameter(
+          (b) => b
+            ..name = 'intent'
+            ..type = refer(intentType),
+        ),
+        Parameter(
+          (b) => b
+            ..name = 'ctx'
+            ..type = context,
+        ),
+      ],
+    );
+  }
 }
