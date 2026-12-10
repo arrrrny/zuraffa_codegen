@@ -59,6 +59,7 @@ final class ZfaLayerSpec {
           'AsyncSlice',
           'FileWalPersistenceDescriptor',
           'HiveCePersistenceDescriptor',
+          'IdempotencyOwnerService',
           'InMemoryPersistenceDescriptor',
           'Result',
           'SqlitePersistenceDescriptor',

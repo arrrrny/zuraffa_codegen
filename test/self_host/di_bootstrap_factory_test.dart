@@ -225,12 +225,31 @@ void main() {
         expect(source, contains('registerUseCases?.call(supervisor);'));
         expect(source, contains('ZfaTaskRegistry()'));
         expect(source, contains('ZfaIdempotencyStore('));
-        expect(source, contains('ownerId: effectiveContext.traceId'));
         expect(source, contains('compactOlderThan('));
         expect(
           source,
           contains('void Function(ZfaSupervisor supervisor)? registerUseCases'),
         );
+      });
+
+      test('the lease owner is the host idempotency owner, never traceId or '
+          'pid', () {
+        final source = _bootstrap(_spec());
+        expect(
+          source,
+          isNot(contains('ownerId: effectiveContext.traceId')),
+          reason:
+              'traceId is per-operation, so a lease can never be recognized '
+              'as "mine" on the next call and renewal is impossible',
+        );
+        expect(source, isNot(contains('ownerId: pid.toString()')));
+        expect(
+          source,
+          contains('IdempotencyOwnerService idempotencyOwner'),
+          reason: 'the composition root takes the owner service from the host',
+        );
+        expect(source, contains('final ownerId = idempotencyOwner.ownerId;'));
+        expect(source, contains('ownerId: ownerId,'));
       });
 
       test('the durable surfaces are public final fields on the bootstrap', () {
@@ -444,6 +463,7 @@ final class ZuraffaBootstrap {
     ZfaPersistenceDescriptor? persistence,
     String sqliteDatabasePath = 'zuraffa_durable.db',
     ZfaContext? context,
+    required IdempotencyOwnerService idempotencyOwner,
     bool eagerSingletons = true,
     bool recoverOnStartup = true,
     void Function(ZfaSupervisor supervisor)? registerUseCases,
@@ -492,14 +512,15 @@ final class ZuraffaBootstrap {
     }
     try {
       final taskRegistry = ZfaTaskRegistry();
+      final ownerId = idempotencyOwner.ownerId;
       final taskRunner = ZfaTaskRunner(
         storage: taskStorage,
         registry: taskRegistry,
-        ownerId: pid.toString(),
+        ownerId: ownerId,
       );
       final idempotencyStore = ZfaIdempotencyStore(
         storage: idempotencyStorage,
-        ownerId: effectiveContext.traceId,
+        ownerId: ownerId,
       );
       final intentRegistry = ZfaIntentRegistry();
       final walJournal = ZfaWalJournal(journalStorage, intentRegistry);
@@ -718,6 +739,12 @@ final class _PingUseCase extends ZfaUseCase<_PingIntent, int> {
   Future<int> execute(_PingIntent intent, ZfaContext ctx) async => intent.n * 2;
 }
 
+final class _ProofOwner implements IdempotencyOwnerService {
+  const _ProofOwner();
+  @override
+  String get ownerId => 'zcg-proof-owner';
+}
+
 Future<void> main() async {
   final dir = await Directory.systemTemp.createTemp('zcg_durable_proof_');
   final persistence = ZfaPersistenceDescriptor.fileWal(directoryPath: dir.path);
@@ -725,6 +752,7 @@ Future<void> main() async {
   final first = await ZuraffaBootstrap.run(
     [],
     persistence: persistence,
+    idempotencyOwner: const _ProofOwner(),
     registerUseCases: (supervisor) {
       supervisor.registerUseCase<_PingIntent, int>(
         intentName: 'PingIntent',
@@ -757,6 +785,7 @@ Future<void> main() async {
   final second = await ZuraffaBootstrap.run(
     [],
     persistence: persistence,
+    idempotencyOwner: const _ProofOwner(),
   );
   final replayed = await second.walJournal.storage.readAll();
   if (replayed.length != committed.length) {
@@ -782,11 +811,12 @@ String _bootstrap(ZfaLayerSpec spec) => const DiBootstrapFactory()
 ZfaLayerSpec _spec() => ZfaLayerSpec.fromTrusted(
   publicExports: <String>[],
   persistence: ZfaPersistenceDescriptor.inMemory(),
-  capabilities: ZfaCapabilityDescriptor.clock,
+  capabilities: const <ZfaCapabilityDescriptor>[ZfaCapabilityDescriptor.clock],
   links: ZfaLinkDescriptor.inProcess,
   diContract: ZfaDiBootstrapDescriptor.fromTrusted(
     entrypoint: 'bootstrap',
-    eagerSingletons: true,
+    singletonPolicy: ZfaSingletonPolicy.eager(),
+    recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
   ),
   testingContract: ZfaTestingContract.fromTrusted(
     injectFakes: true,

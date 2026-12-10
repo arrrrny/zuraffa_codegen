@@ -140,11 +140,21 @@ final class ZuraffaPackageEmitter {
   static final ZfaLayerSpec _kAxisSpec = ZfaLayerSpec.fromTrusted(
     publicExports: const <String>[],
     persistence: ZfaPersistenceDescriptor.inMemory(),
-    capabilities: ZfaCapabilityDescriptor.clock,
+    capabilities: const <ZfaCapabilityDescriptor>[
+      ZfaCapabilityDescriptor.clock,
+      ZfaCapabilityDescriptor.randomId,
+      ZfaCapabilityDescriptor.cryptoHash,
+      ZfaCapabilityDescriptor.i18n,
+      ZfaCapabilityDescriptor.session,
+      ZfaCapabilityDescriptor.idempotencyOwner,
+      ZfaCapabilityDescriptor.scheduler,
+      ZfaCapabilityDescriptor.keyValueStore,
+    ],
     links: ZfaLinkDescriptor.inProcess,
     diContract: ZfaDiBootstrapDescriptor.fromTrusted(
       entrypoint: 'bootstrap',
-      eagerSingletons: true,
+      singletonPolicy: ZfaSingletonPolicy.eager(),
+      recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
     ),
     testingContract: ZfaTestingContract.fromTrusted(
       injectFakes: true,
@@ -291,6 +301,11 @@ final class ZuraffaPackageEmitter {
             "'v');",
         CapabilityProvider.inMemorySession:
             "expect(InMemorySessionProvider().read('k'), isNull);",
+        CapabilityProvider.processIdempotencyOwner:
+            'expect(ProcessIdempotencyOwnerProvider().ownerId, isNotEmpty);',
+        CapabilityProvider.inMemoryKeyValueStore:
+            "expect(InMemoryKeyValueStoreProvider().watch('k'), "
+            'isA<ZfaSignal<Object?>>());',
       };
 
   /// The emitted `test/smoke_test.dart`: passing tests that import the facade

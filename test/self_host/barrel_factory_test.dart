@@ -108,6 +108,7 @@ export 'package:zuraffa_core/zuraffa_core.dart'
         AsyncSlice,
         FileWalPersistenceDescriptor,
         HiveCePersistenceDescriptor,
+        IdempotencyOwnerService,
         InMemoryPersistenceDescriptor,
         Result,
         SqlitePersistenceDescriptor,

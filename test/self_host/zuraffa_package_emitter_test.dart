@@ -479,6 +479,32 @@ final class SystemClockProvider implements ClockService {
       );
     });
 
+    test('the barrel re-exports every emitted durable-substrate provider', () {
+      const durable = Manifest(
+        coreVersion: '8.0.0-dev.1',
+        publicSurface: ['Result', 'ZfaContext'],
+        capabilities: [
+          CapabilityDescriptor(name: 'idempotency_owner'),
+          CapabilityDescriptor(name: 'scheduler'),
+          CapabilityDescriptor(name: 'key_value_store'),
+        ],
+        bridges: [],
+      );
+      final barrel = emitMap(durable)['lib/zuraffa.dart']!;
+      for (final module in <String>[
+        'process_idempotency_owner_provider',
+        'clock_scheduler_provider',
+        'in_memory_key_value_store_provider',
+        'file_key_value_store_provider',
+      ]) {
+        expect(
+          barrel,
+          contains("export 'src/capabilities/$module.dart';"),
+          reason: 'the barrel must export the emitted $module',
+        );
+      }
+    });
+
     test('the subset pubspec declares only what its own files import', () {
       final persistence = loadYaml(
         emitWith({SelfHostAxis.persistence})['pubspec.yaml']!,

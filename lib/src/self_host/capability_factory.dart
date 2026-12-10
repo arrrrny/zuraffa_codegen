@@ -1,7 +1,7 @@
 /// The Layer 3 capability-axis factory (ZCG-011 / issue #110).
 ///
-/// [CapabilityFactory] emits the eight `Service -> Provider` implementations
-/// for Layer 3 (`package:zuraffa`):
+/// [CapabilityFactory] emits the twelve `Service -> Provider`
+/// implementations for Layer 3 (`package:zuraffa`):
 /// - `lib/src/capabilities/system_clock_provider.dart`
 /// - `lib/src/capabilities/virtual_clock_provider.dart`
 /// - `lib/src/capabilities/uuid_random_id_provider.dart`
@@ -10,10 +10,15 @@
 /// - `lib/src/capabilities/map_i18n_provider.dart`
 /// - `lib/src/capabilities/in_memory_session_provider.dart`
 /// - `lib/src/capabilities/persisted_session_provider.dart`
+/// - `lib/src/capabilities/process_idempotency_owner_provider.dart`
+/// - `lib/src/capabilities/clock_scheduler_provider.dart`
+/// - `lib/src/capabilities/in_memory_key_value_store_provider.dart`
+/// - `lib/src/capabilities/file_key_value_store_provider.dart`
 ///
 /// Each provider is a `final class` implementing its Layer 1 service interface
 /// (`ClockService`, `RandomIdService`, `CryptoHashService`, `I18nService`,
-/// `SessionService`) with a deterministic test double and a production variant.
+/// `SessionService`, `IdempotencyOwnerService`, `SchedulerService`,
+/// `KeyValueStore`) with a deterministic test double and a production variant.
 ///
 /// The manifest speaks capability names; [capabilityProviders] is the single
 /// translation from a name to the providers it emits, and
@@ -31,7 +36,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 
-/// The eight capability providers Layer 3 emits.
+/// The twelve capability providers Layer 3 emits.
 enum CapabilityProvider {
   /// System wall-clock provider.
   systemClock,
@@ -56,6 +61,18 @@ enum CapabilityProvider {
 
   /// Persistent session provider.
   persistedSession,
+
+  /// Stable per-process idempotency owner identity.
+  processIdempotencyOwner,
+
+  /// Clock-backed scheduler, with no real `Timer`.
+  clockScheduler,
+
+  /// Volatile in-memory key/value store.
+  inMemoryKeyValueStore,
+
+  /// JSONL-backed key/value store over the emitted rows seam.
+  fileKeyValueStore,
 }
 
 /// The deterministic Layer 3 capability factory (ZCG-011 / issue #110).
@@ -89,6 +106,14 @@ final class CapabilityFactory {
         'session': <CapabilityProvider>[
           CapabilityProvider.inMemorySession,
           CapabilityProvider.persistedSession,
+        ],
+        'idempotency_owner': <CapabilityProvider>[
+          CapabilityProvider.processIdempotencyOwner,
+        ],
+        'scheduler': <CapabilityProvider>[CapabilityProvider.clockScheduler],
+        'key_value_store': <CapabilityProvider>[
+          CapabilityProvider.inMemoryKeyValueStore,
+          CapabilityProvider.fileKeyValueStore,
         ],
       };
 
@@ -196,6 +221,12 @@ final class CapabilityFactory {
     CapabilityProvider.mapI18n => 'map_i18n_provider',
     CapabilityProvider.inMemorySession => 'in_memory_session_provider',
     CapabilityProvider.persistedSession => 'persisted_session_provider',
+    CapabilityProvider.processIdempotencyOwner =>
+      'process_idempotency_owner_provider',
+    CapabilityProvider.clockScheduler => 'clock_scheduler_provider',
+    CapabilityProvider.inMemoryKeyValueStore =>
+      'in_memory_key_value_store_provider',
+    CapabilityProvider.fileKeyValueStore => 'file_key_value_store_provider',
   };
 
   /// The class name for [provider].
@@ -208,6 +239,11 @@ final class CapabilityFactory {
     CapabilityProvider.mapI18n => 'MapI18nProvider',
     CapabilityProvider.inMemorySession => 'InMemorySessionProvider',
     CapabilityProvider.persistedSession => 'PersistedSessionProvider',
+    CapabilityProvider.processIdempotencyOwner =>
+      'ProcessIdempotencyOwnerProvider',
+    CapabilityProvider.clockScheduler => 'ClockSchedulerProvider',
+    CapabilityProvider.inMemoryKeyValueStore => 'InMemoryKeyValueStoreProvider',
+    CapabilityProvider.fileKeyValueStore => 'FileKeyValueStoreProvider',
   };
 
   /// The Layer 1 service interface implemented by [provider].
@@ -220,6 +256,10 @@ final class CapabilityFactory {
     CapabilityProvider.mapI18n => 'I18nService',
     CapabilityProvider.inMemorySession ||
     CapabilityProvider.persistedSession => 'SessionService',
+    CapabilityProvider.processIdempotencyOwner => 'IdempotencyOwnerService',
+    CapabilityProvider.clockScheduler => 'SchedulerService',
+    CapabilityProvider.inMemoryKeyValueStore ||
+    CapabilityProvider.fileKeyValueStore => 'KeyValueStore',
   };
 
   /// Emits one `final class <ClassName> implements <Service>` with real bodies.
@@ -228,6 +268,9 @@ final class CapabilityFactory {
     final service = _serviceInterface(provider);
     final spec = Library((lib) {
       lib.directives.addAll(_imports(provider));
+      if (provider == CapabilityProvider.fileKeyValueStore) {
+        lib.body.addAll(_fileRowsTypedefs());
+      }
       lib.body.add(
         Class((b) {
           b
@@ -236,15 +279,7 @@ final class CapabilityFactory {
             ..implements.add(refer(service, _zuraffaCoreUrl))
             ..docs.add(
               '/// Layer 3 `$className` capability provider (ZCG-011).'
-              '${provider == CapabilityProvider.mapI18n ? "\n"
-                        "///\n"
-                        "/// [t] accepts [params] for interface parity but does not\n"
-                        "/// interpolate it; this minimal map double returns the raw\n"
-                        "/// template (or [key] when unmapped)." : ""}'
-              '${provider == CapabilityProvider.persistedSession ? "\n"
-                        "///\n"
-                        "/// [tokens] is held by reference as the persisted backing\n"
-                        "/// store: external mutations are visible and writes leak out." : ""}',
+              '${_extraDocs(provider)}',
             );
           _configureMembers(b, provider);
         }),
@@ -253,12 +288,82 @@ final class CapabilityFactory {
     return '${_header(coreVersion)}\n\n${CodeBuilderFactory.emit(spec)}';
   }
 
+  /// The provider-specific doc lines appended to the emitted class doc.
+  String _extraDocs(CapabilityProvider provider) => switch (provider) {
+    CapabilityProvider.mapI18n =>
+      '\n'
+          '///\n'
+          '/// [t] accepts [params] for interface parity but does not\n'
+          '/// interpolate it; this minimal map double returns the raw\n'
+          '/// template (or [key] when unmapped).',
+    CapabilityProvider.persistedSession =>
+      '\n'
+          '///\n'
+          '/// [tokens] is held by reference as the persisted backing\n'
+          '/// store: external mutations are visible and writes leak out.',
+    CapabilityProvider.processIdempotencyOwner =>
+      '\n'
+          '///\n'
+          '/// [ownerId] is this process\'s identity — `<host>-<pid>-<bootId>`.\n'
+          '/// A durable lease is renewed only when its record carries this id,\n'
+          '/// so it must be stable for the process\'s whole life and distinct\n'
+          '/// across processes; pass [ownerId] to override it in tests.',
+    CapabilityProvider.clockScheduler =>
+      '\n'
+          '///\n'
+          '/// Every wait goes through [ClockService], never a real `Timer`: a\n'
+          '/// virtual clock in a test makes [schedule] and [tick] fire exactly\n'
+          '/// when time is advanced, with zero wall-clock waits.',
+    CapabilityProvider.inMemoryKeyValueStore =>
+      '\n'
+          '///\n'
+          '/// Volatile: entries live in a map for the provider\'s lifetime and\n'
+          '/// [watch] publishes each write to that key\'s subscribers.',
+    CapabilityProvider.fileKeyValueStore =>
+      '\n'
+          '///\n'
+          '/// Every entry is a row persisted through the rows seam: [rows] is\n'
+          '/// `PersistentStoreRows.rows` and [put] is `PersistentStoreRows.put`,\n'
+          '/// so the host wires the append-only JSONL driver without this axis\n'
+          '/// importing the persistence axis.',
+    _ => '',
+  };
+
+  /// The rows-seam signatures the file-backed key/value store consumes.
+  ///
+  /// Declared here instead of importing `../persistence/persistent_rows.dart`:
+  /// the capability axis must compile alone (`--axes capability`), and a
+  /// cross-axis import would leave that emitted tree with a dangling URI. The
+  /// host passes `PersistentStoreRows.rows` / `.put`, so the seam is reused
+  /// without the axes depending on each other.
+  List<TypeDef> _fileRowsTypedefs() => [
+    TypeDef(
+      (t) => t
+        ..name = 'FileRowsReader'
+        ..definition = refer(
+          'Future<List<Map<String, Object?>>> Function(String collection)',
+        ),
+    ),
+    TypeDef(
+      (t) => t
+        ..name = 'FileRowsWriter'
+        ..definition = refer(
+          'Future<void> Function('
+          'String collection, Object key, Map<String, Object?> row)',
+        ),
+    ),
+  ];
+
   /// The import directives [provider] needs — only what it uses, so the emitted
   /// output carries no `unused_import`.
   List<Directive> _imports(CapabilityProvider provider) => [
     if (provider == CapabilityProvider.systemClock ||
-        provider == CapabilityProvider.virtualClock)
+        provider == CapabilityProvider.virtualClock ||
+        provider == CapabilityProvider.clockScheduler ||
+        provider == CapabilityProvider.fileKeyValueStore)
       Directive.import('dart:async'),
+    if (provider == CapabilityProvider.processIdempotencyOwner)
+      Directive.import('dart:io'),
     if (provider == CapabilityProvider.seededRandomId)
       Directive.import('dart:math'),
     Directive.import(_zuraffaCoreUrl),
@@ -461,6 +566,294 @@ final class CapabilityFactory {
             ),
           )
           ..methods.addAll(_sessionMethods());
+      case CapabilityProvider.processIdempotencyOwner:
+        b
+          ..fields.add(
+            Field(
+              (f) => f
+                ..name = 'ownerId'
+                ..modifier = FieldModifier.final$
+                ..type = refer('String')
+                ..annotations.add(refer('override')),
+            ),
+          )
+          ..constructors.add(
+            Constructor(
+              (c) => c
+                ..optionalParameters.add(
+                  Parameter(
+                    (p) => p
+                      ..name = 'ownerId'
+                      ..named = true
+                      ..type = refer('String?'),
+                  ),
+                )
+                ..initializers.add(
+                  Code(
+                    "ownerId = ownerId ?? '\${Platform.localHostname}-\$pid-\${_bootId()}'",
+                  ),
+                ),
+            ),
+          )
+          ..methods.add(
+            _method(
+              '_bootId',
+              "final procBootId = File('/proc/sys/kernel/random/boot_id');\n"
+                  'if (procBootId.existsSync()) {\n'
+                  '  return procBootId.readAsStringSync().trim();\n'
+                  '}\n'
+                  'return DateTime.now().microsecondsSinceEpoch'
+                  '.toRadixString(16);',
+              returnType: 'String',
+              override: false,
+              static: true,
+            ),
+          );
+      case CapabilityProvider.clockScheduler:
+        b
+          ..fields.add(
+            Field(
+              (f) => f
+                ..name = '_clock'
+                ..modifier = FieldModifier.final$
+                ..type = refer('ClockService'),
+            ),
+          )
+          ..constructors.add(
+            Constructor(
+              (c) => c
+                ..requiredParameters.add(
+                  Parameter(
+                    (p) => p
+                      ..name = '_clock'
+                      ..type = refer('ClockService'),
+                  ),
+                )
+                ..initializers.add(
+                  refer('_clock').assign(refer('_clock')).code,
+                ),
+            ),
+          )
+          ..methods.addAll([
+            _method(
+              'schedule',
+              'final cancellation = CancellationToken();\n'
+                  'unawaited(_fireAfter(delay, cancellation, fire));\n'
+                  'return cancellation;',
+              returnType: 'ZfaCancellation',
+              params: [
+                (name: 'delay', type: 'Duration'),
+                (name: 'fire', type: 'void Function()'),
+              ],
+            ),
+            _method(
+              '_fireAfter',
+              'await _clock.sleep(delay);\n'
+                  'if (cancellation.isCancelled) {\n'
+                  '  return;\n'
+                  '}\n'
+                  'fire();',
+              returnType: 'Future<void>',
+              params: [
+                (name: 'delay', type: 'Duration'),
+                (name: 'cancellation', type: 'CancellationToken'),
+                (name: 'fire', type: 'void Function()'),
+              ],
+              override: false,
+              modifier: MethodModifier.async,
+            ),
+            _method(
+              'tick',
+              'while (true) {\n'
+                  '  await _clock.sleep(period);\n'
+                  '  yield _clock.now();\n'
+                  '}',
+              returnType: 'Stream<DateTime>',
+              params: [(name: 'period', type: 'Duration')],
+              modifier: MethodModifier.asyncStar,
+            ),
+          ]);
+      case CapabilityProvider.inMemoryKeyValueStore:
+        b
+          ..fields.addAll([
+            Field(
+              (f) => f
+                ..name = '_values'
+                ..modifier = FieldModifier.final$
+                ..type = refer('Map<String, Object?>')
+                ..assignment = literalMap(<String, Object?>{}).code,
+            ),
+            Field(
+              (f) => f
+                ..name = '_watchers'
+                ..modifier = FieldModifier.final$
+                ..type = refer('Map<String, ZfaSignal<Object?>>')
+                ..assignment = literalMap(<String, Object?>{}).code,
+            ),
+          ])
+          ..methods.addAll([
+            _method(
+              'read',
+              'return Result<Object?, AppFailure>.ok(_values[key]);',
+              returnType: 'Future<Result<Object?, AppFailure>>',
+              params: [(name: 'key', type: 'String')],
+              modifier: MethodModifier.async,
+            ),
+            _method(
+              'write',
+              '_values[key] = value;\n'
+                  '_watchers[key]?.value = value;\n'
+                  'return Result<void, AppFailure>.ok(null);',
+              returnType: 'Future<Result<void, AppFailure>>',
+              params: [
+                (name: 'key', type: 'String'),
+                (name: 'value', type: 'Object?'),
+              ],
+              modifier: MethodModifier.async,
+            ),
+            _method(
+              'watch',
+              'return _watchers.putIfAbsent(\n'
+                  '  key,\n'
+                  '  () => ZfaSignal<Object?>(this, _values[key]),\n'
+                  ');',
+              returnType: 'ZfaSignal<Object?>',
+              params: [(name: 'key', type: 'String')],
+            ),
+          ]);
+      case CapabilityProvider.fileKeyValueStore:
+        b
+          ..fields.addAll([
+            Field(
+              (f) => f
+                ..name = 'rows'
+                ..modifier = FieldModifier.final$
+                ..type = refer('FileRowsReader'),
+            ),
+            Field(
+              (f) => f
+                ..name = 'put'
+                ..modifier = FieldModifier.final$
+                ..type = refer('FileRowsWriter'),
+            ),
+            Field(
+              (f) => f
+                ..name = 'collection'
+                ..modifier = FieldModifier.final$
+                ..type = refer('String'),
+            ),
+            Field(
+              (f) => f
+                ..name = '_watchers'
+                ..modifier = FieldModifier.final$
+                ..type = refer('Map<String, ZfaSignal<Object?>>')
+                ..assignment = literalMap(<String, Object?>{}).code,
+            ),
+          ])
+          ..constructors.add(
+            Constructor(
+              (c) => c
+                ..optionalParameters.addAll([
+                  Parameter(
+                    (p) => p
+                      ..name = 'rows'
+                      ..named = true
+                      ..required = true
+                      ..type = refer('FileRowsReader'),
+                  ),
+                  Parameter(
+                    (p) => p
+                      ..name = 'put'
+                      ..named = true
+                      ..required = true
+                      ..type = refer('FileRowsWriter'),
+                  ),
+                  Parameter(
+                    (p) => p
+                      ..name = 'collection'
+                      ..named = true
+                      ..type = refer('String')
+                      ..defaultTo = literalString('key_value_store').code,
+                  ),
+                ])
+                ..initializers.addAll([
+                  refer('rows').assign(refer('rows')).code,
+                  refer('put').assign(refer('put')).code,
+                  refer('collection').assign(refer('collection')).code,
+                ]),
+            ),
+          )
+          ..methods.addAll([
+            _method(
+              'read',
+              'try {\n'
+                  '  for (final row in await rows(collection)) {\n'
+                  "    if (row['key'] == key) {\n"
+                  "      final value = row['value'];\n"
+                  '      _watchers[key]?.value = value;\n'
+                  '      return Result<Object?, AppFailure>.ok(value);\n'
+                  '    }\n'
+                  '  }\n'
+                  '  _watchers[key]?.value = null;\n'
+                  '  return Result<Object?, AppFailure>.ok(null);\n'
+                  '} on Object catch (error, stackTrace) {\n'
+                  '  return Result<Object?, AppFailure>.err(\n'
+                  '    AppFailure.storage(\n'
+                  "      message: 'key_value_store read failed: ' +\n"
+                  '          AppFailure.from(error, stackTrace).message,\n'
+                  "      code: 'key_value_store.read.failed',\n"
+                  '    ),\n'
+                  '  );\n'
+                  '}',
+              returnType: 'Future<Result<Object?, AppFailure>>',
+              params: [(name: 'key', type: 'String')],
+              modifier: MethodModifier.async,
+            ),
+            _method(
+              'write',
+              'try {\n'
+                  '  await put(collection, key, <String, Object?>{\n'
+                  "    'key': key,\n"
+                  "    'value': value,\n"
+                  '  });\n'
+                  '  _watchers[key]?.value = value;\n'
+                  '  return Result<void, AppFailure>.ok(null);\n'
+                  '} on Object catch (error, stackTrace) {\n'
+                  '  return Result<void, AppFailure>.err(\n'
+                  '    AppFailure.storage(\n'
+                  "      message: 'key_value_store write failed: ' +\n"
+                  '          AppFailure.from(error, stackTrace).message,\n'
+                  "      code: 'key_value_store.write.failed',\n"
+                  '    ),\n'
+                  '  );\n'
+                  '}',
+              returnType: 'Future<Result<void, AppFailure>>',
+              params: [
+                (name: 'key', type: 'String'),
+                (name: 'value', type: 'Object?'),
+              ],
+              modifier: MethodModifier.async,
+            ),
+            _method(
+              'watch',
+              'final signal = _watchers.putIfAbsent(\n'
+                  '  key,\n'
+                  '  () => ZfaSignal<Object?>(this, null),\n'
+                  ');\n'
+                  'unawaited(_hydrate(key));\n'
+                  'return signal;',
+              returnType: 'ZfaSignal<Object?>',
+              params: [(name: 'key', type: 'String')],
+            ),
+            _method(
+              '_hydrate',
+              'await read(key);',
+              returnType: 'Future<void>',
+              params: [(name: 'key', type: 'String')],
+              override: false,
+              modifier: MethodModifier.async,
+            ),
+          ]);
     }
   }
 
@@ -481,7 +874,10 @@ final class CapabilityFactory {
     _method('clear', '_tokens.clear();', returnType: 'void'),
   ];
 
-  /// A single `@override` method (or getter) with a code body.
+  /// A single method (or getter) with a code body.
+  ///
+  /// [override] adds `@override` (an interface implementation); [static] marks
+  /// a static member; [modifier] carries `async` / `async*` / `sync*`.
   Method _method(
     String name,
     String body, {
@@ -489,12 +885,23 @@ final class CapabilityFactory {
     List<({String name, String type})> params = const [],
     List<({String name, String type})> optionalParams = const [],
     bool getter = false,
+    bool override = true,
+    bool static = false,
+    MethodModifier? modifier,
   }) => Method((m) {
     m
       ..name = name
       ..returns = refer(returnType)
-      ..annotations.add(refer('override'))
       ..body = Code(body);
+    if (override) {
+      m.annotations.add(refer('override'));
+    }
+    if (static) {
+      m.static = true;
+    }
+    if (modifier != null) {
+      m.modifier = modifier;
+    }
     if (getter) {
       m.type = MethodType.getter;
     }

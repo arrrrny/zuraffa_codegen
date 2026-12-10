@@ -6,7 +6,7 @@
 /// - `lib/src/di/get_it_container_adapter.dart` — a `get_it`-shaped bridge
 /// - `lib/src/di/zuraffa_bootstrap.dart` — the composition root that registers
 ///   every `ZorphyEntityDescriptor<T>` into a [ZfaTypeRegistry], honors
-///   [ZfaDiBootstrapDescriptor.eagerSingletons] (eager vs first-resolve store),
+///   [ZfaSingletonPolicy] (eager vs first-resolve store),
 ///   and wires the durable runtime (single-owner storage, task runner,
 ///   idempotency, supervisor) under the sealed [ZfaPersistenceDescriptor]
 ///
@@ -144,9 +144,9 @@ final class DiBootstrapFactory {
   });
 
   /// The typed locator: a registry, a lazily-built store, the durable outbox
-  /// storage handle and the reaction bus. [ZfaDiBootstrapDescriptor.eagerSingletons]
-  /// decides whether [ZfaContainer.store] is built up front (`true`) or on first
-  /// `requireStore` resolve (`false`); when lazy, it starts `null` and
+  /// storage handle and the reaction bus. [ZfaSingletonPolicy]
+  /// decides whether [ZfaContainer.store] is built up front (`eager`) or on first
+  /// `requireStore` resolve (`lazy`); when lazy, it starts `null` and
   /// `requireStore` builds and caches it.
   void _configureContainer(ClassBuilder b) {
     b
@@ -319,17 +319,24 @@ final class DiBootstrapFactory {
         ),
         Parameter(
           (p) => p
+            ..name = 'idempotencyOwner'
+            ..named = true
+            ..required = true
+            ..type = refer('IdempotencyOwnerService'),
+        ),
+        Parameter(
+          (p) => p
             ..name = 'eagerSingletons'
             ..named = true
             ..type = refer('bool')
-            ..defaultTo = literalBool(contract.eagerSingletons).code,
+            ..defaultTo = literalBool(_eagerSingletonDefault(contract)).code,
         ),
         Parameter(
           (p) => p
             ..name = 'recoverOnStartup'
             ..named = true
             ..type = refer('bool')
-            ..defaultTo = literalTrue.code,
+            ..defaultTo = literalBool(_recoverOnStartupDefault(contract)).code,
         ),
         Parameter(
           (p) => p
@@ -340,6 +347,23 @@ final class DiBootstrapFactory {
       ])
       ..body = Code(_runBody().join('\n')),
   );
+
+  /// Whether the emitted `run` builds its singletons eagerly, read from the
+  /// kernel's [ZfaSingletonPolicy] union (the field that replaced the
+  /// `eagerSingletons` bool, zuraffa_core#195).
+  static bool _eagerSingletonDefault(ZfaDiBootstrapDescriptor contract) =>
+      switch (contract.singletonPolicy) {
+        EagerSingletonPolicy() => true,
+        LazySingletonPolicy() => false,
+      };
+
+  /// Whether the emitted `run` recovers on startup, read from the kernel's
+  /// [ZfaRecoveryPolicy] union.
+  static bool _recoverOnStartupDefault(ZfaDiBootstrapDescriptor contract) =>
+      switch (contract.recoveryPolicy) {
+        RecoverOnStartupPolicy() => true,
+        DeferRecoveryPolicy() => false,
+      };
 
   /// The emitted `run` body, one statement per entry. Kept as short plain
   /// fragments (no raw strings, no nested quotes) so the emitting source stays
@@ -389,14 +413,15 @@ final class DiBootstrapFactory {
     '}',
     'try {',
     '  final taskRegistry = ZfaTaskRegistry();',
+    '  final ownerId = idempotencyOwner.ownerId;',
     '  final taskRunner = ZfaTaskRunner(',
     '    storage: taskStorage,',
     '    registry: taskRegistry,',
-    '    ownerId: pid.toString(),',
+    '    ownerId: ownerId,',
     '  );',
     '  final idempotencyStore = ZfaIdempotencyStore(',
     '    storage: idempotencyStorage,',
-    '    ownerId: effectiveContext.traceId,',
+    '    ownerId: ownerId,',
     '  );',
     '  final intentRegistry = ZfaIntentRegistry();',
     '  final walJournal = ZfaWalJournal(journalStorage, intentRegistry);',
@@ -541,8 +566,7 @@ final class DiBootstrapFactory {
 
   /// The guarded `requireStore` accessor — throws [ZfaMisuseError] when the
   /// store is resolved before bootstrap, and builds the store on first resolve
-  /// when bootstrap deferred it (`ZfaDiBootstrapDescriptor.eagerSingletons` is
-  /// `false`).
+  /// when bootstrap deferred it (the [ZfaSingletonPolicy] is `lazy`).
   Method _requireStoreMethod() => Method(
     (m) => m
       ..name = 'requireStore'
