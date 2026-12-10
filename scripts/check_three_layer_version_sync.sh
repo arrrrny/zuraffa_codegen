@@ -105,7 +105,15 @@ is_registry() {
 }
 
 CODEGEN_PUBSPEC="$ROOT/pubspec.yaml"
-CORE_PUBSPEC="$ROOT/../zuraffa/zuraffa_core/pubspec.yaml"
+
+# The kernel is its own repository (`arrrrny/zuraffa_core`) beside this one, not
+# a directory inside the `zuraffa` monorepo: it moved out before the v8 line
+# shipped, and the nested path this script used to read no longer exists. The
+# nested location is still honoured second, so a checkout that carries the older
+# layout keeps working.
+CORE_PUBSPEC="$ROOT/../zuraffa_core/pubspec.yaml"
+[ -f "$CORE_PUBSPEC" ] || CORE_PUBSPEC="$ROOT/../zuraffa/zuraffa_core/pubspec.yaml"
+
 ZURAFFA_PUBSPEC="$ROOT/../zuraffa/pubspec.yaml"
 
 # pkg_pubspec <pkg> — the pubspec path for one of the three Layer packages.
