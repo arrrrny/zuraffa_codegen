@@ -2,12 +2,6 @@
 # whenever it exists (dart.dev/tools/pub/publishing), so it carries every
 # exclusion `.gitignore` has — taking over the selection must not re-include
 # scratch output into the archive.
-#
-# `pubspec_overrides.yaml` is the one deliberate difference: it is committed
-# for CI, and `.gitignore` re-includes it with a `!` negation. Pub does not
-# special-case the file, so without the entry below it ships inside the
-# published archive (issue #286).
-pubspec_overrides.yaml
 
 # Mirror of .gitignore (keep the two in sync):
 .dart_tool/

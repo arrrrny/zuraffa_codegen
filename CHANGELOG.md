@@ -1,3 +1,23 @@
+## 8.0.0-dev.16
+
+### Dependencies
+
+- **The shared mutation gate is a hosted dependency again.**
+  `zuraffa_mutation_gate: ^0.9.0` resolves from pub.dev, and the temporary
+  `pubspec_overrides.yaml` — a git pin at `4c01de0c` — is deleted, together with
+  the `.gitignore` ignore/`!` negation pair and the `.pubignore` rule that
+  existed only to keep that file out of the archive. CI now runs exactly the gate
+  code every consumer resolves, instead of a commit only this repository knew.
+- **`zuraffa_core: ^8.0.0-dev.16`**, the kernel release that carries the same
+  cleanup, so the three framework repositories stand on one number.
+
+### Changed
+
+- `test/release/publish_archive_test.dart` asserts the override's **absence**
+  rather than its exclusion. A rule that excludes nothing proves nothing, and
+  leaving the old assertion would have kept a passing test next to a deleted
+  file.
+
 ## 8.0.0-dev.14
 
 - **The capability axis is load-bearing.** `Manifest.capabilities` now drives
