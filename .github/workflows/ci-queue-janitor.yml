@@ -20,7 +20,7 @@ name: CI queue janitor
 
 on:
   schedule:
-    - cron: '13 3,15 * * * *'
+    - cron: '13 3,15 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
