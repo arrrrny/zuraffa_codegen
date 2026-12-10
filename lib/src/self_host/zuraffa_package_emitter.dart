@@ -30,6 +30,7 @@
 library;
 
 import 'package:code_builder/code_builder.dart';
+import 'package:dart_style/dart_style.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
@@ -128,6 +129,7 @@ final class ZuraffaPackageEmitter {
       axes,
       capabilityProviders,
     );
+    _formatDartFiles(files);
 
     final paths = files.keys.toList()..sort();
     return [
@@ -357,6 +359,26 @@ final class ZuraffaPackageEmitter {
       '',
     ];
     return lines.join('\n');
+  }
+
+  /// Runs one `DartFormatter` pass over every emitted Dart file.
+  ///
+  /// The emitter's output is the verify pin, so a file it writes unformatted
+  /// makes the facade's `dart format --set-exit-if-changed` gate and
+  /// `self-host verify` mutually exclusive: formatting the tree breaks the pin,
+  /// keeping the pin fails the gate (issue #365). The axis factories are
+  /// code_builder and already formatted, but `_smokeTest` is assembled from
+  /// lines and a capability provider can drift, so the pass is over the whole
+  /// map rather than a hand-maintained list of suspects. `pubspec.yaml` is not
+  /// Dart and is left untouched.
+  static void _formatDartFiles(Map<String, String> files) {
+    final formatter = DartFormatter(
+      languageVersion: DartFormatter.latestLanguageVersion,
+    );
+    for (final path in files.keys.toList(growable: false)) {
+      if (!path.endsWith('.dart')) continue;
+      files[path] = formatter.format(files[path]!, uri: path);
+    }
   }
 
   /// Adds every content-bearing [ops] entry to [files], skipping any operation

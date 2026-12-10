@@ -12,7 +12,10 @@ void main() {
   test('the facade wires the emitted axis providers', () {
     expect(const SystemClockProvider().now(), isA<DateTime>());
     expect(const UuidRandomIdProvider().nextId(), isA<String>());
-    expect(const Sha256CryptoHashProvider().sha256(<int>[1, 2, 3]), isA<String>());
+    expect(
+      const Sha256CryptoHashProvider().sha256(<int>[1, 2, 3]),
+      isA<String>(),
+    );
     expect(const MapI18nProvider(<String, String>{'k': 'v'}).t('k'), 'v');
     expect(InMemorySessionProvider().read('k'), isNull);
   });
