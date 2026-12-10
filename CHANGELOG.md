@@ -1,3 +1,31 @@
+## [8.0.0-dev.17] - 2026-12-10
+
+### Changed
+
+- **`zuraffa_mutation_gate` 0.10.0.** `--command-timeout SECONDS`, with
+  `MUTATION_COMMAND_TIMEOUT` as the fallback, bounds each mutant's test command
+  in the manifest a run emits. The scope manifest keeps its own value by
+  default, so nothing changes unless a caller asks; the gate adapter now
+  forwards the flag.
+- **`zuraffa_ci` 0.3.0** is the local runner: `--mutation` runs the whole
+  mutation chain and grades it, `--parallel N` runs jobs concurrently with a
+  `git worktree` per job, `--optimal` derives the parallelism from this machine,
+  and `--timeout` bounds a step.
+
+### Fixed
+
+- **The queue janitor's schedule was invalid.** `cron: '13 3,15 * * * *'` has six
+  fields and GitHub takes five, so the workflow never scheduled and every push
+  created a run named after the file path that failed with no job. The one job
+  whose purpose is to free starved concurrency slots had itself been starved.
+  `test/release/workflow_cron_test.dart` now fails on any cron that is not five
+  fields, naming the file, line and expression.
+
+### Fixed
+
+- **The `zuraffa` constraint still named `^8.0.0-dev.1`**, three releases behind
+  the package this generator emits into. It now names `^8.0.0-dev.17`.
+
 ## 8.0.0-dev.16
 
 ### Dependencies
