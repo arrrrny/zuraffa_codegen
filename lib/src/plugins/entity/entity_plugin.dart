@@ -33,6 +33,7 @@ import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
 import '../../core/transaction/file_operation.dart';
+import 'entity_test_emitter.dart';
 
 /// One `@ZorphyIntent` command type declared alongside an entity.
 class IntentSpec {
@@ -137,6 +138,9 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
   /// The entities to emit.
   final List<EntitySpec> entities;
 
+  /// Emits the paired test beside every `@ZorphyEntity` library.
+  final EntityTestEmitter _testEmitter = const EntityTestEmitter();
+
   @override
   String get id => 'entity';
 
@@ -159,14 +163,62 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
           .putIfAbsent(_hierarchyPath(entity), () => <EntitySpec>[])
           .add(entity);
     }
+    final packageName = _packageName(context);
     final operations = <FileOperation>[
-      for (final entry in byPath.entries)
+      for (final entry in byPath.entries) ...[
         FileOperation.create(
           path: entry.key,
           content: CodeBuilderFactory.emit(_library(entry.key, entry.value)),
         ),
+        // A codegen-mandated delivery is generated output, tests included
+        // (#357): the entity library ships with the test that pins its
+        // generated Zorphy surface. Value/union/intent libraries keep their
+        // own coverage; the principal key and patch are entity-only concerns.
+        if (entry.value.any(
+          (entity) => entity.archetype == ZorphyArchetype.entity,
+        ))
+          FileOperation.create(
+            path: _testEmitter.testPathFor(entry.key),
+            content: CodeBuilderFactory.emit(
+              _testEmitter.emitLibrary(
+                entityPath: entry.key,
+                packageName: packageName,
+                entities: [
+                  for (final entity in entry.value)
+                    if (entity.archetype == ZorphyArchetype.entity)
+                      EntityTestTarget(
+                        name: entity.name,
+                        principalKey: entity.principalKey,
+                        fields: entity.fields,
+                      ),
+                ],
+              ),
+            ),
+          ),
+      ],
     ];
     return GenerationPlan(operations: operations);
+  }
+
+  /// The consumer package name, read from the session root's `pubspec.yaml`
+  /// when it is there, so the emitted test imports `package:<name>/…`.
+  ///
+  /// A session over an in-memory tree (the unit gate) has no pubspec: the
+  /// emitter then writes a relative import, which is valid from the paired
+  /// test's location without guessing a package name.
+  static String? _packageName(GenerationContext context) {
+    final fileSystem = context.fileSystem;
+    if (!fileSystem.existsSync('pubspec.yaml')) return null;
+    try {
+      final source = fileSystem.readSync('pubspec.yaml');
+      final match = RegExp(
+        r'^name:\s*([a-z_][a-z0-9_]*)\s*$',
+        multiLine: true,
+      ).firstMatch(source);
+      return match?.group(1);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// The output path of [entity]'s hierarchy root.

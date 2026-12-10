@@ -36,7 +36,7 @@ void main() {
   test('emits a zorphy-valid \$Product archetype (issue #122): \$ prefix, '
       'abstract getters, annotation import and .zorphy.dart part', () async {
     final plan = await plugin.plan(context());
-    final op = plan.operations.single;
+    final op = plan.operations.first;
     expect(op.path, 'lib/src/domain/entities/user/user.dart');
     final content = op.content!;
     // Defect 3: the annotation import and the part directive are present.
@@ -57,7 +57,7 @@ void main() {
 
   test('emits @ZorphyIntent with an explicit replaySafe, never legacy v2 or a '
       'nested .zorphy.dart part (issue #122)', () async {
-    final content = (await plugin.plan(context())).operations.single.content!;
+    final content = (await plugin.plan(context())).operations.first.content!;
     // Defect 4: replaySafe is stated explicitly (no default exists upstream).
     expect(content, contains('@ZorphyIntent(replaySafe: false)'));
     expect(content, contains('abstract class \$CreateUser'));
@@ -77,7 +77,7 @@ void main() {
         ),
       ],
     );
-    final content = (await plugin.plan(context())).operations.single.content!;
+    final content = (await plugin.plan(context())).operations.first.content!;
     expect(content, contains('@ZorphyIntent(replaySafe: true)'));
   });
 
@@ -87,8 +87,47 @@ void main() {
   });
 
   test('emission is deterministic', () async {
-    final first = (await plugin.plan(context())).operations.single.content;
-    final second = (await plugin.plan(context())).operations.single.content;
-    expect(first, equals(second));
+    final first = (await plugin.plan(context())).operations;
+    final second = (await plugin.plan(context())).operations;
+    expect(
+      first.map((operation) => operation.path),
+      second.map((operation) => operation.path),
+    );
+    expect(
+      first.map((operation) => operation.content),
+      second.map((operation) => operation.content),
+    );
+  });
+
+  test(
+    'emits the paired domain-entity test beside the entity library',
+    () async {
+      final plan = await plugin.plan(context());
+      final test = plan.operations.singleWhere(
+        (operation) =>
+            operation.path == 'test/domain/entities/user/user_test.dart',
+      );
+      expect(test.content, contains("group('User'"));
+      expect(test.content, contains('UserMockData.single()'));
+    },
+  );
+
+  test('imports the paired test by package when the session declares a '
+      'pubspec name', () async {
+    final fileSystem = InMemoryFileSystem()
+      ..seed('pubspec.yaml', 'name: browser_core\n');
+    final plan = await plugin.plan(
+      GenerationContext.create(fileSystem: fileSystem),
+    );
+    final test = plan.operations.singleWhere(
+      (operation) =>
+          operation.path == 'test/domain/entities/user/user_test.dart',
+    );
+    expect(
+      test.content,
+      contains(
+        "import 'package:browser_core/src/domain/entities/user/user.dart';",
+      ),
+    );
   });
 }

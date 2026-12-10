@@ -40,20 +40,27 @@ void main() {
   setUp(() => temp = Directory.systemTemp.createTempSync('zfa_make_runner_'));
   tearDown(() => temp.deleteSync(recursive: true));
 
-  test('plans one entity file and writes nothing on a dry run', () async {
-    final outcome = await runMake(
-      steps: [parseStepToken('entity:Product')],
-      root: temp.path,
-      dryRun: true,
-    );
-    expect(outcome.exitCode, ExitProtocol.success);
-    expect(outcome.operations, hasLength(1));
-    expect(
-      outcome.operations.single.path,
-      'lib/src/domain/entities/product/product.dart',
-    );
-    expect(temp.listSync(), isEmpty, reason: 'a dry run writes nothing');
-  });
+  test(
+    'plans the entity and its paired test, writing nothing on a dry run',
+    () async {
+      final outcome = await runMake(
+        steps: [parseStepToken('entity:Product')],
+        root: temp.path,
+        dryRun: true,
+      );
+      expect(outcome.exitCode, ExitProtocol.success);
+      expect(outcome.operations, hasLength(2));
+      expect(
+        outcome.operations.first.path,
+        'lib/src/domain/entities/product/product.dart',
+      );
+      expect(
+        outcome.operations.last.path,
+        'test/domain/entities/product/product_test.dart',
+      );
+      expect(temp.listSync(), isEmpty, reason: 'a dry run writes nothing');
+    },
+  );
 
   test(
     'expands the capability closure and names the target it chose',

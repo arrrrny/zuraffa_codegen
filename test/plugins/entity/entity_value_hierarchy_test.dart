@@ -89,11 +89,14 @@ void main() {
 
       final plan = await plugin.plan(context());
 
-      expect(
-        plan.operations.single.path,
-        'lib/src/ast/ui_screen_document.dart',
+      final operation = plan.operations.singleWhere(
+        (operation) => operation.path == 'lib/src/ast/ui_screen_document.dart',
       );
-      final content = plan.operations.single.content!;
+      expect(plan.operations.map((operation) => operation.path), [
+        'lib/src/ast/ui_screen_document.dart',
+        'test/ast/ui_screen_document_test.dart',
+      ]);
+      final content = operation.content!;
       expect(content, contains('@ZorphyEntity(principalKey: #screenId)'));
       expect(content, contains("part 'ui_screen_document.zorphy.dart';"));
       expect(content, contains('abstract class \$UiScreenDocument'));
@@ -112,11 +115,11 @@ void main() {
 
       final plan = await plugin.plan(context());
 
-      expect(
-        plan.operations.single.path,
+      expect(plan.operations.map((operation) => operation.path), [
         'lib/src/domain/entities/user/user.dart',
-      );
-      final content = plan.operations.single.content!;
+        'test/domain/entities/user/user_test.dart',
+      ]);
+      final content = plan.operations.first.content!;
       expect(content, contains('@ZorphyEntity(principalKey: #id)'));
       expect(content, contains("part 'user.zorphy.dart';"));
     });
@@ -237,7 +240,9 @@ void main() {
       final plan = await plugin.plan(context());
       expect(plan.operations.map((op) => op.path), [
         'lib/src/ast/a.dart',
+        'test/ast/a_test.dart',
         'lib/src/ast/b.dart',
+        'test/ast/b_test.dart',
       ]);
       final a = plan.operations.first.content!;
       expect(a.indexOf('class \$A'), lessThan(a.indexOf('class \$C')));
