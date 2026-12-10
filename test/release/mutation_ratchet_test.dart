@@ -13,10 +13,11 @@ import 'package:test/test.dart';
 /// mutant was swept.
 ///
 /// These tests run the real script in a throwaway fixture (a stubbed gate for
-/// the census and a stubbed `dart` for the sweep) and pin three things: the
-/// promotion is inserted in order, the comments survive the rewrite verbatim,
-/// and a line that is neither a comment nor a `<file>` entry fails with a named
-/// error instead of a traceback.
+/// the census and a stubbed `dart` for the sweep) and pin four things: the
+/// promotion is inserted in order, a comment stays attached to the entry it
+/// documents, the comments survive the rewrite verbatim, and a line that is
+/// neither a comment nor a `<file>` entry fails with a named error instead of
+/// a traceback.
 void main() {
   late Directory root;
 
@@ -137,12 +138,13 @@ printf '<testsuite><testcase name="mutant"><system-out>ok</system-out></testcase
       manifest,
       contains('''
     <file>lib/a.dart</file>
+    <file>lib/b.dart</file>
     <!-- The middle group. Kept between the entries on purpose,
          and rewritten by the promote step. -->
-    <file>lib/b.dart</file>
     <file>lib/c.dart</file>'''),
       reason:
-          'the promoted entry joins the sorted entries, comment intact:\n$manifest',
+          'the promoted entry joins the sorted entries and the comment stays '
+          'attached to the entry it documents:\n$manifest',
     );
 
     final batch = read('captured-batch.xml');
@@ -172,5 +174,59 @@ printf '<testsuite><testcase name="mutant"><system-out>ok</system-out></testcase
     final text = combined(r);
     expect(text, contains('unexpected line in <files>'));
     expect(text, isNot(contains('Traceback')));
+  });
+
+  test(
+    'a manifest with no <files> block is a named error, not a traceback',
+    () {
+      seedFixture();
+      write('mutation-scope.xml', '''<?xml version="1.0" encoding="UTF-8"?>
+<mutations version="1.2">
+  <commands>
+    <command group="test">true</command>
+  </commands>
+</mutations>
+''');
+      final r = runRatchet();
+      expect(r.exitCode, isNot(0));
+      final text = combined(r);
+      expect(text, contains('no <files> block'));
+      expect(text, isNot(contains('Traceback')));
+    },
+  );
+
+  test('an entry sharing a line with a comment close is still indexed', () {
+    seedFixture();
+    write('mutation-scope.xml', '''<?xml version="1.0" encoding="UTF-8"?>
+<mutations version="1.2">
+  <files>
+    <file>lib/a.dart</file>
+    <!-- done --> <file>lib/c.dart</file>
+  </files>
+  <commands>
+    <command group="test">true</command>
+  </commands>
+</mutations>
+''');
+    write('mutation-scope-exempt.txt', '''# the backlog
+lib/e.dart	one measured mutant (#318)
+''');
+    final r = runRatchet();
+    expect(
+      r.exitCode,
+      0,
+      reason: 'the ratchet must land a clean batch:\n${combined(r)}',
+    );
+    final manifest = read('mutation-scope.xml');
+    expect(
+      manifest,
+      contains('''
+    <file>lib/a.dart</file>
+    <!-- done --> <file>lib/c.dart</file>
+    <file>lib/e.dart</file>'''),
+      reason:
+          'lib/c.dart is an entry, so lib/e.dart lands after it instead of '
+          'between the comment and its entry:\n$manifest',
+    );
   });
 }
