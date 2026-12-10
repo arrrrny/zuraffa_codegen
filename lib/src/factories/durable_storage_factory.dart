@@ -816,6 +816,7 @@ await _rewrite();
     _encodeEnvelopeMethod(),
     _isTerminalMethod(),
     _noteTerminalMethod(),
+    _isTerminalMethod(),
     _journalOrderedMethod(),
     _checkpointKeyMethod(),
     _pidAliveMethod(),
@@ -994,6 +995,21 @@ _terminalOrder.remove(record.taskId);
 if (terminal) {
   _terminalOrder.add(record.taskId);
 }
+'''),
+  );
+
+  /// The one terminal-status predicate: the kernel keeps a single
+  /// `_isTerminal`, and re-encoding its set per call site drifts the moment a
+  /// kernel release adds a terminal status.
+  Method _isTerminalMethod() => Method(
+    (m) => m
+      ..name = '_isTerminal'
+      ..returns = refer('bool')
+      ..requiredParameters.add(_param('status', 'ZfaTaskStatus'))
+      ..body = Code('''
+return status == ZfaTaskStatus.completed ||
+    status == ZfaTaskStatus.failed ||
+    status == ZfaTaskStatus.aborted;
 '''),
   );
 

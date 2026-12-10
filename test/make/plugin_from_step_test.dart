@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
+import 'package:zuraffa_codegen/src/core/ast/entity_field_resolver.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
@@ -61,6 +62,151 @@ void main() {
       final intent = plugin.entities.single.intents.single;
       expect(intent.name, 'Ping');
       expect(intent.replaySafe, isTrue);
+    });
+
+    test('parses a @ZorphyValue hierarchy from the make spec (issue #306)', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'UiNode',
+          spec: const {
+            'archetype': 'value',
+            'path': 'lib/src/ast/ui_node.dart',
+            'discriminator': 'nodeType',
+            'explicitSubTypes': ['LayoutUiNode'],
+            'fields': {'contractId': 'String'},
+            'hierarchy': [
+              {
+                'name': 'LayoutUiNode',
+                'implements': 'UiNode',
+                'fields': {'children': 'List<UiNode>'},
+              },
+              {'name': 'StackUiNode', 'implements': 'LayoutUiNode'},
+            ],
+          },
+        ),
+      ) as EntityPlugin;
+
+      expect(plugin.entities, hasLength(3));
+      final root = plugin.entities.first;
+      expect(root.name, 'UiNode');
+      expect(root.archetype, ZorphyArchetype.value);
+      expect(root.path, 'lib/src/ast/ui_node.dart');
+      expect(root.discriminator, 'nodeType');
+      expect(root.explicitSubTypes, ['LayoutUiNode']);
+
+      final intermediate = plugin.entities[1];
+      expect(intermediate.path, 'lib/src/ast/ui_node.dart');
+      expect(intermediate.implementsType, 'UiNode');
+      expect(intermediate.archetype, ZorphyArchetype.value);
+
+      final leaf = plugin.entities[2];
+      expect(leaf.name, 'StackUiNode');
+      expect(leaf.implementsType, 'LayoutUiNode');
+      expect(leaf.fields, isEmpty);
+    });
+
+    test('parses the root intent replaySafe from the make spec', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'Ping',
+          spec: const {
+            'archetype': 'intent',
+            'replaySafe': true,
+            'fields': {'id': 'String'},
+          },
+        ),
+      ) as EntityPlugin;
+      final root = plugin.entities.single;
+      expect(root.archetype, ZorphyArchetype.intent);
+      expect(root.replaySafe, isTrue);
+    });
+
+    test('parses a branch intent from the make spec', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'UiNode',
+          spec: const {
+            'archetype': 'value',
+            'hierarchy': [
+              {
+                'name': 'LayoutUiNode',
+                'implements': 'UiNode',
+                'intents': [
+                  {'name': 'Focus', 'replaySafe': true},
+                ],
+              },
+            ],
+          },
+        ),
+      ) as EntityPlugin;
+      final branch = plugin.entities[1];
+      expect(branch.intents.single.name, 'Focus');
+      expect(branch.intents.single.replaySafe, isTrue);
+    });
+
+    test('throws on a hierarchy entry that is not an object', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'entity',
+            target: 'UiNode',
+            spec: const {
+              'archetype': 'value',
+              'hierarchy': [42],
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('hierarchy[0]'),
+          ),
+        ),
+      );
+    });
+
+    test('throws on a hierarchy entry without a name', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'entity',
+            target: 'UiNode',
+            spec: const {
+              'archetype': 'value',
+              'hierarchy': [
+                {'implements': 'UiNode'},
+              ],
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('without a "name"'),
+          ),
+        ),
+      );
+    });
+
+    test('throws on a non-string explicitSubTypes entry', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'entity',
+            target: 'Shape',
+            spec: const {
+              'archetype': 'union',
+              'explicitSubTypes': ['Circle', 7],
+            },
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
     });
 
     test('defaults replaySafe to false when the make spec omits it', () {

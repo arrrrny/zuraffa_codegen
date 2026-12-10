@@ -42,6 +42,11 @@ dependencies:
   # `zfa.yaml` discovery (issue #61): the external-plugin loader parses the
   # manifest at runtime, so `yaml` is a real dependency, not a dev one.
   yaml: ^3.1.4
+  # Causally-linked stack traces for unexpected CLI failures (issue #164):
+  # `Chain.capture` links an async cause to the site that awaited it, which a
+  # bare frame list cannot express. Already transitive via `test`; this is the
+  # runtime that needs it in the CLI itself.
+  stack_trace: ^1.12.2
   # The skew contract's version ordering (issue #157): `pub_semver` is pub's
   # own versioning *policy* — prerelease precedence (`8.0.0-dev.5 <
   # 8.0.0-dev.6`) and range satisfaction must match the resolver, not our

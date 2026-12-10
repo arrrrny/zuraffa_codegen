@@ -70,6 +70,20 @@ void main() {
       expect(jsonlSource, isNot(contains('Impl')));
       expect(sqliteSource, isNot(contains('Impl')));
 
+      // One terminal-status predicate shared by every call site: three
+      // re-encoded copies drift the moment the kernel adds a terminal status.
+      for (final source in <String>[jsonlSource, sqliteSource]) {
+        expect(
+          RegExp(r'bool _isTerminal\(ZfaTaskStatus status\)')
+              .allMatches(source)
+              .length,
+          1,
+        );
+        expect(source, contains('_isTerminal(existing.status)'));
+        expect(source, contains('!_isTerminal(t.status)'));
+        expect(source, contains('_isTerminal(record.status)'));
+      }
+
       final auditor = BoundaryHygieneAuditor();
       expect(
         auditor.auditSource(
