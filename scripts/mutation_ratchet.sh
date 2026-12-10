@@ -169,10 +169,47 @@ src = open(manifest).read()
 if f'<file>{entry}</file>' in src:
     sys.exit(0)
 block = re.search(r'  <files>\n(.*?)  </files>', src, re.S)
+if not block:
+    sys.exit(f'mutation_ratchet: no <files> block in {manifest}')
 lines = [l for l in block.group(1).splitlines() if l.strip()]
-values = [re.search(r'<file>(.*?)</file>', l).group(1) for l in lines]
+# The block documents groups of entries with XML comments, so only <file>
+# lines are entries: a comment is kept verbatim, and anything else is a
+# manifest bug worth naming instead of an index to crash on.
+entries, in_comment, comment_start = [], False, None
+for index, line in enumerate(lines):
+    rest = line.strip()
+    while rest:
+        if in_comment:
+            if '-->' not in rest:
+                rest = ''
+                break
+            rest = rest.split('-->', 1)[1].strip()
+            in_comment = False
+            continue
+        if rest.startswith('<!--'):
+            in_comment = '-->' not in rest
+            if comment_start is None:
+                comment_start = index
+            if in_comment:
+                rest = ''
+                break
+            rest = rest.split('-->', 1)[1].strip()
+            continue
+        match = re.fullmatch(r'<file>(.*?)</file>', rest)
+        if not match:
+            sys.exit(f'mutation_ratchet: unexpected line in <files> of {manifest}: {line!r}')
+        # A comment block documents the entry that follows it: record where
+        # the block starts so a promoted entry lands before it, never between
+        # the comment and the entry it describes.
+        entries.append((index, match.group(1),
+                        comment_start if comment_start is not None else index))
+        comment_start = None
+        rest = ''
+values = [path for _, path, _ in entries]
 at = bisect.bisect_left(values, entry)
-lines.insert(at, f'    <file>{entry}</file>')
+position = entries[at][2] if at < len(entries) else (
+    entries[-1][0] + 1 if entries else 0)
+lines.insert(position, f'    <file>{entry}</file>')
 rebuilt = '  <files>\n' + ''.join(l.rstrip() + '\n' for l in lines) + '  </files>'
 open(manifest, 'w').write(src[:block.start()] + rebuilt + src[block.end():])
 PY
