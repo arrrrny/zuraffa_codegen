@@ -462,6 +462,7 @@ Future<void> main(List<String> args) async {
     await guard(ledgerPath, () async {
       final bootstrap = await AppBootstrap.open(
         storeFile,
+        ownerId: 'crash-recovery-fixture',
         createOrderCheckoutUseCase: (runner) => OrderCheckoutUseCase(
           runner,
           inventoryService: RecordingInventoryService(
@@ -495,6 +496,7 @@ Future<void> main(List<String> args) async {
     var capturesAfterReopen = 0;
     final bootstrap = await AppBootstrap.open(
       storeFile,
+      ownerId: 'crash-recovery-fixture',
       createOrderCheckoutUseCase: (runner) => OrderCheckoutUseCase(
         runner,
         inventoryService: RecordingInventoryService(
@@ -509,10 +511,12 @@ Future<void> main(List<String> args) async {
     if (recovered.length != 1) {
       throw StateError('resumeAll answered ${recovered.length} task(s), not 1');
     }
-    final outcome = recovered.values.single;
-    final value = outcome.valueOrNull;
+    final outcome = recovered.single;
+    final value = outcome.result.valueOrNull;
     if (value is! Capture || value.captureId != 'cap-rcpt-ord-crash') {
-      throw StateError('recovered task did not complete: ${outcome.errorOrNull}');
+      throw StateError(
+        'recovered task did not complete: ${outcome.result.errorOrNull}',
+      );
     }
     if (reservesAfterReopen != 0) {
       throw StateError('committed phase 1 re-ran ${reservesAfterReopen}x');

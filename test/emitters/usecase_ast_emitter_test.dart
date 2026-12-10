@@ -1440,7 +1440,11 @@ Future<void> main(List<String> args, SendPort replyPort) async {
   // 2. Emitted durable ZfaDurableUseCase + registerTransferFundsDurableTask.
   final storage = InMemoryTaskStorage();
   final registry = ZfaTaskRegistry();
-  final runner = ZfaTaskRunner(storage: storage, registry: registry);
+  final runner = ZfaTaskRunner(
+    storage: storage,
+    registry: registry,
+    ownerId: 'usecase-emitter-proof',
+  );
   final ledger = _CountingLedgerService();
 
   final transferUseCase = TransferFundsUseCase(
@@ -1540,6 +1544,8 @@ Future<void> main(List<String> args, SendPort replyPort) async {
         'transferId': 'tr-int',
         'amountCents': 7,
       },
+      ownerId: 'interrupted-run',
+      leaseExpiresAtMillis: 0,
     ),
   );
   // The debit phase had committed before the crash.
@@ -1558,10 +1564,11 @@ Future<void> main(List<String> args, SendPort replyPort) async {
       },
       wireOutput: const <String, Object?>{'holdId': 'hold-tr-int'},
     ),
+    ownerId: 'interrupted-run',
   );
   final recovery = await runner.resumeAll(ctx);
   _assert(
-    recovery[interruptedId]?.isOk ?? false,
+    recovery.any((outcome) => outcome.taskId == interruptedId && outcome.result.isOk),
     'expected the registered hydrator to resume the interrupted task',
   );
   _assert(
@@ -1587,7 +1594,11 @@ Future<void> main(List<String> args, SendPort replyPort) async {
     'recoveryCreditCalls': recoveryCreditCalls,
     'checkpointCount': checkpoints.length,
     'replayReceiptId': replay.valueOrNull!.receiptId,
-    'recoveryStatus': recovery[interruptedId]!.isOk ? 'resumed' : 'failed',
+    'recoveryStatus': recovery.any(
+      (outcome) => outcome.taskId == interruptedId && outcome.result.isOk,
+    )
+        ? 'resumed'
+        : 'failed',
   });
 }
 ''';

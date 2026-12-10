@@ -107,7 +107,7 @@ Future<ZfaTaskRunner> start({
   final ZfaSupervisor supervisor = bootstrap.supervisor;
   final ZfaWalJournal journal = bootstrap.walJournal;
   final ZfaOutboxStorage outbox = bootstrap.outboxStorage;
-  final Map<String, Result<Object?, AppFailure>> recovered =
+  final List<ZfaTaskRecoveryOutcome> recovered =
       bootstrap.startupTaskRecoveryResults;
 
   String describe(ZfaPersistenceDescriptor descriptor) => switch (descriptor) {

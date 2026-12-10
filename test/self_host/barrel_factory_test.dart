@@ -127,6 +127,7 @@ export 'package:zuraffa_core/zuraffa_core.dart'
         ZfaStreamUseCase,
         ZfaSupervisor,
         ZfaSyncOutbox,
+        ZfaTaskRecoveryOutcome,
         ZfaTaskRegistry,
         ZfaTaskRunner,
         ZfaUseCase,
