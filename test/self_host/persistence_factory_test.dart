@@ -312,7 +312,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         final content = op.content!;
         expect(
           content,
-          contains('_descriptor.principalKeyOf(entity),'),
+          contains('_descriptor.zfaPrincipalKeyOf(entity),'),
           reason: '${op.path} must key the persisted row by the principal key',
         );
         expect(

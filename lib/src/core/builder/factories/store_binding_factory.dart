@@ -372,7 +372,7 @@ abstract final class StoreBindingFactory {
           ),
         ])
         ..body = Code(
-          'final key = $entityType.descriptor.principalKeyOf(entity);\n'
+          'final key = $entityType.descriptor.zfaPrincipalKeyOf(entity);\n'
           '$previous'
           'final saved = await adapter.upsert(entity);\n'
           'switch (saved) {\n'

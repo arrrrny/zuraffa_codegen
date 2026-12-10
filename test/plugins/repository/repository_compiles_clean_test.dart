@@ -125,7 +125,7 @@ Future<void> probeAdapter(
   core.ZfaStoreAdapter<Product> adapter,
   Product entity,
 ) async {
-  final key = Product.descriptor.principalKeyOf(entity);
+  final key = Product.descriptor.zfaPrincipalKeyOf(entity);
   await adapter.read(key);
   await adapter.readAll();
   await adapter.upsert(entity);

@@ -972,18 +972,6 @@ await _file.writeAsString(
 '''),
   );
 
-  Method _isTerminalMethod() => Method(
-    (m) => m
-      ..name = '_isTerminal'
-      ..returns = refer('bool')
-      ..requiredParameters.add(_param('status', 'ZfaTaskStatus'))
-      ..body = Code('''
-return status == ZfaTaskStatus.completed ||
-    status == ZfaTaskStatus.failed ||
-    status == ZfaTaskStatus.aborted;
-'''),
-  );
-
   Method _noteTerminalMethod() => Method(
     (m) => m
       ..name = '_noteTerminal'
