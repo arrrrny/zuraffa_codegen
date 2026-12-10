@@ -9,6 +9,7 @@ import 'package:zuraffa_codegen/src/cli/init_command.dart';
 
 import '../support/fake_zfa_process_manager.dart';
 import '../support/file_matchers.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 /// `zfa init <app> [--with-flutter]` — greenfield scaffold (issue #62; full layout #131).
 ///
@@ -55,7 +56,7 @@ void main() {
       expect(pubspecSource, contains('name: my_app'));
       expect(
         pubspecSource,
-        contains('zuraffa_core: ^8.0.0-dev.5'),
+        contains('zuraffa_core: ^$packageVersion'),
         reason:
             'a generated app must consume hosted zuraffa_core, never git/path',
       );
@@ -121,7 +122,7 @@ void main() {
         final pubspec = File('${appDir.path}/pubspec.yaml').readAsStringSync();
         expect(pubspec, contains('flutter:'));
         expect(pubspec, contains('sdk: flutter'));
-        expect(pubspec, contains('zuraffa_core: ^8.0.0-dev.5'));
+        expect(pubspec, contains('zuraffa_core: ^$packageVersion'));
         expect(pubspec, isNot(contains('git:')));
         expect(pubspec, isNot(contains('path: zuraffa_core')));
         expect(

@@ -10,6 +10,8 @@
 /// emitted parts.
 library;
 
+import '../version.dart';
+
 /// The seed feature every scaffold wires: one `@ZorphyEntity` (`Workout`) and its
 /// `WorkoutRepository` contract, emitted by `zfa make` from `chain.yaml`.
 const String seedEntity = 'Workout';
@@ -148,6 +150,13 @@ steps:
   - repository:$seedEntity
 ''';
 
+/// The zorphy line a scaffolded app declares.
+///
+/// Both packages move together, and the generator reads one of them
+/// (`zorphy_annotation`) as its input contract, so a scaffold that pinned an
+/// older line emitted parts its own resolved annotation could not read.
+const String scaffoldZorphyConstraint = '^3.3.3';
+
 String _pubspec(String appName, {required bool withFlutter}) {
   final flutterDep = withFlutter
       ? '''
@@ -162,9 +171,9 @@ version: 0.1.0
 environment:
   sdk: ^3.11.0
 dependencies:
-$flutterDep  zuraffa_core: ^8.0.0-dev.17
-  zorphy: ^3.3.3
-  zorphy_annotation: ^3.3.3
+$flutterDep  zuraffa_core: ^$packageVersion
+  zorphy: $scaffoldZorphyConstraint
+  zorphy_annotation: $scaffoldZorphyConstraint
 dev_dependencies:
   build_runner: ^2.17.1
   lints: ^6.1.0
