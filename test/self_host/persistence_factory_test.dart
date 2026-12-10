@@ -312,7 +312,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         final content = op.content!;
         expect(
           content,
-          contains('_descriptor.principalKeyOf(entity),'),
+          contains('_descriptor.zfaPrincipalKeyOf(entity),'),
           reason: '${op.path} must key the persisted row by the principal key',
         );
         expect(
@@ -617,7 +617,10 @@ final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
       <String, Object?>{'id': entity.id, 'name': entity.name};
 
   @override
-  ZorphyBoundaryResult<Widget> fromWire(Map<String, Object?> raw) =>
+  ZorphyBoundaryResult<Widget> fromWire(
+      Map<String, Object?> raw, {
+        ZorphyWireMode mode = ZorphyWireMode.tolerant,
+      }) =>
       BoundaryOk<Widget>(
         Widget(id: raw['id']! as String, name: raw['name']! as String),
       );

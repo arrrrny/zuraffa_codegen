@@ -84,7 +84,8 @@ final class SqlitePlugin extends ZuraffaCodegenPlugin {
             ..type = refer('Object'),
         ),
       ],
-      body: 'return _store.read<${entity.name}>(${entity.name}.descriptor, key);',
+      body:
+          'return _store.read<${entity.name}>(${entity.name}.descriptor, key);',
     );
 
     return Library((b) {

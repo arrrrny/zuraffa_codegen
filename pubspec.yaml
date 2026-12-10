@@ -14,19 +14,19 @@ executables:
   zfa_codegen: zfa
 
 dependencies:
-  zorphy: ^3.3.3
+  zorphy: ^3.3.4
   # The kernel declares this floor itself (`zuraffa_core` 8.0.0-dev.13+ depends
   # on `zorphy_annotation: ^3.3.1`), and the dev.13 CHANGELOG names an
   # annotation floor below the kernel's own as the bug it fixed for *emitted*
   # pubspecs — so this package's own declaration tracks the same floor.
-  zorphy_annotation: ^3.3.3
+  zorphy_annotation: ^3.3.4
   # Layer 2 input contract (arrrrny/zuraffa#2259). The kernel is published on
   # the hosted `8.0.0-dev.N` line (arrrrny/zuraffa#2257), so the hosted
   # constraint is the source — a git source cannot be published to pub.dev.
   # Pinned to the *currently published* release: because the committed lock IS
   # the pin (#1986), a pin one release behind turns the guard below red on the
   # next `pub upgrade` (PR #240 finding 1).
-  zuraffa_core: ^8.0.0-dev.17
+  zuraffa_core: ^8.0.0-dev.18
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0

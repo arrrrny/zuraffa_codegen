@@ -55,7 +55,7 @@ void main() {
     'the emitted store binding compiles against the real zuraffa facade',
     () async {
       final lib = Directory('${project.path}/lib');
-      for (final name in <String>['product.dart', 'product.g.dart']) {
+      for (final name in <String>['product.dart', 'product.zorphy.dart']) {
         _copyFixture(
           'entity/$name',
           '${lib.path}/src/domain/entities/product/$name',
@@ -125,7 +125,7 @@ Future<void> probeAdapter(
   core.ZfaStoreAdapter<Product> adapter,
   Product entity,
 ) async {
-  final key = Product.descriptor.principalKeyOf(entity);
+  final key = Product.descriptor.zfaPrincipalKeyOf(entity);
   await adapter.read(key);
   await adapter.readAll();
   await adapter.upsert(entity);

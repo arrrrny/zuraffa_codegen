@@ -816,7 +816,6 @@ await _rewrite();
     _encodeEnvelopeMethod(),
     _isTerminalMethod(),
     _noteTerminalMethod(),
-    _isTerminalMethod(),
     _journalOrderedMethod(),
     _checkpointKeyMethod(),
     _pidAliveMethod(),
@@ -969,18 +968,6 @@ await _file.writeAsString(
   mode: FileMode.writeOnlyAppend,
   flush: true,
 );
-'''),
-  );
-
-  Method _isTerminalMethod() => Method(
-    (m) => m
-      ..name = '_isTerminal'
-      ..returns = refer('bool')
-      ..requiredParameters.add(_param('status', 'ZfaTaskStatus'))
-      ..body = Code('''
-return status == ZfaTaskStatus.completed ||
-    status == ZfaTaskStatus.failed ||
-    status == ZfaTaskStatus.aborted;
 '''),
   );
 

@@ -249,33 +249,27 @@ void main() {
         );
       });
 
-      test(
-        'leases tasks and idempotency under ONE owner, read from '
-        'IdempotencyOwnerService and supplied by the host (#347)',
-        () {
-          final source = _bootstrap(_spec());
+      test('leases tasks and idempotency under ONE owner, read from '
+          'IdempotencyOwnerService and supplied by the host (#347)', () {
+        final source = _bootstrap(_spec());
 
-          // No emitted bootstrap passes the startup trace id as an owner.
-          expect(
-            source,
-            isNot(matches(RegExp(r'ownerId:\s*[^,\n]*traceId'))),
-          );
+        // No emitted bootstrap passes the startup trace id as an owner.
+        expect(source, isNot(matches(RegExp(r'ownerId:\s*[^,\n]*traceId'))));
 
-          // The host supplies the identity, and both lease-holding seams
-          // read the SAME expression.
-          expect(source, matches(RegExp(r'String\?\s+ownerId')));
-          final owners = RegExp(r'ownerId: ([^,\n]+),')
-              .allMatches(source)
-              .map((match) => match.group(1)!.trim())
-              .toList();
-          expect(owners, hasLength(2));
-          expect(owners[0], owners[1]);
-          expect(owners[0], contains('ownerId'));
+        // The host supplies the identity, and both lease-holding seams
+        // read the SAME expression.
+        expect(source, matches(RegExp(r'String\?\s+ownerId')));
+        final owners = RegExp(r'ownerId: ([^,\n]+),')
+            .allMatches(source)
+            .map((match) => match.group(1)!.trim())
+            .toList();
+        expect(owners, hasLength(2));
+        expect(owners[0], owners[1]);
+        expect(owners[0], contains('ownerId'));
 
-          // The identity comes from the kernel's owner port.
-          expect(source, contains('implements IdempotencyOwnerService'));
-        },
-      );
+        // The identity comes from the kernel's owner port.
+        expect(source, contains('implements IdempotencyOwnerService'));
+      });
 
       test('the durable surfaces are public final fields on the bootstrap', () {
         final source = _bootstrap(_spec());
