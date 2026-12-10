@@ -3,33 +3,39 @@
 ///
 /// The factory owns only the *shape* of a v8 presentation class — the generic
 /// base it extends and the axes it closes over — so every emitter that builds
-/// a controller derives from one definition of `ZfaController<D, U>`.
+/// a controller derives from one definition of
+/// `ZfaController<UiState, ZorphyIntentBase, Object>` (the kernel's
+/// state / intent / result contract, issue #272).
 library;
 
 import 'package:code_builder/code_builder.dart';
 
 /// Builds v8 presentation-class shells from a spec.
 class VpcFactory {
-  /// The `ZfaController<D, U>` base reference a controller extends.
-  TypeReference controllerBase({
-    required String domainState,
-    required String uiState,
-  }) => TypeReference(
+  /// The `ZfaController<UiState, ZorphyIntentBase, Object>` base reference a
+  /// controller extends.
+  ///
+  /// The three axes are the kernel's contract: the state the controller
+  /// exposes, the intent that drives a transition, and the value a transition
+  /// produces (widened to `Object` because one controller routes many intents
+  /// with different result types).
+  TypeReference controllerBase({required String uiState}) => TypeReference(
     (t) => t
       ..symbol = 'ZfaController'
-      ..types.addAll([refer(domainState), refer(uiState)]),
+      ..types.addAll([
+        refer(uiState),
+        refer('ZorphyIntentBase'),
+        refer('Object'),
+      ]),
   );
 
-  /// The `<Entity>Controller extends ZfaController<D, U>` class.
-  Class controllerClass({
-    required String className,
-    required String domainState,
-    required String uiState,
-  }) => Class(
-    (b) => b
-      ..name = className
-      ..extend = controllerBase(domainState: domainState, uiState: uiState),
-  );
+  /// The `<Entity>Controller extends ZfaController<UiState, …>` class.
+  Class controllerClass({required String className, required String uiState}) =>
+      Class(
+        (b) => b
+          ..name = className
+          ..extend = controllerBase(uiState: uiState),
+      );
 
   /// The `<Entity>Presenter` class holding one controller field.
   ///
@@ -53,7 +59,11 @@ class VpcFactory {
     );
   }
 
-  /// The `<Entity>View` class holding one read-only UI-state signal.
+  /// The `<Entity>View` class holding one UI-state signal.
+  ///
+  /// The kernel has no read-only signal type: `ZfaSignal` is its one reactive
+  /// value, so the view holds that (issue #272 retires the pre-v8
+  /// `ZfaReadonlySignal`).
   Class viewClass({required String className, required String uiState}) =>
       Class(
         (b) => b
@@ -64,7 +74,7 @@ class VpcFactory {
                 ..name = 'uiState'
                 ..type = TypeReference(
                   (t) => t
-                    ..symbol = 'ZfaReadonlySignal'
+                    ..symbol = 'ZfaSignal'
                     ..types.add(refer(uiState)),
                 )
                 ..modifier = FieldModifier.final$,

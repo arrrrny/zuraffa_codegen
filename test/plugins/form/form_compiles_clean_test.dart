@@ -1,9 +1,11 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/form_patterns.dart';
 import 'package:zuraffa_codegen/src/plugins/form/form_plugin.dart';
+
+import '../../support/emitted_facade_gate.dart';
+import '../../support/zuraffa_core_gate.dart';
 
 /// Compiles-clean gate for the form emitter (AGENTS.md rule 4 / issue #64).
 ///
@@ -16,19 +18,21 @@ import 'package:zuraffa_codegen/src/plugins/form/form_plugin.dart';
 /// The slice is generic over the entity and references only `zuraffa` symbols
 /// (`ZfaSignal`, `FieldViolation`, `ZorphyLens`), so the fixture supplies a
 /// minimal entity stub — the one symbol the generator expects the host app to
-/// provide.
+/// provide. It analyzes against the facade this generator emits (issue #272),
+/// not a published `zuraffa`: the symbols are in the kernel, but a facade that
+/// stops re-exporting one is exactly the regression this gate must catch.
 void main() {
   test('form slice emits compilable Dart', () {
-    final zuraffaRoot = _zuraffaPackageRoot();
+    final coreRoot = zuraffaCorePackageRoot();
     // The gate must hold the line in CI, never silently skip (a hosted
     // dependency layout differs from the monorepo git checkout). A missing
-    // `zuraffa` root is a hard failure, not a skip.
+    // kernel root is a hard failure, not a skip.
     expect(
-      zuraffaRoot,
+      coreRoot,
       isNotNull,
       reason:
-          'zuraffa package root not resolvable from package_config.json — '
-          'the compiles-clean gate needs the resolved zuraffa dependency',
+          'zuraffa_core package root not resolvable from package_config.json '
+          '— the compiles-clean gate needs the resolved kernel dependency',
     );
 
     final temp = Directory.systemTemp.createTempSync('zcg_form_compiles_');
@@ -36,14 +40,17 @@ void main() {
       if (temp.existsSync()) temp.deleteSync(recursive: true);
     });
 
-    final lib = Directory('${temp.path}/lib')..createSync(recursive: true);
-    File('${temp.path}/pubspec.yaml').writeAsStringSync(
-      'name: zcg_form_compiles\n'
-      'environment:\n'
-      '  sdk: ^3.11.0\n'
-      'dependencies:\n'
-      '  zuraffa:\n'
-      '    path: ${zuraffaRoot!.path}\n',
+    final emitted = emitFacade(workspace: temp, coreRoot: coreRoot!);
+    // The consumer is its own package, a SIBLING of the facade: analyzing the
+    // shared parent would also analyze the facade's own tests.
+    final app = Directory('${temp.path}/app')..createSync();
+    final lib = Directory('${app.path}/lib')..createSync(recursive: true);
+    File('${app.path}/pubspec.yaml').writeAsStringSync(
+      facadeConsumerPubspec(
+        name: 'zcg_form_compiles',
+        emitted: emitted,
+        coreRoot: coreRoot,
+      ),
     );
 
     final plugin = FormPlugin(spec: const FormSpec(entity: 'Product'));
@@ -54,7 +61,7 @@ void main() {
     final get = Process.runSync(
       Platform.resolvedExecutable,
       ['pub', 'get'],
-      workingDirectory: temp.path,
+      workingDirectory: app.path,
       environment: {
         if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
       },
@@ -66,7 +73,7 @@ void main() {
     final analyze = Process.runSync(Platform.resolvedExecutable, [
       'analyze',
       '--fatal-infos',
-    ], workingDirectory: temp.path);
+    ], workingDirectory: app.path);
     expect(
       analyze.exitCode,
       0,
@@ -82,64 +89,3 @@ class Product {
   const Product();
 }
 ''';
-
-/// Resolves the `zuraffa` package root from this package's resolved
-/// `package_config.json`, or `null` when it cannot be found.
-///
-/// A hosted `zuraffa` dependency resolves straight from its own
-/// `package_config.json` entry. In the monorepo git checkout the generator
-/// consumes, `zuraffa` is not a direct dependency — it is the parent of the
-/// `zuraffa_core` checkout — so that layout is the fallback. When neither
-/// resolves, the caller fails (never skips): the gate must hold in CI.
-Directory? _zuraffaPackageRoot() {
-  final config = File('.dart_tool/package_config.json');
-  if (!config.existsSync()) return null;
-  final decoded = jsonDecode(config.readAsStringSync());
-  if (decoded is! Map) return null;
-  final packages = decoded['packages'];
-  if (packages is! List) return null;
-
-  String? rootUriFor(String name) {
-    for (final entry in packages) {
-      if (entry is Map && entry['name'] == name) {
-        return entry['rootUri'] as String?;
-      }
-    }
-    return null;
-  }
-
-  Directory? asDirectory(String? uri) {
-    if (uri == null) return null;
-    var path = uri;
-    if (path.startsWith('file://')) {
-      path = path.substring('file://'.length);
-    }
-    final dir = Directory(path);
-    return dir.existsSync() ? dir : null;
-  }
-
-  // A hosted `zuraffa` dependency: its own package_config entry.
-  final direct = asDirectory(rootUriFor('zuraffa'));
-  if (direct != null && _isZuraffaPackage(direct)) return direct;
-
-  // The monorepo git checkout: `zuraffa` is the parent of `zuraffa_core`. The
-  // parent must actually BE the package — a hosted `zuraffa_core` has a parent
-  // too (the pub cache directory), which exists but is no package at all, and
-  // a `path:` dependency on it fails `dart pub get` with a confusing
-  // "No pubspec.yaml found for package zuraffa".
-  final coreRoot = asDirectory(rootUriFor('zuraffa_core'));
-  if (coreRoot != null && _isZuraffaPackage(coreRoot.parent)) {
-    return coreRoot.parent;
-  }
-  return null;
-}
-
-/// Whether [dir] is the `zuraffa` package itself — a `pubspec.yaml` declaring
-/// `name: zuraffa`. Existence of the directory is not enough.
-bool _isZuraffaPackage(Directory dir) {
-  final pubspec = File('${dir.path}/pubspec.yaml');
-  if (!pubspec.existsSync()) return false;
-  return pubspec.readAsStringSync().contains(
-    RegExp(r'^name:\s*zuraffa\s*$', multiLine: true),
-  );
-}

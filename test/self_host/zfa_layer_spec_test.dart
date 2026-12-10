@@ -81,6 +81,18 @@ void main() {
       );
     });
 
+    test('shows the `@ZfaRoute` decorator an application annotates with', () {
+      // The route emitter's output names `ZfaRoute`, and the *application*
+      // annotates its views with it. Both reach it through this barrel, so a
+      // curated allowlist that omits the decorator leaves the app unable to
+      // write the annotation while `RoutePlugin` keeps emitting a definition
+      // for it — the shape this pin exists to catch.
+      expect(
+        const ZfaLayerSpec.fromTrusted().publicExports[SpecUrls.zuraffaCore],
+        contains('ZfaRoute'),
+      );
+    });
+
     test('drops the non-existent StreamUseCase / UseCase names', () {
       const spec = ZfaLayerSpec.fromTrusted();
       final all = spec.publicExports.values.expand((s) => s).toSet();

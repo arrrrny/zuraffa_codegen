@@ -13,9 +13,9 @@ import 'package:zuraffa_codegen/src/plugins/state/state_plugin.dart';
 ///
 /// The contract under test:
 ///
-///  * `DomainState` is a `@ZorphyState` container extending `ZfaFeatureState`,
-///    holding its entities as ID-keyed `AsyncSlice<T>` slices rather than one
-///    mutable field per UseCase.
+///  * `DomainState` is a `@ZorphyState` container carrying a kernel
+///    `ZfaFeatureState`, holding its entities as ID-keyed `AsyncSlice<T>`
+///    slices rather than one mutable field per UseCase.
 ///  * `UiState` holds a `ZorphyPatch<Entity>` draft instead of duplicated
 ///    mutable form fields, so a form edit is one patch, not N setters.
 ///  * Both are emitted through `package:code_builder` only — the bytes are
@@ -40,17 +40,19 @@ void main() {
   });
 
   group('StatePlugin — normalized DomainState', () {
-    test('emits an ID-slice DomainState rooted at ZfaFeatureState', () {
+    test('emits an ID-slice DomainState composing ZfaFeatureState', () {
       final source = StatePlugin().emitDomainState(feature);
       final unit = parseString(content: source).unit;
 
       expect(source, contains('class \$ProductDomainState'));
-      expect(source, contains('extends ZfaFeatureState'));
+      // The kernel store is a `final` class: composed, never extended.
+      expect(source, isNot(contains('extends ZfaFeatureState')));
+      expect(source, contains('ZfaFeatureState<Product> get featureState'));
       expect(source, contains('@ZorphyState()'));
       // Two-axis v8 shape: the class is an ID-slice registry, not one mutable
       // field per UseCase.
       expect(source, contains('AsyncSlice<Product>? sliceFor(String id)'));
-      expect(source, contains('slice<Product>(id)'));
+      expect(source, contains('return featureState.get(id);'));
       expect(unit.declarations.whereType<ClassDeclaration>(), isNotEmpty);
       expect(source, contains("import 'package:zuraffa/zuraffa.dart';"));
       expect(
@@ -59,15 +61,20 @@ void main() {
       );
     });
 
-    test('binds a ready slice keyed by the entity descriptor principal key', () {
+    test('binds a ready slice through the kernel feature state', () {
       final source = StatePlugin().emitDomainState(feature);
-      // Normalized writes go through bind(id, slice) keyed by the entity's
-      // principal key read from its ZorphyEntityDescriptor — never by rewriting
-      // a whole list field, never by a runtimeType switch.
+      // Normalized writes go through ZfaFeatureState.put(entity, slice), which
+      // keys by the entity's principal key read from its ZorphyEntityDescriptor
+      // internally — never by rewriting a whole list field, never by a
+      // runtimeType switch.
       expect(source, contains('void bindEntity('));
-      expect(source, contains('Product.descriptor'));
-      expect(source, contains('principalKeyOf(entity)'));
-      expect(source, contains('AsyncSlice<Product>.ready('));
+      expect(source, contains('featureState.put('));
+      expect(
+        source,
+        contains(
+          'AsyncSlice<Product>.ready(data: entity, isRefreshing: false)',
+        ),
+      );
     });
 
     test('is deterministic — same descriptor, same bytes', () {
