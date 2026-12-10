@@ -180,21 +180,42 @@ final class DiBootstrapSpec {
   /// library, so it keeps the default `true`.
   final bool includeContainer;
 
+  /// This spec with the given fields replaced.
+  ///
+  /// The one place field propagation is enumerated: a derived spec names only
+  /// what it overrides (see [withContract]), so a new field cannot be dropped
+  /// by a hand-copied constructor call.
+  DiBootstrapSpec copyWith({
+    String? className,
+    String? jsonlStorageImport,
+    String? sqliteStorageImport,
+    List<DurableUseCaseBindingSpec>? durableUseCases,
+    List<SupervisedIntentBindingSpec>? supervisedIntents,
+    Map<String, String>? externalDependencies,
+    List<String>? extraImports,
+    Duration? defaultIdempotencyTtl,
+    ZfaSingletonPolicy? singletonPolicy,
+    ZfaRecoveryPolicy? recoveryPolicy,
+    bool? includeContainer,
+  }) => DiBootstrapSpec(
+    className: className ?? this.className,
+    jsonlStorageImport: jsonlStorageImport ?? this.jsonlStorageImport,
+    sqliteStorageImport: sqliteStorageImport ?? this.sqliteStorageImport,
+    durableUseCases: durableUseCases ?? this.durableUseCases,
+    supervisedIntents: supervisedIntents ?? this.supervisedIntents,
+    externalDependencies: externalDependencies ?? this.externalDependencies,
+    extraImports: extraImports ?? this.extraImports,
+    defaultIdempotencyTtl: defaultIdempotencyTtl ?? this.defaultIdempotencyTtl,
+    singletonPolicy: singletonPolicy ?? this.singletonPolicy,
+    recoveryPolicy: recoveryPolicy ?? this.recoveryPolicy,
+    includeContainer: includeContainer ?? this.includeContainer,
+  );
+
   /// This spec with its policy defaults taken from a self-host contract.
-  DiBootstrapSpec withContract(ZfaDiBootstrapDescriptor contract) =>
-      DiBootstrapSpec(
-        className: className,
-        jsonlStorageImport: jsonlStorageImport,
-        sqliteStorageImport: sqliteStorageImport,
-        durableUseCases: durableUseCases,
-        supervisedIntents: supervisedIntents,
-        externalDependencies: externalDependencies,
-        extraImports: extraImports,
-        defaultIdempotencyTtl: defaultIdempotencyTtl,
-        singletonPolicy: contract.singletonPolicy,
-        recoveryPolicy: contract.recoveryPolicy,
-        includeContainer: includeContainer,
-      );
+  DiBootstrapSpec withContract(ZfaDiBootstrapDescriptor contract) => copyWith(
+    singletonPolicy: contract.singletonPolicy,
+    recoveryPolicy: contract.recoveryPolicy,
+  );
 }
 
 /// AST-based generator emitting `ZuraffaBootstrap` (#106) via `code_builder`.
