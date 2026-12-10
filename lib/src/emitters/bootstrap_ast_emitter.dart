@@ -617,7 +617,7 @@ final class BootstrapAstEmitter {
     });
   });
 
-  /// `resumeAll(ZfaContext)`: crash recovery, one [ZfaTaskRecoveryOutcome] per
+  /// `resumeAll(ZfaContext)`: crash recovery, one [ZfaTaskResumeOutcome] per
   /// interrupted task.
   ///
   /// Takes the caller's [ZfaContext] rather than minting a root one, so the
@@ -626,7 +626,7 @@ final class BootstrapAstEmitter {
   Method _resumeAllMethod() => Method((m) {
     m
       ..name = 'resumeAll'
-      ..returns = refer('Future<List<ZfaTaskRecoveryOutcome>>')
+      ..returns = refer('Future<List<ZfaTaskResumeOutcome>>')
       ..requiredParameters.add(
         Parameter((p) {
           p

@@ -652,6 +652,41 @@ await _append('out', 'upsert', entry.entryId, entry.toWire());
     ),
     Method(
       (m) => m
+        ..name = 'upsert'
+        ..returns = refer('Future<void>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('entry', 'ZfaOutboxEntry'))
+        ..body = Code('''
+_outbox[entry.entryId] = entry;
+_delivered.remove(entry.entryId);
+await _append('out', 'upsert', entry.entryId, entry.toWire());
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'findByKey'
+        ..returns = refer('Future<ZfaOutboxEntry?>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.addAll([
+          _param('entityType', 'String'),
+          _param('entityKeyWire', 'Map<String, Object?>'),
+        ])
+        ..body = Code('''
+final digest = zfaPrincipalKeyWireDigest(entityKeyWire);
+for (final entry in _outbox.values) {
+  if (_delivered.contains(entry.entryId)) continue;
+  if (entry.entityType == entityType &&
+      zfaPrincipalKeyWireDigest(entry.entityKeyWire) == digest) {
+    return entry;
+  }
+}
+return null;
+'''),
+    ),
+    Method(
+      (m) => m
         ..name = 'readPending'
         ..returns = refer('Future<List<ZfaOutboxEntry>>')
         ..modifier = MethodModifier.async
@@ -669,6 +704,38 @@ return List<ZfaOutboxEntry>.unmodifiable(pending);
     ),
     Method(
       (m) => m
+        ..name = 'readDue'
+        ..returns = refer('Future<List<ZfaOutboxEntry>>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('nowMillis', 'int'))
+        ..optionalParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'limit'
+              ..named = true
+              ..type = refer('int?'),
+          ),
+        )
+        ..body = Code('''
+final due = _outbox.values
+    .where((e) => !_delivered.contains(e.entryId))
+    .where((e) {
+      final retryAt = e.nextRetryAtMillis;
+      return retryAt == null || retryAt <= nowMillis;
+    })
+    .toList()
+  ..sort((a, b) {
+    final byTime = a.createdAtMillis.compareTo(b.createdAtMillis);
+    return byTime != 0 ? byTime : a.entryId.compareTo(b.entryId);
+  });
+return List<ZfaOutboxEntry>.unmodifiable(
+  limit == null ? due : due.take(limit),
+);
+'''),
+    ),
+    Method(
+      (m) => m
         ..name = 'markDelivered'
         ..returns = refer('Future<void>')
         ..modifier = MethodModifier.async
@@ -682,24 +749,46 @@ if (_outbox.containsKey(entryId) && _delivered.add(entryId)) {
     ),
     Method(
       (m) => m
-        ..name = 'replacePending'
+        ..name = 'stampAttempt'
         ..returns = refer('Future<void>')
         ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
-        ..requiredParameters.add(_param('entries', 'List<ZfaOutboxEntry>'))
+        ..requiredParameters.add(_param('entryIds', 'Iterable<String>'))
+        ..optionalParameters.addAll([
+          Parameter(
+            (p) => p
+              ..name = 'attemptDelta'
+              ..named = true
+              ..required = true
+              ..type = refer('int'),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'nextRetryAtMillis'
+              ..named = true
+              ..required = true
+              ..type = refer('int'),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'lastError'
+              ..named = true
+              ..required = true
+              ..type = refer('String'),
+          ),
+        ])
         ..body = Code('''
-final kept = <String, ZfaOutboxEntry>{
-  for (final e in _outbox.values)
-    if (_delivered.contains(e.entryId)) e.entryId: e,
-  for (final e in entries) e.entryId: e,
-};
-_outbox
-  ..clear()
-  ..addAll(kept);
-for (final e in entries) {
-  _delivered.remove(e.entryId);
+for (final entryId in entryIds) {
+  final entry = _outbox[entryId];
+  if (entry == null || _delivered.contains(entryId)) continue;
+  final stamped = entry.copyWith(
+    attemptCount: entry.attemptCount + attemptDelta,
+    nextRetryAtMillis: nextRetryAtMillis,
+    lastError: lastError,
+  );
+  _outbox[entryId] = stamped;
+  await _append('out', 'upsert', entryId, stamped.toWire());
 }
-await _rewrite();
 '''),
     ),
     Method(

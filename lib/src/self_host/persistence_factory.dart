@@ -195,8 +195,8 @@ final class PersistenceFactory {
               _watchMethod(),
               _disposeMethod(),
               _notifyMethod(),
+              _loadMethod(mechanism),
               if (persistent) ...[
-                _loadMethod(mechanism),
                 _decodeAllMethod(),
                 _persistMethod(mechanism),
               ],

@@ -17,15 +17,6 @@ import 'package:test/test.dart';
 void main() {
   final repoRoot = Directory.current;
 
-  /// The rules pub would apply: `.pubignore` when present, else `.gitignore`.
-  List<String> effectiveRules() {
-    final pubignore = File('${repoRoot.path}/.pubignore');
-    return (pubignore.existsSync()
-            ? pubignore
-            : File('${repoRoot.path}/.gitignore'))
-        .readAsLinesSync();
-  }
-
   /// Evaluates [rules] for [path] with git itself: writes them as a
   /// throwaway repo's `.gitignore`, materialises [path], and asks
   /// `git check-ignore`.
@@ -81,10 +72,7 @@ void main() {
   test('a .pubignore takes over the selection without losing .gitignore '
       'rules', () {
     final pubignore = File('${repoRoot.path}/.pubignore');
-    expect(
-      pubignore.existsSync(),
-      isTrue,
-    );
+    expect(pubignore.existsSync(), isTrue);
     final rules = pubignore.readAsLinesSync();
     // Every rule .gitignore carries is mirrored, so taking over the selection
     // cannot silently re-include something git ignores.

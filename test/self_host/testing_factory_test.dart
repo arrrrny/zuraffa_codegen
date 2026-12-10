@@ -312,11 +312,12 @@ final class FaultInjectingProvider {
 ZfaLayerSpec _spec({ZfaTestingContract? contract}) => ZfaLayerSpec.fromTrusted(
   publicExports: const <String>[],
   persistence: ZfaPersistenceDescriptor.inMemory(),
-  capabilities: ZfaCapabilityDescriptor.clock,
+  capabilities: const <ZfaCapabilityDescriptor>[ZfaCapabilityDescriptor.clock],
   links: ZfaLinkDescriptor.inProcess,
   diContract: ZfaDiBootstrapDescriptor.fromTrusted(
     entrypoint: 'bootstrap',
-    eagerSingletons: true,
+    singletonPolicy: ZfaSingletonPolicy.eager(),
+    recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
   ),
   testingContract:
       contract ??

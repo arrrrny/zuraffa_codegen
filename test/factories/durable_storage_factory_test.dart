@@ -277,6 +277,10 @@ final class _CheckoutIntent implements ZorphyIntentBase {
   final String orderId;
   final int amountCents;
 
+  /// The intent's own replay decision (ZFC-D1): the supervisor reads this
+  /// structurally, so no call-site flag can overrule it.
+  bool get replaySafe => true;
+
   const _CheckoutIntent({
     required this.tenantId,
     required this.orderId,
@@ -1059,7 +1063,6 @@ void main() {
             intentName: 'CheckoutIntent',
             decodeIntent: (w) => _CheckoutIntent.fromWire(w).getOrThrow(),
             useCase: failingUseCase,
-            replaySafe: true,
           );
           final dispatch1 = await supervisor1.dispatch(
             'CheckoutIntent',
@@ -1082,7 +1085,6 @@ void main() {
             intentName: 'CheckoutIntent',
             decodeIntent: (w) => _CheckoutIntent.fromWire(w).getOrThrow(),
             useCase: healthyUseCase,
-            replaySafe: true,
           );
 
           final recovery = await supervisor2.recover(ZfaContext.root());

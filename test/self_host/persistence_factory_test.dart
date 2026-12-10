@@ -230,6 +230,11 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
     if (_changes.isClosed) return;
     _changes.add(null);
   }
+
+  /// Hydrates every row the backing driver persisted for this entity type, each one decoded through the schema-migration and strict boundary seam, and mirrors the decoded rows into the store so [query] and [watch] agree with what was loaded.
+  Future<Result<List<T>, AppFailure>> load() async {
+    return readAll();
+  }
 }
 ''');
     });

@@ -6,7 +6,7 @@
 /// - `lib/src/di/get_it_container_adapter.dart` — a `get_it`-shaped bridge
 /// - `lib/src/di/zuraffa_bootstrap.dart` — the composition root that registers
 ///   every `ZorphyEntityDescriptor<T>` into a [ZfaTypeRegistry], honors
-///   [ZfaDiBootstrapDescriptor.eagerSingletons] (eager vs first-resolve store),
+///   [ZfaDiBootstrapDescriptor.singletonPolicy] (eager vs first-resolve store),
 ///   and wires the durable runtime (single-owner storage, task runner,
 ///   idempotency, supervisor) under the sealed [ZfaPersistenceDescriptor]
 ///
@@ -144,9 +144,9 @@ final class DiBootstrapFactory {
   });
 
   /// The typed locator: a registry, a lazily-built store, the durable outbox
-  /// storage handle and the reaction bus. [ZfaDiBootstrapDescriptor.eagerSingletons]
-  /// decides whether [ZfaContainer.store] is built up front (`true`) or on first
-  /// `requireStore` resolve (`false`); when lazy, it starts `null` and
+  /// storage handle and the reaction bus. [ZfaDiBootstrapDescriptor.singletonPolicy]
+  /// decides whether [ZfaContainer.store] is built up front (`eager`) or on first
+  /// `requireStore` resolve (`lazy`); when lazy, it starts `null` and
   /// `requireStore` builds and caches it.
   void _configureContainer(ClassBuilder b) {
     b
@@ -227,7 +227,7 @@ final class DiBootstrapFactory {
           (f) => f
             ..name = 'startupTaskRecoveryResults'
             ..modifier = FieldModifier.final$
-            ..type = refer('List<ZfaTaskRecoveryOutcome>'),
+            ..type = refer('List<ZfaTaskResumeOutcome>'),
         ),
       ])
       ..constructors.add(
@@ -248,7 +248,7 @@ final class DiBootstrapFactory {
               _namedParam('closeStorage', 'Future<void> Function()'),
               _namedParam(
                 'startupTaskRecoveryResults',
-                'List<ZfaTaskRecoveryOutcome>',
+                'List<ZfaTaskResumeOutcome>',
               ),
             ])
             ..initializers.addAll([
@@ -322,14 +322,18 @@ final class DiBootstrapFactory {
             ..name = 'eagerSingletons'
             ..named = true
             ..type = refer('bool')
-            ..defaultTo = literalBool(contract.eagerSingletons).code,
+            ..defaultTo = literalBool(
+              _buildsSingletonsEagerly(contract.singletonPolicy),
+            ).code,
         ),
         Parameter(
           (p) => p
             ..name = 'recoverOnStartup'
             ..named = true
             ..type = refer('bool')
-            ..defaultTo = literalTrue.code,
+            ..defaultTo = literalBool(
+              _recoversOnStartup(contract.recoveryPolicy),
+            ).code,
         ),
         Parameter(
           (p) => p
@@ -417,7 +421,7 @@ final class DiBootstrapFactory {
     '  }',
     '  final startupTaskRecoveryResults = recoverOnStartup',
     '      ? await taskRunner.resumeAll(effectiveContext)',
-    '      : <ZfaTaskRecoveryOutcome>[];',
+    '      : <ZfaTaskResumeOutcome>[];',
     '  await idempotencyStore.compactOlderThan(',
     '    const Duration(hours: 24),',
     '    context: effectiveContext,',
@@ -509,13 +513,6 @@ final class DiBootstrapFactory {
             ..required = true
             ..type = refer('ZfaUseCase<I, O>'),
         ),
-        Parameter(
-          (p) => p
-            ..name = 'replaySafe'
-            ..named = true
-            ..type = refer('bool')
-            ..defaultTo = literalFalse.code,
-        ),
       ])
       ..body = Code(_registerUseCaseBody().join('\n')),
   );
@@ -525,7 +522,6 @@ final class DiBootstrapFactory {
     '  intentName: intentName,',
     '  decodeIntent: decodeIntent,',
     '  useCase: useCase,',
-    '  replaySafe: replaySafe,',
     ');',
   ];
 
@@ -541,8 +537,8 @@ final class DiBootstrapFactory {
 
   /// The guarded `requireStore` accessor — throws [ZfaMisuseError] when the
   /// store is resolved before bootstrap, and builds the store on first resolve
-  /// when bootstrap deferred it (`ZfaDiBootstrapDescriptor.eagerSingletons` is
-  /// `false`).
+  /// when bootstrap deferred it (`ZfaDiBootstrapDescriptor.singletonPolicy` is
+  /// `lazy`).
   Method _requireStoreMethod() => Method(
     (m) => m
       ..name = 'requireStore'
@@ -559,6 +555,18 @@ final class DiBootstrapFactory {
     '}',
     'return store ??= ZfaStore(registry: registry);',
   ];
+
+  /// Whether [policy] builds every singleton during bootstrap (ZFC-D1).
+  bool _buildsSingletonsEagerly(ZfaSingletonPolicy policy) => switch (policy) {
+    EagerSingletonPolicy() => true,
+    LazySingletonPolicy() => false,
+  };
+
+  /// Whether [policy] replays WAL recovery inside `run` (ZFC-D1).
+  bool _recoversOnStartup(ZfaRecoveryPolicy policy) => switch (policy) {
+    RecoverOnStartupPolicy() => true,
+    DeferRecoveryPolicy() => false,
+  };
 
   /// A final field of [type].
   Field _finalField(String name, String type) => Field(
