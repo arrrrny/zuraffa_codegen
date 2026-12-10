@@ -41,7 +41,18 @@ void main() {
       expect(parsed.errors, isEmpty);
 
       final classes = parsed.unit.declarations.whereType<ClassDeclaration>();
-      expect(classes.single.namePart.typeName.lexeme, 'ZuraffaBootstrap');
+      // The library carries the bootstrap and its private process-owner
+      // helper (#347); the composition root is the named one.
+      expect(
+        classes
+            .singleWhere(
+              (c) => c.namePart.typeName.lexeme == 'ZuraffaBootstrap',
+            )
+            .namePart
+            .typeName
+            .lexeme,
+        'ZuraffaBootstrap',
+      );
 
       // Exhaustive sealed ZfaPersistenceDescriptor wiring.
       expect(
@@ -172,5 +183,33 @@ void main() {
         ),
       );
     });
+
+    test(
+      'leases tasks and idempotency under ONE owner, read from '
+      'IdempotencyOwnerService and supplied by the host (#347)',
+      () {
+        final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
+        expect(parseString(content: emitted).errors, isEmpty);
+
+        // No emitted bootstrap passes the startup trace id as an owner: the
+        // trace is per-operation, the owner is per-process.
+        expect(emitted, isNot(matches(RegExp(r'ownerId:\s*[^,\n]*traceId'))));
+
+        // The host supplies the identity, and both lease-holding seams read
+        // the SAME expression, so one process can never lease under two.
+        expect(emitted, matches(RegExp(r'String\?\s+ownerId')));
+        final owners = RegExp(r'ownerId: ([^,\n]+),')
+            .allMatches(emitted)
+            .map((match) => match.group(1)!.trim())
+            .toList();
+        expect(owners, hasLength(2));
+        expect(owners[0], owners[1]);
+        expect(owners[0], contains('ownerId'));
+
+        // The identity comes from the kernel's owner port, not a per-call
+        // invention.
+        expect(emitted, contains('implements IdempotencyOwnerService'));
+      },
+    );
   });
 }

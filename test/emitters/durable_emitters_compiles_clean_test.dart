@@ -192,6 +192,19 @@ final class RecordingInventoryService implements InventoryService {
     );
   }
 }
+
+/// Probes the kernel's owner port by name: the emitted bootstrap reads its
+/// process identity from this seam, so the gate pins the type and its getter
+/// against the real kernel (#347).
+String probeIdempotencyOwner(IdempotencyOwnerService service) =>
+    service.ownerId;
+
+final class ProbeOwner implements IdempotencyOwnerService {
+  const ProbeOwner(this.ownerId);
+
+  @override
+  final String ownerId;
+}
 ''';
 
   final useCase = UseCaseAstEmitter().emit(

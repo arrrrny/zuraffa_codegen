@@ -239,13 +239,43 @@ void main() {
         expect(source, contains('registerUseCases?.call(supervisor);'));
         expect(source, contains('ZfaTaskRegistry()'));
         expect(source, contains('ZfaIdempotencyStore('));
-        expect(source, contains('ownerId: effectiveContext.traceId'));
+        // The startup trace id is per-operation; the owner is per-process
+        // (#347). No emitted bootstrap leases idempotency under the trace.
+        expect(source, isNot(contains('ownerId: effectiveContext.traceId')));
         expect(source, contains('compactOlderThan('));
         expect(
           source,
           contains('void Function(ZfaSupervisor supervisor)? registerUseCases'),
         );
       });
+
+      test(
+        'leases tasks and idempotency under ONE owner, read from '
+        'IdempotencyOwnerService and supplied by the host (#347)',
+        () {
+          final source = _bootstrap(_spec());
+
+          // No emitted bootstrap passes the startup trace id as an owner.
+          expect(
+            source,
+            isNot(matches(RegExp(r'ownerId:\s*[^,\n]*traceId'))),
+          );
+
+          // The host supplies the identity, and both lease-holding seams
+          // read the SAME expression.
+          expect(source, matches(RegExp(r'String\?\s+ownerId')));
+          final owners = RegExp(r'ownerId: ([^,\n]+),')
+              .allMatches(source)
+              .map((match) => match.group(1)!.trim())
+              .toList();
+          expect(owners, hasLength(2));
+          expect(owners[0], owners[1]);
+          expect(owners[0], contains('ownerId'));
+
+          // The identity comes from the kernel's owner port.
+          expect(source, contains('implements IdempotencyOwnerService'));
+        },
+      );
 
       test('the durable surfaces are public final fields on the bootstrap', () {
         final source = _bootstrap(_spec());
@@ -458,6 +488,7 @@ final class ZuraffaBootstrap {
     ZfaPersistenceDescriptor? persistence,
     String sqliteDatabasePath = 'zuraffa_durable.db',
     ZfaContext? context,
+    String? ownerId,
     bool eagerSingletons = true,
     bool recoverOnStartup = true,
     void Function(ZfaSupervisor supervisor)? registerUseCases,
@@ -505,15 +536,16 @@ final class ZuraffaBootstrap {
         );
     }
     try {
+      final owner = _ProcessOwner(ownerId ?? pid.toString());
       final taskRegistry = ZfaTaskRegistry();
       final taskRunner = ZfaTaskRunner(
         storage: taskStorage,
         registry: taskRegistry,
-        ownerId: pid.toString(),
+        ownerId: owner.ownerId,
       );
       final idempotencyStore = ZfaIdempotencyStore(
         storage: idempotencyStorage,
-        ownerId: effectiveContext.traceId,
+        ownerId: owner.ownerId,
       );
       final intentRegistry = ZfaIntentRegistry();
       final walJournal = ZfaWalJournal(journalStorage, intentRegistry);
@@ -594,6 +626,14 @@ final class ZuraffaBootstrap {
   Future<void> dispose() async {
     await _closeStorage();
   }
+}
+
+/// The identity this process leases durable work under.
+final class _ProcessOwner implements IdempotencyOwnerService {
+  const _ProcessOwner(this.ownerId);
+
+  @override
+  final String ownerId;
 }
 ''',
       );

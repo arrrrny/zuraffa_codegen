@@ -156,7 +156,7 @@ final class DiBootstrapFactory {
   String emitBootstrap(DiBootstrapSpec spec) {
     final library = Library((lib) {
       lib.directives.addAll(_imports(spec).map(Directive.import));
-      lib.body.add(_buildClass(spec));
+      lib.body.addAll(<Spec>[_buildClass(spec), _processOwnerClass()]);
     });
     final emitter = DartEmitter(
       orderDirectives: true,
@@ -284,6 +284,45 @@ final class DiBootstrapFactory {
       ]);
   });
 
+  /// The process-scoped owner both durable seams lease under (#347).
+  ///
+  /// One kernel port, one instance, one [ownerId] read by the task runner and
+  /// the idempotency store together. The host supplies the identity through
+  /// `initialize`; without one the process id stands in, so two processes
+  /// never share an owner and a crashed process's successor can resume inside
+  /// the old lease by presenting the same id.
+  Class _processOwnerClass() => Class((c) {
+    c
+      ..docs.add(
+        '/// The identity this process leases durable work under.',
+      )
+      ..name = '_ProcessOwner'
+      ..modifier = ClassModifier.final$
+      ..implements.add(refer('IdempotencyOwnerService'))
+      ..constructors.add(
+        Constructor((constructor) {
+          constructor
+            ..constant = true
+            ..requiredParameters.add(
+              Parameter((parameter) {
+                parameter
+                  ..name = 'ownerId'
+                  ..toThis = true;
+              }),
+            );
+        }),
+      )
+      ..fields.add(
+        Field((field) {
+          field
+            ..name = 'ownerId'
+            ..annotations.add(refer('override'))
+            ..modifier = FieldModifier.final$
+            ..type = refer('String');
+        }),
+      );
+  });
+
   /// The static `initialize` factory — the application's composition root.
   Method _initializeMethod(DiBootstrapSpec spec) => Method((m) {
     m
@@ -312,6 +351,15 @@ final class DiBootstrapFactory {
         ..name = 'context'
         ..named = true
         ..type = refer('ZfaContext?');
+    }),
+    // One process identity for both lease-holding seams (#347): the host
+    // supplies it when a crashed process's successor must resume inside the
+    // old lease; it defaults to this process's pid.
+    Parameter((p) {
+      p
+        ..name = 'ownerId'
+        ..named = true
+        ..type = refer('String?');
     }),
     Parameter((p) {
       p
@@ -430,16 +478,22 @@ final class DiBootstrapFactory {
 
   /// The task runner, idempotency store, intent registry, WAL journal and
   /// supervisor, each built from the single-owner storage opened above.
+  ///
+  /// ONE owner identity for the process (#347): both lease-holding seams read
+  /// `IdempotencyOwnerService.ownerId` from the same [_processOwnerClass]
+  /// instance, so a host-supplied `ownerId` reaches them together and a
+  /// diagnostic can correlate the two leases.
   List<String> _runtimeWiringStatements() => <String>[
+    '  final owner = _ProcessOwner(ownerId ?? pid.toString());',
     '  final taskRegistry = ZfaTaskRegistry();',
     '  final taskRunner = ZfaTaskRunner(',
     '    storage: taskStorage,',
     '    registry: taskRegistry,',
-    '    ownerId: pid.toString(),',
+    '    ownerId: owner.ownerId,',
     '  );',
     '  final idempotencyStore = ZfaIdempotencyStore(',
     '    storage: idempotencyStorage,',
-    '    ownerId: effectiveContext.traceId,',
+    '    ownerId: owner.ownerId,',
     '  );',
     '  final intentRegistry = ZfaIntentRegistry();',
     '  final walJournal = ZfaWalJournal(journalStorage, intentRegistry);',
