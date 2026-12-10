@@ -1,0 +1,176 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+/// Regression gate for `scripts/mutation_ratchet.sh` (issue #318).
+///
+/// The ratchet's promote step rewrites the `<files>` block of
+/// `mutation-scope.xml` in place. That block carries XML comments between
+/// entries — the manifest documents why a group of files is scoped there — and
+/// the original parser ran a `<file>` regex over every non-empty line, so the
+/// first comment line crashed the run with
+/// `AttributeError: 'NoneType' object has no attribute 'group'` before a single
+/// mutant was swept.
+///
+/// These tests run the real script in a throwaway fixture (a stubbed gate for
+/// the census and a stubbed `dart` for the sweep) and pin three things: the
+/// promotion is inserted in order, the comments survive the rewrite verbatim,
+/// and a line that is neither a comment nor a `<file>` entry fails with a named
+/// error instead of a traceback.
+void main() {
+  late Directory root;
+
+  setUp(() {
+    root = Directory.systemTemp.createTempSync('zcg318_root');
+  });
+
+  tearDown(() {
+    if (root.existsSync()) root.deleteSync(recursive: true);
+  });
+
+  void write(String path, String content) {
+    File('${root.path}/$path')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(content);
+  }
+
+  void chmod(String path) {
+    final r = Process.runSync('chmod', ['+x', '${root.path}/$path']);
+    expect(r.exitCode, 0, reason: 'chmod +x $path: ${r.stderr}');
+  }
+
+  /// A minimal ratchet fixture: one backlog entry (`lib/b.dart`, one mutant)
+  /// that sorts between the two already-scoped files around an XML comment.
+  void seedFixture({String extraFilesLine = ''}) {
+    File('${root.path}/scripts/mutation_ratchet.sh')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(
+        File('${Directory.current.path}/scripts/mutation_ratchet.sh')
+            .readAsBytesSync(),
+      );
+
+    write('mutation-scope.xml', '''<?xml version="1.0" encoding="UTF-8"?>
+<mutations version="1.2">
+  <files>
+    <file>lib/a.dart</file>
+    <!-- The middle group. Kept between the entries on purpose,
+         and rewritten by the promote step. -->
+    <file>lib/c.dart</file>$extraFilesLine
+  </files>
+  <commands>
+    <command group="test">true</command>
+  </commands>
+</mutations>
+''');
+
+    write('mutation-scope-exempt.txt', '''# the backlog
+lib/b.dart	one measured mutant (#318)
+''');
+
+    write(
+      'test/release/mutation_scope_inventory_test.dart',
+      'const int mutationBacklogBudget = 1;\n',
+    );
+
+    // The census stub: answer --measure-weights with a mass per backlog file.
+    write('scripts/mutation_gate.sh', r'''#!/usr/bin/env bash
+set -euo pipefail
+weights=''
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --measure-weights) weights="$2"; shift 2 ;;
+        *) shift ;;
+    esac
+done
+[ -n "$weights" ] || exit 0
+printf 'lib/a.dart 5\nlib/b.dart 1\nlib/c.dart 5\n' > "$weights"
+''');
+
+    // The sweep stub: `dart run mutation_test <batch.xml> -f all -o <dir>`
+    // captures the batch manifest and writes a report with no survivors.
+    write('bin/dart', r'''#!/usr/bin/env bash
+set -euo pipefail
+[ "${1:-}" = run ] && [ "${2:-}" = mutation_test ] || exit 0
+shift 2
+out=''
+batch=''
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -o) out="$2"; shift 2 ;;
+        *.xml) batch="$1"; shift ;;
+        *) shift ;;
+    esac
+done
+mkdir -p "$out"
+cp "$batch" "$(dirname "$0")/../captured-batch.xml"
+printf '<testsuite><testcase name="mutant"><system-out>ok</system-out></testcase></testsuite>\n' \
+    > "$out/mutation-test.xunit.xml"
+''');
+
+    chmod('scripts/mutation_gate.sh');
+    chmod('bin/dart');
+  }
+
+  ProcessResult runRatchet() => Process.runSync(
+    'bash',
+    ['scripts/mutation_ratchet.sh'],
+    workingDirectory: root.path,
+    environment: {'PATH': '${root.path}/bin:${Platform.environment['PATH']}'},
+  );
+
+  String combined(ProcessResult r) => '${r.stdout}\n${r.stderr}';
+
+  String read(String path) => File('${root.path}/$path').readAsStringSync();
+
+  test('promotes the batch past an XML comment and keeps the comment', () {
+    seedFixture();
+    final r = runRatchet();
+    expect(
+      r.exitCode,
+      0,
+      reason: 'the ratchet must land a clean batch:\n${combined(r)}',
+    );
+    expect(combined(r), isNot(contains('Traceback')));
+
+    final manifest = read('mutation-scope.xml');
+    expect(
+      manifest,
+      contains('''
+    <file>lib/a.dart</file>
+    <!-- The middle group. Kept between the entries on purpose,
+         and rewritten by the promote step. -->
+    <file>lib/b.dart</file>
+    <file>lib/c.dart</file>'''),
+      reason:
+          'the promoted entry joins the sorted entries, comment intact:\n$manifest',
+    );
+
+    final batch = read('captured-batch.xml');
+    expect(batch, contains('<file>lib/b.dart</file>'));
+    expect(
+      batch,
+      contains('group="test">true</command>'),
+      reason: 'the batch reuses the scope command:\n$batch',
+    );
+
+    expect(
+      read('mutation-scope-exempt.txt'),
+      isNot(contains('lib/b.dart')),
+      reason: 'a promoted file leaves the backlog',
+    );
+    expect(
+      read('test/release/mutation_scope_inventory_test.dart'),
+      contains('const int mutationBacklogBudget = 0;'),
+      reason: 'a clean batch lowers the budget to the new entry count',
+    );
+  });
+
+  test('a malformed <files> line is a named error, not a traceback', () {
+    seedFixture(extraFilesLine: '\n    not-a-file-entry');
+    final r = runRatchet();
+    expect(r.exitCode, isNot(0));
+    final text = combined(r);
+    expect(text, contains('unexpected line in <files>'));
+    expect(text, isNot(contains('Traceback')));
+  });
+}

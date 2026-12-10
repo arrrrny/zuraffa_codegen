@@ -169,10 +169,30 @@ src = open(manifest).read()
 if f'<file>{entry}</file>' in src:
     sys.exit(0)
 block = re.search(r'  <files>\n(.*?)  </files>', src, re.S)
+if not block:
+    sys.exit(f'mutation_ratchet: no <files> block in {manifest}')
 lines = [l for l in block.group(1).splitlines() if l.strip()]
-values = [re.search(r'<file>(.*?)</file>', l).group(1) for l in lines]
+# The block documents groups of entries with XML comments, so only <file>
+# lines are entries: a comment is kept verbatim, and anything else is a
+# manifest bug worth naming instead of an index to crash on.
+entries, in_comment = [], False
+for index, line in enumerate(lines):
+    text = line.strip()
+    if in_comment:
+        in_comment = '-->' not in text
+        continue
+    if text.startswith('<!--'):
+        in_comment = '-->' not in text
+        continue
+    match = re.fullmatch(r'<file>(.*?)</file>', text)
+    if not match:
+        sys.exit(f'mutation_ratchet: unexpected line in <files> of {manifest}: {line!r}')
+    entries.append((index, match.group(1)))
+values = [path for _, path in entries]
 at = bisect.bisect_left(values, entry)
-lines.insert(at, f'    <file>{entry}</file>')
+position = entries[at][0] if at < len(entries) else (
+    entries[-1][0] + 1 if entries else 0)
+lines.insert(position, f'    <file>{entry}</file>')
 rebuilt = '  <files>\n' + ''.join(l.rstrip() + '\n' for l in lines) + '  </files>'
 open(manifest, 'w').write(src[:block.start()] + rebuilt + src[block.end():])
 PY
