@@ -115,6 +115,36 @@ void main() {
       );
     });
 
+    test('encodes the terminal-status set once and reuses the helper in every '
+        'predicate', () {
+      for (final source in <String>[jsonlSource, sqliteSource]) {
+        // One definition, three consumers: renewLease, listIncompleteTasks
+        // and _noteTerminal. A second copy of the set is how a future
+        // terminal status silently renews a dead task's lease.
+        expect(
+          RegExp(r'bool _isTerminal\(').allMatches(source).length,
+          1,
+          reason: 'the terminal-status set must be defined exactly once',
+        );
+        expect(source, contains('_isTerminal(existing.status)'));
+        expect(source, contains('!_isTerminal(t.status)'));
+        expect(source, contains('_isTerminal(record.status)'));
+        expect(source, isNot(contains('t.status != ZfaTaskStatus.completed')));
+        expect(
+          source,
+          isNot(contains('record.status == ZfaTaskStatus.completed')),
+        );
+        expect(
+          source,
+          isNot(contains('existing.status == ZfaTaskStatus.failed')),
+        );
+        expect(
+          source,
+          isNot(contains('existing.status == ZfaTaskStatus.aborted')),
+        );
+      }
+    });
+
     // This acceptance half materializes a sandbox (`pub get`) and runs a
     // nested `dart test`; the 30s default is a load race on a shared host,
     // not a verdict about the emitted backends.
