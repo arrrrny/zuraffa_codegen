@@ -25,7 +25,6 @@ const _twoTaskSpec = DiBootstrapSpec(
       outputType: 'int',
       useCaseParamName: 'syncCatalogUseCase',
       useCaseType: 'ZfaUseCase<SyncCatalogIntent, int>',
-      replaySafe: true,
       importUris: <String>['package:my_app/domain/sync_catalog_intent.dart'],
     ),
   ],
@@ -94,7 +93,9 @@ void main() {
       // the task resume sweep.
       expect(emitted, contains('idempotencyStore.compactOlderThan('));
       expect(emitted, contains("intentName: 'SyncCatalogIntent'"));
-      expect(emitted, contains('replaySafe: true'));
+      // ZFC-D1: replay safety is the intent archetype's decision, so the
+      // emitted binding carries no call-site flag.
+      expect(emitted, isNot(contains('replaySafe')));
       expect(emitted, contains('supervisor.recover(effectiveContext)'));
       expect(emitted, contains('taskRunner.resumeAll('));
 

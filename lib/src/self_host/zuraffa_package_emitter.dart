@@ -149,11 +149,14 @@ final class ZuraffaPackageEmitter {
   static final ZfaLayerSpec _kAxisSpec = ZfaLayerSpec.fromTrusted(
     publicExports: const <String>[],
     persistence: ZfaPersistenceDescriptor.inMemory(),
-    capabilities: ZfaCapabilityDescriptor.clock,
+    capabilities: const <ZfaCapabilityDescriptor>[
+      ZfaCapabilityDescriptor.clock,
+    ],
     links: ZfaLinkDescriptor.inProcess,
     diContract: ZfaDiBootstrapDescriptor.fromTrusted(
       entrypoint: 'bootstrap',
-      eagerSingletons: true,
+      singletonPolicy: ZfaSingletonPolicy.eager(),
+      recoveryPolicy: ZfaRecoveryPolicy.recoverOnStartup(),
     ),
     testingContract: ZfaTestingContract.fromTrusted(
       injectFakes: true,

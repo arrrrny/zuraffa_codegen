@@ -16,7 +16,7 @@
 ///  * `ZfaTaskRegistry` is core's hydrator registry, and
 ///    `ZfaTaskRunner(storage:, registry:, ownerId:)` its executor;
 ///  * `resumeAll()` is the runner's crash-recovery entry, answering one
-///    `ZfaTaskRecoveryOutcome` per interrupted task (Q26: recovery never
+///    `ZfaTaskResumeOutcome` per interrupted task (Q26: recovery never
 ///    aborts startup).
 ///
 /// Emission is 100% `package:code_builder` (zero `StringBuffer`),
@@ -617,7 +617,7 @@ final class BootstrapAstEmitter {
     });
   });
 
-  /// `resumeAll(ZfaContext)`: crash recovery, one [ZfaTaskRecoveryOutcome] per
+  /// `resumeAll(ZfaContext)`: crash recovery, one [ZfaTaskResumeOutcome] per
   /// interrupted task.
   ///
   /// Takes the caller's [ZfaContext] rather than minting a root one, so the
@@ -626,7 +626,7 @@ final class BootstrapAstEmitter {
   Method _resumeAllMethod() => Method((m) {
     m
       ..name = 'resumeAll'
-      ..returns = refer('Future<List<ZfaTaskRecoveryOutcome>>')
+      ..returns = refer('Future<List<ZfaTaskResumeOutcome>>')
       ..requiredParameters.add(
         Parameter((p) {
           p
