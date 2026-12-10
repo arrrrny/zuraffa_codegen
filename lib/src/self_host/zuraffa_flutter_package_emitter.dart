@@ -26,6 +26,16 @@ final class ZuraffaFlutterPackageEmitter {
   /// Creates an emitter.
   const ZuraffaFlutterPackageEmitter();
 
+  /// The canonical `zuraffa_flutter` repository URL the emitted pubspec
+  /// declares.
+  ///
+  /// `dart pub publish --dry-run` exits 65 when neither `homepage` nor
+  /// `repository` is present, and the emitted pubspec is emitter-owned: a
+  /// hand-added field is reverted by the next emit (issue #267 /
+  /// `arrrrny/zuraffa#2332`).
+  static const String _repositoryUrl =
+      'https://github.com/arrrrny/zuraffa_flutter';
+
   /// The runtime-only versioned adapters the Flutter facade depends on (never
   /// a tool-time package). `flutter` and `zuraffa` are emitted separately.
   static const Map<String, String> runtimeDependencies = <String, String>{
@@ -57,6 +67,7 @@ final class ZuraffaFlutterPackageEmitter {
       'description: Layer 3 Flutter facade generated from zuraffa_core by '
           'zuraffa_codegen.',
       'version: $coreVersion',
+      'repository: $_repositoryUrl',
       'environment:',
       '  sdk: ^3.11.0',
       '  flutter: \'>=3.0.0\'',

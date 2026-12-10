@@ -6,7 +6,8 @@
 /// `abstract class $<Name>` of getters, whose concrete class zorphy generates —
 /// so the emitted part is the source of truth, not a hand-maintained mirror.
 ///
-///  * **`$<Entity>DomainState extends ZfaFeatureState`** — normalized storage.
+///  * **`$<Entity>DomainState`** carrying a `ZfaFeatureState<Entity>` —
+///    normalized storage.
 ///    Its entities live in ID-keyed `AsyncSlice<T>` slices (`idle` /
 ///    `loading` / `ready` / `failed`), so one entity update fans out to every
 ///    view that keyed on that id.
@@ -75,10 +76,14 @@ class StatePlugin extends ZuraffaCodegenPlugin {
   /// The `@ZorphyState` domain-state root: an ID-keyed `AsyncSlice<T>`
   /// registry over [VpcFeature.entity].
   ///
-  /// `sliceFor` reads a slice by id; `bindEntity` writes one, keyed by the
-  /// entity's principal key read through its generated
-  /// `ZorphyEntityDescriptor` — the AOT-safe seam, never a `runtimeType`
-  /// switch.
+  /// **It carries a [ZfaFeatureState] instead of extending one.** The kernel's
+  /// normalized store is a `final` class with a descriptor-taking constructor
+  /// (`ZfaFeatureState({required descriptor})`), so it cannot be a superclass
+  /// of generated app code; it is composed as the `featureState` field, which
+  /// zorphy carries through the generated concrete state. `sliceFor` reads a
+  /// slice by id; `bindEntity` writes one through [put], keyed by the entity's
+  /// principal key read from its `ZorphyEntityDescriptor` inside the store —
+  /// the AOT-safe seam, never a `runtimeType` switch.
   Class domainStateClass(VpcFeature feature) {
     final entity = feature.entity;
     final sliceType = _asyncSliceOf(refer(entity));
@@ -86,15 +91,24 @@ class StatePlugin extends ZuraffaCodegenPlugin {
       (b) => b
         ..name = '\$${feature.domainStateClass}'
         ..abstract = true
-        ..extend = refer('ZfaFeatureState')
         ..annotations.add(refer('ZorphyState').call([]))
         ..methods.addAll([
+          Method(
+            (m) => m
+              ..name = 'featureState'
+              ..type = MethodType.getter
+              ..returns = TypeReference(
+                (t) => t
+                  ..symbol = 'ZfaFeatureState'
+                  ..types.add(refer(entity)),
+              ),
+          ),
           Method(
             (m) => m
               ..name = 'sliceFor'
               ..returns = _nullable(sliceType)
               ..requiredParameters.add(_positional('id', refer('String')))
-              ..body = Code('return slice<$entity>(id);'),
+              ..body = const Code('return featureState.get(id);'),
           ),
           Method(
             (m) => m
@@ -102,9 +116,10 @@ class StatePlugin extends ZuraffaCodegenPlugin {
               ..returns = refer('void')
               ..requiredParameters.add(_positional('entity', refer(entity)))
               ..body = Code(
-                'final id = $entity.descriptor.'
-                'principalKeyOf(entity).toString();\n'
-                'bind(id, AsyncSlice<$entity>.ready(entity));',
+                'featureState.put(\n'
+                '  entity,\n'
+                '  AsyncSlice<$entity>.ready(data: entity, isRefreshing: false),\n'
+                ');',
               ),
           ),
         ]),

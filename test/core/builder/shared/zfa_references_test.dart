@@ -55,14 +55,14 @@ void main() {
       expect(emitType(p), contains('ZorphyPatch<User>'));
     });
 
-    test('zfaContext and zfaReadonlySignal point at the kernel', () {
+    test('zfaContext and zfaSignal point at the kernel', () {
       final c = ZfaReferences.zfaContext();
       expect(c.url, SpecUrls.zuraffaCore);
       expect(emitType(c), contains('ZfaContext'));
-      final sig = ZfaReferences.zfaReadonlySignal('int') as TypeReference;
-      expect(sig.symbol, 'ZfaReadonlySignal');
+      final sig = ZfaReferences.zfaSignal('int') as TypeReference;
+      expect(sig.symbol, 'ZfaSignal');
       expect(sig.url, SpecUrls.zuraffaCore);
-      expect(emitType(sig), contains('ZfaReadonlySignal<int>'));
+      expect(emitType(sig), contains('ZfaSignal<int>'));
     });
   });
 }

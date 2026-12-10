@@ -48,6 +48,14 @@ final class ZuraffaPackageEmitter {
   /// Creates an emitter.
   const ZuraffaPackageEmitter();
 
+  /// The canonical `zuraffa` repository URL the emitted pubspec declares.
+  ///
+  /// `dart pub publish --dry-run` exits 65 when neither `homepage` nor
+  /// `repository` is present, and the emitted pubspec is emitter-owned: a
+  /// hand-added field is reverted by the next emit (issue #267 /
+  /// `arrrrny/zuraffa#2332`).
+  static const String _repositoryUrl = 'https://github.com/arrrrny/zuraffa';
+
   /// Plans every file of the `zuraffa` package, in sorted path order.
   ///
   /// The five axis factories own their file sets; this emitter composes the
@@ -65,15 +73,19 @@ final class ZuraffaPackageEmitter {
   }) {
     final files = <String, String>{};
     final coreVersion = manifest.coreVersion;
+    var capabilityProviders = const <CapabilityProvider>[];
 
     if (axes.contains(SelfHostAxis.capability)) {
+      capabilityProviders = CapabilityFactory.resolve(
+        manifest.capabilities
+            .map((capability) => capability.name)
+            .toList(growable: false),
+      );
       _addAll(
         files,
         const CapabilityFactory().emit(
           coreVersion: coreVersion,
-          capabilities: manifest.capabilities
-              .map((capability) => capability.name)
-              .toList(growable: false),
+          providers: capabilityProviders,
         ),
       );
     }
@@ -101,7 +113,11 @@ final class ZuraffaPackageEmitter {
 
     files['lib/zuraffa.dart'] = _barrel(manifest, files.keys);
     files['pubspec.yaml'] = _pubspec(manifest, files.values);
-    files['test/smoke_test.dart'] = _smokeTest(manifest, axes);
+    files['test/smoke_test.dart'] = _smokeTest(
+      manifest,
+      axes,
+      capabilityProviders,
+    );
 
     final paths = files.keys.toList()..sort();
     return [
@@ -170,6 +186,7 @@ final class ZuraffaPackageEmitter {
       'description: Layer 3 runtime facade generated from zuraffa_core by '
           'zuraffa_codegen.',
       'version: ${manifest.coreVersion}',
+      'repository: $_repositoryUrl',
       'environment:',
       '  sdk: ^3.11.0',
       'dependencies:',
@@ -252,34 +269,70 @@ final class ZuraffaPackageEmitter {
     return _withHeader(manifest, CodeBuilderFactory.emit(library));
   }
 
+  /// One compiling assertion per probe-able capability provider, so the
+  /// emitted smoke test exercises only symbols the emitted facade declares.
+  ///
+  /// A provider is absent when its constructor needs a caller-supplied value
+  /// (`VirtualClockProvider(nowMs)`, `SeededRandomIdProvider(seed)`,
+  /// `PersistedSessionProvider(tokens)`) and its no-arg sibling carries the
+  /// capability's probe instead; an absent provider is still emitted, just not
+  /// asserted.
+  static const Map<CapabilityProvider, String> _kProviderProbes =
+      <CapabilityProvider, String>{
+        CapabilityProvider.systemClock:
+            'expect(const SystemClockProvider().now(), isA<DateTime>());',
+        CapabilityProvider.uuidRandomId:
+            'expect(const UuidRandomIdProvider().nextId(), isA<String>());',
+        CapabilityProvider.sha256CryptoHash:
+            'expect(const Sha256CryptoHashProvider().sha256(<int>[1, 2, 3]), '
+            'isA<String>());',
+        CapabilityProvider.mapI18n:
+            "expect(const MapI18nProvider(<String, String>{'k': 'v'}).t('k'), "
+            "'v');",
+        CapabilityProvider.inMemorySession:
+            "expect(InMemorySessionProvider().read('k'), isNull);",
+      };
+
   /// The emitted `test/smoke_test.dart`: passing tests that import the facade
   /// barrel, so the package's own `dart test` is green (issue #128). It asserts
-  /// the curated core surface (`ZfaContext.root()`) — selection-independent —
-  /// and, when the capability axis is part of [axes], exercises one real
-  /// emitted axis symbol (`SystemClockProvider`), because an axis-provider case
-  /// has to be a symbol that this selection actually emitted (issue #201).
-  String _smokeTest(Manifest manifest, Set<SelfHostAxis> axes) =>
-      '${_header(manifest.coreVersion)}\n\n'
-      "import 'package:test/test.dart';\n"
-      "import '${SpecUrls.zuraffa}';\n"
-      '\n'
-      'void main() {\n'
-      "  test('the facade exposes the curated core surface', () {\n"
-      '    expect(ZfaContext.root(), isA<ZfaContext>());\n'
-      '  });\n'
-      '${_capabilitySmoke(axes)}'
-      '}\n';
-
-  /// The axis-provider smoke case: emitted only when the capability axis is
-  /// selected, since both the assertion and `SystemClockProvider` itself belong
-  /// to that axis (issue #201).
-  String _capabilitySmoke(Set<SelfHostAxis> axes) =>
-      axes.contains(SelfHostAxis.capability)
-      ? '\n'
-            "  test('the facade wires a real emitted axis provider', () {\n"
-            '    expect(const SystemClockProvider().now(), isA<DateTime>());\n'
-            '  });\n'
-      : '';
+  /// the curated core surface (`ZfaContext.root()`) and exercises one real
+  /// emitted symbol per probe-able [providers] entry ([_kProviderProbes]), so
+  /// the test proves the facade surface the axis factories compose rather than
+  /// core alone — and never names a provider the manifest did not emit. The
+  /// probe set is empty unless the capability axis is part of [axes]: a probe
+  /// names a symbol only that axis emits (issue #201).
+  String _smokeTest(
+    Manifest manifest,
+    Set<SelfHostAxis> axes,
+    List<CapabilityProvider> providers,
+  ) {
+    final probes = axes.contains(SelfHostAxis.capability)
+        ? providers
+              .map((provider) => _kProviderProbes[provider])
+              .nonNulls
+              .toList(growable: false)
+        : const <String>[];
+    final lines = <String>[
+      _header(manifest.coreVersion),
+      '',
+      "import 'package:test/test.dart';",
+      "import '${SpecUrls.zuraffa}';",
+      '',
+      'void main() {',
+      "  test('the facade exposes the curated core surface', () {",
+      '    expect(ZfaContext.root(), isA<ZfaContext>());',
+      '  });',
+      if (probes.isNotEmpty) ...[
+        '',
+        "  test('the facade wires the emitted axis providers', () {",
+        for (final probe in probes) '    $probe',
+        '  });',
+      ],
+      '}',
+      '',
+    ];
+    return lines.join('\n');
+  }
 
   /// Adds every content-bearing [ops] entry to [files], skipping any operation
   /// that carries no content — the single guard the five axis loops share so
