@@ -24,6 +24,7 @@ lib/src/testing/fault_injecting_datasource.dart
 lib/src/testing/fault_injecting_provider.dart
 lib/src/testing/world_differential_gate.dart
 lib/src/testing/zfa_proof_harness.dart
+lib/src/version.dart
 lib/zuraffa.dart
 lib/zuraffa_testing.dart
 pubspec.yaml

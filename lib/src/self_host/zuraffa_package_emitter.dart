@@ -120,6 +120,7 @@ final class ZuraffaPackageEmitter {
       );
     }
 
+    files['lib/src/version.dart'] = _version(manifest);
     files['lib/zuraffa.dart'] = _barrel(manifest, files.keys);
     files['pubspec.yaml'] = _pubspec(manifest, files.values);
     files['test/smoke_test.dart'] = _smokeTest(
@@ -371,6 +372,31 @@ final class ZuraffaPackageEmitter {
   /// Prepends the `proof.v2` provenance header to [source].
   String _withHeader(Manifest manifest, String source) =>
       '${_header(manifest.coreVersion)}\n\n$source';
+
+  /// The emitted version constants.
+  ///
+  /// The Layer 3 repo's publish gate extracts the `version` constant by
+  /// matching its assignment text and refuses to publish when it disagrees with
+  /// `pubspec.yaml`. That makes the constant load-bearing, so it has to be
+  /// emitter output like everything else under `lib/` — it was not: a
+  /// hand-written `lib/src/version.dart` lived inside the generated package and
+  /// only `verify --strict` ever noticed it.
+  ///
+  /// The doc comments deliberately avoid reproducing the matcher pattern: the
+  /// gate reads a repeating line as the version (measured in the Layer 3 repo).
+  String _version(Manifest manifest) =>
+      '${_header(manifest.coreVersion)}\n\n'
+      '/// Version constants for the `zuraffa` facade.\n'
+      '///\n'
+      '/// In lockstep with `pubspec.yaml`: the publish gate reads this constant\n'
+      '/// and refuses a release whose two sources disagree.\n'
+      'library;\n'
+      '\n'
+      '/// The package version of `zuraffa` (prerelease line `8.0.0-dev.N`).\n'
+      "const String version = '${manifest.coreVersion}';\n"
+      '\n'
+      '/// The same value under the name the rest of the fleet uses.\n'
+      'const String packageVersion = version;\n';
 
   /// The two-line `proof.v2` provenance header.
   String _header(String coreVersion) =>
