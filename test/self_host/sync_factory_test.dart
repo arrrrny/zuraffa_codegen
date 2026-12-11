@@ -428,10 +428,6 @@ final class DocPatch implements ZorphyPatch<Doc> {
   bool get isNotEmpty => !isEmpty;
 
   @override
-  Set<String> get changedPaths =>
-      changes.keys.map((key) => '/$key').toSet();
-
-  @override
   Doc apply(Doc target) => Doc(
     id: changes['id'] as String? ?? target.id,
     title: changes['title'] as String? ?? target.title,
@@ -485,10 +481,6 @@ final class CompositePatch implements ZorphyPatch<CompositeDoc> {
 
   @override
   bool get isNotEmpty => !isEmpty;
-
-  @override
-  Set<String> get changedPaths =>
-      changes.keys.map((key) => '/$key').toSet();
 
   @override
   CompositeDoc apply(CompositeDoc target) => target;

@@ -372,10 +372,6 @@ final class _WirePatch implements ZorphyPatch<List<int>> {
   bool get isNotEmpty => !isEmpty;
 
   @override
-  Set<String> get changedPaths =>
-      wire.keys.map((key) => '/$key').toSet();
-
-  @override
   List<int> apply(List<int> target) => target;
 
   @override
