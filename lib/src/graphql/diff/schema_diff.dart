@@ -159,7 +159,7 @@ class SchemaDiffer {
     GraphQLType newType,
     List<SchemaChange> changes,
   ) {
-    if (!(oldType is GraphQLEnumType && newType is GraphQLEnumType)) {
+    if (oldType is GraphQLEnumType && newType is GraphQLEnumType) {
       _diffEnums(oldType, newType, changes);
     }
     if (oldType is GraphQLUnionType && newType is GraphQLUnionType) {
