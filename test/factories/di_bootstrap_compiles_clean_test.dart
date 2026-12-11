@@ -225,6 +225,9 @@ final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
       <Field<Widget, Object?>>[fields.first];
 
   @override
+  List<ZorphyIndex<Widget>> get indexes => const <ZorphyIndex<Widget>>[];
+
+  @override
   ZorphyPatch<Widget> diff(Widget previous, Widget next) => const WidgetPatch();
 
   @override
@@ -264,6 +267,18 @@ final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
   };
 
   @override
+  ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) {
+    final Object? id = key['id'];
+    if (id is! String) {
+      return BoundaryErr<Object?>(
+        targetType: 'Widget',
+        violations: const <FieldViolation>[],
+      );
+    }
+    return BoundaryOk<Object?>(id);
+  }
+
+  @override
   ZorphyBoundaryResult<void> validateKey(Widget entity) =>
       const BoundaryOk<void>(null);
 
@@ -299,6 +314,9 @@ final class WidgetPatch implements ZorphyPatch<Widget> {
 
   @override
   Map<String, Object?> toWire() => <String, Object?>{};
+
+  @override
+  Set<String> get changedPaths => const <String>{};
 }
 
 /// Probes the kernel's owner port by name: the emitted bootstrap reads its
