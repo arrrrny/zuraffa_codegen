@@ -131,7 +131,8 @@ void main() {
     });
   });
 
-  test('the coordinator stores workers under erased bounds, never dynamic', () {
+  test('the coordinator stores registrations under erased bounds, never '
+      'dynamic', () {
     final unit = unitOf(SyncFactory.coordinatorPath);
     expect(
       unit.toSource(),
@@ -139,7 +140,15 @@ void main() {
       reason: 'ZFA011 forbids a dynamic annotation',
     );
 
-    final coordinator = unit.declarations.whereType<ClassDeclaration>().single;
+    final classes = unit.declarations
+        .whereType<ClassDeclaration>()
+        .map((d) => d.namePart.typeName.lexeme)
+        .toList();
+    expect(classes, <String>['ZfaSyncRegistration', 'ZfaSyncCoordinator']);
+
+    final coordinator = unit.declarations
+        .whereType<ClassDeclaration>()
+        .singleWhere((d) => d.namePart.typeName.lexeme == 'ZfaSyncCoordinator');
     final fieldTypes = <String, String>{
       for (final field
           in coordinator.body.members.whereType<FieldDeclaration>())
@@ -147,11 +156,11 @@ void main() {
           variable.name.lexeme: field.fields.type?.toSource() ?? '',
     };
     expect(
-      fieldTypes['_workers'],
-      'Map<String, ZfaSyncWorker<ZorphyEntityBase<Object?>, Object?>>',
+      fieldTypes['_registrations'],
+      'Map<String, ZfaSyncRegistration<ZorphyEntityBase<Object?>, Object?>>',
       reason:
-          'the multi-entity map must accept a worker of any entity through '
-          'erased bounds, so a mixed set needs no dynamic',
+          'the multi-entity map must accept a registration of any entity '
+          'through erased bounds, so a mixed set needs no dynamic',
     );
     expect(fieldTypes['_pool'], 'ZfaPool');
   });
@@ -258,6 +267,7 @@ void main() {
         'ZfaSyncOutcome',
         'ZfaSyncEntityReport',
         'ZfaSyncReport',
+        'ZfaSyncRegistration',
         'ZfaSyncCoordinator',
         'InMemorySyncTransport',
         'HttpJsonSyncTransport',
@@ -571,14 +581,23 @@ ZfaSyncOutbox<Doc, String> newOutbox() => ZfaSyncOutbox<Doc, String>(
   createdAtMillis: () => 1,
 );
 
-ZfaSyncWorker<Doc, String> newWorker(
-  ZfaSyncOutbox<Doc, String> outbox,
-  ZfaSyncTransport<Doc, String> transport,
-) => ZfaSyncWorker<Doc, String>(
+/// A registration erased to the coordinator's map bound, the same covariance a
+/// generated app relies on: a concrete entity narrows to
+/// `ZorphyEntityBase<Object?>`.
+ZfaSyncRegistration<ZorphyEntityBase<Object?>, Object?> newRegistration<
+  T extends ZorphyEntityBase<K>,
+  K
+>(
+  ZfaSyncOutbox<T, K> outbox,
+  ZfaSyncTransport<T, K> transport,
+) => ZfaSyncRegistration<T, K>(
+  worker: ZfaSyncWorker<T, K>(
+    outbox: outbox,
+    clock: FixedClock(DateTime.utc(2026, 12, 11)),
+    transport: transport,
+    policy: const ZfaSyncDrainPolicy.manual(),
+  ),
   outbox: outbox,
-  clock: FixedClock(DateTime.utc(2026, 12, 11)),
-  transport: transport,
-  policy: const ZfaSyncDrainPolicy.manual(),
 );
 
 void main() {
@@ -1048,6 +1067,27 @@ void main() {
     });
   });
 
+  group('deliveredFromPendingDelta', () {
+    test('counts the keys the queue no longer holds', () {
+      expect(
+        deliveredFromPendingDelta(
+          <Object?>{'doc-1', 'doc-2'},
+          <Object?>{'doc-2'},
+        ),
+        1,
+      );
+      expect(
+        deliveredFromPendingDelta(
+          <Object?>{'doc-1'},
+          <Object?>{'doc-1', 'doc-2'},
+        ),
+        0,
+        reason: 'a concurrent enqueue grows the queue, never the delta',
+      );
+      expect(deliveredFromPendingDelta(<Object?>{}, <Object?>{}), 0);
+    });
+  });
+
   group('ZfaSyncCoordinator', () {
     test('one tick drains two entities and reports each outcome', () async {
       final docs = newOutbox();
@@ -1059,10 +1099,12 @@ void main() {
       final tags = newOutbox();
       final docsTransport = InMemorySyncTransport<Doc, String>();
       final tagsTransport = InMemorySyncTransport<Doc, String>();
-      final coordinator = ZfaSyncCoordinator(<String, ZfaSyncWorker<ZorphyEntityBase<Object?>, Object?>>{
-        'Doc': newWorker(docs, docsTransport) as ZfaSyncWorker<ZorphyEntityBase<Object?>, Object?>,
-        'Tag': newWorker(tags, tagsTransport) as ZfaSyncWorker<ZorphyEntityBase<Object?>, Object?>,
-      });
+      final coordinator = ZfaSyncCoordinator(
+        <String, ZfaSyncRegistration<ZorphyEntityBase<Object?>, Object?>>{
+          'Doc': newRegistration(docs, docsTransport),
+          'Tag': newRegistration(tags, tagsTransport),
+        },
+      );
 
       final report = await coordinator.tick();
       expect(report.entries.keys, unorderedEquals(<String>['Doc', 'Tag']));
@@ -1090,16 +1132,17 @@ void main() {
         const DocPatch(<String, Object?>{'title': 'local'}),
         requestId: 'r2',
       );
-      final coordinator = ZfaSyncCoordinator(<String, ZfaSyncWorker<ZorphyEntityBase<Object?>, Object?>>{
-        'Doc': newWorker(
-          failing,
-          InMemorySyncTransport<Doc, String>(
-            failWith: AppFailure.network(message: 'offline'),
+      final coordinator = ZfaSyncCoordinator(
+        <String, ZfaSyncRegistration<ZorphyEntityBase<Object?>, Object?>>{
+          'Doc': newRegistration(
+            failing,
+            InMemorySyncTransport<Doc, String>(
+              failWith: AppFailure.network(message: 'offline'),
+            ),
           ),
-        ) as ZfaSyncWorker<ZorphyEntityBase<Object?>, Object?>,
-        'Tag': newWorker(working, InMemorySyncTransport<Doc, String>())
-            as ZfaSyncWorker<ZorphyEntityBase<Object?>, Object?>,
-      });
+          'Tag': newRegistration(working, InMemorySyncTransport<Doc, String>()),
+        },
+      );
 
       final report = await coordinator.tick();
       expect(report.entries['Doc']!.outcome, ZfaSyncOutcome.deferred);
@@ -1124,9 +1167,8 @@ void main() {
       );
       final seen = <ZfaSyncEntityReport>[];
       final coordinator = ZfaSyncCoordinator(
-        <String, ZfaSyncWorker<ZorphyEntityBase<Object?>, Object?>>{
-          'Doc': newWorker(outbox, remote)
-              as ZfaSyncWorker<ZorphyEntityBase<Object?>, Object?>,
+        <String, ZfaSyncRegistration<ZorphyEntityBase<Object?>, Object?>>{
+          'Doc': newRegistration(outbox, remote),
         },
         onConflict: seen.add,
       );
@@ -1141,10 +1183,59 @@ void main() {
       expect(await outbox.pendingCount, 1, reason: 'the queue is kept');
     });
 
+    test('a mixed tick reports the clean key it delivered beside the conflict',
+        () async {
+      final outbox = newOutbox();
+      await outbox.enqueue(
+        'doc-1',
+        const DocPatch(<String, Object?>{'title': 'local'}),
+        requestId: 'r1',
+      );
+      await outbox.enqueue(
+        'doc-2',
+        const DocPatch(<String, Object?>{'title': 'local'}),
+        requestId: 'r2',
+      );
+      final remote = InMemorySyncTransport<Doc, String>(
+        remote: <String, ZorphyPatch<Doc>>{
+          'doc-1': const DocPatch(<String, Object?>{'title': 'remote'}),
+        },
+      );
+      final seen = <ZfaSyncEntityReport>[];
+      final coordinator = ZfaSyncCoordinator(
+        <String, ZfaSyncRegistration<ZorphyEntityBase<Object?>, Object?>>{
+          'Doc': newRegistration(outbox, remote),
+        },
+        onConflict: seen.add,
+      );
+
+      final pendingBefore = await outbox.pendingCount;
+      final report = await coordinator.tick();
+      final accepted = remote.pushed.fold<int>(
+        0,
+        (total, batch) => total + batch.length,
+      );
+      final pendingAfter = await outbox.pendingCount;
+
+      expect(report.entries['Doc']!.outcome, ZfaSyncOutcome.conflicted);
+      expect(report.conflicts.map((r) => r.entityType), <String>['Doc']);
+      expect(seen.single.entityType, 'Doc');
+      expect(
+        pendingBefore - pendingAfter,
+        accepted,
+        reason: 'a queued entry leaves only when the transport accepted it',
+      );
+      expect(
+        report.entries['Doc']!.delivered,
+        accepted,
+        reason: 'a mixed tick delivered $accepted patch(es) and must report it',
+      );
+    });
+
     test('a zero concurrency is refused by the pool', () async {
       expect(
         () => ZfaSyncCoordinator(
-          const <String, ZfaSyncWorker<ZorphyEntityBase<Object?>, Object?>>{},
+          const <String, ZfaSyncRegistration<ZorphyEntityBase<Object?>, Object?>>{},
           concurrency: 0,
         ),
         throwsA(anything),
@@ -1153,7 +1244,7 @@ void main() {
 
     test('a tick over an empty coordinator is an empty report', () async {
       final report = await ZfaSyncCoordinator(
-        const <String, ZfaSyncWorker<ZorphyEntityBase<Object?>, Object?>>{},
+        const <String, ZfaSyncRegistration<ZorphyEntityBase<Object?>, Object?>>{},
       ).tick();
       expect(report.entries, isEmpty);
       expect(report.ok, isTrue);

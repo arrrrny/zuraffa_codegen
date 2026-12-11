@@ -145,7 +145,8 @@ final class SyncFactory {
               '///',
               '/// Its queue is kept intact so the app can surface a resolution',
               '/// UI; the conflict is published through the coordinator\'s',
-              '/// sink.',
+              '/// sink. A tick may still have pushed clean keys first: read',
+              '/// [ZfaSyncEntityReport.delivered] for that count.',
             ]),
         ),
         EnumValue(
@@ -199,9 +200,15 @@ final class SyncFactory {
             ..modifier = FieldModifier.final$
             ..type = refer('int')
             ..docs.addAll([
-              '/// How many merged patches reached the remote.',
+              '/// How many merged patches reached the remote in this tick.',
               '///',
-              '/// `0` unless [outcome] is `ZfaSyncOutcome.flushed`.',
+              '/// Counted per outcome: `ZfaSyncOutcome.flushed` reports the',
+              '/// merged batch\'s keys, and a `ZfaSyncOutcome.conflicted` tick',
+              '/// reports the keys the queue no longer holds after the tick',
+              '/// (the clean keys it still pushed before the conflict',
+              '/// surfaced). The kernel answers a mixed drain with the',
+              '/// conflict `Err` alone, so the coordinator counts retired',
+              '/// keys rather than trusting that answer.',
             ]),
         ),
         Field(
@@ -374,7 +381,83 @@ final class SyncFactory {
         _annotationImport(),
         _relativeImport('zfa_sync_report.dart'),
       ])
-      ..body.add(_coordinatorClass()),
+      ..body.addAll([
+        _registrationClass(),
+        _coordinatorClass(),
+        _deliveredHelper(),
+      ]),
+  );
+
+  /// `ZfaSyncRegistration` — one outbox paired with the worker draining it.
+  ///
+  /// The coordinator needs the outbox beside the worker: the kernel answers a
+  /// mixed drain with the conflict `Err` alone, so the delivered count is only
+  /// knowable as the queue's pending delta around the tick.
+  Class _registrationClass() => Class(
+    (b) => b
+      ..name = 'ZfaSyncRegistration'
+      ..modifier = ClassModifier.final$
+      ..types.addAll([_entityTypeParam(), _keyTypeParam()])
+      ..docs.addAll([
+        '/// One outbox and the worker draining it, registered under a',
+        '/// coordinator key.',
+        '///',
+        '/// Pairing them in one value keeps the two from drifting: a worker',
+        '/// without its outbox cannot report what a tick delivered, and an',
+        '/// outbox without its worker has nothing to drain.',
+        '///',
+        '/// The pairing is a caller contract, not a checked invariant:',
+        '/// `ZfaSyncWorker` keeps its outbox private, so a mismatched pair',
+        '/// cannot be asserted against until the kernel exposes it.',
+      ])
+      ..fields.addAll([
+        Field(
+          (f) => f
+            ..name = 'worker'
+            ..modifier = FieldModifier.final$
+            ..type = refer('ZfaSyncWorker<T, K>')
+            ..docs.add('/// The worker draining [outbox].'),
+        ),
+        Field(
+          (f) => f
+            ..name = 'outbox'
+            ..modifier = FieldModifier.final$
+            ..type = refer('ZfaSyncOutbox<T, K>')
+            ..docs.addAll([
+              '/// The queue [worker] drains.',
+              '///',
+              '/// Read for its pending keys around a tick: a mixed drain',
+              '/// retires the clean keys it pushed, so the key delta is the',
+              '/// delivered count the tick\'s `Err` does not carry. Each read',
+              '/// is a whole-queue snapshot (`pendingKeys` decodes every',
+              '/// pending entry), so a tick costs two full queue reads per',
+              '/// entity; the storage contract offers no keyed count to ask',
+              '/// instead.',
+            ]),
+        ),
+      ])
+      ..constructors.add(
+        Constructor(
+          (c) => c
+            ..constant = true
+            ..optionalParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'worker'
+                  ..named = true
+                  ..required = true
+                  ..toThis = true,
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'outbox'
+                  ..named = true
+                  ..required = true
+                  ..toThis = true,
+              ),
+            ]),
+        ),
+      ),
   );
 
   /// `ZfaSyncCoordinator` — one drain policy over every registered outbox.
@@ -392,14 +475,32 @@ final class SyncFactory {
         '/// `tick` drains every outbox in parallel under a `ZfaPool` and folds',
         '/// each outbox\'s own result into a `ZfaSyncReport`. A failure on one',
         '/// entity never short-circuits another.',
+        '///',
+        '/// **A mixed tick is counted, not trusted.** Once the kernel reports',
+        '/// a conflict beside the drain instead of aborting it, a tick can',
+        '/// push clean keys and still answer the conflict `Err` — the pushed',
+        '/// subset is in neither the return value nor the failure. The',
+        '/// coordinator therefore reads each outbox\'s pending keys around',
+        '/// the tick: a key the queue no longer holds is a delivered patch,',
+        '/// and the entries a conflict keeps queued leave the delta',
+        '/// untouched.',
+        '///',
+        '/// The delta assumes a quiescent queue for the outbox: one drainer',
+        '/// per outbox and no enqueue overlapping the tick. A concurrent',
+        '/// drain can retire keys this tick did not push (over-count), and',
+        '/// an enqueue that re-queues a key the tick just retired',
+        '/// under-counts it; the count is best-effort attribution, never a',
+        '/// lease.',
       ])
       ..fields.addAll([
         Field(
           (f) => f
-            ..name = '_workers'
+            ..name = '_registrations'
             ..modifier = FieldModifier.final$
-            ..type = refer(_erasedWorker)
-            ..docs.add('/// The registered workers, by entity-type key.'),
+            ..type = refer(_erasedRegistration)
+            ..docs.add(
+              '/// The registered outboxes and workers, by entity key.',
+            ),
         ),
         Field(
           (f) => f
@@ -426,8 +527,12 @@ final class SyncFactory {
         Constructor(
           (c) => c
             ..docs.addAll([
-              '/// Creates a coordinator over [workers], admitting at most',
-              '/// [concurrency] drains at a time.',
+              '/// Creates a coordinator over [registrations], admitting at',
+              '/// most [concurrency] drains at a time.',
+              '///',
+              '/// Each registration pairs an outbox with the worker draining',
+              '/// it, because a mixed tick\'s delivered count is read from the',
+              '/// outbox\'s pending delta rather than from the tick\'s answer.',
               '///',
               '/// [concurrency] must be at least 1: `ZfaPool` refuses a smaller',
               '/// bound, and a zero-width pool could never drain anything.',
@@ -435,8 +540,8 @@ final class SyncFactory {
             ..requiredParameters.add(
               Parameter(
                 (p) => p
-                  ..name = 'workers'
-                  ..type = refer(_erasedWorker),
+                  ..name = 'registrations'
+                  ..type = refer(_erasedRegistration),
               ),
             )
             ..optionalParameters.addAll([
@@ -455,7 +560,7 @@ final class SyncFactory {
               ),
             ])
             ..initializers.addAll([
-              Code('_workers = workers'),
+              Code('_registrations = registrations'),
               Code('_onConflict = onConflict'),
               Code('_pool = ZfaPool(concurrency)'),
             ]),
@@ -476,9 +581,11 @@ final class SyncFactory {
               '/// failure and would hide every sibling\'s outcome.',
             ])
             ..body = Code(
-              'final names = _workers.keys.toList(growable: false);\n'
+              'final names = _registrations.keys.toList(growable: false);\n'
               'final reports = await Future.wait(\n'
-              '  names.map((name) => _drainOne(name, _workers[name]!)),\n'
+              '  names.map(\n'
+              '    (name) => _drainOne(name, _registrations[name]!),\n'
+              '  ),\n'
               ');\n'
               'return ZfaSyncReport(<String, ZfaSyncEntityReport>{\n'
               '  for (final report in reports) report.entityType: report,\n'
@@ -498,17 +605,22 @@ final class SyncFactory {
               ),
               Parameter(
                 (p) => p
-                  ..name = 'worker'
-                  ..type = refer(_erasedWorkerValue),
+                  ..name = 'registration'
+                  ..type = refer(_erasedRegistrationValue),
               ),
             ])
             ..body = Code(
               '// Fold INSIDE the pool callback: withResource wraps the callback\n'
               '// return in its own Result, so returning a Result here would\n'
               '// double-wrap and fail to compile.\n'
-              'final pooled = await _pool.withResource(\n'
-              '  () async => _fold(name, await worker.tick()),\n'
-              ');\n'
+              'final pooled = await _pool.withResource(() async {\n'
+              '  final pendingBefore =\n'
+              '      (await registration.outbox.pendingKeys).toSet();\n'
+              '  // Two whole-queue snapshots per entity and tick: the storage\n'
+              '  // contract has no keyed count to read instead.\n'
+              '  final result = await registration.worker.tick();\n'
+              '  return _fold(name, registration, pendingBefore, result);\n'
+              '});\n'
               'final report = switch (pooled) {\n'
               '  Ok<ZfaSyncEntityReport, AppFailure>(:final value) => value,\n'
               '  Err<ZfaSyncEntityReport, AppFailure>(:final failure) =>\n'
@@ -527,12 +639,23 @@ final class SyncFactory {
         Method(
           (m) => m
             ..name = '_fold'
-            ..returns = refer('ZfaSyncEntityReport')
+            ..returns = refer('Future<ZfaSyncEntityReport>')
+            ..modifier = MethodModifier.async
             ..requiredParameters.addAll([
               Parameter(
                 (p) => p
                   ..name = 'name'
                   ..type = refer('String'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'registration'
+                  ..type = refer(_erasedRegistrationValue),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'pendingBefore'
+                  ..type = refer('Set<Object?>'),
               ),
               Parameter(
                 (p) => p
@@ -552,11 +675,27 @@ final class SyncFactory {
               '    );\n'
               '  case Err<$_patches, AppFailure>(:final failure):\n'
               '    final conflicted = failure is ConflictFailure;\n'
+              '    // A mixed drain retires the clean keys and still answers the\n'
+              '    // conflict Err, so the delivered count is the key delta: a\n'
+              '    // conflicting entry stays queued and never shrinks it.\n'
+              '    var delivered = 0;\n'
+              '    if (conflicted) {\n'
+              '      try {\n'
+              '        delivered = deliveredFromPendingDelta(\n'
+              '          pendingBefore,\n'
+              '          (await registration.outbox.pendingKeys).toSet(),\n'
+              '        );\n'
+              '      } on Object {\n'
+              '        // The conflict already happened: a failed queue read\n'
+              '        // must not reclassify the report as deferred.\n'
+              '      }\n'
+              '    }\n'
               '    return ZfaSyncEntityReport(\n'
               '      name,\n'
               '      conflicted\n'
               '          ? ZfaSyncOutcome.conflicted\n'
               '          : ZfaSyncOutcome.deferred,\n'
+              '      delivered: delivered,\n'
               '      failure: conflicted ? null : failure,\n'
               '    );\n'
               '}\n',
@@ -575,6 +714,41 @@ final class SyncFactory {
             ..body = Code('return _pool.close();'),
         ),
       ]),
+  );
+
+  /// `deliveredFromPendingDelta` — the arithmetic a conflicted tick counts.
+  ///
+  /// Extracted from the coordinator so the regression is pinned by a direct
+  /// unit test on the committed kernel: a conflict aborts the drain there, so
+  /// an end-to-end mixed tick cannot tell the fix from its absence.
+  Method _deliveredHelper() => Method(
+    (m) => m
+      ..name = 'deliveredFromPendingDelta'
+      ..returns = refer('int')
+      ..requiredParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'before'
+            ..type = refer('Set<Object?>'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'after'
+            ..type = refer('Set<Object?>'),
+        ),
+      ])
+      ..lambda = true
+      ..docs.addAll([
+        '/// The delivered count of a conflicted tick: the keys pending',
+        '/// before the tick that the queue no longer holds.',
+        '///',
+        '/// A key retires only when every entry queued for it did, so the',
+        '/// count is in the same unit as a flushed tick\'s merged-key count.',
+        '/// It assumes a quiescent queue: a concurrent drain retiring keys',
+        '/// this tick did not push over-counts, and an enqueue racing a',
+        '/// retire under-counts.',
+      ])
+      ..body = Code('before.difference(after).length'),
   );
 
   // ---------------------------------------------------------------------------
@@ -1271,13 +1445,15 @@ final class SyncFactory {
   // Shared reference helpers
   // ---------------------------------------------------------------------------
 
-  /// The erased worker bound a coordinator map stores, so one map holds a
-  /// worker of any entity type without `dynamic` (ZFA011).
-  String get _erasedWorker =>
-      'Map<String, ZfaSyncWorker<$_entityBase, Object?>>';
+  /// The erased registration bound a coordinator map stores, so one map holds
+  /// a registration of any entity type without `dynamic` (ZFA011).
+  String get _erasedRegistration =>
+      'Map<String, ZfaSyncRegistration<$_entityBase, Object?>>';
 
-  /// The erased worker value type, named once for the parameter and field.
-  String get _erasedWorkerValue => 'ZfaSyncWorker<$_entityBase, Object?>';
+  /// The erased registration value type, named once for the parameter and
+  /// field.
+  String get _erasedRegistrationValue =>
+      'ZfaSyncRegistration<$_entityBase, Object?>';
 
   /// The erased entity bound.
   String get _entityBase => 'ZorphyEntityBase<Object?>';
