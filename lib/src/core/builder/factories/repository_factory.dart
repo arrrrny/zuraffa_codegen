@@ -38,6 +38,14 @@ abstract final class RepositoryFactory {
     String mechanism, {
     EntityKey key = const EntityKey.scalar(),
   }) {
+    if (key.composite) {
+      throw ArgumentError.value(
+        key.components,
+        'key',
+        'the $mechanism backend addresses one row by a scalar id, so a '
+            'composite principal key cannot be threaded through it',
+      );
+    }
     final path = snakeCase(entityType);
     final methods = <Method>[
       _override(

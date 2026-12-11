@@ -58,7 +58,7 @@ void main() {
     test(
       'a composite key is one typed argument on every addressing method',
       () {
-        const key = EntityKey(
+        final key = EntityKey(
           type: 'ListingKey',
           components: ['sellerId', 'sku'],
         );

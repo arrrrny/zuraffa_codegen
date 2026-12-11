@@ -2,6 +2,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/repository_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/shared/entity_key.dart';
 
 String emit(Spec spec) => CodeBuilderFactory.emit(spec);
 
@@ -76,6 +77,18 @@ void main() {
     test('emission is deterministic', () {
       String make() => emit(RepositoryFactory.dataSource('User', 'Remote'));
       expect(make(), equals(make()));
+    });
+
+    test('dataSource refuses a composite key the scalar backend cannot address', () {
+      final composite = EntityKey(
+        type: 'ListingKey',
+        components: ['sellerId', 'sku'],
+      );
+
+      expect(
+        () => RepositoryFactory.dataSource('Listing', 'Remote', key: composite),
+        throwsA(isA<ArgumentError>()),
+      );
     });
   });
 }

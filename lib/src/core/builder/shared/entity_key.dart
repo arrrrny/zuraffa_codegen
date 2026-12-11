@@ -12,7 +12,12 @@ library;
 class EntityKey {
   /// Creates a key of [type] over the identity [components], in declaration
   /// order.
-  const EntityKey({required this.type, required this.components});
+  ///
+  /// [components] is copied into an unmodifiable list: a key is a value, and
+  /// a caller mutating the list after a plugin stored the key would change
+  /// what that plugin addresses.
+  EntityKey({required this.type, required List<String> components})
+    : components = List.unmodifiable(components);
 
   /// The one-field default: a `String` field named `id`.
   const EntityKey.scalar([this.type = 'String']) : components = const ['id'];
@@ -35,4 +40,21 @@ class EntityKey {
   /// read is `getByKey` and the key type makes a partial argument a compile
   /// error.
   String get readName => composite ? 'getByKey' : 'getById';
+
+  @override
+  bool operator ==(Object other) =>
+      other is EntityKey &&
+      other.type == type &&
+      _sameComponents(other.components, components);
+
+  @override
+  int get hashCode => Object.hash(type, Object.hashAll(components));
+}
+
+bool _sameComponents(List<String> first, List<String> second) {
+  if (first.length != second.length) return false;
+  for (var index = 0; index < first.length; index++) {
+    if (first[index] != second[index]) return false;
+  }
+  return true;
 }

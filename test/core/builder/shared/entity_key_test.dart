@@ -21,7 +21,7 @@ void main() {
   });
 
   test('two components are composite and read by key', () {
-    const key = EntityKey(type: 'ListingKey', components: ['sellerId', 'sku']);
+    final key = EntityKey(type: 'ListingKey', components: ['sellerId', 'sku']);
 
     expect(key.composite, isTrue);
     expect(key.readName, 'getByKey');
@@ -29,9 +29,44 @@ void main() {
   });
 
   test('one component is never composite, whatever its type', () {
-    const key = EntityKey(type: 'OrderId', components: ['orderId']);
+    final key = EntityKey(type: 'OrderId', components: ['orderId']);
 
     expect(key.composite, isFalse);
     expect(key.readName, 'getById');
+  });
+
+  test('two keys over the same type and components are equal', () {
+    final first = EntityKey(
+      type: 'ListingKey',
+      components: ['sellerId', 'sku'],
+    );
+    final second = EntityKey(
+      type: 'ListingKey',
+      components: ['sellerId', 'sku'],
+    );
+
+    expect(first, equals(second));
+    expect(first.hashCode, equals(second.hashCode));
+  });
+
+  test('keys differing by type or component order are not equal', () {
+    final base = EntityKey(type: 'ListingKey', components: ['sellerId', 'sku']);
+
+    expect(base, isNot(equals(EntityKey.scalar())));
+    expect(
+      base,
+      isNot(
+        equals(EntityKey(type: 'ListingKey', components: ['sku', 'sellerId'])),
+      ),
+    );
+  });
+
+  test('components is unmodifiable once the key holds it', () {
+    final source = ['sellerId', 'sku'];
+    final key = EntityKey(type: 'ListingKey', components: source);
+    source.add('title');
+
+    expect(key.components, ['sellerId', 'sku']);
+    expect(() => key.components.add('title'), throwsUnsupportedError);
   });
 }
