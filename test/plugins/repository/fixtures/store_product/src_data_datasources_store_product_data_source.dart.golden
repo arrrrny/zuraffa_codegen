@@ -86,19 +86,35 @@ final class StoreProductDataSource implements ProductRepository {
     switch (saved) {
       case Ok(:final value):
         final outbox = _outbox;
-        if (prior != null && outbox != null) {
+        if (outbox != null) {
           try {
-            await outbox.enqueue(
-              key as String,
-              ProductPatch.diff(prior, value),
-              requestId: ctx.traceId,
-              context: ctx,
-            );
+            final patch = prior == null
+                ? ProductPatch.fromWire(value.toWire()).getOrThrow()
+                : ProductPatch.diff(prior, value);
+            if (patch.isNotEmpty) {
+              await outbox.enqueue(
+                key as String,
+                patch,
+                requestId: ctx.traceId,
+                context: ctx,
+              );
+            }
           } on Object catch (error, stackTrace) {
+            final rollback = prior == null
+                ? await adapter.delete(key)
+                : await adapter.upsert(prior);
             _notify();
-            return Result<Product, AppFailure>.err(
-              AppFailure.from(error, stackTrace),
-            );
+            final failure = AppFailure.from(error, stackTrace);
+            if (rollback case Err(failure: final rollbackFailure)) {
+              return Result<Product, AppFailure>.err(
+                AppFailure.compositeAbort(
+                  message: 'enqueue failed and the local rollback failed',
+                  failures: [failure, rollbackFailure],
+                  attemptedCompensations: 1,
+                ),
+              );
+            }
+            return Result<Product, AppFailure>.err(failure);
           }
         }
         _notify();
@@ -126,7 +142,7 @@ final class StoreProductDataSource implements ProductRepository {
     switch (result) {
       case Ok(:final value):
         final outbox = _outbox;
-        if (outbox != null) {
+        if (outbox != null && delta.isNotEmpty) {
           try {
             final key =
                 Product.descriptor.zfaPrincipalKeyOf(prior ?? value) as String;
@@ -137,10 +153,22 @@ final class StoreProductDataSource implements ProductRepository {
               context: ctx,
             );
           } on Object catch (error, stackTrace) {
+            Result<Product, AppFailure>? rollback;
+            if (prior != null) {
+              rollback = await adapter.patch(id, delta.invert(prior));
+            }
             _notify();
-            return Result<Product, AppFailure>.err(
-              AppFailure.from(error, stackTrace),
-            );
+            final failure = AppFailure.from(error, stackTrace);
+            if (rollback case Err(failure: final rollbackFailure)) {
+              return Result<Product, AppFailure>.err(
+                AppFailure.compositeAbort(
+                  message: 'enqueue failed and the local rollback failed',
+                  failures: [failure, rollbackFailure],
+                  attemptedCompensations: 1,
+                ),
+              );
+            }
+            return Result<Product, AppFailure>.err(failure);
           }
         }
         _notify();

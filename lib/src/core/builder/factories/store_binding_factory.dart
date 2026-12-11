@@ -72,14 +72,22 @@ enum StorePersistence {
 abstract final class StoreBindingFactory {
   /// The `<Entity>Repository` implementation answered by a store adapter.
   ///
-  /// [sync] adds the outbox axis: every write enqueues the delta it applied —
-  /// `<Entity>Patch.diff(prior, next)` on a save, the delta itself on a patch —
-  /// under the context's trace id. A create enqueues nothing: `ZorphyPatch`
-  /// models a delta between two entities and carries no "insert" form, so
-  /// first-load semantics stay the outbox driver's. A delete enqueues nothing
-  /// either: the outbox carries patches, not tombstones, so a peer store
-  /// reconciles a removed row through the driver, never through this
-  /// repository.
+  /// [sync] adds the outbox axis: every write enqueues the change it applied
+  /// under the context's trace id. An update enqueues
+  /// `<Entity>Patch.diff(prior, next)`; a create enqueues the entity's own wire
+  /// decoded as a patch (`<Entity>Patch.fromWire(next.toWire())`), because
+  /// there is no prior row to diff against. A write that changed nothing
+  /// enqueues nothing. When the enqueue fails the adapter write is rolled back
+  /// (a created row is deleted, an updated one reverted by inverting the delta
+  /// against the prior row), and a rollback that itself fails is folded into
+  /// the returned error as a `CompositeAbortFailure`. The rollback is best
+  /// effort: a row another writer created between the read and the patch has
+  /// no pre-image to invert, so the `Err` then reports the enqueue failure
+  /// with the delta still applied.
+  ///
+  /// A delete still enqueues nothing: the outbox carries `ZorphyPatch`es and
+  /// the kernel has no tombstone patch form, so a plane removal cannot be
+  /// expressed through it (zuraffa_codegen#411).
   static Class dataSource(
     String entityType, {
     bool sync = false,
@@ -474,21 +482,41 @@ abstract final class StoreBindingFactory {
         : '';
     final enqueue = sync
         ? 'final outbox = _outbox;\n'
-              'if (prior != null && outbox != null) {\n'
+              'if (outbox != null) {\n'
               '  try {\n'
-              '    await outbox.enqueue(\n'
+              '    final patch = prior == null\n'
+              '        ? $patchType.fromWire(value.toWire()).getOrThrow()\n'
+              '        : $patchType.diff(prior, value);\n'
+              '    if (patch.isNotEmpty) {\n'
+              '      await outbox.enqueue(\n'
               // The descriptor answers the principal key as `Object`; `K` is
               // the codegen-resolved key type, so this is the one narrowing.
-              '      key as $keyType,\n'
-              '      $patchType.diff(prior, value),\n'
-              '      requestId: ctx.traceId,\n'
-              '      context: ctx,\n'
-              '    );\n'
+              '        key as $keyType,\n'
+              '        patch,\n'
+              '        requestId: ctx.traceId,\n'
+              '        context: ctx,\n'
+              '      );\n'
+              '    }\n'
               '  } on Object catch (error, stackTrace) {\n'
+              // The compensating write answers a Result too: a rollback that
+              // fails must not be reported as a clean undo. It is folded into
+              // the returned error as a composite abort carrying both.
+              '    final rollback = prior == null\n'
+              '        ? await adapter.delete(key)\n'
+              '        : await adapter.upsert(prior);\n'
               '    _notify();\n'
-              '    return Result<$entityType, AppFailure>.err(\n'
-              '      AppFailure.from(error, stackTrace),\n'
-              '    );\n'
+              '    final failure = AppFailure.from(error, stackTrace);\n'
+              '    if (rollback case Err(failure: final rollbackFailure)) {\n'
+              '      return Result<$entityType, AppFailure>.err(\n'
+              '        AppFailure.compositeAbort(\n'
+              '          message: '
+              "'enqueue failed and the local rollback failed',\n"
+              '          failures: [failure, rollbackFailure],\n'
+              '          attemptedCompensations: 1,\n'
+              '        ),\n'
+              '      );\n'
+              '    }\n'
+              '    return Result<$entityType, AppFailure>.err(failure);\n'
               '  }\n'
               '}\n'
         : '';
@@ -527,16 +555,21 @@ abstract final class StoreBindingFactory {
   }
 
   /// The `patch` method: the adapter applies the delta, and `--sync` queues
-  /// that same delta.
+  /// that same delta when it changed anything.
+  ///
+  /// The prior row is read first so a failed enqueue can revert it by
+  /// inverting the delta: the adapter write happens before the outbox write,
+  /// and an `Err` must not leave the local row changed with nothing queued.
+  ///
+  /// The outbox entry must target the row `adapter.patch(id, delta)` actually
+  /// patched: a delta that moves the principal key would otherwise enqueue
+  /// under the post-patch key, which no peer holds. Reading the row first
+  /// keeps the queued entry on the pre-patch key.
   static Method patch(
     String entityType, {
     required bool sync,
     String keyType = 'String',
   }) {
-    // The outbox entry must target the row `adapter.patch(id, delta)` actually
-    // patched: a delta that moves the principal key would otherwise enqueue
-    // under the post-patch key, which no peer holds. Reading the row first
-    // keeps the queued entry on the pre-patch key.
     final prior = sync
         ? 'final previous = await adapter.read(id);\n'
               'final $entityType? prior;\n'
@@ -549,7 +582,7 @@ abstract final class StoreBindingFactory {
         : '';
     final enqueue = sync
         ? 'final outbox = _outbox;\n'
-              'if (outbox != null) {\n'
+              'if (outbox != null && delta.isNotEmpty) {\n'
               '  try {\n'
               '    final key = '
               '$entityType.descriptor.zfaPrincipalKeyOf(prior ?? value) '
@@ -561,10 +594,29 @@ abstract final class StoreBindingFactory {
               '      context: ctx,\n'
               '    );\n'
               '  } on Object catch (error, stackTrace) {\n'
+              // Surgical undo: inverting the delta against the prior row
+              // reverts only the fields this patch set, so a concurrent write
+              // to any other field survives. A row another writer created
+              // between the read and the patch has no pre-image to invert and
+              // deleting it would destroy that writer\'s fields, so it is left
+              // alone and the failure is reported as-is.
+              '    Result<$entityType, AppFailure>? rollback;\n'
+              '    if (prior != null) {\n'
+              '      rollback = await adapter.patch(id, delta.invert(prior));\n'
+              '    }\n'
               '    _notify();\n'
-              '    return Result<$entityType, AppFailure>.err(\n'
-              '      AppFailure.from(error, stackTrace),\n'
-              '    );\n'
+              '    final failure = AppFailure.from(error, stackTrace);\n'
+              '    if (rollback case Err(failure: final rollbackFailure)) {\n'
+              '      return Result<$entityType, AppFailure>.err(\n'
+              '        AppFailure.compositeAbort(\n'
+              '          message: '
+              "'enqueue failed and the local rollback failed',\n"
+              '          failures: [failure, rollbackFailure],\n'
+              '          attemptedCompensations: 1,\n'
+              '        ),\n'
+              '      );\n'
+              '    }\n'
+              '    return Result<$entityType, AppFailure>.err(failure);\n'
               '  }\n'
               '}\n'
         : '';

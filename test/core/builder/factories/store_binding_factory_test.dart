@@ -137,11 +137,117 @@ void main() {
       expect(
         normalized,
         contains(
-          '} on Object catch (error, stackTrace) { _notify(); '
-          'return Result<Product, AppFailure>.err( '
-          'AppFailure.from(error, stackTrace), ); }',
+          '_notify(); final failure = AppFailure.from(error, stackTrace);',
         ),
       );
+      expect(
+        normalized,
+        contains('return Result<Product, AppFailure>.err(failure);'),
+      );
+    });
+
+    test('a create enqueues its full wire as an upsert patch', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+      final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+      // A create has no prior row, so `diff` has nothing to diff against: the
+      // entity's own wire is decoded as a patch setting every field.
+      expect(
+        normalized,
+        contains(
+          'final patch = prior == null ? '
+          'ProductPatch.fromWire(value.toWire()).getOrThrow() : '
+          'ProductPatch.diff(prior, value);',
+        ),
+      );
+      // The old guard skipped the outbox for exactly the create case.
+      expect(
+        normalized,
+        isNot(contains('if (prior != null && outbox != null)')),
+      );
+    });
+
+    test('an unchanged save enqueues nothing', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+
+      expect(source, contains('if (patch.isNotEmpty) {'));
+    });
+
+    test('a failed enqueue rolls the save write back', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+      final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+      // A create is undone by removing the row; an update by restoring the
+      // prior entity. The compensating write's own Result is captured.
+      expect(
+        normalized,
+        contains(
+          'final rollback = prior == null ? await adapter.delete(key) : '
+          'await adapter.upsert(prior);',
+        ),
+      );
+    });
+
+    test('a failed rollback is folded into a composite abort', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+      final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+      // The rollback answers a Result too: reporting a clean undo after it
+      // failed would break the method's error contract.
+      expect(
+        normalized,
+        contains(
+          'if (rollback case Err(failure: final rollbackFailure)) { '
+          'return Result<Product, AppFailure>.err( '
+          'AppFailure.compositeAbort( '
+          "message: 'enqueue failed and the local rollback failed', "
+          'failures: [failure, rollbackFailure], '
+          'attemptedCompensations: 1, ), ); }',
+        ),
+      );
+    });
+
+    test('a patch reads the prior row and reverts the delta surgically', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+      final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+      expect(
+        normalized,
+        contains(
+          'final previous = await adapter.read(id); final Product? prior; '
+          'switch (previous) { case Ok(:final value): prior = value; '
+          'case Err(:final failure): '
+          'return Result<Product, AppFailure>.err(failure); } '
+          'final result = await adapter.patch(id, delta);',
+        ),
+      );
+      // Inverting the delta against the prior row reverts only the fields
+      // this patch set; a whole-row restore would clobber concurrent updates.
+      expect(
+        normalized,
+        contains(
+          'Result<Product, AppFailure>? rollback; if (prior != null) { '
+          'rollback = await adapter.patch(id, delta.invert(prior)); }',
+        ),
+      );
+    });
+
+    test('an empty patch delta enqueues nothing', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+
+      expect(source, contains('if (outbox != null && delta.isNotEmpty) {'));
     });
 
     test('a watch completes when the data source is disposed', () {

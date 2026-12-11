@@ -75,6 +75,20 @@ void main() {
       overrideCore(facade, coreRoot);
 
       final app = Directory('${project.path}/app')..createSync();
+      // The fixture entity is generated at the zorphy line THIS checkout
+      // resolves, so the gate resolves the same roots: caret constraints let a
+      // newer zorphy release in (3.4.0 added the abstract `indexes` getter) and
+      // turned the gate red for a fixture regeneration nobody did.
+      final zorphyRoot = resolvedPackageRoot('zorphy');
+      final annotationRoot = resolvedPackageRoot('zorphy_annotation');
+      final overrides = <String>[
+        'dependency_overrides:\n',
+        '  zuraffa_core:\n',
+        '    path: ${coreRoot.path}\n',
+        if (zorphyRoot != null) '  zorphy:\n    path: ${zorphyRoot.path}\n',
+        if (annotationRoot != null)
+          '  zorphy_annotation:\n    path: ${annotationRoot.path}\n',
+      ].join();
       File('${app.path}/pubspec.yaml').writeAsStringSync(
         'name: zcg_store_compiles\n'
         'publish_to: none\n'
@@ -90,9 +104,7 @@ void main() {
         '  zuraffa:\n'
         '    path: ../zuraffa\n'
         '  zuraffa_core: ^8.0.0-dev.14\n'
-        'dependency_overrides:\n'
-        '  zuraffa_core:\n'
-        '    path: ${coreRoot.path}\n',
+        '$overrides',
       );
       final lib = Directory('${app.path}/lib');
       for (final name in <String>['product.dart', 'product.zorphy.dart']) {
@@ -106,7 +118,13 @@ void main() {
       }
       File('${lib.path}/adapter_probe.dart').writeAsStringSync(_probe);
 
+      // Analyzed with the rest, then run: the gate proves the bytes compile,
+      // the behavior check proves the semantics the factory suite pins as
+      // strings actually hold against the real kernel types.
+      File('${app.path}/behavior_check.dart').writeAsStringSync(_behavior);
+
       _expectAnalyzesClean(app);
+      _expectBehaviorPasses(app);
     },
   );
 
@@ -226,6 +244,148 @@ ZfaStoreAdapter<Product>? probeResolve(ZfaContainer container) =>
     container.storeAdapter<Product>(Product.descriptor);
 ''';
 
+/// The behavioral check: drives the emitted data source against the real
+/// kernel types with a real store and a real outbox.
+///
+/// The factory suite pins the emitted text; this proves the text's semantics
+/// at runtime, which is what a `contains(...)` assertion can never do: a
+/// no-op write enqueues nothing, a failed enqueue leaves the local row as it
+/// was (create deleted, patch reverted), and a rollback that itself fails is
+/// surfaced as a [CompositeAbortFailure] instead of a clean `Err`.
+///
+/// The outbox is real (`ZfaSyncOutbox` over an in-memory or a throwing
+/// storage), and the adapter is the kernel's `FaultInjectingStoreAdapter`, so
+/// the rollback can be made to fail only on the compensating write.
+const String _behavior = r'''
+import 'package:zuraffa/zuraffa.dart';
+import 'package:zuraffa_core/zuraffa_core.dart' as core;
+
+import 'package:zcg_store_compiles/src/data/datasources/store_product_data_source.dart';
+import 'package:zcg_store_compiles/src/domain/entities/product/product.dart';
+import 'package:zcg_store_compiles/src/sync/product_outbox_codec.dart';
+
+Future<void> main() async {
+  final ctx = ZfaContext.root(traceId: 'behavior');
+  const original = Product.fromTrusted(id: 'p1', name: 'Pen', price: 3);
+  final updated = original.copyWith(price: 7);
+
+  final store = core.ZfaStore(
+    registry: core.ZfaTypeRegistry(
+      <ZorphyEntityDescriptor>[Product.descriptor],
+    ),
+  );
+  final adapter = InMemoryStoreDataSource<Product>(
+    store,
+    Product.descriptor,
+  );
+  final outbox = ZfaSyncOutbox<Product, String>(
+    storage: core.InMemoryOutboxStorage(),
+    codec: const ProductOutboxCodec(),
+  );
+  final repository = StoreProductDataSource(adapter, outbox: outbox);
+
+  _require((await repository.save(original, ctx)).isOk, 'the create save');
+  final afterCreate = await outbox.pendingCount;
+  _require(afterCreate == 1, 'a create enqueues one patch');
+  _require((await repository.save(original, ctx)).isOk, 'the no-op save');
+  _require(
+    await outbox.pendingCount == afterCreate,
+    'a no-op save enqueues nothing',
+  );
+
+  final failingOutbox = ZfaSyncOutbox<Product, String>(
+    storage: _FailingOutboxStorage(),
+    codec: const ProductOutboxCodec(),
+  );
+  final guarded = StoreProductDataSource(adapter, outbox: failingOutbox);
+  final created = await guarded.save(
+    const Product.fromTrusted(id: 'p2', name: 'Pencil', price: 1),
+    ctx,
+  );
+  _require(created.isErr, 'a failed enqueue answers Err');
+  _require(
+    (await adapter.read('p2')).valueOrNull == null,
+    'a failed create save deletes the row',
+  );
+
+  final patched = await guarded.patch(
+    'p1',
+    ProductPatch.diff(original, updated),
+    ctx,
+  );
+  _require(patched.isErr, 'a failed patch enqueue answers Err');
+  _require(
+    (await adapter.read('p1')).valueOrNull?.price == 3,
+    'a failed patch enqueue reverts the delta',
+  );
+
+  final faulty = core.FaultInjectingStoreAdapter<Product>(adapter);
+  final composited = StoreProductDataSource(faulty, outbox: failingOutbox);
+  faulty.inject(
+    core.ZfaStoreOp.delete,
+    AppFailure.storage(message: 'rollback died'),
+  );
+  final failed = await composited.save(
+    const Product.fromTrusted(id: 'p3', name: 'Eraser', price: 2),
+    ctx,
+  );
+  final failure = failed.errorOrNull;
+  _require(
+    failure is core.CompositeAbortFailure,
+    'a failed rollback answers a CompositeAbortFailure',
+  );
+  _require(
+    (failure as core.CompositeAbortFailure).failures.length == 2,
+    'the composite carries the enqueue and the rollback failure',
+  );
+}
+
+void _require(bool condition, String what) {
+  if (!condition) throw StateError('behavior check failed: $what');
+}
+
+/// An outbox storage whose every write throws: the enqueue failure under test.
+final class _FailingOutboxStorage implements core.ZfaOutboxStorage {
+  @override
+  Future<void> enqueue(core.ZfaOutboxEntry entry) async =>
+      throw StateError('outbox unavailable');
+
+  @override
+  Future<void> upsert(core.ZfaOutboxEntry entry) async =>
+      throw StateError('outbox unavailable');
+
+  @override
+  Future<core.ZfaOutboxEntry?> findByKey(
+    String entityType,
+    Map<String, Object?> entityKeyWire,
+  ) async => null;
+
+  @override
+  Future<List<core.ZfaOutboxEntry>> readPending() async =>
+      <core.ZfaOutboxEntry>[];
+
+  @override
+  Future<List<core.ZfaOutboxEntry>> readDue(
+    int nowMillis, {
+    int? limit,
+  }) async => <core.ZfaOutboxEntry>[];
+
+  @override
+  Future<void> markDelivered(String entryId) async {}
+
+  @override
+  Future<void> stampAttempt(
+    Iterable<String> entryIds, {
+    required int attemptDelta,
+    required int nextRetryAtMillis,
+    required String lastError,
+  }) async {}
+
+  @override
+  Future<void> compactDelivered() async {}
+}
+''';
+
 /// Copies [relative] out of the fixture tree into [destination].
 void _copyFixture(String relative, String destination) {
   final source = File('$_fixtures/$relative');
@@ -269,5 +429,28 @@ void _expectAnalyzesClean(Directory project) {
     reason:
         'the emitted store binding does not compile against the real '
         'facade:\n${analyze.stdout}\n${analyze.stderr}',
+  );
+}
+
+/// Runs the behavioral check in [project] (already resolved by
+/// [_expectAnalyzesClean]) and asserts it exits 0, quoting its own output.
+void _expectBehaviorPasses(Directory project) {
+  final environment = <String, String>{
+    if (Platform.environment['PUB_CACHE'] case final String cache)
+      if (cache.isNotEmpty) 'PUB_CACHE': cache,
+  };
+  final run = Process.runSync(
+    Platform.resolvedExecutable,
+    <String>['run', 'behavior_check.dart'],
+    workingDirectory: project.path,
+    environment: environment,
+    runInShell: false,
+  );
+  expect(
+    run.exitCode,
+    0,
+    reason:
+        'the emitted store binding does not behave against the real kernel:'
+        '\n${run.stdout}\n${run.stderr}',
   );
 }
