@@ -276,6 +276,30 @@ final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
   @override
   Object? keyComponent(Widget entity, String field) =>
       field == 'id' ? entity.id : null;
+
+  // zorphy_annotation 3.5.0 added the declared-index seam and the encoded-key
+  // decoder to `ZorphyEntityDescriptor`; a double that answers neither fails to
+  // compile against the resolved annotation, which would fail this gate before
+  // the emitted wiring ran at all.
+  @override
+  List<ZorphyIndex<Widget>> get indexes => const <ZorphyIndex<Widget>>[];
+
+  @override
+  ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) {
+    final id = key['id'];
+    if (id is String) return BoundaryOk<Object?>(id);
+    return BoundaryErr<Object?>(
+      targetType: 'Widget',
+      violations: <FieldViolation>[
+        FieldViolation(
+          path: '/id',
+          expected: 'String',
+          actual: id == null ? 'null' : id.runtimeType.toString(),
+          code: id == null ? 'missing_principal_key' : 'invalid_principal_key',
+        ),
+      ],
+    );
+  }
 }
 
 /// An empty patch: it applies to whatever it is given.
@@ -299,6 +323,9 @@ final class WidgetPatch implements ZorphyPatch<Widget> {
 
   @override
   Map<String, Object?> toWire() => <String, Object?>{};
+
+  @override
+  Set<String> get changedPaths => toWire().keys.map((key) => '/$key').toSet();
 }
 
 /// Probes the kernel's owner port by name: the emitted bootstrap reads its

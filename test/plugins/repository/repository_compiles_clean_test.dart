@@ -383,6 +383,22 @@ final class _FailingOutboxStorage implements core.ZfaOutboxStorage {
 
   @override
   Future<void> compactDelivered() async {}
+
+  // zuraffa_core's `ZfaOutboxStorage` carries the pull cursor as well: a double
+  // that omits the three members does not compile against the resolved kernel,
+  // so the gate would fail before the enqueue failure under test ran. The
+  // cursor is the outbox's own write surface here — every write throws, and the
+  // read that seeds a full pull answers `null`.
+  @override
+  Future<String?> loadCursor() async => null;
+
+  @override
+  Future<void> saveCursor(String cursor) async =>
+      throw StateError('outbox unavailable');
+
+  @override
+  Future<void> clearCursor() async =>
+      throw StateError('outbox unavailable');
 }
 ''';
 

@@ -444,6 +444,12 @@ final class DocPatch implements ZorphyPatch<Doc> {
 
   @override
   Map<String, Object?> toWire() => changes;
+
+  // zorphy_annotation 3.5.0 added the touched-path set to `ZorphyPatch`; a
+  // double that omits it does not compile against the resolved annotation at
+  // all, which fails this gate before the transported patch ever crosses.
+  @override
+  Set<String> get changedPaths => changes.keys.map((key) => '/$key').toSet();
 }
 
 /// A second entity whose key is a composite map, so the transports' composite
@@ -488,6 +494,11 @@ final class CompositePatch implements ZorphyPatch<CompositeDoc> {
 
   @override
   Map<String, Object?> toWire() => changes;
+
+  // zorphy_annotation 3.5.0 added the touched-path set to `ZorphyPatch` (see
+  // `DocPatch` above).
+  @override
+  Set<String> get changedPaths => changes.keys.map((key) => '/$key').toSet();
 }
 
 /// The codec the outbox needs; the axis under test never sees it.

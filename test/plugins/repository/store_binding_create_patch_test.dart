@@ -24,11 +24,9 @@ void main() {
   test('the create patch carries every field onto the stored row', () {
     const product = Product.fromTrusted(id: 'p1', name: 'Pen', price: 3);
 
-    final patched = ProductPatch.fromWire(
-      product.toWire(),
-    ).getOrThrow().apply(
-      const Product.fromTrusted(id: 'p1', name: '', price: 0),
-    );
+    final patched = ProductPatch.fromWire(product.toWire())
+        .getOrThrow()
+        .apply(const Product.fromTrusted(id: 'p1', name: '', price: 0));
 
     expect(patched.name, 'Pen');
     expect(patched.price, 3);
