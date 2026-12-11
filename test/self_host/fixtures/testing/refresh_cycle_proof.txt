@@ -43,8 +43,9 @@ final class RefreshCycleProof {
   /// Asserts exactly [count] refreshes fired.
   void expectFired(int count) {
     if (_firedAtMillis.length != count) {
-      throw StateError(
+      throw ZfaMisuseError(
         'expected $count refresh cycles, fired ${_firedAtMillis.length}',
+        fixHint: 'run the cycles before asserting the fired count',
       );
     }
   }

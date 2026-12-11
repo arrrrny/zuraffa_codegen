@@ -827,9 +827,10 @@ final class TestingFactory {
             )
             ..body = Code(
               'if (_firedAtMillis.length != count) {\n'
-              '  throw StateError(\n'
+              '  throw ZfaMisuseError(\n'
               "    'expected \$count refresh cycles, fired "
               "\${_firedAtMillis.length}',\n"
+              "    fixHint: 'run the cycles before asserting the fired count',\n"
               '  );\n'
               '}',
             ),
