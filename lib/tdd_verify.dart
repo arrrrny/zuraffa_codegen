@@ -550,8 +550,10 @@ enum BranchEvidence {
   final String label;
   const BranchEvidence(this.label);
 
-  /// Whether this evidence blocks a merge: the reverse order, or no test.
-  bool get blocks => this == testAfter || this == noTest;
+  /// Whether this evidence blocks a merge: the reverse order, an untouched
+  /// paired test, or no test.
+  bool get blocks =>
+      this == testAfter || this == existingTest || this == noTest;
 
   /// Whether the test is proven to have landed first.
   bool get proven => this == testFirst;
@@ -617,10 +619,11 @@ class BranchAudit {
   /// `lib/` changes proven test-first.
   int get provenCount => files.where((f) => f.evidence.proven).length;
 
-  /// Whether no file blocks (the reverse order or a missing test).
+  /// Whether no file blocks (the reverse order, an untouched test, or a
+  /// missing test).
   bool get passed => files.every((f) => !f.evidence.blocks);
 
-  /// PASS, PASS_WITH_GAPS (same commit or an untouched test) or FAIL.
+  /// PASS, PASS_WITH_GAPS (same commit) or FAIL.
   Verdict get verdict {
     if (!passed) return Verdict.fail;
     if (files.every((f) => f.evidence.proven)) return Verdict.pass;
@@ -637,9 +640,13 @@ class BranchAudit {
 /// Audits this branch's own commits: for every `lib/` behaviour change, did
 /// its failing test land first?
 ///
+/// [repoRoot] may be any directory inside the checkout: the git toplevel is
+/// resolved first, so the `lib/` existence checks never join against a
+/// subdirectory.
+///
 /// [base] defaults to `origin/HEAD`, then `origin/master`, `origin/main`,
-/// `master`, `main`, and finally `HEAD` (nothing to audit). An explicit
-/// [base] that does not resolve is a [ZfaMisuseError], never a silent empty
+/// `master`, `main`. An explicit [base] that does not resolve, and a fallback
+/// that finds no base ref at all, is a [ZfaMisuseError], never a silent empty
 /// pass.
 BranchAudit runBranchAudit({
   required String repoRoot,
@@ -647,9 +654,20 @@ BranchAudit runBranchAudit({
   ZfaProcessManager? processManager,
 }) {
   final processes = processManager ?? kLocalZfaProcessManager;
-  final resolvedBase = _resolveBranchBase(repoRoot, base, processes);
-  final head = _shortSha(repoRoot, processes);
-  final log = _git(repoRoot, [
+  final root = _git(
+    repoRoot,
+    ['rev-parse', '--show-toplevel'],
+    processes,
+  ).trim();
+  if (root.isEmpty) {
+    throw ZfaMisuseError(
+      'tdd verify: $repoRoot is not inside a git repository',
+      fixHint: 'run from a checkout, or pass one with -C',
+    );
+  }
+  final resolvedBase = _resolveBranchBase(root, base, processes);
+  final head = _shortSha(root, processes);
+  final log = _git(root, [
     'log',
     '--reverse',
     '--format=commit %h',
@@ -684,7 +702,7 @@ BranchAudit runBranchAudit({
     if (!source.startsWith('lib/') || !source.endsWith('.dart')) continue;
     if (RegExp(r'\.(g|zfa|zorphy)\.dart$').hasMatch(source)) continue;
     // A deleted source has nothing left to grade.
-    if (!File(p.join(repoRoot, source)).existsSync()) continue;
+    if (!File(p.join(root, source)).existsSync()) continue;
     final test = _pairedTestPath(source);
     final sourceTouch = entry.value;
     final testTouch = firstTouch[test];
@@ -695,7 +713,7 @@ BranchAudit runBranchAudit({
           : testTouch.index == sourceTouch.index
           ? BranchEvidence.sameCommit
           : BranchEvidence.testAfter;
-    } else if (File(p.join(repoRoot, test)).existsSync()) {
+    } else if (File(p.join(root, test)).existsSync()) {
       evidence = BranchEvidence.existingTest;
     } else {
       evidence = BranchEvidence.noTest;
@@ -714,8 +732,9 @@ BranchAudit runBranchAudit({
   return BranchAudit(base: resolvedBase, head: head, files: files);
 }
 
-/// `lib/[src/]<path>.dart` -> `test/<path>_test.dart`, the pairing rule
-/// `tool/mutation_gate.dart --check-tdd-pairing` enforces.
+/// `lib/[src/]<path>.dart` -> `test/<path>_test.dart`. It follows the same
+/// `lib/[src/]...` convention `tool/mutation_gate.dart --check-tdd-pairing`
+/// uses for `lib/src/**`, but this audit pairs all of `lib/`.
 String _pairedTestPath(String source) {
   var rel = source.substring('lib/'.length);
   if (rel.startsWith('src/')) rel = rel.substring('src/'.length);
@@ -757,7 +776,10 @@ String _resolveBranchBase(
     ], processes).trim();
     if (sha.isNotEmpty) return candidate;
   }
-  return 'HEAD';
+  throw ZfaMisuseError(
+    'tdd verify: no base branch to audit against in $root',
+    fixHint: 'pass a ref that exists, e.g. --base origin/master',
+  );
 }
 
 // --- verdict + render --------------------------------------------------------

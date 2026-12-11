@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/tdd_verify.dart';
 
 /// Golden test: the auditor is deterministic — same fixture in, byte-identical
@@ -205,6 +206,61 @@ void main() {
 
       expect(audit.files, isEmpty);
       expect(audit.passed, isTrue);
+    });
+
+    test('a source change with a pre-existing, untouched test is '
+        'EXISTING_TEST and blocks', () {
+      _write(repo, 'test/foo_test.dart', 'void main() { expect(1, 1); }\n');
+      _commit(repo, 'test: pin foo');
+      _write(repo, 'lib/foo.dart', 'int foo() => 1;\n');
+      final libSha = _commit(repo, 'feat: foo');
+
+      final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~1');
+
+      expect(audit.passed, isFalse);
+      expect(audit.verdict, Verdict.fail);
+      final file = audit.files.single;
+      expect(file.evidence, BranchEvidence.existingTest);
+      expect(file.testCommit, isNull);
+      expect(file.sourceCommit, libSha);
+      expect(file.detail, contains('untouched'));
+      expect(audit.evidenceLine, startsWith('zfa tdd verify --branch: FAIL'));
+    });
+
+    test('a subdirectory is resolved to the repository root', () {
+      _write(repo, 'test/foo_test.dart', 'void main() { expect(1, 1); }\n');
+      _commit(repo, 'test: pin foo');
+      _write(repo, 'lib/foo.dart', 'int foo() => 1;\n');
+      _commit(repo, 'feat: foo');
+      final sub = Directory(p.join(repo.path, 'lib'))
+        ..createSync(recursive: true);
+
+      final audit = runBranchAudit(repoRoot: sub.path, base: 'HEAD~2');
+
+      expect(audit.files, hasLength(1));
+      expect(audit.files.single.source, 'lib/foo.dart');
+      expect(audit.files.single.evidence, BranchEvidence.testFirst);
+    });
+
+    test('a directory that is not a git repository is a misuse error, never '
+        'an empty pass', () {
+      final plain = Directory.systemTemp.createTempSync('zfa-not-a-repo-');
+      addTearDown(() => plain.deleteSync(recursive: true));
+
+      expect(
+        () => runBranchAudit(repoRoot: plain.path, base: 'HEAD'),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('a fallback that finds no base ref is a misuse error, never an '
+        'empty pass', () {
+      _git(repo, ['branch', '-m', 'main', 'trunk']);
+
+      expect(
+        () => runBranchAudit(repoRoot: repo.path),
+        throwsA(isA<ZfaMisuseError>()),
+      );
     });
 
     test('an unresolvable base is reported, never a silent empty pass', () {

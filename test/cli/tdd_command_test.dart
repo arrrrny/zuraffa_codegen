@@ -70,6 +70,41 @@ void main() {
       );
     });
 
+    test('-C resolves the feature directory, not the process cwd', () async {
+      final ws = Directory.systemTemp.createTempSync('zfa-feature-dir-');
+      addTearDown(() => ws.deleteSync(recursive: true));
+      Directory(p.join(ws.path, 'specs/001')).createSync(recursive: true);
+      Directory(p.join(ws.path, '.specify/memory')).createSync(recursive: true);
+
+      final code = await runner.run(
+        ['tdd', 'verify', 'specs/001', '-C', ws.path],
+        out: out,
+        err: err,
+      );
+
+      expect(err.toString(), isNot(contains('no such feature directory')));
+      expect(code, ExitProtocol.failure);
+      expect(out.toString(), contains('BLOCKED'));
+    });
+
+    test('verify --branch with no lib changes prints the empty-branch line '
+        'and passes', () async {
+      final repo = _gitRepo();
+      addTearDown(() => repo.deleteSync(recursive: true));
+      _write(repo, 'README.md', '# changed\n');
+      _commit(repo, 'docs: readme');
+
+      final code = await runner.run(
+        ['tdd', 'verify', '--branch', '--base', 'HEAD~1', '-C', repo.path],
+        out: out,
+        err: err,
+      );
+
+      expect(code, ExitProtocol.success);
+      expect(out.toString(), contains('no lib/ behaviour changes'));
+      expect(out.toString(), contains('PASS (0/0'));
+    });
+
     test(
       'verify --branch prints a per-file verdict and the evidence line',
       () async {

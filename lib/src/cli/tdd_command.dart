@@ -141,14 +141,20 @@ Future<int> _runVerify(
       'tdd verify: --base applies to --branch, not a feature audit',
     );
   }
-  if (!Directory(featureDir).existsSync()) {
+  // Resolve the feature directory against the same cwd `-C` set: a relative
+  // path must not be looked up under the process cwd, which `CliRunner` never
+  // changes.
+  final resolvedFeatureDir = p.isAbsolute(featureDir)
+      ? p.normalize(featureDir)
+      : p.normalize(p.join(cwd, featureDir));
+  if (!Directory(resolvedFeatureDir).existsSync()) {
     throw CliUsageException(
-      'tdd verify: no such feature directory: $featureDir',
+      'tdd verify: no such feature directory: $resolvedFeatureDir',
     );
   }
   final result = runAudit(
     repoRoot: findRepoRoot(Directory(cwd)),
-    featureDir: p.normalize(p.absolute(featureDir)),
+    featureDir: resolvedFeatureDir,
     modifiers: (
       quick: rest.contains('quick'),
       deep: rest.contains('deep'),
