@@ -123,12 +123,16 @@ final class ZuraffaPackageEmitter {
 
     files['lib/src/version.dart'] = _version(manifest);
     files['lib/zuraffa.dart'] = _barrel(manifest, files.keys);
-    files['pubspec.yaml'] = _pubspec(manifest, files.values);
+    // The smoke test is emitted BEFORE the pubspec: the pubspec's dependency
+    // set is derived from every emitted source, so a package the smoke test
+    // imports must be seen by that derivation, not arrive by luck of another
+    // file importing it.
     files['test/smoke_test.dart'] = _smokeTest(
       manifest,
       axes,
       capabilityProviders,
     );
+    files['pubspec.yaml'] = _pubspec(manifest, files.values);
     _formatDartFiles(files);
 
     final paths = files.keys.toList()..sort();
@@ -475,17 +479,17 @@ final class ZuraffaPackageEmitter {
   });
 
   test('the durable proof is deterministic under a virtual clock', () async {
+    final clock = ZfaVirtualClock(7);
     Future<Object?> run() => ZfaTaskRunner(
       storage: InMemoryTaskStorage(),
       ownerId: 'lane-a',
     )
         .runOrResume(
           _task(executed: <String>[], compensated: <String>[]),
-          ZfaContext.root(clock: ZfaVirtualClock(7)),
+          ZfaContext.root(clock: clock),
         )
         .then((result) => result.valueOrNull);
 
-    final clock = ZfaVirtualClock(7);
     expect(await run(), await run());
     expect(await run(), 8);
     expect(clock.elapsed, Duration.zero, reason: 'nothing ever moves real time');
@@ -548,7 +552,7 @@ final class _KillOnceStorage implements ZfaTaskStorage {
   Future<bool> saveCheckpoint(
     ZfaTaskCheckpoint checkpoint, {
     required String ownerId,
-  }) {
+  }) async {
     if (_armed &&
         checkpoint.phaseName == killAt &&
         checkpoint.status == ZfaCheckpointStatus.pending) {
