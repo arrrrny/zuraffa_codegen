@@ -146,7 +146,11 @@ final class _ArgsCommand extends Command<int> {
       if (results.wasParsed(option.name)) continue;
       for (var command = parent; command != null; command = command.parent) {
         final ancestor = command.argResults;
-        if (ancestor == null || !ancestor.wasParsed(option.name)) continue;
+        if (ancestor == null ||
+            !ancestor.options.contains(option.name) ||
+            !ancestor.wasParsed(option.name)) {
+          continue;
+        }
         inherited.addAll(optionTokens(option, ancestor[option.name]));
         break;
       }
