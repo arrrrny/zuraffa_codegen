@@ -194,7 +194,7 @@ void main() {
 
     // maxDepth 3: the first dispatch plus three fired hops.
     expect(hops, 4);
-    expect(result.errorOrNull?.code, 'reaction.cycleDepth');
+    expect(result.valueOrNull?.failure?.code, 'reaction.cycleDepth');
   });
 
   test('a repeating chain without a retry key is halted as a cycle', () async {
@@ -212,7 +212,7 @@ void main() {
 
     // The second value-equal intent re-enters a state already occupied.
     expect(hops, 2);
-    expect(result.errorOrNull?.code, 'reaction.cycle');
+    expect(result.valueOrNull?.failure?.code, 'reaction.cycle');
   });
 }
 ''';

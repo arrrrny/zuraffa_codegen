@@ -383,6 +383,15 @@ final class _FailingOutboxStorage implements core.ZfaOutboxStorage {
 
   @override
   Future<void> compactDelivered() async {}
+
+  @override
+  Future<String?> loadCursor() async => null;
+
+  @override
+  Future<void> saveCursor(String cursor) async {}
+
+  @override
+  Future<void> clearCursor() async {}
 }
 ''';
 

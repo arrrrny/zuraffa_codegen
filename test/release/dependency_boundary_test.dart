@@ -49,10 +49,10 @@ void main() {
       );
       expect(
         core,
-        '^8.0.0-dev.23',
+        '^8.0.0-dev.25',
         reason:
             'zuraffa_core must be pinned to the currently published '
-            '8.0.0-dev.23 hosted release',
+            '8.0.0-dev.25 hosted release',
       );
     },
   );
@@ -72,9 +72,9 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      '8.0.0-dev.23',
+      '8.0.0-dev.25',
       reason:
-          'lock must pin the currently published zuraffa_core 8.0.0-dev.23 '
+          'lock must pin the currently published zuraffa_core 8.0.0-dev.25 '
           'hosted release',
     );
   });
@@ -84,11 +84,11 @@ void main() {
     () {
       // Two facts, named separately: the *declared* floors below, and the
       // *locked* versions. `zorphy_annotation` declares the kernel's own
-      // `^3.3.6` floor; `zorphy` moves with it in the lockstep line. The
-      // resolved lock follows the kernel: zuraffa_core 8.0.0-dev.22 requires
-      // `zorphy_annotation ^3.3.7`, which zorphy 3.3.7 published.
-      const constraint = {'zorphy': '3.3.7', 'zorphy_annotation': '3.3.7'};
-      const locked = {'zorphy': '3.3.7', 'zorphy_annotation': '3.3.7'};
+      // floor; `zorphy` moves with it in the lockstep line. The resolved lock
+      // follows the kernel: zuraffa_core 8.0.0-dev.25 requires the
+      // `zorphy_annotation ^3.5.0` line, which zorphy 3.5.0 published.
+      const constraint = {'zorphy': '3.5.0', 'zorphy_annotation': '3.5.0'};
+      const locked = {'zorphy': '3.5.0', 'zorphy_annotation': '3.5.0'};
       final doc = _pubspec(File('pubspec.yaml'));
       final deps = doc['dependencies'] as YamlMap;
       for (final entry in constraint.entries) {

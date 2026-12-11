@@ -276,6 +276,30 @@ final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
   @override
   Object? keyComponent(Widget entity, String field) =>
       field == 'id' ? entity.id : null;
+
+  @override
+  List<ZorphyIndex<Widget>> get indexes => const <ZorphyIndex<Widget>>[];
+
+  @override
+  ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) {
+    final id = key['id'];
+    if (id is! String) {
+      return BoundaryErr<Object?>(
+        targetType: 'Widget',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: WidgetDescriptor.idPointer,
+            expected: 'String',
+            actual: id == null ? 'null' : id.runtimeType.toString(),
+            code: id == null ? 'missing_principal_key' : 'invalid_principal_key',
+          ),
+        ],
+      );
+    }
+    return BoundaryOk<Object?>(id);
+  }
+
+  static const String idPointer = '/id';
 }
 
 /// An empty patch: it applies to whatever it is given.
@@ -287,6 +311,9 @@ final class WidgetPatch implements ZorphyPatch<Widget> {
 
   @override
   bool get isNotEmpty => !isEmpty;
+
+  @override
+  Set<String> get changedPaths => const <String>{};
 
   @override
   Widget apply(Widget target) => target;
