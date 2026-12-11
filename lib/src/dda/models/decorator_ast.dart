@@ -154,6 +154,75 @@ class DecoratorMethod {
   }
 }
 
+/// A constructor invocation argument (`ZfaTaskRetryPolicy(maxAttempts: 3)`).
+///
+/// Kept structured instead of flattened to source: a consumer validates the
+/// declaration through this model, then re-emits the invocation into the
+/// generated code. [constructor] is the named constructor (`noRetry` in
+/// `ZfaTaskRetryPolicy.noRetry()`) or null for the unnamed one; [arguments]
+/// holds the invocation's arguments by source name, decoded by the same
+/// fail-closed literal rules as [DecoratorAnnotation.arguments].
+class DecoratorInvocation {
+  const DecoratorInvocation({
+    required this.name,
+    this.constructor,
+    this.arguments = const {},
+  });
+
+  /// The invoked type's simple name (`ZfaTaskRetryPolicy`, `Duration`).
+  final String name;
+
+  /// The named constructor, or null for the unnamed one.
+  final String? constructor;
+
+  /// The invocation's arguments by source name.
+  final Map<String, Object?> arguments;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DecoratorInvocation &&
+      other.name == name &&
+      other.constructor == constructor &&
+      _sameArguments(other.arguments, arguments);
+
+  @override
+  int get hashCode => Object.hash(name, constructor, _argumentsHash(arguments));
+
+  @override
+  String toString() =>
+      '$name${constructor == null ? '' : '.$constructor'}($arguments)';
+}
+
+/// A bare identifier argument (`backoff: _retryBackoff`), kept distinct from
+/// a string so a consumer re-emits the reference, never a quoted name.
+class DecoratorIdentifier {
+  const DecoratorIdentifier(this.name);
+
+  /// The identifier's source name.
+  final String name;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DecoratorIdentifier && other.name == name;
+
+  @override
+  int get hashCode => Object.hash(DecoratorIdentifier, name);
+
+  @override
+  String toString() => name;
+}
+
+bool _sameArguments(Map<String, Object?> a, Map<String, Object?> b) {
+  if (a.length != b.length) return false;
+  for (final entry in a.entries) {
+    if (!b.containsKey(entry.key) || b[entry.key] != entry.value) return false;
+  }
+  return true;
+}
+
+int _argumentsHash(Map<String, Object?> arguments) =>
+    Object.hashAll(arguments.entries.map((e) => Object.hash(e.key, e.value)));
+
 /// A symbol literal argument (`#sellerId`), kept distinct from a string so a
 /// consumer never mistakes `#sellerId` for `'sellerId'`.
 class DecoratorSymbol {

@@ -514,6 +514,7 @@ final class DiBootstrapFactory {
       ..fields.addAll(<Field>[
         _finalField('recoveredTasks', 'int'),
         _finalField('failedRecoveries', 'List<ZfaTaskRecoveryOutcome>'),
+        _finalField('waitingTasks', 'int'),
         _finalField('hydratedEntities', 'int'),
         _finalField('syncOutboxPending', 'int'),
         _finalField('durationMillis', 'int'),
@@ -525,6 +526,7 @@ final class DiBootstrapFactory {
             ..optionalParameters.addAll(<Parameter>[
               _namedThis('recoveredTasks'),
               _namedThis('failedRecoveries'),
+              _namedThis('waitingTasks'),
               _namedThis('hydratedEntities'),
               _namedThis('syncOutboxPending'),
               _namedThis('durationMillis'),
@@ -842,8 +844,13 @@ final class DiBootstrapFactory {
     // documents `deferRecovery` as "the caller drives recovery after bootstrap
     // returns", so a deferred bootstrap must not re-drive the backlog itself —
     // otherwise the policy only defers the replay half and resumes anyway.
+    // A parked retry is resumed by its due instant, never by the immediate
+    // sweep: resuming it here would defeat the backoff the runner scheduled.
+    // `resumeDue` below owns the waiting ones, bounded by the same pool.
     '  final pendingTasks = recovery is RecoverOnStartupPolicy',
-    '      ? await taskStorage.listIncompleteTasks()',
+    '      ? (await taskStorage.listIncompleteTasks())',
+    '          .where((record) => record.status != ZfaTaskStatus.waiting)',
+    '          .toList()',
     '      : const <ZfaTaskRecord>[];',
     '  final pool = recoveryPool ?? ZfaPool(resumeConcurrency);',
     '  final durationsMillis = <String, int>{};',
@@ -876,10 +883,15 @@ final class DiBootstrapFactory {
     '        }),',
     '    ],',
     '  );',
+    // The scheduled half of the retry loop: a waiting task whose next attempt
+    // is due resumes now, under the same bounded pool as the sweep above.
+    '  final dueOutcomes = recovery is RecoverOnStartupPolicy',
+    '      ? await taskRunner.resumeDue(effectiveContext, pool: pool)',
+    '      : const <ZfaTaskResumeOutcome>[];',
     '  if (recoveryPool == null) {',
     '    await pool.close();',
     '  }',
-    '  final resumeOutcomes = <ZfaTaskResumeOutcome>[];',
+    '  final resumeOutcomes = <ZfaTaskResumeOutcome>[...dueOutcomes];',
     '  var recoveredTasks = 0;',
     '  final failedRecoveries = <ZfaTaskRecoveryOutcome>[];',
     '  for (var index = 0; index < settled.length; index++) {',
@@ -906,12 +918,20 @@ final class DiBootstrapFactory {
     '      ),',
     '    );',
     '  }',
+    // A task still parked after both halves is waiting on its backoff, not
+    // lost: the report carries the count so the host can surface it.
+    '  final waitingTasks = recovery is RecoverOnStartupPolicy',
+    '      ? (await taskStorage.listIncompleteTasks())',
+    '          .where((record) => record.status == ZfaTaskStatus.waiting)',
+    '          .length',
+    '      : 0;',
     '  final syncOutboxPending = sync == null',
     '      ? 0',
     '      : (await outboxStorage.readPending()).length;',
     '  final startupReport = ZfaStartupReport(',
     '    recoveredTasks: recoveredTasks,',
     '    failedRecoveries: failedRecoveries,',
+    '    waitingTasks: waitingTasks,',
     '    hydratedEntities: hydratedEntities,',
     '    syncOutboxPending: syncOutboxPending,',
     '    durationMillis: startedAt.elapsedMilliseconds,',

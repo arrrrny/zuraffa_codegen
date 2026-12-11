@@ -118,6 +118,59 @@ class RefreshListings {}
       ]);
     });
 
+    test('reads a nested constructor invocation argument', () {
+      const source = '''
+@ZfaDurableTask(
+  name: 'Refresh',
+  retryPolicy: ZfaTaskRetryPolicy(
+    maxAttempts: 3,
+    maxDelay: Duration(seconds: 5),
+    jitter: 0.25,
+    backoff: _retryBackoff,
+  ),
+)
+class Refresh {}
+''';
+
+      final arguments = scanner
+          .scan(source)
+          .single
+          .annotation('ZfaDurableTask')!
+          .arguments;
+
+      final retry = arguments['retryPolicy']! as DecoratorInvocation;
+      expect(retry.name, 'ZfaTaskRetryPolicy');
+      expect(retry.constructor, isNull);
+      expect(retry.arguments['maxAttempts'], 3);
+      expect(retry.arguments['jitter'], 0.25);
+      expect(
+        retry.arguments['backoff'],
+        const DecoratorIdentifier('_retryBackoff'),
+      );
+      final maxDelay = retry.arguments['maxDelay']! as DecoratorInvocation;
+      expect(maxDelay.name, 'Duration');
+      expect(maxDelay.arguments['seconds'], 5);
+    });
+
+    test('reads a named-constructor invocation argument', () {
+      const source = '''
+@ZfaDurableTask(name: 'Refresh', retryPolicy: ZfaTaskRetryPolicy.noRetry())
+class Refresh {}
+''';
+
+      final retry =
+          scanner
+                  .scan(source)
+                  .single
+                  .annotation('ZfaDurableTask')!
+                  .arguments['retryPolicy']!
+              as DecoratorInvocation;
+
+      expect(retry.name, 'ZfaTaskRetryPolicy');
+      expect(retry.constructor, 'noRetry');
+      expect(retry.arguments, isEmpty);
+    });
+
     test('a non-literal list argument is null, never a partial list', () {
       const source = '''
 @ZfaDurableTask(name: 'X', identity: [#kept, someConst])

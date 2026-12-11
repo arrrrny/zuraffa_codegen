@@ -131,6 +131,19 @@ void main() {
       expect(emitted, isNot(contains('Impl')));
     });
 
+    test('recovery resumes due retries and reports what is still waiting', () {
+      final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
+
+      expect(parseString(content: emitted).errors, isEmpty);
+      // A parked retry is resumed by its due instant, never by the immediate
+      // incomplete-task sweep, which would defeat the backoff.
+      expect(emitted, contains('record.status != ZfaTaskStatus.waiting'));
+      expect(emitted, contains('taskRunner.resumeDue('));
+      expect(emitted, contains('pool: pool'));
+      expect(emitted, contains('waitingTasks: waitingTasks'));
+      expect(emitted, contains('final int waitingTasks;'));
+    });
+
     test(
       'a suffixed useCaseName binds one class, one helper, one task name',
       () {

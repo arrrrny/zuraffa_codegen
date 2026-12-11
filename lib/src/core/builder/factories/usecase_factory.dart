@@ -94,6 +94,7 @@ abstract final class UseCaseFactory {
     required List<String> identityFields,
     required List<String> dependencies,
     required List<DurablePhase> phases,
+    DurableInvocation? retryPolicy,
     Map<String, String> typeImports = const <String, String>{},
   }) {
     // Every type the spec names is referenced with the url its library was
@@ -163,6 +164,7 @@ abstract final class UseCaseFactory {
       wireModeRef: wireModeRef,
       phaseRef: phaseRef,
       lineage: hasFanOut,
+      retryPolicy: retryPolicy,
     );
 
     final buildTask = Method(
@@ -297,8 +299,13 @@ abstract final class UseCaseFactory {
     required Reference wireModeRef,
     required Reference phaseRef,
     required bool lineage,
+    DurableInvocation? retryPolicy,
   }) {
     return Code.scope((a) {
+      final retryPolicyRef = refer('ZfaTaskRetryPolicy', SpecUrls.zuraffaCore);
+      final retry = retryPolicy == null
+          ? ''
+          : '\n      retryPolicy: ${_renderInvocation(a, retryPolicy, root: retryPolicyRef)},';
       final identityEntries = [
         for (final field in identityFields) "      '$field': input.$field,",
       ].join('\n');
@@ -315,7 +322,7 @@ $identityEntries
       },
       encodeInitialInput: (value) => value.toWire(),
       decodeFinalOutput: (wire) =>
-          ${a(outputRef)}.fromWire(wire, mode: ${a(wireModeRef)}.strict).getOrThrow(),
+          ${a(outputRef)}.fromWire(wire, mode: ${a(wireModeRef)}.strict).getOrThrow(),$retry
       phases: <${a(phaseRef)}<Object?, Object?>>[
 $phaseEntries
       ],${lineage ? '\n      parentId: parentId,\n      childKey: childKey,' : ''}
@@ -391,13 +398,31 @@ $phaseEntries
         ? '$service.$method(stepInput, runtime)'
         : '$service.$method(stepInput, requestId: runtime.idempotencyKey(), '
               'context: runtime.context)';
-    if (!phase.memoized) return '(stepInput, runtime) => $call';
-
     final outType = phase.outputType;
     final outRef = refer(outType, typeImports[outType]);
     final wireMode = refer('ZorphyWireMode', SpecUrls.zorphyAnnotation);
     final resultRef = refer('Result', SpecUrls.zuraffaCore);
     final failureRef = refer('AppFailure', SpecUrls.zuraffaCore);
+    // A thrown object is a failed ATTEMPT, not an answer: the phase converts
+    // it to the typed failure the kernel's retry gate reads, so a transient
+    // error can retry instead of compensating. `AppFailure.from` keeps a
+    // programming error an `UnexpectedFailure` and a timeout retryable.
+    final catches =
+        '''
+          } on ${a(failureRef)} catch (failure) {
+            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(failure);
+          } on Object catch (error, stackTrace) {
+            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(
+              ${a(failureRef)}.from(error, stackTrace),
+            );
+          }''';
+    if (!phase.memoized) {
+      return '''(stepInput, runtime) async {
+          try {
+            return await $call;$catches
+        }''';
+    }
+
     return '''(stepInput, runtime) async {
           try {
             final value = await runtime.memoize<${a(outRef)}>(
@@ -415,10 +440,7 @@ $phaseEntries
                 );
               },
             );
-            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.ok(value);
-          } on ${a(failureRef)} catch (failure) {
-            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(failure);
-          }
+            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.ok(value);$catches
         }''';
   }
 
@@ -623,3 +645,61 @@ final class DurablePhase {
   /// The child-task seam, when this phase fans out.
   final DurableFanOut? fanOut;
 }
+
+/// A constructor invocation a durable task declaration carries, re-emitted
+/// into the generated task registration (`ZfaTaskRetryPolicy(...)`).
+final class DurableInvocation {
+  /// Creates an invocation of [type], optionally a named [constructor].
+  const DurableInvocation({
+    required this.type,
+    this.constructor,
+    this.arguments = const <String, Object?>{},
+  });
+
+  /// The invoked type's name.
+  final String type;
+
+  /// The named constructor, or null for the unnamed one.
+  final String? constructor;
+
+  /// Arguments by source name: literals, [DurableIdentifier]s or nested
+  /// [DurableInvocation]s.
+  final Map<String, Object?> arguments;
+}
+
+/// A bare identifier argument (a static function tear-off).
+final class DurableIdentifier {
+  /// Names the referenced identifier.
+  const DurableIdentifier(this.name);
+
+  /// The identifier's source name.
+  final String name;
+}
+
+/// Renders [invocation] back to source.
+///
+/// [root] names the outer type with its library so the emitter allocates that
+/// import; a nested invocation (`Duration(...)`) resolves by plain name.
+String _renderInvocation(
+  String Function(Reference) a,
+  DurableInvocation invocation, {
+  Reference? root,
+}) {
+  final typeRef = root ?? refer(invocation.type);
+  final target = invocation.constructor == null
+      ? a(typeRef)
+      : '${a(typeRef)}.${invocation.constructor}';
+  final arguments = invocation.arguments.entries
+      .map((entry) => '${entry.key}: ${_renderArgument(a, entry.value)}')
+      .join(', ');
+  return '$target($arguments)';
+}
+
+/// Renders one argument value of a [DurableInvocation].
+String _renderArgument(String Function(Reference) a, Object? value) =>
+    switch (value) {
+      DurableInvocation() => _renderInvocation(a, value),
+      DurableIdentifier(:final name) => name,
+      String() => '${literalString(value)}',
+      _ => '$value',
+    };

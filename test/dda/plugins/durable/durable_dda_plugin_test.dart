@@ -124,6 +124,65 @@ void main() {
       expect(source, contains('buildChildTask:'));
     });
 
+    test('golden: a declared retry policy is emitted into the task', () {
+      const retrying = '''
+@ZfaDurableTask(
+  name: 'Retrying',
+  version: 1,
+  identity: [#orderId],
+  retryPolicy: ZfaTaskRetryPolicy(
+    maxAttempts: 3,
+    maxDelay: Duration(seconds: 5),
+    jitter: 0.25,
+    backoff: _retryBackoff,
+  ),
+)
+class Retrying {
+  @ZfaPhase(name: 'publish')
+  Future<Result<PublishSummary, AppFailure>> publish(
+    PublishInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      final emitted = emit(retrying);
+
+      expect(emitted, contains('retryPolicy: ZfaTaskRetryPolicy('));
+      expect(emitted, contains('maxAttempts: 3'));
+      expect(emitted, contains('maxDelay: Duration(seconds: 5)'));
+      expect(emitted, contains('jitter: 0.25'));
+      expect(emitted, contains('backoff: _retryBackoff'));
+    });
+
+    test('a retry policy that is not a ZfaTaskRetryPolicy is refused', () {
+      const source = '''
+@ZfaDurableTask(
+  name: 'Retrying',
+  identity: [#orderId],
+  retryPolicy: SomethingElse(maxAttempts: 3),
+)
+class Retrying {
+  @ZfaPhase(name: 'publish')
+  Future<Result<PublishSummary, AppFailure>> publish(
+    PublishInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            contains('ZfaTaskRetryPolicy'),
+          ),
+        ),
+      );
+    });
+
     test('the golden is byte-deterministic', () {
       final first = emit(
         _refreshListings,
