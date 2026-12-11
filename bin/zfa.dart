@@ -14,6 +14,7 @@ import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/entity_command.dart';
 import 'package:zuraffa_codegen/src/cli/init_command.dart';
 import 'package:zuraffa_codegen/src/cli/make_command.dart';
+import 'package:zuraffa_codegen/src/cli/tdd_command.dart';
 import 'package:zuraffa_codegen/src/cli/verify_command.dart';
 import 'package:zuraffa_codegen/src/commands/doctor_command.dart';
 import 'package:zuraffa_codegen/src/commands/proof_command.dart';
@@ -29,6 +30,7 @@ Future<void> main(List<String> argv) async {
     ..add(makeCommand())
     ..add(initCommand())
     ..add(verifyCommand())
+    ..add(tddCommand())
     ..add(proofCommand())
     ..add(doctorCommand());
   // Chain.capture links each async cause to the site that awaited it, so the

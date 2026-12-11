@@ -329,7 +329,16 @@ final class CapabilityFactory {
           '/// Every entry is a row persisted through the rows seam: [rows] is\n'
           '/// `PersistentStoreRows.rows` and [put] is `PersistentStoreRows.put`,\n'
           '/// so the host wires the append-only JSONL driver without this axis\n'
-          '/// importing the persistence axis.',
+          '/// importing the persistence axis.\n'
+          '///\n'
+          '/// The replayed rows are cached per instance and dropped by this\n'
+          '/// instance\'s own writes and by [refresh]; a write from another\n'
+          '/// instance or process over the same collection is invisible until\n'
+          '/// [refresh] is called.\n'
+          '///\n'
+          '/// [watch] retains at most [_maxWatchers] signals in watch order:\n'
+          '/// beyond that the least-recently-watched key is evicted and its\n'
+          '/// signal freezes at the last value published to it.',
     _ => '',
   };
 
@@ -771,6 +780,29 @@ final class CapabilityFactory {
                 ..type = refer('Map<String, int>')
                 ..assignment = literalMap(<String, Object?>{}).code,
             ),
+            Field(
+              (f) => f
+                ..name = '_cache'
+                ..type = refer('Map<String, Object?>?'),
+            ),
+            Field(
+              (f) => f
+                ..name = '_revision'
+                ..type = refer('int')
+                ..assignment = Code('0'),
+            ),
+            Field(
+              (f) => f
+                ..name = '_maxWatchers'
+                ..docs.add(
+                  '/// The watcher bound: beyond it the least-recently-watched\n'
+                  '/// key is evicted and its signal freezes at its last value.',
+                )
+                ..modifier = FieldModifier.constant
+                ..static = true
+                ..type = refer('int')
+                ..assignment = Code('64'),
+            ),
           ])
           ..constructors.add(
             Constructor(
@@ -805,19 +837,12 @@ final class CapabilityFactory {
               'read',
               'final seen = _writes[key] ?? 0;\n'
                   'try {\n'
-                  '  for (final row in await rows(collection)) {\n'
-                  "    if (row['key'] == key) {\n"
-                  "      final value = row['value'];\n"
-                  '      if ((_writes[key] ?? 0) == seen) {\n'
-                  '        _watchers[key]?.value = value;\n'
-                  '      }\n'
-                  '      return Result<Object?, AppFailure>.ok(value);\n'
-                  '    }\n'
-                  '  }\n'
+                  '  final values = await _values();\n'
+                  '  final value = values[key];\n'
                   '  if ((_writes[key] ?? 0) == seen) {\n'
-                  '    _watchers[key]?.value = null;\n'
+                  '    _watchers[key]?.value = value;\n'
                   '  }\n'
-                  '  return Result<Object?, AppFailure>.ok(null);\n'
+                  '  return Result<Object?, AppFailure>.ok(value);\n'
                   '} on Object catch (error, stackTrace) {\n'
                   '  return Result<Object?, AppFailure>.err(\n'
                   '    AppFailure.storage(\n'
@@ -833,12 +858,14 @@ final class CapabilityFactory {
             ),
             _method(
               'write',
-              '_writes[key] = (_writes[key] ?? 0) + 1;\n'
-                  'try {\n'
+              'try {\n'
                   '  await put(collection, key, <String, Object?>{\n'
                   "    'key': key,\n"
                   "    'value': value,\n"
                   '  });\n'
+                  '  _writes[key] = (_writes[key] ?? 0) + 1;\n'
+                  '  _revision++;\n'
+                  '  _cache = null;\n'
                   '  _watchers[key]?.value = value;\n'
                   '  return Result<void, AppFailure>.ok(null);\n'
                   '} on Object catch (error, stackTrace) {\n'
@@ -859,14 +886,51 @@ final class CapabilityFactory {
             ),
             _method(
               'watch',
-              'final signal = _watchers.putIfAbsent(\n'
-                  '  key,\n'
-                  '  () => ZfaSignal<Object?>(this, null),\n'
-                  ');\n'
+              'final signal =\n'
+                  '    _watchers.remove(key) ?? ZfaSignal<Object?>(this, null);\n'
+                  'while (_watchers.length >= _maxWatchers) {\n'
+                  '  _watchers.remove(_watchers.keys.first);\n'
+                  '}\n'
+                  '_watchers[key] = signal;\n'
                   'unawaited(_hydrate(key));\n'
                   'return signal;',
               returnType: 'ZfaSignal<Object?>',
               params: [(name: 'key', type: 'String')],
+            ),
+            _method(
+              'refresh',
+              '_revision++;\n'
+                  '_cache = null;',
+              returnType: 'void',
+              override: false,
+              docs: [
+                '/// Drops the cached rows so the next read replays the collection.',
+                '///',
+                '/// Call it when another provider instance or process may have',
+                '/// appended to the same collection.',
+              ],
+            ),
+            _method(
+              '_values',
+              'final cached = _cache;\n'
+                  'if (cached != null) {\n'
+                  '  return cached;\n'
+                  '}\n'
+                  'final revision = _revision;\n'
+                  'final values = <String, Object?>{};\n'
+                  'for (final row in await rows(collection)) {\n'
+                  "  final rowKey = row['key'];\n"
+                  '  if (rowKey is String) {\n'
+                  "    values[rowKey] = row['value'];\n"
+                  '  }\n'
+                  '}\n'
+                  'if (_revision == revision) {\n'
+                  '  _cache = values;\n'
+                  '}\n'
+                  'return values;',
+              returnType: 'Future<Map<String, Object?>>',
+              override: false,
+              modifier: MethodModifier.async,
             ),
             _method(
               '_hydrate',
@@ -911,11 +975,15 @@ final class CapabilityFactory {
     bool override = true,
     bool static = false,
     MethodModifier? modifier,
+    List<String> docs = const [],
   }) => Method((m) {
     m
       ..name = name
       ..returns = refer(returnType)
       ..body = Code(body);
+    if (docs.isNotEmpty) {
+      m.docs.addAll(docs);
+    }
     if (override) {
       m.annotations.add(refer('override'));
     }

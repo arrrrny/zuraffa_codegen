@@ -455,6 +455,8 @@ void storeAxisTests() {
     test('the flags write the contract, the data source and the registration', () async {
       final code = await invoke(<String>[
         'repository:Product',
+        '--spec',
+        '{"principalKey":"id","fields":{"id":"String"}}',
         '--store',
         '--persistence=sqlite',
         '--sync',
@@ -472,9 +474,65 @@ void storeAxisTests() {
         File(
           '${root.path}/lib/src/data/datasources/store_product_data_source.dart',
         ).readAsStringSync(),
-        contains('ZfaSyncOutbox<Product, Object>'),
+        contains('ZfaSyncOutbox<Product, String>'),
       );
     });
+
+    test('the principal key type flows from the spec into the outbox', () async {
+      final code = await invoke(<String>[
+        'repository:Product',
+        '--spec',
+        '{"principalKey":"sku","fields":{"sku":"int"}}',
+        '--store',
+        '--persistence=sqlite',
+        '--sync',
+      ]);
+
+      expect(code, ExitProtocol.success, reason: err.toString());
+      final dataSource = File(
+        '${root.path}/lib/src/data/datasources/store_product_data_source.dart',
+      ).readAsStringSync();
+      expect(dataSource, contains('ZfaSyncOutbox<Product, int>'));
+      expect(dataSource, contains('as int'));
+      expect(
+        File('${root.path}/lib/src/sync/product_outbox_codec.dart')
+            .readAsStringSync(),
+        contains('ZfaOutboxCodec<Product, int>'),
+      );
+    });
+
+    test(
+      '--sync without a key spec is a usage error, never a String guess',
+      () async {
+        final code = await invokeViaRunner(<String>[
+          'repository:Product',
+          '--store',
+          '--sync',
+        ]);
+
+        expect(code, ExitProtocol.usage);
+        expect(
+          err.toString(),
+          contains('cannot determine the type of principal key'),
+        );
+      },
+    );
+
+    test(
+      '--sync with a key type the wire cannot round-trip is a usage error',
+      () async {
+        final code = await invokeViaRunner(<String>[
+          'repository:Product',
+          '--spec',
+          '{"principalKey":"id","fields":{"id":"Sku"}}',
+          '--store',
+          '--sync',
+        ]);
+
+        expect(code, ExitProtocol.usage);
+        expect(err.toString(), contains('cannot reconstruct from the wire'));
+      },
+    );
 
     test('an unknown persistence mechanism is a usage error', () async {
       final code = await invokeViaRunner(<String>[

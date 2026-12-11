@@ -40,7 +40,15 @@ GraphQLSchema fixtureSchema() {
       ],
       interfaces: ['Node', 'Priced'],
     ),
-    'Node': const GraphQLInterfaceType(name: 'Node', fields: []),
+    'Node': const GraphQLInterfaceType(
+      name: 'Node',
+      fields: [
+        GraphQLField(
+          name: 'nodeId',
+          type: GraphQLNonNullType(ofType: GraphQLScalarType(name: 'ID')),
+        ),
+      ],
+    ),
     'SearchResult': const GraphQLUnionType(
       name: 'SearchResult',
       possibleTypes: ['Product', 'Order'],
@@ -88,6 +96,11 @@ void main() {
   test('prints interfaces, unions, enums and input objects', () {
     final sdl = SdlPrinter(fixtureSchema()).printSchema();
     expect(sdl, contains('interface Node {\n'));
+    expect(
+      sdl,
+      contains('interface Node {\n  nodeId: ID!\n}\n'),
+      reason: 'an interface carries its own field block',
+    );
     expect(sdl, contains('union SearchResult = Product | Order\n'));
     expect(sdl, contains('enum Currency {\n  USD\n  EUR\n}\n'));
     expect(sdl, contains('input ProductInput {\n  limit: Int\n}\n'));

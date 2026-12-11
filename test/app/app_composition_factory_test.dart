@@ -21,6 +21,35 @@ AppManifest _manifest() => AppManifest(
   plugins: const ['sync'],
 );
 
+AppManifest _reactionManifest({
+  int? maxDepth = 3,
+  List<String> retryKey = const ['outcome.attempt'],
+}) => AppManifest(
+  name: 'demo_app',
+  persistence: StorePersistence.inMemory,
+  capabilities: const [],
+  syncTransport: 'none',
+  cachePolicy: 'none',
+  tasks: const [],
+  routes: const [],
+  plugins: const [],
+  reactions: [
+    AppReactionSpec(
+      on: 'ScrapeRunCompleted',
+      output: 'ScrapeRunOutcome',
+      reactionId: 'ScheduleNextRefresh',
+      intent: 'RefreshListingsIntent',
+      importUri: 'package:demo_app/src/reactions.dart',
+      arguments: const {
+        'sellerId': 'event.sellerId',
+        'attempt': 'outcome.attempt',
+      },
+      maxDepth: maxDepth,
+      retryKey: retryKey,
+    ),
+  ],
+);
+
 Map<String, String> _files(AppManifest manifest) => {
   for (final operation
       in const AppCompositionFactory().emit(manifest).operations)
@@ -125,6 +154,59 @@ void main() {
       )['lib/src/app/demo_app.dart']!;
 
       expect(barrel, contains(r"path: '/items/\$id'"));
+    });
+
+    test('a declared reaction emits its registration into the bootstrap', () {
+      final bootstrap = _files(
+        _reactionManifest(),
+      )['lib/src/app/demo_app_bootstrap.dart']!;
+
+      // The golden pins the emitted registration byte for byte: the typed bus
+      // call, the generated intent, the declared depth and the retry key.
+      expect(
+        bootstrap,
+        contains(
+          '  reactionBus.onSuccess<ScrapeRunCompleted, ScrapeRunOutcome>(\n'
+          '        (event, outcome) => RefreshListingsIntent(\n'
+          '          sellerId: event.sellerId,\n'
+          '          attempt: outcome.attempt,\n'
+          '        ),\n'
+          "        reactionId: 'ScheduleNextRefresh',\n"
+          '        maxDepth: 3,\n'
+          '        retryKey: (event, outcome) => outcome.attempt,\n'
+          '      );',
+        ),
+      );
+      expect(
+        bootstrap,
+        contains("import 'package:demo_app/src/reactions.dart';"),
+      );
+    });
+
+    test('a multi-field retry key becomes a value-equal record', () {
+      final bootstrap = _files(
+        _reactionManifest(
+          retryKey: const ['outcome.attempt', 'outcome.version'],
+        ),
+      )['lib/src/app/demo_app_bootstrap.dart']!;
+
+      expect(
+        bootstrap,
+        contains(
+          'retryKey: (event, outcome) => '
+          '(outcome.attempt, outcome.version),',
+        ),
+      );
+    });
+
+    test('a reaction without maxDepth or retryKey omits both arguments', () {
+      final bootstrap = _files(
+        _reactionManifest(maxDepth: null, retryKey: const []),
+      )['lib/src/app/demo_app_bootstrap.dart']!;
+
+      expect(bootstrap, contains('reactionBus.onSuccess<'));
+      expect(bootstrap, isNot(contains('maxDepth:')));
+      expect(bootstrap, isNot(contains('retryKey:')));
     });
 
     test('a second emission is byte-identical', () {

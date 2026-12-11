@@ -217,6 +217,57 @@ void main() {
       );
     });
 
+    test('registers each declared reaction on the bus, typed and bounded', () {
+      const spec = DiBootstrapSpec(
+        reactions: <ReactionBindingSpec>[
+          ReactionBindingSpec(
+            inputType: 'ScrapeRunCompleted',
+            outputType: 'ScrapeRunOutcome',
+            reactionId: "refresh's_next",
+            toIntent: 'RefreshListingsIntent(attempt: outcome.attempt)',
+            importUri: 'package:my_app/reactions.dart',
+            maxDepth: 3,
+            retryKey: 'outcome.attempt',
+          ),
+          ReactionBindingSpec(
+            inputType: 'EchoEvent',
+            outputType: 'EchoOutcome',
+            reactionId: 'echo_again',
+            toIntent: 'EchoEvent()',
+            importUri: 'package:my_app/reactions.dart',
+          ),
+        ],
+      );
+      final emitted = const DiBootstrapFactory().emitBootstrap(spec);
+
+      expect(parseString(content: emitted).errors, isEmpty);
+      expect(emitted, contains("import 'package:my_app/reactions.dart';"));
+      expect(
+        emitted,
+        contains(
+          'reactionBus.onSuccess<ScrapeRunCompleted, ScrapeRunOutcome>(',
+        ),
+      );
+      // The reaction id is a Dart string literal, so a quote in it cannot
+      // break the emitted source.
+      expect(emitted, contains(r"reactionId: 'refresh\'s_next',"));
+      expect(emitted, contains('maxDepth: 3,'));
+      expect(
+        emitted,
+        contains('retryKey: (event, outcome) => outcome.attempt,'),
+      );
+      // A reaction that declares neither bound emits neither argument.
+      expect(
+        emitted,
+        contains(
+          'reactionBus.onSuccess<EchoEvent, EchoOutcome>(\n'
+          '        (event, outcome) => EchoEvent(),\n'
+          "        reactionId: 'echo_again',\n"
+          '      );',
+        ),
+      );
+    });
+
     test('leases tasks and idempotency under ONE owner, read from '
         'IdempotencyOwnerService and supplied by the host (#347)', () {
       final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
@@ -270,6 +321,17 @@ void main() {
         'paymentGateway': 'PaymentGateway',
       },
       extraImports: <String>['package:my_app/extra.dart'],
+      reactions: <ReactionBindingSpec>[
+        ReactionBindingSpec(
+          inputType: 'ScrapeRunCompleted',
+          outputType: 'ScrapeRunOutcome',
+          reactionId: 'ScheduleNextRefresh',
+          toIntent: 'RefreshListingsIntent(attempt: outcome.attempt)',
+          importUri: 'package:my_app/reactions.dart',
+          maxDepth: 3,
+          retryKey: 'outcome.attempt',
+        ),
+      ],
       defaultIdempotencyTtl: Duration(minutes: 5),
       singletonPolicy: ZfaSingletonPolicy.lazy(),
       recoveryPolicy: ZfaRecoveryPolicy.deferRecovery(),
@@ -292,6 +354,7 @@ void main() {
       expect(result.sqliteStorageImport, source.sqliteStorageImport);
       expect(result.durableUseCases, source.durableUseCases);
       expect(result.supervisedIntents, source.supervisedIntents);
+      expect(result.reactions, source.reactions);
       expect(result.externalDependencies, source.externalDependencies);
       expect(result.extraImports, source.extraImports);
       expect(result.defaultIdempotencyTtl, source.defaultIdempotencyTtl);

@@ -145,6 +145,55 @@ void main() {
       }
     });
 
+    // The regression gate for issue #419: the class was named `Sqlite` while
+    // being a text-section file rewriter over `dart:io`, with the swap TODO
+    // still in the emitted code.
+    test('the sqlite backend is a real package:sqlite3 store, not a '
+        'text-section rewriter (issue #419)', () {
+      expect(sqliteSource, contains("import 'package:sqlite3/sqlite3.dart';"));
+      expect(sqliteSource, contains('sqlite3.open(file.path)'));
+      expect(sqliteSource, contains('_db.execute('));
+      expect(sqliteSource, isNot(contains('TODO(#104)')));
+      expect(sqliteSource, isNot(contains('#section:')));
+      for (final table in <String>[
+        'tasks',
+        'checkpoints',
+        'idempotency',
+        'journal',
+        'outbox',
+      ]) {
+        expect(
+          sqliteSource,
+          contains('CREATE TABLE IF NOT EXISTS $table'),
+          reason: 'one real table per durability interface: $table',
+        );
+      }
+      // The JSONL backend stays the append-only file log it is named for.
+      expect(jsonlSource, isNot(contains('package:sqlite3')));
+    });
+
+    test('importUrisFor derives from importUris, so a new shared import '
+        'reaches every backend', () {
+      final jsonl = DurableStorageFactory.importUrisFor(
+        DurableStorageBackend.jsonl,
+      );
+      final sqlite = DurableStorageFactory.importUrisFor(
+        DurableStorageBackend.sqlite,
+      );
+      expect(jsonl, DurableStorageFactory.importUris);
+      expect(
+        sqlite.toSet().difference(DurableStorageFactory.importUris.toSet()),
+        <String>{'package:sqlite3/sqlite3.dart'},
+        reason: 'the SQLite backend adds exactly the native driver',
+      );
+      expect(
+        sqlite.toSet().containsAll(DurableStorageFactory.importUris),
+        isTrue,
+        reason: 'no shared import may be dropped by a backend',
+      );
+      expect(sqlite, hasLength(DurableStorageFactory.importUris.length + 1));
+    });
+
     // This acceptance half materializes a sandbox (`pub get`) and runs a
     // nested `dart test`; the 30s default is a load race on a shared host,
     // not a verdict about the emitted backends.
@@ -248,6 +297,7 @@ Future<void> _materializeSandbox(Directory tempRoot) async {
     "  sdk: '>=3.9.0 <4.0.0'\n"
     'dependencies:\n'
     '  meta: any\n'
+    '  sqlite3: ^2.9.0\n'
     '  test: any\n'
     '  zorphy: any\n'
     '  zorphy_annotation: any\n'
@@ -286,6 +336,7 @@ Future<void> _materializeSandbox(Directory tempRoot) async {
 String _buildRuntimeGateHarnessSource() => r'''
 import 'dart:io';
 
+import 'package:sqlite3/sqlite3.dart' as native_sqlite;
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/durable.dart';
@@ -690,6 +741,102 @@ void main() {
               reason:
                   'both committed records must survive; the torn tail must '
                   'not poison the journal',
+            );
+          },
+        );
+      }
+
+      // 2d. Compaction evicts a task AND every checkpoint row keyed to it.
+      //     The checkpoint rows of an evicted task must not survive in the
+      //     store: replay would resurrect them on every reopen and the table
+      //     would grow without bound.
+      test(
+        'compaction evicts the task\'s checkpoint rows from the store, so a '
+        'reopen cannot resurrect them',
+        () async {
+          final dir = await _freshDir('zfa_evict_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          const taskId = 'task-evict-1';
+          const owner = 'owner-1';
+
+          final first = await backend.openStorage(backingFile);
+          final tasks = first as ZfaTaskStorage;
+          await tasks.upsertTask(
+            const ZfaTaskRecord(
+              taskId: taskId,
+              taskName: 'CheckoutOrder',
+              taskVersion: 1,
+              status: ZfaTaskStatus.completed,
+              initialWireInput: <String, Object?>{},
+              ownerId: owner,
+              leaseExpiresAtMillis: 0,
+            ),
+          );
+          expect(
+            await tasks.saveCheckpoint(
+              const ZfaTaskCheckpoint(
+                taskId: taskId,
+                taskName: 'CheckoutOrder',
+                taskVersion: 1,
+                phaseName: 'reserve_inventory',
+                phaseIndex: 0,
+                status: ZfaCheckpointStatus.committed,
+                wireInput: <String, Object?>{},
+              ),
+              ownerId: owner,
+            ),
+            isTrue,
+          );
+          await tasks.compactCompletedBefore(0);
+          expect(
+            await tasks.loadCheckpoints(taskId),
+            isEmpty,
+            reason: 'compaction drops them in memory',
+          );
+          await backend.closeStorage(first);
+
+          final second = await backend.openStorage(backingFile);
+          expect(
+            await (second as ZfaTaskStorage).loadCheckpoints(taskId),
+            isEmpty,
+            reason:
+                'an evicted task is gone: its checkpoint rows must not '
+                'resurrect from the store on reopen',
+          );
+          await backend.closeStorage(second);
+        },
+      );
+
+      // 2e. A committed row that cannot decode is corruption or wire-schema
+      //     drift, never a normal state: skipping it silently loses a record.
+      //     Only the SQLite backend can hold such a row (the JSONL path
+      //     already refuses undecodable lines).
+      if (backend.name == 'SqliteDurableStorage') {
+        test(
+          'refuses to open when a committed row cannot be decoded, instead '
+          'of silently dropping it',
+          () async {
+            final dir = await _freshDir('zfa_corrupt_${backend.name}_');
+            final backingFile = await backend.createBackingFile(dir);
+
+            final first = await backend.openStorage(backingFile);
+            await backend.closeStorage(first);
+
+            final db = native_sqlite.sqlite3.open(backingFile.path);
+            db.execute(
+              "INSERT INTO journal (id, wire) VALUES ('corrupt-1', 'not-json')",
+            );
+            db.dispose();
+
+            await expectLater(
+              () => backend.openStorage(backingFile),
+              throwsA(
+                isA<StorageFailure>().having(
+                  (e) => e.code,
+                  'code',
+                  'storage.corrupt_record',
+                ),
+              ),
             );
           },
         );

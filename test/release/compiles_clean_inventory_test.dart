@@ -2,6 +2,11 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
+
+import '../self_host/persistence_conformance_test.dart' as conformance;
+import '../support/zuraffa_core_gate.dart';
+
 /// The compiles-clean gate is not advisory (AGENTS.md rule 15).
 ///
 /// A per-plugin unit suite asserts what the emitter *says* — substrings, and
@@ -52,6 +57,57 @@ void main() {
       expect(offenders, isEmpty, reason: offenders.join('\n'));
     });
 
+    test('every emitted store adapter has its conformance gate', () {
+      final gated = conformance.conformanceGatedAdapters;
+      expect(
+        gated.length,
+        greaterThanOrEqualTo(_conformanceGateFloor),
+        reason:
+            'A store-adapter conformance gate was removed. The floor is '
+            '$_conformanceGateFloor; add the gate for a new mechanism in the '
+            'same PR that adds the mechanism (issue #401).',
+      );
+
+      final coreVersion = zuraffaCoreVersion();
+      expect(
+        coreVersion,
+        isNotNull,
+        reason:
+            'zuraffa_core must resolve (from package_config.json and its own '
+            'pubspec.yaml) so the inventory certifies the version it ships',
+      );
+      final emitted = <String, String>{};
+      for (final op in const PersistenceFactory().emit(
+        coreVersion: coreVersion!,
+      )) {
+        if (!op.path.endsWith('_store_datasource.dart')) continue;
+        final stem = op.path
+            .split('/')
+            .last
+            .replaceAll('_store_datasource.dart', '');
+        // The Hive backend is permanently out of scope (ZFA013, #79 Q27).
+        if (stem == 'hive') continue;
+        final match = RegExp(r'final class (\w+)<T extends')
+            .firstMatch(op.content!);
+        expect(
+          match,
+          isNotNull,
+          reason: '${op.path} must declare a final adapter class',
+        );
+        emitted[stem] = match!.group(1)!;
+      }
+
+      expect(
+        gated,
+        equals(emitted),
+        reason:
+            'Every emitted store adapter must be listed in '
+            'conformanceGatedAdapters (test/self_host/'
+            'persistence_conformance_test.dart), so a new mechanism cannot '
+            'ship an adapter the kernel conformance suite never runs against.',
+      );
+    });
+
     test('no gate outlives the plugin it gates', () {
       final pluginDirs = Directory('lib/src/plugins')
           .listSync()
@@ -93,6 +149,10 @@ String _gatePathFor(String plugin) =>
 /// The gates that exist today. Lowering this number is how a gate gets deleted
 /// without anyone noticing; raising it is the point of the rule.
 const int _gateFloor = 6;
+
+/// The store-adapter conformance gates that exist today (issue #401):
+/// `in_memory`, `sqlite` and `file_wal`. `hive` is out of scope (ZFA013).
+const int _conformanceGateFloor = 3;
 
 const List<String> _gateFloorExamples = <String>[
   'entity',

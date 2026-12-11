@@ -171,7 +171,7 @@ version: 0.1.0
 environment:
   sdk: $emittedSdkConstraint
 dependencies:
-$flutterDep  zuraffa_core: ^$packageVersion
+$flutterDep  zuraffa_core: ^$layerLine
   zorphy: $scaffoldZorphyConstraint
   zorphy_annotation: $scaffoldZorphyConstraint
 dev_dependencies:
