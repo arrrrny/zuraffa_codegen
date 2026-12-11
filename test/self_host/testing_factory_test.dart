@@ -882,8 +882,8 @@ void main() {
     expect(proof.fetchCount(seller: 1), 4);
     expect(proof.publishCount(listing: 'acme/sku-4'), 1);
     expect(proof.listings, hasLength(12));
-    expect(published, isNotEmpty);
-    expect(published.values.every((count) => count == 1), isTrue);
+    expect(published, hasLength(12));
+    expect(published.values, everyElement(1));
   });
 }
 ''';
