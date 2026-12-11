@@ -356,7 +356,7 @@ final class FaultInjectingProvider {
         // annotation version this package locks. Resolving the newest
         // published annotation instead makes zuraffa_core's own descriptor
         // code fail to compile before any emitted double runs.
-        '  zorphy_annotation: 3.3.7\n'
+        '  zorphy_annotation: ^3.5.0\n'
         'dev_dependencies:\n'
         '  test: ^1.32.0\n'
         'dependency_overrides:\n'
