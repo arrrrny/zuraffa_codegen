@@ -527,8 +527,21 @@ final class FakeClient extends http.BaseClient {
   /// Every request body [post] was handed, in call order.
   final List<String> posted = <String>[];
 
+  /// Whether [close] ran. A real `http.Client` refuses a request after it, so
+  /// the double must too — otherwise a transport that wrongly closes an
+  /// injected client keeps working and the assertion proves nothing.
+  bool closed = false;
+
+  @override
+  void close() {
+    closed = true;
+  }
+
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (closed) {
+      throw http.ClientException('Client is already closed', request.url);
+    }
     if (request.method == 'GET') {
       final response = await (onGet?.call() ??
           Future<http.Response>.value(http.Response('[]', 200)));
@@ -695,6 +708,52 @@ void main() {
       await transport.close();
     });
 
+    test('every status in 200..299 is success, and 199 is not', () async {
+      final accepted = FakeClient(
+        onGet: () async => http.Response('[]', 201),
+      );
+      final good = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('https://example.test/'),
+        'sync',
+        client: accepted,
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      expect(
+        await good.remotePatches()
+            is Ok<Map<String, ZorphyPatch<Doc>>, AppFailure>,
+        isTrue,
+        reason: '201 is a 2xx and must not be graded as a failure',
+      );
+      await good.close();
+
+      final informational = FakeClient(
+        onGet: () async => http.Response('[]', 199),
+      );
+      final bad = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('https://example.test/'),
+        'sync',
+        client: informational,
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final pull = await bad.remotePatches();
+      expect(
+        pull is Err<Map<String, ZorphyPatch<Doc>>, AppFailure>,
+        isTrue,
+        reason: 'a 1xx informational status is not a 2xx',
+      );
+      expect(
+        (pull as Err<Map<String, ZorphyPatch<Doc>>, AppFailure>).failure.code,
+        'sync.http.199',
+      );
+      await bad.close();
+    });
+
     test('a 2xx body that is not JSON is a typed failure, never a throw',
         () async {
       final client = FakeClient(
@@ -733,10 +792,10 @@ void main() {
       );
       final pull = await transport.remotePatches();
       expect(pull is Err<Map<String, ZorphyPatch<Doc>>, AppFailure>, isTrue);
-      expect(
-        (pull as Err<Map<String, ZorphyPatch<Doc>>, AppFailure>).failure.code,
-        'sync.pull.body',
-      );
+      final failure =
+          (pull as Err<Map<String, ZorphyPatch<Doc>>, AppFailure>).failure;
+      expect(failure.code, 'sync.pull.body');
+      expect(failure.message, contains('sync pull answered a non-list body'));
       await transport.close();
     });
 
@@ -851,8 +910,12 @@ void main() {
             DocPatch(Map<String, Object?>.from(json as Map)),
       );
       await transport.close();
-      // A closed client throws on use; an open one answers. The transport must
-      // not have closed a client it did not create.
+      expect(
+        client.closed,
+        isFalse,
+        reason: 'a client the transport did not create belongs to its caller',
+      );
+      // A closed client throws on use; an open one answers.
       final again = await transport.remotePatches();
       expect(again is Ok<Map<String, ZorphyPatch<Doc>>, AppFailure>, isTrue);
       await transport.close();
@@ -937,10 +1000,10 @@ void main() {
       );
       final pull = await transport.remotePatches();
       expect(pull is Err<Map<String, ZorphyPatch<Doc>>, AppFailure>, isTrue);
-      expect(
-        (pull as Err<Map<String, ZorphyPatch<Doc>>, AppFailure>).failure.code,
-        'sync.graphql.pull',
-      );
+      final failure =
+          (pull as Err<Map<String, ZorphyPatch<Doc>>, AppFailure>).failure;
+      expect(failure.code, 'sync.graphql.pull');
+      expect(failure.message, contains('non-list payload'));
     });
 
     test('an entry that is not an object is a typed failure, not a silent '
