@@ -33,4 +33,4 @@ const String emittedSdkConstraint = '^3.13.0';
 /// `test/release/layer_line_test.dart` pins it to the `zuraffa` /
 /// `zuraffa_core` versions this package resolves, so a stale value is red
 /// instead of silently emitted.
-const String layerLine = '8.0.0-dev.26';
+const String layerLine = '8.0.0-dev.25';
