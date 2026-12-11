@@ -35,6 +35,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
+import 'package:zuraffa_codegen/src/core/transaction/source_formatter.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/self_host/barrel_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
@@ -223,7 +224,7 @@ final class ZuraffaPackageEmitter {
       'version: ${manifest.coreVersion}',
       'repository: $_repositoryUrl',
       'environment:',
-      '  sdk: ^3.11.0',
+      '  sdk: $emittedSdkConstraint',
       'dependencies:',
     ];
     for (final name in deps.keys.toList()..sort()) {

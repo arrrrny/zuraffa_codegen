@@ -8,6 +8,15 @@ library;
 
 import 'package:dart_style/dart_style.dart';
 
+/// The `sdk:` lower bound every emitted pubspec declares.
+///
+/// `dart format` resolves a file's language version from the nearest
+/// pubspec's `sdk` lower bound, so this must track the formatter's own
+/// [DartFormatter.latestLanguageVersion]: a hand-typed literal below it makes
+/// the next format run rewrite the tall-style bytes the emitter just wrote
+/// (issue #456).
+String get emittedSdkConstraint => '^${DartFormatter.latestLanguageVersion}';
+
 /// Formats Dart [source]. Throws when the source cannot be parsed.
 abstract class SourceFormatter {
   String formatDart(String source, {String? path});

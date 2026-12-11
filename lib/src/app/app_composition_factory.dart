@@ -19,6 +19,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import '../cli/scaffold.dart' show scaffoldZorphyConstraint;
+import '../core/transaction/source_formatter.dart';
 import '../core/transaction/file_operation.dart';
 import '../factories/di_bootstrap_factory.dart';
 import '../factories/durable_storage_factory.dart';
@@ -161,7 +162,7 @@ description: A Zuraffa v8 application composed by `zfa app`.
 publish_to: none
 version: 0.1.0
 environment:
-  sdk: ^3.11.0
+  sdk: $emittedSdkConstraint
 dependencies:
   zuraffa: ^$packageVersion
   zuraffa_core: ^$packageVersion

@@ -10,6 +10,7 @@
 /// emitted parts.
 library;
 
+import '../core/transaction/source_formatter.dart';
 import '../version.dart';
 
 /// The seed feature every scaffold wires: one `@ZorphyEntity` (`Workout`) and its
@@ -169,7 +170,7 @@ description: A Zuraffa v8 starter app scaffolded by `zfa init`.
 publish_to: none
 version: 0.1.0
 environment:
-  sdk: ^3.11.0
+  sdk: $emittedSdkConstraint
 dependencies:
 $flutterDep  zuraffa_core: ^$packageVersion
   zorphy: $scaffoldZorphyConstraint

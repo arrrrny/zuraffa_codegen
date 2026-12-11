@@ -1,7 +1,18 @@
+import 'package:dart_style/dart_style.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/transaction/source_formatter.dart';
 
 void main() {
+  group('emittedSdkConstraint', () {
+    test('tracks the formatter language version', () {
+      expect(emittedSdkConstraint, '^${DartFormatter.latestLanguageVersion}');
+    });
+
+    test('is a caret lower bound', () {
+      expect(emittedSdkConstraint, startsWith('^'));
+    });
+  });
+
   group('DartFormatterSeam', () {
     test('formats valid Dart', () {
       const formatter = DartFormatterSeam();

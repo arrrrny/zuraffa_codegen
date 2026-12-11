@@ -4,6 +4,7 @@ import 'package:dart_style/dart_style.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
+import 'package:zuraffa_codegen/src/core/transaction/source_formatter.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
@@ -226,6 +227,20 @@ void main() {
       expect(emitMap(manifest), emitMap(manifest));
     });
 
+    test(
+      'the emitted pubspec SDK lower bound is the formatter language version',
+      () {
+        // `dart format` resolves a file's language version from the nearest
+        // pubspec's `sdk` lower bound, so a bound below the formatter's version
+        // makes the next format run rewrite the tall-style output the emitter
+        // just wrote (issue #456).
+        expect(
+          emitMap(manifest)['pubspec.yaml'],
+          contains('  sdk: ^${DartFormatter.latestLanguageVersion}\n'),
+        );
+      },
+    );
+
     test('every emitted Dart file is dart format clean', () {
       // The facade CI gate is `dart format --set-exit-if-changed`, and the
       // verify pin is the emitter's bytes: a file the emitter writes
@@ -241,6 +256,29 @@ void main() {
           reason: '$path is not dart format clean',
         );
       });
+    });
+
+    test('a freshly emitted tree is clean under `dart format --set-exit-if-changed`', () async {
+      // The acceptance is the real command, not just the formatter object:
+      // `dart format` resolves each file's language version from the nearest
+      // pubspec's `sdk` lower bound, so an emitted pubspec below
+      // `DartFormatter.latestLanguageVersion` rewrites the tree it just
+      // checked (issue #456).
+      final dir = Directory.systemTemp.createTempSync('issue-456-format-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      emitMap(manifest).forEach((path, content) {
+        File(p.join(dir.path, path))
+          ..parent.createSync(recursive: true)
+          ..writeAsStringSync(content);
+      });
+      final result = await Process.run(Platform.resolvedExecutable, [
+        'format',
+        '--set-exit-if-changed',
+        '--output=none',
+        'lib',
+        'test',
+      ], workingDirectory: dir.path);
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
     });
 
     test('capabilities drive `zuraffa` emission; bridges and surface do not', () {
@@ -509,6 +547,13 @@ final class SystemClockProvider implements ClockService {
       );
       expect(files['lib/zuraffa.dart'], golden('barrel'));
       expect(files['pubspec.yaml'], golden('pubspec'));
+      expect(
+        golden('pubspec'),
+        contains('  sdk: $emittedSdkConstraint\n'),
+        reason:
+            'the golden pins the emitted sdk: line against the same constant '
+            'the formatter uses (issue #456)',
+      );
       expect(files['test/smoke_test.dart'], golden('smoke_test'));
       expect(
         files['lib/src/version.dart'],
