@@ -94,6 +94,18 @@ void main() {
         ),
       );
       expect(code, contains('return runner.resumeAll(context);'));
+      // `resumeDue` is the scheduled half beside it: a waiting task resumes
+      // when its retry is due, bounded by the caller's pool.
+      expect(
+        code,
+        contains(
+          'Future<List<ZfaTaskResumeOutcome>> resumeDue(\n'
+          '    ZfaContext context, {\n'
+          '    ZfaPool? pool,\n'
+          '  })',
+        ),
+      );
+      expect(code, contains('return runner.resumeDue(context, pool: pool);'));
       // `close()` forwards the storage backend's own close future.
       expect(code, contains('return storage.close();'));
       expectValidDart(code);

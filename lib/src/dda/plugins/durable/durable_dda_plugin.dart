@@ -105,6 +105,7 @@ class DurableDdaPlugin extends DdaPlugin {
       // delegates to its method, so no repository or service is invented.
       dependencies: <String>[node.name],
       phases: task.phases,
+      retryPolicy: task.retryPolicy,
       typeImports: _typeImportsFor(node, task),
     );
   }
@@ -212,11 +213,76 @@ class DurableDdaPlugin extends DdaPlugin {
         );
       }
     }
+    final retryPolicy = annotation.arguments.containsKey('retryPolicy')
+        ? _readRetryPolicy(name, annotation.arguments['retryPolicy'])
+        : null;
     return _DeclaredTask(
       name: name,
       version: version is int ? version : 1,
       identityFields: identityFields,
       phases: phases,
+      retryPolicy: retryPolicy,
+    );
+  }
+
+  /// The `retryPolicy:` invocation of a durable task, re-emitted verbatim.
+  ///
+  /// Only a `ZfaTaskRetryPolicy(...)` invocation is accepted: the policy is
+  /// read from the task declaration and handed to the runner, never
+  /// reconstructed from loose fields. An argument the scanner could not decode
+  /// is refused instead of dropped, so a declared policy never silently
+  /// disappears from the generated task.
+  static DurableInvocation? _readRetryPolicy(String task, Object? value) {
+    if (value is! DecoratorInvocation || value.name != 'ZfaTaskRetryPolicy') {
+      throw ZfaMisuseError(
+        'durable task "$task" declares retryPolicy: $value, which is not a '
+        'ZfaTaskRetryPolicy invocation',
+        fixHint:
+            'declare it as retryPolicy: ZfaTaskRetryPolicy(maxAttempts: 3, '
+            'backoff: _retryBackoff) or ZfaTaskRetryPolicy.noRetry()',
+      );
+    }
+    return _invocation(task, value, path: 'retryPolicy');
+  }
+
+  /// Converts one scanned invocation into the factory's re-emittable shape.
+  static DurableInvocation _invocation(
+    String task,
+    DecoratorInvocation invocation, {
+    required String path,
+  }) {
+    final arguments = <String, Object?>{};
+    for (final entry in invocation.arguments.entries) {
+      if (entry.key == DecoratorAnnotation.positionalKey) {
+        throw ZfaMisuseError(
+          'durable task "$task" declares a positional argument in $path',
+          fixHint: 'pass every ${invocation.name} argument by name',
+        );
+      }
+      final value = entry.value;
+      if (value == null) {
+        throw ZfaMisuseError(
+          'durable task "$task" declares $path.${entry.key} as an expression '
+          'the generator cannot re-emit',
+          fixHint:
+              'use a literal, a Duration(...) invocation or an identifier '
+              '(omit an argument you mean to leave null)',
+        );
+      }
+      arguments[entry.key] = switch (value) {
+        DecoratorIdentifier(:final name) => DurableIdentifier(name),
+        DecoratorInvocation() => _invocation(
+          task,
+          value,
+          path: '$path.${entry.key}',
+        ),
+        _ => value,
+      };
+    }
+    return DurableInvocation(
+      type: invocation.name,
+      constructor: invocation.constructor,
+      arguments: arguments,
     );
   }
 
@@ -457,12 +523,14 @@ final class _DeclaredTask {
     required this.version,
     required this.identityFields,
     required this.phases,
+    this.retryPolicy,
   });
 
   final String name;
   final int version;
   final List<String> identityFields;
   final List<DurablePhase> phases;
+  final DurableInvocation? retryPolicy;
 
   /// The task's input type: what its first phase consumes.
   String get inputType => phases.first.inputType;

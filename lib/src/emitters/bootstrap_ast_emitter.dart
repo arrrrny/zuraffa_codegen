@@ -496,6 +496,7 @@ final class BootstrapAstEmitter {
           _openMethod(className, storageClassName, takesFile, tasks),
         )
         ..methods.add(_resumeAllMethod())
+        ..methods.add(_resumeDueMethod())
         ..methods.add(_closeMethod(takesFile));
     });
   }
@@ -647,6 +648,41 @@ final class BootstrapAstEmitter {
       ..body = refer('runner')
           .property('resumeAll')
           .call(<Expression>[refer('context')])
+          .returned
+          .statement;
+  });
+
+  /// `resumeDue(ZfaContext, {ZfaPool? pool})`: the scheduled half of recovery,
+  /// beside [resumeAll].
+  ///
+  /// A waiting task resumes only when its retry is due, and [pool] bounds how
+  /// many resume at once: the same pool the application already sweeps with,
+  /// so a retry storm cannot outgrow the concurrency budget.
+  Method _resumeDueMethod() => Method((m) {
+    m
+      ..name = 'resumeDue'
+      ..returns = refer('Future<List<ZfaTaskResumeOutcome>>')
+      ..requiredParameters.add(
+        Parameter((p) {
+          p
+            ..name = 'context'
+            ..type = refer('ZfaContext');
+        }),
+      )
+      ..optionalParameters.add(
+        Parameter((p) {
+          p
+            ..name = 'pool'
+            ..named = true
+            ..type = refer('ZfaPool?');
+        }),
+      )
+      ..body = refer('runner')
+          .property('resumeDue')
+          .call(
+            <Expression>[refer('context')],
+            <String, Expression>{'pool': refer('pool')},
+          )
           .returned
           .statement;
   });

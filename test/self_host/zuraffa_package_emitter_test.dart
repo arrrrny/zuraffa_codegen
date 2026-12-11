@@ -770,6 +770,20 @@ void _durableSmokeAcceptance(Manifest manifest) {
       expect(smoke, contains('ZfaTaskStatus.completed'));
     });
 
+    test(
+      'the smoke test proves a retryable failure retries only that phase',
+      () {
+        final smoke = emitMap()['test/smoke_test.dart']!;
+
+        // A declared policy reaches the task, the due-resume path drives it,
+        // and the committed phase is never re-fetched.
+        expect(smoke, contains('ZfaTaskRetryPolicy.linear('));
+        expect(smoke, contains('resumeDue('));
+        expect(smoke, contains('AppFailure.network('));
+        expect(smoke, contains("<String>['fetch', 'parse', 'parse']"));
+      },
+    );
+
     test('the smoke test asserts a compensated phase ran', () {
       final smoke = emitMap()['test/smoke_test.dart']!;
 

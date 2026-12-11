@@ -100,8 +100,10 @@ class AstScanner {
     return result;
   }
 
-  Map<String, Object?> _argumentsOf(Annotation annotation) {
-    final arguments = annotation.arguments?.arguments;
+  Map<String, Object?> _argumentsOf(Annotation annotation) =>
+      _argumentsFrom(annotation.arguments?.arguments);
+
+  Map<String, Object?> _argumentsFrom(List<Argument>? arguments) {
     if (arguments == null) return const <String, Object?>{};
     final result = <String, Object?>{};
     for (final argument in arguments) {
@@ -122,6 +124,11 @@ class AstScanner {
   /// stringifying the expression source into malformed output. The same
   /// fail-closed rule covers a list: one non-literal element makes the whole
   /// list null, never a truncated list that looks complete.
+  ///
+  /// A nested constructor invocation (`ZfaTaskRetryPolicy(maxAttempts: 3)`)
+  /// is kept structured as a [DecoratorInvocation], and a bare identifier
+  /// (`backoff: _retryBackoff`) as a [DecoratorIdentifier]: a policy declared
+  /// on the annotation must survive the scan to be re-emitted.
   Object? _literalValue(Expression expression) => switch (expression) {
     BooleanLiteral(value: final value) => value,
     StringLiteral(stringValue: final value?) => value,
@@ -133,8 +140,52 @@ class AstScanner {
     ),
     ListLiteral(elements: final elements) => _listValue(elements),
     ParenthesizedExpression(expression: final inner) => _literalValue(inner),
+    InstanceCreationExpression(
+      constructorName: final constructorName,
+      argumentList: final argumentList,
+    ) =>
+      DecoratorInvocation(
+        name: constructorName.type.name.lexeme,
+        constructor: constructorName.name?.name,
+        arguments: _invocationArguments(argumentList.arguments),
+      ),
+    // An unresolved `Policy(...)` / `Policy.named(...)` parses as a method
+    // invocation: the scanner never resolves types, so it reads both shapes.
+    MethodInvocation(
+      target: final target,
+      methodName: final methodName,
+      argumentList: final argumentList,
+    ) =>
+      target is SimpleIdentifier
+          ? DecoratorInvocation(
+              name: target.name,
+              constructor: methodName.name,
+              arguments: _invocationArguments(argumentList.arguments),
+            )
+          : DecoratorInvocation(
+              name: methodName.name,
+              arguments: _invocationArguments(argumentList.arguments),
+            ),
     _ => null,
   };
+
+  /// The arguments of a constructor invocation, decoded like an annotation's
+  /// plus the bare identifier a policy references (`backoff: _retryBackoff`).
+  Map<String, Object?> _invocationArguments(List<Argument> arguments) {
+    final result = <String, Object?>{};
+    for (final argument in arguments) {
+      final value = switch (argument.argumentExpression) {
+        SimpleIdentifier(name: final name) => DecoratorIdentifier(name),
+        final expression => _literalValue(expression),
+      };
+      if (argument is NamedArgument) {
+        result[argument.name.lexeme] = value;
+      } else {
+        result[DecoratorAnnotation.positionalKey] = value;
+      }
+    }
+    return result;
+  }
 
   /// The decoded elements of a list literal, or null when any element is not
   /// a plain literal expression.

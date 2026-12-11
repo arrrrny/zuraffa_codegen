@@ -140,6 +140,132 @@ void main() {
       expect(out, contains('ZfaTask<UpdateProductInput, Product>'));
     });
 
+    test('a durable phase converts a thrown object into a typed failure', () {
+      final out = emit(
+        UseCaseFactory.durableUseCase(
+          name: 'UpdateProduct',
+          inputType: 'UpdateProductInput',
+          outputType: 'Product',
+          version: 1,
+          identityFields: const ['id'],
+          dependencies: const ['ProductRepository'],
+          phases: const [
+            DurablePhase(
+              name: 'execute',
+              inputType: 'UpdateProductInput',
+              outputType: 'Product',
+              serviceField: '_productRepository',
+              executeMethod: 'update',
+            ),
+          ],
+        ),
+      );
+
+      // A thrown object is a failed attempt the runner can retry, not an
+      // escape: the phase returns the typed Result the kernel reads.
+      expect(out, contains('on AppFailure catch (failure)'));
+      expect(out, contains('Result<Product, AppFailure>.err(failure)'));
+      expect(out, contains('on Object catch (error, stackTrace)'));
+      expect(out, contains('AppFailure.from(error, stackTrace)'));
+    });
+
+    test('a memoized durable phase converts a thrown object too', () {
+      final out = emit(
+        UseCaseFactory.durableUseCase(
+          name: 'UpdateProduct',
+          inputType: 'Product',
+          outputType: 'Product',
+          version: 1,
+          identityFields: const ['id'],
+          dependencies: const ['ProductRepository'],
+          phases: const [
+            DurablePhase(
+              name: 'execute',
+              inputType: 'Product',
+              outputType: 'Product',
+              serviceField: '_productRepository',
+              executeMethod: 'update',
+              memoized: true,
+            ),
+          ],
+        ),
+      );
+
+      expect(out, contains('runtime.memoize<Product>('));
+      expect(out, contains('on Object catch (error, stackTrace)'));
+      expect(out, contains('AppFailure.from(error, stackTrace)'));
+    });
+
+    test('a declared retry policy is rendered with its arguments', () {
+      final out = emit(
+        UseCaseFactory.durableUseCase(
+          name: 'UpdateProduct',
+          inputType: 'UpdateProductInput',
+          outputType: 'Product',
+          version: 1,
+          identityFields: const ['id'],
+          dependencies: const ['ProductRepository'],
+          retryPolicy: const DurableInvocation(
+            type: 'ZfaTaskRetryPolicy',
+            arguments: <String, Object?>{
+              'maxAttempts': 3,
+              'jitter': 0.5,
+              'code': 'transient',
+              'backoff': DurableIdentifier('_retryBackoff'),
+              'maxDelay': DurableInvocation(
+                type: 'Duration',
+                arguments: <String, Object?>{'seconds': 5},
+              ),
+            },
+          ),
+          phases: const [
+            DurablePhase(
+              name: 'execute',
+              inputType: 'UpdateProductInput',
+              outputType: 'Product',
+              serviceField: '_productRepository',
+              executeMethod: 'update',
+            ),
+          ],
+        ),
+      );
+
+      expect(out, contains('retryPolicy: ZfaTaskRetryPolicy('));
+      expect(out, contains('maxAttempts: 3'));
+      expect(out, contains('jitter: 0.5'));
+      expect(out, contains("code: 'transient'"));
+      expect(out, contains('backoff: _retryBackoff'));
+      expect(out, contains('maxDelay: Duration(seconds: 5)'));
+    });
+
+    test('a retry policy named constructor is rendered', () {
+      final out = emit(
+        UseCaseFactory.durableUseCase(
+          name: 'UpdateProduct',
+          inputType: 'UpdateProductInput',
+          outputType: 'Product',
+          version: 1,
+          identityFields: const ['id'],
+          dependencies: const ['ProductRepository'],
+          retryPolicy: const DurableInvocation(
+            type: 'ZfaTaskRetryPolicy',
+            constructor: 'noRetry',
+          ),
+          phases: const [
+            DurablePhase(
+              name: 'execute',
+              inputType: 'UpdateProductInput',
+              outputType: 'Product',
+              serviceField: '_productRepository',
+              executeMethod: 'update',
+            ),
+          ],
+        ),
+      );
+
+      expect(out, contains('retryPolicy: ZfaTaskRetryPolicy.noRetry()'));
+    });
+
     test('a durable name already ending in UseCase is not doubled', () {
       // zuraffa_codegen#171: the factory used to append the suffix blindly, so
       // a caller passing the class name got `UpdateProductUseCaseUseCase` and
