@@ -190,11 +190,17 @@ void main() {
     });
 
     test(
-      'refuses a use case step with no identityFields (exit 2 path)',
+      'refuses a durable use case step with no identityFields (exit 2 path)',
       () async {
         await expectLater(
           runMake(
-            steps: [parseStepToken('usecase:UpdateProduct')],
+            steps: [
+              MakeStep(
+                plugin: 'usecase',
+                target: 'UpdateProduct',
+                spec: const {'durable': true},
+              ),
+            ],
             root: temp.path,
             dryRun: true,
           ),

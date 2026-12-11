@@ -88,6 +88,7 @@
     <file>lib/src/plugins/theme/theme_plugin.dart</file>
     <file>lib/src/plugins/tui/tui_plugin.dart</file>
     <file>lib/src/plugins/usecase/usecase_plugin.dart</file>
+    <file>lib/src/plugins/usecase/usecase_test_emitter.dart</file>
     <file>lib/src/plugins/view/view_plugin.dart</file>
     <!-- The consumer-application auditor (#230). Graded by `test/proof`, which
          the command below runs: it is the file ZFA015-ZFA018's acceptance

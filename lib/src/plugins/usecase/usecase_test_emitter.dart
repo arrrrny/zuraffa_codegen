@@ -1,0 +1,225 @@
+/// Emits the paired test scaffold for the use cases a `zfa make usecase` step
+/// writes.
+///
+/// A codegen-mandated delivery is 100% generated output, tests included
+/// (zuraffa_codegen#20, #27, #357). The scaffold pins the emitted archetype at
+/// compile time and leaves one signposted behaviour test to wire, so a
+/// generated-only consumer starts from a compiling test that fails loudly when
+/// the base class or its generics drift, instead of hand-writing the file.
+library;
+
+import 'package:code_builder/code_builder.dart';
+import 'package:path/path.dart' as p;
+
+import '../../core/builder/patterns/usecase_patterns.dart';
+import '../../core/builder/shared/spec_library.dart';
+
+/// One generated use case the paired test scaffolds.
+class UseCaseTestTarget {
+  /// Creates a target for the use case named [name].
+  ///
+  /// [name] is the resolved class name (`NavigateUrlUseCase`), not the raw
+  /// spec spelling: the file, the group and the archetype proof all name the
+  /// same class.
+  const UseCaseTestTarget({
+    required this.name,
+    required this.intentType,
+    required this.outputType,
+    required this.kind,
+    this.durable = false,
+  });
+
+  /// The emitted class name, with exactly one `UseCase` suffix.
+  final String name;
+
+  /// The intent type `I` the use case is driven by.
+  final String intentType;
+
+  /// The success output type `O`.
+  final String outputType;
+
+  /// Which archetype the use case implements.
+  final UseCaseKind kind;
+
+  /// Whether the use case is the durable task shape.
+  final bool durable;
+}
+
+/// Emits the `<use_case>_test.dart` paired with an emitted use-case library.
+class UseCaseTestEmitter {
+  /// Creates the emitter.
+  const UseCaseTestEmitter();
+
+  /// The test path paired with the use-case library at [useCasePath].
+  ///
+  /// AGENTS.md rule 11 pairs `lib/src/<path>.dart` with
+  /// `test/<path>_test.dart`, so the scaffold lands exactly where the pairing
+  /// gate looks.
+  String testPathFor(String useCasePath) {
+    var relative = useCasePath;
+    for (final prefix in const ['lib/src/', 'lib/']) {
+      if (relative.startsWith(prefix)) {
+        relative = relative.substring(prefix.length);
+        break;
+      }
+    }
+    final stem = relative.endsWith('.dart')
+        ? relative.substring(0, relative.length - '.dart'.length)
+        : relative;
+    return 'test/${stem}_test.dart';
+  }
+
+  /// The library emitted for the test paired with [useCasePath].
+  ///
+  /// [typeImports] maps each named type to the library that declares it, so the
+  /// scaffold imports the intent and output from the same URIs the use case
+  /// does. [packageName] is the consumer package name when it is known, so the
+  /// use-case import is `package:<name>/<path>`; without it the import is
+  /// relative, which needs no pubspec and is always valid from the paired
+  /// test's own location.
+  Library emitLibrary({
+    required String useCasePath,
+    required List<UseCaseTestTarget> useCases,
+    Map<String, String> typeImports = const <String, String>{},
+    String? packageName,
+  }) {
+    final testPath = testPathFor(useCasePath);
+    final useCaseUri = packageName != null && useCasePath.startsWith('lib/')
+        ? 'package:$packageName/${useCasePath.substring('lib/'.length)}'
+        : p.url.relative(useCasePath, from: p.url.dirname(testPath));
+    return Library(
+      (b) => b
+        ..directives.add(Directive.import('package:test/test.dart'))
+        ..body.add(_main(useCases, useCaseUri, typeImports)),
+    );
+  }
+
+  /// `void main() { group(...); }`.
+  Method _main(
+    List<UseCaseTestTarget> useCases,
+    String useCaseUri,
+    Map<String, String> typeImports,
+  ) => Method(
+    (m) => m
+      ..name = 'main'
+      ..returns = refer('void')
+      ..body = Block(
+        (block) => block
+          ..statements.addAll([
+            for (final useCase in useCases)
+              _group(useCase, useCaseUri, typeImports),
+          ]),
+      ),
+  );
+
+  /// One `group('<Name>', () { ... })` with the scaffold rows.
+  Code _group(
+    UseCaseTestTarget useCase,
+    String useCaseUri,
+    Map<String, String> typeImports,
+  ) => refer('group').call([
+    literalString(useCase.name),
+    Method(
+      (m) => m
+        ..body = Block(
+          (block) => block
+            ..statements.addAll([
+              _archetypeTest(useCase, useCaseUri, typeImports),
+              _behaviourScaffold(useCase),
+            ]),
+        ),
+    ).closure,
+  ]).statement;
+
+  /// The compile-time row: the class is the archetype over its intent/output.
+  ///
+  /// The declared list type accepts only the kernel base over the spec's
+  /// intent and output while the literal names the emitted class, so a
+  /// drifting base class or generic is a compile error in the generated test,
+  /// not a silently passing string assertion.
+  Code _archetypeTest(
+    UseCaseTestTarget useCase,
+    String useCaseUri,
+    Map<String, String> typeImports,
+  ) {
+    final archetype = TypeReference(
+      (b) => b
+        ..symbol = _baseSymbol(useCase)
+        ..url = SpecUrls.zuraffaCore
+        ..types.addAll([
+          refer(useCase.intentType, typeImports[useCase.intentType]),
+          refer(useCase.outputType, typeImports[useCase.outputType]),
+        ]),
+    );
+    final proof =
+        declareFinal(
+          'proof',
+          type: TypeReference(
+            (b) => b
+              ..symbol = 'List'
+              ..types.add(archetype),
+          ),
+        ).assign(
+          literalList(const <Expression>[], refer(useCase.name, useCaseUri)),
+        );
+    return refer('test').call([
+      literalString(
+        'extends the ${useCase.kind.name} archetype over its intent and '
+        'output',
+      ),
+      Method(
+        (m) => m
+          ..body = Block(
+            (block) => block
+              ..statements.addAll([
+                proof.statement,
+                refer('expect')
+                    .call([refer('proof'), refer('isEmpty')])
+                    .statement,
+              ]),
+          ),
+      ).closure,
+    ]).statement;
+  }
+
+  /// The behaviour row: a signposted TODO the consumer wires with fakes.
+  Code _behaviourScaffold(UseCaseTestTarget useCase) => refer('test')
+      .call(
+        [
+          literalString(
+            'execute applies ${useCase.intentType} to ${useCase.outputType}',
+          ),
+          Method(
+            (m) => m
+              ..body = Block(
+                (block) => block
+                  ..statements.add(
+                    Code(
+                      '// TODO: construct ${useCase.name} with the fakes its\n'
+                      '// dependencies need, call execute with a\n'
+                      '// ${useCase.intentType} and a ZfaContext, and assert\n'
+                      '// the ${useCase.outputType} it produces.\n',
+                    ),
+                  ),
+              ),
+          ).closure,
+        ],
+        {'skip': literalString('scaffold: wire the generated use-case body')},
+      )
+      .statement;
+
+  /// The top-level generic proof the archetype row calls.
+  ///
+  /// The bound accepts only the kernel base over the spec's intent and output,
+  /// so a drifting base class or generic is a compile error in the generated
+  /// test, not a silently passing string assertion.
+  /// The kernel base class the emitted use case extends.
+  String _baseSymbol(UseCaseTestTarget useCase) {
+    if (useCase.durable) return 'ZfaDurableUseCase';
+    return switch (useCase.kind) {
+      UseCaseKind.watch => 'ZfaStreamUseCase',
+      UseCaseKind.sync => 'ZfaSyncUseCase',
+      UseCaseKind.use => 'ZfaUseCase',
+    };
+  }
+}

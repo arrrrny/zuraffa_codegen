@@ -88,10 +88,11 @@ Map<String, Object?> defaultSpecFor(MakeStep step) => switch (step.plugin) {
 ///
 /// A closure step is machine-generated, not operator-written, so it must carry
 /// a complete valid spec on its own: `make state:Product --with-deps` pulls in
-/// `usecase:Product`, and a use case is durable or nothing (#123) — an empty
-/// payload would make the synthesized step throw. An operator who names
-/// `usecase:X` directly still gets the strict no-spec refusal, because that
-/// path reads [defaultSpecFor], not this.
+/// `usecase:Product`, and a synthesized use case keeps the durable shape (the
+/// closure's identity + phases make it durable) so a capability closure never
+/// silently changes shape. An operator who names `usecase:X` directly with no
+/// payload still gets the ephemeral archetype from [defaultSpecFor], never this
+/// durable synthesis.
 Map<String, Object?> synthesizedSpecFor(MakeStep step) {
   final base = defaultSpecFor(step);
   if (step.plugin != 'usecase') return base;
@@ -282,23 +283,29 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
       if (dep is String && dep.trim().isNotEmpty) dep.trim(),
   ];
 
-  // A use case is durable or nothing (zuraffa_codegen#123). The grammar — not
-  // the plugin — reports the missing spec, so the operator gets exit 2 and a
-  // fix line instead of a stack trace from deep inside planning.
+  // A use case is durable when the spec asks for it, or when it carries the
+  // durable structure (identityFields + phases). Without either it is the
+  // ephemeral archetype subclass (zuraffa_codegen#486). The grammar — not the
+  // plugin — reports an incomplete durable spec, so the operator gets exit 2
+  // and a fix line instead of a stack trace from deep inside planning.
   final identityFields = <String>[
     for (final field in (spec['identityFields'] as List? ?? const []))
       if (field is String && field.isNotEmpty) field,
   ];
-  if (identityFields.isEmpty) {
-    throw CliUsageException(
-      'usecase "${step.label}" needs non-empty "identityFields"',
-    );
-  }
   final phases = <DurablePhase>[
     for (final raw in (spec['phases'] as List? ?? const []))
       if (raw is Map) _durablePhase(raw, step),
   ];
-  if (phases.isEmpty) {
+  final requestedDurable = spec['durable'];
+  final durable = requestedDurable is bool
+      ? requestedDurable
+      : identityFields.isNotEmpty && phases.isNotEmpty;
+  if (durable && identityFields.isEmpty) {
+    throw CliUsageException(
+      'usecase "${step.label}" needs non-empty "identityFields"',
+    );
+  }
+  if (durable && phases.isEmpty) {
     throw CliUsageException(
       'usecase "${step.label}" needs at least one phase in "phases"',
     );
@@ -310,7 +317,7 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
     intentType: _trimmed(spec['intentType']) ?? 'Update$target',
     kind: kind,
     dependencies: dependencies.isEmpty ? ['${target}Repository'] : dependencies,
-    durable: true,
+    durable: durable,
     version: spec['version'] as int? ?? 1,
     identityFields: identityFields,
     phases: phases,

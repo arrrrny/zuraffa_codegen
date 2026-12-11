@@ -3,7 +3,9 @@ import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/core/ast/entity_field_resolver.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/usecase/usecase_plugin.dart';
 
 /// `pluginFromStep` is the adapter between a [MakeStep] and a concrete plugin
 /// (zuraffa_codegen#124). An unknown or unwired plugin must fail loudly with
@@ -44,6 +46,46 @@ void main() {
         ),
       );
       expect(plugin.id, 'usecase');
+    });
+
+    test(
+      'builds an ephemeral usecase plugin when no durable structure is given',
+      () {
+        // zuraffa_codegen#486: a spec without identityFields/phases is the
+        // ephemeral archetype, not a usage error.
+        final plugin = pluginFromStep(
+          MakeStep(
+            plugin: 'usecase',
+            target: 'NavigateUrl',
+            spec: const {
+              'intentType': 'NavigateUrlIntent',
+              'outputType': 'BrowserTabDocument',
+              'kind': 'use',
+              'dependencies': ['BrowserEngineDriver'],
+            },
+          ),
+        ) as UseCasePlugin;
+        final spec = plugin.usecases.single;
+        expect(spec.durable, isFalse);
+        expect(spec.kind, UseCaseKind.use);
+        expect(spec.identityFields, isEmpty);
+        expect(spec.phases, isEmpty);
+        expect(spec.intentType, 'NavigateUrlIntent');
+        expect(spec.outputType, 'BrowserTabDocument');
+      },
+    );
+
+    test('a durable spec still requires identityFields and phases', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'usecase',
+            target: 'UpdateProduct',
+            spec: const {'durable': true},
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
     });
 
     test('parses an explicit replaySafe: true through the make spec', () {

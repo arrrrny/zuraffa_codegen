@@ -94,6 +94,33 @@ void main() {
       expect(out, isNot(contains('Provider')));
     });
 
+    test('a use case imports each named type from its declaring library', () {
+      // zuraffa_codegen#486: the ephemeral emitter resolved no imports, so the
+      // emitted file named types it never imported.
+      final out = emit(
+        UseCaseFactory.useCase(
+          name: 'NavigateUrl',
+          outputType: 'BrowserTabDocument',
+          intentType: 'NavigateUrlIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['BrowserEngineDriver'],
+          typeImports: const {
+            'NavigateUrlIntent': 'package:app/intents.dart',
+            'BrowserTabDocument': 'package:app/models.dart',
+            'BrowserEngineDriver': 'package:app/services.dart',
+          },
+        ),
+      );
+      expect(out, contains("import 'package:app/intents.dart';"));
+      expect(out, contains("import 'package:app/models.dart';"));
+      expect(out, contains("import 'package:app/services.dart';"));
+      expect(
+        out,
+        contains('extends ZfaUseCase<NavigateUrlIntent, BrowserTabDocument>'),
+      );
+      expect(out, contains('final BrowserEngineDriver _browserEngineDriver;'));
+    });
+
     test('emission is deterministic', () {
       String make() => emit(
         UseCaseFactory.useCase(

@@ -79,6 +79,18 @@ void main() {
         reason: 'every named type is imported from its declaring library',
       );
 
+      // The paired scaffold is generated too, and it is analyzed with the app:
+      // it pins the durable archetype at compile time.
+      final scaffold = File(
+        p.join(app.path, 'test/domain/usecases/refresh_listing_test.dart'),
+      ).readAsStringSync();
+      expect(
+        scaffold,
+        contains(
+          'List<ZfaDurableUseCase<RefreshListingIntent, RefreshReceipt>>',
+        ),
+      );
+
       final analyze = Process.runSync(Platform.resolvedExecutable, [
         'analyze',
         '--fatal-infos',
@@ -93,6 +105,66 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 5)),
   );
+
+  test('zfa make usecase emits a compiling ephemeral archetype', () async {
+    // zuraffa_codegen#486: the ephemeral shape is emitted again, so it is
+    // proven against the real kernel exactly like the durable one.
+    final coreRoot = zuraffaCorePackageRoot();
+    if (coreRoot == null) {
+      markTestSkipped(
+        'zuraffa_core package root not resolvable from package_config.json',
+      );
+      return;
+    }
+    final app = _consumerPackage(
+      coreRoot,
+      only: const [
+        'NavigateUrlIntent',
+        'BrowserTabDocument',
+        'BrowserEngineDriver',
+      ],
+    );
+    _pubGet(app);
+    _write(
+      app,
+      'spec.navigate.json',
+      const JsonEncoder.withIndent('  ').convert(_navigateUrlSpec),
+    );
+
+    final make = await _runMake(app, const [
+      '--spec',
+      'spec.navigate.json',
+    ], target: 'NavigateUrl');
+    expect(
+      make.exit,
+      0,
+      reason:
+          'zfa make usecase:NavigateUrl failed:\n'
+          '${make.stdout}\n${make.stderr}',
+    );
+
+    final emitted = File(
+      p.join(app.path, 'lib/src/domain/usecases/navigate_url.dart'),
+    ).readAsStringSync();
+    expect(
+      emitted,
+      contains('extends ZfaUseCase<NavigateUrlIntent, BrowserTabDocument>'),
+    );
+    expect(emitted, isNot(contains('ZfaDurableUseCase')));
+    expect(emitted, contains('Future<BrowserTabDocument> execute('));
+
+    final analyze = Process.runSync(Platform.resolvedExecutable, [
+      'analyze',
+      '--fatal-infos',
+    ], workingDirectory: app.path);
+    expect(
+      analyze.exitCode,
+      0,
+      reason:
+          'the emitted ephemeral use case does not compile unchanged:\n'
+          '${analyze.stdout}\n${analyze.stderr}\n--- emitted ---\n$emitted',
+    );
+  }, timeout: const Timeout(Duration(minutes: 5)));
 
   test('zfa make usecase --check accepts the planned slice', () async {
     final coreRoot = zuraffaCorePackageRoot();
@@ -179,16 +251,26 @@ const Map<String, Object?> _refreshListingSpec = {
   ],
 };
 
+/// The ephemeral spec the gate runs: exactly the shape issue #486 asked for.
+const Map<String, Object?> _navigateUrlSpec = {
+  'name': 'NavigateUrl',
+  'intentType': 'NavigateUrlIntent',
+  'outputType': 'BrowserTabDocument',
+  'kind': 'use',
+  'dependencies': ['BrowserEngineDriver'],
+};
+
 /// Runs the real `zfa make` command over [app], capturing its streams.
 Future<({int exit, String stdout, String stderr})> _runMake(
   Directory app,
-  List<String> args,
-) async {
+  List<String> args, {
+  String target = 'RefreshListing',
+}) async {
   final out = StringBuffer();
   final err = StringBuffer();
   final runner = CliRunner()..add(makeCommand(root: app.path));
   final exit = await runner.run(
-    ['make', 'usecase:RefreshListing', '--only', ...args],
+    ['make', 'usecase:$target', '--only', ...args],
     out: out,
     err: err,
   );
@@ -201,6 +283,7 @@ Directory _consumerPackage(Directory coreRoot, {List<String>? only}) {
   addTearDown(() {
     if (app.existsSync()) app.deleteSync(recursive: true);
   });
+  final testRoot = resolvedPackageRoot('test');
   _write(
     app,
     'pubspec.yaml',
@@ -211,6 +294,9 @@ Directory _consumerPackage(Directory coreRoot, {List<String>? only}) {
         'dependencies:\n'
         '  zorphy_annotation: ^3.3.1\n'
         '  zuraffa_core: ^8.0.0-dev.16\n'
+        'dev_dependencies:\n'
+        '  test:\n'
+        '${testRoot == null ? '    any\n' : '    path: ${testRoot.path}\n'}'
         'dependency_overrides:\n'
         '  zuraffa_core:\n'
         '    path: ${coreRoot.path}\n',
@@ -286,6 +372,66 @@ Directory _consumerPackage(Directory coreRoot, {List<String>? only}) {
           '  Future<Result<ParsedDocument, AppFailure>> parse(\n'
           '    FetchedDocument input, {\n'
           '    required String requestId,\n'
+          '    required ZfaContext context,\n'
+          '  });\n'
+          '}\n',
+    );
+  }
+  if (wanted('NavigateUrlIntent')) {
+    _write(
+      app,
+      'lib/src/domain/intents/navigate_url_intent.dart',
+      "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          '\n'
+          '/// The command the ephemeral use case is driven by.\n'
+          'final class NavigateUrlIntent implements ZorphyIntentBase {\n'
+          '  const NavigateUrlIntent({required this.url});\n'
+          '\n'
+          '  final String url;\n'
+          '\n'
+          '  Map<String, Object?> toWire() => <String, Object?>{\'url\': url};\n'
+          '\n'
+          '  static ZorphyBoundaryResult<NavigateUrlIntent> fromWire(\n'
+          '    Map<String, Object?> wire, {\n'
+          '    ZorphyWireMode mode = ZorphyWireMode.strict,\n'
+          '  }) => BoundaryOk(NavigateUrlIntent(url: \'\${wire[\'url\']}\'));\n'
+          '}\n',
+    );
+  }
+  if (wanted('BrowserTabDocument')) {
+    _write(
+      app,
+      'lib/src/domain/models/browser_tab_document.dart',
+      "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+          '\n'
+          '/// The document an ephemeral use case returns.\n'
+          'final class BrowserTabDocument {\n'
+          '  const BrowserTabDocument({required this.html});\n'
+          '\n'
+          '  final String html;\n'
+          '\n'
+          '  Map<String, Object?> toWire() => <String, Object?>{\'html\': html};\n'
+          '\n'
+          '  static ZorphyBoundaryResult<BrowserTabDocument> fromWire(\n'
+          '    Map<String, Object?> wire, {\n'
+          '    ZorphyWireMode mode = ZorphyWireMode.strict,\n'
+          '  }) => BoundaryOk(BrowserTabDocument(html: \'\${wire[\'html\']}\'));\n'
+          '}\n',
+    );
+  }
+  if (wanted('BrowserEngineDriver')) {
+    _write(
+      app,
+      'lib/src/domain/services/browser_engine_driver.dart',
+      "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+          '\n'
+          "import '../intents/navigate_url_intent.dart';\n"
+          "import '../models/browser_tab_document.dart';\n"
+          '\n'
+          '/// The engine capability an ephemeral use case depends on.\n'
+          'abstract interface class BrowserEngineDriver {\n'
+          '  Future<BrowserTabDocument> navigate(\n'
+          '    NavigateUrlIntent intent, {\n'
           '    required ZfaContext context,\n'
           '  });\n'
           '}\n',
