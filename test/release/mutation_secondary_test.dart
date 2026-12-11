@@ -59,7 +59,7 @@ void main() {
     <file>lib/b.dart</file>
   </files>
   <commands>
-    <command group="test" timeout="900">dart test test/a test/b</command>
+    <command group="test" timeout="900" working-directory=".">dart test test/a test/b</command>
   </commands>
 </mutations>
 ''',
@@ -186,30 +186,35 @@ esac
         },
       );
 
-  test(
-    'a per-file shard sweeps exactly that file with the manifest command',
-    () {
-      seedFixture();
+  test('a per-file shard sweeps exactly that file with the manifest command', () {
+    seedFixture();
 
-      final result = runScript([
-        '--manifest',
-        'mutation-scope-catalog.xml',
-        '--file',
-        'lib/a.dart',
-        '--out',
-        'out',
-      ]);
-      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    final result = runScript([
+      '--manifest',
+      'mutation-scope-catalog.xml',
+      '--file',
+      'lib/a.dart',
+      '--out',
+      'out',
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
 
-      final captured = read('captured-manifest.xml');
-      expect(captured, contains('<file>lib/a.dart</file>'));
-      expect(captured, isNot(contains('<file>lib/b.dart</file>')));
-      expect(captured, contains('dart test test/a test/b'));
+    final captured = read('captured-manifest.xml');
+    expect(captured, contains('<file>lib/a.dart</file>'));
+    expect(captured, isNot(contains('<file>lib/b.dart</file>')));
+    expect(captured, contains('dart test test/a test/b'));
+    // The shard manifest lives in a temp dir, so a relative
+    // `working-directory="."` would run the tests where they are not.
+    expect(
+      captured,
+      contains(
+        'working-directory="${Directory(root.path).resolveSymbolicLinksSync()}"',
+      ),
+    );
 
-      // The gate was handed the same one-file manifest the sweep ran.
-      expect(read('gate-args.txt'), contains('--scope'));
-    },
-  );
+    // The gate was handed the same one-file manifest the sweep ran.
+    expect(read('gate-args.txt'), contains('--scope'));
+  });
 
   test('duplicate rows collapse and a rerun files nothing new', () {
     seedFixture();

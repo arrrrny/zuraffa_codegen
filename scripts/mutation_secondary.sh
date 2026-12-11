@@ -121,17 +121,29 @@ SWEEP_MANIFEST="$MANIFEST"
 if [ -n "$FILE" ]; then
     SWEEP_MANIFEST="$WORK/shard.xml"
     python3 - "$MANIFEST" "$FILE" "$SWEEP_MANIFEST" <<'PY'
-import re, sys
+import os, re, sys
 source, target, out = sys.argv[1:4]
 src = open(source).read()
 commands = re.search(r'<commands>.*?</commands>', src, re.S)
 if not commands:
     sys.exit(f'mutation_secondary: {source} declares no <commands> block')
+block = commands.group(0)
+# `working-directory` resolves against THIS manifest's directory, and this one
+# lives in a temp dir. Pin it to the package, exactly as the ratchet does, or
+# every command runs where the tests are not and mutation_test aborts with
+# "Running the test commands failed with unmodified code!".
+package = os.getcwd()
+if re.search(r'working-directory="', block):
+    block = re.sub(r'working-directory="[^"]*"',
+                   'working-directory="%s"' % package, block)
+else:
+    block = block.replace('<command ',
+                          '<command working-directory="%s" ' % package)
 with open(out, 'w') as handle:
     handle.write('<?xml version="1.0" encoding="UTF-8"?>\n'
                  '<mutations version="1.2">\n  <files>\n')
     handle.write(f'    <file>{target}</file>\n')
-    handle.write('  </files>\n  ' + commands.group(0) + '\n</mutations>\n')
+    handle.write('  </files>\n  ' + block + '\n</mutations>\n')
 PY
 fi
 
