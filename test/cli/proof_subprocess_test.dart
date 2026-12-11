@@ -153,7 +153,10 @@ ZfaTask<Object?, Object?> buildTask(Object? input) => ZfaTask<Object?, Object?>(
 
         expect(result.exitCode, 2);
         expect(result.stdout, isEmpty);
-        expect(result.stderr as String, contains('usage: zfa proof'));
+        expect(
+          result.stderr as String,
+          contains('Could not find a subcommand named "nope"'),
+        );
       },
       timeout: const Timeout(Duration(minutes: 10)),
     );
