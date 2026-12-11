@@ -954,6 +954,7 @@ final class ZfaStartupReport {
           'environment:\n'
           '  sdk: ^3.9.0\n'
           'dependencies:\n'
+          '  sqlite3: ^2.9.0\n'
           '  zuraffa_core: any\n'
           '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
           'dependency_overrides:\n'

@@ -286,6 +286,7 @@ final class ProbeOwner implements IdempotencyOwnerService {
       'publish_to: none\n'
       'environment:\n  sdk: ^3.9.0\n'
       'dependencies:\n'
+      '  sqlite3: ^2.9.0\n'
       '  zorphy_annotation: ^3.0.3\n'
       '  zuraffa_core:\n'
       '    path: ${coreRoot.path}\n',

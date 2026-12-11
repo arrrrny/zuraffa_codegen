@@ -145,6 +145,36 @@ void main() {
       }
     });
 
+    // The regression gate for issue #419: the class was named `Sqlite` while
+    // being a text-section file rewriter over `dart:io`, with the swap TODO
+    // still in the emitted code.
+    test('the sqlite backend is a real package:sqlite3 store, not a '
+        'text-section rewriter (issue #419)', () {
+      expect(
+        sqliteSource,
+        contains("import 'package:sqlite3/sqlite3.dart';"),
+      );
+      expect(sqliteSource, contains('sqlite3.open(file.path)'));
+      expect(sqliteSource, contains('_db.execute('));
+      expect(sqliteSource, isNot(contains('TODO(#104)')));
+      expect(sqliteSource, isNot(contains('#section:')));
+      for (final table in <String>[
+        'tasks',
+        'checkpoints',
+        'idempotency',
+        'journal',
+        'outbox',
+      ]) {
+        expect(
+          sqliteSource,
+          contains('CREATE TABLE IF NOT EXISTS $table'),
+          reason: 'one real table per durability interface: $table',
+        );
+      }
+      // The JSONL backend stays the append-only file log it is named for.
+      expect(jsonlSource, isNot(contains('package:sqlite3')));
+    });
+
     // This acceptance half materializes a sandbox (`pub get`) and runs a
     // nested `dart test`; the 30s default is a load race on a shared host,
     // not a verdict about the emitted backends.
@@ -248,6 +278,7 @@ Future<void> _materializeSandbox(Directory tempRoot) async {
     "  sdk: '>=3.9.0 <4.0.0'\n"
     'dependencies:\n'
     '  meta: any\n'
+    '  sqlite3: ^2.9.0\n'
     '  test: any\n'
     '  zorphy: any\n'
     '  zorphy_annotation: any\n'

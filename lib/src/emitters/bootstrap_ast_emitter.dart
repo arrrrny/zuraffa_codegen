@@ -226,7 +226,7 @@ final class BootstrapAstEmitter {
     // `durable.dart` with the bootstrap, and a duplicate is a warning under
     // `--fatal-infos`. A linked set keeps first-seen emission order.
     final importUris = <String>{
-      if (embedded != null) ...DurableStorageFactory.importUris,
+      if (embedded != null) ...DurableStorageFactory.importUrisFor(embedded),
       'dart:io',
       // `resumeAll` names `ZfaTaskRecoveryOutcome` and the runner takes a
       // `ZfaContext`, which only the runtime kernel exports; `durable.dart`
