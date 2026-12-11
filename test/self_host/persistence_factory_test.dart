@@ -564,6 +564,22 @@ Future<void> main() async {
     erasedTail = 'error:${error.runtimeType}';
   }
   stdout.writeln('ERASE_TAIL=$erasedTail');
+  // An erase of an older key (or of a missing one) walks PAST the undecodable
+  // prefix: it must still answer bool, never throw a decode error.
+  var erasedOlder = '';
+  try {
+    erasedOlder = '${await proofDriver.erase('Product', 'first')}';
+  } on Object catch (error) {
+    erasedOlder = 'error:${error.runtimeType}';
+  }
+  stdout.writeln('ERASE_OLDER=$erasedOlder');
+  var erasedMissing = '';
+  try {
+    erasedMissing = '${await proofDriver.erase('Product', 'missing')}';
+  } on Object catch (error) {
+    erasedMissing = 'error:${error.runtimeType}';
+  }
+  stdout.writeln('ERASE_MISSING=$erasedMissing');
   var proofReplay = 'clean';
   try {
     await FileWalRows(directoryPath: proofDir.path).rows('Product');
@@ -658,7 +674,9 @@ Future<void> main() async {
           'CORRUPT=WalCorruption',
           'CORRUPT_IS_TAIL=false',
           'ERASE_TAIL=true',
-          'ERASE_TAIL_REPLAY=undecodable',
+          'ERASE_OLDER=true',
+          'ERASE_MISSING=false',
+          'ERASE_TAIL_REPLAY=WalCorruption',
           'AUTO_LINES=true',
           'AUTO_LAST=v199',
           'SMALL_LINES=70',

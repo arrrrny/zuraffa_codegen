@@ -906,7 +906,13 @@ final class PersistenceFactory {
             ..docs.add(
               '/// The live rows of the collection\'s segment, compacting the '
               'segment first when it has outgrown its threshold and carries '
-              'dead records.',
+              'dead records.\n'
+              '///\n'
+              '/// The compaction is a best-effort side effect of this read: '
+              'it is skipped when the segment cannot be written (a read-only '
+              'directory, a failed swap), because the folded rows are valid '
+              'either way. It is not a substitute for the caller\'s locking '
+              'when several writers share one segment.',
             )
             ..requiredParameters.add(
               Parameter(
@@ -921,7 +927,13 @@ final class PersistenceFactory {
               'if (records > latest.length &&\n'
               '    segment.existsSync() &&\n'
               '    segment.lengthSync() > _compactThresholdBytes) {\n'
-              '  await _writeLatest(segment, latest);\n'
+              '  try {\n'
+              '    await _writeLatest(segment, latest);\n'
+              '  } on FileSystemException {\n'
+              '    // Compaction is best-effort: the folded rows are still\n'
+              '    // valid, and a read must not fail because the segment is\n'
+              '    // not writable.\n'
+              '  }\n'
               '}\n'
               'return <String, Map<String, Object?>>{\n'
               '  for (final entry in latest.entries)\n'
@@ -1016,9 +1028,12 @@ final class PersistenceFactory {
               '/// Folds the collection\'s segment into its live records, '
               'with the number of records read.\n'
               '///\n'
-              '/// A line that is not a decodable record raises '
-              '[WalCorruption] carrying its line number; the segment\'s last '
-              'line is flagged as a torn tail instead of being skipped.',
+              '/// The segment is decoded leniently, so bytes that are not '
+              'valid UTF-8 reach the same fold as any other bad line instead '
+              'of throwing a decode error past it. A line that is not a '
+              'decodable record raises [WalCorruption] carrying its line '
+              'number; the segment\'s last line is flagged as a torn tail '
+              'instead of being skipped.',
             )
             ..requiredParameters.add(
               Parameter(
@@ -1031,7 +1046,9 @@ final class PersistenceFactory {
               'final latest = <String, Map<String, Object?>>{};\n'
               'final segment = _segment(collection);\n'
               'if (!segment.existsSync()) return (latest, 0);\n'
-              'final lines = await segment.readAsLines();\n'
+              'final lines = const LineSplitter().convert(\n'
+              '  utf8.decode(await segment.readAsBytes(), allowMalformed: true),\n'
+              ');\n'
               'var records = 0;\n'
               'for (var index = 0; index < lines.length; index++) {\n'
               '  final line = lines[index];\n'
@@ -1147,7 +1164,9 @@ final class PersistenceFactory {
               '///\n'
               '/// The segment is walked backwards from its tail and the walk '
               'stops at the key\'s newest record, so erasing a key that was '
-              'just written reads one record, not the whole segment.',
+              'just written reads one record, not the whole segment. A line '
+              'that does not decode is skipped rather than thrown, so this '
+              'answers a bool even on a corrupt segment.',
             )
             ..requiredParameters.addAll([
               Parameter(
@@ -1188,7 +1207,11 @@ final class PersistenceFactory {
             ..modifier = MethodModifier.async
             ..docs.add(
               '/// Calls [visit] on [segment]\'s lines from the last to the '
-              'first, stopping as soon as it returns true.',
+              'first, stopping as soon as it returns true.\n'
+              '///\n'
+              '/// A line is decoded leniently: bytes that are not valid UTF-8 '
+              'become replacement characters instead of throwing, so the '
+              'visitor decides what to do with an undecodable line.',
             )
             ..requiredParameters.addAll([
               Parameter(
@@ -1217,13 +1240,20 @@ final class PersistenceFactory {
               '        continue;\n'
               '      }\n'
               '      if (pending.isEmpty) continue;\n'
-              '      if (visit(utf8.decode(pending.reversed.toList()))) return;\n'
+              '      if (visit(\n'
+              '        utf8.decode(pending.reversed.toList(), allowMalformed: true),\n'
+              '      )) {\n'
+              '        return;\n'
+              '      }\n'
               '      pending.clear();\n'
               '    }\n'
               '    end = start;\n'
               '  }\n'
               '  if (pending.isNotEmpty) {\n'
-              '    visit(utf8.decode(pending.reversed.toList()));\n'
+              '    visit(utf8.decode(\n'
+              '      pending.reversed.toList(),\n'
+              '      allowMalformed: true,\n'
+              '    ));\n'
               '  }\n'
               '} finally {\n'
               '  await reader.close();\n'
