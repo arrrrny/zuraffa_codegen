@@ -81,7 +81,8 @@ class TypeMapper {
     final custom = customScalars[name];
     if (custom != null) return custom;
     return switch (name) {
-      'String' || 'ID' => 'String',
+      'String' => 'String',
+      'ID' => 'String',
       'Int' => 'int',
       'Float' => 'double',
       'Boolean' => 'bool',
