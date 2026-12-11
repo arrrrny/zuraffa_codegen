@@ -103,21 +103,20 @@ final class DurableStorageFactory {
     'package:zuraffa_core/runtime.dart',
   ];
 
-  /// The import URIs [backend]'s emitted library needs.
+  /// The import URIs [backend]'s emitted library needs, derived from
+  /// [importUris] plus the backend's own driver insertion.
   ///
-  /// The SQLite backend adds the native driver; the JSONL backend is pure
-  /// `dart:io`. Public for the same reason as [importUris]: a composing
-  /// emitter unions the backend's own directives into its library.
-  static List<String> importUrisFor(DurableStorageBackend backend) =>
-      backend == DurableStorageBackend.sqlite
-      ? <String>[
-          'dart:convert',
-          'dart:io',
-          'package:sqlite3/sqlite3.dart',
-          'package:zuraffa_core/durable.dart',
-          'package:zuraffa_core/runtime.dart',
-        ]
-      : importUris;
+  /// The SQLite backend adds the native driver after `dart:io`; the JSONL
+  /// backend is pure `dart:io`. Deriving from the shared list keeps the two
+  /// backends from drifting when a shared import is added. Public for the
+  /// same reason as [importUris]: a composing emitter unions the backend's
+  /// own directives into its library.
+  static List<String> importUrisFor(DurableStorageBackend backend) {
+    if (backend != DurableStorageBackend.sqlite) return importUris;
+    final uris = <String>[...importUris];
+    uris.insert(uris.indexOf('dart:io') + 1, 'package:sqlite3/sqlite3.dart');
+    return List<String>.unmodifiable(uris);
+  }
 
   Class _buildClass(String className, DurableStorageBackend backend) =>
       Class((b) {
@@ -1174,6 +1173,14 @@ switch (kind) {
   case 'task':
     if (op == 'evict') {
       _db.execute('DELETE FROM tasks WHERE id = ?', <Object?>[id]);
+      // The task's checkpoint rows are keyed `$id|<phaseIndex>` and `_apply`
+      // drops them too: leaving them in the table would replay them back into
+      // _checkpoints on the next open and grow the table without bound.
+      // substr, not LIKE: task ids may contain `%` or `_`.
+      _db.execute(
+        'DELETE FROM checkpoints WHERE substr(id, 1, ?) = ?',
+        <Object?>[id.length + 1, '$id|'],
+      );
       return;
     }
     _db.execute(
@@ -1296,9 +1303,14 @@ if (discardedTornTail) await _rewrite();
 
   /// SQLite replays its committed rows, one table per interface, in rowid
   /// order so the terminal-order list matches the append order the JSONL log
-  /// preserves. A row that fails to decode is skipped, not fatal: a crashed
-  /// write cannot leave a partial row behind a committed transaction.
+  /// preserves.
+  ///
+  /// A row that fails to decode is collected, not silently skipped: a crashed
+  /// write cannot leave a partial row behind a committed transaction, so a
+  /// failure means corruption or wire-schema drift, and opening must surface
+  /// it instead of quietly losing the record.
   String _sqliteReplayBody() => r'''
+final skipped = <String>[];
 for (final row in _db.select('SELECT id, wire FROM tasks ORDER BY rowid')) {
   try {
     _apply(
@@ -1307,8 +1319,8 @@ for (final row in _db.select('SELECT id, wire FROM tasks ORDER BY rowid')) {
       row['id']! as String,
       _decodeWire(row['wire']! as String),
     );
-  } on Object {
-    continue;
+  } on Object catch (error) {
+    skipped.add('tasks ${row['id']}: $error');
   }
 }
 for (final row in _db.select('SELECT id, wire FROM checkpoints ORDER BY rowid')) {
@@ -1319,8 +1331,8 @@ for (final row in _db.select('SELECT id, wire FROM checkpoints ORDER BY rowid'))
       row['id']! as String,
       _decodeWire(row['wire']! as String),
     );
-  } on Object {
-    continue;
+  } on Object catch (error) {
+    skipped.add('checkpoints ${row['id']}: $error');
   }
 }
 for (final row in _db.select('SELECT id, wire FROM idempotency ORDER BY rowid')) {
@@ -1331,8 +1343,8 @@ for (final row in _db.select('SELECT id, wire FROM idempotency ORDER BY rowid'))
       row['id']! as String,
       _decodeWire(row['wire']! as String),
     );
-  } on Object {
-    continue;
+  } on Object catch (error) {
+    skipped.add('idempotency ${row['id']}: $error');
   }
 }
 for (final row in _db.select('SELECT id, wire FROM journal ORDER BY rowid')) {
@@ -1343,8 +1355,8 @@ for (final row in _db.select('SELECT id, wire FROM journal ORDER BY rowid')) {
       row['id']! as String,
       _decodeWire(row['wire']! as String),
     );
-  } on Object {
-    continue;
+  } on Object catch (error) {
+    skipped.add('journal ${row['id']}: $error');
   }
 }
 for (final row in _db.select(
@@ -1353,12 +1365,20 @@ for (final row in _db.select(
   final id = row['id']! as String;
   try {
     _apply('out', 'upsert', id, _decodeWire(row['wire']! as String));
-  } on Object {
+  } on Object catch (error) {
+    skipped.add('outbox $id: $error');
     continue;
   }
   if ((row['delivered']! as int) != 0) {
     _apply('out', 'deliver', id, const <String, Object?>{});
   }
+}
+if (skipped.isNotEmpty) {
+  throw AppFailure.storage(
+    message: 'Replay skipped ${skipped.length} undecodable durable row(s): '
+        '${skipped.join(', ')}',
+    code: 'storage.corrupt_record',
+  );
 }
 _walMaxSequence = _journal.values.fold<int>(
   0,
