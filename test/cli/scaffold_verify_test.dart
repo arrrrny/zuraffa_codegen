@@ -1,28 +1,32 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/init_command.dart';
+import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 import 'package:zuraffa_codegen/src/cli/verify_command.dart';
+
+import '../support/zuraffa_core_gate.dart';
 
 /// End-to-end acceptance gate for issue #62: a scaffolded app compiles and
 /// passes `zfa verify`.
 ///
 /// `zfa init` writes the app, then the real [verifyCommand] (no fake runner)
 /// gates it with `dart pub get` + `dart analyze` + `dart test`. The scaffold's
-/// `zuraffa_core` dependency must resolve normally from pub.dev; no git or
-/// path rewrite is allowed (asserted in `init_command_test.dart`).
+/// `zuraffa_core` dependency resolves against the line this generator
+/// resolved, never the registry (issue #405): a release commit bumps the
+/// package version before the line is hosted, and this gate must still run.
 void main() {
   test('a scaffolded app compiles and passes zfa verify', () async {
-    final coreRoot = _resolvedZuraffaCoreRoot();
-    if (coreRoot == null) {
+    final roots = resolvedLayerLineRoots();
+    if (roots == null) {
       fail(
-        'zuraffa_core not resolvable from package_config.json — the '
+        'zuraffa / zuraffa_core not resolvable from package_config.json — the '
         'end-to-end verify gate is the PR\'s headline acceptance criterion '
         'and must actually run, not skip',
       );
     }
+    final processes = _OverrideBeforePubGet(kLocalZfaProcessManager, roots);
 
     final temp = Directory.systemTemp.createTempSync('zfa_e2e_');
     addTearDown(() {
@@ -32,7 +36,7 @@ void main() {
     // 1. Scaffold the app with the real init command.
     final initOut = StringBuffer();
     final initErr = StringBuffer();
-    final initCode = await initCommand().run([
+    final initCode = await initCommand(processManager: processes).run([
       'demo_app',
     ], CliRunContext(stdout: initOut, stderr: initErr, cwd: temp.path));
     expect(initCode, 0, reason: 'init failed:\n$initErr');
@@ -41,12 +45,12 @@ void main() {
 
     // 2. init already ran `dart pub get` + `dart run build_runner build`, so the
     //    generated zorphy part exists and the app analyzes clean. The pubspec
-    //    resolves zuraffa_core from pub.dev (dev.5), with no git or path source.
+    //    resolves zuraffa_core against the resolved line, with no git source.
 
     // 3. Run the real gate.
     final verifyOut = StringBuffer();
     final verifyErr = StringBuffer();
-    final verifyCode = await verifyCommand().run(
+    final verifyCode = await verifyCommand(processManager: processes).run(
       [],
       CliRunContext(stdout: verifyOut, stderr: verifyErr, cwd: appDir.path),
     );
@@ -62,24 +66,92 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 10)));
 }
 
-/// Resolves the `zuraffa_core` package root from this package's resolved
-/// `package_config.json`, or `null` when it cannot be found (mirrors the
-/// `compiles_clean_test.dart` resolver).
-Directory? _resolvedZuraffaCoreRoot() {
-  final config = File('.dart_tool/package_config.json');
-  if (!config.existsSync()) return null;
-  final decoded = jsonDecode(config.readAsStringSync());
-  if (decoded is! Map) return null;
-  final packages = decoded['packages'];
-  if (packages is! List) return null;
-  for (final entry in packages) {
-    if (entry is Map && entry['name'] == 'zuraffa_core') {
-      var uri = entry['rootUri'] as String?;
-      if (uri == null) return null;
-      if (uri.startsWith('file://')) uri = uri.substring('file://'.length);
-      final dir = Directory(uri);
-      return dir.existsSync() ? dir : null;
+/// Injects the resolved `zuraffa` / `zuraffa_core` overrides into a scaffolded
+/// app before its first `dart pub get`, then delegates to [inner].
+///
+/// The scaffold emitter writes the pubspec and resolves it in one command, so
+/// the override has to land between the two: this seam is that moment. Later
+/// `pub get` calls (from `zfa verify`) see the overrides already in the file.
+final class _OverrideBeforePubGet implements ZfaProcessManager {
+  _OverrideBeforePubGet(this.inner, this.roots);
+
+  final ZfaProcessManager inner;
+  final ({Directory zuraffa, Directory zuraffaCore}) roots;
+
+  void _prepare(String? workingDirectory, List<String> arguments) {
+    if (workingDirectory == null) return;
+    if (arguments.length < 2 ||
+        arguments[0] != 'pub' ||
+        arguments[1] != 'get') {
+      return;
     }
+    overrideLayerLine(
+      Directory(workingDirectory),
+      zuraffaRoot: roots.zuraffa,
+      zuraffaCoreRoot: roots.zuraffaCore,
+    );
   }
-  return null;
+
+  @override
+  Future<ZfaProcessResult> run(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+    bool runInShell = false,
+  }) {
+    _prepare(workingDirectory, arguments);
+    return inner.run(
+      executable,
+      arguments,
+      workingDirectory: workingDirectory,
+      environment: environment,
+      includeParentEnvironment: includeParentEnvironment,
+      runInShell: runInShell,
+    );
+  }
+
+  @override
+  ZfaProcessResult runSync(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+    bool runInShell = false,
+  }) {
+    _prepare(workingDirectory, arguments);
+    return inner.runSync(
+      executable,
+      arguments,
+      workingDirectory: workingDirectory,
+      environment: environment,
+      includeParentEnvironment: includeParentEnvironment,
+      runInShell: runInShell,
+    );
+  }
+
+  @override
+  Future<ZfaProcess> start(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+    bool runInShell = false,
+  }) {
+    _prepare(workingDirectory, arguments);
+    return inner.start(
+      executable,
+      arguments,
+      workingDirectory: workingDirectory,
+      environment: environment,
+      includeParentEnvironment: includeParentEnvironment,
+      runInShell: runInShell,
+    );
+  }
+
+  @override
+  bool canRun(String executable) => inner.canRun(executable);
 }

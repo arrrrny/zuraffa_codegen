@@ -69,3 +69,66 @@ String? zuraffaCoreVersion({File? configFile}) {
   final version = doc['version'];
   return version is String && version.trim().isNotEmpty ? version.trim() : null;
 }
+
+/// The `zuraffa` and `zuraffa_core` roots this checkout resolves, or `null`
+/// when either is missing.
+///
+/// The pair a gate overrides its throwaway package with, so the gate measures
+/// the emitted code against the line this generator resolved instead of
+/// whatever the registry hosts (issue #405).
+({Directory zuraffa, Directory zuraffaCore})? resolvedLayerLineRoots({
+  File? configFile,
+}) {
+  final zuraffa = resolvedPackageRoot('zuraffa', configFile: configFile);
+  final core = resolvedPackageRoot('zuraffa_core', configFile: configFile);
+  if (zuraffa == null || core == null) return null;
+  return (zuraffa: zuraffa, zuraffaCore: core);
+}
+
+/// Appends or merges a `dependency_overrides` block pinning `zuraffa` and
+/// `zuraffa_core` to [zuraffaRoot] / [zuraffaCoreRoot] in [project]'s pubspec.
+///
+/// Idempotent per entry: an override the pubspec already carries is left
+/// alone, and unrelated overrides are preserved, so a gate may call this
+/// before every `dart pub get` it runs.
+void overrideLayerLine(
+  Directory project, {
+  required Directory zuraffaRoot,
+  required Directory zuraffaCoreRoot,
+}) {
+  final pubspec = File('${project.path}/pubspec.yaml');
+  final source = pubspec.readAsStringSync();
+  final document = loadYaml(source);
+  final overrides = document is YamlMap
+      ? document['dependency_overrides']
+      : null;
+  final entries = <String, Directory>{
+    'zuraffa': zuraffaRoot,
+    'zuraffa_core': zuraffaCoreRoot,
+  };
+  final missing = [
+    for (final entry in entries.entries)
+      if (overrides is! YamlMap || overrides[entry.key] == null)
+        '  ${entry.key}:\n    path: ${entry.value.path}\n',
+  ].join();
+  if (missing.isEmpty) return;
+
+  final header = RegExp(
+    r'^dependency_overrides:[ \t]*$',
+    multiLine: true,
+  ).firstMatch(source);
+  if (header == null) {
+    final separator = source.endsWith('\n') ? '' : '\n';
+    pubspec.writeAsStringSync(
+      '$source${separator}dependency_overrides:\n$missing',
+    );
+    return;
+  }
+  final lineEnd = source.indexOf('\n', header.end);
+  final insertAt = lineEnd == -1 ? source.length : lineEnd + 1;
+  pubspec.writeAsStringSync(
+    '${source.substring(0, insertAt)}'
+    '${lineEnd == -1 ? '\n' : ''}$missing'
+    '${source.substring(insertAt)}',
+  );
+}

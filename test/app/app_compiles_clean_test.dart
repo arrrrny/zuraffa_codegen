@@ -6,6 +6,8 @@ import 'package:zuraffa_codegen/src/app/app_composition_factory.dart';
 import 'package:zuraffa_codegen/src/app/app_manifest.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/store_binding_factory.dart';
 
+import '../support/zuraffa_core_gate.dart';
+
 /// Compiles-clean gate for the application composition emitter (AGENTS.md
 /// rules 4 and 15, zuraffa_codegen#234 W5).
 ///
@@ -44,6 +46,23 @@ void main() {
       target.parent.createSync(recursive: true);
       target.writeAsStringSync(operation.content!);
     }
+
+    // Resolve the emitted `zuraffa` / `zuraffa_core` constraints against the
+    // line this generator resolved, never the registry: a release commit bumps
+    // the package version before the line is hosted, and this gate must still
+    // measure the emitted code (issue #405).
+    final roots = resolvedLayerLineRoots();
+    if (roots == null) {
+      fail(
+        'zuraffa / zuraffa_core not resolvable from package_config.json — the '
+        'compiles-clean gate must actually run, not skip',
+      );
+    }
+    overrideLayerLine(
+      project,
+      zuraffaRoot: roots.zuraffa,
+      zuraffaCoreRoot: roots.zuraffaCore,
+    );
 
     _expectClean(project);
   });
