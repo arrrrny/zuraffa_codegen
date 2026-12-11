@@ -85,6 +85,39 @@ String? zuraffaCoreVersion({File? configFile}) {
   return (zuraffa: zuraffa, zuraffaCore: core);
 }
 
+/// The `zorphy` and `zorphy_annotation` roots this checkout resolves, or
+/// `null` when either is missing.
+///
+/// The pair must move together: `zorphy` is the generator and
+/// `zorphy_annotation` the types its output implements, and a resolver is free
+/// to pair a newer annotation with an older generator (both constraints are
+/// carets). The generated parts then miss members the annotation declares, and
+/// every emitted tree stops compiling. A gate that builds an emitted app pins
+/// both to the pair this generator was certified against.
+({Directory zorphy, Directory zorphyAnnotation})? resolvedZorphyRoots({
+  File? configFile,
+}) {
+  final zorphy = resolvedPackageRoot('zorphy', configFile: configFile);
+  final annotation = resolvedPackageRoot(
+    'zorphy_annotation',
+    configFile: configFile,
+  );
+  if (zorphy == null || annotation == null) return null;
+  return (zorphy: zorphy, zorphyAnnotation: annotation);
+}
+
+/// Appends or merges a `dependency_overrides` block pinning the `zorphy` /
+/// `zorphy_annotation` pair to [zorphyRoot] / [zorphyAnnotationRoot] in
+/// [project]'s pubspec.
+void overrideZorphyPair(
+  Directory project, {
+  required Directory zorphyRoot,
+  required Directory zorphyAnnotationRoot,
+}) => _overridePaths(project, {
+  'zorphy': zorphyRoot,
+  'zorphy_annotation': zorphyAnnotationRoot,
+});
+
 /// Appends or merges a `dependency_overrides` block pinning `zuraffa` and
 /// `zuraffa_core` to [zuraffaRoot] / [zuraffaCoreRoot] in [project]'s pubspec.
 ///
@@ -95,17 +128,20 @@ void overrideLayerLine(
   Directory project, {
   required Directory zuraffaRoot,
   required Directory zuraffaCoreRoot,
-}) {
+}) => _overridePaths(project, {
+  'zuraffa': zuraffaRoot,
+  'zuraffa_core': zuraffaCoreRoot,
+});
+
+/// Appends or merges [entries] as path `dependency_overrides` in [project]'s
+/// pubspec, preserving every override it already carries.
+void _overridePaths(Directory project, Map<String, Directory> entries) {
   final pubspec = File('${project.path}/pubspec.yaml');
   final source = pubspec.readAsStringSync();
   final document = loadYaml(source);
   final overrides = document is YamlMap
       ? document['dependency_overrides']
       : null;
-  final entries = <String, Directory>{
-    'zuraffa': zuraffaRoot,
-    'zuraffa_core': zuraffaCoreRoot,
-  };
   final missing = [
     for (final entry in entries.entries)
       if (overrides is! YamlMap || overrides[entry.key] == null)

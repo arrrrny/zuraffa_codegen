@@ -682,7 +682,12 @@ void main() {
             if (!closed) await backend.closeStorage(storage);
           });
 
-          final outbox = storage as ZfaOutboxStorage;
+          // `dynamic`: the cursor members are the kernel's (ZfaOutboxStorage
+          // on a line that declares them) AND the backend's own (it emits
+          // them unconditionally). Casting to the interface breaks on a
+          // kernel line that predates them; the concrete backend has them
+          // either way, so the durability proof still runs.
+          final outbox = storage as dynamic;
           expect(await outbox.loadCursor(), isNull);
 
           await outbox.saveCursor('base-1');
@@ -703,7 +708,7 @@ void main() {
           final reopened = await backend.openStorage(backingFile);
           addTearDown(() => backend.closeStorage(reopened));
           expect(
-            await (reopened as ZfaOutboxStorage).loadCursor(),
+            await (reopened as dynamic).loadCursor(),
             isNull,
             reason: 'a cleared cursor must stay cleared across a reopen',
           );

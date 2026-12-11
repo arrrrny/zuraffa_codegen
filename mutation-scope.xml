@@ -28,7 +28,9 @@
     <file>lib/src/app/app_composition_factory.dart</file>
     <file>lib/src/app/app_manifest.dart</file>
     <file>lib/src/cli/app_command.dart</file>
+    <file>lib/src/cli/catalog_command.dart</file>
     <file>lib/src/cli/process_manager.dart</file>
+    <file>lib/src/core/ast/strategies/method_append_strategy.dart</file>
     <file>lib/src/core/builder/factories/repository_factory.dart</file>
     <file>lib/src/core/builder/factories/store_binding_factory.dart</file>
     <file>lib/src/core/builder/factories/route_factory.dart</file>
@@ -45,6 +47,7 @@
     <file>lib/src/core/generation/generation_context.dart</file>
     <file>lib/src/core/plugin_system/cycle_exception.dart</file>
     <file>lib/src/core/plugin_system/default_registry.dart</file>
+    <file>lib/src/core/transaction/file_operation.dart</file>
     <file>lib/src/dda/compiler/plugin_discovery.dart</file>
     <file>lib/src/dda/models/decorator_ast.dart</file>
     <file>lib/src/dda/plugins/durable/durable_dda_plugin.dart</file>
@@ -137,6 +140,12 @@
          for this one file, and 35 mutants a shard would spend +79 minutes inside
          a 45-minute ceiling. `mutation-scope-catalog.xml` already narrows
          `test/cli` to `catalog_command_test.dart` the same way. -->
+    <!-- `test/cli/catalog_command_test.dart`: the ratchet promoted
+         `lib/src/cli/catalog_command.dart`, whose only asserting test lives in
+         `test/cli` outside the command, so three of its six mutants survived
+         with the suite green (issue #473). The file measured ~3s per mutant
+         (its own six-mutant sweep ran in 20s), the cheapest way to make those
+         mutants gradeable at all. -->
     <!-- `test/cli/process_manager_test.dart`: the backlog reaches
          `lib/src/cli/process_manager.dart`, whose only asserting test lives in
          `test/cli` — a tree the command above does not run. It was promoted
@@ -144,6 +153,6 @@
          (arrrrny/zuraffa_codegen#364): a file may only be promoted behind a
          command that reaches it. The file measured ~15s here, the cheapest
          way to make those mutants gradeable at all. -->
-    <command group="test" timeout="900">dart test test/mutation test/core test/plugins test/dda test/skew test/version_test.dart test/graphql test/factories test/emitters test/make test/proof test/commands test/tdd test/app test/cli/app_command_test.dart test/cli/exit_protocol_test.dart test/cli/process_manager_test.dart test/cli/zfa_command_test.dart test/cli/zfa_runner_test.dart</command>
+    <command group="test" timeout="900">dart test test/mutation test/core test/plugins test/dda test/skew test/version_test.dart test/graphql test/factories test/emitters test/make test/proof test/commands test/tdd test/app test/cli/app_command_test.dart test/cli/catalog_command_test.dart test/cli/exit_protocol_test.dart test/cli/process_manager_test.dart test/cli/zfa_command_test.dart test/cli/zfa_runner_test.dart</command>
   </commands>
 </mutations>

@@ -948,7 +948,6 @@ await _rewrite();
         ..name = 'loadCursor'
         ..returns = refer('Future<String?>')
         ..modifier = MethodModifier.async
-        ..annotations.add(refer('override'))
         ..docs.add(
           '/// The base the last committed pull advanced to, or `null` when no '
           'pull has committed one.',
@@ -960,7 +959,6 @@ await _rewrite();
         ..name = 'saveCursor'
         ..returns = refer('Future<void>')
         ..modifier = MethodModifier.async
-        ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('cursor', 'String'))
         ..docs.add(
           '/// Commits [cursor] as the base the next pull advances from, ahead '
@@ -981,7 +979,6 @@ await _append(
         ..name = 'clearCursor'
         ..returns = refer('Future<void>')
         ..modifier = MethodModifier.async
-        ..annotations.add(refer('override'))
         ..docs.add(
           '/// Clears the stored cursor, so the next pull asks for the whole '
           'remote state.',

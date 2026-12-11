@@ -14,6 +14,8 @@ import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
 
+import '../support/zuraffa_core_gate.dart';
+
 /// Consumer acceptance for epic #234 (zuraffa_codegen#376): the v8 spike
 /// passes `zfa proof check --app`, and the v7 zik_zak tree fails it.
 ///
@@ -80,6 +82,39 @@ void main() {
     test('the durable spike analyzes clean and its tests pass', () async {
       await buildSpike(root.path);
       writeFile(root.path, 'build.yaml', _zorphyBuildYaml);
+
+      // Both zorphy constraints are carets, so a fresh resolve may pair the
+      // newer annotation (the types the generated parts implement) with the
+      // older generator (the parts' emitter). Pin the pair this checkout
+      // resolved, as the compiles-clean gates pin the layer line.
+      final zorphy = resolvedZorphyRoots();
+      if (zorphy == null) {
+        fail(
+          'zorphy / zorphy_annotation not resolvable from '
+          'package_config.json — the spike must build against the pair this '
+          'generator resolved, not skip',
+        );
+      }
+      overrideZorphyPair(
+        root,
+        zorphyRoot: zorphy.zorphy,
+        zorphyAnnotationRoot: zorphy.zorphyAnnotation,
+      );
+      // Measure against the layer line this checkout resolved, never the
+      // registry (issue #405): a release commit bumps the package version
+      // before that line is hosted.
+      final layer = resolvedLayerLineRoots();
+      if (layer == null) {
+        fail(
+          'zuraffa / zuraffa_core not resolvable from package_config.json — '
+          'the spike must build against the line this generator resolved',
+        );
+      }
+      overrideLayerLine(
+        root,
+        zuraffaRoot: layer.zuraffa,
+        zuraffaCoreRoot: layer.zuraffaCore,
+      );
 
       _runInApp(root, [
         'pub',
