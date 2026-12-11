@@ -5,9 +5,9 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 
 /// Takes a durable task's lease away from its current owner.
 ///
-/// [expire] lapses the lease at the clock's instant and [reown] hands
-/// it to a new owner, so a test can drive the runner path where the
-/// previous owner's next renewal answers `leaseSuperseded`.
+/// [expire] lapses the lease at the clock's instant so a new owner can
+/// acquire it; [reown] hands it to [newOwnerId], so the previous
+/// owner's next renewal answers `leaseSuperseded`.
 final class LeaseStealer {
   LeaseStealer(this.storage, this.clock);
 

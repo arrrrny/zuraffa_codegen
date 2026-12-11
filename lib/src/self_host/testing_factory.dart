@@ -1,7 +1,7 @@
 /// The Layer 3 testing-axis factory (ZCG-011 / issue #107).
 ///
 /// [TestingFactory] consumes [ZfaLayerSpec.testingContract] and emits the
-/// `zuraffa_testing.dart` barrel plus the four testing support files for
+/// `zuraffa_testing.dart` barrel plus the ten testing support files for
 /// Layer 3 (`package:zuraffa`):
 /// - `lib/zuraffa_testing.dart`
 /// - `lib/src/testing/zfa_proof_harness.dart`
@@ -589,9 +589,9 @@ final class TestingFactory {
       ..docs.addAll([
         '/// Takes a durable task\'s lease away from its current owner.',
         '///',
-        '/// [expire] lapses the lease at the clock\'s instant and [reown] hands',
-        '/// it to a new owner, so a test can drive the runner path where the',
-        '/// previous owner\'s next renewal answers `leaseSuperseded`.',
+        '/// [expire] lapses the lease at the clock\'s instant so a new owner can',
+        '/// acquire it; [reown] hands it to [newOwnerId], so the previous',
+        '/// owner\'s next renewal answers `leaseSuperseded`.',
       ])
       ..fields.addAll([
         Field(

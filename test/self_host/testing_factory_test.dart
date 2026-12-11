@@ -8,7 +8,7 @@ import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
 /// The Layer 3 testing-axis factory (ZCG-011 / issue #107).
 ///
 /// [TestingFactory] consumes [ZfaLayerSpec.testingContract] and
-/// deterministically emits the `zuraffa_testing.dart` barrel plus the four
+/// deterministically emits the `zuraffa_testing.dart` barrel plus the ten
 /// testing support files via 100% `package:code_builder`. Every file is pinned
 /// byte-for-byte so any operator flip in the factory (the self-contained
 /// mutation gate's `==`/`!=`/`true`/`false` mutants) is caught, and a
@@ -18,7 +18,7 @@ import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
 void main() {
   group('TestingFactory', () {
     test(
-      'emits the barrel and four testing artifacts in sorted path order',
+      'emits the barrel and ten testing artifacts in sorted path order',
       () {
         final ops = const TestingFactory().emit(
           spec: _spec(),
@@ -318,6 +318,17 @@ final class FaultInjectingProvider {
           ..parent.createSync(recursive: true)
           ..writeAsStringSync(_behaviorTest);
 
+        // `zuraffa_core` is path-overridden but `test` and its transitives still
+        // resolve from pub.dev, so an offline/air-gapped CI would fail on that
+        // fetch; set `ZFA_OFFLINE=1` to skip the gate rather than report a
+        // spurious failure (re-run with network access to exercise it).
+        if (Platform.environment['ZFA_OFFLINE'] == '1') {
+          markTestSkipped(
+            'ZFA_OFFLINE=1: behaviour gate needs a live `dart pub get`',
+          );
+          return;
+        }
+
         final pubCache = Platform.environment['PUB_CACHE'];
         final get = await Process.run(
           Platform.resolvedExecutable,
@@ -567,9 +578,10 @@ Directory? _zuraffaCorePackageRoot() {
     if (entry is Map && entry['name'] == 'zuraffa_core') {
       final uri = entry['rootUri'] as String?;
       if (uri == null) return null;
-      var path = uri;
-      if (path.startsWith('file://')) path = path.substring('file://'.length);
-      final dir = Directory(path);
+      // `rootUri` may be relative to `.dart_tool/` (package_config v2), so
+      // resolve against the config's own directory; `Directory.fromUri`
+      // handles absolute and relative URIs plus percent-encoding.
+      final dir = Directory.fromUri(config.parent.uri.resolve(uri));
       return dir.existsSync() ? dir : null;
     }
   }

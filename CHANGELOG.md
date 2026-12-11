@@ -13,6 +13,12 @@
 - **Domain entities ship with their paired test (`#361`).** `zfa make` emits the
   entity test beside its entity library, and the entity gate fixture carries its
   declaring library so the pair resolves.
+- **The self-host `testing` axis emits the durable fault-injection doubles
+  (`#391`).** `zfa self-host emit --axes testing` now emits
+  `FaultInjecting{Task,Journal,Outbox,Idempotency}Storage`, the `LeaseStealer`
+  and the `RefreshCycleProof`, so a Layer 3 facade can prove its durable wiring
+  under injected faults and a virtual clock instead of hand-writing the
+  doubles.
 
 ### Fixed
 
