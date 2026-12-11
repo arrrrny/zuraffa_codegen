@@ -329,7 +329,16 @@ final class CapabilityFactory {
           '/// Every entry is a row persisted through the rows seam: [rows] is\n'
           '/// `PersistentStoreRows.rows` and [put] is `PersistentStoreRows.put`,\n'
           '/// so the host wires the append-only JSONL driver without this axis\n'
-          '/// importing the persistence axis.',
+          '/// importing the persistence axis.\n'
+          '///\n'
+          '/// The replayed rows are cached per instance and dropped by this\n'
+          '/// instance\'s own writes and by [refresh]; a write from another\n'
+          '/// instance or process over the same collection is invisible until\n'
+          '/// [refresh] is called.\n'
+          '///\n'
+          '/// [watch] retains at most [_maxWatchers] signals in watch order:\n'
+          '/// beyond that the least-recently-watched key is evicted and its\n'
+          '/// signal freezes at the last value published to it.',
     _ => '',
   };
 
@@ -785,6 +794,10 @@ final class CapabilityFactory {
             Field(
               (f) => f
                 ..name = '_maxWatchers'
+                ..docs.add(
+                  '/// The watcher bound: beyond it the least-recently-watched\n'
+                  '/// key is evicted and its signal freezes at its last value.',
+                )
                 ..modifier = FieldModifier.constant
                 ..static = true
                 ..type = refer('int')
@@ -885,6 +898,19 @@ final class CapabilityFactory {
               params: [(name: 'key', type: 'String')],
             ),
             _method(
+              'refresh',
+              '_revision++;\n'
+                  '_cache = null;',
+              returnType: 'void',
+              override: false,
+              docs: [
+                '/// Drops the cached rows so the next read replays the collection.',
+                '///',
+                '/// Call it when another provider instance or process may have',
+                '/// appended to the same collection.',
+              ],
+            ),
+            _method(
               '_values',
               'final cached = _cache;\n'
                   'if (cached != null) {\n'
@@ -949,11 +975,15 @@ final class CapabilityFactory {
     bool override = true,
     bool static = false,
     MethodModifier? modifier,
+    List<String> docs = const [],
   }) => Method((m) {
     m
       ..name = name
       ..returns = refer(returnType)
       ..body = Code(body);
+    if (docs.isNotEmpty) {
+      m.docs.addAll(docs);
+    }
     if (override) {
       m.annotations.add(refer('override'));
     }
