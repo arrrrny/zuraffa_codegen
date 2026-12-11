@@ -231,7 +231,14 @@ void main() {
           source,
           contains('final pendingTasks = recovery is RecoverOnStartupPolicy'),
         );
-        expect(source, contains('? await taskStorage.listIncompleteTasks()'));
+        expect(source, contains('? (await taskStorage.listIncompleteTasks())'));
+        // A parked retry is the due half's, never the immediate sweep's.
+        expect(
+          source,
+          contains(
+            '.where((record) => record.status != ZfaTaskStatus.waiting)',
+          ),
+        );
         expect(source, contains('      : const <ZfaTaskRecord>[];'));
       });
 
@@ -698,7 +705,9 @@ final class ZuraffaBootstrap {
         container.registerStoreAdapter(adapter);
       }
       final pendingTasks = recovery is RecoverOnStartupPolicy
-          ? await taskStorage.listIncompleteTasks()
+          ? (await taskStorage.listIncompleteTasks())
+                .where((record) => record.status != ZfaTaskStatus.waiting)
+                .toList()
           : const <ZfaTaskRecord>[];
       final pool = recoveryPool ?? ZfaPool(resumeConcurrency);
       final durationsMillis = <String, int>{};
@@ -722,29 +731,30 @@ final class ZuraffaBootstrap {
             }),
         ],
       );
+      final dueOutcomes = recovery is RecoverOnStartupPolicy
+          ? await taskRunner.resumeDue(effectiveContext, pool: pool)
+          : const <ZfaTaskResumeOutcome>[];
       if (recoveryPool == null) {
         await pool.close();
       }
-      final resumeOutcomes = <ZfaTaskResumeOutcome>[];
+      final resumeOutcomes = <ZfaTaskResumeOutcome>[...dueOutcomes];
       var recoveredTasks = 0;
       final failedRecoveries = <ZfaTaskRecoveryOutcome>[];
-      for (var index = 0; index < settled.length; index++) {
-        final result = settled[index];
-        final record = pendingTasks[index];
-        final outcome = result.valueOrNull;
-        if (outcome != null) {
-          resumeOutcomes.add(outcome);
-        }
-        final failure = result.errorOrNull ?? outcome?.result.errorOrNull;
+      void recordRecovery({
+        required String taskId,
+        required String taskName,
+        required int durationMillis,
+        required AppFailure? failure,
+      }) {
         if (failure == null) {
           recoveredTasks++;
-          continue;
+          return;
         }
         failedRecoveries.add(
           ZfaTaskRecoveryOutcome.fromTrusted(
-            taskId: outcome?.taskId ?? record.taskId,
-            taskName: outcome?.taskName ?? record.taskName,
-            durationMillis: durationsMillis[record.taskId] ?? 0,
+            taskId: taskId,
+            taskName: taskName,
+            durationMillis: durationMillis,
             failureWire: <String, Object?>{
               'message': failure.message,
               'code': failure.code,
@@ -752,12 +762,41 @@ final class ZuraffaBootstrap {
           ),
         );
       }
+
+      for (final outcome in dueOutcomes) {
+        recordRecovery(
+          taskId: outcome.taskId,
+          taskName: outcome.taskName,
+          durationMillis: 0,
+          failure: outcome.result.errorOrNull,
+        );
+      }
+      for (var index = 0; index < settled.length; index++) {
+        final result = settled[index];
+        final record = pendingTasks[index];
+        final outcome = result.valueOrNull;
+        if (outcome != null) {
+          resumeOutcomes.add(outcome);
+        }
+        recordRecovery(
+          taskId: outcome?.taskId ?? record.taskId,
+          taskName: outcome?.taskName ?? record.taskName,
+          durationMillis: durationsMillis[record.taskId] ?? 0,
+          failure: result.errorOrNull ?? outcome?.result.errorOrNull,
+        );
+      }
+      final waitingTasks = recovery is RecoverOnStartupPolicy
+          ? (await taskStorage.listIncompleteTasks())
+                .where((record) => record.status == ZfaTaskStatus.waiting)
+                .length
+          : 0;
       final syncOutboxPending = sync == null
           ? 0
           : (await outboxStorage.readPending()).length;
       final startupReport = ZfaStartupReport(
         recoveredTasks: recoveredTasks,
         failedRecoveries: failedRecoveries,
+        waitingTasks: waitingTasks,
         hydratedEntities: hydratedEntities,
         syncOutboxPending: syncOutboxPending,
         durationMillis: startedAt.elapsedMilliseconds,
@@ -892,6 +931,7 @@ final class ZfaStartupReport {
   const ZfaStartupReport({
     required this.recoveredTasks,
     required this.failedRecoveries,
+    required this.waitingTasks,
     required this.hydratedEntities,
     required this.syncOutboxPending,
     required this.durationMillis,
@@ -900,6 +940,8 @@ final class ZfaStartupReport {
   final int recoveredTasks;
 
   final List<ZfaTaskRecoveryOutcome> failedRecoveries;
+
+  final int waitingTasks;
 
   final int hydratedEntities;
 
@@ -1065,6 +1107,22 @@ Future<void> main() async {
   if (committed.isEmpty || committed.last.status != ZfaWalStatus.committed) {
     throw StateError('WAL record was not committed');
   }
+  // A due waiting task with no registered hydrator: the next boot's
+  // resumeDue picks it up, its resume fails, and the startup report must
+  // classify that failure exactly like the immediate sweep's.
+  await first.taskStorage.upsertTask(
+    ZfaTaskRecord(
+      taskId: 'due-retry-proof',
+      taskName: 'MissingHydrator',
+      taskVersion: 1,
+      status: ZfaTaskStatus.waiting,
+      initialWireInput: const <String, Object?>{},
+      ownerId: 'proof',
+      leaseExpiresAtMillis: 0,
+      attemptCount: 1,
+      nextAttemptAtMillis: 1,
+    ),
+  );
   await first.dispose();
   final lock = File('${dir.path}/zuraffa_durable.jsonl.lock');
   if (await lock.exists()) {
@@ -1084,6 +1142,14 @@ Future<void> main() async {
     throw StateError(
       'reopened journal has ${replayed.length} records, '
       'expected ${committed.length}',
+    );
+  }
+  if (second.startupReport.failedRecoveries.length != 1 ||
+      second.startupReport.failedRecoveries.single.taskName !=
+          'MissingHydrator') {
+    throw StateError(
+      'due-retry failure was not classified into the startup report: '
+      '${second.startupReport.failedRecoveries}',
     );
   }
   await second.dispose();

@@ -134,7 +134,7 @@ void main() {
     maxAttempts: 3,
     maxDelay: Duration(seconds: 5),
     jitter: 0.25,
-    backoff: _retryBackoff,
+    backoff: retryBackoff,
   ),
 )
 class Retrying {
@@ -152,7 +152,29 @@ class Retrying {
       expect(emitted, contains('maxAttempts: 3'));
       expect(emitted, contains('maxDelay: Duration(seconds: 5)'));
       expect(emitted, contains('jitter: 0.25'));
-      expect(emitted, contains('backoff: _retryBackoff'));
+      expect(emitted, contains('backoff: retryBackoff'));
+    });
+
+    test('a library-private retry argument is refused', () {
+      const retrying = '''
+@ZfaDurableTask(
+  name: 'Retrying',
+  version: 1,
+  identity: [#orderId],
+  retryPolicy: ZfaTaskRetryPolicy(maxAttempts: 3, backoff: _retryBackoff),
+)
+class Retrying {
+  @ZfaPhase(name: 'publish')
+  Future<Result<PublishSummary, AppFailure>> publish(
+    PublishInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      // No import makes a library-private identifier visible from the
+      // generated library, so the declaration is refused, never re-emitted.
+      expect(() => emit(retrying), throwsA(isA<ZfaMisuseError>()));
     });
 
     test('a retry policy that is not a ZfaTaskRetryPolicy is refused', () {

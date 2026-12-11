@@ -3,6 +3,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 
 String emit(Spec spec) => CodeBuilderFactory.emit(spec);
 
@@ -211,7 +212,7 @@ void main() {
               'maxAttempts': 3,
               'jitter': 0.5,
               'code': 'transient',
-              'backoff': DurableIdentifier('_retryBackoff'),
+              'backoff': DurableIdentifier('retryBackoff'),
               'maxDelay': DurableInvocation(
                 type: 'Duration',
                 arguments: <String, Object?>{'seconds': 5},
@@ -234,8 +235,80 @@ void main() {
       expect(out, contains('maxAttempts: 3'));
       expect(out, contains('jitter: 0.5'));
       expect(out, contains("code: 'transient'"));
-      expect(out, contains('backoff: _retryBackoff'));
+      expect(out, contains('backoff: retryBackoff'));
       expect(out, contains('maxDelay: Duration(seconds: 5)'));
+    });
+
+    test('a library-private identifier argument is refused', () {
+      // `_retryBackoff` is library-private to the declaration: no import can
+      // make it visible from the generated library, so the emitter must fail
+      // closed instead of writing source that cannot compile.
+      expect(
+        () => emit(
+          UseCaseFactory.durableUseCase(
+            name: 'UpdateProduct',
+            inputType: 'UpdateProductInput',
+            outputType: 'Product',
+            version: 1,
+            identityFields: const ['id'],
+            dependencies: const ['ProductRepository'],
+            retryPolicy: const DurableInvocation(
+              type: 'ZfaTaskRetryPolicy',
+              arguments: <String, Object?>{
+                'maxAttempts': 3,
+                'backoff': DurableIdentifier('_retryBackoff'),
+              },
+            ),
+            phases: const [
+              DurablePhase(
+                name: 'execute',
+                inputType: 'UpdateProductInput',
+                outputType: 'Product',
+                serviceField: '_productRepository',
+                executeMethod: 'update',
+              ),
+            ],
+          ),
+        ),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
+    test('a nested invocation with no import provenance is refused', () {
+      // Only dart:core types resolve without an import in the generated
+      // library; a nested invocation of anything else has no provenance.
+      expect(
+        () => emit(
+          UseCaseFactory.durableUseCase(
+            name: 'UpdateProduct',
+            inputType: 'UpdateProductInput',
+            outputType: 'Product',
+            version: 1,
+            identityFields: const ['id'],
+            dependencies: const ['ProductRepository'],
+            retryPolicy: const DurableInvocation(
+              type: 'ZfaTaskRetryPolicy',
+              arguments: <String, Object?>{
+                'maxAttempts': 3,
+                'maxDelay': DurableInvocation(
+                  type: 'RetryBackoff',
+                  arguments: <String, Object?>{'seconds': 5},
+                ),
+              },
+            ),
+            phases: const [
+              DurablePhase(
+                name: 'execute',
+                inputType: 'UpdateProductInput',
+                outputType: 'Product',
+                serviceField: '_productRepository',
+                executeMethod: 'update',
+              ),
+            ],
+          ),
+        ),
+        throwsA(isA<ZfaMisuseError>()),
+      );
     });
 
     test('a retry policy named constructor is rendered', () {

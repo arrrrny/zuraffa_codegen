@@ -126,7 +126,7 @@ class RefreshListings {}
     maxAttempts: 3,
     maxDelay: Duration(seconds: 5),
     jitter: 0.25,
-    backoff: _retryBackoff,
+    backoff: retryBackoff,
   ),
 )
 class Refresh {}
@@ -145,7 +145,7 @@ class Refresh {}
       expect(retry.arguments['jitter'], 0.25);
       expect(
         retry.arguments['backoff'],
-        const DecoratorIdentifier('_retryBackoff'),
+        const DecoratorIdentifier('retryBackoff'),
       );
       final maxDelay = retry.arguments['maxDelay']! as DecoratorInvocation;
       expect(maxDelay.name, 'Duration');
@@ -184,6 +184,24 @@ class X {}
           .arguments;
 
       expect(arguments['identity'], isNull);
+    });
+
+    test('a list with an invocation element is null, never a partial list', () {
+      // The documented fail-closed rule covers every non-literal element: a
+      // constructor invocation is not a plain literal, so the whole list is
+      // null instead of silently fanning out to only the literal entries.
+      const source = '''
+@ZfaPhase(name: 'X', children: [#a, SomeInvocation()])
+class X {}
+''';
+
+      final arguments = scanner
+          .scan(source)
+          .single
+          .annotation('ZfaPhase')!
+          .arguments;
+
+      expect(arguments['children'], isNull);
     });
 
     test('captures annotated methods with their signature', () {

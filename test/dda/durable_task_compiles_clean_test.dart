@@ -181,10 +181,21 @@ final class ChildOutput {
   }
 }
 
+/// A public top-level in the declaration library: the generated library
+/// imports this library unprefixed, so the re-emitted `backoff:` reference
+/// resolves and the retry-policy emission is proven compilable, not just
+/// string-matched.
+Duration retryBackoff(int attempt) => Duration(seconds: attempt);
+
 @ZfaDurableTask(
   name: 'RefreshListings',
   version: 1,
   identity: [#sellerId, #configVersion],
+  retryPolicy: ZfaTaskRetryPolicy(
+    maxAttempts: 3,
+    maxDelay: Duration(seconds: 5),
+    backoff: retryBackoff,
+  ),
 )
 class RefreshListings {
   const RefreshListings();
@@ -273,6 +284,13 @@ ZfaTaskPhase<int, int> probeTypedPhase() => ZfaTaskPhase.typed<int>(
         if (header != null) library.comments.add(header);
         library.body.addAll(plugin.emitAll(node));
       }),
+    );
+    // The analyzer below can only prove what the fixture actually emits: a
+    // dropped retry policy would analyze clean while testing nothing.
+    expect(
+      useCase,
+      contains('retryPolicy: ZfaTaskRetryPolicy('),
+      reason: 'the fixture must exercise the retry-policy emission',
     );
 
     final temp = await Directory.systemTemp.createTemp('zcg_dda_durable_');

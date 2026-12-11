@@ -127,9 +127,16 @@ class AstScanner {
   ///
   /// A nested constructor invocation (`ZfaTaskRetryPolicy(maxAttempts: 3)`)
   /// is kept structured as a [DecoratorInvocation], and a bare identifier
-  /// (`backoff: _retryBackoff`) as a [DecoratorIdentifier]: a policy declared
+  /// (`backoff: retryBackoff`) as a [DecoratorIdentifier]: a policy declared
   /// on the annotation must survive the scan to be re-emitted.
-  Object? _literalValue(Expression expression) => switch (expression) {
+  ///
+  /// [allowInvocations] is false for list elements: a list is all-or-nothing,
+  /// so an invocation element makes the whole list null instead of yielding a
+  /// truncated list that looks complete.
+  Object? _literalValue(
+    Expression expression, {
+    bool allowInvocations = true,
+  }) => switch (expression) {
     BooleanLiteral(value: final value) => value,
     StringLiteral(stringValue: final value?) => value,
     IntegerLiteral(value: final value) => value,
@@ -139,11 +146,15 @@ class AstScanner {
       components.map((component) => component.lexeme).join('.'),
     ),
     ListLiteral(elements: final elements) => _listValue(elements),
-    ParenthesizedExpression(expression: final inner) => _literalValue(inner),
+    ParenthesizedExpression(expression: final inner) => _literalValue(
+      inner,
+      allowInvocations: allowInvocations,
+    ),
     InstanceCreationExpression(
       constructorName: final constructorName,
       argumentList: final argumentList,
-    ) =>
+    )
+        when allowInvocations =>
       DecoratorInvocation(
         name: constructorName.type.name.lexeme,
         constructor: constructorName.name?.name,
@@ -155,7 +166,8 @@ class AstScanner {
       target: final target,
       methodName: final methodName,
       argumentList: final argumentList,
-    ) =>
+    )
+        when allowInvocations =>
       target is SimpleIdentifier
           ? DecoratorInvocation(
               name: target.name,
@@ -193,7 +205,7 @@ class AstScanner {
     final values = <Object?>[];
     for (final element in elements) {
       if (element is! Expression) return null;
-      final value = _literalValue(element);
+      final value = _literalValue(element, allowInvocations: false);
       // A null element is ambiguous with a non-literal one (both decode to
       // null), so only an explicit `null` literal is accepted as null.
       if (value == null && element is! NullLiteral) return null;

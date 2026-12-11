@@ -238,8 +238,9 @@ class DurableDdaPlugin extends DdaPlugin {
         'durable task "$task" declares retryPolicy: $value, which is not a '
         'ZfaTaskRetryPolicy invocation',
         fixHint:
-            'declare it as retryPolicy: ZfaTaskRetryPolicy(maxAttempts: 3, '
-            'backoff: _retryBackoff) or ZfaTaskRetryPolicy.noRetry()',
+            'declare it as retryPolicy: ZfaTaskRetryPolicy.linear('
+            'retryBackoff: Duration(seconds: 1)) or '
+            'ZfaTaskRetryPolicy.noRetry()',
       );
     }
     return _invocation(task, value, path: 'retryPolicy');
@@ -265,8 +266,8 @@ class DurableDdaPlugin extends DdaPlugin {
           'durable task "$task" declares $path.${entry.key} as an expression '
           'the generator cannot re-emit',
           fixHint:
-              'use a literal, a Duration(...) invocation or an identifier '
-              '(omit an argument you mean to leave null)',
+              'use a literal, a Duration(...) invocation or a public '
+              'identifier (omit an argument you mean to leave null)',
         );
       }
       arguments[entry.key] = switch (value) {
