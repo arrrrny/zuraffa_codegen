@@ -94,6 +94,8 @@
     <file>lib/builder.dart</file>
     <file>lib/src/cli/exit_protocol.dart</file>
     <file>lib/src/cli/zfa_cli.dart</file>
+    <file>lib/src/cli/zfa_command.dart</file>
+    <file>lib/src/cli/zfa_runner.dart</file>
     <file>lib/src/core/ast/append_executor.dart</file>
     <file>lib/src/core/ast/file_parser.dart</file>
     <file>lib/src/core/ast/strategies/append_strategy.dart</file>
@@ -141,6 +143,6 @@
          (arrrrny/zuraffa_codegen#364): a file may only be promoted behind a
          command that reaches it. The file measured ~15s here, the cheapest
          way to make those mutants gradeable at all. -->
-    <command group="test" timeout="900">dart test test/mutation test/core test/plugins test/dda test/skew test/version_test.dart test/graphql test/factories test/emitters test/make test/proof test/commands test/tdd test/app test/cli/app_command_test.dart test/cli/exit_protocol_test.dart test/cli/process_manager_test.dart</command>
+    <command group="test" timeout="900">dart test test/mutation test/core test/plugins test/dda test/skew test/version_test.dart test/graphql test/factories test/emitters test/make test/proof test/commands test/tdd test/app test/cli/app_command_test.dart test/cli/exit_protocol_test.dart test/cli/process_manager_test.dart test/cli/zfa_command_test.dart test/cli/zfa_runner_test.dart</command>
   </commands>
 </mutations>
