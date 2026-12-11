@@ -477,6 +477,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         Directory('${temp.path}/bin').createSync();
         File('${temp.path}/bin/check.dart').writeAsStringSync(r'''
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:l3_rows_roundtrip/persistent_rows.dart';
 
@@ -544,6 +545,23 @@ Future<void> main() async {
     'COMPOSITE_NAMES=${compositeRows.map((row) => row['name']).join(',')}',
   );
 
+  // A key with no canonical form is rejected by the write, not flattened by
+  // jsonEncode: a Uint8List encodes as an int list, but erase cannot address
+  // it, so put must refuse it too (one identity function for write/erase).
+  final binaryKeys = Directory.systemTemp.createTempSync('zcg_rows_binary_');
+  final binary = FileWalRows(directoryPath: binaryKeys.path);
+  var binaryPutRejected = false;
+  try {
+    await binary.put(
+      'Product',
+      Uint8List.fromList(<int>[1, 2]),
+      <String, Object?>{'name': 'bytes'},
+    );
+  } on Object {
+    binaryPutRejected = true;
+  }
+  stdout.writeln('BINARY_PUT_REJECTED=$binaryPutRejected');
+
   // Compaction rewrites the log as the live rows alone.
   final compactDir = Directory.systemTemp.createTempSync('zcg_rows_compact_');
   final compactDriver = FileWalRows(directoryPath: compactDir.path);
@@ -565,6 +583,7 @@ Future<void> main() async {
   tails.deleteSync(recursive: true);
   typedKeys.deleteSync(recursive: true);
   compositeKeys.deleteSync(recursive: true);
+  binaryKeys.deleteSync(recursive: true);
   compactDir.deleteSync(recursive: true);
 }
 ''');
@@ -609,6 +628,7 @@ Future<void> main() async {
           'TYPED_NAMES=int-one,string-one',
           'COMPOSITE_KEYS=1',
           'COMPOSITE_NAMES=second',
+          'BINARY_PUT_REJECTED=true',
           'WAL_BEFORE=4',
           'WAL_AFTER=1',
           'COMPACTED=one-b',

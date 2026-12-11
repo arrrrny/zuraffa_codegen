@@ -359,7 +359,17 @@ final class PersistenceFactory {
           '    ),\n'
           '  );\n'
           '}\n'
-          '${persistent ? "final failure = await _persistOrErr(next, 'store.patch.failed');\nif (failure != null) {\n  if (previous != null) _store.upsert<T>(_descriptor, previous);\n  return Result<T, AppFailure>.err(failure);\n}\n" : ''}'
+          '${persistent ? "final failure = await _persistOrErr(next, 'store.patch.failed');\n"
+                    "if (failure != null) {\n"
+                    "  if (previous != null) {\n"
+                    "    try {\n"
+                    "      _store.upsert<T>(_descriptor, previous);\n"
+                    "    } on Object {\n"
+                    "      // Restore is best-effort: the durable failure is the answer.\n"
+                    "    }\n"
+                    "  }\n"
+                    "  return Result<T, AppFailure>.err(failure);\n"
+                    "}\n" : ''}'
           '_notify();\n'
           'return Result<T, AppFailure>.ok(next);',
         ),
@@ -877,6 +887,10 @@ final class PersistenceFactory {
               ),
             ])
             ..body = Code(
+              '// Reject a key with no canonical form: replay and erase address\n'
+              '// the row by zfaCanonicalKeyText, so a key JSON can flatten but\n'
+              '// the canonicaliser rejects would be written un-addressable.\n'
+              'zfaCanonicalKeyText(key);\n'
               'await _append(collection, <String, Object?>{\n'
               '  \'key\': key,\n'
               '  \'row\': row,\n'
