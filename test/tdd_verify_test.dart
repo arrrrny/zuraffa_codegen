@@ -106,6 +106,114 @@ void main() {
     expect(r.criteriaCovered, 2); // only AC-1/AC-2 counted, not "N/A"
     expect(r.criteriaCovered, lessThanOrEqualTo(r.criteriaTotal));
   });
+
+  group('branch audit', () {
+    late Directory repo;
+
+    setUp(() {
+      repo = Directory.systemTemp.createTempSync('zfa-branch-audit-');
+      _git(repo, ['init', '-q', '-b', 'main']);
+      _git(repo, ['config', 'user.email', 'test@example.com']);
+      _git(repo, ['config', 'user.name', 'Test']);
+      _write(repo, 'README.md', '# fixture\n');
+      _commit(repo, 'chore: init');
+    });
+
+    tearDown(() {
+      if (repo.existsSync()) repo.deleteSync(recursive: true);
+    });
+
+    test(
+      'a test that landed before its behaviour is TEST_FIRST and passes',
+      () {
+        _write(repo, 'test/foo_test.dart', 'void main() { expect(1, 1); }\n');
+        final testSha = _commit(repo, 'test: pin foo');
+        _write(repo, 'lib/foo.dart', 'int foo() => 1;\n');
+        final libSha = _commit(repo, 'feat: foo');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~2');
+
+        expect(audit.passed, isTrue);
+        expect(audit.verdict, Verdict.pass);
+        expect(audit.files, hasLength(1));
+        final file = audit.files.single;
+        expect(file.source, 'lib/foo.dart');
+        expect(file.test, 'test/foo_test.dart');
+        expect(file.evidence, BranchEvidence.testFirst);
+        expect(file.testCommit, testSha);
+        expect(file.sourceCommit, libSha);
+        expect(audit.evidenceLine, startsWith('zfa tdd verify --branch: PASS'));
+      },
+    );
+
+    test('a behaviour that landed before its test is TEST_AFTER and names '
+        'the file and commit order', () {
+      _write(repo, 'lib/foo.dart', 'int foo() => 1;\n');
+      final libSha = _commit(repo, 'feat: foo');
+      _write(repo, 'test/foo_test.dart', 'void main() { expect(1, 1); }\n');
+      final testSha = _commit(repo, 'test: pin foo');
+
+      final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~2');
+
+      expect(audit.passed, isFalse);
+      expect(audit.verdict, Verdict.fail);
+      final file = audit.files.single;
+      expect(file.source, 'lib/foo.dart');
+      expect(file.evidence, BranchEvidence.testAfter);
+      expect(file.sourceCommit, libSha);
+      expect(file.testCommit, testSha);
+      expect(file.detail, contains(libSha));
+      expect(file.detail, contains(testSha));
+      expect(
+        file.detail.indexOf(libSha),
+        lessThan(file.detail.indexOf(testSha)),
+        reason: 'the detail must name the behaviour commit before the test',
+      );
+      expect(audit.evidenceLine, startsWith('zfa tdd verify --branch: FAIL'));
+    });
+
+    test('test and behaviour in one commit is SAME_COMMIT, a gap not a '
+        'failure', () {
+      _write(repo, 'lib/foo.dart', 'int foo() => 1;\n');
+      _write(repo, 'test/foo_test.dart', 'void main() { expect(1, 1); }\n');
+      _commit(repo, 'feat: foo with its test');
+
+      final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~1');
+
+      expect(audit.passed, isTrue);
+      expect(audit.verdict, Verdict.passWithGaps);
+      expect(audit.files.single.evidence, BranchEvidence.sameCommit);
+    });
+
+    test('a behaviour with no paired test is NO_TEST and fails', () {
+      _write(repo, 'lib/foo.dart', 'int foo() => 1;\n');
+      _commit(repo, 'feat: foo');
+
+      final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~1');
+
+      expect(audit.passed, isFalse);
+      final file = audit.files.single;
+      expect(file.evidence, BranchEvidence.noTest);
+      expect(file.test, 'test/foo_test.dart');
+    });
+
+    test('generated parts are not behaviour changes', () {
+      _write(repo, 'lib/foo.g.dart', '// generated\n');
+      _commit(repo, 'chore: regenerate');
+
+      final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~1');
+
+      expect(audit.files, isEmpty);
+      expect(audit.passed, isTrue);
+    });
+
+    test('an unresolvable base is reported, never a silent empty pass', () {
+      expect(
+        () => runBranchAudit(repoRoot: repo.path, base: 'no-such-ref'),
+        throwsA(isA<Exception>()),
+      );
+    });
+  });
 }
 
 void _copyTree(Directory src, String dest) {
@@ -120,4 +228,24 @@ void _copyTree(Directory src, String dest) {
         ..writeAsStringSync(e.readAsStringSync());
     }
   }
+}
+
+String _git(Directory repo, List<String> args) {
+  final r = Process.runSync('git', args, workingDirectory: repo.path);
+  if (r.exitCode != 0) {
+    throw StateError('git ${args.join(' ')} failed: ${r.stderr}');
+  }
+  return r.stdout as String;
+}
+
+String _commit(Directory repo, String message) {
+  _git(repo, ['add', '-A']);
+  _git(repo, ['commit', '-q', '-m', message]);
+  return _git(repo, ['rev-parse', '--short', 'HEAD']).trim();
+}
+
+void _write(Directory repo, String path, String body) {
+  File(p.join(repo.path, path))
+    ..parent.createSync(recursive: true)
+    ..writeAsStringSync(body);
 }

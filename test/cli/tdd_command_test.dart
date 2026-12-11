@@ -1,0 +1,272 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/cli/binary_staleness.dart';
+import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
+import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
+import 'package:zuraffa_codegen/src/cli/tdd_command.dart';
+import 'package:zuraffa_codegen/src/cli/zfa_executable.dart';
+
+/// `zfa tdd verify` (issue #407): the command the fleet TDD gate names.
+///
+/// The in-process group pins the grammar and the exit mapping; the
+/// `bin/zfa.dart` group pins the same contract through the real compiled
+/// entrypoint, in the shape `proof_subprocess_test.dart` uses, because the
+/// gate is only real if the process-level command exists.
+void main() {
+  group('tdd command grammar', () {
+    late StringBuffer out;
+    late StringBuffer err;
+    late CliRunner runner;
+
+    setUp(() {
+      out = StringBuffer();
+      err = StringBuffer();
+      runner = CliRunner(staleness: quietStaleness())..add(tddCommand());
+    });
+
+    test('verify --help prints the usage', () async {
+      final code = await runner.run(
+        ['tdd', 'verify', '--help'],
+        out: out,
+        err: err,
+      );
+
+      expect(code, ExitProtocol.success);
+      expect(out.toString(), contains('Usage: zfa tdd verify'));
+      expect(out.toString(), contains('--branch'));
+      expect(out.toString(), contains('--base'));
+    });
+
+    test('verify with no argument is a typed usage error, not "unknown '
+        'command"', () async {
+      final code = await runner.run(['tdd', 'verify'], out: out, err: err);
+
+      expect(code, ExitProtocol.usage);
+      expect(err.toString(), isNot(contains('unknown command')));
+      expect(err.toString(), contains('<feature-dir>'));
+      expect(err.toString(), contains('--> fix:'));
+    });
+
+    test('a missing feature directory is a usage error', () async {
+      final code = await runner.run(
+        ['tdd', 'verify', '/no/such/feature'],
+        out: out,
+        err: err,
+      );
+
+      expect(code, ExitProtocol.usage);
+      expect(err.toString(), contains('no such feature directory'));
+    });
+
+    test('an unknown tdd subcommand is a grammar error', () async {
+      final code = await runner.run(['tdd', 'nope'], out: out, err: err);
+
+      expect(code, ExitProtocol.usage);
+      expect(
+        err.toString(),
+        contains('Could not find a subcommand named "nope"'),
+      );
+    });
+
+    test(
+      'verify --branch prints a per-file verdict and the evidence line',
+      () async {
+        final repo = _gitRepo();
+        addTearDown(() => repo.deleteSync(recursive: true));
+        _write(repo, 'test/foo_test.dart', 'void main() { expect(1, 1); }\n');
+        _commit(repo, 'test: pin foo');
+        _write(repo, 'lib/foo.dart', 'int foo() => 1;\n');
+        _commit(repo, 'feat: foo');
+
+        final code = await runner.run(
+          ['tdd', 'verify', '--branch', '--base', 'HEAD~2', '-C', repo.path],
+          out: out,
+          err: err,
+        );
+
+        expect(code, ExitProtocol.success);
+        expect(out.toString(), contains('TEST_FIRST'));
+        expect(out.toString(), contains('lib/foo.dart'));
+        expect(out.toString(), contains('zfa tdd verify --branch: PASS'));
+      },
+    );
+
+    test('verify --branch fails and names the order when the behaviour '
+        'landed first', () async {
+      final repo = _gitRepo();
+      addTearDown(() => repo.deleteSync(recursive: true));
+      _write(repo, 'lib/foo.dart', 'int foo() => 1;\n');
+      final libSha = _commit(repo, 'feat: foo');
+      _write(repo, 'test/foo_test.dart', 'void main() { expect(1, 1); }\n');
+      final testSha = _commit(repo, 'test: pin foo');
+
+      final code = await runner.run(
+        ['tdd', 'verify', '--branch', '--base', 'HEAD~2', '-C', repo.path],
+        out: out,
+        err: err,
+      );
+
+      expect(code, ExitProtocol.failure);
+      final rows = out.toString();
+      expect(rows, contains('TEST_AFTER'));
+      expect(rows, contains('lib/foo.dart'));
+      final row = rows
+          .split('\n')
+          .firstWhere((line) => line.contains('TEST_AFTER'));
+      expect(row, contains(libSha));
+      expect(row, contains(testSha));
+      expect(
+        row.indexOf(libSha),
+        lessThan(row.indexOf(testSha)),
+        reason: 'the row must name the behaviour commit before the test',
+      );
+      expect(err.toString(), contains('zfa tdd verify --branch: FAIL'));
+      expect(err.toString(), contains('--> fix:'));
+    });
+  });
+
+  group('bin/zfa.dart tdd verify', () {
+    late Directory scratch;
+
+    setUp(() {
+      scratch = Directory.systemTemp.createTempSync('zfa_tdd_subprocess_');
+    });
+
+    tearDown(() {
+      if (scratch.existsSync()) scratch.deleteSync(recursive: true);
+    });
+
+    Future<String> zfa() async {
+      final repoRoot = p.normalize(
+        p.absolute(p.join(p.current, 'bin', 'zfa.dart')),
+      );
+      return ZfaExecutable.ensureCompiled(
+        repoRoot,
+        sourceRoot: p.current,
+        compileTimeout: const Duration(minutes: 8),
+      );
+    }
+
+    Future<ProcessResult> runZfa(List<String> args) async {
+      final entrypoint = await zfa();
+      return Process.run(
+        entrypoint,
+        args,
+        workingDirectory: scratch.path,
+        environment: {kZfaAllowJitEnv: ''},
+      );
+    }
+
+    test('verify --help prints the usage and exits 0', () async {
+      final result = await runZfa(['tdd', 'verify', '--help']);
+
+      expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
+      expect(result.stdout as String, contains('Usage: zfa tdd verify'));
+    }, timeout: const Timeout(Duration(minutes: 10)));
+
+    test('verify with no argument exits 2 with the fix line', () async {
+      final result = await runZfa(['tdd', 'verify']);
+
+      expect(result.exitCode, 2);
+      expect(result.stderr as String, isNot(contains('unknown command')));
+      expect(result.stderr as String, contains('--> fix:'));
+    }, timeout: const Timeout(Duration(minutes: 10)));
+
+    test('verify --branch passes when the test landed first', () async {
+      final repo = _gitRepo(parent: scratch);
+      _write(repo, 'test/foo_test.dart', 'void main() { expect(1, 1); }\n');
+      _commit(repo, 'test: pin foo');
+      _write(repo, 'lib/foo.dart', 'int foo() => 1;\n');
+      _commit(repo, 'feat: foo');
+
+      final result = await runZfa([
+        'tdd',
+        'verify',
+        '--branch',
+        '--base',
+        'HEAD~2',
+        '-C',
+        repo.path,
+      ]);
+
+      expect(result.exitCode, 0, reason: 'stderr: ${result.stderr}');
+      expect(
+        result.stdout as String,
+        contains('zfa tdd verify --branch: PASS'),
+      );
+    }, timeout: const Timeout(Duration(minutes: 10)));
+
+    test('verify --branch fails and names the file and commit order on the '
+        'reverse', () async {
+      final repo = _gitRepo(parent: scratch);
+      _write(repo, 'lib/foo.dart', 'int foo() => 1;\n');
+      final libSha = _commit(repo, 'feat: foo');
+      _write(repo, 'test/foo_test.dart', 'void main() { expect(1, 1); }\n');
+      final testSha = _commit(repo, 'test: pin foo');
+
+      final result = await runZfa([
+        'tdd',
+        'verify',
+        '--branch',
+        '--base',
+        'HEAD~2',
+        '-C',
+        repo.path,
+      ]);
+
+      expect(result.exitCode, 1);
+      final output = '${result.stdout}${result.stderr}';
+      expect(output, contains('TEST_AFTER'));
+      expect(output, contains('lib/foo.dart'));
+      final row = output
+          .split('\n')
+          .firstWhere((line) => line.contains('TEST_AFTER'));
+      expect(row, contains(libSha));
+      expect(row, contains(testSha));
+      expect(row.indexOf(libSha), lessThan(row.indexOf(testSha)));
+    }, timeout: const Timeout(Duration(minutes: 10)));
+  });
+}
+
+Directory _gitRepo({Directory? parent}) {
+  final repo = Directory(
+    parent == null
+        ? Directory.systemTemp.createTempSync('zfa-cli-git-').path
+        : p.join(parent.path, 'repo'),
+  )..createSync(recursive: true);
+  _git(repo, ['init', '-q', '-b', 'main']);
+  _git(repo, ['config', 'user.email', 'test@example.com']);
+  _git(repo, ['config', 'user.name', 'Test']);
+  _write(repo, 'README.md', '# fixture\n');
+  _commit(repo, 'chore: init');
+  return repo;
+}
+
+String _git(Directory repo, List<String> args) {
+  final r = Process.runSync('git', args, workingDirectory: repo.path);
+  if (r.exitCode != 0) {
+    throw StateError('git ${args.join(' ')} failed: ${r.stderr}');
+  }
+  return r.stdout as String;
+}
+
+String _commit(Directory repo, String message) {
+  _git(repo, ['add', '-A']);
+  _git(repo, ['commit', '-q', '-m', message]);
+  return _git(repo, ['rev-parse', '--short', 'HEAD']).trim();
+}
+
+void _write(Directory repo, String path, String body) {
+  File(p.join(repo.path, path))
+    ..parent.createSync(recursive: true)
+    ..writeAsStringSync(body);
+}
+
+class _QuietStaleness extends BinaryStaleness {
+  @override
+  Future<String?> warningFor({String? cwd}) async => null;
+}
+
+BinaryStaleness quietStaleness() => _QuietStaleness();
