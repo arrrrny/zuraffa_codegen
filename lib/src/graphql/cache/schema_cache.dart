@@ -215,8 +215,6 @@ class SchemaCache {
   /// (accepts either the envelope or the bare data map).
   Map<String, dynamic> _normalizeEnvelope(Map<String, dynamic> json) {
     if (json.containsKey('__schema')) return {'data': json};
-    final inner = json['data'];
-    if (inner is Map && inner.containsKey('__schema')) return json;
     return json;
   }
 
