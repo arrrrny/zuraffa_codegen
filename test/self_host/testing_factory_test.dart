@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -7,7 +8,7 @@ import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
 /// The Layer 3 testing-axis factory (ZCG-011 / issue #107).
 ///
 /// [TestingFactory] consumes [ZfaLayerSpec.testingContract] and
-/// deterministically emits the `zuraffa_testing.dart` barrel plus the four
+/// deterministically emits the `zuraffa_testing.dart` barrel plus the ten
 /// testing support files via 100% `package:code_builder`. Every file is pinned
 /// byte-for-byte so any operator flip in the factory (the self-contained
 /// mutation gate's `==`/`!=`/`true`/`false` mutants) is caught, and a
@@ -17,7 +18,7 @@ import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
 void main() {
   group('TestingFactory', () {
     test(
-      'emits the barrel and four testing artifacts in sorted path order',
+      'emits the barrel and ten testing artifacts in sorted path order',
       () {
         final ops = const TestingFactory().emit(
           spec: _spec(),
@@ -28,7 +29,13 @@ void main() {
         expect(paths, orderedEquals(List<String>.from(paths)..sort()));
         expect(paths, <String>[
           'lib/src/testing/fault_injecting_datasource.dart',
+          'lib/src/testing/fault_injecting_idempotency_storage.dart',
+          'lib/src/testing/fault_injecting_journal_storage.dart',
+          'lib/src/testing/fault_injecting_outbox_storage.dart',
           'lib/src/testing/fault_injecting_provider.dart',
+          'lib/src/testing/fault_injecting_task_storage.dart',
+          'lib/src/testing/lease_stealer.dart',
+          'lib/src/testing/refresh_cycle_proof.dart',
           'lib/src/testing/world_differential_gate.dart',
           'lib/src/testing/zfa_proof_harness.dart',
           'lib/zuraffa_testing.dart',
@@ -124,7 +131,13 @@ void main() {
 // proof.v2 | package:zuraffa | layer:3 | source:zuraffa_core@8.0.0-dev.5
 
 export 'src/testing/fault_injecting_datasource.dart';
+export 'src/testing/fault_injecting_idempotency_storage.dart';
+export 'src/testing/fault_injecting_journal_storage.dart';
+export 'src/testing/fault_injecting_outbox_storage.dart';
 export 'src/testing/fault_injecting_provider.dart';
+export 'src/testing/fault_injecting_task_storage.dart';
+export 'src/testing/lease_stealer.dart';
+export 'src/testing/refresh_cycle_proof.dart';
 export 'src/testing/world_differential_gate.dart';
 export 'src/testing/zfa_proof_harness.dart';
 ''');
@@ -241,6 +254,111 @@ final class FaultInjectingProvider {
 ''');
     });
 
+    test('golden: the durable testing artifacts match their fixtures', () {
+      final ops = const TestingFactory().emit(
+        spec: _spec(),
+        coreVersion: '8.0.0-dev.5',
+      );
+      final byPath = {for (final op in ops) op.path: op.content};
+      for (final name in <String>[
+        'fault_injecting_task_storage',
+        'fault_injecting_journal_storage',
+        'fault_injecting_outbox_storage',
+        'fault_injecting_idempotency_storage',
+        'lease_stealer',
+        'refresh_cycle_proof',
+      ]) {
+        expect(
+          byPath['lib/src/testing/$name.dart'],
+          File('test/self_host/fixtures/testing/$name.txt').readAsStringSync(),
+          reason: '$name drifted from its checked-in fixture',
+        );
+      }
+    });
+
+    test(
+      'the emitted durable doubles answer injected faults and drive leases',
+      () async {
+        final coreRoot = _zuraffaCorePackageRoot();
+        if (coreRoot == null) {
+          markTestSkipped(
+            'zuraffa_core package root not resolvable from '
+            'package_config.json',
+          );
+          return;
+        }
+        final temp = await Directory.systemTemp.createTemp(
+          'zcg_l3_testing_behavior_',
+        );
+        addTearDown(() {
+          if (temp.existsSync()) temp.deleteSync(recursive: true);
+        });
+
+        for (final op in const TestingFactory().emit(
+          spec: _spec(),
+          coreVersion: '8.0.0-dev.5',
+        )) {
+          final file = File('${temp.path}/${op.path}');
+          await file.parent.create(recursive: true);
+          await file.writeAsString(op.content!);
+        }
+        File('${temp.path}/pubspec.yaml').writeAsStringSync(
+          'name: l3_testing\n'
+          'environment:\n'
+          '  sdk: ^3.13.0\n'
+          'dependencies:\n'
+          '  zuraffa_core: ^8.0.0-dev.22\n'
+          'dev_dependencies:\n'
+          '  test: ^1.32.0\n'
+          'dependency_overrides:\n'
+          '  zuraffa_core:\n'
+          '    path: ${coreRoot.path}\n',
+        );
+        File('${temp.path}/test/behavior_test.dart')
+          ..parent.createSync(recursive: true)
+          ..writeAsStringSync(_behaviorTest);
+
+        // `zuraffa_core` is path-overridden but `test` and its transitives still
+        // resolve from pub.dev, so an offline/air-gapped CI would fail on that
+        // fetch; set `ZFA_OFFLINE=1` to skip the gate rather than report a
+        // spurious failure (re-run with network access to exercise it).
+        if (Platform.environment['ZFA_OFFLINE'] == '1') {
+          markTestSkipped(
+            'ZFA_OFFLINE=1: behaviour gate needs a live `dart pub get`',
+          );
+          return;
+        }
+
+        final pubCache = Platform.environment['PUB_CACHE'];
+        final get = await Process.run(
+          Platform.resolvedExecutable,
+          ['pub', 'get'],
+          workingDirectory: temp.path,
+          environment: {
+            if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+          },
+        );
+        expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+
+        final test = await Process.run(
+          Platform.resolvedExecutable,
+          ['test', '-j', '2'],
+          workingDirectory: temp.path,
+          environment: {
+            if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+          },
+        );
+        expect(
+          test.exitCode,
+          0,
+          reason:
+              'the emitted durable testing doubles fail their behaviour '
+              'tests:\n${test.stdout}\n${test.stderr}',
+        );
+      },
+      timeout: const Timeout(Duration(minutes: 5)),
+    );
+
     test(
       'the emitted testing files analyze clean against published zuraffa_core',
       () async {
@@ -330,3 +448,142 @@ ZfaLayerSpec _spec({ZfaTestingContract? contract}) => ZfaLayerSpec.fromTrusted(
     hotReload: true,
   ),
 );
+
+/// The behaviour test written into the temp package: every durable double is
+/// exercised against the real kernel, not only analyzed.
+const String _behaviorTest = r'''
+import 'package:l3_testing/zuraffa_testing.dart';
+import 'package:test/test.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+ZfaTaskRecord _task({
+  required String ownerId,
+  required int leaseExpiresAtMillis,
+}) => ZfaTaskRecord(
+  taskId: 'task-1',
+  taskName: 'demo',
+  taskVersion: 1,
+  status: ZfaTaskStatus.running,
+  initialWireInput: const <String, Object?>{},
+  ownerId: ownerId,
+  leaseExpiresAtMillis: leaseExpiresAtMillis,
+);
+
+void main() {
+  final failure = AppFailure.storage(message: 'injected');
+
+  test('task storage decorator answers an injected fault once', () async {
+    final storage = FaultInjectingTaskStorage(InMemoryTaskStorage());
+    storage.inject(ZfaTaskStorageOp.loadTask, failure);
+    expect(storage.queuedFaults(ZfaTaskStorageOp.loadTask), 1);
+    await expectLater(storage.loadTask('t'), throwsA(same(failure)));
+    expect(storage.queuedFaults(ZfaTaskStorageOp.loadTask), 0);
+    expect(await storage.loadTask('t'), isNull);
+  });
+
+  test('journal storage decorator answers an injected fault once', () async {
+    final storage = FaultInjectingJournalStorage(InMemoryJournalStorage());
+    storage.inject(ZfaJournalStorageOp.maxSequence, failure);
+    await expectLater(storage.maxSequence(), throwsA(same(failure)));
+    expect(await storage.maxSequence(), 0);
+  });
+
+  test('outbox storage decorator answers an injected fault once', () async {
+    final storage = FaultInjectingOutboxStorage(InMemoryOutboxStorage());
+    storage.inject(ZfaOutboxStorageOp.readPending, failure);
+    await expectLater(storage.readPending(), throwsA(same(failure)));
+    expect(await storage.readPending(), isEmpty);
+  });
+
+  test('idempotency storage decorator answers an injected fault once', () async {
+    final storage =
+        FaultInjectingIdempotencyStorage(InMemoryIdempotencyStorage());
+    storage.inject(ZfaIdempotencyStorageOp.load, failure);
+    await expectLater(storage.load('r'), throwsA(same(failure)));
+    expect(await storage.load('r'), isNull);
+  });
+
+  test('lease stealer supersedes the previous owner', () async {
+    final storage = InMemoryTaskStorage();
+    final clock = ZfaVirtualClock(0);
+    await storage.upsertTask(
+      _task(ownerId: 'old', leaseExpiresAtMillis: clock.nowMillis + 1000),
+    );
+    expect(
+      await storage.renewLease(
+        taskId: 'task-1',
+        ownerId: 'old',
+        newLeaseExpiresAtMillis: clock.nowMillis + 2000,
+      ),
+      isTrue,
+    );
+    final stealer = LeaseStealer(storage, clock);
+    expect(await stealer.reown('task-1', newOwnerId: 'new'), isTrue);
+    expect(
+      await storage.renewLease(
+        taskId: 'task-1',
+        ownerId: 'old',
+        newLeaseExpiresAtMillis: clock.nowMillis + 3000,
+      ),
+      isFalse,
+    );
+    expect(
+      await storage.renewLease(
+        taskId: 'task-1',
+        ownerId: 'new',
+        newLeaseExpiresAtMillis: clock.nowMillis + 3000,
+      ),
+      isTrue,
+    );
+    expect(await stealer.expire('task-1'), isTrue);
+    expect(
+      (await storage.loadTask('task-1'))!.leaseExpiresAtMillis,
+      clock.nowMillis,
+    );
+  });
+
+  test('refresh cycle proof runs under the virtual clock', () async {
+    final clock = ZfaVirtualClock(0);
+    final proof = RefreshCycleProof(
+      clock: clock,
+      interval: const Duration(seconds: 1),
+    );
+    var fired = 0;
+    await proof.run(3, (ZfaClock c) async {
+      fired += 1;
+      expect(c.nowMillis, clock.nowMillis);
+    });
+    expect(fired, 3);
+    proof.expectFired(3);
+    expect(clock.elapsed, const Duration(seconds: 3));
+    expect(proof.firedAtMillis, <int>[
+      clock.epoch.millisecondsSinceEpoch + 1000,
+      clock.epoch.millisecondsSinceEpoch + 2000,
+      clock.epoch.millisecondsSinceEpoch + 3000,
+    ]);
+  });
+}
+''';
+
+/// Resolves the `zuraffa_core` package root from this package's resolved
+/// `package_config.json`, or `null` when it cannot be found.
+Directory? _zuraffaCorePackageRoot() {
+  final config = File('.dart_tool/package_config.json');
+  if (!config.existsSync()) return null;
+  final decoded = jsonDecode(config.readAsStringSync());
+  if (decoded is! Map) return null;
+  final packages = decoded['packages'];
+  if (packages is! List) return null;
+  for (final entry in packages) {
+    if (entry is Map && entry['name'] == 'zuraffa_core') {
+      final uri = entry['rootUri'] as String?;
+      if (uri == null) return null;
+      // `rootUri` may be relative to `.dart_tool/` (package_config v2), so
+      // resolve against the config's own directory; `Directory.fromUri`
+      // handles absolute and relative URIs plus percent-encoding.
+      final dir = Directory.fromUri(config.parent.uri.resolve(uri));
+      return dir.existsSync() ? dir : null;
+    }
+  }
+  return null;
+}

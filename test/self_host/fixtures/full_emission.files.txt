@@ -26,7 +26,13 @@ lib/src/sync/in_memory_sync_transport.dart
 lib/src/sync/zfa_sync_coordinator.dart
 lib/src/sync/zfa_sync_report.dart
 lib/src/testing/fault_injecting_datasource.dart
+lib/src/testing/fault_injecting_idempotency_storage.dart
+lib/src/testing/fault_injecting_journal_storage.dart
+lib/src/testing/fault_injecting_outbox_storage.dart
 lib/src/testing/fault_injecting_provider.dart
+lib/src/testing/fault_injecting_task_storage.dart
+lib/src/testing/lease_stealer.dart
+lib/src/testing/refresh_cycle_proof.dart
 lib/src/testing/world_differential_gate.dart
 lib/src/testing/zfa_proof_harness.dart
 lib/src/version.dart
