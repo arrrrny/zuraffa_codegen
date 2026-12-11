@@ -42,6 +42,7 @@
     <file>lib/src/core/builder/patterns/service_patterns.dart</file>
     <file>lib/src/core/builder/patterns/usecase_patterns.dart</file>
     <file>lib/src/core/builder/patterns/vpc_patterns.dart</file>
+    <file>lib/src/core/builder/shared/entity_key.dart</file>
     <file>lib/src/core/builder/shared/zfa_references.dart</file>
     <file>lib/src/core/context/file_system.dart</file>
     <file>lib/src/core/generation/generation_context.dart</file>
