@@ -3,7 +3,7 @@ description: Layer 3 runtime facade generated from zuraffa_core by zuraffa_codeg
 version: 8.0.0-dev.1
 repository: https://github.com/arrrrny/zuraffa
 environment:
-  sdk: ^3.11.0
+  sdk: ^3.13.0
 dependencies:
   crypto: ^3.0.0
   http: ^1.2.0

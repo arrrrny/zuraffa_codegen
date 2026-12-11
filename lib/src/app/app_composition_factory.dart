@@ -173,7 +173,7 @@ description: A Zuraffa v8 application composed by `zfa app`.
 publish_to: none
 version: 0.1.0
 environment:
-  sdk: ^3.11.0
+  sdk: $emittedSdkConstraint
 dependencies:
   zuraffa: ^$layerLine
   zuraffa_core: ^$layerLine

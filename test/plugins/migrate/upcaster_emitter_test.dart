@@ -1,3 +1,5 @@
+import 'package:zuraffa_codegen/src/version.dart';
+
 import 'dart:io';
 
 import 'package:code_builder/code_builder.dart';
@@ -69,7 +71,7 @@ void main() {
       File('${temp.path}/pubspec.yaml').writeAsStringSync(
         'name: zcg_upcaster_cc\n'
         'environment:\n'
-        '  sdk: ^3.11.0\n',
+        '  sdk: $emittedSdkConstraint\n',
       );
       final lib = Directory('${temp.path}/lib')..createSync(recursive: true);
       File('${lib.path}/product_migrate.dart').writeAsStringSync(

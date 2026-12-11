@@ -169,7 +169,7 @@ description: A Zuraffa v8 starter app scaffolded by `zfa init`.
 publish_to: none
 version: 0.1.0
 environment:
-  sdk: ^3.11.0
+  sdk: $emittedSdkConstraint
 dependencies:
 $flutterDep  zuraffa_core: ^$layerLine
   zorphy: $scaffoldZorphyConstraint

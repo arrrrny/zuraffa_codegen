@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 import '../support/file_matchers.dart';
 
@@ -46,7 +47,7 @@ void main() {
         'name: zuraffa_codegen\n'
         'version: $version\n'
         'environment:\n'
-        '  sdk: ^3.11.0\n',
+        '  sdk: $emittedSdkConstraint\n',
       );
     File('${root.path}/lib/src/version.dart')
       ..createSync(recursive: true)

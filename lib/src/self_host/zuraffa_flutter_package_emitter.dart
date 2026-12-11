@@ -13,6 +13,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
+import 'package:zuraffa_codegen/src/version.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
@@ -63,7 +64,7 @@ final class ZuraffaFlutterPackageEmitter {
       'version: $coreVersion',
       'repository: $_repositoryUrl',
       'environment:',
-      '  sdk: ^3.11.0',
+      '  sdk: $emittedSdkConstraint',
       '  flutter: \'>=3.0.0\'',
       'dependencies:',
       '  flutter:',

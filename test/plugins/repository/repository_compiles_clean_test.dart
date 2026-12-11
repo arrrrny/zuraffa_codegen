@@ -1,3 +1,5 @@
+import 'package:zuraffa_codegen/src/version.dart';
+
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -77,7 +79,7 @@ void main() {
         'name: zcg_store_compiles\n'
         'publish_to: none\n'
         'environment:\n'
-        '  sdk: ^3.11.0\n'
+        '  sdk: $emittedSdkConstraint\n'
         'dependencies:\n'
         // `zuraffa` is the facade this repo emits: the registration resolves
         // its store adapter, `ZfaContainer` and `PersistentStoreRows` from it;
