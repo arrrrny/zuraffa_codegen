@@ -110,6 +110,47 @@ void main() {
     expect(code, contains('required this.limit'));
   });
 
+  test('interface-typed fields reference the generated \$<Type> contract', () {
+    // Object, input and interface references are three separate arms of the
+    // upgrade; each one has to carry its own `$`.
+    final emitter = GraphqlEntityEmitter(typeMapper: TypeMapper());
+    final code = emit(
+      emitter.emitObject(
+        const GraphQLObjectType(
+          name: 'Order',
+          fields: [
+            GraphQLField(
+              name: 'node',
+              type: GraphQLInterfaceType(name: 'Node', fields: []),
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(code, contains(r'final $Node? node;'));
+  });
+
+  test('input-object-typed fields reference the generated \$<Type> DTO', () {
+    final emitter = GraphqlEntityEmitter(typeMapper: TypeMapper());
+    final code = emit(
+      emitter.emitInput(
+        const GraphQLInputObjectType(
+          name: 'ProductOptions',
+          inputFields: [
+            GraphQLInputField(
+              name: 'filter',
+              type: GraphQLInputObjectType(
+                name: 'ProductFilter',
+                inputFields: [],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(code, contains(r'final $ProductFilter? filter;'));
+  });
+
   test('union-typed fields reference the generated \$\$Union base', () {
     final emitter = GraphqlEntityEmitter(typeMapper: TypeMapper());
     final code = emit(

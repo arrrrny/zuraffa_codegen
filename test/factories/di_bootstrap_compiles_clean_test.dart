@@ -371,6 +371,7 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
       'publish_to: none\n'
       'environment:\n  sdk: ^3.9.0\n'
       'dependencies:\n'
+      '  sqlite3: ^2.9.0\n'
       // The repo's own lock is the pin: a newer zorphy_annotation patch
       // declares extensions that clash with zuraffa_core's for the same
       // members, and the code compiles under analysis but not under the VM.

@@ -59,6 +59,11 @@ void main() {
       isFile,
       reason: 'flat compatibility copy exists',
     );
+    expect(
+      File('${cache.cacheDir}/shop.schema.graphql'),
+      isFile,
+      reason: 'flat compatibility SDL copy exists beside the flat JSON copy',
+    );
     final persisted = jsonDecode(
       File('${cache.cacheDir}/shop/shop.schema.json').readAsStringSync(),
     );
@@ -102,6 +107,56 @@ void main() {
     expect(cached.name, 'shop');
     expect(cached.schema.getType('Currency'), isNotNull);
   });
+
+  test(
+    'the live transport forwards caller headers and closes its client',
+    () async {
+      final received = <String, String?>{};
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        received['x-api-key'] = request.headers.value('x-api-key');
+        await request.drain<void>();
+        request.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode(fixtureEnvelope()));
+        await request.response.close();
+      });
+      addTearDown(() => server.close(force: true));
+
+      final endpoint = Uri(
+        scheme: 'http',
+        host: server.address.host,
+        port: server.port,
+        path: '/graphql',
+      );
+      await cache.pull(
+        'shop',
+        endpoint: endpoint,
+        headers: {'X-Api-Key': 's3cret'},
+      );
+
+      expect(
+        received['x-api-key'],
+        's3cret',
+        reason: 'the transport applies the caller headers to the request',
+      );
+
+      // The transport closes its HttpClient in a `finally`. An unclosed client
+      // parks the connection in its keep-alive pool, which the server still
+      // counts as a live connection long after the fetch returned.
+      var connections = server.connectionsInfo().total;
+      for (var attempt = 0; attempt < 200 && connections != 0; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        connections = server.connectionsInfo().total;
+      }
+      expect(
+        connections,
+        0,
+        reason: 'the request-scoped client is closed when the fetch ends',
+      );
+    },
+  );
 
   test('write accepts the envelope or the bare data map', () async {
     await cache.write('shop', fixtureEnvelope());
@@ -173,7 +228,15 @@ void main() {
 
     final previous = await cache.readPrevious('shop');
     expect(previous, isNotNull);
-    final currency = previous!.schema.getType('Currency')! as GraphQLEnumType;
+    final artifact = previous!;
+    expect(
+      artifact.jsonFile.path,
+      '${cache.cacheDir}/shop/shop.schema.prev.json',
+      reason:
+          'the previous artifact lives in the per-name directory, '
+          'beside the current one',
+    );
+    final currency = artifact.schema.getType('Currency')! as GraphQLEnumType;
     expect(currency.values, ['USD'], reason: 'previous holds the old version');
 
     final current = await cache.read('shop');
@@ -187,10 +250,40 @@ void main() {
     expect(await cache.readPrevious('shop'), isNull);
   });
 
+  test('write rejects a data value that is not an object', () {
+    // The envelope normalizer must classify `data` by what it IS: a
+    // non-object `data` is not an envelope, so the failure surfaces as the
+    // typed SchemaCacheError rather than a raw member lookup on the value.
+    expect(
+      cache.write('weird', {'data': 'not-an-object'}),
+      throwsA(
+        isA<SchemaCacheError>().having(
+          (e) => e.message,
+          'message',
+          contains('no data.__schema'),
+        ),
+      ),
+    );
+  });
+
   test('listSchemas returns the sorted, de-duplicated names', () async {
     await cache.write('zeta', fixtureEnvelope());
     await cache.write('alpha', fixtureEnvelope());
     expect(cache.listSchemas(), ['alpha', 'zeta']);
+  });
+
+  test('listSchemas counts per-name directories and flat JSON files', () {
+    // A per-name directory with no artifacts inside it: only the directory
+    // branch can report this name.
+    Directory('${cache.cacheDir}/dirOnly').createSync(recursive: true);
+    // A flat compatibility copy with no per-name directory: only the
+    // `.schema.json` branch can report this name.
+    Directory(cache.cacheDir).createSync(recursive: true);
+    File('${cache.cacheDir}/flatOnly.schema.json').writeAsStringSync('{}');
+    // A flat SDL copy is not a schema of its own.
+    File('${cache.cacheDir}/flatOnly.schema.graphql').writeAsStringSync('');
+
+    expect(cache.listSchemas(), ['dirOnly', 'flatOnly']);
   });
 
   test('hasSchema is false for unknown names', () async {

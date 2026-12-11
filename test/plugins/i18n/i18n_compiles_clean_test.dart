@@ -1,3 +1,5 @@
+import 'package:zuraffa_codegen/src/version.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -33,7 +35,7 @@ void main() {
     File('${temp.path}/pubspec.yaml').writeAsStringSync(
       'name: zcg_i18n_compiles\n'
       'environment:\n'
-      '  sdk: ^3.11.0\n'
+      '  sdk: $emittedSdkConstraint\n'
       'dependencies:\n'
       '  zuraffa:\n'
       '    path: ${zuraffaRoot.path}\n'

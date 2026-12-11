@@ -1,3 +1,5 @@
+import 'package:zuraffa_codegen/src/version.dart';
+
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -77,7 +79,7 @@ void main() {
         'name: zcg_store_compiles\n'
         'publish_to: none\n'
         'environment:\n'
-        '  sdk: ^3.11.0\n'
+        '  sdk: $emittedSdkConstraint\n'
         'dependencies:\n'
         // `zuraffa` is the facade this repo emits: the registration resolves
         // its store adapter, `ZfaContainer` and `PersistentStoreRows` from it;
@@ -121,6 +123,12 @@ void main() {
       'adapter.query(where: where)',
       'adapter.watch(where: where)',
       'adapter.load()',
+      // The outbox codec's four members, probed through the interface so a
+      // renamed kernel member is a red gate, not a silent emission.
+      'codec.encodeKey(',
+      'codec.encodePatch(',
+      'codec.decodeKey(',
+      'codec.decodePatch(',
     ]) {
       expect(_probe, contains(operation));
     }
@@ -139,6 +147,8 @@ const Map<String, String> _emittedFiles = <String, String>{
   'src/data/datasources/store_product_data_source.dart':
       'src_data_datasources_store_product_data_source.dart.golden',
   'src/di/product_registration.dart': 'src_di_product_registration.dart.golden',
+  'src/sync/product_outbox_codec.dart':
+      'src_sync_product_outbox_codec.dart.golden',
 };
 
 const String _fixtures = 'test/plugins/repository/fixtures/store_product';
@@ -156,6 +166,7 @@ import 'package:zuraffa_core/zuraffa_core.dart' as core;
 import 'src/data/datasources/store_product_data_source.dart';
 import 'src/di/product_registration.dart';
 import 'src/domain/entities/product/product.dart';
+import 'src/sync/product_outbox_codec.dart';
 
 /// The six adapter operations the binding consumes, by name, with the exact
 /// argument shapes the emitter passes.
@@ -192,13 +203,23 @@ Future<void> probeGeneratedAdapter(
 }
 
 /// The registration unit itself, called with the shape the emitter emits: it
-/// keeps the adapter (and outbox) on the container instead of returning a data
-/// source (zuraffa_codegen#393).
-Future<void> probeRegistration(
+/// keeps the adapter (and outbox) on the container and folds a failed
+/// hydration through [Result] (zuraffa_codegen#393, #375).
+Future<Result<void, AppFailure>> probeRegistration(
   ZfaContainer container,
   PersistentStoreRows rows,
-  ZfaSyncOutbox<Product, Object>? outbox,
+  ZfaSyncOutbox<Product, String>? outbox,
 ) => registerProduct(container, rows: rows, outbox: outbox);
+
+/// The generated outbox codec: every [core.ZfaOutboxCodec] member with the
+/// exact argument shapes the emitter emits.
+void probeOutboxCodec(Product entity) {
+  core.ZfaOutboxCodec<Product, String> codec = const ProductOutboxCodec();
+  final keyWire = codec.encodeKey('id');
+  codec.encodePatch(ProductPatch.diff(entity, entity));
+  codec.decodeKey(keyWire);
+  codec.decodePatch(<String, Object?>{});
+}
 
 /// The container surface the registration calls, by name.
 ZfaStoreAdapter<Product>? probeResolve(ZfaContainer container) =>

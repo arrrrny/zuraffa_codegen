@@ -83,7 +83,12 @@ void main() {
         source,
         contains(
           "import 'package:zuraffa/zuraffa.dart'\n"
-          '    show ZfaContainer, SqliteStoreDataSource, PersistentStoreRows;',
+          '    show\n'
+          '        ZfaContainer,\n'
+          '        SqliteStoreDataSource,\n'
+          '        PersistentStoreRows,\n'
+          '        Result,\n'
+          '        AppFailure;',
         ),
       );
     });
@@ -101,19 +106,25 @@ void main() {
         final dataSource = plan.operations
             .firstWhere((op) => op.path.contains('datasources'))
             .content!;
-        expect(dataSource, contains('ZfaSyncOutbox<User, Object>'));
+        expect(dataSource, contains('ZfaSyncOutbox<User, String>'));
 
         final registration = plan.operations
             .firstWhere((op) => op.path.contains('di/'))
             .content!;
-        expect(registration, contains('ZfaSyncOutbox<User, Object>? outbox'));
+        expect(registration, contains('ZfaSyncOutbox<User, String>? outbox'));
         expect(
           registration,
-          contains('container.registerSyncOutbox(User.descriptor, outbox);'),
+          contains(
+            'container.registerSyncOutbox(User.descriptor, syncOutbox);',
+          ),
         );
         expect(
           registration,
           contains('ZfaContainer, InMemoryStoreDataSource, ZfaSyncOutbox;'),
+        );
+        expect(
+          plan.operations.map((op) => op.path),
+          contains('lib/src/sync/user_outbox_codec.dart'),
         );
       },
     );

@@ -74,6 +74,26 @@ void main() {
       }
     });
 
+    test('every pubspec dependency is imported by an emitted Dart file', () {
+      final files = emitMap(manifest);
+      final pubspec = loadYaml(files['pubspec.yaml']!) as YamlMap;
+      final deps = (pubspec['dependencies'] as YamlMap).keys.cast<String>();
+      final dartSources = files.entries
+          .where((e) => e.key.endsWith('.dart'))
+          .map((e) => e.value)
+          .join('\n');
+
+      for (final dep in deps) {
+        expect(
+          dartSources.contains('package:$dep/'),
+          isTrue,
+          reason:
+              'dependency "$dep" is declared in pubspec.yaml but no emitted '
+              'file imports package:$dep/ (issue #417)',
+        );
+      }
+    });
+
     test('the pubspec declares the canonical repository url', () {
       final doc = loadYaml(emitMap(manifest)['pubspec.yaml']!) as YamlMap;
 

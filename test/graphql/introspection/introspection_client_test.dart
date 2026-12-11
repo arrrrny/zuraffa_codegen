@@ -43,6 +43,7 @@ void main() {
 
       expect(lastHeaders, isNotNull);
       expect(lastHeaders!['Content-Type'], 'application/json');
+      expect(lastHeaders!['Accept'], 'application/json');
       expect(lastQuery, contains('__schema'));
       expect(lastQuery, contains('possibleTypes'));
       expect(
@@ -110,6 +111,55 @@ void main() {
       ),
     );
   });
+
+  test('a path that does not start with __schema is reported verbatim', () async {
+    // Only a path that OPENS with `__schema` has a mechanical prefix to strip;
+    // any other first segment is part of the location.
+    final body = jsonEncode({
+      'errors': [
+        {
+          'message': 'Cannot query field',
+          'path': ['Product', 'fields', 'ghost'],
+        },
+      ],
+    });
+    final client = IntrospectionClient(transport: transportFor(body));
+    await expectLater(
+      client.fetch(Uri.parse('https://example.test/graphql')),
+      throwsA(
+        isA<IntrospectionException>().having(
+          (e) => e.message,
+          'message',
+          contains('at Product.fields.ghost'),
+        ),
+      ),
+    );
+  });
+
+  test(
+    'a __schema path only drops a `types` segment directly under it',
+    () async {
+      final body = jsonEncode({
+        'errors': [
+          {
+            'message': 'Cannot query field',
+            'path': ['__schema', 'queryType', 'name'],
+          },
+        ],
+      });
+      final client = IntrospectionClient(transport: transportFor(body));
+      await expectLater(
+        client.fetch(Uri.parse('https://example.test/graphql')),
+        throwsA(
+          isA<IntrospectionException>().having(
+            (e) => e.message,
+            'message',
+            contains('at queryType.name'),
+          ),
+        ),
+      );
+    },
+  );
 
   test('multiple GraphQL errors report the surplus count', () async {
     final body = jsonEncode({
@@ -196,6 +246,43 @@ void main() {
           (e) => e.message,
           'message',
           contains('query root'),
+        ),
+      ),
+    );
+  });
+
+  test('a body of exactly the excerpt limit is not abbreviated', () async {
+    // `_truncate` abbreviates what is LONGER than the limit; a body that fits
+    // exactly must come through whole, with no ellipsis.
+    final body = 'x' * 200;
+    await expectLater(
+      IntrospectionClient(transport: transportFor(body, statusCode: 502))
+          .fetch(Uri.parse('https://example.test/graphql')),
+      throwsA(
+        isA<IntrospectionException>()
+            .having((e) => e.message, 'message', contains(body))
+            .having((e) => e.message, 'message', isNot(contains('...'))),
+      ),
+    );
+  });
+
+  test('a type entry that is not an object fails validation by name', () async {
+    final body = jsonEncode({
+      'data': {
+        '__schema': {
+          'queryType': {'name': 'Query'},
+          'types': ['ghost'],
+        },
+      },
+    });
+    await expectLater(
+      IntrospectionClient(transport: transportFor(body))
+          .fetch(Uri.parse('https://example.test/graphql')),
+      throwsA(
+        isA<IntrospectionException>().having(
+          (e) => e.message,
+          'message',
+          contains('non-object type entry'),
         ),
       ),
     );

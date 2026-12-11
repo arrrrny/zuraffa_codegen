@@ -32,6 +32,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
@@ -223,7 +224,7 @@ final class ZuraffaPackageEmitter {
       'version: ${manifest.coreVersion}',
       'repository: $_repositoryUrl',
       'environment:',
-      '  sdk: ^3.11.0',
+      '  sdk: $emittedSdkConstraint',
       'dependencies:',
     ];
     for (final name in deps.keys.toList()..sort()) {

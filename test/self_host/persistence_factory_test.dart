@@ -117,7 +117,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
   final ZorphyEntityDescriptor<T> _descriptor;
 
   final StreamController<Object?> _changes =
-      StreamController<Object?>.broadcast();
+      StreamController<Object?>.broadcast(sync: true);
 
   @override
   ZorphyEntityDescriptor<T> get descriptor {
@@ -217,10 +217,13 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
     final controller = StreamController<List<T>>();
     late final StreamSubscription<void> subscription;
     controller.onListen = () {
-      subscription = _changes.stream.listen(
-        (_) => controller.add(_snapshot(where)),
-        onDone: () => controller.close(),
-      );
+      subscription = _changes.stream.listen((_) {
+        try {
+          controller.add(_snapshot(where));
+        } on Object catch (error, stackTrace) {
+          controller.addError(error, stackTrace);
+        }
+      }, onDone: () => controller.close());
       controller.add(_snapshot(where));
     };
     controller.onCancel = () => subscription.cancel();
@@ -474,10 +477,19 @@ Future<void> main() async {
   stdout.writeln('ABSENT=$absent');
   final afterErase = await FileWalRows(directoryPath: dir.path).rows('Product');
   stdout.writeln('AFTER=${afterErase.map((row) => row['name']).join(',')}');
+  // A torn tail is REPORTED (issue #418), never silently dropped.
   final segment = File('${dir.path}/Product.wal');
   await segment.writeAsString('{"key": "p9", "row":\n', mode: FileMode.append);
-  final afterTorn = await FileWalRows(directoryPath: dir.path).rows('Product');
-  stdout.writeln('TORN=${afterTorn.length}');
+  var tornReported = 'none';
+  var tornIsTail = false;
+  try {
+    await FileWalRows(directoryPath: dir.path).rows('Product');
+  } on Object catch (error) {
+    tornReported = error.runtimeType.toString();
+    tornIsTail = error.toString().contains('torn tail');
+  }
+  stdout.writeln('TORN=$tornReported');
+  stdout.writeln('TORN_IS_TAIL=$tornIsTail');
 
   // A crash leaves a partial record with NO trailing newline: the next write
   // must not be appended into that torn tail (review #193).
@@ -489,6 +501,9 @@ Future<void> main() async {
   await tornDriver.put('Product', 'p3', <String, Object?>{'name': 'three'});
   final afterTornTail = await tornDriver.rows('Product');
   stdout.writeln('TORN_TAIL=${afterTornTail.map((row) => row['name']).join(',')}');
+  stdout.writeln(
+    'TORN_TAIL_LINES=${File('${tails.path}/Product.wal').readAsLinesSync().length}',
+  );
 
   // Distinct principal keys stay distinct rows: `1` and `'1'` are two keys.
   final typedKeys = Directory.systemTemp.createTempSync('zcg_rows_keys_');
@@ -516,10 +531,108 @@ Future<void> main() async {
   stdout.writeln('WAL_AFTER=$walAfter');
   stdout.writeln('COMPACTED=${compactRows.map((row) => row['name']).join(',')}');
 
+  // Corruption in the MIDDLE of the log is reported too, and is not a torn tail.
+  final corruptDir = Directory.systemTemp.createTempSync('zcg_rows_corrupt_');
+  final corruptDriver = FileWalRows(directoryPath: corruptDir.path);
+  await corruptDriver.put('Product', 'p1', <String, Object?>{'name': 'one'});
+  await File('${corruptDir.path}/Product.wal')
+      .writeAsString('not json\n', mode: FileMode.append);
+  await corruptDriver.put('Product', 'p2', <String, Object?>{'name': 'two'});
+  var corruptReported = 'none';
+  var corruptIsTail = true;
+  try {
+    await FileWalRows(directoryPath: corruptDir.path).rows('Product');
+  } on Object catch (error) {
+    corruptReported = error.runtimeType.toString();
+    corruptIsTail = error.toString().contains('torn tail');
+  }
+  stdout.writeln('CORRUPT=$corruptReported');
+  stdout.writeln('CORRUPT_IS_TAIL=$corruptIsTail');
+
+  // erase reads the tail only: a prefix that is not even valid UTF-8 cannot be
+  // read by the erase of a key written after it, while a full replay chokes.
+  final proofDir = Directory.systemTemp.createTempSync('zcg_rows_proof_');
+  final proofDriver = FileWalRows(directoryPath: proofDir.path);
+  await proofDriver.put('Product', 'first', <String, Object?>{'name': 'first'});
+  await File('${proofDir.path}/Product.wal')
+      .writeAsBytes(<int>[0xFF, 0xFE, 0x0A], mode: FileMode.append);
+  await proofDriver.put('Product', 'tail', <String, Object?>{
+    'name': 'tail',
+    'pad': 'y' * 5000,
+  });
+  var erasedTail = '';
+  try {
+    erasedTail = '${await proofDriver.erase('Product', 'tail')}';
+  } on Object catch (error) {
+    erasedTail = 'error:${error.runtimeType}';
+  }
+  stdout.writeln('ERASE_TAIL=$erasedTail');
+  // An erase of an older key (or of a missing one) walks PAST the undecodable
+  // prefix: it must still answer bool, never throw a decode error.
+  var erasedOlder = '';
+  try {
+    erasedOlder = '${await proofDriver.erase('Product', 'first')}';
+  } on Object catch (error) {
+    erasedOlder = 'error:${error.runtimeType}';
+  }
+  stdout.writeln('ERASE_OLDER=$erasedOlder');
+  var erasedMissing = '';
+  try {
+    erasedMissing = '${await proofDriver.erase('Product', 'missing')}';
+  } on Object catch (error) {
+    erasedMissing = 'error:${error.runtimeType}';
+  }
+  stdout.writeln('ERASE_MISSING=$erasedMissing');
+  var proofReplay = 'clean';
+  try {
+    await FileWalRows(directoryPath: proofDir.path).rows('Product');
+  } on Object catch (error) {
+    proofReplay = error is FormatException || error is FileSystemException
+        ? 'undecodable'
+        : error.runtimeType.toString();
+  }
+  stdout.writeln('ERASE_TAIL_REPLAY=$proofReplay');
+
+  // A segment carrying dead records compacts itself on the next read once it
+  // has outgrown the threshold.
+  final autoDir = Directory.systemTemp.createTempSync('zcg_rows_auto_');
+  final autoDriver = FileWalRows(directoryPath: autoDir.path);
+  final padding = 'x' * 512;
+  for (var i = 0; i < 200; i++) {
+    await autoDriver.put('Product', 'k', <String, Object?>{
+      'name': 'v$i',
+      'pad': padding,
+    });
+  }
+  final autoRows = await autoDriver.rows('Product');
+  final autoLines =
+      File('${autoDir.path}/Product.wal').readAsLinesSync().length;
+  stdout.writeln('AUTO_LINES=${autoLines < 200}');
+  stdout.writeln('AUTO_LAST=${autoRows.single['name']}');
+
+  // ... but a segment still under the threshold with the same dead records is
+  // left alone: compaction is a threshold, not every read.
+  final smallDir = Directory.systemTemp.createTempSync('zcg_rows_small_');
+  final smallDriver = FileWalRows(directoryPath: smallDir.path);
+  for (var i = 0; i < 70; i++) {
+    await smallDriver.put('Product', 'k', <String, Object?>{
+      'name': 'v$i',
+      'pad': padding,
+    });
+  }
+  await smallDriver.rows('Product');
+  final smallLines =
+      File('${smallDir.path}/Product.wal').readAsLinesSync().length;
+  stdout.writeln('SMALL_LINES=$smallLines');
+
   dir.deleteSync(recursive: true);
   tails.deleteSync(recursive: true);
   typedKeys.deleteSync(recursive: true);
   compactDir.deleteSync(recursive: true);
+  corruptDir.deleteSync(recursive: true);
+  proofDir.deleteSync(recursive: true);
+  autoDir.deleteSync(recursive: true);
+  smallDir.deleteSync(recursive: true);
 }
 ''');
 
@@ -552,13 +665,24 @@ Future<void> main() async {
           'ERASED=true',
           'ABSENT=false',
           'AFTER=one-b',
-          'TORN=1',
+          'TORN=WalCorruption',
+          'TORN_IS_TAIL=true',
           'TORN_TAIL=one,three',
+          'TORN_TAIL_LINES=2',
           'TYPED_KEYS=2',
           'TYPED_NAMES=int-one,string-one',
           'WAL_BEFORE=4',
           'WAL_AFTER=1',
           'COMPACTED=one-b',
+          'CORRUPT=WalCorruption',
+          'CORRUPT_IS_TAIL=false',
+          'ERASE_TAIL=true',
+          'ERASE_OLDER=true',
+          'ERASE_MISSING=false',
+          'ERASE_TAIL_REPLAY=WalCorruption',
+          'AUTO_LINES=true',
+          'AUTO_LAST=v199',
+          'SMALL_LINES=70',
         ]);
       },
     );
@@ -864,6 +988,7 @@ Future<void> main() async {
   await watchGap();
   await disposeCloses();
   await deleteNotifies();
+  await watcherFailureIsolated();
   await strictPersistenceBoundary();
   await migrationBeforeDecode();
 }
@@ -1060,6 +1185,47 @@ Future<void> deleteNotifies() async {
   await subscription.cancel();
   await adapter.dispose();
 }
+
+/// A watcher whose snapshot throws surfaces the error on its own stream: the
+/// mutation that notified it still answers Ok (review #429).
+Future<void> watcherFailureIsolated() async {
+  final adapter = InMemoryStoreDataSource<Widget>(freshStore(), descriptor);
+  var explode = false;
+  final throwingField = ZorphyField<Widget, Object?>(
+    name: 'id',
+    jsonKey: 'id',
+    pointer: '/id',
+    get: (Widget widget) {
+      if (explode) throw StateError('filter boom');
+      return widget.id;
+    },
+    set: (Widget widget, Object? value) => widget,
+  );
+  final errors = <Object>[];
+  final errored = Completer<void>();
+  final subscription = adapter
+      .watch(where: ZorphyEquals<Widget, Object?>(throwingField, 'w1'))
+      .listen(
+        (_) {},
+        onError: (Object error) {
+          errors.add(error);
+          if (!errored.isCompleted) errored.complete();
+        },
+      );
+  explode = true;
+  final upsert = await adapter.upsert(widget);
+  await errored.future.timeout(
+    const Duration(seconds: 10),
+    onTimeout: () => stdout.writeln('WATCHER_TIMEOUT=true'),
+  );
+  final ok = switch (upsert) {
+    Ok() => true,
+    _ => false,
+  };
+  stdout.writeln('WATCHER_ERRORS=${errors.length} UPSERT_OK=$ok');
+  await subscription.cancel();
+  await adapter.dispose();
+}
 ''');
 
       final pubCache = Platform.environment['PUB_CACHE'];
@@ -1094,6 +1260,7 @@ Future<void> deleteNotifies() async {
         'WATCH_EVENTS=0,1',
         'DISPOSED=true',
         'DELETE_EVENTS=1,0',
+        'WATCHER_ERRORS=1 UPSERT_OK=true',
         'LOAD_STRICT=unknown_field:/ghost',
         'DECODE_STRICT=unknown_field:/ghost',
         'MIGRATED=nine',

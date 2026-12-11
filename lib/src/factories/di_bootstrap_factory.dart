@@ -119,6 +119,42 @@ final class SupervisedIntentBindingSpec {
   final List<String> importUris;
 }
 
+/// One reaction the emitted bootstrap registers on its [ZfaReactionBus].
+@immutable
+final class ReactionBindingSpec {
+  /// Creates a reaction binding.
+  const ReactionBindingSpec({
+    required this.inputType,
+    required this.outputType,
+    required this.reactionId,
+    required this.toIntent,
+    required this.importUri,
+    this.maxDepth,
+    this.retryKey,
+  });
+
+  /// The consumed event or intent type (`I` in `onSuccess<I, O>`).
+  final String inputType;
+
+  /// The type the consumed hop produced (`O` in `onSuccess<I, O>`).
+  final String outputType;
+
+  /// The causal name of the hop.
+  final String reactionId;
+
+  /// The intent expression the reaction emits, over `event` and `outcome`.
+  final String toIntent;
+
+  /// The library declaring the reaction's types and intent.
+  final String importUri;
+
+  /// The reaction's own hop bound, or `null` for the bus default.
+  final int? maxDepth;
+
+  /// The expression making one attempt distinct, or `null` for intent identity.
+  final String? retryKey;
+}
+
 /// Specification for the `ZuraffaBootstrap` this factory produces.
 @immutable
 final class DiBootstrapSpec {
@@ -129,6 +165,7 @@ final class DiBootstrapSpec {
     this.sqliteStorageImport = 'sqlite_durable_storage.dart',
     this.durableUseCases = const <DurableUseCaseBindingSpec>[],
     this.supervisedIntents = const <SupervisedIntentBindingSpec>[],
+    this.reactions = const <ReactionBindingSpec>[],
     this.externalDependencies = const <String, String>{},
     this.extraImports = const <String>[],
     this.defaultIdempotencyTtl = const Duration(hours: 24),
@@ -151,6 +188,9 @@ final class DiBootstrapSpec {
 
   /// The supervised intents to bind to the supervisor.
   final List<SupervisedIntentBindingSpec> supervisedIntents;
+
+  /// The reactions to register on the bootstrap's reaction bus.
+  final List<ReactionBindingSpec> reactions;
 
   /// Required named `initialize` parameters, keyed by name and valued by
   /// the parameter's type. They are the external dependencies the use case
@@ -191,6 +231,7 @@ final class DiBootstrapSpec {
     String? sqliteStorageImport,
     List<DurableUseCaseBindingSpec>? durableUseCases,
     List<SupervisedIntentBindingSpec>? supervisedIntents,
+    List<ReactionBindingSpec>? reactions,
     Map<String, String>? externalDependencies,
     List<String>? extraImports,
     Duration? defaultIdempotencyTtl,
@@ -203,6 +244,7 @@ final class DiBootstrapSpec {
     sqliteStorageImport: sqliteStorageImport ?? this.sqliteStorageImport,
     durableUseCases: durableUseCases ?? this.durableUseCases,
     supervisedIntents: supervisedIntents ?? this.supervisedIntents,
+    reactions: reactions ?? this.reactions,
     externalDependencies: externalDependencies ?? this.externalDependencies,
     extraImports: extraImports ?? this.extraImports,
     defaultIdempotencyTtl: defaultIdempotencyTtl ?? this.defaultIdempotencyTtl,
@@ -361,6 +403,7 @@ final class DiBootstrapFactory {
     if (!spec.includeContainer) 'zfa_container.dart',
     ...spec.durableUseCases.map((useCase) => useCase.importUri),
     ...spec.supervisedIntents.expand((intent) => intent.importUris),
+    ...spec.reactions.map((reaction) => reaction.importUri),
     ...spec.extraImports,
   }.toList(growable: false);
 
@@ -829,6 +872,7 @@ final class DiBootstrapFactory {
     '    LazySingletonPolicy() => null,',
     '  };',
     '  final reactionBus = ZfaReactionBus();',
+    ..._reactionStatements(spec),
     '  final container = ZfaContainer(',
     '    registry: registry,',
     '    store: store,',
@@ -996,6 +1040,34 @@ final class DiBootstrapFactory {
       '  );',
     ],
   ];
+
+  /// One typed `reactionBus.onSuccess<I, O>` per declared reaction.
+  ///
+  /// The registration is the architecture glue: the closure maps the matched
+  /// `(event, outcome)` pair to the next intent, and [ReactionBindingSpec]
+  /// carries the already-rendered expressions so this method stays a pure
+  /// formatter.
+  List<String> _reactionStatements(DiBootstrapSpec spec) => <String>[
+    for (final reaction in spec.reactions) ...<String>[
+      '  reactionBus.onSuccess<${reaction.inputType}, ${reaction.outputType}>(',
+      '    (event, outcome) => ${reaction.toIntent},',
+      '    reactionId: ${_quote(reaction.reactionId)},',
+      if (reaction.maxDepth != null) '    maxDepth: ${reaction.maxDepth},',
+      if (reaction.retryKey != null)
+        '    retryKey: (event, outcome) => ${reaction.retryKey},',
+      '  );',
+    ],
+  ];
+
+  /// [value] as a single-quoted Dart string literal.
+  static String _quote(String value) {
+    final escaped = value
+        .replaceAll(r'\', r'\\')
+        .replaceAll("'", r"\'")
+        .replaceAll(r'$', r'\$')
+        .replaceAll('\n', r'\n');
+    return "'$escaped'";
+  }
 
   /// `verifyTaskRegistryCompleteness`: fails startup when a declared durable
   /// use case was never registered, naming what is missing and how to fix it.

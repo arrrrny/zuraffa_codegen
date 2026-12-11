@@ -173,7 +173,14 @@ Future<void> buildSpike(String root) async {
       MakeStep(
         plugin: 'repository',
         target: entity,
+        // The sync outbox is generic over the entity's principal key, and a
+        // repository step carries no entity source, so the key type is part of
+        // the step's spec. These entities are generated from the `entity`
+        // defaults above (`principalKey: id`, one `id: String` field), so the
+        // key the repository step names is the key the entity has.
         spec: const <String, Object?>{
+          'principalKey': 'id',
+          'fields': <String, Object?>{'id': 'String'},
           'store': true,
           'sync': true,
           'persistence': 'sqlite',

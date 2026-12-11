@@ -12,6 +12,7 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
 
 import 'src/cli/process_manager.dart';
+import 'src/core/errors/zfa_misuse_error.dart';
 
 /// Composable command-line modifiers.
 typedef Modifiers = ({bool quick, bool deep, bool branch, bool noTasks});
@@ -408,6 +409,22 @@ String _git(String root, List<String> args, ZfaProcessManager processes) {
   }
 }
 
+/// Walk upward from [start] to the nearest ancestor holding a `.specify/`
+/// directory, so a feature audit works from any subdirectory. Falls back to
+/// [start] when none is found (the audit then reports its usual BLOCKED
+/// reason).
+String findRepoRoot(Directory start) {
+  var dir = start;
+  while (true) {
+    if (Directory(p.join(dir.path, '.specify')).existsSync()) {
+      return dir.path;
+    }
+    final parent = dir.parent;
+    if (parent.path == dir.path) return start.path;
+    dir = parent;
+  }
+}
+
 /// Classify one behavior's test-first evidence from cycle log + git ordering.
 Evidence _classify(
   Behavior b,
@@ -519,6 +536,250 @@ bool _isSource(String path) =>
     !path.contains('/test/') &&
     !path.endsWith('_test.dart') &&
     path.endsWith('.dart');
+
+// --- branch audit ------------------------------------------------------------
+
+/// Test-first classification for one changed `lib/` source on a branch.
+enum BranchEvidence {
+  testFirst('TEST_FIRST'),
+  sameCommit('SAME_COMMIT'),
+  testAfter('TEST_AFTER'),
+  existingTest('EXISTING_TEST'),
+  noTest('NO_TEST');
+
+  final String label;
+  const BranchEvidence(this.label);
+
+  /// Whether this evidence blocks a merge: the reverse order, an untouched
+  /// paired test, or no test.
+  bool get blocks =>
+      this == testAfter || this == existingTest || this == noTest;
+
+  /// Whether the test is proven to have landed first.
+  bool get proven => this == testFirst;
+}
+
+/// One `lib/` behaviour change and the commit order of its paired test.
+class BranchFileAudit {
+  const BranchFileAudit({
+    required this.source,
+    required this.test,
+    required this.sourceCommit,
+    required this.testCommit,
+    required this.evidence,
+  });
+
+  /// The changed `lib/` path, relative to the repository root.
+  final String source;
+
+  /// Its paired test path (`lib/src/x/y.dart` -> `test/x/y_test.dart`).
+  final String test;
+
+  /// The earliest commit on the branch that touched [source].
+  final String sourceCommit;
+
+  /// The earliest commit on the branch that touched [test], if any.
+  final String? testCommit;
+
+  /// What the commit order proves.
+  final BranchEvidence evidence;
+
+  /// The one-line verdict this file's row prints.
+  String get detail => switch (evidence) {
+    BranchEvidence.testFirst =>
+      'test commit $testCommit before behaviour commit $sourceCommit ($test)',
+    BranchEvidence.sameCommit =>
+      'test and behaviour in commit $sourceCommit ($test)',
+    BranchEvidence.testAfter =>
+      'behaviour commit $sourceCommit before test commit $testCommit ($test)',
+    BranchEvidence.existingTest =>
+      '$test untouched; behaviour changed in $sourceCommit',
+    BranchEvidence.noTest =>
+      'no paired test for behaviour commit $sourceCommit (expected $test)',
+  };
+}
+
+/// The test-first evidence over one branch's own commits.
+class BranchAudit {
+  const BranchAudit({
+    required this.base,
+    required this.head,
+    required this.files,
+  });
+
+  /// The ref the branch is audited against.
+  final String base;
+
+  /// The branch tip the audit read.
+  final String head;
+
+  /// One row per changed `lib/` behaviour source, sorted by path.
+  final List<BranchFileAudit> files;
+
+  /// `lib/` changes proven test-first.
+  int get provenCount => files.where((f) => f.evidence.proven).length;
+
+  /// Whether no file blocks (the reverse order, an untouched test, or a
+  /// missing test).
+  bool get passed => files.every((f) => !f.evidence.blocks);
+
+  /// PASS, PASS_WITH_GAPS (same commit) or FAIL.
+  Verdict get verdict {
+    if (!passed) return Verdict.fail;
+    if (files.every((f) => f.evidence.proven)) return Verdict.pass;
+    return Verdict.passWithGaps;
+  }
+
+  /// The record a pull request body carries as its TDD-gate evidence.
+  String get evidenceLine =>
+      'zfa tdd verify --branch: ${verdict.label} '
+      '($provenCount/${files.length} lib file(s) test-first, '
+      'base $base, head $head)';
+}
+
+/// Audits this branch's own commits: for every `lib/` behaviour change, did
+/// its failing test land first?
+///
+/// [repoRoot] may be any directory inside the checkout: the git toplevel is
+/// resolved first, so the `lib/` existence checks never join against a
+/// subdirectory.
+///
+/// [base] defaults to `origin/HEAD`, then `origin/master`, `origin/main`,
+/// `master`, `main`. An explicit [base] that does not resolve, and a fallback
+/// that finds no base ref at all, is a [ZfaMisuseError], never a silent empty
+/// pass.
+BranchAudit runBranchAudit({
+  required String repoRoot,
+  String? base,
+  ZfaProcessManager? processManager,
+}) {
+  final processes = processManager ?? kLocalZfaProcessManager;
+  final root = _git(repoRoot, [
+    'rev-parse',
+    '--show-toplevel',
+  ], processes).trim();
+  if (root.isEmpty) {
+    throw ZfaMisuseError(
+      'tdd verify: $repoRoot is not inside a git repository',
+      fixHint: 'run from a checkout, or pass one with -C',
+    );
+  }
+  final resolvedBase = _resolveBranchBase(root, base, processes);
+  final head = _shortSha(root, processes);
+  final log = _git(root, [
+    'log',
+    '--reverse',
+    '--format=commit %h',
+    '--name-status',
+    '$resolvedBase..HEAD',
+  ], processes);
+
+  // The earliest commit (oldest first, so the first touch wins) that changed
+  // each path on this branch.
+  final firstTouch = <String, ({int index, String commit})>{};
+  var index = -1;
+  var commit = '';
+  for (final raw in log.split('\n')) {
+    final line = raw.trimRight();
+    if (line.startsWith('commit ')) {
+      index++;
+      commit = line.substring('commit '.length).trim();
+      continue;
+    }
+    if (index < 0 || line.isEmpty) continue;
+    final parts = line.split('\t');
+    if (parts.length < 2) continue;
+    if (!RegExp(r'^[AMDRC]').hasMatch(parts.first)) continue;
+    // A rename reports the old path then the new one; the new one is last.
+    final path = parts.last;
+    firstTouch.putIfAbsent(path, () => (index: index, commit: commit));
+  }
+
+  final files = <BranchFileAudit>[];
+  for (final entry in firstTouch.entries) {
+    final source = entry.key;
+    if (!source.startsWith('lib/') || !source.endsWith('.dart')) continue;
+    if (RegExp(r'\.(g|zfa|zorphy)\.dart$').hasMatch(source)) continue;
+    // A deleted source has nothing left to grade.
+    if (!File(p.join(root, source)).existsSync()) continue;
+    final test = _pairedTestPath(source);
+    final sourceTouch = entry.value;
+    final testTouch = firstTouch[test];
+    final BranchEvidence evidence;
+    if (testTouch != null) {
+      evidence = testTouch.index < sourceTouch.index
+          ? BranchEvidence.testFirst
+          : testTouch.index == sourceTouch.index
+          ? BranchEvidence.sameCommit
+          : BranchEvidence.testAfter;
+    } else if (File(p.join(root, test)).existsSync()) {
+      evidence = BranchEvidence.existingTest;
+    } else {
+      evidence = BranchEvidence.noTest;
+    }
+    files.add(
+      BranchFileAudit(
+        source: source,
+        test: test,
+        sourceCommit: sourceTouch.commit,
+        testCommit: testTouch?.commit,
+        evidence: evidence,
+      ),
+    );
+  }
+  files.sort((a, b) => a.source.compareTo(b.source));
+  return BranchAudit(base: resolvedBase, head: head, files: files);
+}
+
+/// `lib/[src/]<path>.dart` -> `test/<path>_test.dart`. It follows the same
+/// `lib/[src/]...` convention `tool/mutation_gate.dart --check-tdd-pairing`
+/// uses for `lib/src/**`, but this audit pairs all of `lib/`.
+String _pairedTestPath(String source) {
+  var rel = source.substring('lib/'.length);
+  if (rel.startsWith('src/')) rel = rel.substring('src/'.length);
+  return 'test/${rel.substring(0, rel.length - '.dart'.length)}_test.dart';
+}
+
+String _resolveBranchBase(
+  String root,
+  String? requested,
+  ZfaProcessManager processes,
+) {
+  if (requested != null && requested.trim().isNotEmpty) {
+    final sha = _git(root, [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      requested,
+    ], processes).trim();
+    if (sha.isEmpty) {
+      throw ZfaMisuseError(
+        'tdd verify: base ref "$requested" does not resolve in $root',
+        fixHint: 'pass a ref that exists, e.g. --base origin/master',
+      );
+    }
+    return requested;
+  }
+  for (final candidate in const [
+    'origin/HEAD',
+    'origin/master',
+    'origin/main',
+    'master',
+    'main',
+  ]) {
+    final sha = _git(root, [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      candidate,
+    ], processes).trim();
+    if (sha.isNotEmpty) return candidate;
+  }
+  throw ZfaMisuseError(
+    'tdd verify: no base branch to audit against in $root',
+    fixHint: 'pass a ref that exists, e.g. --base origin/master',
+  );
+}
 
 // --- verdict + render --------------------------------------------------------
 
