@@ -91,6 +91,7 @@
          requires at zero survivors, so it enters the sweep with the tests that
          exercise it instead of joining the backlog. -->
     <file>lib/src/proof/app_hygiene_auditor.dart</file>
+    <file>lib/src/proof/proof_diagnostic.dart</file>
     <file>lib/builder.dart</file>
     <file>lib/src/cli/exit_protocol.dart</file>
     <file>lib/src/cli/zfa_cli.dart</file>
