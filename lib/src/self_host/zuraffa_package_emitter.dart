@@ -200,8 +200,13 @@ final class ZuraffaPackageEmitter {
         if (imported.contains(entry.key)) entry.key: entry.value,
       if (imported.contains('zorphy_annotation'))
         'zorphy_annotation': manifest.zorphyAnnotationConstraint,
+      // Exact pin, never a caret (#2388): the facade is EMITTED from one core
+      // version, and `^8.0.0-dev.N` lets pub pair it with a newer core whose
+      // interface it does not implement (a compile error, not an analyze
+      // finding). The pin is a property of the emission, so it belongs here,
+      // in the emitter, and is recorded in the full-emission golden.
       if (imported.contains('zuraffa_core'))
-        'zuraffa_core': '^${manifest.coreVersion}',
+        'zuraffa_core': manifest.coreVersion,
     };
     final lines = <String>[
       'name: zuraffa',
