@@ -25,12 +25,12 @@
 # runs where a repository denies PR creation, so CI alone would never exercise
 # it, and the record's reconciliation is what keeps a stall from being silent.
 #
-# Every four hours, not twice a day. A promotion only counts once it is merged, so
-# the gap between runs is the window to fix the survivors the last run reported and
-# merge the PR it opened. Twelve hours left a batch waiting all day; this gives the
-# window without letting two unmerged batches stack. The cadence only works because
-# the job stands down while a promotion PR is open — otherwise a faster clock just
-# rewrites the diff under review.
+# Every EIGHT hours: three passes a day. A promotion only counts once it is merged,
+# so the gap between runs is the window to fix the survivors the last run reported
+# and merge the PR it opened. The cadence moved from four to eight in 5e8f090 —
+# three passes leave that window without letting two unmerged batches stack, and
+# the job stands down while a promotion PR is open, so a faster clock would only
+# rewrite the diff under review.
 #
 # The batch stays small by design (default budget 60 mutants, three files): at the
 # measured ~50 s per mutant that is ~50 minutes, and the old default of 120 would
