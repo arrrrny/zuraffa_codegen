@@ -69,9 +69,14 @@ void main() {
           reason: '${op.path} must implement ZfaStoreAdapter<T>',
         );
         expect(
-          content,
-          contains('return _store.decode<T>(_descriptor, raw);'),
-          reason: '${op.path} must route decode through _store.decode',
+          RegExp(
+            r'_store\.decode<T>\(\s*_descriptor,\s*raw,\s*'
+            r'mode: ZorphyWireMode\.strict,?\s*\)',
+          ).hasMatch(content),
+          isTrue,
+          reason:
+              '${op.path} must route decode through _store.decode with the '
+              'strict persistence boundary',
         );
       }
     });
@@ -131,9 +136,10 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
     );
   }
 
+  /// Decodes a persisted wire row through the schema-migration seam and the strict boundary: a key the entity does not declare is a boundary violation, not an ignored extra.
   @override
   Future<Result<T, AppFailure>> decode(Map<String, Object?> raw) async {
-    return _store.decode<T>(_descriptor, raw);
+    return _store.decode<T>(_descriptor, raw, mode: ZorphyWireMode.strict);
   }
 
   @override
@@ -251,6 +257,16 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
             reason: '${op.path} must emit the _decodeAll helper load() calls',
           );
           expect(
+            RegExp(
+              r'_store\.decode<T>\(\s*_descriptor,\s*raw,\s*'
+              r'mode: ZorphyWireMode\.strict,?\s*\)',
+            ).hasMatch(content),
+            isTrue,
+            reason:
+                '${op.path} must decode hydrated rows through the strict '
+                'persistence boundary',
+          );
+          expect(
             content,
             isNot(contains('final raw = _descriptor.toWire(entity);')),
             reason: '${op.path} must not declare an unused `final raw` local',
@@ -264,6 +280,29 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
           );
         }
       }
+    });
+
+    test('the emitted docs describe the strict boundary and the rows seam '
+        '(mutation gate: doc strings are judged too)', () {
+      final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
+      for (final op in ops) {
+        if (!_isPersistentAdapter(op.path)) continue;
+        expect(
+          op.content,
+          contains('schema-migration and strict boundary seam'),
+          reason:
+              '${op.path} must document that load() decodes through the '
+              'schema-migration and strict boundary',
+        );
+      }
+      final rows = ops.firstWhere(
+        (o) => o.path.endsWith('persistent_rows.dart'),
+      );
+      expect(
+        rows.content,
+        contains('wire maps through (ZCG-011 / issue #192).'),
+        reason: 'the rows seam doc names its issue',
+      );
     });
 
     test('persistent load() hydrates from the mechanism rows, not an empty '
@@ -582,17 +621,16 @@ Object? _nameOf(Widget widget) => widget.name;
 /// The descriptor the emitted adapters receive — the generated
 /// `<Entity>descriptor` seam, minimal but real.
 final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
-  const WidgetDescriptor();
+  const WidgetDescriptor({this.schemaVersion = 1, this.migrateWire});
 
   @override
   String get typeName => 'Widget';
 
   @override
-  int get schemaVersion => 1;
+  final int schemaVersion;
 
   @override
-  Map<String, Object?> Function(Map<String, Object?>, int)? get migrateWire =>
-      null;
+  final Map<String, Object?> Function(Map<String, Object?>, int)? migrateWire;
 
   @override
   Field<Widget, Object?> get principalKeyField =>
@@ -620,10 +658,33 @@ final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
   ZorphyBoundaryResult<Widget> fromWire(
       Map<String, Object?> raw, {
         ZorphyWireMode mode = ZorphyWireMode.tolerant,
-      }) =>
-      BoundaryOk<Widget>(
-        Widget(id: raw['id']! as String, name: raw['name']! as String),
+      }) {
+    final violations = <FieldViolation>[];
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in raw.keys) {
+        if (!const <String>{'id', 'name', 'schemaVersion'}.contains(key)) {
+          violations.add(FieldViolation(
+            path: '/$key',
+            expected: 'a declared field',
+            actual: 'unknown key',
+            code: 'unknown_field',
+          ));
+        }
+      }
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<Widget>(
+        targetType: 'Widget',
+        violations: violations,
       );
+    }
+    return BoundaryOk<Widget>(
+      Widget(
+        id: raw['id']! as String,
+        name: raw['name'] as String? ?? '<unmigrated>',
+      ),
+    );
+  }
 
   @override
   Object principalKeyOf(Widget entity) => entity.id;
@@ -803,6 +864,82 @@ Future<void> main() async {
   await watchGap();
   await disposeCloses();
   await deleteNotifies();
+  await strictPersistenceBoundary();
+  await migrationBeforeDecode();
+}
+
+/// A persisted row carrying an undeclared key is rejected with a boundary
+/// violation naming that key, on both persistence read sites.
+Future<void> strictPersistenceBoundary() async {
+  final adapter = FileWalStoreDataSource<Widget>(
+    freshStore(),
+    descriptor,
+    rows: const SeededRows(<Map<String, Object?>>[
+      <String, Object?>{'id': 'w1', 'name': 'one', 'ghost': 'boo'},
+    ]),
+  );
+  switch (await adapter.load()) {
+    case Ok():
+      stdout.writeln('LOAD_STRICT=accepted');
+    case Err(:final failure):
+      final violations = switch (failure) {
+        BoundaryViolationFailure(:final violations) => violations,
+        _ => const <FieldViolation>[],
+      };
+      stdout.writeln(
+        'LOAD_STRICT=${violations.map((v) => '${v.code}:${v.path}').join(',')}',
+      );
+  }
+  await adapter.dispose();
+
+  final single = FileWalStoreDataSource<Widget>(
+    freshStore(),
+    descriptor,
+    rows: MemoryRows(),
+  );
+  switch (await single.decode(<String, Object?>{
+    'id': 'w2',
+    'name': 'two',
+    'ghost': 'boo',
+  })) {
+    case Ok():
+      stdout.writeln('DECODE_STRICT=accepted');
+    case Err(:final failure):
+      final violations = switch (failure) {
+        BoundaryViolationFailure(:final violations) => violations,
+        _ => const <FieldViolation>[],
+      };
+      stdout.writeln(
+        'DECODE_STRICT=${violations.map((v) => '${v.code}:${v.path}').join(',')}',
+      );
+  }
+  await single.dispose();
+}
+
+/// A row persisted behind the current schemaVersion migrates before it is
+/// decoded, so the boundary sees the current field names.
+Future<void> migrationBeforeDecode() async {
+  final migrating = WidgetDescriptor(
+    schemaVersion: 2,
+    migrateWire: (raw, fromVersion) => <String, Object?>{
+      'id': raw['id'],
+      'name': raw['legacyName'],
+    },
+  );
+  final adapter = FileWalStoreDataSource<Widget>(
+    ZfaStore(registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[migrating])),
+    migrating,
+    rows: const SeededRows(<Map<String, Object?>>[
+      <String, Object?>{'id': 'w9', 'legacyName': 'nine', 'schemaVersion': 1},
+    ]),
+  );
+  switch (await adapter.load()) {
+    case Ok(:final value):
+      stdout.writeln('MIGRATED=${value.map((widget) => widget.name).join(',')}');
+    case Err(:final failure):
+      stdout.writeln('MIGRATED=Err:${failure.message}');
+  }
+  await adapter.dispose();
 }
 
 /// patch() answers a durable-write failure as a Result, never a thrown error.
@@ -957,6 +1094,9 @@ Future<void> deleteNotifies() async {
         'WATCH_EVENTS=0,1',
         'DISPOSED=true',
         'DELETE_EVENTS=1,0',
+        'LOAD_STRICT=unknown_field:/ghost',
+        'DECODE_STRICT=unknown_field:/ghost',
+        'MIGRATED=nine',
       ]);
     });
 

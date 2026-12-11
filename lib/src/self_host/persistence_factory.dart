@@ -253,6 +253,11 @@ final class PersistenceFactory {
       ..returns = refer('Future<Result<T, AppFailure>>', _zuraffaCoreUrl)
       ..annotations.add(refer('override'))
       ..modifier = MethodModifier.async
+      ..docs.add(
+        '/// Decodes a persisted wire row through the schema-migration seam '
+        'and the strict boundary: a key the entity does not declare is a '
+        'boundary violation, not an ignored extra.',
+      )
       ..requiredParameters.add(
         Parameter(
           (p) => p
@@ -260,7 +265,10 @@ final class PersistenceFactory {
             ..type = refer('Map<String, Object?>'),
         ),
       )
-      ..body = Code('return _store.decode<T>(_descriptor, raw);'),
+      ..body = Code(
+        'return _store.decode<T>('
+        '_descriptor, raw, mode: ZorphyWireMode.strict);',
+      ),
   );
 
   Method _upsertMethod(PersistenceMechanism mechanism) => Method(
@@ -597,7 +605,8 @@ final class PersistenceFactory {
       ..body = Code(
         'final decoded = <T>[];\n'
         'for (final raw in rows) {\n'
-        '  final result = await _store.decode<T>(_descriptor, raw);\n'
+        '  final result = await _store.decode<T>('
+        '_descriptor, raw, mode: ZorphyWireMode.strict);\n'
         '  switch (result) {\n'
         '    case Ok(: final value):\n'
         '      decoded.add(value);\n'
