@@ -366,6 +366,15 @@ typedef FileRowsWriter = Future<void> Function(
 /// `PersistentStoreRows.rows` and [put] is `PersistentStoreRows.put`,
 /// so the host wires the append-only JSONL driver without this axis
 /// importing the persistence axis.
+///
+/// The replayed rows are cached per instance and dropped by this
+/// instance's own writes and by [refresh]; a write from another
+/// instance or process over the same collection is invisible until
+/// [refresh] is called.
+///
+/// [watch] retains at most [_maxWatchers] signals in watch order:
+/// beyond that the least-recently-watched key is evicted and its
+/// signal freezes at the last value published to it.
 final class FileKeyValueStoreProvider implements KeyValueStore {
   FileKeyValueStoreProvider({
     required this.rows,
@@ -383,23 +392,24 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
 
   final Map<String, int> _writes = {};
 
+  Map<String, Object?>? _cache;
+
+  int _revision = 0;
+
+  /// The watcher bound: beyond it the least-recently-watched
+  /// key is evicted and its signal freezes at its last value.
+  static const int _maxWatchers = 64;
+
   @override
   Future<Result<Object?, AppFailure>> read(String key) async {
     final seen = _writes[key] ?? 0;
     try {
-      for (final row in await rows(collection)) {
-        if (row['key'] == key) {
-          final value = row['value'];
-          if ((_writes[key] ?? 0) == seen) {
-            _watchers[key]?.value = value;
-          }
-          return Result<Object?, AppFailure>.ok(value);
-        }
-      }
+      final values = await _values();
+      final value = values[key];
       if ((_writes[key] ?? 0) == seen) {
-        _watchers[key]?.value = null;
+        _watchers[key]?.value = value;
       }
-      return Result<Object?, AppFailure>.ok(null);
+      return Result<Object?, AppFailure>.ok(value);
     } on Object catch (error, stackTrace) {
       return Result<Object?, AppFailure>.err(
         AppFailure.storage(
@@ -414,9 +424,11 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
 
   @override
   Future<Result<void, AppFailure>> write(String key, Object? value) async {
-    _writes[key] = (_writes[key] ?? 0) + 1;
     try {
       await put(collection, key, <String, Object?>{'key': key, 'value': value});
+      _writes[key] = (_writes[key] ?? 0) + 1;
+      _revision++;
+      _cache = null;
       _watchers[key]?.value = value;
       return Result<void, AppFailure>.ok(null);
     } on Object catch (error, stackTrace) {
@@ -433,12 +445,41 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
 
   @override
   ZfaSignal<Object?> watch(String key) {
-    final signal = _watchers.putIfAbsent(
-      key,
-      () => ZfaSignal<Object?>(this, null),
-    );
+    final signal = _watchers.remove(key) ?? ZfaSignal<Object?>(this, null);
+    while (_watchers.length >= _maxWatchers) {
+      _watchers.remove(_watchers.keys.first);
+    }
+    _watchers[key] = signal;
     unawaited(_hydrate(key));
     return signal;
+  }
+
+  /// Drops the cached rows so the next read replays the collection.
+  ///
+  /// Call it when another provider instance or process may have
+  /// appended to the same collection.
+  void refresh() {
+    _revision++;
+    _cache = null;
+  }
+
+  Future<Map<String, Object?>> _values() async {
+    final cached = _cache;
+    if (cached != null) {
+      return cached;
+    }
+    final revision = _revision;
+    final values = <String, Object?>{};
+    for (final row in await rows(collection)) {
+      final rowKey = row['key'];
+      if (rowKey is String) {
+        values[rowKey] = row['value'];
+      }
+    }
+    if (_revision == revision) {
+      _cache = values;
+    }
+    return values;
   }
 
   Future<void> _hydrate(String key) async {
@@ -914,6 +955,165 @@ Future<void> main() async {
     throw StateError('the JSONL row did not survive a reopen');
   }
   await dir.delete(recursive: true);
+
+  // #420-1: one key read loads the rows once; a second key read is a lookup,
+  // not another scan of the whole collection.
+  var rowsCalls = 0;
+  final scannedRows = <Map<String, Object?>>[
+    <String, Object?>{'key': 'a', 'value': 1},
+    <String, Object?>{'key': 'b', 'value': 2},
+  ];
+  final countingStore = FileKeyValueStoreProvider(
+    rows: (String collection) async {
+      rowsCalls++;
+      return scannedRows;
+    },
+    put: (String collection, Object key, Map<String, Object?> row) async {},
+  );
+  final firstRead = await countingStore.read('a');
+  final secondRead = await countingStore.read('b');
+  if (firstRead.valueOrNull != 1 || secondRead.valueOrNull != 2) {
+    throw StateError('a cached read returned the wrong value');
+  }
+  if (rowsCalls != 1) {
+    throw StateError(
+      'read scanned the rows $rowsCalls times; a keyed read must not rescan',
+    );
+  }
+
+  // #420-2: watching many distinct keys must not retain one signal per key.
+  final boundedStore = FileKeyValueStoreProvider(
+    rows: (String collection) async => <Map<String, Object?>>[],
+    put: (String collection, Object key, Map<String, Object?> row) async {},
+  );
+  final oldest = boundedStore.watch('k0');
+  for (var i = 1; i < 1024; i++) {
+    boundedStore.watch('k$i');
+  }
+  final newest = boundedStore.watch('k1023');
+  if (identical(boundedStore.watch('k0'), oldest)) {
+    throw StateError('1024 watches retained every signal; the map is unbounded');
+  }
+  if (!identical(boundedStore.watch('k1023'), newest)) {
+    throw StateError('a live watcher was evicted');
+  }
+
+  // #420-3: a failed put must leave the staleness guard untouched, so a
+  // concurrent read still publishes the value it observed.
+  final gate = Completer<void>();
+  var guardRowsCalls = 0;
+  final guardedStore = FileKeyValueStoreProvider(
+    rows: (String collection) async {
+      guardRowsCalls++;
+      if (guardRowsCalls == 1) {
+        await gate.future;
+      }
+      return <Map<String, Object?>>[
+        <String, Object?>{'key': 'k', 'value': 'observed'},
+      ];
+    },
+    put: (String collection, Object key, Map<String, Object?> row) async {
+      throw StateError('the disk is full');
+    },
+  );
+  final guardedSignal = guardedStore.watch('k');
+  await _turn();
+  final failedWrite = await guardedStore.write('k', 'never landed');
+  if (!failedWrite.isErr) {
+    throw StateError('a throwing put did not surface as an error result');
+  }
+  gate.complete();
+  await _turn();
+  await _turn();
+  if (guardedSignal.value != 'observed') {
+    throw StateError(
+      'a failed put suppressed the watcher update: ${guardedSignal.value}',
+    );
+  }
+
+  // The revision guard: a load that raced a successful write must not install
+  // its pre-write rows in the cache.
+  final raceGate = Completer<void>();
+  final raceRows = <Map<String, Object?>>[
+    <String, Object?>{'key': 'raced', 'value': 'before'},
+  ];
+  var raceRowsCalls = 0;
+  final raceStore = FileKeyValueStoreProvider(
+    rows: (String collection) async {
+      raceRowsCalls++;
+      final snapshot = raceRows.map(Map<String, Object?>.from).toList();
+      if (raceRowsCalls == 1) {
+        await raceGate.future;
+      }
+      return snapshot;
+    },
+    put: (String collection, Object key, Map<String, Object?> row) async {
+      raceRows.add(row);
+    },
+  );
+  final pendingRead = raceStore.read('raced');
+  await _turn();
+  final raceWrite = await raceStore.write('raced', 'after');
+  if (raceWrite.isErr) {
+    throw StateError('the racing write failed');
+  }
+  raceGate.complete();
+  final racedRead = await pendingRead;
+  if (racedRead.valueOrNull != 'before') {
+    throw StateError('the gated read did not return its snapshot');
+  }
+  final afterRace = await raceStore.read('raced');
+  if (afterRace.valueOrNull != 'after') {
+    throw StateError(
+      'the stale load was cached: a revision change must discard it',
+    );
+  }
+  if (raceRowsCalls != 2) {
+    throw StateError('the second read served the stale cache');
+  }
+
+  // The cache is per instance: another instance's write is invisible until
+  // refresh() drops this instance's snapshot.
+  final sharedRows = <Map<String, Object?>>[
+    <String, Object?>{'key': 'shared', 'value': 'first'},
+  ];
+  Future<List<Map<String, Object?>>> readShared(String collection) async =>
+      sharedRows.map(Map<String, Object?>.from).toList();
+  Future<void> putShared(
+    String collection,
+    Object key,
+    Map<String, Object?> row,
+  ) async {
+    sharedRows.add(row);
+  }
+
+  final writerStore = FileKeyValueStoreProvider(
+    rows: readShared,
+    put: putShared,
+  );
+  final readerStore = FileKeyValueStoreProvider(
+    rows: readShared,
+    put: putShared,
+  );
+  final firstVisible = await readerStore.read('shared');
+  if (firstVisible.valueOrNull != 'first') {
+    throw StateError('the shared row was not read');
+  }
+  final externalWrite = await writerStore.write('shared', 'second');
+  if (externalWrite.isErr) {
+    throw StateError('the external write failed');
+  }
+  final staleRead = await readerStore.read('shared');
+  if (staleRead.valueOrNull != 'first') {
+    throw StateError('a cached read observed another instance without refresh');
+  }
+  readerStore.refresh();
+  final refreshedRead = await readerStore.read('shared');
+  if (refreshedRead.valueOrNull != 'second') {
+    throw StateError(
+      'refresh did not revalidate the cache: ${refreshedRead.valueOrNull}',
+    );
+  }
 
   stdout.writeln('SCHEDULER_PROOF_OK');
 }
