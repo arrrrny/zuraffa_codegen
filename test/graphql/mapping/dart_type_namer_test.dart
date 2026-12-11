@@ -26,6 +26,14 @@ void main() {
       expect(DartTypeNamer.className('my_type'), 'MyType');
     });
 
+    test('every non-alphanumeric character splits a segment', () {
+      // The split character class excludes the WHOLE non-alphanumeric range,
+      // digits included in the kept set — not just the separators a schema
+      // usually uses.
+      expect(DartTypeNamer.className('foo+bar'), 'FooBar');
+      expect(DartTypeNamer.className('foo+bar_baz'), 'FooBarBaz');
+    });
+
     test('suffixes built-in Dart type collisions with a dollar suffix', () {
       expect(DartTypeNamer.className('string'), r'String$');
       expect(DartTypeNamer.className('int'), r'Int$');
