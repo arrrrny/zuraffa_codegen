@@ -31,6 +31,7 @@ final MakeStep acceptanceStep = MakeStep(
   plugin: 'repository',
   target: 'Product',
   spec: const <String, Object?>{
+    ...threeFieldEntity,
     'store': true,
     'persistence': 'sqlite',
     'sync': true,
@@ -69,6 +70,7 @@ void main() {
     expect(operations.map((FileOperation op) => op.path), <String>[
       'lib/src/domain/repositories/product_repository.dart',
       'lib/src/data/datasources/store_product_data_source.dart',
+      'lib/src/sync/product_outbox_codec.dart',
       'lib/src/di/product_registration.dart',
     ]);
   });

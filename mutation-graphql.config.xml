@@ -23,7 +23,7 @@
     <file>lib/src/graphql/codegen/*.dart</file>
   </files>
   <commands>
-    <command group="test" expected-return="0" working-directory="." timeout="120">dart test test/graphql/</command>
+    <command group="test" expected-return="0" working-directory="." timeout="120">dart test -j 2 test/graphql/</command>
   </commands>
   <!-- failure="100": the tool itself fails the run below a 100% kill rate. -->
   <threshold failure="100">

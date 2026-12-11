@@ -16,13 +16,13 @@ void overrideCore(Directory facade, Directory coreRoot) {
   );
 }
 
-/// Resolves a package root from this package's resolved
+/// Resolves [packageName]'s root from this package's resolved
 /// `package_config.json`, or `null` when it cannot be found.
 ///
 /// `rootUri` is resolved exactly as the package config defines it: relative to
 /// the config's own directory. One resolution shared by every gate, so the
 /// copies cannot drift apart again.
-Directory? resolvedPackageRoot(String name, {File? configFile}) {
+Directory? resolvedPackageRoot(String packageName, {File? configFile}) {
   final config = configFile ?? File('.dart_tool/package_config.json');
   if (!config.existsSync()) return null;
   try {
@@ -31,12 +31,13 @@ Directory? resolvedPackageRoot(String name, {File? configFile}) {
     final packages = decoded['packages'];
     if (packages is! List) return null;
     for (final entry in packages) {
-      if (entry is Map && entry['name'] == name) {
+      if (entry is Map && entry['name'] == packageName) {
         final uri = entry['rootUri'] as String?;
         if (uri == null) return null;
         // `rootUri` is relative to the directory holding package_config.json
-        // (`.dart_tool/`), not the package root.
-        final base = config.parent.uri;
+        // (`.dart_tool/`), not the package root. The base is made absolute
+        // first: a relative base would leave a relative `rootUri` schemeless.
+        final base = config.absolute.parent.uri;
         final resolved = base.resolve(uri);
         if (resolved.scheme != 'file') return null;
         final dir = Directory.fromUri(resolved);
@@ -49,9 +50,25 @@ Directory? resolvedPackageRoot(String name, {File? configFile}) {
   return null;
 }
 
-/// The `zuraffa_core` package root this checkout resolves, or `null`.
+/// Resolves the `zuraffa_core` package root, or `null` when it cannot be found.
 Directory? zuraffaCorePackageRoot({File? configFile}) =>
     resolvedPackageRoot('zuraffa_core', configFile: configFile);
+
+/// The `zuraffa_core` version this package resolves, read from the resolved
+/// package's own `pubspec.yaml`, or `null` when it cannot be read.
+///
+/// The emitters stamp it into their header comment; a hardcoded copy drifts
+/// from the dependency the gates actually certify against.
+String? zuraffaCoreVersion({File? configFile}) {
+  final root = zuraffaCorePackageRoot(configFile: configFile);
+  if (root == null) return null;
+  final pubspec = File.fromUri(root.uri.resolve('pubspec.yaml'));
+  if (!pubspec.existsSync()) return null;
+  final doc = loadYaml(pubspec.readAsStringSync());
+  if (doc is! YamlMap) return null;
+  final version = doc['version'];
+  return version is String && version.trim().isNotEmpty ? version.trim() : null;
+}
 
 /// The `zuraffa` and `zuraffa_core` roots this checkout resolves, or `null`
 /// when either is missing.

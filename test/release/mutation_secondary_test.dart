@@ -1,0 +1,392 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+/// Regression gate for `scripts/mutation_secondary.sh` (issue #399).
+///
+/// The nightly lane's script is the only thing that turns a mutation report
+/// into survivor records, and it runs unattended: a dedupe bug files the same
+/// issue every night, and a per-file shard bug sweeps the wrong scope. These
+/// tests run the real script in a throwaway fixture with a stubbed gate, a
+/// stubbed `dart` (which captures the manifest it was handed and writes a
+/// report) and a stubbed `gh` (which records what was filed), and pin:
+///
+///  * a per-file run sweeps EXACTLY that file, judged by the manifest's own
+///    `<commands>` block;
+///  * duplicate mutant rows collapse into one survivor;
+///  * a rerun files nothing for a survivor that already has an open record;
+///  * a sweep that writes no report exits 1 instead of reading as clean.
+void main() {
+  late Directory root;
+
+  setUp(() {
+    root = Directory.systemTemp.createTempSync('zcg399_root');
+  });
+
+  tearDown(() {
+    if (root.existsSync()) root.deleteSync(recursive: true);
+  });
+
+  void write(String path, String content) {
+    File('${root.path}/$path')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(content);
+  }
+
+  String read(String path) => File('${root.path}/$path').readAsStringSync();
+
+  bool exists(String path) => File('${root.path}/$path').existsSync();
+
+  void chmod(String path) {
+    final result = Process.runSync('chmod', ['+x', '${root.path}/$path']);
+    expect(result.exitCode, 0, reason: 'chmod +x $path: ${result.stderr}');
+  }
+
+  void seedFixture() {
+    File('${root.path}/scripts/mutation_secondary.sh')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(
+        File('${Directory.current.path}/scripts/mutation_secondary.sh')
+            .readAsBytesSync(),
+      );
+
+    write(
+      'mutation-scope-catalog.xml',
+      '''<?xml version="1.0" encoding="UTF-8"?>
+<mutations version="1.2">
+  <files>
+    <file>lib/a.dart</file>
+    <file>lib/b.dart</file>
+  </files>
+  <commands>
+    <command group="test" timeout="900" working-directory=".">dart test test/a test/b</command>
+    <command group="test" timeout="900">dart test test/c</command>
+  </commands>
+  <threshold failure="100">
+    <rating over="99" name="A"/>
+  </threshold>
+</mutations>
+''',
+    );
+
+    write('lib/a.dart', '// fixture a\n');
+    write('lib/b.dart', '// fixture b\n');
+
+    // The gate stub: record what it was asked to grade and pass.
+    write('scripts/mutation_gate.sh', r'''#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >> "$(dirname "$0")/../gate-args.txt"
+exit 0
+''');
+
+    // The sweep stub: `dart run mutation_test -f all -o <out> <manifest>`.
+    // It captures the manifest it was handed and writes a report with three
+    // failure rows: one duplicated mutant in lib/a.dart and one in lib/b.dart.
+    write('bin/dart', r'''#!/usr/bin/env bash
+set -euo pipefail
+[ "${1:-}" = run ] && [ "${2:-}" = mutation_test ] || exit 0
+shift 2
+out=''
+manifest=''
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -o) out="$2"; shift 2 ;;
+        *.xml) manifest="$1"; shift ;;
+        *) shift ;;
+    esac
+done
+mkdir -p "$out"
+cp "$manifest" "$(dirname "$0")/../captured-manifest.xml"
+if [ "${NO_REPORT:-}" = "1" ]; then
+    exit 1
+fi
+cat > "$out/mutation-test.xunit.xml" <<'XML'
+<testsuites>
+  <testsuite>
+    <testcase name="a1"><failure>
+File: lib/a.dart
+Line: 1
+Original line: if (a == b) {
+Mutation: if (a != b) {
+</failure></testcase>
+    <testcase name="a1-dup"><failure>
+File: lib/a.dart
+Line: 1
+Original line: if (a == b) {
+Mutation: if (a != b) {
+</failure></testcase>
+    <testcase name="b1"><failure>
+File: lib/b.dart
+Line: 2
+Original line: x = true;
+Mutation: x = false;
+</failure></testcase>
+    <testcase name="killed"><system-out>ok</system-out></testcase>
+  </testsuite>
+</testsuites>
+XML
+if [ "${WITH_ERRORS:-}" = "1" ]; then
+# A timeout and an uncovered line: both are <error> verdicts, and neither is a
+# kill, so both must become survivor records.
+cat > "$out/mutation-test.xunit.xml" <<'XML'
+<testsuites>
+  <testsuite>
+    <testcase name="timeout1"><error type="timeout">
+File: lib/a.dart
+Line: 3
+Original line: await slow();
+Mutation: await fast();
+</error></testcase>
+    <testcase name="uncovered1"><error type="not covered by tests">
+File: lib/b.dart
+Line: 9
+Original line: if (x) {
+Mutation: if (!x) {
+</error></testcase>
+  </testsuite>
+</testsuites>
+XML
+fi
+printf '<html></html>\n' > "$out/mutation-test-report.html"
+''');
+
+    // The gh stub: `issue list` answers with what earlier runs filed, so a
+    // second run exercises the dedupe path for real.
+    write('bin/gh', r'''#!/usr/bin/env bash
+set -euo pipefail
+state="$(dirname "$0")/../gh-state"
+mkdir -p "$state"
+case "$1" in
+    label) exit 0 ;;
+    issue)
+        case "$2" in
+            list)
+                [ "${GH_LIST_FAILS:-}" != "1" ] || exit 1
+                cat "$state/filed.txt" 2>/dev/null || true ;;
+            create)
+                shift 2
+                title=''
+                body=''
+                while [ $# -gt 0 ]; do
+                    case "$1" in
+                        --title) title="$2"; shift 2 ;;
+                        --body-file) body="$2"; shift 2 ;;
+                        --label) shift 2 ;;
+                        *) shift ;;
+                    esac
+                done
+                grep -o 'mutation-survivor: [0-9a-f]*' "$body" | head -1 \
+                    | sed 's/^/<!-- /; s/$/ -->/' >> "$state/filed.txt"
+                printf '%s\n' "$title" >> "$state/created-titles.txt"
+                ;;
+        esac
+        ;;
+esac
+''');
+
+    chmod('scripts/mutation_gate.sh');
+    chmod('bin/dart');
+    chmod('bin/gh');
+
+    // The script restores the tree after a sweep only when it was clean, so
+    // the fixture has to be a real, clean checkout.
+    Process.runSync('git', ['init', '-q'], workingDirectory: root.path);
+    Process.runSync('git', ['add', '-A'], workingDirectory: root.path);
+    Process.runSync('git', [
+      '-c',
+      'user.name=fixture',
+      '-c',
+      'user.email=fixture@example.com',
+      'commit',
+      '-qm',
+      'fixture',
+    ], workingDirectory: root.path);
+  }
+
+  ProcessResult runScript(List<String> args, {Map<String, String>? env}) =>
+      Process.runSync(
+        'bash',
+        ['scripts/mutation_secondary.sh', ...args],
+        workingDirectory: root.path,
+        environment: {
+          'PATH': '${root.path}/bin:${Platform.environment['PATH']}',
+          ...?env,
+        },
+      );
+
+  test('a per-file shard sweeps exactly that file with the manifest command', () {
+    seedFixture();
+
+    final result = runScript([
+      '--manifest',
+      'mutation-scope-catalog.xml',
+      '--file',
+      'lib/a.dart',
+      '--out',
+      'out',
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+
+    final captured = read('captured-manifest.xml');
+    expect(captured, contains('<file>lib/a.dart</file>'));
+    expect(captured, isNot(contains('<file>lib/b.dart</file>')));
+    expect(captured, contains('dart test test/a test/b'));
+    // A shard is the committed manifest minus <files>, never a re-creation of
+    // it: the threshold survives.
+    expect(captured, contains('<threshold failure="100">'));
+    // The shard manifest lives in a temp dir, so a relative
+    // `working-directory="."` would run the tests where they are not.
+    expect(
+      captured,
+      contains(
+        'working-directory="${Directory(root.path).resolveSymbolicLinksSync()}"',
+      ),
+    );
+    // Every command is pinned, not only the one that already carried the
+    // attribute.
+    expect(
+      RegExp('working-directory="').allMatches(captured).length,
+      2,
+      reason: 'both commands must be pinned: $captured',
+    );
+
+    // The gate was handed the same one-file manifest the sweep ran.
+    expect(read('gate-args.txt'), contains('--scope'));
+  });
+
+  test('duplicate rows collapse and a rerun files nothing new', () {
+    seedFixture();
+
+    final first = runScript([
+      '--manifest',
+      'mutation-scope-catalog.xml',
+      '--file-issues',
+      '--out',
+      'out',
+    ]);
+    expect(first.exitCode, 0, reason: '${first.stdout}\n${first.stderr}');
+
+    final survivors = read('out/survivors.tsv').trim().split('\n');
+    expect(
+      survivors,
+      hasLength(2),
+      reason: 'lib/a.dart:1 appears twice in the report, lib/b.dart:2 once',
+    );
+
+    final titles = read('gh-state/created-titles.txt').trim().split('\n');
+    expect(titles, hasLength(2));
+
+    final second = runScript([
+      '--manifest',
+      'mutation-scope-catalog.xml',
+      '--file-issues',
+      '--out',
+      'out2',
+    ]);
+    expect(second.exitCode, 0);
+    expect(
+      read('gh-state/created-titles.txt').trim().split('\n'),
+      hasLength(2),
+      reason: 'both survivors already have an open record',
+    );
+  });
+
+  test('a sweep with no report is a failure, never a clean run', () {
+    seedFixture();
+
+    final result = runScript(
+      ['--manifest', 'mutation-scope-catalog.xml', '--out', 'out'],
+      env: {'NO_REPORT': '1'},
+    );
+    expect(result.exitCode, 1);
+    expect(result.stderr, contains('no report'));
+    expect(exists('out/survivors.tsv'), isFalse);
+  });
+
+  test('a manifest with no commands is a configuration error', () {
+    seedFixture();
+    write(
+      'mutation-scope-catalog.xml',
+      '''<?xml version="1.0" encoding="UTF-8"?>
+<mutations version="1.2">
+  <files>
+    <file>lib/a.dart</file>
+  </files>
+</mutations>
+''',
+    );
+
+    final result = runScript([
+      '--manifest',
+      'mutation-scope-catalog.xml',
+      '--file',
+      'lib/a.dart',
+      '--out',
+      'out',
+    ]);
+    expect(result.exitCode, isNot(0));
+    expect(result.stderr, contains('<commands>'));
+  });
+
+  test('an error verdict (timeout, uncovered) is a survivor too', () {
+    seedFixture();
+
+    final result = runScript(
+      ['--manifest', 'mutation-scope-catalog.xml', '--out', 'out'],
+      env: {'WITH_ERRORS': '1'},
+    );
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+
+    final survivors = read('out/survivors.tsv').trim().split('\n');
+    expect(
+      survivors,
+      hasLength(2),
+      reason: 'a timeout and an uncovered line are both not killed',
+    );
+
+    final bodies = Directory('${root.path}/out')
+        .listSync()
+        .whereType<File>()
+        .where((file) => file.path.endsWith('.md'))
+        .map((file) => file.readAsStringSync())
+        .join('\n');
+    expect(bodies, contains('**timeout**'));
+    expect(bodies, contains('**not covered by tests**'));
+  });
+
+  test('a failed issue listing refuses to file instead of duplicating', () {
+    seedFixture();
+
+    final result = runScript(
+      [
+        '--manifest',
+        'mutation-scope-catalog.xml',
+        '--file-issues',
+        '--out',
+        'out',
+      ],
+      env: {'GH_LIST_FAILS': '1'},
+    );
+    expect(result.exitCode, 2, reason: '${result.stdout}\n${result.stderr}');
+    expect(result.stderr, contains('cannot list'));
+    expect(exists('gh-state/created-titles.txt'), isFalse);
+  });
+
+  test('--dry-run prints what it would file and files nothing', () {
+    seedFixture();
+
+    final result = runScript([
+      '--manifest',
+      'mutation-scope-catalog.xml',
+      '--file-issues',
+      '--dry-run',
+      '--out',
+      'out',
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    expect(result.stdout, contains('would file:'));
+    expect(result.stdout, contains('mutation survivor: lib/a.dart:1'));
+    expect(result.stdout, contains('mutation survivor: lib/b.dart:2'));
+    expect(exists('gh-state/created-titles.txt'), isFalse);
+  });
+}

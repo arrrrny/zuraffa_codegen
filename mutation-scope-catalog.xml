@@ -26,6 +26,6 @@
     <file>lib/src/mcp/zfa_mcp_server.dart</file>
   </files>
   <commands>
-    <command group="test" timeout="900">dart test test/core/catalog test/mcp test/cli/catalog_command_test.dart</command>
+    <command group="test" timeout="900">dart test -j 2 test/core/catalog test/mcp test/cli/catalog_command_test.dart</command>
   </commands>
 </mutations>

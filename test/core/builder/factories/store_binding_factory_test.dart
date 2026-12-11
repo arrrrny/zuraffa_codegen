@@ -78,10 +78,37 @@ void main() {
         StoreBindingFactory.dataSource('Product', sync: true),
       );
 
-      expect(source, contains('ZfaSyncOutbox<Product, Object>? outbox'));
+      expect(source, contains('ZfaSyncOutbox<Product, String>? outbox'));
       expect(source, contains('ProductPatch.diff('));
       expect(source, contains('requestId: ctx.traceId'));
     });
+
+    test('--sync keys the outbox by the principal-key type it is given', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true, keyType: 'int'),
+      );
+
+      expect(source, contains('ZfaSyncOutbox<Product, int>? outbox'));
+      expect(source, contains('as int'));
+      expect(source, isNot(contains('ZfaSyncOutbox<Product, Object>')));
+    });
+
+    test(
+      '--sync keys a patch by the row it patched, not the patched value',
+      () {
+        final source = emit(
+          StoreBindingFactory.dataSource('Product', sync: true),
+        );
+        final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+        expect(
+          normalized,
+          contains(
+            'final key = Product.descriptor.zfaPrincipalKeyOf(prior ?? value) as String;',
+          ),
+        );
+      },
+    );
 
     test('a failed pre-read returns before the write, never create', () {
       final source = emit(
@@ -184,7 +211,10 @@ void main() {
         StoreBindingFactory.registration('Product', StorePersistence.sqlite),
       );
 
-      expect(source, contains('Future<void> registerProduct('));
+      expect(
+        source,
+        contains('Future<Result<void, AppFailure>> registerProduct('),
+      );
       expect(source, contains('container.registerStoreAdapter(adapter);'));
       expect(source, isNot(contains('StoreProductDataSource')));
     });
@@ -211,11 +241,43 @@ void main() {
         ),
       );
 
-      expect(source, contains('ZfaSyncOutbox<Product, Object>? outbox'));
+      expect(source, contains('ZfaSyncOutbox<Product, String>? outbox'));
       expect(
         source,
-        contains('container.registerSyncOutbox(Product.descriptor, outbox);'),
+        contains(
+          'container.registerSyncOutbox(Product.descriptor, syncOutbox);',
+        ),
       );
+    });
+
+    test('--sync builds the outbox from the codec when none is supplied', () {
+      final source = emit(
+        StoreBindingFactory.registration(
+          'Product',
+          StorePersistence.sqlite,
+          sync: true,
+        ),
+      );
+      final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+      expect(
+        normalized,
+        contains(
+          'final syncOutbox = outbox ?? ZfaSyncOutbox<Product, String>( '
+          'storage: container.outboxStorage, '
+          'codec: const ProductOutboxCodec(), );',
+        ),
+      );
+    });
+
+    test('a failed hydration is folded through Result, never thrown', () {
+      final source = emit(
+        StoreBindingFactory.registration('Product', StorePersistence.sqlite),
+      );
+
+      expect(source, contains('return Result<void, AppFailure>.err(failure);'));
+      expect(source, isNot(contains('throw StateError')));
+      expect(source, contains('return Result<void, AppFailure>.ok(null);'));
     });
 
     test('without --sync the registration takes no outbox', () {
@@ -225,6 +287,46 @@ void main() {
 
       expect(source, isNot(contains('ZfaSyncOutbox')));
       expect(source, isNot(contains('outbox')));
+    });
+  });
+
+  group('outbox codec', () {
+    test('binds the descriptor key codec and the generated patch codec', () {
+      final source = emit(StoreBindingFactory.outboxCodec('Product', 'String'))
+          .replaceAll(RegExp(r'\s+'), ' ');
+
+      expect(
+        source,
+        contains(
+          'final class ProductOutboxCodec implements '
+          'ZfaOutboxCodec<Product, String>',
+        ),
+      );
+      expect(source, contains('const ProductOutboxCodec();'));
+      expect(source, contains('zfaDescriptorOutboxCodec<Product, String>('));
+      expect(source, contains('Product.descriptor,'));
+      expect(source, contains('patchFromWire: ProductPatch.fromWire,'));
+    });
+
+    test('delegates every ZfaOutboxCodec member', () {
+      final source = emit(StoreBindingFactory.outboxCodec('Product', 'String'))
+          .replaceAll(RegExp(r'\s+'), ' ');
+
+      for (final signature in <String>[
+        'Map<String, Object?> encodeKey(String key)',
+        'Map<String, Object?> encodePatch(ZorphyPatch<Product> patch)',
+        'ZorphyBoundaryResult<String> decodeKey(Map<String, Object?> wire)',
+        'ZorphyBoundaryResult<ZorphyPatch<Product>> decodePatch(',
+      ]) {
+        expect(source, contains(signature), reason: 'missing $signature');
+      }
+    });
+
+    test('is byte-deterministic', () {
+      final first = emit(StoreBindingFactory.outboxCodec('Product', 'String'));
+      final second = emit(StoreBindingFactory.outboxCodec('Product', 'String'));
+
+      expect(second, first);
     });
   });
 

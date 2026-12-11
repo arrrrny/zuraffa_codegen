@@ -1,0 +1,131 @@
+# Sweep the manifests the pull-request gate never runs.
+#
+# `CI Gate` (mutation-gate.yaml) sweeps only `mutation-scope.xml`. Three more
+# manifests declare hand-written sources that no workflow swept before #399:
+#
+#   mutation-scope-catalog.xml      the symbol catalog and the MCP surface
+#   mutation-scope-di-bootstrap.xml the Layer 3 self_host factories
+#   mutation-graphql.config.xml     the GraphQL subsystem
+#
+# They cannot join the pull-request shards: `dart test test/self_host` costs
+# about a minute and a half per mutant, so one manifest is an overnight job.
+# This lane sweeps ONE manifest a night, rotating through the three, and files
+# ONE issue per distinct survivor (`scripts/mutation_secondary.sh`).
+#
+# The sweep is sharded by FILE: a manifest can carry hundreds of mutants and a
+# GitHub-hosted job is capped at six hours, so each file is its own job with
+# the manifest's own `<commands>` block copied verbatim. A file whose sweep
+# exceeds the cap is a finding about that file's suite, not a reason to drop it.
+name: Mutation secondary sweep
+
+on:
+  schedule:
+    # Nightly at 02:23 UTC, off the hour and clear of the ratchet's :47.
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+    inputs:
+      manifest:
+        description: 'Manifest to sweep (empty = tonight''s rotation)'
+        required: false
+        default: ''
+
+concurrency:
+  group: mutation-secondary
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  dart_sdk_version: '3.14.0'
+  SECONDARY_MANIFESTS: 'mutation-scope-catalog.xml mutation-scope-di-bootstrap.xml mutation-graphql.config.xml'
+
+jobs:
+  # Which manifest is tonight's. One per night, rotating by day-of-year; a
+  # `workflow_dispatch` names one explicitly.
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      manifest: ${{ steps.pick.outputs.manifest }}
+    steps:
+      - id: pick
+        env:
+          REQUESTED: ${{ github.event.inputs.manifest }}
+        run: |
+          set -euo pipefail
+          if [ -n "$REQUESTED" ]; then
+            manifest="$REQUESTED"
+          else
+            manifests=($SECONDARY_MANIFESTS)
+            manifest="${manifests[$((10#$(date -u +%j) % ${#manifests[@]}))]}"
+          fi
+          echo "tonight's manifest: $manifest"
+          echo "manifest=$manifest" >> "$GITHUB_OUTPUT"
+
+  # The shard unit is one FILE. The list is read from the manifest itself
+  # (`<file>` entries, globs expanded against the tree), so a file added to a
+  # manifest is swept without a second list to keep in step.
+  plan:
+    needs: select
+    runs-on: ubuntu-latest
+    outputs:
+      files: ${{ steps.list.outputs.files }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        env:
+          MANIFEST: ${{ needs.select.outputs.manifest }}
+        run: |
+          set -euo pipefail
+          files="$(python3 - "$MANIFEST" <<'PY'
+          import glob, json, re, sys
+          src = open(sys.argv[1]).read()
+          entries = re.findall(r'<file>([^<]+)</file>', src)
+          files = sorted({f for e in entries for f in (glob.glob(e) if '*' in e else [e])})
+          print(json.dumps(files))
+          PY
+          )"
+          # An empty matrix is a configuration error that reads like
+          # infrastructure ("Matrix vector 'file' does not contain any
+          # values"): fail here, where the manifest name is in scope.
+          [ "$files" != "[]" ] || { echo "::error::$MANIFEST resolved to no files"; exit 1; }
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+
+  sweep:
+    needs: [select, plan]
+    runs-on: ubuntu-latest
+    # The GitHub-hosted ceiling is 360 minutes; leave headroom for checkout,
+    # dependency resolution and the report upload.
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        file: ${{ fromJson(needs.plan.outputs.files) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.dart_sdk_version }}
+
+      - name: Resolve dependencies
+        run: dart pub get --enforce-lockfile --no-example
+
+      - name: Sweep ${{ matrix.file }} and file its survivors
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MANIFEST: ${{ needs.select.outputs.manifest }}
+          FILE: ${{ matrix.file }}
+        run: |
+          scripts/mutation_secondary.sh --manifest "$MANIFEST" --file "$FILE" \
+            --file-issues
+
+      - name: Upload the sweep report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-secondary-${{ strategy.job-index }}
+          path: mutation-secondary-out/
+          if-no-files-found: warn
+          retention-days: 7

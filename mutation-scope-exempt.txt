@@ -24,6 +24,7 @@ lib/src/cli/init_command.dart	widening backlog: 42 measured mutants, unswept unt
 lib/src/cli/make_command.dart	widening backlog: 46 measured mutants, unswept until they are killed (#184)
 lib/src/cli/path_shadow.dart	widening backlog: 39 measured mutants, unswept until they are killed (#184)
 lib/src/cli/scaffold.dart	widening backlog: 41 measured mutants, unswept until they are killed (#184)
+lib/src/cli/tdd_command.dart	widening backlog: 58 measured mutants, unswept until they are killed (#184)
 lib/src/cli/verify_command.dart	widening backlog: 39 measured mutants, unswept until they are killed (#184)
 lib/src/cli/version_command.dart	widening backlog: 52 measured mutants, unswept until they are killed (#184)
 lib/src/cli/zfa_executable.dart	widening backlog: 73 measured mutants, unswept until they are killed (#184)

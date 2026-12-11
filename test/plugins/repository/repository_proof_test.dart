@@ -81,4 +81,6 @@ const Map<String, String> _goldens = <String, String>{
       'src_data_datasources_store_product_data_source.dart.golden',
   'lib/src/di/product_registration.dart':
       'src_di_product_registration.dart.golden',
+  'lib/src/sync/product_outbox_codec.dart':
+      'src_sync_product_outbox_codec.dart.golden',
 };
