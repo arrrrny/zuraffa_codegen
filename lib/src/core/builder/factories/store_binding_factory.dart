@@ -276,19 +276,22 @@ abstract final class StoreBindingFactory {
               ),
           ),
         )
-        ..methods.addAll([
-          Method(
-            (m) => m
+        ..fields.add(
+          Field(
+            (f) => f
               ..name = '_codec'
-              ..type = MethodType.getter
-              ..returns = refer(codecType)
-              ..body = Code(
-                'return zfaDescriptorOutboxCodec<$entityType, $keyType>(\n'
+              ..modifier = FieldModifier.final$
+              ..static = true
+              ..type = refer(codecType)
+              ..assignment = Code(
+                'zfaDescriptorOutboxCodec<$entityType, $keyType>(\n'
                 '  $entityType.descriptor,\n'
                 '  patchFromWire: $patchType.fromWire,\n'
-                ');',
+                ')',
               ),
           ),
+        )
+        ..methods.addAll([
           Method(
             (m) => m
               ..name = 'encodeKey'
@@ -530,14 +533,27 @@ abstract final class StoreBindingFactory {
     required bool sync,
     String keyType = 'String',
   }) {
+    // The outbox entry must target the row `adapter.patch(id, delta)` actually
+    // patched: a delta that moves the principal key would otherwise enqueue
+    // under the post-patch key, which no peer holds. Reading the row first
+    // keeps the queued entry on the pre-patch key.
+    final prior = sync
+        ? 'final previous = await adapter.read(id);\n'
+              'final $entityType? prior;\n'
+              'switch (previous) {\n'
+              '  case Ok(:final value):\n'
+              '    prior = value;\n'
+              '  case Err(:final failure):\n'
+              '    return Result<$entityType, AppFailure>.err(failure);\n'
+              '}\n'
+        : '';
     final enqueue = sync
         ? 'final outbox = _outbox;\n'
               'if (outbox != null) {\n'
               '  try {\n'
-              // The patched entity is the authority on its own key: `id` is
-              // the repository's String surface, which #400 makes key-shaped.
               '    final key = '
-              '$entityType.descriptor.zfaPrincipalKeyOf(value) as $keyType;\n'
+              '$entityType.descriptor.zfaPrincipalKeyOf(prior ?? value) '
+              'as $keyType;\n'
               '    await outbox.enqueue(\n'
               '      key,\n'
               '      delta,\n'
@@ -576,6 +592,7 @@ abstract final class StoreBindingFactory {
           ),
         ])
         ..body = Code(
+          '$prior'
           'final result = await adapter.patch(id, delta);\n'
           'switch (result) {\n'
           '  case Ok(:final value):\n'

@@ -14,12 +14,11 @@ final class ProductOutboxCodec implements ZfaOutboxCodec<Product, String> {
   /// generated tear-off.
   const ProductOutboxCodec();
 
-  ZfaOutboxCodec<Product, String> get _codec {
-    return zfaDescriptorOutboxCodec<Product, String>(
-      Product.descriptor,
-      patchFromWire: ProductPatch.fromWire,
-    );
-  }
+  static final ZfaOutboxCodec<Product, String> _codec =
+      zfaDescriptorOutboxCodec<Product, String>(
+        Product.descriptor,
+        patchFromWire: ProductPatch.fromWire,
+      );
 
   @override
   Map<String, Object?> encodeKey(String key) {

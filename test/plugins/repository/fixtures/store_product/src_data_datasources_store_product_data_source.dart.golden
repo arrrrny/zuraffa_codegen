@@ -114,13 +114,22 @@ final class StoreProductDataSource implements ProductRepository {
     ZorphyPatch<Product> delta,
     ZfaContext ctx,
   ) async {
+    final previous = await adapter.read(id);
+    final Product? prior;
+    switch (previous) {
+      case Ok(:final value):
+        prior = value;
+      case Err(:final failure):
+        return Result<Product, AppFailure>.err(failure);
+    }
     final result = await adapter.patch(id, delta);
     switch (result) {
       case Ok(:final value):
         final outbox = _outbox;
         if (outbox != null) {
           try {
-            final key = Product.descriptor.zfaPrincipalKeyOf(value) as String;
+            final key =
+                Product.descriptor.zfaPrincipalKeyOf(prior ?? value) as String;
             await outbox.enqueue(
               key,
               delta,

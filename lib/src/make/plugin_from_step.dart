@@ -35,12 +35,15 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
     case 'entity':
       return EntityPlugin(entities: _entitySpecs(step));
     case 'repository':
+      final sync = _boolFlag(step, 'sync');
       return RepositoryPlugin(
         entities: [_requireTarget(step)],
         store: _boolFlag(step, 'store'),
         persistence: _persistenceFlag(step),
-        sync: _boolFlag(step, 'sync'),
-        keyType: _principalKeyType(step),
+        sync: sync,
+        // The key type only shapes the `--sync` outbox; without it the
+        // plugin's own `String` default is never emitted.
+        keyType: sync ? _principalKeyType(step) : 'String',
       );
     case 'usecase':
       return UseCasePlugin(usecases: [_useCaseSpec(step)], root: root);
@@ -377,20 +380,61 @@ Map<String, Object?> _mergeDefaults(MakeStep step) => {
 /// keeps the emission it had before the axis existed.
 bool _boolFlag(MakeStep step, String key) => step.spec[key] == true;
 
+/// The key types [zfaDescriptorOutboxCodec]'s default `decodeKey`
+/// reconstructs exactly.
+///
+/// The default decoder is exact for a scalar key (`String`, `num`, `bool`) and
+/// for the composite `Map<String, Object?>` key; every richer `K` (a value
+/// object) decodes to a boundary error at drain time. `--sync` rejects such a
+/// key at generation instead of emitting an outbox that cannot round-trip.
+const Set<String> _wireExactKeyTypes = <String>{
+  'String',
+  'int',
+  'double',
+  'num',
+  'bool',
+  'Map<String, Object?>',
+};
+
 /// The Dart type of the entity's principal key, from the step payload.
 ///
 /// A repository step carries no entity source, so the key type comes from the
-/// same `principalKey` / `fields` spec an entity step declares, defaulting to
-/// the `id: String` shape every default spec uses. The outbox and its codec are
-/// generic over this type, so a wrong answer is a compile error in the emitted
-/// app, never a silent widening back to `Object`.
+/// same `principalKey` / `fields` spec an entity step declares. The outbox and
+/// its codec are generic over this type, so a wrong answer is a compile error
+/// in the emitted app, never a silent widening back to `Object`; an unknown
+/// key type is therefore a grammar error (exit `2`), not a `String` guess.
 String _principalKeyType(MakeStep step) {
   final raw = step.spec['principalKey'];
   final principalKey = raw is String && raw.isNotEmpty ? raw : 'id';
-  for (final field in _fieldsFrom(step.spec['fields'])) {
-    if (field.name == principalKey) return field.type;
+  final fields = _fieldsFrom(step.spec['fields']);
+  for (final field in fields) {
+    if (field.name == principalKey) {
+      return _requireWireExactKey(step, field.type);
+    }
   }
-  return 'String';
+  if (fields.isNotEmpty) {
+    throw CliUsageException(
+      'step "${step.label}" names principalKey "$principalKey" but "fields" '
+      'declares no field of that name',
+    );
+  }
+  throw CliUsageException(
+    'step "${step.label}" cannot determine the type of principal key '
+    '"$principalKey": pass --spec '
+    '\'{"principalKey":"$principalKey","fields":{"$principalKey":"String"}}\' '
+    'so the sync outbox is generic over the real key type',
+  );
+}
+
+/// [keyType] when the outbox key decoder reconstructs it exactly, else exit 2.
+String _requireWireExactKey(MakeStep step, String keyType) {
+  final normalized = keyType.trim();
+  if (_wireExactKeyTypes.contains(normalized)) return keyType;
+  throw CliUsageException(
+    'step "${step.label}" requests --sync for principal key type "$keyType", '
+    'which the outbox key decoder cannot reconstruct from the wire; supported '
+    'key types are ${_wireExactKeyTypes.join(', ')}',
+  );
 }
 
 /// The `persistence` axis: the mechanism the DI registration resolves.

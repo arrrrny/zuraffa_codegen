@@ -93,6 +93,23 @@ void main() {
       expect(source, isNot(contains('ZfaSyncOutbox<Product, Object>')));
     });
 
+    test(
+      '--sync keys a patch by the row it patched, not the patched value',
+      () {
+        final source = emit(
+          StoreBindingFactory.dataSource('Product', sync: true),
+        );
+        final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+        expect(
+          normalized,
+          contains(
+            'final key = Product.descriptor.zfaPrincipalKeyOf(prior ?? value) as String;',
+          ),
+        );
+      },
+    );
+
     test('a failed pre-read returns before the write, never create', () {
       final source = emit(
         StoreBindingFactory.dataSource('Product', sync: true),
