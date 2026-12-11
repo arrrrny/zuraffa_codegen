@@ -127,19 +127,13 @@ class AstScanner {
   ///
   /// A nested constructor invocation (`ZfaTaskRetryPolicy(maxAttempts: 3)`)
   /// is kept structured as a [DecoratorInvocation], and a bare identifier
-  /// (`backoff: _retryBackoff`) as a [DecoratorIdentifier]: a policy declared
+  /// (`backoff: retryBackoff`) as a [DecoratorIdentifier]: a policy declared
   /// on the annotation must survive the scan to be re-emitted.
+  ///
+  /// A list element is decoded by [_plainLiteralValue], never by this method:
+  /// an invocation inside a list would otherwise turn a non-literal element
+  /// into a structured value and truncate the list instead of failing closed.
   Object? _literalValue(Expression expression) => switch (expression) {
-    BooleanLiteral(value: final value) => value,
-    StringLiteral(stringValue: final value?) => value,
-    IntegerLiteral(value: final value) => value,
-    DoubleLiteral(value: final value) => value,
-    NullLiteral() => null,
-    SymbolLiteral(components: final components) => DecoratorSymbol(
-      components.map((component) => component.lexeme).join('.'),
-    ),
-    ListLiteral(elements: final elements) => _listValue(elements),
-    ParenthesizedExpression(expression: final inner) => _literalValue(inner),
     InstanceCreationExpression(
       constructorName: final constructorName,
       argumentList: final argumentList,
@@ -166,11 +160,33 @@ class AstScanner {
               name: methodName.name,
               arguments: _invocationArguments(argumentList.arguments),
             ),
+    _ => _plainLiteralValue(expression),
+  };
+
+  /// The literal value of [expression] with no invocation decoding.
+  ///
+  /// This is the rule [_listValue] applies to each element: a list stays
+  /// all-or-nothing, so only plain literals (including nested lists) are
+  /// accepted, and a constructor or method invocation makes the whole list
+  /// null.
+  Object? _plainLiteralValue(Expression expression) => switch (expression) {
+    BooleanLiteral(value: final value) => value,
+    StringLiteral(stringValue: final value?) => value,
+    IntegerLiteral(value: final value) => value,
+    DoubleLiteral(value: final value) => value,
+    NullLiteral() => null,
+    SymbolLiteral(components: final components) => DecoratorSymbol(
+      components.map((component) => component.lexeme).join('.'),
+    ),
+    ListLiteral(elements: final elements) => _listValue(elements),
+    ParenthesizedExpression(expression: final inner) => _plainLiteralValue(
+      inner,
+    ),
     _ => null,
   };
 
   /// The arguments of a constructor invocation, decoded like an annotation's
-  /// plus the bare identifier a policy references (`backoff: _retryBackoff`).
+  /// plus the bare identifier a policy references (`backoff: retryBackoff`).
   Map<String, Object?> _invocationArguments(List<Argument> arguments) {
     final result = <String, Object?>{};
     for (final argument in arguments) {
@@ -193,7 +209,7 @@ class AstScanner {
     final values = <Object?>[];
     for (final element in elements) {
       if (element is! Expression) return null;
-      final value = _literalValue(element);
+      final value = _plainLiteralValue(element);
       // A null element is ambiguous with a non-literal one (both decode to
       // null), so only an explicit `null` literal is accepted as null.
       if (value == null && element is! NullLiteral) return null;

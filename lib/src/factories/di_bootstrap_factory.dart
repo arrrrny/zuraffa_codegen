@@ -962,6 +962,28 @@ final class DiBootstrapFactory {
     '      ),',
     '    );',
     '  }',
+    // The due half is classified like the sweep: a due retry that resumed
+    // successfully is a recovered task, and one that failed is a report row
+    // instead of a silent disappearance. `resumeOutcomes` already carries the
+    // due rows, so this loop only counts and classifies them.
+    '  for (final outcome in dueOutcomes) {',
+    '    final failure = outcome.result.errorOrNull;',
+    '    if (failure == null) {',
+    '      recoveredTasks++;',
+    '      continue;',
+    '    }',
+    '    failedRecoveries.add(',
+    '      ZfaTaskRecoveryOutcome.fromTrusted(',
+    '        taskId: outcome.taskId,',
+    '        taskName: outcome.taskName,',
+    '        durationMillis: durationsMillis[outcome.taskId] ?? 0,',
+    '        failureWire: <String, Object?>{',
+    "          'message': failure.message,",
+    "          'code': failure.code,",
+    '        },',
+    '      ),',
+    '    );',
+    '  }',
     // A task still parked after both halves is waiting on its backoff, not
     // lost: the report carries the count so the host can surface it.
     '  final waitingTasks = recovery is RecoverOnStartupPolicy',

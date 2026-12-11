@@ -193,7 +193,7 @@ class DecoratorInvocation {
       '$name${constructor == null ? '' : '.$constructor'}($arguments)';
 }
 
-/// A bare identifier argument (`backoff: _retryBackoff`), kept distinct from
+/// A bare identifier argument (`backoff: retryBackoff`), kept distinct from
 /// a string so a consumer re-emits the reference, never a quoted name.
 class DecoratorIdentifier {
   const DecoratorIdentifier(this.name);
@@ -220,8 +220,14 @@ bool _sameArguments(Map<String, Object?> a, Map<String, Object?> b) {
   return true;
 }
 
-int _argumentsHash(Map<String, Object?> arguments) =>
-    Object.hashAll(arguments.entries.map((e) => Object.hash(e.key, e.value)));
+/// A hash order-insensitive like [DecoratorInvocation.==]: two argument maps
+/// with the same entries in a different order are equal, so hashing them in
+/// entry order would put equal values in different buckets.
+int _argumentsHash(Map<String, Object?> arguments) {
+  final entries = arguments.entries.toList()
+    ..sort((a, b) => a.key.compareTo(b.key));
+  return Object.hashAll(entries.map((e) => Object.hash(e.key, e.value)));
+}
 
 /// A symbol literal argument (`#sellerId`), kept distinct from a string so a
 /// consumer never mistakes `#sellerId` for `'sellerId'`.

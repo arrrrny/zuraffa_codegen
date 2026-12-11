@@ -231,7 +231,7 @@ void main() {
           source,
           contains('final pendingTasks = recovery is RecoverOnStartupPolicy'),
         );
-        expect(source, contains('? await taskStorage.listIncompleteTasks()'));
+        expect(source, contains('? (await taskStorage.listIncompleteTasks())'));
         expect(source, contains('      : const <ZfaTaskRecord>[];'));
       });
 
@@ -698,7 +698,9 @@ final class ZuraffaBootstrap {
         container.registerStoreAdapter(adapter);
       }
       final pendingTasks = recovery is RecoverOnStartupPolicy
-          ? await taskStorage.listIncompleteTasks()
+          ? (await taskStorage.listIncompleteTasks())
+                .where((record) => record.status != ZfaTaskStatus.waiting)
+                .toList()
           : const <ZfaTaskRecord>[];
       final pool = recoveryPool ?? ZfaPool(resumeConcurrency);
       final durationsMillis = <String, int>{};
@@ -722,10 +724,13 @@ final class ZuraffaBootstrap {
             }),
         ],
       );
+      final dueOutcomes = recovery is RecoverOnStartupPolicy
+          ? await taskRunner.resumeDue(effectiveContext, pool: pool)
+          : const <ZfaTaskResumeOutcome>[];
       if (recoveryPool == null) {
         await pool.close();
       }
-      final resumeOutcomes = <ZfaTaskResumeOutcome>[];
+      final resumeOutcomes = <ZfaTaskResumeOutcome>[...dueOutcomes];
       var recoveredTasks = 0;
       final failedRecoveries = <ZfaTaskRecoveryOutcome>[];
       for (var index = 0; index < settled.length; index++) {
@@ -752,12 +757,36 @@ final class ZuraffaBootstrap {
           ),
         );
       }
+      for (final outcome in dueOutcomes) {
+        final failure = outcome.result.errorOrNull;
+        if (failure == null) {
+          recoveredTasks++;
+          continue;
+        }
+        failedRecoveries.add(
+          ZfaTaskRecoveryOutcome.fromTrusted(
+            taskId: outcome.taskId,
+            taskName: outcome.taskName,
+            durationMillis: durationsMillis[outcome.taskId] ?? 0,
+            failureWire: <String, Object?>{
+              'message': failure.message,
+              'code': failure.code,
+            },
+          ),
+        );
+      }
+      final waitingTasks = recovery is RecoverOnStartupPolicy
+          ? (await taskStorage.listIncompleteTasks())
+                .where((record) => record.status == ZfaTaskStatus.waiting)
+                .length
+          : 0;
       final syncOutboxPending = sync == null
           ? 0
           : (await outboxStorage.readPending()).length;
       final startupReport = ZfaStartupReport(
         recoveredTasks: recoveredTasks,
         failedRecoveries: failedRecoveries,
+        waitingTasks: waitingTasks,
         hydratedEntities: hydratedEntities,
         syncOutboxPending: syncOutboxPending,
         durationMillis: startedAt.elapsedMilliseconds,
@@ -892,6 +921,7 @@ final class ZfaStartupReport {
   const ZfaStartupReport({
     required this.recoveredTasks,
     required this.failedRecoveries,
+    required this.waitingTasks,
     required this.hydratedEntities,
     required this.syncOutboxPending,
     required this.durationMillis,
@@ -900,6 +930,8 @@ final class ZfaStartupReport {
   final int recoveredTasks;
 
   final List<ZfaTaskRecoveryOutcome> failedRecoveries;
+
+  final int waitingTasks;
 
   final int hydratedEntities;
 

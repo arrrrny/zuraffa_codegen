@@ -126,7 +126,7 @@ class RefreshListings {}
     maxAttempts: 3,
     maxDelay: Duration(seconds: 5),
     jitter: 0.25,
-    backoff: _retryBackoff,
+    backoff: retryBackoff,
   ),
 )
 class Refresh {}
@@ -145,7 +145,7 @@ class Refresh {}
       expect(retry.arguments['jitter'], 0.25);
       expect(
         retry.arguments['backoff'],
-        const DecoratorIdentifier('_retryBackoff'),
+        const DecoratorIdentifier('retryBackoff'),
       );
       final maxDelay = retry.arguments['maxDelay']! as DecoratorInvocation;
       expect(maxDelay.name, 'Duration');
@@ -174,6 +174,23 @@ class Refresh {}
     test('a non-literal list argument is null, never a partial list', () {
       const source = '''
 @ZfaDurableTask(name: 'X', identity: [#kept, someConst])
+class X {}
+''';
+
+      final arguments = scanner
+          .scan(source)
+          .single
+          .annotation('ZfaDurableTask')!
+          .arguments;
+
+      expect(arguments['identity'], isNull);
+    });
+
+    test('an invocation inside a list is null, never a truncated list', () {
+      // The invocation decoders must not leak into list elements: a list is
+      // all-or-nothing, so `[#kept, SomeInvocation()]` is null, not `[#kept]`.
+      const source = '''
+@ZfaDurableTask(name: 'X', identity: [#kept, SomeInvocation()])
 class X {}
 ''';
 
