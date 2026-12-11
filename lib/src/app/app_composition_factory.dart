@@ -163,8 +163,8 @@ version: 0.1.0
 environment:
   sdk: ^3.11.0
 dependencies:
-  zuraffa: ^$packageVersion
-  zuraffa_core: ^$packageVersion
+  zuraffa: ^$layerLine
+  zuraffa_core: ^$layerLine
   zorphy: $scaffoldZorphyConstraint
   zorphy_annotation: $scaffoldZorphyConstraint
 dev_dependencies:
