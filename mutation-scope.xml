@@ -28,14 +28,17 @@
     <file>lib/src/app/app_composition_factory.dart</file>
     <file>lib/src/app/app_manifest.dart</file>
     <file>lib/src/cli/app_command.dart</file>
+    <file>lib/src/cli/process_manager.dart</file>
     <file>lib/src/core/builder/factories/repository_factory.dart</file>
     <file>lib/src/core/builder/factories/store_binding_factory.dart</file>
     <file>lib/src/core/builder/factories/route_factory.dart</file>
     <file>lib/src/core/builder/factories/service_factory.dart</file>
     <file>lib/src/core/builder/factories/usecase_factory.dart</file>
     <file>lib/src/core/builder/factories/vpc_factory.dart</file>
+    <file>lib/src/core/builder/patterns/common_patterns.dart</file>
     <file>lib/src/core/builder/patterns/form_patterns.dart</file>
     <file>lib/src/core/builder/patterns/service_patterns.dart</file>
+    <file>lib/src/core/builder/patterns/usecase_patterns.dart</file>
     <file>lib/src/core/builder/patterns/vpc_patterns.dart</file>
     <file>lib/src/core/builder/shared/zfa_references.dart</file>
     <file>lib/src/core/context/file_system.dart</file>
