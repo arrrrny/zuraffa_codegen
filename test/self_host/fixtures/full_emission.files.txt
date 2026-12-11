@@ -20,6 +20,11 @@ lib/src/persistence/in_memory_store_datasource.dart
 lib/src/persistence/persistent_rows.dart
 lib/src/persistence/sqlite_store_datasource.dart
 lib/src/route/route_runtime.dart
+lib/src/sync/graphql_sync_transport.dart
+lib/src/sync/http_json_sync_transport.dart
+lib/src/sync/in_memory_sync_transport.dart
+lib/src/sync/zfa_sync_coordinator.dart
+lib/src/sync/zfa_sync_report.dart
 lib/src/testing/fault_injecting_datasource.dart
 lib/src/testing/fault_injecting_provider.dart
 lib/src/testing/world_differential_gate.dart

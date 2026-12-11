@@ -12,8 +12,9 @@ import '../support/file_matchers.dart';
 
 /// The `package:zuraffa` Layer 3 emitter (ZCG-011 / issue #45).
 ///
-/// The emitter is the composition root of the five real Layer 3 axis factories
-/// (capability, persistence, link, DI/bootstrap, testing): a pubspec whose
+/// The emitter is the composition root of the real Layer 3 axis factories
+/// (capability, persistence, link, DI/bootstrap, testing, route-runtime, sync):
+/// a pubspec whose
 /// dependency set is exactly what the emitted files import (plus the `test`
 /// dev-dependency), a curated barrel that re-exports the core surface and every
 /// emitted module, one real implementation per axis file, and a smoke test so
@@ -73,11 +74,13 @@ void main() {
       final doc = loadYaml(files['pubspec.yaml']!) as YamlMap;
       final deps = doc['dependencies'] as YamlMap;
 
-      // crypto (SHA-256 provider) + uuid (random-id provider) + the curated
-      // annotation + core. get_it / hive_ce / sqlite3 are NOT declared: no
-      // emitted file imports them (issue #128 dependency gate).
+      // crypto (SHA-256 provider) + uuid (random-id provider) + http (the sync
+      // axis's HTTP-JSON transport, #379) + the curated annotation + core.
+      // get_it / hive_ce / sqlite3 are NOT declared: no emitted file imports
+      // them (issue #128 dependency gate).
       expect(deps.keys.toList()..sort(), <String>[
         'crypto',
+        'http',
         'uuid',
         'zorphy_annotation',
         'zuraffa_core',
@@ -473,7 +476,7 @@ final class SystemClockProvider implements ClockService {
         expect(
           emitWith(SelfHostAxis.all),
           emitMap(manifest),
-          reason: 'an absent --axes stays today\'s all-five emission',
+          reason: 'an absent --axes stays today\'s all-axis emission',
         );
       },
     );

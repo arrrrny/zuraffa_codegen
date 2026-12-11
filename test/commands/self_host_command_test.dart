@@ -4,6 +4,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/commands/self_host_command.dart';
+import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 
 import '../support/file_matchers.dart';
 
@@ -479,11 +480,27 @@ void main() {
       );
     });
 
-    test('verify --help documents --axes', () async {
+    test('verify --help names every axis of the vocabulary', () async {
       final (_, out, _) = await runCaptured(['verify', '--help']);
 
       expect(out, contains('--axes'));
-      expect(out, contains('capability, persistence, link, di, testing'));
+      // The help text hand-writes the axis list, so it is pinned to the
+      // vocabulary here. It had already drifted once — `route` was missing
+      // while the enum carried six — and a list that silently omits an axis
+      // sends a consumer looking for a name the CLI then refuses.
+      for (final axis in SelfHostAxis.ordered) {
+        expect(
+          out,
+          contains(axis.wireName),
+          reason: '${axis.name} is an axis the --axes help does not name',
+        );
+      }
+      // Derived from the vocabulary rather than written out, so the count
+      // cannot fall behind the list above.
+      expect(
+        out,
+        contains('absent = all ${_spoken(SelfHostAxis.ordered.length)}'),
+      );
     });
   });
 
@@ -527,3 +544,19 @@ void main() {
     },
   );
 }
+
+/// The `--axes` help spells its default-selection count as a word ("all
+/// seven"). Spelling the expectation from the vocabulary keeps it derived:
+/// the test cannot pass against a count that names fewer axes than exist.
+String _spoken(int count) => const <int, String>{
+  1: 'one',
+  2: 'two',
+  3: 'three',
+  4: 'four',
+  5: 'five',
+  6: 'six',
+  7: 'seven',
+  8: 'eight',
+  9: 'nine',
+  10: 'ten',
+}[count]!;

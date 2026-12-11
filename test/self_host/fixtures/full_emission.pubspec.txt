@@ -6,6 +6,7 @@ environment:
   sdk: ^3.11.0
 dependencies:
   crypto: ^3.0.0
+  http: ^1.2.0
   uuid: ^4.0.0
   zorphy_annotation: ^3.0.2
   zuraffa_core: ^8.0.0-dev.1

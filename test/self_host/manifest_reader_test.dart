@@ -99,11 +99,13 @@ void main() {
 
       // The single owner of the boundary the emitter renders
       // (arrrrny/zuraffa_codegen#99): exactly what the emitted files import
-      // (issue #128) — crypto (SHA-256 provider) and uuid (random-id
-      // provider). get_it / hive_ce / sqlite3 are not imported by any emitted
-      // file, so they are not declared; go_router stays banned.
+      // (issue #128) — crypto (SHA-256 provider), uuid (random-id provider)
+      // and http (the sync axis's HTTP-JSON transport, #379). get_it / hive_ce
+      // / sqlite3 are not imported by any emitted file, so they are not
+      // declared; go_router stays banned.
       expect(manifest.runtimeDependencies, {
         'crypto': '^3.0.0',
+        'http': '^1.2.0',
         'uuid': '^4.0.0',
       });
       expect(manifest.runtimeDependencies.keys, isNot(contains('go_router')));

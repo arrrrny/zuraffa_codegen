@@ -322,6 +322,7 @@ final class ManifestReader {
   /// (`test/self_host/zuraffa_dependency_gate_test.dart`).
   static const Map<String, String> kRuntimeDependencies = <String, String>{
     'crypto': '^3.0.0',
+    'http': '^1.2.0',
     'uuid': '^4.0.0',
   };
 
