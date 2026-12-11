@@ -139,6 +139,12 @@ void main() {
         ),
       );
       expect(out, contains('<CheckoutOrderUseCase>[];'));
+      // The generated test text names the archetype it actually pins, not the
+      // ephemeral kind label.
+      expect(
+        out,
+        contains('extends the durable archetype over its intent and output'),
+      );
     });
 
     test('leaves one signposted behaviour row to wire', () {

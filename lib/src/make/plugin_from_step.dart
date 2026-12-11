@@ -284,10 +284,12 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
   ];
 
   // A use case is durable when the spec asks for it, or when it carries the
-  // durable structure (identityFields + phases). Without either it is the
-  // ephemeral archetype subclass (zuraffa_codegen#486). The grammar — not the
-  // plugin — reports an incomplete durable spec, so the operator gets exit 2
-  // and a fix line instead of a stack trace from deep inside planning.
+  // durable structure (identityFields or phases). Without either it is the
+  // ephemeral archetype subclass (zuraffa_codegen#486). Either half alone is
+  // still durable intent: the guards below then name the missing half, so the
+  // operator gets exit 2 and a fix line instead of a silently downgraded
+  // artifact. The grammar — not the plugin — reports an incomplete durable
+  // spec, so no stack trace comes from deep inside planning.
   final identityFields = <String>[
     for (final field in (spec['identityFields'] as List? ?? const []))
       if (field is String && field.isNotEmpty) field,
@@ -297,9 +299,22 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
       if (raw is Map) _durablePhase(raw, step),
   ];
   final requestedDurable = spec['durable'];
+  if (requestedDurable != null && requestedDurable is! bool) {
+    throw CliUsageException(
+      'usecase "${step.label}" has a non-boolean "durable" '
+      '(${requestedDurable.runtimeType}): expected true or false',
+    );
+  }
+  final hasDurableStructure = identityFields.isNotEmpty || phases.isNotEmpty;
+  if (requestedDurable == false && hasDurableStructure) {
+    throw CliUsageException(
+      'usecase "${step.label}" sets "durable": false but declares durable '
+      'structure (identityFields/phases); drop the structure or the flag',
+    );
+  }
   final durable = requestedDurable is bool
       ? requestedDurable
-      : identityFields.isNotEmpty && phases.isNotEmpty;
+      : hasDurableStructure;
   if (durable && identityFields.isEmpty) {
     throw CliUsageException(
       'usecase "${step.label}" needs non-empty "identityFields"',

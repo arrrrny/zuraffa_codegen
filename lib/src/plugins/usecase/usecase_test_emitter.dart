@@ -162,10 +162,10 @@ class UseCaseTestEmitter {
         ).assign(
           literalList(const <Expression>[], refer(useCase.name, useCaseUri)),
         );
+    final archetypeLabel = useCase.durable ? 'durable' : useCase.kind.name;
     return refer('test').call([
       literalString(
-        'extends the ${useCase.kind.name} archetype over its intent and '
-        'output',
+        'extends the $archetypeLabel archetype over its intent and output',
       ),
       Method(
         (m) => m
@@ -208,11 +208,6 @@ class UseCaseTestEmitter {
       )
       .statement;
 
-  /// The top-level generic proof the archetype row calls.
-  ///
-  /// The bound accepts only the kernel base over the spec's intent and output,
-  /// so a drifting base class or generic is a compile error in the generated
-  /// test, not a silently passing string assertion.
   /// The kernel base class the emitted use case extends.
   String _baseSymbol(UseCaseTestTarget useCase) {
     if (useCase.durable) return 'ZfaDurableUseCase';

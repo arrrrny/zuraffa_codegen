@@ -88,6 +88,83 @@ void main() {
       );
     });
 
+    test('a partial durable structure names the missing half', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'usecase',
+            target: 'UpdateProduct',
+            spec: const {
+              'identityFields': ['id'],
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('phases'),
+          ),
+        ),
+      );
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'usecase',
+            target: 'UpdateProduct',
+            spec: const {
+              'phases': [
+                {
+                  'name': 'run',
+                  'inputType': 'UpdateProductIntent',
+                  'outputType': 'Product',
+                  'serviceField': '_service',
+                  'executeMethod': 'run',
+                },
+              ],
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('identityFields'),
+          ),
+        ),
+      );
+    });
+
+    test('an explicit durable: false contradicting durable structure is '
+        'rejected', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'usecase',
+            target: 'UpdateProduct',
+            spec: const {
+              'durable': false,
+              'identityFields': ['id'],
+            },
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    test('a non-boolean durable is rejected, never inferred around', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'usecase',
+            target: 'UpdateProduct',
+            spec: const {'durable': 'true'},
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
     test('parses an explicit replaySafe: true through the make spec', () {
       final plugin = pluginFromStep(
         MakeStep(
