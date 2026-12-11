@@ -86,6 +86,10 @@ jobs:
           print(json.dumps(files))
           PY
           )"
+          # An empty matrix is a configuration error that reads like
+          # infrastructure ("Matrix vector 'file' does not contain any
+          # values"): fail here, where the manifest name is in scope.
+          [ "$files" != "[]" ] || { echo "::error::$MANIFEST resolved to no files"; exit 1; }
           echo "files=$files" >> "$GITHUB_OUTPUT"
 
   sweep:

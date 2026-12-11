@@ -44,8 +44,10 @@ const List<String> automationRoots = <String>['.github/workflows', 'scripts'];
 /// A manifest named in a comment or a diff predicate is not a sweep: the
 /// catalog and di-bootstrap manifests were already named by
 /// `scripts/mutation_scope_delta.sh` while no job ever swept them (#399). Only
-/// a name that sits beside the sweep itself counts.
-const List<String> sweepMarkers = <String>['mutation_test', '--run', '--scope'];
+/// a name that sits beside the sweep itself counts, and only the sweep counts:
+/// grading a report (`mutation_gate.sh --scope`) is not running the mutants, so
+/// it cannot make a manifest swept on its own.
+const List<String> sweepMarkers = <String>['dart run mutation_test'];
 
 /// The text of every automation file under [automationRoots], by path.
 Map<String, String> automationSources() {
@@ -62,15 +64,24 @@ Map<String, String> automationSources() {
 }
 
 /// The manifests a sweeping automation file names.
+///
+/// Judge code, not prose: a marker named in a comment is not a sweep, so the
+/// source is stripped of shell/YAML `#` comment lines and XML `<!-- -->`
+/// comments before it is matched.
 Set<String> sweptManifests(
   Map<String, String> sources,
   Iterable<String> manifests,
 ) {
   final swept = <String>{};
   for (final source in sources.values) {
-    if (!sweepMarkers.any(source.contains)) continue;
+    final code = source
+        .replaceAll(RegExp(r'<!--.*?-->', dotAll: true), '')
+        .split('\n')
+        .where((line) => !line.trimLeft().startsWith('#'))
+        .join('\n');
+    if (!sweepMarkers.any(code.contains)) continue;
     for (final manifest in manifests) {
-      if (source.contains(manifest)) swept.add(manifest);
+      if (code.contains(manifest)) swept.add(manifest);
     }
   }
   return swept;
@@ -470,6 +481,26 @@ void main() {
             'through scripts/mutation_secondary.sh), or promote the file into '
             'a manifest that is already swept: $orphaned',
       );
+    });
+
+    test('a comment or a grading call is not a sweep', () {
+      final sources = <String, String>{
+        'scripts/fake.sh':
+            '''
+# dart run mutation_test $_catalogManifest
+scripts/mutation_gate.sh --scope $_catalogManifest
+''',
+      };
+      expect(sweptManifests(sources, <String>[_catalogManifest]), isEmpty);
+    });
+
+    test('a real sweep invocation is a sweep', () {
+      final sources = <String, String>{
+        'scripts/fake.sh': 'dart run mutation_test -f all $_catalogManifest\n',
+      };
+      expect(sweptManifests(sources, <String>[_catalogManifest]), <String>{
+        _catalogManifest,
+      });
     });
 
     test('the nightly lane rotates over every unswept manifest', () {

@@ -35,7 +35,8 @@
 #   --file-issues Open one issue per distinct survivor (needs `gh`). Without it
 #                 the survivors are written to <out>/survivors.tsv and the
 #                 issue bodies to <out>/issue-<hash>.md, and nothing is filed.
-#   --dry-run     Sweep and grade, print what would be filed, file nothing.
+#   --dry-run     Sweep and grade, print one line per survivor that would be
+#                 filed, file nothing.
 #   --label       Issue label for survivor records (default: mutation-survivor).
 #
 # Exit codes: 0 = sweep ran (survivors filed or none found), 1 = the sweep
@@ -121,29 +122,32 @@ SWEEP_MANIFEST="$MANIFEST"
 if [ -n "$FILE" ]; then
     SWEEP_MANIFEST="$WORK/shard.xml"
     python3 - "$MANIFEST" "$FILE" "$SWEEP_MANIFEST" <<'PY'
-import os, re, sys
+import os, sys
+import xml.etree.ElementTree as ET
+
 source, target, out = sys.argv[1:4]
-src = open(source).read()
-commands = re.search(r'<commands>.*?</commands>', src, re.S)
-if not commands:
+tree = ET.parse(source)
+root = tree.getroot()
+files = root.find('files')
+if files is None:
+    sys.exit(f'mutation_secondary: {source} declares no <files> block')
+commands = root.find('commands')
+if commands is None:
     sys.exit(f'mutation_secondary: {source} declares no <commands> block')
-block = commands.group(0)
+# A shard is the committed manifest minus its <files>, never a re-creation of
+# it: everything else it declares (<commands>, <threshold>, <rules>, future
+# elements) survives verbatim.
+for entry in list(files):
+    files.remove(entry)
+ET.SubElement(files, 'file').text = target
 # `working-directory` resolves against THIS manifest's directory, and this one
-# lives in a temp dir. Pin it to the package, exactly as the ratchet does, or
-# every command runs where the tests are not and mutation_test aborts with
+# lives in a temp dir. Pin EVERY command to the package, exactly as the ratchet
+# does, or a command runs where the tests are not and mutation_test aborts with
 # "Running the test commands failed with unmodified code!".
 package = os.getcwd()
-if re.search(r'working-directory="', block):
-    block = re.sub(r'working-directory="[^"]*"',
-                   'working-directory="%s"' % package, block)
-else:
-    block = block.replace('<command ',
-                          '<command working-directory="%s" ' % package)
-with open(out, 'w') as handle:
-    handle.write('<?xml version="1.0" encoding="UTF-8"?>\n'
-                 '<mutations version="1.2">\n  <files>\n')
-    handle.write(f'    <file>{target}</file>\n')
-    handle.write('  </files>\n  ' + block + '\n</mutations>\n')
+for command in commands.iter('command'):
+    command.set('working-directory', package)
+tree.write(out, encoding='UTF-8', xml_declaration=True)
 PY
 fi
 
@@ -192,10 +196,19 @@ seen = set()
 rows = []
 for match in re.finditer(r'<testcase\b([^>]*?)>(.*?)</testcase>', source, re.S):
     body = match.group(2)
-    if '<failure' not in body:
+    # A mutant is not killed by <failure> alone: mutation_test writes
+    # <error type="timeout"> (the command hung) and <error type="not covered by
+    # tests"> (no test executes the line), and the shared gate counts both as
+    # not killed (`MutationGrade.parse`: `final verdict = failure ?? error`).
+    verdict = re.search(r'<(failure|error)\b([^>]*)>(.*?)</\1>', body, re.S)
+    if not verdict:
         continue
-    detail = re.search(r'<failure[^>]*>(.*?)</failure>', body, re.S)
-    text = html.unescape(detail.group(1)) if detail else ''
+    kind_match = re.search(r'type="([^"]*)"', verdict.group(2))
+    if kind_match:
+        kind = kind_match.group(1)
+    else:
+        kind = 'undetected' if verdict.group(1) == 'failure' else 'error'
+    text = html.unescape(verdict.group(3))
     file = re.search(r'^File:\s*(.+)$', text, re.M)
     line = re.search(r'^Line:\s*(\d+)$', text, re.M)
     original = re.search(r'^Original line:\s*(.*?)(?=^Mutation:)', text, re.M | re.S)
@@ -215,6 +228,29 @@ for match in re.finditer(r'<testcase\b([^>]*?)>(.*?)</testcase>', source, re.S):
     seen.add(digest)
     one_line = ' '.join(mutation.split())
     title = f'mutation survivor: {file}:{line} {one_line}'[:120]
+    if kind == 'timeout':
+        verdict_notes = [
+            '`mutation_test` reported this mutant as a **timeout**: the test',
+            'command hung instead of killing it. A timeout is not a kill (the',
+            'shared gate grades it as survived), so the suite must be made to',
+            'finish and the mutant re-run.',
+        ]
+    elif kind == 'not covered by tests':
+        verdict_notes = [
+            '`mutation_test` reported this mutant as **not covered by tests**:',
+            'no test executes the mutated line, so nothing could kill it. Per',
+            '`AGENTS.md` rule 14 that is a missing assertion or a source shape',
+            'that hides the change — never a reason to widen the scope or add',
+            'an exemption.',
+        ]
+    else:
+        verdict_notes = [
+            '`mutation_test` reported this mutant as **undetected**: the test',
+            'command ran and passed with the mutated source in place. Per',
+            '`AGENTS.md` rule 14 that is a missing assertion or a source shape',
+            'that hides the change — never a reason to widen the scope or add',
+            'an exemption.',
+        ]
     body = '\n'.join([
         f'<!-- mutation-survivor: {digest} -->',
         f'<!-- mutation-secondary label={label} -->',
@@ -233,10 +269,7 @@ for match in re.finditer(r'<testcase\b([^>]*?)>(.*?)</testcase>', source, re.S):
         '',
     ] + ['    ' + l for l in mutation.splitlines()] + [
         '',
-        '`mutation_test` reported this mutant as **undetected**: the test command',
-        'ran and passed with the mutated source in place. Per `AGENTS.md` rule 14',
-        'that is a missing assertion or a source shape that hides the change —',
-        'never a reason to widen the scope or add an exemption.',
+    ] + verdict_notes + [
         '',
         f'Reproduce: `bash scripts/mutation_secondary.sh --manifest {manifest}'
         + (f' --file {file}' if only_file else '') + '`',
@@ -261,6 +294,15 @@ if [ ! -s "$SURVIVORS" ]; then
     exit 0
 fi
 
+if [ "$DRY_RUN" -eq 1 ]; then
+    echo "mutation_secondary: dry run; would file:"
+    while IFS=$'\t' read -r digest title _file _line; do
+        [ -z "$digest" ] && continue
+        echo "  $title"
+    done < "$SURVIVORS"
+    exit 0
+fi
+
 if [ "$FILE_ISSUES" -eq 0 ]; then
     echo "mutation_secondary: survivors written to $SURVIVORS (not filed)"
     exit 0
@@ -275,10 +317,16 @@ command -v gh >/dev/null || {
 # survivor it already filed instead of opening a duplicate.
 gh label create "$LABEL" --color B60205 \
     --description "A mutant no test kills (mutation-secondary)" >/dev/null 2>&1 || true
-gh issue list --label "$LABEL" --state open --limit 1000 --json body \
-    --jq '.[].body' 2>/dev/null \
-    | grep -o 'mutation-survivor: [0-9a-f]*' | cut -d' ' -f2 | sort -u \
-    > "$WORK/filed.txt" || true
+# The snapshot must be read or nothing is filed: an empty snapshot (a failed
+# listing, not an empty board) would re-file every survivor, one duplicate per
+# survivor per night. `grep`'s exit 1 on no matches is fine; `gh`'s failure is not.
+if ! gh issue list --label "$LABEL" --state open --limit 1000 --json body \
+        --jq '.[].body' > "$WORK/open-bodies.txt"; then
+    echo "mutation_secondary: cannot list open $LABEL issues; refusing to file duplicates" >&2
+    exit 2
+fi
+grep -o 'mutation-survivor: [0-9a-f]*' "$WORK/open-bodies.txt" \
+    | cut -d' ' -f2 | sort -u > "$WORK/filed.txt" || true
 
 filed=0
 while IFS=$'\t' read -r digest title _file _line; do

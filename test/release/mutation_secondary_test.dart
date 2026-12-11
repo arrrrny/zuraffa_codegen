@@ -60,7 +60,11 @@ void main() {
   </files>
   <commands>
     <command group="test" timeout="900" working-directory=".">dart test test/a test/b</command>
+    <command group="test" timeout="900">dart test test/c</command>
   </commands>
+  <threshold failure="100">
+    <rating over="99" name="A"/>
+  </threshold>
 </mutations>
 ''',
     );
@@ -121,6 +125,28 @@ Mutation: x = false;
   </testsuite>
 </testsuites>
 XML
+if [ "${WITH_ERRORS:-}" = "1" ]; then
+# A timeout and an uncovered line: both are <error> verdicts, and neither is a
+# kill, so both must become survivor records.
+cat > "$out/mutation-test.xunit.xml" <<'XML'
+<testsuites>
+  <testsuite>
+    <testcase name="timeout1"><error type="timeout">
+File: lib/a.dart
+Line: 3
+Original line: await slow();
+Mutation: await fast();
+</error></testcase>
+    <testcase name="uncovered1"><error type="not covered by tests">
+File: lib/b.dart
+Line: 9
+Original line: if (x) {
+Mutation: if (!x) {
+</error></testcase>
+  </testsuite>
+</testsuites>
+XML
+fi
 printf '<html></html>\n' > "$out/mutation-test-report.html"
 ''');
 
@@ -134,7 +160,9 @@ case "$1" in
     label) exit 0 ;;
     issue)
         case "$2" in
-            list) cat "$state/filed.txt" 2>/dev/null || true ;;
+            list)
+                [ "${GH_LIST_FAILS:-}" != "1" ] || exit 1
+                cat "$state/filed.txt" 2>/dev/null || true ;;
             create)
                 shift 2
                 title=''
@@ -203,6 +231,9 @@ esac
     expect(captured, contains('<file>lib/a.dart</file>'));
     expect(captured, isNot(contains('<file>lib/b.dart</file>')));
     expect(captured, contains('dart test test/a test/b'));
+    // A shard is the committed manifest minus <files>, never a re-creation of
+    // it: the threshold survives.
+    expect(captured, contains('<threshold failure="100">'));
     // The shard manifest lives in a temp dir, so a relative
     // `working-directory="."` would run the tests where they are not.
     expect(
@@ -210,6 +241,13 @@ esac
       contains(
         'working-directory="${Directory(root.path).resolveSymbolicLinksSync()}"',
       ),
+    );
+    // Every command is pinned, not only the one that already carried the
+    // attribute.
+    expect(
+      RegExp('working-directory="').allMatches(captured).length,
+      2,
+      reason: 'both commands must be pinned: $captured',
     );
 
     // The gate was handed the same one-file manifest the sweep ran.
@@ -288,5 +326,67 @@ esac
     ]);
     expect(result.exitCode, isNot(0));
     expect(result.stderr, contains('<commands>'));
+  });
+
+  test('an error verdict (timeout, uncovered) is a survivor too', () {
+    seedFixture();
+
+    final result = runScript(
+      ['--manifest', 'mutation-scope-catalog.xml', '--out', 'out'],
+      env: {'WITH_ERRORS': '1'},
+    );
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+
+    final survivors = read('out/survivors.tsv').trim().split('\n');
+    expect(
+      survivors,
+      hasLength(2),
+      reason: 'a timeout and an uncovered line are both not killed',
+    );
+
+    final bodies = Directory('${root.path}/out')
+        .listSync()
+        .whereType<File>()
+        .where((file) => file.path.endsWith('.md'))
+        .map((file) => file.readAsStringSync())
+        .join('\n');
+    expect(bodies, contains('**timeout**'));
+    expect(bodies, contains('**not covered by tests**'));
+  });
+
+  test('a failed issue listing refuses to file instead of duplicating', () {
+    seedFixture();
+
+    final result = runScript(
+      [
+        '--manifest',
+        'mutation-scope-catalog.xml',
+        '--file-issues',
+        '--out',
+        'out',
+      ],
+      env: {'GH_LIST_FAILS': '1'},
+    );
+    expect(result.exitCode, 2, reason: '${result.stdout}\n${result.stderr}');
+    expect(result.stderr, contains('cannot list'));
+    expect(exists('gh-state/created-titles.txt'), isFalse);
+  });
+
+  test('--dry-run prints what it would file and files nothing', () {
+    seedFixture();
+
+    final result = runScript([
+      '--manifest',
+      'mutation-scope-catalog.xml',
+      '--file-issues',
+      '--dry-run',
+      '--out',
+      'out',
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    expect(result.stdout, contains('would file:'));
+    expect(result.stdout, contains('mutation survivor: lib/a.dart:1'));
+    expect(result.stdout, contains('mutation survivor: lib/b.dart:2'));
+    expect(exists('gh-state/created-titles.txt'), isFalse);
   });
 }
