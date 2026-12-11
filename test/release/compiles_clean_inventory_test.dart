@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 
 import '../self_host/persistence_conformance_test.dart' as conformance;
+import '../support/zuraffa_core_gate.dart';
 
 /// The compiles-clean gate is not advisory (AGENTS.md rule 15).
 ///
@@ -67,9 +68,17 @@ void main() {
             'same PR that adds the mechanism (issue #401).',
       );
 
+      final coreVersion = zuraffaCoreVersion();
+      expect(
+        coreVersion,
+        isNotNull,
+        reason:
+            'zuraffa_core must resolve (from package_config.json and its own '
+            'pubspec.yaml) so the inventory certifies the version it ships',
+      );
       final emitted = <String, String>{};
       for (final op in const PersistenceFactory().emit(
-        coreVersion: '8.0.0-dev.3',
+        coreVersion: coreVersion!,
       )) {
         if (!op.path.endsWith('_store_datasource.dart')) continue;
         final stem = op.path

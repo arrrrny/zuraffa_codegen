@@ -1,9 +1,10 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
+
+import '../support/zuraffa_core_gate.dart';
 
 /// The store-adapter conformance gate (issue #401).
 ///
@@ -34,19 +35,26 @@ void main() {
     'conformance suite (issue #401)',
     timeout: const Timeout(Duration(minutes: 10)),
     () async {
-      final coreRoot = _resolvedPackageRoot('zuraffa_core');
+      final coreRoot = resolvedPackageRoot('zuraffa_core');
       if (coreRoot == null) {
         throw StateError(
           'zuraffa_core package root not resolvable from package_config.json '
           '— the conformance gate needs the resolved zuraffa_core dependency',
         );
       }
-      final annotationRoot = _resolvedPackageRoot('zorphy_annotation');
+      final annotationRoot = resolvedPackageRoot('zorphy_annotation');
       if (annotationRoot == null) {
         throw StateError(
           'zorphy_annotation package root not resolvable from '
           'package_config.json — the conformance gate needs the resolved '
           'zorphy_annotation dependency',
+        );
+      }
+      final coreVersion = zuraffaCoreVersion();
+      if (coreVersion == null) {
+        throw StateError(
+          'zuraffa_core version not resolvable from its pubspec.yaml — the '
+          'conformance gate must certify the version it actually resolved',
         );
       }
 
@@ -56,7 +64,7 @@ void main() {
       });
 
       for (final op in const PersistenceFactory().emit(
-        coreVersion: '8.0.0-dev.3',
+        coreVersion: coreVersion,
         mechanisms: <PersistenceMechanism>[
           PersistenceMechanism.inMemory,
           PersistenceMechanism.sqlite,
@@ -456,7 +464,7 @@ void main() {
   }
 
   test('a stub adapter that answers Ok without writing fails the suite', () async {
-    final failures = <String>[];
+    final failures = <({String description, Object error})>[];
     final pending = <Future<void>>[];
     var passed = 0;
     final recording = ZfaConformanceHarness(
@@ -467,7 +475,7 @@ void main() {
             await body();
             passed++;
           } catch (error) {
-            failures.add('$description: $error');
+            failures.add((description: description, error: error));
           }
         }));
       },
@@ -495,9 +503,18 @@ void main() {
       reason: 'a stub that answers Ok without writing must fail the suite',
     );
     expect(
-      failures.any((failure) => failure.contains('upsert round trips')),
+      failures.any(
+        (failure) => failure.description.toLowerCase().contains('upsert'),
+      ),
       isTrue,
-      reason: 'the upsert round-trip case must catch the unwritten entity',
+      reason: 'the upsert case must catch the unwritten entity',
+    );
+    expect(
+      failures.every((failure) => failure.error is TestFailure),
+      isTrue,
+      reason:
+          'every failing case must be a TestFailure from the suite itself, '
+          'not an infrastructure crash',
     );
   });
 }
@@ -550,22 +567,3 @@ final class BrokenStoreAdapter implements ZfaStoreAdapter<Widget> {
   Future<void> dispose() => _inner.dispose();
 }
 ''';
-
-/// Resolves [packageName]'s root directory from this package's resolved
-/// `.dart_tool/package_config.json`, or `null` when it is not resolvable.
-Directory? _resolvedPackageRoot(String packageName) {
-  final config = File('.dart_tool/package_config.json');
-  if (!config.existsSync()) return null;
-  final decoded = jsonDecode(config.readAsStringSync());
-  if (decoded is! Map) return null;
-  final packages = decoded['packages'];
-  if (packages is! List) return null;
-  for (final entry in packages) {
-    if (entry is! Map || entry['name'] != packageName) continue;
-    final rootUri = entry['rootUri'];
-    if (rootUri is! String) return null;
-    final dir = Directory.fromUri(Uri.parse(rootUri));
-    return dir.existsSync() ? dir : null;
-  }
-  return null;
-}

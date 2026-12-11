@@ -217,10 +217,13 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
     final controller = StreamController<List<T>>();
     late final StreamSubscription<void> subscription;
     controller.onListen = () {
-      subscription = _changes.stream.listen(
-        (_) => controller.add(_snapshot(where)),
-        onDone: () => controller.close(),
-      );
+      subscription = _changes.stream.listen((_) {
+        try {
+          controller.add(_snapshot(where));
+        } on Object catch (error, stackTrace) {
+          controller.addError(error, stackTrace);
+        }
+      }, onDone: () => controller.close());
       controller.add(_snapshot(where));
     };
     controller.onCancel = () => subscription.cancel();
@@ -864,6 +867,7 @@ Future<void> main() async {
   await watchGap();
   await disposeCloses();
   await deleteNotifies();
+  await watcherFailureIsolated();
   await strictPersistenceBoundary();
   await migrationBeforeDecode();
 }
@@ -1060,6 +1064,47 @@ Future<void> deleteNotifies() async {
   await subscription.cancel();
   await adapter.dispose();
 }
+
+/// A watcher whose snapshot throws surfaces the error on its own stream: the
+/// mutation that notified it still answers Ok (review #429).
+Future<void> watcherFailureIsolated() async {
+  final adapter = InMemoryStoreDataSource<Widget>(freshStore(), descriptor);
+  var explode = false;
+  final throwingField = ZorphyField<Widget, Object?>(
+    name: 'id',
+    jsonKey: 'id',
+    pointer: '/id',
+    get: (Widget widget) {
+      if (explode) throw StateError('filter boom');
+      return widget.id;
+    },
+    set: (Widget widget, Object? value) => widget,
+  );
+  final errors = <Object>[];
+  final errored = Completer<void>();
+  final subscription = adapter
+      .watch(where: ZorphyEquals<Widget, Object?>(throwingField, 'w1'))
+      .listen(
+        (_) {},
+        onError: (Object error) {
+          errors.add(error);
+          if (!errored.isCompleted) errored.complete();
+        },
+      );
+  explode = true;
+  final upsert = await adapter.upsert(widget);
+  await errored.future.timeout(
+    const Duration(seconds: 10),
+    onTimeout: () => stdout.writeln('WATCHER_TIMEOUT=true'),
+  );
+  final ok = switch (upsert) {
+    Ok() => true,
+    _ => false,
+  };
+  stdout.writeln('WATCHER_ERRORS=${errors.length} UPSERT_OK=$ok');
+  await subscription.cancel();
+  await adapter.dispose();
+}
 ''');
 
       final pubCache = Platform.environment['PUB_CACHE'];
@@ -1094,6 +1139,7 @@ Future<void> deleteNotifies() async {
         'WATCH_EVENTS=0,1',
         'DISPOSED=true',
         'DELETE_EVENTS=1,0',
+        'WATCHER_ERRORS=1 UPSERT_OK=true',
         'LOAD_STRICT=unknown_field:/ghost',
         'DECODE_STRICT=unknown_field:/ghost',
         'MIGRATED=nine',
