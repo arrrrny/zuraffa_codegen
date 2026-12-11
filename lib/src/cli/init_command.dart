@@ -10,6 +10,7 @@ library;
 
 import 'dart:io';
 
+import 'package:args/args.dart';
 import 'package:path/path.dart' as p;
 
 import '../make/make_chain.dart';
@@ -30,32 +31,22 @@ CliCommand initCommand({ZfaProcessManager? processManager}) {
   return CliCommand(
     name: 'init',
     usage: 'scaffold a starter app: init <app> [--with-flutter]',
-    run: (args, context) async => _run(args, context, processes),
+    configure: (parser) => parser.addFlag(
+      'with-flutter',
+      negatable: false,
+      help: 'add the companion Flutter package to the scaffold',
+    ),
+    execute: (results, context) async => _run(results, context, processes),
   );
 }
 
 Future<int> _run(
-  List<String> args,
+  ArgResults results,
   CliRunContext context,
   ZfaProcessManager processes,
 ) async {
-  final positional = <String>[];
-  var withFlutter = false;
-  for (final arg in args) {
-    if (arg == '--with-flutter') {
-      withFlutter = true;
-    } else if (arg == '--help' || arg == '-h') {
-      context.stdout.writeln('usage: zfa init <app_name> [--with-flutter]');
-      return ExitProtocol.success;
-    } else if (arg.startsWith('-')) {
-      context.stderr
-        ..writeln('unknown flag "$arg"')
-        ..writeln(ExitProtocol.fixLine('run `zfa init --help`'));
-      return ExitProtocol.usage;
-    } else {
-      positional.add(arg);
-    }
-  }
+  final positional = results.rest;
+  final withFlutter = results['with-flutter'] as bool;
 
   if (positional.isEmpty) {
     context.stderr

@@ -63,6 +63,12 @@ dependencies:
   # clean-room `ZfaPackageConfig` / `ZfaPubspec` readers replace
   # `package_config` / `pubspec_parse`, which are NOT added.
   pub_semver: ^2.2.1
+  # The CLI grammar (issue #234 structure pass): `args` owns flag parsing,
+  # nested subcommands and help rendering, so no command body splits argv by
+  # hand; `cli_completion` layers shell completion onto the same
+  # `CommandRunner`. Both are pure Dart and dev-time-only like this package.
+  args: ^2.7.0
+  cli_completion: ^0.7.0
 
 dev_dependencies:
   # The shared merge gate: `scripts/mutation_gate.sh` is an adapter over it, so

@@ -20,8 +20,8 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:args/args.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
-import 'package:zuraffa_codegen/src/cli/strict_args.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:path/path.dart' as p;
 import 'package:zuraffa_codegen/src/proof/app_hygiene_auditor.dart';
@@ -35,99 +35,123 @@ CliCommand proofCommand() => CliCommand(
   name: 'proof',
   usage:
       'audit trust boundaries, receipts and layer skew (check|boundary|skew)',
-  run: (args, context) async {
-    final positionals = rejectUnknownFlags(
-      args,
-      allowed: const {'--json', '--strict', '--help', '-h'},
-      valued: const {'--app'},
+  configure: _configureProof,
+  execute: (results, context) => _run(results, context, sub: 'check'),
+  children: [
+    CliCommand(
+      name: 'check',
+      usage: 'run the boundary + receipt proof chain (the default)',
+      configure: _configureProof,
+      execute: (results, context) => _run(results, context, sub: 'check'),
+    ),
+    CliCommand(
+      name: 'boundary',
+      usage: 'run only the boundary hygiene auditor',
+      configure: _configureProof,
+      execute: (results, context) => _run(results, context, sub: 'boundary'),
+    ),
+    CliCommand(
+      name: 'skew',
+      usage: 'run the three-layer skew contract',
+      configure: _configureProof,
+      execute: (results, context) => _run(results, context, sub: 'skew'),
+    ),
+  ],
+);
+
+/// Declares the options shared by `proof` and its three operations.
+///
+/// They are declared on the parent and on every child, so both placements keep
+/// working: `zfa proof --json check` and `zfa proof check --json`.
+void _configureProof(ArgParser parser) => parser
+  ..addFlag(
+    'json',
+    negatable: false,
+    help: 'print a machine-readable report of `check` instead of text',
+  )
+  ..addFlag(
+    'strict',
+    negatable: false,
+    help:
+        'grade ZFA009 (non-deterministic ZfaTask.extractIdentity) as a '
+        'violation instead of a warning',
+  )
+  ..addOption(
+    'app',
+    help:
+        'audit the consumer application at <path> for hand-written v7 '
+        'glue (ZFA015-ZFA018) instead of the package chain',
+  );
+
+Future<int> _run(
+  ArgResults results,
+  CliRunContext context, {
+  required String sub,
+}) async {
+  final strict = results['strict'] as bool;
+  final asJson = results['json'] as bool;
+  final base = context.cwd ?? CliRunner.defaultCwd();
+  final app = results['app'] as String?;
+  if (app != null && sub != 'check') {
+    throw CliUsageException(
+      'proof: --app audits a consumer application through `check`, not '
+      '`$sub`',
     );
-    if (args.contains('--help') || args.contains('-h')) {
-      context.stdout.writeln(_usage);
-      return ExitProtocol.success;
-    }
-    // `--json` and `--strict` are boolean and take no value: `--json=<v>` is a
-    // grammar error, not a silent no-op (issue #134 review). `--app` takes its
-    // path as the NEXT argument, so an inline `--app=<path>` is refused too
-    // rather than silently exempting nothing.
-    for (final arg in args) {
-      if (arg.startsWith('--json=') ||
-          arg.startsWith('--strict=') ||
-          arg.startsWith('--app=')) {
-        throw CliUsageException(
-          'proof: ${arg.split('=').first} takes its value as the next '
-          'argument, never inline',
-        );
-      }
-    }
-    final strict = args.contains('--strict');
-    final asJson = args.contains('--json');
-    final sub = positionals.isEmpty ? 'check' : positionals.first;
-    final base = context.cwd ?? CliRunner.defaultCwd();
-    final app = _flagValue(args, '--app');
-    if (app != null && sub != 'check') {
-      throw CliUsageException(
-        'proof: --app audits a consumer application through `check`, not '
-        '`$sub`',
-      );
-    }
-    final runner = ProofChainRunner(root: base, strict: strict);
-    switch (sub) {
-      case 'check':
-        if (app != null) {
-          final appRoot = p.normalize(p.absolute(p.join(base, app)));
-          if (!Directory(p.join(appRoot, 'lib')).existsSync()) {
-            throw CliUsageException(
-              'proof: --app <path> must be a consumer app with a lib/ tree: '
-              '$appRoot',
-            );
-          }
-          return _runAppAudit(
-            app: appRoot,
-            strict: strict,
-            asJson: asJson,
-            context: context,
+  }
+  final runner = ProofChainRunner(root: base, strict: strict);
+  switch (sub) {
+    case 'check':
+      if (app != null) {
+        final appRoot = p.normalize(p.absolute(p.join(base, app)));
+        if (!Directory(p.join(appRoot, 'lib')).existsSync()) {
+          throw CliUsageException(
+            'proof: --app <path> must be a consumer app with a lib/ tree: '
+            '$appRoot',
           );
         }
-        // The single source of truth: one typed ProofReport from the same
-        // chain walk the text form renders, so `--json` and the terminal
-        // output can never disagree about the verdict.
-        final report = await runner.runReport(
-          projectRoot: base,
+        return _runAppAudit(
+          app: appRoot,
           strict: strict,
+          asJson: asJson,
+          context: context,
         );
-        if (asJson) {
-          context.stdout.writeln(jsonEncode(_wireReport(report)));
-        } else {
-          _writeTextReport(report, out: context.stdout, err: context.stderr);
-        }
-        return report.passed ? ExitProtocol.success : ExitProtocol.failure;
-      case 'boundary':
-        final findings = BoundaryHygieneAuditor(root: base).audit();
-        for (final warning in findings.where((f) => !runner.isViolation(f))) {
-          context.stderr.writeln('proof: warning: ${warning.reportLine}');
-        }
-        final violations = runner.violationsOf(findings);
-        if (violations.isEmpty) {
-          context.stdout.writeln('proof boundary: OK');
-          return ExitProtocol.success;
-        }
-        context.stderr.writeln(
-          'proof boundary: ${violations.length} violation(s):',
-        );
-        for (final v in violations) {
-          context.stderr.writeln('  ${v.reportLine}');
-        }
-        return ExitProtocol.failure;
-      case 'skew':
-        final result = SkewContract(root: base).run();
-        context.stdout.writeln(result.report);
-        return result.ok ? ExitProtocol.success : ExitProtocol.drift;
-      default:
-        context.stderr.writeln(_usage);
-        return ExitProtocol.usage;
-    }
-  },
-);
+      }
+      // The single source of truth: one typed ProofReport from the same
+      // chain walk the text form renders, so `--json` and the terminal
+      // output can never disagree about the verdict.
+      final report = await runner.runReport(projectRoot: base, strict: strict);
+      if (asJson) {
+        context.stdout.writeln(jsonEncode(_wireReport(report)));
+      } else {
+        _writeTextReport(report, out: context.stdout, err: context.stderr);
+      }
+      return report.passed ? ExitProtocol.success : ExitProtocol.failure;
+    case 'boundary':
+      final findings = BoundaryHygieneAuditor(root: base).audit();
+      for (final warning in findings.where((f) => !runner.isViolation(f))) {
+        context.stderr.writeln('proof: warning: ${warning.reportLine}');
+      }
+      final violations = runner.violationsOf(findings);
+      if (violations.isEmpty) {
+        context.stdout.writeln('proof boundary: OK');
+        return ExitProtocol.success;
+      }
+      context.stderr.writeln(
+        'proof boundary: ${violations.length} violation(s):',
+      );
+      for (final v in violations) {
+        context.stderr.writeln('  ${v.reportLine}');
+      }
+      return ExitProtocol.failure;
+    case 'skew':
+      final result = SkewContract(root: base).run();
+      context.stdout.writeln(result.report);
+      return result.ok ? ExitProtocol.success : ExitProtocol.drift;
+    default:
+      context.stderr.writeln(_usage);
+      return ExitProtocol.usage;
+  }
+}
 
 /// Runs the consumer-application audit (`--app`) and maps it onto the exit
 /// codes: a finding fails the run, a clean tree passes.
@@ -155,16 +179,7 @@ int _runAppAudit({
   return report.passed ? ExitProtocol.success : ExitProtocol.failure;
 }
 
-/// The value of the [flag] argument, or `null` when it is absent.
-///
-/// The grammar already proved the value exists: [rejectUnknownFlags] consumed
-/// it, so an index read is safe here.
-String? _flagValue(List<String> args, String flag) {
-  final index = args.indexOf(flag);
-  if (index < 0) return null;
-  return args[index + 1];
-}
-
+/// The usage text for the `proof` family.
 const _usage =
     'usage: zfa proof <check|boundary|skew> [-C <project>] [--strict] '
     '[--json] [--app <path>]\n'

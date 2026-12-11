@@ -11,7 +11,6 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import 'cli_runner.dart';
-import 'strict_args.dart';
 import 'binary_staleness.dart';
 import 'exit_protocol.dart';
 import 'process_manager.dart';
@@ -25,20 +24,11 @@ CliCommand verifyCommand({ZfaProcessManager? processManager}) {
   return CliCommand(
     name: 'verify',
     usage: 'gate a project: dart pub get + analyze + test',
-    run: (args, context) async => _run(args, context, processes),
+    execute: (results, context) async => _run(context, processes),
   );
 }
 
-Future<int> _run(
-  List<String> args,
-  CliRunContext context,
-  ZfaProcessManager processes,
-) async {
-  rejectUnknownFlags(args, allowed: const {'--help', '-h'});
-  if (args.contains('--help') || args.contains('-h')) {
-    context.stdout.writeln('usage: zfa verify [-C <project>]');
-    return ExitProtocol.success;
-  }
+Future<int> _run(CliRunContext context, ZfaProcessManager processes) async {
   final base = context.cwd ?? CliRunner.defaultCwd();
   final pubspec = File(p.join(base, 'pubspec.yaml'));
   if (!pubspec.existsSync()) {

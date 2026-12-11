@@ -12,7 +12,7 @@ void main() {
     expect(ZfaExecutable.isDartScript('a.dart'), isTrue);
     expect(isVmExecutableName('dart'), isTrue);
     expect(BinaryStaleness.shortCommit('abcdefghijklm'), 'abcdefghijkl');
-    expect(CliInvocation.parse(const []).command, 'help');
+    expect(CliRunner.defaultCwd(), isNotEmpty);
   });
 
   test('the process seam is exported', () {

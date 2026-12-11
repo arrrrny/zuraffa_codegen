@@ -127,7 +127,12 @@ void main() {
       );
 
       expect(code, ExitProtocol.usage);
-      expect(err.toString(), contains('unknown entity subcommand "destroy"'));
+      expect(
+        err.toString(),
+        contains(
+          'Could not find a subcommand named "destroy" for "zfa entity"',
+        ),
+      );
     });
 
     test(

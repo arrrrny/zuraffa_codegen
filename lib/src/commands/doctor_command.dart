@@ -14,7 +14,6 @@ library;
 
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
-import 'package:zuraffa_codegen/src/cli/strict_args.dart';
 import 'package:zuraffa_codegen/src/cli/path_shadow.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 import 'package:zuraffa_codegen/src/skew/skew_contract.dart';
@@ -27,21 +26,15 @@ import 'package:zuraffa_codegen/src/skew/skew_contract.dart';
 CliCommand doctorCommand({PathShadow? shadow}) => CliCommand(
   name: 'doctor',
   usage: 'run the proof chain + three-layer skew health check',
-  run: (args, context) async {
-    rejectUnknownFlags(args, allowed: const {'--strict', '--help', '-h'});
-    if (args.contains('--help') || args.contains('-h')) {
-      context.stdout.writeln(
-        'usage: zfa doctor [-C <project>] [--strict]\n'
-        '\n'
-        'Runs the proof chain (boundary + receipts) and the three-layer skew\n'
-        'check. Exit codes: 0 clean, 1 proof failure, 2 a required layer is\n'
-        'unavailable, 3 a layer is resolved but skewed.\n'
-        '  --strict   treat an unresolved optional Layer 3 package as a failure\n'
-        '             instead of reporting it as skipped',
-      );
-      return ExitProtocol.success;
-    }
-    final strict = args.contains('--strict');
+  configure: (parser) => parser.addFlag(
+    'strict',
+    negatable: false,
+    help:
+        'treat an unresolved optional Layer 3 package as a failure '
+        'instead of reporting it as skipped',
+  ),
+  execute: (results, context) async {
+    final strict = results['strict'] as bool;
     final base = context.cwd ?? CliRunner.defaultCwd();
 
     final shadowFinding = await (shadow ?? PathShadow()).detect();

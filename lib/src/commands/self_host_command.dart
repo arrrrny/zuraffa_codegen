@@ -11,6 +11,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:args/args.dart';
 import 'package:path/path.dart' as p;
 
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
@@ -31,115 +32,156 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
   name: 'self-host',
   usage: 'emit or verify the Layer 3 zuraffa + zuraffa_flutter packages',
-  run: (args, context) async {
-    final sub = args.isEmpty ? 'help' : args.first;
-    final rest = args.length > 1 ? args.sublist(1) : <String>[];
-    // Grammar errors throw CliUsageException so the runner funnel renders the
-    // standard `--> fix: run `zfa self-host --help`` line uniformly, whether the
-    // bad flag sits in the subcommand position or after a valid subcommand.
-    final options = _Options.parse(rest);
-    // Reject flags that do not apply to the chosen subcommand rather than
-    // parsing and silently ignoring them (e.g. `emit --strict`).
-    if (sub == 'emit' && options.strict) {
-      context.stderr.writeln('self-host: --strict applies only to verify');
-      return ExitProtocol.usage;
-    }
-    if ((sub == 'help' || sub == '--help') && options.strict) {
-      context.stderr.writeln('self-host: --strict applies only to verify');
-      return ExitProtocol.usage;
-    }
-    final barrel =
-        coreBarrelPath ?? options.coreBarrel ?? _resolveCoreBarrel(context.cwd);
-    if (barrel == null || !File(barrel).existsSync()) {
-      context.stderr.writeln(
-        'self-host: zuraffa_core allowlist barrel not found'
-        '${barrel == null ? '' : ' at $barrel'}',
-      );
-      context.stderr.writeln(
-        ExitProtocol.fixLine(
-          'pass --core-barrel <path> or run from a resolved package',
-        ),
-      );
-      return ExitProtocol.usage;
-    }
+  execute: (results, context) async {
+    context.stdout.writeln(_verifyHelp);
+    return ExitProtocol.success;
+  },
+  children: [
+    CliCommand(
+      name: 'emit',
+      usage: 'generate the Layer 3 zuraffa + zuraffa_flutter packages',
+      configure: _configureSelfHost,
+      execute: (results, context) =>
+          _run(results, context, sub: 'emit', coreBarrelPath: coreBarrelPath),
+    ),
+    CliCommand(
+      name: 'verify',
+      usage: 're-emit and diff against the target checkouts',
+      configure: (parser) => _configureSelfHost(parser, verify: true),
+      execute: (results, context) =>
+          _run(results, context, sub: 'verify', coreBarrelPath: coreBarrelPath),
+    ),
+  ],
+);
 
-    final manifest = ManifestReader(coreBarrelPath: barrel).read();
-    final zuraffaDir =
-        options.zuraffaDir ?? p.join(context.cwd ?? '.', 'zuraffa');
-    final flutterDir =
-        options.flutterDir ?? p.join(context.cwd ?? '.', 'zuraffa_flutter');
-    final axes = options.axes ?? SelfHostAxis.all;
+/// Declares the options the self-host operations read.
+///
+/// [verify] adds `--strict`; `emit` does not declare it, so `emit --strict`
+/// stays a grammar error instead of being silently ignored.
+void _configureSelfHost(ArgParser parser, {bool verify = false}) {
+  parser
+    ..addOption('zuraffa', help: 'target checkout for the zuraffa package')
+    ..addOption('zuraffa-flutter', help: 'target checkout for zuraffa_flutter')
+    ..addOption(
+      'core-barrel',
+      help: 'path to the zuraffa_core allowlist barrel',
+    )
+    ..addOption(
+      'axes',
+      help:
+          'comma-separated axis selection (capability, persistence, link, '
+          'di, testing, route, sync; absent = all)',
+    );
+  if (verify) {
+    parser.addFlag(
+      'strict',
+      negatable: false,
+      help:
+          'also flag extra files under the target lib/ the emitter never '
+          'produced',
+    );
+  }
+}
 
-    switch (sub) {
-      case 'emit':
-        await _writePackage(
-          ZuraffaPackageEmitter().emit(manifest, axes: axes),
-          zuraffaDir,
-        );
-        await _writePackage(
-          ZuraffaFlutterPackageEmitter().emit(manifest),
-          flutterDir,
-        );
-        context.stdout.writeln(
-          'self-host emit: zuraffa (${manifest.capabilities.length} '
-          'capabilities) + zuraffa_flutter '
-          '(${manifest.bridges.length} bridges)${_axesSuffix(axes)} -> '
-          '$zuraffaDir, $flutterDir',
-        );
-        return ExitProtocol.success;
-      case 'verify':
-        if (options.help) {
-          context.stdout.writeln(_verifyHelp);
-          return ExitProtocol.success;
-        }
-        final result = await SelfHostVerifier().verify(
-          manifest: manifest,
-          zuraffaDir: zuraffaDir,
-          zuraffaFlutterDir: flutterDir,
-          strict: options.strict,
-          axes: axes,
-        );
-        if (result.outcome == VerifyOutcome.notV8Target) {
-          context.stderr.writeln('self-host verify: ${result.message}');
-          context.stderr.writeln(
-            ExitProtocol.fixLine(
-              'run against a v8 Layer 3 checkout (zuraffa / zuraffa_flutter '
-              'generated by `zfa self-host emit`)',
-            ),
-          );
-          return ExitProtocol.usage;
-        }
-        if (result.ok) {
-          context.stdout.writeln('self-host verify: OK (byte-identical)');
-          return ExitProtocol.success;
-        }
+Future<int> _run(
+  ArgResults results,
+  CliRunContext context, {
+  required String sub,
+  String? coreBarrelPath,
+}) async {
+  final barrel =
+      coreBarrelPath ??
+      results['core-barrel'] as String? ??
+      _resolveCoreBarrel(context.cwd);
+  if (barrel == null || !File(barrel).existsSync()) {
+    context.stderr.writeln(
+      'self-host: zuraffa_core allowlist barrel not found'
+      '${barrel == null ? '' : ' at $barrel'}',
+    );
+    context.stderr.writeln(
+      ExitProtocol.fixLine(
+        'pass --core-barrel <path> or run from a resolved package',
+      ),
+    );
+    return ExitProtocol.usage;
+  }
+
+  final manifest = ManifestReader(coreBarrelPath: barrel).read();
+  final zuraffaDir =
+      results['zuraffa'] as String? ?? p.join(context.cwd ?? '.', 'zuraffa');
+  final flutterDir =
+      results['zuraffa-flutter'] as String? ??
+      p.join(context.cwd ?? '.', 'zuraffa_flutter');
+  final axesRaw = results['axes'] as String?;
+  final Set<SelfHostAxis> axes;
+  if (axesRaw == null) {
+    axes = SelfHostAxis.all;
+  } else {
+    try {
+      axes = SelfHostAxis.parse(axesRaw);
+    } on SelfHostAxisFormatException catch (error) {
+      throw CliUsageException('self-host: ${error.message}');
+    }
+  }
+
+  switch (sub) {
+    case 'emit':
+      await _writePackage(
+        ZuraffaPackageEmitter().emit(manifest, axes: axes),
+        zuraffaDir,
+      );
+      await _writePackage(
+        ZuraffaFlutterPackageEmitter().emit(manifest),
+        flutterDir,
+      );
+      context.stdout.writeln(
+        'self-host emit: zuraffa (${manifest.capabilities.length} '
+        'capabilities) + zuraffa_flutter '
+        '(${manifest.bridges.length} bridges)${_axesSuffix(axes)} -> '
+        '$zuraffaDir, $flutterDir',
+      );
+      return ExitProtocol.success;
+    case 'verify':
+      final result = await SelfHostVerifier().verify(
+        manifest: manifest,
+        zuraffaDir: zuraffaDir,
+        zuraffaFlutterDir: flutterDir,
+        strict: results['strict'] == true,
+        axes: axes,
+      );
+      if (result.outcome == VerifyOutcome.notV8Target) {
+        context.stderr.writeln('self-host verify: ${result.message}');
         context.stderr.writeln(
-          'self-host verify: DRIFT in ${result.drifted.length} file(s):',
-        );
-        for (final path in result.drifted) {
-          context.stderr.writeln('  $path');
-        }
-        context.stderr.writeln(
-          ExitProtocol.fixLine('run `zfa self-host emit` to regenerate'),
-        );
-        return ExitProtocol.drift;
-      case 'help':
-      case '--help':
-        context.stdout.writeln(_verifyHelp);
-        return ExitProtocol.success;
-      default:
-        if (sub.startsWith('-')) {
-          throw CliUsageException('self-host: unknown option $sub');
-        }
-        context.stderr.writeln(
-          'usage: zfa self-host <emit|verify> '
-          '[--zuraffa <dir>] [--zuraffa-flutter <dir>] '
-          '[--core-barrel <path>] [--strict] [--axes <list>]',
+          ExitProtocol.fixLine(
+            'run against a v8 Layer 3 checkout (zuraffa / zuraffa_flutter '
+            'generated by `zfa self-host emit`)',
+          ),
         );
         return ExitProtocol.usage;
-    }
-  },
-);
+      }
+      if (result.ok) {
+        context.stdout.writeln('self-host verify: OK (byte-identical)');
+        return ExitProtocol.success;
+      }
+      context.stderr.writeln(
+        'self-host verify: DRIFT in ${result.drifted.length} file(s):',
+      );
+      for (final path in result.drifted) {
+        context.stderr.writeln('  $path');
+      }
+      context.stderr.writeln(
+        ExitProtocol.fixLine('run `zfa self-host emit` to regenerate'),
+      );
+      return ExitProtocol.drift;
+    default:
+      context.stderr.writeln(
+        'usage: zfa self-host <emit|verify> '
+        '[--zuraffa <dir>] [--zuraffa-flutter <dir>] '
+        '[--core-barrel <path>] [--strict] [--axes <list>]',
+      );
+      return ExitProtocol.usage;
+  }
+}
 
 /// The `zfa self-host verify --help` text.
 const String _verifyHelp =
@@ -184,109 +226,6 @@ Future<void> _writePackage(
     final file = File(p.join(rootDir, op.path));
     await file.parent.create(recursive: true);
     await file.writeAsString(op.content!);
-  }
-}
-
-/// The parsed `--zuraffa` / `--zuraffa-flutter` / `--core-barrel` / `--axes`
-/// options.
-class _Options {
-  const _Options({
-    this.zuraffaDir,
-    this.flutterDir,
-    this.coreBarrel,
-    this.strict = false,
-    this.help = false,
-    this.axes,
-  });
-
-  final String? zuraffaDir;
-  final String? flutterDir;
-  final String? coreBarrel;
-
-  /// Whether `--strict` was passed (extra-file gate on `verify`).
-  final bool strict;
-
-  /// Whether `--help` was passed (print the `verify` usage and exit 0).
-  final bool help;
-
-  /// The stated axis selection, or `null` when `--axes` was absent (which
-  /// means every axis — today's whole-facade emission, issue #201).
-  final Set<SelfHostAxis>? axes;
-
-  /// Parses [args], throwing [CliUsageException] on a grammar error.
-  ///
-  /// A token that does not start with `--` is a stray positional and is
-  /// rejected as such (rather than being mistaken for a flag missing its
-  /// value). Both `--flag value` and `--flag=value` forms are accepted for
-  /// value-taking flags; `--strict` and `--help` are boolean and take none.
-  /// Every grammar error throws so the [CliRunner] funnel prints the standard
-  /// per-command `--> fix:` line (issue #134 review), and an axis name outside
-  /// the vocabulary throws through that same funnel instead of being ignored
-  /// (issue #201).
-  static _Options parse(List<String> args) {
-    String? zuraffa;
-    String? flutter;
-    String? core;
-    Set<SelfHostAxis>? axes;
-    var strict = false;
-    var help = false;
-    for (var i = 0; i < args.length; i++) {
-      final arg = args[i];
-      if (!arg.startsWith('--')) {
-        throw CliUsageException('self-host: unexpected argument $arg');
-      }
-      final eq = arg.indexOf('=');
-      final name = eq < 0 ? arg : arg.substring(0, eq);
-      final inline = eq < 0 ? null : arg.substring(eq + 1);
-      // Boolean flags take no value; `--strict=…` is a grammar error.
-      if (name == '--strict' || name == '--help') {
-        if (inline != null) {
-          throw CliUsageException('self-host: $name takes no value');
-        }
-        if (name == '--strict') strict = true;
-        if (name == '--help') help = true;
-        continue;
-      }
-      final String value;
-      if (inline != null) {
-        value = inline;
-      } else {
-        if (i + 1 >= args.length) {
-          throw CliUsageException('self-host: missing value after $name');
-        }
-        value = args[++i];
-      }
-      switch (name) {
-        case '--zuraffa':
-          zuraffa = value;
-        case '--zuraffa-flutter':
-          flutter = value;
-        case '--core-barrel':
-          core = value;
-        case '--axes':
-          axes = _parseAxes(value);
-        default:
-          throw CliUsageException('self-host: unknown option $name');
-      }
-    }
-    return _Options(
-      zuraffaDir: zuraffa,
-      flutterDir: flutter,
-      coreBarrel: core,
-      strict: strict,
-      help: help,
-      axes: axes,
-    );
-  }
-
-  /// Parses one `--axes` value, rethrowing a vocabulary refusal as the
-  /// command's usage error.
-  static Set<SelfHostAxis> _parseAxes(String value) {
-    try {
-      return SelfHostAxis.parse(value);
-    } on SelfHostAxisFormatException catch (error) {
-      throw CliUsageException('self-host: ${error.message}');
-    }
   }
 }
 

@@ -48,17 +48,9 @@ import '../version.dart';
 /// is reported on stderr and the command still succeeds, so a script that reads
 /// the version off stdout keeps working.
 CliCommand versionCommand({PathShadow? shadow}) => CliCommand(
-  name: '--version',
+  name: 'version',
   usage: 'print the generator + bound layer versions',
-  run: (args, context) async {
-    if (args.contains('--help') || args.contains('-h')) {
-      context.stdout.writeln('usage: zfa --version | -v');
-      context.stdout.writeln(
-        'prints zuraffa_codegen plus the bound '
-        'zuraffa_core and zorphy versions',
-      );
-      return ExitProtocol.success;
-    }
+  execute: (results, context) async {
     context.stdout.writeln(renderVersion(cwd: context.cwd));
     final finding = await (shadow ?? PathShadow()).detect();
     if (finding != null) {
