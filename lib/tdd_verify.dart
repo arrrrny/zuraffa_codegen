@@ -654,11 +654,10 @@ BranchAudit runBranchAudit({
   ZfaProcessManager? processManager,
 }) {
   final processes = processManager ?? kLocalZfaProcessManager;
-  final root = _git(
-    repoRoot,
-    ['rev-parse', '--show-toplevel'],
-    processes,
-  ).trim();
+  final root = _git(repoRoot, [
+    'rev-parse',
+    '--show-toplevel',
+  ], processes).trim();
   if (root.isEmpty) {
     throw ZfaMisuseError(
       'tdd verify: $repoRoot is not inside a git repository',
