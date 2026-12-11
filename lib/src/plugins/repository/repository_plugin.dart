@@ -30,6 +30,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
     this.store = false,
     this.persistence,
     this.sync = false,
+    this.keyType = 'String',
   });
 
   /// The entity type names to emit repositories for.
@@ -43,6 +44,13 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
 
   /// Whether writes enqueue their delta through the outbox.
   final bool sync;
+
+  /// The Dart type of the entity's principal key.
+  ///
+  /// The outbox is generic over the entity AND its key type, so this is what
+  /// narrows `ZfaSyncOutbox<Entity, Object>` to the real key and lets the
+  /// generated `<Entity>OutboxCodec` implement `ZfaOutboxCodec<Entity, K>`.
+  final String keyType;
 
   @override
   String get id => 'repository';
@@ -95,9 +103,29 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
               '../../domain/repositories/${path}_repository.dart',
             ),
           ])
-          ..body.add(StoreBindingFactory.dataSource(entity, sync: sync)),
+          ..body.add(
+            StoreBindingFactory.dataSource(
+              entity,
+              sync: sync,
+              keyType: keyType,
+            ),
+          ),
       ),
     );
+    if (sync) {
+      yield generatedFile(
+        path: 'lib/src/sync/${path}_outbox_codec.dart',
+        spec: Library(
+          (b) => b
+            ..directives.addAll([
+              Directive.import(SpecUrls.zorphyAnnotation),
+              Directive.import(SpecUrls.zuraffaCore),
+              Directive.import('../domain/entities/$path/$path.dart'),
+            ])
+            ..body.add(StoreBindingFactory.outboxCodec(entity, keyType)),
+        ),
+      );
+    }
     if (mechanism == null) return;
     yield generatedFile(
       path: 'lib/src/di/${path}_registration.dart',
@@ -109,9 +137,15 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
               show: ['ZfaContainer', ..._facadeShows(mechanism, sync)],
             ),
             Directive.import('../domain/entities/$path/$path.dart'),
+            if (sync) Directive.import('../sync/${path}_outbox_codec.dart'),
           ])
           ..body.add(
-            StoreBindingFactory.registration(entity, mechanism, sync: sync),
+            StoreBindingFactory.registration(
+              entity,
+              mechanism,
+              sync: sync,
+              keyType: keyType,
+            ),
           ),
       ),
     );
@@ -128,6 +162,9 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
   List<String> _facadeShows(StorePersistence mechanism, bool sync) => [
     mechanism.adapterClassName,
     if (mechanism.requiresRows) 'PersistentStoreRows',
+    // The hydration failure is folded through the kernel's `Result`, and the
+    // registration returns it to the caller instead of throwing.
+    if (mechanism.requiresRows) ...['Result', 'AppFailure'],
     if (sync) 'ZfaSyncOutbox',
   ];
 

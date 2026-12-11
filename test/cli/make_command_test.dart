@@ -472,7 +472,7 @@ void storeAxisTests() {
         File(
           '${root.path}/lib/src/data/datasources/store_product_data_source.dart',
         ).readAsStringSync(),
-        contains('ZfaSyncOutbox<Product, Object>'),
+        contains('ZfaSyncOutbox<Product, String>'),
       );
     });
 

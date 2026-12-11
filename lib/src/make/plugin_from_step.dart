@@ -40,6 +40,7 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
         store: _boolFlag(step, 'store'),
         persistence: _persistenceFlag(step),
         sync: _boolFlag(step, 'sync'),
+        keyType: _principalKeyType(step),
       );
     case 'usecase':
       return UseCasePlugin(usecases: [_useCaseSpec(step)], root: root);
@@ -375,6 +376,22 @@ Map<String, Object?> _mergeDefaults(MakeStep step) => {
 /// The flag is absent unless the payload names it, so a step without the axis
 /// keeps the emission it had before the axis existed.
 bool _boolFlag(MakeStep step, String key) => step.spec[key] == true;
+
+/// The Dart type of the entity's principal key, from the step payload.
+///
+/// A repository step carries no entity source, so the key type comes from the
+/// same `principalKey` / `fields` spec an entity step declares, defaulting to
+/// the `id: String` shape every default spec uses. The outbox and its codec are
+/// generic over this type, so a wrong answer is a compile error in the emitted
+/// app, never a silent widening back to `Object`.
+String _principalKeyType(MakeStep step) {
+  final raw = step.spec['principalKey'];
+  final principalKey = raw is String && raw.isNotEmpty ? raw : 'id';
+  for (final field in _fieldsFrom(step.spec['fields'])) {
+    if (field.name == principalKey) return field.type;
+  }
+  return 'String';
+}
 
 /// The `persistence` axis: the mechanism the DI registration resolves.
 ///
