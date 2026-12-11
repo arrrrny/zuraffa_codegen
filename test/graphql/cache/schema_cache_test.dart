@@ -251,7 +251,7 @@ void main() {
   });
 
   test('write rejects a data value that is not an object', () {
-    // The envelope normalizer must classify `data` by what it IS: a
+    // The envelope extraction must classify `data` by what it IS: a
     // non-object `data` is not an envelope, so the failure surfaces as the
     // typed SchemaCacheError rather than a raw member lookup on the value.
     expect(
