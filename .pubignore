@@ -15,3 +15,5 @@ mutation-out/lib/
 coverage/
 build/
 mutation-ratchet-survivors.md
+
+mutation-test-report/
