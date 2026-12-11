@@ -516,6 +516,40 @@ ZfaTaskRecord _task({
   leaseExpiresAtMillis: leaseExpiresAtMillis,
 );
 
+final class _DemoIntent {
+  const _DemoIntent(this.id);
+
+  final String id;
+}
+
+ZfaTaskPhase<Object?, Object?> _phase(
+  String name, {
+  required Future<Result<Object?, AppFailure>> Function() body,
+  Future<Result<void, AppFailure>> Function()? compensate,
+}) => ZfaTaskPhase<Object?, Object?>(
+  name: name,
+  decodeInput: (wire) => wire['n'],
+  encodeInput: (input) => <String, Object?>{'n': input},
+  decodeOutput: (wire) => wire['n'],
+  encodeOutput: (output) => <String, Object?>{'n': output},
+  execute: (input, runtime) => body(),
+  compensate: compensate == null
+      ? null
+      : (output, runtime) => compensate(),
+);
+
+ZfaTask<_DemoIntent, int> _compensatingTask(
+  List<ZfaTaskPhase<Object?, Object?>> phases,
+) => ZfaTask<_DemoIntent, int>(
+  name: 'compensating',
+  version: 1,
+  input: const _DemoIntent('i'),
+  extractIdentity: (intent) => <String, Object?>{'id': intent.id},
+  encodeInitialInput: (intent) => <String, Object?>{'n': 0, 'id': intent.id},
+  decodeFinalOutput: (wire) => wire['n']! as int,
+  phases: phases,
+);
+
 void main() {
   final failure = AppFailure.storage(message: 'injected');
 
@@ -704,6 +738,50 @@ void main() {
       await storage.saveCheckpoint(checkpoint, ownerId: 'new'),
       isTrue,
     );
+  });
+
+  test('a failed compensation parks and a re-entrant resume completes it',
+      () async {
+    final storage = InMemoryTaskStorage();
+    final clock = ZfaVirtualClock(0);
+    final context = ZfaContext.root(clock: clock);
+    var compensations = 0;
+    final task = _compensatingTask(<ZfaTaskPhase<Object?, Object?>>[
+      _phase(
+        'one',
+        body: () async => const Ok<Object?, AppFailure>(1),
+        compensate: () async {
+          compensations++;
+          if (compensations == 1) throw StateError('refund failed');
+          return const Ok<void, AppFailure>(null);
+        },
+      ),
+      _phase(
+        'two',
+        body: () async => throw AppFailure.storage(message: 'ledger down'),
+      ),
+    ]);
+
+    final first = await ZfaTaskRunner(
+      storage: storage,
+      ownerId: 'a',
+    ).runOrResume(task, context);
+    expect(first.errorOrNull, isA<CompositeAbortFailure>());
+    expect(
+      (await storage.loadTask(task.taskId))!.status,
+      ZfaTaskStatus.compensationFailed,
+    );
+
+    final resumed = await ZfaTaskRunner(
+      storage: storage,
+      ownerId: 'b',
+    ).runOrResume(task, context);
+    expect(resumed.errorOrNull?.code, 'interrupted_compensated');
+    expect(
+      (await storage.loadTask(task.taskId))!.status,
+      ZfaTaskStatus.aborted,
+    );
+    expect(compensations, 2, reason: 'only the outstanding compensation runs');
   });
 
   test('the durable differential converges a faulted and a clean world',
