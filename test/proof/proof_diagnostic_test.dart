@@ -198,6 +198,24 @@ void main() {
       );
     });
 
+    test('byCode counts each code and orders the map by code', () {
+      final report = ProofReport(
+        projectRoot: '/tmp/app',
+        strict: false,
+        passed: false,
+        diagnostics: [
+          _error(code: 'ZFA013'),
+          _error(code: 'ZFA009'),
+          _warning(code: 'ZFA009'),
+        ],
+      );
+      expect(report.byCode, {'ZFA009': 2, 'ZFA013': 1});
+      expect(report.byCode.keys.toList(), [
+        'ZFA009',
+        'ZFA013',
+      ], reason: 'the same tree must serialize the same bytes every run');
+    });
+
     test('a clean run says PASS with an empty summary', () {
       final json = ProofReport(
         projectRoot: '/tmp/app',

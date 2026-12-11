@@ -78,7 +78,6 @@ lib/src/make/plugin_from_step.dart	widening backlog: 41 measured mutants, unswep
 lib/src/proof/boundary_hygiene_auditor.dart	widening backlog: 387 measured mutants, unswept until they are killed (#184)
 lib/src/proof/identity_determinism.dart	widening backlog: 64 measured mutants, unswept until they are killed (#184)
 lib/src/proof/proof_chain_runner.dart	widening backlog: 118 measured mutants, unswept until they are killed (#184)
-lib/src/proof/proof_diagnostic.dart	widening backlog: 6 measured mutants, unswept until they are killed (#184)
 lib/src/proof/receipt_verifier.dart	widening backlog: 21 measured mutants, unswept until they are killed (#184)
 lib/src/skew/package_config_reader.dart	widening backlog: 17 measured mutants, unswept until they are killed (#184)
 lib/src/skew/skew_contract.dart	widening backlog: 40 measured mutants, unswept until they are killed (#184)
