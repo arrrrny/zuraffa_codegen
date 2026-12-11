@@ -16,11 +16,73 @@ library;
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zuraffa_mutation_gate/zuraffa_mutation_gate.dart';
 
 const String _scopeManifests = 'mutation-scope.xml';
 const String _catalogManifest = 'mutation-scope-catalog.xml';
 const String _diBootstrapManifest = 'mutation-scope-di-bootstrap.xml';
 const String _exemptRegistry = 'mutation-scope-exempt.txt';
+
+/// Every `mutation-*.xml` manifest committed at the repository root.
+///
+/// Discovered, never listed: a new manifest is a new scope declaration, and a
+/// hardcoded list would let it land unswept by simply not being on the list.
+List<String> committedManifests() =>
+    Directory('.')
+        .listSync()
+        .whereType<File>()
+        .map((file) => file.uri.pathSegments.last)
+        .where((name) => RegExp(r'^mutation-.*\.xml$').hasMatch(name))
+        .toList()
+      ..sort();
+
+/// Directories whose files count as automation: a workflow or a script.
+const List<String> automationRoots = <String>['.github/workflows', 'scripts'];
+
+/// What a file must contain to count as SWEEPING a manifest it names.
+///
+/// A manifest named in a comment or a diff predicate is not a sweep: the
+/// catalog and di-bootstrap manifests were already named by
+/// `scripts/mutation_scope_delta.sh` while no job ever swept them (#399). Only
+/// a name that sits beside the sweep itself counts.
+const List<String> sweepMarkers = <String>['mutation_test', '--run', '--scope'];
+
+/// The text of every automation file under [automationRoots], by path.
+Map<String, String> automationSources() {
+  final sources = <String, String>{};
+  for (final root in automationRoots) {
+    final directory = Directory(root);
+    if (!directory.existsSync()) continue;
+    for (final entity in directory.listSync()) {
+      if (entity is! File) continue;
+      sources[entity.path.replaceAll(r'\', '/')] = entity.readAsStringSync();
+    }
+  }
+  return sources;
+}
+
+/// The manifests a sweeping automation file names.
+Set<String> sweptManifests(
+  Map<String, String> sources,
+  Iterable<String> manifests,
+) {
+  final swept = <String>{};
+  for (final source in sources.values) {
+    if (!sweepMarkers.any(source.contains)) continue;
+    for (final manifest in manifests) {
+      if (source.contains(manifest)) swept.add(manifest);
+    }
+  }
+  return swept;
+}
+
+/// The files a manifest entry declares: a literal path, or a `*` glob.
+Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
+  final normalized = MutationScope.normalizePath(entry);
+  if (!normalized.contains('*')) return {normalized};
+  final pattern = MutationScope.globToRegExp(normalized);
+  return candidates.where(pattern.hasMatch).toSet();
+}
 
 /// The most registry entries this repo may declare (AGENTS.md rule 13).
 ///
@@ -354,6 +416,83 @@ void main() {
             'contract suite. Re-run `dart run build_runner build '
             '--delete-conflicting-outputs`.',
       );
+    });
+  });
+
+  // Issue #399: a manifest nothing sweeps is a scope declaration that buys no
+  // coverage. The catalog, di-bootstrap and graphql manifests sat in exactly
+  // that state while 36 hand-written sources were "covered" on paper.
+  group('mutation scope automation (issue #399)', () {
+    test('every manifest that declares a hand-written source is swept by automation', () {
+      final manifests = committedManifests();
+      expect(
+        manifests,
+        containsAll(<String>[
+          _scopeManifests,
+          _catalogManifest,
+          _diBootstrapManifest,
+          'mutation-graphql.config.xml',
+        ]),
+        reason:
+            'the manifest set this test judges changed; if a manifest was '
+            'renamed, rename it here too, never drop it silently',
+      );
+
+      final swept = sweptManifests(automationSources(), manifests);
+
+      // A source can be declared by more than one manifest; it is covered when
+      // ANY manifest that declares it is swept.
+      final owners = <String, Set<String>>{};
+      for (final manifest in manifests) {
+        final xml = File(manifest).readAsStringSync();
+        for (final entry in scopedTargets(xml)) {
+          for (final path in resolveManifestEntry(entry, libFiles)) {
+            (owners[path] ??= <String>{}).add(manifest);
+          }
+        }
+      }
+
+      final orphaned =
+          owners.entries
+              .where((entry) => entry.value.intersection(swept).isEmpty)
+              .map((entry) => '${entry.key} (${entry.value.join(', ')})')
+              .toList()
+            ..sort();
+
+      expect(
+        orphaned,
+        isEmpty,
+        reason:
+            'These hand-written sources are declared in a manifest that no '
+            'workflow or script ever sweeps, so their mutants are neither '
+            'killed nor reported. Add the manifest to a sweeping automation '
+            'file (the nightly lane is .github/workflows/mutation-secondary.yaml '
+            'through scripts/mutation_secondary.sh), or promote the file into '
+            'a manifest that is already swept: $orphaned',
+      );
+    });
+
+    test('the nightly lane rotates over every unswept manifest', () {
+      final script = File('scripts/mutation_secondary.sh');
+      expect(
+        script.existsSync(),
+        isTrue,
+        reason: 'the nightly sweep script is missing',
+      );
+      final source = script.readAsStringSync();
+      for (final manifest in <String>[
+        _catalogManifest,
+        _diBootstrapManifest,
+        'mutation-graphql.config.xml',
+      ]) {
+        expect(
+          source,
+          contains(manifest),
+          reason:
+              '$manifest is not in the nightly rotation, so it would never be '
+              'swept even though the lane exists',
+        );
+      }
     });
   });
 }

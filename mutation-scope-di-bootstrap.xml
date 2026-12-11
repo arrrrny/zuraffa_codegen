@@ -4,12 +4,18 @@
   (ZCG-011 / issue #106).
 
   The Layer 3 self_host factories are mutated operator by operator
-  (true<->false, ==<->!=, first hit per file) and every mutant must die. The
-  DI & bootstrap factory's golden pins the `constant = true` -> `false` flip
-  and the `artifact == …` import-selection flip, so a surviving mutant means a
-  behaviour no test asserts. Run with
+  (true<->false, ==<->!=, first hit per file) and every mutant must die.
 
-      dart run tool/mutation_gate.dart --scope mutation-scope-di-bootstrap.xml --strict
+  WHO ENFORCES "every mutant must die": the nightly `Mutation secondary sweep`
+  (.github/workflows/mutation-secondary.yaml). It sweeps this manifest on its
+  night through scripts/mutation_secondary.sh, grades the report with the
+  shared gate, and files one issue per surviving mutant. This manifest is NOT
+  part of the pull-request gate: `dart test test/self_host` costs about a
+  minute and a half per mutant, so the sweep runs overnight, sharded by file.
+
+  Run it by hand with
+
+      bash scripts/mutation_secondary.sh --manifest mutation-scope-di-bootstrap.xml
 
   The test command covers the paired tests of every targeted file, so a
   surviving mutant means a behaviour no test asserts.
