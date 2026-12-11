@@ -104,7 +104,7 @@ final class RefreshCycleScenario {
     return this;
   }
 
-  /// Re-runs the cycle after the kill over the same memo and idempotency sets.
+  /// Re-runs the cycle after the kill over the same memo and idempotency sets. One restart per run is supported.
   RefreshCycleScenario restart() {
     _restart = true;
     return this;
@@ -148,6 +148,7 @@ final class RefreshCycleScenario {
       if (!killed || !_restart) break;
       _restart = false;
     }
+    _restart = false;
     return RefreshCycleScenarioProof(
       fetchCounts: Map<int, int>.unmodifiable(_fetchCounts),
       publishCounts: Map<String, int>.unmodifiable(_publishCounts),

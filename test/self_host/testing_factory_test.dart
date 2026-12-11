@@ -209,6 +209,7 @@ final class WorldDifferentialGate {
     )
     program,
   }) async {
+    if (tasks.isEmpty) return true;
     for (final entry in tasks.entries) {
       final outbox = outboxes[entry.key];
       if (outbox == null) return false;
@@ -217,9 +218,10 @@ final class WorldDifferentialGate {
     final snapshots = <String, String>{};
     for (final entry in tasks.entries) {
       final outbox = outboxes[entry.key]!;
-      final taskWires = (await taskSnapshot(entry.value)).join('|');
-      final outboxWires = (await outboxSnapshot(outbox)).join('|');
-      snapshots[entry.key] = '$taskWires;$outboxWires';
+      snapshots[entry.key] = zfaCanonicalJson(<String, Object?>{
+        'tasks': await taskSnapshot(entry.value),
+        'outbox': await outboxSnapshot(outbox),
+      });
     }
     final first = snapshots.values.first;
     return snapshots.values.every((snapshot) => snapshot == first);
@@ -678,9 +680,34 @@ void main() {
 
   test('delay holds the call and then forwards it', () async {
     final storage = FaultInjectingTaskStorage(InMemoryTaskStorage());
-    storage.delay(ZfaTaskStorageOp.loadTask, const Duration(milliseconds: 1));
+    storage.delay(ZfaTaskStorageOp.loadTask, const Duration(milliseconds: 20));
+    final watch = Stopwatch()..start();
     expect(await storage.loadTask('t'), isNull);
+    watch.stop();
+    expect(
+      watch.elapsed,
+      greaterThanOrEqualTo(const Duration(milliseconds: 20)),
+    );
     expect(storage.faultLog, <String>['loadTask:delay']);
+  });
+
+  test('a held fault is consumed once under concurrent callers', () async {
+    final storage = FaultInjectingTaskStorage(InMemoryTaskStorage());
+    storage.delay(ZfaTaskStorageOp.loadTask, const Duration(milliseconds: 10));
+    final results = await Future.wait([
+      storage.loadTask('a'),
+      storage.loadTask('b'),
+    ]);
+    expect(results, <Object?>[null, null]);
+    expect(storage.faultLog, <String>['loadTask:delay']);
+  });
+
+  test('fail refuses a non-positive count', () {
+    final storage = FaultInjectingTaskStorage(InMemoryTaskStorage());
+    expect(
+      () => storage.fail(ZfaTaskStorageOp.loadTask, times: 0, failure: failure),
+      throwsArgumentError,
+    );
   });
 
   test('hangUntil parks the call on a signal', () async {
@@ -822,6 +849,18 @@ void main() {
     expect(parity, isTrue);
   });
 
+  test('the durable differential treats no worlds as parity', () async {
+    final gate = WorldDifferentialGate();
+    expect(
+      await gate.runDurable(
+        tasks: const <String, ZfaTaskStorage>{},
+        outboxes: const <String, ZfaOutboxStorage>{},
+        program: (world, tasks, outbox) async {},
+      ),
+      isTrue,
+    );
+  });
+
   test('the refresh scenario memoizes fetches and publishes once per listing',
       () async {
     final listings = <Object?>[
@@ -843,6 +882,7 @@ void main() {
     expect(proof.fetchCount(seller: 1), 4);
     expect(proof.publishCount(listing: 'acme/sku-4'), 1);
     expect(proof.listings, hasLength(12));
+    expect(published, isNotEmpty);
     expect(published.values.every((count) => count == 1), isTrue);
   });
 }

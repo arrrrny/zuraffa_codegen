@@ -88,6 +88,9 @@ final class FaultInjectingIdempotencyStorage implements ZfaIdempotencyStorage {
     int times = 1,
     required AppFailure failure,
   }) {
+    if (times < 1) {
+      throw ArgumentError.value(times, 'times', 'must be positive');
+    }
     final queue = _faults.putIfAbsent(op, () => <_ArmedFault>[]);
     for (var i = 0; i < times; i++) {
       queue.add(_ArmedFault.failure(failure));
@@ -122,14 +125,13 @@ final class FaultInjectingIdempotencyStorage implements ZfaIdempotencyStorage {
     _calls.add(op);
     final queue = _faults[op];
     if (queue == null || queue.isEmpty) return null;
-    final fault = queue.first;
+    final fault = queue.removeAt(0);
     if (fault.delay != null) {
       await Future<void>.delayed(fault.delay!);
     }
     if (fault.signal != null) {
       await fault.signal!;
     }
-    queue.removeAt(0);
     if (fault.torn) {
       _faultLog.add('${op.name}:tornWrite');
       return fault;

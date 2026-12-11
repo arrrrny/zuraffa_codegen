@@ -404,6 +404,7 @@ final class TestingFactory {
         ),
       ])
       ..body = Code(
+        'if (tasks.isEmpty) return true;\n'
         'for (final entry in tasks.entries) {\n'
         '  final outbox = outboxes[entry.key];\n'
         '  if (outbox == null) return false;\n'
@@ -412,9 +413,10 @@ final class TestingFactory {
         'final snapshots = <String, String>{};\n'
         'for (final entry in tasks.entries) {\n'
         '  final outbox = outboxes[entry.key]!;\n'
-        '  final taskWires = (await taskSnapshot(entry.value)).join(\'|\');\n'
-        '  final outboxWires = (await outboxSnapshot(outbox)).join(\'|\');\n'
-        "  snapshots[entry.key] = '\$taskWires;\$outboxWires';\n"
+        '  snapshots[entry.key] = zfaCanonicalJson(<String, Object?>{\n'
+        "    'tasks': await taskSnapshot(entry.value),\n"
+        "    'outbox': await outboxSnapshot(outbox),\n"
+        '  });\n'
         '}\n'
         'final first = snapshots.values.first;\n'
         'return snapshots.values.every((snapshot) => snapshot == first);',
@@ -809,6 +811,9 @@ final class TestingFactory {
         ),
       ])
       ..body = Code(
+        'if (times < 1) {\n'
+        "  throw ArgumentError.value(times, 'times', 'must be positive');\n"
+        '}\n'
         'final queue = _faults.putIfAbsent(op, () => <_ArmedFault>[]);\n'
         'for (var i = 0; i < times; i++) {\n'
         '  queue.add(_ArmedFault.failure(failure));\n'
@@ -924,14 +929,13 @@ final class TestingFactory {
         '_calls.add(op);\n'
         'final queue = _faults[op];\n'
         'if (queue == null || queue.isEmpty) return null;\n'
-        'final fault = queue.first;\n'
+        'final fault = queue.removeAt(0);\n'
         'if (fault.delay != null) {\n'
         '  await Future<void>.delayed(fault.delay!);\n'
         '}\n'
         'if (fault.signal != null) {\n'
         '  await fault.signal!;\n'
         '}\n'
-        'queue.removeAt(0);\n'
         'if (fault.torn) {\n'
         "  _faultLog.add('\${op.name}:tornWrite');\n"
         '  return fault;\n'
@@ -1465,7 +1469,7 @@ final class TestingFactory {
             ..returns = refer('RefreshCycleScenario')
             ..docs.add(
               '/// Re-runs the cycle after the kill over the same memo and '
-              'idempotency sets.',
+              'idempotency sets. One restart per run is supported.',
             )
             ..body = Code('_restart = true;\nreturn this;'),
         ),
@@ -1522,6 +1526,7 @@ final class TestingFactory {
               '  if (!killed || !_restart) break;\n'
               '  _restart = false;\n'
               '}\n'
+              '_restart = false;\n'
               'return RefreshCycleScenarioProof(\n'
               '  fetchCounts: Map<int, int>.unmodifiable(_fetchCounts),\n'
               '  publishCounts: Map<String, int>.unmodifiable(_publishCounts),\n'
