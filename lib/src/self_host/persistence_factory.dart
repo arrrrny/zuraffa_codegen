@@ -144,7 +144,9 @@ final class PersistenceFactory {
                   ..name = '_changes'
                   ..modifier = FieldModifier.final$
                   ..type = refer('StreamController<Object?>')
-                  ..assignment = Code('StreamController<Object?>.broadcast()'),
+                  ..assignment = Code(
+                    'StreamController<Object?>.broadcast(sync: true)',
+                  ),
               ),
             ])
             ..constructors.add(
@@ -472,6 +474,18 @@ final class PersistenceFactory {
   /// between the first snapshot and the subscription was silently dropped
   /// (review #193). `onListen` runs before the consumer receives anything, so
   /// no mutation can fall in that gap.
+  ///
+  /// [_changes] is a *synchronous* broadcast controller: the snapshot is taken
+  /// when the mutation notifies, not when the async delivery runs later. With
+  /// async delivery an `upsert` followed by a `delete` before the event loop
+  /// drained re-read the post-delete store for both events, so the watcher
+  /// never saw the upserted entity (issue #401, kernel conformance suite).
+  ///
+  /// The synchronous notify means a listener runs inside the mutation call,
+  /// so its snapshot is isolated: a throwing caller-supplied filter (or a
+  /// failing store read) surfaces on the watcher's own stream via
+  /// `addError`, never as the mutation's `Result.err` or an unhandled throw
+  /// out of `patch` (review #429).
   Method _watchMethod() => Method(
     (m) => m
       ..name = 'watch'
@@ -493,7 +507,13 @@ final class PersistenceFactory {
         'late final StreamSubscription<void> subscription;\n'
         'controller.onListen = () {\n'
         '  subscription = _changes.stream.listen(\n'
-        '    (_) => controller.add(_snapshot(where)),\n'
+        '    (_) {\n'
+        '      try {\n'
+        '        controller.add(_snapshot(where));\n'
+        '      } on Object catch (error, stackTrace) {\n'
+        '        controller.addError(error, stackTrace);\n'
+        '      }\n'
+        '    },\n'
         '    onDone: () => controller.close(),\n'
         '  );\n'
         '  controller.add(_snapshot(where));\n'
