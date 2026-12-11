@@ -24,3 +24,9 @@ mutation-out/*.md
 mutation-out/*.xml
 mutation-out/lib/
 !mutation-out/shard-scope.xml
+
+# `dart run mutation_test` writes its report to `mutation-test-report/` when no
+# `-o` is given. It reached master inside an unrelated commit once (#381), so the
+# directory is ignored here: a sweep's report is evidence for the run that wrote
+# it, never a claim this repository commits.
+mutation-test-report/
