@@ -344,8 +344,30 @@ void main() {
 
       expect(code, ExitProtocol.usage);
       expect(seenArgs, isNull, reason: 'the command never ran');
-      expect(err.toString(), contains('-C'));
+      expect(err.toString(), contains('missing directory after -C'));
+      expect(err.toString(), contains('pass a directory after -C'));
       expect(err.toString(), contains('--> fix:'));
+    });
+
+    test('a lone -C is the same usage error', () async {
+      final runner = CliRunner(staleness: quietStaleness())
+        ..add(
+          CliCommand(
+            name: 'make',
+            usage: 'generate a feature',
+            execute: (results, context) async => ExitProtocol.success,
+          ),
+        );
+      final err = StringBuffer();
+
+      final code = await runner.run(
+        const ['-C'],
+        out: StringBuffer(),
+        err: err,
+      );
+
+      expect(code, ExitProtocol.usage);
+      expect(err.toString(), contains('missing directory after -C'));
     });
 
     test('the staleness warning is printed once before dispatch', () async {
