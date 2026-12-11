@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/proof/app_hygiene_auditor.dart';
 import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 
 /// The store binding must pass `zfa proof check` on its own output
@@ -43,6 +45,31 @@ void main() {
       expect(raised, isEmpty, reason: 'raised $raised on ${golden.key}');
     });
   }
+
+  test('the consumer app gate reads every emitted file as generated', () {
+    final root = Directory.systemTemp.createTempSync('zfa_repo_proof_');
+    addTearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+    });
+    for (final golden in _goldens.entries) {
+      File(p.join(root.path, golden.key))
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(
+          File('test/plugins/repository/fixtures/store_product/${golden.value}')
+              .readAsStringSync(),
+        );
+    }
+
+    final findings = AppHygieneAuditor(root: root.path).audit();
+
+    expect(
+      findings,
+      isEmpty,
+      reason:
+          'ZFA015 reads a generated file without its header as hand-written '
+          'glue:\n${findings.map((finding) => finding.message).join('\n')}',
+    );
+  });
 }
 
 /// The three emitted files, keyed by the package path the auditor reads their

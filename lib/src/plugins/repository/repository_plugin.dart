@@ -5,7 +5,6 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
-import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/factories/repository_factory.dart';
 import '../../core/builder/factories/store_binding_factory.dart';
 import '../../core/builder/shared/naming.dart';
@@ -14,6 +13,7 @@ import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
 import '../../core/transaction/file_operation.dart';
+import '../emitter_support.dart';
 
 /// Emits abstract repository contracts and their store bindings.
 class RepositoryPlugin extends ZuraffaCodegenPlugin {
@@ -73,52 +73,46 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
     bool storeBound,
   ) sync* {
     final path = snakeCase(entity);
-    yield FileOperation.create(
+    yield generatedFile(
       path: 'lib/src/domain/repositories/${path}_repository.dart',
-      content: CodeBuilderFactory.emit(
-        Library(
-          (b) => b
-            ..directives.add(Directive.import('../entities/$path/$path.dart'))
-            ..body.add(RepositoryFactory.repositoryInterface(entity)),
-        ),
+      spec: Library(
+        (b) => b
+          ..directives.add(Directive.import('../entities/$path/$path.dart'))
+          ..body.add(RepositoryFactory.repositoryInterface(entity)),
       ),
     );
     if (!storeBound) return;
-    yield FileOperation.create(
+    yield generatedFile(
       path: _dataSourcePath(path),
-      content: CodeBuilderFactory.emit(
-        Library(
-          (b) => b
-            ..directives.addAll([
-              Directive.import('dart:async'),
-              Directive.import(SpecUrls.zuraffaCore),
-              Directive.import('../../domain/entities/$path/$path.dart'),
-              Directive.import(
-                '../../domain/repositories/${path}_repository.dart',
-              ),
-            ])
-            ..body.add(StoreBindingFactory.dataSource(entity, sync: sync)),
-        ),
+      spec: Library(
+        (b) => b
+          ..directives.addAll([
+            Directive.import('dart:async'),
+            Directive.import(SpecUrls.zuraffaCore),
+            Directive.import('../../domain/entities/$path/$path.dart'),
+            Directive.import(
+              '../../domain/repositories/${path}_repository.dart',
+            ),
+          ])
+          ..body.add(StoreBindingFactory.dataSource(entity, sync: sync)),
       ),
     );
     if (mechanism == null) return;
-    yield FileOperation.create(
+    yield generatedFile(
       path: 'lib/src/di/${path}_registration.dart',
-      content: CodeBuilderFactory.emit(
-        Library(
-          (b) => b
-            ..directives.addAll([
-              Directive.import(
-                SpecUrls.zuraffa,
-                show: ['ZfaContainer', ..._facadeShows(mechanism, sync)],
-              ),
-              Directive.import('../domain/entities/$path/$path.dart'),
-              Directive.import(_dataSourceImport(path)),
-            ])
-            ..body.add(
-              StoreBindingFactory.registration(entity, mechanism, sync: sync),
+      spec: Library(
+        (b) => b
+          ..directives.addAll([
+            Directive.import(
+              SpecUrls.zuraffa,
+              show: ['ZfaContainer', ..._facadeShows(mechanism, sync)],
             ),
-        ),
+            Directive.import('../domain/entities/$path/$path.dart'),
+            Directive.import(_dataSourceImport(path)),
+          ])
+          ..body.add(
+            StoreBindingFactory.registration(entity, mechanism, sync: sync),
+          ),
       ),
     );
   }
