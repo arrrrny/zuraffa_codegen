@@ -67,6 +67,39 @@ void main() {
   );
 
   test(
+    'a flag parsed on the parent reaches the child that declares it',
+    () async {
+      final runner = ZfaCommandRunner(out: StringBuffer(), err: StringBuffer());
+      ArgResults? seen;
+      runner.addZfaCommand(
+        CliCommand(
+          name: 'group',
+          usage: 'a command group',
+          configure: (parser) => parser.addFlag('json', negatable: false),
+          children: [
+            leaf(
+              'child',
+              configure: (parser) => parser.addFlag('json', negatable: false),
+              execute: (results, _) async {
+                seen = results;
+                return ExitProtocol.success;
+              },
+            ),
+          ],
+          execute: (_, _) async => ExitProtocol.success,
+        ),
+      );
+
+      // `args` hands the child its own ArgResults; the parent's --json must
+      // still be visible, or `group --json child` silently drops it.
+      final code = await runner.run(['group', '--json', 'child']);
+
+      expect(code, ExitProtocol.success);
+      expect(seen!['json'], isTrue);
+    },
+  );
+
+  test(
     'an unknown subcommand is a usage exception naming its parent',
     () async {
       final runner = ZfaCommandRunner(out: StringBuffer(), err: StringBuffer());

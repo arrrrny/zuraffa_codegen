@@ -121,7 +121,18 @@ Future<int> _run(
   final argv = _splitValuedAxes(results.arguments);
   final base = root ?? context.cwd ?? CliRunner.defaultCwd();
   final steps = <MakeStep>[];
-  final withDeps = results['only'] != true;
+  // `--only`, `--with-deps` and `--all` are one axis: ArgParser parses each
+  // flag independently, so the last one on the command line wins here, the
+  // same fold the argv scan performed before the grammar moved onto `args`.
+  var withDeps = true;
+  for (final arg in argv) {
+    switch (arg) {
+      case '--only':
+        withDeps = false;
+      case '--with-deps' || '--all':
+        withDeps = true;
+    }
+  }
   final check = results['check'] == true;
   final dryRun = results['dry-run'] == true;
   final json = results['json'] == true;

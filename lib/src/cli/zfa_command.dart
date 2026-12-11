@@ -10,6 +10,27 @@ import 'package:args/args.dart';
 
 import 'exit_protocol.dart';
 
+/// The argv tokens that re-assert [option] with the parsed [value].
+///
+/// Used to carry an option a parent command parsed across the subcommand
+/// boundary: `args` hands a child its own [ArgResults], so `zfa proof --json
+/// check` would otherwise lose the `--json` the parent already accepted.
+List<String> optionTokens(Option option, Object? value) {
+  if (option.isFlag) {
+    // A flag parsed as false was spelled `--no-<name>`: only a negatable flag
+    // accepts that spelling, so re-assert the negation, not the bare name.
+    if (value == false) return ['--no-${option.name}'];
+    return ['--${option.name}'];
+  }
+  if (option.isMultiple) {
+    return [
+      for (final item in value as List<String>) ...['--${option.name}', item],
+    ];
+  }
+  if (value == null) return const [];
+  return ['--${option.name}', '$value'];
+}
+
 /// The invocation was grammatically wrong: the command could not run at all.
 class CliUsageException implements Exception {
   CliUsageException(this.message);
@@ -101,8 +122,9 @@ final class CliCommand {
     }
     if (children.isNotEmpty && results.rest.isNotEmpty) {
       // Flags may precede the subcommand (`proof --json check`): they are
-      // parsed here and the child is dispatched with the tail, the same split
-      // the args runner performs on the tree.
+      // parsed here and re-asserted ahead of the child's own arguments, so the
+      // child's ArgResults carries them too (`args` gives each subcommand its
+      // own results and would otherwise drop the parent's values).
       final nested = _childNamed(results.rest.first);
       if (nested == null) {
         context.stderr
@@ -113,10 +135,10 @@ final class CliCommand {
           ..writeln(ExitProtocol.fixLine('run `zfa $name --help`'));
         return Future.value(ExitProtocol.usage);
       }
-      return nested.run(
-        args.sublist(args.indexOf(results.rest.first) + 1),
-        context,
-      );
+      return nested.run([
+        ..._inheritedTokens(results, parser, nested),
+        ...args.sublist(args.indexOf(results.rest.first) + 1),
+      ], context);
     }
     if (!acceptsPositionals && results.rest.isNotEmpty) {
       throw CliUsageException('unexpected argument "${results.rest.first}"');
@@ -129,5 +151,25 @@ final class CliCommand {
       if (child.name == name) return child;
     }
     return null;
+  }
+
+  /// Re-asserts the options [results] parsed explicitly that [child] declares.
+  ///
+  /// Only options the child declares are re-asserted, so a parent-only flag
+  /// stays out of a child's grammar instead of becoming a spurious usage
+  /// error.
+  List<String> _inheritedTokens(
+    ArgResults results,
+    ArgParser parser,
+    CliCommand child,
+  ) {
+    final childParser = ArgParser();
+    child.configure?.call(childParser);
+    return [
+      for (final option in parser.options.values)
+        if (childParser.options.containsKey(option.name) &&
+            results.wasParsed(option.name))
+          ...optionTokens(option, results[option.name]),
+    ];
   }
 }

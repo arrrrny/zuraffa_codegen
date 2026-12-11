@@ -156,8 +156,9 @@ void main() {
         CliCommand(
           name: 'check',
           usage: 'check the tree',
-          execute: (_, _) async {
-            out.writeln('checked');
+          configure: (parser) => parser.addFlag('json', negatable: false),
+          execute: (results, _) async {
+            out.writeln('checked json=${results['json']}');
             return ExitProtocol.success;
           },
         ),
@@ -167,7 +168,32 @@ void main() {
     final code = await parent.run(['--json', 'check'], context());
 
     expect(code, ExitProtocol.success);
-    expect(out.toString().trim(), 'checked');
+    // The flag is parsed on the parent and re-asserted for the child that
+    // declares it too: `proof --json check` and `proof check --json` agree.
+    expect(out.toString().trim(), 'checked json=true');
+  });
+
+  test('a parent-only flag never reaches a child that lacks it', () async {
+    final parent = CliCommand(
+      name: 'group',
+      usage: 'a command group',
+      configure: (parser) => parser.addFlag('json', negatable: false),
+      execute: (_, _) async => ExitProtocol.success,
+      children: [
+        CliCommand(
+          name: 'child',
+          usage: 'the child operation',
+          execute: (_, _) async => ExitProtocol.success,
+        ),
+      ],
+    );
+
+    // The child does not declare --json, so re-asserting it would turn a
+    // valid invocation into a usage error.
+    expect(
+      await parent.run(['--json', 'child'], context()),
+      ExitProtocol.success,
+    );
   });
 
   test('an unknown subcommand is a usage error with a fix line', () async {

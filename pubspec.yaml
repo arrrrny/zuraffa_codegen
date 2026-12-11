@@ -7,7 +7,7 @@ issue_tracker: https://github.com/arrrrny/zuraffa_codegen/issues
 documentation: https://github.com/arrrrny/zuraffa_codegen#readme
 
 environment:
-  sdk: ^3.13.0
+  sdk: ^3.14.0
 
 executables:
   zfa: zfa

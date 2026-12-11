@@ -483,9 +483,11 @@ void storeAxisTests() {
       ]);
 
       expect(code, ExitProtocol.usage);
+      // ArgParser owns the allowed-value strictness now, so the message is
+      // its own: it still names the rejected value and the option.
       expect(
         err.toString(),
-        contains('is not an allowed value for option "--persistence"'),
+        contains('"hiveCe" is not an allowed value for option "--persistence"'),
       );
     });
 

@@ -1,3 +1,12 @@
+## Unreleased
+
+### Changed
+
+- **Dart SDK floor `^3.14.0`.** `cli_completion 0.7.0` requires Dart
+  `^3.14.0`, so `environment.sdk` in the root and example pubspecs now declares
+  the floor both lockfiles already resolve, instead of a `^3.13.0` that cannot
+  resolve at all.
+
 ## [8.0.0-dev.21] - 2026-12-10
 
 ### Added

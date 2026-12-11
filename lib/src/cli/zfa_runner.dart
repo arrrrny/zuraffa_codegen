@@ -122,7 +122,7 @@ final class _ArgsCommand extends Command<int> {
   Future<int> run() async {
     try {
       return await node.execute(
-        argResults!,
+        _resultsWithInherited(),
         CliRunContext(stdout: _out, stderr: _err, cwd: cwd),
       );
     } on CliUsageException catch (error) {
@@ -131,6 +131,28 @@ final class _ArgsCommand extends Command<int> {
         ..writeln(ExitProtocol.fixLine('run `zfa $_rootName --help`'));
       return ExitProtocol.usage;
     }
+  }
+
+  /// This command's results with the options an ancestor parsed re-asserted.
+  ///
+  /// `args` gives a subcommand its own [ArgResults]: an option declared on
+  /// both levels (`zfa proof --json check`) is parsed on the parent and would
+  /// otherwise be dropped. The nearest ancestor that parsed an option wins,
+  /// and only options this command declares are inherited.
+  ArgResults _resultsWithInherited() {
+    final results = argResults!;
+    final inherited = <String>[];
+    for (final option in argParser.options.values) {
+      if (results.wasParsed(option.name)) continue;
+      for (var command = parent; command != null; command = command.parent) {
+        final ancestor = command.argResults;
+        if (ancestor == null || !ancestor.wasParsed(option.name)) continue;
+        inherited.addAll(optionTokens(option, ancestor[option.name]));
+        break;
+      }
+    }
+    if (inherited.isEmpty) return results;
+    return argParser.parse([...inherited, ...results.arguments]);
   }
 
   /// The top-level command name, so every nested command's fix line points at
