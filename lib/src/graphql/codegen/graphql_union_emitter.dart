@@ -105,6 +105,7 @@ class GraphqlUnionEmitter {
     final className =
         '${rootName.substring(1)}\$${DartTypeNamer.className(member)}';
     final fieldName = DartTypeNamer.fieldName(member);
+    final memberType = refer('\$$member');
     return Class(
       (c) => c
         ..name = className
@@ -131,7 +132,7 @@ class GraphqlUnionEmitter {
             (f) => f
               ..name = fieldName
               ..modifier = FieldModifier.final$
-              ..type = refer('\$$member'),
+              ..type = memberType,
           ),
         ),
     );
