@@ -1,3 +1,35 @@
+## [8.0.0-dev.23] - 2026-12-11
+
+### Added
+
+- **Durable fault-injection doubles in the testing axis (`#391`).** The testing
+  axis now emits `FaultInjectingTaskStorage`,
+  `FaultInjectingJournalStorage`, `FaultInjectingOutboxStorage` and
+  `FaultInjectingIdempotencyStorage` behind one `ZfaStoreOp` seam, plus
+  `LeaseStealer` and `RefreshCycleProof`, so a durable test injects the failure
+  it needs (a lost lease, a rejected write, a replayed refresh) instead of
+  hand-rolling a fake per entity. `RefreshCycleProof.expectFired` raises the
+  kernel's `ZfaMisuseError` — the Layer 3 contract allows no emitted `StateError`
+  or `UnsupportedError`, because misuse is a typed contract failure, not a raw
+  runtime one.
+- **A container-held store adapter and outbox registration (`#393`).** The
+  emitted `ZfaContainer` gains `storeAdapter`, `registerStoreAdapter` and
+  `registerSyncOutbox`, and the per-entity registration files a `repository` step
+  emits now route through them: the store adapter and the sync outbox are
+  container members, so an app resolves one adapter and one outbox instead of
+  constructing them in its composition root.
+
+### Changed
+
+- **The `zfa` grammar runs on `package:args` `CommandRunner` (`#394`).** The
+  hand-rolled `CliInvocation` dispatcher is replaced by one declarative
+  `CliCommand` tree over `cli_completion`'s `CompletionCommandRunner`:
+  `ArgParser`-owned flags, nested subcommands, built-in `--help` and shell
+  completion, while `ExitProtocol`, the global `-C` / `--verbose` extraction and
+  the single error funnel with its `--> fix:` lines are preserved. `strict_args`
+  is gone: `ArgParser` rejects an undeclared flag per command, and bare `zfa`
+  prints its help with exit 0.
+
 ## [8.0.0-dev.22] - 2026-12-11
 
 ### Added
