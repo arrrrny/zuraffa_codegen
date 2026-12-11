@@ -194,6 +194,9 @@ void main() {
 
     // maxDepth 3: the first dispatch plus three fired hops.
     expect(hops, 4);
+    // `ZfaReactionBus.run` answers `Ok` whenever it produced a report, even for
+    // a failed chain — the halt code lives on `ZfaReactionRun.failure`
+    // (`hasFailure`), not on the outer result's error channel.
     expect(result.valueOrNull?.failure?.code, 'reaction.cycleDepth');
   });
 
@@ -212,6 +215,7 @@ void main() {
 
     // The second value-equal intent re-enters a state already occupied.
     expect(hops, 2);
+    // Read the halt through the report, like the depth case above.
     expect(result.valueOrNull?.failure?.code, 'reaction.cycle');
   });
 }

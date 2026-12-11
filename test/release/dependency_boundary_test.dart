@@ -84,11 +84,11 @@ void main() {
     () {
       // Two facts, named separately: the *declared* floors below, and the
       // *locked* versions. `zorphy_annotation` declares the kernel's own
-      // floor; `zorphy` moves with it in the lockstep line. The resolved lock
-      // follows the kernel: zuraffa_core 8.0.0-dev.25 requires the
-      // `zorphy_annotation ^3.5.0` line, which zorphy 3.5.0 published.
-      const constraint = {'zorphy': '3.5.0', 'zorphy_annotation': '3.5.0'};
-      const locked = {'zorphy': '3.5.0', 'zorphy_annotation': '3.5.0'};
+      // `^3.5.0` floor; `zorphy` moves with it in the lockstep line. The
+      // resolved lock follows the kernel: zuraffa_core 8.0.0-dev.25 requires
+      // `zorphy_annotation ^3.5.0`, and the lock pins the published 3.6.0.
+      const constraint = {'zorphy': '3.6.0', 'zorphy_annotation': '3.6.0'};
+      const locked = {'zorphy': '3.6.0', 'zorphy_annotation': '3.6.0'};
       final doc = _pubspec(File('pubspec.yaml'));
       final deps = doc['dependencies'] as YamlMap;
       for (final entry in constraint.entries) {

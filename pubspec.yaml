@@ -1,6 +1,6 @@
 name: zuraffa_codegen
 description: The hand-written Zuraffa v8 code generator — reads zuraffa_core descriptors and emits 100% code_builder output for zuraffa, zuraffa_flutter and every plugin. Dev-time only.
-version: 8.0.0-dev.25
+version: 8.0.0-dev.26
 repository: https://github.com/arrrrny/zuraffa_codegen
 homepage: https://github.com/arrrrny/zuraffa_codegen
 issue_tracker: https://github.com/arrrrny/zuraffa_codegen/issues
@@ -14,12 +14,12 @@ executables:
   zfa_codegen: zfa
 
 dependencies:
-  zorphy: ^3.5.0
+  zorphy: ^3.6.0
   # The kernel declares this floor itself (`zuraffa_core` 8.0.0-dev.13+ depends
   # on `zorphy_annotation: ^3.3.1`), and the dev.13 CHANGELOG names an
   # annotation floor below the kernel's own as the bug it fixed for *emitted*
   # pubspecs — so this package's own declaration tracks the same floor.
-  zorphy_annotation: ^3.5.0
+  zorphy_annotation: ^3.6.0
   # Layer 2 input contract (arrrrny/zuraffa#2259). The kernel is published on
   # the hosted `8.0.0-dev.N` line (arrrrny/zuraffa#2257), so the hosted
   # constraint is the source — a git source cannot be published to pub.dev.

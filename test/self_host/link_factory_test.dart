@@ -386,6 +386,12 @@ final class _WirePatch implements ZorphyPatch<List<int>> {
 
   @override
   Map<String, Object?> toWire() => wire;
+
+  // zorphy_annotation 3.5.0 added the touched-path set to `ZorphyPatch`: a
+  // double that omits it does not compile against the resolved annotation, so
+  // the transported patch could never cross the link.
+  @override
+  Set<String> get changedPaths => wire.keys.map((key) => '/$key').toSet();
 }
 
 Future<void> main() async {
