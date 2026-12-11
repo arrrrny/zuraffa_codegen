@@ -381,18 +381,13 @@ final class SyncFactory {
         _annotationImport(),
         _relativeImport('zfa_sync_report.dart'),
       ])
-      ..body.addAll([
-        _registrationClass(),
-        _coordinatorClass(),
-        _deliveredHelper(),
-      ]),
+      ..body.addAll([_registrationClass(), _coordinatorClass()]),
   );
 
   /// `ZfaSyncRegistration` — one outbox paired with the worker draining it.
   ///
-  /// The coordinator needs the outbox beside the worker: the kernel answers a
-  /// mixed drain with the conflict `Err` alone, so the delivered count is only
-  /// knowable as the queue's pending delta around the tick.
+  /// The coordinator needs the outbox beside the worker: the worker owns the
+  /// drain, and the registration is what a caller resolves an entity through.
   Class _registrationClass() => Class(
     (b) => b
       ..name = 'ZfaSyncRegistration'
@@ -614,12 +609,8 @@ final class SyncFactory {
               '// return in its own Result, so returning a Result here would\n'
               '// double-wrap and fail to compile.\n'
               'final pooled = await _pool.withResource(() async {\n'
-              '  final pendingBefore =\n'
-              '      (await registration.outbox.pendingKeys).toSet();\n'
-              '  // Two whole-queue snapshots per entity and tick: the storage\n'
-              '  // contract has no keyed count to read instead.\n'
               '  final result = await registration.worker.tick();\n'
-              '  return _fold(name, registration, pendingBefore, result);\n'
+              '  return _fold(name, result);\n'
               '});\n'
               'final report = switch (pooled) {\n'
               '  Ok<ZfaSyncEntityReport, AppFailure>(:final value) => value,\n'
@@ -649,54 +640,36 @@ final class SyncFactory {
               ),
               Parameter(
                 (p) => p
-                  ..name = 'registration'
-                  ..type = refer(_erasedRegistrationValue),
-              ),
-              Parameter(
-                (p) => p
-                  ..name = 'pendingBefore'
-                  ..type = refer('Set<Object?>'),
-              ),
-              Parameter(
-                (p) => p
                   ..name = 'result'
                   ..type = refer(_tickResult),
               ),
             ])
             ..body = Code(
               'switch (result) {\n'
-              '  case Ok<$_patches, AppFailure>(:final value):\n'
-              '    return ZfaSyncEntityReport(\n'
-              '      name,\n'
-              '      value.isEmpty\n'
-              '          ? ZfaSyncOutcome.empty\n'
-              '          : ZfaSyncOutcome.flushed,\n'
-              '      delivered: value.length,\n'
-              '    );\n'
-              '  case Err<$_patches, AppFailure>(:final failure):\n'
-              '    final conflicted = failure is ConflictFailure;\n'
-              '    // A mixed drain retires the clean keys and still answers the\n'
-              '    // conflict Err, so the delivered count is the key delta: a\n'
-              '    // conflicting entry stays queued and never shrinks it.\n'
-              '    var delivered = 0;\n'
-              '    if (conflicted) {\n'
-              '      try {\n'
-              '        delivered = deliveredFromPendingDelta(\n'
-              '          pendingBefore,\n'
-              '          (await registration.outbox.pendingKeys).toSet(),\n'
-              '        );\n'
-              '      } on Object {\n'
-              '        // The conflict already happened: a failed queue read\n'
-              '        // must not reclassify the report as deferred.\n'
-              '      }\n'
+              '  case Ok<$_tick, AppFailure>(:final value):\n'
+              '    // A conflict is reported INSIDE the tick, beside the clean\n'
+              '    // keys the drain still pushed: the entry stays queued, so\n'
+              '    // the queue and the report never disagree about what\n'
+              '    // landed.\n'
+              '    if (value.conflicts.isNotEmpty) {\n'
+              '      return ZfaSyncEntityReport(\n'
+              '        name,\n'
+              '        ZfaSyncOutcome.conflicted,\n'
+              '        delivered: value.pushed.length,\n'
+              '      );\n'
               '    }\n'
               '    return ZfaSyncEntityReport(\n'
               '      name,\n'
-              '      conflicted\n'
-              '          ? ZfaSyncOutcome.conflicted\n'
-              '          : ZfaSyncOutcome.deferred,\n'
-              '      delivered: delivered,\n'
-              '      failure: conflicted ? null : failure,\n'
+              '      value.pushed.isEmpty\n'
+              '          ? ZfaSyncOutcome.empty\n'
+              '          : ZfaSyncOutcome.flushed,\n'
+              '      delivered: value.pushed.length,\n'
+              '    );\n'
+              '  case Err<$_tick, AppFailure>(:final failure):\n'
+              '    return ZfaSyncEntityReport(\n'
+              '      name,\n'
+              '      ZfaSyncOutcome.deferred,\n'
+              '      failure: failure,\n'
               '    );\n'
               '}\n',
             ),
@@ -714,41 +687,6 @@ final class SyncFactory {
             ..body = Code('return _pool.close();'),
         ),
       ]),
-  );
-
-  /// `deliveredFromPendingDelta` — the arithmetic a conflicted tick counts.
-  ///
-  /// Extracted from the coordinator so the regression is pinned by a direct
-  /// unit test on the committed kernel: a conflict aborts the drain there, so
-  /// an end-to-end mixed tick cannot tell the fix from its absence.
-  Method _deliveredHelper() => Method(
-    (m) => m
-      ..name = 'deliveredFromPendingDelta'
-      ..returns = refer('int')
-      ..requiredParameters.addAll([
-        Parameter(
-          (p) => p
-            ..name = 'before'
-            ..type = refer('Set<Object?>'),
-        ),
-        Parameter(
-          (p) => p
-            ..name = 'after'
-            ..type = refer('Set<Object?>'),
-        ),
-      ])
-      ..lambda = true
-      ..docs.addAll([
-        '/// The delivered count of a conflicted tick: the keys pending',
-        '/// before the tick that the queue no longer holds.',
-        '///',
-        '/// A key retires only when every entry queued for it did, so the',
-        '/// count is in the same unit as a flushed tick\'s merged-key count.',
-        '/// It assumes a quiescent queue: a concurrent drain retiring keys',
-        '/// this tick did not push over-counts, and an enqueue racing a',
-        '/// retire under-counts.',
-      ])
-      ..body = Code('before.difference(after).length'),
   );
 
   // ---------------------------------------------------------------------------
@@ -1458,11 +1396,11 @@ final class SyncFactory {
   /// The erased entity bound.
   String get _entityBase => 'ZorphyEntityBase<Object?>';
 
-  /// The typed patches a tick resolves.
-  String get _patches => 'Map<Object?, ZorphyPatch<$_entityBase>>';
+  /// The typed tick a worker answers (dev.23's `ZfaSyncTick`).
+  String get _tick => 'ZfaSyncTick<$_entityBase, Object?>';
 
   /// The `Result` a worker's `tick()` answers.
-  String get _tickResult => 'Result<$_patches, AppFailure>';
+  String get _tickResult => 'Result<$_tick, AppFailure>';
 
   /// The injected GraphQL executor's type.
   String get _executorType =>

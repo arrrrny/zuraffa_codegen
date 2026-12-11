@@ -809,10 +809,21 @@ final class DiBootstrapFactory {
     '    case DeferRecoveryPolicy():',
     '      break;',
     '  }',
-    // The container exists before hydration so every supplied adapter is
-    // reachable from it afterwards: `run(storeAdapters:)` registers what it
-    // hydrated, and a later `register<Entity>` reuses that adapter instead of
-    // building a second handle over the same rows (zuraffa_codegen#393).
+    // Hydration happens before the store is built, so a consumer can never
+    // observe an exposed-but-empty store: the adapters load first, then the
+    // container that holds them is constructed and they are registered onto
+    // it. A later `register<Entity>` reuses the adapter instead of building a
+    // second handle over the same rows (zuraffa_codegen#393).
+    '  var hydratedEntities = 0;',
+    '  final hydratedAdapters = <ZfaStoreAdapter>[];',
+    '  for (final adapter in storeAdapters) {',
+    '    final loaded = await adapter.load();',
+    '    if (loaded.isErr) {',
+    '      throw loaded.errorOrNull!;',
+    '    }',
+    '    hydratedEntities += loaded.valueOrNull?.length ?? 0;',
+    '    hydratedAdapters.add(adapter);',
+    '  }',
     '  final store = switch (singletons) {',
     '    EagerSingletonPolicy() => ZfaStore(registry: registry),',
     '    LazySingletonPolicy() => null,',
@@ -824,13 +835,7 @@ final class DiBootstrapFactory {
     '    outboxStorage: outboxStorage,',
     '    reactionBus: reactionBus,',
     '  );',
-    '  var hydratedEntities = 0;',
-    '  for (final adapter in storeAdapters) {',
-    '    final loaded = await adapter.load();',
-    '    if (loaded.isErr) {',
-    '      throw loaded.errorOrNull!;',
-    '    }',
-    '    hydratedEntities += loaded.valueOrNull?.length ?? 0;',
+    '  for (final adapter in hydratedAdapters) {',
     '    container.registerStoreAdapter(adapter);',
     '  }',
     // The sweep is gated by the SAME policy as the WAL replay. The kernel

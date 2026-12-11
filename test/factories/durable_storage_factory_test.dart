@@ -786,6 +786,9 @@ void main() {
               initialWireInput: task.encodeInitialInput(intent),
               ownerId: 'crashed-run',
               leaseExpiresAtMillis: 0,
+              attemptCount: 0,
+              createdAtMillis: 0,
+              updatedAtMillis: 0,
             ),
           );
           log.add('exec:reserve_inventory');
@@ -1257,7 +1260,7 @@ void main() {
           );
           expect(merged.isOk, isTrue);
           expect(
-            merged.valueOrNull!['ord-sync-1'],
+            merged.valueOrNull!.pushed['ord-sync-1'],
             const _OrderPatch(<String, Object?>{
               'carrier': 'UPS',
               'status': 'paid',

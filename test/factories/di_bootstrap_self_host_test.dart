@@ -673,6 +673,16 @@ final class ZuraffaBootstrap {
         case DeferRecoveryPolicy():
           break;
       }
+      var hydratedEntities = 0;
+      final hydratedAdapters = <ZfaStoreAdapter>[];
+      for (final adapter in storeAdapters) {
+        final loaded = await adapter.load();
+        if (loaded.isErr) {
+          throw loaded.errorOrNull!;
+        }
+        hydratedEntities += loaded.valueOrNull?.length ?? 0;
+        hydratedAdapters.add(adapter);
+      }
       final store = switch (singletons) {
         EagerSingletonPolicy() => ZfaStore(registry: registry),
         LazySingletonPolicy() => null,
@@ -684,13 +694,7 @@ final class ZuraffaBootstrap {
         outboxStorage: outboxStorage,
         reactionBus: reactionBus,
       );
-      var hydratedEntities = 0;
-      for (final adapter in storeAdapters) {
-        final loaded = await adapter.load();
-        if (loaded.isErr) {
-          throw loaded.errorOrNull!;
-        }
-        hydratedEntities += loaded.valueOrNull?.length ?? 0;
+      for (final adapter in hydratedAdapters) {
         container.registerStoreAdapter(adapter);
       }
       final pendingTasks = recovery is RecoverOnStartupPolicy

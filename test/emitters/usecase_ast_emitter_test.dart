@@ -1546,6 +1546,9 @@ Future<void> main(List<String> args, SendPort replyPort) async {
       },
       ownerId: 'interrupted-run',
       leaseExpiresAtMillis: 0,
+      attemptCount: 0,
+      createdAtMillis: 0,
+      updatedAtMillis: 0,
     ),
   );
   // The debit phase had committed before the crash.

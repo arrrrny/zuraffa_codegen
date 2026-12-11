@@ -1067,27 +1067,6 @@ void main() {
     });
   });
 
-  group('deliveredFromPendingDelta', () {
-    test('counts the keys the queue no longer holds', () {
-      expect(
-        deliveredFromPendingDelta(
-          <Object?>{'doc-1', 'doc-2'},
-          <Object?>{'doc-2'},
-        ),
-        1,
-      );
-      expect(
-        deliveredFromPendingDelta(
-          <Object?>{'doc-1'},
-          <Object?>{'doc-1', 'doc-2'},
-        ),
-        0,
-        reason: 'a concurrent enqueue grows the queue, never the delta',
-      );
-      expect(deliveredFromPendingDelta(<Object?>{}, <Object?>{}), 0);
-    });
-  });
-
   group('ZfaSyncCoordinator', () {
     test('one tick drains two entities and reports each outcome', () async {
       final docs = newOutbox();

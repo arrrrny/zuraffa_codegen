@@ -169,6 +169,27 @@ final class _KillOnceStorage implements ZfaTaskStorage {
       _inner.listIncompleteTasks();
 
   @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) =>
+      _inner.listDueTasks(nowMillis);
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) => _inner.recordAttempt(
+    taskId: taskId,
+    ownerId: ownerId,
+    attemptCount: attemptCount,
+    nextAttemptAtMillis: nextAttemptAtMillis,
+    lastFailure: lastFailure,
+    updatedAtMillis: updatedAtMillis,
+  );
+
+  @override
   Future<bool> saveCheckpoint(
     ZfaTaskCheckpoint checkpoint, {
     required String ownerId,

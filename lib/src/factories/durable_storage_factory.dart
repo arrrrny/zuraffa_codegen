@@ -360,6 +360,59 @@ return List<ZfaTaskRecord>.unmodifiable(pending);
     ),
     Method(
       (m) => m
+        ..name = 'listDueTasks'
+        ..returns = refer('Future<List<ZfaTaskRecord>>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('nowMillis', 'int'))
+        ..body = Code('''
+final due = _tasks.values
+    .where((t) {
+      if (t.status != ZfaTaskStatus.waiting) return false;
+      final next = t.nextAttemptAtMillis;
+      return next != null && next <= nowMillis;
+    })
+    .toList()
+  ..sort((a, b) {
+    final byDue = a.nextAttemptAtMillis!.compareTo(b.nextAttemptAtMillis!);
+    return byDue != 0 ? byDue : a.taskId.compareTo(b.taskId);
+  });
+return List<ZfaTaskRecord>.unmodifiable(due);
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'recordAttempt'
+        ..returns = refer('Future<bool>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..optionalParameters.addAll([
+          _requiredNamed('taskId', 'String'),
+          _requiredNamed('ownerId', 'String'),
+          _requiredNamed('attemptCount', 'int'),
+          _requiredNamed('nextAttemptAtMillis', 'int?'),
+          _requiredNamed('lastFailure', 'Map<String, Object?>'),
+          _requiredNamed('updatedAtMillis', 'int'),
+        ])
+        ..body = Code('''
+final existing = _tasks[taskId];
+if (existing == null || existing.ownerId != ownerId) return false;
+final parked = nextAttemptAtMillis != null;
+final recorded = existing.copyWith(
+  attemptCount: attemptCount,
+  nextAttemptAtMillis: nextAttemptAtMillis,
+  lastFailure: lastFailure,
+  updatedAtMillis: updatedAtMillis,
+  status: parked ? ZfaTaskStatus.waiting : existing.status,
+  leaseExpiresAtMillis: parked ? 0 : existing.leaseExpiresAtMillis,
+);
+_tasks[taskId] = recorded;
+await _append('task', 'upsert', taskId, recorded.toWire());
+return true;
+'''),
+    ),
+    Method(
+      (m) => m
         ..name = 'saveCheckpoint'
         ..returns = refer('Future<bool>')
         ..modifier = MethodModifier.async

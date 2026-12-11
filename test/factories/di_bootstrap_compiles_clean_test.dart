@@ -670,6 +670,9 @@ Future<void> main() async {
         initialWireInput: input.toWire(),
         ownerId: '',
         leaseExpiresAtMillis: 0,
+        attemptCount: 0,
+        createdAtMillis: 0,
+        updatedAtMillis: 0,
       ),
     );
   }
@@ -747,6 +750,9 @@ Future<void> main() async {
       initialWireInput: input.toWire(),
       ownerId: '',
       leaseExpiresAtMillis: 0,
+      attemptCount: 0,
+      createdAtMillis: 0,
+      updatedAtMillis: 0,
     ),
   );
   await storage.close();

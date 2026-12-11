@@ -965,6 +965,38 @@ const List<_PortSpec> _portSpecs = <_PortSpec>[
       ),
       _PortMethod('listIncompleteTasks', 'Future<List<ZfaTaskRecord>>'),
       _PortMethod(
+        'listDueTasks',
+        'Future<List<ZfaTaskRecord>>',
+        params: <_PortParam>[_PortParam('nowMillis', 'int')],
+        callArgs: 'nowMillis',
+      ),
+      _PortMethod(
+        'recordAttempt',
+        'Future<bool>',
+        params: <_PortParam>[
+          _PortParam('taskId', 'String', named: true, required: true),
+          _PortParam('ownerId', 'String', named: true, required: true),
+          _PortParam('attemptCount', 'int', named: true, required: true),
+          _PortParam(
+            'nextAttemptAtMillis',
+            'int?',
+            named: true,
+            required: true,
+          ),
+          _PortParam(
+            'lastFailure',
+            'Map<String, Object?>',
+            named: true,
+            required: true,
+          ),
+          _PortParam('updatedAtMillis', 'int', named: true, required: true),
+        ],
+        callArgs:
+            'taskId: taskId, ownerId: ownerId, attemptCount: attemptCount, '
+            'nextAttemptAtMillis: nextAttemptAtMillis, '
+            'lastFailure: lastFailure, updatedAtMillis: updatedAtMillis',
+      ),
+      _PortMethod(
         'saveCheckpoint',
         'Future<bool>',
         params: <_PortParam>[

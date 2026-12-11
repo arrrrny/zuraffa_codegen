@@ -11,6 +11,8 @@ enum ZfaTaskStorageOp {
   renewLease,
   updateTaskStatus,
   listIncompleteTasks,
+  listDueTasks,
+  recordAttempt,
   saveCheckpoint,
   loadCheckpoints,
   compactCompletedBefore,
@@ -100,6 +102,34 @@ final class FaultInjectingTaskStorage implements ZfaTaskStorage {
     final fault = _take(ZfaTaskStorageOp.listIncompleteTasks);
     if (fault != null) throw fault;
     return delegate.listIncompleteTasks();
+  }
+
+  @override
+  Future<List<ZfaTaskRecord>> listDueTasks(int nowMillis) async {
+    final fault = _take(ZfaTaskStorageOp.listDueTasks);
+    if (fault != null) throw fault;
+    return delegate.listDueTasks(nowMillis);
+  }
+
+  @override
+  Future<bool> recordAttempt({
+    required String taskId,
+    required String ownerId,
+    required int attemptCount,
+    required int? nextAttemptAtMillis,
+    required Map<String, Object?> lastFailure,
+    required int updatedAtMillis,
+  }) async {
+    final fault = _take(ZfaTaskStorageOp.recordAttempt);
+    if (fault != null) throw fault;
+    return delegate.recordAttempt(
+      taskId: taskId,
+      ownerId: ownerId,
+      attemptCount: attemptCount,
+      nextAttemptAtMillis: nextAttemptAtMillis,
+      lastFailure: lastFailure,
+      updatedAtMillis: updatedAtMillis,
+    );
   }
 
   @override
