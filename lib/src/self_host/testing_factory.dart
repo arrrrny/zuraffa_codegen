@@ -1108,6 +1108,14 @@ const List<_PortSpec> _portSpecs = <_PortSpec>[
             'nextRetryAtMillis: nextRetryAtMillis, lastError: lastError',
       ),
       _PortMethod('compactDelivered', 'Future<void>'),
+      _PortMethod('loadCursor', 'Future<String?>'),
+      _PortMethod(
+        'saveCursor',
+        'Future<void>',
+        params: <_PortParam>[_PortParam('cursor', 'String')],
+        callArgs: 'cursor',
+      ),
+      _PortMethod('clearCursor', 'Future<void>'),
     ],
   ),
   _PortSpec(

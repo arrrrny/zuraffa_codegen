@@ -268,6 +268,28 @@ final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
   Object? keyComponent(Widget entity, String field) =>
       field == principalKeyField.name ? entity.id : null;
 
+  // zorphy_annotation 3.5.0 added the declared-index seam and the encoded-key
+  // decoder to `ZorphyEntityDescriptor`; a probe double that answers neither is
+  // the same drift the adapters are gated against.
+  @override
+  List<ZorphyIndex<Widget>> get indexes => const <ZorphyIndex<Widget>>[];
+
+  @override
+  ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) {
+    final id = key[principalKeyField.name];
+    if (id is String) return BoundaryOk<Object?>(id);
+    return const BoundaryErr<Object?>(
+      targetType: 'Widget',
+      violations: <FieldViolation>[
+        FieldViolation(
+          path: '/id',
+          expected: 'a String',
+          actual: 'missing or ill-typed',
+        ),
+      ],
+    );
+  }
+
   @override
   Field<Widget, Object?>? fieldByPath(String jsonPointer) => null;
 
@@ -328,6 +350,9 @@ final class WidgetRenamePatch implements ZorphyPatch<Widget> {
 
   @override
   Map<String, Object?> toWire() => <String, Object?>{'name': name};
+
+  @override
+  Set<String> get changedPaths => const <String>{'/name'};
 }
 
 /// A real `package:sqlite3`-backed [PersistentStoreRows]: one table keyed by
@@ -463,6 +488,73 @@ void main() {
     });
   }
 
+  test('batch applies every staged write as one change', () async {
+    final adapter = InMemoryStoreDataSource<Widget>(freshStore(), descriptor);
+    addTearDown(adapter.dispose);
+    await adapter.upsert(widgetEntity(0));
+    final mutation = (await adapter.batch((batch) {
+      batch.upsert(descriptor, widgetEntity(1));
+      batch.delete(descriptor, 'w0');
+    })).fold((value) => value, (failure) => fail('batch must commit: $failure'));
+    expect(mutation.applied, 2, reason: 'both staged writes must be applied');
+    expect(
+      (await adapter.readAll()).valueOrNull!.map((w) => w.id).toList(),
+      <String>['w1'],
+      reason: 'the batch must leave the store holding exactly what it applied',
+    );
+  });
+
+  for (final mechanism in <String>['file_wal', 'sqlite']) {
+    test(
+      '$mechanism batch persists every write the commit reports',
+      () async {
+        final dir = Directory.systemTemp.createTempSync('zfa_batch_${mechanism}_');
+        addTearDown(() {
+          if (dir.existsSync()) dir.deleteSync(recursive: true);
+        });
+        final sqlite = mechanism == 'sqlite'
+            ? SqliteRows.open('${dir.path}/store.db')
+            : null;
+        addTearDown(() => sqlite?.dispose());
+        final PersistentStoreRows rows =
+            sqlite ?? FileWalRows(directoryPath: dir.path);
+        final adapter = mechanism == 'sqlite'
+            ? SqliteStoreDataSource<Widget>(freshStore(), descriptor, rows: rows)
+            : FileWalStoreDataSource<Widget>(freshStore(), descriptor, rows: rows);
+        final kept = widgetEntity(0);
+        await adapter.upsert(kept);
+        final mutation = (await adapter.batch((batch) {
+          batch.upsert(descriptor, widgetEntity(1));
+          batch.patch(
+            descriptor,
+            descriptor.zfaPrincipalKeyOf(kept),
+            widgetPatch(kept),
+          );
+          // An absent key: the kernel stages nothing for it.
+          batch.delete(descriptor, 'w9');
+        })).fold((value) => value, (failure) => fail('batch must commit: $failure'));
+        expect(mutation.applied, 2);
+
+        final cold = mechanism == 'sqlite'
+            ? SqliteStoreDataSource<Widget>(freshStore(), descriptor, rows: rows)
+            : FileWalStoreDataSource<Widget>(freshStore(), descriptor, rows: rows);
+        final hydrated = (await cold.load()).valueOrNull ?? const <Widget>[];
+        expect(
+          hydrated.map((w) => w.id).toList()..sort(),
+          <String>['w0', 'w1'],
+          reason:
+              'the batch must FLUSH the rows it applied — an adapter that '
+              'answers Ok without writing loses them here',
+        );
+        expect(
+          hydrated.firstWhere((w) => w.id == 'w0').name,
+          'name-0-patched',
+          reason: 'the patched entity must be the persisted one',
+        );
+      },
+    );
+  }
+
   test('a stub adapter that answers Ok without writing fails the suite', () async {
     final failures = <({String description, Object error})>[];
     final pending = <Future<void>>[];
@@ -480,7 +572,10 @@ void main() {
         }));
       },
       expectEqual: expect,
-      fail: (message) => throw StateError(message),
+      // The suite's own `fail` is a test failure, so the recording harness
+      // raises one too: the assertion below proves every failing case is the
+      // suite's verdict on the stub, not an infrastructure crash.
+      fail: (message) => throw TestFailure(message),
     );
 
     runStoreAdapterConformanceSuite<Widget>(
@@ -551,6 +646,11 @@ final class BrokenStoreAdapter implements ZfaStoreAdapter<Widget> {
 
   @override
   Future<Result<bool, AppFailure>> delete(Object key) => _inner.delete(key);
+
+  @override
+  Future<Result<ZfaStoreMutation, AppFailure>> batch(
+    void Function(ZfaStoreBatch batch) mutations,
+  ) => _inner.batch(mutations);
 
   @override
   ZfaQuery<Widget> query({ZorphyFilter<Widget>? where}) =>

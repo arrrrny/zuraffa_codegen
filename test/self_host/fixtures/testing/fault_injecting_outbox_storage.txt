@@ -13,6 +13,9 @@ enum ZfaOutboxStorageOp {
   markDelivered,
   stampAttempt,
   compactDelivered,
+  loadCursor,
+  saveCursor,
+  clearCursor,
 }
 
 /// A [ZfaOutboxStorage] that surfaces queued faults as typed
@@ -111,5 +114,26 @@ final class FaultInjectingOutboxStorage implements ZfaOutboxStorage {
     final fault = _take(ZfaOutboxStorageOp.compactDelivered);
     if (fault != null) throw fault;
     await delegate.compactDelivered();
+  }
+
+  @override
+  Future<String?> loadCursor() async {
+    final fault = _take(ZfaOutboxStorageOp.loadCursor);
+    if (fault != null) throw fault;
+    return delegate.loadCursor();
+  }
+
+  @override
+  Future<void> saveCursor(String cursor) async {
+    final fault = _take(ZfaOutboxStorageOp.saveCursor);
+    if (fault != null) throw fault;
+    await delegate.saveCursor(cursor);
+  }
+
+  @override
+  Future<void> clearCursor() async {
+    final fault = _take(ZfaOutboxStorageOp.clearCursor);
+    if (fault != null) throw fault;
+    await delegate.clearCursor();
   }
 }
