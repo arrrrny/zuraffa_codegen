@@ -62,6 +62,25 @@ void main() {
     expect(config.getCategory('OutOfStockError'), 'unknown');
   });
 
+  test('the wildcard key is what an unmapped error variant resolves to', () {
+    // A wildcard whose category differs from the `unknown` fallback, so the
+    // assertion observes the `*Error` lookup itself rather than the fallback.
+    final config = ErrorMappingConfig.fromJson({
+      'graphql': {
+        'errorMapping': {
+          'global': {'*Error': 'validation'},
+        },
+      },
+    });
+    expect(config.getCategory('WhateverError'), 'validation');
+    expect(config.getCategory('PaymentDeclinedError'), 'validation');
+    expect(
+      config.getCategory('Product'),
+      'success',
+      reason: 'the wildcard only applies to Error-suffixed names',
+    );
+  });
+
   test('unmapped non-error variants are success variants', () {
     final config = ErrorMappingConfig.fromJson(configJson());
     expect(config.getCategory('Product'), 'success');
