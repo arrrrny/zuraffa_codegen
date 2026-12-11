@@ -15,8 +15,8 @@ import 'package:code_builder/code_builder.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
-import 'package:zuraffa_codegen/src/core/transaction/source_formatter.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
+import 'package:zuraffa_codegen/src/core/transaction/source_formatter.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 
 /// The Flutter widgets runtime the bridge widgets are built on.

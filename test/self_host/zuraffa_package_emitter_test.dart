@@ -546,7 +546,6 @@ final class SystemClockProvider implements ClockService {
         reason: 'the default emission is a fixed, sorted file set',
       );
       expect(files['lib/zuraffa.dart'], golden('barrel'));
-      expect(files['pubspec.yaml'], golden('pubspec'));
       expect(
         golden('pubspec'),
         contains('  sdk: $emittedSdkConstraint\n'),
@@ -554,6 +553,7 @@ final class SystemClockProvider implements ClockService {
             'the golden pins the emitted sdk: line against the same constant '
             'the formatter uses (issue #456)',
       );
+      expect(files['pubspec.yaml'], golden('pubspec'));
       expect(files['test/smoke_test.dart'], golden('smoke_test'));
       expect(
         files['lib/src/version.dart'],

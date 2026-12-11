@@ -19,8 +19,8 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import '../cli/scaffold.dart' show scaffoldZorphyConstraint;
-import '../core/transaction/source_formatter.dart';
 import '../core/transaction/file_operation.dart';
+import '../core/transaction/source_formatter.dart';
 import '../factories/di_bootstrap_factory.dart';
 import '../factories/durable_storage_factory.dart';
 import '../version.dart';
