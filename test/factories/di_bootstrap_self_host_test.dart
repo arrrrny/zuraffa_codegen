@@ -232,6 +232,13 @@ void main() {
           contains('final pendingTasks = recovery is RecoverOnStartupPolicy'),
         );
         expect(source, contains('? (await taskStorage.listIncompleteTasks())'));
+        // A parked retry is the due half's, never the immediate sweep's.
+        expect(
+          source,
+          contains(
+            '.where((record) => record.status != ZfaTaskStatus.waiting)',
+          ),
+        );
         expect(source, contains('      : const <ZfaTaskRecord>[];'));
       });
 

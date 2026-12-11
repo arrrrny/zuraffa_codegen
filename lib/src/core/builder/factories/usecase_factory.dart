@@ -10,6 +10,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
+import '../../errors/zfa_misuse_error.dart';
 import '../patterns/usecase_patterns.dart';
 import '../shared/naming.dart';
 import '../shared/spec_library.dart';
@@ -668,6 +669,9 @@ final class DurableInvocation {
 }
 
 /// A bare identifier argument (a static function tear-off).
+///
+/// The name must be public: the generated library cannot resolve a private
+/// name, so rendering one is refused rather than emitted.
 final class DurableIdentifier {
   /// Names the referenced identifier.
   const DurableIdentifier(this.name);
@@ -676,15 +680,31 @@ final class DurableIdentifier {
   final String name;
 }
 
+/// The nested invocation types the retry-policy surface accepts: [Duration]
+/// is the only `dart:core` type the policy's fields are typed for.
+///
+/// This is not an import-provenance limit: `dart:core` is implicitly imported
+/// in the generated library, so `DateTime(...)` and the other core types
+/// resolve there too. They are refused here because a policy argument like
+/// `maxDelay` takes a [Duration], not because their import is missing.
+const Set<String> _resolvableInvocationTypes = <String>{'Duration'};
+
 /// Renders [invocation] back to source.
 ///
 /// [root] names the outer type with its library so the emitter allocates that
-/// import; a nested invocation (`Duration(...)`) resolves by plain name.
+/// import; a nested invocation (`Duration(...)`) must resolve by plain name.
 String _renderInvocation(
   String Function(Reference) a,
   DurableInvocation invocation, {
   Reference? root,
 }) {
+  if (root == null && !_resolvableInvocationTypes.contains(invocation.type)) {
+    throw ZfaMisuseError(
+      'cannot re-emit the nested ${invocation.type}(...) invocation: the '
+      'retry-policy surface only takes Duration(...) here',
+      fixHint: 'pass a Duration(...) for maxDelay, or omit the argument',
+    );
+  }
   final typeRef = root ?? refer(invocation.type);
   final target = invocation.constructor == null
       ? a(typeRef)
@@ -699,7 +719,7 @@ String _renderInvocation(
 String _renderArgument(String Function(Reference) a, Object? value) =>
     switch (value) {
       DurableInvocation() => _renderInvocation(a, value),
-      DurableIdentifier(:final name) => name,
+      DurableIdentifier(:final name) => _renderIdentifier(name),
       String() => '${literalString(value)}',
       // A list element renders as Dart source, not as `Object.toString()`:
       // `['a']` as `[a]` names an identifier instead of the string.
@@ -707,3 +727,24 @@ String _renderArgument(String Function(Reference) a, Object? value) =>
         '[${value.map((element) => _renderArgument(a, element)).join(', ')}]',
       _ => '$value',
     };
+
+/// Renders a re-emitted identifier, refusing one the generated library can
+/// never resolve.
+///
+/// The generated library imports the annotated library unprefixed, so a
+/// public top-level declared there resolves. A private name does not: privacy
+/// is per library, so no import makes `_retryBackoff` visible. A qualified
+/// name is checked segment by segment, because `Retry._backoff` is exactly as
+/// private as a bare `_backoff`.
+String _renderIdentifier(String name) {
+  if (name.split('.').any((segment) => segment.startsWith('_'))) {
+    throw ZfaMisuseError(
+      'cannot re-emit the library-private identifier "$name": no import '
+      'makes it visible from the generated library',
+      fixHint:
+          'reference a public top-level declared in the annotated library, '
+          'or pass a dart:core literal instead',
+    );
+  }
+  return name;
+}
