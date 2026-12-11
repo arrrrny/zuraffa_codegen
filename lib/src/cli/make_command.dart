@@ -16,6 +16,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:args/args.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
@@ -24,25 +25,6 @@ import '../make/make_runner.dart';
 import '../make/make_step.dart';
 import 'cli_runner.dart';
 import 'exit_protocol.dart';
-import 'strict_args.dart';
-
-const _knownFlags = {
-  '--then',
-  '--spec',
-  '--store',
-  '--persistence',
-  '--sync',
-  '--from',
-  '--all',
-  '--with-deps',
-  '--only',
-  '--check',
-  '--dry-run',
-  '--json',
-  '--keep-sandbox',
-  '--help',
-  '-h',
-};
 
 const _usage =
     'usage: zfa make <plugin[:Target]> [--spec <json|file>] '
@@ -70,58 +52,91 @@ List<String> _splitValuedAxes(List<String> args) => [
 CliCommand makeCommand({String? root}) => CliCommand(
   name: 'make',
   usage: 'run one plugin atomically, chainable with --then (--check to verify)',
-  run: (args, context) async => _run(args, context, root: root),
+  configure: _configureMake,
+  acceptsPositionals: true,
+  execute: (results, context) => _run(results, context, root: root),
 );
 
+/// Declares `make`'s flags so [ArgParser] owns strictness and help.
+///
+/// The *binding* of `--spec` to the step before it is order-sensitive, which
+/// [ArgParser] does not preserve, so the body still walks the ordered
+/// [ArgResults.arguments] for that fold -- the one documented exception to
+/// "command bodies never read argv".
+void _configureMake(ArgParser parser) => parser
+  ..addMultiOption('then', help: 'start another step; its --spec binds to it')
+  ..addMultiOption(
+    'spec',
+    help: "inline JSON (starts with '{'), or a .json/.yaml path",
+  )
+  ..addOption('from', help: 'load the steps from a chain.yaml instead of argv')
+  ..addFlag(
+    'all',
+    negatable: false,
+    help: 'capability closure is on by default; accepted for explicitness',
+  )
+  ..addFlag(
+    'with-deps',
+    negatable: false,
+    help: 'enable capability closure (the default)',
+  )
+  ..addFlag('only', negatable: false, help: 'disable capability closure')
+  ..addFlag(
+    'check',
+    negatable: false,
+    help:
+        'plan, materialise into .dart_tool/zfa_check_sandbox, run '
+        '`dart analyze --fatal-infos`, write nothing',
+  )
+  ..addFlag('dry-run', negatable: false, help: 'plan and print, write nothing')
+  ..addFlag('json', negatable: false, help: 'print the outcome as JSON')
+  ..addFlag(
+    'keep-sandbox',
+    negatable: false,
+    help: 'keep the --check sandbox after the run',
+  )
+  ..addFlag(
+    'store',
+    negatable: false,
+    help: 'emit the store-bound <Entity>Repository over ZfaStoreAdapter<T>',
+  )
+  ..addFlag(
+    'sync',
+    negatable: false,
+    help: 'wrap every write through the outbox',
+  )
+  ..addOption(
+    'persistence',
+    allowed: const ['sqlite', 'fileWal', 'inMemory'],
+    help:
+        'emit the DI registration that binds the descriptor and resolves '
+        'the adapter',
+  );
+
 Future<int> _run(
-  List<String> args,
+  ArgResults results,
   CliRunContext context, {
   String? root,
 }) async {
-  if (args.contains('--help') || args.contains('-h')) {
-    context.stdout
-      ..writeln(_usage)
-      ..writeln()
-      ..writeln(
-        '--spec   inline JSON (starts with \'{\'), or a .json/.yaml path',
-      )
-      ..writeln('--then   start another step; its --spec binds to it')
-      ..writeln('--from   load the steps from a chain.yaml instead of argv')
-      ..writeln('--all    capability closure is on by default; accepted for')
-      ..writeln('         explicitness, no behavior change')
-      ..writeln(
-        '--check  plan, materialise into .dart_tool/zfa_check_sandbox,',
-      );
-    context.stdout
-      ..writeln('         run `dart analyze --fatal-infos`, write nothing')
-      ..writeln('--only   disable --with-deps capability closure (default on)')
-      ..writeln(
-        '--store  emit the store-bound <Entity>Repository over '
-        'ZfaStoreAdapter<T>',
-      )
-      ..writeln(
-        '--persistence=<mechanism>  sqlite|fileWal|inMemory: emit the DI '
-        'registration',
-      )
-      ..writeln('         that binds the descriptor and resolves the adapter')
-      ..writeln('--sync   wrap every write through the outbox');
-    return ExitProtocol.success;
-  }
-
-  final argv = _splitValuedAxes(args);
-  rejectUnknownFlags(
-    argv,
-    allowed: _knownFlags,
-    valued: const {'--then', '--spec', '--from', '--persistence'},
-  );
-
+  final argv = _splitValuedAxes(results.arguments);
   final base = root ?? context.cwd ?? CliRunner.defaultCwd();
   final steps = <MakeStep>[];
+  // `--only`, `--with-deps` and `--all` are one axis: ArgParser parses each
+  // flag independently, so the last one on the command line wins here, the
+  // same fold the argv scan performed before the grammar moved onto `args`.
   var withDeps = true;
-  var check = false;
-  var dryRun = false;
-  var json = false;
-  var keepSandbox = false;
+  for (final arg in argv) {
+    switch (arg) {
+      case '--only':
+        withDeps = false;
+      case '--with-deps' || '--all':
+        withDeps = true;
+    }
+  }
+  final check = results['check'] == true;
+  final dryRun = results['dry-run'] == true;
+  final json = results['json'] == true;
+  final keepSandbox = results['keep-sandbox'] == true;
   String? chainFile;
 
   for (var i = 0; i < argv.length; i++) {
@@ -133,38 +148,9 @@ Future<int> _run(
       case '--from':
         i++;
         chainFile = argv[i];
-      case '--all':
-        withDeps = true;
       case '--spec':
         i++;
-        if (steps.isEmpty) {
-          context.stderr
-            ..writeln('--spec must follow a plugin step')
-            ..writeln(
-              ExitProtocol.fixLine('put `entity:Product` before --spec'),
-            );
-          return ExitProtocol.usage;
-        }
-        final current = steps.removeLast();
-        steps.add(
-          MakeStep(
-            plugin: current.plugin,
-            target: current.target,
-            spec: _readSpec(argv[i], base),
-          ),
-        );
-      case '--with-deps':
-        withDeps = true;
-      case '--only':
-        withDeps = false;
-      case '--check':
-        check = true;
-      case '--dry-run':
-        dryRun = true;
-      case '--json':
-        json = true;
-      case '--keep-sandbox':
-        keepSandbox = true;
+        _bindSpec(steps, argv[i], base);
       case '--store':
         _foldAxis(steps, 'store', 'true');
       case '--sync':
@@ -173,7 +159,23 @@ Future<int> _run(
         i++;
         _foldAxis(steps, 'persistence', argv[i]);
       default:
-        steps.add(_stepFrom(arg));
+        // `--flag=value` spellings the parser accepts must fold here too,
+        // otherwise they parse but are silently dropped from the plan.
+        if (arg.startsWith('--then=')) {
+          steps.add(_stepFrom(arg.substring('--then='.length)));
+        } else if (arg.startsWith('--from=')) {
+          chainFile = arg.substring('--from='.length);
+        } else if (arg.startsWith('--spec=')) {
+          _bindSpec(steps, arg.substring('--spec='.length), base);
+        } else if (arg.startsWith('--persistence=')) {
+          _foldAxis(
+            steps,
+            'persistence',
+            arg.substring('--persistence='.length),
+          );
+        } else if (!arg.startsWith('-')) {
+          steps.add(_stepFrom(arg));
+        }
     }
   }
 
@@ -239,6 +241,21 @@ Future<int> _run(
     context.stderr.writeln(ExitProtocol.fixLine(makeFixLine(check: check)));
   }
   return outcome.exitCode;
+}
+
+/// Binds one `--spec` payload to the step before it.
+void _bindSpec(List<MakeStep> steps, String raw, String base) {
+  if (steps.isEmpty) {
+    throw CliUsageException('--spec must follow a plugin step');
+  }
+  final current = steps.removeLast();
+  steps.add(
+    MakeStep(
+      plugin: current.plugin,
+      target: current.target,
+      spec: _readSpec(raw, base),
+    ),
+  );
 }
 
 /// Folds one store axis onto the step it precedes, as a spec entry.

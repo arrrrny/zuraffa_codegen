@@ -8,6 +8,7 @@
 /// effective working directory.
 library;
 
+import 'package:args/args.dart';
 import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 
@@ -18,72 +19,52 @@ import '../core/transaction/generation_transaction.dart';
 import '../plugins/migrate/upcaster_emitter.dart';
 import 'cli_runner.dart';
 import 'exit_protocol.dart';
-import 'strict_args.dart';
 
 /// Builds the `entity` command group.
 CliCommand entityCommand() => CliCommand(
   name: 'entity',
   usage: 'entity subcommands: migrate <Entity> --from <n> --to <m>',
-  run: (args, context) async => _run(args, context),
-);
-
-Future<int> _run(List<String> args, CliRunContext context) async {
-  if (args.isEmpty || args.contains('--help') || args.contains('-h')) {
+  execute: (results, context) async {
     context.stdout.writeln(
       'usage: zfa entity migrate <Entity> --from <n> --to <m>',
     );
     return ExitProtocol.success;
-  }
+  },
+  children: [
+    CliCommand(
+      name: 'migrate',
+      usage: 'emit the upcaster chain for a versioned entity',
+      configure: (parser) => parser
+        ..addOption('from', help: 'base schema version (>= 1)')
+        ..addOption('to', help: 'target schema version (> --from)'),
+      acceptsPositionals: true,
+      execute: (results, context) => _runMigrate(results, context),
+    ),
+  ],
+);
 
-  rejectUnknownFlags(
-    args,
-    allowed: const {'--help', '-h'},
-    valued: const {'--from', '--to'},
-  );
-  final subcommand = args.first;
-  if (subcommand != 'migrate') {
-    context.stderr
-      ..writeln('unknown entity subcommand "$subcommand"')
-      ..writeln(ExitProtocol.fixLine('run `zfa entity --help`'));
-    return ExitProtocol.usage;
-  }
-  return _runMigrate(args.sublist(1), context);
-}
-
-Future<int> _runMigrate(List<String> args, CliRunContext context) async {
-  final positional = <String>[];
+Future<int> _runMigrate(ArgResults results, CliRunContext context) async {
+  final positional = results.rest;
+  final fromRaw = results['from'] as String?;
+  final toRaw = results['to'] as String?;
   int? fromVersion;
   int? toVersion;
-
-  for (var i = 0; i < args.length; i++) {
-    final arg = args[i];
-    if (arg == '--from' || arg == '--to') {
-      if (i + 1 >= args.length) {
-        context.stderr
-          ..writeln('missing value after $arg')
-          ..writeln(ExitProtocol.fixLine('run `zfa entity migrate --help`'));
-        return ExitProtocol.usage;
-      }
-      final parsed = int.tryParse(args[i + 1]);
-      if (parsed == null) {
-        context.stderr
-          ..writeln('invalid integer "$arg ${args[i + 1]}"')
-          ..writeln(ExitProtocol.fixLine('pass a base-10 integer'));
-        return ExitProtocol.usage;
-      }
-      if (arg == '--from') {
-        fromVersion = parsed;
-      } else {
-        toVersion = parsed;
-      }
-      i++;
-    } else if (arg.startsWith('-')) {
+  if (fromRaw != null) {
+    fromVersion = int.tryParse(fromRaw);
+    if (fromVersion == null) {
       context.stderr
-        ..writeln('unknown flag "$arg"')
-        ..writeln(ExitProtocol.fixLine('run `zfa entity migrate --help`'));
+        ..writeln('invalid integer "--from $fromRaw"')
+        ..writeln(ExitProtocol.fixLine('pass a base-10 integer'));
       return ExitProtocol.usage;
-    } else {
-      positional.add(arg);
+    }
+  }
+  if (toRaw != null) {
+    toVersion = int.tryParse(toRaw);
+    if (toVersion == null) {
+      context.stderr
+        ..writeln('invalid integer "--to $toRaw"')
+        ..writeln(ExitProtocol.fixLine('pass a base-10 integer'));
+      return ExitProtocol.usage;
     }
   }
 

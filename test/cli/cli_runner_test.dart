@@ -21,24 +21,6 @@ class _QuietStaleness extends BinaryStaleness {
 }
 
 void main() {
-  group('CliInvocation.parse', () {
-    test('defaults to help on empty argv', () {
-      final invocation = CliInvocation.parse(const []);
-      expect(invocation.command, 'help');
-      expect(invocation.args, isEmpty);
-    });
-
-    test('splits the first token off as the command', () {
-      final invocation = CliInvocation.parse(const [
-        'make',
-        'Product',
-        '--plan',
-      ]);
-      expect(invocation.command, 'make');
-      expect(invocation.args, ['Product', '--plan']);
-    });
-  });
-
   group('CliRunner', () {
     test('runs the selected command and returns its exit code', () async {
       final runner = CliRunner(staleness: quietStaleness())
@@ -46,8 +28,9 @@ void main() {
           CliCommand(
             name: 'make',
             usage: 'generate a feature',
-            run: (args, context) async {
-              context.stdout.writeln('made ${args.first}');
+            acceptsPositionals: true,
+            execute: (results, context) async {
+              context.stdout.writeln('made ${results.rest.first}');
               return ExitProtocol.success;
             },
           ),
@@ -69,7 +52,7 @@ void main() {
       final code = await runner.run(['nope'], out: StringBuffer(), err: err);
 
       expect(code, ExitProtocol.usage);
-      expect(err.toString(), contains('unknown command "nope"'));
+      expect(err.toString(), contains('Could not find a command named "nope"'));
       expect(err.toString(), contains('--> fix:'));
     });
 
@@ -79,7 +62,7 @@ void main() {
           CliCommand(
             name: 'make',
             usage: 'generate a feature',
-            run: (args, context) async => ExitProtocol.success,
+            execute: (results, context) async => ExitProtocol.success,
           ),
         );
       final out = StringBuffer();
@@ -99,7 +82,7 @@ void main() {
           CliCommand(
             name: 'make',
             usage: 'generate a feature',
-            run: (args, context) async =>
+            execute: (results, context) async =>
                 throw CliUsageException('missing entity name'),
           ),
         );
@@ -120,7 +103,7 @@ void main() {
             CliCommand(
               name: 'make',
               usage: 'generate a feature',
-              run: (args, context) async => throw StateError('boom'),
+              execute: (results, context) async => throw StateError('boom'),
             ),
           );
         final err = StringBuffer();
@@ -140,7 +123,7 @@ void main() {
           CliCommand(
             name: 'make',
             usage: 'generate a feature',
-            run: (args, context) async {
+            execute: (results, context) async {
               await Future<void>.delayed(Duration.zero);
               throw StateError('boom');
             },
@@ -171,7 +154,7 @@ void main() {
             CliCommand(
               name: 'make',
               usage: 'generate a feature',
-              run: (args, context) async {
+              execute: (results, context) async {
                 await Future<void>.delayed(Duration.zero);
                 throw StateError('boom');
               },
@@ -206,7 +189,7 @@ void main() {
           CliCommand(
             name: 'make',
             usage: 'generate a feature',
-            run: (args, context) async =>
+            execute: (results, context) async =>
                 throw ZfaMisuseError('bad spec', fixHint: 'pass a JSON object'),
           ),
         );
@@ -227,8 +210,9 @@ void main() {
           CliCommand(
             name: 'make',
             usage: 'generate a feature',
-            run: (args, context) async {
-              seenArgs = args;
+            acceptsPositionals: true,
+            execute: (results, context) async {
+              seenArgs = results.rest;
               return ExitProtocol.success;
             },
           ),
@@ -250,7 +234,7 @@ void main() {
           CliCommand(
             name: 'make',
             usage: 'generate a feature',
-            run: (args, context) async => throw StateError('boom'),
+            execute: (results, context) async => throw StateError('boom'),
           ),
         );
 
@@ -273,7 +257,7 @@ void main() {
             CliCommand(
               name: 'make',
               usage: 'generate a feature',
-              run: (args, context) async => ExitProtocol.legacyUsage,
+              execute: (results, context) async => ExitProtocol.legacyUsage,
             ),
           );
 
@@ -294,8 +278,9 @@ void main() {
             CliCommand(
               name: 'make',
               usage: 'generate a feature',
-              run: (args, context) async {
-                seenArgs = args;
+              acceptsPositionals: true,
+              execute: (results, context) async {
+                seenArgs = results.rest;
                 seenCwd = context.cwd;
                 return ExitProtocol.success;
               },
@@ -320,7 +305,7 @@ void main() {
           CliCommand(
             name: 'make',
             usage: 'generate a feature',
-            run: (args, context) async {
+            execute: (results, context) async {
               seenCwd = context.cwd;
               return ExitProtocol.success;
             },
@@ -343,8 +328,8 @@ void main() {
           CliCommand(
             name: 'make',
             usage: 'generate a feature',
-            run: (args, context) async {
-              seenArgs = args;
+            execute: (results, context) async {
+              seenArgs = results.rest;
               return ExitProtocol.success;
             },
           ),
@@ -370,7 +355,7 @@ void main() {
           CliCommand(
             name: 'make',
             usage: 'generate a feature',
-            run: (args, context) async => ExitProtocol.success,
+            execute: (results, context) async => ExitProtocol.success,
           ),
         );
 
@@ -385,7 +370,7 @@ void main() {
           CliCommand(
             name: 'make',
             usage: 'a',
-            run: (args, context) async => ExitProtocol.success,
+            execute: (results, context) async => ExitProtocol.success,
           ),
         );
 
@@ -394,7 +379,7 @@ void main() {
           CliCommand(
             name: 'make',
             usage: 'b',
-            run: (args, context) async => ExitProtocol.success,
+            execute: (results, context) async => ExitProtocol.success,
           ),
         ),
         throwsArgumentError,
@@ -407,12 +392,12 @@ void main() {
           CliCommand(
             name: 'doctor',
             usage: 'a',
-            run: (args, context) async => ExitProtocol.success,
+            execute: (results, context) async => ExitProtocol.success,
           ),
           CliCommand(
             name: 'build',
             usage: 'b',
-            run: (args, context) async => ExitProtocol.success,
+            execute: (results, context) async => ExitProtocol.success,
           ),
         ]);
 

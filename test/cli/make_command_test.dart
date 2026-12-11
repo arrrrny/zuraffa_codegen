@@ -483,7 +483,12 @@ void storeAxisTests() {
       ]);
 
       expect(code, ExitProtocol.usage);
-      expect(err.toString(), contains('unknown persistence "hiveCe"'));
+      // ArgParser owns the allowed-value strictness now, so the message is
+      // its own: it still names the rejected value and the option.
+      expect(
+        err.toString(),
+        contains('"hiveCe" is not an allowed value for option "--persistence"'),
+      );
     });
 
     test('an axis before its step is a usage error', () async {

@@ -7,12 +7,25 @@ import 'package:zuraffa_codegen/zuraffa_codegen.dart';
 /// this test pins the types it must expose so a refactor cannot silently
 /// delete one.
 void main() {
-  test('the CLI kernel is exported', () {
+  test('the CLI kernel is exported', () async {
     expect(ExitProtocol.success, 0);
     expect(ZfaExecutable.isDartScript('a.dart'), isTrue);
     expect(isVmExecutableName('dart'), isTrue);
     expect(BinaryStaleness.shortCommit('abcdefghijklm'), 'abcdefghijkl');
-    expect(CliInvocation.parse(const []).command, 'help');
+    // The declarative command model is part of the contract: a consumer can
+    // name a CliCommand and run it with a CliRunContext from the barrel.
+    final command = CliCommand(
+      name: 'exported',
+      usage: 'prove the CLI kernel is exported',
+      execute: (_, _) async => ExitProtocol.success,
+    );
+    expect(
+      await command.run(
+        const [],
+        CliRunContext(stdout: StringBuffer(), stderr: StringBuffer()),
+      ),
+      ExitProtocol.success,
+    );
   });
 
   test('the process seam is exported', () {

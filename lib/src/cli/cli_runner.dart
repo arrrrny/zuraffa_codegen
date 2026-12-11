@@ -1,68 +1,25 @@
-/// The CLI entry kernel: parse, run, map failures onto the exit protocol.
+/// The CLI facade: process concerns around the `args`/`cli_completion` kernel.
 ///
-/// [CliRunner] owns the three things every `zfa` subcommand must get right —
-/// argument grammar, a single error funnel, and the exit code — so a
-/// subcommand cannot invent its own. The staleness probe is wired in here
-/// because it must run before ANY command dispatches: an operator debugging
-/// with a stale installed binary must be told so once, up front.
+/// [ZfaCommandRunner] owns the grammar, help and completion; [CliRunner] owns
+/// what a process needs on top: the output sinks, the global `-C`/`--verbose`
+/// extraction (accepted before or after a subcommand), the staleness probe and
+/// the one error funnel mapping failures onto [ExitProtocol].
 library;
 
 import 'dart:async';
 import 'dart:io';
 
+import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 import 'package:stack_trace/stack_trace.dart';
 
 import '../core/errors/zfa_misuse_error.dart';
 import 'binary_staleness.dart';
 import 'exit_protocol.dart';
-import 'version_command.dart';
+import 'zfa_command.dart';
+import 'zfa_runner.dart';
 
-/// One `zfa` invocation: the command name and its arguments.
-class CliInvocation {
-  const CliInvocation({required this.command, this.args = const []});
-
-  /// The subcommand being run (`make`, `entity`, …), or `help`.
-  final String command;
-
-  /// Everything after the subcommand.
-  final List<String> args;
-
-  /// Splits argv into a command and its arguments, defaulting to `help`.
-  factory CliInvocation.parse(List<String> argv) {
-    if (argv.isEmpty) return const CliInvocation(command: 'help');
-    return CliInvocation(command: argv.first, args: argv.sublist(1));
-  }
-}
-
-/// A subcommand: a name, a usage line, and a body returning an exit code.
-class CliCommand {
-  const CliCommand({
-    required this.name,
-    required this.usage,
-    required this.run,
-  });
-
-  /// The token that selects this command.
-  final String name;
-
-  /// The one-line usage text printed by `help`.
-  final String usage;
-
-  /// The body. Returns a [ExitProtocol] code.
-  final Future<int> Function(List<String> args, CliRunContext context) run;
-}
-
-/// What a command body is handed.
-class CliRunContext {
-  const CliRunContext({required this.stdout, required this.stderr, this.cwd});
-
-  final StringSink stdout;
-  final StringSink stderr;
-
-  /// The effective working directory, when one was supplied with `-C`.
-  final String? cwd;
-}
+export 'zfa_command.dart' show CliCommand, CliRunContext, CliUsageException;
 
 /// Renders the causal chain of an unexpected failure for the CLI error funnel.
 ///
@@ -120,7 +77,7 @@ class CausalFailureFormatter {
 }
 
 /// Registers commands and runs exactly one of them.
-class CliRunner {
+final class CliRunner {
   CliRunner({
     BinaryStaleness? staleness,
     Map<String, String>? environment,
@@ -130,20 +87,15 @@ class CliRunner {
        _handleVersionFlag = handleVersionFlag;
 
   /// A runner that also answers `zfa --version` / `-v` (issue #130).
-  ///
-  /// The version flag is handled before command dispatch so it works with no
-  /// subcommand registered, the way an operator expects `zfa --version` to.
   CliRunner.withVersionFlag({Map<String, String>? environment})
     : this(environment: environment, handleVersionFlag: true);
 
   final bool _handleVersionFlag;
-
   final BinaryStaleness _staleness;
   final Map<String, String> _environment;
   final Map<String, CliCommand> _commands = {};
 
-  /// Adds [command]; a duplicate name replaces the earlier registration only
-  /// on an exact-name collision, which is a programming error and throws.
+  /// Adds [command]; an exact-name collision is a programming error and throws.
   void add(CliCommand command) {
     if (_commands.containsKey(command.name)) {
       throw ArgumentError('command "${command.name}" registered twice');
@@ -160,10 +112,9 @@ class CliRunner {
   /// The global flags from [args], with the flags removed.
   ///
   /// `-C <dir>` (or `-C<dir>`) selects the working directory; `--verbose`
-  /// widens an unexpected failure's causal chain to every frame. A `-C` with
-  /// no directory after it is a grammar error: it is reported as a
-  /// [CliUsageException] rather than left in the arguments for the
-  /// subcommand to misinterpret.
+  /// widens an unexpected failure's causal chain to every frame. They are
+  /// accepted before or after a subcommand because they are removed here,
+  /// before the command parser ever sees the arguments.
   ({String? cwd, bool verbose, List<String> args}) _extractGlobalFlags(
     List<String> args,
   ) {
@@ -190,7 +141,7 @@ class CliRunner {
 
   /// Runs [argv] and returns the process exit code.
   ///
-  /// Never throws: every failure — usage, runtime, drift — is mapped onto
+  /// Never throws: every failure -- usage, runtime, drift -- is mapped onto
   /// [ExitProtocol] and reported on stderr with its `--> fix:` line.
   Future<int> run(List<String> argv, {StringSink? out, StringSink? err}) async {
     final stdoutSink = out ?? stdout;
@@ -204,50 +155,33 @@ class CliRunner {
         ..writeln(ExitProtocol.fixLine('pass a directory after -C'));
       return ExitProtocol.usage;
     }
-    final invocation = CliInvocation.parse(extracted.args);
 
     await _warnIfStale(extracted.cwd, stderrSink);
 
-    if (_handleVersionFlag &&
-        (invocation.command == '--version' || invocation.command == '-v')) {
-      // Route through the single versionCommand() builder so --version has one
-      // implementation, not a parallel inline branch (issue #130 review).
-      final context = CliRunContext(
-        stdout: stdoutSink,
-        stderr: stderrSink,
-        cwd: extracted.cwd,
-      );
-      return ExitProtocol.canonicalize(
-        await versionCommand().run(invocation.args, context),
-      );
-    }
-
-    if (invocation.command == 'help' || invocation.command == '--help') {
-      _printHelp(stdoutSink);
-      return ExitProtocol.success;
-    }
-
-    final command = _commands[invocation.command];
-    if (command == null) {
-      stderrSink
-        ..writeln('unknown command "${invocation.command}"')
-        ..writeln(ExitProtocol.fixLine('run `zfa help` to list commands'));
-      return ExitProtocol.usage;
-    }
-
-    final context = CliRunContext(
-      stdout: stdoutSink,
-      stderr: stderrSink,
+    final runner = ZfaCommandRunner(
+      out: stdoutSink,
+      err: stderrSink,
       cwd: extracted.cwd,
+      environment: _environment,
+      handleVersionFlag: _handleVersionFlag,
     );
+    for (final command in _commands.values) {
+      runner.addZfaCommand(command);
+    }
+
     try {
       return ExitProtocol.canonicalize(
-        await command.run(invocation.args, context),
+        await runner.run(extracted.args) ?? ExitProtocol.success,
       );
+    } on UsageException catch (error) {
+      stderrSink
+        ..writeln(error.message)
+        ..writeln(ExitProtocol.fixLine(_fixLineFor(error)));
+      return ExitProtocol.usage;
     } on CliUsageException catch (error) {
       stderrSink
         ..writeln(error.message)
-        ..writeln(ExitProtocol.fixLine('run `zfa ${command.name} --help`'));
+        ..writeln(ExitProtocol.fixLine('run `zfa help` to list commands'));
       return ExitProtocol.usage;
     } on ZfaMisuseError catch (error) {
       // Already the correct report: toString() carries the message and the
@@ -272,29 +206,21 @@ class CliRunner {
     }
   }
 
+  /// The per-command fix line for a grammar error, derived from the usage the
+  /// exception carries (`Usage: zfa self-host verify [...]` -> `zfa self-host`).
+  static String _fixLineFor(UsageException error) {
+    final firstLine = error.usage.split('\n').first.trim();
+    final tokens = firstLine
+        .replaceFirst('Usage:', '')
+        .trim()
+        .split(RegExp(r'\s+'));
+    if (tokens.length < 2) return 'run `zfa --help` for the command list';
+    return 'run `zfa ${tokens[1]} --help`';
+  }
+
   Future<void> _warnIfStale(String? cwd, StringSink err) async {
     final warning = await _staleness.warningFor(cwd: cwd);
     if (warning != null) err.writeln(warning);
-  }
-
-  void _printHelp(StringSink out) {
-    out
-      ..writeln('zfa — the Zuraffa v8 code generator')
-      ..writeln()
-      ..writeln('Usage: zfa <command> [args]')
-      ..writeln()
-      ..writeln('Global flags:')
-      ..writeln('  -C <dir>   run as if started in <dir>')
-      ..writeln('  --verbose  widen the causal chain of an unexpected failure')
-      ..writeln()
-      ..writeln('Commands:');
-    for (final name in commandNames) {
-      out.writeln('  ${name.padRight(10)} ${_commands[name]!.usage}');
-    }
-    out
-      ..writeln()
-      ..writeln('Exit codes:')
-      ..writeln(ExitProtocol.tableDoc);
   }
 
   /// The environment this runner reads (the JIT hatch, timeout scale).
@@ -303,54 +229,7 @@ class CliRunner {
   /// The cwd reported by [CliRunContext] when no `-C` was supplied.
   static String defaultCwd() => Directory.current.path;
 
-  /// The basename of [path] — exposed so command bodies format paths the
+  /// The basename of [path] -- exposed so command bodies format paths the
   /// same way the runner does.
   static String basename(String path) => p.basename(path);
-}
-
-/// The invocation was grammatically wrong: the command could not run at all.
-class CliUsageException implements Exception {
-  CliUsageException(this.message);
-  final String message;
-
-  @override
-  String toString() => 'CliUsageException: $message';
-}
-
-/// The result of a strict unknown-flag scan.
-typedef FlagScan = ({List<String> positional, CliUsageException? error});
-
-/// Scans [args] for tokens [allowedFlags] does not declare (issue #132).
-///
-/// Every `zfa` command must reject an unknown flag rather than silently
-/// ignoring it — an ignored `--strict` is a false green. A token starting with
-/// `-` that is not in [allowedFlags] (and is not a `--flag=value` form of an
-/// allowed flag) yields a [CliUsageException] whose message names the bad flag;
-/// the [CliRunner] funnel renders it with the per-command `--> fix:` line and
-/// exit `2`. Non-flag tokens are returned as [FlagScan.positional].
-///
-/// `--help`/`-h` are always allowed; a command that handles help itself still
-/// passes them through [allowedFlags] when it wants them in the positional set.
-FlagScan scanFlags(List<String> args, Set<String> allowedFlags) {
-  final positional = <String>[];
-  for (final arg in args) {
-    if (arg == '--help' || arg == '-h') {
-      positional.add(arg);
-      continue;
-    }
-    if (arg.startsWith('-')) {
-      final eq = arg.indexOf('=');
-      final name = eq < 0 ? arg : arg.substring(0, eq);
-      if (!allowedFlags.contains(name)) {
-        return (
-          positional: positional,
-          error: CliUsageException('unknown flag "$arg"'),
-        );
-      }
-      positional.add(arg);
-      continue;
-    }
-    positional.add(arg);
-  }
-  return (positional: positional, error: null);
 }

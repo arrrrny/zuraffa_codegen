@@ -307,6 +307,16 @@ void registerOrder(Object container) {}
         throwsA(isA<CliUsageException>()),
       );
     });
+
+    test('--app before the subcommand is honored, not dropped', () {
+      // Parsed on the parent, re-asserted for the child: a path without a
+      // lib/ tree is a usage error, so a dropped flag would silently run
+      // check against the project root instead.
+      expect(
+        () => runProof(['--app', 'does-not-exist', 'check']),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
   });
 
   group('registration', () {

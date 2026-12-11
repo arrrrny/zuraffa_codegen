@@ -6,7 +6,6 @@
 library;
 
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
-import 'package:zuraffa_codegen/src/cli/strict_args.dart';
 import 'package:zuraffa_codegen/src/core/catalog/zfa_catalog.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_registry.dart';
 
@@ -20,24 +19,13 @@ CliCommand catalogCommand({
 }) => CliCommand(
   name: 'catalog',
   usage: 'list the symbols a build can emit (--json for machine output)',
-  run: (args, context) async {
-    rejectUnknownFlags(args, allowed: const {'--json', '--help', '-h'});
-    if (args.contains('--help') || args.contains('-h')) {
-      context.stdout.writeln(
-        'usage: zfa catalog [--json]\n\n'
-        '  --json  machine-readable symbol set (plugins, capabilities, '
-        'contractIds)',
-      );
-      return 0;
-    }
-    // `--json` is boolean and takes no value: `--json=<v>` is a grammar error,
-    // not a silent no-op that prints human output (issue #134 review).
-    for (final arg in args) {
-      if (arg.startsWith('--json=')) {
-        throw CliUsageException('catalog: --json takes no value');
-      }
-    }
-    final asJson = args.contains('--json');
+  configure: (parser) => parser.addFlag(
+    'json',
+    negatable: false,
+    help: 'machine-readable symbol set (plugins, capabilities, contractIds)',
+  ),
+  execute: (results, context) async {
+    final asJson = results['json'] as bool;
     final catalog = ZfaCatalog.fromSymbols(registry: registry, input: input);
     if (asJson) {
       context.stdout.writeln(catalog.toJsonString());
