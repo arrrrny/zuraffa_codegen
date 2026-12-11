@@ -1,3 +1,40 @@
+## [8.0.0-dev.24] - 2026-12-11
+
+### Added
+
+- **Emitted `sdk` floor (#460).** Every emitted pubspec now declares `^3.13.0` from
+  one constant, the version the emitted tree is proven stable under, so
+  `dart format` over an emitted tree stops rewriting the emitter's own bytes.
+- **`zfa tdd verify` (#427).** The deterministic TDD evidence auditor and the
+  branch test-first audit.
+- **Reaction registrations (#459).** An emitted app declares and wires its
+  reaction handlers.
+- **`<Entity>OutboxCodec` (#375).** Key-typed outbox wiring emitted beside the
+  entity.
+- **Certified store adapters (#429).** The emitted adapters run the kernel's
+  `runStoreAdapterConformanceSuite`.
+- **Nightly secondary sweeps (#431).** The catalog, DI-bootstrap and GraphQL
+  manifests sweep on a schedule and file each survivor as an issue.
+
+### Changed
+
+- **`SqliteDurableStorage` on `package:sqlite3` (#419)**, **`FileWalRows.erase`
+  reads the WAL tail (#423)**, and the file-backed key/value store is keyed and
+  bounded (#420).
+- **Emitted apps pin the hosted layer line (#430)**, never the generator's own
+  version, so an emitted app resolves while the release branch is preparing.
+- **No unused `go_router` dependency (#422)** in the emitted Flutter facade.
+- The shared merge gate moves to `zuraffa_mutation_gate ^0.11.0`, which carries
+  `--aggregate-shards` — a sweep's shards are graded as one report instead of
+  one verdict per shard.
+- `zuraffa_core` is pinned to `^8.0.0-dev.25` and `zuraffa` to
+  `^8.0.0-dev.24`.
+
+### Fixed
+
+- The GraphQL error-mapping wildcard mutant (#454) and the filed GraphQL
+  survivors (#457) are killed.
+
 ## [8.0.0-dev.23] - 2026-12-11
 
 ### Added
