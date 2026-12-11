@@ -1,4 +1,4 @@
-## [8.0.0-dev.24] - 2026-12-11
+## [8.0.0-dev.25] - 2026-12-11
 
 ### Added
 
@@ -27,8 +27,7 @@
 - The shared merge gate moves to `zuraffa_mutation_gate ^0.11.0`, which carries
   `--aggregate-shards` — a sweep's shards are graded as one report instead of
   one verdict per shard.
-- `zuraffa_core` is pinned to `^8.0.0-dev.25` and `zuraffa` to
-  `^8.0.0-dev.24`.
+- `zuraffa_core` and `zuraffa` are pinned to `^8.0.0-dev.25`.
 
 ### Fixed
 
