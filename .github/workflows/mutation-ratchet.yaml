@@ -42,8 +42,10 @@ name: Mutation ratchet
 
 on:
   schedule:
-    # Every four hours at :47 — off the hour, and 30 minutes after zorphy's :17 so
-    # the two ratchets never run their weight measurements at the same time.
+    # Every EIGHT hours at :47 — off the hour, and 30 minutes after zorphy's :17
+    # so the two ratchets never run their weight measurements at the same time.
+    # The cadence moved from four to eight in 5e8f090 and this comment kept
+    # claiming four; AGENTS.md says eight.
     - cron: '47 */8 * * *'
   workflow_dispatch:
     inputs:
