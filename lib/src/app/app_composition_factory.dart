@@ -83,6 +83,18 @@ final class AppCompositionFactory {
             constructorArgs: task.constructorArgs,
           ),
       ],
+      reactions: [
+        for (final reaction in manifest.reactions)
+          ReactionBindingSpec(
+            inputType: reaction.on,
+            outputType: reaction.output,
+            reactionId: reaction.reactionId,
+            toIntent: reaction.intentExpression,
+            importUri: reaction.importUri,
+            maxDepth: reaction.maxDepth,
+            retryKey: reaction.retryKeyExpression,
+          ),
+      ],
     );
     final source = const DiBootstrapFactory().emitBootstrap(spec);
     return '$generatedHeader\n\n$source';
