@@ -1,9 +1,8 @@
 /// The Layer 3 persistence-axis factory (ZCG-011 / issue #104).
 ///
-/// [PersistenceFactory] emits the four persistent `ZfaStoreAdapter<T>`
+/// [PersistenceFactory] emits the three `ZfaStoreAdapter<T>`
 /// implementations for Layer 3 (`package:zuraffa`):
 /// - `lib/src/persistence/in_memory_store_datasource.dart`
-/// - `lib/src/persistence/hive_store_datasource.dart`
 /// - `lib/src/persistence/sqlite_store_datasource.dart`
 /// - `lib/src/persistence/file_wal_store_datasource.dart`
 ///
@@ -18,7 +17,7 @@
 /// reads that driver's rows back and decodes them through the same strict
 /// boundary, and `patch` / `delete` keep the backing rows in step. The driver
 /// seam is mechanism-neutral, so no adapter depends on a backend package: a
-/// `hive_ce` box wrapper and a `sqlite3` table wrapper satisfy it, and
+/// `sqlite3` table wrapper satisfies it, and
 /// `lib/src/persistence/persistent_rows.dart` ships a real `dart:io` driver
 /// (`FileWalRows`) for the write-ahead-log mechanism.
 library;
@@ -28,13 +27,10 @@ import 'package:code_builder/code_builder.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 
-/// The four persistence mechanisms Layer 3 emits.
+/// The three persistence mechanisms Layer 3 emits.
 enum PersistenceMechanism {
   /// Reactive in-memory adapter over `ZfaStore<T>`.
   inMemory,
-
-  /// Persistent `hive_ce` box adapter.
-  hive,
 
   /// Persistent `sqlite3` table adapter.
   sqlite,
@@ -75,7 +71,6 @@ final class PersistenceFactory {
   /// The snake_case module stem for [mechanism].
   String _moduleStem(PersistenceMechanism mechanism) => switch (mechanism) {
     PersistenceMechanism.inMemory => 'in_memory',
-    PersistenceMechanism.hive => 'hive',
     PersistenceMechanism.sqlite => 'sqlite',
     PersistenceMechanism.fileWal => 'file_wal',
   };
@@ -83,7 +78,6 @@ final class PersistenceFactory {
   /// The typed adapter class name for [mechanism].
   String _adapterClass(PersistenceMechanism mechanism) => switch (mechanism) {
     PersistenceMechanism.inMemory => 'InMemoryStoreDataSource',
-    PersistenceMechanism.hive => 'HiveStoreDataSource',
     PersistenceMechanism.sqlite => 'SqliteStoreDataSource',
     PersistenceMechanism.fileWal => 'FileWalStoreDataSource',
   };
@@ -199,6 +193,7 @@ final class PersistenceFactory {
               if (persistent) ...[
                 _decodeAllMethod(),
                 _persistMethod(mechanism),
+                _persistOrErrMethod(),
               ],
             ]);
         }),
@@ -230,7 +225,20 @@ final class PersistenceFactory {
         ),
       )
       ..body = Code(
-        'return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));',
+        'try {\n'
+        '  return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));\n'
+        '} on Object catch (error, stackTrace) {\n'
+        '  final failure = AppFailure.from(error, stackTrace);\n'
+        '  return Result<T?, AppFailure>.err(\n'
+        '    failure is BoundaryViolationFailure\n'
+        '        ? failure\n'
+        '        : AppFailure.boundaryViolation(\n'
+        '            message: \'read failed for "\$key": \${failure.message}\',\n'
+        '            violations: const <FieldViolation>[],\n'
+        '            code: \'store.read.invalid\',\n'
+        '          ),\n'
+        '  );\n'
+        '}',
       ),
   );
 
@@ -286,8 +294,8 @@ final class PersistenceFactory {
       )
       ..body = Code(
         'try {\n'
+        '${mechanism == PersistenceMechanism.inMemory ? '' : "  final failure = await _persistOrErr(entity, 'store.upsert.unsupported');\n  if (failure != null) return Result<T, AppFailure>.err(failure);\n"}'
         '  _store.upsert<T>(_descriptor, entity);\n'
-        '${mechanism == PersistenceMechanism.inMemory ? '' : '  await _persist(entity);\n'}'
         '  _notify();\n'
         '  return Result<T, AppFailure>.ok(entity);\n'
         '} on Object catch (error, stackTrace) {\n'
@@ -303,70 +311,60 @@ final class PersistenceFactory {
 
   /// The `patch` arm of [_emitAdapter].
   ///
-  /// The durable write sits inside its own `try`/`catch` (review #193), mirroring
-  /// `upsert` and the persistent `delete` arm: a durable-write failure —
-  /// `ENOSPC`, `EACCES`, a read-only volume — is a `Result.err` from every arm
-  /// of the adapter, never an unhandled throw out of a method declared
-  /// `Future<Result<T, AppFailure>>`.
-  Method _patchMethod(PersistenceMechanism mechanism) => Method(
-    (m) => m
-      ..name = 'patch'
-      ..returns = refer('Future<Result<T, AppFailure>>', _zuraffaCoreUrl)
-      ..annotations.add(refer('override'))
-      ..modifier = MethodModifier.async
-      ..requiredParameters.addAll([
-        Parameter(
-          (p) => p
-            ..name = 'key'
-            ..type = refer('Object'),
+  /// The store mutation runs first because the patch is what produces the next
+  /// entity, so the pre-image is snapshotted before it and restored when the
+  /// durable write fails: a `Result.err` for an `ENOSPC` / `EACCES` /
+  /// read-only-volume write must not leave the in-memory store holding the
+  /// change. The adapter's watchers are notified only after both sides
+  /// succeeded (issue #410).
+  Method _patchMethod(PersistenceMechanism mechanism) {
+    final persistent = mechanism != PersistenceMechanism.inMemory;
+    return Method(
+      (m) => m
+        ..name = 'patch'
+        ..returns = refer('Future<Result<T, AppFailure>>', _zuraffaCoreUrl)
+        ..annotations.add(refer('override'))
+        ..modifier = MethodModifier.async
+        ..requiredParameters.addAll([
+          Parameter(
+            (p) => p
+              ..name = 'key'
+              ..type = refer('Object'),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'patch'
+              ..type = refer('ZorphyPatch<T>', _zorphyAnnotationUrl),
+          ),
+        ])
+        ..body = Code(
+          'final T? next;\n'
+          '${persistent ? 'final T? previous;\n' : ''}'
+          'try {\n'
+          '${persistent ? '  previous = _store.read<T>(_descriptor, key);\n' : ''}'
+          '  next = _store.patch<T>(_descriptor, key, patch);\n'
+          '} on Object catch (error, stackTrace) {\n'
+          '  return Result<T, AppFailure>.err(\n'
+          '    AppFailure.storage(\n'
+          '      message: \'patch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+          '      code: \'store.patch.invalid\',\n'
+          '    ),\n'
+          '  );\n'
+          '}\n'
+          'if (next == null) {\n'
+          '  return Result<T, AppFailure>.err(\n'
+          '    AppFailure.notFound(\n'
+          '      message: \'No \${_descriptor.typeName} is stored under "\$key"\',\n'
+          '      code: \'store.missing\',\n'
+          '    ),\n'
+          '  );\n'
+          '}\n'
+          '${persistent ? "final failure = await _persistOrErr(next, 'store.patch.failed');\nif (failure != null) {\n  if (previous != null) _store.upsert<T>(_descriptor, previous);\n  return Result<T, AppFailure>.err(failure);\n}\n" : ''}'
+          '_notify();\n'
+          'return Result<T, AppFailure>.ok(next);',
         ),
-        Parameter(
-          (p) => p
-            ..name = 'patch'
-            ..type = refer('ZorphyPatch<T>', _zorphyAnnotationUrl),
-        ),
-      ])
-      ..body = Code(
-        'final T? next;\n'
-        'try {\n'
-        '  next = _store.patch<T>(_descriptor, key, patch);\n'
-        '} on Object catch (error, stackTrace) {\n'
-        '  return Result<T, AppFailure>.err(\n'
-        '    AppFailure.storage(\n'
-        '      message: \'patch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
-        '      code: \'store.patch.invalid\',\n'
-        '    ),\n'
-        '  );\n'
-        '}\n'
-        'if (next == null) {\n'
-        '  return Result<T, AppFailure>.err(\n'
-        '    AppFailure.notFound(\n'
-        '      message: \'No \${_descriptor.typeName} is stored under "\$key"\',\n'
-        '      code: \'store.missing\',\n'
-        '    ),\n'
-        '  );\n'
-        '}\n'
-        '${mechanism == PersistenceMechanism.inMemory ? '' : _persistPatchBlock}'
-        '_notify();\n'
-        'return Result<T, AppFailure>.ok(next);',
-      ),
-  );
-
-  /// The durable-write half of `patch` for the mechanism-backed adapters.
-  ///
-  /// Kept as a named seam so the emitted arm wraps the write once, in the same
-  /// `try`/`catch` shape `upsert` uses (review #193).
-  static const String _persistPatchBlock =
-      'try {\n'
-      '  await _persist(next);\n'
-      '} on Object catch (error, stackTrace) {\n'
-      '  return Result<T, AppFailure>.err(\n'
-      '    AppFailure.storage(\n'
-      '      message: \'patch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
-      '      code: \'store.patch.failed\',\n'
-      '    ),\n'
-      '  );\n'
-      '}\n';
+    );
+  }
 
   /// The `delete` arm of [_emitAdapter].
   ///
@@ -402,12 +400,10 @@ final class PersistenceFactory {
               '    ),\n'
               '  );\n'
               '}',
-        PersistenceMechanism.hive ||
-        PersistenceMechanism.sqlite ||
-        PersistenceMechanism.fileWal =>
+        PersistenceMechanism.sqlite || PersistenceMechanism.fileWal =>
           'try {\n'
-              '  final removed = _store.delete<T>(_descriptor, key);\n'
               '  await _rows.erase(_descriptor.typeName, key);\n'
+              '  final removed = _store.delete<T>(_descriptor, key);\n'
               '  _notify();\n'
               '  return Result<bool, AppFailure>.ok(removed);\n'
               '} on Object catch (error, stackTrace) {\n'
@@ -556,9 +552,7 @@ final class PersistenceFactory {
               '[query] and [watch] agree with what was loaded.',
       })
       ..body = Code(switch (mechanism) {
-        PersistenceMechanism.hive ||
-        PersistenceMechanism.sqlite ||
-        PersistenceMechanism.fileWal =>
+        PersistenceMechanism.sqlite || PersistenceMechanism.fileWal =>
           'final List<Map<String, Object?>> rows;\n'
               'try {\n'
               '  rows = await _rows.rows(_descriptor.typeName);\n'
@@ -637,9 +631,7 @@ final class PersistenceFactory {
       )
       ..docs.add('/// Persists [entity] through the mechanism\'s rows driver.')
       ..body = Code(switch (mechanism) {
-        PersistenceMechanism.hive ||
-        PersistenceMechanism.sqlite ||
-        PersistenceMechanism.fileWal =>
+        PersistenceMechanism.sqlite || PersistenceMechanism.fileWal =>
           'await _rows.put(\n'
               '  _descriptor.typeName,\n'
               '  _descriptor.zfaPrincipalKeyOf(entity),\n'
@@ -647,6 +639,39 @@ final class PersistenceFactory {
               ');',
         PersistenceMechanism.inMemory => 'await Future<void>.value();',
       }),
+  );
+
+  /// The one durable-write error mapper `upsert` and `patch` share (issue
+  /// #410): a failed write is a `Result.err` carrying [code], never a thrown
+  /// error out of a method declared `Future<Result<...>>`.
+  Method _persistOrErrMethod() => Method(
+    (m) => m
+      ..name = '_persistOrErr'
+      ..returns = refer('Future<AppFailure?>')
+      ..modifier = MethodModifier.async
+      ..requiredParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'entity'
+            ..type = refer('T'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'code'
+            ..type = refer('String'),
+        ),
+      ])
+      ..body = Code(
+        'try {\n'
+        '  await _persist(entity);\n'
+        '  return null;\n'
+        '} on Object catch (error, stackTrace) {\n'
+        '  return AppFailure.storage(\n'
+        '    message: \'persist failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+        '    code: code,\n'
+        '  );\n'
+        '}',
+      ),
   );
 
   /// Emits `lib/src/persistence/persistent_rows.dart` (issue #192): the
@@ -661,6 +686,7 @@ final class PersistenceFactory {
         Directive.import('dart:async'),
         Directive.import('dart:convert'),
         Directive.import('dart:io'),
+        Directive.import(_zuraffaCoreUrl),
       ]);
       lib.body.addAll([_rowsSeam(), _fileWalRows()]);
     });
@@ -706,10 +732,12 @@ final class PersistenceFactory {
               '/// Persists [row] under [key] in [collection], replacing any '
               'row previously stored under that key.\n'
               '///\n'
-              '/// The key\'s JSON encoding identifies the row, never its '
-              '`toString()`: `1` and `\'1\'` are distinct principal keys to '
-              '[ZfaStore] and must stay distinct rows here. A driver may '
-              'reject a key `jsonEncode` cannot represent.',
+              '/// The key\'s canonical text ([zfaCanonicalKeyText]) identifies '
+              'the row, never its `toString()` and never its `jsonEncode` '
+              'order: `1` and `\'1\'` are distinct principal keys to '
+              '[ZfaStore] and stay distinct rows here, while two equal '
+              'composite keys built in a different insertion order are one '
+              'row. A driver may reject a key with no canonical form.',
             )
             ..requiredParameters.addAll([
               Parameter(
@@ -771,9 +799,11 @@ final class PersistenceFactory {
         '///\n'
         '/// The key is persisted as its JSON value, not as text: `1` and '
         "`'1'` are distinct principal keys to [ZfaStore], so flattening them "
-        'through `toString()` would silently collapse two rows into one. A key '
-        '`jsonEncode` cannot represent is rejected by the write rather than '
-        'flattened.\n'
+        'through `toString()` would silently collapse two rows into one. Row '
+        'identity is the key\'s canonical text ([zfaCanonicalKeyText]), so '
+        'two equal composite keys built in a different insertion order address '
+        'the same row. A key with no canonical form is rejected by the write '
+        'rather than flattened.\n'
         '///\n'
         '/// The log is **append-only until an explicit [compact]**: a segment '
         'grows with the number of writes, not the number of live rows, so a '
@@ -873,7 +903,7 @@ final class PersistenceFactory {
             ])
             ..body = Code(
               'final persisted = await _replay(collection);\n'
-              'if (persisted.remove(jsonEncode(key)) == null) return false;\n'
+              'if (persisted.remove(zfaCanonicalKeyText(key)) == null) return false;\n'
               'await _append(collection, <String, Object?>{\n'
               '  \'key\': key,\n'
               '  \'erased\': true,\n'
@@ -909,7 +939,7 @@ final class PersistenceFactory {
               '    continue;\n'
               '  }\n'
               '  if (record is! Map) continue;\n'
-              '  final slot = jsonEncode(record[\'key\']);\n'
+              '  final slot = zfaCanonicalKeyText(record[\'key\']);\n'
               '  final row = record[\'row\'];\n'
               '  if (row is Map) {\n'
               '    persisted[slot] = <String, Object?>{\n'
@@ -992,7 +1022,7 @@ final class PersistenceFactory {
               '    continue;\n'
               '  }\n'
               '  if (record is! Map) continue;\n'
-              '  final slot = jsonEncode(record[\'key\']);\n'
+              '  final slot = zfaCanonicalKeyText(record[\'key\']);\n'
               '  if (record[\'row\'] is Map) {\n'
               '    latest[slot] = line;\n'
               '  } else {\n'

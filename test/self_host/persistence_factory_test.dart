@@ -7,9 +7,9 @@ import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 
 /// The Layer 3 persistence-axis factory (ZCG-011 / issue #104).
 ///
-/// [PersistenceFactory] deterministically emits the four persistent
-/// `ZfaStoreAdapter<T>` implementations (`in_memory`, `hive`, `sqlite`, `file_wal`)
-/// via 100% `package:code_builder`.
+/// [PersistenceFactory] deterministically emits the three `ZfaStoreAdapter<T>`
+/// implementations (`in_memory`, `sqlite`, `file_wal`) via 100%
+/// `package:code_builder`.
 void main() {
   group('PersistenceFactory', () {
     test(
@@ -21,7 +21,6 @@ void main() {
         expect(paths, orderedEquals(List<String>.from(paths)..sort()));
         expect(paths, <String>[
           'lib/src/persistence/file_wal_store_datasource.dart',
-          'lib/src/persistence/hive_store_datasource.dart',
           'lib/src/persistence/in_memory_store_datasource.dart',
           'lib/src/persistence/persistent_rows.dart',
           'lib/src/persistence/sqlite_store_datasource.dart',
@@ -126,7 +125,20 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
 
   @override
   Future<Result<T?, AppFailure>> read(Object key) async {
-    return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+    try {
+      return Result<T?, AppFailure>.ok(_store.read<T>(_descriptor, key));
+    } on Object catch (error, stackTrace) {
+      final failure = AppFailure.from(error, stackTrace);
+      return Result<T?, AppFailure>.err(
+        failure is BoundaryViolationFailure
+            ? failure
+            : AppFailure.boundaryViolation(
+                message: 'read failed for "$key": ${failure.message}',
+                violations: const <FieldViolation>[],
+                code: 'store.read.invalid',
+              ),
+      );
+    }
   }
 
   @override
@@ -366,15 +378,15 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         );
         expect(
           content,
-          contains('await _persist(next);'),
+          contains("_persistOrErr(next, 'store.patch.failed');"),
           reason: '${op.path} must persist the patched entity',
         );
         expect(
           content,
-          contains("code: 'store.patch.failed'"),
+          contains('Future<AppFailure?> _persistOrErr(T entity, String code)'),
           reason:
-              '${op.path} must answer a durable-write failure from patch() as '
-              'a Result.err, never as a thrown error (review #193)',
+              '${op.path} must route a durable-write failure through the one '
+              'error mapper, never as a thrown error (review #193, #410)',
         );
         expect(
           content,
@@ -431,6 +443,14 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
     test(
       'the emitted rows driver persists across instances (issue #192)',
       () async {
+        final coreRoot = _zuraffaCorePackageRoot();
+        if (coreRoot == null) {
+          markTestSkipped(
+            'zuraffa_core package root not resolvable from package_config.json '
+            '— the emitted rows driver imports the kernel key identity',
+          );
+          return;
+        }
         final temp = await Directory.systemTemp.createTemp(
           'zcg_l3_rows_roundtrip_',
         );
@@ -447,7 +467,12 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         File('${temp.path}/pubspec.yaml').writeAsStringSync(
           'name: l3_rows_roundtrip\n'
           'environment:\n'
-          '  sdk: ^3.0.0\n',
+          '  sdk: ^3.0.0\n'
+          'dependencies:\n'
+          '  zuraffa_core: any\n'
+          'dependency_overrides:\n'
+          '  zuraffa_core:\n'
+          '    path: ${coreRoot.path}\n',
         );
         Directory('${temp.path}/bin').createSync();
         File('${temp.path}/bin/check.dart').writeAsStringSync(r'''
@@ -499,6 +524,26 @@ Future<void> main() async {
   stdout.writeln('TYPED_KEYS=${typedRows.length}');
   stdout.writeln('TYPED_NAMES=${typedRows.map((row) => row['name']).join(',')}');
 
+  // Two equal composite keys built in a different insertion order are ONE
+  // row: row identity is the canonical key text, not jsonEncode's order.
+  final compositeKeys = Directory.systemTemp.createTempSync('zcg_rows_composite_');
+  final composite = FileWalRows(directoryPath: compositeKeys.path);
+  await composite.put(
+    'Product',
+    <String, Object?>{'seller': 'acme', 'sku': 'A1'},
+    <String, Object?>{'name': 'first'},
+  );
+  await composite.put(
+    'Product',
+    <String, Object?>{'sku': 'A1', 'seller': 'acme'},
+    <String, Object?>{'name': 'second'},
+  );
+  final compositeRows = await composite.rows('Product');
+  stdout.writeln('COMPOSITE_KEYS=${compositeRows.length}');
+  stdout.writeln(
+    'COMPOSITE_NAMES=${compositeRows.map((row) => row['name']).join(',')}',
+  );
+
   // Compaction rewrites the log as the live rows alone.
   final compactDir = Directory.systemTemp.createTempSync('zcg_rows_compact_');
   final compactDriver = FileWalRows(directoryPath: compactDir.path);
@@ -519,14 +564,20 @@ Future<void> main() async {
   dir.deleteSync(recursive: true);
   tails.deleteSync(recursive: true);
   typedKeys.deleteSync(recursive: true);
+  compositeKeys.deleteSync(recursive: true);
   compactDir.deleteSync(recursive: true);
 }
 ''');
 
-        final get = await Process.run(Platform.resolvedExecutable, [
-          'pub',
-          'get',
-        ], workingDirectory: temp.path);
+        final pubCache = Platform.environment['PUB_CACHE'];
+        final get = await Process.run(
+          Platform.resolvedExecutable,
+          ['pub', 'get'],
+          workingDirectory: temp.path,
+          environment: {
+            if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+          },
+        );
         expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
 
         final run = await Process.run(Platform.resolvedExecutable, [
@@ -556,6 +607,8 @@ Future<void> main() async {
           'TORN_TAIL=one,three',
           'TYPED_KEYS=2',
           'TYPED_NAMES=int-one,string-one',
+          'COMPOSITE_KEYS=1',
+          'COMPOSITE_NAMES=second',
           'WAL_BEFORE=4',
           'WAL_AFTER=1',
           'COMPACTED=one-b',
@@ -802,7 +855,9 @@ final class FailingRows implements PersistentStoreRows {
   }
 
   @override
-  Future<bool> erase(String collection, Object key) async => false;
+  Future<bool> erase(String collection, Object key) async {
+    throw StateError('No space left on device');
+  }
 }
 
 /// A rows driver that already holds the rows a cold start finds.
@@ -848,6 +903,7 @@ import 'dart:io';
 import 'package:l3_persistence_behaviour/src/persistence/file_wal_store_datasource.dart';
 import 'package:l3_persistence_behaviour/src/persistence/in_memory_store_datasource.dart';
 import 'package:l3_persistence_behaviour/src/persistence/probe_support.dart';
+import 'package:l3_persistence_behaviour/src/persistence/sqlite_store_datasource.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
@@ -859,6 +915,8 @@ ZfaStore freshStore() =>
     ZfaStore(registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[descriptor]));
 
 Future<void> main() async {
+  await failedWriteLeavesStore();
+  await readUnaddressable();
   await patchFault();
   await loadHydrates();
   await watchGap();
@@ -866,6 +924,82 @@ Future<void> main() async {
   await deleteNotifies();
   await strictPersistenceBoundary();
   await migrationBeforeDecode();
+}
+
+/// A failed durable write leaves the store unchanged and emits no watch event,
+/// asserted per write method (issue #410).
+Future<void> failedWriteLeavesStore() async {
+  stdout.writeln(
+    await _failedWrites(
+      'FILE_WAL',
+      (store) => FileWalStoreDataSource<Widget>(
+        store,
+        descriptor,
+        rows: const FailingRows(),
+      ),
+    ),
+  );
+  stdout.writeln(
+    await _failedWrites(
+      'SQLITE',
+      (store) => SqliteStoreDataSource<Widget>(
+        store,
+        descriptor,
+        rows: const FailingRows(),
+      ),
+    ),
+  );
+}
+
+Future<String> _failedWrites(
+  String label,
+  ZfaStoreAdapter<Widget> Function(ZfaStore store) build,
+) async {
+  final store = freshStore();
+  store.upsert(descriptor, widget);
+  final adapter = build(store);
+  final events = <int>[];
+  final subscription = adapter.watch().listen(
+    (entities) => events.add(entities.length),
+  );
+  final upserted = await adapter.upsert(const Widget(id: 'w2', name: 'two'));
+  final afterUpsert = store.read(descriptor, 'w2')?.name ?? 'absent';
+  final patched = await adapter.patch('w1', const WidgetPatch());
+  final afterPatch = store.read(descriptor, 'w1')?.name ?? 'absent';
+  final deleted = await adapter.delete('w1');
+  final afterDelete = store.read(descriptor, 'w1')?.name ?? 'absent';
+  await subscription.cancel();
+  await adapter.dispose();
+  return '$label:U=${upserted is Err}:$afterUpsert,'
+      'P=${patched is Err}:$afterPatch,'
+      'D=${deleted is Err}:$afterDelete,'
+      'EVENTS=${events.join('|')}';
+}
+
+/// A read of a key the store cannot address answers Err, never throws
+/// (issue #410).
+Future<void> readUnaddressable() async {
+  final store = freshStore();
+  // The bucket must exist: an empty bucket answers null before the key is
+  // ever digested, which would hide the unguarded read.
+  store.upsert(descriptor, widget);
+  final adapter = FileWalStoreDataSource<Widget>(
+    store,
+    descriptor,
+    rows: MemoryRows(),
+  );
+  try {
+    final result = await adapter.read(Object());
+    switch (result) {
+      case Ok():
+        stdout.writeln('READ_UNGUARDED=Ok');
+      case Err(:final failure):
+        stdout.writeln('READ_UNGUARDED=Err:${failure.code}');
+    }
+  } on Object catch (error) {
+    stdout.writeln('READ_UNGUARDED=threw:${error.runtimeType}');
+  }
+  await adapter.dispose();
 }
 
 /// A persisted row carrying an undeclared key is rejected with a boundary
@@ -1085,6 +1219,9 @@ Future<void> deleteNotifies() async {
             '${run.stderr}\n${run.stdout}',
       );
       expect((run.stdout as String).trim().split('\n'), <String>[
+        'FILE_WAL:U=true:absent,P=true:one,D=true:one,EVENTS=1',
+        'SQLITE:U=true:absent,P=true:one,D=true:one,EVENTS=1',
+        'READ_UNGUARDED=Err:key.unsupported',
         'PATCH_ERR=true',
         'PATCH_CODE=store.patch.failed',
         'LOADED=2',
