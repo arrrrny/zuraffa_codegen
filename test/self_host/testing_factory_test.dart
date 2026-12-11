@@ -17,31 +17,28 @@ import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
 /// and the fault-injecting seams).
 void main() {
   group('TestingFactory', () {
-    test(
-      'emits the barrel and ten testing artifacts in sorted path order',
-      () {
-        final ops = const TestingFactory().emit(
-          spec: _spec(),
-          coreVersion: '8.0.0-dev.5',
-        );
-        final paths = ops.map((o) => o.path).toList();
+    test('emits the barrel and ten testing artifacts in sorted path order', () {
+      final ops = const TestingFactory().emit(
+        spec: _spec(),
+        coreVersion: '8.0.0-dev.5',
+      );
+      final paths = ops.map((o) => o.path).toList();
 
-        expect(paths, orderedEquals(List<String>.from(paths)..sort()));
-        expect(paths, <String>[
-          'lib/src/testing/fault_injecting_datasource.dart',
-          'lib/src/testing/fault_injecting_idempotency_storage.dart',
-          'lib/src/testing/fault_injecting_journal_storage.dart',
-          'lib/src/testing/fault_injecting_outbox_storage.dart',
-          'lib/src/testing/fault_injecting_provider.dart',
-          'lib/src/testing/fault_injecting_task_storage.dart',
-          'lib/src/testing/lease_stealer.dart',
-          'lib/src/testing/refresh_cycle_proof.dart',
-          'lib/src/testing/world_differential_gate.dart',
-          'lib/src/testing/zfa_proof_harness.dart',
-          'lib/zuraffa_testing.dart',
-        ]);
-      },
-    );
+      expect(paths, orderedEquals(List<String>.from(paths)..sort()));
+      expect(paths, <String>[
+        'lib/src/testing/fault_injecting_datasource.dart',
+        'lib/src/testing/fault_injecting_idempotency_storage.dart',
+        'lib/src/testing/fault_injecting_journal_storage.dart',
+        'lib/src/testing/fault_injecting_outbox_storage.dart',
+        'lib/src/testing/fault_injecting_provider.dart',
+        'lib/src/testing/fault_injecting_task_storage.dart',
+        'lib/src/testing/lease_stealer.dart',
+        'lib/src/testing/refresh_cycle_proof.dart',
+        'lib/src/testing/world_differential_gate.dart',
+        'lib/src/testing/zfa_proof_harness.dart',
+        'lib/zuraffa_testing.dart',
+      ]);
+    });
 
     test('every emitted file carries the proof.v2 header', () {
       final ops = const TestingFactory().emit(
@@ -276,88 +273,84 @@ final class FaultInjectingProvider {
       }
     });
 
-    test(
-      'the emitted durable doubles answer injected faults and drive leases',
-      () async {
-        final coreRoot = _zuraffaCorePackageRoot();
-        if (coreRoot == null) {
-          markTestSkipped(
-            'zuraffa_core package root not resolvable from '
-            'package_config.json',
-          );
-          return;
-        }
-        final temp = await Directory.systemTemp.createTemp(
-          'zcg_l3_testing_behavior_',
+    test('the emitted durable doubles answer injected faults and drive leases', () async {
+      final coreRoot = _zuraffaCorePackageRoot();
+      if (coreRoot == null) {
+        markTestSkipped(
+          'zuraffa_core package root not resolvable from '
+          'package_config.json',
         );
-        addTearDown(() {
-          if (temp.existsSync()) temp.deleteSync(recursive: true);
-        });
+        return;
+      }
+      final temp = await Directory.systemTemp.createTemp(
+        'zcg_l3_testing_behavior_',
+      );
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
 
-        for (final op in const TestingFactory().emit(
-          spec: _spec(),
-          coreVersion: '8.0.0-dev.5',
-        )) {
-          final file = File('${temp.path}/${op.path}');
-          await file.parent.create(recursive: true);
-          await file.writeAsString(op.content!);
-        }
-        File('${temp.path}/pubspec.yaml').writeAsStringSync(
-          'name: l3_testing\n'
-          'environment:\n'
-          '  sdk: ^3.13.0\n'
-          'dependencies:\n'
-          '  zuraffa_core: ^8.0.0-dev.22\n'
-          'dev_dependencies:\n'
-          '  test: ^1.32.0\n'
-          'dependency_overrides:\n'
-          '  zuraffa_core:\n'
-          '    path: ${coreRoot.path}\n',
-        );
-        File('${temp.path}/test/behavior_test.dart')
-          ..parent.createSync(recursive: true)
-          ..writeAsStringSync(_behaviorTest);
+      for (final op in const TestingFactory().emit(
+        spec: _spec(),
+        coreVersion: '8.0.0-dev.5',
+      )) {
+        final file = File('${temp.path}/${op.path}');
+        await file.parent.create(recursive: true);
+        await file.writeAsString(op.content!);
+      }
+      File('${temp.path}/pubspec.yaml').writeAsStringSync(
+        'name: l3_testing\n'
+        'environment:\n'
+        '  sdk: ^3.13.0\n'
+        'dependencies:\n'
+        '  zuraffa_core: ^8.0.0-dev.22\n'
+        'dev_dependencies:\n'
+        '  test: ^1.32.0\n'
+        'dependency_overrides:\n'
+        '  zuraffa_core:\n'
+        '    path: ${coreRoot.path}\n',
+      );
+      File('${temp.path}/test/behavior_test.dart')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(_behaviorTest);
 
-        // `zuraffa_core` is path-overridden but `test` and its transitives still
-        // resolve from pub.dev, so an offline/air-gapped CI would fail on that
-        // fetch; set `ZFA_OFFLINE=1` to skip the gate rather than report a
-        // spurious failure (re-run with network access to exercise it).
-        if (Platform.environment['ZFA_OFFLINE'] == '1') {
-          markTestSkipped(
-            'ZFA_OFFLINE=1: behaviour gate needs a live `dart pub get`',
-          );
-          return;
-        }
+      // `zuraffa_core` is path-overridden but `test` and its transitives still
+      // resolve from pub.dev, so an offline/air-gapped CI would fail on that
+      // fetch; set `ZFA_OFFLINE=1` to skip the gate rather than report a
+      // spurious failure (re-run with network access to exercise it).
+      if (Platform.environment['ZFA_OFFLINE'] == '1') {
+        markTestSkipped(
+          'ZFA_OFFLINE=1: behaviour gate needs a live `dart pub get`',
+        );
+        return;
+      }
 
-        final pubCache = Platform.environment['PUB_CACHE'];
-        final get = await Process.run(
-          Platform.resolvedExecutable,
-          ['pub', 'get'],
-          workingDirectory: temp.path,
-          environment: {
-            if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
-          },
-        );
-        expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+      final pubCache = Platform.environment['PUB_CACHE'];
+      final get = await Process.run(
+        Platform.resolvedExecutable,
+        ['pub', 'get'],
+        workingDirectory: temp.path,
+        environment: {
+          if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+        },
+      );
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
 
-        final test = await Process.run(
-          Platform.resolvedExecutable,
-          ['test', '-j', '2'],
-          workingDirectory: temp.path,
-          environment: {
-            if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
-          },
-        );
-        expect(
-          test.exitCode,
-          0,
-          reason:
-              'the emitted durable testing doubles fail their behaviour '
-              'tests:\n${test.stdout}\n${test.stderr}',
-        );
-      },
-      timeout: const Timeout(Duration(minutes: 5)),
-    );
+      final test = await Process.run(
+        Platform.resolvedExecutable,
+        ['test', '-j', '2'],
+        workingDirectory: temp.path,
+        environment: {
+          if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+        },
+      );
+      expect(
+        test.exitCode,
+        0,
+        reason:
+            'the emitted durable testing doubles fail their behaviour '
+            'tests:\n${test.stdout}\n${test.stderr}',
+      );
+    }, timeout: const Timeout(Duration(minutes: 5)));
 
     test(
       'the emitted testing files analyze clean against published zuraffa_core',
