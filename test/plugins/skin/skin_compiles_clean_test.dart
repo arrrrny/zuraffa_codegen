@@ -1,3 +1,5 @@
+import 'package:zuraffa_codegen/src/version.dart';
+
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -79,7 +81,7 @@ Future<void> _emitsCompilableDart({
   File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync(
     'name: zcg_skin_compiles\n'
     'environment:\n'
-    '  sdk: ^3.11.0\n',
+    '  sdk: $emittedSdkConstraint\n',
   );
   File(p.join(lib.path, 'app_assets.dart')).writeAsStringSync(content);
 
