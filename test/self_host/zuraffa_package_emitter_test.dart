@@ -86,6 +86,14 @@ void main() {
         'zuraffa_core',
       ], reason: 'the emitted pubspec must declare exactly the imported set');
       expect(
+        deps['zuraffa_core'],
+        '8.0.0-dev.1',
+        reason:
+            'the facade is EMITTED from one core version, so it pins exactly: '
+            'a caret lets pub pair it with a newer core whose interface it '
+            'does not implement',
+      );
+      expect(
         (doc['dev_dependencies'] as YamlMap).keys,
         contains('test'),
         reason: 'the package needs the test dev-dependency to run dart test',

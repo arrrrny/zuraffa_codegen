@@ -77,7 +77,11 @@ final class ZuraffaFlutterPackageEmitter {
     ];
     final deps = <String, String>{
       ...runtimeDependencies,
-      'zuraffa': '^$coreVersion',
+      // Exact pin, never a caret (#2388): this facade is EMITTED from one
+      // zuraffa version, and a caret lets pub pair it with a newer zuraffa
+      // whose interface it does not implement. Same rule as the Dart facade's
+      // `zuraffa_core` pin.
+      'zuraffa': coreVersion,
     };
     for (final name in deps.keys.toList()..sort()) {
       lines.add('  $name: ${deps[name]}');

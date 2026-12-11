@@ -49,6 +49,14 @@ void main() {
 
       expect(deps.keys, contains('flutter'));
       expect(deps.keys, contains('zuraffa'));
+      expect(
+        deps['zuraffa'],
+        '8.0.0-dev.1',
+        reason:
+            'the Flutter facade is EMITTED from one zuraffa version, so it '
+            'pins exactly: a caret lets pub pair it with a newer zuraffa '
+            'whose interface it does not implement',
+      );
 
       const toolTime = [
         'analyzer',
