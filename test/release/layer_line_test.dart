@@ -76,10 +76,9 @@ void main() {
     ]) {
       final offenders = File(path)
           .readAsLinesSync()
-          .map((line) => line.trimLeft())
           .where(
             (line) =>
-                RegExp(r'^zuraffa(_core)?:').hasMatch(line) &&
+                RegExp(r'zuraffa(_core)?:').hasMatch(line) &&
                 line.contains(r'$packageVersion'),
           )
           .toList();

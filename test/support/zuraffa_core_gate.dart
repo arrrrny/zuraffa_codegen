@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:yaml/yaml.dart';
+
 /// Appends a `dependency_overrides` block resolving `zuraffa_core` to
 /// [coreRoot] in the emitted facade's pubspec, so a compiles-clean gate
 /// measures the emitted code against the kernel the manifest was read from.
@@ -66,11 +68,12 @@ Directory? zuraffaCorePackageRoot({File? configFile}) =>
   return (zuraffa: zuraffa, zuraffaCore: core);
 }
 
-/// Appends a `dependency_overrides` block pinning `zuraffa` and `zuraffa_core`
-/// to [zuraffaRoot] / [zuraffaCoreRoot] in [project]'s pubspec.
+/// Appends or merges a `dependency_overrides` block pinning `zuraffa` and
+/// `zuraffa_core` to [zuraffaRoot] / [zuraffaCoreRoot] in [project]'s pubspec.
 ///
-/// Idempotent: a project that already carries overrides is left untouched, so
-/// a gate may call this before every `dart pub get` it runs.
+/// Idempotent per entry: an override the pubspec already carries is left
+/// alone, and unrelated overrides are preserved, so a gate may call this
+/// before every `dart pub get` it runs.
 void overrideLayerLine(
   Directory project, {
   required Directory zuraffaRoot,
@@ -78,13 +81,37 @@ void overrideLayerLine(
 }) {
   final pubspec = File('${project.path}/pubspec.yaml');
   final source = pubspec.readAsStringSync();
-  if (source.contains('dependency_overrides:')) return;
+  final document = loadYaml(source);
+  final overrides = document is YamlMap
+      ? document['dependency_overrides']
+      : null;
+  final entries = <String, Directory>{
+    'zuraffa': zuraffaRoot,
+    'zuraffa_core': zuraffaCoreRoot,
+  };
+  final missing = [
+    for (final entry in entries.entries)
+      if (overrides is! YamlMap || overrides[entry.key] == null)
+        '  ${entry.key}:\n    path: ${entry.value.path}\n',
+  ].join();
+  if (missing.isEmpty) return;
+
+  final header = RegExp(
+    r'^dependency_overrides:[ \t]*$',
+    multiLine: true,
+  ).firstMatch(source);
+  if (header == null) {
+    final separator = source.endsWith('\n') ? '' : '\n';
+    pubspec.writeAsStringSync(
+      '$source${separator}dependency_overrides:\n$missing',
+    );
+    return;
+  }
+  final lineEnd = source.indexOf('\n', header.end);
+  final insertAt = lineEnd == -1 ? source.length : lineEnd + 1;
   pubspec.writeAsStringSync(
-    '$source'
-    'dependency_overrides:\n'
-    '  zuraffa:\n'
-    '    path: ${zuraffaRoot.path}\n'
-    '  zuraffa_core:\n'
-    '    path: ${zuraffaCoreRoot.path}\n',
+    '${source.substring(0, insertAt)}'
+    '${lineEnd == -1 ? '\n' : ''}$missing'
+    '${source.substring(insertAt)}',
   );
 }
