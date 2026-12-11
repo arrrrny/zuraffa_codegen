@@ -80,7 +80,11 @@ abstract final class StoreBindingFactory {
   /// either: the outbox carries patches, not tombstones, so a peer store
   /// reconciles a removed row through the driver, never through this
   /// repository.
-  static Class dataSource(String entityType, {bool sync = false}) {
+  static Class dataSource(
+    String entityType, {
+    bool sync = false,
+    String keyType = 'String',
+  }) {
     final patchType = '${entityType}Patch';
     return Class(
       (b) => b
@@ -92,7 +96,9 @@ abstract final class StoreBindingFactory {
           '/// answers through a `ZfaStoreAdapter<$entityType>`, so the app\n'
           '/// chooses the mechanism and the repository never names one.',
         )
-        ..constructors.add(_constructor(entityType, sync: sync))
+        ..constructors.add(
+          _constructor(entityType, sync: sync, keyType: keyType),
+        )
         ..fields.addAll([
           Field(
             (f) => f
@@ -105,7 +111,7 @@ abstract final class StoreBindingFactory {
               (f) => f
                 ..name = '_outbox'
                 ..modifier = FieldModifier.final$
-                ..type = refer('ZfaSyncOutbox<$entityType, Object>?'),
+                ..type = refer('ZfaSyncOutbox<$entityType, $keyType>?'),
             ),
           Field(
             (f) => f
@@ -119,8 +125,8 @@ abstract final class StoreBindingFactory {
           getById(entityType),
           query(entityType),
           watch(entityType),
-          save(entityType, patchType, sync: sync),
-          patch(entityType, sync: sync),
+          save(entityType, patchType, sync: sync, keyType: keyType),
+          patch(entityType, sync: sync, keyType: keyType),
           _delete(entityType),
           _snapshot(entityType),
           notify(),
@@ -133,22 +139,25 @@ abstract final class StoreBindingFactory {
   /// generated [mechanism] adapter on the container.
   ///
   /// The durable mechanisms hydrate the persisted rows with the adapter's own
-  /// `load()` and fail loudly when that hydration reports an `Err`: a
-  /// registration that silently serves an empty store is the failure this
-  /// artifact exists to prevent.
+  /// `load()` and fold a failed hydration through `Result`: a registration that
+  /// silently serves an empty store is the failure this artifact exists to
+  /// prevent, and a throw would be the one failure channel the epic forbids.
   ///
   /// An adapter a previous registration (or `run(storeAdapters:)`) already
   /// hydrated is REUSED, never rebuilt: two adapters over one set of rows is
   /// the defect zuraffa_codegen#393 closes.
   ///
-  /// [sync] threads the outbox axis through the registration: the unit takes
-  /// an optional `ZfaSyncOutbox<Entity, Object>` and registers it on the
-  /// container, so an app that wires itself through the registration can
-  /// resolve the outbox without constructing it by hand.
+  /// [sync] threads the outbox axis through the registration: the unit takes an
+  /// optional `ZfaSyncOutbox<Entity, keyType>` (the principal-key type, never
+  /// `Object`) and registers it on the container. When none is supplied the
+  /// outbox is built from the container's outbox storage and the generated
+  /// `<Entity>OutboxCodec`, so an app that wires itself through the
+  /// registration never hand-writes the codec glue.
   static Method registration(
     String entityType,
     StorePersistence mechanism, {
     bool sync = false,
+    String keyType = 'String',
   }) {
     final arguments = mechanism.requiresRows
         ? 'container.requireStore(), $entityType.descriptor, rows: rows'
@@ -161,8 +170,7 @@ abstract final class StoreBindingFactory {
         'final hydrated = await adapter.load();',
         'final failure = hydrated.errorOrNull;',
         'if (failure != null) {',
-        "  throw StateError('$entityType registration could not hydrate its "
-            "store: \${failure.message}');",
+        '  return Result<void, AppFailure>.err(failure);',
         '}',
       ],
       'container.registerStoreAdapter(adapter);',
@@ -174,10 +182,14 @@ abstract final class StoreBindingFactory {
       for (final line in adapterLines) '  $line',
       '}',
       if (sync) ...[
-        'if (outbox != null) {',
-        '  container.registerSyncOutbox($entityType.descriptor, outbox);',
-        '}',
+        'final syncOutbox = outbox ??',
+        '    ZfaSyncOutbox<$entityType, $keyType>(',
+        '      storage: container.outboxStorage,',
+        '      codec: const ${entityType}OutboxCodec(),',
+        '    );',
+        'container.registerSyncOutbox($entityType.descriptor, syncOutbox);',
       ],
+      if (mechanism.requiresRows) 'return Result<void, AppFailure>.ok(null);',
     ];
     // A list joined with newlines, not a StringBuffer: AGENTS rule 2 bans
     // StringBuffer anywhere under lib/ (code_builder is the only emitter), and
@@ -189,15 +201,21 @@ abstract final class StoreBindingFactory {
           '///\n'
           '/// An adapter a previous registration (or `run(storeAdapters:)`)\n'
           '/// already hydrated is reused, never rebuilt.',
+      if (mechanism.requiresRows)
+        '///\n'
+            '/// A failed hydration is returned as an `Err`, never thrown.',
       if (sync)
         '///\n'
             '/// The optional `outbox` enables the sync axis: it is registered on\n'
-            '/// the container for the app to resolve.',
+            '/// the container, and built from the generated\n'
+            '/// `${entityType}OutboxCodec` when the caller supplies none.',
     ].join('\n');
     return Method(
       (b) => b
         ..name = 'register$entityType'
-        ..returns = refer(mechanism.requiresRows ? 'Future<void>' : 'void')
+        ..returns = refer(
+          mechanism.requiresRows ? 'Future<Result<void, AppFailure>>' : 'void',
+        )
         ..modifier = mechanism.requiresRows ? MethodModifier.async : null
         ..requiredParameters.add(
           Parameter(
@@ -220,11 +238,119 @@ abstract final class StoreBindingFactory {
               (p) => p
                 ..name = 'outbox'
                 ..named = true
-                ..type = refer('ZfaSyncOutbox<$entityType, Object>?'),
+                ..type = refer('ZfaSyncOutbox<$entityType, $keyType>?'),
             ),
         ])
         ..docs.add(docs.toString())
         ..body = Code(lines.join('\n')),
+    );
+  }
+
+  /// The `<Entity>OutboxCodec` the sync axis binds an outbox with.
+  ///
+  /// It is a const-constructible tear-off bag: the key codec is the
+  /// descriptor's own canonical principal-key codec and the patch codec is the
+  /// generated `<Entity>Patch.fromWire` / `ZorphyPatch.toWire` pair, so neither
+  /// half is hand-written wire logic.
+  static Class outboxCodec(String entityType, String keyType) {
+    final patchType = '${entityType}Patch';
+    final codecType = 'ZfaOutboxCodec<$entityType, $keyType>';
+    return Class(
+      (b) => b
+        ..name = '${entityType}OutboxCodec'
+        ..modifier = ClassModifier.final$
+        ..implements.add(refer(codecType))
+        ..docs.add(
+          '/// The outbox codec for `$entityType`: the descriptor\'s canonical\n'
+          '/// principal-key codec and the generated `$patchType` wire codec,\n'
+          '/// bound once so an outbox carries no hand-written key or patch\n'
+          '/// logic.',
+        )
+        ..constructors.add(
+          Constructor(
+            (c) => c
+              ..constant = true
+              ..docs.add(
+                '/// Creates the codec. It holds no state: every member is a\n'
+                '/// generated tear-off.',
+              ),
+          ),
+        )
+        ..fields.add(
+          Field(
+            (f) => f
+              ..name = '_codec'
+              ..modifier = FieldModifier.final$
+              ..static = true
+              ..type = refer(codecType)
+              ..assignment = Code(
+                'zfaDescriptorOutboxCodec<$entityType, $keyType>(\n'
+                '  $entityType.descriptor,\n'
+                '  patchFromWire: $patchType.fromWire,\n'
+                ')',
+              ),
+          ),
+        )
+        ..methods.addAll([
+          Method(
+            (m) => m
+              ..name = 'encodeKey'
+              ..annotations.add(refer('override'))
+              ..returns = refer('Map<String, Object?>')
+              ..requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = 'key'
+                    ..type = refer(keyType),
+                ),
+              )
+              ..body = const Code('return _codec.encodeKey(key);'),
+          ),
+          Method(
+            (m) => m
+              ..name = 'encodePatch'
+              ..annotations.add(refer('override'))
+              ..returns = refer('Map<String, Object?>')
+              ..requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = 'patch'
+                    ..type = refer('ZorphyPatch<$entityType>'),
+                ),
+              )
+              ..body = const Code('return _codec.encodePatch(patch);'),
+          ),
+          Method(
+            (m) => m
+              ..name = 'decodeKey'
+              ..annotations.add(refer('override'))
+              ..returns = refer('ZorphyBoundaryResult<$keyType>')
+              ..requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = 'wire'
+                    ..type = refer('Map<String, Object?>'),
+                ),
+              )
+              ..body = const Code('return _codec.decodeKey(wire);'),
+          ),
+          Method(
+            (m) => m
+              ..name = 'decodePatch'
+              ..annotations.add(refer('override'))
+              ..returns = refer(
+                'ZorphyBoundaryResult<ZorphyPatch<$entityType>>',
+              )
+              ..requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = 'wire'
+                    ..type = refer('Map<String, Object?>'),
+                ),
+              )
+              ..body = const Code('return _codec.decodePatch(wire);'),
+          ),
+        ]),
     );
   }
 
@@ -334,6 +460,7 @@ abstract final class StoreBindingFactory {
     String entityType,
     String patchType, {
     required bool sync,
+    String keyType = 'String',
   }) {
     final previous = sync
         ? 'final previous = await adapter.read(key);\n'
@@ -350,7 +477,9 @@ abstract final class StoreBindingFactory {
               'if (prior != null && outbox != null) {\n'
               '  try {\n'
               '    await outbox.enqueue(\n'
-              '      key,\n'
+              // The descriptor answers the principal key as `Object`; `K` is
+              // the codegen-resolved key type, so this is the one narrowing.
+              '      key as $keyType,\n'
               '      $patchType.diff(prior, value),\n'
               '      requestId: ctx.traceId,\n'
               '      context: ctx,\n'
@@ -399,13 +528,34 @@ abstract final class StoreBindingFactory {
 
   /// The `patch` method: the adapter applies the delta, and `--sync` queues
   /// that same delta.
-  static Method patch(String entityType, {required bool sync}) {
+  static Method patch(
+    String entityType, {
+    required bool sync,
+    String keyType = 'String',
+  }) {
+    // The outbox entry must target the row `adapter.patch(id, delta)` actually
+    // patched: a delta that moves the principal key would otherwise enqueue
+    // under the post-patch key, which no peer holds. Reading the row first
+    // keeps the queued entry on the pre-patch key.
+    final prior = sync
+        ? 'final previous = await adapter.read(id);\n'
+              'final $entityType? prior;\n'
+              'switch (previous) {\n'
+              '  case Ok(:final value):\n'
+              '    prior = value;\n'
+              '  case Err(:final failure):\n'
+              '    return Result<$entityType, AppFailure>.err(failure);\n'
+              '}\n'
+        : '';
     final enqueue = sync
         ? 'final outbox = _outbox;\n'
               'if (outbox != null) {\n'
               '  try {\n'
+              '    final key = '
+              '$entityType.descriptor.zfaPrincipalKeyOf(prior ?? value) '
+              'as $keyType;\n'
               '    await outbox.enqueue(\n'
-              '      id,\n'
+              '      key,\n'
               '      delta,\n'
               '      requestId: ctx.traceId,\n'
               '      context: ctx,\n'
@@ -442,6 +592,7 @@ abstract final class StoreBindingFactory {
           ),
         ])
         ..body = Code(
+          '$prior'
           'final result = await adapter.patch(id, delta);\n'
           'switch (result) {\n'
           '  case Ok(:final value):\n'
@@ -478,27 +629,30 @@ abstract final class StoreBindingFactory {
   ///
   /// The outbox is a named optional so a `--sync` data source is still
   /// constructible without one — a read-only host wires the adapter alone.
-  static Constructor _constructor(String entityType, {required bool sync}) =>
-      Constructor(
-        (c) => c
-          ..requiredParameters.add(
-            Parameter(
-              (p) => p
-                ..name = 'adapter'
-                ..toThis = true,
-            ),
-          )
-          ..optionalParameters.addAll([
-            if (sync)
-              Parameter(
-                (p) => p
-                  ..name = 'outbox'
-                  ..named = true
-                  ..type = refer('ZfaSyncOutbox<$entityType, Object>?'),
-              ),
-          ])
-          ..initializers.addAll([if (sync) const Code('_outbox = outbox')]),
-      );
+  static Constructor _constructor(
+    String entityType, {
+    required bool sync,
+    String keyType = 'String',
+  }) => Constructor(
+    (c) => c
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'adapter'
+            ..toThis = true,
+        ),
+      )
+      ..optionalParameters.addAll([
+        if (sync)
+          Parameter(
+            (p) => p
+              ..name = 'outbox'
+              ..named = true
+              ..type = refer('ZfaSyncOutbox<$entityType, $keyType>?'),
+          ),
+      ])
+      ..initializers.addAll([if (sync) const Code('_outbox = outbox')]),
+  );
 
   /// The `delete` method: the adapter removes the row and reports the outcome.
   static Method _delete(String entityType) => Method(
