@@ -283,6 +283,8 @@ void main() {
       '(compiles-clean, #379)', () async {
     final coreRoot = zuraffaCorePackageRoot();
     final httpRoot = _hostedPackageRoot('http');
+    final zorphyRoot = resolvedPackageRoot('zorphy');
+    final zorphyAnnotationRoot = resolvedPackageRoot('zorphy_annotation');
     if (coreRoot == null || httpRoot == null) {
       markTestSkipped(
         'zuraffa_core or http not resolvable — the compiles-clean gate needs '
@@ -320,7 +322,11 @@ void main() {
       '  zuraffa_core:\n'
       '    path: ${coreRoot.path}\n'
       '  http:\n'
-      '    path: ${httpRoot.path}\n',
+      '    path: ${httpRoot.path}\n'
+      '  zorphy:\n'
+      '    path: ${zorphyRoot!.path}\n'
+      '  zorphy_annotation:\n'
+      '    path: ${zorphyAnnotationRoot!.path}\n',
     );
 
     final pubCache = Platform.environment['PUB_CACHE'];
@@ -539,6 +545,12 @@ final class FakeClient extends http.BaseClient {
   /// Every request body [post] was handed, in call order.
   final List<String> posted = <String>[];
 
+  /// Every request URL, in call order.
+  final List<Uri> requested = <Uri>[];
+
+  /// Every POST's headers, in call order.
+  final List<Map<String, String>> postedHeaders = <Map<String, String>>[];
+
   /// Whether [close] ran. A real `http.Client` refuses a request after it, so
   /// the double must too — otherwise a transport that wrongly closes an
   /// injected client keeps working and the assertion proves nothing.
@@ -554,9 +566,12 @@ final class FakeClient extends http.BaseClient {
     if (closed) {
       throw http.ClientException('Client is already closed', request.url);
     }
+    requested.add(request.url);
     if (request.method == 'GET') {
       final response = await (onGet?.call() ??
-          Future<http.Response>.value(http.Response('[]', 200)));
+          Future<http.Response>.value(
+            http.Response('{"entries": []}', 200),
+          ));
       return http.StreamedResponse(
         Stream<List<int>>.value(response.bodyBytes),
         response.statusCode,
@@ -566,6 +581,7 @@ final class FakeClient extends http.BaseClient {
     }
     final body = (request as http.Request).body;
     posted.add(body);
+    postedHeaders.add(request.headers);
     final response = await (onPost?.call(body) ??
         Future<http.Response>.value(http.Response('{}', 200)));
     return http.StreamedResponse(
@@ -611,18 +627,71 @@ void main() {
         },
       );
       final pull = await transport.remotePatches();
-      expect(pull is Ok<Map<String, ZorphyPatch<Doc>>, AppFailure>, isTrue);
-      expect((pull as Ok<Map<String, ZorphyPatch<Doc>>, AppFailure>)
+      expect(pull is Ok<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
+      expect((pull as Ok<ZfaSyncPull<Doc, String>, AppFailure>)
           .value
+          .patches
           .keys, <String>['doc-1']);
       expect(transport.pullCount, 1);
 
       final outcome = await transport.push(<String, ZorphyPatch<Doc>>{
         'doc-2': const DocPatch(<String, Object?>{'title': 'mine'}),
-      });
+      }, idempotencyKey: 'k1');
       expect(outcome is Ok<void, AppFailure>, isTrue);
       expect(transport.pushed, hasLength(1));
       expect(transport.pushed.single.keys, <String>['doc-2']);
+      expect(transport.pushedKeys, <String>['k1']);
+    });
+
+    test('a second pull returns only what changed since the cursor', () async {
+      final transport = InMemorySyncTransport<Doc, String>(
+        remote: <String, ZorphyPatch<Doc>>{
+          'doc-1': const DocPatch(<String, Object?>{'title': 'remote'}),
+        },
+      );
+      final first = (await transport.remotePatches()
+              as Ok<ZfaSyncPull<Doc, String>, AppFailure>)
+          .value;
+      expect(first.cursor, isNotNull);
+      expect(first.patches.keys, <String>['doc-1']);
+
+      final unchanged = (await transport.remotePatches(cursor: first.cursor)
+              as Ok<ZfaSyncPull<Doc, String>, AppFailure>)
+          .value;
+      expect(unchanged.patches, isEmpty,
+          reason: 'nothing changed since the cursor');
+
+      await transport.push(<String, ZorphyPatch<Doc>>{
+        'doc-2': const DocPatch(<String, Object?>{'title': 'new'}),
+      }, idempotencyKey: 'k1');
+      final delta = (await transport.remotePatches(cursor: first.cursor)
+              as Ok<ZfaSyncPull<Doc, String>, AppFailure>)
+          .value;
+      expect(delta.patches.keys, <String>['doc-2']);
+      expect(delta.cursor, isNot(first.cursor));
+    });
+
+    test('a repeated idempotency key applies the batch once', () async {
+      final transport = InMemorySyncTransport<Doc, String>();
+      final patches = <String, ZorphyPatch<Doc>>{
+        'doc-1': const DocPatch(<String, Object?>{'title': 'once'}),
+      };
+      expect(await transport.push(patches, idempotencyKey: 'same')
+          is Ok<void, AppFailure>, isTrue);
+      expect(await transport.push(patches, idempotencyKey: 'same')
+          is Ok<void, AppFailure>, isTrue);
+      expect(transport.pushed, hasLength(1));
+      expect(transport.pushedKeys, <String>['same']);
+    });
+
+    test('a cursor the double no longer holds is rejected', () async {
+      final transport = InMemorySyncTransport<Doc, String>();
+      final pull = await transport.remotePatches(cursor: 'v99');
+      expect(pull is Err<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
+      final failure =
+          (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure;
+      expect(failure is SyncCursorRejectedFailure, isTrue);
+      expect(failure.isRetryable, isFalse);
     });
 
     test('a failing double answers the same Err from both operations', () async {
@@ -630,8 +699,9 @@ void main() {
         failWith: AppFailure.network(message: 'offline'),
       );
       final pull = await transport.remotePatches();
-      final push = await transport.push(<String, ZorphyPatch<Doc>>{});
-      expect(pull is Err<Map<String, ZorphyPatch<Doc>>, AppFailure>, isTrue);
+      final push = await transport.push(<String, ZorphyPatch<Doc>>{},
+          idempotencyKey: 'k1');
+      expect(pull is Err<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
       expect(push is Err<void, AppFailure>, isTrue);
       expect(transport.pushed, isEmpty);
       expect(transport.pullCount, 1);
@@ -644,7 +714,7 @@ void main() {
       });
       final pull = await transport.remotePatches();
       expect(
-        (pull as Ok<Map<String, ZorphyPatch<Doc>>, AppFailure>).value.keys,
+        (pull as Ok<ZfaSyncPull<Doc, String>, AppFailure>).value.patches.keys,
         <String>['doc-9'],
       );
     });
@@ -654,12 +724,15 @@ void main() {
     test('a pull decodes key and patch through the caller functions', () async {
       final client = FakeClient(
         onGet: () async => http.Response(
-          jsonEncode(<Object?>[
-            <String, Object?>{
-              'key': 'doc-1',
-              'patch': <String, Object?>{'title': 'remote'},
-            },
-          ]),
+          jsonEncode(<String, Object?>{
+            'cursor': null,
+            'entries': <Object?>[
+              <String, Object?>{
+                'key': 'doc-1',
+                'patch': <String, Object?>{'title': 'remote'},
+              },
+            ],
+          }),
           200,
         ),
       );
@@ -673,10 +746,57 @@ void main() {
             DocPatch(Map<String, Object?>.from(json as Map)),
       );
       final pull = await transport.remotePatches();
-      expect(pull is Ok<Map<String, ZorphyPatch<Doc>>, AppFailure>, isTrue);
-      final patch = (pull as Ok<Map<String, ZorphyPatch<Doc>>, AppFailure>)
-          .value['doc-1']!;
+      expect(pull is Ok<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
+      final value = (pull as Ok<ZfaSyncPull<Doc, String>, AppFailure>).value;
+      final patch = value.patches['doc-1']!;
       expect((patch as DocPatch).changes, <String, Object?>{'title': 'remote'});
+      expect(value.cursor, isNull);
+      await transport.close();
+    });
+
+    test('a second pull sends the cursor the first one returned', () async {
+      var calls = 0;
+      final client = FakeClient(
+        onGet: () async {
+          calls++;
+          return http.Response(
+            jsonEncode(<String, Object?>{
+              'cursor': 'cursor-$calls',
+              'entries': <Object?>[
+                <String, Object?>{
+                  'key': 'doc-1',
+                  'patch': <String, Object?>{'title': 'remote'},
+                },
+              ],
+            }),
+            200,
+          );
+        },
+      );
+      final transport = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('https://example.test/api/'),
+        'sync',
+        client: client,
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final first = (await transport.remotePatches()
+              as Ok<ZfaSyncPull<Doc, String>, AppFailure>)
+          .value;
+      expect(first.cursor, 'cursor-1');
+      expect(client.requested.single.queryParameters['cursor'], isNull);
+
+      final second = (await transport.remotePatches(cursor: first.cursor)
+              as Ok<ZfaSyncPull<Doc, String>, AppFailure>)
+          .value;
+      expect(second.cursor, 'cursor-2');
+      expect(
+        client.requested.last.queryParameters['cursor'],
+        'cursor-1',
+        reason: 'the second pull must send the cursor the first returned',
+      );
       await transport.close();
     });
 
@@ -693,9 +813,10 @@ void main() {
       );
       final outcome = await transport.push(<String, ZorphyPatch<Doc>>{
         'doc-1': const DocPatch(<String, Object?>{'title': 'mine'}),
-      });
+      }, idempotencyKey: 'batch-key');
       expect(outcome is Ok<void, AppFailure>, isTrue);
       expect(client.posted, hasLength(1));
+      expect(client.postedHeaders.single['idempotency-key'], 'batch-key');
       final body = jsonDecode(client.posted.single) as List<Object?>;
       expect(body, <Object?>[
         <String, Object?>{
@@ -706,7 +827,7 @@ void main() {
       await transport.close();
     });
 
-    test('a non-2xx status is a retryable network failure with the code',
+    test('a non-2xx status is a network failure carrying the status',
         () async {
       final client = FakeClient(
         onGet: () async => http.Response('nope', 503),
@@ -721,17 +842,119 @@ void main() {
             DocPatch(Map<String, Object?>.from(json as Map)),
       );
       final pull = await transport.remotePatches();
-      expect(pull is Err<Map<String, ZorphyPatch<Doc>>, AppFailure>, isTrue);
+      expect(pull is Err<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
       final failure =
-          (pull as Err<Map<String, ZorphyPatch<Doc>>, AppFailure>).failure;
-      expect(failure.code, 'sync.http.503');
+          (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure;
+      expect(failure is NetworkFailure, isTrue);
+      expect((failure as NetworkFailure).statusCode, 503);
+      expect(failure.code, isNull,
+          reason: 'the status stops living in code');
       expect(failure.isRetryable, isTrue);
+      await transport.close();
+    });
+
+    test('a 429 with Retry-After is a rate-limit failure', () async {
+      final client = FakeClient(
+        onGet: () async => http.Response(
+          'slow down',
+          429,
+          headers: <String, String>{'retry-after': '30'},
+        ),
+      );
+      final transport = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('https://example.test/'),
+        'sync',
+        client: client,
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final pull = await transport.remotePatches();
+      final failure =
+          (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure;
+      expect(failure is RateLimitFailure, isTrue);
+      expect((failure as RateLimitFailure).retryAfter, const Duration(seconds: 30));
+      expect(failure.isRetryable, isTrue);
+      await transport.close();
+    });
+
+    test('a 429 with an HTTP-date Retry-After keeps the wait', () async {
+      final client = FakeClient(
+        onGet: () async => http.Response(
+          'slow down',
+          429,
+          headers: <String, String>{
+            'retry-after': 'Wed, 21 Oct 2015 07:28:00 GMT',
+          },
+        ),
+      );
+      final transport = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('https://example.test/'),
+        'sync',
+        client: client,
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final pull = await transport.remotePatches();
+      final failure =
+          (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure;
+      expect(failure is RateLimitFailure, isTrue);
+      expect(
+        (failure as RateLimitFailure).retryAfter,
+        Duration.zero,
+        reason: 'a past HTTP-date clamps to zero instead of being dropped',
+      );
+      await transport.close();
+    });
+
+    test('a 401 is a non-retryable authentication failure', () async {
+      final client = FakeClient(
+        onGet: () async => http.Response('who are you', 401),
+      );
+      final transport = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('https://example.test/'),
+        'sync',
+        client: client,
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final pull = await transport.remotePatches();
+      final failure =
+          (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure;
+      expect(failure is UnauthenticatedFailure, isTrue);
+      expect(failure.isRetryable, isFalse);
+      await transport.close();
+    });
+
+    test('a 410 is a stale-cursor failure', () async {
+      final client = FakeClient(
+        onGet: () async => http.Response('gone', 410),
+      );
+      final transport = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('https://example.test/'),
+        'sync',
+        client: client,
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final pull = await transport.remotePatches(cursor: 'stale');
+      final failure =
+          (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure;
+      expect(failure is SyncCursorRejectedFailure, isTrue);
+      expect(failure.isRetryable, isFalse);
       await transport.close();
     });
 
     test('every status in 200..299 is success, and 199 is not', () async {
       final accepted = FakeClient(
-        onGet: () async => http.Response('[]', 201),
+        onGet: () async => http.Response('{"entries": []}', 201),
       );
       final good = HttpJsonSyncTransport<Doc, String>(
         Uri.parse('https://example.test/'),
@@ -744,14 +967,14 @@ void main() {
       );
       expect(
         await good.remotePatches()
-            is Ok<Map<String, ZorphyPatch<Doc>>, AppFailure>,
+            is Ok<ZfaSyncPull<Doc, String>, AppFailure>,
         isTrue,
         reason: '201 is a 2xx and must not be graded as a failure',
       );
       await good.close();
 
       final informational = FakeClient(
-        onGet: () async => http.Response('[]', 199),
+        onGet: () async => http.Response('{"entries": []}', 199),
       );
       final bad = HttpJsonSyncTransport<Doc, String>(
         Uri.parse('https://example.test/'),
@@ -764,13 +987,15 @@ void main() {
       );
       final pull = await bad.remotePatches();
       expect(
-        pull is Err<Map<String, ZorphyPatch<Doc>>, AppFailure>,
+        pull is Err<ZfaSyncPull<Doc, String>, AppFailure>,
         isTrue,
         reason: 'a 1xx informational status is not a 2xx',
       );
       expect(
-        (pull as Err<Map<String, ZorphyPatch<Doc>>, AppFailure>).failure.code,
-        'sync.http.199',
+        ((pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure
+                as NetworkFailure)
+            .statusCode,
+        199,
       );
       await bad.close();
     });
@@ -790,17 +1015,17 @@ void main() {
             DocPatch(Map<String, Object?>.from(json as Map)),
       );
       final pull = await transport.remotePatches();
-      expect(pull is Err<Map<String, ZorphyPatch<Doc>>, AppFailure>, isTrue);
+      expect(pull is Err<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
       expect(
-        (pull as Err<Map<String, ZorphyPatch<Doc>>, AppFailure>).failure.code,
+        (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure.code,
         'sync.pull.body',
       );
       await transport.close();
     });
 
-    test('a body that is not a list is a typed boundary failure', () async {
+    test('a body that is not an object is a typed boundary failure', () async {
       final client = FakeClient(
-        onGet: () async => http.Response('{"syncPull": []}', 200),
+        onGet: () async => http.Response('[{"key": "doc-1"}]', 200),
       );
       final transport = HttpJsonSyncTransport<Doc, String>(
         Uri.parse('https://example.test/'),
@@ -812,18 +1037,19 @@ void main() {
             DocPatch(Map<String, Object?>.from(json as Map)),
       );
       final pull = await transport.remotePatches();
-      expect(pull is Err<Map<String, ZorphyPatch<Doc>>, AppFailure>, isTrue);
+      expect(pull is Err<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
       final failure =
-          (pull as Err<Map<String, ZorphyPatch<Doc>>, AppFailure>).failure;
+          (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure;
       expect(failure.code, 'sync.pull.body');
-      expect(failure.message, contains('sync pull answered a non-list body'));
+      expect(failure.message, contains('non-object body'));
       await transport.close();
     });
 
     test('an entry that is not an object is a typed boundary failure',
         () async {
       final client = FakeClient(
-        onGet: () async => http.Response(jsonEncode(<Object?>[7]), 200),
+        onGet: () async =>
+            http.Response('{"entries": [7]}', 200),
       );
       final transport = HttpJsonSyncTransport<Doc, String>(
         Uri.parse('https://example.test/'),
@@ -835,9 +1061,9 @@ void main() {
             DocPatch(Map<String, Object?>.from(json as Map)),
       );
       final pull = await transport.remotePatches();
-      expect(pull is Err<Map<String, ZorphyPatch<Doc>>, AppFailure>, isTrue);
+      expect(pull is Err<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
       expect(
-        (pull as Err<Map<String, ZorphyPatch<Doc>>, AppFailure>).failure.code,
+        (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure.code,
         'sync.pull.entry',
       );
       await transport.close();
@@ -847,12 +1073,14 @@ void main() {
         'throw', () async {
       final client = FakeClient(
         onGet: () async => http.Response(
-          jsonEncode(<Object?>[
-            <String, Object?>{
-              'key': 42,
-              'patch': <String, Object?>{'title': 'remote'},
-            },
-          ]),
+          jsonEncode(<String, Object?>{
+            'entries': <Object?>[
+              <String, Object?>{
+                'key': 42,
+                'patch': <String, Object?>{'title': 'remote'},
+              },
+            ],
+          }),
           200,
         ),
       );
@@ -866,9 +1094,9 @@ void main() {
             DocPatch(Map<String, Object?>.from(json as Map)),
       );
       final pull = await transport.remotePatches();
-      expect(pull is Err<Map<String, ZorphyPatch<Doc>>, AppFailure>, isTrue);
+      expect(pull is Err<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
       expect(
-        (pull as Err<Map<String, ZorphyPatch<Doc>>, AppFailure>).failure.code,
+        (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure.code,
         'sync.pull.key',
       );
       await transport.close();
@@ -877,12 +1105,14 @@ void main() {
     test('a composite key arrives as the flattened entry', () async {
       final client = FakeClient(
         onGet: () async => http.Response(
-          jsonEncode(<Object?>[
-            <String, Object?>{
-              'key': <String, Object?>{'shop': 'acme'},
-              'patch': <String, Object?>{'title': 'remote'},
-            },
-          ]),
+          jsonEncode(<String, Object?>{
+            'entries': <Object?>[
+              <String, Object?>{
+                'key': <String, Object?>{'shop': 'acme'},
+                'patch': <String, Object?>{'title': 'remote'},
+              },
+            ],
+          }),
           200,
         ),
       );
@@ -900,7 +1130,7 @@ void main() {
       expect(
         pull
             is Ok<
-              Map<Map<String, Object?>, ZorphyPatch<CompositeDoc>>,
+              ZfaSyncPull<CompositeDoc, Map<String, Object?>>,
               AppFailure
             >,
         isTrue,
@@ -909,10 +1139,11 @@ void main() {
       final decoded =
           (pull
                   as Ok<
-                    Map<Map<String, Object?>, ZorphyPatch<CompositeDoc>>,
+                    ZfaSyncPull<CompositeDoc, Map<String, Object?>>,
                     AppFailure
                   >)
               .value
+              .patches
               .keys
               .single;
       expect(decoded, <String, Object?>{'shop': 'acme'});
@@ -938,7 +1169,7 @@ void main() {
       );
       // A closed client throws on use; an open one answers.
       final again = await transport.remotePatches();
-      expect(again is Ok<Map<String, ZorphyPatch<Doc>>, AppFailure>, isTrue);
+      expect(again is Ok<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
       await transport.close();
     });
   });
@@ -946,37 +1177,46 @@ void main() {
   group('GraphQLSyncTransport', () {
     test('a pull decodes the syncPull entries the executor answers', () async {
       final documents = <String>[];
+      final variables = <Map<String, Object?>>[];
       final transport = GraphQLSyncTransport<Doc, String>(
-        (document, variables) async {
+        (document, vars) async {
           documents.add(document);
+          variables.add(vars);
           return <String, Object?>{
-            'syncPull': <Object?>[
-              <String, Object?>{
-                'key': 'doc-1',
-                'patch': <String, Object?>{'title': 'remote'},
-              },
-            ],
+            'syncPull': <String, Object?>{
+              'cursor': 'c1',
+              'entries': <Object?>[
+                <String, Object?>{
+                  'key': 'doc-1',
+                  'patch': <String, Object?>{'title': 'remote'},
+                },
+              ],
+            },
           };
         },
         encodePatch: (patch) => patch.toWire(),
         decodePatch: (json) =>
             DocPatch(Map<String, Object?>.from(json as Map)),
       );
-      final pull = await transport.remotePatches();
-      expect(pull is Ok<Map<String, ZorphyPatch<Doc>>, AppFailure>, isTrue);
+      final pull = await transport.remotePatches(cursor: 'c0');
+      expect(pull is Ok<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
+      final value = (pull as Ok<ZfaSyncPull<Doc, String>, AppFailure>).value;
+      expect(value.patches.keys, <String>['doc-1']);
+      expect(value.cursor, 'c1');
+      expect(variables.single['cursor'], 'c0');
       expect(
-        (pull as Ok<Map<String, ZorphyPatch<Doc>>, AppFailure>).value.keys,
-        <String>['doc-1'],
+        documents.single,
+        'query SyncPull(\$cursor: String) { syncCursorRejected syncPull(cursor: \$cursor) }',
       );
-      expect(documents.single, 'query SyncPull { syncPull }');
     });
 
-    test('a push hands the batch to the push document as a variable', () async {
+    test('a push hands the batch and its idempotency key to the document',
+        () async {
       final calls = <(String, Map<String, Object?>)>[];
       final transport = GraphQLSyncTransport<Doc, String>(
         (document, variables) async {
           calls.add((document, variables));
-          return <String, Object?>{};
+          return <String, Object?>{'syncPush': true};
         },
         encodePatch: (patch) => patch.toWire(),
         decodePatch: (json) =>
@@ -984,15 +1224,35 @@ void main() {
       );
       final outcome = await transport.push(<String, ZorphyPatch<Doc>>{
         'doc-1': const DocPatch(<String, Object?>{'title': 'mine'}),
-      });
+      }, idempotencyKey: 'batch-key');
       expect(outcome is Ok<void, AppFailure>, isTrue);
       expect(calls.single.$1, contains('syncPush'));
+      expect(calls.single.$2['idempotencyKey'], 'batch-key');
       expect(calls.single.$2['batch'], <Object?>[
         <String, Object?>{
           'key': 'doc-1',
           'patch': <String, Object?>{'title': 'mine'},
         },
       ]);
+    });
+
+    test('a rejected push is a non-retryable typed failure', () async {
+      for (final answer in <Object?>[false, null]) {
+        final transport = GraphQLSyncTransport<Doc, String>(
+          (document, variables) async =>
+              <String, Object?>{'syncPush': answer},
+          encodePatch: (patch) => patch.toWire(),
+          decodePatch: (json) =>
+              DocPatch(Map<String, Object?>.from(json as Map)),
+        );
+        final outcome = await transport.push(<String, ZorphyPatch<Doc>>{},
+            idempotencyKey: 'k1');
+        expect(outcome is Err<void, AppFailure>, isTrue,
+            reason: 'syncPush answered $answer');
+        final failure = (outcome as Err<void, AppFailure>).failure;
+        expect(failure.isRetryable, isFalse);
+        expect(failure.code, 'sync.graphql.push');
+      }
     });
 
     test('an executor that throws is a typed Err', () async {
@@ -1004,15 +1264,32 @@ void main() {
       );
       expect(
         await transport.remotePatches()
-            is Err<Map<String, ZorphyPatch<Doc>>, AppFailure>,
+            is Err<ZfaSyncPull<Doc, String>, AppFailure>,
         isTrue,
       );
-      expect(await transport.push(<String, ZorphyPatch<Doc>>{})
+      expect(await transport.push(<String, ZorphyPatch<Doc>>{},
+          idempotencyKey: 'k1')
           is Err<void, AppFailure>, isTrue);
       await transport.close();
     });
 
-    test('a non-list syncPull payload is a typed boundary failure', () async {
+    test('a rejected cursor is a stale-cursor failure', () async {
+      final transport = GraphQLSyncTransport<Doc, String>(
+        (document, variables) async =>
+            <String, Object?>{'syncCursorRejected': true},
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final pull = await transport.remotePatches(cursor: 'stale');
+      expect(pull is Err<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
+      final failure =
+          (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure;
+      expect(failure is SyncCursorRejectedFailure, isTrue);
+      expect(failure.isRetryable, isFalse);
+    });
+
+    test('a non-object syncPull payload is a typed boundary failure', () async {
       final transport = GraphQLSyncTransport<Doc, String>(
         (document, variables) async => <String, Object?>{'syncPull': 'nope'},
         encodePatch: (patch) => patch.toWire(),
@@ -1020,27 +1297,29 @@ void main() {
             DocPatch(Map<String, Object?>.from(json as Map)),
       );
       final pull = await transport.remotePatches();
-      expect(pull is Err<Map<String, ZorphyPatch<Doc>>, AppFailure>, isTrue);
+      expect(pull is Err<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
       final failure =
-          (pull as Err<Map<String, ZorphyPatch<Doc>>, AppFailure>).failure;
+          (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure;
       expect(failure.code, 'sync.graphql.pull');
-      expect(failure.message, contains('non-list payload'));
+      expect(failure.message, contains('non-object payload'));
     });
 
     test('an entry that is not an object is a typed failure, not a silent '
         'drop', () async {
       final transport = GraphQLSyncTransport<Doc, String>(
         (document, variables) async => <String, Object?>{
-          'syncPull': <Object?>[7],
+          'syncPull': <String, Object?>{
+            'entries': <Object?>[7],
+          },
         },
         encodePatch: (patch) => patch.toWire(),
         decodePatch: (json) =>
             DocPatch(Map<String, Object?>.from(json as Map)),
       );
       final pull = await transport.remotePatches();
-      expect(pull is Err<Map<String, ZorphyPatch<Doc>>, AppFailure>, isTrue);
+      expect(pull is Err<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
       expect(
-        (pull as Err<Map<String, ZorphyPatch<Doc>>, AppFailure>).failure.code,
+        (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure.code,
         'sync.graphql.entry',
       );
     });
@@ -1049,21 +1328,23 @@ void main() {
         'drop', () async {
       final transport = GraphQLSyncTransport<Doc, String>(
         (document, variables) async => <String, Object?>{
-          'syncPull': <Object?>[
-            <String, Object?>{
-              'key': 42,
-              'patch': <String, Object?>{'title': 'remote'},
-            },
-          ],
+          'syncPull': <String, Object?>{
+            'entries': <Object?>[
+              <String, Object?>{
+                'key': 42,
+                'patch': <String, Object?>{'title': 'remote'},
+              },
+            ],
+          },
         },
         encodePatch: (patch) => patch.toWire(),
         decodePatch: (json) =>
             DocPatch(Map<String, Object?>.from(json as Map)),
       );
       final pull = await transport.remotePatches();
-      expect(pull is Err<Map<String, ZorphyPatch<Doc>>, AppFailure>, isTrue);
+      expect(pull is Err<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
       expect(
-        (pull as Err<Map<String, ZorphyPatch<Doc>>, AppFailure>).failure.code,
+        (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure.code,
         'sync.graphql.key',
       );
     });
