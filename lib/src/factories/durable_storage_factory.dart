@@ -13,11 +13,11 @@
 ///   JSON-lines log (one record envelope per line, write-ahead + flush before
 ///   every mutation returns, compaction rewrites atomically via temp + rename).
 /// - `sqlite_durable_storage.dart` — `SqliteDurableStorage`, the same
-///   single-owner, crash-safe engine behind the same contract in a
-///   table-partitioned layout (one section per interface). The driver seam is
-///   the `package:sqlite3` swap noted on the emitted class (issue #104
-///   precedent: the emitted shape is the contract; the native driver lands
-///   behind it without touching any caller).
+///   single-owner, crash-safe engine behind the same contract, backed by the
+///   native `package:sqlite3` driver in a table-per-interface layout
+///   (`tasks`, `checkpoints`, `idempotency`, `journal`, `outbox`). Every write
+///   is a committed SQL statement, so durability is the database's, not a
+///   text codec's (issue #104 / #419).
 ///
 /// Every persisted payload round-trips through the record's own Zorphy wire
 /// codec (`toWire()` / `fromWire(...).getOrThrow()`), so a schema change is
@@ -35,7 +35,7 @@ enum DurableStorageBackend {
   /// Append-only JSON-lines log.
   jsonl,
 
-  /// Table-partitioned single-file store (the `package:sqlite3` seam).
+  /// Table-partitioned store on the native `package:sqlite3` driver.
   sqlite,
 }
 
@@ -81,13 +81,13 @@ final class DurableStorageFactory {
   Library buildLibrary(DurableStorageBackend backend) {
     final className = this.className(backend);
     return Library((lib) {
-      lib.directives.addAll(_imports());
+      lib.directives.addAll(_imports(backend));
       lib.body.add(_buildClass(className, backend));
     });
   }
 
-  List<Directive> _imports() =>
-      importUris.map(Directive.import).toList(growable: false);
+  List<Directive> _imports(DurableStorageBackend backend) =>
+      importUrisFor(backend).map(Directive.import).toList(growable: false);
 
   /// The import URIs the emitted backend needs, in emission order.
   ///
@@ -103,6 +103,21 @@ final class DurableStorageFactory {
     'package:zuraffa_core/runtime.dart',
   ];
 
+  /// The import URIs [backend]'s emitted library needs, derived from
+  /// [importUris] plus the backend's own driver insertion.
+  ///
+  /// The SQLite backend adds the native driver after `dart:io`; the JSONL
+  /// backend is pure `dart:io`. Deriving from the shared list keeps the two
+  /// backends from drifting when a shared import is added. Public for the
+  /// same reason as [importUris]: a composing emitter unions the backend's
+  /// own directives into its library.
+  static List<String> importUrisFor(DurableStorageBackend backend) {
+    if (backend != DurableStorageBackend.sqlite) return importUris;
+    final uris = <String>[...importUris];
+    uris.insert(uris.indexOf('dart:io') + 1, 'package:sqlite3/sqlite3.dart');
+    return List<String>.unmodifiable(uris);
+  }
+
   Class _buildClass(String className, DurableStorageBackend backend) =>
       Class((b) {
         b
@@ -115,7 +130,7 @@ final class DurableStorageFactory {
             refer('ZfaJournalStorage'),
             refer('ZfaOutboxStorage'),
           ])
-          ..fields.addAll(_fields())
+          ..fields.addAll(_fields(backend))
           ..constructors.add(_privateConstructor())
           ..methods.addAll([
             _openMethod(className, backend),
@@ -142,17 +157,14 @@ final class DurableStorageFactory {
       '/// [open] while the lock is held is refused, never silently shared.',
     ],
     DurableStorageBackend.sqlite => [
-      '/// A single-owner, crash-safe durable runtime store in a',
-      '/// table-partitioned single-file layout.',
+      '/// A single-owner, crash-safe durable runtime store backed by the',
+      '/// native `package:sqlite3` driver.',
       '///',
       '/// The contract is identical to [JsonlDurableStorage] — the four',
       '/// runtime durability interfaces under one single-owner lock — with',
-      '/// the file split into one labeled section per interface (the `tasks`,',
-      '/// `checkpoints`, `idempotency`, `journal` and `outbox` tables).',
-      '///',
-      '/// TODO(#104): swap the section codec for the `package:sqlite3` driver',
-      '/// behind this same shape; the emitted interface is the contract and no',
-      '/// caller changes when the native driver lands.',
+      '/// one table per interface (`tasks`, `checkpoints`, `idempotency`,',
+      '/// `journal` and `outbox`). Every mutation is a committed SQL statement,',
+      '/// so a crash leaves the database at its last committed transaction.',
     ],
   };
 
@@ -160,10 +172,13 @@ final class DurableStorageFactory {
   // Fields + constructor
   // ---------------------------------------------------------------------------
 
-  List<Field> _fields() => [
-    _lateFinalField('_file', 'File'),
+  List<Field> _fields(DurableStorageBackend backend) => [
+    if (backend == DurableStorageBackend.jsonl)
+      _lateFinalField('_file', 'File'),
     _lateFinalField('_lockFile', 'File'),
     _lateFinalField('_lockHandle', 'RandomAccessFile'),
+    if (backend == DurableStorageBackend.sqlite)
+      _lateFinalField('_db', 'Database'),
     _mutableField('_closed', 'bool', 'false'),
     _finalMapField('_tasks', 'String', 'ZfaTaskRecord'),
     _finalMapField('_checkpoints', 'String', 'ZfaTaskCheckpoint'),
@@ -221,6 +236,13 @@ if (await lockFile.exists()) {
 final lockHandle = await lockFile.open(mode: FileMode.writeOnlyAppend);
 await lockHandle.writeString('\${pid}');
 await lockHandle.flush();
+${backend == DurableStorageBackend.sqlite ? _sqliteOpenTail(className) : _jsonlOpenTail(className)}
+'''),
+    );
+  }
+
+  String _jsonlOpenTail(String className) =>
+      '''
 final storage = $className._();
 storage._file = file;
 storage._lockFile = lockFile;
@@ -237,10 +259,32 @@ try {
   }
   rethrow;
 }
-return storage;
-'''),
-    );
+return storage;''';
+
+  String _sqliteOpenTail(String className) =>
+      '''
+Database? db;
+try {
+  db = sqlite3.open(file.path);
+  db.execute('PRAGMA journal_mode = WAL;');
+  db.execute('PRAGMA synchronous = FULL;');
+  final storage = $className._();
+  storage._lockFile = lockFile;
+  storage._lockHandle = lockHandle;
+  storage._db = db;
+  storage._createTables();
+  await storage._replay();
+  return storage;
+} on Object {
+  // A refused open must not leak the lock or the database handle: both were
+  // acquired above, and the caller has no object to close.
+  db?.dispose();
+  await lockHandle.close();
+  if (await lockFile.exists()) {
+    await lockFile.delete();
   }
+  rethrow;
+}''';
 
   Method _closeMethod(DurableStorageBackend backend) => Method(
     (m) => m
@@ -250,7 +294,7 @@ return storage;
       ..body = Code('''
 if (_closed) return;
 _closed = true;
-await _lockHandle.flush();
+${backend == DurableStorageBackend.sqlite ? '_db.dispose();\n' : ''}await _lockHandle.flush();
 await _lockHandle.close();
 if (await _lockFile.exists()) {
   await _lockFile.delete();
@@ -879,18 +923,64 @@ await _rewrite();
     _appendMethod(backend),
     _replayMethod(backend),
     _rewriteMethod(backend),
-    if (backend == DurableStorageBackend.sqlite) _appendSectionMethod(),
-    _readLinesMethod(),
+    if (backend == DurableStorageBackend.sqlite) _createTablesMethod(),
+    if (backend == DurableStorageBackend.sqlite) _decodeWireMethod(),
+    if (backend == DurableStorageBackend.jsonl) _readLinesMethod(),
     _applyMethod(),
     _indexOutboxEntryMethod(),
     _dropOutboxKeyMethod(),
-    _encodeEnvelopeMethod(),
+    if (backend == DurableStorageBackend.jsonl) _encodeEnvelopeMethod(),
     _isTerminalMethod(),
     _noteTerminalMethod(),
     _journalOrderedMethod(),
     _checkpointKeyMethod(),
     _pidAliveMethod(),
   ];
+
+  /// The schema: one table per durability interface, each holding the latest
+  /// committed wire record per id. `outbox` carries the delivered flag the
+  /// in-memory model keeps in a separate set, so a delivered entry survives a
+  /// reopen without a second table.
+  Method _createTablesMethod() => Method(
+    (m) => m
+      ..name = '_createTables'
+      ..returns = refer('void')
+      ..body = Code(r'''
+_db.execute(
+  'CREATE TABLE IF NOT EXISTS tasks ('
+  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
+);
+_db.execute(
+  'CREATE TABLE IF NOT EXISTS checkpoints ('
+  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
+);
+_db.execute(
+  'CREATE TABLE IF NOT EXISTS idempotency ('
+  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
+);
+_db.execute(
+  'CREATE TABLE IF NOT EXISTS journal ('
+  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
+);
+_db.execute(
+  'CREATE TABLE IF NOT EXISTS outbox ('
+  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL, '
+  'delivered INTEGER NOT NULL DEFAULT 0)',
+);
+'''),
+  );
+
+  /// Decodes one stored wire column back into the record's wire map.
+  Method _decodeWireMethod() => Method(
+    (m) => m
+      ..name = '_decodeWire'
+      ..returns = refer('Map<String, Object?>')
+      ..requiredParameters.add(_param('encoded', 'String'))
+      ..body = Code(
+        'final decoded = jsonDecode(encoded);\n'
+        'return Map<String, Object?>.from(decoded as Map<Object?, Object?>);',
+      ),
+  );
 
   Method _readLinesMethod() => Method(
     (m) => m
@@ -1020,28 +1110,6 @@ return jsonEncode(<String, Object?>{
 '''),
   );
 
-  /// The section-tagged append the table-partitioned backend uses: the
-  /// envelope carries its section in `kind`, and the line lands under a
-  /// `#section:<kind>` marker so the partition is visible on disk. This is
-  /// the `package:sqlite3` seam (TODO #104): the layout is the contract.
-  Method _appendSectionMethod() => Method(
-    (m) => m
-      ..name = '_appendSection'
-      ..returns = refer('Future<void>')
-      ..modifier = MethodModifier.async
-      ..requiredParameters.addAll([
-        _param('section', 'String'),
-        _param('envelope', 'Map<String, Object?>'),
-      ])
-      ..body = Code('''
-await _file.writeAsString(
-  '#section:\$section\\n' + jsonEncode(envelope) + '\\n',
-  mode: FileMode.writeOnlyAppend,
-  flush: true,
-);
-'''),
-  );
-
   Method _noteTerminalMethod() => Method(
     (m) => m
       ..name = '_noteTerminal'
@@ -1082,16 +1150,72 @@ return status == ZfaTaskStatus.completed ||
         _param('id', 'String'),
         _param('wire', 'Map<String, Object?>'),
       ])
-      ..body = Code('''
+      ..body = Code(
+        backend == DurableStorageBackend.jsonl
+            ? '''
 final envelope = <String, Object?>{
   'kind': kind,
   'op': op,
   'id': id,
   'wire': wire,
 };
-${backend == DurableStorageBackend.jsonl ? "await _file.writeAsString('\${jsonEncode(envelope)}\\n', mode: FileMode.writeOnlyAppend, flush: true);" : "await _appendSection(kind, envelope);"}
-'''),
+await _file.writeAsString('\${jsonEncode(envelope)}\\n', mode: FileMode.writeOnlyAppend, flush: true);
+'''
+            : _sqliteAppendBody(),
+      ),
   );
+
+  /// One committed SQL statement per mutation: an upsert into the interface's
+  /// table, a delete for a tombstone, a delivered flag for the outbox.
+  String _sqliteAppendBody() => r'''
+final encoded = jsonEncode(wire);
+switch (kind) {
+  case 'task':
+    if (op == 'evict') {
+      _db.execute('DELETE FROM tasks WHERE id = ?', <Object?>[id]);
+      // The task's checkpoint rows are keyed `$id|<phaseIndex>` and `_apply`
+      // drops them too: leaving them in the table would replay them back into
+      // _checkpoints on the next open and grow the table without bound.
+      // substr, not LIKE: task ids may contain `%` or `_`.
+      _db.execute(
+        'DELETE FROM checkpoints WHERE substr(id, 1, ?) = ?',
+        <Object?>[id.length + 1, '$id|'],
+      );
+      return;
+    }
+    _db.execute(
+      'INSERT OR REPLACE INTO tasks (id, wire) VALUES (?, ?)',
+      <Object?>[id, encoded],
+    );
+  case 'cp':
+    _db.execute(
+      'INSERT OR REPLACE INTO checkpoints (id, wire) VALUES (?, ?)',
+      <Object?>[id, encoded],
+    );
+  case 'idem':
+    if (op == 'delete') {
+      _db.execute('DELETE FROM idempotency WHERE id = ?', <Object?>[id]);
+      return;
+    }
+    _db.execute(
+      'INSERT OR REPLACE INTO idempotency (id, wire) VALUES (?, ?)',
+      <Object?>[id, encoded],
+    );
+  case 'wal':
+    _db.execute(
+      'INSERT OR REPLACE INTO journal (id, wire) VALUES (?, ?)',
+      <Object?>[id, encoded],
+    );
+  case 'out':
+    if (op == 'deliver') {
+      _db.execute('UPDATE outbox SET delivered = 1 WHERE id = ?', <Object?>[id]);
+      return;
+    }
+    _db.execute(
+      'INSERT OR REPLACE INTO outbox (id, wire, delivered) VALUES (?, ?, 0)',
+      <Object?>[id, encoded],
+    );
+}''';
 
   Method _replayMethod(DurableStorageBackend backend) => Method(
     (m) => m
@@ -1101,7 +1225,7 @@ ${backend == DurableStorageBackend.jsonl ? "await _file.writeAsString('\${jsonEn
       ..body = Code(
         backend == DurableStorageBackend.jsonl
             ? _strictReplayBody()
-            : _lenientReplayBody(),
+            : _sqliteReplayBody(),
       ),
   );
 
@@ -1177,28 +1301,84 @@ _walMaxSequence = _journal.values.fold<int>(
 if (discardedTornTail) await _rewrite();
 ''';
 
-  /// SQLite persists through its own tables ([_appendSection]); its database
-  /// file is not a JSONL journal, so the line scan applies nothing. It keeps
-  /// the historical shape (and its helpers in use) rather than pretending the
-  /// database is a journal.
-  String _lenientReplayBody() => '''
-for (final line in await _readLines()) {
-  final trimmed = line.trim();
-  if (trimmed.isEmpty) continue;
-  Object? decoded;
+  /// SQLite replays its committed rows, one table per interface, in rowid
+  /// order so the terminal-order list matches the append order the JSONL log
+  /// preserves.
+  ///
+  /// A row that fails to decode is collected, not silently skipped: a crashed
+  /// write cannot leave a partial row behind a committed transaction, so a
+  /// failure means corruption or wire-schema drift, and opening must surface
+  /// it instead of quietly losing the record.
+  String _sqliteReplayBody() => r'''
+final skipped = <String>[];
+for (final row in _db.select('SELECT id, wire FROM tasks ORDER BY rowid')) {
   try {
-    decoded = jsonDecode(trimmed);
-  } on FormatException {
+    _apply(
+      'task',
+      'upsert',
+      row['id']! as String,
+      _decodeWire(row['wire']! as String),
+    );
+  } on Object catch (error) {
+    skipped.add('tasks ${row['id']}: $error');
+  }
+}
+for (final row in _db.select('SELECT id, wire FROM checkpoints ORDER BY rowid')) {
+  try {
+    _apply(
+      'cp',
+      'upsert',
+      row['id']! as String,
+      _decodeWire(row['wire']! as String),
+    );
+  } on Object catch (error) {
+    skipped.add('checkpoints ${row['id']}: $error');
+  }
+}
+for (final row in _db.select('SELECT id, wire FROM idempotency ORDER BY rowid')) {
+  try {
+    _apply(
+      'idem',
+      'upsert',
+      row['id']! as String,
+      _decodeWire(row['wire']! as String),
+    );
+  } on Object catch (error) {
+    skipped.add('idempotency ${row['id']}: $error');
+  }
+}
+for (final row in _db.select('SELECT id, wire FROM journal ORDER BY rowid')) {
+  try {
+    _apply(
+      'wal',
+      'upsert',
+      row['id']! as String,
+      _decodeWire(row['wire']! as String),
+    );
+  } on Object catch (error) {
+    skipped.add('journal ${row['id']}: $error');
+  }
+}
+for (final row in _db.select(
+  'SELECT id, wire, delivered FROM outbox ORDER BY rowid',
+)) {
+  final id = row['id']! as String;
+  try {
+    _apply('out', 'upsert', id, _decodeWire(row['wire']! as String));
+  } on Object catch (error) {
+    skipped.add('outbox $id: $error');
     continue;
   }
-  if (decoded is! Map<String, Object?>) continue;
-  final kind = decoded['kind'];
-  final op = decoded['op'];
-  final id = decoded['id'];
-  if (kind is! String || op is! String || id is! String) continue;
-  final wire = decoded['wire'];
-  if (wire is! Map<String, Object?>) continue;
-  _apply(kind, op, id, wire);
+  if ((row['delivered']! as int) != 0) {
+    _apply('out', 'deliver', id, const <String, Object?>{});
+  }
+}
+if (skipped.isNotEmpty) {
+  throw AppFailure.storage(
+    message: 'Replay skipped ${skipped.length} undecodable durable row(s): '
+        '${skipped.join(', ')}',
+    code: 'storage.corrupt_record',
+  );
 }
 _walMaxSequence = _journal.values.fold<int>(
   0,
@@ -1211,7 +1391,14 @@ _walMaxSequence = _journal.values.fold<int>(
       ..name = '_rewrite'
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
-      ..body = Code('''
+      ..body = Code(
+        backend == DurableStorageBackend.jsonl
+            ? _jsonlRewriteBody()
+            : _sqliteRewriteBody(),
+      ),
+  );
+
+  String _jsonlRewriteBody() => '''
 final lines = <String>[];
 for (final e in _tasks.entries) {
   lines.add(_encodeEnvelope('task', 'upsert', e.key, e.value.toWire()));
@@ -1232,9 +1419,60 @@ for (final e in _outbox.entries) {
   }
 }
 final tmp = File('\${_file.path}.tmp');
-${backend == DurableStorageBackend.jsonl ? "await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);\nawait tmp.rename(_file.path);" : "await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);\nawait tmp.rename(_file.path);"}
-'''),
-  );
+await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);
+await tmp.rename(_file.path);
+''';
+
+  /// Rebuilds every table from the in-memory model inside one transaction:
+  /// compaction is all-or-nothing, never a half-emptied database.
+  String _sqliteRewriteBody() => r'''
+_db.execute('BEGIN IMMEDIATE');
+try {
+  _db.execute('DELETE FROM tasks');
+  _db.execute('DELETE FROM checkpoints');
+  _db.execute('DELETE FROM idempotency');
+  _db.execute('DELETE FROM journal');
+  _db.execute('DELETE FROM outbox');
+  for (final e in _tasks.entries) {
+    _db.execute(
+      'INSERT OR REPLACE INTO tasks (id, wire) VALUES (?, ?)',
+      <Object?>[e.key, jsonEncode(e.value.toWire())],
+    );
+  }
+  for (final e in _checkpoints.entries) {
+    _db.execute(
+      'INSERT OR REPLACE INTO checkpoints (id, wire) VALUES (?, ?)',
+      <Object?>[e.key, jsonEncode(e.value.toWire())],
+    );
+  }
+  for (final e in _idempotency.entries) {
+    _db.execute(
+      'INSERT OR REPLACE INTO idempotency (id, wire) VALUES (?, ?)',
+      <Object?>[e.key, jsonEncode(e.value.toWire())],
+    );
+  }
+  for (final e in _journal.entries) {
+    _db.execute(
+      'INSERT OR REPLACE INTO journal (id, wire) VALUES (?, ?)',
+      <Object?>[e.key, jsonEncode(e.value.toWire())],
+    );
+  }
+  for (final e in _outbox.entries) {
+    _db.execute(
+      'INSERT OR REPLACE INTO outbox (id, wire, delivered) VALUES (?, ?, ?)',
+      <Object?>[
+        e.key,
+        jsonEncode(e.value.toWire()),
+        _delivered.contains(e.key) ? 1 : 0,
+      ],
+    );
+  }
+  _db.execute('COMMIT');
+} on Object {
+  _db.execute('ROLLBACK');
+  rethrow;
+}
+''';
 
   Method _journalOrderedMethod() => Method(
     (m) => m

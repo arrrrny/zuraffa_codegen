@@ -314,15 +314,18 @@ final class ManifestReader {
   /// This is the full-capability set (issue #128): `crypto` for the SHA-256
   /// capability provider and `uuid` for the UUID random-id provider. The
   /// emitter declares only the entries the manifest's capabilities resolve
-  /// to, so a facade narrowed to `session` declares neither. `get_it` /
-  /// `hive_ce` / `sqlite3` are NOT declared — the persistence adapters route
-  /// every payload through `ZfaStore<T>` and the `get_it`-shaped container is
-  /// a plain Dart locator, so no emitted file imports those drivers. A
-  /// declared-but-unimported dependency fails the dependency gate
+  /// to, so a facade narrowed to `session` declares neither. `sqlite3` is the
+  /// native driver the emitted `SqliteDurableStorage` backend imports (issue
+  /// #419): the DI axis always emits that backend, so the dependency is
+  /// declared whenever the emitted sources import it. `get_it` / `hive_ce`
+  /// are NOT declared — the `get_it`-shaped container is a plain Dart locator
+  /// and no emitted file imports those drivers. A declared-but-unimported
+  /// dependency fails the dependency gate
   /// (`test/self_host/zuraffa_dependency_gate_test.dart`).
   static const Map<String, String> kRuntimeDependencies = <String, String>{
     'crypto': '^3.0.0',
     'http': '^1.2.0',
+    'sqlite3': '^2.9.0',
     'uuid': '^4.0.0',
   };
 

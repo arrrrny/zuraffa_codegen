@@ -75,12 +75,14 @@ void main() {
       final deps = doc['dependencies'] as YamlMap;
 
       // crypto (SHA-256 provider) + uuid (random-id provider) + http (the sync
-      // axis's HTTP-JSON transport, #379) + the curated annotation + core.
-      // get_it / hive_ce / sqlite3 are NOT declared: no emitted file imports
-      // them (issue #128 dependency gate).
+      // axis's HTTP-JSON transport, #379) + sqlite3 (the durable storage
+      // backend's native driver, #419) + the curated annotation + core.
+      // get_it / hive_ce are NOT declared: no emitted file imports them
+      // (issue #128 dependency gate).
       expect(deps.keys.toList()..sort(), <String>[
         'crypto',
         'http',
+        'sqlite3',
         'uuid',
         'zorphy_annotation',
         'zuraffa_core',
