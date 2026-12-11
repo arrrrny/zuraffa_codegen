@@ -703,12 +703,6 @@ final class TestingFactory {
             ..type = refer('List<String>')
             ..assignment = Code('<String>[]'),
         ),
-        if (spec.artifact == TestingArtifact.faultInjectingOutboxStorage)
-          Field(
-            (f) => f
-              ..name = '_cursor'
-              ..type = refer('String?'),
-          ),
       ])
       ..constructors.add(
         Constructor(
@@ -733,51 +727,8 @@ final class TestingFactory {
         _queuedFaultsMethod(spec),
         _takeMethod(spec),
         for (final method in spec.methods) _faultedMethod(spec, method),
-        ..._cursorMethods(spec),
       ]),
   );
-
-  /// The sync-cursor operations of the outbox double.
-  ///
-  /// The cursor is tracked locally: it is a testing double, and a local
-  /// cursor keeps it compiling against kernels that declare the cursor seam
-  /// and kernels that do not.
-  List<Method> _cursorMethods(_PortSpec spec) {
-    if (spec.artifact != TestingArtifact.faultInjectingOutboxStorage) {
-      return const <Method>[];
-    }
-    return <Method>[
-      Method(
-        (m) => m
-          ..name = 'loadCursor'
-          ..returns = refer('Future<String?>')
-          ..modifier = MethodModifier.async
-          ..docs.add('/// The cursor this double last saved, or `null`.')
-          ..body = Code('return _cursor;'),
-      ),
-      Method(
-        (m) => m
-          ..name = 'saveCursor'
-          ..returns = refer('Future<void>')
-          ..modifier = MethodModifier.async
-          ..requiredParameters.add(
-            Parameter(
-              (p) => p
-                ..name = 'cursor'
-                ..type = refer('String'),
-            ),
-          )
-          ..body = Code('_cursor = cursor;'),
-      ),
-      Method(
-        (m) => m
-          ..name = 'clearCursor'
-          ..returns = refer('Future<void>')
-          ..modifier = MethodModifier.async
-          ..body = Code('_cursor = null;'),
-      ),
-    ];
-  }
 
   /// The recorded call sequence.
   Method _callsGetter(_PortSpec spec) => Method(
