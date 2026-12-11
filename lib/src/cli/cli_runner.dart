@@ -126,10 +126,16 @@ final class CliRunner {
       if (arg == '--verbose') {
         verbose = true;
       } else if (arg == '-C') {
-        if (i + 1 >= args.length) {
+        // A nullable lookup, not an index bound check: inside this loop
+        // `i + 1` can never exceed `args.length`, so `>=` and `==` are the
+        // same guard and a mutant flipping one to the other cannot be killed
+        // (AGENTS.md rule 14). The lookup has no such equivalent.
+        final dir = i + 1 < args.length ? args[i + 1] : null;
+        if (dir == null) {
           throw CliUsageException('missing directory after -C');
         }
-        cwd = args[++i];
+        cwd = dir;
+        i++;
       } else if (arg.startsWith('-C') && arg.length > 2) {
         cwd = arg.substring(2);
       } else {
