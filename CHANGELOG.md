@@ -1,3 +1,40 @@
+## [8.0.0-dev.22] - 2026-12-11
+
+### Added
+
+- **The self-host `sync` axis (`#379`, `#385`).** `zfa self-host emit --axes
+  capability,sync` now emits `ZfaSyncCoordinator`, `ZfaSyncReport` and the
+  `ZfaSyncTransport` adapters, so a Layer 3 facade declares one coordinator over
+  many outboxes and its policy table instead of hand-wiring a codec, an outbox
+  and a worker per synced entity. This is the release that unblocks
+  `zuraffa#2376`: before it, the published emitter answered
+  `self-host: unknown axis sync`, exit 2.
+- **v8 spike acceptance and consumer proof controls (`#376`, `#384`).**
+- **Domain entities ship with their paired test (`#361`).** `zfa make` emits the
+  entity test beside its entity library, and the entity gate fixture carries its
+  declaring library so the pair resolves.
+
+### Fixed
+
+- **The emitted smoke test proves durable kill/resume (`#383`, `#387`).** The
+  generated smoke test drains a durable task, kills it mid-phase and resumes it
+  under fault injection, so the emitted durable wiring is proven rather than
+  merely parsed.
+- **`DiBootstrapSpec` propagates through one `copyWith` (`#361`)** instead of
+  dropping the fields it does not name.
+- **Release ignores the sweep report.** `mutation-test-report/` is ignored in git
+  and mirrored into `.pubignore` (`#382`, `#386`), so a swept directory can no
+  longer be committed or shipped in the archive.
+
+### Mutation
+
+- The ratchet promoted and killed its measured batches (`#364`, `#378`) and the
+  sync sweep's five assertion gaps are closed (`#388`).
+
+### Parity
+
+- Floor matches `zuraffa_core 8.0.0-dev.22` and `zorphy_annotation ^3.3.7`.
+
 ## [8.0.0-dev.21] - 2026-12-10
 
 ### Added
