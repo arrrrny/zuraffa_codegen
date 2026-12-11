@@ -211,7 +211,8 @@ void main() {
               'maxAttempts': 3,
               'jitter': 0.5,
               'code': 'transient',
-              'backoff': DurableIdentifier('_retryBackoff'),
+              'backoff': DurableIdentifier('retryBackoff'),
+              'listeners': <Object?>['alpha', 2],
               'maxDelay': DurableInvocation(
                 type: 'Duration',
                 arguments: <String, Object?>{'seconds': 5},
@@ -234,7 +235,8 @@ void main() {
       expect(out, contains('maxAttempts: 3'));
       expect(out, contains('jitter: 0.5'));
       expect(out, contains("code: 'transient'"));
-      expect(out, contains('backoff: _retryBackoff'));
+      expect(out, contains('backoff: retryBackoff'));
+      expect(out, contains("listeners: ['alpha', 2]"));
       expect(out, contains('maxDelay: Duration(seconds: 5)'));
     });
 

@@ -140,6 +140,13 @@ void main() {
       expect(emitted, contains('record.status != ZfaTaskStatus.waiting'));
       expect(emitted, contains('taskRunner.resumeDue('));
       expect(emitted, contains('pool: pool'));
+      // A due retry is classified like the sweep: a success counts toward
+      // recoveredTasks and a failure becomes a report row, never a silent drop.
+      expect(emitted, contains('for (final outcome in dueOutcomes) {'));
+      expect(
+        emitted,
+        contains('durationMillis: durationsMillis[outcome.taskId] ?? 0'),
+      );
       expect(emitted, contains('waitingTasks: waitingTasks'));
       expect(emitted, contains('final int waitingTasks;'));
     });
