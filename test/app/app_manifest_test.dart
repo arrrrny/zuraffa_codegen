@@ -309,6 +309,32 @@ void main() {
       );
     });
 
+    test('an empty retry-key expression is refused', () {
+      expect(
+        () => parse({
+          'app': {
+            'name': 'demo',
+            'persistence': 'sqlite',
+            'reactions': [
+              {
+                'on': 'A',
+                'run': {'id': 'r', 'intent': 'B'},
+                'retryKey': ['  '],
+                'importUri': 'package:demo/src/reactions.dart',
+              },
+            ],
+          },
+        }),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('app.reactions[0].retryKey[0]'),
+          ),
+        ),
+      );
+    });
+
     test('a reaction maxDepth must be positive', () {
       expect(
         () => parse({
