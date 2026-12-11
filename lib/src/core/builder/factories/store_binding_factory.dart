@@ -78,8 +78,12 @@ abstract final class StoreBindingFactory {
   /// decoded as a patch (`<Entity>Patch.fromWire(next.toWire())`), because
   /// there is no prior row to diff against. A write that changed nothing
   /// enqueues nothing. When the enqueue fails the adapter write is rolled back
-  /// (a created row is deleted, an updated one restored), so an `Err` always
-  /// means nothing changed locally.
+  /// (a created row is deleted, an updated one reverted by inverting the delta
+  /// against the prior row), and a rollback that itself fails is folded into
+  /// the returned error as a `CompositeAbortFailure`. The rollback is best
+  /// effort: a row another writer created between the read and the patch has
+  /// no pre-image to invert, so the `Err` then reports the enqueue failure
+  /// with the delta still applied.
   ///
   /// A delete still enqueues nothing: the outbox carries `ZorphyPatch`es and
   /// the kernel has no tombstone patch form, so a plane removal cannot be
@@ -494,15 +498,25 @@ abstract final class StoreBindingFactory {
               '      );\n'
               '    }\n'
               '  } on Object catch (error, stackTrace) {\n'
-              '    if (prior == null) {\n'
-              '      await adapter.delete(key);\n'
-              '    } else {\n'
-              '      await adapter.upsert(prior);\n'
-              '    }\n'
+              // The compensating write answers a Result too: a rollback that
+              // fails must not be reported as a clean undo. It is folded into
+              // the returned error as a composite abort carrying both.
+              '    final rollback = prior == null\n'
+              '        ? await adapter.delete(key)\n'
+              '        : await adapter.upsert(prior);\n'
               '    _notify();\n'
-              '    return Result<$entityType, AppFailure>.err(\n'
-              '      AppFailure.from(error, stackTrace),\n'
-              '    );\n'
+              '    final failure = AppFailure.from(error, stackTrace);\n'
+              '    if (rollback case Err(failure: final rollbackFailure)) {\n'
+              '      return Result<$entityType, AppFailure>.err(\n'
+              '        AppFailure.compositeAbort(\n'
+              '          message: '
+              "'enqueue failed and the local rollback failed',\n"
+              '          failures: [failure, rollbackFailure],\n'
+              '          attemptedCompensations: 1,\n'
+              '        ),\n'
+              '      );\n'
+              '    }\n'
+              '    return Result<$entityType, AppFailure>.err(failure);\n'
               '  }\n'
               '}\n'
         : '';
@@ -543,9 +557,9 @@ abstract final class StoreBindingFactory {
   /// The `patch` method: the adapter applies the delta, and `--sync` queues
   /// that same delta when it changed anything.
   ///
-  /// The prior row is read first so a failed enqueue can restore it: the
-  /// adapter write happens before the outbox write, and an `Err` must not
-  /// leave the local row changed with nothing queued.
+  /// The prior row is read first so a failed enqueue can revert it by
+  /// inverting the delta: the adapter write happens before the outbox write,
+  /// and an `Err` must not leave the local row changed with nothing queued.
   ///
   /// The outbox entry must target the row `adapter.patch(id, delta)` actually
   /// patched: a delta that moves the principal key would otherwise enqueue
@@ -580,13 +594,29 @@ abstract final class StoreBindingFactory {
               '      context: ctx,\n'
               '    );\n'
               '  } on Object catch (error, stackTrace) {\n'
+              // Surgical undo: inverting the delta against the prior row
+              // reverts only the fields this patch set, so a concurrent write
+              // to any other field survives. A row another writer created
+              // between the read and the patch has no pre-image to invert and
+              // deleting it would destroy that writer\'s fields, so it is left
+              // alone and the failure is reported as-is.
+              '    Result<$entityType, AppFailure>? rollback;\n'
               '    if (prior != null) {\n'
-              '      await adapter.upsert(prior);\n'
+              '      rollback = await adapter.patch(id, delta.invert(prior));\n'
               '    }\n'
               '    _notify();\n'
-              '    return Result<$entityType, AppFailure>.err(\n'
-              '      AppFailure.from(error, stackTrace),\n'
-              '    );\n'
+              '    final failure = AppFailure.from(error, stackTrace);\n'
+              '    if (rollback case Err(failure: final rollbackFailure)) {\n'
+              '      return Result<$entityType, AppFailure>.err(\n'
+              '        AppFailure.compositeAbort(\n'
+              '          message: '
+              "'enqueue failed and the local rollback failed',\n"
+              '          failures: [failure, rollbackFailure],\n'
+              '          attemptedCompensations: 1,\n'
+              '        ),\n'
+              '      );\n'
+              '    }\n'
+              '    return Result<$entityType, AppFailure>.err(failure);\n'
               '  }\n'
               '}\n'
         : '';

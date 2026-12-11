@@ -100,15 +100,21 @@ final class StoreProductDataSource implements ProductRepository {
               );
             }
           } on Object catch (error, stackTrace) {
-            if (prior == null) {
-              await adapter.delete(key);
-            } else {
-              await adapter.upsert(prior);
-            }
+            final rollback = prior == null
+                ? await adapter.delete(key)
+                : await adapter.upsert(prior);
             _notify();
-            return Result<Product, AppFailure>.err(
-              AppFailure.from(error, stackTrace),
-            );
+            final failure = AppFailure.from(error, stackTrace);
+            if (rollback case Err(failure: final rollbackFailure)) {
+              return Result<Product, AppFailure>.err(
+                AppFailure.compositeAbort(
+                  message: 'enqueue failed and the local rollback failed',
+                  failures: [failure, rollbackFailure],
+                  attemptedCompensations: 1,
+                ),
+              );
+            }
+            return Result<Product, AppFailure>.err(failure);
           }
         }
         _notify();
@@ -147,13 +153,22 @@ final class StoreProductDataSource implements ProductRepository {
               context: ctx,
             );
           } on Object catch (error, stackTrace) {
+            Result<Product, AppFailure>? rollback;
             if (prior != null) {
-              await adapter.upsert(prior);
+              rollback = await adapter.patch(id, delta.invert(prior));
             }
             _notify();
-            return Result<Product, AppFailure>.err(
-              AppFailure.from(error, stackTrace),
-            );
+            final failure = AppFailure.from(error, stackTrace);
+            if (rollback case Err(failure: final rollbackFailure)) {
+              return Result<Product, AppFailure>.err(
+                AppFailure.compositeAbort(
+                  message: 'enqueue failed and the local rollback failed',
+                  failures: [failure, rollbackFailure],
+                  attemptedCompensations: 1,
+                ),
+              );
+            }
+            return Result<Product, AppFailure>.err(failure);
           }
         }
         _notify();

@@ -137,11 +137,13 @@ void main() {
       expect(
         normalized,
         contains(
-          'return Result<Product, AppFailure>.err( '
-          'AppFailure.from(error, stackTrace), );',
+          '_notify(); final failure = AppFailure.from(error, stackTrace);',
         ),
       );
-      expect(normalized, contains('_notify(); return Result<Product'));
+      expect(
+        normalized,
+        contains('return Result<Product, AppFailure>.err(failure);'),
+      );
     });
 
     test('a create enqueues its full wire as an upsert patch', () {
@@ -182,17 +184,38 @@ void main() {
       final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
 
       // A create is undone by removing the row; an update by restoring the
-      // prior entity. An `Err` must mean nothing changed locally.
+      // prior entity. The compensating write's own Result is captured.
       expect(
         normalized,
         contains(
-          'if (prior == null) { await adapter.delete(key); } '
-          'else { await adapter.upsert(prior); }',
+          'final rollback = prior == null ? await adapter.delete(key) : '
+          'await adapter.upsert(prior);',
         ),
       );
     });
 
-    test('a patch reads the prior row so a failed enqueue can restore it', () {
+    test('a failed rollback is folded into a composite abort', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+      final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+      // The rollback answers a Result too: reporting a clean undo after it
+      // failed would break the method's error contract.
+      expect(
+        normalized,
+        contains(
+          'if (rollback case Err(failure: final rollbackFailure)) { '
+          'return Result<Product, AppFailure>.err( '
+          'AppFailure.compositeAbort( '
+          "message: 'enqueue failed and the local rollback failed', "
+          'failures: [failure, rollbackFailure], '
+          'attemptedCompensations: 1, ), ); }',
+        ),
+      );
+    });
+
+    test('a patch reads the prior row and reverts the delta surgically', () {
       final source = emit(
         StoreBindingFactory.dataSource('Product', sync: true),
       );
@@ -208,9 +231,14 @@ void main() {
           'final result = await adapter.patch(id, delta);',
         ),
       );
+      // Inverting the delta against the prior row reverts only the fields
+      // this patch set; a whole-row restore would clobber concurrent updates.
       expect(
         normalized,
-        contains('if (prior != null) { await adapter.upsert(prior); }'),
+        contains(
+          'Result<Product, AppFailure>? rollback; if (prior != null) { '
+          'rollback = await adapter.patch(id, delta.invert(prior)); }',
+        ),
       );
     });
 
