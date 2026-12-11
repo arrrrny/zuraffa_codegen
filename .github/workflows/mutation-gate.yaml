@@ -65,7 +65,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The pairing rule is one cheap pass over changed files; sharding it would
+  # The pairing rule is one cheap pass over the whole tree; sharding it would
   # only fan out git plumbing, so it stays a single job.
   tdd-pairing:
     runs-on: ubuntu-latest
@@ -81,11 +81,10 @@ jobs:
       - name: Resolve dependencies
         run: dart pub get --enforce-lockfile --no-example
 
-      # Scoped to changed files: a repo-wide `--all` is red on arrival against
-      # the pre-existing unpaired lib/src/core files. Backfill those pairs
-      # separately, then tighten this to `--all` (finding #1).
-      - name: TDD file-pairing gate (changed files)
-        run: dart run tool/mutation_gate.dart --check-tdd-pairing
+      # Whole-tree scope: every hand-written lib/src source must have its
+      # paired test, not just the files this PR happens to touch (#406).
+      - name: TDD file-pairing gate (whole tree)
+        run: dart run tool/mutation_gate.dart --check-tdd-pairing --all
 
   # One job per shard. A shard owning zero files fails closed inside
   # `--emit-shard-config` — that means the shard count no longer fits the
