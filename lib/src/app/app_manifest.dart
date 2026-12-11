@@ -63,6 +63,55 @@ final class AppTaskSpec {
   }
 }
 
+/// One reaction the application registers on the bootstrap's reaction bus.
+///
+/// [on] is the consumed event or intent type and [output] the type the hop
+/// produced (defaulted to [on]). [reactionId] names the hop, [intent] is the
+/// intent constructor the reaction emits, and [arguments] forwards its named
+/// arguments as Dart expressions over the closure's `event` and `outcome`
+/// parameters. [maxDepth] bounds the reaction's own hops and [retryKey] names
+/// the expressions that make one attempt distinct, so a legitimately recursive
+/// reaction is not halted as a cycle. [importUri] declares the library holding
+/// every named type.
+final class AppReactionSpec {
+  /// Creates a reaction binding.
+  const AppReactionSpec({
+    required this.on,
+    required this.output,
+    required this.reactionId,
+    required this.intent,
+    required this.importUri,
+    this.arguments = const <String, String>{},
+    this.maxDepth,
+    this.retryKey = const <String>[],
+  });
+
+  /// The consumed event or intent type.
+  final String on;
+
+  /// The type the consumed hop produced.
+  final String output;
+
+  /// The causal name of the reaction hop.
+  final String reactionId;
+
+  /// The intent constructor the reaction emits.
+  final String intent;
+
+  /// The library declaring the reaction's types and intent.
+  final String importUri;
+
+  /// Named intent constructor arguments, valued as Dart expressions over
+  /// `event` and `outcome`.
+  final Map<String, String> arguments;
+
+  /// The most hops this reaction may fire, or `null` for the bus default.
+  final int? maxDepth;
+
+  /// The expressions that make one attempt distinct, in declaration order.
+  final List<String> retryKey;
+}
+
 /// One route the application registers.
 final class AppRouteSpec {
   /// Creates a route.
@@ -87,6 +136,7 @@ final class AppManifest {
     required this.tasks,
     required this.routes,
     required this.plugins,
+    this.reactions = const <AppReactionSpec>[],
   });
 
   /// The application package name (a valid Dart package name).
@@ -113,6 +163,25 @@ final class AppManifest {
   /// The plugins the application enables.
   final List<String> plugins;
 
+  /// The reactions the application registers at boot.
+  final List<AppReactionSpec> reactions;
+
+  /// Every key the `app` object may carry.
+  ///
+  /// The reader fails closed on anything else: a mistyped key would otherwise
+  /// drop a whole block silently.
+  static const Set<String> appKeys = {
+    'name',
+    'persistence',
+    'capabilities',
+    'syncTransport',
+    'cachePolicy',
+    'tasks',
+    'routes',
+    'plugins',
+    'reactions',
+  };
+
   /// The sync transport kinds a manifest may name.
   static const Set<String> syncTransports = {'none', 'memory', 'http', 'grpc'};
 
@@ -134,6 +203,14 @@ final class AppManifest {
       );
     }
     final app = _object(raw, source, '"app"');
+    for (final key in app.keys) {
+      if (!appKeys.contains(key)) {
+        throw FormatException(
+          '$source: unknown "app" key "$key" '
+          '(expected one of ${appKeys.join('|')})',
+        );
+      }
+    }
 
     final name = app['name'];
     if (name is! String || !isValidAppName(name)) {
@@ -217,11 +294,32 @@ final class AppManifest {
     }
 
     final plugins = _stringList(app['plugins'], source, 'app.plugins');
+    final reactions = <AppReactionSpec>[];
+    final rawReactions = app['reactions'];
+    if (rawReactions != null) {
+      if (rawReactions is! List) {
+        throw FormatException(
+          '$source: "app.reactions" must be a list of reaction objects',
+        );
+      }
+      for (var index = 0; index < rawReactions.length; index++) {
+        reactions.add(_reaction(rawReactions[index], source, index));
+      }
+    }
     final seenTasks = <String>{};
     for (final task in tasks) {
       if (!seenTasks.add(task.name)) {
         throw FormatException(
           '$source: duplicate task name "${task.name}" in "app.tasks"',
+        );
+      }
+    }
+    final seenReactions = <String>{};
+    for (final reaction in reactions) {
+      if (!seenReactions.add(reaction.reactionId)) {
+        throw FormatException(
+          '$source: duplicate reaction id "${reaction.reactionId}" '
+          'in "app.reactions"',
         );
       }
     }
@@ -235,6 +333,7 @@ final class AppManifest {
       tasks: tasks,
       routes: routes,
       plugins: plugins,
+      reactions: reactions,
     );
   }
 
@@ -283,6 +382,82 @@ final class AppManifest {
       importUri: required('importUri'),
       fieldName: fieldName as String?,
       constructorArgs: constructorArgs,
+    );
+  }
+
+  static AppReactionSpec _reaction(Object? raw, String source, int index) {
+    final reaction = _object(raw, source, 'app.reactions[$index]');
+    String required(String field, String where) {
+      final value = reaction[field];
+      if (value is! String || value.trim().isEmpty) {
+        throw FormatException('$source: "$where" must be a non-empty string');
+      }
+      return value.trim();
+    }
+
+    final run = _object(reaction['run'], source, 'app.reactions[$index].run');
+    final runId = run['id'];
+    if (runId is! String || runId.trim().isEmpty) {
+      throw FormatException(
+        '$source: "app.reactions[$index].run.id" must be a non-empty string',
+      );
+    }
+    final intent = run['intent'];
+    if (intent is! String || intent.trim().isEmpty) {
+      throw FormatException(
+        '$source: "app.reactions[$index].run.intent" must be a non-empty '
+        'string',
+      );
+    }
+
+    final arguments = <String, String>{};
+    final rawArguments = run['arguments'];
+    if (rawArguments != null) {
+      if (rawArguments is! Map) {
+        throw FormatException(
+          '$source: "app.reactions[$index].run.arguments" must be an object',
+        );
+      }
+      for (final entry in rawArguments.entries) {
+        final value = entry.value;
+        if (value is! String) {
+          throw FormatException(
+            '$source: "app.reactions[$index].run.arguments.${entry.key}" '
+            'must be a Dart expression string',
+          );
+        }
+        arguments['${entry.key}'] = value;
+      }
+    }
+
+    final on = required('on', 'app.reactions[$index].on');
+    final output = reaction['output'];
+    if (output != null && (output is! String || output.trim().isEmpty)) {
+      throw FormatException(
+        '$source: "app.reactions[$index].output" must be a non-empty string',
+      );
+    }
+
+    final maxDepth = reaction['maxDepth'];
+    if (maxDepth != null && (maxDepth is! int || maxDepth < 1)) {
+      throw FormatException(
+        '$source: "app.reactions[$index].maxDepth" must be a positive integer',
+      );
+    }
+
+    return AppReactionSpec(
+      on: on,
+      output: output is String ? output.trim() : on,
+      reactionId: runId.trim(),
+      intent: intent.trim(),
+      importUri: required('importUri', 'app.reactions[$index].importUri'),
+      arguments: arguments,
+      maxDepth: maxDepth as int?,
+      retryKey: _stringList(
+        reaction['retryKey'],
+        source,
+        'app.reactions[$index].retryKey',
+      ),
     );
   }
 

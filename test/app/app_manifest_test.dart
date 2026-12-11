@@ -207,5 +207,132 @@ void main() {
         throwsA(isA<FormatException>()),
       );
     });
+
+    test('reads a declared reaction, defaulting its output to "on"', () {
+      final manifest = parse({
+        'app': {
+          'name': 'demo',
+          'persistence': 'sqlite',
+          'reactions': [
+            {
+              'on': 'ScrapeRunCompleted',
+              'run': {
+                'id': 'ScheduleNextRefresh',
+                'intent': 'RefreshListingsIntent',
+                'arguments': {
+                  'sellerId': 'event.sellerId',
+                  'attempt': 'outcome.attempt',
+                },
+              },
+              'maxDepth': 3,
+              'retryKey': ['outcome.attempt'],
+              'importUri': 'package:demo/src/reactions.dart',
+            },
+          ],
+        },
+      });
+
+      final reaction = manifest.reactions.single;
+      expect(reaction.on, 'ScrapeRunCompleted');
+      expect(reaction.output, 'ScrapeRunCompleted');
+      expect(reaction.reactionId, 'ScheduleNextRefresh');
+      expect(reaction.intent, 'RefreshListingsIntent');
+      expect(reaction.arguments, {
+        'sellerId': 'event.sellerId',
+        'attempt': 'outcome.attempt',
+      });
+      expect(reaction.maxDepth, 3);
+      expect(reaction.retryKey, ['outcome.attempt']);
+      expect(reaction.importUri, 'package:demo/src/reactions.dart');
+    });
+
+    test('an explicit reaction output wins over "on"', () {
+      final manifest = parse({
+        'app': {
+          'name': 'demo',
+          'persistence': 'sqlite',
+          'reactions': [
+            {
+              'on': 'RunCompleted',
+              'output': 'RunOutcome',
+              'run': {'id': 'next', 'intent': 'NextIntent'},
+              'importUri': 'package:demo/src/reactions.dart',
+            },
+          ],
+        },
+      });
+
+      expect(manifest.reactions.single.output, 'RunOutcome');
+      expect(manifest.reactions.single.maxDepth, isNull);
+      expect(manifest.reactions.single.retryKey, isEmpty);
+    });
+
+    test('an unknown app key is a typed error naming the key', () {
+      expect(
+        () => parse({
+          'app': {'name': 'demo', 'persistence': 'sqlite', 'reaction': []},
+        }),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              contains('unknown "app" key "reaction"'),
+              contains('reactions'),
+            ),
+          ),
+        ),
+      );
+    });
+
+    test('duplicate reaction ids are refused', () {
+      Map<String, Object?> reaction(String id) => {
+        'on': 'A',
+        'run': {'id': id, 'intent': 'B'},
+        'importUri': 'package:demo/src/reactions.dart',
+      };
+      expect(
+        () => parse({
+          'app': {
+            'name': 'demo',
+            'persistence': 'sqlite',
+            'reactions': [reaction('same'), reaction('same')],
+          },
+        }),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('duplicate reaction id "same"'),
+          ),
+        ),
+      );
+    });
+
+    test('a reaction maxDepth must be positive', () {
+      expect(
+        () => parse({
+          'app': {
+            'name': 'demo',
+            'persistence': 'sqlite',
+            'reactions': [
+              {
+                'on': 'A',
+                'run': {'id': 'r', 'intent': 'B'},
+                'maxDepth': 0,
+                'importUri': 'package:demo/src/reactions.dart',
+              },
+            ],
+          },
+        }),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('maxDepth'),
+          ),
+        ),
+      );
+    });
   });
 }

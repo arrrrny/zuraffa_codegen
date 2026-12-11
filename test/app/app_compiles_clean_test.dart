@@ -47,13 +47,165 @@ void main() {
 
     _expectClean(project);
   });
+
+  test('a declared reaction compiles and its chain is bounded at runtime', () {
+    const manifest = AppManifest(
+      name: 'zcg_app_reaction',
+      persistence: StorePersistence.inMemory,
+      capabilities: [],
+      syncTransport: 'none',
+      cachePolicy: 'none',
+      tasks: [],
+      routes: [],
+      plugins: [],
+      reactions: [
+        AppReactionSpec(
+          on: 'PingEvent',
+          output: 'PingOutcome',
+          reactionId: 'ping_again',
+          intent: 'PingEvent',
+          importUri: 'package:zcg_app_reaction/reactions.dart',
+          arguments: {'attempt': 'outcome.attempt + 1'},
+          maxDepth: 3,
+          retryKey: ['outcome.attempt'],
+        ),
+        AppReactionSpec(
+          on: 'EchoEvent',
+          output: 'EchoOutcome',
+          reactionId: 'echo_again',
+          intent: 'EchoEvent',
+          importUri: 'package:zcg_app_reaction/reactions.dart',
+          maxDepth: 5,
+        ),
+      ],
+    );
+
+    for (final operation
+        in const AppCompositionFactory().emit(manifest).operations) {
+      final target = File(p.join(project.path, operation.path));
+      target.parent.createSync(recursive: true);
+      target.writeAsStringSync(operation.content!);
+    }
+    File(p.join(project.path, 'lib', 'reactions.dart'))
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(_reactionFixture);
+    File(p.join(project.path, 'test', 'reaction_proof_test.dart'))
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(_reactionProof);
+
+    _expectClean(
+      project,
+      testPaths: const [
+        'test/app_smoke_test.dart',
+        'test/reaction_proof_test.dart',
+      ],
+    );
+  });
 }
+
+/// The event, outcome and intent types the reaction manifest names.
+///
+/// The emitted bootstrap imports this library, so the proof runs the real
+/// generated registration instead of a hand-built bus.
+const String _reactionFixture = '''
+class PingEvent {
+  const PingEvent({required this.attempt});
+
+  final int attempt;
+}
+
+class PingOutcome {
+  const PingOutcome(this.attempt);
+
+  final int attempt;
+}
+
+class EchoEvent {
+  const EchoEvent();
+
+  @override
+  bool operator ==(Object other) => other is EchoEvent;
+
+  @override
+  int get hashCode => 0;
+}
+
+class EchoOutcome {
+  const EchoOutcome();
+}
+''';
+
+/// The proof harness: a retry-keyed chain fires to its declared depth, and a
+/// value-equal chain without a retry key is halted as a cycle.
+const String _reactionProof = '''
+import 'package:test/test.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zcg_app_reaction/reactions.dart';
+import 'package:zcg_app_reaction/src/app/zcg_app_reaction_bootstrap.dart';
+
+Future<ZuraffaBootstrap> _boot() async {
+  final clock = ZfaVirtualClock(0);
+  final booted = await ZuraffaBootstrap.run(
+    descriptors: const [],
+    persistence: const ZfaPersistenceDescriptor.inMemory(),
+    context: () => ZfaContext.root(clock: clock),
+  );
+  final failure = booted.errorOrNull;
+  expect(failure, isNull, reason: '\$failure');
+  final app = booted.valueOrNull!;
+  addTearDown(app.dispose);
+  return app;
+}
+
+void main() {
+  test('a retry-keyed reaction fires to its declared depth', () async {
+    final app = await _boot();
+    final clock = ZfaVirtualClock(0);
+    var hops = 0;
+    final result = await app.container.reactionBus.run(
+      const PingEvent(attempt: 0),
+      ZfaContext.root(clock: clock),
+      handler: (intent, context) async {
+        hops++;
+        return Result<Object?, AppFailure>.ok(
+          PingOutcome((intent! as PingEvent).attempt),
+        );
+      },
+    );
+
+    // maxDepth 3: the first dispatch plus three fired hops.
+    expect(hops, 4);
+    expect(result.errorOrNull?.code, 'reaction.cycleDepth');
+  });
+
+  test('a repeating chain without a retry key is halted as a cycle', () async {
+    final app = await _boot();
+    final clock = ZfaVirtualClock(0);
+    var hops = 0;
+    final result = await app.container.reactionBus.run(
+      const EchoEvent(),
+      ZfaContext.root(clock: clock),
+      handler: (intent, context) async {
+        hops++;
+        return Result<Object?, AppFailure>.ok(const EchoOutcome());
+      },
+    );
+
+    // The second value-equal intent re-enters a state already occupied.
+    expect(hops, 2);
+    expect(result.errorOrNull?.code, 'reaction.cycle');
+  });
+}
+''';
 
 /// Runs the emitted package's gates in order: resolve, analyze, smoke test.
 ///
 /// The first failure is reported with the command's own output, so a broken
 /// emission names the emitted file and line instead of a bare exit code.
-void _expectClean(Directory project) {
+void _expectClean(
+  Directory project, {
+  List<String> testPaths = const ['test/app_smoke_test.dart'],
+}) {
   final environment = <String, String>{
     if (Platform.environment['PUB_CACHE'] case final String cache)
       if (cache.isNotEmpty) 'PUB_CACHE': cache,
@@ -85,6 +237,6 @@ void _expectClean(Directory project) {
     'test',
     '-j',
     '2',
-    'test/app_smoke_test.dart',
-  ], why: 'the emitted app boots but its smoke test does not pass');
+    ...testPaths,
+  ], why: 'the emitted app boots but its test does not pass');
 }
