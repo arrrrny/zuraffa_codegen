@@ -5,9 +5,12 @@ import 'package:zuraffa/zuraffa.dart'
         ZfaContainer,
         SqliteStoreDataSource,
         PersistentStoreRows,
+        Result,
+        AppFailure,
         ZfaSyncOutbox;
 
 import '../domain/entities/product/product.dart';
+import '../sync/product_outbox_codec.dart';
 
 /// Registers `Product` with [container]: the descriptor is bound and
 /// its `SqliteStoreDataSource<Product>` adapter is resolved
@@ -16,12 +19,15 @@ import '../domain/entities/product/product.dart';
 /// An adapter a previous registration (or `run(storeAdapters:)`)
 /// already hydrated is reused, never rebuilt.
 ///
+/// A failed hydration is returned as an `Err`, never thrown.
+///
 /// The optional `outbox` enables the sync axis: it is registered on
-/// the container for the app to resolve.
-Future<void> registerProduct(
+/// the container, and built from the generated
+/// `ProductOutboxCodec` when the caller supplies none.
+Future<Result<void, AppFailure>> registerProduct(
   ZfaContainer container, {
   required PersistentStoreRows rows,
-  ZfaSyncOutbox<Product, Object>? outbox,
+  ZfaSyncOutbox<Product, String>? outbox,
 }) async {
   container.registry.register(Product.descriptor);
   if (container.storeAdapter<Product>(Product.descriptor) == null) {
@@ -33,13 +39,16 @@ Future<void> registerProduct(
     final hydrated = await adapter.load();
     final failure = hydrated.errorOrNull;
     if (failure != null) {
-      throw StateError(
-        'Product registration could not hydrate its store: ${failure.message}',
-      );
+      return Result<void, AppFailure>.err(failure);
     }
     container.registerStoreAdapter(adapter);
   }
-  if (outbox != null) {
-    container.registerSyncOutbox(Product.descriptor, outbox);
-  }
+  final syncOutbox =
+      outbox ??
+      ZfaSyncOutbox<Product, String>(
+        storage: container.outboxStorage,
+        codec: const ProductOutboxCodec(),
+      );
+  container.registerSyncOutbox(Product.descriptor, syncOutbox);
+  return Result<void, AppFailure>.ok(null);
 }

@@ -63,4 +63,89 @@ void main() {
 
     expect(zuraffaCorePackageRoot(configFile: config), isNull);
   });
+
+  group('overrideLayerLine', () {
+    late Directory project;
+    late Directory zuraffaRoot;
+    late Directory zuraffaCoreRoot;
+
+    setUp(() {
+      project = Directory('${temp.path}/project')..createSync();
+      zuraffaRoot = Directory('${temp.path}/zuraffa')..createSync();
+      zuraffaCoreRoot = Directory('${temp.path}/zuraffa_core')..createSync();
+    });
+
+    File pubspec(String content) =>
+        File('${project.path}/pubspec.yaml')..writeAsStringSync(content);
+
+    void override() => overrideLayerLine(
+      project,
+      zuraffaRoot: zuraffaRoot,
+      zuraffaCoreRoot: zuraffaCoreRoot,
+    );
+
+    test('appends the block when the pubspec has none', () {
+      final file = pubspec('name: demo_app\n');
+
+      override();
+
+      final source = file.readAsStringSync();
+      expect(source, contains('\ndependency_overrides:\n'));
+      expect(source, contains('  zuraffa:\n    path: ${zuraffaRoot.path}\n'));
+      expect(
+        source,
+        contains('  zuraffa_core:\n    path: ${zuraffaCoreRoot.path}\n'),
+      );
+    });
+
+    test('separates the block when the pubspec has no trailing newline', () {
+      final file = pubspec('name: demo_app');
+
+      override();
+
+      expect(
+        file.readAsStringSync(),
+        startsWith('name: demo_app\ndependency_overrides:\n'),
+      );
+    });
+
+    test('merges into an unrelated overrides block instead of skipping', () {
+      final file = pubspec(
+        'name: demo_app\n'
+        'dependency_overrides:\n'
+        '  some_package:\n'
+        '    path: /workspace/some_package\n',
+      );
+
+      override();
+
+      final source = file.readAsStringSync();
+      expect(
+        source,
+        contains('  some_package:\n    path: /workspace/some_package\n'),
+      );
+      expect(source, contains('  zuraffa:\n    path: ${zuraffaRoot.path}\n'));
+      expect(
+        RegExp(r'^dependency_overrides:', multiLine: true).allMatches(source),
+        hasLength(1),
+      );
+    });
+
+    test('is idempotent', () {
+      final file = pubspec('name: demo_app\n');
+
+      override();
+      override();
+
+      final source = file.readAsStringSync();
+      expect(
+        RegExp(r'^dependency_overrides:', multiLine: true).allMatches(source),
+        hasLength(1),
+      );
+      expect(
+        RegExp(r'^  zuraffa:', multiLine: true).allMatches(source),
+        hasLength(1),
+      );
+    });
+  });
 }

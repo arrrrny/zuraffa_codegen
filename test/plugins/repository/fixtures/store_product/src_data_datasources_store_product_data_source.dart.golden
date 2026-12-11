@@ -12,12 +12,12 @@ import '../../domain/repositories/product_repository.dart';
 /// answers through a `ZfaStoreAdapter<Product>`, so the app
 /// chooses the mechanism and the repository never names one.
 final class StoreProductDataSource implements ProductRepository {
-  StoreProductDataSource(this.adapter, {ZfaSyncOutbox<Product, Object>? outbox})
+  StoreProductDataSource(this.adapter, {ZfaSyncOutbox<Product, String>? outbox})
     : _outbox = outbox;
 
   final ZfaStoreAdapter<Product> adapter;
 
-  final ZfaSyncOutbox<Product, Object>? _outbox;
+  final ZfaSyncOutbox<Product, String>? _outbox;
 
   final StreamController<void> _changes = StreamController<void>.broadcast();
 
@@ -89,7 +89,7 @@ final class StoreProductDataSource implements ProductRepository {
         if (prior != null && outbox != null) {
           try {
             await outbox.enqueue(
-              key,
+              key as String,
               ProductPatch.diff(prior, value),
               requestId: ctx.traceId,
               context: ctx,
@@ -114,14 +114,24 @@ final class StoreProductDataSource implements ProductRepository {
     ZorphyPatch<Product> delta,
     ZfaContext ctx,
   ) async {
+    final previous = await adapter.read(id);
+    final Product? prior;
+    switch (previous) {
+      case Ok(:final value):
+        prior = value;
+      case Err(:final failure):
+        return Result<Product, AppFailure>.err(failure);
+    }
     final result = await adapter.patch(id, delta);
     switch (result) {
       case Ok(:final value):
         final outbox = _outbox;
         if (outbox != null) {
           try {
+            final key =
+                Product.descriptor.zfaPrincipalKeyOf(prior ?? value) as String;
             await outbox.enqueue(
-              id,
+              key,
               delta,
               requestId: ctx.traceId,
               context: ctx,

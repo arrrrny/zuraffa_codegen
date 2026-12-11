@@ -81,6 +81,18 @@ void main() {
     );
   });
 
+  test('the wildcard mapping supplies the category, not the fallback', () {
+    final config = ErrorMappingConfig.fromJson({
+      'graphql': {
+        'errorMapping': {
+          'global': {'*Error': 'business'},
+        },
+      },
+    });
+    expect(config.getCategory('OutOfStockError'), 'business');
+    expect(config.isError('OutOfStockError'), isTrue);
+  });
+
   test('unmapped non-error variants are success variants', () {
     final config = ErrorMappingConfig.fromJson(configJson());
     expect(config.getCategory('Product'), 'success');
