@@ -106,15 +106,15 @@ void main() {
   });
 
   test('the durable proof is deterministic under a virtual clock', () async {
+    final clock = ZfaVirtualClock(7);
     Future<Object?> run() =>
         ZfaTaskRunner(storage: InMemoryTaskStorage(), ownerId: 'lane-a')
             .runOrResume(
               _task(executed: <String>[], compensated: <String>[]),
-              ZfaContext.root(clock: ZfaVirtualClock(7)),
+              ZfaContext.root(clock: clock),
             )
             .then((result) => result.valueOrNull);
 
-    final clock = ZfaVirtualClock(7);
     expect(await run(), await run());
     expect(await run(), 8);
     expect(
@@ -172,7 +172,7 @@ final class _KillOnceStorage implements ZfaTaskStorage {
   Future<bool> saveCheckpoint(
     ZfaTaskCheckpoint checkpoint, {
     required String ownerId,
-  }) {
+  }) async {
     if (_armed &&
         checkpoint.phaseName == killAt &&
         checkpoint.status == ZfaCheckpointStatus.pending) {
