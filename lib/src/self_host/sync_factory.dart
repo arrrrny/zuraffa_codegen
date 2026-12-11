@@ -203,11 +203,12 @@ final class SyncFactory {
               '/// How many merged patches reached the remote in this tick.',
               '///',
               '/// Counted per outcome: `ZfaSyncOutcome.flushed` reports the',
-              '/// merged batch, and a `ZfaSyncOutcome.conflicted` tick reports',
-              '/// the clean keys it still pushed before the conflict surfaced.',
-              '/// The kernel answers a mixed drain with the conflict `Err`',
-              '/// alone, so the coordinator counts what the queue no longer',
-              '/// holds rather than trusting that answer.',
+              '/// merged batch\'s keys, and a `ZfaSyncOutcome.conflicted` tick',
+              '/// reports the keys the queue no longer holds after the tick',
+              '/// (the clean keys it still pushed before the conflict',
+              '/// surfaced). The kernel answers a mixed drain with the',
+              '/// conflict `Err` alone, so the coordinator counts retired',
+              '/// keys rather than trusting that answer.',
             ]),
         ),
         Field(
@@ -380,7 +381,11 @@ final class SyncFactory {
         _annotationImport(),
         _relativeImport('zfa_sync_report.dart'),
       ])
-      ..body.addAll([_registrationClass(), _coordinatorClass()]),
+      ..body.addAll([
+        _registrationClass(),
+        _coordinatorClass(),
+        _deliveredHelper(),
+      ]),
   );
 
   /// `ZfaSyncRegistration` — one outbox paired with the worker draining it.
@@ -400,6 +405,10 @@ final class SyncFactory {
         '/// Pairing them in one value keeps the two from drifting: a worker',
         '/// without its outbox cannot report what a tick delivered, and an',
         '/// outbox without its worker has nothing to drain.',
+        '///',
+        '/// The pairing is a caller contract, not a checked invariant:',
+        '/// `ZfaSyncWorker` keeps its outbox private, so a mismatched pair',
+        '/// cannot be asserted against until the kernel exposes it.',
       ])
       ..fields.addAll([
         Field(
@@ -417,9 +426,13 @@ final class SyncFactory {
             ..docs.addAll([
               '/// The queue [worker] drains.',
               '///',
-              '/// Read for its pending count around a tick: a mixed drain',
-              '/// retires the clean keys it pushed, so the delta is the',
-              '/// delivered count the tick\'s `Err` does not carry.',
+              '/// Read for its pending keys around a tick: a mixed drain',
+              '/// retires the clean keys it pushed, so the key delta is the',
+              '/// delivered count the tick\'s `Err` does not carry. Each read',
+              '/// is a whole-queue snapshot (`pendingKeys` decodes every',
+              '/// pending entry), so a tick costs two full queue reads per',
+              '/// entity; the storage contract offers no keyed count to ask',
+              '/// instead.',
             ]),
         ),
       ])
@@ -467,9 +480,17 @@ final class SyncFactory {
         '/// a conflict beside the drain instead of aborting it, a tick can',
         '/// push clean keys and still answer the conflict `Err` — the pushed',
         '/// subset is in neither the return value nor the failure. The',
-        '/// coordinator therefore reads each outbox\'s pending count around',
-        '/// the tick: a retired entry is a delivered patch, and the entries a',
-        '/// conflict keeps queued leave the delta untouched.',
+        '/// coordinator therefore reads each outbox\'s pending keys around',
+        '/// the tick: a key the queue no longer holds is a delivered patch,',
+        '/// and the entries a conflict keeps queued leave the delta',
+        '/// untouched.',
+        '///',
+        '/// The delta assumes a quiescent queue for the outbox: one drainer',
+        '/// per outbox and no enqueue overlapping the tick. A concurrent',
+        '/// drain can retire keys this tick did not push (over-count), and',
+        '/// an enqueue that re-queues a key the tick just retired',
+        '/// under-counts it; the count is best-effort attribution, never a',
+        '/// lease.',
       ])
       ..fields.addAll([
         Field(
@@ -593,7 +614,10 @@ final class SyncFactory {
               '// return in its own Result, so returning a Result here would\n'
               '// double-wrap and fail to compile.\n'
               'final pooled = await _pool.withResource(() async {\n'
-              '  final pendingBefore = await registration.outbox.pendingCount;\n'
+              '  final pendingBefore =\n'
+              '      (await registration.outbox.pendingKeys).toSet();\n'
+              '  // Two whole-queue snapshots per entity and tick: the storage\n'
+              '  // contract has no keyed count to read instead.\n'
               '  final result = await registration.worker.tick();\n'
               '  return _fold(name, registration, pendingBefore, result);\n'
               '});\n'
@@ -631,7 +655,7 @@ final class SyncFactory {
               Parameter(
                 (p) => p
                   ..name = 'pendingBefore'
-                  ..type = refer('int'),
+                  ..type = refer('Set<Object?>'),
               ),
               Parameter(
                 (p) => p
@@ -652,17 +676,26 @@ final class SyncFactory {
               '  case Err<$_patches, AppFailure>(:final failure):\n'
               '    final conflicted = failure is ConflictFailure;\n'
               '    // A mixed drain retires the clean keys and still answers the\n'
-              '    // conflict Err, so the delivered count is the queue delta: a\n'
+              '    // conflict Err, so the delivered count is the key delta: a\n'
               '    // conflicting entry stays queued and never shrinks it.\n'
-              '    final retired = conflicted\n'
-              '        ? pendingBefore - await registration.outbox.pendingCount\n'
-              '        : 0;\n'
+              '    var delivered = 0;\n'
+              '    if (conflicted) {\n'
+              '      try {\n'
+              '        delivered = deliveredFromPendingDelta(\n'
+              '          pendingBefore,\n'
+              '          (await registration.outbox.pendingKeys).toSet(),\n'
+              '        );\n'
+              '      } on Object {\n'
+              '        // The conflict already happened: a failed queue read\n'
+              '        // must not reclassify the report as deferred.\n'
+              '      }\n'
+              '    }\n'
               '    return ZfaSyncEntityReport(\n'
               '      name,\n'
               '      conflicted\n'
               '          ? ZfaSyncOutcome.conflicted\n'
               '          : ZfaSyncOutcome.deferred,\n'
-              '      delivered: retired > 0 ? retired : 0,\n'
+              '      delivered: delivered,\n'
               '      failure: conflicted ? null : failure,\n'
               '    );\n'
               '}\n',
@@ -681,6 +714,41 @@ final class SyncFactory {
             ..body = Code('return _pool.close();'),
         ),
       ]),
+  );
+
+  /// `deliveredFromPendingDelta` — the arithmetic a conflicted tick counts.
+  ///
+  /// Extracted from the coordinator so the regression is pinned by a direct
+  /// unit test on the committed kernel: a conflict aborts the drain there, so
+  /// an end-to-end mixed tick cannot tell the fix from its absence.
+  Method _deliveredHelper() => Method(
+    (m) => m
+      ..name = 'deliveredFromPendingDelta'
+      ..returns = refer('int')
+      ..requiredParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'before'
+            ..type = refer('Set<Object?>'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'after'
+            ..type = refer('Set<Object?>'),
+        ),
+      ])
+      ..lambda = true
+      ..docs.addAll([
+        '/// The delivered count of a conflicted tick: the keys pending',
+        '/// before the tick that the queue no longer holds.',
+        '///',
+        '/// A key retires only when every entry queued for it did, so the',
+        '/// count is in the same unit as a flushed tick\'s merged-key count.',
+        '/// It assumes a quiescent queue: a concurrent drain retiring keys',
+        '/// this tick did not push over-counts, and an enqueue racing a',
+        '/// retire under-counts.',
+      ])
+      ..body = Code('before.difference(after).length'),
   );
 
   // ---------------------------------------------------------------------------

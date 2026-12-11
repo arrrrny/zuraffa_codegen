@@ -598,7 +598,7 @@ ZfaSyncRegistration<ZorphyEntityBase<Object?>, Object?> newRegistration<
     policy: const ZfaSyncDrainPolicy.manual(),
   ),
   outbox: outbox,
-) as ZfaSyncRegistration<ZorphyEntityBase<Object?>, Object?>;
+);
 
 void main() {
   group('InMemorySyncTransport', () {
@@ -1064,6 +1064,27 @@ void main() {
         (pull as Err<Map<String, ZorphyPatch<Doc>>, AppFailure>).failure.code,
         'sync.graphql.key',
       );
+    });
+  });
+
+  group('deliveredFromPendingDelta', () {
+    test('counts the keys the queue no longer holds', () {
+      expect(
+        deliveredFromPendingDelta(
+          <Object?>{'doc-1', 'doc-2'},
+          <Object?>{'doc-2'},
+        ),
+        1,
+      );
+      expect(
+        deliveredFromPendingDelta(
+          <Object?>{'doc-1'},
+          <Object?>{'doc-1', 'doc-2'},
+        ),
+        0,
+        reason: 'a concurrent enqueue grows the queue, never the delta',
+      );
+      expect(deliveredFromPendingDelta(<Object?>{}, <Object?>{}), 0);
     });
   });
 
