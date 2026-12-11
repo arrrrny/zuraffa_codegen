@@ -36,12 +36,6 @@ final class ZuraffaFlutterPackageEmitter {
   static const String _repositoryUrl =
       'https://github.com/arrrrny/zuraffa_flutter';
 
-  /// The runtime-only versioned adapters the Flutter facade depends on (never
-  /// a tool-time package). `flutter` and `zuraffa` are emitted separately.
-  static const Map<String, String> runtimeDependencies = <String, String>{
-    'go_router': '^14.0.0',
-  };
-
   /// Plans every file of the `zuraffa_flutter` package, in sorted path order.
   List<FileOperation> emit(Manifest manifest) {
     final files = <String, String>{
@@ -59,8 +53,8 @@ final class ZuraffaFlutterPackageEmitter {
     ];
   }
 
-  /// The `zuraffa_flutter` pubspec: Flutter + the `zuraffa` facade + runtime
-  /// adapters, and no tool-time package.
+  /// The `zuraffa_flutter` pubspec: Flutter + the `zuraffa` facade, and no
+  /// tool-time package.
   String _pubspec(String coreVersion) {
     final lines = <String>[
       'name: zuraffa_flutter',
@@ -75,17 +69,16 @@ final class ZuraffaFlutterPackageEmitter {
       '  flutter:',
       '    sdk: flutter',
     ];
-    final deps = <String, String>{
-      ...runtimeDependencies,
-      // Exact pin, never a caret (#2388): this facade is EMITTED from one
-      // zuraffa version, and a caret lets pub pair it with a newer zuraffa
-      // whose interface it does not implement. Same rule as the Dart facade's
-      // `zuraffa_core` pin.
-      'zuraffa': coreVersion,
-    };
-    for (final name in deps.keys.toList()..sort()) {
-      lines.add('  $name: ${deps[name]}');
-    }
+    // Exact pin, never a caret (#2388): this facade is EMITTED from one
+    // zuraffa version, and a caret lets pub pair it with a newer zuraffa
+    // whose interface it does not implement. Same rule as the Dart facade's
+    // `zuraffa_core` pin.
+    //
+    // No runtime-only adapter is declared: `go_router` is a Flutter-consumer
+    // concern, deliberately absent from the Layer 3 boundary (#99), and a
+    // declared-but-unimported dependency is exactly the bug this emitter
+    // shipped once (issue #417).
+    lines.add('  zuraffa: $coreVersion');
     return '${lines.join('\n')}\n';
   }
 
