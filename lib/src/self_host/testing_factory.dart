@@ -148,6 +148,7 @@ final class TestingFactory {
       if (portSpec != null) {
         lib.body.addAll([
           _storageOpEnum(portSpec),
+          _armedFaultClass(),
           _faultInjectingStorageClass(portSpec),
         ]);
         return;
@@ -157,7 +158,11 @@ final class TestingFactory {
         return;
       }
       if (artifact == TestingArtifact.refreshCycleProof) {
-        lib.body.add(_refreshCycleProofClass());
+        lib.body.addAll([
+          _refreshCycleProofClass(),
+          _refreshCycleScenarioClass(),
+          _refreshCycleScenarioProofClass(),
+        ]);
         return;
       }
       final className = _className(artifact)!;
@@ -216,6 +221,9 @@ final class TestingFactory {
           ..methods.addAll([
             _runMethod(),
             _isParityMethod(),
+            _runDurableMethod(),
+            _taskSnapshotMethod(),
+            _outboxSnapshotMethod(),
             _deepEqualsMethod(),
           ]);
       case TestingArtifact.faultInjectingDatasource:
@@ -357,6 +365,116 @@ final class TestingFactory {
       ),
   );
 
+  /// The `runDurable` method: a faulted and a clean world must converge.
+  Method _runDurableMethod() => Method(
+    (m) => m
+      ..name = 'runDurable'
+      ..returns = refer('Future<bool>')
+      ..modifier = MethodModifier.async
+      ..docs.add(
+        '/// Runs [program] once per world and reports whether every world '
+        'ended with identical task-store contents and identical outbox '
+        'state. A world missing its outbox binding is not comparable and '
+        'answers `false`.',
+      )
+      ..optionalParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'tasks'
+            ..named = true
+            ..required = true
+            ..type = refer('Map<String, ZfaTaskStorage>'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'outboxes'
+            ..named = true
+            ..required = true
+            ..type = refer('Map<String, ZfaOutboxStorage>'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'program'
+            ..named = true
+            ..required = true
+            ..type = refer(
+              'Future<void> Function('
+              'String world, ZfaTaskStorage tasks, ZfaOutboxStorage outbox)',
+            ),
+        ),
+      ])
+      ..body = Code(
+        'if (tasks.isEmpty) return true;\n'
+        'for (final entry in tasks.entries) {\n'
+        '  final outbox = outboxes[entry.key];\n'
+        '  if (outbox == null) return false;\n'
+        '  await program(entry.key, entry.value, outbox);\n'
+        '}\n'
+        'final snapshots = <String, String>{};\n'
+        'for (final entry in tasks.entries) {\n'
+        '  final outbox = outboxes[entry.key]!;\n'
+        '  snapshots[entry.key] = zfaCanonicalJson(<String, Object?>{\n'
+        "    'tasks': await taskSnapshot(entry.value),\n"
+        "    'outbox': await outboxSnapshot(outbox),\n"
+        '  });\n'
+        '}\n'
+        'final first = snapshots.values.first;\n'
+        'return snapshots.values.every((snapshot) => snapshot == first);',
+      ),
+  );
+
+  /// The `taskSnapshot` method: canonical, sorted task wires.
+  Method _taskSnapshotMethod() => Method(
+    (m) => m
+      ..name = 'taskSnapshot'
+      ..returns = refer('Future<List<String>>')
+      ..modifier = MethodModifier.async
+      ..docs.add(
+        '/// The canonical wire of every incomplete task, sorted, so two '
+        'worlds compare by value instead of by iteration order.',
+      )
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'storage'
+            ..type = refer('ZfaTaskStorage'),
+        ),
+      )
+      ..body = Code(
+        'final records = await storage.listIncompleteTasks();\n'
+        'final wires = <String>[\n'
+        '  for (final record in records) zfaCanonicalJson(record.toWire()),\n'
+        ']..sort();\n'
+        'return wires;',
+      ),
+  );
+
+  /// The `outboxSnapshot` method: canonical, sorted outbox wires.
+  Method _outboxSnapshotMethod() => Method(
+    (m) => m
+      ..name = 'outboxSnapshot'
+      ..returns = refer('Future<List<String>>')
+      ..modifier = MethodModifier.async
+      ..docs.add(
+        '/// The canonical wire of every pending outbox entry, sorted, so two '
+        'worlds compare by value instead of by iteration order.',
+      )
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'storage'
+            ..type = refer('ZfaOutboxStorage'),
+        ),
+      )
+      ..body = Code(
+        'final entries = await storage.readPending();\n'
+        'final wires = <String>[\n'
+        '  for (final entry in entries) zfaCanonicalJson(entry.toWire()),\n'
+        ']..sort();\n'
+        'return wires;',
+      ),
+  );
+
   /// The private `_deepEquals` helper, mirroring core's `zfaDeepEquals`.
   ///
   /// Core's `ZfaWorldDifferentialGate` compares payloads with
@@ -440,6 +558,109 @@ final class TestingFactory {
       ]),
   );
 
+  /// The private fault model every decorator file carries.
+  ///
+  /// Each emitted decorator is its own library, so the private name never
+  /// clashes across files.
+  Class _armedFaultClass() => Class(
+    (b) => b
+      ..name = '_ArmedFault'
+      ..modifier = ClassModifier.final$
+      ..docs.add(
+        '/// One queued fault: a failure, a delay, a hang or a torn write.',
+      )
+      ..fields.addAll([
+        Field(
+          (f) => f
+            ..name = 'failure'
+            ..modifier = FieldModifier.final$
+            ..type = refer('AppFailure?'),
+        ),
+        Field(
+          (f) => f
+            ..name = 'delay'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Duration?'),
+        ),
+        Field(
+          (f) => f
+            ..name = 'signal'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Future<void>?'),
+        ),
+        Field(
+          (f) => f
+            ..name = 'torn'
+            ..modifier = FieldModifier.final$
+            ..type = refer('bool'),
+        ),
+      ])
+      ..constructors.addAll([
+        Constructor(
+          (c) => c
+            ..constant = true
+            ..name = 'failure'
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'failure'
+                  ..toThis = true,
+              ),
+            )
+            ..initializers.addAll([
+              refer('delay').assign(literalNull).code,
+              refer('signal').assign(literalNull).code,
+              refer('torn').assign(literalFalse).code,
+            ]),
+        ),
+        Constructor(
+          (c) => c
+            ..constant = true
+            ..name = 'delay'
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'delay'
+                  ..toThis = true,
+              ),
+            )
+            ..initializers.addAll([
+              refer('failure').assign(literalNull).code,
+              refer('signal').assign(literalNull).code,
+              refer('torn').assign(literalFalse).code,
+            ]),
+        ),
+        Constructor(
+          (c) => c
+            ..constant = true
+            ..name = 'hang'
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'signal'
+                  ..toThis = true,
+              ),
+            )
+            ..initializers.addAll([
+              refer('failure').assign(literalNull).code,
+              refer('delay').assign(literalNull).code,
+              refer('torn').assign(literalFalse).code,
+            ]),
+        ),
+        Constructor(
+          (c) => c
+            ..constant = true
+            ..name = 'torn'
+            ..initializers.addAll([
+              refer('failure').assign(literalNull).code,
+              refer('delay').assign(literalNull).code,
+              refer('signal').assign(literalNull).code,
+              refer('torn').assign(literalTrue).code,
+            ]),
+        ),
+      ]),
+  );
+
   /// A storage decorator surfacing queued faults as typed failures.
   Class _faultInjectingStorageClass(_PortSpec spec) => Class(
     (b) => b
@@ -449,8 +670,11 @@ final class TestingFactory {
         '/// A [${spec.portType}] that surfaces queued faults as typed',
         '/// [AppFailure]s.',
         '///',
-        '/// [inject] queues one failure for the next call of its operation: the',
-        '/// delegate is never reached and the following call runs normally.',
+        '/// [fail] arms a failure for the next calls of its operation, [delay]',
+        '/// holds the next call, [hangUntil] parks it on a signal and',
+        '/// [tornWrite] forwards the next call and then fails it. Every call is',
+        '/// recorded in [calls], and every fault that fired in [faultLog], so a',
+        '/// test asserts the exact call sequence.',
       ])
       ..implements.add(refer(spec.portType))
       ..fields.addAll([
@@ -464,8 +688,22 @@ final class TestingFactory {
           (f) => f
             ..name = '_faults'
             ..modifier = FieldModifier.final$
-            ..type = refer('Map<${spec.opEnum}, List<AppFailure>>')
-            ..assignment = Code('<${spec.opEnum}, List<AppFailure>>{}'),
+            ..type = refer('Map<${spec.opEnum}, List<_ArmedFault>>')
+            ..assignment = Code('<${spec.opEnum}, List<_ArmedFault>>{}'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_calls'
+            ..modifier = FieldModifier.final$
+            ..type = refer('List<${spec.opEnum}>')
+            ..assignment = Code('<${spec.opEnum}>[]'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_faultLog'
+            ..modifier = FieldModifier.final$
+            ..type = refer('List<String>')
+            ..assignment = Code('<String>[]'),
         ),
       ])
       ..constructors.add(
@@ -481,11 +719,41 @@ final class TestingFactory {
         ),
       )
       ..methods.addAll([
+        _callsGetter(spec),
+        _faultLogGetter(),
         _injectMethod(spec),
+        _failMethod(spec),
+        _delayMethod(spec),
+        _hangMethod(spec),
+        _tornWriteMethod(spec),
         _queuedFaultsMethod(spec),
         _takeMethod(spec),
         for (final method in spec.methods) _faultedMethod(spec, method),
       ]),
+  );
+
+  /// The recorded call sequence.
+  Method _callsGetter(_PortSpec spec) => Method(
+    (m) => m
+      ..name = 'calls'
+      ..type = MethodType.getter
+      ..returns = refer('List<${spec.opEnum}>')
+      ..docs.add(
+        '/// The operations that reached this decorator, in call order.',
+      )
+      ..body = Code('return List<${spec.opEnum}>.unmodifiable(_calls);'),
+  );
+
+  /// The recorded fault sequence.
+  Method _faultLogGetter() => Method(
+    (m) => m
+      ..name = 'faultLog'
+      ..type = MethodType.getter
+      ..returns = refer('List<String>')
+      ..docs.add(
+        '/// The faults that fired, in order, as `<op>:<kind>` tokens.',
+      )
+      ..body = Code('return List<String>.unmodifiable(_faultLog);'),
   );
 
   /// Arms one fault for the next [op] call.
@@ -507,7 +775,120 @@ final class TestingFactory {
         ),
       ])
       ..body = Code(
-        '_faults.putIfAbsent(op, () => <AppFailure>[]).add(failure);',
+        '_faults'
+        '.putIfAbsent(op, () => <_ArmedFault>[])'
+        '.add(_ArmedFault.failure(failure));',
+      ),
+  );
+
+  /// Arms [times] failures for the next calls of [op].
+  Method _failMethod(_PortSpec spec) => Method(
+    (m) => m
+      ..name = 'fail'
+      ..returns = refer('void')
+      ..docs.add('/// Queues [failure] for the next [times] calls of [op].')
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'op'
+            ..type = refer(spec.opEnum),
+        ),
+      )
+      ..optionalParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'times'
+            ..named = true
+            ..type = refer('int')
+            ..defaultTo = literalNum(1).code,
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'failure'
+            ..named = true
+            ..required = true
+            ..type = refer('AppFailure'),
+        ),
+      ])
+      ..body = Code(
+        'if (times < 1) {\n'
+        "  throw ArgumentError.value(times, 'times', 'must be positive');\n"
+        '}\n'
+        'final queue = _faults.putIfAbsent(op, () => <_ArmedFault>[]);\n'
+        'for (var i = 0; i < times; i++) {\n'
+        '  queue.add(_ArmedFault.failure(failure));\n'
+        '}',
+      ),
+  );
+
+  /// Delays the next call of [op].
+  Method _delayMethod(_PortSpec spec) => Method(
+    (m) => m
+      ..name = 'delay'
+      ..returns = refer('void')
+      ..docs.add('/// Delays the next call of [op] by [by].')
+      ..requiredParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'op'
+            ..type = refer(spec.opEnum),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'by'
+            ..type = refer('Duration'),
+        ),
+      ])
+      ..body = Code(
+        '_faults'
+        '.putIfAbsent(op, () => <_ArmedFault>[])'
+        '.add(_ArmedFault.delay(by));',
+      ),
+  );
+
+  /// Hangs the next call of [op] until [signal] completes.
+  Method _hangMethod(_PortSpec spec) => Method(
+    (m) => m
+      ..name = 'hangUntil'
+      ..returns = refer('void')
+      ..docs.add('/// Hangs the next call of [op] until [signal] completes.')
+      ..requiredParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'op'
+            ..type = refer(spec.opEnum),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'signal'
+            ..type = refer('Future<void>'),
+        ),
+      ])
+      ..body = Code(
+        '_faults'
+        '.putIfAbsent(op, () => <_ArmedFault>[])'
+        '.add(_ArmedFault.hang(signal));',
+      ),
+  );
+
+  /// Forwards the next call of [op] and then fails it.
+  Method _tornWriteMethod(_PortSpec spec) => Method(
+    (m) => m
+      ..name = 'tornWrite'
+      ..returns = refer('void')
+      ..docs.add(
+        '/// Forwards the next [op] call to the delegate and then fails it: the '
+        'durable write lands but its acknowledgement is torn.',
+      )
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'op'
+            ..type = refer(spec.opEnum),
+        ),
+      )
+      ..body = Code(
+        '_faults.putIfAbsent(op, () => <_ArmedFault>[]).add(const _ArmedFault.torn());',
       ),
   );
 
@@ -528,10 +909,15 @@ final class TestingFactory {
   );
 
   /// Dequeues the next fault armed for [op], or `null` when none is.
+  ///
+  /// A delay is awaited and a hang is parked on before the fault is dequeued;
+  /// a failure or a torn write is returned so the decorated method can act on
+  /// it.
   Method _takeMethod(_PortSpec spec) => Method(
     (m) => m
       ..name = '_take'
-      ..returns = refer('AppFailure?')
+      ..returns = refer('Future<_ArmedFault?>')
+      ..modifier = MethodModifier.async
       ..requiredParameters.add(
         Parameter(
           (p) => p
@@ -540,20 +926,47 @@ final class TestingFactory {
         ),
       )
       ..body = Code(
+        '_calls.add(op);\n'
         'final queue = _faults[op];\n'
         'if (queue == null || queue.isEmpty) return null;\n'
-        'return queue.removeAt(0);',
+        'final fault = queue.removeAt(0);\n'
+        'if (fault.delay != null) {\n'
+        '  await Future<void>.delayed(fault.delay!);\n'
+        '}\n'
+        'if (fault.signal != null) {\n'
+        '  await fault.signal!;\n'
+        '}\n'
+        'if (fault.torn) {\n'
+        "  _faultLog.add('\${op.name}:tornWrite');\n"
+        '  return fault;\n'
+        '}\n'
+        'if (fault.failure != null) {\n'
+        "  _faultLog.add('\${op.name}:fail');\n"
+        '  return fault;\n'
+        '}\n'
+        "_faultLog.add('\${op.name}:delay');\n"
+        'return null;',
       ),
   );
 
   /// One decorated port method: consume a fault, else forward to the delegate.
   Method _faultedMethod(_PortSpec spec, _PortMethod method) {
+    final call = 'delegate.${method.name}(${method.callArgs})';
     final take =
-        'final fault = _take(${spec.opEnum}.${method.name});\n'
-        'if (fault != null) throw fault;';
+        'final fault = await _take(${spec.opEnum}.${method.name});\n'
+        'if (fault != null) {\n'
+        '  if (fault.torn) {\n'
+        '    await $call;\n'
+        '    throw AppFailure.storage(\n'
+        "      message: 'torn write on ${method.name}',\n"
+        "      code: 'storage.torn_write',\n"
+        '    );\n'
+        '  }\n'
+        '  throw fault.failure!;\n'
+        '}';
     final forward = method.returnType == 'Future<void>'
-        ? 'await delegate.${method.name}(${method.callArgs});'
-        : 'return delegate.${method.name}(${method.callArgs});';
+        ? 'await $call;'
+        : 'return $call;';
     return Method(
       (m) => m
         ..name = method.name
@@ -591,7 +1004,10 @@ final class TestingFactory {
         '///',
         '/// [expire] lapses the lease at the clock\'s instant so a new owner can',
         '/// acquire it; [reown] hands it to [newOwnerId], so the previous',
-        '/// owner\'s next renewal answers `leaseSuperseded`.',
+        '/// owner\'s next renewal answers `leaseSuperseded`; [acquire] does the',
+        '/// same through a competing [ZfaTaskRunner], which is the mid-phase',
+        '/// steal: the superseded owner\'s checkpoint write is owner-fenced and',
+        '/// rejected while the new owner completes.',
       ])
       ..fields.addAll([
         Field(
@@ -692,6 +1108,96 @@ final class TestingFactory {
               '  record.copyWith(\n'
               '    ownerId: newOwnerId,\n'
               '    leaseExpiresAtMillis: now + leaseDuration.inMilliseconds,\n'
+              '    status: ZfaTaskStatus.running,\n'
+              '  ),\n'
+              '  nowMillis: now,\n'
+              ');',
+            ),
+        ),
+      )
+      ..methods.add(
+        Method(
+          (m) => m
+            ..name = 'runnerFor'
+            ..returns = refer('ZfaTaskRunner')
+            ..docs.add(
+              '/// A runner owning [ownerId] over [storage], for a mid-phase '
+              'steal.',
+            )
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'ownerId'
+                  ..type = refer('String'),
+              ),
+            )
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'leaseDuration'
+                  ..named = true
+                  ..type = refer('Duration')
+                  ..defaultTo = Code('const Duration(seconds: 1)'),
+              ),
+            )
+            ..body = Code(
+              'return ZfaTaskRunner(\n'
+              '  storage: storage,\n'
+              '  ownerId: ownerId,\n'
+              '  leaseDuration: leaseDuration,\n'
+              ');',
+            ),
+        ),
+      )
+      ..methods.add(
+        Method(
+          (m) => m
+            ..name = 'acquire'
+            ..returns = refer('Future<bool>')
+            ..modifier = MethodModifier.async
+            ..docs.addAll([
+              '/// Steals [taskId] for [newOwnerId] through a competing',
+              '/// [ZfaTaskRunner]: the previous lease is lapsed, the runner',
+              '/// acquires it, and the superseded owner\'s next checkpoint write',
+              '/// is owner-fenced and rejected.',
+            ])
+            ..requiredParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'taskId'
+                  ..type = refer('String'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'newOwnerId'
+                  ..type = refer('String'),
+              ),
+            ])
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'leaseDuration'
+                  ..named = true
+                  ..type = refer('Duration')
+                  ..defaultTo = Code('const Duration(seconds: 1)'),
+              ),
+            )
+            ..body = Code(
+              'final record = await storage.loadTask(taskId);\n'
+              'if (record == null) return false;\n'
+              'final now = clock.nowMillis;\n'
+              'await storage.upsertTask(\n'
+              '  record.copyWith(leaseExpiresAtMillis: now),\n'
+              ');\n'
+              'final runner = runnerFor(\n'
+              '  newOwnerId,\n'
+              '  leaseDuration: leaseDuration,\n'
+              ');\n'
+              'return storage.tryAcquire(\n'
+              '  record.copyWith(\n'
+              '    ownerId: runner.ownerId,\n'
+              '    leaseExpiresAtMillis:\n'
+              '        now + runner.leaseDuration.inMilliseconds,\n'
               '    status: ZfaTaskStatus.running,\n'
               '  ),\n'
               '  nowMillis: now,\n'
@@ -836,6 +1342,329 @@ final class TestingFactory {
             ),
         ),
       ]),
+  );
+
+  /// The restartable refresh cycle: kill a phase, restart, and prove fetch
+  /// memoization plus publish idempotency.
+  Class _refreshCycleScenarioClass() => Class(
+    (b) => b
+      ..name = 'RefreshCycleScenario'
+      ..modifier = ClassModifier.final$
+      ..docs.addAll([
+        '/// A restartable refresh cycle: each seller fetches its targets',
+        '/// (memoized, so a committed fetch never repeats) and publishes each',
+        '/// listing exactly once (idempotent, so a restart never republishes).',
+        '///',
+        '/// [killBefore] simulates the process dying mid-phase and [restart]',
+        '/// re-runs the cycle over the same memo and idempotency sets, which is',
+        '/// the refresh-cycle proof: a fetch phase that committed is not',
+        '/// re-fetched, and a publish is not redone.',
+      ])
+      ..fields.addAll([
+        _finalField('loadListings', 'Future<List<Object?>> Function()', [
+          '/// Reads the listings the cycle refreshes.',
+        ]),
+        _finalField('publish', 'Future<void> Function(Object? listing)', [
+          '/// Publishes one listing.',
+        ]),
+        _finalField('listingKey', 'String Function(Object? listing)', [
+          '/// The stable key of a listing, used for the publish identity.',
+        ]),
+        _finalIntField('sellers', 'How many sellers run each cycle.'),
+        _finalIntField(
+          'targetsPerSeller',
+          'How many listings each seller refreshes.',
+        ),
+        _mutableField('_fetched', 'Set<String>', '<String>{}'),
+        _mutableField('_published', 'Set<String>', '<String>{}'),
+        _mutableField('_fetchCounts', 'Map<int, int>', '<int, int>{}'),
+        _mutableField('_publishCounts', 'Map<String, int>', '<String, int>{}'),
+        _mutableField(
+          '_killBefore',
+          'Map<int, Set<String>>',
+          '<int, Set<String>>{}',
+        ),
+        Field(
+          (f) => f
+            ..name = '_restart'
+            ..type = refer('bool')
+            ..assignment = literalFalse.code,
+        ),
+      ])
+      ..constructors.add(
+        Constructor(
+          (c) => c
+            ..optionalParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'loadListings'
+                  ..named = true
+                  ..required = true
+                  ..toThis = true,
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'publish'
+                  ..named = true
+                  ..required = true
+                  ..toThis = true,
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'listingKey'
+                  ..named = true
+                  ..required = true
+                  ..toThis = true,
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'sellers'
+                  ..named = true
+                  ..toThis = true
+                  ..defaultTo = literalNum(1).code,
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'targetsPerSeller'
+                  ..named = true
+                  ..toThis = true
+                  ..defaultTo = literalNum(1).code,
+              ),
+            ]),
+        ),
+      )
+      ..methods.addAll([
+        Method(
+          (m) => m
+            ..name = 'killBefore'
+            ..returns = refer('RefreshCycleScenario')
+            ..docs.add(
+              '/// Kills [seller]\'s [phase] on the first pass (`fetch` or '
+              '`publish`), simulating the process dying mid-phase.',
+            )
+            ..optionalParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'phase'
+                  ..named = true
+                  ..required = true
+                  ..type = refer('String'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'seller'
+                  ..named = true
+                  ..required = true
+                  ..type = refer('int'),
+              ),
+            ])
+            ..body = Code(
+              '_killBefore.putIfAbsent(seller, () => <String>{}).add(phase);\n'
+              'return this;',
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = 'restart'
+            ..returns = refer('RefreshCycleScenario')
+            ..docs.add(
+              '/// Re-runs the cycle after the kill over the same memo and '
+              'idempotency sets. One restart per run is supported.',
+            )
+            ..body = Code('_restart = true;\nreturn this;'),
+        ),
+        Method(
+          (m) => m
+            ..name = 'run'
+            ..returns = refer('Future<RefreshCycleScenarioProof>')
+            ..modifier = MethodModifier.async
+            ..docs.add(
+              '/// Runs the scenario under [clock] and returns its proof.',
+            )
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'clock'
+                  ..type = refer('ZfaVirtualClock'),
+              ),
+            )
+            ..body = Code(
+              'final listings = await loadListings();\n'
+              'for (var pass = 0; pass < 2; pass++) {\n'
+              '  var killed = false;\n'
+              '  outer:\n'
+              '  for (var seller = 0; seller < sellers; seller++) {\n'
+              '    final targets = listings\n'
+              '        .skip(seller * targetsPerSeller)\n'
+              '        .take(targetsPerSeller)\n'
+              '        .toList(growable: false);\n'
+              '    for (final listing in targets) {\n'
+              '      final fetchKey = listingKey(listing);\n'
+              '      if (!_fetched.contains(fetchKey)) {\n'
+              "        if (_consumeKill(seller, 'fetch')) {\n"
+              '          killed = true;\n'
+              '          break outer;\n'
+              '        }\n'
+              '        _fetched.add(fetchKey);\n'
+              '        _fetchCounts[seller] = (_fetchCounts[seller] ?? 0) + 1;\n'
+              '        clock.advance(const Duration(milliseconds: 1));\n'
+              '      }\n'
+              '      final publishKey = listingKey(listing);\n'
+              '      if (!_published.contains(publishKey)) {\n'
+              "        if (_consumeKill(seller, 'publish')) {\n"
+              '          killed = true;\n'
+              '          break outer;\n'
+              '        }\n'
+              '        await publish(listing);\n'
+              '        _published.add(publishKey);\n'
+              '        _publishCounts[publishKey] =\n'
+              '            (_publishCounts[publishKey] ?? 0) + 1;\n'
+              '        clock.advance(const Duration(milliseconds: 1));\n'
+              '      }\n'
+              '    }\n'
+              '  }\n'
+              '  if (!killed || !_restart) break;\n'
+              '  _restart = false;\n'
+              '}\n'
+              '_restart = false;\n'
+              'return RefreshCycleScenarioProof(\n'
+              '  fetchCounts: Map<int, int>.unmodifiable(_fetchCounts),\n'
+              '  publishCounts: Map<String, int>.unmodifiable(_publishCounts),\n'
+              '  listings: List<Object?>.unmodifiable(listings),\n'
+              ');',
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = '_consumeKill'
+            ..returns = refer('bool')
+            ..requiredParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'seller'
+                  ..type = refer('int'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'phase'
+                  ..type = refer('String'),
+              ),
+            ])
+            ..body = Code(
+              'final phases = _killBefore[seller];\n'
+              'if (phases == null) return false;\n'
+              'return phases.remove(phase);',
+            ),
+        ),
+      ]),
+  );
+
+  /// What a [RefreshCycleScenario] observed.
+  Class _refreshCycleScenarioProofClass() => Class(
+    (b) => b
+      ..name = 'RefreshCycleScenarioProof'
+      ..modifier = ClassModifier.final$
+      ..docs.add('/// What a [RefreshCycleScenario] observed.')
+      ..fields.addAll([
+        _finalField('fetchCounts', 'Map<int, int>', [
+          '/// Fetches performed, by seller.',
+        ]),
+        _finalField('publishCounts', 'Map<String, int>', [
+          '/// Publishes performed, by listing key.',
+        ]),
+        _finalField('listings', 'List<Object?>', [
+          '/// The listings the scenario last read from its store.',
+        ]),
+      ])
+      ..constructors.add(
+        Constructor(
+          (c) => c
+            ..constant = true
+            ..optionalParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'fetchCounts'
+                  ..named = true
+                  ..required = true
+                  ..toThis = true,
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'publishCounts'
+                  ..named = true
+                  ..required = true
+                  ..toThis = true,
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'listings'
+                  ..named = true
+                  ..required = true
+                  ..toThis = true,
+              ),
+            ]),
+        ),
+      )
+      ..methods.addAll([
+        Method(
+          (m) => m
+            ..name = 'fetchCount'
+            ..returns = refer('int')
+            ..docs.add('/// How many fetches [seller] performed.')
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'seller'
+                  ..named = true
+                  ..required = true
+                  ..type = refer('int'),
+              ),
+            )
+            ..body = Code('return fetchCounts[seller] ?? 0;'),
+        ),
+        Method(
+          (m) => m
+            ..name = 'publishCount'
+            ..returns = refer('int')
+            ..docs.add('/// How many times [listing] was published.')
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'listing'
+                  ..named = true
+                  ..required = true
+                  ..type = refer('String'),
+              ),
+            )
+            ..body = Code('return publishCounts[listing] ?? 0;'),
+        ),
+      ]),
+  );
+
+  /// A non-final field with an initializer.
+  Field _mutableField(String name, String type, String initializer) => Field(
+    (f) => f
+      ..name = name
+      ..type = refer(type)
+      ..assignment = Code(initializer),
+  );
+
+  /// A `final` field with a doc comment.
+  Field _finalField(String name, String type, List<String> docs) => Field(
+    (f) => f
+      ..name = name
+      ..modifier = FieldModifier.final$
+      ..type = refer(type)
+      ..docs.addAll(docs),
+  );
+
+  /// A `final int` field with a doc comment.
+  Field _finalIntField(String name, String doc) => Field(
+    (f) => f
+      ..name = name
+      ..modifier = FieldModifier.final$
+      ..type = refer('int')
+      ..docs.add('/// $doc'),
   );
 
   String _header(String coreVersion) =>
