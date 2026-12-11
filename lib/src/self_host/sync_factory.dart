@@ -1303,10 +1303,51 @@ final class SyncFactory {
               'if (seconds != null) {\n'
               '  return seconds < 0 ? Duration.zero : Duration(seconds: seconds);\n'
               '}\n'
-              'final date = DateTime.tryParse(value);\n'
+              'final date = _parseHttpDate(value);\n'
               'if (date == null) return null;\n'
-              'final wait = date.toUtc().difference(DateTime.now().toUtc());\n'
+              'final wait = date.difference(DateTime.now().toUtc());\n'
               'return wait.isNegative ? Duration.zero : wait;',
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = '_parseHttpDate'
+            ..returns = refer('DateTime?')
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'value'
+                  ..type = refer('String'),
+              ),
+            )
+            ..docs.addAll([
+              '/// Parses an RFC 7231 HTTP-date (IMF-fixdate), or `null`.',
+              '///',
+              '/// `DateTime.tryParse` accepts ISO-8601 only, so the',
+              '/// `Retry-After` date form (`Wed, 21 Oct 2015 07:28:00 GMT`)',
+              '/// is decoded here instead of being silently dropped.',
+            ])
+            ..body = Code(
+              'final match = RegExp(\n'
+              '  r\'^[A-Za-z]{3},\\s*(\\d{1,2})\\s+([A-Za-z]{3})\\s+(\\d{4})\\s+\'\n'
+              '  r\'(\\d{2}):(\\d{2}):(\\d{2})\\s+GMT\$\',\n'
+              ').firstMatch(value.trim());\n'
+              'if (match == null) return null;\n'
+              'const months = <String, int>{\n'
+              '  \'Jan\': 1, \'Feb\': 2, \'Mar\': 3, \'Apr\': 4, \'May\': 5,\n'
+              '  \'Jun\': 6, \'Jul\': 7, \'Aug\': 8, \'Sep\': 9, \'Oct\': 10,\n'
+              '  \'Nov\': 11, \'Dec\': 12,\n'
+              '};\n'
+              'final month = months[match.group(2)];\n'
+              'if (month == null) return null;\n'
+              'return DateTime.utc(\n'
+              '  int.parse(match.group(3)!),\n'
+              '  month,\n'
+              '  int.parse(match.group(1)!),\n'
+              '  int.parse(match.group(4)!),\n'
+              '  int.parse(match.group(5)!),\n'
+              '  int.parse(match.group(6)!),\n'
+              ');',
             ),
         ),
         Method(
@@ -1403,8 +1444,9 @@ final class SyncFactory {
               '///',
               '/// [fetchDocument] and [pushDocument] default to the documents',
               '/// in this file; override them to match an app\'s own schema.',
-              '/// The pull document takes the cursor as the `cursor` variable',
-              '/// and answers `syncPull` as `{cursor, entries}`; the push',
+              '/// The pull document takes the cursor as the `cursor` variable,',
+              '/// requests `syncCursorRejected` and answers `syncPull` as',
+              '/// `{cursor, entries}`; the push',
               '/// document takes `batch` and `idempotencyKey`.',
               '/// [encodePatch] and [decodePatch] are caller-owned, so the',
               '/// transport carries no per-entity wire logic.',
@@ -1424,7 +1466,7 @@ final class SyncFactory {
                   ..type = refer('String')
                   ..defaultTo = Code(
                     r"'query SyncPull(\$cursor: String) {"
-                    r" syncPull(cursor: \$cursor) }'",
+                    r" syncCursorRejected syncPull(cursor: \$cursor) }'",
                   ),
               ),
               Parameter(
@@ -1624,9 +1666,13 @@ final class SyncFactory {
               '    \'batch\': batch,\n'
               '    \'idempotencyKey\': idempotencyKey,\n'
               '  });\n'
-              '  if (data[\'syncPush\'] == false) {\n'
+              '  if (data[\'syncPush\'] != true) {\n'
               '    return Err<void, AppFailure>(\n'
-              '      AppFailure.network(message: \'syncPush was rejected\'),\n'
+              '      AppFailure.boundaryViolation(\n'
+              '        message: \'syncPush was rejected\',\n'
+              '        violations: const <FieldViolation>[],\n'
+              '        code: \'sync.graphql.push\',\n'
+              '      ),\n'
               '    );\n'
               '  }\n'
               '} on AppFailure catch (failure) {\n'

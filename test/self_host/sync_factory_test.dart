@@ -879,6 +879,37 @@ void main() {
       await transport.close();
     });
 
+    test('a 429 with an HTTP-date Retry-After keeps the wait', () async {
+      final client = FakeClient(
+        onGet: () async => http.Response(
+          'slow down',
+          429,
+          headers: <String, String>{
+            'retry-after': 'Wed, 21 Oct 2015 07:28:00 GMT',
+          },
+        ),
+      );
+      final transport = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('https://example.test/'),
+        'sync',
+        client: client,
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final pull = await transport.remotePatches();
+      final failure =
+          (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure;
+      expect(failure is RateLimitFailure, isTrue);
+      expect(
+        (failure as RateLimitFailure).retryAfter,
+        Duration.zero,
+        reason: 'a past HTTP-date clamps to zero instead of being dropped',
+      );
+      await transport.close();
+    });
+
     test('a 401 is a non-retryable authentication failure', () async {
       final client = FakeClient(
         onGet: () async => http.Response('who are you', 401),
@@ -1175,7 +1206,7 @@ void main() {
       expect(variables.single['cursor'], 'c0');
       expect(
         documents.single,
-        'query SyncPull(\$cursor: String) { syncPull(cursor: \$cursor) }',
+        'query SyncPull(\$cursor: String) { syncCursorRejected syncPull(cursor: \$cursor) }',
       );
     });
 
@@ -1203,6 +1234,25 @@ void main() {
           'patch': <String, Object?>{'title': 'mine'},
         },
       ]);
+    });
+
+    test('a rejected push is a non-retryable typed failure', () async {
+      for (final answer in <Object?>[false, null]) {
+        final transport = GraphQLSyncTransport<Doc, String>(
+          (document, variables) async =>
+              <String, Object?>{'syncPush': answer},
+          encodePatch: (patch) => patch.toWire(),
+          decodePatch: (json) =>
+              DocPatch(Map<String, Object?>.from(json as Map)),
+        );
+        final outcome = await transport.push(<String, ZorphyPatch<Doc>>{},
+            idempotencyKey: 'k1');
+        expect(outcome is Err<void, AppFailure>, isTrue,
+            reason: 'syncPush answered $answer');
+        final failure = (outcome as Err<void, AppFailure>).failure;
+        expect(failure.isRetryable, isFalse);
+        expect(failure.code, 'sync.graphql.push');
+      }
     });
 
     test('an executor that throws is a typed Err', () async {
