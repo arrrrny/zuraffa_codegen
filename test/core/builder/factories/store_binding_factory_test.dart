@@ -214,9 +214,7 @@ void main() {
       expect(source, contains('ZfaSyncOutbox<Product, Object>? outbox'));
       expect(
         source,
-        contains(
-          'container.registerSyncOutbox(Product.descriptor, outbox);',
-        ),
+        contains('container.registerSyncOutbox(Product.descriptor, outbox);'),
       );
     });
 
