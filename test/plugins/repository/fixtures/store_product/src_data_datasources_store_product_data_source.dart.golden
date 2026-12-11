@@ -86,15 +86,25 @@ final class StoreProductDataSource implements ProductRepository {
     switch (saved) {
       case Ok(:final value):
         final outbox = _outbox;
-        if (prior != null && outbox != null) {
+        if (outbox != null) {
           try {
-            await outbox.enqueue(
-              key,
-              ProductPatch.diff(prior, value),
-              requestId: ctx.traceId,
-              context: ctx,
-            );
+            final patch = prior == null
+                ? ProductPatch.fromWire(value.toWire()).getOrThrow()
+                : ProductPatch.diff(prior, value);
+            if (patch.isNotEmpty) {
+              await outbox.enqueue(
+                key,
+                patch,
+                requestId: ctx.traceId,
+                context: ctx,
+              );
+            }
           } on Object catch (error, stackTrace) {
+            if (prior == null) {
+              await adapter.delete(key);
+            } else {
+              await adapter.upsert(prior);
+            }
             _notify();
             return Result<Product, AppFailure>.err(
               AppFailure.from(error, stackTrace),
@@ -114,11 +124,19 @@ final class StoreProductDataSource implements ProductRepository {
     ZorphyPatch<Product> delta,
     ZfaContext ctx,
   ) async {
+    final previous = await adapter.read(id);
+    final Product? prior;
+    switch (previous) {
+      case Ok(:final value):
+        prior = value;
+      case Err(:final failure):
+        return Result<Product, AppFailure>.err(failure);
+    }
     final result = await adapter.patch(id, delta);
     switch (result) {
       case Ok(:final value):
         final outbox = _outbox;
-        if (outbox != null) {
+        if (outbox != null && delta.isNotEmpty) {
           try {
             await outbox.enqueue(
               id,
@@ -127,6 +145,9 @@ final class StoreProductDataSource implements ProductRepository {
               context: ctx,
             );
           } on Object catch (error, stackTrace) {
+            if (prior != null) {
+              await adapter.upsert(prior);
+            }
             _notify();
             return Result<Product, AppFailure>.err(
               AppFailure.from(error, stackTrace),

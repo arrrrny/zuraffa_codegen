@@ -110,11 +110,89 @@ void main() {
       expect(
         normalized,
         contains(
-          '} on Object catch (error, stackTrace) { _notify(); '
           'return Result<Product, AppFailure>.err( '
-          'AppFailure.from(error, stackTrace), ); }',
+          'AppFailure.from(error, stackTrace), );',
         ),
       );
+      expect(normalized, contains('_notify(); return Result<Product'));
+    });
+
+    test('a create enqueues its full wire as an upsert patch', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+      final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+      // A create has no prior row, so `diff` has nothing to diff against: the
+      // entity's own wire is decoded as a patch setting every field.
+      expect(
+        normalized,
+        contains(
+          'final patch = prior == null ? '
+          'ProductPatch.fromWire(value.toWire()).getOrThrow() : '
+          'ProductPatch.diff(prior, value);',
+        ),
+      );
+      // The old guard skipped the outbox for exactly the create case.
+      expect(
+        normalized,
+        isNot(contains('if (prior != null && outbox != null)')),
+      );
+    });
+
+    test('an unchanged save enqueues nothing', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+
+      expect(source, contains('if (patch.isNotEmpty) {'));
+    });
+
+    test('a failed enqueue rolls the save write back', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+      final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+      // A create is undone by removing the row; an update by restoring the
+      // prior entity. An `Err` must mean nothing changed locally.
+      expect(
+        normalized,
+        contains(
+          'if (prior == null) { await adapter.delete(key); } '
+          'else { await adapter.upsert(prior); }',
+        ),
+      );
+    });
+
+    test('a patch reads the prior row so a failed enqueue can restore it', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+      final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+
+      expect(
+        normalized,
+        contains(
+          'final previous = await adapter.read(id); final Product? prior; '
+          'switch (previous) { case Ok(:final value): prior = value; '
+          'case Err(:final failure): '
+          'return Result<Product, AppFailure>.err(failure); } '
+          'final result = await adapter.patch(id, delta);',
+        ),
+      );
+      expect(
+        normalized,
+        contains('if (prior != null) { await adapter.upsert(prior); }'),
+      );
+    });
+
+    test('an empty patch delta enqueues nothing', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+
+      expect(source, contains('if (outbox != null && delta.isNotEmpty) {'));
     });
 
     test('a watch completes when the data source is disposed', () {

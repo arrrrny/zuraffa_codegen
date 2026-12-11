@@ -72,14 +72,18 @@ enum StorePersistence {
 abstract final class StoreBindingFactory {
   /// The `<Entity>Repository` implementation answered by a store adapter.
   ///
-  /// [sync] adds the outbox axis: every write enqueues the delta it applied —
-  /// `<Entity>Patch.diff(prior, next)` on a save, the delta itself on a patch —
-  /// under the context's trace id. A create enqueues nothing: `ZorphyPatch`
-  /// models a delta between two entities and carries no "insert" form, so
-  /// first-load semantics stay the outbox driver's. A delete enqueues nothing
-  /// either: the outbox carries patches, not tombstones, so a peer store
-  /// reconciles a removed row through the driver, never through this
-  /// repository.
+  /// [sync] adds the outbox axis: every write enqueues the change it applied
+  /// under the context's trace id. An update enqueues
+  /// `<Entity>Patch.diff(prior, next)`; a create enqueues the entity's own wire
+  /// decoded as a patch (`<Entity>Patch.fromWire(next.toWire())`), because
+  /// there is no prior row to diff against. A write that changed nothing
+  /// enqueues nothing. When the enqueue fails the adapter write is rolled back
+  /// (a created row is deleted, an updated one restored), so an `Err` always
+  /// means nothing changed locally.
+  ///
+  /// A delete still enqueues nothing: the outbox carries `ZorphyPatch`es and
+  /// the kernel has no tombstone patch form, so a plane removal cannot be
+  /// expressed through it (zuraffa_codegen#411).
   static Class dataSource(String entityType, {bool sync = false}) {
     final patchType = '${entityType}Patch';
     return Class(
@@ -347,15 +351,25 @@ abstract final class StoreBindingFactory {
         : '';
     final enqueue = sync
         ? 'final outbox = _outbox;\n'
-              'if (prior != null && outbox != null) {\n'
+              'if (outbox != null) {\n'
               '  try {\n'
-              '    await outbox.enqueue(\n'
-              '      key,\n'
-              '      $patchType.diff(prior, value),\n'
-              '      requestId: ctx.traceId,\n'
-              '      context: ctx,\n'
-              '    );\n'
+              '    final patch = prior == null\n'
+              '        ? $patchType.fromWire(value.toWire()).getOrThrow()\n'
+              '        : $patchType.diff(prior, value);\n'
+              '    if (patch.isNotEmpty) {\n'
+              '      await outbox.enqueue(\n'
+              '        key,\n'
+              '        patch,\n'
+              '        requestId: ctx.traceId,\n'
+              '        context: ctx,\n'
+              '      );\n'
+              '    }\n'
               '  } on Object catch (error, stackTrace) {\n'
+              '    if (prior == null) {\n'
+              '      await adapter.delete(key);\n'
+              '    } else {\n'
+              '      await adapter.upsert(prior);\n'
+              '    }\n'
               '    _notify();\n'
               '    return Result<$entityType, AppFailure>.err(\n'
               '      AppFailure.from(error, stackTrace),\n'
@@ -398,11 +412,25 @@ abstract final class StoreBindingFactory {
   }
 
   /// The `patch` method: the adapter applies the delta, and `--sync` queues
-  /// that same delta.
+  /// that same delta when it changed anything.
+  ///
+  /// The prior row is read first so a failed enqueue can restore it: the
+  /// adapter write happens before the outbox write, and an `Err` must not
+  /// leave the local row changed with nothing queued.
   static Method patch(String entityType, {required bool sync}) {
+    final prior = sync
+        ? 'final previous = await adapter.read(id);\n'
+              'final $entityType? prior;\n'
+              'switch (previous) {\n'
+              '  case Ok(:final value):\n'
+              '    prior = value;\n'
+              '  case Err(:final failure):\n'
+              '    return Result<$entityType, AppFailure>.err(failure);\n'
+              '}\n'
+        : '';
     final enqueue = sync
         ? 'final outbox = _outbox;\n'
-              'if (outbox != null) {\n'
+              'if (outbox != null && delta.isNotEmpty) {\n'
               '  try {\n'
               '    await outbox.enqueue(\n'
               '      id,\n'
@@ -411,6 +439,9 @@ abstract final class StoreBindingFactory {
               '      context: ctx,\n'
               '    );\n'
               '  } on Object catch (error, stackTrace) {\n'
+              '    if (prior != null) {\n'
+              '      await adapter.upsert(prior);\n'
+              '    }\n'
               '    _notify();\n'
               '    return Result<$entityType, AppFailure>.err(\n'
               '      AppFailure.from(error, stackTrace),\n'
@@ -442,6 +473,7 @@ abstract final class StoreBindingFactory {
           ),
         ])
         ..body = Code(
+          '$prior'
           'final result = await adapter.patch(id, delta);\n'
           'switch (result) {\n'
           '  case Ok(:final value):\n'
