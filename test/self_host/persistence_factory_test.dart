@@ -117,7 +117,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
   final ZorphyEntityDescriptor<T> _descriptor;
 
   final StreamController<Object?> _changes =
-      StreamController<Object?>.broadcast();
+      StreamController<Object?>.broadcast(sync: true);
 
   @override
   ZorphyEntityDescriptor<T> get descriptor {

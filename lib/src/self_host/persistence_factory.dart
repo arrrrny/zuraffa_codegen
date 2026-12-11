@@ -144,7 +144,9 @@ final class PersistenceFactory {
                   ..name = '_changes'
                   ..modifier = FieldModifier.final$
                   ..type = refer('StreamController<Object?>')
-                  ..assignment = Code('StreamController<Object?>.broadcast()'),
+                  ..assignment = Code(
+                    'StreamController<Object?>.broadcast(sync: true)',
+                  ),
               ),
             ])
             ..constructors.add(
@@ -472,6 +474,12 @@ final class PersistenceFactory {
   /// between the first snapshot and the subscription was silently dropped
   /// (review #193). `onListen` runs before the consumer receives anything, so
   /// no mutation can fall in that gap.
+  ///
+  /// [_changes] is a *synchronous* broadcast controller: the snapshot is taken
+  /// when the mutation notifies, not when the async delivery runs later. With
+  /// async delivery an `upsert` followed by a `delete` before the event loop
+  /// drained re-read the post-delete store for both events, so the watcher
+  /// never saw the upserted entity (issue #401, kernel conformance suite).
   Method _watchMethod() => Method(
     (m) => m
       ..name = 'watch'
