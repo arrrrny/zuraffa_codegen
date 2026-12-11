@@ -715,6 +715,13 @@ final class SyncFactory {
         '///',
         '/// The deterministic double: a test seeds the remote, drains, and',
         '/// asserts on what was pushed — no socket and no real clock.',
+        '///',
+        '/// It is also the cursor-aware double the kernel contract is tested',
+        '/// against: every accepted push advances a version cursor, a pull',
+        '/// returns the patches applied since the cursor it was given, and a',
+        '/// cursor this remote no longer holds answers',
+        '/// `SyncCursorRejectedFailure`. A repeated idempotency key is a no-op,',
+        '/// exactly as the server contract promises.',
       ])
       ..constructors.add(
         Constructor(
@@ -778,24 +785,96 @@ final class SyncFactory {
             ..assignment = const Code('0')
             ..docs.add('/// How many times `remotePatches` was called.'),
         ),
+        Field(
+          (f) => f
+            ..name = 'pushedKeys'
+            ..modifier = FieldModifier.final$
+            ..type = refer('List<String>')
+            ..assignment = const Code('<String>[]')
+            ..docs.add(
+              '/// Every idempotency key `push` applied, in order. A repeated '
+              '/// key is not added a second time.',
+            ),
+        ),
+        Field(
+          (f) => f
+            ..name = '_version'
+            ..modifier = FieldModifier.var$
+            ..type = refer('int')
+            ..assignment = const Code('0')
+            ..docs.add(
+              '/// The remote version the current cursor names. Every accepted '
+              '/// push (and every `seed`) advances it by one.',
+            ),
+        ),
+        Field(
+          (f) => f
+            ..name = '_history'
+            ..modifier = FieldModifier.final$
+            ..type = refer('List<Map<K, ZorphyPatch<T>>>')
+            ..assignment = const Code('<Map<K, ZorphyPatch<T>>>[]')
+            ..docs.addAll([
+              '/// `_history[i]` is the batch that moved version `i` to `i + 1`,',
+              '/// so a delta from a cursor is the union of the batches after it.',
+            ]),
+        ),
+        Field(
+          (f) => f
+            ..name = '_appliedKeys'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Set<String>')
+            ..assignment = const Code('<String>{}')
+            ..docs.add('/// The idempotency keys the remote already applied.'),
+        ),
       ])
       ..methods.addAll([
         Method(
           (m) => m
             ..name = 'remotePatches'
-            ..returns = refer(
-              'Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>>',
-            )
+            ..returns = refer('Future<Result<ZfaSyncPull<T, K>, AppFailure>>')
             ..modifier = MethodModifier.async
             ..annotations.add(refer('override'))
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'cursor'
+                  ..named = true
+                  ..type = refer('String?'),
+              ),
+            )
             ..body = Code(
               'pullCount++;\n'
               'final failure = _failWith;\n'
               'if (failure != null) {\n'
-              '  return Err<Map<K, ZorphyPatch<T>>, AppFailure>(failure);\n'
+              '  return Err<ZfaSyncPull<T, K>, AppFailure>(failure);\n'
               '}\n'
-              'return Ok<Map<K, ZorphyPatch<T>>, AppFailure>(\n'
-              '  Map<K, ZorphyPatch<T>>.unmodifiable(_remote),\n'
+              'final current = \'v\$_version\';\n'
+              'if (cursor == null) {\n'
+              '  return Ok<ZfaSyncPull<T, K>, AppFailure>(\n'
+              '    ZfaSyncPull<T, K>(\n'
+              '      patches: Map<K, ZorphyPatch<T>>.unmodifiable(_remote),\n'
+              '      cursor: current,\n'
+              '    ),\n'
+              '  );\n'
+              '}\n'
+              'final digits = cursor.startsWith(\'v\') ? cursor.substring(1) : \'\';\n'
+              'final base = int.tryParse(digits);\n'
+              'if (base == null || base < 0 || base > _version) {\n'
+              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
+              '    AppFailure.syncCursorRejected(\n'
+              '      message: \'the in-memory remote no longer holds \$cursor\',\n'
+              '    ),\n'
+              '  );\n'
+              '}\n'
+              'final delta = <K, ZorphyPatch<T>>{};\n'
+              'for (var index = base; index < _version; index++) {\n'
+              '  delta.addAll(_history[index]);\n'
+              '}\n'
+              'return Ok<ZfaSyncPull<T, K>, AppFailure>(\n'
+              '  ZfaSyncPull<T, K>(\n'
+              '    patches: Map<K, ZorphyPatch<T>>.unmodifiable(delta),\n'
+              '    cursor: current,\n'
+              '  ),\n'
               ');',
             ),
         ),
@@ -812,12 +891,27 @@ final class SyncFactory {
                   ..type = refer('Map<K, ZorphyPatch<T>>'),
               ),
             )
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'idempotencyKey'
+                  ..named = true
+                  ..required = true
+                  ..type = refer('String'),
+              ),
+            )
             ..body = Code(
               'final failure = _failWith;\n'
               'if (failure != null) {\n'
               '  return Err<void, AppFailure>(failure);\n'
               '}\n'
-              'pushed.add(patches);\n'
+              'if (_appliedKeys.add(idempotencyKey)) {\n'
+              '  _remote.addAll(patches);\n'
+              '  _history.add(Map<K, ZorphyPatch<T>>.of(patches));\n'
+              '  _version++;\n'
+              '  pushed.add(patches);\n'
+              '  pushedKeys.add(idempotencyKey);\n'
+              '}\n'
               'return const Ok<void, AppFailure>(null);',
             ),
         ),
@@ -838,7 +932,9 @@ final class SyncFactory {
             ..body = Code(
               '_remote\n'
               '  ..clear()\n'
-              '  ..addAll(patches);',
+              '  ..addAll(patches);\n'
+              '_history.add(Map<K, ZorphyPatch<T>>.of(patches));\n'
+              '_version++;',
             ),
         ),
       ]),
@@ -871,8 +967,16 @@ final class SyncFactory {
         '/// A REST `ZfaSyncTransport` speaking JSON over `package:http`.',
         '///',
         '/// Both operations address the same endpoint, [baseUri] resolved with',
-        '/// [resource]: a `GET` answers every remote patch the server holds,',
-        '/// a `POST` pushes the merged batch.',
+        '/// [resource]: a `GET` answers the remote patches since the requested',
+        '/// cursor, a `POST` pushes the merged batch under its idempotency key.',
+        '///',
+        '/// The pull envelope is `{"cursor": <string|null>, "entries":',
+        '/// [{"key": …, "patch": …}]}`; the cursor is sent back as the `cursor`',
+        '/// query parameter, and a `410 Gone` answers',
+        '/// `SyncCursorRejectedFailure`. A `429` answers `RateLimitFailure`',
+        '/// carrying `Retry-After`, a `401`/`403` answers',
+        '/// `UnauthenticatedFailure`, and every other non-2xx answers',
+        '/// `NetworkFailure` carrying the status, retry-after and request URI.',
         '///',
         '/// The body shape is the caller\'s, through [encodePatch] and',
         '/// [decodePatch]. Routing the encoding through supplied functions',
@@ -886,10 +990,10 @@ final class SyncFactory {
               '/// Creates a transport over [baseUri] and [resource].',
               '///',
               '/// [client] defaults to a fresh `http.Client`; pass one to reuse',
-              '/// a connection pool or to inject a test double. Every non-2xx',
-              '/// status becomes `AppFailure.network`, which is retryable, so',
-              '/// `ZfaSyncWorker` stamps retry state instead of discarding the',
-              '/// queue.',
+              '/// a connection pool or to inject a test double. A rate limit,',
+              '/// an authentication rejection and a stale cursor become their',
+              '/// own failure kinds, so `ZfaSyncWorker` backs off, asks for a',
+              '/// login or drops the cursor instead of retrying blindly.',
             ])
             ..requiredParameters.addAll([
               Parameter(
@@ -984,29 +1088,43 @@ final class SyncFactory {
         Method(
           (m) => m
             ..name = 'remotePatches'
-            ..returns = refer(
-              'Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>>',
-            )
+            ..returns = refer('Future<Result<ZfaSyncPull<T, K>, AppFailure>>')
             ..modifier = MethodModifier.async
             ..annotations.add(refer('override'))
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'cursor'
+                  ..named = true
+                  ..type = refer('String?'),
+              ),
+            )
             ..body = Code(
+              'final target = cursor == null\n'
+              '    ? _endpoint\n'
+              '    : _endpoint.replace(\n'
+              '        queryParameters: <String, String>{\n'
+              '          ..._endpoint.queryParameters,\n'
+              '          \'cursor\': cursor,\n'
+              '        },\n'
+              '      );\n'
               'final http.Response response;\n'
               'try {\n'
-              '  response = await _client.get(_endpoint);\n'
+              '  response = await _client.get(target);\n'
               '} on Object catch (error, stackTrace) {\n'
-              '  return Err<Map<K, ZorphyPatch<T>>, AppFailure>(\n'
+              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
               '    AppFailure.from(error, stackTrace),\n'
               '  );\n'
               '}\n'
               'final failure = _statusFailure(response);\n'
               'if (failure != null) {\n'
-              '  return Err<Map<K, ZorphyPatch<T>>, AppFailure>(failure);\n'
+              '  return Err<ZfaSyncPull<T, K>, AppFailure>(failure);\n'
               '}\n'
               'final Object? decoded;\n'
               'try {\n'
               '  decoded = jsonDecode(response.body);\n'
               '} on FormatException catch (error) {\n'
-              '  return Err<Map<K, ZorphyPatch<T>>, AppFailure>(\n'
+              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
               '    AppFailure.boundaryViolation(\n'
               '      message: \'sync pull answered invalid JSON: \$error\',\n'
               '      violations: const <FieldViolation>[],\n'
@@ -1014,19 +1132,40 @@ final class SyncFactory {
               '    ),\n'
               '  );\n'
               '}\n'
-              'if (decoded is! List) {\n'
-              '  return Err<Map<K, ZorphyPatch<T>>, AppFailure>(\n'
+              'if (decoded is! Map) {\n'
+              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
               '    AppFailure.boundaryViolation(\n'
-              '      message: \'sync pull answered a non-list body\',\n'
+              '      message: \'sync pull answered a non-object body\',\n'
+              '      violations: const <FieldViolation>[],\n'
+              '      code: \'sync.pull.body\',\n'
+              '    ),\n'
+              '  );\n'
+              '}\n'
+              'final envelope = Map<String, Object?>.from(decoded);\n'
+              'final next = envelope[\'cursor\'];\n'
+              'if (next != null && next is! String) {\n'
+              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
+              '    AppFailure.boundaryViolation(\n'
+              '      message: \'sync pull cursor is not a string\',\n'
+              '      violations: const <FieldViolation>[],\n'
+              '      code: \'sync.pull.cursor\',\n'
+              '    ),\n'
+              '  );\n'
+              '}\n'
+              'final elements = envelope[\'entries\'];\n'
+              'if (elements is! List) {\n'
+              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
+              '    AppFailure.boundaryViolation(\n'
+              '      message: \'sync pull answered a non-list entries\',\n'
               '      violations: const <FieldViolation>[],\n'
               '      code: \'sync.pull.body\',\n'
               '    ),\n'
               '  );\n'
               '}\n'
               'final patches = <K, ZorphyPatch<T>>{};\n'
-              'for (final element in decoded) {\n'
+              'for (final element in elements) {\n'
               '  if (element is! Map) {\n'
-              '    return Err<Map<K, ZorphyPatch<T>>, AppFailure>(\n'
+              '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
               '      AppFailure.boundaryViolation(\n'
               '        message: \'sync pull entry is not a JSON object\',\n'
               '        violations: const <FieldViolation>[],\n'
@@ -1038,14 +1177,16 @@ final class SyncFactory {
               '  final key = entry[\'key\'];\n'
               '  final decodedKey = _keyFromWire(key);\n'
               '  if (decodedKey == null) {\n'
-              '    return Err<Map<K, ZorphyPatch<T>>, AppFailure>(\n'
+              '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
               '      _keyFailure(key),\n'
               '    );\n'
               '  }\n'
               '  final patch = _decodePatch(entry[\'patch\']);\n'
               '  patches[decodedKey] = patch;\n'
               '}\n'
-              'return Ok<Map<K, ZorphyPatch<T>>, AppFailure>(patches);',
+              'return Ok<ZfaSyncPull<T, K>, AppFailure>(\n'
+              '  ZfaSyncPull<T, K>(patches: patches, cursor: next as String?),\n'
+              ');',
             ),
         ),
         Method(
@@ -1061,6 +1202,15 @@ final class SyncFactory {
                   ..type = refer('Map<K, ZorphyPatch<T>>'),
               ),
             )
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'idempotencyKey'
+                  ..named = true
+                  ..required = true
+                  ..type = refer('String'),
+              ),
+            )
             ..body = Code(
               'final body = <Map<String, Object?>>[\n'
               '  for (final entry in patches.entries)\n'
@@ -1073,8 +1223,9 @@ final class SyncFactory {
               'try {\n'
               '  response = await _client.post(\n'
               '    _endpoint,\n'
-              '    headers: const <String, String>{\n'
+              '    headers: <String, String>{\n'
               '      \'content-type\': \'application/json\',\n'
+              '      \'idempotency-key\': idempotencyKey,\n'
               '    },\n'
               '    body: jsonEncode(body),\n'
               '  );\n'
@@ -1100,10 +1251,62 @@ final class SyncFactory {
             ..body = Code(
               'final status = response.statusCode;\n'
               'if (status >= 200 && status < 300) return null;\n'
+              'final retryAfter = _retryAfter(response);\n'
+              'if (status == 429) {\n'
+              '  return AppFailure.rateLimit(\n'
+              '    message: \'sync endpoint rate-limited the request\',\n'
+              '    retryAfter: retryAfter,\n'
+              '    scope: _endpoint.host,\n'
+              '  );\n'
+              '}\n'
+              'if (status == 401 || status == 403) {\n'
+              '  return AppFailure.unauthenticated(\n'
+              '    message: \'sync endpoint rejected the credentials\',\n'
+              '    provider: _endpoint.host,\n'
+              '  );\n'
+              '}\n'
+              'if (status == 410) {\n'
+              '  return AppFailure.syncCursorRejected(\n'
+              '    message: \'sync endpoint no longer holds the cursor\',\n'
+              '  );\n'
+              '}\n'
               'return AppFailure.network(\n'
               '  message: \'sync endpoint answered \$status\',\n'
-              '  code: \'sync.http.\$status\',\n'
+              '  statusCode: status,\n'
+              '  retryAfter: retryAfter,\n'
+              '  requestUri: response.request?.url ?? _endpoint,\n'
               ');',
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = '_retryAfter'
+            ..returns = refer('Duration?')
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'response'
+                  ..type = refer('http.Response'),
+              ),
+            )
+            ..docs.addAll([
+              '/// The wait a `Retry-After` header asks for, or `null`.',
+              '///',
+              '/// Both wire forms are accepted: delay-seconds and an HTTP-date.',
+              '/// A past date clamps to zero; an unparseable value is `null`.',
+            ])
+            ..body = Code(
+              'final value =\n'
+              '    response.headers[\'retry-after\'] ?? response.headers[\'Retry-After\'];\n'
+              'if (value == null) return null;\n'
+              'final seconds = int.tryParse(value.trim());\n'
+              'if (seconds != null) {\n'
+              '  return seconds < 0 ? Duration.zero : Duration(seconds: seconds);\n'
+              '}\n'
+              'final date = DateTime.tryParse(value);\n'
+              'if (date == null) return null;\n'
+              'final wait = date.toUtc().difference(DateTime.now().toUtc());\n'
+              'return wait.isNegative ? Duration.zero : wait;',
             ),
         ),
         Method(
@@ -1200,6 +1403,9 @@ final class SyncFactory {
               '///',
               '/// [fetchDocument] and [pushDocument] default to the documents',
               '/// in this file; override them to match an app\'s own schema.',
+              '/// The pull document takes the cursor as the `cursor` variable',
+              '/// and answers `syncPull` as `{cursor, entries}`; the push',
+              '/// document takes `batch` and `idempotencyKey`.',
               '/// [encodePatch] and [decodePatch] are caller-owned, so the',
               '/// transport carries no per-entity wire logic.',
             ])
@@ -1216,8 +1422,10 @@ final class SyncFactory {
                   ..name = 'fetchDocument'
                   ..named = true
                   ..type = refer('String')
-                  ..defaultTo = literalString('query SyncPull { syncPull }')
-                      .code,
+                  ..defaultTo = Code(
+                    r"'query SyncPull(\$cursor: String) {"
+                    r" syncPull(cursor: \$cursor) }'",
+                  ),
               ),
               Parameter(
                 (p) => p
@@ -1225,8 +1433,8 @@ final class SyncFactory {
                   ..named = true
                   ..type = refer('String')
                   ..defaultTo = Code(
-                    r"'mutation SyncPush(\$batch: JSON) {"
-                    r" syncPush(batch: \$batch) }'",
+                    r"'mutation SyncPush(\$batch: JSON, \$idempotencyKey: String!) {"
+                    r" syncPush(batch: \$batch, idempotencyKey: \$idempotencyKey) }'",
                   ),
               ),
               Parameter(
@@ -1289,25 +1497,64 @@ final class SyncFactory {
         Method(
           (m) => m
             ..name = 'remotePatches'
-            ..returns = refer(
-              'Future<Result<Map<K, ZorphyPatch<T>>, AppFailure>>',
-            )
+            ..returns = refer('Future<Result<ZfaSyncPull<T, K>, AppFailure>>')
             ..modifier = MethodModifier.async
             ..annotations.add(refer('override'))
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'cursor'
+                  ..named = true
+                  ..type = refer('String?'),
+              ),
+            )
             ..body = Code(
               'final Map<String, Object?> data;\n'
               'try {\n'
-              '  data = await _execute(_fetchDocument, const <String, Object?>{});\n'
+              '  data = await _execute(\n'
+              '    _fetchDocument,\n'
+              '    <String, Object?>{\'cursor\': cursor},\n'
+              '  );\n'
+              '} on AppFailure catch (failure) {\n'
+              '  return Err<ZfaSyncPull<T, K>, AppFailure>(failure);\n'
               '} on Object catch (error, stackTrace) {\n'
-              '  return Err<Map<K, ZorphyPatch<T>>, AppFailure>(\n'
+              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
               '    AppFailure.from(error, stackTrace),\n'
               '  );\n'
               '}\n'
-              'final entries = data[\'syncPull\'];\n'
-              'if (entries is! List) {\n'
-              '  return Err<Map<K, ZorphyPatch<T>>, AppFailure>(\n'
+              'if (data[\'syncCursorRejected\'] == true) {\n'
+              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
+              '    AppFailure.syncCursorRejected(\n'
+              '      message: \'the server no longer holds the cursor\',\n'
+              '    ),\n'
+              '  );\n'
+              '}\n'
+              'final payload = data[\'syncPull\'];\n'
+              'if (payload is! Map) {\n'
+              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
               '    AppFailure.boundaryViolation(\n'
-              '      message: \'syncPull answered a non-list payload\',\n'
+              '      message: \'syncPull answered a non-object payload\',\n'
+              '      violations: const <FieldViolation>[],\n'
+              '      code: \'sync.graphql.pull\',\n'
+              '    ),\n'
+              '  );\n'
+              '}\n'
+              'final envelope = Map<String, Object?>.from(payload);\n'
+              'final next = envelope[\'cursor\'];\n'
+              'if (next != null && next is! String) {\n'
+              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
+              '    AppFailure.boundaryViolation(\n'
+              '      message: \'syncPull cursor is not a string\',\n'
+              '      violations: const <FieldViolation>[],\n'
+              '      code: \'sync.graphql.cursor\',\n'
+              '    ),\n'
+              '  );\n'
+              '}\n'
+              'final entries = envelope[\'entries\'];\n'
+              'if (entries is! List) {\n'
+              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
+              '    AppFailure.boundaryViolation(\n'
+              '      message: \'syncPull answered a non-list entries\',\n'
               '      violations: const <FieldViolation>[],\n'
               '      code: \'sync.graphql.pull\',\n'
               '    ),\n'
@@ -1316,7 +1563,7 @@ final class SyncFactory {
               'final patches = <K, ZorphyPatch<T>>{};\n'
               'for (final element in entries) {\n'
               '  if (element is! Map) {\n'
-              '    return Err<Map<K, ZorphyPatch<T>>, AppFailure>(\n'
+              '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
               '      AppFailure.boundaryViolation(\n'
               '        message: \'syncPull entry is not a JSON object\',\n'
               '        violations: const <FieldViolation>[],\n'
@@ -1327,7 +1574,7 @@ final class SyncFactory {
               '  final entry = Map<String, Object?>.from(element);\n'
               '  final key = entry[\'key\'];\n'
               '  if (key is! K) {\n'
-              '    return Err<Map<K, ZorphyPatch<T>>, AppFailure>(\n'
+              '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
               '      AppFailure.boundaryViolation(\n'
               '        message: \'syncPull key did not decode to \$K\',\n'
               '        violations: const <FieldViolation>[],\n'
@@ -1337,7 +1584,9 @@ final class SyncFactory {
               '  }\n'
               '  patches[key] = _decodePatch(entry[\'patch\']);\n'
               '}\n'
-              'return Ok<Map<K, ZorphyPatch<T>>, AppFailure>(patches);',
+              'return Ok<ZfaSyncPull<T, K>, AppFailure>(\n'
+              '  ZfaSyncPull<T, K>(patches: patches, cursor: next as String?),\n'
+              ');',
             ),
         ),
         Method(
@@ -1353,6 +1602,15 @@ final class SyncFactory {
                   ..type = refer('Map<K, ZorphyPatch<T>>'),
               ),
             )
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'idempotencyKey'
+                  ..named = true
+                  ..required = true
+                  ..type = refer('String'),
+              ),
+            )
             ..body = Code(
               'final batch = <Map<String, Object?>>[\n'
               '  for (final entry in patches.entries)\n'
@@ -1362,7 +1620,17 @@ final class SyncFactory {
               '    },\n'
               '];\n'
               'try {\n'
-              '  await _execute(_pushDocument, <String, Object?>{\'batch\': batch});\n'
+              '  final data = await _execute(_pushDocument, <String, Object?>{\n'
+              '    \'batch\': batch,\n'
+              '    \'idempotencyKey\': idempotencyKey,\n'
+              '  });\n'
+              '  if (data[\'syncPush\'] == false) {\n'
+              '    return Err<void, AppFailure>(\n'
+              '      AppFailure.network(message: \'syncPush was rejected\'),\n'
+              '    );\n'
+              '  }\n'
+              '} on AppFailure catch (failure) {\n'
+              '  return Err<void, AppFailure>(failure);\n'
               '} on Object catch (error, stackTrace) {\n'
               '  return Err<void, AppFailure>(AppFailure.from(error, stackTrace));\n'
               '}\n'
