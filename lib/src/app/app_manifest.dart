@@ -110,6 +110,25 @@ final class AppReactionSpec {
 
   /// The expressions that make one attempt distinct, in declaration order.
   final List<String> retryKey;
+
+  /// The intent constructor expression this reaction emits.
+  String get intentExpression {
+    final arguments = this.arguments.entries
+        .map((entry) => '${entry.key}: ${entry.value}')
+        .join(', ');
+    return '$intent($arguments)';
+  }
+
+  /// The retry-key expression, or `null` when no field is declared.
+  ///
+  /// One field is the expression itself; several become a record, whose
+  /// structural `==` is what the bus compares.
+  String? get retryKeyExpression {
+    if (retryKey.isEmpty) return null;
+    if (retryKey.length == 1) return retryKey.single;
+    final joined = retryKey.join(', ');
+    return '($joined)';
+  }
 }
 
 /// One route the application registers.

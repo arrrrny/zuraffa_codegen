@@ -335,6 +335,88 @@ void main() {
       );
     });
 
+    test('renders the intent and retry-key expressions', () {
+      const reaction = AppReactionSpec(
+        on: 'ScrapeRunCompleted',
+        output: 'ScrapeRunOutcome',
+        reactionId: 'ScheduleNextRefresh',
+        intent: 'RefreshListingsIntent',
+        importUri: 'package:demo/src/reactions.dart',
+        arguments: {'sellerId': 'event.sellerId', 'attempt': 'outcome.attempt'},
+        retryKey: ['outcome.attempt', 'outcome.version'],
+      );
+
+      expect(
+        reaction.intentExpression,
+        'RefreshListingsIntent(sellerId: event.sellerId, '
+        'attempt: outcome.attempt)',
+      );
+      // The raw expression, before the emitter's formatter normalizes it.
+      expect(reaction.retryKeyExpression, '(outcome.attempt, outcome.version)');
+    });
+
+    test('a single retry key is the expression itself, none renders null', () {
+      const one = AppReactionSpec(
+        on: 'A',
+        output: 'B',
+        reactionId: 'r',
+        intent: 'NextIntent',
+        importUri: 'package:demo/r.dart',
+        retryKey: ['outcome.attempt'],
+      );
+      const none = AppReactionSpec(
+        on: 'A',
+        output: 'B',
+        reactionId: 'r',
+        intent: 'NextIntent',
+        importUri: 'package:demo/r.dart',
+      );
+
+      expect(one.retryKeyExpression, 'outcome.attempt');
+      expect(none.retryKeyExpression, isNull);
+      expect(none.intentExpression, 'NextIntent()');
+    });
+
+    test('reaction errors name the exact field', () {
+      Map<String, Object?> document(Map<String, Object?> reaction) => {
+        'app': {
+          'name': 'demo',
+          'persistence': 'sqlite',
+          'reactions': [reaction],
+        },
+      };
+
+      void expectMessage(Map<String, Object?> reaction, String message) {
+        expect(
+          () => parse(document(reaction)),
+          throwsA(
+            isA<FormatException>().having((e) => e.message, 'message', message),
+          ),
+        );
+      }
+
+      expectMessage({
+        'run': {'id': 'r', 'intent': 'B'},
+        'importUri': 'package:demo/r.dart',
+      }, '.zfa.json: "app.reactions[0].on" must be a non-empty string');
+      expectMessage({
+        'on': 'A',
+        'run': {'intent': 'B'},
+        'importUri': 'package:demo/r.dart',
+      }, '.zfa.json: "app.reactions[0].run.id" must be a non-empty string');
+      expectMessage({
+        'on': 'A',
+        'run': {'id': 'r'},
+        'importUri': 'package:demo/r.dart',
+      }, '.zfa.json: "app.reactions[0].run.intent" must be a non-empty string');
+      expectMessage({
+        'on': 'A',
+        'output': '',
+        'run': {'id': 'r', 'intent': 'B'},
+        'importUri': 'package:demo/r.dart',
+      }, '.zfa.json: "app.reactions[0].output" must be a non-empty string');
+    });
+
     test('a reaction maxDepth must be positive', () {
       expect(
         () => parse({

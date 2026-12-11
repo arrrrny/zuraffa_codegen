@@ -89,10 +89,10 @@ final class AppCompositionFactory {
             inputType: reaction.on,
             outputType: reaction.output,
             reactionId: reaction.reactionId,
-            toIntent: _intentExpression(reaction),
+            toIntent: reaction.intentExpression,
             importUri: reaction.importUri,
             maxDepth: reaction.maxDepth,
-            retryKey: _retryKeyExpression(reaction.retryKey),
+            retryKey: reaction.retryKeyExpression,
           ),
       ],
     );
@@ -145,26 +145,6 @@ final class AppCompositionFactory {
       DartEmitter(orderDirectives: true, useNullSafetySyntax: true),
     );
     return '$generatedHeader\n\n$source';
-  }
-
-  /// The intent constructor expression a reaction emits.
-  static String _intentExpression(AppReactionSpec reaction) {
-    final arguments = reaction.arguments.entries
-        .map((entry) => '${entry.key}: ${entry.value}')
-        .join(', ');
-    return '${reaction.intent}($arguments)';
-  }
-
-  /// The retry-key expression for [fields].
-  ///
-  /// One field is the expression itself; several become a record, whose
-  /// structural `==` is what the bus compares. No field means the reaction has
-  /// no retry key and the bus falls back to intent identity.
-  static String? _retryKeyExpression(List<String> fields) {
-    if (fields.isEmpty) return null;
-    if (fields.length == 1) return fields.single;
-    final joined = fields.join(', ');
-    return '($joined)';
   }
 
   /// The route record literals, escaped so a path with `$` or a quote cannot
