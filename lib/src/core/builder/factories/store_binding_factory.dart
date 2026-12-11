@@ -129,18 +129,22 @@ abstract final class StoreBindingFactory {
     );
   }
 
-  /// The `register<Entity>` DI unit that binds the descriptor and resolves the
-  /// generated [mechanism] adapter.
+  /// The `register<Entity>` DI unit that binds the descriptor and keeps the
+  /// generated [mechanism] adapter on the container.
   ///
   /// The durable mechanisms hydrate the persisted rows with the adapter's own
   /// `load()` and fail loudly when that hydration reports an `Err`: a
   /// registration that silently serves an empty store is the failure this
   /// artifact exists to prevent.
   ///
+  /// An adapter a previous registration (or `run(storeAdapters:)`) already
+  /// hydrated is REUSED, never rebuilt: two adapters over one set of rows is
+  /// the defect zuraffa_codegen#393 closes.
+  ///
   /// [sync] threads the outbox axis through the registration: the unit takes
-  /// an optional `ZfaSyncOutbox<Entity, Object>` and hands it to the data
-  /// source, so an app that wires itself through the registration can enable
-  /// sync without constructing the data source by hand.
+  /// an optional `ZfaSyncOutbox<Entity, Object>` and registers it on the
+  /// container, so an app that wires itself through the registration can
+  /// resolve the outbox without constructing it by hand.
   static Method registration(
     String entityType,
     StorePersistence mechanism, {
@@ -149,8 +153,7 @@ abstract final class StoreBindingFactory {
     final arguments = mechanism.requiresRows
         ? 'container.requireStore(), $entityType.descriptor, rows: rows'
         : 'container.requireStore(), $entityType.descriptor';
-    final lines = <String>[
-      'container.registry.register($entityType.descriptor);',
+    final adapterLines = <String>[
       'final adapter = ${mechanism.adapterClassName}<$entityType>(',
       '  $arguments',
       ');',
@@ -162,31 +165,39 @@ abstract final class StoreBindingFactory {
             "store: \${failure.message}');",
         '}',
       ],
-      if (sync)
-        'return Store${entityType}DataSource(adapter, outbox: outbox);'
-      else
-        'return Store${entityType}DataSource(adapter);',
+      'container.registerStoreAdapter(adapter);',
+    ];
+    final lines = <String>[
+      'container.registry.register($entityType.descriptor);',
+      'if (container.storeAdapter<$entityType>($entityType.descriptor) == '
+          'null) {',
+      for (final line in adapterLines) '  $line',
+      '}',
+      if (sync) ...[
+        'if (outbox != null) {',
+        '  container.registerSyncOutbox($entityType.descriptor, outbox);',
+        '}',
+      ],
     ];
     // A list joined with newlines, not a StringBuffer: AGENTS rule 2 bans
     // StringBuffer anywhere under lib/ (code_builder is the only emitter), and
     // the join reproduces exactly the bytes the buffer accumulated.
     final docs = <String>[
-      '/// Registers `$entityType` with [container] and resolves its\n'
-          '/// `${mechanism.adapterClassName}<$entityType>` adapter as the\n'
-          '/// store-bound data source the app injects.',
+      '/// Registers `$entityType` with [container]: the descriptor is bound and\n'
+          '/// its `${mechanism.adapterClassName}<$entityType>` adapter is resolved\n'
+          '/// once and kept on the container.\n'
+          '///\n'
+          '/// An adapter a previous registration (or `run(storeAdapters:)`)\n'
+          '/// already hydrated is reused, never rebuilt.',
       if (sync)
         '///\n'
-            '/// The optional `outbox` enables the sync axis: every write\n'
-            '/// of the returned data source enqueues its delta through it.',
+            '/// The optional `outbox` enables the sync axis: it is registered on\n'
+            '/// the container for the app to resolve.',
     ].join('\n');
     return Method(
       (b) => b
         ..name = 'register$entityType'
-        ..returns = refer(
-          mechanism.requiresRows
-              ? 'Future<Store${entityType}DataSource>'
-              : 'Store${entityType}DataSource',
-        )
+        ..returns = refer(mechanism.requiresRows ? 'Future<void>' : 'void')
         ..modifier = mechanism.requiresRows ? MethodModifier.async : null
         ..requiredParameters.add(
           Parameter(

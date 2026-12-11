@@ -1,6 +1,10 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
+
+import '../../support/zuraffa_core_gate.dart';
 
 /// Compiles-clean gate for the store-binding emitter (AGENTS.md rules 4 and 15,
 /// zuraffa_codegen#231).
@@ -11,6 +15,13 @@ import 'package:test/test.dart';
 /// emitter's real output into a throwaway package that resolves the **real**
 /// `zuraffa` facade and `zuraffa_core`, then runs `dart analyze --fatal-infos`
 /// over it.
+///
+/// The facade is the one THIS repository emits, not a published release: the
+/// registration calls container methods (`registerStoreAdapter`,
+/// `registerSyncOutbox`, `storeAdapter`) that only exist once the facade carries
+/// this generator's `ZfaContainer` (zuraffa_codegen#393). A pub-resolved facade
+/// lags the emitter by a release, and the gate would be red for a correct
+/// emission.
 ///
 /// It also probes the adapter surface the binding consumes **by name with the
 /// exact argument shapes the emitter passes**, so a re-export cannot hide a
@@ -30,21 +41,6 @@ void main() {
 
   setUp(() {
     project = Directory.systemTemp.createTempSync('zcg_store_compiles_');
-    File('${project.path}/pubspec.yaml').writeAsStringSync(
-      'name: zcg_store_compiles\n'
-      'publish_to: none\n'
-      'environment:\n'
-      '  sdk: ^3.11.0\n'
-      'dependencies:\n'
-      // `zuraffa` is the emitted facade the registration resolves its store
-      // adapter and `PersistentStoreRows` from; `zuraffa_core` is the kernel the
-      // data source names `ZfaStoreAdapter` / `Result` / `ZfaQuery` from. Both
-      // are resolved from pub, never from a sibling checkout.
-      '  zorphy: ^3.3.0\n'
-      '  zorphy_annotation: ^3.3.1\n'
-      '  zuraffa: ^8.0.0-dev.14\n'
-      '  zuraffa_core: ^8.0.0-dev.14\n',
-    );
   });
 
   tearDown(() {
@@ -54,7 +50,49 @@ void main() {
   test(
     'the emitted store binding compiles against the real zuraffa facade',
     () async {
-      final lib = Directory('${project.path}/lib');
+      final coreRoot = zuraffaCorePackageRoot();
+      if (coreRoot == null) {
+        markTestSkipped(
+          'zuraffa_core package root not resolvable from package_config.json '
+          '— the compiles-clean gate needs the resolved zuraffa_core '
+          'dependency',
+        );
+        return;
+      }
+
+      // The facade this repository emits, built beside the app.
+      final facade = Directory('${project.path}/zuraffa')..createSync();
+      final manifest = ManifestReader(
+        coreBarrelPath: '${coreRoot.path}/lib/zuraffa_core.dart',
+      ).read();
+      for (final op in ZuraffaPackageEmitter().emit(manifest)) {
+        final file = File('${facade.path}/${op.path}');
+        file.parent.createSync(recursive: true);
+        file.writeAsStringSync(op.content!);
+      }
+      overrideCore(facade, coreRoot);
+
+      final app = Directory('${project.path}/app')..createSync();
+      File('${app.path}/pubspec.yaml').writeAsStringSync(
+        'name: zcg_store_compiles\n'
+        'publish_to: none\n'
+        'environment:\n'
+        '  sdk: ^3.11.0\n'
+        'dependencies:\n'
+        // `zuraffa` is the facade this repo emits: the registration resolves
+        // its store adapter, `ZfaContainer` and `PersistentStoreRows` from it;
+        // `zuraffa_core` is the kernel the data source names
+        // `ZfaStoreAdapter` / `Result` / `ZfaQuery` from.
+        '  zorphy: ^3.3.0\n'
+        '  zorphy_annotation: ^3.3.1\n'
+        '  zuraffa:\n'
+        '    path: ../zuraffa\n'
+        '  zuraffa_core: ^8.0.0-dev.14\n'
+        'dependency_overrides:\n'
+        '  zuraffa_core:\n'
+        '    path: ${coreRoot.path}\n',
+      );
+      final lib = Directory('${app.path}/lib');
       for (final name in <String>['product.dart', 'product.zorphy.dart']) {
         _copyFixture(
           'entity/$name',
@@ -66,7 +104,7 @@ void main() {
       }
       File('${lib.path}/adapter_probe.dart').writeAsStringSync(_probe);
 
-      _expectAnalyzesClean(project);
+      _expectAnalyzesClean(app);
     },
   );
 
@@ -153,12 +191,18 @@ Future<void> probeGeneratedAdapter(
   await StoreProductDataSource(adapter).dispose();
 }
 
-/// The registration unit itself, called with the shape the emitter emits.
-Future<StoreProductDataSource> probeRegistration(
+/// The registration unit itself, called with the shape the emitter emits: it
+/// keeps the adapter (and outbox) on the container instead of returning a data
+/// source (zuraffa_codegen#393).
+Future<void> probeRegistration(
   ZfaContainer container,
   PersistentStoreRows rows,
-) =>
-    registerProduct(container, rows: rows);
+  ZfaSyncOutbox<Product, Object>? outbox,
+) => registerProduct(container, rows: rows, outbox: outbox);
+
+/// The container surface the registration calls, by name.
+ZfaStoreAdapter<Product>? probeResolve(ZfaContainer container) =>
+    container.storeAdapter<Product>(Product.descriptor);
 ''';
 
 /// Copies [relative] out of the fixture tree into [destination].

@@ -86,6 +86,9 @@ final class ZfaLayerSpec {
           'ZfaRoute',
           'ZfaSignal',
           'ZfaStore',
+          // The adapter seam `ZfaContainer` registers and resolves
+          // (zuraffa_codegen#393): an app that resolves one must name it.
+          'ZfaStoreAdapter',
           'ZfaStreamUseCase',
           'ZfaSupervisor',
           'ZfaSyncOutbox',
@@ -98,6 +101,9 @@ final class ZfaLayerSpec {
         SpecUrls.zorphyAnnotation: <String>[
           'FieldViolation',
           'ZorphyEntity',
+          // The bound of the adapter registration surface
+          // (zuraffa_codegen#393).
+          'ZorphyEntityBase',
           'ZorphyEntityDescriptor',
           'ZorphyIntent',
           'ZorphyIntentBase',

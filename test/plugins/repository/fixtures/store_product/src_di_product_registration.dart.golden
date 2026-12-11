@@ -7,32 +7,39 @@ import 'package:zuraffa/zuraffa.dart'
         PersistentStoreRows,
         ZfaSyncOutbox;
 
-import '../data/datasources/store_product_data_source.dart';
 import '../domain/entities/product/product.dart';
 
-/// Registers `Product` with [container] and resolves its
-/// `SqliteStoreDataSource<Product>` adapter as the
-/// store-bound data source the app injects.
+/// Registers `Product` with [container]: the descriptor is bound and
+/// its `SqliteStoreDataSource<Product>` adapter is resolved
+/// once and kept on the container.
 ///
-/// The optional `outbox` enables the sync axis: every write
-/// of the returned data source enqueues its delta through it.
-Future<StoreProductDataSource> registerProduct(
+/// An adapter a previous registration (or `run(storeAdapters:)`)
+/// already hydrated is reused, never rebuilt.
+///
+/// The optional `outbox` enables the sync axis: it is registered on
+/// the container for the app to resolve.
+Future<void> registerProduct(
   ZfaContainer container, {
   required PersistentStoreRows rows,
   ZfaSyncOutbox<Product, Object>? outbox,
 }) async {
   container.registry.register(Product.descriptor);
-  final adapter = SqliteStoreDataSource<Product>(
-    container.requireStore(),
-    Product.descriptor,
-    rows: rows,
-  );
-  final hydrated = await adapter.load();
-  final failure = hydrated.errorOrNull;
-  if (failure != null) {
-    throw StateError(
-      'Product registration could not hydrate its store: ${failure.message}',
+  if (container.storeAdapter<Product>(Product.descriptor) == null) {
+    final adapter = SqliteStoreDataSource<Product>(
+      container.requireStore(),
+      Product.descriptor,
+      rows: rows,
     );
+    final hydrated = await adapter.load();
+    final failure = hydrated.errorOrNull;
+    if (failure != null) {
+      throw StateError(
+        'Product registration could not hydrate its store: ${failure.message}',
+      );
+    }
+    container.registerStoreAdapter(adapter);
   }
-  return StoreProductDataSource(adapter, outbox: outbox);
+  if (outbox != null) {
+    container.registerSyncOutbox(Product.descriptor, outbox);
+  }
 }

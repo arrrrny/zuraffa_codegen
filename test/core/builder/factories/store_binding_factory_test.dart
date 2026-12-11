@@ -157,7 +157,7 @@ void main() {
       expect(source, contains('container.requireStore(),'));
       expect(source, contains('rows: rows,'));
       expect(source, contains('await adapter.load()'));
-      expect(source, contains('return StoreProductDataSource(adapter);'));
+      expect(source, contains('container.registerStoreAdapter(adapter);'));
     });
 
     test('fileWal resolves the file-WAL adapter', () {
@@ -179,16 +179,27 @@ void main() {
       expect(source, isNot(contains('load()')));
     });
 
-    test('the registration names the store-bound data source it returns', () {
+    test('the registration keeps the adapter on the container', () {
+      final source = emit(
+        StoreBindingFactory.registration('Product', StorePersistence.sqlite),
+      );
+
+      expect(source, contains('Future<void> registerProduct('));
+      expect(source, contains('container.registerStoreAdapter(adapter);'));
+      expect(source, isNot(contains('StoreProductDataSource')));
+    });
+
+    test('an adapter the container already holds is reused, not rebuilt', () {
       final source = emit(
         StoreBindingFactory.registration('Product', StorePersistence.sqlite),
       );
 
       expect(
         source,
-        contains('Future<StoreProductDataSource> registerProduct('),
+        contains(
+          'if (container.storeAdapter<Product>(Product.descriptor) == null) {',
+        ),
       );
-      expect(source, isNot(contains('registerStoreAdapter')));
     });
 
     test('--sync threads the outbox through the registration', () {
@@ -203,7 +214,7 @@ void main() {
       expect(source, contains('ZfaSyncOutbox<Product, Object>? outbox'));
       expect(
         source,
-        contains('return StoreProductDataSource(adapter, outbox: outbox);'),
+        contains('container.registerSyncOutbox(Product.descriptor, outbox);'),
       );
     });
 
