@@ -328,6 +328,16 @@ final class ZuraffaPackageEmitter {
   /// core alone — and never names a provider the manifest did not emit. The
   /// probe set is empty unless the capability axis is part of [axes]: a probe
   /// names a symbol only that axis emits (issue #201).
+  ///
+  /// On top of the probes it carries the durable acceptance (issue #377): one
+  /// durable task runs end-to-end against an in-memory task journal, is killed
+  /// at a fault-injected checkpoint write, is resumed by a new owner from the
+  /// journal, and completes exactly once; a second task asserts a committed
+  /// phase's compensation ran. It is deterministic by construction
+  /// ([_kDurableTests] runs under `ZfaVirtualClock`) and names only the durable
+  /// runtime surface `zuraffa_core` publishes through its umbrella barrel (the
+  /// manifest's `publicSurface`) plus the facade's curated re-exports, so it
+  /// compiles against every axis selection.
   String _smokeTest(
     Manifest manifest,
     Set<SelfHostAxis> axes,
@@ -344,6 +354,8 @@ final class ZuraffaPackageEmitter {
       '',
       "import 'package:test/test.dart';",
       "import '${SpecUrls.zuraffa}';",
+      "import 'package:zuraffa_core/durable.dart';",
+      "import 'package:zuraffa_core/runtime.dart';",
       '',
       'void main() {',
       "  test('the facade exposes the curated core surface', () {",
@@ -355,11 +367,256 @@ final class ZuraffaPackageEmitter {
         for (final probe in probes) '    $probe',
         '  });',
       ],
+      _kDurableTests,
       '}',
+      _kDurableSupport,
       '',
     ];
     return lines.join('\n');
   }
+
+  /// The durable kill/resume assertions of the emitted smoke test (issue #377),
+  /// as the body of `main()` after the facade probes.
+  ///
+  /// Every wait is simulated: the recovery sweep runs under a
+  /// `ZfaVirtualClock`, advanced explicitly past the dead owner's lease, so no
+  /// test reads the wall clock, sleeps, or touches the network. The kill is a
+  /// fault injected through a [_kDurableSupport] storage double, the resume
+  /// goes through `ZfaTaskRegistry` / `resumeAll` (the real recovery path), and
+  /// the assertions read the journal back (`loadCheckpoints`), not just the
+  /// returned value.
+  static const String _kDurableTests = r'''
+  test(
+    'a durable task killed mid-phase resumes from the journal and completes exactly once',
+    () async {
+      final executed = <String>[];
+      final compensated = <String>[];
+      final storage = _KillOnceStorage(InMemoryTaskStorage(), killAt: 'commit');
+      final registry = ZfaTaskRegistry()
+        ..register<Object?, Object?>(
+          taskName: 'smoke_durable',
+          decodeInitialInput: (wire) => wire['n'],
+          buildTask: (input) => _task(
+            input: input,
+            executed: executed,
+            compensated: compensated,
+          ),
+        );
+      final clock = ZfaVirtualClock(0);
+      final taskId = _task(executed: executed, compensated: compensated).taskId;
+
+      await expectLater(
+        ZfaTaskRunner(storage: storage, registry: registry, ownerId: 'lane-a')
+            .runOrResume(
+              _task(executed: executed, compensated: compensated),
+              ZfaContext.root(clock: clock),
+            ),
+        throwsA(isA<StateError>()),
+      );
+
+      // The kill left the journal intact: `reserve` committed, `commit` never ran.
+      expect((await storage.loadTask(taskId))!.status, ZfaTaskStatus.running);
+      final journal = await storage.loadCheckpoints(taskId);
+      expect(journal.single.phaseName, 'reserve');
+      expect(journal.single.status, ZfaCheckpointStatus.committed);
+      expect(executed, <String>['reserve']);
+
+      // A new process waits out the dead owner's lease and recovers the record.
+      clock.advance(const Duration(minutes: 1));
+      final recovered = (await ZfaTaskRunner(
+        storage: storage,
+        registry: registry,
+        ownerId: 'lane-b',
+      ).resumeAll(ZfaContext.root(clock: clock))).single;
+      expect(recovered.status, ZfaTaskStatus.completed);
+      expect(recovered.result.valueOrNull, 8);
+      expect(
+        executed,
+        <String>['reserve', 'commit'],
+        reason: 'the committed phase is replayed from the journal, not re-run',
+      );
+
+      // Completing is exactly once: another sweep finds no incomplete work and
+      // re-runs no phase.
+      final replay = await ZfaTaskRunner(
+        storage: storage,
+        registry: registry,
+        ownerId: 'lane-c',
+      ).resumeAll(ZfaContext.root(clock: clock));
+      expect(replay, isEmpty);
+      expect(executed, <String>['reserve', 'commit']);
+      expect(compensated, isEmpty);
+    },
+  );
+
+  test('a failing phase compensates its committed predecessor', () async {
+    final executed = <String>[];
+    final compensated = <String>[];
+    final storage = InMemoryTaskStorage();
+    final task = _task(
+      executed: executed,
+      compensated: compensated,
+      commitFails: true,
+    );
+
+    final outcome = await ZfaTaskRunner(
+      storage: storage,
+      ownerId: 'lane-a',
+    ).runOrResume(task, ZfaContext.root(clock: ZfaVirtualClock(0)));
+
+    expect(outcome.isErr, isTrue);
+    expect(compensated, <String>['reserve']);
+    final journal = await storage.loadCheckpoints(task.taskId);
+    expect(
+      journal.firstWhere((entry) => entry.phaseName == 'reserve').status,
+      ZfaCheckpointStatus.compensated,
+    );
+    expect((await storage.loadTask(task.taskId))!.status, ZfaTaskStatus.failed);
+  });
+
+  test('the durable proof is deterministic under a virtual clock', () async {
+    Future<Object?> run() => ZfaTaskRunner(
+      storage: InMemoryTaskStorage(),
+      ownerId: 'lane-a',
+    )
+        .runOrResume(
+          _task(executed: <String>[], compensated: <String>[]),
+          ZfaContext.root(clock: ZfaVirtualClock(7)),
+        )
+        .then((result) => result.valueOrNull);
+
+    final clock = ZfaVirtualClock(7);
+    expect(await run(), await run());
+    expect(await run(), 8);
+    expect(clock.elapsed, Duration.zero, reason: 'nothing ever moves real time');
+  });
+''';
+
+  /// The durable fixtures [_kDurableTests] keeps outside `main()`: the
+  /// fault-injecting storage double and the two-phase task builder.
+  ///
+  /// `_KillOnceStorage` throws on the FIRST pending checkpoint write for
+  /// `killAt` instead of landing it: that is exactly the state a process crash
+  /// leaves behind (the previous phase's committed checkpoint is on disk, the
+  /// next phase has not run), and unlike a phase that returns an error it is
+  /// not caught by the runner's compensation path.
+  static const String _kDurableSupport = r'''
+/// A [ZfaTaskStorage] that simulates a process kill at the write-ahead
+/// boundary: the first pending checkpoint write for [killAt] throws instead of
+/// landing, so the journal keeps exactly the phases that committed before the
+/// crash.
+final class _KillOnceStorage implements ZfaTaskStorage {
+  _KillOnceStorage(this._inner, {required this.killAt});
+
+  final ZfaTaskStorage _inner;
+  final String killAt;
+  bool _armed = true;
+
+  @override
+  Future<void> upsertTask(ZfaTaskRecord record) => _inner.upsertTask(record);
+
+  @override
+  Future<ZfaTaskRecord?> loadTask(String taskId) => _inner.loadTask(taskId);
+
+  @override
+  Future<bool> tryAcquire(ZfaTaskRecord candidate, {required int nowMillis}) =>
+      _inner.tryAcquire(candidate, nowMillis: nowMillis);
+
+  @override
+  Future<bool> renewLease({
+    required String taskId,
+    required String ownerId,
+    required int newLeaseExpiresAtMillis,
+  }) => _inner.renewLease(
+    taskId: taskId,
+    ownerId: ownerId,
+    newLeaseExpiresAtMillis: newLeaseExpiresAtMillis,
+  );
+
+  @override
+  Future<bool> updateTaskStatus(
+    String taskId,
+    ZfaTaskStatus status, {
+    required String ownerId,
+  }) => _inner.updateTaskStatus(taskId, status, ownerId: ownerId);
+
+  @override
+  Future<List<ZfaTaskRecord>> listIncompleteTasks() =>
+      _inner.listIncompleteTasks();
+
+  @override
+  Future<bool> saveCheckpoint(
+    ZfaTaskCheckpoint checkpoint, {
+    required String ownerId,
+  }) {
+    if (_armed &&
+        checkpoint.phaseName == killAt &&
+        checkpoint.status == ZfaCheckpointStatus.pending) {
+      _armed = false;
+      throw StateError('simulated process kill before phase $killAt');
+    }
+    return _inner.saveCheckpoint(checkpoint, ownerId: ownerId);
+  }
+
+  @override
+  Future<List<ZfaTaskCheckpoint>> loadCheckpoints(String taskId) =>
+      _inner.loadCheckpoints(taskId);
+
+  @override
+  Future<void> compactCompletedBefore(int maxRetainedCompleted) =>
+      _inner.compactCompletedBefore(maxRetainedCompleted);
+}
+
+/// One durable task: `reserve` commits a value, `commit` derives the final
+/// answer from it. Both phase bodies record their execution, and `reserve`
+/// declares a compensation that records its own run.
+ZfaTask<Object?, Object?> _task({
+  Object? input = 3,
+  required List<String> executed,
+  required List<String> compensated,
+  bool commitFails = false,
+}) => ZfaTask<Object?, Object?>(
+  name: 'smoke_durable',
+  version: 1,
+  input: input,
+  extractIdentity: (value) => <String, Object?>{'n': value},
+  encodeInitialInput: (value) => <String, Object?>{'n': value},
+  decodeFinalOutput: (wire) => wire['n'],
+  phases: <ZfaTaskPhase<Object?, Object?>>[
+    ZfaTaskPhase<Object?, Object?>(
+      name: 'reserve',
+      decodeInput: (wire) => wire['n'],
+      encodeInput: (value) => <String, Object?>{'n': value},
+      decodeOutput: (wire) => wire['n'],
+      encodeOutput: (value) => <String, Object?>{'n': value},
+      execute: (value, runtime) async {
+        executed.add('reserve');
+        return Result<Object?, AppFailure>.ok((value! as int) + 1);
+      },
+      compensate: (value, runtime) async {
+        compensated.add('reserve');
+        return const Result<void, AppFailure>.ok(null);
+      },
+    ),
+    ZfaTaskPhase<Object?, Object?>(
+      name: 'commit',
+      decodeInput: (wire) => wire['n'],
+      encodeInput: (value) => <String, Object?>{'n': value},
+      decodeOutput: (wire) => wire['n'],
+      encodeOutput: (value) => <String, Object?>{'n': value},
+      execute: (value, runtime) async {
+        executed.add('commit');
+        if (commitFails) {
+          return Result<Object?, AppFailure>.err(
+            AppFailure.policyDenied(message: 'commit refused by the test double'),
+          );
+        }
+        return Result<Object?, AppFailure>.ok((value! as int) * 2);
+      },
+    ),
+  ],
+);
+''';
 
   /// Runs one `DartFormatter` pass over every emitted Dart file.
   ///

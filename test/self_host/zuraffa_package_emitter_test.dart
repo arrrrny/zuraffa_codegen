@@ -729,4 +729,55 @@ final class SystemClockProvider implements ClockService {
       );
     });
   });
+
+  _durableSmokeAcceptance(manifest);
+}
+
+/// The durable smoke-test acceptance (arrrrny/zuraffa_codegen#377): the
+/// emitted `test/smoke_test.dart` is not only a facade probe, it boots a
+/// durable task, kills it mid-phase, resumes it from the journal and asserts a
+/// compensated phase's compensation ran.
+void _durableSmokeAcceptance(Manifest manifest) {
+  group('ZuraffaPackageEmitter durable smoke acceptance', () {
+    Map<String, String> emitMap() => {
+      for (final op in ZuraffaPackageEmitter().emit(manifest))
+        op.path: op.content!,
+    };
+
+    test('the smoke test drives a durable task through kill and resume', () {
+      final smoke = emitMap()['test/smoke_test.dart']!;
+
+      expect(smoke, contains('InMemoryTaskStorage()'));
+      expect(smoke, contains('ZfaTaskRunner('));
+      expect(smoke, contains('resumeAll('));
+      expect(smoke, contains('ZfaVirtualClock('));
+      // The kill is a fault-injected checkpoint write, and the resume asserts
+      // the committed phase was replayed rather than re-executed.
+      expect(smoke, contains('simulated process kill'));
+      expect(smoke, contains('ZfaTaskStatus.completed'));
+    });
+
+    test('the smoke test asserts a compensated phase ran', () {
+      final smoke = emitMap()['test/smoke_test.dart']!;
+
+      expect(smoke, contains('compensate:'));
+      expect(smoke, contains('ZfaCheckpointStatus.compensated'));
+    });
+
+    test('the smoke test imports only what the emitted pubspec declares', () {
+      final files = emitMap();
+      final pubspec = loadYaml(files['pubspec.yaml']!) as YamlMap;
+      final declared = <String>{
+        ...(pubspec['dependencies'] as YamlMap).keys.cast<String>(),
+        ...(pubspec['dev_dependencies'] as YamlMap).keys.cast<String>(),
+        'zuraffa',
+      };
+      final imported = RegExp(r"""import\s+'package:([^/']+)/""")
+          .allMatches(files['test/smoke_test.dart']!)
+          .map((match) => match.group(1)!)
+          .toSet();
+
+      expect(imported.difference(declared), isEmpty);
+    });
+  });
 }
