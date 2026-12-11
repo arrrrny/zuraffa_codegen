@@ -184,6 +184,123 @@ final class CountingSyncCatalogUseCase extends ZfaUseCase<SyncCatalogIntent, int
   }
 }
 
+/// A minimal entity carrying just the identity and one payload field, the
+/// stand-in for a generated `@ZorphyEntity` the adapter-registration gate
+/// hydrates (zuraffa_codegen#393).
+final class Widget implements ZorphyEntityBase<String> {
+  const Widget({required this.id, required this.name});
+
+  final String id;
+
+  final String name;
+}
+
+Object? _idOf(Widget widget) => widget.id;
+
+Object? _nameOf(Widget widget) => widget.name;
+
+/// The descriptor the container keys an adapter by: the generated
+/// `<Entity>descriptor` seam, minimal but real.
+final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
+  const WidgetDescriptor();
+
+  @override
+  String get typeName => 'Widget';
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  Map<String, Object?> Function(Map<String, Object?>, int)? get migrateWire =>
+      null;
+
+  @override
+  List<Field<Widget, Object?>> get fields => const <Field<Widget, Object?>>[
+    Field<Widget, Object?>('id', _idOf),
+    Field<Widget, Object?>('name', _nameOf),
+  ];
+
+  @override
+  List<Field<Widget, Object?>> get principalKeyFields =>
+      <Field<Widget, Object?>>[fields.first];
+
+  @override
+  ZorphyPatch<Widget> diff(Widget previous, Widget next) => const WidgetPatch();
+
+  @override
+  Widget applyPatch(Widget entity, ZorphyPatch<Widget> patch) =>
+      patch.apply(entity);
+
+  @override
+  Map<String, Object?> toWire(Widget entity) =>
+      <String, Object?>{'id': entity.id, 'name': entity.name};
+
+  @override
+  ZorphyBoundaryResult<Widget> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) => BoundaryOk<Widget>(
+    Widget(id: raw['id']! as String, name: raw['name']! as String),
+  );
+
+  @override
+  Field<Widget, Object?>? fieldByPath(String jsonPointer) => null;
+
+  @override
+  Set<String> conflictingPaths(
+    ZorphyPatch<Widget> a,
+    ZorphyPatch<Widget> b,
+  ) => const <String>{};
+
+  @override
+  ZorphyPatch<Widget> composePatches(
+    ZorphyPatch<Widget> a,
+    ZorphyPatch<Widget> b,
+  ) => a.compose(b);
+
+  @override
+  Map<String, Object?> encodeKey(Widget entity) => <String, Object?>{
+    'id': entity.id,
+  };
+
+  @override
+  ZorphyBoundaryResult<void> validateKey(Widget entity) =>
+      const BoundaryOk<void>(null);
+
+  @override
+  String keyDigest(Widget entity) {
+    final String text = '${entity.id}';
+    return '2:id^@=${text.length}:$text|';
+  }
+
+  @override
+  Object? keyComponent(Widget entity, String field) =>
+      field == 'id' ? entity.id : null;
+}
+
+/// An empty patch: it applies to whatever it is given.
+final class WidgetPatch implements ZorphyPatch<Widget> {
+  const WidgetPatch();
+
+  @override
+  bool get isEmpty => true;
+
+  @override
+  bool get isNotEmpty => !isEmpty;
+
+  @override
+  Widget apply(Widget target) => target;
+
+  @override
+  ZorphyPatch<Widget> compose(ZorphyPatch<Widget> next) => this;
+
+  @override
+  ZorphyPatch<Widget> invert(Widget before) => this;
+
+  @override
+  Map<String, Object?> toWire() => <String, Object?>{};
+}
+
 /// Probes the kernel's owner port by name: the emitted bootstrap reads its
 /// process identity from this seam, so the gate pins the type and its getter
 /// against the real kernel (#347).
@@ -461,6 +578,66 @@ final class _ProbeOwner implements IdempotencyOwnerService {
 }
 ''', marker: 'BOOTSTRAP_OK');
   });
+
+  test(
+    'run(storeAdapters:) hydrates each adapter and keeps it on the container',
+    () async {
+      final temp = await analyzeEmitted(emittedPackageFiles());
+
+      // The acceptance gate of zuraffa_codegen#393: the adapter handed to
+      // `run(storeAdapters:)` is the SAME instance the container resolves for
+      // the entity afterwards, so a later `register<Entity>` unit reuses it
+      // instead of opening a second handle over the rows.
+      await runDriver(temp, '''
+import 'dart:io';
+
+import 'package:zcg_di_compiles_fixture/bootstrap.g.dart';
+import 'package:zcg_di_compiles_fixture/support.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+Future<void> main() async {
+  const descriptor = WidgetDescriptor();
+  final store = ZfaStore(
+    registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[descriptor]),
+  );
+  final adapter = InMemoryZfaStore<Widget>(
+    store: store,
+    descriptor: descriptor,
+  );
+  final result = await ZuraffaBootstrap.run(
+    descriptors: <ZorphyEntityDescriptor>[descriptor],
+    persistence: ZfaPersistenceDescriptor.inMemory(),
+    inventory: RecordingInventoryService(),
+    syncCatalogUseCase: CountingSyncCatalogUseCase(),
+    storeAdapters: <ZfaStoreAdapter>[adapter],
+  );
+  if (result.isErr) {
+    stderr.writeln('run failed: \${result.errorOrNull}');
+    exitCode = 1;
+    return;
+  }
+  final bootstrap = result.valueOrNull!;
+  final resolved = bootstrap.container.storeAdapter<Widget>(descriptor);
+  if (!identical(resolved, adapter)) {
+    stderr.writeln('the container did not keep the hydrated adapter');
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
+  if (bootstrap.container.syncOutbox<Widget, Object>(descriptor) != null) {
+    stderr.writeln('an unregistered outbox answered a resolve');
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
+  await bootstrap.dispose();
+  stdout.writeln('STORE_ADAPTER_OK');
+}
+''', marker: 'STORE_ADAPTER_OK');
+    },
+  );
 
   test('a clean file WAL with two pending tasks boots Ok and reports '
       'recoveredTasks == 2', () async {

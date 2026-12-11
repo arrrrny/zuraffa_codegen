@@ -107,7 +107,10 @@ void main() {
             .firstWhere((op) => op.path.contains('di/'))
             .content!;
         expect(registration, contains('ZfaSyncOutbox<User, Object>? outbox'));
-        expect(registration, contains('outbox: outbox'));
+        expect(
+          registration,
+          contains('container.registerSyncOutbox(User.descriptor, outbox);'),
+        );
         expect(
           registration,
           contains('ZfaContainer, InMemoryStoreDataSource, ZfaSyncOutbox;'),

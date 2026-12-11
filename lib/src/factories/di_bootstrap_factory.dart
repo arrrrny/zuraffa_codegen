@@ -318,7 +318,12 @@ final class DiBootstrapFactory {
   ) {
     final library = switch (artifact) {
       DiArtifact.zfaContainer => Library((lib) {
-        lib.directives.add(Directive.import(_coreUrl));
+        lib.directives.addAll(<Directive>[
+          Directive.import(_coreUrl),
+          // The adapter/outbox maps are bounded by `ZorphyEntityBase`, which
+          // the kernel does not re-export.
+          Directive.import('package:zorphy_annotation/zorphy_annotation.dart'),
+        ]);
         lib.body.add(_containerClass());
       }),
       DiArtifact.getItContainerAdapter => Library((lib) {
@@ -804,6 +809,21 @@ final class DiBootstrapFactory {
     '    case DeferRecoveryPolicy():',
     '      break;',
     '  }',
+    // The container exists before hydration so every supplied adapter is
+    // reachable from it afterwards: `run(storeAdapters:)` registers what it
+    // hydrated, and a later `register<Entity>` reuses that adapter instead of
+    // building a second handle over the same rows (zuraffa_codegen#393).
+    '  final store = switch (singletons) {',
+    '    EagerSingletonPolicy() => ZfaStore(registry: registry),',
+    '    LazySingletonPolicy() => null,',
+    '  };',
+    '  final reactionBus = ZfaReactionBus();',
+    '  final container = ZfaContainer(',
+    '    registry: registry,',
+    '    store: store,',
+    '    outboxStorage: outboxStorage,',
+    '    reactionBus: reactionBus,',
+    '  );',
     '  var hydratedEntities = 0;',
     '  for (final adapter in storeAdapters) {',
     '    final loaded = await adapter.load();',
@@ -811,6 +831,7 @@ final class DiBootstrapFactory {
     '      throw loaded.errorOrNull!;',
     '    }',
     '    hydratedEntities += loaded.valueOrNull?.length ?? 0;',
+    '    container.registerStoreAdapter(adapter);',
     '  }',
     // The sweep is gated by the SAME policy as the WAL replay. The kernel
     // documents `deferRecovery` as "the caller drives recovery after bootstrap
@@ -880,17 +901,6 @@ final class DiBootstrapFactory {
     '      ),',
     '    );',
     '  }',
-    '  final store = switch (singletons) {',
-    '    EagerSingletonPolicy() => ZfaStore(registry: registry),',
-    '    LazySingletonPolicy() => null,',
-    '  };',
-    '  final reactionBus = ZfaReactionBus();',
-    '  final container = ZfaContainer(',
-    '    registry: registry,',
-    '    store: store,',
-    '    outboxStorage: outboxStorage,',
-    '    reactionBus: reactionBus,',
-    '  );',
     '  final syncOutboxPending = sync == null',
     '      ? 0',
     '      : (await outboxStorage.readPending()).length;',
@@ -1187,11 +1197,17 @@ final class DiBootstrapFactory {
   ];
 
   /// The typed locator: a registry, a lazily-built store, the durable outbox
-  /// storage handle and the reaction bus.
+  /// storage handle, the reaction bus and the per-entity adapter/outbox maps.
   ///
   /// [ZfaSingletonPolicy] decides whether `store` is built up front (`eager`)
   /// or on first `requireStore` resolve (`lazy`); when lazy, it starts `null`
   /// and `requireStore` builds and caches it.
+  ///
+  /// The two maps are the registration surface (zuraffa_codegen#393): an
+  /// adapter is held ONCE per entity type, keyed by its descriptor's stable
+  /// `typeName`, so a composition root that hydrates an adapter in
+  /// `run(storeAdapters:)` and a `register<Entity>` unit that would resolve the
+  /// same entity share one handle instead of opening a second over the rows.
   void _configureContainer(ClassBuilder b) {
     b
       ..fields.addAll(<Field>[
@@ -1203,6 +1219,28 @@ final class DiBootstrapFactory {
         ),
         _finalField('outboxStorage', 'ZfaOutboxStorage'),
         _finalField('reactionBus', 'ZfaReactionBus'),
+        Field(
+          (f) => f
+            ..name = '_storeAdapters'
+            ..modifier = FieldModifier.final$
+            ..type = refer(
+              'Map<String, ZfaStoreAdapter<ZorphyEntityBase<Object?>>>',
+            )
+            ..assignment = const Code(
+              '<String, ZfaStoreAdapter<ZorphyEntityBase<Object?>>>{}',
+            ),
+        ),
+        Field(
+          (f) => f
+            ..name = '_syncOutboxes'
+            ..modifier = FieldModifier.final$
+            ..type = refer(
+              'Map<String, ZfaSyncOutbox<ZorphyEntityBase<Object?>, Object?>>',
+            )
+            ..assignment = const Code(
+              '<String, ZfaSyncOutbox<ZorphyEntityBase<Object?>, Object?>>{}',
+            ),
+        ),
       ])
       ..constructors.add(
         Constructor(
@@ -1221,7 +1259,13 @@ final class DiBootstrapFactory {
             ]),
         ),
       )
-      ..methods.add(_requireStoreMethod());
+      ..methods.addAll(<Method>[
+        _requireStoreMethod(),
+        _registerStoreAdapterMethod(),
+        _storeAdapterMethod(),
+        _registerSyncOutboxMethod(),
+        _syncOutboxMethod(),
+      ]);
   }
 
   /// The `get_it`-shaped bridge: it wraps a `ZfaContainer` and re-exposes its
@@ -1270,6 +1314,93 @@ final class DiBootstrapFactory {
     '}',
     'return store ??= ZfaStore(registry: registry);',
   ];
+
+  /// `registerStoreAdapter` keeps ONE adapter per entity type on the container,
+  /// keyed by the descriptor's stable `typeName` (AOT-safe: no `runtimeType`).
+  Method _registerStoreAdapterMethod() => Method(
+    (m) => m
+      ..name = 'registerStoreAdapter'
+      ..types.add(_entityTypeParameter())
+      ..docs.add(
+        '/// Registers [adapter] as the ONE adapter for its entity type.',
+      )
+      ..requiredParameters.add(_param('adapter', 'ZfaStoreAdapter<T>'))
+      ..body = const Code(
+        '_storeAdapters[adapter.descriptor.typeName] = adapter;',
+      ),
+  );
+
+  /// The adapter registered for [descriptor]'s entity type, or `null`.
+  Method _storeAdapterMethod() => Method(
+    (m) => m
+      ..name = 'storeAdapter'
+      ..types.add(_entityTypeParameter())
+      ..returns = refer('ZfaStoreAdapter<T>?')
+      ..docs.add(
+        "/// The adapter registered for [descriptor]'s entity type, or `null`\n"
+        '/// when nothing registered one yet.',
+      )
+      ..requiredParameters.add(
+        _param('descriptor', 'ZorphyEntityDescriptor<T>'),
+      )
+      ..body = const Code(
+        'final adapter = _storeAdapters[descriptor.typeName];\n'
+        'return adapter is ZfaStoreAdapter<T> ? adapter : null;',
+      ),
+  );
+
+  /// `registerSyncOutbox` keeps ONE outbox per entity type on the container.
+  Method _registerSyncOutboxMethod() => Method(
+    (m) => m
+      ..name = 'registerSyncOutbox'
+      ..types.addAll(<TypeReference>[
+        _entityTypeParameter(bound: 'ZorphyEntityBase<K>'),
+        _keyTypeParameter(),
+      ])
+      ..docs.add(
+        "/// Registers [outbox] as the ONE sync outbox for [descriptor]'s\n"
+        '/// entity type.',
+      )
+      ..requiredParameters.addAll(<Parameter>[
+        _param('descriptor', 'ZorphyEntityDescriptor<T>'),
+        _param('outbox', 'ZfaSyncOutbox<T, K>'),
+      ])
+      ..body = const Code('_syncOutboxes[descriptor.typeName] = outbox;'),
+  );
+
+  /// The sync outbox registered for [descriptor]'s entity type, or `null`.
+  Method _syncOutboxMethod() => Method(
+    (m) => m
+      ..name = 'syncOutbox'
+      ..types.addAll(<TypeReference>[
+        _entityTypeParameter(bound: 'ZorphyEntityBase<K>'),
+        _keyTypeParameter(),
+      ])
+      ..returns = refer('ZfaSyncOutbox<T, K>?')
+      ..docs.add(
+        "/// The sync outbox registered for [descriptor]'s entity type, or\n"
+        '/// `null` when nothing registered one yet.',
+      )
+      ..requiredParameters.add(
+        _param('descriptor', 'ZorphyEntityDescriptor<T>'),
+      )
+      ..body = const Code(
+        'final outbox = _syncOutboxes[descriptor.typeName];\n'
+        'return outbox is ZfaSyncOutbox<T, K> ? outbox : null;',
+      ),
+  );
+
+  /// The `T` type parameter every container registration/resolve method
+  /// carries, bounded by [bound].
+  TypeReference _entityTypeParameter({String bound = 'ZorphyEntityBase'}) =>
+      TypeReference(
+        (t) => t
+          ..symbol = 'T'
+          ..bound = refer(bound),
+      );
+
+  /// The principal-key type parameter `K` of the sync-outbox methods.
+  TypeReference _keyTypeParameter() => TypeReference((t) => t..symbol = 'K');
 
   /// A required positional parameter of [type].
   Parameter _param(String name, String type) => Parameter(

@@ -149,6 +149,22 @@ Future<ZfaTaskRunner> start({
   return runner;
 }
 
+/// The container registration surface (zuraffa_codegen#393): an adapter is
+/// registered once and resolvable for its entity afterwards, so a later
+/// `register<Entity>` unit reuses it instead of opening a second handle.
+void wireStore<T extends ZorphyEntityBase>(
+  ZfaContainer container,
+  ZfaStoreAdapter<T> adapter,
+) {
+  container.registerStoreAdapter<T>(adapter);
+  final ZfaStoreAdapter<T>? resolved = container.storeAdapter<T>(
+    adapter.descriptor,
+  );
+  if (resolved == null) {
+    throw StateError('the container dropped the adapter it registered');
+  }
+}
+
 /// The guard an application writes: it extends the facade's base class and
 /// receives the facade's state type.
 class SignedInGuard extends ZuraffaRouteGuard {

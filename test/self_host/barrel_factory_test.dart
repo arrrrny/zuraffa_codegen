@@ -96,6 +96,7 @@ export 'package:zorphy_annotation/zorphy_annotation.dart'
     show
         FieldViolation,
         ZorphyEntity,
+        ZorphyEntityBase,
         ZorphyEntityDescriptor,
         ZorphyIntent,
         ZorphyIntentBase,
@@ -126,6 +127,7 @@ export 'package:zuraffa_core/zuraffa_core.dart'
         ZfaRoute,
         ZfaSignal,
         ZfaStore,
+        ZfaStoreAdapter,
         ZfaStreamUseCase,
         ZfaSupervisor,
         ZfaSyncOutbox,

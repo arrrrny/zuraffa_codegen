@@ -21,9 +21,10 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
   ///
   /// [store] emits the store-bound `<Entity>Repository` implementation,
   /// [persistence] additionally emits the DI registration that binds the
-  /// descriptor and resolves the generated adapter, and [sync] wraps every
-  /// write through the outbox. Naming a [persistence] implies [store]: the
-  /// registration's whole job is binding the store-bound data source.
+  /// descriptor and keeps the generated adapter on the container, and [sync]
+  /// wraps every write through the outbox. Naming a [persistence] implies
+  /// [store]: the registration reuses the adapter the store-bound data source
+  /// is built over.
   RepositoryPlugin({
     required this.entities,
     this.store = false,
@@ -108,7 +109,6 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
               show: ['ZfaContainer', ..._facadeShows(mechanism, sync)],
             ),
             Directive.import('../domain/entities/$path/$path.dart'),
-            Directive.import(_dataSourceImport(path)),
           ])
           ..body.add(
             StoreBindingFactory.registration(entity, mechanism, sync: sync),
@@ -133,7 +133,4 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
 
   String _dataSourcePath(String path) =>
       'lib/src/data/datasources/store_${path}_data_source.dart';
-
-  String _dataSourceImport(String path) =>
-      '../data/datasources/store_${path}_data_source.dart';
 }
