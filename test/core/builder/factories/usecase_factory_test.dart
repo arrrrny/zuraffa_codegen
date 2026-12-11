@@ -272,13 +272,72 @@ void main() {
             ],
           ),
         ),
-        throwsA(isA<ZfaMisuseError>()),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('_retryBackoff'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('public top-level'),
+              ),
+        ),
       );
     });
 
-    test('a nested invocation with no import provenance is refused', () {
-      // Only dart:core types resolve without an import in the generated
-      // library; a nested invocation of anything else has no provenance.
+    test('a qualified private identifier argument is refused', () {
+      // Privacy is per library, not per name prefix: `Retry._backoff` is as
+      // invisible from the generated library as a bare `_backoff`.
+      expect(
+        () => emit(
+          UseCaseFactory.durableUseCase(
+            name: 'UpdateProduct',
+            inputType: 'UpdateProductInput',
+            outputType: 'Product',
+            version: 1,
+            identityFields: const ['id'],
+            dependencies: const ['ProductRepository'],
+            retryPolicy: const DurableInvocation(
+              type: 'ZfaTaskRetryPolicy',
+              arguments: <String, Object?>{
+                'maxAttempts': 3,
+                'backoff': DurableIdentifier('Retry._backoff'),
+              },
+            ),
+            phases: const [
+              DurablePhase(
+                name: 'execute',
+                inputType: 'UpdateProductInput',
+                outputType: 'Product',
+                serviceField: '_productRepository',
+                executeMethod: 'update',
+              ),
+            ],
+          ),
+        ),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('Retry._backoff'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('public top-level'),
+              ),
+        ),
+      );
+    });
+
+    test('a nested invocation outside the retry-policy surface is refused', () {
+      // The policy's fields are typed for Duration only; DateTime and the
+      // other dart:core types resolve without an import but are refused
+      // because they are not type-correct here.
       expect(
         () => emit(
           UseCaseFactory.durableUseCase(
@@ -309,7 +368,19 @@ void main() {
             ],
           ),
         ),
-        throwsA(isA<ZfaMisuseError>()),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('RetryBackoff'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('Duration'),
+              ),
+        ),
       );
     });
 

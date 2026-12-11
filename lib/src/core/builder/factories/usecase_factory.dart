@@ -680,13 +680,13 @@ final class DurableIdentifier {
   final String name;
 }
 
-/// The nested invocation types with a guaranteed unprefixed binding in the
-/// generated library: `dart:core` is always in scope, and [Duration] is the
-/// only core type the durable policy surface takes as a nested invocation.
+/// The nested invocation types the retry-policy surface accepts: [Duration]
+/// is the only `dart:core` type the policy's fields are typed for.
 ///
-/// Anything else has no import provenance — the generated library imports the
-/// annotated library and `zuraffa_core`, nothing more — so it is refused
-/// rather than emitted as source that cannot compile.
+/// This is not an import-provenance limit: `dart:core` is implicitly imported
+/// in the generated library, so `DateTime(...)` and the other core types
+/// resolve there too. They are refused here because a policy argument like
+/// `maxDelay` takes a [Duration], not because their import is missing.
 const Set<String> _resolvableInvocationTypes = <String>{'Duration'};
 
 /// Renders [invocation] back to source.
@@ -701,10 +701,8 @@ String _renderInvocation(
   if (root == null && !_resolvableInvocationTypes.contains(invocation.type)) {
     throw ZfaMisuseError(
       'cannot re-emit the nested ${invocation.type}(...) invocation: the '
-      'generated library has no import for it',
-      fixHint:
-          'use a literal or a dart:core type (Duration(...)); the generated '
-          'library only imports the annotated library and zuraffa_core',
+      'retry-policy surface only takes Duration(...) here',
+      fixHint: 'pass a Duration(...) for maxDelay, or omit the argument',
     );
   }
   final typeRef = root ?? refer(invocation.type);
@@ -735,9 +733,11 @@ String _renderArgument(String Function(Reference) a, Object? value) =>
 ///
 /// The generated library imports the annotated library unprefixed, so a
 /// public top-level declared there resolves. A private name does not: privacy
-/// is per library, so no import makes `_retryBackoff` visible.
+/// is per library, so no import makes `_retryBackoff` visible. A qualified
+/// name is checked segment by segment, because `Retry._backoff` is exactly as
+/// private as a bare `_backoff`.
 String _renderIdentifier(String name) {
-  if (name.startsWith('_')) {
+  if (name.split('.').any((segment) => segment.startsWith('_'))) {
     throw ZfaMisuseError(
       'cannot re-emit the library-private identifier "$name": no import '
       'makes it visible from the generated library',
