@@ -1,3 +1,29 @@
+## [8.0.0-dev.26] - 2026-12-11
+
+### Added
+
+- **Durable fault modes, `RefreshCycleScenario`, runner-level lease steal and a
+  durable differential (#463).** The testing axis can inject the failure a proof
+  needs against the runner and the lease, not only against a storage double.
+
+### Changed
+
+- `zorphy` and `zorphy_annotation` move to `^3.6.0`. `zuraffa_core` and
+  `zuraffa` stay on `^8.0.0-dev.25`: the published facade pins its kernel
+  exactly, so the generator's own resolution follows the facade one step behind
+  the kernel release that follows it.
+- The curated Layer 3 barrel names `ZfaSyncPull` and `ZfaSyncTransport` (#465),
+  and the full-emission golden is regenerated from the emitter.
+
+### Fixed
+
+- **`zfa make` enqueues creates, skips no-op patches and rolls back a failed
+  enqueue (#461).** A create that only registered locally left the outbox empty,
+  so a later sync never saw it.
+- The compiles-clean gate fixtures implement the 3.5.0 descriptor and patch
+  members (`decodeKey`, `indexes`, `changedPaths`), so the emitted tree those
+  gates judge is the one the resolver sees.
+
 ## [8.0.0-dev.25] - 2026-12-11
 
 ### Added

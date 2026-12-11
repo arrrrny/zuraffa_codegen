@@ -677,18 +677,18 @@ packages:
     dependency: "direct main"
     description:
       name: zorphy
-      sha256: bc5e1524faff357dbb5c22d0cadc5efb17092e232fbd394830d8e250a00f8f83
+      sha256: "7b198971d0c09b2ab45a1c25f1b9feb8175c8c6f85b2f00f8b574e342d434bf0"
       url: "https://pub.dev"
     source: hosted
-    version: "3.5.0"
+    version: "3.6.0"
   zorphy_annotation:
     dependency: "direct main"
     description:
       name: zorphy_annotation
-      sha256: "4409e7bc25f8be948b6a4c71790d52904a3253b3e48135662c130ecb259f0f18"
+      sha256: "6b4fa79f3283194bceefb2a1806c66b87a369ac9dee12f05b81754895cf0181b"
       url: "https://pub.dev"
     source: hosted
-    version: "3.5.0"
+    version: "3.6.0"
   zuraffa:
     dependency: "direct dev"
     description:
