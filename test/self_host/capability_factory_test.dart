@@ -383,23 +383,22 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
 
   final Map<String, int> _writes = {};
 
+  Map<String, Object?>? _cache;
+
+  int _revision = 0;
+
+  static const int _maxWatchers = 64;
+
   @override
   Future<Result<Object?, AppFailure>> read(String key) async {
     final seen = _writes[key] ?? 0;
     try {
-      for (final row in await rows(collection)) {
-        if (row['key'] == key) {
-          final value = row['value'];
-          if ((_writes[key] ?? 0) == seen) {
-            _watchers[key]?.value = value;
-          }
-          return Result<Object?, AppFailure>.ok(value);
-        }
-      }
+      final values = await _values();
+      final value = values[key];
       if ((_writes[key] ?? 0) == seen) {
-        _watchers[key]?.value = null;
+        _watchers[key]?.value = value;
       }
-      return Result<Object?, AppFailure>.ok(null);
+      return Result<Object?, AppFailure>.ok(value);
     } on Object catch (error, stackTrace) {
       return Result<Object?, AppFailure>.err(
         AppFailure.storage(
@@ -414,9 +413,11 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
 
   @override
   Future<Result<void, AppFailure>> write(String key, Object? value) async {
-    _writes[key] = (_writes[key] ?? 0) + 1;
     try {
       await put(collection, key, <String, Object?>{'key': key, 'value': value});
+      _writes[key] = (_writes[key] ?? 0) + 1;
+      _revision++;
+      _cache = null;
       _watchers[key]?.value = value;
       return Result<void, AppFailure>.ok(null);
     } on Object catch (error, stackTrace) {
@@ -433,12 +434,32 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
 
   @override
   ZfaSignal<Object?> watch(String key) {
-    final signal = _watchers.putIfAbsent(
-      key,
-      () => ZfaSignal<Object?>(this, null),
-    );
+    final signal = _watchers.remove(key) ?? ZfaSignal<Object?>(this, null);
+    while (_watchers.length >= _maxWatchers) {
+      _watchers.remove(_watchers.keys.first);
+    }
+    _watchers[key] = signal;
     unawaited(_hydrate(key));
     return signal;
+  }
+
+  Future<Map<String, Object?>> _values() async {
+    final cached = _cache;
+    if (cached != null) {
+      return cached;
+    }
+    final revision = _revision;
+    final values = <String, Object?>{};
+    for (final row in await rows(collection)) {
+      final rowKey = row['key'];
+      if (rowKey is String) {
+        values[rowKey] = row['value'];
+      }
+    }
+    if (_revision == revision) {
+      _cache = values;
+    }
+    return values;
   }
 
   Future<void> _hydrate(String key) async {
@@ -914,6 +935,81 @@ Future<void> main() async {
     throw StateError('the JSONL row did not survive a reopen');
   }
   await dir.delete(recursive: true);
+
+  // #420-1: one key read loads the rows once; a second key read is a lookup,
+  // not another scan of the whole collection.
+  var rowsCalls = 0;
+  final scannedRows = <Map<String, Object?>>[
+    <String, Object?>{'key': 'a', 'value': 1},
+    <String, Object?>{'key': 'b', 'value': 2},
+  ];
+  final countingStore = FileKeyValueStoreProvider(
+    rows: (String collection) async {
+      rowsCalls++;
+      return scannedRows;
+    },
+    put: (String collection, Object key, Map<String, Object?> row) async {},
+  );
+  final firstRead = await countingStore.read('a');
+  final secondRead = await countingStore.read('b');
+  if (firstRead.valueOrNull != 1 || secondRead.valueOrNull != 2) {
+    throw StateError('a cached read returned the wrong value');
+  }
+  if (rowsCalls != 1) {
+    throw StateError(
+      'read scanned the rows $rowsCalls times; a keyed read must not rescan',
+    );
+  }
+
+  // #420-2: watching many distinct keys must not retain one signal per key.
+  final boundedStore = FileKeyValueStoreProvider(
+    rows: (String collection) async => <Map<String, Object?>>[],
+    put: (String collection, Object key, Map<String, Object?> row) async {},
+  );
+  final oldest = boundedStore.watch('k0');
+  for (var i = 1; i < 1024; i++) {
+    boundedStore.watch('k$i');
+  }
+  final newest = boundedStore.watch('k1023');
+  if (identical(boundedStore.watch('k0'), oldest)) {
+    throw StateError('1024 watches retained every signal; the map is unbounded');
+  }
+  if (!identical(boundedStore.watch('k1023'), newest)) {
+    throw StateError('a live watcher was evicted');
+  }
+
+  // #420-3: a failed put must leave the staleness guard untouched, so a
+  // concurrent read still publishes the value it observed.
+  final gate = Completer<void>();
+  var guardRowsCalls = 0;
+  final guardedStore = FileKeyValueStoreProvider(
+    rows: (String collection) async {
+      guardRowsCalls++;
+      if (guardRowsCalls == 1) {
+        await gate.future;
+      }
+      return <Map<String, Object?>>[
+        <String, Object?>{'key': 'k', 'value': 'observed'},
+      ];
+    },
+    put: (String collection, Object key, Map<String, Object?> row) async {
+      throw StateError('the disk is full');
+    },
+  );
+  final guardedSignal = guardedStore.watch('k');
+  await _turn();
+  final failedWrite = await guardedStore.write('k', 'never landed');
+  if (!failedWrite.isErr) {
+    throw StateError('a throwing put did not surface as an error result');
+  }
+  gate.complete();
+  await _turn();
+  await _turn();
+  if (guardedSignal.value != 'observed') {
+    throw StateError(
+      'a failed put suppressed the watcher update: ${guardedSignal.value}',
+    );
+  }
 
   stdout.writeln('SCHEDULER_PROOF_OK');
 }
