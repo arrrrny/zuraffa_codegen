@@ -57,5 +57,21 @@ void main() {
       expect(field.name, 'id');
       expect(field.type, 'String');
     });
+
+    test('DecoratorInvocation hashes arguments order-insensitively', () {
+      // Equality compares argument maps entry-by-entry, so a hash that folds
+      // them in entry order would put equal values in different buckets.
+      const a = DecoratorInvocation(
+        name: 'ZfaTaskRetryPolicy',
+        arguments: {'maxAttempts': 3, 'jitter': 0.25},
+      );
+      const b = DecoratorInvocation(
+        name: 'ZfaTaskRetryPolicy',
+        arguments: {'jitter': 0.25, 'maxAttempts': 3},
+      );
+
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
+    });
   });
 }

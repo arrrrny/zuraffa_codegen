@@ -488,6 +488,24 @@ void main() {
     expect(await storage.readPending(), isEmpty);
   });
 
+  test('outbox storage decorator delegates the sync cursor', () async {
+    final storage = FaultInjectingOutboxStorage(InMemoryOutboxStorage());
+    expect(await storage.loadCursor(), isNull);
+    await storage.saveCursor('base-1');
+    expect(await storage.loadCursor(), 'base-1');
+
+    storage.inject(ZfaOutboxStorageOp.loadCursor, failure);
+    await expectLater(storage.loadCursor(), throwsA(same(failure)));
+    expect(
+      await storage.loadCursor(),
+      'base-1',
+      reason: 'an injected fault must not consume the committed base',
+    );
+
+    await storage.clearCursor();
+    expect(await storage.loadCursor(), isNull);
+  });
+
   test('idempotency storage decorator answers an injected fault once', () async {
     final storage =
         FaultInjectingIdempotencyStorage(InMemoryIdempotencyStorage());

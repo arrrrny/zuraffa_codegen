@@ -191,6 +191,15 @@ final class DurableStorageFactory {
       'Map<String, Map<String, String>>',
       '<String, Map<String, String>>{}',
     ),
+    _mutableField('_cursor', 'String?', 'null'),
+    Field(
+      (f) => f
+        ..name = '_cursorRecordId'
+        ..static = true
+        ..modifier = FieldModifier.constant
+        ..type = refer('String')
+        ..assignment = Code("'pull'"),
+    ),
     _mutableField('_walMaxSequence', 'int', '0'),
     _finalField('_terminalOrder', 'List<String>', '<String>[]'),
   ];
@@ -913,6 +922,75 @@ _delivered.clear();
 await _rewrite();
 '''),
     ),
+    ..._cursorMethods(),
+  ];
+
+  // ---------------------------------------------------------------------------
+  // ZfaOutboxStorage.cursor — the sync pull base
+  // ---------------------------------------------------------------------------
+
+  /// The three cursor members the kernel added to `ZfaOutboxStorage` after this
+  /// backend shipped (the sync worker's committed pull base).
+  ///
+  /// The cursor is DURABLE, not a field the engine keeps in memory: the worker
+  /// writes it in the same step as the retire of the batch it covers, so a
+  /// backend that answered `loadCursor()` from a warmed-up field would report a
+  /// base a crash had already lost and skip every delta the base hides. It is
+  /// therefore persisted as one more engine record — `_append('cursor', …)` —
+  /// replayed by [_applyMethod], re-emitted by [_rewriteMethod], and held in a
+  /// table of its own on the SQLite backend.
+  ///
+  /// The id is fixed because the interface carries exactly one cursor: the base
+  /// the next pull advances from is a property of the outbox, not of an entry.
+  List<Method> _cursorMethods() => [
+    Method(
+      (m) => m
+        ..name = 'loadCursor'
+        ..returns = refer('Future<String?>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..docs.add(
+          '/// The base the last committed pull advanced to, or `null` when no '
+          'pull has committed one.',
+        )
+        ..body = Code('return _cursor;'),
+    ),
+    Method(
+      (m) => m
+        ..name = 'saveCursor'
+        ..returns = refer('Future<void>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.add(_param('cursor', 'String'))
+        ..docs.add(
+          '/// Commits [cursor] as the base the next pull advances from, ahead '
+          'of the call returning.',
+        )
+        ..body = Code('''
+_cursor = cursor;
+await _append(
+  'cursor',
+  'save',
+  _cursorRecordId,
+  <String, Object?>{'cursor': cursor},
+);
+'''),
+    ),
+    Method(
+      (m) => m
+        ..name = 'clearCursor'
+        ..returns = refer('Future<void>')
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..docs.add(
+          '/// Clears the stored cursor, so the next pull asks for the whole '
+          'remote state.',
+        )
+        ..body = Code('''
+_cursor = null;
+await _append('cursor', 'clear', _cursorRecordId, const <String, Object?>{});
+'''),
+    ),
   ];
 
   // ---------------------------------------------------------------------------
@@ -966,6 +1044,10 @@ _db.execute(
   'CREATE TABLE IF NOT EXISTS outbox ('
   'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL, '
   'delivered INTEGER NOT NULL DEFAULT 0)',
+);
+_db.execute(
+  'CREATE TABLE IF NOT EXISTS cursor ('
+  'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
 );
 '''),
   );
@@ -1053,6 +1135,8 @@ switch (kind) {
     _outbox[id] = appliedEntry;
     _delivered.remove(id);
     _indexOutboxEntry(appliedEntry);
+  case 'cursor':
+    _cursor = op == 'clear' ? null : wire['cursor']! as String;
 }
 '''),
   );
@@ -1215,6 +1299,18 @@ switch (kind) {
       'INSERT OR REPLACE INTO outbox (id, wire, delivered) VALUES (?, ?, 0)',
       <Object?>[id, encoded],
     );
+  case 'cursor':
+    // A cleared cursor is a row DELETED, not a row holding `null`: the next
+    // open must replay "no committed base", and an empty wire map cannot spell
+    // that without a second sentinel this engine would have to decode.
+    if (op == 'clear') {
+      _db.execute('DELETE FROM cursor WHERE id = ?', <Object?>[id]);
+      return;
+    }
+    _db.execute(
+      'INSERT OR REPLACE INTO cursor (id, wire) VALUES (?, ?)',
+      <Object?>[id, encoded],
+    );
 }''';
 
   Method _replayMethod(DurableStorageBackend backend) => Method(
@@ -1373,6 +1469,18 @@ for (final row in _db.select(
     _apply('out', 'deliver', id, const <String, Object?>{});
   }
 }
+for (final row in _db.select('SELECT id, wire FROM cursor ORDER BY rowid')) {
+  try {
+    _apply(
+      'cursor',
+      'save',
+      row['id']! as String,
+      _decodeWire(row['wire']! as String),
+    );
+  } on Object catch (error) {
+    skipped.add('cursor ${row['id']}: $error');
+  }
+}
 if (skipped.isNotEmpty) {
   throw AppFailure.storage(
     message: 'Replay skipped ${skipped.length} undecodable durable row(s): '
@@ -1418,6 +1526,15 @@ for (final e in _outbox.entries) {
     lines.add(_encodeEnvelope('out', 'deliver', e.key, const <String, Object?>{}));
   }
 }
+final cursor = _cursor;
+if (cursor != null) {
+  lines.add(_encodeEnvelope(
+    'cursor',
+    'save',
+    _cursorRecordId,
+    <String, Object?>{'cursor': cursor},
+  ));
+}
 final tmp = File('\${_file.path}.tmp');
 await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);
 await tmp.rename(_file.path);
@@ -1433,6 +1550,7 @@ try {
   _db.execute('DELETE FROM idempotency');
   _db.execute('DELETE FROM journal');
   _db.execute('DELETE FROM outbox');
+  _db.execute('DELETE FROM cursor');
   for (final e in _tasks.entries) {
     _db.execute(
       'INSERT OR REPLACE INTO tasks (id, wire) VALUES (?, ?)',
@@ -1465,6 +1583,13 @@ try {
         jsonEncode(e.value.toWire()),
         _delivered.contains(e.key) ? 1 : 0,
       ],
+    );
+  }
+  final cursor = _cursor;
+  if (cursor != null) {
+    _db.execute(
+      'INSERT OR REPLACE INTO cursor (id, wire) VALUES (?, ?)',
+      <Object?>[_cursorRecordId, jsonEncode(<String, Object?>{'cursor': cursor})],
     );
   }
   _db.execute('COMMIT');

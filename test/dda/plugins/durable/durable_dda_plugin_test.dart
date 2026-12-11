@@ -155,11 +155,13 @@ class Retrying {
       expect(emitted, contains('backoff: retryBackoff'));
     });
 
-    test('a library-private retry argument is refused', () {
-      const retrying = '''
+    test('a private identifier is refused: no import can resolve it', () {
+      // `_retryBackoff` is library-private to its declaration; the generated
+      // library imports that library but can never see a private name, so the
+      // policy must fail closed instead of emitting uncompilable code.
+      const source = '''
 @ZfaDurableTask(
   name: 'Retrying',
-  version: 1,
   identity: [#orderId],
   retryPolicy: ZfaTaskRetryPolicy(maxAttempts: 3, backoff: _retryBackoff),
 )
@@ -172,9 +174,61 @@ class Retrying {
 }
 ''';
 
-      // No import makes a library-private identifier visible from the
-      // generated library, so the declaration is refused, never re-emitted.
-      expect(() => emit(retrying), throwsA(isA<ZfaMisuseError>()));
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('_retryBackoff'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('public top-level'),
+              ),
+        ),
+      );
+    });
+
+    test('a nested invocation of a non-core type is refused: no import', () {
+      // Only `dart:core` resolves in the generated library without an import
+      // of its own, so a nested `RetryBackoff.linear()` cannot be re-emitted.
+      const source = '''
+@ZfaDurableTask(
+  name: 'Retrying',
+  identity: [#orderId],
+  retryPolicy: ZfaTaskRetryPolicy(
+    maxAttempts: 3,
+    backoff: RetryBackoff.linear(),
+  ),
+)
+class Retrying {
+  @ZfaPhase(name: 'publish')
+  Future<Result<PublishSummary, AppFailure>> publish(
+    PublishInput input,
+    ZfaPhaseRuntime runtime,
+  ) async => throw UnimplementedError();
+}
+''';
+
+      expect(
+        () => emit(source),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('RetryBackoff'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('dart:core'),
+              ),
+        ),
+      );
     });
 
     test('a retry policy that is not a ZfaTaskRetryPolicy is refused', () {

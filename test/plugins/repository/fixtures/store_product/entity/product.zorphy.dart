@@ -244,6 +244,31 @@ final class ProductPatch implements ZorphyPatch<Product> {
   }
 
   @override
+  Set<String> get changedPaths {
+    final paths = <String>{};
+    for (final pointer in this.id.changedPaths) {
+      paths.add(
+        pointer.isEmpty ? Product.idPointer : '${Product.idPointer}$pointer',
+      );
+    }
+    for (final pointer in this.name.changedPaths) {
+      paths.add(
+        pointer.isEmpty
+            ? Product.namePointer
+            : '${Product.namePointer}$pointer',
+      );
+    }
+    for (final pointer in this.price.changedPaths) {
+      paths.add(
+        pointer.isEmpty
+            ? Product.pricePointer
+            : '${Product.pricePointer}$pointer',
+      );
+    }
+    return paths;
+  }
+
+  @override
   Product apply(covariant Product target) {
     if (isEmpty) return target;
     return target.copyWith(
@@ -306,11 +331,16 @@ final class ProductPatch implements ZorphyPatch<Product> {
 
   static ProductPatch diff(Product previous, Product next) {
     if (identical(previous, next)) return ProductPatch();
-    var changes = ProductPatch();
-    if (previous.id != next.id) changes = changes.withId(next.id);
-    if (previous.name != next.name) changes = changes.withName(next.name);
-    if (previous.price != next.price) changes = changes.withPrice(next.price);
-    return changes;
+    final patch_id = previous.id != next.id
+        ? PatchValue<String>.set(next.id)
+        : const PatchValue<String>.unchanged();
+    final patch_name = previous.name != next.name
+        ? PatchValue<String>.set(next.name)
+        : const PatchValue<String>.unchanged();
+    final patch_price = previous.price != next.price
+        ? PatchValue<int>.set(next.price)
+        : const PatchValue<int>.unchanged();
+    return ProductPatch(id: patch_id, name: patch_name, price: patch_price);
   }
 
   static ZorphyBoundaryResult<ProductPatch> fromWire(Map<String, Object?> raw) {
@@ -607,6 +637,28 @@ final class _ProductDescriptor implements ZorphySingleKeyDescriptor<Product> {
     return null;
   }
 
+  ZorphyBoundaryResult<String> decodeKey(Map<String, Object?> key) {
+    final violations = <FieldViolation>[];
+    final c0 = key['id'];
+    if (c0 is! String) {
+      violations.add(
+        FieldViolation(
+          path: Product.idPointer,
+          expected: 'String',
+          actual: c0 == null ? 'null' : c0.runtimeType.toString(),
+          code: c0 == null ? 'missing_principal_key' : 'invalid_principal_key',
+        ),
+      );
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr(
+        targetType: 'Product',
+        violations: List<FieldViolation>.unmodifiable(violations),
+      );
+    }
+    return BoundaryOk(c0 as String);
+  }
+
   List<Field<Product, Object?>> get fields {
     return [
       Field<Product, Object?>(
@@ -625,6 +677,10 @@ final class _ProductDescriptor implements ZorphySingleKeyDescriptor<Product> {
         (entity, value) => entity.copyWith(price: value as int),
       ),
     ];
+  }
+
+  List<ZorphyIndex<Product>> get indexes {
+    return const <ZorphyIndex<Product>>[];
   }
 
   ZorphyPatch<Product> diff(Product previous, Product next) {

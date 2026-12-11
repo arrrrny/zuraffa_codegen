@@ -186,22 +186,21 @@ class X {}
       expect(arguments['identity'], isNull);
     });
 
-    test('a list with an invocation element is null, never a partial list', () {
-      // The documented fail-closed rule covers every non-literal element: a
-      // constructor invocation is not a plain literal, so the whole list is
-      // null instead of silently fanning out to only the literal entries.
+    test('an invocation inside a list is null, never a truncated list', () {
+      // The invocation decoders must not leak into list elements: a list is
+      // all-or-nothing, so `[#kept, SomeInvocation()]` is null, not `[#kept]`.
       const source = '''
-@ZfaPhase(name: 'X', children: [#a, SomeInvocation()])
+@ZfaDurableTask(name: 'X', identity: [#kept, SomeInvocation()])
 class X {}
 ''';
 
       final arguments = scanner
           .scan(source)
           .single
-          .annotation('ZfaPhase')!
+          .annotation('ZfaDurableTask')!
           .arguments;
 
-      expect(arguments['children'], isNull);
+      expect(arguments['identity'], isNull);
     });
 
     test('captures annotated methods with their signature', () {

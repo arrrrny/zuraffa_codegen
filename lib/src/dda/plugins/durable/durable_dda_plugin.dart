@@ -238,13 +238,63 @@ class DurableDdaPlugin extends DdaPlugin {
         'durable task "$task" declares retryPolicy: $value, which is not a '
         'ZfaTaskRetryPolicy invocation',
         fixHint:
-            'declare it as retryPolicy: ZfaTaskRetryPolicy.linear('
-            'retryBackoff: Duration(seconds: 1)) or '
-            'ZfaTaskRetryPolicy.noRetry()',
+            'declare it as retryPolicy: ZfaTaskRetryPolicy(maxAttempts: 3, '
+            'backoff: retryBackoff) or ZfaTaskRetryPolicy.noRetry()',
       );
     }
     return _invocation(task, value, path: 'retryPolicy');
   }
+
+  /// The type names a nested invocation may name without an import of its
+  /// own: `dart:core` is implicitly imported in every generated library, so
+  /// `Duration(...)` resolves there while any other type would need a
+  /// provenance the re-emission does not carry.
+  static const Set<String> _coreInvocationTypes = <String>{
+    'Duration',
+    'DateTime',
+    'Uri',
+    'BigInt',
+    'RegExp',
+  };
+
+  /// Converts one scanned argument into the factory's re-emittable shape.
+  ///
+  /// Fail-closed on what the generated library could not resolve: a private
+  /// identifier is library-private to its declaration and no import makes it
+  /// visible from the generated library, and a nested invocation of a
+  /// non-`dart:core` type would be emitted without its import. Both are
+  /// refused here instead of written into uncompilable output.
+  static Object? _convertArgument(
+    String task,
+    Object? value, {
+    required String path,
+  }) => switch (value) {
+    DecoratorIdentifier(:final name) when name.startsWith('_') =>
+      throw ZfaMisuseError(
+        'durable task "$task" declares $path as the private identifier '
+        '"$name"',
+        fixHint:
+            'reference a public top-level in the task declaration library '
+            '(a private name is never visible from the generated library)',
+      ),
+    DecoratorIdentifier(:final name) => DurableIdentifier(name),
+    DecoratorInvocation(:final name)
+        when !_coreInvocationTypes.contains(name) =>
+      throw ZfaMisuseError(
+        'durable task "$task" declares $path as a nested $name(...) '
+        'invocation',
+        fixHint:
+            'use a literal or a dart:core invocation '
+            '(${_coreInvocationTypes.join(', ')}); the generated library '
+            'carries no import for $name',
+      ),
+    DecoratorInvocation invocation => _invocation(task, invocation, path: path),
+    List<Object?> elements => <Object?>[
+      for (var index = 0; index < elements.length; index++)
+        _convertArgument(task, elements[index], path: '$path[$index]'),
+    ],
+    _ => value,
+  };
 
   /// Converts one scanned invocation into the factory's re-emittable shape.
   static DurableInvocation _invocation(
@@ -266,19 +316,15 @@ class DurableDdaPlugin extends DdaPlugin {
           'durable task "$task" declares $path.${entry.key} as an expression '
           'the generator cannot re-emit',
           fixHint:
-              'use a literal, a Duration(...) invocation or a public '
-              'identifier (omit an argument you mean to leave null)',
+              'use a literal, a Duration(...) invocation or an identifier '
+              '(omit an argument you mean to leave null)',
         );
       }
-      arguments[entry.key] = switch (value) {
-        DecoratorIdentifier(:final name) => DurableIdentifier(name),
-        DecoratorInvocation() => _invocation(
-          task,
-          value,
-          path: '$path.${entry.key}',
-        ),
-        _ => value,
-      };
+      arguments[entry.key] = _convertArgument(
+        task,
+        value,
+        path: '$path.${entry.key}',
+      );
     }
     return DurableInvocation(
       type: invocation.name,

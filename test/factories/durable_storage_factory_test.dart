@@ -161,6 +161,9 @@ void main() {
         'idempotency',
         'journal',
         'outbox',
+        // The sync cursor's committed base (kernel `ZfaOutboxStorage.
+        // loadCursor`), persisted as an engine row instead of a field.
+        'cursor',
       ]) {
         expect(
           sqliteSource,
@@ -170,6 +173,49 @@ void main() {
       }
       // The JSONL backend stays the append-only file log it is named for.
       expect(jsonlSource, isNot(contains('package:sqlite3')));
+    });
+
+    test('both backends persist the sync cursor instead of holding it in '
+        'memory', () {
+      for (final source in <String>[jsonlSource, sqliteSource]) {
+        // The three members the kernel added to `ZfaOutboxStorage` after this
+        // backend shipped: without them the emitted class does not implement
+        // the interface at all.
+        expect(source, contains('Future<String?> loadCursor()'));
+        expect(source, contains('Future<void> saveCursor(String cursor)'));
+        expect(source, contains('Future<void> clearCursor()'));
+        // Written ahead through the engine's own append, replayed by `_apply`,
+        // and re-emitted by compaction — a cursor kept in the field alone
+        // reports a base a crash already lost.
+        expect(
+          RegExp(r"_append\(\s*'cursor',\s*'save'").hasMatch(source),
+          isTrue,
+          reason: 'saveCursor must write the base ahead of returning',
+        );
+        expect(
+          RegExp(r"_append\(\s*'cursor',\s*'clear'").hasMatch(source),
+          isTrue,
+          reason: 'clearCursor must delete the persisted base',
+        );
+        expect(
+          source,
+          contains(
+            "_cursor = op == 'clear' ? null : wire['cursor']! as String;",
+          ),
+        );
+      }
+      expect(
+        sqliteSource,
+        contains('CREATE TABLE IF NOT EXISTS cursor'),
+        reason: 'the SQLite backend needs a table for the committed base',
+      );
+      for (final source in <String>[jsonlSource, sqliteSource]) {
+        expect(
+          RegExp(r'String\? _cursor = null;').allMatches(source).length,
+          1,
+          reason: 'one cursor field: the interface carries exactly one base',
+        );
+      }
     });
 
     test('importUrisFor derives from importUris, so a new shared import '
@@ -462,6 +508,13 @@ final class _OrderPatch implements ZorphyPatch<_OrderEntity> {
   @override
   Map<String, Object?> toWire() => fields;
 
+  // zorphy_annotation 3.5.0 added the touched-path set to `ZorphyPatch`: a
+  // probe double that omits it does not compile against the resolved
+  // annotation at all, which would fail this gate before the backends ran.
+  @override
+  Set<String> get changedPaths =>
+      fields.keys.map((field) => '/$field').toSet();
+
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
@@ -610,6 +663,51 @@ void main() {
           return handle as ZfaOutboxStorage;
         },
         closeHandle: (handle) => backend.closeStorage(handle),
+      );
+
+      // 1b. The sync cursor is an ENGINE record, not a field: the worker
+      //     writes it in the same step as the retire of the batch it covers, so
+      //     a compaction (which rewrites the whole backing store) must carry it
+      //     over. A cursor that lived only in memory would report a base the
+      //     last compaction had already dropped, and the next pull would skip
+      //     every delta that base hides.
+      test(
+        'keeps the sync cursor across a compaction and clears it durably',
+        () async {
+          final dir = await _freshDir('zfa_cursor_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final storage = await backend.openStorage(backingFile);
+          var closed = false;
+          addTearDown(() async {
+            if (!closed) await backend.closeStorage(storage);
+          });
+
+          final outbox = storage as ZfaOutboxStorage;
+          expect(await outbox.loadCursor(), isNull);
+
+          await outbox.saveCursor('base-1');
+          expect(await outbox.loadCursor(), 'base-1');
+
+          await outbox.compactDelivered();
+          expect(
+            await outbox.loadCursor(),
+            'base-1',
+            reason: 'a compaction must carry the committed cursor over',
+          );
+
+          await outbox.clearCursor();
+          expect(await outbox.loadCursor(), isNull);
+          await backend.closeStorage(storage);
+          closed = true;
+
+          final reopened = await backend.openStorage(backingFile);
+          addTearDown(() => backend.closeStorage(reopened));
+          expect(
+            await (reopened as ZfaOutboxStorage).loadCursor(),
+            isNull,
+            reason: 'a cleared cursor must stay cleared across a reopen',
+          );
+        },
       );
 
       // 2. Single-owner exclusive lock enforcement across concurrent handles

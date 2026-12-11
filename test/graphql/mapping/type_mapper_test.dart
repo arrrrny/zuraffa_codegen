@@ -42,6 +42,7 @@ void main() {
         mapper.mapType(const GraphQLScalarType(name: 'DateTime')),
         'DateTime?',
       );
+      expect(mapper.mapType(const GraphQLScalarType(name: 'ID')), 'String?');
       expect(mapper.mapType(const GraphQLScalarType(name: 'Money')), 'String?');
     });
 

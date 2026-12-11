@@ -85,18 +85,17 @@ class GraphqlUnionEmitter {
     // the union's `$$<Union>` root.
     final variantName =
         '${rootName.substring(1)}\$${DartTypeNamer.className(member)}';
+    final parameter = Parameter(
+      (p) => p
+        ..name = fieldName
+        ..type = refer('\$$member'),
+    );
     return Constructor(
       (ctor) => ctor
         ..name = fieldName
         ..factory = true
         ..redirect = refer(variantName)
-        ..requiredParameters.add(
-          Parameter(
-            (p) => p
-              ..name = fieldName
-              ..type = refer('\$$member'),
-          ),
-        ),
+        ..requiredParameters.add(parameter),
     );
   }
 

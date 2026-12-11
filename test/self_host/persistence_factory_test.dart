@@ -202,6 +202,32 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
     }
   }
 
+  /// Applies [mutations] as one store change, then persists exactly the writes the commit reports.
+  @override
+  Future<Result<ZfaStoreMutation, AppFailure>> batch(
+    void Function(ZfaStoreBatch batch) mutations,
+  ) async {
+    final Result<ZfaStoreMutation, AppFailure> applied;
+    try {
+      applied = _store.batchResult(mutations);
+    } on Object catch (error, stackTrace) {
+      return Result<ZfaStoreMutation, AppFailure>.err(
+        AppFailure.storage(
+          message:
+              'batch failed: ${AppFailure.from(error, stackTrace).message}',
+          code: 'store.batch.failed',
+        ),
+      );
+    }
+    switch (applied) {
+      case Err(:final failure):
+        return Result<ZfaStoreMutation, AppFailure>.err(failure);
+      case Ok(:final value):
+        _notify();
+        return Result<ZfaStoreMutation, AppFailure>.ok(value);
+    }
+  }
+
   /// A typed query over this adapter's entity type. The optional [where] predicate is translated into the store's `ZfaQuery`, so filtering and ordering run through the generated field descriptors.
   ZfaQuery<T> query({ZorphyFilter<T>? where}) {
     final base = _store.query<T>(_descriptor);
@@ -385,6 +411,70 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
           reason: '${op.path} must expose the one method a container needs',
         );
       }
+    });
+
+    test('every adapter implements the kernel batch contract, and the '
+        'mechanism-backed ones flush exactly what it applied', () {
+      final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
+      for (final op in ops) {
+        if (op.path.endsWith('persistent_rows.dart')) continue;
+        final content = op.content!;
+        expect(
+          content,
+          contains(
+            'Future<Result<ZfaStoreMutation, AppFailure>> batch(\n'
+            '    void Function(ZfaStoreBatch batch) mutations,\n'
+            '  ) async {',
+          ),
+          reason:
+              '${op.path} must implement ZfaStoreAdapter.batch — the kernel '
+              'member the Layer 3 tree was missing',
+        );
+        expect(
+          content,
+          contains('applied = _store.batchResult(mutations);'),
+          reason:
+              '${op.path} must fold the commit through the store, so a refused '
+              'validation answers its own typed failure',
+        );
+        expect(
+          content,
+          contains("code: 'store.batch.failed'"),
+          reason:
+              '${op.path} must answer a throwing callback as a Result.err, '
+              'never as a thrown error',
+        );
+      }
+      for (final op in ops) {
+        if (!_isPersistentAdapter(op.path)) continue;
+        // The report the commit returns is the persistable unit: a delete
+        // entry leaves no entity behind, so it erases the row it names.
+        expect(
+          op.content,
+          contains('if (entry.kind == ZfaStoreMutationKind.delete)'),
+          reason: '${op.path} must erase the row a delete entry names',
+        );
+        expect(
+          op.content,
+          contains('await _flush(value);'),
+          reason: '${op.path} must persist what the commit reported',
+        );
+        expect(
+          op.content,
+          contains('_store.registry.require(entry.typeName).toWire(entity),'),
+          reason:
+              '${op.path} must encode each entry through the descriptor its '
+              'typeName names, so a batch spanning types persists all of them',
+        );
+      }
+      final inMemory = ops.firstWhere(
+        (o) => o.path.endsWith('in_memory_store_datasource.dart'),
+      );
+      expect(
+        inMemory.content,
+        isNot(contains('_flush')),
+        reason: 'the in-memory adapter has no backing driver to flush',
+      );
     });
 
     test('every adapter exposes the ZfaQuery translation and the watch stream '
@@ -840,6 +930,29 @@ final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
   Object? keyComponent(Widget entity, String field) =>
       field == principalKeyField.name ? entity.id : null;
 
+  // zorphy_annotation 3.5.0 added the declared-index seam and the encoded-key
+  // decoder to `ZorphyEntityDescriptor`: a double that answers neither is the
+  // same drift the adapters are gated against, and it would make this probe
+  // fail before the emitted code ran at all.
+  @override
+  List<ZorphyIndex<Widget>> get indexes => const <ZorphyIndex<Widget>>[];
+
+  @override
+  ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) {
+    final id = key[principalKeyField.name];
+    if (id is String) return BoundaryOk<Object?>(id);
+    return const BoundaryErr<Object?>(
+      targetType: 'Widget',
+      violations: <FieldViolation>[
+        FieldViolation(
+          path: '/id',
+          expected: 'a String',
+          actual: 'missing or ill-typed',
+        ),
+      ],
+    );
+  }
+
   @override
   Field<Widget, Object?>? fieldByPath(String jsonPointer) => null;
 
@@ -877,6 +990,9 @@ final class WidgetPatch implements ZorphyPatch<Widget> {
 
   @override
   Map<String, Object?> toWire() => <String, Object?>{};
+
+  @override
+  Set<String> get changedPaths => const <String>{};
 }
 
 /// A rows driver that keeps its rows in memory — the happy path.

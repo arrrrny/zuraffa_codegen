@@ -92,6 +92,11 @@ final class ZfaLayerSpec {
           'ZfaStreamUseCase',
           'ZfaSupervisor',
           'ZfaSyncOutbox',
+          // The sync port and the value a pull answers
+          // (zuraffa_codegen#465): an app implements a transport, so it must
+          // be able to name both the interface and its result.
+          'ZfaSyncPull',
+          'ZfaSyncTransport',
           'ZfaTaskRegistry',
           'ZfaTaskResumeOutcome',
           'ZfaTaskRunner',

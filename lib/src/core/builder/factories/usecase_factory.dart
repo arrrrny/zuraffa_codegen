@@ -723,6 +723,10 @@ String _renderArgument(String Function(Reference) a, Object? value) =>
       DurableInvocation() => _renderInvocation(a, value),
       DurableIdentifier(:final name) => _renderIdentifier(name),
       String() => '${literalString(value)}',
+      // A list element renders as Dart source, not as `Object.toString()`:
+      // `['a']` as `[a]` names an identifier instead of the string.
+      List<Object?>() =>
+        '[${value.map((element) => _renderArgument(a, element)).join(', ')}]',
       _ => '$value',
     };
 
