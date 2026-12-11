@@ -8,7 +8,6 @@
 /// base, the plugin refuses instead of emitting it.
 library;
 
-import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/factories/usecase_factory.dart';
 import '../../core/builder/patterns/usecase_patterns.dart';
 import '../../core/builder/shared/naming.dart';
@@ -20,6 +19,7 @@ import '../../core/plugin_system/plugin_interface.dart';
 import '../../core/plugin_system/plugin_lifecycle.dart';
 import '../../core/transaction/file_operation.dart';
 import '../../make/type_library_resolver.dart';
+import '../emitter_support.dart';
 
 /// One use case to emit.
 class UseCaseSpec {
@@ -173,24 +173,22 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
     final typeImports = await _resolveTypeImports();
     final operations = <FileOperation>[
       for (final spec in usecases)
-        FileOperation.create(
+        generatedFile(
           // The file stem is the durable task name, so a spec written with or
           // without the `UseCase` suffix lands on the same path as its sibling
           // class (zuraffa_codegen#171).
           path:
               'lib/src/domain/usecases/'
               '${snakeCase(spec.resolvedTaskName)}.dart',
-          content: CodeBuilderFactory.emit(
-            UseCaseFactory.durableUseCase(
-              name: spec.resolvedClassName,
-              inputType: spec.intentType,
-              outputType: spec.outputType,
-              version: spec.version,
-              identityFields: spec.identityFields,
-              dependencies: spec.dependencies,
-              phases: spec.phases,
-              typeImports: typeImports,
-            ),
+          spec: UseCaseFactory.durableUseCase(
+            name: spec.resolvedClassName,
+            inputType: spec.intentType,
+            outputType: spec.outputType,
+            version: spec.version,
+            identityFields: spec.identityFields,
+            dependencies: spec.dependencies,
+            phases: spec.phases,
+            typeImports: typeImports,
           ),
         ),
     ];
