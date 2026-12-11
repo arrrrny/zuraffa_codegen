@@ -230,6 +230,21 @@ void _expectClean(
       if (cache.isNotEmpty) 'PUB_CACHE': cache,
   };
 
+  // Both zorphy constraints are carets, so a fresh resolve can pair the newer
+  // annotation with the older generator. Pin the pair this checkout resolved.
+  final zorphy = resolvedZorphyRoots();
+  if (zorphy == null) {
+    fail(
+      'zorphy / zorphy_annotation not resolvable from package_config.json — '
+      'the compiles-clean gate must actually run, not skip',
+    );
+  }
+  overrideZorphyPair(
+    project,
+    zorphyRoot: zorphy.zorphy,
+    zorphyAnnotationRoot: zorphy.zorphyAnnotation,
+  );
+
   void expectStep(List<String> step, {required String why}) {
     final result = Process.runSync(
       Platform.resolvedExecutable,

@@ -198,20 +198,6 @@ final class UserPatch implements ZorphyPatch<User> {
   }
 
   @override
-  Set<String> get changedPaths {
-    final paths = <String>{};
-    for (final pointer in this.id.changedPaths) {
-      paths.add(pointer.isEmpty ? User.idPointer : '${User.idPointer}$pointer');
-    }
-    for (final pointer in this.name.changedPaths) {
-      paths.add(
-        pointer.isEmpty ? User.namePointer : '${User.namePointer}$pointer',
-      );
-    }
-    return paths;
-  }
-
-  @override
   User apply(covariant User target) {
     if (isEmpty) return target;
     return target.copyWith(
@@ -268,13 +254,10 @@ final class UserPatch implements ZorphyPatch<User> {
 
   static UserPatch diff(User previous, User next) {
     if (identical(previous, next)) return UserPatch();
-    final patch_id = previous.id != next.id
-        ? PatchValue<String>.set(next.id)
-        : const PatchValue<String>.unchanged();
-    final patch_name = previous.name != next.name
-        ? PatchValue<String>.set(next.name)
-        : const PatchValue<String>.unchanged();
-    return UserPatch(id: patch_id, name: patch_name);
+    var changes = UserPatch();
+    if (previous.id != next.id) changes = changes.withId(next.id);
+    if (previous.name != next.name) changes = changes.withName(next.name);
+    return changes;
   }
 
   static ZorphyBoundaryResult<UserPatch> fromWire(Map<String, Object?> raw) {
@@ -520,28 +503,6 @@ final class _UserDescriptor implements ZorphySingleKeyDescriptor<User> {
     return null;
   }
 
-  ZorphyBoundaryResult<String> decodeKey(Map<String, Object?> key) {
-    final violations = <FieldViolation>[];
-    final c0 = key['id'];
-    if (c0 is! String) {
-      violations.add(
-        FieldViolation(
-          path: User.idPointer,
-          expected: 'String',
-          actual: c0 == null ? 'null' : c0.runtimeType.toString(),
-          code: c0 == null ? 'missing_principal_key' : 'invalid_principal_key',
-        ),
-      );
-    }
-    if (violations.isNotEmpty) {
-      return BoundaryErr(
-        targetType: 'User',
-        violations: List<FieldViolation>.unmodifiable(violations),
-      );
-    }
-    return BoundaryOk(c0 as String);
-  }
-
   List<Field<User, Object?>> get fields {
     return [
       Field<User, Object?>(
@@ -555,10 +516,6 @@ final class _UserDescriptor implements ZorphySingleKeyDescriptor<User> {
         (entity, value) => entity.copyWith(name: value as String),
       ),
     ];
-  }
-
-  List<ZorphyIndex<User>> get indexes {
-    return const <ZorphyIndex<User>>[];
   }
 
   ZorphyPatch<User> diff(User previous, User next) {

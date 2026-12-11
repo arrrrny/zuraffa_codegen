@@ -17,7 +17,6 @@
 # its tree, and then killing every survivor it brings in.
 #
 lib/src/cli/binary_staleness.dart	widening backlog: 38 measured mutants, unswept until they are killed (#184)
-lib/src/cli/catalog_command.dart	widening backlog: 17 measured mutants, unswept until they are killed (#184)
 lib/src/cli/cli_runner.dart	widening backlog: 64 measured mutants, unswept until they are killed (#184)
 lib/src/cli/entity_command.dart	widening backlog: 72 measured mutants, unswept until they are killed (#184)
 lib/src/cli/init_command.dart	widening backlog: 42 measured mutants, unswept until they are killed (#184)
@@ -35,7 +34,6 @@ lib/src/core/ast/ast_helper.dart	widening backlog: 14 measured mutants, unswept 
 lib/src/core/ast/ast_modifier.dart	widening backlog: 58 measured mutants, unswept until they are killed (#184)
 lib/src/core/ast/entity_field_resolver.dart	widening backlog: 62 measured mutants, unswept until they are killed (#184)
 lib/src/core/ast/node_finder.dart	widening backlog: 31 measured mutants, unswept until they are killed (#184)
-lib/src/core/ast/strategies/method_append_strategy.dart	widening backlog: 8 measured mutants, unswept until they are killed (#184)
 lib/src/core/builder/code_builder_factory.dart	widening backlog: 32 measured mutants, unswept until they are killed (#184)
 lib/src/core/builder/patterns/repository_patterns.dart	widening backlog: 25 measured mutants, unswept until they are killed (#184)
 lib/src/core/builder/patterns/skin_patterns.dart	widening backlog: 31 measured mutants, unswept until they are killed (#184)
@@ -49,7 +47,6 @@ lib/src/core/plugin_system/plugin_registry.dart	widening backlog: 17 measured mu
 lib/src/core/plugin_system/topological_sort.dart	widening backlog: 12 measured mutants, unswept until they are killed (#184)
 lib/src/core/plugin_system/zfa_plugin_contract.dart	widening backlog: 22 measured mutants, unswept until they are killed (#184)
 lib/src/core/transaction/conflict_detector.dart	widening backlog: 11 measured mutants, unswept until they are killed (#184)
-lib/src/core/transaction/file_operation.dart	widening backlog: 8 measured mutants, unswept until they are killed (#184)
 lib/src/core/transaction/generation_transaction.dart	widening backlog: 21 measured mutants, unswept until they are killed (#184)
 lib/src/core/transaction/pre_commit_pipeline.dart	widening backlog: 27 measured mutants, unswept until they are killed (#184)
 lib/src/emitters/bootstrap_ast_emitter.dart	widening backlog: 80 measured mutants, unswept until they are killed (#184)

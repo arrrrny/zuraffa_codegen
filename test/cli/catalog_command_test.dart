@@ -47,9 +47,33 @@ void main() {
     });
 
     test('without --json prints a human-readable listing', () async {
-      final code = await runner.run(['catalog'], out: out, err: err);
+      final listing = CliRunner()
+        ..add(
+          catalogCommand(
+            registry: PluginRegistry()
+              ..register(
+                _StubPlugin(
+                  'zfa.entity',
+                  provides: const {Capability.entity, Capability.repository},
+                ),
+              )
+              ..register(_StubPlugin('zfa.bare')),
+          ),
+        );
+      final code = await listing.run(['catalog'], out: out, err: err);
       expect(code, 0);
-      expect(out.toString(), contains('zfa.entity'));
+      expect(
+        out.toString(),
+        'zfa catalog — 2 plugin(s)\n'
+        '  zfa.bare  provides: (none)\n'
+        '  zfa.entity  provides: entity, repository\n',
+      );
+    });
+
+    test('--help documents the machine-readable flag', () async {
+      final code = await runner.run(['catalog', '--help'], out: out, err: err);
+      expect(code, 0);
+      expect(out.toString(), contains('machine-readable symbol set'));
     });
 
     test(

@@ -7,6 +7,8 @@ import 'package:zuraffa_codegen/src/emitters/bootstrap_ast_emitter.dart';
 import 'package:zuraffa_codegen/src/emitters/usecase_ast_emitter.dart';
 import 'package:zuraffa_codegen/src/factories/durable_storage_factory.dart';
 
+import '../support/zuraffa_core_gate.dart';
+
 /// Compiles-clean gate for the durable emitters (AGENTS.md rule 4, #79).
 ///
 /// `bootstrap_ast_emitter_test` and `usecase_ast_emitter_test` assert shape
@@ -34,6 +36,17 @@ void main() {
     markTestSkipped(
       'zuraffa_core package root not resolvable from package_config.json: '
       'the compiles-clean gate needs the resolved zuraffa_core dependency',
+    );
+    return;
+  }
+  // The annotation is a caret too, so a fresh resolve picks the newest one
+  // even when it is newer than the kernel's descriptor API. Pin the version
+  // this checkout resolved.
+  final zorphyAnnotationRoot = resolvedPackageRoot('zorphy_annotation');
+  if (zorphyAnnotationRoot == null) {
+    markTestSkipped(
+      'zorphy_annotation package root not resolvable from '
+      'package_config.json: the compiles-clean gate needs it',
     );
     return;
   }
@@ -289,7 +302,10 @@ final class ProbeOwner implements IdempotencyOwnerService {
       '  sqlite3: ^2.9.0\n'
       '  zorphy_annotation: ^3.0.3\n'
       '  zuraffa_core:\n'
-      '    path: ${coreRoot.path}\n',
+      '    path: ${coreRoot.path}\n'
+      'dependency_overrides:\n'
+      '  zorphy_annotation:\n'
+      '    path: ${zorphyAnnotationRoot.path}\n',
     );
     for (final entry in files.entries) {
       final file = File(p.join(temp.path, entry.key));
