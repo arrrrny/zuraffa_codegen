@@ -483,7 +483,10 @@ void storeAxisTests() {
       ]);
 
       expect(code, ExitProtocol.usage);
-      expect(err.toString(), contains('unknown persistence "hiveCe"'));
+      expect(
+        err.toString(),
+        contains('is not an allowed value for option "--persistence"'),
+      );
     });
 
     test('an axis before its step is a usage error', () async {

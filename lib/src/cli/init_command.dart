@@ -36,6 +36,7 @@ CliCommand initCommand({ZfaProcessManager? processManager}) {
       negatable: false,
       help: 'add the companion Flutter package to the scaffold',
     ),
+    acceptsPositionals: true,
     execute: (results, context) async => _run(results, context, processes),
   );
 }

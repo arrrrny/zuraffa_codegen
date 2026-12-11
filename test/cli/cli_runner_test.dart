@@ -28,6 +28,7 @@ void main() {
           CliCommand(
             name: 'make',
             usage: 'generate a feature',
+            acceptsPositionals: true,
             execute: (results, context) async {
               context.stdout.writeln('made ${results.rest.first}');
               return ExitProtocol.success;
@@ -209,6 +210,7 @@ void main() {
           CliCommand(
             name: 'make',
             usage: 'generate a feature',
+            acceptsPositionals: true,
             execute: (results, context) async {
               seenArgs = results.rest;
               return ExitProtocol.success;
@@ -276,6 +278,7 @@ void main() {
             CliCommand(
               name: 'make',
               usage: 'generate a feature',
+              acceptsPositionals: true,
               execute: (results, context) async {
                 seenArgs = results.rest;
                 seenCwd = context.cwd;

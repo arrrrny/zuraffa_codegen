@@ -37,6 +37,7 @@ CliCommand entityCommand() => CliCommand(
       configure: (parser) => parser
         ..addOption('from', help: 'base schema version (>= 1)')
         ..addOption('to', help: 'target schema version (> --from)'),
+      acceptsPositionals: true,
       execute: (results, context) => _runMigrate(results, context),
     ),
   ],

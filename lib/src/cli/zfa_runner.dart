@@ -113,7 +113,7 @@ final class _ArgsCommand extends Command<int> {
   String get description => node.usage;
 
   @override
-  bool get takesArguments => true;
+  bool get takesArguments => node.acceptsPositionals;
 
   @override
   void printUsage() => _out.writeln(usage);

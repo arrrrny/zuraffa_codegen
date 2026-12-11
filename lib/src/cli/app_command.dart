@@ -36,6 +36,7 @@ CliCommand appCommand() => CliCommand(
       help: 'overwrite files that already exist',
     )
     ..addFlag('json', negatable: false, help: 'print the plan as JSON'),
+  acceptsPositionals: true,
   execute: (results, context) async {
     if (results.rest.isNotEmpty) {
       throw CliUsageException(

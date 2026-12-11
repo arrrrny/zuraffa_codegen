@@ -14,11 +14,13 @@ void main() {
   CliCommand leaf(
     String name, {
     void Function(ArgParser parser)? configure,
+    bool acceptsPositionals = false,
     Future<int> Function(ArgResults results, CliRunContext context)? execute,
   }) => CliCommand(
     name: name,
     usage: 'the $name operation',
     configure: configure,
+    acceptsPositionals: acceptsPositionals,
     execute: execute ?? (_, _) async => ExitProtocol.success,
   );
 
@@ -34,6 +36,7 @@ void main() {
           children: [
             leaf(
               'child',
+              acceptsPositionals: true,
               configure: (parser) => parser
                 ..addFlag('json', negatable: false)
                 ..addOption('spec'),

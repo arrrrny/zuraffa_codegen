@@ -53,6 +53,7 @@ CliCommand makeCommand({String? root}) => CliCommand(
   name: 'make',
   usage: 'run one plugin atomically, chainable with --then (--check to verify)',
   configure: _configureMake,
+  acceptsPositionals: true,
   execute: (results, context) => _run(results, context, root: root),
 );
 

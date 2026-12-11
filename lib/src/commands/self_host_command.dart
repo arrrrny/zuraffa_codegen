@@ -70,7 +70,7 @@ void _configureSelfHost(ArgParser parser, {bool verify = false}) {
       'axes',
       help:
           'comma-separated axis selection (capability, persistence, link, '
-          'di, testing, route, sync; absent = all)',
+          'di, testing, route, sync; absent = all seven)',
     );
   if (verify) {
     parser.addFlag(

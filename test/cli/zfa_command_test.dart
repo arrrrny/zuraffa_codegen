@@ -20,6 +20,7 @@ void main() {
     final command = CliCommand(
       name: 'make',
       usage: 'generate a feature',
+      acceptsPositionals: true,
       configure: (parser) => parser
         ..addFlag('json', negatable: false)
         ..addOption('spec'),
@@ -59,11 +60,12 @@ void main() {
 
       expect(code, ExitProtocol.success);
       expect(ran, isFalse);
-      expect(out.toString().trim(), 'generate a feature');
+      expect(out.toString(), startsWith('generate a feature'));
+      expect(out.toString(), contains('--help'));
     });
   }
 
-  test('an undeclared flag is a parse error, not silently ignored', () {
+  test('an undeclared flag is a usage exception, not silently ignored', () {
     final command = CliCommand(
       name: 'make',
       usage: 'generate a feature',
@@ -72,7 +74,13 @@ void main() {
 
     expect(
       () => command.run(['--bogus'], context()),
-      throwsA(isA<ArgParserException>()),
+      throwsA(
+        isA<CliUsageException>().having(
+          (error) => error.message,
+          'message',
+          contains('Could not find an option named "--bogus"'),
+        ),
+      ),
     );
   });
 
@@ -110,5 +118,80 @@ void main() {
 
     expect(parent.children, [child]);
     expect(() => parent.children.add(child), throwsUnsupportedError);
+  });
+
+  test('run dispatches a leading child, which owns its own flags', () async {
+    final out = StringBuffer();
+    final parent = CliCommand(
+      name: 'entity',
+      usage: 'entity subcommands',
+      execute: (_, _) async => ExitProtocol.success,
+      children: [
+        CliCommand(
+          name: 'migrate',
+          usage: 'migrate an entity',
+          configure: (parser) => parser.addOption('from'),
+          execute: (results, _) async {
+            out.writeln('migrate from ${results['from']}');
+            return ExitProtocol.success;
+          },
+        ),
+      ],
+    );
+
+    final code = await parent.run(['migrate', '--from', '2'], context());
+
+    expect(code, ExitProtocol.success);
+    expect(out.toString().trim(), 'migrate from 2');
+  });
+
+  test('run parses its own flags before dispatching a child', () async {
+    final out = StringBuffer();
+    final parent = CliCommand(
+      name: 'proof',
+      usage: 'proof operations',
+      configure: (parser) => parser.addFlag('json', negatable: false),
+      execute: (_, _) async => ExitProtocol.success,
+      children: [
+        CliCommand(
+          name: 'check',
+          usage: 'check the tree',
+          execute: (_, _) async {
+            out.writeln('checked');
+            return ExitProtocol.success;
+          },
+        ),
+      ],
+    );
+
+    final code = await parent.run(['--json', 'check'], context());
+
+    expect(code, ExitProtocol.success);
+    expect(out.toString().trim(), 'checked');
+  });
+
+  test('an unknown subcommand is a usage error with a fix line', () async {
+    final err = StringBuffer();
+    final parent = CliCommand(
+      name: 'entity',
+      usage: 'entity subcommands',
+      execute: (_, _) async => ExitProtocol.success,
+      children: [
+        CliCommand(
+          name: 'migrate',
+          usage: 'migrate an entity',
+          execute: (_, _) async => ExitProtocol.success,
+        ),
+      ],
+    );
+
+    final code = await parent.run(['destroy'], context(err: err));
+
+    expect(code, ExitProtocol.usage);
+    expect(
+      err.toString(),
+      contains('Could not find a subcommand named "destroy"'),
+    );
+    expect(err.toString(), contains('--> fix:'));
   });
 }

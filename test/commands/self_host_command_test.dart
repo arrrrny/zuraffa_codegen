@@ -249,7 +249,7 @@ void main() {
     );
 
     expect(code, ExitProtocol.usage);
-    expect(err.toString(), contains('unexpected argument extra'));
+    expect(err.toString(), contains('does not take any arguments'));
   });
 
   test('the --flag=value form is accepted', () async {
@@ -458,7 +458,7 @@ void main() {
         ),
         ExitProtocol.usage,
       );
-      expect(err.toString(), contains('missing value after --axes'));
+      expect(err.toString(), contains('Missing argument for "--axes"'));
 
       expect(
         await run([
