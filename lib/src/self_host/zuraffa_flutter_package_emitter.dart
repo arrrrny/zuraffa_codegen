@@ -17,10 +17,8 @@ import 'package:zuraffa_codegen/src/version.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
+import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
-
-/// The Flutter widgets runtime the bridge widgets are built on.
-const String _flutterWidgets = 'package:flutter/widgets.dart';
 
 /// Emits the `zuraffa_flutter` Layer 3 package from a [Manifest].
 final class ZuraffaFlutterPackageEmitter {
@@ -96,54 +94,11 @@ final class ZuraffaFlutterPackageEmitter {
   }
 
   /// One Flutter bridge widget, e.g. `CleanView`.
+  ///
+  /// The bridge's real contract lives in [flutterBridgeLibrary] (issue #489):
+  /// this emitter owns the file header and the path, never the widget body.
   String _bridge(Manifest manifest, WidgetBridgeDescriptor bridge) {
-    final spec = Library((lib) {
-      lib.directives.add(Directive.import(_flutterWidgets));
-      lib.body.add(
-        Class((b) {
-          b.name = bridge.widgetClass;
-          b.modifier = ClassModifier.final$;
-          b.extend = refer('StatelessWidget');
-          b.docs.add('/// ${bridge.widgetClass} bridge widget (Layer 3).');
-          b.constructors.add(
-            Constructor((c) {
-              c.constant = true;
-              c.optionalParameters.add(
-                Parameter(
-                  (p) => p
-                    ..name = 'builder'
-                    ..toThis = true
-                    ..named = true
-                    ..required = true,
-                ),
-              );
-            }),
-          );
-          b.fields.add(
-            Field((f) {
-              f.name = 'builder';
-              f.type = refer('WidgetBuilder');
-              f.modifier = FieldModifier.final$;
-            }),
-          );
-          b.methods.add(
-            Method((m) {
-              m.name = 'build';
-              m.returns = refer('Widget');
-              m.annotations.add(refer('override'));
-              m.requiredParameters.add(
-                Parameter(
-                  (p) => p
-                    ..name = 'context'
-                    ..type = refer('BuildContext'),
-                ),
-              );
-              m.body = Code('return builder(context);');
-            }),
-          );
-        }),
-      );
-    });
+    final spec = flutterBridgeLibrary(bridge);
     return _withHeader(manifest, CodeBuilderFactory.emit(spec));
   }
 

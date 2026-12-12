@@ -2,6 +2,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/repository_patterns.dart';
+import 'package:zuraffa_codegen/src/core/builder/shared/entity_key.dart';
 
 String emit(Method method) => CodeBuilderFactory.emit(
   Class(
@@ -15,8 +16,8 @@ String emit(Method method) => CodeBuilderFactory.emit(
 
 void main() {
   group('RepositoryPatterns — context-last CRUD & reactive query methods', () {
-    test('getById returns Future<Result<Entity, AppFailure>>', () {
-      final out = emit(RepositoryPatterns.getById('User'));
+    test('the point read returns Future<Result<Entity, AppFailure>>', () {
+      final out = emit(RepositoryPatterns.pointRead('User'));
       expect(out, contains('Future<Result<User, AppFailure>> getById('));
       expect(out, contains('String id'));
       expect(out, contains('ZfaContext ctx'));
@@ -41,7 +42,7 @@ void main() {
       expect(out, contains('User entity'));
     });
 
-    test('patch takes an id and a ZorphyPatch delta', () {
+    test('patch takes a key and a ZorphyPatch delta', () {
       final out = emit(RepositoryPatterns.patch('User'));
       expect(out, contains('Future<Result<User, AppFailure>> patch('));
       expect(out, contains('String id'));
@@ -53,6 +54,26 @@ void main() {
       expect(out, contains('Future<Result<void, AppFailure>> delete('));
       expect(out, contains('String id'));
     });
+
+    test(
+      'a composite key is one typed argument on every addressing method',
+      () {
+        final key = EntityKey(
+          type: 'ListingKey',
+          components: ['sellerId', 'sku'],
+        );
+
+        final read = emit(RepositoryPatterns.pointRead('Listing', key: key));
+        expect(read, contains('getByKey(ListingKey id'));
+        expect(read, isNot(contains('getById')));
+
+        final patch = emit(RepositoryPatterns.patch('Listing', key: key));
+        expect(patch, contains('ListingKey id'));
+
+        final delete = emit(RepositoryPatterns.delete('Listing', key: key));
+        expect(delete, contains('ListingKey id'));
+      },
+    );
 
     test('crudMethods returns all six methods in order', () {
       final methods = RepositoryPatterns.crudMethods('User');

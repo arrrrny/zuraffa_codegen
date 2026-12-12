@@ -2,6 +2,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/store_binding_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/shared/entity_key.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 
 /// The store-binding emitter (zuraffa_codegen#231).
@@ -85,7 +86,11 @@ void main() {
 
     test('--sync keys the outbox by the principal-key type it is given', () {
       final source = emit(
-        StoreBindingFactory.dataSource('Product', sync: true, keyType: 'int'),
+        StoreBindingFactory.dataSource(
+          'Product',
+          sync: true,
+          key: const EntityKey.scalar('int'),
+        ),
       );
 
       expect(source, contains('ZfaSyncOutbox<Product, int>? outbox'));
@@ -398,7 +403,7 @@ void main() {
 
   group('outbox codec', () {
     test('binds the descriptor key codec and the generated patch codec', () {
-      final source = emit(StoreBindingFactory.outboxCodec('Product', 'String'))
+      final source = emit(StoreBindingFactory.outboxCodec('Product', const EntityKey.scalar()))
           .replaceAll(RegExp(r'\s+'), ' ');
 
       expect(
@@ -415,7 +420,7 @@ void main() {
     });
 
     test('delegates every ZfaOutboxCodec member', () {
-      final source = emit(StoreBindingFactory.outboxCodec('Product', 'String'))
+      final source = emit(StoreBindingFactory.outboxCodec('Product', const EntityKey.scalar()))
           .replaceAll(RegExp(r'\s+'), ' ');
 
       for (final signature in <String>[
@@ -429,8 +434,8 @@ void main() {
     });
 
     test('is byte-deterministic', () {
-      final first = emit(StoreBindingFactory.outboxCodec('Product', 'String'));
-      final second = emit(StoreBindingFactory.outboxCodec('Product', 'String'));
+      final first = emit(StoreBindingFactory.outboxCodec('Product', const EntityKey.scalar()));
+      final second = emit(StoreBindingFactory.outboxCodec('Product', const EntityKey.scalar()));
 
       expect(second, first);
     });

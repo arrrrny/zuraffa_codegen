@@ -42,6 +42,7 @@
     <file>lib/src/core/builder/patterns/service_patterns.dart</file>
     <file>lib/src/core/builder/patterns/usecase_patterns.dart</file>
     <file>lib/src/core/builder/patterns/vpc_patterns.dart</file>
+    <file>lib/src/core/builder/shared/entity_key.dart</file>
     <file>lib/src/core/builder/shared/zfa_references.dart</file>
     <file>lib/src/core/context/file_system.dart</file>
     <file>lib/src/core/generation/generation_context.dart</file>
@@ -88,6 +89,7 @@
     <file>lib/src/plugins/theme/theme_plugin.dart</file>
     <file>lib/src/plugins/tui/tui_plugin.dart</file>
     <file>lib/src/plugins/usecase/usecase_plugin.dart</file>
+    <file>lib/src/plugins/usecase/usecase_test_emitter.dart</file>
     <file>lib/src/plugins/view/view_plugin.dart</file>
     <!-- The consumer-application auditor (#230). Graded by `test/proof`, which
          the command below runs: it is the file ZFA015-ZFA018's acceptance

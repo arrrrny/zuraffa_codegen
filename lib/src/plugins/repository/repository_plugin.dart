@@ -7,6 +7,7 @@ import 'package:code_builder/code_builder.dart';
 
 import '../../core/builder/factories/repository_factory.dart';
 import '../../core/builder/factories/store_binding_factory.dart';
+import '../../core/builder/shared/entity_key.dart';
 import '../../core/builder/shared/naming.dart';
 import '../../core/builder/shared/spec_library.dart';
 import '../../core/generation/generation_context.dart';
@@ -30,7 +31,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
     this.store = false,
     this.persistence,
     this.sync = false,
-    this.keyType = 'String',
+    this.key = const EntityKey.scalar(),
   });
 
   /// The entity type names to emit repositories for.
@@ -47,10 +48,11 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
 
   /// The Dart type of the entity's principal key.
   ///
-  /// The outbox is generic over the entity AND its key type, so this is what
-  /// narrows `ZfaSyncOutbox<Entity, Object>` to the real key and lets the
-  /// generated `<Entity>OutboxCodec` implement `ZfaOutboxCodec<Entity, K>`.
-  final String keyType;
+  /// The repository addresses one row by this key, and the outbox is generic
+  /// over the entity AND it, so this is what narrows
+  /// `ZfaSyncOutbox<Entity, Object>` to the real key and lets the generated
+  /// `<Entity>OutboxCodec` implement `ZfaOutboxCodec<Entity, K>`.
+  final EntityKey key;
 
   @override
   String get id => 'repository';
@@ -87,7 +89,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
       spec: Library(
         (b) => b
           ..directives.add(Directive.import('../entities/$path/$path.dart'))
-          ..body.add(RepositoryFactory.repositoryInterface(entity)),
+          ..body.add(RepositoryFactory.repositoryInterface(entity, key: key)),
       ),
     );
     if (!storeBound) return;
@@ -104,11 +106,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
             ),
           ])
           ..body.add(
-            StoreBindingFactory.dataSource(
-              entity,
-              sync: sync,
-              keyType: keyType,
-            ),
+            StoreBindingFactory.dataSource(entity, sync: sync, key: key),
           ),
       ),
     );
@@ -122,7 +120,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
               Directive.import(SpecUrls.zuraffaCore),
               Directive.import('../domain/entities/$path/$path.dart'),
             ])
-            ..body.add(StoreBindingFactory.outboxCodec(entity, keyType)),
+            ..body.add(StoreBindingFactory.outboxCodec(entity, key)),
         ),
       );
     }
@@ -144,7 +142,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
               entity,
               mechanism,
               sync: sync,
-              keyType: keyType,
+              key: key,
             ),
           ),
       ),
