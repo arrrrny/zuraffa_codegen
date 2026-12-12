@@ -2,7 +2,9 @@ import 'dart:io';
 
 import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/repository_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/service_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
@@ -20,6 +22,13 @@ import '../../../support/zuraffa_core_gate.dart';
 /// The structural compiles-clean gate lives in
 /// `test/plugins/emitted_dart_validity_test.dart`.
 String emit(Spec spec) => CodeBuilderFactory.emit(spec);
+
+/// The SDK floor the throwaway compile package declares, read from this
+/// repository's own `pubspec.yaml` so it cannot rot on the next bump.
+String repoSdkConstraint() {
+  final pubspec = loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
+  return (pubspec['environment'] as YamlMap)['sdk'] as String;
+}
 
 void main() {
   group('UseCaseFactory golden emission', () {
@@ -180,11 +189,12 @@ final class CameraCameraProvider implements CameraService {
           "import 'package:zuraffa_core/zuraffa_core.dart';\n\n"
               "import 'support.dart';",
         );
+        expect(withSupport, contains("import 'support.dart';"));
 
         File('${temp.path}/pubspec.yaml').writeAsStringSync(
           'name: zcg_factory_golden\n'
           'environment:\n'
-          '  sdk: ^3.14.0\n'
+          '  sdk: ${repoSdkConstraint()}\n'
           'dependencies:\n'
           '  zuraffa_core:\n'
           '    path: ${coreRoot.path}\n',
@@ -237,5 +247,87 @@ abstract interface class CameraBackend {
       },
       timeout: const Timeout(Duration(minutes: 3)),
     );
+
+    test('the emitted repository data source analyzes clean against the real '
+        'kernel', () async {
+      final coreRoot = zuraffaCorePackageRoot();
+      if (coreRoot == null) {
+        markTestSkipped(
+          'zuraffa_core package root not resolvable from '
+          'package_config.json: the compiles-clean golden needs the '
+          'resolved dependency',
+        );
+        return;
+      }
+
+      final contract = emit(RepositoryFactory.repositoryInterface('User'));
+      final dataSource = emit(RepositoryFactory.dataSource('User', 'Remote'));
+
+      File('${temp.path}/pubspec.yaml').writeAsStringSync(
+        'name: zcg_factory_golden\n'
+        'environment:\n'
+        '  sdk: ${repoSdkConstraint()}\n'
+        'dependencies:\n'
+        '  zuraffa_core:\n'
+        '    path: ${coreRoot.path}\n',
+      );
+      Directory('${temp.path}/lib').createSync();
+      File('${temp.path}/lib/support.dart').writeAsStringSync(r'''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+final class User implements ZorphyEntityBase<String> {
+  const User(this.id);
+
+  final String id;
+
+  static User fromWire(Object? raw) => User((raw as Map)['id'] as String);
+
+  Object? toWire() => {'id': id};
+}
+
+final class RemoteBackend {
+  Future<Object?> read(String path) async => null;
+
+  Future<List<Object?>> query(ZfaQuery<User> query) async => const [];
+
+  Stream<List<Object?>> watch(ZfaQuery<User> query) => const Stream.empty();
+
+  Future<Object?> write(Object? wire) async => wire;
+
+  Future<Object?> patch(String id, ZorphyPatch<User> delta) async => null;
+
+  Future<void> delete(String id) async {}
+}
+''');
+      File('${temp.path}/lib/user_repository.dart')
+          .writeAsStringSync("import 'support.dart';\n\n$contract");
+      File('${temp.path}/lib/remote_user_data_source.dart').writeAsStringSync(
+        "import 'support.dart';\nimport 'user_repository.dart';\n\n"
+        '$dataSource',
+      );
+
+      final get = await Process.run(Platform.resolvedExecutable, <String>[
+        'pub',
+        'get',
+      ], workingDirectory: temp.path);
+      expect(
+        get.exitCode,
+        0,
+        reason: 'dart pub get failed:\n${get.stdout}\n${get.stderr}',
+      );
+
+      final analyze = await Process.run(Platform.resolvedExecutable, <String>[
+        'analyze',
+        '--fatal-infos',
+      ], workingDirectory: temp.path);
+      expect(
+        analyze.exitCode,
+        0,
+        reason:
+            'dart analyze --fatal-infos rejected the emitted repository '
+            'data source:\n${analyze.stdout}\n${analyze.stderr}',
+      );
+    }, timeout: const Timeout(Duration(minutes: 3)));
   });
 }
