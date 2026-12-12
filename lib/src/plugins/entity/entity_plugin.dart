@@ -185,7 +185,7 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
     final pubspec = _pubspec(context);
     final packageName = _packageName(pubspec);
     final flutter = _isFlutterPackage(pubspec);
-    final importsByPath = await _importsByPath(byPath, packageName);
+    final typeImports = await _importsByPath(byPath, packageName);
     final operations = <FileOperation>[
       for (final entry in byPath.entries) ...[
         FileOperation.create(
@@ -194,7 +194,7 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
             _library(
               entry.key,
               entry.value,
-              importsByPath[entry.key] ?? const <String>[],
+              typeImports.imports[entry.key] ?? const <String>[],
             ),
           ),
         ),
@@ -226,7 +226,10 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
           ),
       ],
     ];
-    return GenerationPlan(operations: operations);
+    return GenerationPlan(
+      operations: operations,
+      diagnostics: typeImports.diagnostics,
+    );
   }
 
   /// The session root's parsed `pubspec.yaml`, or `null` when it is absent,
@@ -318,14 +321,22 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
     );
   }
 
-  /// The import URIs each emitted library needs, keyed by output path.
+  /// The import URIs each emitted library needs, keyed by output path, plus
+  /// the diagnostics for referenced types that no import can satisfy.
   ///
   /// A field type declared under the consumer package's `lib/` is resolved to
   /// its declaring library (#498), so a sibling entity becomes a real import
   /// instead of an undefined class in the generated part. Explicit
   /// [EntitySpec.imports] come first (declared order, deduplicated), then the
   /// resolved URIs, sorted, so the output is deterministic.
-  Future<Map<String, List<String>>> _importsByPath(
+  ///
+  /// A name no library under `lib/` declares is reported as a diagnostic
+  /// instead of being dropped silently: the emitted part would name an
+  /// undefined class (the original #498 failure) and the user would only learn
+  /// it from `dart analyze` on the output. The fix is the spec `imports` escape
+  /// hatch, so the diagnostic points at it.
+  Future<({Map<String, List<String>> imports, List<String> diagnostics})>
+  _importsByPath(
     Map<String, List<EntitySpec>> byPath,
     String? packageName,
   ) async {
@@ -338,9 +349,17 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
         : await TypeLibraryResolver(root: projectRoot).resolve(requested);
 
     final out = <String, List<String>>{};
+    final diagnostics = <String>[];
     for (final entry in byPath.entries) {
       final group = entry.value;
+      final referenced = _referencedTypeNames(group);
       final explicit = <String>[for (final entity in group) ...entity.imports];
+      // The resolver answers package URIs while a spec may list an import
+      // relatively (the documented escape-hatch form), so a raw string check
+      // would never let a relative import select an ambiguous declaration.
+      final explicitForms = <String>{
+        for (final uri in explicit) ..._uriForms(uri, entry.key, packageName),
+      };
       final seen = <String>{SpecUrls.zorphyAnnotation};
       final uris = <String>[];
       for (final uri in explicit) {
@@ -359,10 +378,10 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
           ? null
           : _packageUriOf(entry.key, packageName);
       final resolved = <String>[];
-      for (final name in _referencedTypeNames(group).difference(local)) {
+      for (final name in referenced.difference(local)) {
         final ambiguous = resolution?.ambiguous[name];
         if (ambiguous != null) {
-          final chosen = ambiguous.where(explicit.contains).toSet();
+          final chosen = ambiguous.where(explicitForms.contains).toSet();
           if (chosen.length != 1) {
             throw ZfaMisuseError(
               'entity "${group.map((entity) => entity.name).join(', ')}" '
@@ -377,16 +396,53 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
           continue;
         }
         final uri = resolution?.imports[name];
-        if (uri == null || uri == ownUri || seen.contains(uri)) continue;
+        if (uri == null ||
+            uri == ownUri ||
+            seen.contains(uri) ||
+            explicitForms.contains(uri)) {
+          continue;
+        }
         resolved.add(uri);
       }
       resolved.sort();
       for (final uri in resolved) {
-        if (seen.add(uri)) uris.add(uri);
+        if (!explicitForms.contains(uri) && seen.add(uri)) uris.add(uri);
+      }
+      final owners = group.map((entity) => entity.name).join(', ');
+      for (final name in resolution?.unresolved ?? const <String>[]) {
+        if (local.contains(name) || !referenced.contains(name)) continue;
+        diagnostics.add(
+          'entity "$owners" references "$name", which no library under lib/ '
+          'declares: add its declaring import to the spec "imports" list',
+        );
       }
       out[entry.key] = uris;
     }
-    return out;
+    return (imports: out, diagnostics: diagnostics);
+  }
+
+  /// Every form [uri] is recognized by: as written, plus the package URI a
+  /// relative import resolves to inside this package.
+  ///
+  /// The resolver reports package URIs, while a spec may list an import
+  /// relatively (`../navigation_state/navigation_state.dart`), so matching an
+  /// explicit import against a resolution needs both spellings of the same
+  /// library.
+  static Set<String> _uriForms(
+    String uri,
+    String libraryPath,
+    String? packageName,
+  ) {
+    final forms = <String>{uri};
+    if (packageName == null || uri.startsWith('package:')) return forms;
+    final parsed = Uri.tryParse(uri);
+    if (parsed == null || parsed.hasScheme) return forms;
+    final target = p.posix.normalize(
+      p.posix.join(p.posix.dirname(libraryPath), uri),
+    );
+    if (!p.isWithin('lib', target)) return forms;
+    forms.add(_packageUriOf(target, packageName));
+    return forms;
   }
 
   /// The package URI of the library at [path], e.g.

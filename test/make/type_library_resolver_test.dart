@@ -73,6 +73,17 @@ void main() {
     expect(resolution.ambiguous, isEmpty);
   });
 
+  test('a dart:core name is never requested, so nothing is scanned', () async {
+    // `String`, `List` and `DateTime` are visible without an import: no
+    // library declares them and none ever needs to, so they must not reach
+    // the resolution request (zuraffa_codegen#499 review).
+    final resolution = await resolve(['String', 'List', 'DateTime', 'Future']);
+
+    expect(resolution.imports, isEmpty);
+    expect(resolution.unresolved, isEmpty);
+    expect(resolution.ambiguous, isEmpty);
+  });
+
   test('reports a name two libraries declare as ambiguous', () async {
     _write(consumer, 'lib/src/a/product.dart', 'final class Product {}\n');
     _write(consumer, 'lib/src/b/product.dart', 'final class Product {}\n');
