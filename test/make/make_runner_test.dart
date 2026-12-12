@@ -217,6 +217,53 @@ void main() {
   );
 
   test(
+    'a closure emits the missing half of a partially-present entity',
+    () async {
+      // zuraffa_codegen#543: the reuse check dropped the whole synthesized step
+      // on the FIRST existing create target, so an entity whose paired test had
+      // been deleted was reported as reused and its test never regenerated.
+      final seeded = await runMake(
+        steps: [parseStepToken('entity:Product')],
+        root: temp.path,
+      );
+      expect(seeded.exitCode, ExitProtocol.success);
+      final pairedTest = File(
+        '${temp.path}/test/domain/entities/product/product_test.dart',
+      );
+      expect(pairedTest.existsSync(), isTrue);
+      pairedTest.deleteSync();
+
+      final outcome = await runMake(
+        steps: [
+          MakeStep(
+            plugin: 'repository',
+            target: 'Product',
+            spec: const {
+              'store': true,
+              'sync': true,
+              'persistence': 'sqlite',
+              'fields': {'id': 'String'},
+            },
+          ),
+        ],
+        root: temp.path,
+      );
+
+      expect(outcome.exitCode, ExitProtocol.success);
+      expect(
+        outcome.diagnostics.join('\n'),
+        contains('reused existing entity:Product'),
+      );
+      expect(
+        outcome.operations.map((o) => o.path),
+        contains('test/domain/entities/product/product_test.dart'),
+        reason: 'only the create targets already on disk are reused',
+      );
+      expect(pairedTest.existsSync(), isTrue);
+    },
+  );
+
+  test(
     'an operator-named entity step still conflicts with an existing file',
     () async {
       final seeded = await runMake(
