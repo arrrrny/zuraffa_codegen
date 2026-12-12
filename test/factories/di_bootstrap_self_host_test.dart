@@ -580,9 +580,10 @@ final class ZuraffaBootstrap {
 
   /// Composes the application root and resumes interrupted durable work.
   ///
-  /// Recovery time is read from `ZfaContext.clock`, so passing a
-  /// `ZfaVirtualClock` drives it deterministically with no wall-clock
-  /// timer (#493).
+  /// Recovery durations are read from `ZfaContext.clock`, so passing a
+  /// `ZfaVirtualClock` drives them deterministically. The per-task
+  /// deadline is still a real-time bound (`Future.timeout` schedules a
+  /// real timer) (#493).
   static Future<Result<ZuraffaBootstrap, AppFailure>> run({
     required List<ZorphyEntityDescriptor> descriptors,
     required ZfaPersistenceDescriptor persistence,
@@ -739,9 +740,12 @@ final class ZuraffaBootstrap {
                       },
                     );
               } finally {
-                durationsMillis[record.taskId] = effectiveContext.clock.now
+                final taskElapsedMillis = effectiveContext.clock.now
                     .difference(taskStartedAt)
                     .inMilliseconds;
+                durationsMillis[record.taskId] = taskElapsedMillis < 0
+                    ? 0
+                    : taskElapsedMillis;
               }
             }),
         ],
@@ -805,15 +809,16 @@ final class ZuraffaBootstrap {
       final syncOutboxPending = sync == null
           ? 0
           : (await outboxStorage.readPending()).length;
+      final elapsedMillis = effectiveContext.clock.now
+          .difference(startedAt)
+          .inMilliseconds;
       final startupReport = ZfaStartupReport(
         recoveredTasks: recoveredTasks,
         failedRecoveries: failedRecoveries,
         waitingTasks: waitingTasks,
         hydratedEntities: hydratedEntities,
         syncOutboxPending: syncOutboxPending,
-        durationMillis: effectiveContext.clock.now
-            .difference(startedAt)
-            .inMilliseconds,
+        durationMillis: elapsedMillis < 0 ? 0 : elapsedMillis,
       );
       return Ok<ZuraffaBootstrap, AppFailure>(
         ZuraffaBootstrap._(
@@ -947,7 +952,11 @@ String _processOwnerId() {
 String _bootId() {
   final boot = File('/proc/sys/kernel/random/boot_id');
   if (boot.existsSync()) {
-    return boot.readAsStringSync().trim();
+    try {
+      return boot.readAsStringSync().trim();
+    } on FileSystemException {
+      // procfs masked/unreadable: use the boot-unique fallback below.
+    }
   }
   return DateTime.now().microsecondsSinceEpoch.toRadixString(16);
 }

@@ -126,12 +126,42 @@ void main() {
       expect(emitted, contains("'\${Platform.localHostname}-\$pid-"));
       expect(emitted, isNot(contains('pid.toString()')));
 
-      // Recovery time comes from the context clock, so a ZfaVirtualClock
-      // drives it and no wall-clock Stopwatch/Timer is emitted (#493).
-      expect(emitted, contains('ZfaVirtualClock'));
-      expect(emitted, contains('effectiveContext.clock.now'));
+      // Recovery durations come from the context clock, so a ZfaVirtualClock
+      // drives them; assert the reads themselves, not the doc text that names
+      // the clock (#493 review). No Stopwatch/Timer is emitted. Whitespace is
+      // tolerated because the emitter formats its output.
+      expect(
+        emitted,
+        contains('final startedAt = effectiveContext.clock.now;'),
+      );
+      expect(
+        emitted,
+        matches(RegExp(r'clock\.now\s*\.difference\(taskStartedAt\)')),
+      );
+      expect(
+        emitted,
+        matches(RegExp(r'clock\.now\s*\.difference\(startedAt\)')),
+      );
       expect(emitted, isNot(contains('Stopwatch()')));
       expect(emitted, isNot(contains('Timer(')));
+      // A masked/unreadable procfs entry falls back instead of failing the
+      // whole bootstrap out of run's wiring (#493 review).
+      expect(emitted, contains('on FileSystemException'));
+      expect(
+        emitted,
+        contains('DateTime.now().microsecondsSinceEpoch.toRadixString(16)'),
+      );
+      // A backward clock step cannot report a negative duration.
+      expect(
+        emitted,
+        matches(
+          RegExp(r'taskElapsedMillis < 0\s*\?\s*0\s*:\s*taskElapsedMillis'),
+        ),
+      );
+      expect(
+        emitted,
+        matches(RegExp(r'elapsedMillis < 0\s*\?\s*0\s*:\s*elapsedMillis')),
+      );
 
       // Storage lock cleanup on initialization error and dispose().
       expect(emitted, contains('await closeStorage();'));
