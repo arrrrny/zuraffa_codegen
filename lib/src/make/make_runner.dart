@@ -12,6 +12,9 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 
 import '../cli/cli_runner.dart';
 import '../core/context/file_system.dart';
@@ -68,6 +71,7 @@ Future<MakeOutcome> runMake({
     registry: registry,
     withDeps: withDeps,
     diagnostics: diagnostics,
+    root: root,
   );
   final ordered = _order(closure.steps, registry: registry);
 
@@ -202,6 +206,7 @@ List<String> _planLines(
   required PluginRegistry registry,
   required bool withDeps,
   required List<String> diagnostics,
+  String? root,
 }) {
   if (!withDeps) {
     return (steps: steps, synthesized: const <String>{});
@@ -224,10 +229,15 @@ List<String> _planLines(
     for (final capability in dependsById[step.plugin] ?? const <Capability>{}) {
       final provider = providerByCapability[capability];
       if (provider == null || byPlugin.containsKey(provider)) continue;
-      final added = MakeStep(
-        plugin: provider,
-        target: dependencyTargetFor(providerId: provider, step: step),
-      );
+      final target = dependencyTargetFor(providerId: provider, step: step);
+      // A dependency whose artifact already exists is reused, never re-planned:
+      // re-emitting it conflicts with the existing declaration and rolls the
+      // whole atomic step back (arrrrny/zuraffa_codegen#540).
+      if (root != null && target != null && _artifactExists(provider, target, root)) {
+        diagnostics.add('reused existing $provider:$target (--with-deps)');
+        continue;
+      }
+      final added = MakeStep(plugin: provider, target: target);
       byPlugin[provider] = MakeStep(
         plugin: added.plugin,
         target: added.target,
