@@ -53,7 +53,10 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
     case 'usecase':
       return UseCasePlugin(usecases: [_useCaseSpec(step)], root: root);
     case 'state':
-      return StatePlugin(target: _requireTarget(step));
+      return StatePlugin(
+        target: _requireTarget(step),
+        entityPath: _trimmed(step.spec['entityPath']),
+      );
     case 'di':
       return DiPlugin(entities: [_diEntity(step)]);
     case 'package':

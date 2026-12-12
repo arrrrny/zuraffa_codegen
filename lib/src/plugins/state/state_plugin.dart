@@ -17,6 +17,7 @@
 library;
 
 import 'package:code_builder/code_builder.dart';
+import 'package:path/path.dart' as p;
 
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/patterns/vpc_patterns.dart';
@@ -35,10 +36,21 @@ class StatePlugin extends ZuraffaCodegenPlugin {
   /// emits the colocated `_domain_state.zfa.dart` / `_ui_state.zfa.dart` parts
   /// under the feature directory. Without it the plugin is the registry's
   /// catalog-only entry and plans nothing.
-  StatePlugin({this.target});
+  StatePlugin({this.target, this.entityPath});
 
   /// The entity the state pair is built for, e.g. `'Product'`.
   final String? target;
+
+  /// The entity library this state pair imports, relative to the package root.
+  ///
+  /// Defaults to [defaultEntityPath]; a `zfa make entity --spec
+  /// '{"path": …}'` override is passed through here so the emitted import
+  /// follows the entity instead of dangling on the default layout.
+  final String? entityPath;
+
+  /// The default entity library location for [entity].
+  static String defaultEntityPath(String entity) =>
+      'lib/src/domain/entities/${snakeCase(entity)}/${snakeCase(entity)}.dart';
 
   @override
   String get id => 'state';
@@ -61,10 +73,7 @@ class StatePlugin extends ZuraffaCodegenPlugin {
     final entity = target;
     if (entity == null) return const GenerationPlan();
     final feature = VpcFeature(entity: entity, feature: snakeCase(entity));
-    final files = buildFiles(
-      feature,
-      directory: 'lib/src/features/${snakeCase(entity)}',
-    );
+    final files = buildFiles(feature, directory: featureDirectory(feature));
     return GenerationPlan(
       operations: [
         for (final entry in files.entries)
@@ -146,13 +155,21 @@ class StatePlugin extends ZuraffaCodegenPlugin {
     );
   }
 
+  /// The feature directory the state pair is colocated in.
+  static String featureDirectory(VpcFeature feature) =>
+      'lib/src/features/${feature.feature}';
+
   /// Emits the domain-state class as a standalone compilation unit.
-  String emitDomainState(VpcFeature feature) =>
-      CodeBuilderFactory.emit(libraryOf([domainStateClass(feature)], feature));
+  String emitDomainState(VpcFeature feature, {String? directory}) =>
+      CodeBuilderFactory.emit(
+        libraryOf([domainStateClass(feature)], feature, directory: directory),
+      );
 
   /// Emits the UI-state class as a standalone compilation unit.
-  String emitUiState(VpcFeature feature) =>
-      CodeBuilderFactory.emit(libraryOf([uiStateClass(feature)], feature));
+  String emitUiState(VpcFeature feature, {String? directory}) =>
+      CodeBuilderFactory.emit(
+        libraryOf([uiStateClass(feature)], feature, directory: directory),
+      );
 
   /// A compilation unit holding [specs], with the Layer-1/Layer-3 imports every
   /// state part needs.
@@ -160,9 +177,15 @@ class StatePlugin extends ZuraffaCodegenPlugin {
   /// The entity's own library is imported because both state roots name
   /// [feature]'s entity (arrrrny/zuraffa_codegen#509); `zuraffa` already
   /// exports the zorphy surface, so `zorphy_annotation` is not imported.
-  Library libraryOf(Iterable<Spec> specs, VpcFeature feature) {
-    final entityLibrary =
-        '${_entityDir(feature)}/${snakeCase(feature.entity)}.dart';
+  Library libraryOf(
+    Iterable<Spec> specs,
+    VpcFeature feature, {
+    String? directory,
+  }) {
+    final entityLibrary = p.posix.relative(
+      entityPath ?? defaultEntityPath(feature.entity),
+      from: directory ?? featureDirectory(feature),
+    );
     return Library(
       (b) => b
         ..directives.addAll([
@@ -173,11 +196,6 @@ class StatePlugin extends ZuraffaCodegenPlugin {
     );
   }
 
-  /// The entity directory relative to a feature state file:
-  /// `lib/src/features/<feature>/` -> `lib/src/domain/entities/<entity>/`.
-  static String _entityDir(VpcFeature feature) =>
-      '../../domain/entities/${snakeCase(feature.entity)}';
-
   /// The colocated `.zfa.dart` part files this feature's state pair plans,
   /// keyed by their path under [directory].
   Map<String, String> buildFiles(
@@ -186,8 +204,12 @@ class StatePlugin extends ZuraffaCodegenPlugin {
   }) => {
     '$directory/${feature.feature}_domain_state.zfa.dart': emitDomainState(
       feature,
+      directory: directory,
     ),
-    '$directory/${feature.feature}_ui_state.zfa.dart': emitUiState(feature),
+    '$directory/${feature.feature}_ui_state.zfa.dart': emitUiState(
+      feature,
+      directory: directory,
+    ),
   };
 
   static Method _getter(String name, Reference returns) => Method(

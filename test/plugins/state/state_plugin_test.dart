@@ -118,6 +118,13 @@ void main() {
       final source = StatePlugin().emitUiState(feature);
       expect(source, contains('AsyncSlice<Product> get activeSlice'));
       expect(source, contains('AsyncSlice<void> get submitSlice'));
+      // The UI state names Product too, so it carries the same entity import
+      // (arrrrny/zuraffa_codegen#509): asserting it only on the domain state
+      // would pass a regression that splits the shared libraryOf.
+      expect(
+        source,
+        contains("import '../../domain/entities/product/product.dart';"),
+      );
     });
 
     test('never emits a duplicate mutator alongside the getters', () {
@@ -176,6 +183,26 @@ void main() {
         );
       },
     );
+
+    test('derives the entity import from the actual output directory', () {
+      final source = StatePlugin().emitDomainState(
+        feature,
+        directory: 'lib/src/features/product/nested',
+      );
+
+      expect(
+        source,
+        contains("import '../../../domain/entities/product/product.dart';"),
+      );
+    });
+
+    test('follows a caller-chosen entity path instead of the default', () {
+      final source = StatePlugin(
+        entityPath: 'lib/src/domain/model/product.dart',
+      ).emitDomainState(feature);
+
+      expect(source, contains("import '../../domain/model/product.dart';"));
+    });
 
     test('plans nothing without a target', () async {
       final generation = GenerationContext.create(

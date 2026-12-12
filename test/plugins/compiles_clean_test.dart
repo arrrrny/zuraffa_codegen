@@ -503,7 +503,11 @@ CompilesCleanFixture _combinedUnit(
       emitted: emitted,
       coreRoot: coreRoot,
     ),
-    'lib/fixture.dart': _fixtureSource(),
+    // The state parts are colocated under the feature directory, and their
+    // entity import is relative to it (arrrrny/zuraffa_codegen#509): analyzing
+    // the merged unit anywhere else resolves that import from the wrong base.
+    'lib/src/features/product/fixture.dart': _fixtureSource(),
+    'lib/src/domain/entities/product/product.dart': _entitySource,
   },
 );
 
@@ -546,15 +550,22 @@ String _fixtureSource() {
   return [...imports, '', ...body, _stubs].join('\n');
 }
 
+/// The entity library the state parts import, materialized at the path
+/// `lib/src/features/product/../../domain/entities/product/product.dart`
+/// resolves to.
+const _entitySource = '''
+import 'package:zuraffa/zuraffa.dart';
+
+class Product implements ZorphyEntityBase<Object> {
+  const Product();
+}
+''';
+
 /// Minimal stand-ins for the symbols the generator expects the host app (or a
 /// sibling generator) to provide. They carry no behaviour — just the shapes the
 /// emitted code touches — so the analyzer can type-check the output.
 const _stubs = r'''
 // ===== Feature-specific stubs (not emitted by these plugins) =====
-class Product implements ZorphyEntityBase<Object> {
-  const Product();
-}
-
 class ProductUiState {
   ProductUiState copyWith({AsyncSlice<Product>? activeSlice}) => this;
   AsyncSlice<Product> get activeSlice =>
