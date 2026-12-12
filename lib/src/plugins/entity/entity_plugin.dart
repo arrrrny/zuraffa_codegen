@@ -164,6 +164,7 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
           .add(entity);
     }
     final packageName = _packageName(context);
+    final flutter = _isFlutterPackage(context);
     final operations = <FileOperation>[
       for (final entry in byPath.entries) ...[
         FileOperation.create(
@@ -183,6 +184,7 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
               _testEmitter.emitLibrary(
                 entityPath: entry.key,
                 packageName: packageName,
+                flutter: flutter,
                 entities: [
                   for (final entity in entry.value)
                     if (entity.archetype == ZorphyArchetype.entity)
@@ -218,6 +220,29 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
       return match?.group(1);
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Whether the session root is a Flutter package (zuraffa_codegen#495).
+  ///
+  /// A Flutter package declares the Flutter SDK (`sdk: flutter`) or a
+  /// top-level `flutter:` section (a plugin manifest, assets, fonts). Its
+  /// generated test must import `package:flutter_test/flutter_test.dart`:
+  /// Flutter projects carry `flutter_test` and not the standalone `test`
+  /// package, so the `test` import is a compile error there. An absent or
+  /// unreadable pubspec is not a Flutter package.
+  static bool _isFlutterPackage(GenerationContext context) {
+    final fileSystem = context.fileSystem;
+    if (!fileSystem.existsSync('pubspec.yaml')) return false;
+    try {
+      final source = fileSystem.readSync('pubspec.yaml');
+      return RegExp(
+            r'^\s*sdk:\s*flutter\s*$',
+            multiLine: true,
+          ).hasMatch(source) ||
+          RegExp(r'^flutter:\s*$', multiLine: true).hasMatch(source);
+    } catch (_) {
+      return false;
     }
   }
 

@@ -77,11 +77,15 @@ class EntityTestEmitter {
   /// contributes one `group`. [packageName] is the consumer package name when
   /// it is known, so the entity import is `package:<name>/<path>`; without it
   /// the import is relative, which needs no pubspec and is always valid from
-  /// the paired test's own location.
+  /// the paired test's own location. [flutter] selects the test harness import:
+  /// a Flutter package carries `flutter_test`, not the standalone `test`
+  /// package, so importing `package:test/test.dart` there does not resolve
+  /// (zuraffa_codegen#495).
   Library emitLibrary({
     required String entityPath,
     required List<EntityTestTarget> entities,
     String? packageName,
+    bool flutter = false,
   }) {
     final testPath = testPathFor(entityPath);
     final packageImport = packageName != null && entityPath.startsWith('lib/')
@@ -90,9 +94,12 @@ class EntityTestEmitter {
     final entityImport =
         packageImport ??
         p.url.relative(entityPath, from: p.url.dirname(testPath));
+    final testImport = flutter
+        ? 'package:flutter_test/flutter_test.dart'
+        : 'package:test/test.dart';
     final imports = packageImport == null
-        ? ['package:test/test.dart', entityImport]
-        : [entityImport, 'package:test/test.dart'];
+        ? [testImport, entityImport]
+        : [entityImport, testImport];
     return Library(
       (b) => b
         ..directives.addAll(imports.map(Directive.import))

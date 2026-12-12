@@ -130,4 +130,55 @@ void main() {
       ),
     );
   });
+
+  test('emits flutter_test in a package that declares the Flutter SDK '
+      '(issue #495)', () async {
+    final fileSystem = InMemoryFileSystem()
+      ..seed(
+        'pubspec.yaml',
+        'name: browser_core\n'
+            'dependencies:\n'
+            '  flutter:\n'
+            '    sdk: flutter\n',
+      );
+    final plan = await plugin.plan(
+      GenerationContext.create(fileSystem: fileSystem),
+    );
+    final test = plan.operations.singleWhere(
+      (operation) =>
+          operation.path == 'test/domain/entities/user/user_test.dart',
+    );
+    expect(
+      test.content,
+      contains("import 'package:flutter_test/flutter_test.dart';"),
+    );
+    expect(test.content, isNot(contains("import 'package:test/test.dart';")));
+  });
+
+  test(
+    'emits flutter_test for a Flutter plugin manifest (issue #495)',
+    () async {
+      final fileSystem = InMemoryFileSystem()
+        ..seed(
+          'pubspec.yaml',
+          'name: browser_core\n'
+              'flutter:\n'
+              '  plugin:\n'
+              '    platforms:\n'
+              '      android:\n'
+              '        package: com.example\n',
+        );
+      final plan = await plugin.plan(
+        GenerationContext.create(fileSystem: fileSystem),
+      );
+      final test = plan.operations.singleWhere(
+        (operation) =>
+            operation.path == 'test/domain/entities/user/user_test.dart',
+      );
+      expect(
+        test.content,
+        contains("import 'package:flutter_test/flutter_test.dart';"),
+      );
+    },
+  );
 }
