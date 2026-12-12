@@ -5,6 +5,7 @@ import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
+import 'package:zuraffa_codegen/src/plugins/agent_tools/agent_tools_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/package/package_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/state/state_plugin.dart';
@@ -27,6 +28,35 @@ void main() {
         MakeStep(plugin: 'repository', target: 'Product'),
       );
       expect(plugin.id, 'repository');
+    });
+
+    test('builds an agent-tools plugin from a pack step', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'agent_tools',
+          target: 'BrowserToolPack',
+          spec: const {
+            'agent': 'zuraffa_browser',
+            'description': 'Browser tools.',
+            'tools': [
+              {
+                'name': 'browser_open',
+                'description': 'Open a tab.',
+                'arguments': {'url': 'String'},
+                'outputType': 'String',
+              },
+            ],
+          },
+        ),
+      );
+      expect(plugin, isA<AgentToolsPlugin>());
+      expect(plugin.id, 'agent_tools');
+      final pack = (plugin as AgentToolsPlugin).packs.single;
+      expect(pack.name, 'BrowserToolPack');
+      expect(pack.agent, 'zuraffa_browser');
+      expect(pack.tools.single.name, 'browser_open');
+      expect(pack.tools.single.intentName, 'BrowserOpenIntent');
+      expect(pack.tools.single.arguments.single.name, 'url');
     });
 
     test('builds a usecase plugin from a fully specified step', () {
