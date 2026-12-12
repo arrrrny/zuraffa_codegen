@@ -12,12 +12,11 @@ import '../../domain/repositories/product_repository.dart';
 /// answers through a `ZfaStoreAdapter<Product>`, so the app
 /// chooses the mechanism and the repository never names one.
 final class StoreProductDataSource implements ProductRepository {
-  StoreProductDataSource(this.adapter, {ZfaSyncOutbox<Product, String>? outbox})
-    : _outbox = outbox;
+  StoreProductDataSource(this.adapter, {this.outbox});
 
   final ZfaStoreAdapter<Product> adapter;
 
-  final ZfaSyncOutbox<Product, String>? _outbox;
+  final ZfaSyncOutbox<Product, String>? outbox;
 
   final StreamController<void> _changes = StreamController<void>.broadcast();
 
@@ -85,7 +84,7 @@ final class StoreProductDataSource implements ProductRepository {
     final saved = await adapter.upsert(entity);
     switch (saved) {
       case Ok(:final value):
-        final outbox = _outbox;
+        final outbox = this.outbox;
         if (outbox != null) {
           try {
             final patch = prior == null
@@ -141,7 +140,7 @@ final class StoreProductDataSource implements ProductRepository {
     final result = await adapter.patch(id, delta);
     switch (result) {
       case Ok(:final value):
-        final outbox = _outbox;
+        final outbox = this.outbox;
         if (outbox != null && delta.isNotEmpty) {
           try {
             final key =

@@ -84,6 +84,20 @@ void main() {
       expect(source, contains('requestId: ctx.traceId'));
     });
 
+    test('--sync takes the outbox as an initializing formal', () {
+      final source = emit(
+        StoreBindingFactory.dataSource('Product', sync: true),
+      );
+
+      // A named parameter cannot be private in Dart, so `this._outbox` is not
+      // an option: the field is the public `outbox` and the named parameter
+      // initializes it directly. The initializer-list form `_outbox = outbox`
+      // is what a consumer's `prefer_initializing_formals` gate rejects
+      // (zuraffa_codegen#566).
+      expect(source, contains('{this.outbox}'));
+      expect(source, isNot(contains('_outbox')));
+    });
+
     test('--sync keys the outbox by the principal-key type it is given', () {
       final source = emit(
         StoreBindingFactory.dataSource(
