@@ -501,9 +501,19 @@ void storeAxisTests() {
         'lib/src/domain/repositories/product_repository.dart',
         'lib/src/data/datasources/store_product_data_source.dart',
         'lib/src/di/product_registration.dart',
+        'lib/src/sync/product_outbox_codec.dart',
       ]) {
         expect(File('${root.path}/$path').existsSync(), isTrue, reason: path);
       }
+      // The existence checks above would pass with `--sync` silently dropped
+      // (the data source is written for `--store` alone), so pin the sync axis
+      // by its content: the outbox field only `--sync` emits.
+      expect(
+        File(
+          '${root.path}/lib/src/data/datasources/store_product_data_source.dart',
+        ).readAsStringSync(),
+        contains('ZfaSyncOutbox<Product, String>'),
+      );
     });
 
     test('the principal key type flows from the spec into the outbox', () async {
