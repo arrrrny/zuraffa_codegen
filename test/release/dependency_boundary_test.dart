@@ -49,10 +49,10 @@ void main() {
       );
       expect(
         core,
-        '^8.0.0-dev.25',
+        '^8.0.0-dev.26',
         reason:
             'zuraffa_core must be pinned to the currently published '
-            '8.0.0-dev.25 hosted release',
+            '8.0.0-dev.26 hosted release',
       );
     },
   );
@@ -72,9 +72,9 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      '8.0.0-dev.25',
+      '8.0.0-dev.26',
       reason:
-          'lock must pin the currently published zuraffa_core 8.0.0-dev.25 '
+          'lock must pin the currently published zuraffa_core 8.0.0-dev.26 '
           'hosted release',
     );
   });
@@ -84,9 +84,9 @@ void main() {
     () {
       // Two facts, named separately: the *declared* floors below, and the
       // *locked* versions. `zorphy_annotation` declares the kernel's own
-      // `^3.5.0` floor; `zorphy` moves with it in the lockstep line. The
-      // resolved lock follows the kernel: zuraffa_core 8.0.0-dev.25 requires
-      // `zorphy_annotation ^3.5.0`, and the lock pins the published 3.6.0.
+      // floor; `zorphy` moves with it in the lockstep line. The resolved lock
+      // follows the kernel, and the kernel moved to the 3.6.0 line whose patch
+      // API (`PatchValue.changedPaths`, zorphy#1001) the emitted codecs call.
       const constraint = {'zorphy': '3.6.0', 'zorphy_annotation': '3.6.0'};
       const locked = {'zorphy': '3.6.0', 'zorphy_annotation': '3.6.0'};
       final doc = _pubspec(File('pubspec.yaml'));
