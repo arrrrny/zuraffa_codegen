@@ -402,6 +402,11 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
   // operator gets exit 2 and a fix line instead of a silently downgraded
   // artifact. The grammar — not the plugin — reports an incomplete durable
   // spec, so no stack trace comes from deep inside planning.
+  //
+  // An explicit `durable: false` may still declare ONE phase: the ephemeral
+  // archetype has no checkpoint graph, but the phase names the port call its
+  // `execute` body wires (zuraffa_codegen#574). More than one phase is a
+  // durable task, and identity fields have no ephemeral meaning.
   final identityFields = <String>[
     for (final field in (spec['identityFields'] as List? ?? const []))
       if (field is String && field.isNotEmpty) field,
@@ -418,10 +423,10 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
     );
   }
   final hasDurableStructure = identityFields.isNotEmpty || phases.isNotEmpty;
-  if (requestedDurable == false && hasDurableStructure) {
+  if (requestedDurable == false && identityFields.isNotEmpty) {
     throw CliUsageException(
-      'usecase "${step.label}" sets "durable": false but declares durable '
-      'structure (identityFields/phases); drop the structure or the flag',
+      'usecase "${step.label}" sets "durable": false but declares '
+      '"identityFields"; drop the identity fields or the flag',
     );
   }
   final durable = requestedDurable is bool
@@ -437,11 +442,16 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
       'usecase "${step.label}" needs at least one phase in "phases"',
     );
   }
+  final outputType = _trimmed(spec['outputType']) ?? target;
+  final intentType = _trimmed(spec['intentType']) ?? 'Update$target';
+  if (!durable && phases.isNotEmpty) {
+    _checkEphemeralPhase(step, phases, kind, intentType, outputType);
+  }
 
   return UseCaseSpec(
     name: _trimmed(spec['name']) ?? target,
-    outputType: _trimmed(spec['outputType']) ?? target,
-    intentType: _trimmed(spec['intentType']) ?? 'Update$target',
+    outputType: outputType,
+    intentType: intentType,
     kind: kind,
     dependencies: dependencies.isEmpty ? ['${target}Repository'] : dependencies,
     durable: durable,
@@ -449,6 +459,54 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
     identityFields: identityFields,
     phases: phases,
   );
+}
+
+/// Rejects an ephemeral phase the wired `execute` body could not carry.
+///
+/// The ephemeral archetype has one `execute(Intent, ZfaContext)` and no
+/// checkpoint graph, so exactly one phase may wire it, the phase must consume
+/// the intent and produce the output, and the call convention must be one the
+/// body can express without a phase runtime (zuraffa_codegen#574).
+void _checkEphemeralPhase(
+  MakeStep step,
+  List<DurablePhase> phases,
+  UseCaseKind kind,
+  String intentType,
+  String outputType,
+) {
+  if (kind != UseCaseKind.use) {
+    throw CliUsageException(
+      'usecase "${step.label}" sets "durable": false with a phase, but '
+      'kind "${kind.name}" is not "use": only the async archetype can await '
+      'a port call',
+    );
+  }
+  if (phases.length != 1) {
+    throw CliUsageException(
+      'usecase "${step.label}" sets "durable": false with ${phases.length} '
+      'phases; an ephemeral use case wires exactly one phase',
+    );
+  }
+  final phase = phases.single;
+  if (phase.inputType != intentType) {
+    throw CliUsageException(
+      'usecase "${step.label}" has an ephemeral phase whose "inputType" '
+      '(${phase.inputType}) is not the use case intentType ($intentType)',
+    );
+  }
+  if (phase.outputType != outputType) {
+    throw CliUsageException(
+      'usecase "${step.label}" has an ephemeral phase whose "outputType" '
+      '(${phase.outputType}) is not the use case outputType ($outputType)',
+    );
+  }
+  if (phase.call == DurablePhaseCall.phaseRuntime) {
+    throw CliUsageException(
+      'usecase "${step.label}" has an ephemeral phase with '
+      '"call": "phaseRuntime", which needs the durable runtime; '
+      'use "context" or "requestIdContext"',
+    );
+  }
 }
 
 /// Maps one `phases[]` entry, rejecting an incomplete phase by name.

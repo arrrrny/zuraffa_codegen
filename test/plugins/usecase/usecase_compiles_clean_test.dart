@@ -232,6 +232,66 @@ void main() {
     );
   }, timeout: const Timeout(Duration(minutes: 5)));
 
+  test(
+    'zfa make usecase emits a compiling wired ephemeral archetype',
+    () async {
+      // zuraffa_codegen#574: a declared phase must wire the ephemeral execute
+      // body to the port, and the result must compile against the real kernel.
+      final coreRoot = zuraffaCorePackageRoot();
+      if (coreRoot == null) {
+        markTestSkipped(
+          'zuraffa_core package root not resolvable from package_config.json',
+        );
+        return;
+      }
+      final app = _consumerPackage(
+        coreRoot,
+        only: const [
+          'NavigateUrlIntent',
+          'BrowserTabDocument',
+          'BrowserEngineDriver',
+        ],
+      );
+      _pubGet(app);
+      _write(
+        app,
+        'spec.navigate_wired.json',
+        const JsonEncoder.withIndent('  ').convert(_navigateUrlWiredSpec),
+      );
+
+      final make = await _runMake(app, const [
+        '--spec',
+        'spec.navigate_wired.json',
+      ], target: 'NavigateUrl');
+      expect(
+        make.exit,
+        0,
+        reason:
+            'zfa make usecase:NavigateUrl failed:\n'
+            '${make.stdout}\n${make.stderr}',
+      );
+
+      final emitted = File(
+        p.join(app.path, 'lib/src/domain/usecases/navigate_url.dart'),
+      ).readAsStringSync();
+      expect(emitted, contains('_browserEngineDriver.navigate('));
+      expect(emitted, isNot(contains('UnimplementedError')));
+
+      final analyze = Process.runSync(Platform.resolvedExecutable, [
+        'analyze',
+        '--fatal-infos',
+      ], workingDirectory: app.path);
+      expect(
+        analyze.exitCode,
+        0,
+        reason:
+            'the wired ephemeral use case does not compile unchanged:\n'
+            '${analyze.stdout}\n${analyze.stderr}\n--- emitted ---\n$emitted',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+
   test('zfa make usecase --check accepts the planned slice', () async {
     final coreRoot = zuraffaCorePackageRoot();
     if (coreRoot == null) {
@@ -324,6 +384,25 @@ const Map<String, Object?> _navigateUrlSpec = {
   'outputType': 'BrowserTabDocument',
   'kind': 'use',
   'dependencies': ['BrowserEngineDriver'],
+};
+
+/// The ephemeral spec issue #574 reproduces: a declared phase wires the body.
+const Map<String, Object?> _navigateUrlWiredSpec = {
+  'name': 'NavigateUrl',
+  'intentType': 'NavigateUrlIntent',
+  'outputType': 'BrowserTabDocument',
+  'kind': 'use',
+  'durable': false,
+  'dependencies': ['BrowserEngineDriver'],
+  'phases': [
+    {
+      'name': 'navigate',
+      'inputType': 'NavigateUrlIntent',
+      'outputType': 'BrowserTabDocument',
+      'serviceField': '_browserEngineDriver',
+      'executeMethod': 'navigate',
+    },
+  ],
 };
 
 /// The spec issue #504 reproduced: a durable use case whose phase calls the
@@ -570,8 +649,9 @@ Directory _consumerPackage(Directory coreRoot, {List<String>? only}) {
           '\n'
           '/// The engine capability an ephemeral use case depends on.\n'
           'abstract interface class BrowserEngineDriver {\n'
-          '  Future<BrowserTabDocument> navigate(\n'
+          '  Future<Result<BrowserTabDocument, AppFailure>> navigate(\n'
           '    NavigateUrlIntent intent, {\n'
+          '    required String requestId,\n'
           '    required ZfaContext context,\n'
           '  });\n'
           '}\n',

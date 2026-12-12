@@ -66,7 +66,13 @@ class UseCaseSpec {
   /// (ZFA009). Empty for an ephemeral spec.
   final List<String> identityFields;
 
-  /// The ordered checkpointed phases of a durable task.
+  /// The ordered phases of the use case.
+  ///
+  /// A durable use case checkpoints every phase. An ephemeral use case
+  /// (`durable: false`) may declare exactly one phase: it names the port call
+  /// the generated `execute` body wires, since the ephemeral archetype has no
+  /// checkpoint graph (zuraffa_codegen#574). Empty means the body stays the
+  /// signposted stub.
   final List<DurablePhase> phases;
 
   /// Creates a use-case spec.
@@ -212,6 +218,7 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
                   intentType: spec.intentType,
                   kind: spec.kind,
                   dependencies: spec.dependencies,
+                  phases: spec.phases,
                   typeImports: typeImports,
                 ),
         ),

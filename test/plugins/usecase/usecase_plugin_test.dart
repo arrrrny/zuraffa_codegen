@@ -164,6 +164,41 @@ void main() {
     },
   );
 
+  test('emits the wired body for an ephemeral spec with a phase', () async {
+    // zuraffa_codegen#574: a declared phase wires the ephemeral execute body
+    // instead of the UnimplementedError scaffold.
+    final plugin = UseCasePlugin(
+      usecases: const [
+        UseCaseSpec(
+          name: 'ReadNavigationState',
+          outputType: 'NavigationState',
+          intentType: 'ReadNavigationStateIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['WebViewPlatformPort'],
+          phases: [
+            DurablePhase(
+              name: 'run',
+              inputType: 'ReadNavigationStateIntent',
+              outputType: 'NavigationState',
+              serviceField: '_webViewPlatformPort',
+              executeMethod: 'readNavigationState',
+            ),
+          ],
+        ),
+      ],
+    );
+    final op = (await plugin.plan(context())).operations.first;
+    expect(
+      op.content,
+      contains(
+        'class ReadNavigationStateUseCase\n'
+        '    extends ZfaUseCase<ReadNavigationStateIntent, NavigationState>',
+      ),
+    );
+    expect(op.content, contains('_webViewPlatformPort.readNavigationState('));
+    expect(op.content, isNot(contains('UnimplementedError')));
+  });
+
   test('pairs every emitted use case with its test scaffold', () async {
     final plugin = UseCasePlugin(usecases: const [_durableSpec]);
     final operations = (await plugin.plan(context())).operations;

@@ -28,12 +28,19 @@ abstract final class UseCaseFactory {
   ///
   /// [dependencies] are the interface type names (`*Repository` / `*Service`)
   /// injected through the constructor; each becomes a private final field.
+  ///
+  /// [phases] empty keeps the signposted stub body. An ephemeral use case may
+  /// declare exactly one phase, and then [execute] wires that phase's port
+  /// call instead of throwing (zuraffa_codegen#574): the phase's
+  /// `serviceField`/`executeMethod` name the call, `intent` stands in for the
+  /// durable `stepInput`, and `ctx` for the phase runtime.
   static Class useCase({
     required String name,
     required String outputType,
     required String intentType,
     required UseCaseKind kind,
     required List<String> dependencies,
+    List<DurablePhase> phases = const <DurablePhase>[],
     Map<String, String> typeImports = const <String, String>{},
   }) {
     final fields = <Field>[
@@ -61,6 +68,7 @@ abstract final class UseCaseFactory {
       intentType,
       kind,
       dependencies,
+      phases,
       typeImports,
     );
     final methods = <Method>[execute];
@@ -690,6 +698,7 @@ $phaseEntries
     String intentType,
     UseCaseKind kind,
     List<String> dependencies,
+    List<DurablePhase> phases,
     Map<String, String> typeImports,
   ) {
     final signature = UseCasePatterns.executeMethod(
@@ -698,19 +707,9 @@ $phaseEntries
       kind,
       typeImports: typeImports,
     );
-    // The kernel base's `call` owns cancellation (ZfaContext.throwIfDone), so
-    // the emitted body must NOT hand-roll a guard or call a non-existent
-    // `ctx.throwIfCancelled()`. The body is a signposted stub that touches each
-    // injected dependency (so no `unused_field` warning) and throws a typed
-    // `UnimplementedError` naming the intent to wire (zuraffa_codegen#123).
-    final touched = [
-      for (final dependency in dependencies)
-        '  final _ = ${_fieldName(dependency)};',
-    ].join('\n');
-    final body = [
-      if (touched.isNotEmpty) touched,
-      "  throw UnimplementedError('wire the $intentType use case body');",
-    ].join('\n');
+    final body = phases.isEmpty
+        ? _stubBody(intentType, dependencies)
+        : _wiredBody(kind, dependencies, phases.single);
     return Method(
       (b) => b
         ..name = signature.name
@@ -720,6 +719,81 @@ $phaseEntries
         ..modifier = kind == UseCaseKind.use ? MethodModifier.async : null
         ..body = Code(body),
     );
+  }
+
+  /// The signposted stub: touch every injected dependency (so no
+  /// `unused_field` warning) and throw a typed [UnimplementedError] naming the
+  /// intent to wire (zuraffa_codegen#123).
+  static String _stubBody(String intentType, List<String> dependencies) {
+    // The kernel base's `call` owns cancellation (ZfaContext.throwIfDone), so
+    // the emitted body must NOT hand-roll a guard or call a non-existent
+    // `ctx.throwIfCancelled()`.
+    final touched = [
+      for (final dependency in dependencies)
+        '  final _ = ${_fieldName(dependency)};',
+    ].join('\n');
+    return [
+      if (touched.isNotEmpty) touched,
+      "  throw UnimplementedError('wire the $intentType use case body');",
+    ].join('\n');
+  }
+
+  /// The wired ephemeral body: call the declared phase's port method and
+  /// unwrap its [Result] into the archetype's plain return (zuraffa_codegen#574).
+  ///
+  /// The phase call is addressed like the durable one, with `ctx` standing in
+  /// for the phase runtime: a `*Repository` phase is context-last, every other
+  /// dependency gets `requestId: ctx.traceId` and `context: ctx`. The phase's
+  /// method must return a `Result<Output, AppFailure>`; a failure is rethrown
+  /// as its typed [AppFailure], which the archetype's `call` converts back to
+  /// an `Err`.
+  static String _wiredBody(
+    UseCaseKind kind,
+    List<String> dependencies,
+    DurablePhase phase,
+  ) {
+    if (kind != UseCaseKind.use) {
+      throw ZfaMisuseError(
+        'an ephemeral use case wires a phase only for kind "use"',
+        fixHint: 'drop the phase, or declare the use case as kind "use"',
+      );
+    }
+    final injected = <String, String>{
+      for (final dependency in dependencies) _fieldName(dependency): dependency,
+    };
+    if (!injected.containsKey(phase.serviceField)) {
+      throw ZfaMisuseError(
+        'phase "${phase.name}" calls "${phase.serviceField}", which names no '
+        'injected dependency',
+        fixHint: injected.isEmpty
+            ? 'declare the dependency in "dependencies"'
+            : 'name one of ${injected.keys.join(', ')} in "serviceField"',
+      );
+    }
+    final resolved = _resolvedCall(phase, injected, const <String>[]);
+    final leading = phase.arguments != null
+        ? resolved.arguments
+        : [
+            for (final argument in resolved.arguments)
+              argument.replaceFirst('stepInput', 'intent'),
+          ];
+    final tail = switch (resolved.call) {
+      DurablePhaseCall.context => const ['ctx'],
+      DurablePhaseCall.requestIdContext => const [
+        'requestId: ctx.traceId',
+        'context: ctx',
+      ],
+      DurablePhaseCall.phaseRuntime => throw ZfaMisuseError(
+        'phase "${phase.name}" uses the "phaseRuntime" convention, which '
+        'needs the durable runtime',
+        fixHint: 'name "call": "context" or "requestIdContext"',
+      ),
+    };
+    final call =
+        '${phase.serviceField}.${phase.executeMethod}('
+        '${[...leading, ...tail].join(', ')})';
+    return '  final outcome = await $call;\n'
+        '  return outcome.fold((value) => value, (failure) => throw failure);';
   }
 
   static String _fieldName(String typeName) => dependencyFieldName(typeName);
