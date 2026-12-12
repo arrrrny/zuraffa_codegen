@@ -162,25 +162,57 @@ class StatePlugin extends ZuraffaCodegenPlugin {
   /// Emits the domain-state class as a standalone compilation unit.
   String emitDomainState(VpcFeature feature, {String? directory}) =>
       CodeBuilderFactory.emit(
-        libraryOf([domainStateClass(feature)], feature, directory: directory),
+        libraryOf(
+          [domainStateClass(feature)],
+          feature,
+          directory: directory,
+          part: zorphyPartOf(domainStateFile(feature)),
+        ),
       );
 
   /// Emits the UI-state class as a standalone compilation unit.
   String emitUiState(VpcFeature feature, {String? directory}) =>
       CodeBuilderFactory.emit(
-        libraryOf([uiStateClass(feature)], feature, directory: directory),
+        libraryOf(
+          [uiStateClass(feature)],
+          feature,
+          directory: directory,
+          part: zorphyPartOf(uiStateFile(feature)),
+        ),
       );
 
+  /// The domain-state spec file name under the feature directory.
+  static String domainStateFile(VpcFeature feature) =>
+      '${feature.feature}_domain_state.zfa.dart';
+
+  /// The UI-state spec file name under the feature directory.
+  static String uiStateFile(VpcFeature feature) =>
+      '${feature.feature}_ui_state.zfa.dart';
+
+  /// The zorphy-generated sibling of the spec [file].
+  ///
+  /// zorphy appends `.zorphy.dart` to the part's file stem, so
+  /// `product_domain_state.zfa.dart` generates
+  /// `product_domain_state.zfa.zorphy.dart`.
+  static String zorphyPartOf(String file) =>
+      '${p.basenameWithoutExtension(file)}.zorphy.dart';
+
   /// A compilation unit holding [specs], with the Layer-1/Layer-3 imports every
-  /// state part needs.
+  /// state part needs and the `part` declaration for zorphy's generated
+  /// sibling.
   ///
   /// The entity's own library is imported because both state roots name
   /// [feature]'s entity (arrrrny/zuraffa_codegen#509); `zuraffa` already
   /// exports the zorphy surface, so `zorphy_annotation` is not imported.
+  ///
+  /// [part] is the file zorphy generates beside this library: without the part
+  /// directive the concrete state class is unreachable from the import
+  /// (issue #546).
   Library libraryOf(
     Iterable<Spec> specs,
     VpcFeature feature, {
     String? directory,
+    required String part,
   }) {
     final entityLibrary = p.posix.relative(
       entityPath ?? defaultEntityPath(feature.entity),
@@ -191,6 +223,7 @@ class StatePlugin extends ZuraffaCodegenPlugin {
         ..directives.addAll([
           Directive.import(SpecUrls.zuraffa),
           Directive.import(entityLibrary),
+          Directive.part(part),
         ])
         ..body.addAll(specs),
     );
@@ -202,11 +235,11 @@ class StatePlugin extends ZuraffaCodegenPlugin {
     VpcFeature feature, {
     required String directory,
   }) => {
-    '$directory/${feature.feature}_domain_state.zfa.dart': emitDomainState(
+    '$directory/${domainStateFile(feature)}': emitDomainState(
       feature,
       directory: directory,
     ),
-    '$directory/${feature.feature}_ui_state.zfa.dart': emitUiState(
+    '$directory/${uiStateFile(feature)}': emitUiState(
       feature,
       directory: directory,
     ),

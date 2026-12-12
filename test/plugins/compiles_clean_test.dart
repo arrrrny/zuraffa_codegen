@@ -540,7 +540,9 @@ String _fixtureSource() {
     for (final line in part.split('\n')) {
       if (line.startsWith('import ')) {
         imports.add(line);
-      } else {
+      } else if (!line.startsWith('part ')) {
+        // A merged unit is not the spec library: its `part` directive would
+        // point at a generated sibling that does not exist here (issue #546).
         body.add(line);
       }
     }
