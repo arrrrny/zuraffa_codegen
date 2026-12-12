@@ -27,6 +27,7 @@
   <files>
     <file>lib/src/app/app_composition_factory.dart</file>
     <file>lib/src/app/app_manifest.dart</file>
+    <file>lib/src/app/pubspec_merge.dart</file>
     <file>lib/src/cli/app_command.dart</file>
     <file>lib/src/cli/catalog_command.dart</file>
     <file>lib/src/cli/process_manager.dart</file>

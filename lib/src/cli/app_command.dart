@@ -14,6 +14,7 @@ import 'package:path/path.dart' as p;
 
 import '../app/app_composition_factory.dart';
 import '../app/app_manifest.dart';
+import '../app/pubspec_merge.dart';
 import 'cli_runner.dart';
 import 'exit_protocol.dart';
 
@@ -33,7 +34,7 @@ CliCommand appCommand() => CliCommand(
     ..addFlag(
       'force',
       negatable: false,
-      help: 'overwrite files that already exist',
+      help: 'compose over files that already exist (pubspec.yaml is merged)',
     )
     ..addFlag('json', negatable: false, help: 'print the plan as JSON'),
   acceptsPositionals: true,
@@ -112,10 +113,35 @@ CliCommand appCommand() => CliCommand(
       return ExitProtocol.conflict;
     }
 
+    // Plan every write before writing any: a pubspec the merge cannot edit
+    // leaves the tree untouched instead of half-composed.
+    final writes = <(String, String)>[];
     for (final operation in composition.operations) {
       final target = File(p.join(root, operation.path));
+      var content = operation.content!;
+      if (operation.path == 'pubspec.yaml' && target.existsSync()) {
+        try {
+          content = mergeAppPubspec(
+            existing: target.readAsStringSync(),
+            composed: content,
+          );
+        } on FormatException catch (error) {
+          context.stderr
+            ..writeln(error.message)
+            ..writeln(
+              ExitProtocol.fixLine(
+                'rewrite the pubspec section as a block mapping and re-run',
+              ),
+            );
+          return ExitProtocol.conflict;
+        }
+      }
+      writes.add((operation.path, content));
+    }
+    for (final (path, content) in writes) {
+      final target = File(p.join(root, path));
       target.parent.createSync(recursive: true);
-      target.writeAsStringSync(operation.content!);
+      target.writeAsStringSync(content);
     }
     context.stdout.writeln(
       'wrote ${composition.operations.length} files; next: dart pub get && '
