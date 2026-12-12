@@ -484,6 +484,29 @@ void storeAxisTests() {
       );
     });
 
+    test('a --spec after the axes keeps them (the issue #562 ordering)', () async {
+      // The issue's own order: every store axis precedes the spec. Binding the
+      // spec must merge into the step, never replace the axes folded before it.
+      final code = await invoke(<String>[
+        'repository:Product',
+        '--store',
+        '--sync',
+        '--persistence=sqlite',
+        '--spec',
+        '{"principalKey":"id","fields":{"id":"String"}}',
+      ]);
+
+      expect(code, ExitProtocol.success, reason: err.toString());
+      for (final path in <String>[
+        'lib/src/domain/repositories/product_repository.dart',
+        'lib/src/data/datasources/store_product_data_source.dart',
+        'lib/src/sync/product_outbox_codec.dart',
+        'lib/src/di/product_registration.dart',
+      ]) {
+        expect(File('${root.path}/$path').existsSync(), isTrue, reason: path);
+      }
+    });
+
     test('the principal key type flows from the spec into the outbox', () async {
       final code = await invoke(<String>[
         'repository:Product',

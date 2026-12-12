@@ -244,6 +244,12 @@ Future<int> _run(
 }
 
 /// Binds one `--spec` payload to the step before it.
+///
+/// The payload MERGES into the step's spec, never replaces it: the store axes
+/// (`--store`, `--sync`, `--persistence`) fold into that same spec as they
+/// appear, so a `--spec` written after them must keep them
+/// (zuraffa_codegen#562). On a shared key the later writer wins, which is the
+/// order the argv fold already has.
 void _bindSpec(List<MakeStep> steps, String raw, String base) {
   if (steps.isEmpty) {
     throw CliUsageException('--spec must follow a plugin step');
@@ -253,7 +259,7 @@ void _bindSpec(List<MakeStep> steps, String raw, String base) {
     MakeStep(
       plugin: current.plugin,
       target: current.target,
-      spec: _readSpec(raw, base),
+      spec: <String, Object?>{...current.spec, ..._readSpec(raw, base)},
     ),
   );
 }
