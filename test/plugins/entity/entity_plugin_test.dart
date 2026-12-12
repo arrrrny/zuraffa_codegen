@@ -24,7 +24,7 @@ void main() {
     entities: [
       EntitySpec(
         name: 'User',
-        principalKey: 'id',
+        principalKey: ['id'],
         fields: const [
           PatternField(name: 'id', type: 'String'),
           PatternField(name: 'name', type: 'String'),
@@ -80,7 +80,7 @@ void main() {
       entities: [
         EntitySpec(
           name: 'Counter',
-          principalKey: 'id',
+          principalKey: ['id'],
           fields: const [PatternField(name: 'id', type: 'String')],
           intents: [
             IntentSpec(name: 'Ping', fields: const [], replaySafe: true),
@@ -244,7 +244,7 @@ void main() {
         entities: [
           EntitySpec(
             name: 'Profile',
-            principalKey: 'profileId',
+            principalKey: ['profileId'],
             fields: const [PatternField(name: 'profileId', type: 'String')],
             schemaVersion: 2,
             migrateWireName: 'migrateProfile',
@@ -273,7 +273,7 @@ void main() {
           entities: [
             EntitySpec(
               name: 'Profile',
-              principalKey: 'profileId',
+              principalKey: ['profileId'],
               fields: const [PatternField(name: 'profileId', type: 'String')],
               schemaVersion: 2,
               migrateWireName: 'migrateProfile',
@@ -624,6 +624,38 @@ void main() {
       final plan = await plugin.plan(context());
       expect(plan.diagnostics, isEmpty);
     });
+  });
+
+  group('composite principal key (issue #537)', () {
+    test(
+      'emits the zorphy list form for an identity spanning fields',
+      () async {
+        final plugin = EntityPlugin(
+          entities: [
+            EntitySpec(
+              name: 'CookieRecord',
+              principalKey: const ['profileId', 'domain', 'path', 'name'],
+              fields: const [
+                PatternField(name: 'profileId', type: 'String'),
+                PatternField(name: 'domain', type: 'String'),
+                PatternField(name: 'path', type: 'String'),
+                PatternField(name: 'name', type: 'String'),
+              ],
+            ),
+          ],
+        );
+        final content = (await plugin.plan(context()))
+            .operations
+            .first
+            .content!;
+        expect(
+          content,
+          contains(
+            '@ZorphyEntity(principalKey: [#profileId, #domain, #path, #name])',
+          ),
+        );
+      },
+    );
   });
 }
 

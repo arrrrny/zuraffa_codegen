@@ -196,10 +196,13 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
       '(expected {"fields": {"id": "String"}})',
     );
   }
+  // One name or a composite list: zorphy's `principalKey` accepts either, and
+  // a list cast to String? is the crash this parses away (issue #537).
+  final principalKey = _principalKeyComponents(step, spec['principalKey']);
   final entities = <EntitySpec>[
     EntitySpec(
       name: target,
-      principalKey: spec['principalKey'] as String? ?? 'id',
+      principalKey: principalKey.isEmpty ? const ['id'] : principalKey,
       fields: fields,
       intents: _intentsFrom(spec['intents']),
       archetype: archetype,
@@ -233,10 +236,11 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
           'spec for "${step.label}" has hierarchy[$index] without a "name"',
         );
       }
+      final branchKey = _principalKeyComponents(step, raw['principalKey']);
       entities.add(
         EntitySpec(
           name: name,
-          principalKey: raw['principalKey'] as String?,
+          principalKey: branchKey.isEmpty ? null : branchKey,
           fields: _fieldsFrom(raw['fields']),
           intents: _intentsFrom(raw['intents']),
           archetype: _archetypeOf(raw['archetype'] ?? archetype.name),
