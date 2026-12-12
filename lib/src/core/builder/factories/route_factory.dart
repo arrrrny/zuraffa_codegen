@@ -304,6 +304,10 @@ class RouteFactory {
         '///',
         '/// The [stateStream] is a broadcast stream, so more than one observer',
         '/// can listen to one adapter.',
+        '///',
+        '/// It does not replay the current state: a listener attached after a',
+        '/// navigation sees only the next one. Read [currentState] for where',
+        '/// the router is now.',
       ])
       ..constructors.add(
         Constructor(
