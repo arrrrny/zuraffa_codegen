@@ -646,6 +646,7 @@ Future<void> main() async {
     persistence: ZfaPersistenceDescriptor.inMemory(),
     inventory: RecordingInventoryService(),
     syncCatalogUseCase: CountingSyncCatalogUseCase(),
+    store: store,
     storeAdapters: <ZfaStoreAdapter>[adapter],
   );
   if (result.isErr) {
@@ -654,6 +655,14 @@ Future<void> main() async {
     return;
   }
   final bootstrap = result.valueOrNull!;
+  // The acceptance gate of zuraffa_codegen#521: the container resolves the
+  // SAME store the adapters were hydrated into, never a second one.
+  if (!identical(bootstrap.container.requireStore(), store)) {
+    stderr.writeln('the container resolved a different store');
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
   final resolved = bootstrap.container.storeAdapter<Widget>(descriptor);
   if (!identical(resolved, adapter)) {
     stderr.writeln('the container did not keep the hydrated adapter');

@@ -171,6 +171,34 @@ void main() {
       expect(emitted, isNot(contains('Impl')));
     });
 
+    test('run accepts the caller store so the container never resolves a '
+        'second ZfaStore (zuraffa_codegen#521)', () {
+      final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
+
+      expect(parseString(content: emitted).errors, isEmpty);
+      // The store the caller's adapters were hydrated into is the ONLY store
+      // the container may expose: accepting it is what makes the identity hold
+      // without duplicating references by hand.
+      expect(emitted, contains('ZfaStore? store,'));
+      expect(
+        emitted,
+        matches(
+          RegExp(
+            r'final containerStore = switch \(singletons\) \{\s*'
+            r'EagerSingletonPolicy\(\) => store \?\? ZfaStore\(registry: registry\),\s*'
+            r'LazySingletonPolicy\(\) => store,',
+          ),
+        ),
+      );
+      expect(emitted, contains('store: containerStore,'));
+      expect(
+        emitted,
+        isNot(
+          contains('EagerSingletonPolicy() => ZfaStore(registry: registry)'),
+        ),
+      );
+    });
+
     test('recovery resumes due retries and reports what is still waiting', () {
       final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
 
