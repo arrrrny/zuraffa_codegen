@@ -1080,6 +1080,39 @@ void main() {
       await transport.close();
     });
 
+    test('a patch that does not decode is a typed failure, not a throw',
+        () async {
+      final client = FakeClient(
+        onGet: () async => http.Response(
+          jsonEncode(<String, Object?>{
+            'entries': <Object?>[
+              <String, Object?>{
+                'key': 'doc-1',
+                'patch': <String, Object?>{'bogus': true},
+              },
+            ],
+          }),
+          200,
+        ),
+      );
+      final transport = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('https://example.test/'),
+        'sync',
+        client: client,
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) => throw const FormatException('corrupt patch'),
+      );
+      final pull = await transport.remotePatches();
+      expect(pull is Err<ZfaSyncPull<Doc, String>, AppFailure>, isTrue,
+          reason: 'a thrown decodePatch must not escape remotePatches');
+      expect(
+        (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure.code,
+        'sync.pull.patch',
+      );
+      await transport.close();
+    });
+
     test('a scalar key that does not decode to K is a typed failure, not a '
         'throw', () async {
       final client = FakeClient(
@@ -1357,6 +1390,31 @@ void main() {
       expect(
         (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure.code,
         'sync.graphql.key',
+      );
+    });
+
+    test('a patch that does not decode is a typed failure, not a throw',
+        () async {
+      final transport = GraphQLSyncTransport<Doc, String>(
+        (document, variables) async => <String, Object?>{
+          'syncPull': <String, Object?>{
+            'entries': <Object?>[
+              <String, Object?>{
+                'key': 'doc-1',
+                'patch': <String, Object?>{'bogus': true},
+              },
+            ],
+          },
+        },
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) => throw const FormatException('corrupt patch'),
+      );
+      final pull = await transport.remotePatches();
+      expect(pull is Err<ZfaSyncPull<Doc, String>, AppFailure>, isTrue,
+          reason: 'a thrown decodePatch must not escape remotePatches');
+      expect(
+        (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure.code,
+        'sync.graphql.patch',
       );
     });
   });
