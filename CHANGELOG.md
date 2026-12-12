@@ -1,3 +1,30 @@
+## [8.0.0-dev.27] - 2026-12-12
+
+### Changed
+
+- **A store-bound repository is keyed by the entity's principal key (#400).** The
+  emitted repository reads its key from the descriptor instead of guessing a
+  `String`, and a `--sync` step that declares no fields is a usage error naming
+  the missing fields rather than a silent key type.
+- **Entity tests import `flutter_test` in a Flutter package (#495),** and an
+  entity's referenced field types are resolved and imported (#498): a spec that
+  names `NavigationState` gets the import, and a type that cannot be resolved is
+  a `ZfaMisuseError` naming it.
+- **The Flutter bridges emit real Layer 3 contracts (#489).** The DI bootstrap
+  owns its process identity and drives recovery from the clock (#493).
+- **`zfa make package` is wired (#491)** — the package plugin is reachable from
+  `make`, and its descriptor says so.
+- **Ephemeral UseCase emission is re-enabled with its test scaffold (#486).**
+
+### Fixed
+
+- **The conformance negative control allows the kernel's one raw throw (#494).**
+  `store_adapter_suite.dart` answers `patched!` on a post-patch re-read by design,
+  so a broken backend raises a `TypeError`; the control now accepts that one
+  named case and still rejects any other non-`TestFailure`.
+- **The mutation backlog ratchet promoted a batch (#488)** and the weights table
+  is re-measured for what the merged emitters added.
+
 ## [8.0.0-dev.26] - 2026-12-11
 
 ### Added
