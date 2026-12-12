@@ -596,6 +596,7 @@ final class ZuraffaBootstrap {
     ZfaSyncTransport? sync,
     CachePolicy? cache,
     List<ZfaStoreAdapter> storeAdapters = const <ZfaStoreAdapter>[],
+    ZfaStore? store,
     void Function(ZfaSupervisor supervisor)? registerUseCases,
     String sqliteDatabasePath = 'zuraffa_durable.db',
     String? ownerId,
@@ -697,14 +698,14 @@ final class ZuraffaBootstrap {
         hydratedEntities += loaded.valueOrNull?.length ?? 0;
         hydratedAdapters.add(adapter);
       }
-      final store = switch (singletons) {
-        EagerSingletonPolicy() => ZfaStore(registry: registry),
-        LazySingletonPolicy() => null,
+      final containerStore = switch (singletons) {
+        EagerSingletonPolicy() => store ?? ZfaStore(registry: registry),
+        LazySingletonPolicy() => store,
       };
       final reactionBus = ZfaReactionBus();
       final container = ZfaContainer(
         registry: registry,
-        store: store,
+        store: containerStore,
         outboxStorage: outboxStorage,
         reactionBus: reactionBus,
       );

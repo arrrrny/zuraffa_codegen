@@ -759,6 +759,17 @@ final class DiBootstrapFactory {
         ..type = refer('List<ZfaStoreAdapter>')
         ..defaultTo = Code('const <ZfaStoreAdapter>[]');
     }),
+    // The store the caller's adapters were hydrated into. Accepting it is
+    // what keeps the container and the adapters on ONE instance: without it
+    // the bootstrap builds a second ZfaStore and a repository resolving the
+    // container sees a store disjoint from the hydrated data
+    // (zuraffa_codegen#521).
+    Parameter((p) {
+      p
+        ..name = 'store'
+        ..named = true
+        ..type = refer('ZfaStore?');
+    }),
     Parameter((p) {
       p
         ..name = 'registerUseCases'
@@ -907,11 +918,12 @@ final class DiBootstrapFactory {
     '    case DeferRecoveryPolicy():',
     '      break;',
     '  }',
-    // Hydration happens before the store is built, so a consumer can never
-    // observe an exposed-but-empty store: the adapters load first, then the
-    // container that holds them is constructed and they are registered onto
-    // it. A later `register<Entity>` reuses the adapter instead of building a
-    // second handle over the same rows (zuraffa_codegen#393).
+    // Hydration happens before the container's store is resolved, so a
+    // consumer can never observe an exposed-but-empty store: the adapters load
+    // first, then the container that holds them is constructed with the SAME
+    // store they were hydrated into when the caller supplied one, and they are
+    // registered onto it. A later `register<Entity>` reuses the adapter instead
+    // of building a second handle over the same rows (zuraffa_codegen#393).
     '  var hydratedEntities = 0;',
     '  final hydratedAdapters = <ZfaStoreAdapter>[];',
     '  for (final adapter in storeAdapters) {',
@@ -922,15 +934,19 @@ final class DiBootstrapFactory {
     '    hydratedEntities += loaded.valueOrNull?.length ?? 0;',
     '    hydratedAdapters.add(adapter);',
     '  }',
-    '  final store = switch (singletons) {',
-    '    EagerSingletonPolicy() => ZfaStore(registry: registry),',
-    '    LazySingletonPolicy() => null,',
+    // The caller-supplied store wins: it is the one the adapters above were
+    // hydrated into, so the container and the adapters share ONE instance
+    // (zuraffa_codegen#521). A lazy policy still defers building a store when
+    // the caller supplied none.
+    '  final containerStore = switch (singletons) {',
+    '    EagerSingletonPolicy() => store ?? ZfaStore(registry: registry),',
+    '    LazySingletonPolicy() => store,',
     '  };',
     '  final reactionBus = ZfaReactionBus();',
     ..._reactionStatements(spec),
     '  final container = ZfaContainer(',
     '    registry: registry,',
-    '    store: store,',
+    '    store: containerStore,',
     '    outboxStorage: outboxStorage,',
     '    reactionBus: reactionBus,',
     '  );',
@@ -1387,7 +1403,8 @@ final class DiBootstrapFactory {
   ///
   /// [ZfaSingletonPolicy] decides whether `store` is built up front (`eager`)
   /// or on first `requireStore` resolve (`lazy`); when lazy, it starts `null`
-  /// and `requireStore` builds and caches it.
+  /// and `requireStore` builds and caches it. A store the caller handed to
+  /// `run(store:)` is used as-is under either policy (zuraffa_codegen#521).
   ///
   /// The two maps are the registration surface (zuraffa_codegen#393): an
   /// adapter is held ONCE per entity type, keyed by its descriptor's stable
