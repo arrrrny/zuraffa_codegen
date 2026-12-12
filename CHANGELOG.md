@@ -1,3 +1,21 @@
+## [8.0.0-dev.32] - 2026-12-13
+
+### Changed
+
+- `layerLine` is `8.0.0-dev.32` with `zuraffa_core` and `zuraffa`.
+
+### Fixed
+
+- **The DI bootstrap composes the kernel's `ZfaContainer` instead of
+  re-declaring it (#536),** and an app-level `run` accepts the caller's
+  `ZfaStore`, so a container never holds a second store (#526).
+- **`zfa make` merges the composed pubspec instead of clobbering an existing
+  manifest (#535),** reuses an existing entity in the capability closure
+  (#540/#541), and emits the missing half of a partially-present entity (#543).
+- **The entity step accepts a composite `principalKey` list (#537),** the entity
+  gate's versioned fixture library is declared (#542), and the state plugin
+  declares the zorphy part so the concrete state is reachable (#546).
+
 ## [8.0.0-dev.31] - 2026-12-13
 
 ### Changed
