@@ -3,6 +3,7 @@ import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/core/ast/entity_field_resolver.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/package/package_plugin.dart';
@@ -48,6 +49,113 @@ void main() {
         ),
       );
       expect(plugin.id, 'usecase');
+    });
+
+    test('a phase carries its call convention and arguments', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'usecase',
+          target: 'ClaimTask',
+          spec: const {
+            'identityFields': ['taskId'],
+            'dependencies': ['PoolTaskRepository'],
+            'phases': [
+              {
+                'name': 'claim',
+                'inputType': 'ClaimTaskIntent',
+                'outputType': 'PoolTask',
+                'serviceField': 'repository',
+                'executeMethod': 'getById',
+                'call': 'context',
+                'arguments': ['stepInput.taskId'],
+              },
+            ],
+          },
+        ),
+      ) as UseCasePlugin;
+      final phase = plugin.usecases.single.phases.single;
+      expect(phase.call, DurablePhaseCall.context);
+      expect(phase.arguments, ['stepInput.taskId']);
+    });
+
+    test('an empty phase arguments list means no leading arguments', () {
+      // A capability method that takes only the trailing context
+      // (`count(ZfaContext ctx)`): `[]` is intentional, distinct from an
+      // absent entry, which leaves the arguments to be inferred.
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'usecase',
+          target: 'CountTasks',
+          spec: const {
+            'identityFields': ['taskId'],
+            'dependencies': ['PoolTaskRepository'],
+            'phases': [
+              {
+                'name': 'count',
+                'inputType': 'CountTasksIntent',
+                'outputType': 'TaskCount',
+                'serviceField': 'repository',
+                'executeMethod': 'count',
+                'call': 'context',
+                'arguments': <String>[],
+              },
+            ],
+          },
+        ),
+      ) as UseCasePlugin;
+      expect(plugin.usecases.single.phases.single.arguments, isEmpty);
+    });
+
+    test('an absent phase call is inferred, an unknown one is refused', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'usecase',
+          target: 'ClaimTask',
+          spec: const {
+            'identityFields': ['taskId'],
+            'phases': [
+              {
+                'name': 'claim',
+                'inputType': 'ClaimTaskIntent',
+                'outputType': 'PoolTask',
+                'serviceField': 'repository',
+                'executeMethod': 'getById',
+              },
+            ],
+          },
+        ),
+      ) as UseCasePlugin;
+      expect(plugin.usecases.single.phases.single.call, isNull);
+      expect(plugin.usecases.single.phases.single.arguments, isNull);
+
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'usecase',
+            target: 'ClaimTask',
+            spec: const {
+              'identityFields': ['taskId'],
+              'phases': [
+                {
+                  'name': 'claim',
+                  'inputType': 'ClaimTaskIntent',
+                  'outputType': 'PoolTask',
+                  'serviceField': 'repository',
+                  'executeMethod': 'getById',
+                  'call': 'guessed',
+                },
+              ],
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('guessed'),
+          ),
+        ),
+      );
     });
 
     test(

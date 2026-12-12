@@ -168,6 +168,213 @@ void main() {
       expect(out, contains('ZfaTask<UpdateProductInput, Product>'));
     });
 
+    test('a repository phase is called context-last', () {
+      // zuraffa_codegen#504: the generated repository contract takes the
+      // `ZfaContext` as its trailing positional parameter and knows no
+      // `requestId`, so the phase must call it that way. A point read
+      // addresses the entity by the task's single identity field.
+      final out = emit(
+        UseCaseFactory.durableUseCase(
+          name: 'ClaimTask',
+          inputType: 'ClaimTaskIntent',
+          outputType: 'PoolTask',
+          version: 1,
+          identityFields: const ['taskId'],
+          dependencies: const ['PoolTaskRepository'],
+          phases: const [
+            DurablePhase(
+              name: 'claim',
+              inputType: 'ClaimTaskIntent',
+              outputType: 'PoolTask',
+              serviceField: 'repository',
+              executeMethod: 'getById',
+            ),
+          ],
+        ),
+      );
+      expect(out, contains('repository.getById('));
+      expect(out, contains('stepInput.taskId,'));
+      expect(out, contains('runtime.context,'));
+      expect(out, isNot(contains('requestId:')));
+    });
+
+    test('a repository phase with an explicit call keeps it', () {
+      final out = emit(
+        UseCaseFactory.durableUseCase(
+          name: 'ClaimTask',
+          inputType: 'ClaimTaskIntent',
+          outputType: 'PoolTask',
+          version: 1,
+          identityFields: const ['taskId'],
+          dependencies: const ['PoolTaskRepository'],
+          phases: const [
+            DurablePhase(
+              name: 'claim',
+              inputType: 'ClaimTaskIntent',
+              outputType: 'PoolTask',
+              serviceField: 'repository',
+              executeMethod: 'getById',
+              call: DurablePhaseCall.requestIdContext,
+            ),
+          ],
+        ),
+      );
+      expect(out, contains('repository.getById('));
+      // The closure signature is always `(stepInput, runtime)`, so a bare
+      // `stepInput,` assertion passes for any leading argument. Match the
+      // call itself: the point read keeps its identity argument.
+      expect(
+        out,
+        matches(RegExp(r'repository\.getById\(\s*stepInput\.taskId,')),
+      );
+      expect(out, contains('requestId: runtime.idempotencyKey(),'));
+      expect(out, contains('context: runtime.context,'));
+    });
+
+    test('explicit phase arguments win over the resolved ones', () {
+      final out = emit(
+        UseCaseFactory.durableUseCase(
+          name: 'ClaimTask',
+          inputType: 'ClaimTaskIntent',
+          outputType: 'PoolTask',
+          version: 1,
+          identityFields: const ['taskId'],
+          dependencies: const ['PoolTaskRepository'],
+          phases: const [
+            DurablePhase(
+              name: 'claim',
+              inputType: 'ClaimTaskIntent',
+              outputType: 'PoolTask',
+              serviceField: 'repository',
+              executeMethod: 'getById',
+              arguments: ['stepInput.ownerId'],
+            ),
+          ],
+        ),
+      );
+      expect(out, contains('repository.getById('));
+      expect(out, contains('stepInput.ownerId,'));
+      expect(out, contains('runtime.context,'));
+    });
+
+    test('a composite identity point read fails closed', () {
+      // Two identity fields name no single key: guessing one would call the
+      // repository with the wrong id at runtime, so the emitter refuses.
+      expect(
+        () => UseCaseFactory.durableUseCase(
+          name: 'ClaimTask',
+          inputType: 'ClaimTaskIntent',
+          outputType: 'PoolTask',
+          version: 1,
+          identityFields: const ['tenantId', 'taskId'],
+          dependencies: const ['PoolTaskRepository'],
+          phases: const [
+            DurablePhase(
+              name: 'claim',
+              inputType: 'ClaimTaskIntent',
+              outputType: 'PoolTask',
+              serviceField: 'repository',
+              executeMethod: 'getById',
+            ),
+          ],
+        ),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having((e) => e.message, 'message', contains('tenantId, taskId'))
+              .having((e) => e.fixHint, 'fixHint', contains('"arguments"')),
+        ),
+      );
+    });
+
+    test('a composite key point read fails closed', () {
+      // `getByKey` takes the `<Entity>Key` record typedef, and the record's
+      // shape is not known here: `stepInput` is the task input, not the key,
+      // so the emitter refuses instead of emitting uncompilable code.
+      expect(
+        () => UseCaseFactory.durableUseCase(
+          name: 'ClaimTask',
+          inputType: 'ClaimTaskIntent',
+          outputType: 'PoolTask',
+          version: 1,
+          identityFields: const ['tenantId', 'taskId'],
+          dependencies: const ['PoolTaskRepository'],
+          phases: const [
+            DurablePhase(
+              name: 'claim',
+              inputType: 'ClaimTaskIntent',
+              outputType: 'PoolTask',
+              serviceField: 'repository',
+              executeMethod: 'getByKey',
+            ),
+          ],
+        ),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having((e) => e.message, 'message', contains('getByKey'))
+              .having((e) => e.fixHint, 'fixHint', contains('"arguments"')),
+        ),
+      );
+    });
+
+    test('an explicit empty arguments list emits no leading argument', () {
+      // A capability method that takes only the trailing context: `arguments:
+      // []` is the intentional empty case, not an absent entry.
+      final out = emit(
+        UseCaseFactory.durableUseCase(
+          name: 'CountTasks',
+          inputType: 'CountTasksIntent',
+          outputType: 'TaskCount',
+          version: 1,
+          identityFields: const ['taskId'],
+          dependencies: const ['PoolTaskRepository'],
+          phases: const [
+            DurablePhase(
+              name: 'count',
+              inputType: 'CountTasksIntent',
+              outputType: 'TaskCount',
+              serviceField: 'repository',
+              executeMethod: 'count',
+              arguments: [],
+              call: DurablePhaseCall.context,
+            ),
+          ],
+        ),
+      );
+      expect(out, contains('repository.count(runtime.context)'));
+    });
+
+    test('a non-repository dependency keeps the requestId convention', () {
+      final out = emit(
+        UseCaseFactory.durableUseCase(
+          name: 'RefreshListing',
+          inputType: 'RefreshListingIntent',
+          outputType: 'RefreshReceipt',
+          version: 1,
+          identityFields: const ['id'],
+          dependencies: const ['ScrapePhaseService'],
+          phases: const [
+            DurablePhase(
+              name: 'fetch',
+              inputType: 'RefreshListingIntent',
+              outputType: 'RefreshReceipt',
+              serviceField: '_scraper',
+              executeMethod: 'fetch',
+            ),
+          ],
+        ),
+      );
+      expect(
+        out,
+        contains(
+          '_scraper.fetch(\n'
+          '                stepInput,\n'
+          '                requestId: runtime.idempotencyKey(),\n'
+          '                context: runtime.context,\n'
+          '              )',
+        ),
+      );
+    });
+
     test('a renamed phase service field is the declared dependency field', () {
       // zuraffa_codegen#502: the field was declared from the dependency type
       // (`_webViewPlatformPort`) while the phase body called `serviceField`

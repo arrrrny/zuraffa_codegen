@@ -404,7 +404,47 @@ DurablePhase _durablePhase(Map<Object?, Object?> raw, MakeStep step) {
     serviceField: serviceField.trim(),
     executeMethod: executeMethod.trim(),
     compensateMethod: compensate is String ? compensate.trim() : null,
+    arguments: _phaseArguments(raw['arguments'], step),
+    call: _phaseCall(raw['call'], step),
   );
+}
+
+/// Maps one `phases[]` `arguments` entry: the leading positional arguments the
+/// capability method takes, as Dart expressions in the phase scope.
+///
+/// An empty list is the intentional "no leading arguments" case (a capability
+/// method that takes only the trailing context), distinct from an absent
+/// entry, which leaves the arguments to be inferred.
+List<String>? _phaseArguments(Object? raw, MakeStep step) {
+  if (raw == null) return null;
+  if (raw is! List ||
+      raw.any((argument) => argument is! String || argument.trim().isEmpty)) {
+    throw CliUsageException(
+      'usecase "${step.label}" has a phase "arguments" that is not a '
+      'list of Dart expressions',
+    );
+  }
+  return [for (final argument in raw) (argument as String).trim()];
+}
+
+/// Maps one `phases[]` `call` entry; absent means infer it from the dependency.
+DurablePhaseCall? _phaseCall(Object? raw, MakeStep step) {
+  if (raw == null) return null;
+  if (raw is! String) {
+    throw CliUsageException(
+      'usecase "${step.label}" has a non-string phase "call" '
+      '(${raw.runtimeType})',
+    );
+  }
+  return switch (raw.trim()) {
+    'context' => DurablePhaseCall.context,
+    'requestIdContext' => DurablePhaseCall.requestIdContext,
+    'phaseRuntime' => DurablePhaseCall.phaseRuntime,
+    final unknown => throw CliUsageException(
+      'usecase "${step.label}" has an unknown phase "call" "$unknown": '
+      'expected context, requestIdContext or phaseRuntime',
+    ),
+  };
 }
 
 /// The type a synthesized dependency step should be built for.
