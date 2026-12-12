@@ -125,6 +125,52 @@ void main() {
       expect(content, contains("wire.remove('id')"));
     });
 
+    test('pins the schema version and the forward-version rejection for a '
+        'versioned entity (issue #525)', () {
+      final content = emit(
+        entities: const [
+          EntityTestTarget(
+            name: 'Profile',
+            principalKey: 'profileId',
+            fields: [PatternField(name: 'profileId', type: 'String')],
+            schemaVersion: 2,
+          ),
+        ],
+      );
+      expect(content, contains('expect(Profile.descriptor.schemaVersion, 2);'));
+      expect(content, contains("wire['schemaVersion'] = 3;"));
+      expect(
+        content,
+        contains('expect(Profile.fromWire(wire).isOk, isFalse);'),
+      );
+    });
+
+    test('pins the wired upcaster and decodes an older persisted version '
+        '(issue #525)', () {
+      final content = emit(
+        entities: const [
+          EntityTestTarget(
+            name: 'Profile',
+            principalKey: 'profileId',
+            fields: [PatternField(name: 'profileId', type: 'String')],
+            schemaVersion: 2,
+            migrateWireName: 'migrateProfile',
+          ),
+        ],
+      );
+      expect(
+        content,
+        contains('expect(Profile.descriptor.migrateWire, isNotNull);'),
+      );
+      expect(content, contains("wire['schemaVersion'] = 1;"));
+      expect(content, contains('expect(Profile.fromWire(wire).isOk, isTrue);'));
+    });
+
+    test('emits no schema-version row for an unversioned entity', () {
+      final content = emit();
+      expect(content, isNot(contains('schemaVersion')));
+    });
+
     test('omits the principal-key row for an entity that declares none', () {
       final content = emit(
         entities: const [

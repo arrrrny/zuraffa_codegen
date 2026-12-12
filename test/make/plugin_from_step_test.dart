@@ -313,6 +313,112 @@ void main() {
       ]);
     });
 
+    test('parses schemaVersion and migrateWireName through the make spec '
+        '(issue #525)', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'Profile',
+          spec: const {
+            'principalKey': 'profileId',
+            'fields': {'profileId': 'String'},
+            'schemaVersion': 2,
+            'migrateWireName': 'migrateProfile',
+          },
+        ),
+      ) as EntityPlugin;
+      final entity = plugin.entities.single;
+      expect(entity.schemaVersion, 2);
+      expect(entity.migrateWireName, 'migrateProfile');
+    });
+
+    test('parses schemaVersion and migrateWireName on a hierarchy branch '
+        '(issue #525)', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'Account',
+          spec: const {
+            'fields': {'id': 'String'},
+            'hierarchy': [
+              {
+                'name': 'AdminProfile',
+                'fields': {'role': 'String'},
+                'schemaVersion': 3,
+                'migrateWireName': 'migrateAdminProfile',
+              },
+            ],
+          },
+        ),
+      ) as EntityPlugin;
+      final branch = plugin.entities[1];
+      expect(branch.name, 'AdminProfile');
+      expect(branch.schemaVersion, 3);
+      expect(branch.migrateWireName, 'migrateAdminProfile');
+    });
+
+    test('rejects a non-integer schemaVersion, quoting the value '
+        '(issue #525)', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'entity',
+            target: 'Profile',
+            spec: const {
+              'fields': {'id': 'String'},
+              'schemaVersion': 'two',
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains("'two'"),
+          ),
+        ),
+      );
+    });
+
+    test('rejects a migrateWireName that is not a Dart identifier '
+        '(issue #525)', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'entity',
+            target: 'Profile',
+            spec: const {
+              'fields': {'id': 'String'},
+              'migrateWireName': 'not a symbol',
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains("'not a symbol'"),
+          ),
+        ),
+      );
+    });
+
+    test('rejects a non-string migrateWireName (issue #525)', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'entity',
+            target: 'Profile',
+            spec: const {
+              'fields': {'id': 'String'},
+              'migrateWireName': 2,
+            },
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
     test('rejects a malformed entity imports list', () {
       expect(
         () => pluginFromStep(

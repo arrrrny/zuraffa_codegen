@@ -36,6 +36,8 @@ class EntityTestTarget {
     required this.name,
     this.principalKey,
     this.fields = const [],
+    this.schemaVersion,
+    this.migrateWireName,
   });
 
   /// The entity class name, without the `$` prefix (e.g. `'User'`).
@@ -46,6 +48,19 @@ class EntityTestTarget {
 
   /// The entity's fields, in declaration order.
   final List<PatternField> fields;
+
+  /// The entity's wire schema version, or `null` when it is unversioned.
+  ///
+  /// A versioned entity gets a row pinning the descriptor's version and the
+  /// forward-version boundary rejection (#525).
+  final int? schemaVersion;
+
+  /// The upcaster symbol the descriptor wires, or `null` when the entity
+  /// declares none.
+  ///
+  /// A named upcaster gets a row proving the descriptor carries it and that a
+  /// wire map persisted by an older version decodes through it (#525).
+  final String? migrateWireName;
 }
 
 /// Emits the `<entity>_test.dart` paired with an emitted entity library.
@@ -127,6 +142,8 @@ class EntityTestEmitter {
       if (entity.fields.isNotEmpty) _patchTest(entity),
       if (entity.fields.isNotEmpty) _lensTest(entity),
       _wireRoundTripTest(entity),
+      if (entity.schemaVersion != null) _schemaVersionTest(entity),
+      if (entity.migrateWireName != null) _upcastTest(entity),
       if (required != null) _corruptWireTest(entity, required),
     ];
     return _ref('group')
@@ -265,6 +282,56 @@ class EntityTestEmitter {
         ]).property('valueOrNull'),
         baseline,
       ),
+    ]);
+  }
+
+  /// The version row: the descriptor carries the declared schema version, and
+  /// a wire map persisted by a NEWER version is a boundary rejection rather
+  /// than a silent decode (#525).
+  Code _schemaVersionTest(EntityTestTarget entity) {
+    final name = entity.name;
+    final version = entity.schemaVersion!;
+    final wire = refer('wire');
+    return _test('fromWire rejects a forward schemaVersion', [
+      _expect(
+        refer(name).property('descriptor').property('schemaVersion'),
+        literalNum(version),
+      ),
+      _declare('wire', _invoke(_mockSingle(name), 'toWire')),
+      wire
+          .index(literalString('schemaVersion'))
+          .assign(literalNum(version + 1))
+          .statement,
+      _expect(
+        _invoke(refer(name), 'fromWire', [wire]).property('isOk'),
+        _matcher('isFalse'),
+      ),
+    ]);
+  }
+
+  /// The upcast row: the descriptor wires the declared upcaster, and a wire
+  /// map persisted by an OLDER version decodes through it instead of being
+  /// rejected (#525).
+  Code _upcastTest(EntityTestTarget entity) {
+    final name = entity.name;
+    final version = entity.schemaVersion ?? 1;
+    final wire = refer('wire');
+    return _test('fromWire upcasts a persisted schemaVersion', [
+      _expect(
+        refer(name).property('descriptor').property('migrateWire'),
+        _matcher('isNotNull'),
+      ),
+      if (version > 1) ...[
+        _declare('wire', _invoke(_mockSingle(name), 'toWire')),
+        wire
+            .index(literalString('schemaVersion'))
+            .assign(literalNum(version - 1))
+            .statement,
+        _expect(
+          _invoke(refer(name), 'fromWire', [wire]).property('isOk'),
+          _matcher('isTrue'),
+        ),
+      ],
     ]);
   }
 
