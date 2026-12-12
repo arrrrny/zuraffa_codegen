@@ -79,16 +79,20 @@ void main() {
       expect(make(), equals(make()));
     });
 
-    test('dataSource refuses a composite key the scalar backend cannot address', () {
-      final composite = EntityKey(
-        type: 'ListingKey',
-        components: ['sellerId', 'sku'],
-      );
+    test(
+      'dataSource refuses a composite key the scalar backend cannot address',
+      () {
+        final composite = EntityKey(
+          type: 'ListingKey',
+          components: ['sellerId', 'sku'],
+        );
 
-      expect(
-        () => RepositoryFactory.dataSource('Listing', 'Remote', key: composite),
-        throwsA(isA<ArgumentError>()),
-      );
-    });
+        expect(
+          () =>
+              RepositoryFactory.dataSource('Listing', 'Remote', key: composite),
+          throwsA(isA<ArgumentError>()),
+        );
+      },
+    );
   });
 }

@@ -403,8 +403,9 @@ void main() {
 
   group('outbox codec', () {
     test('binds the descriptor key codec and the generated patch codec', () {
-      final source = emit(StoreBindingFactory.outboxCodec('Product', const EntityKey.scalar()))
-          .replaceAll(RegExp(r'\s+'), ' ');
+      final source = emit(
+        StoreBindingFactory.outboxCodec('Product', const EntityKey.scalar()),
+      ).replaceAll(RegExp(r'\s+'), ' ');
 
       expect(
         source,
@@ -420,8 +421,9 @@ void main() {
     });
 
     test('delegates every ZfaOutboxCodec member', () {
-      final source = emit(StoreBindingFactory.outboxCodec('Product', const EntityKey.scalar()))
-          .replaceAll(RegExp(r'\s+'), ' ');
+      final source = emit(
+        StoreBindingFactory.outboxCodec('Product', const EntityKey.scalar()),
+      ).replaceAll(RegExp(r'\s+'), ' ');
 
       for (final signature in <String>[
         'Map<String, Object?> encodeKey(String key)',
@@ -434,8 +436,12 @@ void main() {
     });
 
     test('is byte-deterministic', () {
-      final first = emit(StoreBindingFactory.outboxCodec('Product', const EntityKey.scalar()));
-      final second = emit(StoreBindingFactory.outboxCodec('Product', const EntityKey.scalar()));
+      final first = emit(
+        StoreBindingFactory.outboxCodec('Product', const EntityKey.scalar()),
+      );
+      final second = emit(
+        StoreBindingFactory.outboxCodec('Product', const EntityKey.scalar()),
+      );
 
       expect(second, first);
     });
