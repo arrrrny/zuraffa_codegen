@@ -5,6 +5,8 @@
 /// test and the real one in the CLI with no code change.
 library;
 
+import 'package:yaml/yaml.dart';
+
 import 'package:zuraffa_codegen/src/core/context/context_store.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/context/progress_reporter.dart';
@@ -93,4 +95,49 @@ class GenerationContext {
 
   /// Whether step-by-step progress is emitted.
   bool get verbose => options.verbose;
+
+  /// The session root's parsed `pubspec.yaml`, or `null` when it is absent,
+  /// unreadable, or not a YAML map.
+  ///
+  /// Read through [fileSystem] so an in-memory session sees the same document a
+  /// real checkout does. A plugin reads it once and passes the map to
+  /// [packageNameOf] and [isFlutterPackage], so every emitter decides from the
+  /// same bytes.
+  YamlMap? get pubspec {
+    final files = fileSystem;
+    if (!files.existsSync('pubspec.yaml')) return null;
+    try {
+      final decoded = loadYaml(files.readSync('pubspec.yaml'));
+      return decoded is YamlMap ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The `name:` [pubspec] declares, or `null`.
+  static String? packageNameOf(YamlMap? pubspec) {
+    final name = pubspec?['name'];
+    return name is String ? name : null;
+  }
+
+  /// Whether [pubspec] describes a Flutter package (zuraffa_codegen#495, #518).
+  ///
+  /// A Flutter package declares the Flutter SDK (`sdk: flutter`) in a
+  /// dependency section or carries a top-level `flutter:` section (a plugin
+  /// manifest, assets, fonts). Its generated tests must import
+  /// `package:flutter_test/flutter_test.dart`: Flutter projects carry
+  /// `flutter_test` and not the standalone `test` package, so the `test`
+  /// import is a compile error there. An absent or unreadable pubspec is not a
+  /// Flutter package.
+  static bool isFlutterPackage(YamlMap? pubspec) {
+    if (pubspec == null) return false;
+    if (pubspec.containsKey('flutter')) return true;
+    for (final section in const ['dependencies', 'dev_dependencies']) {
+      final dependencies = pubspec[section];
+      if (dependencies is! Map) continue;
+      final flutter = dependencies['flutter'];
+      if (flutter is Map && flutter['sdk'] == 'flutter') return true;
+    }
+    return false;
+  }
 }

@@ -183,7 +183,9 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
     }
 
     final typeImports = await _resolveTypeImports();
-    final packageName = _packageName(context);
+    final pubspec = context.pubspec;
+    final packageName = GenerationContext.packageNameOf(pubspec);
+    final flutter = GenerationContext.isFlutterPackage(pubspec);
     final operations = <FileOperation>[
       for (final spec in usecases) ...[
         generatedFile(
@@ -226,6 +228,7 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
                 'lib/src/domain/usecases/'
                 '${snakeCase(spec.resolvedTaskName)}.dart',
             packageName: packageName,
+            flutter: flutter,
             typeImports: typeImports,
             useCases: [
               UseCaseTestTarget(
@@ -241,27 +244,6 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
       ],
     ];
     return GenerationPlan(operations: operations);
-  }
-
-  /// The consumer package name, read from the session root's `pubspec.yaml`
-  /// when it is there, so the emitted test imports `package:<name>/…`.
-  ///
-  /// A session over an in-memory tree (the unit gate) has no pubspec: the
-  /// emitter then writes a relative import, which is valid from the paired
-  /// test's location without guessing a package name.
-  static String? _packageName(GenerationContext context) {
-    final fileSystem = context.fileSystem;
-    if (!fileSystem.existsSync('pubspec.yaml')) return null;
-    try {
-      final source = fileSystem.readSync('pubspec.yaml');
-      final match = RegExp(
-        r'^name:\s*([a-z_][a-z0-9_]*)\s*$',
-        multiLine: true,
-      ).firstMatch(source);
-      return match?.group(1);
-    } catch (_) {
-      return null;
-    }
   }
 
   /// Resolves every type the specs name to its library's import URI.
