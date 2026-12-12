@@ -144,6 +144,26 @@ void main() {
     });
   });
 
+  group('StatePlugin — emitted imports', () {
+    test('imports the facade and the entity library, nothing redundant', () {
+      // Exact list, not contains: a duplicate URI or a leftover
+      // zorphy_annotation import is an analyze info the consumer sees.
+      for (final source in [
+        StatePlugin().emitDomainState(feature),
+        StatePlugin().emitUiState(feature),
+      ]) {
+        final imports = RegExp(
+          r"^import '([^']+)';$",
+          multiLine: true,
+        ).allMatches(source).map((match) => match.group(1)!).toList();
+        expect(imports, [
+          'package:zuraffa/zuraffa.dart',
+          '../../domain/entities/product/product.dart',
+        ]);
+      }
+    });
+  });
+
   group('StatePlugin — plan', () {
     test(
       'plans the colocated part files under the feature directory',
