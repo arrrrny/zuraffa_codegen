@@ -229,6 +229,7 @@ abstract final class UseCaseFactory {
       outputRef: outputRef,
       wireModeRef: wireModeRef,
       phaseRef: phaseRef,
+      injected: injected,
       lineage: hasFanOut,
       retryPolicy: retryPolicy,
     );
@@ -364,6 +365,7 @@ abstract final class UseCaseFactory {
     required Reference outputRef,
     required Reference wireModeRef,
     required Reference phaseRef,
+    required Map<String, String> injected,
     required bool lineage,
     DurableInvocation? retryPolicy,
   }) {
@@ -376,7 +378,14 @@ abstract final class UseCaseFactory {
         for (final field in identityFields) "      '$field': input.$field,",
       ].join('\n');
       final phaseEntries = [
-        for (final phase in phases) _durablePhase(a, phase, typeImports),
+        for (final phase in phases)
+          _durablePhase(
+            a,
+            phase,
+            typeImports,
+            injected: injected,
+            identityFields: identityFields,
+          ),
       ].join('\n');
       return '''
     return ${a(taskType)}(
@@ -404,16 +413,24 @@ $phaseEntries
   static String _durablePhase(
     String Function(Reference) a,
     DurablePhase phase,
-    Map<String, String> typeImports,
-  ) {
+    Map<String, String> typeImports, {
+    required Map<String, String> injected,
+    required List<String> identityFields,
+  }) {
     final inRef = refer(phase.inputType, typeImports[phase.inputType]);
     final outRef = refer(phase.outputType, typeImports[phase.outputType]);
     final wireMode = refer('ZorphyWireMode', SpecUrls.zorphyAnnotation);
     final phaseRef = refer('ZfaTaskPhase', SpecUrls.zuraffaCore);
-    final execute = _executeExpression(a, phase, typeImports: typeImports);
+    final resolved = _resolvedCall(phase, injected, identityFields);
+    final execute = _executeExpression(
+      a,
+      phase,
+      typeImports: typeImports,
+      resolved: resolved,
+    );
     final compensate = phase.compensateMethod == null
         ? ''
-        : _compensateExpression(phase);
+        : _compensateExpression(phase, resolved.call);
     // `typed<T>` derives all four codecs from one pair, so it is only valid
     // when the phase's input and output are the same wire shape. A fan-out
     // phase keeps the explicit constructor: its execute closure builds
@@ -453,6 +470,7 @@ $phaseEntries
     String Function(Reference) a,
     DurablePhase phase, {
     required Map<String, String> typeImports,
+    required _PhaseCall resolved,
   }) {
     final service = phase.serviceField;
     final method = phase.executeMethod;
@@ -460,10 +478,11 @@ $phaseEntries
     if (fanOut != null) {
       return _fanOutExecute(a, phase, fanOut, typeImports: typeImports);
     }
-    final call = phase.call == DurablePhaseCall.phaseRuntime
-        ? '$service.$method(stepInput, runtime)'
-        : '$service.$method(stepInput, requestId: runtime.idempotencyKey(), '
-              'context: runtime.context)';
+    final arguments = [
+      ...resolved.arguments,
+      ..._conventionTail(resolved.call, 'runtime'),
+    ].join(', ');
+    final call = '$service.$method($arguments)';
     final outType = phase.outputType;
     final outRef = refer(outType, typeImports[outType]);
     final wireMode = refer('ZorphyWireMode', SpecUrls.zorphyAnnotation);
@@ -572,22 +591,74 @@ $phaseEntries
   }
 
   /// The `compensate` closure of one phase.
-  static String _compensateExpression(DurablePhase phase) {
-    if (phase.call == DurablePhaseCall.phaseRuntime) {
-      return '''
-        compensate: (committedOutput, runtime) =>
-            ${phase.serviceField}.${phase.compensateMethod}(
-              committedOutput,
-              runtime,
-            ),''';
-    }
+  static String _compensateExpression(
+    DurablePhase phase,
+    DurablePhaseCall call,
+  ) {
+    final arguments = [
+      'committedOutput',
+      ..._conventionTail(call, 'runtime', idempotencySuffix: 'compensate'),
+    ].join(', ');
     return '''
         compensate: (committedOutput, runtime) =>
             ${phase.serviceField}.${phase.compensateMethod}(
-              committedOutput,
-              requestId: runtime.idempotencyKey('compensate'),
-              context: runtime.context,
+              $arguments,
             ),''';
+  }
+
+  /// The convention's own trailing argument(s) for [call].
+  ///
+  /// [runtime] is the closure's runtime parameter; [idempotencySuffix] keys the
+  /// kernel's exactly-once store per call site (`'compensate'`).
+  static List<String> _conventionTail(
+    DurablePhaseCall call,
+    String runtime, {
+    String? idempotencySuffix,
+  }) => switch (call) {
+    DurablePhaseCall.context => ['$runtime.context'],
+    DurablePhaseCall.requestIdContext => [
+      'requestId: $runtime.idempotencyKey('
+          '${idempotencySuffix == null ? '' : "'$idempotencySuffix'"})',
+      'context: $runtime.context',
+    ],
+    DurablePhaseCall.phaseRuntime => [runtime],
+  };
+
+  /// Resolves one phase's call convention and leading arguments.
+  ///
+  /// A `*Repository` dependency is called context-last: the contract
+  /// `zfa make repository` generates takes the `ZfaContext` as its trailing
+  /// positional parameter and knows no `requestId` (zuraffa_codegen#504). A
+  /// point read addresses the entity by the durable task's single identity
+  /// field; a composite identity is ambiguous, so that phase must name its
+  /// arguments instead of being guessed.
+  static _PhaseCall _resolvedCall(
+    DurablePhase phase,
+    Map<String, String> injected,
+    List<String> identityFields,
+  ) {
+    final dependency = injected[phase.serviceField];
+    final repository = dependency != null && dependency.endsWith('Repository');
+    final call =
+        phase.call ??
+        (repository
+            ? DurablePhaseCall.context
+            : DurablePhaseCall.requestIdContext);
+    final explicit = phase.arguments;
+    if (explicit != null) return (call: call, arguments: explicit);
+    if (repository && phase.executeMethod == 'getById') {
+      if (identityFields.length != 1) {
+        throw ZfaMisuseError(
+          'phase "${phase.name}" reads $dependency by id, but '
+          '"${identityFields.join(', ')}" is not a single identity field',
+          fixHint:
+              'declare exactly one "identityFields" entry, or name the '
+              'phase "arguments" explicitly',
+        );
+      }
+      return (call: call, arguments: ['stepInput.${identityFields.single}']);
+    }
+    return (call: call, arguments: const ['stepInput']);
   }
 
   static Method _execute(
@@ -630,10 +701,19 @@ $phaseEntries
   static String _fieldName(String typeName) => dependencyFieldName(typeName);
 }
 
+/// One phase's resolved invocation: the convention plus the leading arguments.
+typedef _PhaseCall = ({DurablePhaseCall call, List<String> arguments});
+
 /// How a generated phase invokes its service method.
 enum DurablePhaseCall {
+  /// `service.method(input, runtime.context)` — the shape of every generated
+  /// repository (and service) contract, whose methods take the `ZfaContext`
+  /// as their trailing positional parameter.
+  context,
+
   /// `service.method(input, requestId: runtime.idempotencyKey(),
-  /// context: runtime.context)` — the repository/service shape.
+  /// context: runtime.context)` — a hand-written phase service that
+  /// participates in the kernel's exactly-once store itself.
   requestIdContext,
 
   /// `service.method(input, runtime)` — a declarative task method that
@@ -668,10 +748,11 @@ final class DurableFanOut {
 /// One checkpointed step of a durable use case.
 ///
 /// [serviceField] is the constructor-injected dependency the phase calls;
-/// [executeMethod] and [compensateMethod] are its capability methods. By
-/// default both take a `requestId`, so exactly-once is enforced by the
-/// kernel's idempotency store rather than by the emitter; a
-/// [DurablePhaseCall.phaseRuntime] phase receives the runtime instead.
+/// [executeMethod] and [compensateMethod] are its capability methods. [call]
+/// is the invocation convention: when it is null it is inferred from the
+/// dependency type — a `*Repository` is called context-last (its generated
+/// contract takes a trailing `ZfaContext`), every other dependency keeps the
+/// [DurablePhaseCall.requestIdContext] convention.
 final class DurablePhase {
   /// Creates one phase description.
   const DurablePhase({
@@ -681,7 +762,8 @@ final class DurablePhase {
     required this.serviceField,
     required this.executeMethod,
     this.compensateMethod,
-    this.call = DurablePhaseCall.requestIdContext,
+    this.arguments,
+    this.call,
     this.memoized = false,
     this.fanOut,
   });
@@ -704,8 +786,18 @@ final class DurablePhase {
   /// The capability method that reverses it, when the effect is compensatable.
   final String? compensateMethod;
 
-  /// How [executeMethod] is invoked.
-  final DurablePhaseCall call;
+  /// The positional arguments the capability method takes before the
+  /// convention's trailing argument, as Dart expressions in the phase scope
+  /// (`stepInput`, `runtime`).
+  ///
+  /// When null they are resolved: a repository point read takes the durable
+  /// task's single identity field (`stepInput.<field>`), every other call
+  /// takes `stepInput`. A composite identity is ambiguous and fails closed,
+  /// so the spec must name its arguments explicitly.
+  final List<String>? arguments;
+
+  /// How [executeMethod] is invoked; null infers it from the dependency type.
+  final DurablePhaseCall? call;
 
   /// Whether the phase result is memoized through the runtime.
   final bool memoized;

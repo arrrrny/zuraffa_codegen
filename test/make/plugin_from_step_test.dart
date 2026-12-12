@@ -3,6 +3,7 @@ import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/core/ast/entity_field_resolver.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/package/package_plugin.dart';
@@ -47,6 +48,85 @@ void main() {
         ),
       );
       expect(plugin.id, 'usecase');
+    });
+
+    test('a phase carries its call convention and arguments', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'usecase',
+          target: 'ClaimTask',
+          spec: const {
+            'identityFields': ['taskId'],
+            'dependencies': ['PoolTaskRepository'],
+            'phases': [
+              {
+                'name': 'claim',
+                'inputType': 'ClaimTaskIntent',
+                'outputType': 'PoolTask',
+                'serviceField': 'repository',
+                'executeMethod': 'getById',
+                'call': 'context',
+                'arguments': ['stepInput.taskId'],
+              },
+            ],
+          },
+        ),
+      ) as UseCasePlugin;
+      final phase = plugin.usecases.single.phases.single;
+      expect(phase.call, DurablePhaseCall.context);
+      expect(phase.arguments, ['stepInput.taskId']);
+    });
+
+    test('an absent phase call is inferred, an unknown one is refused', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'usecase',
+          target: 'ClaimTask',
+          spec: const {
+            'identityFields': ['taskId'],
+            'phases': [
+              {
+                'name': 'claim',
+                'inputType': 'ClaimTaskIntent',
+                'outputType': 'PoolTask',
+                'serviceField': 'repository',
+                'executeMethod': 'getById',
+              },
+            ],
+          },
+        ),
+      ) as UseCasePlugin;
+      expect(plugin.usecases.single.phases.single.call, isNull);
+      expect(plugin.usecases.single.phases.single.arguments, isNull);
+
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'usecase',
+            target: 'ClaimTask',
+            spec: const {
+              'identityFields': ['taskId'],
+              'phases': [
+                {
+                  'name': 'claim',
+                  'inputType': 'ClaimTaskIntent',
+                  'outputType': 'PoolTask',
+                  'serviceField': 'repository',
+                  'executeMethod': 'getById',
+                  'call': 'guessed',
+                },
+              ],
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('guessed'),
+          ),
+        ),
+      );
     });
 
     test(

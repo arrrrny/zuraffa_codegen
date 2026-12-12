@@ -106,6 +106,72 @@ void main() {
     timeout: const Timeout(Duration(minutes: 5)),
   );
 
+  test(
+    'a durable use case compiles against the generated repository',
+    () async {
+      // zuraffa_codegen#504: the phase call convention and the repository
+      // method shapes disagreed, so a durable use case emitted against a
+      // `zfa make repository:<Entity>` contract could not compile.
+      final coreRoot = zuraffaCorePackageRoot();
+      if (coreRoot == null) {
+        markTestSkipped(
+          'zuraffa_core package root not resolvable from package_config.json',
+        );
+        return;
+      }
+
+      final app = _consumerPackage(coreRoot, only: const []);
+      _pubGet(app);
+      _writeClaimTaskTypes(app);
+
+      final repository = await _runCli(app, const [
+        'repository:PoolTask',
+        '--only',
+      ]);
+      expect(
+        repository.exit,
+        0,
+        reason:
+            'zfa make repository:PoolTask failed:\n'
+            '${repository.stdout}\n${repository.stderr}',
+      );
+
+      _write(
+        app,
+        'spec.claim.json',
+        const JsonEncoder.withIndent('  ').convert(_claimTaskSpec),
+      );
+      final make = await _runMake(app, const [
+        '--spec',
+        'spec.claim.json',
+      ], target: 'ClaimTask');
+      expect(
+        make.exit,
+        0,
+        reason:
+            'zfa make usecase:ClaimTask failed:\n'
+            '${make.stdout}\n${make.stderr}',
+      );
+
+      final emitted = File(
+        p.join(app.path, 'lib/src/domain/usecases/claim_task.dart'),
+      ).readAsStringSync();
+      final analyze = Process.runSync(Platform.resolvedExecutable, [
+        'analyze',
+        '--fatal-infos',
+      ], workingDirectory: app.path);
+      expect(
+        analyze.exitCode,
+        0,
+        reason:
+            'the emitted durable use case does not compile against the '
+            'generated repository:\n'
+            '${analyze.stdout}\n${analyze.stderr}\n--- emitted ---\n$emitted',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+
   test('zfa make usecase emits a compiling ephemeral archetype', () async {
     // zuraffa_codegen#486: the ephemeral shape is emitted again, so it is
     // proven against the real kernel exactly like the durable one.
@@ -260,20 +326,94 @@ const Map<String, Object?> _navigateUrlSpec = {
   'dependencies': ['BrowserEngineDriver'],
 };
 
+/// The spec issue #504 reproduced: a durable use case whose phase calls the
+/// generated repository's point read.
+const Map<String, Object?> _claimTaskSpec = {
+  'name': 'ClaimTask',
+  'outputType': 'PoolTask',
+  'intentType': 'ClaimTaskIntent',
+  'identityFields': ['taskId'],
+  'dependencies': ['PoolTaskRepository'],
+  'phases': [
+    {
+      'name': 'claim',
+      'inputType': 'ClaimTaskIntent',
+      'outputType': 'PoolTask',
+      'serviceField': 'repository',
+      'executeMethod': 'getById',
+    },
+  ],
+};
+
+/// The intent and entity `_claimTaskSpec` names, declared as the durable task
+/// consumes them: wire codecs for the phase checkpoints.
+void _writeClaimTaskTypes(Directory app) {
+  _write(
+    app,
+    'lib/src/domain/intents/claim_task_intent.dart',
+    "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        '\n'
+        '/// The command the generated durable use case is driven by.\n'
+        'final class ClaimTaskIntent implements ZorphyIntentBase {\n'
+        '  const ClaimTaskIntent({required this.taskId, required this.ownerId});\n'
+        '\n'
+        '  final String taskId;\n'
+        '  final String ownerId;\n'
+        '\n'
+        '  Map<String, Object?> toWire() =>\n'
+        "      <String, Object?>{'taskId': taskId, 'ownerId': ownerId};\n"
+        '\n'
+        '  static ZorphyBoundaryResult<ClaimTaskIntent> fromWire(\n'
+        '    Map<String, Object?> wire, {\n'
+        '    ZorphyWireMode mode = ZorphyWireMode.strict,\n'
+        '  }) => BoundaryOk(ClaimTaskIntent(\n'
+        "        taskId: '\${wire['taskId']}',\n"
+        "        ownerId: '\${wire['ownerId']}',\n"
+        '      ));\n'
+        '}\n',
+  );
+  _write(
+    app,
+    'lib/src/domain/entities/pool_task/pool_task.dart',
+    "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        '\n'
+        '/// The entity the generated repository persists.\n'
+        'final class PoolTask implements ZorphyEntityBase<String> {\n'
+        '  const PoolTask({required this.id, required this.title});\n'
+        '\n'
+        '  final String id;\n'
+        '  final String title;\n'
+        '\n'
+        '  Map<String, Object?> toWire() =>\n'
+        "      <String, Object?>{'id': id, 'title': title};\n"
+        '\n'
+        '  static ZorphyBoundaryResult<PoolTask> fromWire(\n'
+        '    Map<String, Object?> wire, {\n'
+        '    ZorphyWireMode mode = ZorphyWireMode.strict,\n'
+        '  }) => BoundaryOk(PoolTask(\n'
+        "        id: '\${wire['id']}',\n"
+        "        title: '\${wire['title']}',\n"
+        '      ));\n'
+        '}\n',
+  );
+}
+
 /// Runs the real `zfa make` command over [app], capturing its streams.
 Future<({int exit, String stdout, String stderr})> _runMake(
   Directory app,
   List<String> args, {
   String target = 'RefreshListing',
-}) async {
+}) => _runCli(app, ['usecase:$target', '--only', ...args]);
+
+/// Runs one real `zfa make` invocation over [app], capturing its streams.
+Future<({int exit, String stdout, String stderr})> _runCli(
+  Directory app,
+  List<String> args,
+) async {
   final out = StringBuffer();
   final err = StringBuffer();
   final runner = CliRunner()..add(makeCommand(root: app.path));
-  final exit = await runner.run(
-    ['make', 'usecase:$target', '--only', ...args],
-    out: out,
-    err: err,
-  );
+  final exit = await runner.run(['make', ...args], out: out, err: err);
   return (exit: exit, stdout: '$out', stderr: '$err');
 }
 
