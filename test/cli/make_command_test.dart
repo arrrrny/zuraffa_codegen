@@ -606,6 +606,12 @@ void storeAxisTests() {
         ]) {
           expect(File('${root.path}/$path').existsSync(), isTrue, reason: path);
         }
+        expect(
+          File(
+            '${root.path}/lib/src/data/datasources/store_product_data_source.dart',
+          ).readAsStringSync(),
+          contains('ZfaSyncOutbox<Product, String>'),
+        );
       },
     );
 

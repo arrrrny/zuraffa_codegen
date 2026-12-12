@@ -251,7 +251,7 @@ Future<int> _run(
 
 /// Binds one `--spec` payload to the step before it.
 ///
-/// The payload merges over the step's spec (a later `--spec` wins), except for
+/// The payload replaces the step's spec (a later `--spec` wins), except for
 /// the keys [axes] already folded onto that step: an axis flag is an explicit
 /// request, so it survives a `--spec` that follows it exactly as it survives
 /// one that precedes it (zuraffa_codegen#567).
@@ -270,7 +270,7 @@ void _bindSpec(
     MakeStep(
       plugin: current.plugin,
       target: current.target,
-      spec: {...current.spec, ..._readSpec(raw, base), ...folded},
+      spec: {..._readSpec(raw, base), ...folded},
     ),
   );
 }
