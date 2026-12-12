@@ -148,11 +148,15 @@ final class Product {
 }
 
 final class ProductRepository {
+  // A generated `*Repository` contract takes the runtime context as its
+  // trailing POSITIONAL parameter and knows no `requestId` -- that is the shape
+  // the durable use-case emitter calls (zuraffa_codegen#504), so a fixture that
+  // declares named `requestId`/`context` measures a repository that does not
+  // exist.
   Future<Result<Product, AppFailure>> update(
-    UpdateProductInput input, {
-    required String requestId,
-    required ZfaContext context,
-  }) async => Result<Product, AppFailure>.ok(Product(id: input.id));
+    UpdateProductInput input,
+    ZfaContext context,
+  ) async => Result<Product, AppFailure>.ok(Product(id: input.id));
 }
 ''',
       'lib/update_product_use_case.dart': useCase,
