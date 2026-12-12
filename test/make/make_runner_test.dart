@@ -218,6 +218,38 @@ void main() {
     expect(useCase.content, isNot(contains('ZfaDurableUseCase')));
   });
 
+  test('a use case outputType may be an SDK primitive', () async {
+    // zuraffa_codegen#505: `bool` is declared by dart:core and the durable
+    // wire codec encodes it, so the resolver must not report it as declared by
+    // no library and the make must plan the use case.
+    seedConsumerPackage(
+      temp,
+      types: ['UpdateProductIntent', 'UpdateProductRepository'],
+    );
+    final outcome = await runMake(
+      steps: [
+        MakeStep(
+          plugin: 'usecase',
+          target: 'UpdateProduct',
+          spec: const {
+            'intentType': 'UpdateProductIntent',
+            'outputType': 'bool',
+          },
+        ),
+      ],
+      root: temp.path,
+      dryRun: true,
+    );
+    final useCase = outcome.operations.singleWhere(
+      (operation) =>
+          operation.path == 'lib/src/domain/usecases/update_product.dart',
+    );
+    expect(
+      useCase.content,
+      contains('extends ZfaUseCase<UpdateProductIntent, bool>'),
+    );
+  });
+
   test('throws when no steps are given', () async {
     await expectLater(
       runMake(steps: const [], root: temp.path, check: false),
