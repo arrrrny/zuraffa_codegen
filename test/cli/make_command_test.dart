@@ -586,6 +586,29 @@ void storeAxisTests() {
       },
     );
 
+    test(
+      'a --spec after the axis flags keeps every axis (zuraffa_codegen#567)',
+      () async {
+        final code = await invoke(<String>[
+          'repository:Product',
+          '--store',
+          '--persistence=sqlite',
+          '--sync',
+          '--spec',
+          '{"principalKey":"id","fields":{"id":"String"}}',
+        ]);
+
+        expect(code, ExitProtocol.success, reason: err.toString());
+        for (final path in <String>[
+          'lib/src/domain/repositories/product_repository.dart',
+          'lib/src/data/datasources/store_product_data_source.dart',
+          'lib/src/di/product_registration.dart',
+        ]) {
+          expect(File('${root.path}/$path').existsSync(), isTrue, reason: path);
+        }
+      },
+    );
+
     test('the spaced spelling plans the same registration', () async {
       final code = await invoke(<String>[
         'repository:Order',

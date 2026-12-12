@@ -121,6 +121,11 @@ Future<int> _run(
   final argv = _splitValuedAxes(results.arguments);
   final base = root ?? context.cwd ?? CliRunner.defaultCwd();
   final steps = <MakeStep>[];
+  // Axis flags folded onto each step, keyed by the step's position. A step is
+  // replaced, never mutated, when `--spec` or an axis touches it, so the map is
+  // what keeps a later `--spec` from dropping an earlier `--store`
+  // (zuraffa_codegen#567): the axis outranks the payload in either order.
+  final axes = <int, Map<String, Object?>>{};
   // `--only`, `--with-deps` and `--all` are one axis: ArgParser parses each
   // flag independently, so the last one on the command line wins here, the
   // same fold the argv scan performed before the grammar moved onto `args`.
@@ -150,14 +155,14 @@ Future<int> _run(
         chainFile = argv[i];
       case '--spec':
         i++;
-        _bindSpec(steps, argv[i], base);
+        _bindSpec(steps, axes, argv[i], base);
       case '--store':
-        _foldAxis(steps, 'store', 'true');
+        _foldAxis(steps, axes, 'store', 'true');
       case '--sync':
-        _foldAxis(steps, 'sync', 'true');
+        _foldAxis(steps, axes, 'sync', 'true');
       case '--persistence':
         i++;
-        _foldAxis(steps, 'persistence', argv[i]);
+        _foldAxis(steps, axes, 'persistence', argv[i]);
       default:
         // `--flag=value` spellings the parser accepts must fold here too,
         // otherwise they parse but are silently dropped from the plan.
@@ -166,10 +171,11 @@ Future<int> _run(
         } else if (arg.startsWith('--from=')) {
           chainFile = arg.substring('--from='.length);
         } else if (arg.startsWith('--spec=')) {
-          _bindSpec(steps, arg.substring('--spec='.length), base);
+          _bindSpec(steps, axes, arg.substring('--spec='.length), base);
         } else if (arg.startsWith('--persistence=')) {
           _foldAxis(
             steps,
+            axes,
             'persistence',
             arg.substring('--persistence='.length),
           );
@@ -244,16 +250,27 @@ Future<int> _run(
 }
 
 /// Binds one `--spec` payload to the step before it.
-void _bindSpec(List<MakeStep> steps, String raw, String base) {
+///
+/// The payload merges over the step's spec (a later `--spec` wins), except for
+/// the keys [axes] already folded onto that step: an axis flag is an explicit
+/// request, so it survives a `--spec` that follows it exactly as it survives
+/// one that precedes it (zuraffa_codegen#567).
+void _bindSpec(
+  List<MakeStep> steps,
+  Map<int, Map<String, Object?>> axes,
+  String raw,
+  String base,
+) {
   if (steps.isEmpty) {
     throw CliUsageException('--spec must follow a plugin step');
   }
   final current = steps.removeLast();
+  final folded = axes[steps.length] ?? const <String, Object?>{};
   steps.add(
     MakeStep(
       plugin: current.plugin,
       target: current.target,
-      spec: _readSpec(raw, base),
+      spec: {...current.spec, ..._readSpec(raw, base), ...folded},
     ),
   );
 }
@@ -269,7 +286,12 @@ void _bindSpec(List<MakeStep> steps, String raw, String base) {
 /// one: `zfa make repository:X --then entity:Y --store` would otherwise fold
 /// `store` into the entity step, where the entity spec ignores it and the flag
 /// silently does nothing.
-void _foldAxis(List<MakeStep> steps, String key, String value) {
+void _foldAxis(
+  List<MakeStep> steps,
+  Map<int, Map<String, Object?>> axes,
+  String key,
+  String value,
+) {
   if (steps.isEmpty) {
     throw CliUsageException('--$key must follow a plugin step');
   }
@@ -280,8 +302,10 @@ void _foldAxis(List<MakeStep> steps, String key, String value) {
     );
   }
   steps.removeLast();
+  final scalar = _scalar(value);
+  (axes[steps.length] ??= <String, Object?>{})[key] = scalar;
   final spec = <String, Object?>{
-    for (final entry in {...current.spec, key: _scalar(value)}.entries)
+    for (final entry in {...current.spec, key: scalar}.entries)
       entry.key: entry.value,
   };
   steps.add(
