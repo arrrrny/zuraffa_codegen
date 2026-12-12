@@ -92,9 +92,11 @@ Future<MakeOutcome> runMake({
     // step is a no-op: re-planning it would make the atomic transaction roll
     // the whole run back on a conflict (zuraffa_codegen#540). An operator-named
     // step keeps the conflict semantics — an existing file there is an error.
+    var plannedOperations = plan.operations;
+    var fullyReused = false;
     if (closure.synthesized.contains(step.plugin)) {
       final existing = _existingCreateTargets(
-        plan.operations,
+        plannedOperations,
         context.fileSystem,
       );
       if (existing.isNotEmpty) {
@@ -102,13 +104,26 @@ Future<MakeOutcome> runMake({
           'reused existing ${step.label} '
           '(${existing.join(', ')} already on disk)',
         );
-        continue;
+        // Reuse is per artifact, never per step (zuraffa_codegen#543): an
+        // entity library that exists while its paired test does not must
+        // still emit the test. Drop only the creates already on disk, and
+        // keep the plan's other operations and diagnostics.
+        plannedOperations = [
+          for (final operation in plannedOperations)
+            if (!(operation.type == FileOperationType.create &&
+                existing.contains(operation.path)))
+              operation,
+        ];
+        fullyReused = plannedOperations.isEmpty;
       }
     }
     // Gate 1 — non-empty plan (zuraffa_codegen#126). A 0-op plan without a
     // per-plugin opt-in is a fail-closed misuse, not a silent success: the
     // typed EmptyPlanException carries the fix line the CLI funnel renders.
-    if (plan.operations.isEmpty && plan.allowEmptyReason == null) {
+    // A fully-reused closure step is the runner's own declared no-op.
+    if (!fullyReused &&
+        plannedOperations.isEmpty &&
+        plan.allowEmptyReason == null) {
       throw EmptyPlanException(pluginLabel: step.label);
     }
     if (plan.allowEmptyReason != null) {
@@ -119,8 +134,8 @@ Future<MakeOutcome> runMake({
     for (final note in plan.diagnostics) {
       diagnostics.add('${step.label}: $note');
     }
-    operations.addAll(plan.operations);
-    for (final operation in plan.operations) {
+    operations.addAll(plannedOperations);
+    for (final operation in plannedOperations) {
       transaction.add(operation);
     }
   }
