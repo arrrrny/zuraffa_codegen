@@ -61,14 +61,12 @@ void main() {
         source,
         contains("import '../../domain/entities/product/product.dart';"),
       );
+      // The generated part references zorphy archetype types, so the import
+      // is required even though the abstract root alone does not use it
+      // (arrrrny/zuraffa_codegen#546).
       expect(
         source,
-        isNot(
-          contains(
-            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
-          ),
-        ),
-        reason: 'zuraffa already exports the zorphy surface',
+        contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
       );
     });
 
@@ -85,6 +83,17 @@ void main() {
         contains(
           'AsyncSlice<Product>.ready(data: entity, isRefreshing: false)',
         ),
+      );
+    });
+
+    test('declares the part its concrete state class is generated into', () {
+      expect(
+        StatePlugin().emitDomainState(feature),
+        contains("part 'product_domain_state.zfa.zorphy.dart';"),
+      );
+      expect(
+        StatePlugin().emitUiState(feature),
+        contains("part 'product_ui_state.zfa.zorphy.dart';"),
       );
     });
 
@@ -146,8 +155,9 @@ void main() {
 
   group('StatePlugin — emitted imports', () {
     test('imports the facade and the entity library, nothing redundant', () {
-      // Exact list, not contains: a duplicate URI or a leftover
-      // zorphy_annotation import is an analyze info the consumer sees.
+      // Exact list, not contains: a duplicate URI is an analyze info the
+      // consumer sees. zorphy_annotation is required by the generated part
+      // (arrrrny/zuraffa_codegen#546).
       for (final source in [
         StatePlugin().emitDomainState(feature),
         StatePlugin().emitUiState(feature),
@@ -157,6 +167,7 @@ void main() {
           multiLine: true,
         ).allMatches(source).map((match) => match.group(1)!).toList();
         expect(imports, [
+          'package:zorphy_annotation/zorphy_annotation.dart',
           'package:zuraffa/zuraffa.dart',
           '../../domain/entities/product/product.dart',
         ]);

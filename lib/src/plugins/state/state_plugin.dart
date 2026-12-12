@@ -162,25 +162,37 @@ class StatePlugin extends ZuraffaCodegenPlugin {
   /// Emits the domain-state class as a standalone compilation unit.
   String emitDomainState(VpcFeature feature, {String? directory}) =>
       CodeBuilderFactory.emit(
-        libraryOf([domainStateClass(feature)], feature, directory: directory),
+        libraryOf(
+          [domainStateClass(feature)],
+          feature,
+          directory: directory,
+          partName: '${feature.feature}_domain_state.zfa.zorphy.dart',
+        ),
       );
 
   /// Emits the UI-state class as a standalone compilation unit.
   String emitUiState(VpcFeature feature, {String? directory}) =>
       CodeBuilderFactory.emit(
-        libraryOf([uiStateClass(feature)], feature, directory: directory),
+        libraryOf(
+          [uiStateClass(feature)],
+          feature,
+          directory: directory,
+          partName: '${feature.feature}_ui_state.zfa.zorphy.dart',
+        ),
       );
 
   /// A compilation unit holding [specs], with the Layer-1/Layer-3 imports every
   /// state part needs.
   ///
   /// The entity's own library is imported because both state roots name
-  /// [feature]'s entity (arrrrny/zuraffa_codegen#509); `zuraffa` already
-  /// exports the zorphy surface, so `zorphy_annotation` is not imported.
+  /// [feature]'s entity (arrrrny/zuraffa_codegen#509), and `zorphy_annotation`
+  /// because the generated part references its archetype types even where the
+  /// abstract root alone does not (arrrrny/zuraffa_codegen#546).
   Library libraryOf(
     Iterable<Spec> specs,
     VpcFeature feature, {
     String? directory,
+    required String partName,
   }) {
     final entityLibrary = p.posix.relative(
       entityPath ?? defaultEntityPath(feature.entity),
@@ -190,7 +202,11 @@ class StatePlugin extends ZuraffaCodegenPlugin {
       (b) => b
         ..directives.addAll([
           Directive.import(SpecUrls.zuraffa),
+          Directive.import(SpecUrls.zorphyAnnotation),
           Directive.import(entityLibrary),
+          // The concrete state class is generated beside this library; without
+          // the part directive it is unreachable (arrrrny/zuraffa_codegen#546).
+          Directive.part(partName),
         ])
         ..body.addAll(specs),
     );
