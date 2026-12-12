@@ -12,29 +12,44 @@ import 'package:code_builder/code_builder.dart';
 
 import '../code_builder_factory.dart';
 import '../patterns/repository_patterns.dart';
+import '../shared/entity_key.dart';
 import '../shared/naming.dart';
 
 /// Builds the repository contract and its data-source implementations.
 abstract final class RepositoryFactory {
   /// The `abstract interface class <Entity>Repository` contract.
-  static Class repositoryInterface(String entityType) =>
-      CodeBuilderFactory.buildClass(
-        name: '${entityType}Repository',
-        abstract: true,
-        modifier: ClassModifier.interface,
-        methods: RepositoryPatterns.crudMethods(entityType),
-      );
+  static Class repositoryInterface(
+    String entityType, {
+    EntityKey key = const EntityKey.scalar(),
+  }) => CodeBuilderFactory.buildClass(
+    name: '${entityType}Repository',
+    abstract: true,
+    modifier: ClassModifier.interface,
+    methods: RepositoryPatterns.crudMethods(entityType, key: key),
+  );
 
   /// A `final class` named `<Mechanism><Entity>DataSource` that implements the
   /// repository contract.
   ///
   /// [mechanism] is one of `Remote`, `Local`, `InMemory`; it names the class
   /// and the injected backend seam (`<Mechanism>Backend`) the consumer wires.
-  static Class dataSource(String entityType, String mechanism) {
+  static Class dataSource(
+    String entityType,
+    String mechanism, {
+    EntityKey key = const EntityKey.scalar(),
+  }) {
+    if (key.composite) {
+      throw ArgumentError.value(
+        key.components,
+        'key',
+        'the $mechanism backend addresses one row by a scalar id, so a '
+            'composite principal key cannot be threaded through it',
+      );
+    }
     final path = snakeCase(entityType);
     final methods = <Method>[
       _override(
-        RepositoryPatterns.getById(entityType),
+        RepositoryPatterns.pointRead(entityType, key: key),
         "final raw = await backend.read('/$path/\$id');\n"
         'return Result.success($entityType.fromWire(raw));',
       ),
@@ -55,12 +70,12 @@ abstract final class RepositoryFactory {
         'return Result.success($entityType.fromWire(raw));',
       ),
       _override(
-        RepositoryPatterns.patch(entityType),
+        RepositoryPatterns.patch(entityType, key: key),
         'final raw = await backend.patch(id, delta);\n'
         'return Result.success($entityType.fromWire(raw));',
       ),
       _override(
-        RepositoryPatterns.delete(entityType),
+        RepositoryPatterns.delete(entityType, key: key),
         'await backend.delete(id);\n'
         'return Result.success(null);',
       ),

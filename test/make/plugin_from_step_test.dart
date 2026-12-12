@@ -394,6 +394,76 @@ void main() {
         ),
       );
     });
+
+    test('a bare --sync repository step refuses the unknown key type', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'repository',
+            target: 'Order',
+            spec: const {'sync': true},
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('--sync'),
+          ),
+        ),
+      );
+    });
+
+    test('a bare repository step without --sync keeps the String default', () {
+      final plugin = pluginFromStep(
+        MakeStep(plugin: 'repository', target: 'Product'),
+      );
+      expect(plugin.id, 'repository');
+    });
+
+    test('a non-string principalKey component is a grammar error', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'repository',
+            target: 'Listing',
+            spec: const {
+              'principalKey': ['sellerId', 42],
+              'fields': {'sellerId': 'String', 'sku': 'String'},
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('non-empty field name'),
+          ),
+        ),
+      );
+    });
+
+    test('a duplicated principalKey component is a grammar error', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'repository',
+            target: 'Listing',
+            spec: const {
+              'principalKey': ['sku', 'sku'],
+              'fields': {'sku': 'String'},
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('twice'),
+          ),
+        ),
+      );
+    });
   });
 
   group('defaultSpecFor', () {

@@ -17,6 +17,7 @@ import '../core/builder/factories/store_binding_factory.dart';
 import '../core/builder/factories/usecase_factory.dart';
 import '../core/builder/patterns/common_patterns.dart';
 import '../core/builder/patterns/usecase_patterns.dart';
+import '../core/builder/shared/entity_key.dart';
 import '../core/plugin_system/plugin_interface.dart';
 import '../plugins/di/di_plugin.dart';
 import '../plugins/entity/entity_plugin.dart';
@@ -36,14 +37,17 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
       return EntityPlugin(entities: _entitySpecs(step));
     case 'repository':
       final sync = _boolFlag(step, 'sync');
+      final key = _entityKey(step, sync: sync);
+      // The outbox is generic over the entity's own key type and its default
+      // codec can only rebuild the wire-exact ones; a key it cannot round-trip
+      // is refused here, at generation, not at drain time.
+      if (sync) _requireWireExactKey(step, key.type);
       return RepositoryPlugin(
         entities: [_requireTarget(step)],
         store: _boolFlag(step, 'store'),
         persistence: _persistenceFlag(step),
         sync: sync,
-        // The key type only shapes the `--sync` outbox; without it the
-        // plugin's own `String` default is never emitted.
-        keyType: sync ? _principalKeyType(step) : 'String',
+        key: key,
       );
     case 'usecase':
       return UseCasePlugin(usecases: [_useCaseSpec(step)], root: root);
@@ -418,34 +422,102 @@ const Set<String> _wireExactKeyTypes = <String>{
   'Map<String, Object?>',
 };
 
-/// The Dart type of the entity's principal key, from the step payload.
+/// The entity's principal key, from the step payload.
 ///
-/// A repository step carries no entity source, so the key type comes from the
-/// same `principalKey` / `fields` spec an entity step declares. The outbox and
-/// its codec are generic over this type, so a wrong answer is a compile error
-/// in the emitted app, never a silent widening back to `Object`; an unknown
-/// key type is therefore a grammar error (exit `2`), not a `String` guess.
-String _principalKeyType(MakeStep step) {
-  final raw = step.spec['principalKey'];
-  final principalKey = raw is String && raw.isNotEmpty ? raw : 'id';
+/// A repository step carries no entity source, so the key shape comes from the
+/// same `principalKey` / `fields` spec an entity step declares. `principalKey`
+/// is one name (`#id`) or a list of them (`[#sellerId, #sku]`, a composite
+/// identity); a composite key's Dart type is zorphy's generated
+/// `<Entity>Key` record typedef, which is what the repository takes whole so a
+/// partial key does not compile.
+EntityKey _entityKey(MakeStep step, {required bool sync}) {
   final fields = _fieldsFrom(step.spec['fields']);
-  for (final field in fields) {
-    if (field.name == principalKey) {
-      return _requireWireExactKey(step, field.type);
+  final declared = <String, String>{
+    for (final field in fields) field.name: field.type,
+  };
+  final components = _principalKeyComponents(step, step.spec['principalKey']);
+  if (components.isEmpty) components.add('id');
+  if (components.length == 1) {
+    final name = components.single;
+    final type = declared[name];
+    if (type != null) return EntityKey(type: type, components: components);
+    if (fields.isNotEmpty) {
+      throw CliUsageException(
+        'step "${step.label}" names principalKey "$name" but "fields" '
+        'declares no field of that name',
+      );
+    }
+    // A bare step has the entity plugin's default identity: `id`, a String.
+    // `--sync` cannot assume that default: the outbox is generic over the
+    // entity's real key type, so an unknown type is refused instead of being
+    // emitted as `String` (the removed `_principalKeyType` refused it too).
+    if (sync) {
+      throw CliUsageException(
+        'step "${step.label}" requests --sync but declares no "fields", so '
+        'the principal key type is unknown; declare the entity fields so the '
+        'outbox key type matches the entity',
+      );
+    }
+    return EntityKey(type: 'String', components: components);
+  }
+  for (final name in components) {
+    if (!declared.containsKey(name)) {
+      throw CliUsageException(
+        'step "${step.label}" declares the composite principalKey '
+        '[${components.map((component) => '#$component').join(', ')}] but '
+        '"fields" declares no field "$name"',
+      );
     }
   }
-  if (fields.isNotEmpty) {
+  final target = step.target;
+  if (target == null) {
     throw CliUsageException(
-      'step "${step.label}" names principalKey "$principalKey" but "fields" '
-      'declares no field of that name',
+      'step "${step.label}" needs a target to name the composite key type '
+      '(e.g. `repository:Listing`)',
     );
   }
-  throw CliUsageException(
-    'step "${step.label}" cannot determine the type of principal key '
-    '"$principalKey": pass --spec '
-    '\'{"principalKey":"$principalKey","fields":{"$principalKey":"String"}}\' '
-    'so the sync outbox is generic over the real key type',
-  );
+  return EntityKey(type: '${target}Key', components: components);
+}
+
+/// The declared principal-key field names, in declaration order.
+///
+/// `principalKey` is a single name or a list of them; an absent value is the
+/// default identity (`id`) the entity plugin also uses. Anything else is a
+/// grammar problem: a non-string, empty or duplicated component would
+/// otherwise be silently dropped or folded into a different key.
+List<String> _principalKeyComponents(MakeStep step, Object? raw) {
+  if (raw == null) return <String>[];
+  if (raw is String) {
+    if (raw.isEmpty) {
+      throw CliUsageException(
+        'step "${step.label}" declares an empty principalKey',
+      );
+    }
+    return <String>[raw];
+  }
+  if (raw is! List) {
+    throw CliUsageException(
+      'step "${step.label}" declares principalKey as ${raw.runtimeType}; '
+      'expected a field name or a list of field names',
+    );
+  }
+  final components = <String>[];
+  for (final item in raw) {
+    if (item is! String || item.isEmpty) {
+      throw CliUsageException(
+        'step "${step.label}" declares principalKey $raw but every component '
+        'must be a non-empty field name (got "$item")',
+      );
+    }
+    if (components.contains(item)) {
+      throw CliUsageException(
+        'step "${step.label}" declares principalKey $raw with the component '
+        '"$item" twice',
+      );
+    }
+    components.add(item);
+  }
+  return components;
 }
 
 /// [keyType] when the outbox key decoder reconstructs it exactly, else exit 2.
