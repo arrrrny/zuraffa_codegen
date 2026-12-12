@@ -145,6 +145,27 @@ void main() {
       );
     });
 
+    test('pins the wired upcaster and decodes an older persisted version '
+        '(issue #525)', () {
+      final content = emit(
+        entities: const [
+          EntityTestTarget(
+            name: 'Profile',
+            principalKey: 'profileId',
+            fields: [PatternField(name: 'profileId', type: 'String')],
+            schemaVersion: 2,
+            migrateWireName: 'migrateProfile',
+          ),
+        ],
+      );
+      expect(
+        content,
+        contains('expect(Profile.descriptor.migrateWire, isNotNull);'),
+      );
+      expect(content, contains("wire['schemaVersion'] = 1;"));
+      expect(content, contains('expect(Profile.fromWire(wire).isOk, isTrue);'));
+    });
+
     test('emits no schema-version row for an unversioned entity', () {
       final content = emit();
       expect(content, isNot(contains('schemaVersion')));

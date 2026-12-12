@@ -324,6 +324,9 @@ void main() {
             .content!;
         expect(content, isNot(contains('schemaVersion')));
         expect(content, isNot(contains('migrateWireName')));
+        // The upcaster import follows the annotation: a non-entity archetype
+        // never references it (#525).
+        expect(content, isNot(contains('migrations/money_migrate.dart')));
       },
     );
   });

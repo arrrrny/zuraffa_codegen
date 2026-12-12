@@ -236,6 +236,7 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
                         principalKey: entity.principalKey,
                         fields: entity.fields,
                         schemaVersion: entity.schemaVersion,
+                        migrateWireName: entity.migrateWireName,
                       ),
                 ],
               ),
@@ -338,7 +339,13 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
       // `lib/migrations/<entity>_migrate.dart`, so the library imports it
       // (#525).
       for (final entity in group) {
-        if (entity.migrateWireName == null) continue;
+        // `migrateWireName` is emitted on `@ZorphyEntity` alone, so a
+        // value/union/state/intent spec carrying it must not import the
+        // upcaster: the import would have no reference (#525).
+        if (entity.archetype != ZorphyArchetype.entity ||
+            entity.migrateWireName == null) {
+          continue;
+        }
         final uri = _migrationUri(entity.name, entry.key, packageName);
         if (seen.add(uri)) uris.add(uri);
       }

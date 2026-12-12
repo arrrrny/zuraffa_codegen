@@ -223,7 +223,33 @@ void main() {
       expect(entity.migrateWireName, 'migrateProfile');
     });
 
-    test('rejects a non-integer schemaVersion (issue #525)', () {
+    test('parses schemaVersion and migrateWireName on a hierarchy branch '
+        '(issue #525)', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'Account',
+          spec: const {
+            'fields': {'id': 'String'},
+            'hierarchy': [
+              {
+                'name': 'AdminProfile',
+                'fields': {'role': 'String'},
+                'schemaVersion': 3,
+                'migrateWireName': 'migrateAdminProfile',
+              },
+            ],
+          },
+        ),
+      ) as EntityPlugin;
+      final branch = plugin.entities[1];
+      expect(branch.name, 'AdminProfile');
+      expect(branch.schemaVersion, 3);
+      expect(branch.migrateWireName, 'migrateAdminProfile');
+    });
+
+    test('rejects a non-integer schemaVersion, quoting the value '
+        '(issue #525)', () {
       expect(
         () => pluginFromStep(
           MakeStep(
@@ -235,7 +261,36 @@ void main() {
             },
           ),
         ),
-        throwsA(isA<CliUsageException>()),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains("'two'"),
+          ),
+        ),
+      );
+    });
+
+    test('rejects a migrateWireName that is not a Dart identifier '
+        '(issue #525)', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'entity',
+            target: 'Profile',
+            spec: const {
+              'fields': {'id': 'String'},
+              'migrateWireName': 'not a symbol',
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains("'not a symbol'"),
+          ),
+        ),
       );
     });
 

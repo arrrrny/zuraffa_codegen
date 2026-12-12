@@ -239,6 +239,8 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
           implementsType: raw['implements'] as String?,
           replaySafe: raw['replaySafe'] as bool? ?? false,
           imports: _stringList(raw['imports']),
+          schemaVersion: _schemaVersion(raw['schemaVersion'], step),
+          migrateWireName: _migrateWireName(raw['migrateWireName'], step),
         ),
       );
     }
@@ -293,7 +295,7 @@ int? _schemaVersion(Object? raw, MakeStep step) {
   if (raw == null) return null;
   if (raw is! int || raw < 1) {
     throw CliUsageException(
-      'spec for "${step.label}" has "schemaVersion": $raw '
+      'spec for "${step.label}" has "schemaVersion": \'$raw\' '
       '(expected a positive integer)',
     );
   }
@@ -301,17 +303,24 @@ int? _schemaVersion(Object? raw, MakeStep step) {
 }
 
 /// The upcaster symbol the entity descriptor wires in, or exit `2` when it is
-/// not a non-empty string (#525).
+/// not a Dart identifier (#525).
+///
+/// The name is emitted as a symbol reference (`#<name>`), so anything that is
+/// not an identifier produces a library that cannot compile.
 String? _migrateWireName(Object? raw, MakeStep step) {
   if (raw == null) return null;
-  if (raw is! String || raw.trim().isEmpty) {
+  final name = raw is String ? raw.trim() : null;
+  if (name == null || !_dartIdentifier.hasMatch(name)) {
     throw CliUsageException(
-      'spec for "${step.label}" has "migrateWireName": $raw '
-      '(expected a non-empty function name)',
+      'spec for "${step.label}" has "migrateWireName": \'$raw\' '
+      '(expected a Dart identifier, e.g. migrateProfile)',
     );
   }
-  return raw.trim();
+  return name;
 }
+
+/// A Dart identifier: the shape a symbol reference (`#<name>`) accepts.
+final RegExp _dartIdentifier = RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$');
 
 /// The `@ZorphyIntent` command types a spec declares.
 List<IntentSpec> _intentsFrom(Object? raw) {
