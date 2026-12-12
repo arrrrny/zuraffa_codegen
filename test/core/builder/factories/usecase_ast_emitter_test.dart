@@ -8,7 +8,7 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:code_builder/code_builder.dart' as cb;
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/emitters/usecase_ast_emitter.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 import 'package:zuraffa_codegen/src/proof/proof_diagnostic.dart';
 
@@ -21,8 +21,8 @@ const _phase = DurablePhaseSpec(
   executeExpression: '(phaseInput, runtime) async => Result.ok(phaseInput)',
 );
 
-/// A durable [UseCaseSpec] with a deterministic, input-derived identity.
-UseCaseSpec durableSpec({
+/// A durable [UseCaseEmissionSpec] with a deterministic, input-derived identity.
+UseCaseEmissionSpec durableSpec({
   List<String> identityFields = const <String>[
     'tenantId',
     'refundId',
@@ -32,7 +32,7 @@ UseCaseSpec durableSpec({
   List<UseCaseDependencySpec> dependencies = const <UseCaseDependencySpec>[],
   int taskVersion = 1,
   List<DurablePhaseSpec> phases = const <DurablePhaseSpec>[_phase],
-}) => UseCaseSpec(
+}) => UseCaseEmissionSpec(
   name: 'ProcessRefund',
   inputType: 'RefundIntent',
   outputType: 'RefundReceipt',
@@ -45,10 +45,11 @@ UseCaseSpec durableSpec({
 );
 
 /// [durableSpec] with [identityExpression] replacing its identity fields.
-UseCaseSpec _withIdentityExpression(String identityExpression) => durableSpec(
-  identityFields: const <String>[],
-  identityExpression: identityExpression,
-);
+UseCaseEmissionSpec _withIdentityExpression(String identityExpression) =>
+    durableSpec(
+      identityFields: const <String>[],
+      identityExpression: identityExpression,
+    );
 
 void main() {
   final emitter = UseCaseAstEmitter();
@@ -59,7 +60,7 @@ void main() {
       () {
         expect(
           emitter.validate(
-            const UseCaseSpec(
+            const UseCaseEmissionSpec(
               name: 'GetProduct',
               inputType: 'GetProductIntent',
               outputType: 'Product',
@@ -206,7 +207,7 @@ void main() {
         for (final bad in const <String>['', '  ', 'fetchOrder', '1Fetch']) {
           expect(
             () => emitter.emit(
-              UseCaseSpec(
+              UseCaseEmissionSpec(
                 name: bad,
                 inputType: 'I',
                 outputType: 'O',
@@ -229,7 +230,7 @@ void main() {
     test('an Impl-suffixed use case name is refused', () {
       expect(
         () => emitter.emit(
-          const UseCaseSpec(
+          const UseCaseEmissionSpec(
             name: 'FetchOrderImpl',
             inputType: 'FetchOrderInput',
             outputType: 'Order',
@@ -249,7 +250,7 @@ void main() {
     test('an Impl-suffixed dependency type is refused', () {
       expect(
         () => emitter.emit(
-          const UseCaseSpec(
+          const UseCaseEmissionSpec(
             name: 'FetchOrder',
             inputType: 'FetchOrderInput',
             outputType: 'Order',
@@ -275,7 +276,7 @@ void main() {
     test('a standard spec without an executeExpression is refused', () {
       expect(
         () => emitter.emit(
-          const UseCaseSpec(
+          const UseCaseEmissionSpec(
             name: 'FetchOrder',
             inputType: 'FetchOrderInput',
             outputType: 'Order',
@@ -563,7 +564,7 @@ void main() {
 
     test('explicit codec overrides replace every default', () {
       final source = emitter.emit(
-        UseCaseSpec(
+        UseCaseEmissionSpec(
           name: 'ProcessRefund',
           inputType: 'RefundIntent',
           outputType: 'RefundReceipt',
@@ -638,7 +639,7 @@ void main() {
 
     test('taskVersion and a custom registry helper name are honoured', () {
       final source = emitter.emit(
-        UseCaseSpec(
+        UseCaseEmissionSpec(
           name: 'RefundPayment',
           inputType: 'RefundInput',
           outputType: 'RefundReceipt',
@@ -667,7 +668,7 @@ void main() {
     test(
       'a durable name ending in UseCase resolves to the stripped task name',
       () {
-        const spec = UseCaseSpec(
+        const spec = UseCaseEmissionSpec(
           name: 'ShipOrderUseCase',
           inputType: 'ShipOrderIntent',
           outputType: 'Shipment',
@@ -694,7 +695,7 @@ void main() {
       'a standard (non-durable) spec emits a ZfaUseCase with an execute body',
       () {
         final source = emitter.emit(
-          const UseCaseSpec(
+          const UseCaseEmissionSpec(
             name: 'GetProduct',
             inputType: 'GetProductIntent',
             outputType: 'Product',
@@ -732,7 +733,7 @@ void main() {
 
     test('a standard spec emits its dependency fields and parameters', () {
       final source = emitter.emit(
-        const UseCaseSpec(
+        const UseCaseEmissionSpec(
           name: 'FetchOrder',
           inputType: 'FetchOrderInput',
           outputType: 'Order',
@@ -772,7 +773,7 @@ void main() {
 
     test('a name already ending in UseCase is not doubled', () {
       final source = emitter.emit(
-        const UseCaseSpec(
+        const UseCaseEmissionSpec(
           name: 'ShipOrderUseCase',
           inputType: 'ShipOrderIntent',
           outputType: 'Shipment',
@@ -810,7 +811,7 @@ void main() {
         );
         // Standard spec: the core import plus a spec import, repeated.
         final standard = emitter.emit(
-          const UseCaseSpec(
+          const UseCaseEmissionSpec(
             name: 'LookupAccount',
             inputType: 'LookupAccountInput',
             outputType: 'AccountSummary',
@@ -879,7 +880,7 @@ void main() {
 
   group('UseCaseAstEmitter AST shape', () {
     test('a standard spec builds a pure code_builder Library AST', () {
-      const spec = UseCaseSpec(
+      const spec = UseCaseEmissionSpec(
         name: 'FetchOrder',
         inputType: 'FetchOrderInput',
         outputType: 'Order',
@@ -949,7 +950,7 @@ void main() {
           ),
         ),
         emitter.emit(
-          const UseCaseSpec(
+          const UseCaseEmissionSpec(
             name: 'GetProduct',
             inputType: 'GetProductIntent',
             outputType: 'Product',
@@ -1060,7 +1061,7 @@ void main() {
       });
 
       final standardSource = emitter.emit(
-        const UseCaseSpec(
+        const UseCaseEmissionSpec(
           name: 'LookupAccount',
           inputType: 'LookupAccountInput',
           outputType: 'AccountSummary',
@@ -1077,7 +1078,7 @@ void main() {
       );
 
       final durableSource = emitter.emit(
-        const UseCaseSpec(
+        const UseCaseEmissionSpec(
           name: 'TransferFunds',
           inputType: 'TransferInput',
           outputType: 'TransferReceipt',

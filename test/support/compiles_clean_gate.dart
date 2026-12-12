@@ -329,7 +329,7 @@ final class PooledCompilesCleanGate {
         if (pubGet!.exitCode != 0) return;
         analyze = await processes.run(
           Platform.resolvedExecutable,
-          const <String>['analyze'],
+          const <String>['analyze', '--fatal-infos'],
           workingDirectory: project.path,
         );
       });

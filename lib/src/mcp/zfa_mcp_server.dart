@@ -47,8 +47,8 @@ import 'package:zuraffa_codegen/src/core/catalog/zfa_catalog.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/default_registry.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_registry.dart';
-import 'package:zuraffa_codegen/src/emitters/bootstrap_ast_emitter.dart';
-import 'package:zuraffa_codegen/src/emitters/usecase_ast_emitter.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/make/make_runner.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
@@ -352,7 +352,7 @@ class ZfaMcpServer {
     }
   }
 
-  /// Answers `zfa_generate_usecase`: the source a [UseCaseSpec] emits.
+  /// Answers `zfa_generate_usecase`: the source a [UseCaseEmissionSpec] emits.
   ///
   /// A durable spec with a non-deterministic identity is refused with the
   /// emitter's `ZFA009` finding; a structurally unusable spec is an
@@ -552,12 +552,12 @@ class ZfaMcpServer {
     return _result(id, _toolStructured(wire));
   }
 
-  /// Builds the [UseCaseSpec] a `zfa_generate_usecase` call describes.
+  /// Builds the [UseCaseEmissionSpec] a `zfa_generate_usecase` call describes.
   ///
   /// A missing or mistyped required argument raises an [ArgumentError], which
   /// the caller maps to `invalid_arguments`; an `*Impl` dependency or a
   /// non-PascalCase name raises one too, mapped to `invalid_usecase_spec`.
-  UseCaseSpec _parseUseCaseSpec(Map<String, Object?> args) {
+  UseCaseEmissionSpec _parseUseCaseSpec(Map<String, Object?> args) {
     final name = _requiredString(args, 'name');
     final inputType = _requiredString(args, 'inputType');
     final outputType = _requiredString(args, 'outputType');
@@ -621,7 +621,7 @@ class ZfaMcpServer {
           ),
         ),
     ];
-    return UseCaseSpec(
+    return UseCaseEmissionSpec(
       name: name,
       inputType: inputType,
       outputType: outputType,

@@ -112,24 +112,20 @@ void main() {
     expect(ProofReport, isA<Type>());
   });
 
-  test(
-    'the bare UseCaseSpec name is the plugin kernel\'s, not the emitter\'s',
-    () {
-      // Both `usecase_plugin.dart` and `usecase_ast_emitter.dart` declare a
-      // `UseCaseSpec`. The barrel exposes the plugin kernel's (`kind` /
-      // `intentType`); the emitter's is hidden from this barrel and stays
-      // reachable by its import path. If the `hide` were dropped, this library
-      // would fail to compile on the ambiguous name. `UseCaseKind` must be
-      // nameable too, or the spec's own required `kind:` parameter is not.
-      const spec = UseCaseSpec(
-        name: 'n',
-        outputType: 'o',
-        intentType: 'i',
-        kind: UseCaseKind.use,
-        dependencies: <String>[],
-      );
-      expect(spec.kind, UseCaseKind.use);
-      expect(spec.intentType, 'i');
-    },
-  );
+  test('the emitter spec and the plugin kernel spec have distinct names', () {
+    // The emitter's spec is `UseCaseEmissionSpec`; the plugin kernel's is
+    // `UseCaseSpec` (`kind` / `intentType`). Both are exported, and neither
+    // shadows the other. `UseCaseKind` must be nameable too, or the plugin
+    // spec's own required `kind:` parameter is not.
+    const spec = UseCaseSpec(
+      name: 'n',
+      outputType: 'o',
+      intentType: 'i',
+      kind: UseCaseKind.use,
+      dependencies: <String>[],
+    );
+    expect(spec.kind, UseCaseKind.use);
+    expect(spec.intentType, 'i');
+    expect(UseCaseEmissionSpec, isA<Type>());
+  });
 }

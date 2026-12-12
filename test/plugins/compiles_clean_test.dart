@@ -18,7 +18,7 @@ import '../support/zuraffa_core_gate.dart';
 ///
 /// The plugin suites assert substrings and `parseString(...).errors.isEmpty` —
 /// syntax, never semantics — which is why five emitted-code compile blockers
-/// (super-call ordering, `Result.success<…>`, nullable `sliceFor`, non-required
+/// (super-call ordering, `Result.ok<…>`, nullable `sliceFor`, non-required
 /// `RouteParams`, the self-recursive view getter) all passed CI. This gate runs
 /// the real analyzer over the emitters' actual output.
 ///
@@ -99,7 +99,7 @@ void main() {
       // spawned.
       expect(fake.commands, [
         [Platform.resolvedExecutable, 'pub', 'get'],
-        [Platform.resolvedExecutable, 'analyze'],
+        [Platform.resolvedExecutable, 'analyze', '--fatal-infos'],
       ]);
       expect(
         fake.invocations.map((i) => i.workingDirectory),

@@ -1,7 +1,7 @@
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/emitters/bootstrap_ast_emitter.dart';
-import 'package:zuraffa_codegen/src/factories/durable_storage_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/durable_storage_factory.dart';
 
 /// The pure `code_builder` `AppBootstrap` emitter behind the
 /// `zfa_generate_bootstrap` MCP tool (action plan 24, #79).

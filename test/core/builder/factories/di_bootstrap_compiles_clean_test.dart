@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/emitters/usecase_ast_emitter.dart';
-import 'package:zuraffa_codegen/src/factories/di_bootstrap_factory.dart';
-import 'package:zuraffa_codegen/src/factories/durable_storage_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/durable_storage_factory.dart';
 
 import 'locked_zorphy_annotation.dart';
 
@@ -361,7 +361,7 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
 
   /// The durable use case the bootstrap wires: one checkpointed phase.
   final useCase = UseCaseAstEmitter().emit(
-    const UseCaseSpec(
+    const UseCaseEmissionSpec(
       name: 'OrderCheckout',
       inputType: 'CheckoutInput',
       outputType: 'Receipt',

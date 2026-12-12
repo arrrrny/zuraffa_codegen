@@ -6,7 +6,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'locked_zorphy_annotation.dart';
 
-import 'package:zuraffa_codegen/src/factories/di_bootstrap_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.dart';
 
 /// The DI & bootstrap-axis factory (ZCG-011 / issue #106).
 ///
