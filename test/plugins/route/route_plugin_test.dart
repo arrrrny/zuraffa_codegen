@@ -42,7 +42,7 @@ void main() {
       final source = RoutePlugin().emitRouteParams(route);
 
       expect(source, contains('class ProductDetailViewRouteParams'));
-      expect(source, contains('extends RouteParams'));
+      expect(source, contains('extends ZfaRouteParams'));
       expect(source, contains('final String id;'));
       expect(source, contains('final int tab;'));
       expect(
@@ -104,15 +104,33 @@ void main() {
       expect(source, contains("static const String path = '/products/:id';"));
       expect(source, contains('static const ZfaRoute route'));
       expect(source, contains('ProductDetailViewRouteParams paramsFrom('));
-      expect(source, contains('ZuraffaRouteGuard'));
+      expect(source, contains('extends ZfaRouteGuard'));
       expect(source, contains('AuthGuard'));
     });
 
     test('the guard wrapper canActivate consults every declared guard', () {
       final source = RoutePlugin().emitGuardedActivation(route);
       expect(source, contains('Future<bool> canActivate('));
+      expect(source, contains('ZfaRouteState state, ZfaContext context'));
       expect(source, contains('AuthGuard'));
       expect(source, contains('return false'));
+    });
+
+    test('the guard wrapper injects its guards, never constructs them', () {
+      final source = RoutePlugin().emitGuardedActivation(route);
+      expect(source, contains('const ProductDetailViewGuard(this.authGuard);'));
+      expect(source, contains('final AuthGuard authGuard;'));
+      expect(source, isNot(contains('AuthGuard()')));
+      expect(
+        source,
+        contains('if (!await authGuard.canActivate(state, context))'),
+      );
+    });
+
+    test('onRejected carries the context and answers a nullable path', () {
+      final source = RoutePlugin().emitGuardedActivation(route);
+      expect(source, contains('Future<String?> onRejected('));
+      expect(source, contains('ZfaRouteState state, ZfaContext context'));
     });
   });
 
@@ -129,9 +147,7 @@ void main() {
       expect(source, contains('path: ProductDetailViewRoute.path'));
       expect(
         source,
-        contains(
-          'ProductDetailViewRoute.paramsFrom(_zuraffaRouteState(state))',
-        ),
+        contains('ProductDetailViewRoute.paramsFrom(_zfaRouteState(state))'),
       );
       expect(source, contains('redirect:'));
     });

@@ -75,7 +75,6 @@ export 'src/persistence/hive_store_datasource.dart';
 export 'src/persistence/in_memory_store_datasource.dart';
 export 'src/persistence/persistent_rows.dart';
 export 'src/persistence/sqlite_store_datasource.dart';
-export 'src/route/route_runtime.dart';
 export 'src/sync/graphql_sync_transport.dart';
 export 'src/sync/http_json_sync_transport.dart';
 export 'src/sync/in_memory_sync_transport.dart';

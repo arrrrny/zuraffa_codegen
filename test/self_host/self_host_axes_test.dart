@@ -11,30 +11,21 @@ import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 /// emission stays byte-identical.
 void main() {
   group('SelfHostAxis', () {
-    test('the seven axes carry the wire names the CLI accepts', () {
+    test('the six axes carry the wire names the CLI accepts', () {
       expect(
         SelfHostAxis.ordered.map((axis) => axis.wireName).toList(),
-        <String>[
-          'capability',
-          'persistence',
-          'link',
-          'di',
-          'testing',
-          'route',
-          'sync',
-        ],
+        <String>['capability', 'persistence', 'link', 'di', 'testing', 'sync'],
       );
     });
 
     test('the default selection is every axis', () {
       expect(SelfHostAxis.all, SelfHostAxis.ordered.toSet());
-      expect(SelfHostAxis.all, hasLength(7));
+      expect(SelfHostAxis.all, hasLength(6));
     });
 
     test('a wire name resolves to its axis, and nothing else does', () {
       expect(SelfHostAxis.fromWireName('capability'), SelfHostAxis.capability);
       expect(SelfHostAxis.fromWireName('testing'), SelfHostAxis.testing);
-      expect(SelfHostAxis.fromWireName('route'), SelfHostAxis.route);
       expect(SelfHostAxis.fromWireName('Capability'), isNull);
       expect(SelfHostAxis.fromWireName('capabilities'), isNull);
       expect(SelfHostAxis.fromWireName(''), isNull);
@@ -49,7 +40,7 @@ void main() {
         SelfHostAxis.testing,
       });
       expect(
-        SelfHostAxis.parse('di,link,persistence,testing,capability,route,sync'),
+        SelfHostAxis.parse('di,link,persistence,testing,capability,sync'),
         SelfHostAxis.all,
       );
     });

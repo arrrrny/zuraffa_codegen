@@ -51,10 +51,6 @@ enum SelfHostAxis {
   /// the `lib/zuraffa_testing.dart` barrel).
   testing('testing'),
 
-  /// The `ZfaRoute` runtime a generated `<View>Route` binds against
-  /// (`lib/src/route/**`, issue #239).
-  route('route'),
-
   /// The multi-entity sync surface — `ZfaSyncCoordinator`, `ZfaSyncReport` and
   /// the three `ZfaSyncTransport` adapters (`lib/src/sync/**`, issue #379).
   ///
@@ -81,7 +77,6 @@ enum SelfHostAxis {
     SelfHostAxis.link,
     SelfHostAxis.di,
     SelfHostAxis.testing,
-    SelfHostAxis.route,
     SelfHostAxis.sync,
   ];
 
@@ -92,7 +87,6 @@ enum SelfHostAxis {
     SelfHostAxis.link,
     SelfHostAxis.di,
     SelfHostAxis.testing,
-    SelfHostAxis.route,
     SelfHostAxis.sync,
   };
 

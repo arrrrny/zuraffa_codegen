@@ -23,12 +23,11 @@ import '../support/zuraffa_core_gate.dart';
 /// The gate emits the real facade, writes a consumer library against it, and
 /// runs the real analyzer with `--fatal-infos`.
 ///
-/// The same consumer also names the facade's **route contract** — `ZfaRoute`,
-/// `ZuraffaRouteState`, `ZuraffaRouteGuard` and `RouteParams` (issue #239).
-/// `RoutePlugin` emits code that references all four, so an app must be able to
-/// name them through the barrel too, exactly as it names the bootstrap's
-/// surface: `ZfaRoute` is the kernel decorator the allowlist re-exports, and
-/// the other three are the facade's own `lib/src/route/route_runtime.dart`.
+/// The same consumer also names the kernel route decorator `ZfaRoute`, which
+/// an application writes on its own views. The rest of the route contract
+/// (`ZfaRouteState`, `ZfaRouteGuard`, `ZfaRouteParams`, `ZfaNavigationPort`)
+/// is imported from `package:zuraffa_core` by the emitted route surface
+/// (issue #551), so it is not part of this barrel-only consumer.
 void main() {
   test('an app importing only package:zuraffa can use the bootstrap', () async {
     final coreRoot = zuraffaCorePackageRoot();
@@ -142,9 +141,7 @@ Future<ZfaTaskRunner> start({
           recovered.length ^
           again.length ^
           describe(persistence ?? ZfaPersistenceDescriptor.inMemory()).length ^
-          routeState().matchedLocation.length ^
-          productRoute.path.length ^
-          const <Type>[ProductRouteParams, SignedInGuard].length <
+          productRoute.path.length <
       0) {
     throw StateError('unreachable');
   }
@@ -167,35 +164,11 @@ void wireStore<T extends ZorphyEntityBase>(
   }
 }
 
-/// The guard an application writes: it extends the facade's base class and
-/// receives the facade's state type.
-class SignedInGuard extends ZuraffaRouteGuard {
-  @override
-  Future<bool> canActivate(ZuraffaRouteState state) async => true;
-
-  @override
-  String onRejected(ZuraffaRouteState state) => '/';
-}
-
-/// The typed params base a generated `<View>RouteParams` extends.
-abstract class ProductRouteParams extends RouteParams {
-  const ProductRouteParams();
-}
-
 /// The kernel decorator the emitted `<View>Route.route` carries.
 const ZfaRoute productRoute = ZfaRoute(
   path: '/products/:id',
   name: 'productDetail',
-  middleware: <Type>[SignedInGuard],
-);
-
-/// The state the emitted router adapter builds for a guard.
-ZuraffaRouteState routeState() => const ZuraffaRouteState(
-  location: '/products/42',
-  path: '/products/:id',
-  matchedLocation: '/products/42',
-  queryParameters: <String, String>{},
-  pathParameters: <String, String>{'id': '42'},
+  middleware: <Type>[],
 );
 
 ''';
