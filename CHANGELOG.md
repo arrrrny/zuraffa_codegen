@@ -1,3 +1,9 @@
+## [8.0.0-dev.33] - 2026-12-13
+
+### Changed
+
+- `layerLine` is `8.0.0-dev.33` with `zuraffa_core` and `zuraffa`.
+
 ## [8.0.0-dev.32] - 2026-12-13
 
 ### Changed
