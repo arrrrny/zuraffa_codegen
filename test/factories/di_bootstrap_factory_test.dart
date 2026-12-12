@@ -115,13 +115,23 @@ void main() {
       expect(emitted, isNot(contains('taskRunner.resumeAll(')));
       expect(emitted, contains('pool.withResource<ZfaTaskResumeOutcome>('));
 
-      // The runner's owner identity is host-supplied, defaulting to the pid —
-      // applied ONCE, into the one owner both lease-holding seams read (#347).
+      // The runner's owner identity is host-supplied, defaulting to the
+      // process identity `<host>-<pid>-<bootId>` (#493) — applied ONCE, into
+      // the one owner both lease-holding seams read (#347).
       expect(emitted, contains('String? ownerId,'));
       expect(
         emitted,
-        contains('final owner = _ProcessOwner(ownerId ?? pid.toString());'),
+        contains('final owner = _ProcessOwner(ownerId ?? _processOwnerId());'),
       );
+      expect(emitted, contains("'\${Platform.localHostname}-\$pid-"));
+      expect(emitted, isNot(contains('pid.toString()')));
+
+      // Recovery time comes from the context clock, so a ZfaVirtualClock
+      // drives it and no wall-clock Stopwatch/Timer is emitted (#493).
+      expect(emitted, contains('ZfaVirtualClock'));
+      expect(emitted, contains('effectiveContext.clock.now'));
+      expect(emitted, isNot(contains('Stopwatch()')));
+      expect(emitted, isNot(contains('Timer(')));
 
       // Storage lock cleanup on initialization error and dispose().
       expect(emitted, contains('await closeStorage();'));
@@ -204,12 +214,13 @@ void main() {
       final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
 
       expect(emitted, contains('String? ownerId'));
-      // One owner, built from the host value with the pid as the fallback; the
-      // task runner and the idempotency store then BOTH read `owner.ownerId`,
-      // so a process can never lease under two identities (#347).
+      // One owner, built from the host value with the process identity as the
+      // fallback; the task runner and the idempotency store then BOTH read
+      // `owner.ownerId`, so a process can never lease under two identities
+      // (#347).
       expect(
         emitted,
-        contains('final owner = _ProcessOwner(ownerId ?? pid.toString());'),
+        contains('final owner = _ProcessOwner(ownerId ?? _processOwnerId());'),
       );
       final consumers = RegExp(r'ownerId: ([^,\n]+),')
           .allMatches(emitted)
@@ -308,9 +319,10 @@ void main() {
       expect(owners[0], owners[1]);
       expect(owners[0], contains('ownerId'));
 
-      // The identity comes from the kernel's owner port, not a per-call
-      // invention.
+      // The identity comes from the kernel's owner port, derived from the
+      // process identity rather than a per-call invention.
       expect(emitted, contains('implements IdempotencyOwnerService'));
+      expect(emitted, contains('_processOwnerId()'));
     });
   });
 

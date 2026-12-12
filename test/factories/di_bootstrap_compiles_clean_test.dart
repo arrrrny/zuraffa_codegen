@@ -34,11 +34,13 @@ import 'locked_zorphy_annotation.dart';
 /// stand-in `zuraffa_core`'s own durable tests use. What is measured is the
 /// EMITTED code, never the codegen toolchain.
 void main() {
-  final coreRoot = _zuraffaCorePackageRoot();
-  if (coreRoot == null) {
+  final coreRoot = _packageRoot('zuraffa_core');
+  final zuraffaRoot = _packageRoot('zuraffa');
+  if (coreRoot == null || zuraffaRoot == null) {
     markTestSkipped(
-      'zuraffa_core package root not resolvable from package_config.json: '
-      'the compiles-clean gate needs the resolved zuraffa_core dependency',
+      'zuraffa_core/zuraffa package root not resolvable from '
+      'package_config.json: the compiles-clean gate needs the resolved '
+      'runtime dependencies',
     );
     return;
   }
@@ -403,8 +405,13 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
       // declares extensions that clash with zuraffa_core's for the same
       // members, and the code compiles under analysis but not under the VM.
       '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
+      '  zuraffa_core: any\n'
+      '  zuraffa: any\n'
+      'dependency_overrides:\n'
       '  zuraffa_core:\n'
-      '    path: ${coreRoot.path}\n',
+      '    path: ${coreRoot.path}\n'
+      '  zuraffa:\n'
+      '    path: ${zuraffaRoot.path}\n',
     );
     for (final entry in files.entries) {
       final file = File(p.join(temp.path, entry.key));
@@ -835,7 +842,8 @@ Future<void> main() async {
 
 /// Resolves the `zuraffa_core` package root from this package's resolved
 /// `package_config.json`, or `null` when it cannot be found.
-Directory? _zuraffaCorePackageRoot() {
+/// The resolved package root for [name] from this package's package_config.
+Directory? _packageRoot(String name) {
   final config = File('.dart_tool/package_config.json');
   if (!config.existsSync()) return null;
   final decoded = jsonDecode(config.readAsStringSync());
@@ -843,7 +851,7 @@ Directory? _zuraffaCorePackageRoot() {
   final packages = decoded['packages'];
   if (packages is! List) return null;
   for (final entry in packages) {
-    if (entry is Map && entry['name'] == 'zuraffa_core') {
+    if (entry is Map && entry['name'] == name) {
       final uri = entry['rootUri'] as String?;
       if (uri == null) return null;
       var path = uri;
