@@ -1,0 +1,140 @@
+import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
+import 'package:zuraffa_codegen/src/app/pubspec_merge.dart';
+
+const _composed = '''
+name: demo_app
+description: A Zuraffa v8 application composed by `zfa app`.
+publish_to: none
+version: 0.1.0
+environment:
+  sdk: ^3.11.0
+dependencies:
+  zuraffa: ^8.0.0-dev.31
+  zuraffa_core: ^8.0.0-dev.31
+  sqlite3: ^2.9.0
+  zorphy: ^3.3.3
+  zorphy_annotation: ^3.3.3
+dev_dependencies:
+  build_runner: ^2.17.1
+  lints: ^6.1.0
+  test: ^1.32.0
+''';
+
+YamlMap _doc(String text) => loadYaml(text) as YamlMap;
+
+void main() {
+  group('mergeAppPubspec', () {
+    test('a Flutter pubspec keeps its SDK, plugins and widget libraries', () {
+      const existing = '''
+name: phorklift
+environment:
+  sdk: ^3.13.0
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.13.0
+  zuraffa: 8.0.0-dev.31
+  zorphy_annotation: ^3.6.0
+  http: ^1.5.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  test: ^1.32.0
+flutter:
+  uses-material-design: true
+''';
+
+      final merged = mergeAppPubspec(existing: existing, composed: _composed);
+      final doc = _doc(merged);
+      final dependencies = doc['dependencies'] as YamlMap;
+
+      expect(dependencies['flutter'], containsPair('sdk', 'flutter'));
+      expect(dependencies['material_ui'], '^1.13.0');
+      expect(dependencies['http'], '^1.5.0');
+      // An existing constraint is the operator's pin: never replaced.
+      expect(dependencies['zuraffa'], '8.0.0-dev.31');
+      expect(dependencies['zorphy_annotation'], '^3.6.0');
+      // What the composition needs and the tree lacks is added.
+      expect(dependencies['sqlite3'], '^2.9.0');
+      expect(dependencies['zorphy'], '^3.3.3');
+
+      final devDependencies = doc['dev_dependencies'] as YamlMap;
+      expect(devDependencies['flutter_test'], containsPair('sdk', 'flutter'));
+      expect(devDependencies['build_runner'], '^2.17.1');
+      expect(devDependencies['lints'], '^6.1.0');
+      expect((doc['flutter'] as YamlMap)['uses-material-design'], isTrue);
+      expect(doc['name'], 'demo_app');
+    });
+
+    test('a dependency block with nested keys is never split', () {
+      const existing = '''
+name: demo
+dependencies:
+  http:
+    hosted: https://pub.example
+    version: ^1.5.0
+''';
+
+      final merged = mergeAppPubspec(existing: existing, composed: _composed);
+      final dependencies = _doc(merged)['dependencies'] as YamlMap;
+
+      expect(
+        dependencies['http'],
+        containsPair('hosted', 'https://pub.example'),
+      );
+      expect(dependencies['http'], containsPair('version', '^1.5.0'));
+      expect(dependencies['zuraffa'], '^8.0.0-dev.31');
+    });
+
+    test('missing sections are appended with the composed entries', () {
+      final merged = mergeAppPubspec(
+        existing: 'name: demo\n',
+        composed: _composed,
+      );
+      final doc = _doc(merged);
+
+      expect((doc['dependencies'] as YamlMap)['zuraffa'], '^8.0.0-dev.31');
+      expect((doc['dev_dependencies'] as YamlMap)['test'], '^1.32.0');
+      expect(doc['name'], 'demo_app');
+    });
+
+    test('an inline empty section is expanded to a block', () {
+      const existing = 'name: demo\ndependencies: {}\n';
+
+      final merged = mergeAppPubspec(existing: existing, composed: _composed);
+      final dependencies = _doc(merged)['dependencies'] as YamlMap;
+
+      expect(dependencies['zuraffa'], '^8.0.0-dev.31');
+    });
+
+    test('comments and unrelated top-level keys survive', () {
+      const existing = '''
+# the app manifest
+name: demo
+dependency_overrides:
+  http: ^1.0.0
+''';
+
+      final merged = mergeAppPubspec(existing: existing, composed: _composed);
+      final doc = _doc(merged);
+
+      expect(merged, contains('# the app manifest'));
+      expect(doc['dependency_overrides'], containsPair('http', '^1.0.0'));
+    });
+
+    test('merging is idempotent', () {
+      final once = mergeAppPubspec(
+        existing: 'name: demo\n',
+        composed: _composed,
+      );
+
+      expect(mergeAppPubspec(existing: once, composed: _composed), once);
+    });
+
+    test('a blank pubspec becomes the composed one', () {
+      expect(mergeAppPubspec(existing: '', composed: _composed), _composed);
+    });
+  });
+}
