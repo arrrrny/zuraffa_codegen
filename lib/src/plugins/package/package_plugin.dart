@@ -1,4 +1,4 @@
-/// The package SDK plugin (ZCG-010 / issue #44) — `zfa package create`.
+/// The package SDK plugin (ZCG-010 / issue #44) — `zfa make package`.
 ///
 /// Scaffolds a reusable Zuraffa v8 package: a `<Name>Package` class carrying
 /// its `zfa.package_mode`.
@@ -14,13 +14,19 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import '../../core/builder/code_builder_factory.dart';
+import '../../core/builder/shared/naming.dart';
+import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
+import '../../core/transaction/file_operation.dart';
 
 /// One reusable package the plugin scaffolds.
 class PackageSpec {
   /// Creates a package named [name] running in [mode].
   const PackageSpec({required this.name, required this.mode});
+
+  /// The mode every package runs in unless a step overrides it.
+  static const String defaultMode = 'zfa.package_mode';
 
   /// The package name, e.g. `'ledger'`; the class is `<Name>Package`.
   final String name;
@@ -41,7 +47,7 @@ class PackagePlugin extends ZuraffaCodegenPlugin {
   String get id => 'package';
 
   @override
-  String get name => 'Package plugin (zfa package create SDK scaffold)';
+  String get name => 'Package plugin (zfa make package SDK scaffold)';
 
   @override
   Set<Capability> get provides => const {};
@@ -70,8 +76,22 @@ class PackagePlugin extends ZuraffaCodegenPlugin {
   String emit() =>
       CodeBuilderFactory.emit(Library((b) => b..body.add(packageClass())));
 
+  @override
+  Future<GenerationPlan> plan(GenerationContext context) async {
+    final stem = snakeCase(_normalized(package.name));
+    final path = 'lib/src/package/${stem}_package.dart';
+    return GenerationPlan(
+      operations: [FileOperation.create(path: path, content: emit())],
+    );
+  }
+
+  /// [name] with every word separator the class name splits on normalized to
+  /// `_`, so `_pascal` and the file stem agree on a hyphenated name
+  /// (`ledger-book` → `LedgerBookPackage` in `ledger_book_package.dart`).
+  static String _normalized(String name) => name.replaceAll('-', '_');
+
   static String _pascal(String snake) {
-    final parts = snake.split(RegExp(r'[_\-]+'));
+    final parts = _normalized(snake).split('_');
     final buffer = <String>[];
     for (final part in parts) {
       if (part.isEmpty) continue;

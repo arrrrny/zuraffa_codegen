@@ -42,6 +42,7 @@
     <file>lib/src/core/builder/patterns/service_patterns.dart</file>
     <file>lib/src/core/builder/patterns/usecase_patterns.dart</file>
     <file>lib/src/core/builder/patterns/vpc_patterns.dart</file>
+    <file>lib/src/core/builder/shared/entity_key.dart</file>
     <file>lib/src/core/builder/shared/zfa_references.dart</file>
     <file>lib/src/core/context/file_system.dart</file>
     <file>lib/src/core/generation/generation_context.dart</file>
@@ -53,6 +54,9 @@
     <file>lib/src/dda/plugins/durable/durable_dda_plugin.dart</file>
     <file>lib/src/dda/plugins/di/di_dda_plugin.dart</file>
     <file>lib/src/dda/plugins/middleware/middleware_dda_plugin.dart</file>
+    <file>lib/src/graphql/codegen/graphql_entity_emitter.dart</file>
+    <file>lib/src/graphql/codegen/graphql_union_emitter.dart</file>
+    <file>lib/src/make/make_step.dart</file>
     <file>lib/src/make/type_library_resolver.dart</file>
     <file>lib/src/mutation/mutation_gate.dart</file>
     <file>lib/src/plugins/cache/cache_plugin.dart</file>

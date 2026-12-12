@@ -1,5 +1,7 @@
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/plugins/package/package_plugin.dart';
 
 /// Mirror test for `package_plugin.dart` (TDD pairing, ZCG-010 / issue #44).
@@ -31,6 +33,48 @@ void main() {
       expect(name('ledger-book'), contains('class LedgerBookPackage'));
       expect(name('ledger_book'), isNot(contains('Ledger_bookPackage')));
       expect(name('ledger-book'), isNot(contains('Ledger-bookPackage')));
+    });
+
+    test('plans the package file under lib/src/package', () async {
+      final generation = GenerationContext.create(
+        fileSystem: InMemoryFileSystem(),
+      );
+      final plan = await PackagePlugin(
+        package: const PackageSpec(
+          name: 'ledger_book',
+          mode: 'zfa.package_mode',
+        ),
+      ).plan(generation);
+
+      expect(plan.operations.map((o) => o.path), [
+        'lib/src/package/ledger_book_package.dart',
+      ]);
+      expect(
+        plan.operations.single.content,
+        contains('final class LedgerBookPackage'),
+      );
+    });
+
+    test('plans a hyphenated name under its normalized file stem', () async {
+      final generation = GenerationContext.create(
+        fileSystem: InMemoryFileSystem(),
+      );
+      final plan = await PackagePlugin(
+        package: const PackageSpec(
+          name: 'ledger-book',
+          mode: PackageSpec.defaultMode,
+        ),
+      ).plan(generation);
+
+      // `_pascal` splits on `-`, so the class is `LedgerBookPackage`; the file
+      // stem must agree instead of keeping the hyphen.
+      expect(plan.operations.map((o) => o.path), [
+        'lib/src/package/ledger_book_package.dart',
+      ]);
+      expect(
+        plan.operations.single.content,
+        contains('final class LedgerBookPackage'),
+      );
     });
 
     test('declares a stable id', () {

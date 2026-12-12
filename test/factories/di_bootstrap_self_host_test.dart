@@ -309,6 +309,7 @@ void main() {
         expect(owners[0], contains('ownerId'));
 
         // The identity comes from the kernel's owner port.
+        expect(source, contains('_ProcessOwner(ownerId ?? _processOwnerId())'));
         expect(source, contains('implements IdempotencyOwnerService'));
       });
 
@@ -577,6 +578,11 @@ final class ZuraffaBootstrap {
 
   final CachePolicy? cachePolicy;
 
+  /// Composes the application root and resumes interrupted durable work.
+  ///
+  /// Recovery time is read from `ZfaContext.clock`, so passing a
+  /// `ZfaVirtualClock` drives it deterministically with no wall-clock
+  /// timer (#493).
   static Future<Result<ZuraffaBootstrap, AppFailure>> run({
     required List<ZorphyEntityDescriptor> descriptors,
     required ZfaPersistenceDescriptor persistence,
@@ -594,12 +600,12 @@ final class ZuraffaBootstrap {
     String? ownerId,
     Duration idempotencyTtl = const Duration(milliseconds: 86400000),
   }) async {
-    final startedAt = Stopwatch()..start();
+    final effectiveContext = context?.call() ?? ZfaContext.root();
+    final startedAt = effectiveContext.clock.now;
     final registry = ZfaTypeRegistry();
     for (final descriptor in descriptors) {
       registry.register(descriptor);
     }
-    final effectiveContext = context?.call() ?? ZfaContext.root();
     late final ZfaTaskStorage taskStorage;
     late final ZfaIdempotencyStorage idempotencyStorage;
     late final ZfaJournalStorage journalStorage;
@@ -646,7 +652,7 @@ final class ZuraffaBootstrap {
       );
     }
     try {
-      final owner = _ProcessOwner(ownerId ?? pid.toString());
+      final owner = _ProcessOwner(ownerId ?? _processOwnerId());
       final taskRegistry = ZfaTaskRegistry();
       final taskRunner = ZfaTaskRunner(
         storage: taskStorage,
@@ -715,18 +721,27 @@ final class ZuraffaBootstrap {
         <Future<Result<ZfaTaskResumeOutcome, AppFailure>>>[
           for (final record in pendingTasks)
             pool.withResource<ZfaTaskResumeOutcome>(() async {
-              final taskWatch = Stopwatch()..start();
+              final taskStartedAt = effectiveContext.clock.now;
               final taskContext = effectiveContext.child();
-              final runaway = Timer(perTaskDeadline, () {
-                taskContext.cancellation.cancel('resume deadline exceeded');
-              });
               try {
                 return await taskRunner
                     .resumeOne(record, taskContext)
-                    .timeout(perTaskDeadline);
+                    .timeout(
+                      perTaskDeadline,
+                      onTimeout: () {
+                        taskContext.cancellation.cancel(
+                          'resume deadline exceeded',
+                        );
+                        throw TimeoutException(
+                          'resume deadline exceeded',
+                          perTaskDeadline,
+                        );
+                      },
+                    );
               } finally {
-                runaway.cancel();
-                durationsMillis[record.taskId] = taskWatch.elapsedMilliseconds;
+                durationsMillis[record.taskId] = effectiveContext.clock.now
+                    .difference(taskStartedAt)
+                    .inMilliseconds;
               }
             }),
         ],
@@ -796,7 +811,9 @@ final class ZuraffaBootstrap {
         waitingTasks: waitingTasks,
         hydratedEntities: hydratedEntities,
         syncOutboxPending: syncOutboxPending,
-        durationMillis: startedAt.elapsedMilliseconds,
+        durationMillis: effectiveContext.clock.now
+            .difference(startedAt)
+            .inMilliseconds,
       );
       return Ok<ZuraffaBootstrap, AppFailure>(
         ZuraffaBootstrap._(
@@ -923,6 +940,18 @@ final class _ProcessOwner implements IdempotencyOwnerService {
   final String ownerId;
 }
 
+String _processOwnerId() {
+  return '${Platform.localHostname}-$pid-${_bootId()}';
+}
+
+String _bootId() {
+  final boot = File('/proc/sys/kernel/random/boot_id');
+  if (boot.existsSync()) {
+    return boot.readAsStringSync().trim();
+  }
+  return DateTime.now().microsecondsSinceEpoch.toRadixString(16);
+}
+
 /// What one [ZuraffaBootstrap.run] recovered, in typed rows.
 final class ZfaStartupReport {
   const ZfaStartupReport({
@@ -954,12 +983,13 @@ final class ZfaStartupReport {
       'the emitted DI & bootstrap files analyze clean against the resolved '
       'zuraffa_core and run the durable composition root end to end',
       () async {
-        final coreRoot = _zuraffaCorePackageRoot();
-        if (coreRoot == null) {
+        final coreRoot = _packageRoot('zuraffa_core');
+        final zuraffaRoot = _packageRoot('zuraffa');
+        if (coreRoot == null || zuraffaRoot == null) {
           markTestSkipped(
-            'zuraffa_core package root not resolvable from package_config.json '
-            '— the compiles-clean gate needs the resolved zuraffa_core '
-            'dependency',
+            'zuraffa_core/zuraffa package root not resolvable from '
+            'package_config.json — the compiles-clean gate needs the '
+            'resolved runtime dependencies',
           );
           return;
         }
@@ -995,10 +1025,13 @@ final class ZfaStartupReport {
           'dependencies:\n'
           '  sqlite3: ^2.9.0\n'
           '  zuraffa_core: any\n'
+          '  zuraffa: any\n'
           '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
           'dependency_overrides:\n'
           '  zuraffa_core:\n'
-          '    path: ${coreRoot.path}\n',
+          '    path: ${coreRoot.path}\n'
+          '  zuraffa:\n'
+          '    path: ${zuraffaRoot.path}\n',
         );
 
         final pubCache = Platform.environment['PUB_CACHE'];
@@ -1164,7 +1197,7 @@ ZfaLayerSpec _spec({ZfaDiBootstrapDescriptor? diContract}) =>
       ),
     );
 
-Directory? _zuraffaCorePackageRoot() {
+Directory? _packageRoot(String name) {
   final config = File('.dart_tool/package_config.json');
   if (!config.existsSync()) return null;
   final decoded = jsonDecode(config.readAsStringSync());
@@ -1172,7 +1205,7 @@ Directory? _zuraffaCorePackageRoot() {
   final packages = decoded['packages'];
   if (packages is! List<Object?>) return null;
   for (final entry in packages) {
-    if (entry is Map<String, Object?> && entry['name'] == 'zuraffa_core') {
+    if (entry is Map<String, Object?> && entry['name'] == name) {
       final uri = entry['rootUri'] as String?;
       if (uri == null) return null;
       var path = uri;
