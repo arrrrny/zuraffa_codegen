@@ -15,12 +15,10 @@ import '../../support/consumer_package.dart';
 GenerationContext context() =>
     GenerationContext.create(fileSystem: InMemoryFileSystem());
 
-/// The durable shape the plugin emits today.
+/// The durable shape: a task-driven use case with a structural identity.
 ///
-/// The ephemeral shape is refused on purpose (zuraffa_codegen#123): it extended
-/// a kernel base whose `execute` returns `Future<O>` with an override returning
-/// `Result<O, AppFailure>` and an `UnimplementedError` body, so it never
-/// compiled.
+/// The ephemeral archetype is the other shape (zuraffa_codegen#486), covered by
+/// its own tests below.
 const _durableSpec = UseCaseSpec(
   name: 'CheckoutOrder',
   outputType: 'CheckoutOrderOutput',
@@ -52,7 +50,7 @@ void main() {
 
   test('emits a durable use case with a structural identity', () async {
     final plugin = UseCasePlugin(usecases: const [_durableSpec]);
-    final op = (await plugin.plan(context())).operations.single;
+    final op = (await plugin.plan(context())).operations.first;
 
     expect(op.path, 'lib/src/domain/usecases/checkout_order.dart');
     // Durable base, not the ephemeral one.
@@ -103,7 +101,7 @@ void main() {
     );
     final op = (await UseCasePlugin(usecases: const [suffixed]).plan(context()))
         .operations
-        .single;
+        .first;
 
     // The stem is the task name, so both spellings write the same file.
     expect(op.path, 'lib/src/domain/usecases/checkout_order.dart');
@@ -114,7 +112,7 @@ void main() {
 
   test('emits the task-registry helper the bootstrap calls', () async {
     final plugin = UseCasePlugin(usecases: const [_durableSpec]);
-    final op = (await plugin.plan(context())).operations.single;
+    final op = (await plugin.plan(context())).operations.first;
 
     expect(
       op.content,
@@ -132,33 +130,61 @@ void main() {
     expect(op.content, contains('buildTask: useCase.buildTask,'));
   });
 
-  test('refuses an ephemeral spec instead of emitting a landmine', () async {
-    final plugin = UseCasePlugin(
-      usecases: const [
-        UseCaseSpec(
-          name: 'AddToCart',
-          outputType: 'Cart',
-          intentType: 'AddToCartIntent',
-          kind: UseCaseKind.use,
-          dependencies: ['CartRepository'],
-        ),
-      ],
-    );
+  test(
+    'emits the ephemeral archetype subclass for a non-durable spec',
+    () async {
+      final plugin = UseCasePlugin(
+        usecases: const [
+          UseCaseSpec(
+            name: 'AddToCart',
+            outputType: 'Cart',
+            intentType: 'AddToCartIntent',
+            kind: UseCaseKind.use,
+            dependencies: ['CartRepository'],
+          ),
+        ],
+      );
 
-    await expectLater(
-      plugin.plan(context()),
-      throwsA(
-        isA<ZfaMisuseError>().having(
-          (e) => e.message,
-          'message',
-          contains('zuraffa_codegen#123'),
+      final operations = (await plugin.plan(context())).operations;
+      final useCase = operations.first;
+      expect(useCase.path, 'lib/src/domain/usecases/add_to_cart.dart');
+      expect(
+        useCase.content,
+        contains(
+          'class AddToCartUseCase extends ZfaUseCase<AddToCartIntent, Cart>',
         ),
+      );
+      expect(useCase.content, contains('Future<Cart> execute('));
+      expect(
+        useCase.content,
+        contains('final CartRepository _cartRepository;'),
+      );
+      expect(useCase.content, isNot(contains('buildTask(')));
+      expect(useCase.content, isNot(contains('ZfaDurableUseCase')));
+    },
+  );
+
+  test('pairs every emitted use case with its test scaffold', () async {
+    final plugin = UseCasePlugin(usecases: const [_durableSpec]);
+    final operations = (await plugin.plan(context())).operations;
+
+    expect(operations, hasLength(2));
+    expect(
+      operations.last.path,
+      'test/domain/usecases/checkout_order_test.dart',
+    );
+    final scaffold = operations.last.content!;
+    expect(scaffold, contains("group('CheckoutOrderUseCase'"));
+    expect(
+      scaffold,
+      contains(
+        'List<ZfaDurableUseCase<CheckoutOrderIntent, CheckoutOrderOutput>>',
       ),
     );
+    expect(scaffold, contains('<CheckoutOrderUseCase>[];'));
     expect(
-      '$ZfaMisuseError',
-      contains('ZfaMisuseError'),
-      reason: 'the typed error keeps rendering a fix line',
+      scaffold,
+      contains("skip: 'scaffold: wire the generated use-case body'"),
     );
   });
 
@@ -248,11 +274,13 @@ void main() {
           ],
         ),
         UseCaseSpec(
-          name: 'Ephemeral',
+          name: 'NoPhases',
           outputType: 'Out',
           intentType: 'In',
           kind: UseCaseKind.use,
           dependencies: [],
+          durable: true,
+          identityFields: ['id'],
         ),
       ],
     );
@@ -263,24 +291,23 @@ void main() {
     expect(result.isValid, isFalse);
     expect(result.reasons, hasLength(2));
     expect(result.reasons.first, contains('NoIdentity'));
-    expect(result.reasons.last, contains('Ephemeral'));
-    // The messages are user-facing diagnostics, pinned verbatim: `use-case` is
-    // the spelling a reader searches for, and `non-empty` is the instruction.
-    expect(
-      result.reasons.last,
-      contains('is not durable: ephemeral use-case emission is disabled'),
-    );
+    expect(result.reasons.last, contains('NoPhases'));
+    // The messages are user-facing diagnostics, pinned verbatim: `non-empty`
+    // and `phases` are the two instructions.
+    expect(result.reasons.first, contains('declares no identityFields'));
+    expect(result.reasons.last, contains('declares no phases'));
   });
 
   test('a failing plan carries the durable fix hint verbatim', () async {
     final plugin = UseCasePlugin(
       usecases: const [
         UseCaseSpec(
-          name: 'Ephemeral',
+          name: 'DurableWithoutStructure',
           outputType: 'Out',
           intentType: 'In',
           kind: UseCaseKind.use,
           dependencies: [],
+          durable: true,
         ),
       ],
     );
@@ -293,15 +320,13 @@ void main() {
         isA<ZfaMisuseError>().having(
           (ZfaMisuseError e) => e.fixHint,
           'fixHint',
-          contains(
-            'set "durable": true with non-empty "identityFields" and "phases"',
-          ),
+          contains('"identityFields" and "phases"'),
         ),
       ),
     );
   });
 
-  test('a multi-problem validation names how many specs failed', () async {
+  test('validate accepts an ephemeral spec', () async {
     final plugin = UseCasePlugin(
       usecases: const [
         UseCaseSpec(
@@ -316,9 +341,37 @@ void main() {
     final result = await plugin.validate(
       PluginContext(generation: context(), capabilities: const {}),
     );
+    expect(result.isValid, isTrue);
+  });
+
+  test('a multi-problem validation names how many specs failed', () async {
+    final plugin = UseCasePlugin(
+      usecases: const [
+        UseCaseSpec(
+          name: 'NoIdentity',
+          outputType: 'Out',
+          intentType: 'In',
+          kind: UseCaseKind.use,
+          dependencies: [],
+          durable: true,
+        ),
+        UseCaseSpec(
+          name: 'NoPhases',
+          outputType: 'Out',
+          intentType: 'In',
+          kind: UseCaseKind.use,
+          dependencies: [],
+          durable: true,
+          identityFields: ['id'],
+        ),
+      ],
+    );
+    final result = await plugin.validate(
+      PluginContext(generation: context(), capabilities: const {}),
+    );
     // The summary line is surfaced by the CLI, so it is pinned: the count and
     // the `use-case` compound are the two halves a reader parses.
-    expect(result.message, contains('use-case spec problem(s)'));
+    expect(result.message, contains('3 use-case spec problem(s)'));
   });
 
   test('an empty use-case list plans no operations', () async {
@@ -345,7 +398,7 @@ void main() {
       usecases: const [_durableSpec],
       root: project.path,
     );
-    final content = (await plugin.plan(context())).operations.single.content!;
+    final content = (await plugin.plan(context())).operations.first.content!;
 
     // Three distinct types, one shared library: exactly one import, and it is
     // the package URI the analyzer resolved the declarations to.

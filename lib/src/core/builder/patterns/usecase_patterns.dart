@@ -29,8 +29,15 @@ enum UseCaseKind {
 /// The use-case method and base-type shapes the plugin emits.
 abstract final class UseCasePatterns {
   /// The `execute` return type for [kind].
-  static Reference returnType(String outputType, UseCaseKind kind) {
-    final output = refer(outputType);
+  ///
+  /// [typeImports] maps the output type to the library that declares it, so
+  /// the emitted reference allocates its import.
+  static Reference returnType(
+    String outputType,
+    UseCaseKind kind, {
+    Map<String, String> typeImports = const <String, String>{},
+  }) {
+    final output = refer(outputType, typeImports[outputType]);
     return switch (kind) {
       UseCaseKind.watch => ZfaReferences.stream(output),
       UseCaseKind.sync => output,
@@ -42,8 +49,9 @@ abstract final class UseCasePatterns {
   static Reference baseType(
     String outputType,
     String intentType,
-    UseCaseKind kind,
-  ) {
+    UseCaseKind kind, {
+    Map<String, String> typeImports = const <String, String>{},
+  }) {
     final symbol = switch (kind) {
       UseCaseKind.watch => 'ZfaStreamUseCase',
       UseCaseKind.sync => 'ZfaSyncUseCase',
@@ -53,7 +61,10 @@ abstract final class UseCasePatterns {
       (b) => b
         ..symbol = symbol
         ..url = SpecUrls.zuraffaCore
-        ..types.addAll([refer(intentType), refer(outputType)]),
+        ..types.addAll([
+          refer(intentType, typeImports[intentType]),
+          refer(outputType, typeImports[outputType]),
+        ]),
     );
   }
 
@@ -61,17 +72,18 @@ abstract final class UseCasePatterns {
   static Method executeMethod(
     String outputType,
     String intentType,
-    UseCaseKind kind,
-  ) {
+    UseCaseKind kind, {
+    Map<String, String> typeImports = const <String, String>{},
+  }) {
     final context = ZfaReferences.zfaContext();
     return CodeBuilderFactory.buildMethod(
       name: 'execute',
-      returns: returnType(outputType, kind),
+      returns: returnType(outputType, kind, typeImports: typeImports),
       parameters: [
         Parameter(
           (b) => b
             ..name = 'intent'
-            ..type = refer(intentType),
+            ..type = refer(intentType, typeImports[intentType]),
         ),
         Parameter(
           (b) => b
