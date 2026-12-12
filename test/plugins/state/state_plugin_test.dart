@@ -61,14 +61,12 @@ void main() {
         source,
         contains("import '../../domain/entities/product/product.dart';"),
       );
+      // The facade re-exports the zorphy surface, so an explicit
+      // zorphy_annotation import beside it is an unnecessary_import under
+      // dart analyze --fatal-infos over the emitted pair (#546).
       expect(
         source,
-        isNot(
-          contains(
-            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
-          ),
-        ),
-        reason: 'zuraffa already exports the zorphy surface',
+        isNot(contains('package:zorphy_annotation/zorphy_annotation.dart')),
       );
     });
 
@@ -85,6 +83,17 @@ void main() {
         contains(
           'AsyncSlice<Product>.ready(data: entity, isRefreshing: false)',
         ),
+      );
+    });
+
+    test('declares the part its concrete state class is generated into', () {
+      expect(
+        StatePlugin().emitDomainState(feature),
+        contains("part 'product_domain_state.zfa.zorphy.dart';"),
+      );
+      expect(
+        StatePlugin().emitUiState(feature),
+        contains("part 'product_ui_state.zfa.zorphy.dart';"),
       );
     });
 
@@ -163,12 +172,21 @@ void main() {
 
   group('StatePlugin — emitted imports', () {
     test('imports the facade and the entity library, nothing redundant', () {
-      // Exact list, not contains: a duplicate URI or a leftover
-      // zorphy_annotation import is an analyze info the consumer sees.
-      for (final source in [
-        StatePlugin().emitDomainState(feature),
-        StatePlugin().emitUiState(feature),
-      ]) {
+      // Exact list, not contains: a duplicate URI is an analyze info the
+      // consumer sees. `zorphy_annotation` is deliberately absent -- the facade
+      // re-exports the zorphy surface, so importing it beside `zuraffa` makes
+      // the emitted pair fail `dart analyze --fatal-infos` with
+      // `unnecessary_import`. That is measured by
+      // `test/plugins/state/state_compiles_clean_test.dart`, not assumed
+      // (arrrrny/zuraffa_codegen#546).
+      final sources = <String, String>{
+        StatePlugin().emitDomainState(feature):
+            "part 'product_domain_state.zfa.zorphy.dart';",
+        StatePlugin().emitUiState(feature):
+            "part 'product_ui_state.zfa.zorphy.dart';",
+      };
+      for (final entry in sources.entries) {
+        final source = entry.key;
         final imports = RegExp(
           r"^import '([^']+)';$",
           multiLine: true,
@@ -177,6 +195,13 @@ void main() {
           'package:zuraffa/zuraffa.dart',
           '../../domain/entities/product/product.dart',
         ]);
+        // The part directive IS required: without it the concrete state class
+        // zorphy generates beside this library is unreachable (#546).
+        expect(
+          source,
+          contains(entry.value),
+          reason: 'the state library must declare the part it parents',
+        );
       }
     });
   });
