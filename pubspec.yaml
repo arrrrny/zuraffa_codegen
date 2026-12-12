@@ -1,6 +1,6 @@
 name: zuraffa_codegen
 description: The hand-written Zuraffa v8 code generator — reads zuraffa_core descriptors and emits 100% code_builder output for zuraffa, zuraffa_flutter and every plugin. Dev-time only.
-version: 8.0.0-dev.28
+version: 8.0.0-dev.30
 repository: https://github.com/arrrrny/zuraffa_codegen
 homepage: https://github.com/arrrrny/zuraffa_codegen
 issue_tracker: https://github.com/arrrrny/zuraffa_codegen/issues
@@ -34,7 +34,7 @@ dependencies:
   # compile against.
   # The floor is still dev.18 — that is what first carried the seams the
   # emitted code names — but the pin tracks the fleet's published line.
-  zuraffa_core: ^8.0.0-dev.28
+  zuraffa_core: ^8.0.0-dev.30
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0
@@ -80,7 +80,7 @@ dev_dependencies:
   # the real `zuraffa` API, so the Layer 3 runtime is a test-time fixture only —
   # never a `dependencies` entry (test/no_zuraffa_import_test.dart holds that
   # line). Hosted, because a git source cannot be published.
-  zuraffa: ^8.0.0-dev.28
+  zuraffa: ^8.0.0-dev.30
   test: ^1.32.0
   build_runner: ^2.16.1
   build_test: ^3.0.0

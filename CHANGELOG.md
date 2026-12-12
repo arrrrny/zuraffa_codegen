@@ -1,3 +1,11 @@
+## [8.0.0-dev.30] - 2026-12-13
+
+### Changed
+
+- `layerLine` moves to `8.0.0-dev.30` with `zuraffa_core` and `zuraffa`, which
+  is the version the facade, the kernel and this generator's emitted constraints
+  all name (`test/release/layer_line_test.dart`).
+
 ## [8.0.0-dev.28] - 2026-12-13
 
 ### Changed
