@@ -172,12 +172,15 @@ void main() {
       return;
     }
 
-    // The checked-in part is REAL zorphy output for this exact spec
-    // (`$User` with String id/name, principalKey #id). A live `zorphy build`
-    // costs ~3 minutes (it AOT-compiles the build script), so the fixture is
-    // committed and regenerated only when zorphy's generated surface moves:
+    // The checked-in parts are REAL zorphy output for these exact specs: `$User`
+    // with String id/name, principalKey #id, and the versioned `$Profile`
+    // (schemaVersion 2, migrateWireName #migrateProfile, #525). A live `zorphy
+    // build` costs minutes (it AOT-compiles the build script), so the fixtures
+    // are committed and regenerated only when zorphy's generated surface moves:
     // the gate then fails on the drift, which is the point.
     final generatedPart = File('test/fixtures/entity_gate/user.zorphy.dart')
+        .readAsStringSync();
+    final versionedPart = File('test/fixtures/entity_gate/profile.zorphy.dart')
         .readAsStringSync();
     final plugin = EntityPlugin(
       entities: [
@@ -188,6 +191,13 @@ void main() {
             PatternField(name: 'id', type: 'String'),
             PatternField(name: 'name', type: 'String'),
           ],
+        ),
+        EntitySpec(
+          name: 'Profile',
+          principalKey: 'profileId',
+          fields: const [PatternField(name: 'profileId', type: 'String')],
+          schemaVersion: 2,
+          migrateWireName: 'migrateProfile',
         ),
       ],
     );
@@ -206,6 +216,14 @@ void main() {
           '  test:\n'
           '    path: ${testRoot.path}\n',
       'lib/src/domain/entities/user/user.zorphy.dart': generatedPart,
+      'lib/src/domain/entities/profile/profile.zorphy.dart': versionedPart,
+      'lib/migrations/profile_migrate.dart': '''
+Map<String, Object?> migrateProfile(Map<String, Object?> raw, int fromVersion) {
+  final migrated = Map<String, Object?>.of(raw);
+  migrated['schemaVersion'] = 2;
+  return migrated;
+}
+''',
       for (final operation in plan.operations)
         operation.path: operation.content!,
     };

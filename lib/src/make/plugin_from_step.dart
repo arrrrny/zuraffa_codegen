@@ -201,6 +201,8 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
       explicitSubTypes: _stringList(spec['explicitSubTypes']),
       replaySafe: spec['replaySafe'] as bool? ?? false,
       imports: _stringList(spec['imports']),
+      schemaVersion: _schemaVersion(spec['schemaVersion'], step),
+      migrateWireName: _migrateWireName(spec['migrateWireName'], step),
     ),
   ];
   final rawHierarchy = spec['hierarchy'];
@@ -283,6 +285,32 @@ List<String> _stringList(Object? raw) {
     names.add(item);
   }
   return names;
+}
+
+/// The entity's wire schema version, or exit `2` when it is not a positive
+/// integer (#525).
+int? _schemaVersion(Object? raw, MakeStep step) {
+  if (raw == null) return null;
+  if (raw is! int || raw < 1) {
+    throw CliUsageException(
+      'spec for "${step.label}" has "schemaVersion": $raw '
+      '(expected a positive integer)',
+    );
+  }
+  return raw;
+}
+
+/// The upcaster symbol the entity descriptor wires in, or exit `2` when it is
+/// not a non-empty string (#525).
+String? _migrateWireName(Object? raw, MakeStep step) {
+  if (raw == null) return null;
+  if (raw is! String || raw.trim().isEmpty) {
+    throw CliUsageException(
+      'spec for "${step.label}" has "migrateWireName": $raw '
+      '(expected a non-empty function name)',
+    );
+  }
+  return raw.trim();
 }
 
 /// The `@ZorphyIntent` command types a spec declares.
