@@ -3,6 +3,7 @@
 lib/builder.dart 0
 lib/src/app/app_composition_factory.dart 38
 lib/src/app/app_manifest.dart 107
+lib/src/app/pubspec_merge.dart 67
 lib/src/cli/app_command.dart 20
 lib/src/cli/catalog_command.dart 6
 lib/src/cli/exit_protocol.dart 3
