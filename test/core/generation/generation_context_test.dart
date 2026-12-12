@@ -170,6 +170,17 @@ void main() {
       );
     });
 
+    test('isFlutterPackage detects flutter_test in dev_dependencies', () {
+      expect(
+        GenerationContext.isFlutterPackage(
+          contextWith(
+            'name: app\ndev_dependencies:\n  flutter_test:\n    sdk: flutter\n',
+          ).pubspec,
+        ),
+        isTrue,
+      );
+    });
+
     test('isFlutterPackage detects a top-level flutter section', () {
       expect(
         GenerationContext.isFlutterPackage(
