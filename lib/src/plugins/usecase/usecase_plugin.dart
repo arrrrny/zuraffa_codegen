@@ -101,15 +101,54 @@ class UseCaseSpec {
 
   /// Every reason this spec cannot be emitted, in the order checked.
   ///
-  /// A non-durable spec is emittable: it produces the ephemeral archetype
-  /// subclass. Only the durable shape has structural requirements, because the
-  /// kernel derives the task id from [identityFields] and checkpoints
-  /// [phases].
-  List<String> get problems => [
-    if (durable && identityFields.isEmpty)
-      '"$name" is durable but declares no identityFields',
-    if (durable && phases.isEmpty) '"$name" is durable but declares no phases',
-  ];
+  /// A durable spec needs [identityFields] (the kernel derives the task id
+  /// from them) and [phases] (it checkpoints them). A non-durable spec emits
+  /// the ephemeral archetype subclass, whose one `execute(Intent, ZfaContext)`
+  /// can wire at most one phase: the phase must be `kind: use`, consume
+  /// [intentType], produce [outputType], and avoid the durable-only
+  /// [DurablePhaseCall.phaseRuntime] convention (zuraffa_codegen#574, #576).
+  List<String> get problems {
+    final found = <String>[
+      if (durable && identityFields.isEmpty)
+        '"$name" is durable but declares no identityFields',
+      if (durable && phases.isEmpty)
+        '"$name" is durable but declares no phases',
+    ];
+    if (!durable && phases.isNotEmpty) {
+      if (kind != UseCaseKind.use) {
+        found.add('"$name" wires a phase but kind "${kind.name}" is not "use"');
+      }
+      if (phases.length != 1) {
+        found.add(
+          '"$name" wires ${phases.length} phases; an ephemeral use case '
+          'wires exactly one',
+        );
+      } else {
+        final phase = phases.single;
+        if (phase.inputType != intentType) {
+          found.add(
+            '"$name" has an ephemeral phase whose inputType '
+            '(${phase.inputType}) is not the use case intentType '
+            '($intentType)',
+          );
+        }
+        if (phase.outputType != outputType) {
+          found.add(
+            '"$name" has an ephemeral phase whose outputType '
+            '(${phase.outputType}) is not the use case outputType '
+            '($outputType)',
+          );
+        }
+        if (phase.call == DurablePhaseCall.phaseRuntime) {
+          found.add(
+            '"$name" has an ephemeral phase with "call": "phaseRuntime", '
+            'which needs the durable runtime',
+          );
+        }
+      }
+    }
+    return found;
+  }
 }
 
 /// Emits durable use-case classes plus their task-registry helpers.
@@ -163,7 +202,8 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
         reasons.join('; '),
         fixHint:
             'a durable use case needs non-empty "identityFields" and "phases"; '
-            'drop "durable" (or set it false) to emit the ephemeral archetype',
+            'an ephemeral use case wires at most one phase that consumes its '
+            'intent and produces its output',
       );
     }
 

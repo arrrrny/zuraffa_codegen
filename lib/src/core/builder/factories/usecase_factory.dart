@@ -709,7 +709,7 @@ $phaseEntries
     );
     final body = phases.isEmpty
         ? _stubBody(intentType, dependencies)
-        : _wiredBody(kind, dependencies, phases.single);
+        : _wiredBody(kind, dependencies, _singlePhase(phases));
     return Method(
       (b) => b
         ..name = signature.name
@@ -738,15 +738,36 @@ $phaseEntries
     ].join('\n');
   }
 
+  /// The one phase an ephemeral body can wire.
+  ///
+  /// `UseCaseSpec.problems` rejects a multi-phase ephemeral spec on the plugin
+  /// path, but the factory is public API too: fail with a typed diagnostic
+  /// instead of `StateError: Too many elements` (zuraffa_codegen#576).
+  static DurablePhase _singlePhase(List<DurablePhase> phases) {
+    if (phases.length != 1) {
+      throw ZfaMisuseError(
+        'an ephemeral use case wires exactly one phase, got ${phases.length}',
+        fixHint: 'declare one phase, or drop "phases" to emit the stub body',
+      );
+    }
+    return phases.single;
+  }
+
   /// The wired ephemeral body: call the declared phase's port method and
   /// unwrap its [Result] into the archetype's plain return (zuraffa_codegen#574).
   ///
   /// The phase call is addressed like the durable one, with `ctx` standing in
   /// for the phase runtime: a `*Repository` phase is context-last, every other
-  /// dependency gets `requestId: ctx.traceId` and `context: ctx`. The phase's
-  /// method must return a `Result<Output, AppFailure>`; a failure is rethrown
-  /// as its typed [AppFailure], which the archetype's `call` converts back to
-  /// an `Err`.
+  /// dependency gets `requestId: ctx.traceId` and `context: ctx`. Unlike the
+  /// durable runtime's `idempotencyKey(...)`, the ephemeral `requestId` is
+  /// correlation-only: it is the trace id shared by every call in one trace,
+  /// so a port must not treat it as a per-call idempotency key
+  /// (zuraffa_codegen#576). Phase `arguments` are evaluated in the ephemeral
+  /// scope: `stepInput` is rewritten to `intent`, and `ctx` is available.
+  /// Every injected dependency the phase does not call is touched, so the
+  /// emitted file has no `unused_field` warning. The phase's method must
+  /// return a `Result<Output, AppFailure>`; a failure is rethrown as its typed
+  /// [AppFailure], which the archetype's `call` converts back to an `Err`.
   static String _wiredBody(
     UseCaseKind kind,
     List<String> dependencies,
@@ -771,12 +792,13 @@ $phaseEntries
       );
     }
     final resolved = _resolvedCall(phase, injected, const <String>[]);
-    final leading = phase.arguments != null
-        ? resolved.arguments
-        : [
-            for (final argument in resolved.arguments)
-              argument.replaceFirst('stepInput', 'intent'),
-          ];
+    // Explicit arguments follow the durable phase grammar, where `stepInput`
+    // is the task input; the ephemeral body names it `intent`, so rewrite both
+    // the inferred and the explicit arguments into the ephemeral scope.
+    final leading = [
+      for (final argument in resolved.arguments)
+        argument.replaceFirst('stepInput', 'intent'),
+    ];
     final tail = switch (resolved.call) {
       DurablePhaseCall.context => const ['ctx'],
       DurablePhaseCall.requestIdContext => const [
@@ -792,8 +814,19 @@ $phaseEntries
     final call =
         '${phase.serviceField}.${phase.executeMethod}('
         '${[...leading, ...tail].join(', ')})';
-    return '  final outcome = await $call;\n'
-        '  return outcome.fold((value) => value, (failure) => throw failure);';
+    // Touch every dependency the phase does not call: an unread private field
+    // is an `unused_field` warning, and `dart analyze --fatal-infos` fails on
+    // it (zuraffa_codegen#576). Same shape as `_stubBody`.
+    final untouched = [
+      for (final dependency in dependencies)
+        if (_fieldName(dependency) != phase.serviceField)
+          '  final _ = ${_fieldName(dependency)};',
+    ].join('\n');
+    return [
+      if (untouched.isNotEmpty) untouched,
+      '  final outcome = await $call;',
+      '  return outcome.fold((value) => value, (failure) => throw failure);',
+    ].join('\n');
   }
 
   static String _fieldName(String typeName) => dependencyFieldName(typeName);

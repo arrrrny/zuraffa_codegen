@@ -250,6 +250,7 @@ void main() {
           'NavigateUrlIntent',
           'BrowserTabDocument',
           'BrowserEngineDriver',
+          'NavigationAuditService',
         ],
       );
       _pubGet(app);
@@ -387,13 +388,16 @@ const Map<String, Object?> _navigateUrlSpec = {
 };
 
 /// The ephemeral spec issue #574 reproduces: a declared phase wires the body.
+///
+/// Two dependencies prove the untouched one is read (no `unused_field`) on top
+/// of the wired call (zuraffa_codegen#576).
 const Map<String, Object?> _navigateUrlWiredSpec = {
   'name': 'NavigateUrl',
   'intentType': 'NavigateUrlIntent',
   'outputType': 'BrowserTabDocument',
   'kind': 'use',
   'durable': false,
-  'dependencies': ['BrowserEngineDriver'],
+  'dependencies': ['BrowserEngineDriver', 'NavigationAuditService'],
   'phases': [
     {
       'name': 'navigate',
@@ -635,6 +639,25 @@ Directory _consumerPackage(Directory coreRoot, {List<String>? only}) {
           '    Map<String, Object?> wire, {\n'
           '    ZorphyWireMode mode = ZorphyWireMode.strict,\n'
           '  }) => BoundaryOk(BrowserTabDocument(html: \'\${wire[\'html\']}\'));\n'
+          '}\n',
+    );
+  }
+  if (wanted('NavigationAuditService')) {
+    _write(
+      app,
+      'lib/src/domain/services/navigation_audit_service.dart',
+      "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+          '\n'
+          "import '../intents/navigate_url_intent.dart';\n"
+          '\n'
+          '/// The audit capability the ephemeral use case injects but does not '
+          'call.\n'
+          'abstract interface class NavigationAuditService {\n'
+          '  Future<Result<void, AppFailure>> record(\n'
+          '    NavigateUrlIntent intent, {\n'
+          '    required String requestId,\n'
+          '    required ZfaContext context,\n'
+          '  });\n'
           '}\n',
     );
   }

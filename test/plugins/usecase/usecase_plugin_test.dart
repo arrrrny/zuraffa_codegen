@@ -199,6 +199,79 @@ void main() {
     expect(op.content, isNot(contains('UnimplementedError')));
   });
 
+  test(
+    'a direct two-phase ephemeral spec is a typed misuse, not a StateError',
+    () async {
+      // zuraffa_codegen#576: UseCaseSpec is public API, so the ephemeral
+      // invariants cannot live only in the CLI grammar.
+      const phase = DurablePhase(
+        name: 'run',
+        inputType: 'In',
+        outputType: 'Out',
+        serviceField: '_port',
+        executeMethod: 'read',
+      );
+      final plugin = UseCasePlugin(
+        usecases: const [
+          UseCaseSpec(
+            name: 'Ephemeral',
+            outputType: 'Out',
+            intentType: 'In',
+            kind: UseCaseKind.use,
+            dependencies: [],
+            phases: [phase, phase],
+          ),
+        ],
+      );
+      final result = await plugin.validate(
+        PluginContext(generation: context(), capabilities: const {}),
+      );
+      expect(result.isValid, isFalse);
+      expect(result.reasons.join('\n'), contains('2 phases'));
+      await expectLater(
+        plugin.plan(context()),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (ZfaMisuseError e) => e.message,
+            'message',
+            contains('wires exactly one'),
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'an ephemeral spec whose phase does not match the intent is invalid',
+    () async {
+      final plugin = UseCasePlugin(
+        usecases: const [
+          UseCaseSpec(
+            name: 'Ephemeral',
+            outputType: 'Out',
+            intentType: 'In',
+            kind: UseCaseKind.use,
+            dependencies: [],
+            phases: [
+              DurablePhase(
+                name: 'run',
+                inputType: 'Other',
+                outputType: 'Out',
+                serviceField: '_port',
+                executeMethod: 'read',
+              ),
+            ],
+          ),
+        ],
+      );
+      final result = await plugin.validate(
+        PluginContext(generation: context(), capabilities: const {}),
+      );
+      expect(result.isValid, isFalse);
+      expect(result.reasons.join('\n'), contains('inputType'));
+    },
+  );
+
   test('pairs every emitted use case with its test scaffold', () async {
     final plugin = UseCasePlugin(usecases: const [_durableSpec]);
     final operations = (await plugin.plan(context())).operations;
