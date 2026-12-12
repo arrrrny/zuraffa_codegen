@@ -22,5 +22,7 @@ abstract class $Profile {
 ///
 /// The fixture carries no field that moved, so the migration is a copy: what it
 /// pins is that the emitted codec calls *this* seam, at *this* version.
-Map<String, Object?> migrateProfile(Map<String, Object?> raw, int fromVersion) =>
-    Map<String, Object?>.of(raw);
+Map<String, Object?> migrateProfile(
+  Map<String, Object?> raw,
+  int fromVersion,
+) => Map<String, Object?>.of(raw);
