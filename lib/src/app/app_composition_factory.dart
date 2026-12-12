@@ -72,6 +72,12 @@ final class AppCompositionFactory {
 
   String _bootstrap(AppManifest manifest) {
     final spec = DiBootstrapSpec(
+      // One ZfaContainer type: the bootstrap imports the kernel's from the
+      // zuraffa barrel instead of declaring a second local class, so a
+      // generated DI registration that takes the kernel type accepts
+      // `bootstrap.container` (arrrrny/zuraffa#2437).
+      includeContainer: false,
+      containerImport: 'package:zuraffa/zuraffa.dart',
       jsonlStorageImport: 'jsonl_durable_storage.dart',
       sqliteStorageImport: 'sqlite_durable_storage.dart',
       durableUseCases: [
