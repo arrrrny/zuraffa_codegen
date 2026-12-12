@@ -54,7 +54,7 @@ Library flutterBridgeLibrary(WidgetBridgeDescriptor bridge) =>
 /// `ZfaSignalBuilder<T>`: rebuilds its subtree when a signal changes.
 Library _signalBuilder() {
   const widget = 'ZfaSignalBuilder';
-  const state = '_ZfaSignalBuilderState';
+  const state = 'ZfaSignalBuilderState';
   final t = refer('T');
   final widgetType = _type(widget, [t]);
 
@@ -79,7 +79,9 @@ Library _signalBuilder() {
               _named('signal', _zfa('ZfaSignal', [t])),
               _namedToThis('builder'),
             ]);
-            c.initializers.add(Code('_read = (() => signal.value)'));
+            c.initializers.add(
+              Code('_read = (() => signal.value), _source = signal'),
+            );
           }),
           Constructor((c) {
             c.name = 'computed';
@@ -88,11 +90,17 @@ Library _signalBuilder() {
               _named('computed', _zfa('ZfaComputed', [t])),
               _namedToThis('builder'),
             ]);
-            c.initializers.add(Code('_read = (() => computed.value)'));
+            c.initializers.add(
+              Code('_read = (() => computed.value), _source = computed'),
+            );
           }),
         ],
         fields: [
           _field('_read', _function(t, const [])),
+          // The signal (or computed) `_read` closes over. `_read` is a fresh
+          // closure per widget instance, so comparing it can never detect a
+          // change; this field is the identity `didUpdateWidget` compares.
+          _field('_source', refer('Object')),
           _field(
             'builder',
             _function(_flutter('Widget'), [_flutter('BuildContext'), t]),
@@ -103,7 +111,7 @@ Library _signalBuilder() {
             'createState',
             returns: _type('State', [widgetType]),
             override: true,
-            body: Code('return _ZfaSignalBuilderState<T>();'),
+            body: Code('return ZfaSignalBuilderState<T>();'),
           ),
         ],
       ),
@@ -112,6 +120,10 @@ Library _signalBuilder() {
         modifier: ClassModifier.final$,
         extend: _type('State', [widgetType]),
         types: [t],
+        docs: [
+          '/// The public state of [ZfaSignalBuilder], so a verification harness',
+          '/// can name it and read [leakDetector].',
+        ],
         fields: [
           _field('_effect', _nullable(_zfa('ZfaEffect')), finalField: false),
           _field(
@@ -144,7 +156,7 @@ _leaks.watch(_effect!);
             required: [_param('oldWidget', widgetType)],
             body: Code('''
 super.didUpdateWidget(oldWidget);
-if (identical(oldWidget._read, widget._read)) {
+if (identical(oldWidget._source, widget._source)) {
   return;
 }
 final effect = _effect;
@@ -179,7 +191,9 @@ super.dispose();
               '/// The detector watching this widget\'s reactive island.',
               '///',
               '/// The verification harness drops the widget, runs a collection',
-              '/// pressure pass and reads `verify(...)` from this detector.',
+              '/// pressure pass and reads `verify(...)` from this detector. It',
+              '/// reads it off the public [ZfaSignalBuilderState], so a harness',
+              '/// outside this library can name the type it calls.',
             ],
           ),
           _method(
@@ -229,6 +243,11 @@ Library _controlledWidget() {
           '/// Owns a [ZfaController], exposes it to the subtree through [of] and',
           '/// releases it on unmount. [builder] runs again whenever the',
           '/// controller\'s state signal changes.',
+          '///',
+          '/// Ownership is the widget\'s: the controller it is constructed with',
+          '/// is disposed when it unmounts. A controller a parent swaps in',
+          '/// through a rebuild belongs to that parent — this widget only stops',
+          '/// listening to the old one, it never disposes it.',
         ],
         constructors: [
           Constructor((cc) {
@@ -237,7 +256,6 @@ Library _controlledWidget() {
               _key(),
               _namedToThis('controller'),
               _namedToThis('builder'),
-              _namedToThis('context', required: false),
             ]);
           }),
         ],
@@ -247,7 +265,6 @@ Library _controlledWidget() {
             'builder',
             _function(_flutter('Widget'), [_flutter('BuildContext'), cRef]),
           ),
-          _field('context', _nullable(_zfa('ZfaContext'))),
         ],
         methods: [
           _method(
@@ -330,7 +347,6 @@ if (identical(oldWidget.controller, widget.controller)) {
   return;
 }
 _effect?.dispose();
-oldWidget.controller.dispose();
 _started = false;
 _effect = ZfaEffect(this, _onChanged);
 '''),
@@ -638,13 +654,24 @@ _run();
             returns: _type('Future', [refer('void')]),
             async: true,
             body: Code('''
-final result = await widget.bootstrap();
-if (!mounted) {
-  return;
+try {
+  final result = await widget.bootstrap();
+  if (!mounted) {
+    return;
+  }
+  setState(() {
+    _result = result;
+  });
+} on Object catch (error, stack) {
+  if (!mounted) {
+    return;
+  }
+  setState(() {
+    _result = Result<ZuraffaBootstrap, AppFailure>.err(
+      AppFailure.from(error, stack),
+    );
+  });
 }
-setState(() {
-  _result = result;
-});
 '''),
           ),
           _method(
@@ -822,7 +849,7 @@ final previous = _previousPlatformOnError;
 if (previous != null) {
   return previous(error, stack);
 }
-return false;
+return widget.onFailure != null;
 '''),
           ),
         ],

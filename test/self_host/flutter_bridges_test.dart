@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
@@ -91,6 +93,24 @@ void main() {
     test('emission is byte-deterministic', () {
       for (final name in ManifestReader.kBridges) {
         expect(emit(name), emit(name));
+      }
+    });
+
+    test('golden: every bridge is pinned byte-for-byte', () {
+      for (final name in ManifestReader.kBridges) {
+        final fixture = File('test/self_host/fixtures/bridges/$name.golden');
+        expect(
+          fixture.existsSync(),
+          isTrue,
+          reason: 'missing golden fixture ${fixture.path}',
+        );
+        expect(
+          emit(name),
+          fixture.readAsStringSync(),
+          reason:
+              '$name drifted from its golden fixture — regenerate it only for '
+              'an intended contract change',
+        );
       }
     });
   });
