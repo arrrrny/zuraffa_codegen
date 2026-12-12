@@ -6,6 +6,7 @@ import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/package/package_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/state/state_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/usecase/usecase_plugin.dart';
 
 /// `pluginFromStep` is the adapter between a [MakeStep] and a concrete plugin
@@ -386,6 +387,18 @@ void main() {
         MakeStep(plugin: 'state', target: 'Product'),
       );
       expect(plugin.id, 'state');
+    });
+
+    test('passes a state step entityPath override through to the plugin', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'state',
+          target: 'Product',
+          spec: const {'entityPath': 'lib/src/domain/model/product.dart'},
+        ),
+      ) as StatePlugin;
+
+      expect(plugin.entityPath, 'lib/src/domain/model/product.dart');
     });
 
     test('builds a di plugin for di:Product', () {
