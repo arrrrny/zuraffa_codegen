@@ -37,6 +37,9 @@ void main() {
     expect(calls, 1);
     store.remove('key');
     expect(calls, 2);
+    expect(store.has('key'), isFalse);
+    expect(store.getOrNull<int>('key'), isNull);
+    expect(store.toJson(), isEmpty);
   });
 
   test('removeListener detaches a callback', () {
