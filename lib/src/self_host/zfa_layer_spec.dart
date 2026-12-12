@@ -66,6 +66,13 @@ final class ZfaLayerSpec {
         SpecUrls.zuraffaCore: <String>[
           'AppFailure',
           'AsyncSlice',
+          // The four slice leaves the emitted `CleanView` switches on
+          // (zuraffa_codegen#489): a view that renders a slot must be
+          // able to name the variant that carries it.
+          'AsyncSliceFailed',
+          'AsyncSliceIdle',
+          'AsyncSliceLoading',
+          'AsyncSliceReady',
           'BoundaryViolationFailure',
           'FileWalPersistenceDescriptor',
           'HiveCePersistenceDescriptor',
@@ -76,6 +83,9 @@ final class ZfaLayerSpec {
           'ZfaComputed',
           'ZfaContext',
           'ZfaController',
+          // The reactive subscription the emitted `ZfaSignalBuilder`
+          // owns and releases (zuraffa_codegen#489).
+          'ZfaEffect',
           'ZfaFeatureState',
           'ZfaIdempotencyStore',
           'ZfaIntentRegistry',
@@ -85,6 +95,9 @@ final class ZfaLayerSpec {
           'ZfaReactionBus',
           'ZfaRoute',
           'ZfaSignal',
+          // The leak probe the emitted `ZfaSignalBuilder` exposes to the
+          // verification harness (zuraffa_codegen#489).
+          'ZfaSignalLeakDetector',
           'ZfaStore',
           // The adapter seam `ZfaContainer` registers and resolves
           // (zuraffa_codegen#393): an app that resolves one must name it.

@@ -1,0 +1,169 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
+import 'package:zuraffa_codegen/src/plugins/usecase/usecase_test_emitter.dart';
+
+const _target = UseCaseTestTarget(
+  name: 'NavigateUrlUseCase',
+  intentType: 'NavigateUrlIntent',
+  outputType: 'BrowserTabDocument',
+  kind: UseCaseKind.use,
+);
+
+String emit({
+  String useCasePath = 'lib/src/domain/usecases/navigate_url.dart',
+  List<UseCaseTestTarget> useCases = const [_target],
+  Map<String, String> typeImports = const {},
+  String? packageName,
+}) => CodeBuilderFactory.emit(
+  const UseCaseTestEmitter().emitLibrary(
+    useCasePath: useCasePath,
+    useCases: useCases,
+    typeImports: typeImports,
+    packageName: packageName,
+  ),
+);
+
+void main() {
+  const emitter = UseCaseTestEmitter();
+
+  group('UseCaseTestEmitter', () {
+    test('pairs lib/src with the same path under test/', () {
+      // AGENTS.md rule 11: lib/src/<path>.dart ↔ test/<path>_test.dart.
+      expect(
+        emitter.testPathFor('lib/src/domain/usecases/navigate_url.dart'),
+        'test/domain/usecases/navigate_url_test.dart',
+      );
+      expect(
+        emitter.testPathFor('lib/src/domain/usecases/checkout_order.dart'),
+        'test/domain/usecases/checkout_order_test.dart',
+      );
+    });
+
+    test('a package name makes the use-case import a package URI', () {
+      final out = emit(packageName: 'browser_app');
+      expect(
+        out,
+        contains(
+          "import 'package:browser_app/src/domain/usecases/navigate_url.dart';",
+        ),
+      );
+    });
+
+    test('no package name falls back to a relative import', () {
+      final out = emit();
+      expect(
+        out,
+        contains(
+          "import '../../../lib/src/domain/usecases/navigate_url.dart';",
+        ),
+      );
+    });
+
+    test('pins the use archetype over the spec intent and output', () {
+      final out = emit(
+        typeImports: const {
+          'NavigateUrlIntent':
+              'package:browser_app/src/domain/intents/navigate_url_intent.dart',
+          'BrowserTabDocument':
+              'package:browser_app/src/domain/models/browser_tab_document.dart',
+        },
+      );
+      expect(out, contains("group('NavigateUrlUseCase'"));
+      expect(
+        out,
+        contains(
+          'List<ZfaUseCase<NavigateUrlIntent, BrowserTabDocument>> proof',
+        ),
+      );
+      expect(out, contains('<NavigateUrlUseCase>[];'));
+      expect(out, contains('expect(proof, isEmpty);'));
+      // The named types are imported from the libraries the use case resolves,
+      // never referenced bare.
+      expect(
+        out,
+        contains(
+          "import 'package:browser_app/src/domain/intents/navigate_url_intent.dart';",
+        ),
+      );
+      expect(
+        out,
+        contains(
+          "import 'package:browser_app/src/domain/models/browser_tab_document.dart';",
+        ),
+      );
+      expect(out, contains("import 'package:zuraffa_core/zuraffa_core.dart';"));
+    });
+
+    test('each kind pins its own kernel base', () {
+      for (final (kind, base) in const [
+        (UseCaseKind.use, 'ZfaUseCase'),
+        (UseCaseKind.sync, 'ZfaSyncUseCase'),
+        (UseCaseKind.watch, 'ZfaStreamUseCase'),
+      ]) {
+        final out = emit(
+          useCases: [
+            UseCaseTestTarget(
+              name: 'ActUseCase',
+              intentType: 'ActIntent',
+              outputType: 'ActOutput',
+              kind: kind,
+            ),
+          ],
+        );
+        expect(
+          out,
+          contains('List<$base<ActIntent, ActOutput>> proof'),
+          reason: 'kind ${kind.name} extends $base',
+        );
+      }
+    });
+
+    test('a durable use case pins the durable kernel base', () {
+      final out = emit(
+        useCases: const [
+          UseCaseTestTarget(
+            name: 'CheckoutOrderUseCase',
+            intentType: 'CheckoutOrderIntent',
+            outputType: 'CheckoutOrderOutput',
+            kind: UseCaseKind.use,
+            durable: true,
+          ),
+        ],
+      );
+      expect(
+        out,
+        contains(
+          'List<ZfaDurableUseCase<CheckoutOrderIntent, '
+          'CheckoutOrderOutput>>',
+        ),
+      );
+      expect(out, contains('<CheckoutOrderUseCase>[];'));
+      // The generated test text names the archetype it actually pins, not the
+      // ephemeral kind label.
+      expect(
+        out,
+        contains('extends the durable archetype over its intent and output'),
+      );
+    });
+
+    test('leaves one signposted behaviour row to wire', () {
+      final out = emit();
+      expect(
+        out,
+        contains(
+          "test('execute applies NavigateUrlIntent to BrowserTabDocument'",
+        ),
+      );
+      expect(
+        out,
+        contains("skip: 'scaffold: wire the generated use-case body'"),
+      );
+      expect(out, contains('TODO: construct NavigateUrlUseCase'));
+    });
+
+    test('emission is deterministic', () {
+      expect(emit(), equals(emit()));
+    });
+  });
+}

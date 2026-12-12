@@ -181,21 +181,41 @@ void main() {
     );
   });
 
-  test('refuses a use case step with no identityFields', () async {
-    await expectLater(
-      runMake(
-        steps: [parseStepToken('usecase:UpdateProduct')],
-        root: temp.path,
-        dryRun: true,
-      ),
-      throwsA(
-        isA<CliUsageException>().having(
-          (e) => e.message,
-          'message',
-          contains('identityFields'),
-        ),
-      ),
+  test('an ephemeral use case step needs no identity or phases', () async {
+    seedConsumerPackage(
+      temp,
+      types: [
+        'UpdateProductIntent',
+        'UpdateProduct',
+        'UpdateProductRepository',
+      ],
     );
+    final outcome = await runMake(
+      steps: [
+        MakeStep(
+          plugin: 'usecase',
+          target: 'UpdateProduct',
+          spec: const {
+            'intentType': 'UpdateProductIntent',
+            'outputType': 'UpdateProduct',
+          },
+        ),
+      ],
+      root: temp.path,
+      dryRun: true,
+    );
+    final paths = outcome.operations.map((operation) => operation.path);
+    expect(paths, contains('lib/src/domain/usecases/update_product.dart'));
+    expect(paths, contains('test/domain/usecases/update_product_test.dart'));
+    final useCase = outcome.operations.firstWhere(
+      (operation) =>
+          operation.path == 'lib/src/domain/usecases/update_product.dart',
+    );
+    expect(
+      useCase.content,
+      contains('extends ZfaUseCase<UpdateProductIntent, UpdateProduct>'),
+    );
+    expect(useCase.content, isNot(contains('ZfaDurableUseCase')));
   });
 
   test('throws when no steps are given', () async {

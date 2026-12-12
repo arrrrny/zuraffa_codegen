@@ -27,6 +27,7 @@ abstract final class UseCaseFactory {
     required String intentType,
     required UseCaseKind kind,
     required List<String> dependencies,
+    Map<String, String> typeImports = const <String, String>{},
   }) {
     final fields = <Field>[
       for (final dependency in dependencies)
@@ -34,7 +35,7 @@ abstract final class UseCaseFactory {
           (f) => f
             ..name = _fieldName(dependency)
             ..modifier = FieldModifier.final$
-            ..type = refer(dependency),
+            ..type = refer(dependency, typeImports[dependency]),
         ),
     ];
     final constructor = Constructor(
@@ -48,13 +49,24 @@ abstract final class UseCaseFactory {
             ),
         ]),
     );
-    final execute = _execute(outputType, intentType, kind, dependencies);
+    final execute = _execute(
+      outputType,
+      intentType,
+      kind,
+      dependencies,
+      typeImports,
+    );
     final methods = <Method>[execute];
     return Class(
       (b) => b
         ..name = name
         ..modifier = ClassModifier.final$
-        ..extend = UseCasePatterns.baseType(outputType, intentType, kind)
+        ..extend = UseCasePatterns.baseType(
+          outputType,
+          intentType,
+          kind,
+          typeImports: typeImports,
+        )
         ..fields.addAll(fields)
         ..constructors.add(constructor)
         ..methods.addAll(methods),
@@ -530,11 +542,13 @@ $phaseEntries
     String intentType,
     UseCaseKind kind,
     List<String> dependencies,
+    Map<String, String> typeImports,
   ) {
     final signature = UseCasePatterns.executeMethod(
       outputType,
       intentType,
       kind,
+      typeImports: typeImports,
     );
     // The kernel base's `call` owns cancellation (ZfaContext.throwIfDone), so
     // the emitted body must NOT hand-roll a guard or call a non-existent

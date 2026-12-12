@@ -37,7 +37,9 @@ import '../../support/zuraffa_core_gate.dart';
 ///
 /// The entity is not hand-written: `test/plugins/repository/fixtures/
 /// store_product/entity/` holds the 3-field `Product` the **zorphy CLI**
-/// produced, checked in verbatim (AGENTS.md rule 12).
+/// produced, checked in verbatim (AGENTS.md rule 12). The composite
+/// `store_listing/entity/` fixture is the same CLI's `Listing`, declared
+/// `principalKey: [#sellerId, #sku]` (zuraffa_codegen#400).
 void main() {
   late Directory project;
 
@@ -113,8 +115,22 @@ void main() {
           '${lib.path}/src/domain/entities/product/$name',
         );
       }
+      for (final name in <String>['listing.dart', 'listing.zorphy.dart']) {
+        _copyFixture(
+          'entity/$name',
+          '${lib.path}/src/domain/entities/listing/$name',
+          from: _listingFixtures,
+        );
+      }
       for (final MapEntry<String, String> emitted in _emittedFiles.entries) {
         _copyFixture(emitted.value, '${lib.path}/${emitted.key}');
+      }
+      for (final MapEntry<String, String> emitted in _listingFiles.entries) {
+        _copyFixture(
+          emitted.value,
+          '${lib.path}/${emitted.key}',
+          from: _listingFixtures,
+        );
       }
       File('${lib.path}/adapter_probe.dart').writeAsStringSync(_probe);
 
@@ -124,6 +140,7 @@ void main() {
       File('${app.path}/behavior_check.dart').writeAsStringSync(_behavior);
 
       _expectAnalyzesClean(app);
+      _expectPartialKeyRejected(app);
       _expectBehaviorPasses(app);
     },
   );
@@ -169,7 +186,18 @@ const Map<String, String> _emittedFiles = <String, String>{
       'src_sync_product_outbox_codec.dart.golden',
 };
 
+/// The composite-key emission the same gate analyzes (zuraffa_codegen#400).
+const Map<String, String> _listingFiles = <String, String>{
+  'src/domain/repositories/listing_repository.dart':
+      'src_domain_repositories_listing_repository.dart.golden',
+  'src/data/datasources/store_listing_data_source.dart':
+      'src_data_datasources_store_listing_data_source.dart.golden',
+  'src/di/listing_registration.dart': 'src_di_listing_registration.dart.golden',
+};
+
 const String _fixtures = 'test/plugins/repository/fixtures/store_product';
+const String _listingFixtures =
+    'test/plugins/repository/fixtures/store_listing';
 
 /// The probe: the adapter surface, by name, with the emitter's argument shapes.
 ///
@@ -181,8 +209,11 @@ import 'package:zorphy_annotation/zorphy_annotation.dart' show ZorphyLessThan;
 import 'package:zuraffa/zuraffa.dart';
 import 'package:zuraffa_core/zuraffa_core.dart' as core;
 
+import 'src/data/datasources/store_listing_data_source.dart';
 import 'src/data/datasources/store_product_data_source.dart';
+import 'src/di/listing_registration.dart';
 import 'src/di/product_registration.dart';
+import 'src/domain/entities/listing/listing.dart';
 import 'src/domain/entities/product/product.dart';
 import 'src/sync/product_outbox_codec.dart';
 
@@ -198,6 +229,20 @@ Future<void> probeAdapter(
   await adapter.upsert(entity);
   await adapter.patch(key, ProductPatch.diff(entity, entity));
   await adapter.delete(key);
+}
+
+/// The composite-key surface (zuraffa_codegen#400): the point read takes the
+/// whole key record, and patch / delete take the same type.
+Future<void> probeCompositeKey(
+  StoreListingDataSource repository,
+  ZfaContext ctx,
+) async {
+  const key = (sellerId: 'acme', sku: 'A1');
+  const before = Listing.fromTrusted(sellerId: 'acme', sku: 'A1', title: 'a');
+  const after = Listing.fromTrusted(sellerId: 'acme', sku: 'A1', title: 'b');
+  await repository.getByKey(key, ctx);
+  await repository.patch(key, ListingPatch.diff(before, after), ctx);
+  await repository.delete(key, ctx);
 }
 
 /// The generated adapter the registration resolves: its interface operations
@@ -228,6 +273,12 @@ Future<Result<void, AppFailure>> probeRegistration(
   PersistentStoreRows rows,
   ZfaSyncOutbox<Product, String>? outbox,
 ) => registerProduct(container, rows: rows, outbox: outbox);
+
+/// The composite entity's registration: no outbox axis, same returned shape.
+Future<Result<void, AppFailure>> probeCompositeRegistration(
+  ZfaContainer container,
+  PersistentStoreRows rows,
+) => registerListing(container, rows: rows);
 
 /// The generated outbox codec: every [core.ZfaOutboxCodec] member with the
 /// exact argument shapes the emitter emits.
@@ -260,7 +311,9 @@ const String _behavior = r'''
 import 'package:zuraffa/zuraffa.dart';
 import 'package:zuraffa_core/zuraffa_core.dart' as core;
 
+import 'package:zcg_store_compiles/src/data/datasources/store_listing_data_source.dart';
 import 'package:zcg_store_compiles/src/data/datasources/store_product_data_source.dart';
+import 'package:zcg_store_compiles/src/domain/entities/listing/listing.dart';
 import 'package:zcg_store_compiles/src/domain/entities/product/product.dart';
 import 'package:zcg_store_compiles/src/sync/product_outbox_codec.dart';
 
@@ -271,7 +324,7 @@ Future<void> main() async {
 
   final store = core.ZfaStore(
     registry: core.ZfaTypeRegistry(
-      <ZorphyEntityDescriptor>[Product.descriptor],
+      <ZorphyEntityDescriptor>[Product.descriptor, Listing.descriptor],
     ),
   );
   final adapter = InMemoryStoreDataSource<Product>(
@@ -338,6 +391,39 @@ Future<void> main() async {
     (failure as core.CompositeAbortFailure).failures.length == 2,
     'the composite carries the enqueue and the rollback failure',
   );
+
+  // The composite point read: the record the repository takes addresses the
+  // same row the descriptor wrote (zuraffa_codegen#400). A repository that
+  // passed the record straight to the store would answer NotFound for a row
+  // that is there.
+  const listing = Listing.fromTrusted(
+    sellerId: 'acme',
+    sku: 'A1',
+    title: 'Widget',
+  );
+  final listingAdapter = InMemoryStoreDataSource<Listing>(
+    store,
+    Listing.descriptor,
+  );
+  _require(
+    (await listingAdapter.upsert(listing)).isOk,
+    'the composite listing write',
+  );
+  final listingRepository = StoreListingDataSource(listingAdapter);
+  final found = await listingRepository.getByKey(
+    (sellerId: 'acme', sku: 'A1'),
+    ctx,
+  );
+  _require(found.isOk, 'a read with the complete key returns the entity');
+  _require(
+    found.valueOrNull?.title == 'Widget',
+    'the composite read returns the stored row',
+  );
+  final absent = await listingRepository.getByKey(
+    (sellerId: 'acme', sku: 'B2'),
+    ctx,
+  );
+  _require(absent.isErr, 'an absent composite key answers Err');
 }
 
 void _require(bool condition, String what) {
@@ -403,20 +489,27 @@ final class _FailingOutboxStorage implements core.ZfaOutboxStorage {
 ''';
 
 /// Copies [relative] out of the fixture tree into [destination].
-void _copyFixture(String relative, String destination) {
-  final source = File('$_fixtures/$relative');
+void _copyFixture(
+  String relative,
+  String destination, {
+  String from = _fixtures,
+}) {
+  final source = File('$from/$relative');
   expect(source.existsSync(), isTrue, reason: 'missing fixture ${source.path}');
   final target = File(destination)..parent.createSync(recursive: true);
   target.writeAsStringSync(source.readAsStringSync());
 }
 
+/// The environment every subprocess in the throwaway package runs with.
+Map<String, String> get _pubEnvironment => <String, String>{
+  if (Platform.environment['PUB_CACHE'] case final String cache)
+    if (cache.isNotEmpty) 'PUB_CACHE': cache,
+};
+
 /// `dart pub get` then `dart analyze --fatal-infos` in [project], asserting both
 /// succeed and quoting the analyzer's own diagnostic on failure.
 void _expectAnalyzesClean(Directory project) {
-  final environment = <String, String>{
-    if (Platform.environment['PUB_CACHE'] case final String cache)
-      if (cache.isNotEmpty) 'PUB_CACHE': cache,
-  };
+  final environment = _pubEnvironment;
   final pubGet = Process.runSync(
     Platform.resolvedExecutable,
     <String>['pub', 'get'],
@@ -448,18 +541,60 @@ void _expectAnalyzesClean(Directory project) {
   );
 }
 
+/// Writes a PARTIAL composite key and proves the analyzer rejects it.
+///
+/// The point read takes the whole `ListingKey` record, so `(sellerId: …)`
+/// without `sku` is a type error at the call site, not a request that compiles
+/// and answers `NotFound` for every id (the defect zuraffa_codegen#400 closes).
+/// The probe is written after the clean analyze and removed before the
+/// behavior check runs, so it can never mask a real gate failure.
+void _expectPartialKeyRejected(Directory project) {
+  final probe = File('${project.path}/lib/partial_key_probe.dart');
+  probe.writeAsStringSync('''
+import 'package:zuraffa/zuraffa.dart';
+
+import 'src/data/datasources/store_listing_data_source.dart';
+
+void probePartialKey(StoreListingDataSource repository, ZfaContext ctx) {
+  repository.getByKey((sellerId: 'acme'), ctx);
+}
+''');
+  final analyze = Process.runSync(
+    Platform.resolvedExecutable,
+    <String>['analyze', 'lib/partial_key_probe.dart'],
+    workingDirectory: project.path,
+    environment: _pubEnvironment,
+    runInShell: false,
+  );
+  probe.deleteSync();
+  final output = '${analyze.stdout}\n${analyze.stderr}';
+  expect(
+    analyze.exitCode,
+    isNot(0),
+    reason: 'a partial composite key must not compile:\n$output',
+  );
+  expect(
+    output,
+    contains('argument_type_not_assignable'),
+    reason:
+        'the analyzer must reject the partial key by TYPE, not by a runtime '
+        'path:\n$output',
+  );
+  expect(
+    output,
+    contains('Expected 2 named arguments'),
+    reason: 'the error must name the missing key component count:\n$output',
+  );
+}
+
 /// Runs the behavioral check in [project] (already resolved by
 /// [_expectAnalyzesClean]) and asserts it exits 0, quoting its own output.
 void _expectBehaviorPasses(Directory project) {
-  final environment = <String, String>{
-    if (Platform.environment['PUB_CACHE'] case final String cache)
-      if (cache.isNotEmpty) 'PUB_CACHE': cache,
-  };
   final run = Process.runSync(
     Platform.resolvedExecutable,
     <String>['run', 'behavior_check.dart'],
     workingDirectory: project.path,
-    environment: environment,
+    environment: _pubEnvironment,
     runInShell: false,
   );
   expect(

@@ -166,6 +166,9 @@ void main() {
       // out of its class.
       final helper = RegExp(r'^register\w+DurableTask$');
       for (final entry in emitted.entries) {
+        // A generated TEST file legitimately has a top-level `main`; the
+        // invariant is about production libraries leaking instance members.
+        if (entry.key.endsWith('_test.dart')) continue;
         final unit = _parseClean(entry.key, entry.value);
         final topLevelFunctions = unit.declarations
             .whereType<FunctionDeclaration>()

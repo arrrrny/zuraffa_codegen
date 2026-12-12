@@ -190,11 +190,17 @@ void main() {
     });
 
     test(
-      'refuses a use case step with no identityFields (exit 2 path)',
+      'refuses a durable use case step with no identityFields (exit 2 path)',
       () async {
         await expectLater(
           runMake(
-            steps: [parseStepToken('usecase:UpdateProduct')],
+            steps: [
+              MakeStep(
+                plugin: 'usecase',
+                target: 'UpdateProduct',
+                spec: const {'durable': true},
+              ),
+            ],
             root: temp.path,
             dryRun: true,
           ),
@@ -513,7 +519,10 @@ void storeAxisTests() {
         expect(code, ExitProtocol.usage);
         expect(
           err.toString(),
-          contains('cannot determine the type of principal key'),
+          contains('the principal key type is unknown'),
+          reason:
+              'the diagnostic names what is missing (the fields a key type is '
+              'read from) instead of guessing a String key',
         );
       },
     );

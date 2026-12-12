@@ -1,11 +1,17 @@
-/// The `usecase` plugin: emits one durable use case per requested spec.
+/// The `usecase` plugin: emits one use case per requested spec, durable or
+/// ephemeral.
 ///
-/// A use case is **durable or nothing**. The ephemeral shape the plugin used to
-/// emit extended a kernel base whose `execute` returns `Future<O>` while the
-/// emitted override returned `Result<O, AppFailure>` — non-compiling output with
-/// an `UnimplementedError` body, which is exactly the landmine tracked in
-/// zuraffa_codegen#123. Until the kernel grows a `Result`-returning ephemeral
-/// base, the plugin refuses instead of emitting it.
+/// A durable spec drives the kernel task runner (`ZfaDurableUseCase`); a
+/// non-durable spec emits the matching ephemeral archetype subclass
+/// (`ZfaUseCase` / `ZfaSyncUseCase` / `ZfaStreamUseCase`) over
+/// `(intent, ZfaContext)`. The ephemeral shape was disabled in
+/// zuraffa_codegen#123 because the old emitter extended a base whose `execute`
+/// signature did not match; the v8 kernel bases now declare the same
+/// `(I, ZfaContext)` entry point the emitter writes, so the shape is emitted
+/// again (zuraffa_codegen#486).
+///
+/// Every emitted use case ships with its paired test scaffold, so a
+/// generated-only consumer gets generated tests too (zuraffa_codegen#27).
 library;
 
 import '../../core/builder/factories/usecase_factory.dart';
@@ -20,6 +26,7 @@ import '../../core/plugin_system/plugin_lifecycle.dart';
 import '../../core/transaction/file_operation.dart';
 import '../../make/type_library_resolver.dart';
 import '../emitter_support.dart';
+import 'usecase_test_emitter.dart';
 
 /// One use case to emit.
 class UseCaseSpec {
@@ -87,10 +94,12 @@ class UseCaseSpec {
   String get resolvedTaskName => useCaseTaskName(name);
 
   /// Every reason this spec cannot be emitted, in the order checked.
+  ///
+  /// A non-durable spec is emittable: it produces the ephemeral archetype
+  /// subclass. Only the durable shape has structural requirements, because the
+  /// kernel derives the task id from [identityFields] and checkpoints
+  /// [phases].
   List<String> get problems => [
-    if (!durable)
-      '"$name" is not durable: ephemeral use-case emission is disabled '
-          '(zuraffa_codegen#123)',
     if (durable && identityFields.isEmpty)
       '"$name" is durable but declares no identityFields',
     if (durable && phases.isEmpty) '"$name" is durable but declares no phases',
@@ -111,6 +120,9 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
 
   /// The consumer package root, or `null` to skip type resolution.
   final String? root;
+
+  /// Emits the paired test scaffold beside every use-case library.
+  final UseCaseTestEmitter _testEmitter = const UseCaseTestEmitter();
 
   @override
   String get id => 'usecase';
@@ -144,8 +156,8 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
       throw ZfaMisuseError(
         reasons.join('; '),
         fixHint:
-            'set "durable": true with non-empty "identityFields" and "phases", '
-            'or stop requesting a use case for this target',
+            'a durable use case needs non-empty "identityFields" and "phases"; '
+            'drop "durable" (or set it false) to emit the ephemeral archetype',
       );
     }
 
@@ -171,8 +183,9 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
     }
 
     final typeImports = await _resolveTypeImports();
+    final packageName = _packageName(context);
     final operations = <FileOperation>[
-      for (final spec in usecases)
+      for (final spec in usecases) ...[
         generatedFile(
           // The file stem is the durable task name, so a spec written with or
           // without the `UseCase` suffix lands on the same path as its sibling
@@ -180,19 +193,75 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
           path:
               'lib/src/domain/usecases/'
               '${snakeCase(spec.resolvedTaskName)}.dart',
-          spec: UseCaseFactory.durableUseCase(
-            name: spec.resolvedClassName,
-            inputType: spec.intentType,
-            outputType: spec.outputType,
-            version: spec.version,
-            identityFields: spec.identityFields,
-            dependencies: spec.dependencies,
-            phases: spec.phases,
+          spec: spec.durable
+              ? UseCaseFactory.durableUseCase(
+                  name: spec.resolvedClassName,
+                  inputType: spec.intentType,
+                  outputType: spec.outputType,
+                  version: spec.version,
+                  identityFields: spec.identityFields,
+                  dependencies: spec.dependencies,
+                  phases: spec.phases,
+                  typeImports: typeImports,
+                )
+              : UseCaseFactory.useCase(
+                  name: spec.resolvedClassName,
+                  outputType: spec.outputType,
+                  intentType: spec.intentType,
+                  kind: spec.kind,
+                  dependencies: spec.dependencies,
+                  typeImports: typeImports,
+                ),
+        ),
+        // A codegen-mandated delivery is generated output, tests included
+        // (zuraffa_codegen#27, #357): the paired scaffold pins the archetype at
+        // compile time and leaves one behaviour row to wire.
+        generatedFile(
+          path: _testEmitter.testPathFor(
+            'lib/src/domain/usecases/'
+            '${snakeCase(spec.resolvedTaskName)}.dart',
+          ),
+          spec: _testEmitter.emitLibrary(
+            useCasePath:
+                'lib/src/domain/usecases/'
+                '${snakeCase(spec.resolvedTaskName)}.dart',
+            packageName: packageName,
             typeImports: typeImports,
+            useCases: [
+              UseCaseTestTarget(
+                name: spec.resolvedClassName,
+                intentType: spec.intentType,
+                outputType: spec.outputType,
+                kind: spec.kind,
+                durable: spec.durable,
+              ),
+            ],
           ),
         ),
+      ],
     ];
     return GenerationPlan(operations: operations);
+  }
+
+  /// The consumer package name, read from the session root's `pubspec.yaml`
+  /// when it is there, so the emitted test imports `package:<name>/…`.
+  ///
+  /// A session over an in-memory tree (the unit gate) has no pubspec: the
+  /// emitter then writes a relative import, which is valid from the paired
+  /// test's location without guessing a package name.
+  static String? _packageName(GenerationContext context) {
+    final fileSystem = context.fileSystem;
+    if (!fileSystem.existsSync('pubspec.yaml')) return null;
+    try {
+      final source = fileSystem.readSync('pubspec.yaml');
+      final match = RegExp(
+        r'^name:\s*([a-z_][a-z0-9_]*)\s*$',
+        multiLine: true,
+      ).firstMatch(source);
+      return match?.group(1);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Resolves every type the specs name to its library's import URI.

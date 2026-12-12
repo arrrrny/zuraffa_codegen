@@ -24,6 +24,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
+import '../shared/entity_key.dart';
 import '../shared/zfa_references.dart';
 
 /// The persistence mechanism a `--persistence=<name>` axis selects.
@@ -91,7 +92,7 @@ abstract final class StoreBindingFactory {
   static Class dataSource(
     String entityType, {
     bool sync = false,
-    String keyType = 'String',
+    EntityKey key = const EntityKey.scalar(),
   }) {
     final patchType = '${entityType}Patch';
     return Class(
@@ -104,9 +105,7 @@ abstract final class StoreBindingFactory {
           '/// answers through a `ZfaStoreAdapter<$entityType>`, so the app\n'
           '/// chooses the mechanism and the repository never names one.',
         )
-        ..constructors.add(
-          _constructor(entityType, sync: sync, keyType: keyType),
-        )
+        ..constructors.add(_constructor(entityType, sync: sync, key: key))
         ..fields.addAll([
           Field(
             (f) => f
@@ -119,7 +118,7 @@ abstract final class StoreBindingFactory {
               (f) => f
                 ..name = '_outbox'
                 ..modifier = FieldModifier.final$
-                ..type = refer('ZfaSyncOutbox<$entityType, $keyType>?'),
+                ..type = refer('ZfaSyncOutbox<$entityType, ${key.type}>?'),
             ),
           Field(
             (f) => f
@@ -130,12 +129,13 @@ abstract final class StoreBindingFactory {
           ),
         ])
         ..methods.addAll([
-          getById(entityType),
+          pointRead(entityType, key: key),
           query(entityType),
           watch(entityType),
-          save(entityType, patchType, sync: sync, keyType: keyType),
-          patch(entityType, sync: sync, keyType: keyType),
-          _delete(entityType),
+          save(entityType, patchType, sync: sync, key: key),
+          patch(entityType, sync: sync, key: key),
+          _delete(entityType, key: key),
+          if (key.composite) _storeKey(key),
           _snapshot(entityType),
           notify(),
           dispose(),
@@ -165,7 +165,7 @@ abstract final class StoreBindingFactory {
     String entityType,
     StorePersistence mechanism, {
     bool sync = false,
-    String keyType = 'String',
+    EntityKey key = const EntityKey.scalar(),
   }) {
     final arguments = mechanism.requiresRows
         ? 'container.requireStore(), $entityType.descriptor, rows: rows'
@@ -191,7 +191,7 @@ abstract final class StoreBindingFactory {
       '}',
       if (sync) ...[
         'final syncOutbox = outbox ??',
-        '    ZfaSyncOutbox<$entityType, $keyType>(',
+        '    ZfaSyncOutbox<$entityType, ${key.type}>(',
         '      storage: container.outboxStorage,',
         '      codec: const ${entityType}OutboxCodec(),',
         '    );',
@@ -246,7 +246,7 @@ abstract final class StoreBindingFactory {
               (p) => p
                 ..name = 'outbox'
                 ..named = true
-                ..type = refer('ZfaSyncOutbox<$entityType, $keyType>?'),
+                ..type = refer('ZfaSyncOutbox<$entityType, ${key.type}>?'),
             ),
         ])
         ..docs.add(docs.toString())
@@ -260,9 +260,9 @@ abstract final class StoreBindingFactory {
   /// descriptor's own canonical principal-key codec and the patch codec is the
   /// generated `<Entity>Patch.fromWire` / `ZorphyPatch.toWire` pair, so neither
   /// half is hand-written wire logic.
-  static Class outboxCodec(String entityType, String keyType) {
+  static Class outboxCodec(String entityType, EntityKey key) {
     final patchType = '${entityType}Patch';
-    final codecType = 'ZfaOutboxCodec<$entityType, $keyType>';
+    final codecType = 'ZfaOutboxCodec<$entityType, ${key.type}>';
     return Class(
       (b) => b
         ..name = '${entityType}OutboxCodec'
@@ -292,7 +292,7 @@ abstract final class StoreBindingFactory {
               ..static = true
               ..type = refer(codecType)
               ..assignment = Code(
-                'zfaDescriptorOutboxCodec<$entityType, $keyType>(\n'
+                'zfaDescriptorOutboxCodec<$entityType, ${key.type}>(\n'
                 '  $entityType.descriptor,\n'
                 '  patchFromWire: $patchType.fromWire,\n'
                 ')',
@@ -309,7 +309,7 @@ abstract final class StoreBindingFactory {
                 Parameter(
                   (p) => p
                     ..name = 'key'
-                    ..type = refer(keyType),
+                    ..type = refer(key.type),
                 ),
               )
               ..body = const Code('return _codec.encodeKey(key);'),
@@ -332,7 +332,7 @@ abstract final class StoreBindingFactory {
             (m) => m
               ..name = 'decodeKey'
               ..annotations.add(refer('override'))
-              ..returns = refer('ZorphyBoundaryResult<$keyType>')
+              ..returns = refer('ZorphyBoundaryResult<${key.type}>')
               ..requiredParameters.add(
                 Parameter(
                   (p) => p
@@ -362,41 +362,76 @@ abstract final class StoreBindingFactory {
     );
   }
 
-  /// The `getById` method: the adapter read, folded onto `Result`.
-  static Method getById(String entityType) => Method(
+  /// The point read: the adapter read, folded onto `Result`.
+  ///
+  /// For a composite key the parameter is the entity's whole key record, and
+  /// the store is addressed with its components map — the shape a written row
+  /// is keyed by ([ZfaStoreAdapter] digests `Map<String, Object?>` keys, and
+  /// refuses a record).
+  static Method pointRead(
+    String entityType, {
+    EntityKey key = const EntityKey.scalar(),
+  }) {
+    final argument = key.composite ? '_storeKey(id)' : 'id';
+    return Method(
+      (b) => b
+        ..name = key.readName
+        ..returns = ZfaReferences.future(ZfaReferences.result(entityType))
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.addAll([
+          Parameter(
+            (p) => p
+              ..name = 'id'
+              ..type = refer(key.type),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'ctx'
+              ..type = ZfaReferences.zfaContext(),
+          ),
+        ])
+        ..body = Code(
+          'final result = await adapter.read($argument);\n'
+          'switch (result) {\n'
+          '  case Ok(:final value):\n'
+          '    if (value != null) {\n'
+          '      return Result<$entityType, AppFailure>.ok(value);\n'
+          '    }\n'
+          '    return Result<$entityType, AppFailure>.err(\n'
+          '      AppFailure.notFound(\n'
+          "        message: 'No $entityType is stored under \$id',\n"
+          "        code: 'store.missing',\n"
+          '      ),\n'
+          '    );\n'
+          '  case Err(:final failure):\n'
+          '    return Result<$entityType, AppFailure>.err(failure);\n'
+          '}',
+        ),
+    );
+  }
+
+  /// The components map a composite key record addresses the store with.
+  ///
+  /// A record has no canonical key form, so it is destructured into the same
+  /// `Map<String, Object?>` the descriptor's `encodeKey` produces for a written
+  /// row; a partial key cannot even reach this method (the record type requires
+  /// every named field).
+  static Method _storeKey(EntityKey key) => Method(
     (b) => b
-      ..name = 'getById'
-      ..returns = ZfaReferences.future(ZfaReferences.result(entityType))
-      ..modifier = MethodModifier.async
-      ..annotations.add(refer('override'))
-      ..requiredParameters.addAll([
+      ..name = '_storeKey'
+      ..returns = refer('Map<String, Object?>')
+      ..requiredParameters.add(
         Parameter(
           (p) => p
-            ..name = 'id'
-            ..type = refer('String'),
+            ..name = 'key'
+            ..type = refer(key.type),
         ),
-        Parameter(
-          (p) => p
-            ..name = 'ctx'
-            ..type = ZfaReferences.zfaContext(),
-        ),
-      ])
+      )
       ..body = Code(
-        'final result = await adapter.read(id);\n'
-        'switch (result) {\n'
-        '  case Ok(:final value):\n'
-        '    if (value != null) {\n'
-        '      return Result<$entityType, AppFailure>.ok(value);\n'
-        '    }\n'
-        '    return Result<$entityType, AppFailure>.err(\n'
-        '      AppFailure.notFound(\n'
-        "        message: 'No $entityType is stored under \$id',\n"
-        "        code: 'store.missing',\n"
-        '      ),\n'
-        '    );\n'
-        '  case Err(:final failure):\n'
-        '    return Result<$entityType, AppFailure>.err(failure);\n'
-        '}',
+        'return <String, Object?>{\n'
+        '${key.components.map((component) => "  '$component': key.$component,\n").join()}'
+        '};',
       ),
   );
 
@@ -468,7 +503,7 @@ abstract final class StoreBindingFactory {
     String entityType,
     String patchType, {
     required bool sync,
-    String keyType = 'String',
+    EntityKey key = const EntityKey.scalar(),
   }) {
     final previous = sync
         ? 'final previous = await adapter.read(key);\n'
@@ -489,9 +524,10 @@ abstract final class StoreBindingFactory {
               '        : $patchType.diff(prior, value);\n'
               '    if (patch.isNotEmpty) {\n'
               '      await outbox.enqueue(\n'
-              // The descriptor answers the principal key as `Object`; `K` is
-              // the codegen-resolved key type, so this is the one narrowing.
-              '        key as $keyType,\n'
+              // The descriptor answers the principal key as `Object`; the
+              // entity's own key type is the one the outbox is generic over,
+              // so this is the one narrowing.
+              '        key as ${key.type},\n'
               '        patch,\n'
               '        requestId: ctx.traceId,\n'
               '        context: ctx,\n'
@@ -539,7 +575,7 @@ abstract final class StoreBindingFactory {
           ),
         ])
         ..body = Code(
-          'final key = $entityType.descriptor.zfaPrincipalKeyOf(entity);\n'
+          '${sync ? 'final key = $entityType.descriptor.zfaPrincipalKeyOf(entity);\n' : ''}'
           '$previous'
           'final saved = await adapter.upsert(entity);\n'
           'switch (saved) {\n'
@@ -568,10 +604,15 @@ abstract final class StoreBindingFactory {
   static Method patch(
     String entityType, {
     required bool sync,
-    String keyType = 'String',
+    EntityKey key = const EntityKey.scalar(),
   }) {
+    // The adapter addresses a row by the canonical components map: a composite
+    // record is destructured once, and every adapter call in this method uses
+    // the same value.
+    final keyVar = key.composite ? 'storeKey' : 'id';
+    final normalize = key.composite ? 'final storeKey = _storeKey(id);\n' : '';
     final prior = sync
-        ? 'final previous = await adapter.read(id);\n'
+        ? 'final previous = await adapter.read($keyVar);\n'
               'final $entityType? prior;\n'
               'switch (previous) {\n'
               '  case Ok(:final value):\n'
@@ -586,7 +627,7 @@ abstract final class StoreBindingFactory {
               '  try {\n'
               '    final key = '
               '$entityType.descriptor.zfaPrincipalKeyOf(prior ?? value) '
-              'as $keyType;\n'
+              'as ${key.type};\n'
               '    await outbox.enqueue(\n'
               '      key,\n'
               '      delta,\n'
@@ -602,7 +643,7 @@ abstract final class StoreBindingFactory {
               // alone and the failure is reported as-is.
               '    Result<$entityType, AppFailure>? rollback;\n'
               '    if (prior != null) {\n'
-              '      rollback = await adapter.patch(id, delta.invert(prior));\n'
+              '      rollback = await adapter.patch($keyVar, delta.invert(prior));\n'
               '    }\n'
               '    _notify();\n'
               '    final failure = AppFailure.from(error, stackTrace);\n'
@@ -630,7 +671,7 @@ abstract final class StoreBindingFactory {
           Parameter(
             (p) => p
               ..name = 'id'
-              ..type = refer('String'),
+              ..type = refer(key.type),
           ),
           Parameter(
             (p) => p
@@ -644,8 +685,9 @@ abstract final class StoreBindingFactory {
           ),
         ])
         ..body = Code(
+          '$normalize'
           '$prior'
-          'final result = await adapter.patch(id, delta);\n'
+          'final result = await adapter.patch($keyVar, delta);\n'
           'switch (result) {\n'
           '  case Ok(:final value):\n'
           '$enqueue'
@@ -684,7 +726,7 @@ abstract final class StoreBindingFactory {
   static Constructor _constructor(
     String entityType, {
     required bool sync,
-    String keyType = 'String',
+    EntityKey key = const EntityKey.scalar(),
   }) => Constructor(
     (c) => c
       ..requiredParameters.add(
@@ -700,42 +742,48 @@ abstract final class StoreBindingFactory {
             (p) => p
               ..name = 'outbox'
               ..named = true
-              ..type = refer('ZfaSyncOutbox<$entityType, $keyType>?'),
+              ..type = refer('ZfaSyncOutbox<$entityType, ${key.type}>?'),
           ),
       ])
       ..initializers.addAll([if (sync) const Code('_outbox = outbox')]),
   );
 
   /// The `delete` method: the adapter removes the row and reports the outcome.
-  static Method _delete(String entityType) => Method(
-    (b) => b
-      ..name = 'delete'
-      ..returns = ZfaReferences.future(ZfaReferences.result('void'))
-      ..modifier = MethodModifier.async
-      ..annotations.add(refer('override'))
-      ..requiredParameters.addAll([
-        Parameter(
-          (p) => p
-            ..name = 'id'
-            ..type = refer('String'),
+  static Method _delete(
+    String entityType, {
+    EntityKey key = const EntityKey.scalar(),
+  }) {
+    final argument = key.composite ? '_storeKey(id)' : 'id';
+    return Method(
+      (b) => b
+        ..name = 'delete'
+        ..returns = ZfaReferences.future(ZfaReferences.result('void'))
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.addAll([
+          Parameter(
+            (p) => p
+              ..name = 'id'
+              ..type = refer(key.type),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'ctx'
+              ..type = ZfaReferences.zfaContext(),
+          ),
+        ])
+        ..body = Code(
+          'final result = await adapter.delete($argument);\n'
+          'switch (result) {\n'
+          '  case Ok():\n'
+          '    _notify();\n'
+          '    return Result<void, AppFailure>.ok(null);\n'
+          '  case Err(:final failure):\n'
+          '    return Result<void, AppFailure>.err(failure);\n'
+          '}',
         ),
-        Parameter(
-          (p) => p
-            ..name = 'ctx'
-            ..type = ZfaReferences.zfaContext(),
-        ),
-      ])
-      ..body = Code(
-        'final result = await adapter.delete(id);\n'
-        'switch (result) {\n'
-        '  case Ok():\n'
-        '    _notify();\n'
-        '    return Result<void, AppFailure>.ok(null);\n'
-        '  case Err(:final failure):\n'
-        '    return Result<void, AppFailure>.err(failure);\n'
-        '}',
-      ),
-  );
+    );
+  }
 
   /// The one place a query is evaluated, so `query` and `watch` cannot drift.
   static Method _snapshot(String entityType) => Method(
