@@ -43,10 +43,7 @@ void main() {
 
     test('dataSource maps errors into AppFailure', () {
       final out = emit(RepositoryFactory.dataSource('User', 'Remote'));
-      expect(
-        out,
-        contains('Result.err(AppFailure.from(error, stackTrace))'),
-      );
+      expect(out, contains('Result.err(AppFailure.from(error, stackTrace))'));
     });
 
     test('dataSource methods are annotated with override', () {
