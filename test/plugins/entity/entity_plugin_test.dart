@@ -1,5 +1,11 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/ast/entity_field_resolver.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
@@ -130,4 +136,152 @@ void main() {
       ),
     );
   });
+
+  group('referenced field types (issue #498)', () {
+    test('emits the explicit import list a spec supplies, after the '
+        'annotation import and without duplicates', () async {
+      final plugin = EntityPlugin(
+        entities: [
+          EntitySpec(
+            name: 'ImportProbe',
+            archetype: ZorphyArchetype.value,
+            fields: const [
+              PatternField(name: 'state', type: 'NavigationState'),
+            ],
+            imports: const [
+              'package:zorphy_annotation/zorphy_annotation.dart',
+              '../navigation_state/navigation_state.dart',
+            ],
+          ),
+        ],
+      );
+      final content = (await plugin.plan(context())).operations.first.content!;
+      // `orderDirectives` sorts the import block, so pin membership: the
+      // annotation import the emitter always adds is not duplicated, and the
+      // explicit URI is present exactly once.
+      expect(
+        content.split('\n').where((line) => line.startsWith('import ')),
+        unorderedEquals([
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+          "import '../navigation_state/navigation_state.dart';",
+        ]),
+      );
+    });
+
+    test(
+      'resolves a sibling entity type to its library and imports it',
+      () async {
+        final project = Directory.systemTemp.createTempSync(
+          'zcg_entity_types_',
+        );
+        addTearDown(() => project.deleteSync(recursive: true));
+        _write(project, 'pubspec.yaml', 'name: shop_app\n');
+        _write(
+          project,
+          '.dart_tool/package_config.json',
+          jsonEncode({
+            'configVersion': 2,
+            'packages': [
+              {
+                'name': 'shop_app',
+                'rootUri': '../',
+                'packageUri': 'lib/',
+                'languageVersion': '3.9',
+              },
+            ],
+          }),
+        );
+        _write(
+          project,
+          'lib/src/domain/entities/navigation_state/navigation_state.dart',
+          'final class NavigationState {}\n',
+        );
+
+        final plugin = EntityPlugin(
+          root: project.path,
+          entities: [
+            EntitySpec(
+              name: 'ImportProbe',
+              archetype: ZorphyArchetype.value,
+              fields: const [
+                PatternField(name: 'state', type: 'NavigationState?'),
+                PatternField(name: 'history', type: 'List<NavigationState>'),
+                PatternField(name: 'id', type: 'String'),
+              ],
+            ),
+          ],
+        );
+        final content = (await plugin.plan(context()))
+            .operations
+            .first
+            .content!;
+        // One import for the sibling library even though two fields name it,
+        // and the unresolved SDK type (`String`) imports nothing.
+        expect(
+          content.split('\n').where((line) => line.startsWith('import ')),
+          unorderedEquals([
+            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+            "import 'package:shop_app/src/domain/entities/navigation_state/"
+                "navigation_state.dart';",
+          ]),
+        );
+      },
+    );
+
+    test(
+      'fails loudly when a referenced type is declared by two libraries',
+      () async {
+        final project = Directory.systemTemp.createTempSync('zcg_entity_amb_');
+        addTearDown(() => project.deleteSync(recursive: true));
+        _write(project, 'pubspec.yaml', 'name: shop_app\n');
+        _write(
+          project,
+          '.dart_tool/package_config.json',
+          jsonEncode({
+            'configVersion': 2,
+            'packages': [
+              {
+                'name': 'shop_app',
+                'rootUri': '../',
+                'packageUri': 'lib/',
+                'languageVersion': '3.9',
+              },
+            ],
+          }),
+        );
+        _write(project, 'lib/src/a/state.dart', 'final class NavState {}\n');
+        _write(project, 'lib/src/b/state.dart', 'final class NavState {}\n');
+
+        final plugin = EntityPlugin(
+          root: project.path,
+          entities: [
+            EntitySpec(
+              name: 'ImportProbe',
+              archetype: ZorphyArchetype.value,
+              fields: const [PatternField(name: 'state', type: 'NavState')],
+            ),
+          ],
+        );
+        await expectLater(
+          plugin.plan(context()),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (error) => error.message,
+              'message',
+              allOf(
+                contains('NavState'),
+                contains('package:shop_app/src/a/state.dart'),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  });
+}
+
+void _write(Directory root, String path, String content) {
+  final file = File(p.join(root.path, path));
+  file.parent.createSync(recursive: true);
+  file.writeAsStringSync(content);
 }

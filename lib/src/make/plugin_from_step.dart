@@ -34,7 +34,7 @@ import 'make_step.dart';
 ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
   switch (step.plugin) {
     case 'entity':
-      return EntityPlugin(entities: _entitySpecs(step));
+      return EntityPlugin(entities: _entitySpecs(step), root: root);
     case 'repository':
       final sync = _boolFlag(step, 'sync');
       final key = _entityKey(step, sync: sync);
@@ -169,6 +169,7 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
       discriminator: spec['discriminator'] as String?,
       explicitSubTypes: _stringList(spec['explicitSubTypes']),
       replaySafe: spec['replaySafe'] as bool? ?? false,
+      imports: _stringList(spec['imports']),
     ),
   ];
   final rawHierarchy = spec['hierarchy'];
@@ -204,6 +205,7 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
           explicitSubTypes: _stringList(raw['explicitSubTypes']),
           implementsType: raw['implements'] as String?,
           replaySafe: raw['replaySafe'] as bool? ?? false,
+          imports: _stringList(raw['imports']),
         ),
       );
     }

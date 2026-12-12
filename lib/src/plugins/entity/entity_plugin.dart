@@ -29,10 +29,12 @@ import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/patterns/common_patterns.dart';
 import '../../core/builder/shared/naming.dart';
 import '../../core/builder/shared/spec_library.dart';
+import '../../core/errors/zfa_misuse_error.dart';
 import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
 import '../../core/transaction/file_operation.dart';
+import '../../make/type_library_resolver.dart';
 import 'entity_test_emitter.dart';
 
 /// One `@ZorphyIntent` command type declared alongside an entity.
@@ -109,6 +111,14 @@ class EntitySpec {
   /// command types emitted alongside an entity.
   final bool replaySafe;
 
+  /// Extra library URIs this archetype's library imports.
+  ///
+  /// A field may name a type declared outside the emitted library; the
+  /// emitter resolves the ones it can find under `lib/` itself, and this list
+  /// carries the rest (a package type, a relative sibling path) so the
+  /// emitted file compiles instead of naming an undefined class (#498).
+  final List<String> imports;
+
   /// Creates an entity spec.
   const EntitySpec({
     required this.name,
@@ -121,6 +131,7 @@ class EntitySpec {
     this.explicitSubTypes = const [],
     this.implementsType,
     this.replaySafe = false,
+    this.imports = const [],
   });
 
   /// The file this archetype is emitted to: [path] when given, else the legacy
@@ -133,10 +144,17 @@ class EntitySpec {
 /// Emits Zorphy archetype contracts and `@ZorphyIntent` command types.
 class EntityPlugin extends ZuraffaCodegenPlugin {
   /// Creates the plugin for [entities].
-  EntityPlugin({required this.entities});
+  ///
+  /// [root] is the consumer package a field type is resolved against; when
+  /// omitted (a bare plugin test) only the spec's explicit [EntitySpec.imports]
+  /// are emitted, the behaviour before #498.
+  EntityPlugin({required this.entities, this.root});
 
   /// The entities to emit.
   final List<EntitySpec> entities;
+
+  /// The consumer package root, or `null` to skip type resolution.
+  final String? root;
 
   /// Emits the paired test beside every `@ZorphyEntity` library.
   final EntityTestEmitter _testEmitter = const EntityTestEmitter();
@@ -164,11 +182,18 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
           .add(entity);
     }
     final packageName = _packageName(context);
+    final importsByPath = await _importsByPath(byPath, packageName);
     final operations = <FileOperation>[
       for (final entry in byPath.entries) ...[
         FileOperation.create(
           path: entry.key,
-          content: CodeBuilderFactory.emit(_library(entry.key, entry.value)),
+          content: CodeBuilderFactory.emit(
+            _library(
+              entry.key,
+              entry.value,
+              importsByPath[entry.key] ?? const <String>[],
+            ),
+          ),
         ),
         // A codegen-mandated delivery is generated output, tests included
         // (#357): the entity library ships with the test that pins its
@@ -243,7 +268,7 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
     return current.outputPath;
   }
 
-  Library _library(String path, List<EntitySpec> group) {
+  Library _library(String path, List<EntitySpec> group, List<String> imports) {
     final classes = <Spec>[
       for (final entity in group) ...[
         _archetypeClass(entity),
@@ -253,11 +278,114 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
     return Library(
       (b) => b
         ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
+        ..directives.addAll([for (final uri in imports) Directive.import(uri)])
         ..directives.add(
           Directive.part('${p.basenameWithoutExtension(path)}.zorphy.dart'),
         )
         ..body.addAll(classes),
     );
+  }
+
+  /// The import URIs each emitted library needs, keyed by output path.
+  ///
+  /// A field type declared under the consumer package's `lib/` is resolved to
+  /// its declaring library (#498), so a sibling entity becomes a real import
+  /// instead of an undefined class in the generated part. Explicit
+  /// [EntitySpec.imports] come first (declared order, deduplicated), then the
+  /// resolved URIs, sorted, so the output is deterministic.
+  Future<Map<String, List<String>>> _importsByPath(
+    Map<String, List<EntitySpec>> byPath,
+    String? packageName,
+  ) async {
+    final projectRoot = root;
+    final requested = <String>{
+      for (final group in byPath.values) ..._referencedTypeNames(group),
+    };
+    final resolution = projectRoot == null || requested.isEmpty
+        ? null
+        : await TypeLibraryResolver(root: projectRoot).resolve(requested);
+
+    final out = <String, List<String>>{};
+    for (final entry in byPath.entries) {
+      final group = entry.value;
+      final explicit = <String>[for (final entity in group) ...entity.imports];
+      final seen = <String>{SpecUrls.zorphyAnnotation};
+      final uris = <String>[];
+      for (final uri in explicit) {
+        if (seen.add(uri)) uris.add(uri);
+      }
+
+      // A type declared by this very library (its archetypes or intents) is
+      // local: importing the file into itself would not compile.
+      final local = <String>{
+        for (final entity in group) ...[
+          entity.name,
+          for (final intent in entity.intents) intent.name,
+        ],
+      };
+      final ownUri = packageName == null || !p.isWithin('lib', entry.key)
+          ? null
+          : _packageUriOf(entry.key, packageName);
+      final resolved = <String>[];
+      for (final name in _referencedTypeNames(group).difference(local)) {
+        final ambiguous = resolution?.ambiguous[name];
+        if (ambiguous != null) {
+          final chosen = ambiguous.where(explicit.contains).toSet();
+          if (chosen.length != 1) {
+            throw ZfaMisuseError(
+              'entity "${group.map((entity) => entity.name).join(', ')}" '
+              'references "$name", which ${ambiguous.length} libraries '
+              'declare: ${ambiguous.join(', ')}',
+              fixHint:
+                  'keep one declaration under lib/, or add exactly one of '
+                  'those URIs to the spec "imports" list to choose it',
+            );
+          }
+          resolved.add(chosen.single);
+          continue;
+        }
+        final uri = resolution?.imports[name];
+        if (uri == null || uri == ownUri || seen.contains(uri)) continue;
+        resolved.add(uri);
+      }
+      resolved.sort();
+      for (final uri in resolved) {
+        if (seen.add(uri)) uris.add(uri);
+      }
+      out[entry.key] = uris;
+    }
+    return out;
+  }
+
+  /// The package URI of the library at [path], e.g.
+  /// `package:shop_app/src/domain/entities/navigation_state/...`.
+  static String _packageUriOf(String path, String packageName) =>
+      'package:$packageName/'
+      '${p.posix.joinAll(p.split(p.relative(path, from: 'lib')))}';
+
+  /// Every type name the fields of [group] reference.
+  ///
+  /// The type is read as written (`NavigationState?`,
+  /// `Map<String, NavigationState>`) and every identifier is kept:
+  /// [TypeLibraryResolver] answers which of them a library declares, so SDK
+  /// and package types simply stay unresolved and are not imported.
+  static Set<String> _referencedTypeNames(Iterable<EntitySpec> group) => {
+    for (final entity in group)
+      for (final field in [
+        ...entity.fields,
+        for (final intent in entity.intents) ...intent.fields,
+      ])
+        for (final match in _typeName.allMatches(field.type))
+          if (_isTypeName(match.group(0)!)) match.group(0)!,
+  };
+
+  static final RegExp _typeName = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
+
+  /// Whether [name] is a type identifier: Dart type names are capitalized,
+  /// so `int`, `bool` and `dynamic` never enter the resolution request.
+  static bool _isTypeName(String name) {
+    final code = name.codeUnitAt(0);
+    return code >= 0x41 && code <= 0x5A;
   }
 
   Class _archetypeClass(EntitySpec entity) => Class(
