@@ -73,11 +73,13 @@ class EntitySpec {
   /// The archetype class name, without the `$` prefix (e.g. `'UiNode'`).
   final String name;
 
-  /// The principal-key field name (becomes `#<principalKey>`).
+  /// The principal-key field names, in declaration order.
   ///
-  /// Only emitted for [ZorphyArchetype.entity]; a value archetype has no
-  /// identity, so it is omitted there even when supplied.
-  final String? principalKey;
+  /// One name becomes `#<name>`; several become the composite-key list
+  /// `[#a, #b]` zorphy supports for an entity whose identity spans fields
+  /// (issue #537). Only emitted for [ZorphyArchetype.entity]; a value
+  /// archetype has no identity, so it is omitted there even when supplied.
+  final List<String>? principalKey;
 
   /// The archetype's fields.
   final List<PatternField> fields;
@@ -514,7 +516,7 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
     final args = <String, Expression>{
       if (entity.archetype == ZorphyArchetype.entity &&
           entity.principalKey != null)
-        'principalKey': refer('#${entity.principalKey}'),
+        'principalKey': _principalKeyExpression(entity.principalKey!),
       if (entity.archetype == ZorphyArchetype.entity &&
           entity.schemaVersion != null)
         'schemaVersion': literalNum(entity.schemaVersion!),
@@ -536,6 +538,16 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
       SpecUrls.zorphyAnnotation,
     ).call([], args);
   }
+
+  /// The `principalKey:` argument: one symbol, or the composite list.
+  ///
+  /// zorphy accepts a single `Symbol` or a `List<Symbol>`, and a composite
+  /// identity must stay a list or the annotation silently declares a key of
+  /// one field named after the whole list (zuraffa_codegen#537).
+  Expression _principalKeyExpression(List<String> components) =>
+      components.length == 1
+      ? refer('#${components.single}')
+      : literalList([for (final component in components) refer('#$component')]);
 
   static String _archetypeAnnotationName(ZorphyArchetype archetype) =>
       switch (archetype) {

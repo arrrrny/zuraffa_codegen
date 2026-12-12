@@ -77,7 +77,7 @@ void main() {
         entities: [
           EntitySpec(
             name: 'UiScreenDocument',
-            principalKey: 'screenId',
+            principalKey: ['screenId'],
             path: 'lib/src/ast/ui_screen_document.dart',
             fields: const [
               PatternField(name: 'screenId', type: 'String'),
@@ -107,7 +107,7 @@ void main() {
         entities: [
           EntitySpec(
             name: 'User',
-            principalKey: 'id',
+            principalKey: ['id'],
             fields: const [PatternField(name: 'id', type: 'String')],
           ),
         ],

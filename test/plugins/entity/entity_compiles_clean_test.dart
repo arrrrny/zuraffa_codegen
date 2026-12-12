@@ -94,7 +94,7 @@ void main() {
         ),
         EntitySpec(
           name: 'UiScreenDocument',
-          principalKey: 'screenId',
+          principalKey: ['screenId'],
           path: 'lib/src/ast/ui_screen_document.dart',
           fields: const [
             PatternField(name: 'screenId', type: 'String'),
@@ -182,11 +182,17 @@ void main() {
         .readAsStringSync();
     final versionedPart = File('test/fixtures/entity_gate/profile.zorphy.dart')
         .readAsStringSync();
+    // The composite-key part is also real zorphy output: `$Listing` with
+    // `principalKey: [#sellerId, #sku]` (issue #537). Reusing the repository
+    // gate's committed part keeps this gate about the emitter, not zorphy.
+    final compositePart = File(
+      'test/plugins/repository/fixtures/store_listing/entity/listing.zorphy.dart',
+    ).readAsStringSync();
     final plugin = EntityPlugin(
       entities: [
         EntitySpec(
           name: 'User',
-          principalKey: 'id',
+          principalKey: ['id'],
           fields: const [
             PatternField(name: 'id', type: 'String'),
             PatternField(name: 'name', type: 'String'),
@@ -194,10 +200,19 @@ void main() {
         ),
         EntitySpec(
           name: 'Profile',
-          principalKey: 'profileId',
+          principalKey: ['profileId'],
           fields: const [PatternField(name: 'profileId', type: 'String')],
           schemaVersion: 2,
           migrateWireName: 'migrateProfile',
+        ),
+        EntitySpec(
+          name: 'Listing',
+          principalKey: ['sellerId', 'sku'],
+          fields: const [
+            PatternField(name: 'sellerId', type: 'String'),
+            PatternField(name: 'sku', type: 'String'),
+            PatternField(name: 'title', type: 'String'),
+          ],
         ),
       ],
     );
@@ -217,6 +232,7 @@ void main() {
           '    path: ${testRoot.path}\n',
       'lib/src/domain/entities/user/user.zorphy.dart': generatedPart,
       'lib/src/domain/entities/profile/profile.zorphy.dart': versionedPart,
+      'lib/src/domain/entities/listing/listing.zorphy.dart': compositePart,
       'lib/migrations/profile_migrate.dart': '''
 Map<String, Object?> migrateProfile(Map<String, Object?> raw, int fromVersion) {
   final migrated = Map<String, Object?>.of(raw);
@@ -284,7 +300,7 @@ Map<String, Object?> migrateProfile(Map<String, Object?> raw, int fromVersion) {
         entities: [
           EntitySpec(
             name: 'User',
-            principalKey: 'id',
+            principalKey: ['id'],
             fields: const [
               PatternField(name: 'id', type: 'String'),
               PatternField(name: 'name', type: 'String'),

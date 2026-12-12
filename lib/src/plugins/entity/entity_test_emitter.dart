@@ -43,8 +43,12 @@ class EntityTestTarget {
   /// The entity class name, without the `$` prefix (e.g. `'User'`).
   final String name;
 
-  /// The principal-key field name, or `null` for an entity that declares none.
-  final String? principalKey;
+  /// The principal-key field names in declaration order, or `null` for an
+  /// entity that declares none.
+  ///
+  /// One name is a scalar identity; several are the composite key zorphy
+  /// describes as a record typedef (issue #537).
+  final List<String>? principalKey;
 
   /// The entity's fields, in declaration order.
   final List<PatternField> fields;
@@ -155,22 +159,38 @@ class EntityTestEmitter {
   /// seeded instance encodes to it.
   Code _principalKeyTest(EntityTestTarget entity) {
     final name = entity.name;
-    final key = entity.principalKey!;
+    final keys = entity.principalKey!;
     final baseline = refer('baseline');
     final descriptor = refer(name).property('descriptor');
+    final fields = descriptor.property('principalKeyFields');
     return _test('descriptor carries the principal key', [
       _declare('baseline', _mockSingle(name)),
-      _expect(
-        descriptor
-            .property('principalKeyFields')
-            .property('single')
-            .property('name'),
-        literalString(key),
-      ),
-      _expect(baseline.property('principalKey'), baseline.property(key)),
+      // A composite key has several fields: `.single` would throw at runtime,
+      // so the row pins the count and both ends of the declared order instead.
+      if (keys.length == 1)
+        _expect(
+          fields.property('single').property('name'),
+          literalString(keys.single),
+        )
+      else ...[
+        _expect(fields.property('length'), literalNum(keys.length)),
+        _expect(
+          fields.property('first').property('name'),
+          literalString(keys.first),
+        ),
+        _expect(
+          fields.property('last').property('name'),
+          literalString(keys.last),
+        ),
+      ],
+      if (keys.length == 1)
+        _expect(
+          baseline.property('principalKey'),
+          baseline.property(keys.single),
+        ),
       _expect(
         _invoke(descriptor, 'encodeKey', [baseline]),
-        literalMap({key: baseline.property(key)}),
+        literalMap({for (final key in keys) key: baseline.property(key)}),
       ),
       _expect(
         _invoke(descriptor, 'validateKey', [baseline]).property('isOk'),
@@ -181,8 +201,11 @@ class EntityTestEmitter {
         _invoke(descriptor, 'keyDigest', [_mockSingle(name)]),
       ),
       _expect(
-        _invoke(descriptor, 'keyComponent', [baseline, literalString(key)]),
-        baseline.property(key),
+        _invoke(descriptor, 'keyComponent', [
+          baseline,
+          literalString(keys.first),
+        ]),
+        baseline.property(keys.first),
       ),
     ]);
   }
@@ -355,10 +378,12 @@ class EntityTestEmitter {
   /// only nullable fields has no required key to remove).
   String? _requiredField(EntityTestTarget entity) {
     bool required(PatternField field) => !field.type.trim().endsWith('?');
-    final key = entity.principalKey;
-    if (key != null) {
-      for (final field in entity.fields) {
-        if (field.name == key && required(field)) return key;
+    final keys = entity.principalKey;
+    if (keys != null) {
+      for (final key in keys) {
+        for (final field in entity.fields) {
+          if (field.name == key && required(field)) return key;
+        }
       }
     }
     for (final field in entity.fields) {

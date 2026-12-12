@@ -362,6 +362,31 @@ void main() {
       expect(entity.migrateWireName, 'migrateProfile');
     });
 
+    test('parses a composite principalKey list through the make spec '
+        '(issue #537)', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'CookieRecord',
+          spec: const {
+            'principalKey': ['profileId', 'domain', 'path', 'name'],
+            'fields': {
+              'profileId': 'String',
+              'domain': 'String',
+              'path': 'String',
+              'name': 'String',
+            },
+          },
+        ),
+      ) as EntityPlugin;
+      expect(plugin.entities.single.principalKey, [
+        'profileId',
+        'domain',
+        'path',
+        'name',
+      ]);
+    });
+
     test('parses schemaVersion and migrateWireName on a hierarchy branch '
         '(issue #525)', () {
       final plugin = pluginFromStep(
