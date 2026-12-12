@@ -1,3 +1,27 @@
+## [8.0.0-dev.28] - 2026-12-13
+
+### Changed
+
+- Emits against `zuraffa_core 8.0.0-dev.28` and `zuraffa 8.0.0-dev.28`, and the
+  Layer 3 line it stamps on generated output moves with them.
+
+### Fixed
+
+- **`zfa make di:<Entity>` emits a module that compiles (#500, #520).** The
+  module registers by descriptor (`ZfaTypeRegistry.register` declares no type
+  parameter), imports the entity and repository libraries it names instead of
+  an unused `package:zuraffa` alias, and emits `bind<Entity>Repository` only
+  when that contract exists on disk or was planned earlier in the same make run
+  — returning the abstract contract rather than constructing it from data
+  sources no v8 emitter generates. `runMake` now publishes its cumulative
+  planned paths so a same-run chain sees its sibling's output before commit.
+
+### Tests
+
+- **`zfa make di` has a compiles-clean gate.** The emitted module is written
+  into a throwaway package with a real `pubspec.yaml` and analyzed, so the
+  arity, import and phantom-binding regressions above cannot ship green again.
+
 ## [8.0.0-dev.27] - 2026-12-12
 
 ### Changed
