@@ -76,20 +76,27 @@ class UseCaseTestEmitter {
   /// does. [packageName] is the consumer package name when it is known, so the
   /// use-case import is `package:<name>/<path>`; without it the import is
   /// relative, which needs no pubspec and is always valid from the paired
-  /// test's own location.
+  /// test's own location. [flutter] selects the test harness import: a Flutter
+  /// package carries `flutter_test`, not the standalone `test` package, so
+  /// importing `package:test/test.dart` there does not resolve
+  /// (zuraffa_codegen#495, #518).
   Library emitLibrary({
     required String useCasePath,
     required List<UseCaseTestTarget> useCases,
     Map<String, String> typeImports = const <String, String>{},
     String? packageName,
+    bool flutter = false,
   }) {
     final testPath = testPathFor(useCasePath);
     final useCaseUri = packageName != null && useCasePath.startsWith('lib/')
         ? 'package:$packageName/${useCasePath.substring('lib/'.length)}'
         : p.url.relative(useCasePath, from: p.url.dirname(testPath));
+    final testImport = flutter
+        ? 'package:flutter_test/flutter_test.dart'
+        : 'package:test/test.dart';
     return Library(
       (b) => b
-        ..directives.add(Directive.import('package:test/test.dart'))
+        ..directives.add(Directive.import(testImport))
         ..body.add(_main(useCases, useCaseUri, typeImports)),
     );
   }

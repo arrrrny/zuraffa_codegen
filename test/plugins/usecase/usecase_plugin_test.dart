@@ -188,6 +188,41 @@ void main() {
     );
   });
 
+  test('emits flutter_test in the paired test of a Flutter package '
+      '(issue #518)', () async {
+    final fileSystem = InMemoryFileSystem()
+      ..seed(
+        'pubspec.yaml',
+        'name: browser_core\n'
+            'dependencies:\n'
+            '  flutter:\n'
+            '    sdk: flutter\n',
+      );
+    final operations = (await UseCasePlugin(
+      usecases: const [_durableSpec],
+    ).plan(GenerationContext.create(fileSystem: fileSystem))).operations;
+    final scaffold = operations.last.content!;
+    expect(
+      scaffold,
+      contains("import 'package:flutter_test/flutter_test.dart';"),
+    );
+    expect(scaffold, isNot(contains("import 'package:test/test.dart';")));
+  });
+
+  test(
+    'keeps package:test in the paired test of a pure Dart package',
+    () async {
+      final fileSystem = InMemoryFileSystem()
+        ..seed('pubspec.yaml', 'name: browser_core\n');
+      final operations = (await UseCasePlugin(
+        usecases: const [_durableSpec],
+      ).plan(GenerationContext.create(fileSystem: fileSystem))).operations;
+      final scaffold = operations.last.content!;
+      expect(scaffold, contains("import 'package:test/test.dart';"));
+      expect(scaffold, isNot(contains('package:flutter_test')));
+    },
+  );
+
   test('two spellings of one use case fail with a nameable misuse', () async {
     // zuraffa_codegen#171: both spellings now share one file stem, so the pair
     // used to abort the transaction with "duplicate operation in one batch" —

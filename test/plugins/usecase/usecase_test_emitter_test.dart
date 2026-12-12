@@ -15,12 +15,14 @@ String emit({
   List<UseCaseTestTarget> useCases = const [_target],
   Map<String, String> typeImports = const {},
   String? packageName,
+  bool flutter = false,
 }) => CodeBuilderFactory.emit(
   const UseCaseTestEmitter().emitLibrary(
     useCasePath: useCasePath,
     useCases: useCases,
     typeImports: typeImports,
     packageName: packageName,
+    flutter: flutter,
   ),
 );
 
@@ -160,6 +162,19 @@ void main() {
         contains("skip: 'scaffold: wire the generated use-case body'"),
       );
       expect(out, contains('TODO: construct NavigateUrlUseCase'));
+    });
+
+    test('imports flutter_test instead of test in a Flutter package '
+        '(issue #518)', () {
+      final out = emit(packageName: 'browser_app', flutter: true);
+      expect(out, contains("import 'package:flutter_test/flutter_test.dart';"));
+      expect(out, isNot(contains("import 'package:test/test.dart';")));
+    });
+
+    test('keeps package:test in a pure Dart package', () {
+      final out = emit(packageName: 'browser_app');
+      expect(out, contains("import 'package:test/test.dart';"));
+      expect(out, isNot(contains('package:flutter_test')));
     });
 
     test('emission is deterministic', () {
