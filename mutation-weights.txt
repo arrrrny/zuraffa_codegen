@@ -20,7 +20,7 @@ lib/src/core/builder/factories/repository_factory.dart 6
 lib/src/core/builder/factories/route_factory.dart 18
 lib/src/core/builder/factories/service_factory.dart 2
 lib/src/core/builder/factories/store_binding_factory.dart 37
-lib/src/core/builder/factories/usecase_factory.dart 65
+lib/src/core/builder/factories/usecase_factory.dart 244
 lib/src/core/builder/factories/vpc_factory.dart 3
 lib/src/core/builder/patterns/common_patterns.dart 4
 lib/src/core/builder/patterns/form_patterns.dart 1
