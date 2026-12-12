@@ -22,6 +22,7 @@ import '../core/plugin_system/plugin_interface.dart';
 import '../plugins/di/di_plugin.dart';
 import '../plugins/entity/entity_plugin.dart';
 import '../plugins/entity_descriptor.dart';
+import '../plugins/package/package_plugin.dart';
 import '../plugins/repository/repository_plugin.dart';
 import '../plugins/state/state_plugin.dart';
 import '../plugins/usecase/usecase_plugin.dart';
@@ -55,12 +56,42 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
       return StatePlugin(target: _requireTarget(step));
     case 'di':
       return DiPlugin(entities: [_diEntity(step)]);
+    case 'package':
+      return PackagePlugin(
+        package: PackageSpec(
+          name: _packageName(step),
+          mode: _trimmed(step.spec['mode']) ?? PackageSpec.defaultMode,
+        ),
+      );
     default:
       throw CliUsageException(
-        'plugin "${step.plugin}" is not wired for `make` yet '
-        '(tracked in zuraffa_codegen#124)',
+        'plugin "${step.plugin}" is not wired for `make` yet',
       );
   }
+}
+
+/// The package name a `package:` step declares, or exit `2`.
+///
+/// The name is user input with two sinks: a Dart class name (`_pascal`) and a
+/// file path (`snakeCase`). A separator or `..` in it would make the plan
+/// write outside `lib/src/package/`, and a space would emit an uncompilable
+/// class, so it is validated here before [PackageSpec] is constructed.
+String _packageName(MakeStep step) {
+  final name = _trimmed(step.spec['name']) ?? step.target;
+  if (name == null) {
+    throw CliUsageException(
+      'step "${step.label}" needs a package name: pass '
+      '--spec \'{"name":"demo"}\' or a target (`package:demo`)',
+    );
+  }
+  if (!RegExp(r'^[A-Za-z][A-Za-z0-9_-]*$').hasMatch(name)) {
+    throw CliUsageException(
+      'step "${step.label}" has package name "$name", which is not a valid '
+      'Dart identifier: expected a letter followed by letters, digits, "_" '
+      'or "-"',
+    );
+  }
+  return name;
 }
 
 /// The target a single-target plugin requires, or exit `2`.
