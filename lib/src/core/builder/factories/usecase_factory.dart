@@ -149,12 +149,35 @@ abstract final class UseCaseFactory {
       final names = phases.isEmpty
           ? <String>[_fieldName(dependency)]
           : <String>{for (final phase in phases) phase.serviceField};
+      // One dependency is one object, so every phase must call it by the same
+      // name: two names would declare it twice as a required parameter and
+      // the caller would have to pass the same object twice.
+      if (names.length > 1) {
+        throw ZfaMisuseError(
+          'phases name several service fields (${names.join(', ')}) but only '
+          'one dependency is declared',
+          fixHint:
+              'name one field in every phase "serviceField", or declare '
+              'each dependency separately',
+        );
+      }
       for (final name in names) {
         injected[name] = dependency;
       }
     } else {
       for (final dependency in dependencies) {
-        injected[_fieldName(dependency)] = dependency;
+        final name = _fieldName(dependency);
+        final existing = injected[name];
+        // Two distinct types can derive the same field name; overwriting
+        // would silently drop one dependency and inject the other under the
+        // surviving name.
+        if (existing != null && existing != dependency) {
+          throw ZfaMisuseError(
+            '"$name" is derived from both $existing and $dependency',
+            fixHint: 'rename one dependency so their field names differ',
+          );
+        }
+        injected[name] = dependency;
       }
       for (final phase in phases) {
         if (injected.containsKey(phase.serviceField)) continue;
