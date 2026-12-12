@@ -19,6 +19,7 @@ import '../core/builder/patterns/common_patterns.dart';
 import '../core/builder/patterns/usecase_patterns.dart';
 import '../core/builder/shared/entity_key.dart';
 import '../core/plugin_system/plugin_interface.dart';
+import '../plugins/agent_tools/agent_tools_plugin.dart';
 import '../plugins/di/di_plugin.dart';
 import '../plugins/entity/entity_plugin.dart';
 import '../plugins/entity_descriptor.dart';
@@ -52,6 +53,8 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
       );
     case 'usecase':
       return UseCasePlugin(usecases: [_useCaseSpec(step)], root: root);
+    case 'agent_tools':
+      return AgentToolsPlugin(packs: [_agentToolPack(step)]);
     case 'state':
       return StatePlugin(
         target: _requireTarget(step),
@@ -117,6 +120,7 @@ Map<String, Object?> defaultSpecFor(MakeStep step) => switch (step.plugin) {
   },
   'repository' => const {},
   'usecase' => const {},
+  'agent_tools' => const {},
   'state' => const {},
   'di' => const {},
   _ => const {},
@@ -192,10 +196,13 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
       '(expected {"fields": {"id": "String"}})',
     );
   }
+  // One name or a composite list: zorphy's `principalKey` accepts either, and
+  // a list cast to String? is the crash this parses away (issue #537).
+  final principalKey = _principalKeyComponents(step, spec['principalKey']);
   final entities = <EntitySpec>[
     EntitySpec(
       name: target,
-      principalKey: spec['principalKey'] as String? ?? 'id',
+      principalKey: principalKey.isEmpty ? const ['id'] : principalKey,
       fields: fields,
       intents: _intentsFrom(spec['intents']),
       archetype: archetype,
@@ -204,6 +211,8 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
       explicitSubTypes: _stringList(spec['explicitSubTypes']),
       replaySafe: spec['replaySafe'] as bool? ?? false,
       imports: _stringList(spec['imports']),
+      schemaVersion: _schemaVersion(spec['schemaVersion'], step),
+      migrateWireName: _migrateWireName(spec['migrateWireName'], step),
     ),
   ];
   final rawHierarchy = spec['hierarchy'];
@@ -227,10 +236,11 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
           'spec for "${step.label}" has hierarchy[$index] without a "name"',
         );
       }
+      final branchKey = _principalKeyComponents(step, raw['principalKey']);
       entities.add(
         EntitySpec(
           name: name,
-          principalKey: raw['principalKey'] as String?,
+          principalKey: branchKey.isEmpty ? null : branchKey,
           fields: _fieldsFrom(raw['fields']),
           intents: _intentsFrom(raw['intents']),
           archetype: _archetypeOf(raw['archetype'] ?? archetype.name),
@@ -240,6 +250,8 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
           implementsType: raw['implements'] as String?,
           replaySafe: raw['replaySafe'] as bool? ?? false,
           imports: _stringList(raw['imports']),
+          schemaVersion: _schemaVersion(raw['schemaVersion'], step),
+          migrateWireName: _migrateWireName(raw['migrateWireName'], step),
         ),
       );
     }
@@ -288,6 +300,39 @@ List<String> _stringList(Object? raw) {
   return names;
 }
 
+/// The entity's wire schema version, or exit `2` when it is not a positive
+/// integer (#525).
+int? _schemaVersion(Object? raw, MakeStep step) {
+  if (raw == null) return null;
+  if (raw is! int || raw < 1) {
+    throw CliUsageException(
+      'spec for "${step.label}" has "schemaVersion": \'$raw\' '
+      '(expected a positive integer)',
+    );
+  }
+  return raw;
+}
+
+/// The upcaster symbol the entity descriptor wires in, or exit `2` when it is
+/// not a Dart identifier (#525).
+///
+/// The name is emitted as a symbol reference (`#<name>`), so anything that is
+/// not an identifier produces a library that cannot compile.
+String? _migrateWireName(Object? raw, MakeStep step) {
+  if (raw == null) return null;
+  final name = raw is String ? raw.trim() : null;
+  if (name == null || !_dartIdentifier.hasMatch(name)) {
+    throw CliUsageException(
+      'spec for "${step.label}" has "migrateWireName": \'$raw\' '
+      '(expected a Dart identifier, e.g. migrateProfile)',
+    );
+  }
+  return name;
+}
+
+/// A Dart identifier: the shape a symbol reference (`#<name>`) accepts.
+final RegExp _dartIdentifier = RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$');
+
 /// The `@ZorphyIntent` command types a spec declares.
 List<IntentSpec> _intentsFrom(Object? raw) {
   final intents = <IntentSpec>[];
@@ -305,6 +350,33 @@ List<IntentSpec> _intentsFrom(Object? raw) {
     );
   }
   return intents;
+}
+
+/// The agent-tool pack a `agent_tools:<PackName>` step declares.
+///
+/// The target is the pack class name; `tools` is a list of
+/// `{name, description, arguments?, outputType?, replaySafe?}` maps. A pack
+/// with no tools is a usage error the plugin's own `problems` reports (exit 2),
+/// so the grammar does not duplicate that rule here.
+AgentToolPackSpec _agentToolPack(MakeStep step) {
+  final target = _requireTarget(step);
+  final spec = _mergeDefaults(step);
+  return AgentToolPackSpec(
+    name: target,
+    agent: _trimmed(spec['agent']) ?? target,
+    description: _trimmed(spec['description']) ?? '',
+    tools: [
+      for (final raw in (spec['tools'] as List? ?? const []))
+        if (raw is Map && raw['name'] is String)
+          AgentToolSpec(
+            name: raw['name'] as String,
+            description: (raw['description'] as String?) ?? '',
+            arguments: _fieldsFrom(raw['arguments']),
+            outputType: _trimmed(raw['outputType']) ?? 'Object?',
+            replaySafe: raw['replaySafe'] as bool? ?? false,
+          ),
+    ],
+  );
 }
 
 UseCaseSpec _useCaseSpec(MakeStep step) {

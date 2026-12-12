@@ -306,6 +306,45 @@ void main() {
       );
     });
 
+    test('declares ZfaContainer beside the bootstrap by default', () {
+      final emitted = const DiBootstrapFactory().emitBootstrap(
+        const DiBootstrapSpec(),
+      );
+
+      expect(emitted, contains('final class ZfaContainer'));
+      expect(emitted, isNot(contains('show ZfaContainer')));
+    });
+
+    test('imports ZfaContainer, and never re-declares it, when the container '
+        'lives in another library', () {
+      final emitted = const DiBootstrapFactory().emitBootstrap(
+        const DiBootstrapSpec(includeContainer: false),
+      );
+
+      // One type, one declaration: the bootstrap consumes the container the
+      // other library owns (arrrrny/zuraffa#2437).
+      expect(
+        emitted,
+        contains("import 'zfa_container.dart' show ZfaContainer;"),
+      );
+      expect(emitted, isNot(contains('final class ZfaContainer')));
+    });
+
+    test('the container import URI is the spec\'s, so a consumer can point it '
+        'at the kernel barrel', () {
+      final emitted = const DiBootstrapFactory().emitBootstrap(
+        const DiBootstrapSpec(
+          includeContainer: false,
+          containerImport: 'package:zuraffa/zuraffa.dart',
+        ),
+      );
+
+      expect(
+        emitted,
+        contains("import 'package:zuraffa/zuraffa.dart' show ZfaContainer;"),
+      );
+    });
+
     test('registers each declared reaction on the bus, typed and bounded', () {
       const spec = DiBootstrapSpec(
         reactions: <ReactionBindingSpec>[
@@ -426,6 +465,7 @@ void main() {
       singletonPolicy: ZfaSingletonPolicy.lazy(),
       recoveryPolicy: ZfaRecoveryPolicy.deferRecovery(),
       includeContainer: false,
+      containerImport: 'custom_container.dart',
     );
     const contract = ZfaDiBootstrapDescriptor(
       entrypoint: 'main',
@@ -449,6 +489,7 @@ void main() {
       expect(result.extraImports, source.extraImports);
       expect(result.defaultIdempotencyTtl, source.defaultIdempotencyTtl);
       expect(result.includeContainer, source.includeContainer);
+      expect(result.containerImport, source.containerImport);
       expect(result.singletonPolicy, singletonPolicy);
       expect(result.recoveryPolicy, recoveryPolicy);
     }

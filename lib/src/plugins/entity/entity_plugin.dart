@@ -73,11 +73,13 @@ class EntitySpec {
   /// The archetype class name, without the `$` prefix (e.g. `'UiNode'`).
   final String name;
 
-  /// The principal-key field name (becomes `#<principalKey>`).
+  /// The principal-key field names, in declaration order.
   ///
-  /// Only emitted for [ZorphyArchetype.entity]; a value archetype has no
-  /// identity, so it is omitted there even when supplied.
-  final String? principalKey;
+  /// One name becomes `#<name>`; several become the composite-key list
+  /// `[#a, #b]` zorphy supports for an entity whose identity spans fields
+  /// (issue #537). Only emitted for [ZorphyArchetype.entity]; a value
+  /// archetype has no identity, so it is omitted there even when supplied.
+  final List<String>? principalKey;
 
   /// The archetype's fields.
   final List<PatternField> fields;
@@ -119,6 +121,21 @@ class EntitySpec {
   /// emitted file compiles instead of naming an undefined class (#498).
   final List<String> imports;
 
+  /// The entity's wire-envelope schema version, emitted as
+  /// `schemaVersion: <n>` on `@ZorphyEntity` (#525).
+  ///
+  /// Entity-only: the other archetypes do not declare a wire version. `null`
+  /// leaves zorphy's default of `1`.
+  final int? schemaVersion;
+
+  /// The upcaster function the descriptor's `migrateWire` resolves to,
+  /// emitted as `migrateWireName: #<name>` on `@ZorphyEntity` (#525).
+  ///
+  /// The emitter also imports `lib/migrations/<entity>_migrate.dart`, where
+  /// `zfa entity migrate` writes that function, so the symbol resolves from
+  /// the entity library. Entity-only, like [schemaVersion].
+  final String? migrateWireName;
+
   /// Creates an entity spec.
   const EntitySpec({
     required this.name,
@@ -132,6 +149,8 @@ class EntitySpec {
     this.implementsType,
     this.replaySafe = false,
     this.imports = const [],
+    this.schemaVersion,
+    this.migrateWireName,
   });
 
   /// The file this archetype is emitted to: [path] when given, else the legacy
@@ -218,6 +237,8 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
                         name: entity.name,
                         principalKey: entity.principalKey,
                         fields: entity.fields,
+                        schemaVersion: entity.schemaVersion,
+                        migrateWireName: entity.migrateWireName,
                       ),
                 ],
               ),
@@ -315,6 +336,21 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
       for (final uri in explicit) {
         if (seen.add(uri)) uris.add(uri);
       }
+      // A named upcaster (`migrateWireName`) is a symbol the entity library
+      // must see: `zfa entity migrate` writes it to
+      // `lib/migrations/<entity>_migrate.dart`, so the library imports it
+      // (#525).
+      for (final entity in group) {
+        // `migrateWireName` is emitted on `@ZorphyEntity` alone, so a
+        // value/union/state/intent spec carrying it must not import the
+        // upcaster: the import would have no reference (#525).
+        if (entity.archetype != ZorphyArchetype.entity ||
+            entity.migrateWireName == null) {
+          continue;
+        }
+        final uri = _migrationUri(entity.name, entry.key, packageName);
+        if (seen.add(uri)) uris.add(uri);
+      }
 
       // A type declared by this very library (its archetypes or intents) is
       // local: importing the file into itself would not compile.
@@ -369,6 +405,26 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
       out[entry.key] = uris;
     }
     return (imports: out, diagnostics: diagnostics);
+  }
+
+  /// The import that makes [entity]'s named upcaster resolvable from the
+  /// library at [libraryPath].
+  ///
+  /// `zfa entity migrate` writes the upcaster to
+  /// `lib/migrations/<entity>_migrate.dart`; with a package name the import is
+  /// the package URI, otherwise it is the relative path from the entity
+  /// library (#525).
+  static String _migrationUri(
+    String entity,
+    String libraryPath,
+    String? packageName,
+  ) {
+    final stem = '${snakeCase(entity)}_migrate.dart';
+    if (packageName != null && p.posix.isWithin('lib', libraryPath)) {
+      return 'package:$packageName/migrations/$stem';
+    }
+    final target = p.posix.join('lib', 'migrations', stem);
+    return p.posix.relative(target, from: p.posix.dirname(libraryPath));
   }
 
   /// Every form [uri] is recognized by: as written, plus the package URI a
@@ -460,7 +516,13 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
     final args = <String, Expression>{
       if (entity.archetype == ZorphyArchetype.entity &&
           entity.principalKey != null)
-        'principalKey': refer('#${entity.principalKey}'),
+        'principalKey': _principalKeyExpression(entity.principalKey!),
+      if (entity.archetype == ZorphyArchetype.entity &&
+          entity.schemaVersion != null)
+        'schemaVersion': literalNum(entity.schemaVersion!),
+      if (entity.archetype == ZorphyArchetype.entity &&
+          entity.migrateWireName != null)
+        'migrateWireName': refer('#${entity.migrateWireName}'),
       if (entity.archetype == ZorphyArchetype.intent)
         'replaySafe': literalBool(entity.replaySafe),
       if (entity.discriminator != null)
@@ -476,6 +538,16 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
       SpecUrls.zorphyAnnotation,
     ).call([], args);
   }
+
+  /// The `principalKey:` argument: one symbol, or the composite list.
+  ///
+  /// zorphy accepts a single `Symbol` or a `List<Symbol>`, and a composite
+  /// identity must stay a list or the annotation silently declares a key of
+  /// one field named after the whole list (zuraffa_codegen#537).
+  Expression _principalKeyExpression(List<String> components) =>
+      components.length == 1
+      ? refer('#${components.single}')
+      : literalList([for (final component in components) refer('#$component')]);
 
   static String _archetypeAnnotationName(ZorphyArchetype archetype) =>
       switch (archetype) {

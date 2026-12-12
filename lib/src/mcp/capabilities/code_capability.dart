@@ -98,7 +98,7 @@ final class CodeCapability implements McpCapability {
     ];
     return EntityPlugin(
       entities: [
-        EntitySpec(name: name, principalKey: principalKey, fields: fields),
+        EntitySpec(name: name, principalKey: [principalKey], fields: fields),
       ],
     );
   }

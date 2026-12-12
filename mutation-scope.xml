@@ -27,6 +27,7 @@
   <files>
     <file>lib/src/app/app_composition_factory.dart</file>
     <file>lib/src/app/app_manifest.dart</file>
+    <file>lib/src/app/pubspec_merge.dart</file>
     <file>lib/src/cli/app_command.dart</file>
     <file>lib/src/cli/catalog_command.dart</file>
     <file>lib/src/cli/process_manager.dart</file>
@@ -59,6 +60,7 @@
     <file>lib/src/make/make_step.dart</file>
     <file>lib/src/make/type_library_resolver.dart</file>
     <file>lib/src/mutation/mutation_gate.dart</file>
+    <file>lib/src/plugins/agent_tools/agent_tools_plugin.dart</file>
     <file>lib/src/plugins/cache/cache_plugin.dart</file>
     <file>lib/src/plugins/controller/controller_plugin.dart</file>
     <file>lib/src/plugins/datasource/datasource_plugin.dart</file>

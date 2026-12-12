@@ -14,9 +14,11 @@ library;
 import 'dart:convert';
 
 import '../cli/cli_runner.dart';
+import '../core/context/file_system.dart';
 import '../core/generation/generation_context.dart';
 import '../core/plugin_system/capability.dart';
 import '../core/plugin_system/default_registry.dart';
+import '../core/plugin_system/plugin_interface.dart';
 import '../core/plugin_system/plugin_registry.dart';
 import '../core/transaction/file_operation.dart';
 import '../core/transaction/generation_transaction.dart';
@@ -47,6 +49,16 @@ class MakeOutcome {
   final List<String> diagnostics;
 }
 
+/// Resolves the plugin for one make step.
+///
+/// The default is [pluginFromStep]; a test injects a stub to pin runner
+/// behaviour (reuse, diagnostics) that the real registry cannot produce in a
+/// single scenario.
+typedef MakePluginResolver = ZuraffaCodegenPlugin Function(
+  MakeStep step, {
+  String? root,
+});
+
 /// Runs [steps] against [root].
 Future<MakeOutcome> runMake({
   required List<MakeStep> steps,
@@ -55,6 +67,7 @@ Future<MakeOutcome> runMake({
   bool check = false,
   bool dryRun = false,
   bool keepSandbox = false,
+  MakePluginResolver pluginResolver = pluginFromStep,
 }) async {
   if (steps.isEmpty) {
     throw CliUsageException('no make steps given');
@@ -62,13 +75,12 @@ Future<MakeOutcome> runMake({
   final registry = zfaDefaultRegistry();
   final diagnostics = <String>[];
 
-  final resolved = _withCapabilityClosure(
+  final closure = _withCapabilityClosure(
     steps,
     registry: registry,
     withDeps: withDeps,
-    diagnostics: diagnostics,
   );
-  final ordered = _order(resolved, registry: registry);
+  final ordered = _order(closure.steps, registry: registry);
 
   final context = GenerationContext.create(
     root: root,
@@ -84,15 +96,51 @@ Future<MakeOutcome> runMake({
     context.store.set(plannedOutputPathsKey, <String>{
       for (final operation in operations) operation.path,
     });
-    final plugin = pluginFromStep(step, root: root);
+    final plugin = pluginResolver(step, root: root);
     final plan = await plugin.plan(context);
+    // A closure-synthesized step exists only to satisfy a capability. Its
+    // planned creates that already exist on disk are dropped operation by
+    // operation: re-emitting one would make the atomic transaction roll the
+    // whole run back on a conflict (zuraffa_codegen#540), while the remaining
+    // operations still repair a half-generated artifact. An operator-named
+    // step keeps the conflict semantics — an existing file there is an error.
+    var plannedOperations = plan.operations;
+    var fullyReused = false;
+    if (closure.synthesized.contains(step.plugin)) {
+      final existing = _existingCreateTargets(
+        plannedOperations,
+        context.fileSystem,
+      );
+      if (existing.isNotEmpty) {
+        diagnostics.add('reused existing ${step.label} (--with-deps)');
+        // Reuse is per artifact, never per step (zuraffa_codegen#543): an
+        // entity library that exists while its paired test does not must
+        // still emit the test. Drop only the creates already on disk, and
+        // keep the plan's other operations and diagnostics.
+        plannedOperations = [
+          for (final operation in plannedOperations)
+            if (!(operation.type == FileOperationType.create &&
+                existing.contains(operation.path)))
+              operation,
+        ];
+        fullyReused = plannedOperations.isEmpty;
+      } else {
+        diagnostics.add(
+          'added transitive dependency ${step.label} (--with-deps)',
+        );
+      }
+    }
     // Gate 1 — non-empty plan (zuraffa_codegen#126). A 0-op plan without a
     // per-plugin opt-in is a fail-closed misuse, not a silent success: the
     // typed EmptyPlanException carries the fix line the CLI funnel renders.
-    if (plan.operations.isEmpty && plan.allowEmptyReason == null) {
+    // A fully-reused closure step is the runner's own declared no-op: its
+    // artifacts exist, so it is not an empty plan (zuraffa_codegen#547).
+    if (!fullyReused &&
+        plannedOperations.isEmpty &&
+        plan.allowEmptyReason == null) {
       throw EmptyPlanException(pluginLabel: step.label);
     }
-    if (plan.allowEmptyReason != null) {
+    if (!fullyReused && plan.allowEmptyReason != null) {
       diagnostics.add(
         'plugin "${step.label}" emitted nothing: ${plan.allowEmptyReason}',
       );
@@ -100,8 +148,8 @@ Future<MakeOutcome> runMake({
     for (final note in plan.diagnostics) {
       diagnostics.add('${step.label}: $note');
     }
-    operations.addAll(plan.operations);
-    for (final operation in plan.operations) {
+    operations.addAll(plannedOperations);
+    for (final operation in plannedOperations) {
       transaction.add(operation);
     }
   }
@@ -174,13 +222,19 @@ List<String> _planLines(
 }
 
 /// Adds the transitive capability closure of [steps].
-List<MakeStep> _withCapabilityClosure(
+///
+/// The returned [synthesized] set names the plugins the closure added (never an
+/// operator-named one), so the runner can decide from the step's own planned
+/// operations whether a dependency is already satisfied instead of re-planning
+/// it (zuraffa_codegen#540).
+({List<MakeStep> steps, Set<String> synthesized}) _withCapabilityClosure(
   List<MakeStep> steps, {
   required PluginRegistry registry,
   required bool withDeps,
-  required List<String> diagnostics,
 }) {
-  if (!withDeps) return steps;
+  if (!withDeps) {
+    return (steps: steps, synthesized: const <String>{});
+  }
   final providerByCapability = <Capability, String>{};
   final dependsById = <String, Set<Capability>>{};
   for (final plugin in registry.plugins) {
@@ -191,33 +245,40 @@ List<MakeStep> _withCapabilityClosure(
   }
 
   final byPlugin = {for (final step in steps) step.plugin: step};
-  final synthesized = <String>[];
+  final synthesizedPlugins = <String>{};
   final queue = [...steps];
   while (queue.isNotEmpty) {
     final step = queue.removeLast();
     for (final capability in dependsById[step.plugin] ?? const <Capability>{}) {
       final provider = providerByCapability[capability];
       if (provider == null || byPlugin.containsKey(provider)) continue;
-      final added = MakeStep(
-        plugin: provider,
-        target: dependencyTargetFor(providerId: provider, step: step),
-      );
+      final target = dependencyTargetFor(providerId: provider, step: step);
+      final added = MakeStep(plugin: provider, target: target);
       byPlugin[provider] = MakeStep(
         plugin: added.plugin,
         target: added.target,
         spec: synthesizedSpecFor(added),
       );
-      synthesized.add(added.label);
+      synthesizedPlugins.add(provider);
       queue.add(byPlugin[provider]!);
     }
   }
-  if (synthesized.isNotEmpty) {
-    diagnostics.add(
-      'added transitive dependency ${synthesized.join(', ')} (--with-deps)',
-    );
-  }
-  return [...byPlugin.values];
+  return (steps: [...byPlugin.values], synthesized: synthesizedPlugins);
 }
+
+/// The planned create targets of [operations] that already exist on disk.
+///
+/// Only `create` operations count: an `update`/`append`/`delete` was planned
+/// from a file the planner already read, so it is not a conflict.
+List<String> _existingCreateTargets(
+  List<FileOperation> operations,
+  FileSystem fileSystem,
+) => [
+  for (final operation in operations)
+    if (operation.type == FileOperationType.create &&
+        fileSystem.existsSync(operation.path))
+      operation.path,
+];
 
 /// Orders [steps] by the registry's topological order.
 List<MakeStep> _order(

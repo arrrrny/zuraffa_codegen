@@ -5,6 +5,7 @@ import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
+import 'package:zuraffa_codegen/src/plugins/agent_tools/agent_tools_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/package/package_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/state/state_plugin.dart';
@@ -27,6 +28,35 @@ void main() {
         MakeStep(plugin: 'repository', target: 'Product'),
       );
       expect(plugin.id, 'repository');
+    });
+
+    test('builds an agent-tools plugin from a pack step', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'agent_tools',
+          target: 'BrowserToolPack',
+          spec: const {
+            'agent': 'zuraffa_browser',
+            'description': 'Browser tools.',
+            'tools': [
+              {
+                'name': 'browser_open',
+                'description': 'Open a tab.',
+                'arguments': {'url': 'String'},
+                'outputType': 'String',
+              },
+            ],
+          },
+        ),
+      );
+      expect(plugin, isA<AgentToolsPlugin>());
+      expect(plugin.id, 'agent_tools');
+      final pack = (plugin as AgentToolsPlugin).packs.single;
+      expect(pack.name, 'BrowserToolPack');
+      expect(pack.agent, 'zuraffa_browser');
+      expect(pack.tools.single.name, 'browser_open');
+      expect(pack.tools.single.intentName, 'BrowserOpenIntent');
+      expect(pack.tools.single.arguments.single.name, 'url');
     });
 
     test('builds a usecase plugin from a fully specified step', () {
@@ -311,6 +341,137 @@ void main() {
       expect(plugin.entities.single.imports, [
         '../navigation_state/navigation_state.dart',
       ]);
+    });
+
+    test('parses schemaVersion and migrateWireName through the make spec '
+        '(issue #525)', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'Profile',
+          spec: const {
+            'principalKey': 'profileId',
+            'fields': {'profileId': 'String'},
+            'schemaVersion': 2,
+            'migrateWireName': 'migrateProfile',
+          },
+        ),
+      ) as EntityPlugin;
+      final entity = plugin.entities.single;
+      expect(entity.schemaVersion, 2);
+      expect(entity.migrateWireName, 'migrateProfile');
+    });
+
+    test('parses a composite principalKey list through the make spec '
+        '(issue #537)', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'CookieRecord',
+          spec: const {
+            'principalKey': ['profileId', 'domain', 'path', 'name'],
+            'fields': {
+              'profileId': 'String',
+              'domain': 'String',
+              'path': 'String',
+              'name': 'String',
+            },
+          },
+        ),
+      ) as EntityPlugin;
+      expect(plugin.entities.single.principalKey, [
+        'profileId',
+        'domain',
+        'path',
+        'name',
+      ]);
+    });
+
+    test('parses schemaVersion and migrateWireName on a hierarchy branch '
+        '(issue #525)', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'Account',
+          spec: const {
+            'fields': {'id': 'String'},
+            'hierarchy': [
+              {
+                'name': 'AdminProfile',
+                'fields': {'role': 'String'},
+                'schemaVersion': 3,
+                'migrateWireName': 'migrateAdminProfile',
+              },
+            ],
+          },
+        ),
+      ) as EntityPlugin;
+      final branch = plugin.entities[1];
+      expect(branch.name, 'AdminProfile');
+      expect(branch.schemaVersion, 3);
+      expect(branch.migrateWireName, 'migrateAdminProfile');
+    });
+
+    test('rejects a non-integer schemaVersion, quoting the value '
+        '(issue #525)', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'entity',
+            target: 'Profile',
+            spec: const {
+              'fields': {'id': 'String'},
+              'schemaVersion': 'two',
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains("'two'"),
+          ),
+        ),
+      );
+    });
+
+    test('rejects a migrateWireName that is not a Dart identifier '
+        '(issue #525)', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'entity',
+            target: 'Profile',
+            spec: const {
+              'fields': {'id': 'String'},
+              'migrateWireName': 'not a symbol',
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains("'not a symbol'"),
+          ),
+        ),
+      );
+    });
+
+    test('rejects a non-string migrateWireName (issue #525)', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'entity',
+            target: 'Profile',
+            spec: const {
+              'fields': {'id': 'String'},
+              'migrateWireName': 2,
+            },
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
     });
 
     test('rejects a malformed entity imports list', () {

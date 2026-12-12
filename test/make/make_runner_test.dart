@@ -3,8 +3,13 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
+import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/make/make_runner.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
+import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
 
 import '../support/consumer_package.dart';
 import '../support/file_matchers.dart';
@@ -87,6 +92,45 @@ void main() {
     },
   );
 
+  test('the closure reuses an entity that already exists on disk', () async {
+    seedConsumerPackage(
+      temp,
+      types: [
+        'UpdateProductIntent',
+        'UpdateProduct',
+        'UpdateProductRepository',
+      ],
+    );
+    final entityPath =
+        'lib/src/domain/entities/update_product/update_product.dart';
+    final entityFile = File('${temp.path}/$entityPath')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('// seeded by an earlier generation');
+
+    final outcome = await runMake(steps: [useCaseStep()], root: temp.path);
+
+    expect(outcome.exitCode, ExitProtocol.success);
+    expect(
+      outcome.diagnostics.join('\n'),
+      contains('reused existing entity:UpdateProduct (--with-deps)'),
+    );
+    expect(
+      outcome.diagnostics.join('\n'),
+      isNot(contains('added transitive dependency entity:UpdateProduct')),
+    );
+    expect(outcome.operations.map((o) => o.path), isNot(contains(entityPath)));
+    expect(
+      entityFile.readAsStringSync(),
+      '// seeded by an earlier generation',
+      reason: 'the existing declaration is never rewritten',
+    );
+    expect(
+      outcome.operations.map((o) => o.path),
+      contains('test/domain/entities/update_product/update_product_test.dart'),
+      reason: 'a half-generated entity still emits its missing paired test',
+    );
+  });
+
   test('a use case names its entity through outputType', () async {
     seedConsumerPackage(
       temp,
@@ -124,6 +168,223 @@ void main() {
     );
     expect(outcome.diagnostics.join('\n'), isNot(contains('transitive')));
   });
+
+  test(
+    'a closure reuses an entity already on disk instead of re-emitting it',
+    () async {
+      // zuraffa_codegen#540: `repository:X --store --sync` needs a `fields`
+      // spec for the outbox key type, and the capability closure then
+      // synthesizes `entity:X` with fields to emit. When the entity was
+      // already generated, that synthesized step re-plans the same files and
+      // the atomic transaction rolls the whole run back on the conflict.
+      final seeded = await runMake(
+        steps: [parseStepToken('entity:Product')],
+        root: temp.path,
+      );
+      expect(seeded.exitCode, ExitProtocol.success);
+
+      final outcome = await runMake(
+        steps: [
+          MakeStep(
+            plugin: 'repository',
+            target: 'Product',
+            spec: const {
+              'store': true,
+              'sync': true,
+              'persistence': 'sqlite',
+              'fields': {'id': 'String'},
+            },
+          ),
+        ],
+        root: temp.path,
+      );
+
+      expect(outcome.exitCode, ExitProtocol.success);
+      expect(
+        outcome.diagnostics.join('\n'),
+        contains('reused existing entity:Product'),
+      );
+      final paths = outcome.operations.map((o) => o.path);
+      expect(
+        paths,
+        isNot(contains('lib/src/domain/entities/product/product.dart')),
+        reason: 'an existing entity is reused, never re-emitted',
+      );
+      expect(
+        paths,
+        contains('lib/src/domain/repositories/product_repository.dart'),
+      );
+      expect(
+        paths,
+        contains('lib/src/data/datasources/store_product_data_source.dart'),
+      );
+    },
+  );
+
+  test(
+    'a closure emits the missing half of a partially-present entity',
+    () async {
+      // zuraffa_codegen#543: the reuse check dropped the whole synthesized step
+      // on the FIRST existing create target, so an entity whose paired test had
+      // been deleted was reported as reused and its test never regenerated.
+      final seeded = await runMake(
+        steps: [parseStepToken('entity:Product')],
+        root: temp.path,
+      );
+      expect(seeded.exitCode, ExitProtocol.success);
+      final pairedTest = File(
+        '${temp.path}/test/domain/entities/product/product_test.dart',
+      );
+      expect(pairedTest.existsSync(), isTrue);
+      pairedTest.deleteSync();
+
+      final outcome = await runMake(
+        steps: [
+          MakeStep(
+            plugin: 'repository',
+            target: 'Product',
+            spec: const {
+              'store': true,
+              'sync': true,
+              'persistence': 'sqlite',
+              'fields': {'id': 'String'},
+            },
+          ),
+        ],
+        root: temp.path,
+      );
+
+      expect(outcome.exitCode, ExitProtocol.success);
+      expect(
+        outcome.diagnostics.join('\n'),
+        contains('reused existing entity:Product'),
+      );
+      expect(
+        outcome.operations.map((o) => o.path),
+        contains('test/domain/entities/product/product_test.dart'),
+        reason: 'only the create targets already on disk are reused',
+      );
+      expect(pairedTest.existsSync(), isTrue);
+    },
+  );
+
+  test(
+    'a fully-reused closure step surfaces its diagnostics and skips Gate 1',
+    () async {
+      // zuraffa_codegen#547: a fully-reused step is a declared no-op, not an
+      // empty plan: Gate 1 must not fire, and the plugin's own diagnostics
+      // still reach the operator.
+      seedConsumerPackage(
+        temp,
+        types: [
+          'UpdateProductIntent',
+          'UpdateProduct',
+          'UpdateProductRepository',
+        ],
+      );
+      final entityPath =
+          'lib/src/domain/entities/update_product/update_product.dart';
+      File('${temp.path}/$entityPath')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('// seeded by an earlier generation');
+
+      final outcome = await runMake(
+        steps: [useCaseStep()],
+        root: temp.path,
+        pluginResolver: _stubEntityResolver(
+          GenerationPlan(
+            operations: [
+              FileOperation.create(
+                path: entityPath,
+                content: '// never written',
+              ),
+            ],
+            diagnostics: const [
+              'references "MysteryType", which no library under lib/ declares',
+            ],
+          ),
+        ),
+      );
+
+      expect(outcome.exitCode, ExitProtocol.success);
+      expect(
+        outcome.diagnostics.join('\n'),
+        contains('reused existing entity:UpdateProduct (--with-deps)'),
+      );
+      expect(
+        outcome.diagnostics.join('\n'),
+        contains('references "MysteryType"'),
+        reason: 'a fully-reused step still reports what its plan found',
+      );
+      expect(
+        outcome.operations.map((o) => o.path),
+        isNot(contains(entityPath)),
+        reason: 'reused artifacts are never re-emitted',
+      );
+    },
+  );
+
+  test('a fully-reused closure step reports no empty reason', () async {
+    // zuraffa_codegen#547: `allowEmptyReason` describes a step that emitted
+    // nothing, but a reused step's artifacts are on disk: the message would
+    // be a lie.
+    seedConsumerPackage(
+      temp,
+      types: [
+        'UpdateProductIntent',
+        'UpdateProduct',
+        'UpdateProductRepository',
+      ],
+    );
+    final entityPath =
+        'lib/src/domain/entities/update_product/update_product.dart';
+    File('${temp.path}/$entityPath')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('// seeded by an earlier generation');
+
+    final outcome = await runMake(
+      steps: [useCaseStep()],
+      root: temp.path,
+      pluginResolver: _stubEntityResolver(
+        GenerationPlan(
+          operations: [
+            FileOperation.create(path: entityPath, content: '// never written'),
+          ],
+          allowEmptyReason: 'no stateful slice in this target',
+        ),
+      ),
+    );
+
+    expect(outcome.exitCode, ExitProtocol.success);
+    expect(
+      outcome.diagnostics.join('\n'),
+      isNot(contains('emitted nothing')),
+      reason: 'reused artifacts were emitted, just not by this run',
+    );
+  });
+
+  test(
+    'an operator-named entity step still conflicts with an existing file',
+    () async {
+      final seeded = await runMake(
+        steps: [parseStepToken('entity:Product')],
+        root: temp.path,
+      );
+      expect(seeded.exitCode, ExitProtocol.success);
+
+      final outcome = await runMake(
+        steps: [parseStepToken('entity:Product')],
+        root: temp.path,
+      );
+
+      expect(
+        outcome.exitCode,
+        isNot(ExitProtocol.success),
+        reason: 'reuse is a closure behaviour, never an operator override',
+      );
+      expect(outcome.lines.join('\n'), contains('conflict:'));
+    },
+  );
 
   test('orders a chain by capability, not argument order', () async {
     final outcome = await runMake(
@@ -378,4 +639,33 @@ void main() {
       expect(json, contains('"note"'));
     });
   });
+}
+
+/// Resolves the real plugins except for `entity`, which answers [plan].
+///
+/// A synthesized entity step always carries only `id: String`, so no real
+/// emitter can produce the diagnostics / empty-reason shapes the runner must
+/// handle on a fully-reused step (zuraffa_codegen#547).
+MakePluginResolver _stubEntityResolver(GenerationPlan plan) =>
+    (step, {root}) => step.plugin == 'entity'
+    ? _StubPlugin(plan: plan)
+    : pluginFromStep(step, root: root);
+
+/// A plugin with a fixed plan.
+class _StubPlugin extends ZuraffaCodegenPlugin {
+  _StubPlugin({required GenerationPlan plan}) : _plan = plan;
+
+  final GenerationPlan _plan;
+
+  @override
+  String get id => 'entity';
+
+  @override
+  String get name => 'stub entity';
+
+  @override
+  Set<Capability> get provides => const {};
+
+  @override
+  Future<GenerationPlan> plan(GenerationContext context) async => _plan;
 }

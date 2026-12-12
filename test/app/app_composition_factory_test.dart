@@ -81,7 +81,6 @@ void main() {
 
       expect(bootstrap, startsWith(AppCompositionFactory.generatedHeader));
       expect(bootstrap, contains('class ZuraffaBootstrap'));
-      expect(bootstrap, contains('class ZfaContainer'));
       expect(bootstrap, contains('RefreshListingsUseCase'));
       expect(
         bootstrap,
@@ -91,6 +90,22 @@ void main() {
       // both storage libraries are emitted beside it.
       expect(bootstrap, contains('jsonl_durable_storage.dart'));
       expect(bootstrap, contains('sqlite_durable_storage.dart'));
+    });
+
+    test('the bootstrap consumes the kernel ZfaContainer instead of declaring '
+        'a duplicate (arrrrny/zuraffa#2437)', () {
+      final bootstrap = _files(
+        _manifest(),
+      )['lib/src/app/demo_app_bootstrap.dart']!;
+
+      // One type, one declaration: generated DI registrations take the
+      // kernel ZfaContainer, so the bootstrap must hand them the same type
+      // `bootstrap.container` is.
+      expect(
+        bootstrap,
+        contains("import 'package:zuraffa/zuraffa.dart' show ZfaContainer;"),
+      );
+      expect(bootstrap, isNot(contains('final class ZfaContainer')));
     });
 
     test('the barrel carries every manifest fact as a const', () {

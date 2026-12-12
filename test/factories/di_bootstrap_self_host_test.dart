@@ -517,7 +517,7 @@ import 'package:zuraffa_core/runtime.dart';
 
 import '../infrastructure/durable/jsonl_durable_storage.dart';
 import '../infrastructure/durable/sqlite_durable_storage.dart';
-import 'zfa_container.dart';
+import 'zfa_container.dart' show ZfaContainer;
 
 final class ZuraffaBootstrap {
   ZuraffaBootstrap._(

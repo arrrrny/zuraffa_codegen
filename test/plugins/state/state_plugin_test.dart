@@ -104,6 +104,16 @@ void main() {
       );
     });
 
+    test('declares the zorphy part so the concrete state is reachable', () {
+      // zorphy generates the concrete `ProductDomainState` beside the spec as
+      // `product_domain_state.zfa.zorphy.dart`; without the part directive the
+      // class is unreachable from the import (issue #546).
+      expect(
+        StatePlugin().emitDomainState(feature),
+        contains("part 'product_domain_state.zfa.zorphy.dart';"),
+      );
+    });
+
     test('parses as a valid Dart compilation unit', () {
       expect(
         parseString(content: StatePlugin().emitDomainState(feature)).errors,
@@ -143,6 +153,13 @@ void main() {
       // would both drift from generated code and re-introduce mutable fields.
       expect(source, isNot(contains('setDraft')));
       expect(source, isNot(contains(' = ')));
+    });
+
+    test('declares the zorphy part so the concrete state is reachable', () {
+      expect(
+        StatePlugin().emitUiState(feature),
+        contains("part 'product_ui_state.zfa.zorphy.dart';"),
+      );
     });
 
     test('parses as a valid Dart compilation unit', () {

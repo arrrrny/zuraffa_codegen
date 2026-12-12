@@ -3,6 +3,7 @@
 lib/builder.dart 0
 lib/src/app/app_composition_factory.dart 38
 lib/src/app/app_manifest.dart 107
+lib/src/app/pubspec_merge.dart 67
 lib/src/cli/app_command.dart 20
 lib/src/cli/catalog_command.dart 6
 lib/src/cli/exit_protocol.dart 3
@@ -58,6 +59,7 @@ lib/src/graphql/codegen/graphql_union_emitter.dart 4
 lib/src/make/make_step.dart 8
 lib/src/make/type_library_resolver.dart 85
 lib/src/mutation/mutation_gate.dart 14
+lib/src/plugins/agent_tools/agent_tools_plugin.dart 40
 lib/src/plugins/cache/cache_plugin.dart 3
 lib/src/plugins/controller/controller_plugin.dart 8
 lib/src/plugins/datasource/datasource_plugin.dart 5
