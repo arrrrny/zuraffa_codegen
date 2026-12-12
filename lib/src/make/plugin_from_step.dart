@@ -408,14 +408,17 @@ DurablePhase _durablePhase(Map<Object?, Object?> raw, MakeStep step) {
 
 /// Maps one `phases[]` `arguments` entry: the leading positional arguments the
 /// capability method takes, as Dart expressions in the phase scope.
+///
+/// An empty list is the intentional "no leading arguments" case (a capability
+/// method that takes only the trailing context), distinct from an absent
+/// entry, which leaves the arguments to be inferred.
 List<String>? _phaseArguments(Object? raw, MakeStep step) {
   if (raw == null) return null;
   if (raw is! List ||
-      raw.isEmpty ||
       raw.any((argument) => argument is! String || argument.trim().isEmpty)) {
     throw CliUsageException(
       'usecase "${step.label}" has a phase "arguments" that is not a '
-      'non-empty list of Dart expressions',
+      'list of Dart expressions',
     );
   }
   return [for (final argument in raw) (argument as String).trim()];

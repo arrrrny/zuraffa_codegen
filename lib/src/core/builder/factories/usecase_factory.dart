@@ -461,8 +461,10 @@ $phaseEntries
 
   /// The `execute` closure of one phase.
   ///
-  /// A [DurablePhaseCall.requestIdContext] phase (the repository/service
-  /// shape) gets a kernel-derived request id; a
+  /// A [DurablePhaseCall.context] phase (a generated repository contract)
+  /// takes the runtime context as its trailing positional argument; a
+  /// [DurablePhaseCall.requestIdContext] phase (a hand-written phase service)
+  /// gets a kernel-derived request id; a
   /// [DurablePhaseCall.phaseRuntime] phase (a declarative task method) gets
   /// the runtime itself. A memoized phase wraps the call in
   /// `ZfaPhaseRuntime.memoize`, keyed by the phase's idempotency key.
@@ -628,7 +630,10 @@ $phaseEntries
   ///
   /// A `*Repository` dependency is called context-last: the contract
   /// `zfa make repository` generates takes the `ZfaContext` as its trailing
-  /// positional parameter and knows no `requestId` (zuraffa_codegen#504). A
+  /// positional parameter and knows no `requestId` (zuraffa_codegen#504). Every
+  /// other dependency keeps the requestId convention: a `*Service` name covers
+  /// both a generated capability contract and a hand-written phase service, so
+  /// the name cannot decide and the phase names `call: context` explicitly. A
   /// point read addresses the entity by the durable task's single identity
   /// field; a composite identity is ambiguous, so that phase must name its
   /// arguments instead of being guessed.
@@ -646,7 +651,19 @@ $phaseEntries
             : DurablePhaseCall.requestIdContext);
     final explicit = phase.arguments;
     if (explicit != null) return (call: call, arguments: explicit);
-    if (repository && phase.executeMethod == 'getById') {
+    if (repository &&
+        (phase.executeMethod == 'getById' ||
+            phase.executeMethod == 'getByKey')) {
+      if (phase.executeMethod == 'getByKey') {
+        // The composite point read takes the `<Entity>Key` record typedef.
+        // The record's shape is not known here, and `stepInput` is the task
+        // input, not the key, so guessing would emit uncompilable code.
+        throw ZfaMisuseError(
+          'phase "${phase.name}" reads $dependency by key '
+          '(getByKey), but the "<Entity>Key" record shape is not known here',
+          fixHint: 'name the phase "arguments" explicitly, e.g. the key record',
+        );
+      }
       if (identityFields.length != 1) {
         throw ZfaMisuseError(
           'phase "${phase.name}" reads $dependency by id, but '
@@ -707,8 +724,10 @@ typedef _PhaseCall = ({DurablePhaseCall call, List<String> arguments});
 /// How a generated phase invokes its service method.
 enum DurablePhaseCall {
   /// `service.method(input, runtime.context)` — the shape of every generated
-  /// repository (and service) contract, whose methods take the `ZfaContext`
-  /// as their trailing positional parameter.
+  /// repository contract, whose methods take the `ZfaContext` as their
+  /// trailing positional parameter. A generated service contract has the same
+  /// shape, but a `*Service` dependency may also be a hand-written phase
+  /// service, so that phase names this convention explicitly.
   context,
 
   /// `service.method(input, requestId: runtime.idempotencyKey(),

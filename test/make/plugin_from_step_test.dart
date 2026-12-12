@@ -77,6 +77,34 @@ void main() {
       expect(phase.arguments, ['stepInput.taskId']);
     });
 
+    test('an empty phase arguments list means no leading arguments', () {
+      // A capability method that takes only the trailing context
+      // (`count(ZfaContext ctx)`): `[]` is intentional, distinct from an
+      // absent entry, which leaves the arguments to be inferred.
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'usecase',
+          target: 'CountTasks',
+          spec: const {
+            'identityFields': ['taskId'],
+            'dependencies': ['PoolTaskRepository'],
+            'phases': [
+              {
+                'name': 'count',
+                'inputType': 'CountTasksIntent',
+                'outputType': 'TaskCount',
+                'serviceField': 'repository',
+                'executeMethod': 'count',
+                'call': 'context',
+                'arguments': <String>[],
+              },
+            ],
+          },
+        ),
+      ) as UseCasePlugin;
+      expect(plugin.usecases.single.phases.single.arguments, isEmpty);
+    });
+
     test('an absent phase call is inferred, an unknown one is refused', () {
       final plugin = pluginFromStep(
         MakeStep(
