@@ -91,5 +91,40 @@ void main() {
       );
       expect(method.requiredParameters.last.name, 'ctx');
     });
+
+    test('typeImports reach the execute return and parameters', () {
+      // zuraffa_codegen#486: without these references the emitted ephemeral
+      // use case named types it never imported.
+      final out = emit(
+        UseCasePatterns.executeMethod(
+          'Cart',
+          'AddToCart',
+          UseCaseKind.use,
+          typeImports: const {
+            'Cart': 'package:app/cart.dart',
+            'AddToCart': 'package:app/intents.dart',
+          },
+        ),
+      );
+      expect(out, contains("import 'package:app/cart.dart';"));
+      expect(out, contains("import 'package:app/intents.dart';"));
+      expect(out, contains('Future<Cart> execute(AddToCart intent'));
+    });
+
+    test('typeImports reach the base type arguments', () {
+      final base = UseCasePatterns.baseType(
+        'Cart',
+        'Add',
+        UseCaseKind.use,
+        typeImports: const {
+          'Cart': 'package:app/cart.dart',
+          'Add': 'package:app/intents.dart',
+        },
+      ) as TypeReference;
+      expect(base.types.map((type) => type.url).toList(), [
+        'package:app/intents.dart',
+        'package:app/cart.dart',
+      ]);
+    });
   });
 }

@@ -1,0 +1,137 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
+import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
+
+import '../support/zuraffa_core_gate.dart';
+
+/// Compiles-clean gate for the Layer 3 Flutter bridge emitter (AGENTS.md
+/// rule 15, issue #489).
+///
+/// `flutter_bridges_test` asserts what the emitter *says*: substrings, and
+/// `parseString(...).errors.isEmpty` — syntax, never semantics. That is exactly
+/// the shape rule 15 forbids: an emitted widget can name a kernel type the
+/// facade does not export and still parse. This gate writes every emitted
+/// bridge into a throwaway package with a real `pubspec.yaml`, resolves the
+/// real Flutter SDK and the real `zuraffa` facade, and runs `dart analyze`
+/// over it.
+///
+/// The facade is the one THIS generator emits, not the hosted `zuraffa`: the
+/// bridges name runtime types (`ZfaEffect`, `ZfaSignalLeakDetector`, the
+/// `AsyncSlice` leaves) that this PR adds to the curated Layer 3 allowlist, so
+/// the hosted facade predating that allowlist cannot resolve them. Emitting it
+/// here measures the bridges against the facade a consumer will receive.
+void main() {
+  const toolchainTimeout = Timeout(Duration(minutes: 5));
+
+  test('every emitted bridge analyzes clean in a real Flutter package', () async {
+    final flutterRoot = _flutterRoot();
+    if (flutterRoot == null) {
+      markTestSkipped(
+        'Flutter SDK not found (neither FLUTTER_ROOT nor a flutter on PATH) — '
+        'the compiles-clean gate resolves package:flutter from the SDK',
+      );
+      return;
+    }
+    final coreRoot = zuraffaCorePackageRoot();
+    if (coreRoot == null) {
+      markTestSkipped(
+        'zuraffa_core package root not resolvable from package_config.json — '
+        'the compiles-clean gate needs the resolved zuraffa_core dependency',
+      );
+      return;
+    }
+
+    final workspace = await Directory.systemTemp.createTemp(
+      'zcg_flutter_bridges_',
+    );
+    addTearDown(() {
+      if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+    });
+
+    final manifest = ManifestReader(
+      coreBarrelPath: '${coreRoot.path}/lib/zuraffa_core.dart',
+    ).read();
+    final facade = Directory('${workspace.path}/zuraffa')..createSync();
+    for (final op in ZuraffaPackageEmitter().emit(manifest)) {
+      final file = File('${facade.path}/${op.path}');
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(op.content!);
+    }
+
+    final app = Directory('${workspace.path}/app')..createSync();
+    File('${app.path}/pubspec.yaml').writeAsStringSync(
+      'name: zcg_flutter_bridges_fixture\n'
+      'publish_to: none\n'
+      'environment:\n'
+      '  sdk: ^3.13.0\n'
+      'dependencies:\n'
+      '  flutter:\n'
+      '    sdk: flutter\n'
+      '  zuraffa:\n'
+      '    path: ../zuraffa\n'
+      'dependency_overrides:\n'
+      '  zuraffa_core:\n'
+      '    path: ${coreRoot.path}\n',
+    );
+    final lib = Directory('${app.path}/lib')..createSync();
+    for (final name in ManifestReader.kBridges) {
+      File('${lib.path}/$name.dart').writeAsStringSync(
+        CodeBuilderFactory.emit(
+          flutterBridgeLibrary(WidgetBridgeDescriptor(widgetClass: name)),
+        ),
+      );
+    }
+
+    final pubCache = Platform.environment['PUB_CACHE'];
+    final get = await Process.run(
+      Platform.resolvedExecutable,
+      const ['pub', 'get'],
+      workingDirectory: app.path,
+      environment: {
+        'FLUTTER_ROOT': flutterRoot.path,
+        if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+      },
+    );
+    expect(
+      get.exitCode,
+      0,
+      reason: 'dart pub get failed:\n${get.stdout}\n${get.stderr}',
+    );
+
+    final analyze = await Process.run(Platform.resolvedExecutable, const [
+      'analyze',
+    ], workingDirectory: app.path);
+    expect(
+      analyze.exitCode,
+      0,
+      reason:
+          'the emitted bridges do not analyze clean against the real '
+          'Flutter and zuraffa facade:\n${analyze.stdout}',
+    );
+  }, timeout: toolchainTimeout);
+}
+
+/// The Flutter SDK root, from `FLUTTER_ROOT` or the `flutter` on `PATH`, or
+/// `null` when this host has no Flutter SDK.
+Directory? _flutterRoot() {
+  final fromEnv = Platform.environment['FLUTTER_ROOT'];
+  if (fromEnv != null && fromEnv.isNotEmpty) {
+    final directory = Directory(fromEnv);
+    if (directory.existsSync()) return directory;
+  }
+  for (final entry in (Platform.environment['PATH'] ?? '').split(':')) {
+    if (entry.isEmpty) continue;
+    final flutter = File('$entry/flutter');
+    if (!flutter.existsSync()) continue;
+    // `<root>/bin/flutter`, possibly reached through a symlink.
+    final root = Directory(flutter.resolveSymbolicLinksSync()).parent.parent;
+    if (File('${root.path}/packages/flutter/pubspec.yaml').existsSync()) {
+      return root;
+    }
+  }
+  return null;
+}

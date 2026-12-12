@@ -5,24 +5,37 @@
 /// `Result` (or a `Stream` of `Result`) over the kernel's `AppFailure`, with
 /// the `ZfaContext` always the trailing parameter — so no plugin hand-rolls a
 /// signature and drifts.
+///
+/// The three methods that address one row (the point read, `patch`, `delete`)
+/// take the entity's principal key, not a `String`: a composite identity is a
+/// record typedef, and typing the parameter is what makes a partial key a
+/// compile error instead of a request that answers `NotFound` every time
+/// (zuraffa_codegen#400).
 library;
 
 import 'package:code_builder/code_builder.dart';
 
 import '../code_builder_factory.dart';
+import '../shared/entity_key.dart';
 import '../shared/zfa_references.dart';
 
 /// The context-last CRUD & reactive-query method shapes of a repository.
 abstract final class RepositoryPatterns {
-  /// `Future<Result<Entity, AppFailure>> getById(String id, ZfaContext ctx)`.
-  static Method getById(String entityType) => CodeBuilderFactory.buildMethod(
-    name: 'getById',
+  /// `Future<Result<Entity, AppFailure>> <read>(<Key> id, ZfaContext ctx)`.
+  ///
+  /// The accessor is [EntityKey.readName]: `getById` for a one-field identity,
+  /// `getByKey` when the whole record is the argument.
+  static Method pointRead(
+    String entityType, {
+    EntityKey key = const EntityKey.scalar(),
+  }) => CodeBuilderFactory.buildMethod(
+    name: key.readName,
     returns: ZfaReferences.future(ZfaReferences.result(entityType)),
     parameters: [
       Parameter(
         (b) => b
           ..name = 'id'
-          ..type = refer('String'),
+          ..type = refer(key.type),
       ),
       Parameter(
         (b) => b
@@ -86,15 +99,18 @@ abstract final class RepositoryPatterns {
     ],
   );
 
-  /// `patch` an entity by id with a `ZorphyPatch` delta.
-  static Method patch(String entityType) => CodeBuilderFactory.buildMethod(
+  /// `patch` an entity by its principal key with a `ZorphyPatch` delta.
+  static Method patch(
+    String entityType, {
+    EntityKey key = const EntityKey.scalar(),
+  }) => CodeBuilderFactory.buildMethod(
     name: 'patch',
     returns: ZfaReferences.future(ZfaReferences.result(entityType)),
     parameters: [
       Parameter(
         (b) => b
           ..name = 'id'
-          ..type = refer('String'),
+          ..type = refer(key.type),
       ),
       Parameter(
         (b) => b
@@ -109,15 +125,18 @@ abstract final class RepositoryPatterns {
     ],
   );
 
-  /// `Future<Result<void, AppFailure>> delete(String id, ZfaContext ctx)`.
-  static Method delete(String entityType) => CodeBuilderFactory.buildMethod(
+  /// `Future<Result<void, AppFailure>> delete(<Key> id, ZfaContext ctx)`.
+  static Method delete(
+    String entityType, {
+    EntityKey key = const EntityKey.scalar(),
+  }) => CodeBuilderFactory.buildMethod(
     name: 'delete',
     returns: ZfaReferences.future(ZfaReferences.result('void')),
     parameters: [
       Parameter(
         (b) => b
           ..name = 'id'
-          ..type = refer('String'),
+          ..type = refer(key.type),
       ),
       Parameter(
         (b) => b
@@ -128,12 +147,15 @@ abstract final class RepositoryPatterns {
   );
 
   /// Every repository method, in contract order.
-  static List<Method> crudMethods(String entityType) => [
-    getById(entityType),
+  static List<Method> crudMethods(
+    String entityType, {
+    EntityKey key = const EntityKey.scalar(),
+  }) => [
+    pointRead(entityType, key: key),
     query(entityType),
     watch(entityType),
     save(entityType),
-    patch(entityType),
-    delete(entityType),
+    patch(entityType, key: key),
+    delete(entityType, key: key),
   ];
 }

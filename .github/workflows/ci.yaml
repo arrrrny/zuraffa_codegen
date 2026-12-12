@@ -29,6 +29,16 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configuring Flutter environment
+        # The Layer 3 Flutter bridge compiles-clean gate (AGENTS.md rule 15)
+        # resolves `package:flutter` from the SDK. The package itself stays
+        # pure Dart: this SDK is only the dependency the emitted widgets
+        # import. Installed BEFORE setup-dart so the pinned Dart SDK is the
+        # `dart` every repo command runs.
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+
       - name: Configuring Dart environment
         uses: dart-lang/setup-dart@v1
         with:
