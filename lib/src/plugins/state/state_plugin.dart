@@ -148,22 +148,35 @@ class StatePlugin extends ZuraffaCodegenPlugin {
 
   /// Emits the domain-state class as a standalone compilation unit.
   String emitDomainState(VpcFeature feature) =>
-      CodeBuilderFactory.emit(libraryOf([domainStateClass(feature)]));
+      CodeBuilderFactory.emit(libraryOf([domainStateClass(feature)], feature));
 
   /// Emits the UI-state class as a standalone compilation unit.
   String emitUiState(VpcFeature feature) =>
-      CodeBuilderFactory.emit(libraryOf([uiStateClass(feature)]));
+      CodeBuilderFactory.emit(libraryOf([uiStateClass(feature)], feature));
 
   /// A compilation unit holding [specs], with the Layer-1/Layer-3 imports every
   /// state part needs.
-  Library libraryOf(Iterable<Spec> specs) => Library(
-    (b) => b
-      ..directives.addAll([
-        Directive.import(SpecUrls.zuraffa),
-        Directive.import(SpecUrls.zorphyAnnotation),
-      ])
-      ..body.addAll(specs),
-  );
+  ///
+  /// The entity's own library is imported because both state roots name
+  /// [feature]'s entity (arrrrny/zuraffa_codegen#509); `zuraffa` already
+  /// exports the zorphy surface, so `zorphy_annotation` is not imported.
+  Library libraryOf(Iterable<Spec> specs, VpcFeature feature) {
+    final entityLibrary =
+        '${_entityDir(feature)}/${snakeCase(feature.entity)}.dart';
+    return Library(
+      (b) => b
+        ..directives.addAll([
+          Directive.import(SpecUrls.zuraffa),
+          Directive.import(entityLibrary),
+        ])
+        ..body.addAll(specs),
+    );
+  }
+
+  /// The entity directory relative to a feature state file:
+  /// `lib/src/features/<feature>/` -> `lib/src/domain/entities/<entity>/`.
+  static String _entityDir(VpcFeature feature) =>
+      '../../domain/entities/${snakeCase(feature.entity)}';
 
   /// The colocated `.zfa.dart` part files this feature's state pair plans,
   /// keyed by their path under [directory].

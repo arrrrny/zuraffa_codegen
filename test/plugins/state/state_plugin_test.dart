@@ -55,9 +55,20 @@ void main() {
       expect(source, contains('return featureState.get(id);'));
       expect(unit.declarations.whereType<ClassDeclaration>(), isNotEmpty);
       expect(source, contains("import 'package:zuraffa/zuraffa.dart';"));
+      // The entity's own library (arrrrny/zuraffa_codegen#509): the state
+      // part names Product, so it must import it.
       expect(
         source,
-        contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
+        contains("import '../../domain/entities/product/product.dart';"),
+      );
+      expect(
+        source,
+        isNot(
+          contains(
+            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+          ),
+        ),
+        reason: 'zuraffa already exports the zorphy surface',
       );
     });
 
