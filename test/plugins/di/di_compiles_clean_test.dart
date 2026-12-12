@@ -39,9 +39,11 @@ void main() {
     'the emitted DI module compiles against the real zuraffa_core',
     () async {
       final coreRoot = zuraffaCorePackageRoot();
-      if (coreRoot == null) {
+      final layerRoots = resolvedLayerLineRoots();
+      if (coreRoot == null || layerRoots == null) {
         markTestSkipped(
-          'zuraffa_core package root not resolvable from package_config.json '
+          'zuraffa_core/zuraffa package root not resolvable from '
+          'package_config.json '
           '— the compiles-clean gate needs the resolved zuraffa_core '
           'dependency',
         );
@@ -57,9 +59,15 @@ void main() {
         'dependencies:\n'
         '  zorphy: ^3.6.0\n'
         '  zorphy_annotation: ^3.6.0\n'
-        '  zuraffa_core: ^8.0.0-dev.27\n',
+        '  zuraffa: any\n'
+        '  zuraffa_core: any\n',
       );
       overrideCore(app, coreRoot);
+      overrideLayerLine(
+        app,
+        zuraffaRoot: layerRoots.zuraffa,
+        zuraffaCoreRoot: layerRoots.zuraffaCore,
+      );
       final zorphyRoots = resolvedZorphyRoots();
       if (zorphyRoots != null) {
         overrideZorphyPair(
@@ -93,23 +101,29 @@ void main() {
       final module = plan.operations.singleWhere(
         (operation) => operation.path.endsWith('product_module.dart'),
       );
-      final target = File('${app.path}/${module.path}')
-        ..parent.createSync(recursive: true);
-      target.writeAsStringSync(module.content!);
+      final composition = plan.operations.singleWhere(
+        (operation) => operation.path.endsWith('app_composition.dart'),
+      );
+      for (final operation in [module, composition]) {
+        final target = File('${app.path}/${operation.path}')
+          ..parent.createSync(recursive: true);
+        target.writeAsStringSync(operation.content!);
+      }
 
-      // The kernel method is non-generic, and the module binds only what the
-      // tree actually declares.
+      // The kernel method is non-generic, and the module registers only the
+      // descriptor it knows.
       expect(module.content, contains('registry.register(Product.descriptor)'));
       expect(
         module.content,
         isNot(contains('registry.register<Product>')),
         reason: 'ZfaTypeRegistry.register takes no type argument',
       );
-      // The repository the tree carries is the one binding, against its own
-      // contract rather than a data source no step generated.
-      expect(module.content, contains('bindProductRepository'));
+      // The repository port lives in the composition, typed, instead of a
+      // no-op identity bind in the module.
+      expect(module.content, isNot(contains('bindProductRepository')));
+      expect(composition.content, contains('final ProductRepository'));
       expect(
-        module.content,
+        composition.content,
         contains("import '../domain/repositories/product_repository.dart';"),
       );
       for (final phantom in <String>[

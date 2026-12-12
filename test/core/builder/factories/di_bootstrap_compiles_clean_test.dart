@@ -859,6 +859,154 @@ Future<void> main() async {
 }
 ''', marker: 'CORRUPT_WAL_OK');
   });
+
+  test('modules start in topological order, roll back LIFO isolating stop '
+      'errors, and dispose in reverse order exactly once', () async {
+    final temp = await analyzeEmitted(<String, String>{
+      ...emittedPackageFiles(),
+      'lib/modules_bootstrap.g.dart': const DiBootstrapFactory().emitBootstrap(
+        const DiBootstrapSpec(),
+      ),
+    });
+
+    await runDriver(temp, r'''
+import 'dart:io';
+
+import 'package:zcg_di_compiles_fixture/modules_bootstrap.g.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+final events = <String>[];
+
+final class _ProbeModule extends ZfaModule {
+  _ProbeModule(
+    this.id, {
+    this.dependsOn = const <String>{},
+    this.startFails = false,
+    this.stopThrows = false,
+  });
+
+  @override
+  final String id;
+
+  @override
+  final Set<String> dependsOn;
+
+  final bool startFails;
+  final bool stopThrows;
+
+  @override
+  void registerDescriptors(ZfaTypeRegistry registry) {
+    events.add('register:' + id);
+  }
+
+  @override
+  Future<Result<void, AppFailure>> start(ZfaContext context) async {
+    events.add('start:' + id);
+    if (startFails) {
+      return Err<void, AppFailure>(
+        AppFailure.policyDenied(message: 'boom', code: 'test.boom'),
+      );
+    }
+    return const Ok<void, AppFailure>(null);
+  }
+
+  @override
+  Future<void> stop() async {
+    events.add('stop:' + id);
+    if (stopThrows) {
+      throw StateError('stop failed: ' + id);
+    }
+  }
+}
+
+void check(bool condition, String message) {
+  if (!condition) {
+    throw StateError(message);
+  }
+}
+
+Future<Result<ZuraffaBootstrap, AppFailure>> boot(List<ZfaModule> modules) {
+  return ZuraffaBootstrap.run(
+    descriptors: const [],
+    modules: modules,
+    persistence: const ZfaPersistenceDescriptor.inMemory(),
+  );
+}
+
+Future<void> main() async {
+  var result = await boot([_ProbeModule('a'), _ProbeModule('a')]);
+  check(
+    result.errorOrNull?.code == 'bootstrap.module_duplicate_id',
+    'a duplicate module id was not refused',
+  );
+
+  result = await boot([
+    _ProbeModule('a', dependsOn: const <String>{'ghost'}),
+  ]);
+  check(
+    result.errorOrNull?.code == 'bootstrap.module_missing_dependency',
+    'a missing dependsOn id was not refused',
+  );
+
+  result = await boot([
+    _ProbeModule('a', dependsOn: const <String>{'b'}),
+    _ProbeModule('b', dependsOn: const <String>{'a'}),
+  ]);
+  check(
+    result.errorOrNull?.code == 'bootstrap.module_cycle',
+    'a dependency cycle was not refused',
+  );
+
+  events.clear();
+  final ordered = await boot([
+    _ProbeModule('a', dependsOn: const <String>{'b'}),
+    _ProbeModule('b', dependsOn: const <String>{'c'}),
+    _ProbeModule('c'),
+  ]);
+  check(ordered.isOk, 'an ordered boot failed: ' + ordered.errorOrNull.toString());
+  check(
+    events.join(',') ==
+        'register:c,register:b,register:a,start:c,start:b,start:a',
+    'unexpected start order: ' + events.join(','),
+  );
+
+  events.clear();
+  result = await boot([
+    _ProbeModule('a'),
+    _ProbeModule('b', stopThrows: true),
+    _ProbeModule('c', startFails: true),
+  ]);
+  check(result.isErr, 'a failing module start must fail the boot');
+  check(
+    events.join(',') ==
+        'register:a,register:b,register:c,'
+            'start:a,start:b,start:c,stop:b,stop:a',
+    'rollback was not LIFO or a stop error aborted it: ' + events.join(','),
+  );
+
+  final booted = await boot([
+    _ProbeModule('a', dependsOn: const <String>{'b'}),
+    _ProbeModule('b'),
+  ]);
+  check(booted.isOk, 'the dispose boot failed');
+  final bootstrap = booted.valueOrNull!;
+  events.clear();
+  await bootstrap.dispose();
+  check(
+    events.join(',') == 'stop:a,stop:b',
+    'dispose was not reverse start order: ' + events.join(','),
+  );
+  await bootstrap.dispose();
+  check(
+    events.join(',') == 'stop:a,stop:b',
+    'a second dispose was not a no-op: ' + events.join(','),
+  );
+
+  stdout.writeln('MODULES_OK');
+}
+''', marker: 'MODULES_OK');
+  });
 }
 
 /// Resolves the `zuraffa_core` package root from this package's resolved

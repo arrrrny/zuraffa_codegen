@@ -297,6 +297,7 @@ final class DiBootstrapFactory {
     lib.directives.addAll(_imports(spec));
     lib.body.addAll(<Spec>[
       _buildClass(spec),
+      _moduleClass(),
       if (spec.includeContainer) _containerClass(),
       _processOwnerClass(),
       _processOwnerIdFunction(),
@@ -500,6 +501,7 @@ final class DiBootstrapFactory {
       ..fields.add(_expectedTaskNamesField(spec))
       ..fields.add(_finalField('_container', 'ZfaContainer'))
       ..fields.add(_finalField('_registry', 'ZfaTypeRegistry'))
+      ..fields.add(_finalField('_startedModules', 'List<ZfaModule>'))
       ..fields.addAll(allFields.map((f) => _finalField(f.name, f.type)))
       ..fields.add(_finalField('_closeStorage', 'Future<void> Function()'))
       // Oracle Guardrail 3: dispose is idempotent, so a retry and a widget's
@@ -546,11 +548,19 @@ final class DiBootstrapFactory {
               _namedThis('startupReport'),
               _namedThis('syncTransport'),
               _namedThis('cachePolicy'),
+              Parameter((p) {
+                p
+                  ..name = 'startedModules'
+                  ..named = true
+                  ..required = true
+                  ..type = refer('List<ZfaModule>');
+              }),
             ])
             ..initializers.addAll(const <Code>[
               Code('_container = container'),
               Code('_registry = registry'),
               Code('_closeStorage = closeStorage'),
+              Code('_startedModules = startedModules'),
             ]);
         }),
       )
@@ -562,6 +572,8 @@ final class DiBootstrapFactory {
         _registerUseCaseMethod(),
         _cachePipelineMethod(),
         _startSyncWorkerMethod(),
+        _sortModulesMethod(),
+        _moduleFailureMethod(),
         _disposeMethod(),
       ]);
   });
@@ -573,6 +585,66 @@ final class DiBootstrapFactory {
       ..name = 'ZfaContainer'
       ..modifier = ClassModifier.final$;
     _configureContainer(b);
+  });
+
+  /// The emitted `ZfaModule` lifecycle contract: a composition unit the
+  /// bootstrap orders topologically, starts in two phases and stops in
+  /// reverse.
+  ///
+  /// The shape mirrors the kernel's module contract (`zuraffa_core#291`). The
+  /// kernel line this checkout resolves predates it, so the facade emits the
+  /// contract it can compile against; when the resolved kernel exports it, the
+  /// declaration is replaced by an import.
+  Class _moduleClass() => Class((b) {
+    b
+      ..docs.add(
+        '/// A composition unit of the durable substrate: descriptors and an\n'
+        '/// ordered async lifecycle.\n'
+        '///\n'
+        '/// [registerDescriptors] runs before the store is built, [start] runs\n'
+        '/// after store hydration and before recovery, and [stop] unwinds in\n'
+        '/// reverse start order. [stop] is idempotent and never throws.',
+      )
+      ..name = 'ZfaModule'
+      ..abstract = true
+      ..constructors.add(Constructor((c) => c..constant = true))
+      ..methods.addAll(<Method>[
+        Method(
+          (m) => m
+            ..name = 'id'
+            ..type = MethodType.getter
+            ..returns = refer('String'),
+        ),
+        Method(
+          (m) => m
+            ..name = 'dependsOn'
+            ..type = MethodType.getter
+            ..returns = refer('Set<String>')
+            ..body = const Code('return const <String>{};'),
+        ),
+        Method(
+          (m) => m
+            ..name = 'registerDescriptors'
+            ..returns = refer('void')
+            ..requiredParameters.add(_param('registry', 'ZfaTypeRegistry'))
+            ..body = const Code(''),
+        ),
+        Method(
+          (m) => m
+            ..name = 'start'
+            ..returns = refer('Future<Result<void, AppFailure>>')
+            ..modifier = MethodModifier.async
+            ..requiredParameters.add(_param('context', 'ZfaContext'))
+            ..body = const Code('return const Ok<void, AppFailure>(null);'),
+        ),
+        Method(
+          (m) => m
+            ..name = 'stop'
+            ..returns = refer('Future<void>')
+            ..modifier = MethodModifier.async
+            ..body = const Code(''),
+        ),
+      ]);
   });
 
   /// The process-scoped owner both durable seams lease under (#347).
@@ -730,6 +802,13 @@ final class DiBootstrapFactory {
   /// breaks the generated code instead of silently changing meaning.
   List<Parameter> _runParameters(DiBootstrapSpec spec) => <Parameter>[
     _named('descriptors', 'List<ZorphyEntityDescriptor>'),
+    Parameter((p) {
+      p
+        ..name = 'modules'
+        ..named = true
+        ..type = refer('List<ZfaModule>')
+        ..defaultTo = const Code('const <ZfaModule>[]');
+    }),
     _named('persistence', 'ZfaPersistenceDescriptor'),
     _optionalNamed(
       'singletons',
@@ -878,9 +957,19 @@ final class DiBootstrapFactory {
     // Time is read from the context clock, never a Stopwatch: a proof passes
     // a ZfaVirtualClock and recovery becomes deterministic (#493).
     'final startedAt = effectiveContext.clock.now;',
+    'final sortedModules = _sortModules(modules);',
+    'if (sortedModules.isErr) {',
+    '  return Err<${spec.className}, AppFailure>(sortedModules.errorOrNull!);',
+    '}',
+    'final orderedModules = sortedModules.valueOrNull!;',
     'final registry = ZfaTypeRegistry();',
     'for (final descriptor in descriptors) {',
     '  registry.register(descriptor);',
+    '}',
+    // Phase 1 (pre-store): a module registers its descriptors before the
+    // store exists, so a recovered record's type is already known.
+    'for (final module in orderedModules) {',
+    '  module.registerDescriptors(registry);',
     '}',
     'late final ZfaTaskStorage taskStorage;',
     'late final ZfaIdempotencyStorage idempotencyStorage;',
@@ -926,25 +1015,13 @@ final class DiBootstrapFactory {
     '    AppFailure.from(error, stackTrace),',
     '  );',
     '}',
+    'final startedModules = <ZfaModule>[];',
     'try {',
     ..._runtimeWiringStatements(),
     ..._durableUseCaseStatements(spec),
     '  verifyTaskRegistryCompleteness(registeredTaskNames);',
     ..._supervisedIntentStatements(spec),
     '  registerUseCases?.call(supervisor);',
-    '  switch (recovery) {',
-    '    case RecoverOnStartupPolicy():',
-    '      final walRecovery = await supervisor.recover(effectiveContext);',
-    '      if (walRecovery.isErr) {',
-    '        throw walRecovery.errorOrNull!;',
-    '      }',
-    '      await idempotencyStore.compactOlderThan(',
-    '        idempotencyTtl,',
-    '        context: effectiveContext,',
-    '      );',
-    '    case DeferRecoveryPolicy():',
-    '      break;',
-    '  }',
     // Hydration happens before the container's store is resolved, so a
     // consumer can never observe an exposed-but-empty store: the adapters load
     // first, then the container that holds them is constructed with the SAME
@@ -979,6 +1056,41 @@ final class DiBootstrapFactory {
     '  );',
     '  for (final adapter in hydratedAdapters) {',
     '    container.registerStoreAdapter(adapter);',
+    '  }',
+    // Phase 2 (post-store, pre-recovery): module ports such as a transport or
+    // a session are live now, so recovery and the resume sweep can use them.
+    '  for (final module in orderedModules) {',
+    '    try {',
+    '      final started = await module.start(effectiveContext);',
+    '      if (started.isErr) {',
+    '        throw started.errorOrNull!;',
+    '      }',
+    '    } on Object catch (error, stackTrace) {',
+    '      final failure = AppFailure.from(error, stackTrace);',
+    '      for (final startedModule in startedModules.reversed) {',
+    '        try {',
+    '          await startedModule.stop();',
+    '        } on Object {',
+    '          // Isolated: one failing stop must not skip the rest.',
+    '        }',
+    '      }',
+    '      await closeStorage();',
+    '      return Err<${spec.className}, AppFailure>(failure);',
+    '    }',
+    '    startedModules.add(module);',
+    '  }',
+    '  switch (recovery) {',
+    '    case RecoverOnStartupPolicy():',
+    '      final walRecovery = await supervisor.recover(effectiveContext);',
+    '      if (walRecovery.isErr) {',
+    '        throw walRecovery.errorOrNull!;',
+    '      }',
+    '      await idempotencyStore.compactOlderThan(',
+    '        idempotencyTtl,',
+    '        context: effectiveContext,',
+    '      );',
+    '    case DeferRecoveryPolicy():',
+    '      break;',
     '  }',
     // The sweep is gated by the SAME policy as the WAL replay. The kernel
     // documents `deferRecovery` as "the caller drives recovery after bootstrap
@@ -1117,6 +1229,7 @@ final class DiBootstrapFactory {
     for (final field in _runtimeFields) '      ${field.name}: ${field.name},',
     for (final useCase in spec.durableUseCases)
       '      ${useCase.fieldName}: ${useCase.fieldName},',
+    '      startedModules: startedModules,',
     '      startupTaskRecoveryResults: resumeOutcomes,',
     '      startupReport: startupReport,',
     '      syncTransport: sync,',
@@ -1125,6 +1238,13 @@ final class DiBootstrapFactory {
     '    ),',
     '  );',
     '} on Object catch (error, stackTrace) {',
+    '  for (final startedModule in startedModules.reversed) {',
+    '    try {',
+    '      await startedModule.stop();',
+    '    } on Object {',
+    '      // Isolated: one failing stop must not skip the rest.',
+    '    }',
+    '  }',
     '  await closeStorage();',
     '  return Err<${spec.className}, AppFailure>(',
     '    AppFailure.from(error, stackTrace),',
@@ -1261,6 +1381,12 @@ final class DiBootstrapFactory {
   /// Oracle Guardrail 3: `ZuraffaAppRunner` may call it before a retry and
   /// `State.dispose()` calls it again, so the second call must be a clean
   /// no-op rather than a double close.
+  /// `dispose` unwinds the started modules in reverse order and releases the
+  /// single-owner storage lock.
+  ///
+  /// Strictly idempotent: a second call is a clean no-op, so a runner may call
+  /// it before a retry and again from `State.dispose()` without double-stopping
+  /// a module or double-closing storage.
   Method _disposeMethod() => Method((m) {
     m
       ..name = 'dispose'
@@ -1271,7 +1397,114 @@ final class DiBootstrapFactory {
         '  return;\n'
         '}\n'
         '_disposed = true;\n'
+        'for (final module in _startedModules.reversed) {\n'
+        '  try {\n'
+        '    await module.stop();\n'
+        '  } on Object {\n'
+        '    // Isolated: one failing stop must not skip the rest.\n'
+        '  }\n'
+        '}\n'
         'await _closeStorage();',
+      );
+  });
+
+  /// Orders the declared modules topologically by `id` / `dependsOn`.
+  Method _sortModulesMethod() => Method((m) {
+    m
+      ..docs.add(
+        '/// Orders [modules] so every dependency starts before its dependents.\n'
+        '///\n'
+        '/// A duplicate id, a `dependsOn` naming no declared module, or a\n'
+        '/// dependency cycle is a typed [AppFailure], never a raw throw.',
+      )
+      ..name = '_sortModules'
+      ..static = true
+      ..returns = refer('Result<List<ZfaModule>, AppFailure>')
+      ..requiredParameters.add(_param('modules', 'List<ZfaModule>'))
+      ..body = const Code(
+        'final byId = <String, ZfaModule>{};\n'
+        'for (final module in modules) {\n'
+        '  if (byId.containsKey(module.id)) {\n'
+        '    return Err<List<ZfaModule>, AppFailure>(\n'
+        '      _moduleFailure(\n'
+        '        \'Duplicate ZfaModule id "\' + module.id + \'"\',\n'
+        '        \'bootstrap.module_duplicate_id\',\n'
+        '      ),\n'
+        '    );\n'
+        '  }\n'
+        '  byId[module.id] = module;\n'
+        '}\n'
+        'for (final module in modules) {\n'
+        '  for (final dependency in module.dependsOn) {\n'
+        '    if (!byId.containsKey(dependency)) {\n'
+        '      return Err<List<ZfaModule>, AppFailure>(\n'
+        '        _moduleFailure(\n'
+        '          \'ZfaModule "\' +\n'
+        '              module.id +\n'
+        '              \'" depends on missing module "\' +\n'
+        '              dependency +\n'
+        '              \'"\',\n'
+        '          \'bootstrap.module_missing_dependency\',\n'
+        '        ),\n'
+        '      );\n'
+        '    }\n'
+        '  }\n'
+        '}\n'
+        'final sorted = <ZfaModule>[];\n'
+        'final visited = <String>{};\n'
+        'final visiting = <String>{};\n'
+        'Result<void, AppFailure> visit(ZfaModule module) {\n'
+        '  if (visited.contains(module.id)) {\n'
+        '    return const Ok<void, AppFailure>(null);\n'
+        '  }\n'
+        '  if (!visiting.add(module.id)) {\n'
+        '    return Err<void, AppFailure>(\n'
+        '      _moduleFailure(\n'
+        '        \'ZfaModule dependency cycle through "\' + module.id + \'"\',\n'
+        '        \'bootstrap.module_cycle\',\n'
+        '      ),\n'
+        '    );\n'
+        '  }\n'
+        '  for (final dependency in module.dependsOn) {\n'
+        '    final failure = visit(byId[dependency]!).errorOrNull;\n'
+        '    if (failure != null) {\n'
+        '      return Err<void, AppFailure>(failure);\n'
+        '    }\n'
+        '  }\n'
+        '  visiting.remove(module.id);\n'
+        '  visited.add(module.id);\n'
+        '  sorted.add(module);\n'
+        '  return const Ok<void, AppFailure>(null);\n'
+        '}\n'
+        'for (final module in modules) {\n'
+        '  final failure = visit(module).errorOrNull;\n'
+        '  if (failure != null) {\n'
+        '    return Err<List<ZfaModule>, AppFailure>(failure);\n'
+        '  }\n'
+        '}\n'
+        'return Ok<List<ZfaModule>, AppFailure>(\n'
+        '  List<ZfaModule>.unmodifiable(sorted),\n'
+        ');',
+      );
+  });
+
+  /// The typed failure a module-graph defect answers.
+  Method _moduleFailureMethod() => Method((m) {
+    m
+      ..name = '_moduleFailure'
+      ..static = true
+      ..returns = refer('AppFailure')
+      ..requiredParameters.addAll(<Parameter>[
+        _param('message', 'String'),
+        _param('code', 'String'),
+      ])
+      ..body = const Code(
+        'return AppFailure.policyDenied(\n'
+        '  message: message +\n'
+        '      \' --> fix: give every ZfaModule a unique id and declare \'\n'
+        '      \'only existing ids in dependsOn.\',\n'
+        '  code: code,\n'
+        ');',
       );
   });
 

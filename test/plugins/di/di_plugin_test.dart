@@ -87,26 +87,43 @@ void main() {
       },
     );
 
-    test('binds the generated repository when the tree carries it', () async {
-      fs.seed(
-        'lib/src/domain/repositories/product_repository.dart',
-        'abstract interface class ProductRepository {}',
-      );
-      final plugin = DiPlugin(entities: [_product()]);
-      final plan = await plugin.plan(generation);
-      final content = plan.operations
-          .firstWhere((o) => o.path.endsWith('product_module.dart'))
-          .content!;
+    test(
+      'moves the repository port into the composition, never a no-op bind',
+      () async {
+        fs.seed(
+          'lib/src/domain/repositories/product_repository.dart',
+          'abstract interface class ProductRepository {}',
+        );
+        final plugin = DiPlugin(entities: [_product()]);
+        final plan = await plugin.plan(generation);
+        final module = plan.operations
+            .firstWhere((o) => o.path.endsWith('product_module.dart'))
+            .content!;
+        final composition = plan.operations
+            .firstWhere((o) => o.path.endsWith('app_composition.dart'))
+            .content!;
 
-      expect(
-        content,
-        contains("import '../domain/repositories/product_repository.dart';"),
-      );
-      expect(content, contains('ProductRepository bindProductRepository('));
-      expect(content, contains('ProductRepository repository'));
-      expect(content, contains('return repository;'));
-      expect(content, isNot(contains('RemoteProductDataSource')));
-    });
+        // The identity binding that returned its only argument is gone.
+        expect(module, isNot(contains('bindProductRepository')));
+        expect(module, isNot(contains('ProductRepository')));
+
+        // The port is a real constructor-injected field of the composition.
+        expect(
+          composition,
+          contains("import '../domain/repositories/product_repository.dart';"),
+        );
+        expect(
+          composition,
+          contains('final ProductRepository productRepository;'),
+        );
+        expect(
+          composition,
+          contains('required ProductRepository productRepository'),
+        );
+        expect(composition, contains('productRepository: productRepository'));
+        expect(composition, isNot(contains('RemoteProductDataSource')));
+      },
+    );
 
     test('mockFirst binds the capability to its mock provider', () async {
       final plugin = DiPlugin(
@@ -115,7 +132,9 @@ void main() {
         mockFirst: true,
       );
       final plan = await plugin.plan(generation);
-      final content = plan.operations.single.content!;
+      final content = plan.operations
+          .singleWhere((o) => o.path.endsWith('pricing_module.dart'))
+          .content!;
 
       expect(content, contains('PricingService bindPricingService('));
       expect(content, contains('MockPricingProvider provider'));
@@ -171,10 +190,6 @@ void main() {
         entityFlat,
         contains("import '../domain/entities/product/product.dart';"),
       );
-      expect(
-        entityFlat,
-        contains("import '../domain/repositories/product_repository.dart';"),
-      );
       expect(entityFlat, isNot(contains("import 'package:zuraffa/")));
 
       // The registry hook that makes `<Entity>.descriptor` resolvable, and the
@@ -185,12 +200,26 @@ void main() {
         paramsOf(entityFlat, 'registerProductModule'),
         contains('registry'),
       );
+      expect(entityFlat, isNot(contains('bindProductRepository(')));
 
-      expect(entityFlat, contains('bindProductRepository('));
-      expect(
-        paramsOf(entityFlat, 'bindProductRepository'),
-        contains('ProductRepositoryrepository'),
+      final composition = plan.operations.singleWhere(
+        (o) => o.path.endsWith('app_composition.dart'),
       );
+      final compositionFlat = composition.content!.replaceAll(
+        RegExp(r'\s+'),
+        ' ',
+      );
+      expect(
+        compositionFlat,
+        contains("import 'package:zuraffa/zuraffa.dart';"),
+      );
+      expect(compositionFlat, contains('final ZuraffaBootstrap bootstrap;'));
+      expect(compositionFlat, contains('final ProductModule productModule;'));
+      expect(compositionFlat, contains('final PricingModule pricingModule;'));
+      expect(compositionFlat, contains('productModule.registerProductModule('));
+      expect(compositionFlat, contains('static AppComposition compose('));
+      expect(compositionFlat, contains('productModule: ProductModule()'));
+      expect(compositionFlat, contains('pricingModule: PricingModule()'));
 
       final capabilityModule = plan.operations.singleWhere(
         (o) => o.path.endsWith('pricing_module.dart'),
@@ -244,6 +273,29 @@ void main() {
       final ca = a.operations.map((o) => '${o.path}:${o.content}').join('\n');
       final cb = b.operations.map((o) => '${o.path}:${o.content}').join('\n');
       expect(ca, equals(cb));
+    });
+
+    test('emits no GetIt / get_it in any planned artifact', () async {
+      fs.seed(
+        'lib/src/domain/repositories/product_repository.dart',
+        'abstract interface class ProductRepository {}',
+      );
+      final plan = await DiPlugin(
+        entities: [_product()],
+        capabilities: const [CapabilityBinding(name: 'Pricing')],
+      ).plan(generation);
+      for (final operation in plan.operations) {
+        expect(
+          operation.content,
+          isNot(contains('GetIt')),
+          reason: '${operation.path} emits a GetIt artifact',
+        );
+        expect(
+          operation.content,
+          isNot(contains('get_it')),
+          reason: '${operation.path} imports get_it',
+        );
+      }
     });
   });
 }

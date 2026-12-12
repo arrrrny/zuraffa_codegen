@@ -337,15 +337,20 @@ void main() {
         expect(source, contains('bool _disposed = false;'));
         expect(source, contains('if (_disposed) {'));
         expect(source, contains('_disposed = true;'));
-        // The guard precedes the close, so a retry and `State.dispose()` can
-        // both call it without double-closing the storage handle.
+        // The guard precedes the teardown, so a retry and `State.dispose()` can
+        // both call it without double-stopping a module or double-closing the
+        // storage handle.
         expect(
           source,
           matches(
             RegExp(
               r'Future<void> dispose\(\) async \{\s+'
               r'if \(_disposed\) \{\s+return;\s+\}\s+'
-              r'_disposed = true;\s+await _closeStorage\(\);',
+              r'_disposed = true;\s+'
+              r'for \(final module in _startedModules\.reversed\) \{\s+'
+              r'try \{\s+await module\.stop\(\);\s+\} on Object \{\s+'
+              r'// Isolated: one failing stop must not skip the rest\.\s+'
+              r'\}\s+\}\s+await _closeStorage\(\);',
             ),
           ),
         );
@@ -509,15 +514,19 @@ final class ZuraffaBootstrap {
     required this.startupReport,
     required this.syncTransport,
     required this.cachePolicy,
+    required List<ZfaModule> startedModules,
   }) : _container = container,
        _registry = registry,
-       _closeStorage = closeStorage;
+       _closeStorage = closeStorage,
+       _startedModules = startedModules;
 
   static const List<String> expectedDurableTaskNames = <String>[];
 
   final ZfaContainer _container;
 
   final ZfaTypeRegistry _registry;
+
+  final List<ZfaModule> _startedModules;
 
   final ZfaTaskStorage taskStorage;
 
@@ -559,6 +568,7 @@ final class ZuraffaBootstrap {
   /// real timer) (#493).
   static Future<Result<ZuraffaBootstrap, AppFailure>> run({
     required List<ZorphyEntityDescriptor> descriptors,
+    List<ZfaModule> modules = const <ZfaModule>[],
     required ZfaPersistenceDescriptor persistence,
     ZfaSingletonPolicy singletons = const ZfaSingletonPolicy.eager(),
     ZfaRecoveryPolicy recovery = const ZfaRecoveryPolicy.recoverOnStartup(),
@@ -577,9 +587,17 @@ final class ZuraffaBootstrap {
   }) async {
     final effectiveContext = context?.call() ?? ZfaContext.root();
     final startedAt = effectiveContext.clock.now;
+    final sortedModules = _sortModules(modules);
+    if (sortedModules.isErr) {
+      return Err<ZuraffaBootstrap, AppFailure>(sortedModules.errorOrNull!);
+    }
+    final orderedModules = sortedModules.valueOrNull!;
     final registry = ZfaTypeRegistry();
     for (final descriptor in descriptors) {
       registry.register(descriptor);
+    }
+    for (final module in orderedModules) {
+      module.registerDescriptors(registry);
     }
     late final ZfaTaskStorage taskStorage;
     late final ZfaIdempotencyStorage idempotencyStorage;
@@ -626,6 +644,7 @@ final class ZuraffaBootstrap {
         AppFailure.from(error, stackTrace),
       );
     }
+    final startedModules = <ZfaModule>[];
     try {
       final owner = _ProcessOwner(ownerId ?? _processOwnerId());
       final taskRegistry = ZfaTaskRegistry();
@@ -648,19 +667,6 @@ final class ZuraffaBootstrap {
       final registeredTaskNames = <String>{};
       verifyTaskRegistryCompleteness(registeredTaskNames);
       registerUseCases?.call(supervisor);
-      switch (recovery) {
-        case RecoverOnStartupPolicy():
-          final walRecovery = await supervisor.recover(effectiveContext);
-          if (walRecovery.isErr) {
-            throw walRecovery.errorOrNull!;
-          }
-          await idempotencyStore.compactOlderThan(
-            idempotencyTtl,
-            context: effectiveContext,
-          );
-        case DeferRecoveryPolicy():
-          break;
-      }
       var hydratedEntities = 0;
       final hydratedAdapters = <ZfaStoreAdapter>[];
       for (final adapter in storeAdapters) {
@@ -684,6 +690,39 @@ final class ZuraffaBootstrap {
       );
       for (final adapter in hydratedAdapters) {
         container.registerStoreAdapter(adapter);
+      }
+      for (final module in orderedModules) {
+        try {
+          final started = await module.start(effectiveContext);
+          if (started.isErr) {
+            throw started.errorOrNull!;
+          }
+        } on Object catch (error, stackTrace) {
+          final failure = AppFailure.from(error, stackTrace);
+          for (final startedModule in startedModules.reversed) {
+            try {
+              await startedModule.stop();
+            } on Object {
+              // Isolated: one failing stop must not skip the rest.
+            }
+          }
+          await closeStorage();
+          return Err<ZuraffaBootstrap, AppFailure>(failure);
+        }
+        startedModules.add(module);
+      }
+      switch (recovery) {
+        case RecoverOnStartupPolicy():
+          final walRecovery = await supervisor.recover(effectiveContext);
+          if (walRecovery.isErr) {
+            throw walRecovery.errorOrNull!;
+          }
+          await idempotencyStore.compactOlderThan(
+            idempotencyTtl,
+            context: effectiveContext,
+          );
+        case DeferRecoveryPolicy():
+          break;
       }
       final pendingTasks = recovery is RecoverOnStartupPolicy
           ? (await taskStorage.listIncompleteTasks())
@@ -808,6 +847,7 @@ final class ZuraffaBootstrap {
           intentRegistry: intentRegistry,
           walJournal: walJournal,
           supervisor: supervisor,
+          startedModules: startedModules,
           startupTaskRecoveryResults: resumeOutcomes,
           startupReport: startupReport,
           syncTransport: sync,
@@ -816,6 +856,13 @@ final class ZuraffaBootstrap {
         ),
       );
     } on Object catch (error, stackTrace) {
+      for (final startedModule in startedModules.reversed) {
+        try {
+          await startedModule.stop();
+        } on Object {
+          // Isolated: one failing stop must not skip the rest.
+        }
+      }
       await closeStorage();
       return Err<ZuraffaBootstrap, AppFailure>(
         AppFailure.from(error, stackTrace),
@@ -906,13 +953,125 @@ final class ZuraffaBootstrap {
     );
   }
 
+  /// Orders [modules] so every dependency starts before its dependents.
+  ///
+  /// A duplicate id, a `dependsOn` naming no declared module, or a
+  /// dependency cycle is a typed [AppFailure], never a raw throw.
+  static Result<List<ZfaModule>, AppFailure> _sortModules(
+    List<ZfaModule> modules,
+  ) {
+    final byId = <String, ZfaModule>{};
+    for (final module in modules) {
+      if (byId.containsKey(module.id)) {
+        return Err<List<ZfaModule>, AppFailure>(
+          _moduleFailure(
+            'Duplicate ZfaModule id "' + module.id + '"',
+            'bootstrap.module_duplicate_id',
+          ),
+        );
+      }
+      byId[module.id] = module;
+    }
+    for (final module in modules) {
+      for (final dependency in module.dependsOn) {
+        if (!byId.containsKey(dependency)) {
+          return Err<List<ZfaModule>, AppFailure>(
+            _moduleFailure(
+              'ZfaModule "' +
+                  module.id +
+                  '" depends on missing module "' +
+                  dependency +
+                  '"',
+              'bootstrap.module_missing_dependency',
+            ),
+          );
+        }
+      }
+    }
+    final sorted = <ZfaModule>[];
+    final visited = <String>{};
+    final visiting = <String>{};
+    Result<void, AppFailure> visit(ZfaModule module) {
+      if (visited.contains(module.id)) {
+        return const Ok<void, AppFailure>(null);
+      }
+      if (!visiting.add(module.id)) {
+        return Err<void, AppFailure>(
+          _moduleFailure(
+            'ZfaModule dependency cycle through "' + module.id + '"',
+            'bootstrap.module_cycle',
+          ),
+        );
+      }
+      for (final dependency in module.dependsOn) {
+        final failure = visit(byId[dependency]!).errorOrNull;
+        if (failure != null) {
+          return Err<void, AppFailure>(failure);
+        }
+      }
+      visiting.remove(module.id);
+      visited.add(module.id);
+      sorted.add(module);
+      return const Ok<void, AppFailure>(null);
+    }
+
+    for (final module in modules) {
+      final failure = visit(module).errorOrNull;
+      if (failure != null) {
+        return Err<List<ZfaModule>, AppFailure>(failure);
+      }
+    }
+    return Ok<List<ZfaModule>, AppFailure>(
+      List<ZfaModule>.unmodifiable(sorted),
+    );
+  }
+
+  static AppFailure _moduleFailure(String message, String code) {
+    return AppFailure.policyDenied(
+      message:
+          message +
+          ' --> fix: give every ZfaModule a unique id and declare '
+              'only existing ids in dependsOn.',
+      code: code,
+    );
+  }
+
   Future<void> dispose() async {
     if (_disposed) {
       return;
     }
     _disposed = true;
+    for (final module in _startedModules.reversed) {
+      try {
+        await module.stop();
+      } on Object {
+        // Isolated: one failing stop must not skip the rest.
+      }
+    }
     await _closeStorage();
   }
+}
+
+/// A composition unit of the durable substrate: descriptors and an
+/// ordered async lifecycle.
+///
+/// [registerDescriptors] runs before the store is built, [start] runs
+/// after store hydration and before recovery, and [stop] unwinds in
+/// reverse start order. [stop] is idempotent and never throws.
+abstract class ZfaModule {
+  const ZfaModule();
+
+  String get id;
+  Set<String> get dependsOn {
+    return const <String>{};
+  }
+
+  void registerDescriptors(ZfaTypeRegistry registry) {}
+  Future<Result<void, AppFailure>> start(ZfaContext context) async {
+    return const Ok<void, AppFailure>(null);
+  }
+
+  Future<void> stop() async {}
 }
 
 /// The identity this process leases durable work under.
