@@ -4,6 +4,7 @@ import 'package:zuraffa_codegen/src/core/ast/entity_field_resolver.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/package/package_plugin.dart';
 
 /// `pluginFromStep` is the adapter between a [MakeStep] and a concrete plugin
 /// (zuraffa_codegen#124). An unknown or unwired plugin must fail loudly with
@@ -250,6 +251,40 @@ void main() {
       );
     });
 
+    test('builds a package plugin from the step payload', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'package',
+          spec: const {'name': 'demo', 'mode': 'zfa.package_mode'},
+        ),
+      );
+      expect(plugin, isA<PackagePlugin>());
+      final package = (plugin as PackagePlugin).package;
+      expect(package.name, 'demo');
+      expect(package.mode, 'zfa.package_mode');
+    });
+
+    test('defaults the package mode when the payload omits it', () {
+      final plugin = pluginFromStep(
+        MakeStep(plugin: 'package', target: 'notes_package', spec: const {}),
+      ) as PackagePlugin;
+      expect(plugin.package.name, 'notes_package');
+      expect(plugin.package.mode, 'zfa.package_mode');
+    });
+
+    test('throws when a package step names no package', () {
+      expect(
+        () => pluginFromStep(MakeStep(plugin: 'package')),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('needs a package name'),
+          ),
+        ),
+      );
+    });
+
     test('throws when an unwired plugin is named', () {
       expect(
         () => pluginFromStep(MakeStep(plugin: 'mystery', target: 'Product')),
@@ -257,7 +292,7 @@ void main() {
           isA<CliUsageException>().having(
             (e) => e.message,
             'message',
-            contains('not wired'),
+            allOf(contains('not wired'), isNot(contains('#124'))),
           ),
         ),
       );

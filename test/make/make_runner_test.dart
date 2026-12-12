@@ -293,6 +293,25 @@ void main() {
     },
   );
 
+  test('plans a package scaffold step', () async {
+    final outcome = await runMake(
+      steps: [
+        MakeStep(
+          plugin: 'package',
+          spec: const {'name': 'demo', 'mode': 'zfa.package_mode'},
+        ),
+      ],
+      root: temp.path,
+      dryRun: true,
+    );
+
+    expect(outcome.exitCode, ExitProtocol.success);
+    expect(outcome.operations.map((o) => o.path), [
+      'lib/src/package/demo_package.dart',
+    ]);
+    expect(outcome.operations.single.content, contains('DemoPackage'));
+  });
+
   group('makeOutcomeJson', () {
     test('is machine-readable', () {
       const outcome = MakeOutcome(

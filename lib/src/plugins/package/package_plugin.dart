@@ -1,4 +1,4 @@
-/// The package SDK plugin (ZCG-010 / issue #44) — `zfa package create`.
+/// The package SDK plugin (ZCG-010 / issue #44) — `zfa make package`.
 ///
 /// Scaffolds a reusable Zuraffa v8 package: a `<Name>Package` class carrying
 /// its `zfa.package_mode`.
@@ -14,8 +14,11 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import '../../core/builder/code_builder_factory.dart';
+import '../../core/builder/shared/naming.dart';
+import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
+import '../../core/transaction/file_operation.dart';
 
 /// One reusable package the plugin scaffolds.
 class PackageSpec {
@@ -41,7 +44,7 @@ class PackagePlugin extends ZuraffaCodegenPlugin {
   String get id => 'package';
 
   @override
-  String get name => 'Package plugin (zfa package create SDK scaffold)';
+  String get name => 'Package plugin (zfa make package SDK scaffold)';
 
   @override
   Set<Capability> get provides => const {};
@@ -69,6 +72,14 @@ class PackagePlugin extends ZuraffaCodegenPlugin {
   /// Emits the package scaffold as a standalone compilation unit.
   String emit() =>
       CodeBuilderFactory.emit(Library((b) => b..body.add(packageClass())));
+
+  @override
+  Future<GenerationPlan> plan(GenerationContext context) async {
+    final path = 'lib/src/package/${snakeCase(package.name)}_package.dart';
+    return GenerationPlan(
+      operations: [FileOperation.create(path: path, content: emit())],
+    );
+  }
 
   static String _pascal(String snake) {
     final parts = snake.split(RegExp(r'[_\-]+'));

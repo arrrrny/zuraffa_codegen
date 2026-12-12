@@ -21,6 +21,7 @@ import '../core/plugin_system/plugin_interface.dart';
 import '../plugins/di/di_plugin.dart';
 import '../plugins/entity/entity_plugin.dart';
 import '../plugins/entity_descriptor.dart';
+import '../plugins/package/package_plugin.dart';
 import '../plugins/repository/repository_plugin.dart';
 import '../plugins/state/state_plugin.dart';
 import '../plugins/usecase/usecase_plugin.dart';
@@ -51,10 +52,23 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
       return StatePlugin(target: _requireTarget(step));
     case 'di':
       return DiPlugin(entities: [_diEntity(step)]);
+    case 'package':
+      final name = _trimmed(step.spec['name']) ?? step.target;
+      if (name == null) {
+        throw CliUsageException(
+          'step "${step.label}" needs a package name: pass '
+          '--spec \'{"name":"demo"}\' or a target (`package:demo`)',
+        );
+      }
+      return PackagePlugin(
+        package: PackageSpec(
+          name: name,
+          mode: _trimmed(step.spec['mode']) ?? 'zfa.package_mode',
+        ),
+      );
     default:
       throw CliUsageException(
-        'plugin "${step.plugin}" is not wired for `make` yet '
-        '(tracked in zuraffa_codegen#124)',
+        'plugin "${step.plugin}" is not wired for `make` yet',
       );
   }
 }
