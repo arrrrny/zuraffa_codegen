@@ -24,7 +24,7 @@ void main() {
     entities: [
       EntitySpec(
         name: 'User',
-        principalKey: 'id',
+        principalKey: ['id'],
         fields: const [
           PatternField(name: 'id', type: 'String'),
           PatternField(name: 'name', type: 'String'),
@@ -80,7 +80,7 @@ void main() {
       entities: [
         EntitySpec(
           name: 'Counter',
-          principalKey: 'id',
+          principalKey: ['id'],
           fields: const [PatternField(name: 'id', type: 'String')],
           intents: [
             IntentSpec(name: 'Ping', fields: const [], replaySafe: true),
@@ -232,6 +232,102 @@ void main() {
     expect(
       test.content,
       isNot(contains("import 'package:flutter_test/flutter_test.dart';")),
+    );
+  });
+
+  group('versioned entity (issue #525)', () {
+    test('emits schemaVersion and migrateWireName on @ZorphyEntity and '
+        'imports the named upcaster', () async {
+      final fileSystem = InMemoryFileSystem()
+        ..seed('pubspec.yaml', 'name: browser_core\n');
+      final plugin = EntityPlugin(
+        entities: [
+          EntitySpec(
+            name: 'Profile',
+            principalKey: ['profileId'],
+            fields: const [PatternField(name: 'profileId', type: 'String')],
+            schemaVersion: 2,
+            migrateWireName: 'migrateProfile',
+          ),
+        ],
+      );
+      final content = (await plugin.plan(
+        GenerationContext.create(fileSystem: fileSystem),
+      )).operations.first.content!;
+      expect(content, contains('@ZorphyEntity('));
+      expect(content, contains('principalKey: #profileId,'));
+      expect(content, contains('schemaVersion: 2,'));
+      expect(content, contains('migrateWireName: #migrateProfile,'));
+      expect(
+        content,
+        contains(
+          "import 'package:browser_core/migrations/profile_migrate.dart';",
+        ),
+      );
+    });
+
+    test(
+      'imports the upcaster relatively when the package name is unknown',
+      () async {
+        final plugin = EntityPlugin(
+          entities: [
+            EntitySpec(
+              name: 'Profile',
+              principalKey: ['profileId'],
+              fields: const [PatternField(name: 'profileId', type: 'String')],
+              schemaVersion: 2,
+              migrateWireName: 'migrateProfile',
+            ),
+          ],
+        );
+        final content = (await plugin.plan(context()))
+            .operations
+            .first
+            .content!;
+        expect(
+          content,
+          contains("import '../../../../migrations/profile_migrate.dart';"),
+        );
+      },
+    );
+
+    test(
+      'omits the versioning arguments when the spec declares none',
+      () async {
+        final content = (await plugin.plan(context()))
+            .operations
+            .first
+            .content!;
+        expect(content, contains('@ZorphyEntity(principalKey: #id)'));
+        expect(content, isNot(contains('schemaVersion')));
+        expect(content, isNot(contains('migrateWireName')));
+      },
+    );
+
+    test(
+      'never emits the entity-only versioning arguments on a value',
+      () async {
+        final plugin = EntityPlugin(
+          entities: [
+            EntitySpec(
+              name: 'Money',
+              archetype: ZorphyArchetype.value,
+              fields: const [PatternField(name: 'cents', type: 'int')],
+              schemaVersion: 2,
+              migrateWireName: 'migrateMoney',
+            ),
+          ],
+        );
+        final content = (await plugin.plan(context()))
+            .operations
+            .first
+            .content!;
+        expect(content, isNot(contains('schemaVersion')));
+        expect(content, isNot(contains('migrateWireName')));
+        // The upcaster import follows the annotation: a non-entity archetype
+        // never references it (#525).
+        expect(content, isNot(contains('migrations/money_migrate.dart')));
+      },
     );
   });
 
@@ -528,6 +624,38 @@ void main() {
       final plan = await plugin.plan(context());
       expect(plan.diagnostics, isEmpty);
     });
+  });
+
+  group('composite principal key (issue #537)', () {
+    test(
+      'emits the zorphy list form for an identity spanning fields',
+      () async {
+        final plugin = EntityPlugin(
+          entities: [
+            EntitySpec(
+              name: 'CookieRecord',
+              principalKey: const ['profileId', 'domain', 'path', 'name'],
+              fields: const [
+                PatternField(name: 'profileId', type: 'String'),
+                PatternField(name: 'domain', type: 'String'),
+                PatternField(name: 'path', type: 'String'),
+                PatternField(name: 'name', type: 'String'),
+              ],
+            ),
+          ],
+        );
+        final content = (await plugin.plan(context()))
+            .operations
+            .first
+            .content!;
+        expect(
+          content,
+          contains(
+            '@ZorphyEntity(principalKey: [#profileId, #domain, #path, #name])',
+          ),
+        );
+      },
+    );
   });
 }
 

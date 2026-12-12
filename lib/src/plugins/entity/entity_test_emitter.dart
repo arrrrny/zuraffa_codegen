@@ -36,16 +36,35 @@ class EntityTestTarget {
     required this.name,
     this.principalKey,
     this.fields = const [],
+    this.schemaVersion,
+    this.migrateWireName,
   });
 
   /// The entity class name, without the `$` prefix (e.g. `'User'`).
   final String name;
 
-  /// The principal-key field name, or `null` for an entity that declares none.
-  final String? principalKey;
+  /// The principal-key field names in declaration order, or `null` for an
+  /// entity that declares none.
+  ///
+  /// One name is a scalar identity; several are the composite key zorphy
+  /// describes as a record typedef (issue #537).
+  final List<String>? principalKey;
 
   /// The entity's fields, in declaration order.
   final List<PatternField> fields;
+
+  /// The entity's wire schema version, or `null` when it is unversioned.
+  ///
+  /// A versioned entity gets a row pinning the descriptor's version and the
+  /// forward-version boundary rejection (#525).
+  final int? schemaVersion;
+
+  /// The upcaster symbol the descriptor wires, or `null` when the entity
+  /// declares none.
+  ///
+  /// A named upcaster gets a row proving the descriptor carries it and that a
+  /// wire map persisted by an older version decodes through it (#525).
+  final String? migrateWireName;
 }
 
 /// Emits the `<entity>_test.dart` paired with an emitted entity library.
@@ -127,6 +146,8 @@ class EntityTestEmitter {
       if (entity.fields.isNotEmpty) _patchTest(entity),
       if (entity.fields.isNotEmpty) _lensTest(entity),
       _wireRoundTripTest(entity),
+      if (entity.schemaVersion != null) _schemaVersionTest(entity),
+      if (entity.migrateWireName != null) _upcastTest(entity),
       if (required != null) _corruptWireTest(entity, required),
     ];
     return _ref('group')
@@ -138,22 +159,38 @@ class EntityTestEmitter {
   /// seeded instance encodes to it.
   Code _principalKeyTest(EntityTestTarget entity) {
     final name = entity.name;
-    final key = entity.principalKey!;
+    final keys = entity.principalKey!;
     final baseline = refer('baseline');
     final descriptor = refer(name).property('descriptor');
+    final fields = descriptor.property('principalKeyFields');
     return _test('descriptor carries the principal key', [
       _declare('baseline', _mockSingle(name)),
-      _expect(
-        descriptor
-            .property('principalKeyFields')
-            .property('single')
-            .property('name'),
-        literalString(key),
-      ),
-      _expect(baseline.property('principalKey'), baseline.property(key)),
+      // A composite key has several fields: `.single` would throw at runtime,
+      // so the row pins the count and both ends of the declared order instead.
+      if (keys.length == 1)
+        _expect(
+          fields.property('single').property('name'),
+          literalString(keys.single),
+        )
+      else ...[
+        _expect(fields.property('length'), literalNum(keys.length)),
+        _expect(
+          fields.property('first').property('name'),
+          literalString(keys.first),
+        ),
+        _expect(
+          fields.property('last').property('name'),
+          literalString(keys.last),
+        ),
+      ],
+      if (keys.length == 1)
+        _expect(
+          baseline.property('principalKey'),
+          baseline.property(keys.single),
+        ),
       _expect(
         _invoke(descriptor, 'encodeKey', [baseline]),
-        literalMap({key: baseline.property(key)}),
+        literalMap({for (final key in keys) key: baseline.property(key)}),
       ),
       _expect(
         _invoke(descriptor, 'validateKey', [baseline]).property('isOk'),
@@ -164,8 +201,11 @@ class EntityTestEmitter {
         _invoke(descriptor, 'keyDigest', [_mockSingle(name)]),
       ),
       _expect(
-        _invoke(descriptor, 'keyComponent', [baseline, literalString(key)]),
-        baseline.property(key),
+        _invoke(descriptor, 'keyComponent', [
+          baseline,
+          literalString(keys.first),
+        ]),
+        baseline.property(keys.first),
       ),
     ]);
   }
@@ -268,6 +308,56 @@ class EntityTestEmitter {
     ]);
   }
 
+  /// The version row: the descriptor carries the declared schema version, and
+  /// a wire map persisted by a NEWER version is a boundary rejection rather
+  /// than a silent decode (#525).
+  Code _schemaVersionTest(EntityTestTarget entity) {
+    final name = entity.name;
+    final version = entity.schemaVersion!;
+    final wire = refer('wire');
+    return _test('fromWire rejects a forward schemaVersion', [
+      _expect(
+        refer(name).property('descriptor').property('schemaVersion'),
+        literalNum(version),
+      ),
+      _declare('wire', _invoke(_mockSingle(name), 'toWire')),
+      wire
+          .index(literalString('schemaVersion'))
+          .assign(literalNum(version + 1))
+          .statement,
+      _expect(
+        _invoke(refer(name), 'fromWire', [wire]).property('isOk'),
+        _matcher('isFalse'),
+      ),
+    ]);
+  }
+
+  /// The upcast row: the descriptor wires the declared upcaster, and a wire
+  /// map persisted by an OLDER version decodes through it instead of being
+  /// rejected (#525).
+  Code _upcastTest(EntityTestTarget entity) {
+    final name = entity.name;
+    final version = entity.schemaVersion ?? 1;
+    final wire = refer('wire');
+    return _test('fromWire upcasts a persisted schemaVersion', [
+      _expect(
+        refer(name).property('descriptor').property('migrateWire'),
+        _matcher('isNotNull'),
+      ),
+      if (version > 1) ...[
+        _declare('wire', _invoke(_mockSingle(name), 'toWire')),
+        wire
+            .index(literalString('schemaVersion'))
+            .assign(literalNum(version - 1))
+            .statement,
+        _expect(
+          _invoke(refer(name), 'fromWire', [wire]).property('isOk'),
+          _matcher('isTrue'),
+        ),
+      ],
+    ]);
+  }
+
   /// The rejection row: a required field removed from a valid wire map is a
   /// boundary error, never a throw.
   Code _corruptWireTest(EntityTestTarget entity, String field) {
@@ -288,10 +378,12 @@ class EntityTestEmitter {
   /// only nullable fields has no required key to remove).
   String? _requiredField(EntityTestTarget entity) {
     bool required(PatternField field) => !field.type.trim().endsWith('?');
-    final key = entity.principalKey;
-    if (key != null) {
-      for (final field in entity.fields) {
-        if (field.name == key && required(field)) return key;
+    final keys = entity.principalKey;
+    if (keys != null) {
+      for (final key in keys) {
+        for (final field in entity.fields) {
+          if (field.name == key && required(field)) return key;
+        }
       }
     }
     for (final field in entity.fields) {

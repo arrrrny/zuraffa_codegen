@@ -158,6 +158,81 @@ void main() {
     expect(outcome.diagnostics.join('\n'), isNot(contains('transitive')));
   });
 
+  test(
+    'a closure reuses an entity already on disk instead of re-emitting it',
+    () async {
+      // zuraffa_codegen#540: `repository:X --store --sync` needs a `fields`
+      // spec for the outbox key type, and the capability closure then
+      // synthesizes `entity:X` with fields to emit. When the entity was
+      // already generated, that synthesized step re-plans the same files and
+      // the atomic transaction rolls the whole run back on the conflict.
+      final seeded = await runMake(
+        steps: [parseStepToken('entity:Product')],
+        root: temp.path,
+      );
+      expect(seeded.exitCode, ExitProtocol.success);
+
+      final outcome = await runMake(
+        steps: [
+          MakeStep(
+            plugin: 'repository',
+            target: 'Product',
+            spec: const {
+              'store': true,
+              'sync': true,
+              'persistence': 'sqlite',
+              'fields': {'id': 'String'},
+            },
+          ),
+        ],
+        root: temp.path,
+      );
+
+      expect(outcome.exitCode, ExitProtocol.success);
+      expect(
+        outcome.diagnostics.join('\n'),
+        contains('reused existing entity:Product'),
+      );
+      final paths = outcome.operations.map((o) => o.path);
+      expect(
+        paths,
+        isNot(contains('lib/src/domain/entities/product/product.dart')),
+        reason: 'an existing entity is reused, never re-emitted',
+      );
+      expect(
+        paths,
+        contains('lib/src/domain/repositories/product_repository.dart'),
+      );
+      expect(
+        paths,
+        contains('lib/src/data/datasources/store_product_data_source.dart'),
+      );
+    },
+  );
+
+  test(
+    'an operator-named entity step still conflicts with an existing file',
+    () async {
+      final seeded = await runMake(
+        steps: [parseStepToken('entity:Product')],
+        root: temp.path,
+      );
+      expect(seeded.exitCode, ExitProtocol.success);
+
+      final outcome = await runMake(
+        steps: [parseStepToken('entity:Product')],
+        root: temp.path,
+      );
+
+      expect(
+        outcome.exitCode,
+        isNot(ExitProtocol.success),
+        reason: 'reuse is a closure behaviour, never an operator override',
+      );
+      expect(outcome.lines.join('\n'), contains('conflict:'));
+    },
+  );
+
   test('orders a chain by capability, not argument order', () async {
     final outcome = await runMake(
       steps: [

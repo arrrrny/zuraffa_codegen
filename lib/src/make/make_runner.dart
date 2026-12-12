@@ -18,6 +18,7 @@ import 'package:path/path.dart' as p;
 
 import '../cli/cli_runner.dart';
 import '../core/builder/shared/naming.dart';
+import '../core/context/file_system.dart';
 import '../core/generation/generation_context.dart';
 import '../core/plugin_system/capability.dart';
 import '../core/plugin_system/default_registry.dart';
@@ -66,14 +67,14 @@ Future<MakeOutcome> runMake({
   final registry = zfaDefaultRegistry();
   final diagnostics = <String>[];
 
-  final resolved = _withCapabilityClosure(
+  final closure = _withCapabilityClosure(
     steps,
     registry: registry,
     withDeps: withDeps,
     diagnostics: diagnostics,
     root: root,
   );
-  final ordered = _order(resolved, registry: registry);
+  final ordered = _order(closure.steps, registry: registry);
 
   final context = GenerationContext.create(
     root: root,
@@ -91,6 +92,24 @@ Future<MakeOutcome> runMake({
     });
     final plugin = pluginFromStep(step, root: root);
     final plan = await plugin.plan(context);
+    // A closure-synthesized step exists only to satisfy a capability. When its
+    // planned creates already exist on disk the capability is satisfied, so the
+    // step is a no-op: re-planning it would make the atomic transaction roll
+    // the whole run back on a conflict (zuraffa_codegen#540). An operator-named
+    // step keeps the conflict semantics — an existing file there is an error.
+    if (closure.synthesized.contains(step.plugin)) {
+      final existing = _existingCreateTargets(
+        plan.operations,
+        context.fileSystem,
+      );
+      if (existing.isNotEmpty) {
+        diagnostics.add(
+          'reused existing ${step.label} '
+          '(${existing.join(', ')} already on disk)',
+        );
+        continue;
+      }
+    }
     // Gate 1 — non-empty plan (zuraffa_codegen#126). A 0-op plan without a
     // per-plugin opt-in is a fail-closed misuse, not a silent success: the
     // typed EmptyPlanException carries the fix line the CLI funnel renders.
@@ -179,14 +198,20 @@ List<String> _planLines(
 }
 
 /// Adds the transitive capability closure of [steps].
-List<MakeStep> _withCapabilityClosure(
+///
+/// The returned [synthesized] set names the plugins the closure added (never an
+/// operator-named one), so the runner can treat an already-satisfied dependency
+/// as a no-op instead of re-planning it (zuraffa_codegen#540).
+({List<MakeStep> steps, Set<String> synthesized}) _withCapabilityClosure(
   List<MakeStep> steps, {
   required PluginRegistry registry,
   required bool withDeps,
   required List<String> diagnostics,
   String? root,
 }) {
-  if (!withDeps) return steps;
+  if (!withDeps) {
+    return (steps: steps, synthesized: const <String>{});
+  }
   final providerByCapability = <Capability, String>{};
   final dependsById = <String, Set<Capability>>{};
   for (final plugin in registry.plugins) {
@@ -198,6 +223,7 @@ List<MakeStep> _withCapabilityClosure(
 
   final byPlugin = {for (final step in steps) step.plugin: step};
   final synthesized = <String>[];
+  final synthesizedPlugins = <String>{};
   final queue = [...steps];
   while (queue.isNotEmpty) {
     final step = queue.removeLast();
@@ -219,6 +245,7 @@ List<MakeStep> _withCapabilityClosure(
         spec: synthesizedSpecFor(added),
       );
       synthesized.add(added.label);
+      synthesizedPlugins.add(provider);
       queue.add(byPlugin[provider]!);
     }
   }
@@ -227,8 +254,22 @@ List<MakeStep> _withCapabilityClosure(
       'added transitive dependency ${synthesized.join(', ')} (--with-deps)',
     );
   }
-  return [...byPlugin.values];
+  return (steps: [...byPlugin.values], synthesized: synthesizedPlugins);
 }
+
+/// The planned create targets of [operations] that already exist on disk.
+///
+/// Only `create` operations count: an `update`/`append`/`delete` was planned
+/// from a file the planner already read, so it is not a conflict.
+List<String> _existingCreateTargets(
+  List<FileOperation> operations,
+  FileSystem fileSystem,
+) => [
+  for (final operation in operations)
+    if (operation.type == FileOperationType.create &&
+        fileSystem.existsSync(operation.path))
+      operation.path,
+];
 
 /// Whether the artifact a synthesized [plugin] step for [target] would emit is
 /// already on disk under [root].

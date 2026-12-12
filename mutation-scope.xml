@@ -59,6 +59,7 @@
     <file>lib/src/make/make_step.dart</file>
     <file>lib/src/make/type_library_resolver.dart</file>
     <file>lib/src/mutation/mutation_gate.dart</file>
+    <file>lib/src/plugins/agent_tools/agent_tools_plugin.dart</file>
     <file>lib/src/plugins/cache/cache_plugin.dart</file>
     <file>lib/src/plugins/controller/controller_plugin.dart</file>
     <file>lib/src/plugins/datasource/datasource_plugin.dart</file>
