@@ -610,7 +610,11 @@ final class DiBootstrapFactory {
       ..body = const Code(
         "final boot = File('/proc/sys/kernel/random/boot_id');\n"
         'if (boot.existsSync()) {\n'
-        '  return boot.readAsStringSync().trim();\n'
+        '  try {\n'
+        '    return boot.readAsStringSync().trim();\n'
+        '  } on FileSystemException {\n'
+        '    // procfs masked/unreadable: use the boot-unique fallback below.\n'
+        '  }\n'
         '}\n'
         'return DateTime.now().microsecondsSinceEpoch.toRadixString(16);',
       );
@@ -657,18 +661,20 @@ final class DiBootstrapFactory {
   /// released, never a raw `StateError` / `UnsupportedError` thrown from
   /// generated code.
   ///
-  /// Every recovery time read goes through `ZfaContext.clock`, so a proof
-  /// passing a `ZfaVirtualClock` drives recovery deterministically instead of
-  /// waiting on wall time (#493).
+  /// Every recovery duration read goes through `ZfaContext.clock`, so a proof
+  /// passing a `ZfaVirtualClock` drives the recorded times deterministically.
+  /// The per-task deadline is a real-time bound (`Future.timeout` schedules a
+  /// real timer), which #493 leaves explicit rather than overstating the change.
   Method _runMethod(DiBootstrapSpec spec) => Method((m) {
     m
       ..docs.add(
         '/// Composes the application root and resumes interrupted durable '
         'work.\n'
         '///\n'
-        '/// Recovery time is read from `ZfaContext.clock`, so passing a\n'
-        '/// `ZfaVirtualClock` drives it deterministically with no wall-clock\n'
-        '/// timer (#493).',
+        '/// Recovery durations are read from `ZfaContext.clock`, so passing a\n'
+        '/// `ZfaVirtualClock` drives them deterministically. The per-task\n'
+        '/// deadline is still a real-time bound (`Future.timeout` schedules a\n'
+        '/// real timer) (#493).',
       )
       ..name = 'run'
       ..static = true
@@ -975,10 +981,11 @@ final class DiBootstrapFactory {
     '                  },',
     '                );',
     '          } finally {',
+    '            final taskElapsedMillis = effectiveContext.clock.now',
+    '                .difference(taskStartedAt)',
+    '                .inMilliseconds;',
     '            durationsMillis[record.taskId] =',
-    '                effectiveContext.clock.now',
-    '                    .difference(taskStartedAt)',
-    '                    .inMilliseconds;',
+    '                taskElapsedMillis < 0 ? 0 : taskElapsedMillis;',
     '          }',
     '        }),',
     '    ],',
@@ -1050,14 +1057,15 @@ final class DiBootstrapFactory {
     '  final syncOutboxPending = sync == null',
     '      ? 0',
     '      : (await outboxStorage.readPending()).length;',
+    '  final elapsedMillis =',
+    '      effectiveContext.clock.now.difference(startedAt).inMilliseconds;',
     '  final startupReport = ZfaStartupReport(',
     '    recoveredTasks: recoveredTasks,',
     '    failedRecoveries: failedRecoveries,',
     '    waitingTasks: waitingTasks,',
     '    hydratedEntities: hydratedEntities,',
     '    syncOutboxPending: syncOutboxPending,',
-    '    durationMillis:',
-    '        effectiveContext.clock.now.difference(startedAt).inMilliseconds,',
+    '    durationMillis: elapsedMillis < 0 ? 0 : elapsedMillis,',
     '  );',
     '  return Ok<${spec.className}, AppFailure>(',
     '    ${spec.className}._(',
