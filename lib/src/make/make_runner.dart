@@ -67,7 +67,6 @@ Future<MakeOutcome> runMake({
     steps,
     registry: registry,
     withDeps: withDeps,
-    diagnostics: diagnostics,
   );
   final ordered = _order(closure.steps, registry: registry);
 
@@ -87,10 +86,11 @@ Future<MakeOutcome> runMake({
     });
     final plugin = pluginFromStep(step, root: root);
     final plan = await plugin.plan(context);
-    // A closure-synthesized step exists only to satisfy a capability. When its
-    // planned creates already exist on disk the capability is satisfied, so the
-    // step is a no-op: re-planning it would make the atomic transaction roll
-    // the whole run back on a conflict (zuraffa_codegen#540). An operator-named
+    // A closure-synthesized step exists only to satisfy a capability. Its
+    // planned creates that already exist on disk are dropped operation by
+    // operation: re-emitting one would make the atomic transaction roll the
+    // whole run back on a conflict (zuraffa_codegen#540), while the remaining
+    // operations still repair a half-generated artifact. An operator-named
     // step keeps the conflict semantics — an existing file there is an error.
     var plannedOperations = plan.operations;
     var fullyReused = false;
@@ -100,10 +100,7 @@ Future<MakeOutcome> runMake({
         context.fileSystem,
       );
       if (existing.isNotEmpty) {
-        diagnostics.add(
-          'reused existing ${step.label} '
-          '(${existing.join(', ')} already on disk)',
-        );
+        diagnostics.add('reused existing ${step.label} (--with-deps)');
         // Reuse is per artifact, never per step (zuraffa_codegen#543): an
         // entity library that exists while its paired test does not must
         // still emit the test. Drop only the creates already on disk, and
@@ -115,6 +112,10 @@ Future<MakeOutcome> runMake({
               operation,
         ];
         fullyReused = plannedOperations.isEmpty;
+      } else {
+        diagnostics.add(
+          'added transitive dependency ${step.label} (--with-deps)',
+        );
       }
     }
     // Gate 1 — non-empty plan (zuraffa_codegen#126). A 0-op plan without a
@@ -210,13 +211,13 @@ List<String> _planLines(
 /// Adds the transitive capability closure of [steps].
 ///
 /// The returned [synthesized] set names the plugins the closure added (never an
-/// operator-named one), so the runner can treat an already-satisfied dependency
-/// as a no-op instead of re-planning it (zuraffa_codegen#540).
+/// operator-named one), so the runner can decide from the step's own planned
+/// operations whether a dependency is already satisfied instead of re-planning
+/// it (zuraffa_codegen#540).
 ({List<MakeStep> steps, Set<String> synthesized}) _withCapabilityClosure(
   List<MakeStep> steps, {
   required PluginRegistry registry,
   required bool withDeps,
-  required List<String> diagnostics,
 }) {
   if (!withDeps) {
     return (steps: steps, synthesized: const <String>{});
@@ -231,7 +232,6 @@ List<String> _planLines(
   }
 
   final byPlugin = {for (final step in steps) step.plugin: step};
-  final synthesized = <String>[];
   final synthesizedPlugins = <String>{};
   final queue = [...steps];
   while (queue.isNotEmpty) {
@@ -239,24 +239,16 @@ List<String> _planLines(
     for (final capability in dependsById[step.plugin] ?? const <Capability>{}) {
       final provider = providerByCapability[capability];
       if (provider == null || byPlugin.containsKey(provider)) continue;
-      final added = MakeStep(
-        plugin: provider,
-        target: dependencyTargetFor(providerId: provider, step: step),
-      );
+      final target = dependencyTargetFor(providerId: provider, step: step);
+      final added = MakeStep(plugin: provider, target: target);
       byPlugin[provider] = MakeStep(
         plugin: added.plugin,
         target: added.target,
         spec: synthesizedSpecFor(added),
       );
-      synthesized.add(added.label);
       synthesizedPlugins.add(provider);
       queue.add(byPlugin[provider]!);
     }
-  }
-  if (synthesized.isNotEmpty) {
-    diagnostics.add(
-      'added transitive dependency ${synthesized.join(', ')} (--with-deps)',
-    );
   }
   return (steps: [...byPlugin.values], synthesized: synthesizedPlugins);
 }

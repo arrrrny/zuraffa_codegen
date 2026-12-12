@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/cli/app_command.dart';
 import 'package:zuraffa_codegen/src/cli/binary_staleness.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
@@ -101,7 +102,7 @@ void main() {
       );
     });
 
-    test('--force overwrites', () async {
+    test('--force composes over existing files', () async {
       writeManifest();
       File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync('name: mine\n');
 
@@ -110,6 +111,42 @@ void main() {
         File(p.join(temp.path, 'pubspec.yaml')).readAsStringSync(),
         contains('name: demo_app'),
       );
+    });
+
+    test(
+      '--force merges the pubspec instead of clobbering a Flutter manifest',
+      () async {
+        writeManifest();
+        File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync('''
+name: mine
+dependencies:
+  flutter:
+    sdk: flutter
+''');
+
+        expect(await run(['--force']), ExitProtocol.success);
+        final doc = loadYaml(
+          File(p.join(temp.path, 'pubspec.yaml')).readAsStringSync(),
+        ) as YamlMap;
+        final dependencies = doc['dependencies'] as YamlMap;
+
+        expect(dependencies['flutter'], containsPair('sdk', 'flutter'));
+        expect(dependencies['zuraffa'], startsWith('^8.'));
+        expect(doc['name'], 'demo_app');
+      },
+    );
+
+    test('--force writes nothing when the pubspec merge refuses', () async {
+      writeManifest();
+      File(p.join(temp.path, 'pubspec.yaml'))
+          .writeAsStringSync('name: mine\ndependencies: {http: ^1.0.0}\n');
+
+      expect(await run(['--force']), ExitProtocol.conflict);
+      expect(
+        File(p.join(temp.path, 'pubspec.yaml')).readAsStringSync(),
+        'name: mine\ndependencies: {http: ^1.0.0}\n',
+      );
+      expect(Directory(p.join(temp.path, 'lib')).existsSync(), isFalse);
     });
 
     test('--json prints the plan as one JSON document', () async {
