@@ -44,6 +44,7 @@ void main() {
   test('emits intent, use case, test scaffold and pack per tool', () async {
     final plan = await AgentToolsPlugin(packs: const [_pack]).plan(context());
     expect(plan.operations.map((operation) => operation.path), [
+      'lib/src/domain/agent_tools/zfa_agent_tool.dart',
       'lib/src/domain/intents/browser_open_intent.dart',
       'lib/src/domain/usecases/browser_open_use_case.dart',
       'test/domain/usecases/browser_open_use_case_test.dart',
@@ -115,7 +116,12 @@ void main() {
         'final class BrowserOpenUseCase extends ZfaUseCase<BrowserOpenIntent, String>',
       ),
     );
-    expect(useCase.content, contains('final ZfaAgentToolExecutor _executor;'));
+    expect(
+      useCase.content,
+      contains('final ZfaAgentToolExecutor<String> _executor;'),
+    );
+    expect(useCase.content, contains('BrowserOpenUseCase(this._executor);'));
+    expect(useCase.content, contains('Future<String> execute('));
     expect(
       useCase.content,
       contains(
@@ -124,42 +130,134 @@ void main() {
     );
   });
 
+  test('a tool already ending in UseCase keeps one suffix', () async {
+    const suffixed = AgentToolPackSpec(
+      name: 'Pack',
+      agent: 'agent',
+      description: 'd',
+      tools: [
+        AgentToolSpec(name: 'browser_open_use_case', description: 'Open.'),
+      ],
+    );
+    final operations = (await AgentToolsPlugin(
+      packs: const [suffixed],
+    ).plan(context())).operations;
+    expect(
+      operations.map((operation) => operation.path),
+      contains('lib/src/domain/usecases/browser_open_use_case.dart'),
+    );
+    final useCase = operations.firstWhere(
+      (operation) => operation.path.endsWith('browser_open_use_case.dart'),
+    );
+    expect(useCase.content, contains('final class BrowserOpenUseCase'));
+    expect(useCase.content, isNot(contains('BrowserOpenUseCaseUseCase')));
+  });
+
+  test('the executor seam is emitted once, outside every pack', () async {
+    final operations = (await AgentToolsPlugin(
+      packs: const [_pack],
+    ).plan(context())).operations;
+    final seams = operations.where(
+      (operation) =>
+          operation.path == 'lib/src/domain/agent_tools/zfa_agent_tool.dart',
+    );
+    expect(seams, hasLength(1));
+    final seam = seams.single;
+    expect(
+      seam.content,
+      contains('abstract interface class ZfaAgentToolExecutor<O> {'),
+    );
+    expect(seam.content, contains('Future<O> execute('));
+    expect(seam.content, contains('final class ZfaAgentToolDescriptor {'));
+    expect(
+      seam.content,
+      contains('final ZorphyIntentBase Function(Map<String, Object?>) decode;'),
+    );
+  });
+
+  test('the pack declares the descriptors and is a namespace', () async {
+    final operations = (await AgentToolsPlugin(
+      packs: const [_pack],
+    ).plan(context())).operations;
+    final pack = operations.firstWhere(
+      (operation) =>
+          operation.path ==
+          'lib/src/domain/agent_tools/zuraffa_browser_tool_pack.dart',
+    );
+    expect(
+      pack.content,
+      contains('abstract final class ZuraffaBrowserToolPack {'),
+    );
+    expect(pack.content, isNot(contains('class ZfaAgentToolExecutor')));
+    expect(pack.content, isNot(contains('class ZfaAgentToolDescriptor')));
+    expect(
+      pack.content,
+      contains('static const String name = \'zuraffa_browser\';'),
+    );
+    expect(
+      pack.content,
+      contains('BrowserOpenIntent.fromWire(arguments).getOrThrow()'),
+    );
+    expect(
+      pack.content,
+      contains('BrowserSnapshotIntent.fromWire(arguments).getOrThrow()'),
+    );
+  });
+
   test(
-    'the pack declares the executor seam and one decodable descriptor per tool',
+    'the pack scaffold decides the empty-map decode from nullability',
     () async {
+      const nullable = AgentToolPackSpec(
+        name: 'Pack',
+        agent: 'agent',
+        description: 'd',
+        tools: [
+          AgentToolSpec(
+            name: 'search',
+            description: 'Search.',
+            arguments: [PatternField(name: 'query', type: 'String?')],
+          ),
+        ],
+      );
       final operations = (await AgentToolsPlugin(
-        packs: const [_pack],
+        packs: const [nullable],
       ).plan(context())).operations;
-      final pack = operations.firstWhere(
+      final packTest = operations.firstWhere(
         (operation) =>
-            operation.path ==
-            'lib/src/domain/agent_tools/zuraffa_browser_tool_pack.dart',
+            operation.path == 'test/domain/agent_tools/pack_test.dart',
       );
-      expect(
-        pack.content,
-        contains('abstract interface class ZfaAgentToolExecutor {'),
-      );
-      expect(pack.content, contains('final class ZfaAgentToolDescriptor {'));
-      expect(
-        pack.content,
-        contains(
-          'final ZorphyIntentBase Function(Map<String, Object?>) decode;',
-        ),
-      );
-      expect(
-        pack.content,
-        contains('static const String name = \'zuraffa_browser\';'),
-      );
-      expect(
-        pack.content,
-        contains('BrowserOpenIntent.fromWire(arguments).getOrThrow()'),
-      );
-      expect(
-        pack.content,
-        contains('BrowserSnapshotIntent.fromWire(arguments).getOrThrow()'),
-      );
+      expect(packTest.content, contains('isA<SearchIntent>()'));
+      expect(packTest.content, isNot(contains('throwsStateError')));
+
+      final required =
+          (await AgentToolsPlugin(
+            packs: const [_pack],
+          ).plan(context())).operations.firstWhere(
+            (operation) =>
+                operation.path ==
+                'test/domain/agent_tools/zuraffa_browser_tool_pack_test.dart',
+          );
+      expect(required.content, contains('throwsStateError'));
+      expect(required.content, contains('isA<BrowserSnapshotIntent>()'));
     },
   );
+
+  test('the use-case scaffold proves the archetype is non-empty', () async {
+    final operations = (await AgentToolsPlugin(
+      packs: const [_pack],
+    ).plan(context())).operations;
+    final scaffold = operations.firstWhere(
+      (operation) =>
+          operation.path ==
+          'test/domain/usecases/browser_open_use_case_test.dart',
+    );
+    expect(scaffold.content, contains('expect(proof, isNotEmpty);'));
+    expect(
+      scaffold.content,
+      contains('implements ZfaAgentToolExecutor<String>'),
+    );
+    expect(scaffold.content, isNot(contains('expect(proof, isEmpty);')));
+  });
 
   test(
     'a known package name makes the scaffolds import package: URIs',
@@ -175,7 +273,7 @@ void main() {
         useCaseTest.content,
         contains(
           "import 'package:shopper/src/domain/agent_tools/"
-          "zuraffa_browser_tool_pack.dart';",
+          "zfa_agent_tool.dart';",
         ),
       );
       expect(
@@ -226,6 +324,37 @@ void main() {
       ),
     );
     expect(result.reasons, contains('"silent" declares no description'));
+  });
+
+  test('argument names and types are validated', () async {
+    const broken = AgentToolPackSpec(
+      name: 'Pack',
+      agent: 'agent',
+      description: 'd',
+      tools: [
+        AgentToolSpec(
+          name: 'open',
+          description: 'Open.',
+          arguments: [
+            PatternField(name: 'user-id', type: 'String'),
+            PatternField(name: 'query', type: ' '),
+          ],
+        ),
+      ],
+    );
+    final result = await AgentToolsPlugin(packs: const [broken])
+        .validate(PluginContext(generation: context(), capabilities: const {}));
+    expect(result.isValid, isFalse);
+    expect(
+      result.reasons,
+      contains(
+        '"open" declares argument "user-id", which is not a valid identifier',
+      ),
+    );
+    expect(
+      result.reasons,
+      contains('"open" declares argument "query" with no type'),
+    );
   });
 
   test('a pack with no tools is a validation problem', () async {

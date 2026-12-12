@@ -56,15 +56,19 @@ class AgentToolSpec {
   /// The command class name: the tool name in PascalCase plus `Intent`.
   String get intentName => '${_pascal(name)}Intent';
 
-  /// The use-case class name: the tool name in PascalCase plus `UseCase`.
-  String get useCaseName => '${_pascal(name)}UseCase';
+  /// The use-case class name: the tool name in PascalCase plus one `UseCase`.
+  ///
+  /// Resolved through [useCaseClassName] so the framework's suffix rule stays
+  /// in one place: a tool named `browser_open_use_case` keeps its single
+  /// suffix instead of growing a second one.
+  String get useCaseName => useCaseClassName(_pascal(name));
 
   /// The intent library path, e.g. `lib/src/domain/intents/browser_open_intent.dart`.
   String get intentPath =>
       'lib/src/domain/intents/${snakeCase(intentName)}.dart';
 
   /// The use-case library path, e.g.
-  /// `lib/src/domain/usecases/browser_open_usecase.dart`.
+  /// `lib/src/domain/usecases/browser_open_use_case.dart`.
   String get useCasePath =>
       'lib/src/domain/usecases/${snakeCase(useCaseName)}.dart';
 
@@ -74,6 +78,13 @@ class AgentToolSpec {
       '"$name" is not a valid tool name (expected a letter followed by '
           'letters, digits or "_")',
     if (description.trim().isEmpty) '"$name" declares no description',
+    for (final argument in arguments)
+      if (!_identifier.hasMatch(argument.name))
+        '"$name" declares argument "${argument.name}", which is not a valid '
+            'identifier',
+    for (final argument in arguments)
+      if (argument.type.trim().isEmpty)
+        '"$name" declares argument "${argument.name}" with no type',
   ];
 }
 
@@ -166,6 +177,8 @@ class AgentToolsPlugin extends ZuraffaCodegenPlugin {
     final emitter = _AgentToolEmitter(packageName: packageName);
     return GenerationPlan(
       operations: [
+        if (packs.isNotEmpty)
+          generatedFile(path: emitter.seamPath, spec: emitter.seamLibrary()),
         for (final pack in packs) ...[
           for (final tool in pack.tools) ...[
             generatedFile(
@@ -205,127 +218,31 @@ class _AgentToolEmitter {
 
   final _PackageName packageName;
 
-  /// The `@ZorphyIntent` command library for [tool].
-  Library intentLibrary(AgentToolSpec tool) {
-    final stem = p.basenameWithoutExtension(tool.intentPath);
-    return Library(
-      (b) => b
-        ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
-        ..directives.add(Directive.part('$stem.zorphy.dart'))
-        ..body.add(
-          Class(
-            (c) => c
-              ..name = '\$${tool.intentName}'
-              ..abstract = true
-              ..annotations.add(
-                refer(
-                  'ZorphyIntent',
-                  SpecUrls.zorphyAnnotation,
-                ).call(const [], {'replaySafe': literalBool(tool.replaySafe)}),
-              )
-              ..methods.addAll([
-                for (final field in tool.arguments)
-                  Method(
-                    (m) => m
-                      ..name = field.name
-                      ..type = MethodType.getter
-                      ..returns = refer(field.type),
-                  ),
-              ]),
-          ),
-        ),
-    );
-  }
+  /// The pack-independent seam library every pack and use case shares.
+  ///
+  /// It is emitted once per plan: a package with two packs would otherwise
+  /// declare `ZfaAgentToolExecutor` twice, and the two declarations are
+  /// different types that cannot be passed to each other's use cases.
+  String get seamPath => 'lib/src/domain/agent_tools/zfa_agent_tool.dart';
 
-  /// The ephemeral use case that validates [tool]'s arguments and executes it.
-  Library useCaseLibrary(AgentToolPackSpec pack, AgentToolSpec tool) {
-    final intentUri = _uriOf(tool.intentPath, from: tool.useCasePath);
-    final packUri = _uriOf(pack.path, from: tool.useCasePath);
-    final intentRef = refer(tool.intentName, intentUri);
-    final executorRef = refer('ZfaAgentToolExecutor', packUri);
-    return Library(
-      (b) => b
-        ..directives.add(Directive.import(SpecUrls.zuraffaCore))
-        ..directives.add(Directive.import(packUri))
-        ..directives.add(Directive.import(intentUri))
-        ..body.add(
-          Class(
-            (c) => c
-              ..name = tool.useCaseName
-              ..modifier = ClassModifier.final$
-              ..extend = TypeReference(
-                (t) => t
-                  ..symbol = 'ZfaUseCase'
-                  ..url = SpecUrls.zuraffaCore
-                  ..types.addAll([intentRef, refer(tool.outputType)]),
-              )
-              ..fields.add(finalField(name: '_executor', type: executorRef))
-              ..constructors.add(
-                Constructor(
-                  (ctor) => ctor
-                    ..requiredParameters.add(
-                      Parameter(
-                        (p) => p
-                          ..name = 'executor'
-                          ..toThis = true,
-                      ),
-                    ),
-                ),
-              )
-              ..methods.add(
-                Method(
-                  (m) => m
-                    ..name = 'execute'
-                    ..annotations.add(refer('override'))
-                    ..returns = refer('Future<Object?>')
-                    ..requiredParameters.addAll([
-                      Parameter(
-                        (p) => p
-                          ..name = 'intent'
-                          ..type = intentRef,
-                      ),
-                      Parameter(
-                        (p) => p
-                          ..name = 'ctx'
-                          ..type = _zfaContext(),
-                      ),
-                    ])
-                    ..body = Code(
-                      "return _executor.execute('${tool.name}', "
-                      'intent.toWire(), ctx);',
-                    ),
-                ),
-              ),
-          ),
-        ),
-    );
-  }
-
-  /// The neutral pack descriptor: the executor seam, the tool descriptor and
-  /// the pack itself.
-  Library packLibrary(AgentToolPackSpec pack) {
-    final intentUris = <String, String>{
-      for (final tool in pack.tools)
-        tool.intentName: _uriOf(tool.intentPath, from: pack.path),
-    };
+  /// The executor seam and the tool descriptor, shared by every pack.
+  Library seamLibrary() {
     return Library(
       (b) => b
         ..directives.add(Directive.import(SpecUrls.zuraffaCore))
         ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
-        ..directives.addAll([
-          for (final uri in intentUris.values.toSet()) Directive.import(uri),
-        ])
         ..body.addAll([
           Class(
             (c) => c
               ..name = 'ZfaAgentToolExecutor'
               ..abstract = true
               ..modifier = ClassModifier.interface
+              ..types.add(refer('O'))
               ..methods.add(
                 Method(
                   (m) => m
                     ..name = 'execute'
-                    ..returns = refer('Future<Object?>')
+                    ..returns = refer('Future<O>')
                     ..requiredParameters.addAll([
                       Parameter(
                         (p) => p
@@ -381,9 +298,130 @@ class _AgentToolEmitter {
                 ),
               ),
           ),
+        ]),
+    );
+  }
+
+  /// The ephemeral use case that validates [tool]'s arguments and executes it.
+  Library useCaseLibrary(AgentToolPackSpec pack, AgentToolSpec tool) {
+    final intentUri = _uriOf(tool.intentPath, from: tool.useCasePath);
+    final seamUri = _uriOf(seamPath, from: tool.useCasePath);
+    final intentRef = refer(tool.intentName, intentUri);
+    final executorRef = TypeReference(
+      (t) => t
+        ..symbol = 'ZfaAgentToolExecutor'
+        ..url = seamUri
+        ..types.add(refer(tool.outputType)),
+    );
+    return Library(
+      (b) => b
+        ..directives.add(Directive.import(SpecUrls.zuraffaCore))
+        ..directives.add(Directive.import(seamUri))
+        ..directives.add(Directive.import(intentUri))
+        ..body.add(
+          Class(
+            (c) => c
+              ..name = tool.useCaseName
+              ..modifier = ClassModifier.final$
+              ..extend = TypeReference(
+                (t) => t
+                  ..symbol = 'ZfaUseCase'
+                  ..url = SpecUrls.zuraffaCore
+                  ..types.addAll([intentRef, refer(tool.outputType)]),
+              )
+              ..fields.add(finalField(name: '_executor', type: executorRef))
+              ..constructors.add(
+                Constructor(
+                  (ctor) => ctor
+                    ..requiredParameters.add(
+                      Parameter(
+                        (p) => p
+                          ..name = '_executor'
+                          ..toThis = true,
+                      ),
+                    ),
+                ),
+              )
+              ..methods.add(
+                Method(
+                  (m) => m
+                    ..name = 'execute'
+                    ..annotations.add(refer('override'))
+                    ..returns = refer('Future<${tool.outputType}>')
+                    ..requiredParameters.addAll([
+                      Parameter(
+                        (p) => p
+                          ..name = 'intent'
+                          ..type = intentRef,
+                      ),
+                      Parameter(
+                        (p) => p
+                          ..name = 'ctx'
+                          ..type = _zfaContext(),
+                      ),
+                    ])
+                    ..body = Code(
+                      "return _executor.execute('${tool.name}', "
+                      'intent.toWire(), ctx);',
+                    ),
+                ),
+              ),
+          ),
+        ),
+    );
+  }
+
+  /// The `@ZorphyIntent` command library for [tool].
+  Library intentLibrary(AgentToolSpec tool) {
+    final stem = p.basenameWithoutExtension(tool.intentPath);
+    return Library(
+      (b) => b
+        ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
+        ..directives.add(Directive.part('$stem.zorphy.dart'))
+        ..body.add(
+          Class(
+            (c) => c
+              ..name = '\$${tool.intentName}'
+              ..abstract = true
+              ..annotations.add(
+                refer(
+                  'ZorphyIntent',
+                  SpecUrls.zorphyAnnotation,
+                ).call(const [], {'replaySafe': literalBool(tool.replaySafe)}),
+              )
+              ..methods.addAll([
+                for (final field in tool.arguments)
+                  Method(
+                    (m) => m
+                      ..name = field.name
+                      ..type = MethodType.getter
+                      ..returns = refer(field.type),
+                  ),
+              ]),
+          ),
+        ),
+    );
+  }
+
+  /// The neutral pack descriptor: the tool descriptors and the pack itself.
+  /// The executor seam lives in [seamLibrary], emitted once per plan.
+  Library packLibrary(AgentToolPackSpec pack) {
+    final intentUris = <String, String>{
+      for (final tool in pack.tools)
+        tool.intentName: _uriOf(tool.intentPath, from: pack.path),
+    };
+    final seamUri = _uriOf(seamPath, from: pack.path);
+    return Library(
+      (b) => b
+        ..directives.add(Directive.import(seamUri))
+        ..directives.addAll([
+          for (final uri in intentUris.values.toSet()) Directive.import(uri),
+        ])
+        ..body.add(
           Class(
             (c) => c
               ..name = pack.name
+              ..abstract = true
               ..modifier = ClassModifier.final$
               ..fields.addAll([
                 Field(
@@ -437,7 +475,7 @@ class _AgentToolEmitter {
                 ),
               ]),
           ),
-        ]),
+        ),
     );
   }
 
@@ -452,12 +490,12 @@ class _AgentToolEmitter {
     final testPath = useCaseTestPath(tool);
     final useCaseUri = _uriOf(tool.useCasePath, from: testPath);
     final intentUri = _uriOf(tool.intentPath, from: testPath);
-    final packUri = _uriOf(pack.path, from: testPath);
+    final seamUri = _uriOf(seamPath, from: testPath);
     return Library(
       (b) => b
         ..directives.add(Directive.import('package:test/test.dart'))
         ..directives.add(Directive.import(SpecUrls.zuraffaCore))
-        ..directives.add(Directive.import(packUri))
+        ..directives.add(Directive.import(seamUri))
         ..directives.add(Directive.import(intentUri))
         ..directives.add(Directive.import(useCaseUri))
         ..body.addAll([
@@ -465,14 +503,20 @@ class _AgentToolEmitter {
             (c) => c
               ..name = '_FakeExecutor'
               ..modifier = ClassModifier.final$
-              ..implements.add(refer('ZfaAgentToolExecutor'))
+              ..implements.add(
+                TypeReference(
+                  (t) => t
+                    ..symbol = 'ZfaAgentToolExecutor'
+                    ..url = seamUri
+                    ..types.add(refer(tool.outputType)),
+                ),
+              )
               ..methods.add(
                 Method(
                   (m) => m
                     ..name = 'execute'
                     ..annotations.add(refer('override'))
-                    ..returns = refer('Future<Object?>')
-                    ..modifier = MethodModifier.async
+                    ..returns = refer('Future<${tool.outputType}>')
                     ..requiredParameters.addAll([
                       Parameter(
                         (p) => p
@@ -490,7 +534,7 @@ class _AgentToolEmitter {
                           ..type = _zfaContext(),
                       ),
                     ])
-                    ..body = const Code('return null;'),
+                    ..body = const Code('throw UnimplementedError();'),
                 ),
               ),
           ),
@@ -544,7 +588,7 @@ class _AgentToolEmitter {
                                           .statement,
                                       refer('expect').call([
                                         refer('proof'),
-                                        refer('isEmpty'),
+                                        refer('isNotEmpty'),
                                       ]).statement,
                                     ]),
                                   ),
@@ -600,7 +644,8 @@ class _AgentToolEmitter {
         ..directives.add(Directive.import('package:test/test.dart'))
         ..directives.addAll([
           for (final tool in pack.tools)
-            Directive.import(_uriOf(tool.intentPath, from: testPath)),
+            if (tool.arguments.every((argument) => _isNullable(argument.type)))
+              Directive.import(_uriOf(tool.intentPath, from: testPath)),
         ])
         ..directives.add(Directive.import(packUri))
         ..body.add(
@@ -685,11 +730,14 @@ class _AgentToolEmitter {
                                         // The empty wire map is the one input
                                         // every tool can be fed without
                                         // inventing a sample of each field
-                                        // type: a tool with arguments must
-                                        // reject it (the fromWire validation),
-                                        // a tool without arguments must decode
-                                        // it into its intent.
-                                        if (tool.arguments.isEmpty)
+                                        // type: `fromWire` rejects it when a
+                                        // declared argument is required and
+                                        // non-nullable, and decodes it when
+                                        // every argument is nullable.
+                                        if (tool.arguments.every(
+                                          (argument) =>
+                                              _isNullable(argument.type),
+                                        ))
                                           refer('expect').call([
                                             refer('tool')
                                                 .property('decode')
@@ -756,6 +804,13 @@ Reference _zfaContext() => refer('ZfaContext', SpecUrls.zuraffaCore);
 
 /// A valid Dart identifier: a letter, then letters, digits or `_`.
 final RegExp _identifier = RegExp(r'^[A-Za-z][A-Za-z0-9_]*$');
+
+/// Whether a declared field type admits `null`, so a missing wire key is not
+/// a decode failure.
+bool _isNullable(String type) {
+  final trimmed = type.trim();
+  return trimmed.endsWith('?') || trimmed == 'dynamic';
+}
 
 /// `browser_open` → `BrowserOpen`; an already-PascalCase name is preserved.
 String _pascal(String value) {
