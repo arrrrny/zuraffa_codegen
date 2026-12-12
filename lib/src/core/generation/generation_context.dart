@@ -124,7 +124,9 @@ class GenerationContext {
   ///
   /// A Flutter package declares the Flutter SDK (`sdk: flutter`) in a
   /// dependency section or carries a top-level `flutter:` section (a plugin
-  /// manifest, assets, fonts). Its generated tests must import
+  /// manifest, assets, fonts). A `flutter_test` SDK dependency counts too: it
+  /// imports `dart:ui`, so a package carrying it runs its tests under
+  /// `flutter test`. Its generated tests must import
   /// `package:flutter_test/flutter_test.dart`: Flutter projects carry
   /// `flutter_test` and not the standalone `test` package, so the `test`
   /// import is a compile error there. An absent or unreadable pubspec is not a
@@ -135,8 +137,10 @@ class GenerationContext {
     for (final section in const ['dependencies', 'dev_dependencies']) {
       final dependencies = pubspec[section];
       if (dependencies is! Map) continue;
-      final flutter = dependencies['flutter'];
-      if (flutter is Map && flutter['sdk'] == 'flutter') return true;
+      for (final package in const ['flutter', 'flutter_test']) {
+        final dependency = dependencies[package];
+        if (dependency is Map && dependency['sdk'] == 'flutter') return true;
+      }
     }
     return false;
   }
