@@ -484,6 +484,38 @@ void storeAxisTests() {
       );
     });
 
+    test('--spec after the axis flags keeps them', () async {
+      // arrrrny/zuraffa_codegen#567: the spec must merge into the step, not
+      // replace the folded store axes.
+      final code = await invoke(<String>[
+        'repository:Product',
+        '--store',
+        '--persistence=sqlite',
+        '--sync',
+        '--spec',
+        '{"principalKey":"id","fields":{"id":"String"}}',
+      ]);
+
+      expect(code, ExitProtocol.success, reason: err.toString());
+      for (final path in <String>[
+        'lib/src/domain/repositories/product_repository.dart',
+        'lib/src/data/datasources/store_product_data_source.dart',
+        'lib/src/di/product_registration.dart',
+        'lib/src/sync/product_outbox_codec.dart',
+      ]) {
+        expect(File('${root.path}/$path').existsSync(), isTrue, reason: path);
+      }
+      // The existence checks above would pass with `--sync` silently dropped
+      // (the data source is written for `--store` alone), so pin the sync axis
+      // by its content: the outbox field only `--sync` emits.
+      expect(
+        File(
+          '${root.path}/lib/src/data/datasources/store_product_data_source.dart',
+        ).readAsStringSync(),
+        contains('ZfaSyncOutbox<Product, String>'),
+      );
+    });
+
     test('the principal key type flows from the spec into the outbox', () async {
       final code = await invoke(<String>[
         'repository:Product',
