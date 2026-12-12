@@ -51,12 +51,23 @@ void main() {
       );
       expect(module.type, FileOperationType.create);
       expect(module.content, contains('ZfaTypeRegistry'));
-      expect(module.content, contains('Product.descriptor'));
-      expect(module.content, contains('registry.register<Product>'));
+      expect(module.content, contains('registry.register(Product.descriptor)'));
+      expect(
+        module.content,
+        isNot(contains('registry.register<Product>')),
+        reason: 'ZfaTypeRegistry.register takes no type argument',
+      );
+      // The entity the body names is imported, and the unused facade alias the
+      // broken module carried is gone.
+      expect(
+        module.content,
+        contains("import '../domain/entities/product/product.dart';"),
+      );
+      expect(module.content, isNot(contains('as zfa')));
     });
 
     test(
-      'binds <Entity>Repository -> Remote/Local DataSource (two-axis)',
+      'omits the repository binding when no repository was generated',
       () async {
         final plugin = DiPlugin(entities: [_product()]);
         final plan = await plugin.plan(generation);
@@ -64,20 +75,50 @@ void main() {
             .firstWhere((o) => o.path.endsWith('product_module.dart'))
             .content!;
 
-        expect(content, contains('ProductRepository'));
-        expect(content, contains('RemoteProductDataSource'));
-        expect(content, contains('LocalProductDataSource'));
+        expect(content, isNot(contains('bindProductRepository')));
+        expect(content, isNot(contains('ProductRepository')));
+        for (final phantom in <String>[
+          'RemoteProductDataSource',
+          'LocalProductDataSource',
+          'MockProductDataSource',
+        ]) {
+          expect(content, isNot(contains(phantom)));
+        }
       },
     );
 
-    test('mockFirst binds the repository to Mock<Entity>DataSource', () async {
-      final plugin = DiPlugin(entities: [_product()], mockFirst: true);
+    test('binds the generated repository when the tree carries it', () async {
+      fs.seed(
+        'lib/src/domain/repositories/product_repository.dart',
+        'abstract interface class ProductRepository {}',
+      );
+      final plugin = DiPlugin(entities: [_product()]);
       final plan = await plugin.plan(generation);
       final content = plan.operations
           .firstWhere((o) => o.path.endsWith('product_module.dart'))
           .content!;
 
-      expect(content, contains('MockProductDataSource'));
+      expect(
+        content,
+        contains("import '../domain/repositories/product_repository.dart';"),
+      );
+      expect(content, contains('ProductRepository bindProductRepository('));
+      expect(content, contains('ProductRepository repository'));
+      expect(content, contains('return repository;'));
+      expect(content, isNot(contains('RemoteProductDataSource')));
+    });
+
+    test('mockFirst binds the capability to its mock provider', () async {
+      final plugin = DiPlugin(
+        entities: const [],
+        capabilities: const [CapabilityBinding(name: 'Pricing')],
+        mockFirst: true,
+      );
+      final plan = await plugin.plan(generation);
+      final content = plan.operations.single.content!;
+
+      expect(content, contains('PricingService bindPricingService('));
+      expect(content, contains('MockPricingProvider provider'));
     });
 
     test(
@@ -92,6 +133,10 @@ void main() {
     );
 
     test('pins the emitted module surface: imports and signatures', () async {
+      fs.seed(
+        'lib/src/domain/repositories/product_repository.dart',
+        'abstract interface class ProductRepository {}',
+      );
       final plugin = DiPlugin(
         entities: [_product()],
         capabilities: const [
@@ -115,19 +160,25 @@ void main() {
       expect(entityModule.path, 'lib/src/di/product_module.dart');
       final entityFlat = entityModule.content!.replaceAll(RegExp(r'\s+'), ' ');
 
-      // The registry import has no alias and the zfa import does — the emitted
-      // body is written against both, so a mutated URI is an uncompilable part.
+      // The kernel import has no alias, and the module imports exactly the
+      // libraries it names: the entity the registration reads and the
+      // repository the binding returns.
       expect(
         entityFlat,
         contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
       );
       expect(
         entityFlat,
-        contains("import 'package:zuraffa/zuraffa.dart' as zfa;"),
+        contains("import '../domain/entities/product/product.dart';"),
       );
+      expect(
+        entityFlat,
+        contains("import '../domain/repositories/product_repository.dart';"),
+      );
+      expect(entityFlat, isNot(contains("import 'package:zuraffa/")));
 
-      // Two-axis binding: the offline-first pair, and the registry hook that
-      // makes `<Entity>.descriptor` resolvable. Dropping either parameter list
+      // The registry hook that makes `<Entity>.descriptor` resolvable, and the
+      // binding of the generated contract. Dropping either parameter list
       // yields a signature no call site can satisfy.
       expect(entityFlat, contains('void registerProductModule('));
       expect(
@@ -136,9 +187,10 @@ void main() {
       );
 
       expect(entityFlat, contains('bindProductRepository('));
-      final bindParams = paramsOf(entityFlat, 'bindProductRepository');
-      expect(bindParams, contains('remote'));
-      expect(bindParams, contains('local'));
+      expect(
+        paramsOf(entityFlat, 'bindProductRepository'),
+        contains('ProductRepositoryrepository'),
+      );
 
       final capabilityModule = plan.operations.singleWhere(
         (o) => o.path.endsWith('pricing_module.dart'),
