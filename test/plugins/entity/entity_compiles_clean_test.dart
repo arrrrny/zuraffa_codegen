@@ -101,6 +101,15 @@ void main() {
             PatternField(name: 'title', type: 'String'),
           ],
         ),
+        // #498: a field typed by a sibling library is only compilable when
+        // that library is imported.
+        EntitySpec(
+          name: 'ImportProbe',
+          archetype: ZorphyArchetype.value,
+          path: 'lib/src/ast/import_probe.dart',
+          imports: const ['navigation_state.dart'],
+          fields: const [PatternField(name: 'state', type: 'NavigationState')],
+        ),
       ],
     );
 
@@ -115,6 +124,8 @@ void main() {
           'dependencies:\n'
           '  zorphy_annotation:\n'
           '    path: ${zorphyAnnotationRoot.path}\n',
+      // The sibling library ImportProbe imports by its relative URI.
+      'lib/src/ast/navigation_state.dart': 'final class NavigationState {}\n',
     };
     for (final operation in plan.operations.where(
       (operation) => !operation.path.startsWith('test/'),

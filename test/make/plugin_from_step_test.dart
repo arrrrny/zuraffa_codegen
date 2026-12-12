@@ -184,6 +184,42 @@ void main() {
       expect(intent.replaySafe, isTrue);
     });
 
+    test('parses the entity spec imports list and the project root '
+        '(issue #498)', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'ImportProbe',
+          spec: const {
+            'archetype': 'value',
+            'fields': {'state': 'NavigationState'},
+            'imports': ['../navigation_state/navigation_state.dart'],
+          },
+        ),
+        root: '/tmp/shop_app',
+      ) as EntityPlugin;
+      expect(plugin.root, '/tmp/shop_app');
+      expect(plugin.entities.single.imports, [
+        '../navigation_state/navigation_state.dart',
+      ]);
+    });
+
+    test('rejects a malformed entity imports list', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'entity',
+            target: 'ImportProbe',
+            spec: const {
+              'fields': {'id': 'String'},
+              'imports': 'oops',
+            },
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
     test('parses a @ZorphyValue hierarchy from the make spec (issue #306)', () {
       final plugin = pluginFromStep(
         MakeStep(
