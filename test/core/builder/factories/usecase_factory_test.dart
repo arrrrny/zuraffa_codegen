@@ -168,6 +168,193 @@ void main() {
       expect(out, contains('ZfaTask<UpdateProductInput, Product>'));
     });
 
+    test('a renamed phase service field is the declared dependency field', () {
+      // zuraffa_codegen#502: the field was declared from the dependency type
+      // (`_webViewPlatformPort`) while the phase body called `serviceField`
+      // (`_port`), so the emitted file did not compile.
+      final out = emit(
+        UseCaseFactory.durableUseCase(
+          name: 'ReadNavigationState',
+          inputType: 'ReadNavigationStateIntent',
+          outputType: 'NavigationState',
+          version: 1,
+          identityFields: const ['webViewId'],
+          dependencies: const ['WebViewPlatformPort'],
+          phases: const [
+            DurablePhase(
+              name: 'run',
+              inputType: 'ReadNavigationStateIntent',
+              outputType: 'NavigationState',
+              serviceField: '_port',
+              executeMethod: 'readNavigationState',
+            ),
+          ],
+        ),
+      );
+      expect(out, contains('final WebViewPlatformPort _port;'));
+      expect(out, contains('this._port'));
+      expect(out, contains('_port.readNavigationState('));
+      expect(out, isNot(contains('_webViewPlatformPort')));
+    });
+
+    test('an ambiguous renamed service field is a typed misuse error', () {
+      // With several dependencies a renamed field names no type: guessing one
+      // would silently inject the wrong dependency.
+      expect(
+        () => UseCaseFactory.durableUseCase(
+          name: 'ReadNavigationState',
+          inputType: 'ReadNavigationStateIntent',
+          outputType: 'NavigationState',
+          version: 1,
+          identityFields: const ['webViewId'],
+          dependencies: const ['WebViewPlatformPort', 'NavigationRepository'],
+          phases: const [
+            DurablePhase(
+              name: 'run',
+              inputType: 'ReadNavigationStateIntent',
+              outputType: 'NavigationState',
+              serviceField: '_port',
+              executeMethod: 'readNavigationState',
+            ),
+          ],
+        ),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having((e) => e.message, 'message', contains('_port'))
+              .having(
+                (e) => e.fixHint,
+                'fixHint',
+                contains('_webViewPlatformPort'),
+              ),
+        ),
+      );
+    });
+
+    test('a derived service field emits with several dependencies', () {
+      // The multi-dependency branch keeps derived names: a phase naming one
+      // of them is the happy path, not a misuse.
+      final out = emit(
+        UseCaseFactory.durableUseCase(
+          name: 'ReadNavigationState',
+          inputType: 'ReadNavigationStateIntent',
+          outputType: 'NavigationState',
+          version: 1,
+          identityFields: const ['webViewId'],
+          dependencies: const ['WebViewPlatformPort', 'NavigationRepository'],
+          phases: const [
+            DurablePhase(
+              name: 'run',
+              inputType: 'ReadNavigationStateIntent',
+              outputType: 'NavigationState',
+              serviceField: '_webViewPlatformPort',
+              executeMethod: 'readNavigationState',
+            ),
+          ],
+        ),
+      );
+      expect(out, contains('final WebViewPlatformPort _webViewPlatformPort;'));
+      expect(out, contains('_webViewPlatformPort.readNavigationState('));
+    });
+
+    test('a phase without a declared dependency is a typed misuse error', () {
+      expect(
+        () => UseCaseFactory.durableUseCase(
+          name: 'ReadNavigationState',
+          inputType: 'ReadNavigationStateIntent',
+          outputType: 'NavigationState',
+          version: 1,
+          identityFields: const ['webViewId'],
+          dependencies: const [],
+          phases: const [
+            DurablePhase(
+              name: 'run',
+              inputType: 'ReadNavigationStateIntent',
+              outputType: 'NavigationState',
+              serviceField: '_port',
+              executeMethod: 'readNavigationState',
+            ),
+          ],
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.fixHint,
+            'fixHint',
+            contains('declare the dependency'),
+          ),
+        ),
+      );
+    });
+
+    test('one dependency named twice by phases is a typed misuse error', () {
+      // Two names for one object would declare it twice as a required
+      // parameter; the caller would have to pass the same object twice.
+      expect(
+        () => UseCaseFactory.durableUseCase(
+          name: 'ReadNavigationState',
+          inputType: 'ReadNavigationStateIntent',
+          outputType: 'NavigationState',
+          version: 1,
+          identityFields: const ['webViewId'],
+          dependencies: const ['WebViewPlatformPort'],
+          phases: const [
+            DurablePhase(
+              name: 'read',
+              inputType: 'ReadNavigationStateIntent',
+              outputType: 'NavigationState',
+              serviceField: '_port',
+              executeMethod: 'readNavigationState',
+            ),
+            DurablePhase(
+              name: 'write',
+              inputType: 'ReadNavigationStateIntent',
+              outputType: 'NavigationState',
+              serviceField: '_scraper',
+              executeMethod: 'writeNavigationState',
+            ),
+          ],
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.message,
+            'message',
+            contains('several service fields'),
+          ),
+        ),
+      );
+    });
+
+    test(
+      'two dependencies deriving one field name is a typed misuse error',
+      () {
+        expect(
+          () => UseCaseFactory.durableUseCase(
+            name: 'ReadNavigationState',
+            inputType: 'ReadNavigationStateIntent',
+            outputType: 'NavigationState',
+            version: 1,
+            identityFields: const ['webViewId'],
+            dependencies: const ['Port', 'port'],
+            phases: const [
+              DurablePhase(
+                name: 'run',
+                inputType: 'ReadNavigationStateIntent',
+                outputType: 'NavigationState',
+                serviceField: '_port',
+                executeMethod: 'readNavigationState',
+              ),
+            ],
+          ),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (e) => e.message,
+              'message',
+              contains('derived from both'),
+            ),
+          ),
+        );
+      },
+    );
+
     test('a durable phase converts a thrown object into a typed failure', () {
       final out = emit(
         UseCaseFactory.durableUseCase(

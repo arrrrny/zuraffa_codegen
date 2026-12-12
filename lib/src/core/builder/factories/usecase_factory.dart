@@ -138,13 +138,66 @@ abstract final class UseCaseFactory {
     // hydrator and builds them at their lineage id (kernel dev.18).
     final hasFanOut = phases.any((phase) => phase.fanOut != null);
 
+    // A phase names the field it calls through [DurablePhase.serviceField],
+    // so that name is what the class must declare. With one dependency there
+    // is nothing to disambiguate and any name is that dependency's field; with
+    // several, the name must be the derived one or the field it means is a
+    // guess (zuraffa_codegen#502).
+    final injected = <String, String>{};
+    if (dependencies.length == 1) {
+      final dependency = dependencies.single;
+      final names = phases.isEmpty
+          ? <String>[_fieldName(dependency)]
+          : <String>{for (final phase in phases) phase.serviceField};
+      // One dependency is one object, so every phase must call it by the same
+      // name: two names would declare it twice as a required parameter and
+      // the caller would have to pass the same object twice.
+      if (names.length > 1) {
+        throw ZfaMisuseError(
+          'phases name several service fields (${names.join(', ')}) but only '
+          'one dependency is declared',
+          fixHint:
+              'name one field in every phase "serviceField", or declare '
+              'each dependency separately',
+        );
+      }
+      for (final name in names) {
+        injected[name] = dependency;
+      }
+    } else {
+      for (final dependency in dependencies) {
+        final name = _fieldName(dependency);
+        final existing = injected[name];
+        // Two distinct types can derive the same field name; overwriting
+        // would silently drop one dependency and inject the other under the
+        // surviving name.
+        if (existing != null && existing != dependency) {
+          throw ZfaMisuseError(
+            '"$name" is derived from both $existing and $dependency',
+            fixHint: 'rename one dependency so their field names differ',
+          );
+        }
+        injected[name] = dependency;
+      }
+      for (final phase in phases) {
+        if (injected.containsKey(phase.serviceField)) continue;
+        throw ZfaMisuseError(
+          'phase "${phase.name}" calls "${phase.serviceField}", which names '
+          'no injected dependency of $className',
+          fixHint: injected.isEmpty
+              ? 'declare the dependency in "dependencies"'
+              : 'name one of ${injected.keys.join(', ')} in "serviceField", '
+                    'or declare exactly one dependency to rename it',
+        );
+      }
+    }
     final fields = <Field>[
-      for (final dependency in dependencies)
+      for (final entry in injected.entries)
         Field(
           (f) => f
-            ..name = _fieldName(dependency)
+            ..name = entry.key
             ..modifier = FieldModifier.final$
-            ..type = typeRef(dependency),
+            ..type = typeRef(entry.value),
         ),
     ];
     final constructor = Constructor(
@@ -157,10 +210,10 @@ abstract final class UseCaseFactory {
           ),
         )
         ..requiredParameters.addAll([
-          for (final dependency in dependencies)
+          for (final name in injected.keys)
             Parameter(
               (p) => p
-                ..name = _fieldName(dependency)
+                ..name = name
                 ..toThis = true,
             ),
         ]),

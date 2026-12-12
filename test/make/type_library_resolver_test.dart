@@ -152,6 +152,37 @@ void main() {
     });
   });
 
+  test(
+    'a candidate excluded by analysis_options is unresolved, not a crash',
+    () async {
+      _write(
+        consumer,
+        'analysis_options.yaml',
+        'analyzer:\n'
+            '  exclude:\n'
+            '    - "**/*.zorphy.dart"\n',
+      );
+      _write(
+        consumer,
+        'lib/src/domain/models/pool_task.dart',
+        "part 'pool_task.zorphy.dart';\n"
+            'final class PoolTaskLibrary {}\n',
+      );
+      _write(
+        consumer,
+        'lib/src/domain/models/pool_task.zorphy.dart',
+        "part of 'pool_task.dart';\n"
+            'final class PoolTask {}\n',
+      );
+
+      final resolution = await resolve(['PoolTask']);
+
+      expect(resolution.imports, isEmpty);
+      expect(resolution.unresolved, ['PoolTask']);
+      expect(resolution.ambiguous, isEmpty);
+    },
+  );
+
   test('a project whose root package cannot be named fails closed', () async {
     final bare = Directory.systemTemp.createTempSync('zfa_type_resolver_bare_');
     addTearDown(() => bare.deleteSync(recursive: true));
