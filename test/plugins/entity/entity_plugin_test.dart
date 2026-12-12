@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
@@ -128,6 +130,99 @@ void main() {
       contains(
         "import 'package:browser_core/src/domain/entities/user/user.dart';",
       ),
+    );
+  });
+
+  test('emits flutter_test in a package that declares the Flutter SDK '
+      '(issue #495)', () async {
+    final fileSystem = InMemoryFileSystem()
+      ..seed(
+        'pubspec.yaml',
+        'name: browser_core\n'
+            'dependencies:\n'
+            '  flutter:\n'
+            '    sdk: flutter\n',
+      );
+    final plan = await plugin.plan(
+      GenerationContext.create(fileSystem: fileSystem),
+    );
+    final test = plan.operations.singleWhere(
+      (operation) =>
+          operation.path == 'test/domain/entities/user/user_test.dart',
+    );
+    expect(
+      test.content,
+      contains("import 'package:flutter_test/flutter_test.dart';"),
+    );
+    expect(test.content, isNot(contains("import 'package:test/test.dart';")));
+  });
+
+  test(
+    'emits flutter_test for a Flutter plugin manifest (issue #495)',
+    () async {
+      final fileSystem = InMemoryFileSystem()
+        ..seed(
+          'pubspec.yaml',
+          'name: browser_core\n'
+              'flutter:\n'
+              '  plugin:\n'
+              '    platforms:\n'
+              '      android:\n'
+              '        package: com.example\n',
+        );
+      final plan = await plugin.plan(
+        GenerationContext.create(fileSystem: fileSystem),
+      );
+      final test = plan.operations.singleWhere(
+        (operation) =>
+            operation.path == 'test/domain/entities/user/user_test.dart',
+      );
+      expect(
+        test.content,
+        contains("import 'package:flutter_test/flutter_test.dart';"),
+      );
+    },
+  );
+
+  test('detects the Flutter SDK through a parsed pubspec, not a line regex '
+      '(issue #495): inline comment and flow-style map', () async {
+    final fileSystem = InMemoryFileSystem()
+      ..seed(
+        'pubspec.yaml',
+        'name: browser_core\n'
+            'dependencies: {flutter: {sdk: flutter}} # pinned\n',
+      );
+    final plan = await plugin.plan(
+      GenerationContext.create(fileSystem: fileSystem),
+    );
+    final test = plan.operations.singleWhere(
+      (operation) =>
+          operation.path == 'test/domain/entities/user/user_test.dart',
+    );
+    expect(
+      test.content,
+      contains("import 'package:flutter_test/flutter_test.dart';"),
+    );
+  });
+
+  test('an unreadable pubspec is not a Flutter package (issue #495)', () async {
+    final temp = Directory.systemTemp.createTempSync('zcg_pubspec_');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    // A directory named pubspec.yaml exists but cannot be read as a file: the
+    // documented contract is that an unreadable pubspec falls back to the
+    // plain `test` harness rather than throwing.
+    Directory('${temp.path}/pubspec.yaml').createSync();
+    final plan = await plugin.plan(
+      GenerationContext.create(fileSystem: DefaultFileSystem(root: temp.path)),
+    );
+    final test = plan.operations.singleWhere(
+      (operation) =>
+          operation.path == 'test/domain/entities/user/user_test.dart',
+    );
+    expect(test.content, contains("import 'package:test/test.dart';"));
+    expect(
+      test.content,
+      isNot(contains("import 'package:flutter_test/flutter_test.dart';")),
     );
   });
 }

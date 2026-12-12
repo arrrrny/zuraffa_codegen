@@ -19,11 +19,13 @@ void main() {
       ),
     ],
     String? packageName,
+    bool flutter = false,
   }) => CodeBuilderFactory.emit(
     emitter.emitLibrary(
       entityPath: entityPath,
       entities: entities,
       packageName: packageName,
+      flutter: flutter,
     ),
   );
 
@@ -70,6 +72,22 @@ void main() {
           "import '../../../../lib/src/domain/entities/user/user.dart';",
         ),
       );
+    });
+
+    test('imports flutter_test instead of test in a Flutter package '
+        '(issue #495)', () {
+      final content = emit(packageName: 'browser_core', flutter: true);
+      expect(
+        content,
+        contains("import 'package:flutter_test/flutter_test.dart';"),
+      );
+      expect(content, isNot(contains("import 'package:test/test.dart';")));
+    });
+
+    test('keeps package:test in a pure Dart package', () {
+      final content = emit(packageName: 'browser_core');
+      expect(content, contains("import 'package:test/test.dart';"));
+      expect(content, isNot(contains('package:flutter_test')));
     });
 
     test('keeps the relative import for a path outside lib even when the '
