@@ -116,11 +116,21 @@ final class TypeLibraryResolver {
       );
       try {
         for (final path in candidates) {
-          final context = collection.contextFor(path);
-          final result = await context.currentSession.getResolvedUnit(path);
-          if (result is! ResolvedUnitResult) continue;
-          final library = result.libraryElement;
-          final importUri = _importUriOf(library, libDir.path, projectRoot);
+          final LibraryElement library;
+          final String importUri;
+          try {
+            final context = collection.contextFor(path);
+            final result = await context.currentSession.getResolvedUnit(path);
+            if (result is! ResolvedUnitResult) continue;
+            library = result.libraryElement;
+            importUri = _importUriOf(library, libDir.path, projectRoot);
+          } on StateError {
+            // A candidate the consumer's analysis_options excludes has no
+            // analysis context in the collection (zuraffa_codegen#503), so it
+            // cannot declare anything the analyzer can resolve: skip it and
+            // let the name be reported unresolved.
+            continue;
+          }
           for (final name in requested) {
             if (_declares(library, name)) {
               (declaredBy[name] ??= <String>[]).add(importUri);
