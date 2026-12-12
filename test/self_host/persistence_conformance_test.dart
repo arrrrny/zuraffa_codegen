@@ -604,12 +604,26 @@ void main() {
       isTrue,
       reason: 'the upsert case must catch the unwritten entity',
     );
+    // The kernel's suite has exactly ONE documented raw throw, and it is the
+    // suite's own verdict: `store_adapter_suite.dart` answers `patched!` for a
+    // re-read after a patch, with a comment naming it "the assertion" — a
+    // backend that answers null there must throw. That is a `TypeError`, not a
+    // `TestFailure`, so this control allows it for that one case and keeps
+    // rejecting any other non-TestFailure as an infrastructure crash.
+    const patchedReReadCase = 'query agrees with a scan after patch and delete';
     expect(
-      failures.every((failure) => failure.error is TestFailure),
+      failures.every(
+        (failure) =>
+            failure.error is TestFailure ||
+            (failure.description == patchedReReadCase &&
+                failure.error is TypeError),
+      ),
       isTrue,
       reason:
-          'every failing case must be a TestFailure from the suite itself, '
-          'not an infrastructure crash',
+          'every failing case must be a TestFailure from the suite itself '
+          '(or the suite\'s documented null-answer throw on '
+          '"$patchedReReadCase"), not an infrastructure crash. Saw: '
+          '${failures.map((f) => '${f.description}: ${f.error.runtimeType}').toList()}',
     );
   });
 }
