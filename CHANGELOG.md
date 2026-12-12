@@ -1,3 +1,21 @@
+## [8.0.0-dev.31] - 2026-12-13
+
+### Changed
+
+- `layerLine` is `8.0.0-dev.31` with `zuraffa_core` and `zuraffa`.
+
+### Fixed
+
+- **A corrupt sync patch answers a typed `Err` (#522/#524).** Both emitted
+  transports wrap `_decodePatch`, so a payload the codec cannot decode becomes
+  `AppFailure.boundaryViolation` (`sync.pull.patch` / `sync.graphql.patch`)
+  instead of escaping the `Result` contract as a raw throw.
+- **A generated test imports `flutter_test` inside a Flutter package
+  (#518/#523).** `GenerationContext` owns the session pubspec facts
+  (`pubspec`, `packageNameOf`, `isFlutterPackage`), so the entity and use-case
+  test emitters stop hand-rolling their own Flutter detection and the paired
+  tests of a Flutter package are no longer red on arrival.
+
 ## [8.0.0-dev.30] - 2026-12-13
 
 ### Changed
