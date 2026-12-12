@@ -139,6 +139,17 @@ void main() {
       // strings actually hold against the real kernel types.
       File('${app.path}/behavior_check.dart').writeAsStringSync(_behavior);
 
+      // A consumer gates on `dart analyze --fatal-infos` with its own lint
+      // set, and the analyzer enables no lint by default. The
+      // `prefer_initializing_formals` lint is the one zuraffa_codegen#566 was
+      // reported against, so the gate enables it rather than passing on a
+      // lint-free analysis.
+      File('${app.path}/analysis_options.yaml').writeAsStringSync(
+        'linter:\n'
+        '  rules:\n'
+        '    - prefer_initializing_formals\n',
+      );
+
       _expectAnalyzesClean(app);
       _expectPartialKeyRejected(app);
       _expectBehaviorPasses(app);

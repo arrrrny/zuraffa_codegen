@@ -116,7 +116,7 @@ abstract final class StoreBindingFactory {
           if (sync)
             Field(
               (f) => f
-                ..name = '_outbox'
+                ..name = 'outbox'
                 ..modifier = FieldModifier.final$
                 ..type = refer('ZfaSyncOutbox<$entityType, ${key.type}>?'),
             ),
@@ -516,7 +516,7 @@ abstract final class StoreBindingFactory {
               '}\n'
         : '';
     final enqueue = sync
-        ? 'final outbox = _outbox;\n'
+        ? 'final outbox = this.outbox;\n'
               'if (outbox != null) {\n'
               '  try {\n'
               '    final patch = prior == null\n'
@@ -622,7 +622,7 @@ abstract final class StoreBindingFactory {
               '}\n'
         : '';
     final enqueue = sync
-        ? 'final outbox = _outbox;\n'
+        ? 'final outbox = this.outbox;\n'
               'if (outbox != null && delta.isNotEmpty) {\n'
               '  try {\n'
               '    final key = '
@@ -742,10 +742,9 @@ abstract final class StoreBindingFactory {
             (p) => p
               ..name = 'outbox'
               ..named = true
-              ..type = refer('ZfaSyncOutbox<$entityType, ${key.type}>?'),
+              ..toThis = true,
           ),
-      ])
-      ..initializers.addAll([if (sync) const Code('_outbox = outbox')]),
+      ]),
   );
 
   /// The `delete` method: the adapter removes the row and reports the outcome.
