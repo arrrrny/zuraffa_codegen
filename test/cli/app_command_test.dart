@@ -136,6 +136,19 @@ dependencies:
       },
     );
 
+    test('--force writes nothing when the pubspec merge refuses', () async {
+      writeManifest();
+      File(p.join(temp.path, 'pubspec.yaml'))
+          .writeAsStringSync('name: mine\ndependencies: {http: ^1.0.0}\n');
+
+      expect(await run(['--force']), ExitProtocol.conflict);
+      expect(
+        File(p.join(temp.path, 'pubspec.yaml')).readAsStringSync(),
+        'name: mine\ndependencies: {http: ^1.0.0}\n',
+      );
+      expect(Directory(p.join(temp.path, 'lib')).existsSync(), isFalse);
+    });
+
     test('--json prints the plan as one JSON document', () async {
       writeManifest();
 

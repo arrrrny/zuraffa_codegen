@@ -136,5 +136,74 @@ dependency_overrides:
     test('a blank pubspec becomes the composed one', () {
       expect(mergeAppPubspec(existing: '', composed: _composed), _composed);
     });
+
+    test('an entry at four spaces is found and additions match its indent', () {
+      const existing = '''
+name: demo
+dependencies:
+    http: ^1.5.0
+''';
+
+      final merged = mergeAppPubspec(existing: existing, composed: _composed);
+      final dependencies = _doc(merged)['dependencies'] as YamlMap;
+
+      expect(dependencies['http'], '^1.5.0');
+      expect(dependencies['zuraffa'], '^8.0.0-dev.31');
+      expect(
+        RegExp(r'^\s+http:', multiLine: true).allMatches(merged).length,
+        1,
+      );
+    });
+
+    test('a quoted entry key is recognized, not duplicated', () {
+      const existing = '''
+name: demo
+dependencies:
+  "zuraffa": 8.0.0-dev.31
+''';
+
+      final merged = mergeAppPubspec(existing: existing, composed: _composed);
+      final dependencies = _doc(merged)['dependencies'] as YamlMap;
+
+      expect(dependencies['zuraffa'], '8.0.0-dev.31');
+      expect(
+        RegExp(r'^\s+"?zuraffa"?:', multiLine: true).allMatches(merged).length,
+        1,
+      );
+    });
+
+    test('a CRLF manifest is normalized before merging', () {
+      const existing = 'name: demo\r\ndependencies:\r\n  http: ^1.5.0\r\n';
+
+      final merged = mergeAppPubspec(existing: existing, composed: _composed);
+      final doc = _doc(merged);
+
+      expect(doc['name'], 'demo_app');
+      expect(RegExp(r'^name:', multiLine: true).allMatches(merged).length, 1);
+      expect(
+        RegExp(r'^dependencies:', multiLine: true).allMatches(merged).length,
+        1,
+      );
+      expect((doc['dependencies'] as YamlMap)['http'], '^1.5.0');
+    });
+
+    test('a trailing comment on the name line survives', () {
+      final merged = mergeAppPubspec(
+        existing: 'name: mine # keep me\n',
+        composed: _composed,
+      );
+
+      expect(merged, contains('name: demo_app # keep me'));
+    });
+
+    test('an inline flow map section is refused', () {
+      expect(
+        () => mergeAppPubspec(
+          existing: 'name: demo\ndependencies: {http: ^1.0.0}\n',
+          composed: _composed,
+        ),
+        throwsFormatException,
+      );
+    });
   });
 }

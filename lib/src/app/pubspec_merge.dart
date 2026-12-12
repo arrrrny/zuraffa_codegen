@@ -21,8 +21,11 @@ const _mergedSections = {'dependencies', 'dev_dependencies'};
 /// A top-level mapping key at column 0.
 final _topLevelKey = RegExp(r'^([A-Za-z0-9_-]+):(.*)$');
 
-/// A mapping entry inside a top-level section (two-space indent).
-final _sectionEntry = RegExp(r'^  ([A-Za-z0-9_-]+):');
+/// A mapping entry inside a top-level section: whatever indent the section
+/// uses, an optionally quoted key, then a colon.
+final _sectionEntry = RegExp(
+  r'''^(\s+)(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+)):''',
+);
 
 /// Returns [existing] with the composed application pubspec merged in.
 ///
@@ -35,7 +38,9 @@ String mergeAppPubspec({required String existing, required String composed}) {
   final composedLines = composed.split('\n');
   final composedName = _scalar(composedLines, 'name');
   final composedSections = _sections(composedLines);
-  final lines = existing.split('\n');
+  // A CRLF manifest keeps a `\r` on every line, which hides its top-level keys
+  // from the anchored patterns below: normalize before splitting.
+  final lines = existing.replaceAll('\r\n', '\n').split('\n');
   if (lines.isNotEmpty && lines.last.isEmpty) lines.removeLast();
 
   final nameIndex = lines.indexWhere(
@@ -43,7 +48,9 @@ String mergeAppPubspec({required String existing, required String composed}) {
   );
   if (composedName != null) {
     if (nameIndex >= 0) {
-      lines[nameIndex] = 'name: $composedName';
+      // The operator's trailing comment is not the composition's to drop.
+      final comment = _trailingComment(lines[nameIndex]);
+      lines[nameIndex] = 'name: $composedName$comment';
     } else {
       lines.insert(0, 'name: $composedName');
     }
@@ -54,11 +61,13 @@ String mergeAppPubspec({required String existing, required String composed}) {
   final ordered = existingSections.values.toList()
     ..sort((a, b) => b.header.compareTo(a.header));
   for (final section in ordered) {
+    final indent = section.indent ?? 2;
     final additions = [
       for (final entry
           in composedSections[section.key]?.entries.entries ??
               const <MapEntry<String, String>>[])
-        if (!section.entries.containsKey(entry.key)) entry.value,
+        if (!section.entries.containsKey(entry.key))
+          _reindent(entry.value, indent),
     ];
     if (additions.isEmpty) continue;
     final header = lines[section.header];
@@ -115,7 +124,13 @@ Map<String, _Section> _sections(List<String> lines) {
           : null;
     } else if (open != null) {
       final entry = _sectionEntry.firstMatch(lines[i]);
-      if (entry != null) open.entries[entry.group(1)!] = lines[i];
+      if (entry == null) continue;
+      // The section's own indent is the first entry's; a deeper line is a
+      // nested value of that entry, not a sibling entry.
+      final indent = entry.group(1)!.length;
+      open.indent ??= indent;
+      if (indent != open.indent) continue;
+      open.entries[_entryKey(entry)] = lines[i];
     }
   }
   if (open != null) {
@@ -128,11 +143,42 @@ Map<String, _Section> _sections(List<String> lines) {
 String _withTrailingNewline(String text) =>
     text.endsWith('\n') ? text : '$text\n';
 
+/// The key of a [_sectionEntry] match, unquoted.
+String _entryKey(RegExpMatch match) =>
+    match.group(2) ?? match.group(3) ?? match.group(4)!;
+
+/// The composed [entry] line, re-indented from its two-space block indent to
+/// the [indent] the existing section uses.
+String _reindent(String entry, int indent) {
+  final body = entry.startsWith('  ') ? entry.substring(2) : entry.trimLeft();
+  return '${' ' * indent}$body';
+}
+
+/// The trailing comment of [line] (` # keep me`), or the empty string.
+///
+/// A `#` only starts a comment outside a quoted scalar, so a `name: "a # b"`
+/// value keeps its `#`.
+String _trailingComment(String line) {
+  var quote = '';
+  for (var i = 0; i < line.length; i++) {
+    final char = line[i];
+    if (quote.isNotEmpty) {
+      if (char == quote) quote = '';
+    } else if (char == '"' || char == "'") {
+      quote = char;
+    } else if (char == '#' && i > 0 && line[i - 1].trim().isEmpty) {
+      return line.substring(i - 1);
+    }
+  }
+  return '';
+}
+
 class _Section {
   _Section({required this.key, required this.header, required this.end});
 
   final String key;
   final int header;
   int end;
+  int? indent;
   final Map<String, String> entries = {};
 }
