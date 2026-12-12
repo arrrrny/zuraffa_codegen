@@ -12,6 +12,7 @@ void main() {
         containsAll(<String>[
           'entity',
           'usecase',
+          'agent_tools',
           'repository',
           'datasource',
           'service',
@@ -42,6 +43,7 @@ void main() {
       // The id tie-break (secondarySort) makes this order ours, not the sort
       // package's DFS discovery order. A change here is golden-affecting.
       const expected = [
+        'agent_tools',
         'entity',
         'cache',
         'di',
@@ -80,6 +82,7 @@ void main() {
         containsAll(<Capability>[
           Capability.entity,
           Capability.usecase,
+          Capability.agentTools,
           Capability.repository,
           Capability.di,
           Capability.state,

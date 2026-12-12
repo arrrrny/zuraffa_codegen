@@ -19,6 +19,7 @@ import '../core/builder/patterns/common_patterns.dart';
 import '../core/builder/patterns/usecase_patterns.dart';
 import '../core/builder/shared/entity_key.dart';
 import '../core/plugin_system/plugin_interface.dart';
+import '../plugins/agent_tools/agent_tools_plugin.dart';
 import '../plugins/di/di_plugin.dart';
 import '../plugins/entity/entity_plugin.dart';
 import '../plugins/entity_descriptor.dart';
@@ -52,6 +53,8 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
       );
     case 'usecase':
       return UseCasePlugin(usecases: [_useCaseSpec(step)], root: root);
+    case 'agent_tools':
+      return AgentToolsPlugin(packs: [_agentToolPack(step)]);
     case 'state':
       return StatePlugin(
         target: _requireTarget(step),
@@ -117,6 +120,7 @@ Map<String, Object?> defaultSpecFor(MakeStep step) => switch (step.plugin) {
   },
   'repository' => const {},
   'usecase' => const {},
+  'agent_tools' => const {},
   'state' => const {},
   'di' => const {},
   _ => const {},
@@ -305,6 +309,33 @@ List<IntentSpec> _intentsFrom(Object? raw) {
     );
   }
   return intents;
+}
+
+/// The agent-tool pack a `agent_tools:<PackName>` step declares.
+///
+/// The target is the pack class name; `tools` is a list of
+/// `{name, description, arguments?, outputType?, replaySafe?}` maps. A pack
+/// with no tools is a usage error the plugin's own `problems` reports (exit 2),
+/// so the grammar does not duplicate that rule here.
+AgentToolPackSpec _agentToolPack(MakeStep step) {
+  final target = _requireTarget(step);
+  final spec = _mergeDefaults(step);
+  return AgentToolPackSpec(
+    name: target,
+    agent: _trimmed(spec['agent']) ?? target,
+    description: _trimmed(spec['description']) ?? '',
+    tools: [
+      for (final raw in (spec['tools'] as List? ?? const []))
+        if (raw is Map && raw['name'] is String)
+          AgentToolSpec(
+            name: raw['name'] as String,
+            description: (raw['description'] as String?) ?? '',
+            arguments: _fieldsFrom(raw['arguments']),
+            outputType: _trimmed(raw['outputType']) ?? 'Object?',
+            replaySafe: raw['replaySafe'] as bool? ?? false,
+          ),
+    ],
+  );
 }
 
 UseCaseSpec _useCaseSpec(MakeStep step) {

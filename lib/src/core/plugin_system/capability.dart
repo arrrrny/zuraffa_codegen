@@ -13,6 +13,11 @@ extension type const Capability(String name) {
   /// The `usecase` capability: emitting use-case command types.
   static const Capability usecase = Capability('usecase');
 
+  /// The `agent_tools` capability: emitting `@ZorphyIntent` command classes,
+  /// their ephemeral use cases and the neutral agent tool pack descriptor
+  /// (zuraffa_codegen#532).
+  static const Capability agentTools = Capability('agent_tools');
+
   /// The `repository` capability: emitting repository contracts.
   static const Capability repository = Capability('repository');
 
