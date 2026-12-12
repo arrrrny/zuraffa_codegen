@@ -62,7 +62,10 @@ PluginRegistry zfaDefaultRegistry() {
     // capability and register cleanly.
     ModulePlugin(module: const ModuleSpec(name: 'example')),
     PackagePlugin(
-      package: const PackageSpec(name: 'example', mode: 'zfa.package_mode'),
+      package: const PackageSpec(
+        name: 'example',
+        mode: PackageSpec.defaultMode,
+      ),
     ),
     SkeletonPlugin(skeleton: const SkeletonSpec(name: 'example')),
     I18nPlugin(

@@ -243,6 +243,117 @@ void main() {
       reason: 'the emitted test does not pass:\n${run.stdout}\n${run.stderr}',
     );
   }, timeout: const Timeout(Duration(minutes: 5)));
+
+  test(
+    'the emitted Flutter-harness test compiles AND passes under flutter_test',
+    () async {
+      final zorphyAnnotationRoot = _packageRoot('zorphy_annotation');
+      final flutter = _flutterExecutable();
+      if (zorphyAnnotationRoot == null || flutter == null) {
+        markTestSkipped(
+          'zorphy_annotation or the Flutter SDK is not available — the '
+          'Flutter-harness gate needs both (CI configures Flutter)',
+        );
+        return;
+      }
+
+      // The same real zorphy output as the pure-Dart gate above: the harness
+      // import is what differs, and only a real Flutter package resolves it
+      // (a substring assertion is syntax, never semantics).
+      final generatedPart = File('test/fixtures/entity_gate/user.zorphy.dart')
+          .readAsStringSync();
+      final plugin = EntityPlugin(
+        entities: [
+          EntitySpec(
+            name: 'User',
+            principalKey: 'id',
+            fields: const [
+              PatternField(name: 'id', type: 'String'),
+              PatternField(name: 'name', type: 'String'),
+            ],
+          ),
+        ],
+      );
+      final pubspec =
+          'name: fixture_app\n'
+          'environment:\n'
+          '  sdk: ^3.13.0\n'
+          'dependencies:\n'
+          '  flutter:\n'
+          '    sdk: flutter\n'
+          '  zorphy_annotation:\n'
+          '    path: ${zorphyAnnotationRoot.path}\n'
+          'dev_dependencies:\n'
+          '  flutter_test:\n'
+          '    sdk: flutter\n';
+      final plan = await plugin.plan(
+        GenerationContext.create(
+          fileSystem: InMemoryFileSystem()..seed('pubspec.yaml', pubspec),
+        ),
+      );
+      final files = <String, String>{
+        'pubspec.yaml': pubspec,
+        'lib/src/domain/entities/user/user.zorphy.dart': generatedPart,
+        for (final operation in plan.operations)
+          operation.path: operation.content!,
+      };
+
+      final project = Directory('${temp.path}/entity_test_flutter')
+        ..createSync(recursive: true);
+      for (final entry in files.entries) {
+        final file = File('${project.path}/${entry.key}')
+          ..parent.createSync(recursive: true);
+        file.writeAsStringSync(entry.value);
+      }
+
+      const processes = LocalZfaProcessManager();
+      final pubGet = await processes.run(flutter, const [
+        'pub',
+        'get',
+      ], workingDirectory: project.path);
+      expect(
+        pubGet.exitCode,
+        0,
+        reason: 'flutter pub get failed:\n${pubGet.stderr}',
+      );
+      final analyze = await processes.run(flutter, const [
+        'analyze',
+      ], workingDirectory: project.path);
+      expect(
+        analyze.exitCode,
+        0,
+        reason: 'emitted Flutter test does not compile:\n${analyze.stdout}',
+      );
+      final run = await processes.run(flutter, const [
+        'test',
+      ], workingDirectory: project.path);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the emitted test does not pass under flutter_test:\n'
+            '${run.stdout}\n${run.stderr}',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 10)),
+  );
+}
+
+/// The `flutter` executable from `FLUTTER_ROOT` or `PATH`, or `null` when the
+/// host has no Flutter SDK (the gate is then skipped, never failed).
+String? _flutterExecutable() {
+  final root = Platform.environment['FLUTTER_ROOT'];
+  if (root != null && root.isNotEmpty) {
+    final candidate = '$root/bin/flutter';
+    if (File(candidate).existsSync()) return candidate;
+  }
+  final path = Platform.environment['PATH'] ?? '';
+  for (final directory in path.split(':')) {
+    if (directory.isEmpty) continue;
+    final candidate = '$directory/flutter';
+    if (File(candidate).existsSync()) return candidate;
+  }
+  return null;
 }
 
 /// Resolves a package root from this package's resolved

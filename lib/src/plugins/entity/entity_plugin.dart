@@ -23,6 +23,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 import '../../core/ast/entity_field_resolver.dart' show ZorphyArchetype;
 import '../../core/builder/code_builder_factory.dart';
@@ -181,7 +182,9 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
           .putIfAbsent(_hierarchyPath(entity), () => <EntitySpec>[])
           .add(entity);
     }
-    final packageName = _packageName(context);
+    final pubspec = _pubspec(context);
+    final packageName = _packageName(pubspec);
+    final flutter = _isFlutterPackage(pubspec);
     final importsByPath = await _importsByPath(byPath, packageName);
     final operations = <FileOperation>[
       for (final entry in byPath.entries) ...[
@@ -208,6 +211,7 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
               _testEmitter.emitLibrary(
                 entityPath: entry.key,
                 packageName: packageName,
+                flutter: flutter,
                 entities: [
                   for (final entity in entry.value)
                     if (entity.archetype == ZorphyArchetype.entity)
@@ -225,25 +229,53 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
     return GenerationPlan(operations: operations);
   }
 
-  /// The consumer package name, read from the session root's `pubspec.yaml`
-  /// when it is there, so the emitted test imports `package:<name>/…`.
+  /// The session root's parsed `pubspec.yaml`, or `null` when it is absent,
+  /// unreadable, or not a YAML map.
+  ///
+  /// Read once per plan: the package name and the Flutter detection both come
+  /// from the same document, so a second read could only disagree with the
+  /// first.
+  static YamlMap? _pubspec(GenerationContext context) {
+    final fileSystem = context.fileSystem;
+    if (!fileSystem.existsSync('pubspec.yaml')) return null;
+    try {
+      final decoded = loadYaml(fileSystem.readSync('pubspec.yaml'));
+      return decoded is YamlMap ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The consumer package name from [pubspec], so the emitted test imports
+  /// `package:<name>/…`.
   ///
   /// A session over an in-memory tree (the unit gate) has no pubspec: the
   /// emitter then writes a relative import, which is valid from the paired
   /// test's location without guessing a package name.
-  static String? _packageName(GenerationContext context) {
-    final fileSystem = context.fileSystem;
-    if (!fileSystem.existsSync('pubspec.yaml')) return null;
-    try {
-      final source = fileSystem.readSync('pubspec.yaml');
-      final match = RegExp(
-        r'^name:\s*([a-z_][a-z0-9_]*)\s*$',
-        multiLine: true,
-      ).firstMatch(source);
-      return match?.group(1);
-    } catch (_) {
-      return null;
+  static String? _packageName(YamlMap? pubspec) {
+    final name = pubspec?['name'];
+    return name is String ? name : null;
+  }
+
+  /// Whether [pubspec] describes a Flutter package (zuraffa_codegen#495).
+  ///
+  /// A Flutter package declares the Flutter SDK (`sdk: flutter`) in a
+  /// dependency section or carries a top-level `flutter:` section (a plugin
+  /// manifest, assets, fonts). Its generated test must import
+  /// `package:flutter_test/flutter_test.dart`: Flutter projects carry
+  /// `flutter_test` and not the standalone `test` package, so the `test`
+  /// import is a compile error there. An absent or unreadable pubspec is not a
+  /// Flutter package.
+  static bool _isFlutterPackage(YamlMap? pubspec) {
+    if (pubspec == null) return false;
+    if (pubspec.containsKey('flutter')) return true;
+    for (final section in const ['dependencies', 'dev_dependencies']) {
+      final dependencies = pubspec[section];
+      if (dependencies is! Map) continue;
+      final flutter = dependencies['flutter'];
+      if (flutter is Map && flutter['sdk'] == 'flutter') return true;
     }
+    return false;
   }
 
   /// The output path of [entity]'s hierarchy root.
