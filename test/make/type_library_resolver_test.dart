@@ -84,6 +84,23 @@ void main() {
     expect(resolution.ambiguous, isEmpty);
   });
 
+  test('SDK primitives are never requested, so nothing is scanned', () async {
+    // `bool`, `int`, `double` and `num` are declared by dart:core and visible
+    // without an import, exactly like `String`: the durable wire codec encodes
+    // them, so a use-case outputType may name one (zuraffa_codegen#505).
+    final resolution = await resolve([
+      'bool',
+      'String',
+      'int',
+      'double',
+      'num',
+    ]);
+
+    expect(resolution.imports, isEmpty);
+    expect(resolution.unresolved, isEmpty);
+    expect(resolution.ambiguous, isEmpty);
+  });
+
   test('reports a name two libraries declare as ambiguous', () async {
     _write(consumer, 'lib/src/a/product.dart', 'final class Product {}\n');
     _write(consumer, 'lib/src/b/product.dart', 'final class Product {}\n');
