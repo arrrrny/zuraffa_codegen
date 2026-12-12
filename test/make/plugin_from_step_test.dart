@@ -272,6 +272,43 @@ void main() {
       expect(plugin.package.mode, 'zfa.package_mode');
     });
 
+    test('rejects a package name that would escape the output directory', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(plugin: 'package', spec: const {'name': '../escape'}),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('not a valid Dart identifier'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects a package name with a space', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(plugin: 'package', spec: const {'name': 'My Package'}),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('not a valid Dart identifier'),
+          ),
+        ),
+      );
+    });
+
+    test('accepts a hyphenated package name', () {
+      final plugin = pluginFromStep(
+        MakeStep(plugin: 'package', spec: const {'name': 'ledger-book'}),
+      ) as PackagePlugin;
+      expect(plugin.package.name, 'ledger-book');
+    });
+
     test('throws when a package step names no package', () {
       expect(
         () => pluginFromStep(MakeStep(plugin: 'package')),

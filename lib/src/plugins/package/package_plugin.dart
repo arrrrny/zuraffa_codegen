@@ -25,6 +25,9 @@ class PackageSpec {
   /// Creates a package named [name] running in [mode].
   const PackageSpec({required this.name, required this.mode});
 
+  /// The mode every package runs in unless a step overrides it.
+  static const String defaultMode = 'zfa.package_mode';
+
   /// The package name, e.g. `'ledger'`; the class is `<Name>Package`.
   final String name;
 
@@ -75,14 +78,20 @@ class PackagePlugin extends ZuraffaCodegenPlugin {
 
   @override
   Future<GenerationPlan> plan(GenerationContext context) async {
-    final path = 'lib/src/package/${snakeCase(package.name)}_package.dart';
+    final stem = snakeCase(_normalized(package.name));
+    final path = 'lib/src/package/${stem}_package.dart';
     return GenerationPlan(
       operations: [FileOperation.create(path: path, content: emit())],
     );
   }
 
+  /// [name] with every word separator the class name splits on normalized to
+  /// `_`, so `_pascal` and the file stem agree on a hyphenated name
+  /// (`ledger-book` → `LedgerBookPackage` in `ledger_book_package.dart`).
+  static String _normalized(String name) => name.replaceAll('-', '_');
+
   static String _pascal(String snake) {
-    final parts = snake.split(RegExp(r'[_\-]+'));
+    final parts = _normalized(snake).split('_');
     final buffer = <String>[];
     for (final part in parts) {
       if (part.isEmpty) continue;

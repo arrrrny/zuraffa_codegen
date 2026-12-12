@@ -55,6 +55,28 @@ void main() {
       );
     });
 
+    test('plans a hyphenated name under its normalized file stem', () async {
+      final generation = GenerationContext.create(
+        fileSystem: InMemoryFileSystem(),
+      );
+      final plan = await PackagePlugin(
+        package: const PackageSpec(
+          name: 'ledger-book',
+          mode: PackageSpec.defaultMode,
+        ),
+      ).plan(generation);
+
+      // `_pascal` splits on `-`, so the class is `LedgerBookPackage`; the file
+      // stem must agree instead of keeping the hyphen.
+      expect(plan.operations.map((o) => o.path), [
+        'lib/src/package/ledger_book_package.dart',
+      ]);
+      expect(
+        plan.operations.single.content,
+        contains('final class LedgerBookPackage'),
+      );
+    });
+
     test('declares a stable id', () {
       final plugin = PackagePlugin(
         package: const PackageSpec(name: 'p', mode: 'zfa.package_mode'),
