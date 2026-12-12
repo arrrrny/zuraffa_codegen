@@ -3,11 +3,11 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/emitters/bootstrap_ast_emitter.dart';
-import 'package:zuraffa_codegen/src/emitters/usecase_ast_emitter.dart';
-import 'package:zuraffa_codegen/src/factories/durable_storage_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/durable_storage_factory.dart';
 
-import '../support/zuraffa_core_gate.dart';
+import '../../../support/zuraffa_core_gate.dart';
 
 /// Compiles-clean gate for the durable emitters (AGENTS.md rule 4, #79).
 ///
@@ -221,7 +221,7 @@ final class ProbeOwner implements IdempotencyOwnerService {
 ''';
 
   final useCase = UseCaseAstEmitter().emit(
-    const UseCaseSpec(
+    const UseCaseEmissionSpec(
       name: 'OrderCheckout',
       inputType: 'CheckoutInput',
       outputType: 'Receipt',
@@ -252,7 +252,7 @@ final class ProbeOwner implements IdempotencyOwnerService {
   /// the second phase leaves the first phase's checkpoint committed: the
   /// exact mid-task state crash recovery exists for.
   final twoPhaseUseCase = UseCaseAstEmitter().emit(
-    const UseCaseSpec(
+    const UseCaseEmissionSpec(
       name: 'OrderCheckout',
       inputType: 'CheckoutInput',
       outputType: 'Capture',

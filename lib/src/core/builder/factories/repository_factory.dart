@@ -4,7 +4,7 @@
 /// The contract is a pure `abstract interface class` of the six context-last
 /// CRUD & reactive-query methods. Each data source is a `final class` (zero
 /// `*Impl` suffix) that decodes with `<Entity>.fromWire(raw)` at the ingress
-/// boundary and funnels every SDK error onto the `Result.failure` channel as an
+/// boundary and funnels every SDK error onto the `Result.err` channel as an
 /// `AppFailure`.
 library;
 
@@ -51,33 +51,33 @@ abstract final class RepositoryFactory {
       _override(
         RepositoryPatterns.pointRead(entityType, key: key),
         "final raw = await backend.read('/$path/\$id');\n"
-        'return Result.success($entityType.fromWire(raw));',
+        'return Result.ok($entityType.fromWire(raw));',
       ),
       _override(
         RepositoryPatterns.query(entityType),
         'final rows = await backend.query(query);\n'
-        'return Result.success(rows.map($entityType.fromWire).toList());',
+        'return Result.ok(rows.map($entityType.fromWire).toList());',
       ),
       _streamOverride(
         RepositoryPatterns.watch(entityType),
         'return backend.watch(query).map(\n'
-        '  (rows) => Result.success(rows.map($entityType.fromWire).toList()),\n'
+        '  (rows) => Result.ok(rows.map($entityType.fromWire).toList()),\n'
         ');',
       ),
       _override(
         RepositoryPatterns.save(entityType),
         'final raw = await backend.write(entity.toWire());\n'
-        'return Result.success($entityType.fromWire(raw));',
+        'return Result.ok($entityType.fromWire(raw));',
       ),
       _override(
         RepositoryPatterns.patch(entityType, key: key),
         'final raw = await backend.patch(id, delta);\n'
-        'return Result.success($entityType.fromWire(raw));',
+        'return Result.ok($entityType.fromWire(raw));',
       ),
       _override(
         RepositoryPatterns.delete(entityType, key: key),
         'await backend.delete(id);\n'
-        'return Result.success(null);',
+        'return Result.ok(null);',
       ),
     ];
     return Class(
@@ -119,7 +119,7 @@ abstract final class RepositoryFactory {
         'try {\n'
         '  $tryBody\n'
         '} on Object catch (error, stackTrace) {\n'
-        '  return Result.failure(AppFailure.from(error, stackTrace));\n'
+        '  return Result.err(AppFailure.from(error, stackTrace));\n'
         '}',
       ),
   );

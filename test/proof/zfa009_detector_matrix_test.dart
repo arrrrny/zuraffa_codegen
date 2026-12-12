@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/emitters/usecase_ast_emitter.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 
@@ -104,7 +104,7 @@ final class CheckoutOrderUseCase extends ZfaDurableUseCase<CheckoutIntent, Strin
 
   bool emitterFlags(String body) => UseCaseAstEmitter()
       .validate(
-        UseCaseSpec(
+        UseCaseEmissionSpec(
           name: 'CheckoutOrder',
           inputType: 'CheckoutIntent',
           outputType: 'String',

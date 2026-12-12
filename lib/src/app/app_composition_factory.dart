@@ -20,8 +20,8 @@ import 'package:code_builder/code_builder.dart';
 
 import '../cli/scaffold.dart' show scaffoldZorphyConstraint;
 import '../core/transaction/file_operation.dart';
-import '../factories/di_bootstrap_factory.dart';
-import '../factories/durable_storage_factory.dart';
+import '../core/builder/factories/di_bootstrap_factory.dart';
+import '../core/builder/factories/durable_storage_factory.dart';
 import '../version.dart';
 import 'app_manifest.dart';
 

@@ -6,7 +6,7 @@
 /// vendor/platform imports. Each provider is a `final class` that isolates the
 /// vendor SDK behind an injected `<Driver>Backend` seam, checks cooperative
 /// cancellation before doing work, and funnels every SDK exception onto the
-/// `Result.failure` channel as an `AppFailure` variant.
+/// `Result.err` channel as an `AppFailure` variant.
 library;
 
 import 'package:code_builder/code_builder.dart';
@@ -106,9 +106,9 @@ abstract final class ServiceFactory {
             'ctx.throwIfCancelled();\n'
             'try {\n'
             '  final value = await backend.${spec.name}($callArgs);\n'
-            '  return Result.success(value);\n'
+            '  return Result.ok(value);\n'
             '} on Object catch (error, stackTrace) {\n'
-            '  return Result.failure(_failure(error, stackTrace));\n'
+            '  return Result.err(_failure(error, stackTrace));\n'
             '}',
           ),
       ),

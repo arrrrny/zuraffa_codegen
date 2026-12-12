@@ -6,7 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/factories/durable_storage_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/durable_storage_factory.dart';
 import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 
 /// Release acceptance gate for [DurableStorageFactory] (ZFC-024 durable

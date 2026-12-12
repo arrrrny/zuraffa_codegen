@@ -39,7 +39,7 @@ import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/self_host/barrel_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
-import 'package:zuraffa_codegen/src/factories/di_bootstrap_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/link_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';

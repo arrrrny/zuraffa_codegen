@@ -45,7 +45,7 @@ void main() {
       final out = emit(RepositoryFactory.dataSource('User', 'Remote'));
       expect(
         out,
-        contains('Result.failure(AppFailure.from(error, stackTrace))'),
+        contains('Result.err(AppFailure.from(error, stackTrace))'),
       );
     });
 

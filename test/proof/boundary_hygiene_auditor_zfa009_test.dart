@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/commands/proof_command.dart';
-import 'package:zuraffa_codegen/src/emitters/usecase_ast_emitter.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 
@@ -246,7 +246,7 @@ ZfaTask<CheckoutIntent, String> buildStandaloneTask(
         // The generator and the auditor must agree by construction: whatever
         // `UseCaseAstEmitter` emits for a valid durable spec is, by definition,
         // a task identity the proof chain accepts.
-        const spec = UseCaseSpec(
+        const spec = UseCaseEmissionSpec(
           name: 'ProcessRefund',
           inputType: 'ProcessRefundIntent',
           outputType: 'RefundReceipt',

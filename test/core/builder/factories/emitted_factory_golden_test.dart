@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
@@ -6,6 +8,8 @@ import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart'
 import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/service_patterns.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
+
+import '../../../support/zuraffa_core_gate.dart';
 
 /// Golden pins for the use-case and service emitters (review finding on #55).
 ///
@@ -108,9 +112,9 @@ final class CameraCameraProvider implements CameraService {
     ctx.throwIfCancelled();
     try {
       final value = await backend.capture(photoId);
-      return Result.success(value);
+      return Result.ok(value);
     } on Object catch (error, stackTrace) {
-      return Result.failure(_failure(error, stackTrace));
+      return Result.err(_failure(error, stackTrace));
     }
   }
 
@@ -130,5 +134,108 @@ final class CameraCameraProvider implements CameraService {
 }
 ''');
     });
+  });
+
+  group('emitted factory output compiles clean', () {
+    late Directory temp;
+
+    setUp(
+      () => temp = Directory.systemTemp.createTempSync('zcg_factory_golden_'),
+    );
+    tearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+
+    test(
+      'the emitted service provider analyzes clean against the real kernel',
+      () async {
+        final coreRoot = zuraffaCorePackageRoot();
+        if (coreRoot == null) {
+          markTestSkipped(
+            'zuraffa_core package root not resolvable from '
+            'package_config.json: the compiles-clean golden needs the '
+            'resolved dependency',
+          );
+          return;
+        }
+
+        final provider = emit(
+          ServiceFactory.provider('Camera', 'Camera', [
+            ServiceMethodSpec(
+              name: 'capture',
+              inputs: [const PatternField(name: 'photoId', type: 'String')],
+              outputType: 'Photo',
+              kind: ServiceReturnKind.future,
+            ),
+            ServiceMethodSpec(
+              name: 'observe',
+              inputs: [const PatternField(name: 'photoId', type: 'String')],
+              outputType: 'Photo',
+              kind: ServiceReturnKind.stream,
+            ),
+          ]),
+        );
+        final withSupport = provider.replaceFirst(
+          "import 'package:zuraffa_core/zuraffa_core.dart';",
+          "import 'package:zuraffa_core/zuraffa_core.dart';\n\n"
+              "import 'support.dart';",
+        );
+
+        File('${temp.path}/pubspec.yaml').writeAsStringSync(
+          'name: zcg_factory_golden\n'
+          'environment:\n'
+          '  sdk: ^3.14.0\n'
+          'dependencies:\n'
+          '  zuraffa_core:\n'
+          '    path: ${coreRoot.path}\n',
+        );
+        Directory('${temp.path}/lib').createSync();
+        File('${temp.path}/lib/support.dart').writeAsStringSync(r'''
+import 'package:zuraffa_core/zuraffa_core.dart';
+
+final class Photo {
+  const Photo(this.id);
+
+  final String id;
+}
+
+abstract interface class CameraService {
+  Future<Result<Photo, AppFailure>> capture(String photoId, ZfaContext ctx);
+
+  Stream<Result<Photo, AppFailure>> observe(String photoId, ZfaContext ctx);
+}
+
+abstract interface class CameraBackend {
+  Future<Photo> capture(String photoId);
+
+  Stream<Result<Photo, AppFailure>> observe(String photoId);
+}
+''');
+        File('${temp.path}/lib/provider.dart').writeAsStringSync(withSupport);
+
+        final get = await Process.run(Platform.resolvedExecutable, <String>[
+          'pub',
+          'get',
+        ], workingDirectory: temp.path);
+        expect(
+          get.exitCode,
+          0,
+          reason: 'dart pub get failed:\n${get.stdout}\n${get.stderr}',
+        );
+
+        final analyze = await Process.run(Platform.resolvedExecutable, <String>[
+          'analyze',
+          '--fatal-infos',
+        ], workingDirectory: temp.path);
+        expect(
+          analyze.exitCode,
+          0,
+          reason:
+              'dart analyze --fatal-infos rejected the emitted provider:\n'
+              '${analyze.stdout}\n${analyze.stderr}',
+        );
+      },
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
   });
 }
