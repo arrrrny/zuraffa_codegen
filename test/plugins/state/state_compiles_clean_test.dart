@@ -63,10 +63,17 @@ void main() {
     final plugin = StatePlugin();
     final featureDir = Directory('${lib.path}/src/features/product')
       ..createSync(recursive: true);
-    File('${featureDir.path}/product_domain_state.zfa.dart')
-        .writeAsStringSync(plugin.emitDomainState(feature));
-    File('${featureDir.path}/product_ui_state.zfa.dart')
-        .writeAsStringSync(plugin.emitUiState(feature));
+    for (final entry in {
+      'product_domain_state.zfa.dart': plugin.emitDomainState(feature),
+      'product_ui_state.zfa.dart': plugin.emitUiState(feature),
+    }.entries) {
+      File('${featureDir.path}/${entry.key}').writeAsStringSync(entry.value);
+      // The generated part is zorphy's output, not this emitter's: an empty
+      // `part of` file keeps the library analyzable and satisfies the part
+      // directive the spec now carries (issue #546).
+      File('${featureDir.path}/${StatePlugin.zorphyPartOf(entry.key)}')
+          .writeAsStringSync("part of '${entry.key}';\n");
+    }
 
     final pubCache = Platform.environment['PUB_CACHE'];
     final get = Process.runSync(
