@@ -172,6 +172,7 @@ final class DiBootstrapSpec {
     this.singletonPolicy = const ZfaSingletonPolicy.eager(),
     this.recoveryPolicy = const ZfaRecoveryPolicy.recoverOnStartup(),
     this.includeContainer = true,
+    this.containerImport = 'zfa_container.dart',
   });
 
   /// The emitted class name; a PascalCase identifier without `Impl`.
@@ -217,8 +218,18 @@ final class DiBootstrapSpec {
   ///
   /// The package emitter writes the container as its own artifact and imports
   /// it, so it sets this to `false`; an application receives one bootstrap
-  /// library, so it keeps the default `true`.
+  /// library and points [containerImport] at the kernel barrel instead, so
+  /// the bootstrap and its generated DI registrations share ONE
+  /// [ZfaContainer] type.
   final bool includeContainer;
+
+  /// The import declaring [ZfaContainer] when [includeContainer] is `false`.
+  ///
+  /// Defaults to the sibling `zfa_container.dart` artifact the package
+  /// emitter writes. A consumer app points it at the kernel barrel
+  /// (`package:zuraffa/zuraffa.dart`) so `bootstrap.container` is the same
+  /// type a generated registration takes (arrrrny/zuraffa#2437).
+  final String containerImport;
 
   /// This spec with the named fields replaced.
   ///
@@ -238,6 +249,7 @@ final class DiBootstrapSpec {
     ZfaSingletonPolicy? singletonPolicy,
     ZfaRecoveryPolicy? recoveryPolicy,
     bool? includeContainer,
+    String? containerImport,
   }) => DiBootstrapSpec(
     className: className ?? this.className,
     jsonlStorageImport: jsonlStorageImport ?? this.jsonlStorageImport,
@@ -251,6 +263,7 @@ final class DiBootstrapSpec {
     singletonPolicy: singletonPolicy ?? this.singletonPolicy,
     recoveryPolicy: recoveryPolicy ?? this.recoveryPolicy,
     includeContainer: includeContainer ?? this.includeContainer,
+    containerImport: containerImport ?? this.containerImport,
   );
 
   /// This spec with its policy defaults taken from a self-host contract.
@@ -283,7 +296,7 @@ final class DiBootstrapFactory {
   /// receives one library, so the container class is declared beside the
   /// bootstrap.
   Library _bootstrapLibrary(DiBootstrapSpec spec) => Library((lib) {
-    lib.directives.addAll(_imports(spec).map(Directive.import));
+    lib.directives.addAll(_imports(spec));
     lib.body.addAll(<Spec>[
       _buildClass(spec),
       if (spec.includeContainer) _containerClass(),
@@ -386,28 +399,53 @@ final class DiBootstrapFactory {
     return '$header\n\n${CodeBuilderFactory.emit(library)}';
   }
 
-  /// The URIs the emitted library imports: only what it names, so the output
-  /// carries no `unused_import` under `--fatal-infos`.
+  /// The directives the emitted library imports: only what it names, so the
+  /// output carries no `unused_import` under `--fatal-infos`.
   ///
   /// `durable.dart` is strictly isolated from the runtime kernel by contract,
   /// but the resume sweep and startup report name `Result`, `AppFailure`,
   /// `ZfaTaskRecoveryOutcome` and `ZfaContext`, so both are imported.
   /// `zorphy_annotation` supplies `ZorphyIntentBase` for the
   /// supervised-intent type arguments.
-  List<String> _imports(DiBootstrapSpec spec) => <String>{
-    'dart:async',
-    'dart:io',
-    'package:zorphy_annotation/zorphy_annotation.dart',
-    'package:zuraffa_core/durable.dart',
-    'package:zuraffa_core/runtime.dart',
-    spec.jsonlStorageImport,
-    spec.sqliteStorageImport,
-    if (!spec.includeContainer) 'zfa_container.dart',
-    ...spec.durableUseCases.map((useCase) => useCase.importUri),
-    ...spec.supervisedIntents.expand((intent) => intent.importUris),
-    ...spec.reactions.map((reaction) => reaction.importUri),
-    ...spec.extraImports,
-  }.toList(growable: false);
+  ///
+  /// One import per URI: a library imported twice is a finding, and the
+  /// container's `show` combinator must not be shadowed by a later plain
+  /// entry for the same URI.
+  List<Directive> _imports(DiBootstrapSpec spec) {
+    final shows = <String, List<String>?>{};
+    void add(String uri, {List<String>? show}) {
+      shows[uri] = show ?? shows[uri];
+    }
+
+    add('dart:async');
+    add('dart:io');
+    add('package:zorphy_annotation/zorphy_annotation.dart');
+    add('package:zuraffa_core/durable.dart');
+    add('package:zuraffa_core/runtime.dart');
+    add(spec.jsonlStorageImport);
+    add(spec.sqliteStorageImport);
+    for (final useCase in spec.durableUseCases) {
+      add(useCase.importUri);
+    }
+    for (final intent in spec.supervisedIntents) {
+      intent.importUris.forEach(add);
+    }
+    for (final reaction in spec.reactions) {
+      add(reaction.importUri);
+    }
+    spec.extraImports.forEach(add);
+    if (!spec.includeContainer) {
+      // `show`: the container's library (the sibling artifact, or the kernel
+      // barrel an app names) exports far more than the one type the bootstrap
+      // consumes, and a name it shares with `zuraffa_core` would make every
+      // bare use ambiguous.
+      add(spec.containerImport, show: <String>['ZfaContainer']);
+    }
+    return <Directive>[
+      for (final entry in shows.entries)
+        Directive.import(entry.key, show: entry.value ?? const <String>[]),
+    ];
+  }
 
   /// The `expectedDurableTaskNames` constant: one entry per durable use case.
   Field _expectedTaskNamesField(DiBootstrapSpec spec) => Field((f) {

@@ -120,6 +120,46 @@ void main() {
       ],
     );
   });
+
+  test('a generated registration taking the kernel ZfaContainer accepts '
+      'bootstrap.container (arrrrny/zuraffa#2437)', () {
+    const manifest = AppManifest(
+      name: 'zcg_app_registration',
+      persistence: StorePersistence.inMemory,
+      capabilities: [],
+      syncTransport: 'none',
+      cachePolicy: 'none',
+      tasks: [],
+      routes: [],
+      plugins: [],
+    );
+
+    for (final operation
+        in const AppCompositionFactory().emit(manifest).operations) {
+      final target = File(p.join(project.path, operation.path));
+      target.parent.createSync(recursive: true);
+      target.writeAsStringSync(operation.content!);
+    }
+    File(
+        p.join(
+          project.path,
+          'lib',
+          'src',
+          'infrastructure',
+          'registration.dart',
+        ),
+      )
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(_registrationFixture);
+    File(p.join(project.path, 'test', 'registration_proof_test.dart'))
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(_registrationProof);
+
+    _expectClean(
+      project,
+      testPaths: const ['test/registration_proof_test.dart'],
+    );
+  });
 }
 
 /// The event, outcome and intent types the reaction manifest names.
@@ -217,6 +257,40 @@ void main() {
     expect(hops, 2);
     // Read the halt through the report, like the depth case above.
     expect(result.valueOrNull?.failure?.code, 'reaction.cycle');
+  });
+}
+''';
+
+/// A generated DI registration: it takes the kernel `ZfaContainer`, exactly
+/// as `zfa make repository:<Entity> --store --persistence sqlite` emits it.
+const String _registrationFixture = '''
+import 'package:zuraffa/zuraffa.dart';
+
+/// Registers a pool-backed task on [container].
+int registerPoolTask(ZfaContainer container) =>
+    container.registry.typeNames.length;
+''';
+
+/// The proof: `bootstrap.container` IS the kernel type the registration
+/// takes. Before the fix the bootstrap declared a second local `ZfaContainer`
+/// and this call did not compile.
+const String _registrationProof = '''
+import 'package:test/test.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
+import 'package:zcg_app_registration/src/app/zcg_app_registration.dart';
+import 'package:zcg_app_registration/src/infrastructure/registration.dart';
+
+void main() {
+  test('a kernel-typed registration consumes bootstrap.container', () async {
+    final booted = await ZuraffaBootstrap.run(
+      descriptors: const [],
+      persistence: const ZfaPersistenceDescriptor.inMemory(),
+    );
+    final failure = booted.errorOrNull;
+    expect(failure, isNull, reason: '\$failure');
+    final app = booted.valueOrNull!;
+    addTearDown(app.dispose);
+    expect(registerPoolTask(app.container), 0);
   });
 }
 ''';
