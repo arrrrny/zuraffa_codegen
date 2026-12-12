@@ -12,8 +12,12 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 
 import '../cli/cli_runner.dart';
+import '../core/builder/shared/naming.dart';
 import '../core/generation/generation_context.dart';
 import '../core/plugin_system/capability.dart';
 import '../core/plugin_system/default_registry.dart';
@@ -67,6 +71,7 @@ Future<MakeOutcome> runMake({
     registry: registry,
     withDeps: withDeps,
     diagnostics: diagnostics,
+    root: root,
   );
   final ordered = _order(resolved, registry: registry);
 
@@ -179,6 +184,7 @@ List<MakeStep> _withCapabilityClosure(
   required PluginRegistry registry,
   required bool withDeps,
   required List<String> diagnostics,
+  String? root,
 }) {
   if (!withDeps) return steps;
   final providerByCapability = <Capability, String>{};
@@ -198,10 +204,15 @@ List<MakeStep> _withCapabilityClosure(
     for (final capability in dependsById[step.plugin] ?? const <Capability>{}) {
       final provider = providerByCapability[capability];
       if (provider == null || byPlugin.containsKey(provider)) continue;
-      final added = MakeStep(
-        plugin: provider,
-        target: dependencyTargetFor(providerId: provider, step: step),
-      );
+      final target = dependencyTargetFor(providerId: provider, step: step);
+      // A dependency whose artifact already exists is reused, never re-planned:
+      // re-emitting it conflicts with the existing declaration and rolls the
+      // whole atomic step back (arrrrny/zuraffa_codegen#540).
+      if (root != null && target != null && _artifactExists(provider, target, root)) {
+        diagnostics.add('reused existing $provider:$target (--with-deps)');
+        continue;
+      }
+      final added = MakeStep(plugin: provider, target: target);
       byPlugin[provider] = MakeStep(
         plugin: added.plugin,
         target: added.target,
@@ -217,6 +228,16 @@ List<MakeStep> _withCapabilityClosure(
     );
   }
   return [...byPlugin.values];
+}
+
+/// Whether the artifact a synthesized [plugin] step for [target] would emit is
+/// already on disk under [root].
+bool _artifactExists(String plugin, String target, String root) {
+  if (plugin != 'entity') return false;
+  final snake = snakeCase(target);
+  return File(
+    p.join(root, 'lib', 'src', 'domain', 'entities', snake, '$snake.dart'),
+  ).existsSync();
 }
 
 /// Orders [steps] by the registry's topological order.

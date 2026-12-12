@@ -87,6 +87,39 @@ void main() {
     },
   );
 
+  test('the closure reuses an entity that already exists on disk', () async {
+    seedConsumerPackage(
+      temp,
+      types: [
+        'UpdateProductIntent',
+        'UpdateProduct',
+        'UpdateProductRepository',
+      ],
+    );
+    final entityPath =
+        'lib/src/domain/entities/update_product/update_product.dart';
+    final entityFile = File('${temp.path}/$entityPath')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('// seeded by an earlier generation');
+
+    final outcome = await runMake(
+      steps: [useCaseStep()],
+      root: temp.path,
+      dryRun: true,
+    );
+
+    expect(
+      outcome.diagnostics.join('\n'),
+      isNot(contains('added transitive dependency entity:UpdateProduct')),
+    );
+    expect(outcome.operations.map((o) => o.path), isNot(contains(entityPath)));
+    expect(
+      entityFile.readAsStringSync(),
+      '// seeded by an earlier generation',
+      reason: 'the existing declaration is never rewritten',
+    );
+  });
+
   test('a use case names its entity through outputType', () async {
     seedConsumerPackage(
       temp,
