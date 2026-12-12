@@ -249,11 +249,14 @@ void _bindSpec(List<MakeStep> steps, String raw, String base) {
     throw CliUsageException('--spec must follow a plugin step');
   }
   final current = steps.removeLast();
+  // MERGE, never replace: the axis flags (--store/--sync/--persistence) fold
+  // into this same spec, so replacing it would silently drop them when
+  // --spec comes later on the command line (arrrrny/zuraffa_codegen#567).
   steps.add(
     MakeStep(
       plugin: current.plugin,
       target: current.target,
-      spec: _readSpec(raw, base),
+      spec: <String, Object?>{...current.spec, ..._readSpec(raw, base)},
     ),
   );
 }
