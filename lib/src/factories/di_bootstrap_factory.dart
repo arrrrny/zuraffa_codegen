@@ -288,6 +288,8 @@ final class DiBootstrapFactory {
       _buildClass(spec),
       if (spec.includeContainer) _containerClass(),
       _processOwnerClass(),
+      _processOwnerIdFunction(),
+      _bootIdFunction(),
       _startupReportClass(),
     ]);
   });
@@ -546,6 +548,74 @@ final class DiBootstrapFactory {
     _configureAdapter(b);
   });
 
+  /// The process-scoped owner both durable seams lease under (#347).
+  ///
+  /// One kernel port, one instance, one [ownerId] read by the task runner and
+  /// the idempotency store together. The host supplies the identity through
+  /// `run(ownerId:)`; without one the process identity stands in (#493).
+  Class _processOwnerClass() => Class((c) {
+    c
+      ..docs.add('/// The identity this process leases durable work under.')
+      ..name = '_ProcessOwner'
+      ..modifier = ClassModifier.final$
+      ..implements.add(refer('IdempotencyOwnerService'))
+      ..constructors.add(
+        Constructor((constructor) {
+          constructor
+            ..constant = true
+            ..requiredParameters.add(
+              Parameter((parameter) {
+                parameter
+                  ..name = 'ownerId'
+                  ..toThis = true;
+              }),
+            );
+        }),
+      )
+      ..fields.add(
+        Field((field) {
+          field
+            ..name = 'ownerId'
+            ..annotations.add(refer('override'))
+            ..modifier = FieldModifier.final$
+            ..type = refer('String');
+        }),
+      );
+  });
+
+  /// The default owner identity: `<host>-<pid>-<bootId>`.
+  ///
+  /// The same shape `ProcessIdempotencyOwnerProvider` exposes in the runtime,
+  /// derived here instead of imported: a self-hosted emission IS the facade, so
+  /// importing its own barrel would be a circular self-dependency the emitted
+  /// pubspec cannot declare. A bare pid collides across hosts (and containers
+  /// sharing a pid) and is reused after a reboot; the boot id makes the
+  /// identity distinct per boot, so a successor can only resume inside the old
+  /// lease when it really is the same process.
+  Method _processOwnerIdFunction() => Method((m) {
+    m
+      ..name = '_processOwnerId'
+      ..returns = refer('String')
+      ..body = const Code(
+        "return '\${Platform.localHostname}-\$pid-\${_bootId()}';",
+      );
+  });
+
+  /// The boot identity read from the kernel's procfs, with a wall-clock
+  /// fallback where procfs does not exist.
+  Method _bootIdFunction() => Method((m) {
+    m
+      ..name = '_bootId'
+      ..returns = refer('String')
+      ..body = const Code(
+        "final boot = File('/proc/sys/kernel/random/boot_id');\n"
+        'if (boot.existsSync()) {\n'
+        '  return boot.readAsStringSync().trim();\n'
+        '}\n'
+        'return DateTime.now().microsecondsSinceEpoch.toRadixString(16);',
+      );
+  });
+
   /// The emitted `ZfaStartupReport`: the typed projection of one `run`.
   Class _startupReportClass() => Class((c) {
     c
@@ -578,43 +648,6 @@ final class DiBootstrapFactory {
       );
   });
 
-  /// The process-scoped owner both durable seams lease under (#347).
-  ///
-  /// One kernel port, one instance, one [ownerId] read by the task runner and
-  /// the idempotency store together. The host supplies the identity through
-  /// `initialize`; without one the process id stands in, so two processes
-  /// never share an owner and a crashed process's successor can resume inside
-  /// the old lease by presenting the same id.
-  Class _processOwnerClass() => Class((c) {
-    c
-      ..docs.add('/// The identity this process leases durable work under.')
-      ..name = '_ProcessOwner'
-      ..modifier = ClassModifier.final$
-      ..implements.add(refer('IdempotencyOwnerService'))
-      ..constructors.add(
-        Constructor((constructor) {
-          constructor
-            ..constant = true
-            ..requiredParameters.add(
-              Parameter((parameter) {
-                parameter
-                  ..name = 'ownerId'
-                  ..toThis = true;
-              }),
-            );
-        }),
-      )
-      ..fields.add(
-        Field((field) {
-          field
-            ..name = 'ownerId'
-            ..annotations.add(refer('override'))
-            ..modifier = FieldModifier.final$
-            ..type = refer('String');
-        }),
-      );
-  });
-
   /// The static `run` factory — the application's composition root.
   ///
   /// Answers `Result<ZuraffaBootstrap, AppFailure>`: every failure path
@@ -623,8 +656,20 @@ final class DiBootstrapFactory {
   /// typed [AppFailure] returned to the caller with the storage lock already
   /// released, never a raw `StateError` / `UnsupportedError` thrown from
   /// generated code.
+  ///
+  /// Every recovery time read goes through `ZfaContext.clock`, so a proof
+  /// passing a `ZfaVirtualClock` drives recovery deterministically instead of
+  /// waiting on wall time (#493).
   Method _runMethod(DiBootstrapSpec spec) => Method((m) {
     m
+      ..docs.add(
+        '/// Composes the application root and resumes interrupted durable '
+        'work.\n'
+        '///\n'
+        '/// Recovery time is read from `ZfaContext.clock`, so passing a\n'
+        '/// `ZfaVirtualClock` drives it deterministically with no wall-clock\n'
+        '/// timer (#493).',
+      )
       ..name = 'run'
       ..static = true
       ..returns = refer('Future<Result<${spec.className}, AppFailure>>')
@@ -785,12 +830,14 @@ final class DiBootstrapFactory {
   /// whose `catch` releases the storage lock and answers `Err`; the first
   /// `try` does the same for the storage-open switch.
   List<String> _runBody(DiBootstrapSpec spec) => <String>[
-    'final startedAt = Stopwatch()..start();',
+    'final effectiveContext = context?.call() ?? ZfaContext.root();',
+    // Time is read from the context clock, never a Stopwatch: a proof passes
+    // a ZfaVirtualClock and recovery becomes deterministic (#493).
+    'final startedAt = effectiveContext.clock.now;',
     'final registry = ZfaTypeRegistry();',
     'for (final descriptor in descriptors) {',
     '  registry.register(descriptor);',
     '}',
-    'final effectiveContext = context?.call() ?? ZfaContext.root();',
     'late final ZfaTaskStorage taskStorage;',
     'late final ZfaIdempotencyStorage idempotencyStorage;',
     'late final ZfaJournalStorage journalStorage;',
@@ -905,24 +952,33 @@ final class DiBootstrapFactory {
     // drops every value once any task fails, so the per-task rows the
     // startup report needs would be lost.
     '        pool.withResource<ZfaTaskResumeOutcome>(() async {',
-    '          final taskWatch = Stopwatch()..start();',
+    '          final taskStartedAt = effectiveContext.clock.now;',
     // The timeout bounds how long the sweep WAITS; cancelling the child
-    // context is what actually stops the task. Without it `withResource`
-    // releases the pool slot while `resumeOne` keeps running, so a hung
-    // backlog can exceed `resumeConcurrency` and keep touching storage after
-    // `run` has returned.
+    // context in the timeout callback is what actually stops the task.
+    // Without it `withResource` releases the pool slot while `resumeOne`
+    // keeps running, so a hung backlog can exceed `resumeConcurrency` and
+    // keep touching storage after `run` has returned.
     '          final taskContext = effectiveContext.child();',
-    '          final runaway = Timer(perTaskDeadline, () {',
-    '            taskContext.cancellation.cancel(\'resume deadline exceeded\');',
-    '          });',
     '          try {',
     '            return await taskRunner',
     '                .resumeOne(record, taskContext)',
-    '                .timeout(perTaskDeadline);',
+    '                .timeout(',
+    '                  perTaskDeadline,',
+    '                  onTimeout: () {',
+    '                    taskContext.cancellation.cancel(',
+    "                      'resume deadline exceeded',",
+    '                    );',
+    '                    throw TimeoutException(',
+    "                      'resume deadline exceeded',",
+    '                      perTaskDeadline,',
+    '                    );',
+    '                  },',
+    '                );',
     '          } finally {',
-    '            runaway.cancel();',
     '            durationsMillis[record.taskId] =',
-    '                taskWatch.elapsedMilliseconds;',
+    '                effectiveContext.clock.now',
+    '                    .difference(taskStartedAt)',
+    '                    .inMilliseconds;',
     '          }',
     '        }),',
     '    ],',
@@ -1000,7 +1056,8 @@ final class DiBootstrapFactory {
     '    waitingTasks: waitingTasks,',
     '    hydratedEntities: hydratedEntities,',
     '    syncOutboxPending: syncOutboxPending,',
-    '    durationMillis: startedAt.elapsedMilliseconds,',
+    '    durationMillis:',
+    '        effectiveContext.clock.now.difference(startedAt).inMilliseconds,',
     '  );',
     '  return Ok<${spec.className}, AppFailure>(',
     '    ${spec.className}._(',
@@ -1030,9 +1087,11 @@ final class DiBootstrapFactory {
   /// ONE owner identity for the process (#347): both lease-holding seams read
   /// `IdempotencyOwnerService.ownerId` from the same [_processOwnerClass]
   /// instance, so a host-supplied `ownerId` reaches them together and a
-  /// diagnostic can correlate the two leases.
+  /// diagnostic can correlate the two leases. Without one the owner derives
+  /// `<host>-<pid>-<bootId>` (#493), so two processes never collide on a bare
+  /// pid.
   List<String> _runtimeWiringStatements() => <String>[
-    '  final owner = _ProcessOwner(ownerId ?? pid.toString());',
+    '  final owner = _ProcessOwner(ownerId ?? _processOwnerId());',
     '  final taskRegistry = ZfaTaskRegistry();',
     '  final taskRunner = ZfaTaskRunner(',
     '    storage: taskStorage,',
