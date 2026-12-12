@@ -318,7 +318,7 @@ final class ManifestReader {
   /// native driver the emitted `SqliteDurableStorage` backend imports (issue
   /// #419): the DI axis always emits that backend, so the dependency is
   /// declared whenever the emitted sources import it. `get_it` / `hive_ce`
-  /// are NOT declared — the `get_it`-shaped container is a plain Dart locator
+  /// are NOT declared — `ZfaContainer` is a plain Dart locator
   /// and no emitted file imports those drivers. A declared-but-unimported
   /// dependency fails the dependency gate
   /// (`test/self_host/zuraffa_dependency_gate_test.dart`).

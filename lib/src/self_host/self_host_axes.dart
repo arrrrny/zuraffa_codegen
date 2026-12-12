@@ -43,8 +43,8 @@ enum SelfHostAxis {
   /// The `ZfaLink` transports (`lib/src/link/**`).
   link('link'),
 
-  /// The container, its `get_it`-shaped adapter, the bootstrap and the durable
-  /// storage seams (`lib/src/di/**`, `lib/src/infrastructure/durable/**`).
+  /// The container, the bootstrap and the durable storage seams
+  /// (`lib/src/di/**`, `lib/src/infrastructure/durable/**`).
   di('di'),
 
   /// The proof harness and world differential gate (`lib/src/testing/**` plus

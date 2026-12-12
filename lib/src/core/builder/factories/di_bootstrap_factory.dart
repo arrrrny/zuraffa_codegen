@@ -30,13 +30,10 @@ import '../code_builder_factory.dart';
 import '../shared/naming.dart' as naming;
 import 'durable_storage_factory.dart';
 
-/// The three DI & bootstrap artifacts the package emitter plans.
+/// The two DI & bootstrap artifacts the package emitter plans.
 enum DiArtifact {
   /// Typed service locator container.
   zfaContainer,
-
-  /// `get_it` bridge adapter.
-  getItContainerAdapter,
 
   /// Application bootstrap & lifecycle supervisor.
   zuraffaBootstrap,
@@ -364,7 +361,6 @@ final class DiBootstrapFactory {
 
   String _moduleStem(DiArtifact artifact) => switch (artifact) {
     DiArtifact.zfaContainer => 'zfa_container',
-    DiArtifact.getItContainerAdapter => 'get_it_container_adapter',
     DiArtifact.zuraffaBootstrap => 'zuraffa_bootstrap',
   };
 
@@ -383,13 +379,6 @@ final class DiBootstrapFactory {
           Directive.import('package:zorphy_annotation/zorphy_annotation.dart'),
         ]);
         lib.body.add(_containerClass());
-      }),
-      DiArtifact.getItContainerAdapter => Library((lib) {
-        lib.directives.addAll(<Directive>[
-          Directive.import(_coreUrl),
-          Directive.import('zfa_container.dart'),
-        ]);
-        lib.body.add(_adapterClass());
       }),
       DiArtifact.zuraffaBootstrap => _bootstrapLibrary(spec),
     };
@@ -513,6 +502,16 @@ final class DiBootstrapFactory {
       ..fields.add(_finalField('_registry', 'ZfaTypeRegistry'))
       ..fields.addAll(allFields.map((f) => _finalField(f.name, f.type)))
       ..fields.add(_finalField('_closeStorage', 'Future<void> Function()'))
+      // Oracle Guardrail 3: dispose is idempotent, so a retry and a widget's
+      // `State.dispose()` can both call it without double-closing storage.
+      ..fields.add(
+        Field((f) {
+          f
+            ..name = '_disposed'
+            ..type = refer('bool')
+            ..assignment = literalFalse.code;
+        }),
+      )
       // Q26: recovery outcomes are retained for the application to inspect.
       ..fields.add(
         _finalField('startupTaskRecoveryResults', 'List<ZfaTaskResumeOutcome>'),
@@ -574,17 +573,6 @@ final class DiBootstrapFactory {
       ..name = 'ZfaContainer'
       ..modifier = ClassModifier.final$;
     _configureContainer(b);
-  });
-
-  /// The emitted `GetItContainerAdapter` class: the `get_it`-shaped bridge.
-  Class _adapterClass() => Class((b) {
-    b
-      ..docs.add(
-        '/// `GetItContainerAdapter` DI & bootstrap artifact (ZCG-011).',
-      )
-      ..name = 'GetItContainerAdapter'
-      ..modifier = ClassModifier.final$;
-    _configureAdapter(b);
   });
 
   /// The process-scoped owner both durable seams lease under (#347).
@@ -1268,13 +1256,23 @@ final class DiBootstrapFactory {
     '}',
   ];
 
-  /// `dispose` releases the single-owner storage lock.
+  /// `dispose` releases the single-owner storage lock at most once.
+  ///
+  /// Oracle Guardrail 3: `ZuraffaAppRunner` may call it before a retry and
+  /// `State.dispose()` calls it again, so the second call must be a clean
+  /// no-op rather than a double close.
   Method _disposeMethod() => Method((m) {
     m
       ..name = 'dispose'
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
-      ..body = const Code('await _closeStorage();');
+      ..body = const Code(
+        'if (_disposed) {\n'
+        '  return;\n'
+        '}\n'
+        '_disposed = true;\n'
+        'await _closeStorage();',
+      );
   });
 
   /// The `container` getter.
@@ -1510,33 +1508,6 @@ final class DiBootstrapFactory {
       ]);
   }
 
-  /// The `get_it`-shaped bridge: it wraps a `ZfaContainer` and re-exposes its
-  /// services as getters, routing the store through the guarded accessor.
-  void _configureAdapter(ClassBuilder b) {
-    b
-      ..fields.add(_finalField('_container', 'ZfaContainer'))
-      ..constructors.add(
-        Constructor(
-          (c) => c
-            ..constant = true
-            ..requiredParameters.add(_param('_container', 'ZfaContainer'))
-            ..initializers.add(
-              refer('_container').assign(refer('_container')).code,
-            ),
-        ),
-      )
-      ..methods.addAll(<Method>[
-        _getter('store', 'ZfaStore', '_container.requireStore()'),
-        _getter('registry', 'ZfaTypeRegistry', '_container.registry'),
-        _getter(
-          'outboxStorage',
-          'ZfaOutboxStorage',
-          '_container.outboxStorage',
-        ),
-        _getter('reactionBus', 'ZfaReactionBus', '_container.reactionBus'),
-      ]);
-  }
-
   /// The guarded `requireStore` accessor — throws [ZfaMisuseError] when the
   /// store is resolved before bootstrap, and builds the store on first resolve
   /// when bootstrap deferred it ([ZfaSingletonPolicy] is `lazy`).
@@ -1658,15 +1629,6 @@ final class DiBootstrapFactory {
       ..named = true
       ..required = true
       ..type = refer(type),
-  );
-
-  /// A getter of [type] returning [body].
-  Method _getter(String name, String type, String body) => Method(
-    (m) => m
-      ..name = name
-      ..type = MethodType.getter
-      ..returns = refer(type)
-      ..body = Code('return $body;'),
   );
 }
 
