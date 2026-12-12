@@ -138,13 +138,43 @@ abstract final class UseCaseFactory {
     // hydrator and builds them at their lineage id (kernel dev.18).
     final hasFanOut = phases.any((phase) => phase.fanOut != null);
 
+    // A phase names the field it calls through [DurablePhase.serviceField],
+    // so that name is what the class must declare. With one dependency there
+    // is nothing to disambiguate and any name is that dependency's field; with
+    // several, the name must be the derived one or the field it means is a
+    // guess (zuraffa_codegen#502).
+    final injected = <String, String>{};
+    if (dependencies.length == 1) {
+      final dependency = dependencies.single;
+      final names = phases.isEmpty
+          ? <String>[_fieldName(dependency)]
+          : <String>{for (final phase in phases) phase.serviceField};
+      for (final name in names) {
+        injected[name] = dependency;
+      }
+    } else {
+      for (final dependency in dependencies) {
+        injected[_fieldName(dependency)] = dependency;
+      }
+      for (final phase in phases) {
+        if (injected.containsKey(phase.serviceField)) continue;
+        throw ZfaMisuseError(
+          'phase "${phase.name}" calls "${phase.serviceField}", which names '
+          'no injected dependency of $className',
+          fixHint: injected.isEmpty
+              ? 'declare the dependency in "dependencies"'
+              : 'name one of ${injected.keys.join(', ')} in "serviceField", '
+                    'or declare exactly one dependency to rename it',
+        );
+      }
+    }
     final fields = <Field>[
-      for (final dependency in dependencies)
+      for (final entry in injected.entries)
         Field(
           (f) => f
-            ..name = _fieldName(dependency)
+            ..name = entry.key
             ..modifier = FieldModifier.final$
-            ..type = typeRef(dependency),
+            ..type = typeRef(entry.value),
         ),
     ];
     final constructor = Constructor(
@@ -157,10 +187,10 @@ abstract final class UseCaseFactory {
           ),
         )
         ..requiredParameters.addAll([
-          for (final dependency in dependencies)
+          for (final name in injected.keys)
             Parameter(
               (p) => p
-                ..name = _fieldName(dependency)
+                ..name = name
                 ..toThis = true,
             ),
         ]),
