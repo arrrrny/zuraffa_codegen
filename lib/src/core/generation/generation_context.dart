@@ -31,6 +31,16 @@ class GenerationOptions {
   final bool verbose;
 }
 
+/// Session-store key carrying every output path this make run has already
+/// planned.
+///
+/// A plugin plans before the transaction commits, so a file a sibling step in
+/// the SAME run will write is not on disk yet. `runMake` publishes the
+/// cumulative planned paths here before each plugin plans; an emitter that must
+/// not reference an artifact it did not generate (the DI module's repository
+/// binding, zuraffa_codegen#500) reads this together with the filesystem.
+const String plannedOutputPathsKey = 'make.plannedOutputPaths';
+
 /// State and dependencies for a single generation session.
 class GenerationContext {
   GenerationContext({

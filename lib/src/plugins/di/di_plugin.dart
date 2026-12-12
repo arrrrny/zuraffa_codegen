@@ -1,17 +1,19 @@
 /// `DiPlugin` — the v8 two-axis dependency-injection emitter.
 ///
-/// For every [EntityDescriptor] it plans an `<entity>_module.dart` that:
-///
-///  * registers `<Entity>.descriptor` in a [ZfaTypeRegistry] (the AOT
-///    reflection seam every generic container resolves metadata through), and
-///  * binds `<Entity>Repository` to its data source on two axes — a
-///    `Remote<Entity>DataSource` / `Local<Entity>DataSource` pair by default,
-///    or a `Mock<Entity>DataSource` when [mockFirst] is set (the mock world).
+/// For every [EntityDescriptor] it plans an `<entity>_module.dart` that
+/// registers `<Entity>.descriptor` in a [ZfaTypeRegistry] (the AOT reflection
+/// seam every generic container resolves metadata through), and binds
+/// `<Entity>Repository` only when that contract exists in the tree.
 ///
 /// A configured [capabilities] list additionally plans a `<capability>_module`
 /// binding `<Capability>Service` to `<Driver><Capability>Provider`, and wires
 /// declarative [ZfaReaction] rules onto a [ZfaReactionBus]. Emission is 100%
 /// `package:code_builder` (zero `StringBuffer`) and deterministic.
+///
+/// The module never names an artifact no step generated: the `Remote` / `Local`
+/// data-source axes are gone because no v8 emitter produces those types, and
+/// the abstract repository contract cannot be constructed from data sources
+/// (zuraffa_codegen#500).
 library;
 
 import 'package:code_builder/code_builder.dart';
@@ -73,7 +75,10 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
   /// The capability services to bind to providers.
   final List<CapabilityBinding> capabilities;
 
-  /// Bind repositories to the mock data source (the mock/test world).
+  /// Bind capability services to their mock providers (the mock/test world).
+  ///
+  /// Entity modules are unaffected: their one binding takes the generated
+  /// repository contract, so there is no data-source axis to swap.
   final bool mockFirst;
 
   @override
@@ -94,7 +99,7 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
       for (final entity in entities)
         generatedFile(
           path: 'lib/src/di/${entity.snakeName}_module.dart',
-          spec: _entityModule(entity),
+          spec: _entityModule(entity, context),
         ),
       for (final capability in capabilities)
         generatedFile(
@@ -105,7 +110,14 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
     return GenerationPlan(operations: operations);
   }
 
-  Library _entityModule(EntityDescriptor entity) {
+  Library _entityModule(EntityDescriptor entity, GenerationContext context) {
+    final entityImport =
+        '../domain/entities/${entity.snakeName}/${entity.snakeName}.dart';
+    final repositoryImport =
+        '../domain/repositories/${entity.snakeName}_repository.dart';
+    final repositoryPath =
+        'lib/src/domain/repositories/${entity.snakeName}_repository.dart';
+
     final registryBody = method(
       name: 'register${entity.name}Module',
       returns: refer('void'),
@@ -116,65 +128,50 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
             ..type = core('ZfaTypeRegistry'),
         ),
       ],
-      body: 'registry.register<${entity.name}>(${entity.descriptorName});',
+      // `ZfaTypeRegistry.register` takes the descriptor itself; it declares no
+      // type parameter (zuraffa_codegen#500).
+      body: 'registry.register(${entity.descriptorName});',
     );
 
-    // The repository binds to the remote + local axes by default (offline-first
-    // pair), or to the single mock axis when mockFirst is set. The non-mock path
-    // must NOT carry the mock data source — production DI would otherwise be
-    // forced to build a `Mock<Entity>DataSource` the body never uses.
-    final bindBody = mockFirst
-        ? 'return ${entity.repositoryName}(dataSource);'
-        : 'return ${entity.repositoryName}(remote, local);';
-    final bindParameters = <Parameter>[];
-    if (mockFirst) {
-      bindParameters.add(
-        Parameter(
-          (b) => b
-            ..name = 'dataSource'
-            ..type = refer(entity.mockDataSourceName),
-        ),
+    final methods = <Method>[registryBody];
+    // The repository contract is abstract: there is nothing to construct from
+    // data sources, and no step of this run may have written it at all. Bind it
+    // only when the tree (or an earlier step of this same run) carries it, and
+    // take the implementation the caller already resolved.
+    if (_artifactExists(context, repositoryPath)) {
+      methods.add(
+        Method((b) {
+          b.name = 'bind${entity.name}Repository';
+          b.returns = refer(entity.repositoryName);
+          b.requiredParameters.add(
+            Parameter(
+              (p) => p
+                ..name = 'repository'
+                ..type = refer(entity.repositoryName),
+            ),
+          );
+          b.body = Code('return repository;');
+        }),
       );
-    } else {
-      bindParameters
-        ..add(
-          Parameter(
-            (b) => b
-              ..name = 'remote'
-              ..type = refer(entity.remoteDataSourceName),
-          ),
-        )
-        ..add(
-          Parameter(
-            (b) => b
-              ..name = 'local'
-              ..type = refer(entity.localDataSourceName),
-          ),
-        );
     }
 
-    final bindMethod = Method((b) {
-      b.name = 'bind${entity.name}Repository';
-      b.returns = refer(entity.repositoryName);
-      b.requiredParameters.addAll(bindParameters);
-      b.body = Code(bindBody);
-    });
-
     return Library((b) {
-      // The `ZfaTypeRegistry` directive is not declared here: the emitter's
-      // allocator already emits it for the parameter type below, so naming it a
-      // second time produced a directive whose deletion changed nothing.
-      b.directives.add(
-        Directive.import('package:zuraffa/zuraffa.dart', as: 'zfa'),
-      );
-      b.body.add(
-        finalClass(
-          name: '${entity.name}Module',
-          methods: [registryBody, bindMethod],
-        ),
-      );
+      b.directives.add(Directive.import(entityImport));
+      if (methods.length > 1) {
+        b.directives.add(Directive.import(repositoryImport));
+      }
+      b.body.add(finalClass(name: '${entity.name}Module', methods: methods));
     });
   }
+
+  /// Whether [path] exists on disk or was planned by an earlier step of this
+  /// same make run (a plugin plans before the transaction commits).
+  bool _artifactExists(GenerationContext context, String path) =>
+      context.fileSystem.existsSync(path) ||
+      (context.store
+              .getOrNull<Set<String>>(plannedOutputPathsKey)
+              ?.contains(path) ??
+          false);
 
   Library _capabilityModule(CapabilityBinding capability) {
     final provider = mockFirst

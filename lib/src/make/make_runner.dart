@@ -78,6 +78,12 @@ Future<MakeOutcome> runMake({
   final operations = <FileOperation>[];
 
   for (final step in ordered) {
+    // Publish what this run has already planned: a plugin plans before the
+    // transaction commits, so a sibling step's file is not on disk yet
+    // (zuraffa_codegen#500).
+    context.store.set(plannedOutputPathsKey, <String>{
+      for (final operation in operations) operation.path,
+    });
     final plugin = pluginFromStep(step, root: root);
     final plan = await plugin.plan(context);
     // Gate 1 — non-empty plan (zuraffa_codegen#126). A 0-op plan without a
