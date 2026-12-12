@@ -102,12 +102,13 @@ void main() {
       ..createSync(recursive: true)
       ..writeAsStringSync('// seeded by an earlier generation');
 
-    final outcome = await runMake(
-      steps: [useCaseStep()],
-      root: temp.path,
-      dryRun: true,
-    );
+    final outcome = await runMake(steps: [useCaseStep()], root: temp.path);
 
+    expect(outcome.exitCode, ExitProtocol.success);
+    expect(
+      outcome.diagnostics.join('\n'),
+      contains('reused existing entity:UpdateProduct (--with-deps)'),
+    );
     expect(
       outcome.diagnostics.join('\n'),
       isNot(contains('added transitive dependency entity:UpdateProduct')),
@@ -117,6 +118,11 @@ void main() {
       entityFile.readAsStringSync(),
       '// seeded by an earlier generation',
       reason: 'the existing declaration is never rewritten',
+    );
+    expect(
+      outcome.operations.map((o) => o.path),
+      contains('test/domain/entities/update_product/update_product_test.dart'),
+      reason: 'a half-generated entity still emits its missing paired test',
     );
   });
 
