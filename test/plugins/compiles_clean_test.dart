@@ -99,7 +99,7 @@ void main() {
       // spawned.
       expect(fake.commands, [
         [Platform.resolvedExecutable, 'pub', 'get'],
-        [Platform.resolvedExecutable, 'analyze'],
+        [Platform.resolvedExecutable, 'analyze', '--fatal-infos'],
       ]);
       expect(
         fake.invocations.map((i) => i.workingDirectory),
