@@ -72,6 +72,78 @@ final class TypeLibraryResolver {
   /// The Dart SDK root, or `null` to discover it.
   final String? sdkPath;
 
+  /// The public type names the implicitly imported `dart:core` library
+  /// exposes.
+  ///
+  /// Every Dart library sees these without an import, so no library under the
+  /// consumer's `lib/` has to declare them, and resolving them would only walk
+  /// the tree for nothing: an entity field names `String`, `List`,
+  /// `DateTime`, … on essentially every spec. The set is the SDK's own public
+  /// surface (the declarations in `lib/core/*.dart` plus what `core.dart`
+  /// re-exports from `dart:async` / `dart:collection`); a name a newer SDK
+  /// adds and this list misses just costs a scan, never a wrong verdict, so
+  /// the list can lag safely.
+  static const Set<String> _coreTypeNames = {
+    'ArgumentError',
+    'AssertionError',
+    'BigInt',
+    'Comparable',
+    'Comparator',
+    'ConcurrentModificationError',
+    'DateTime',
+    'Deprecated',
+    'Duration',
+    'Enum',
+    'Error',
+    'Exception',
+    'Expando',
+    'Finalizer',
+    'FormatException',
+    'Function',
+    'Future',
+    'FutureExtensions',
+    'IndexError',
+    'IntegerDivisionByZeroException',
+    'Invocation',
+    'Iterable',
+    'IterableExtensions',
+    'Iterator',
+    'List',
+    'Map',
+    'MapEntry',
+    'Match',
+    'NoSuchMethodError',
+    'Null',
+    'NullableIterableExtensions',
+    'Object',
+    'OutOfMemoryError',
+    'Pattern',
+    'RangeError',
+    'Record',
+    'RegExp',
+    'RegExpMatch',
+    'RuneIterator',
+    'Runes',
+    'Set',
+    'Sink',
+    'StackOverflowError',
+    'StackTrace',
+    'StateError',
+    'Stopwatch',
+    'Stream',
+    'String',
+    'StringBuffer',
+    'StringSink',
+    'Symbol',
+    'Type',
+    'TypeError',
+    'UnimplementedError',
+    'UnsupportedError',
+    'Uri',
+    'UriData',
+    'WeakReference',
+  };
+
   /// Resolves [typeNames] to the libraries declaring them under `<root>/lib`.
   ///
   /// Never throws for an unresolvable name: it is a verdict in the returned
@@ -83,7 +155,9 @@ final class TypeLibraryResolver {
     final seen = <String>{};
     for (final raw in typeNames) {
       final name = raw.trim();
-      if (name.isEmpty) continue;
+      // A `dart:core` name is visible without an import, and no consumer
+      // library declares it: requesting it would only walk the tree.
+      if (name.isEmpty || _coreTypeNames.contains(name)) continue;
       if (seen.add(name)) requested.add(name);
     }
     if (requested.isEmpty) return TypeImportResolution.empty;

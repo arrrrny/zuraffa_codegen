@@ -14,6 +14,11 @@ import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
 GenerationContext context() =>
     GenerationContext.create(fileSystem: InMemoryFileSystem());
 
+/// A context over the real tree at [root], the way the CLI runs: the plugin
+/// reads `pubspec.yaml` through it (package name, Flutter detection).
+GenerationContext contextAt(String root) =>
+    GenerationContext.create(root: root);
+
 void main() {
   final plugin = EntityPlugin(
     entities: [
@@ -370,6 +375,159 @@ void main() {
         );
       },
     );
+
+    test('picks the declaration an explicit package URI selects', () async {
+      final project = Directory.systemTemp.createTempSync('zcg_entity_pick_');
+      addTearDown(() => project.deleteSync(recursive: true));
+      _seedPackage(project);
+      _write(project, 'lib/src/a/state.dart', 'final class NavState {}\n');
+      _write(project, 'lib/src/b/state.dart', 'final class NavState {}\n');
+
+      final plugin = EntityPlugin(
+        root: project.path,
+        entities: [
+          EntitySpec(
+            name: 'ImportProbe',
+            archetype: ZorphyArchetype.value,
+            fields: const [PatternField(name: 'state', type: 'NavState')],
+            imports: const ['package:shop_app/src/b/state.dart'],
+          ),
+        ],
+      );
+      final content = (await plugin.plan(context())).operations.first.content!;
+      final imports = content
+          .split('\n')
+          .where((line) => line.startsWith('import '));
+      expect(imports, contains("import 'package:shop_app/src/b/state.dart';"));
+      expect(
+        imports,
+        isNot(contains("import 'package:shop_app/src/a/state.dart';")),
+      );
+    });
+
+    test('a relative explicit import selects the same library as its '
+        'package URI, without emitting both', () async {
+      final project = Directory.systemTemp.createTempSync('zcg_entity_rel_');
+      addTearDown(() => project.deleteSync(recursive: true));
+      _seedPackage(project);
+      _write(
+        project,
+        'lib/src/domain/entities/a/nav_state.dart',
+        'final class NavState {}\n',
+      );
+      _write(
+        project,
+        'lib/src/domain/entities/b/nav_state.dart',
+        'final class NavState {}\n',
+      );
+
+      // The entity is emitted at
+      // lib/src/domain/entities/import_probe/import_probe.dart, so the
+      // relative import names the sibling `a` library next to it.
+      final plugin = EntityPlugin(
+        root: project.path,
+        entities: [
+          EntitySpec(
+            name: 'ImportProbe',
+            archetype: ZorphyArchetype.value,
+            fields: const [PatternField(name: 'state', type: 'NavState')],
+            imports: const ['../a/nav_state.dart'],
+          ),
+        ],
+      );
+      final content = (await plugin.plan(contextAt(project.path)))
+          .operations
+          .first
+          .content!;
+      expect(
+        content.split('\n').where((line) => line.startsWith('import ')),
+        unorderedEquals([
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+          "import '../a/nav_state.dart';",
+        ]),
+      );
+    });
+
+    test('does not import the library it is emitting into itself', () async {
+      final project = Directory.systemTemp.createTempSync('zcg_entity_own_');
+      addTearDown(() => project.deleteSync(recursive: true));
+      _seedPackage(project);
+      // A type declared by the very file the entity is emitted to: importing
+      // it would be a library importing itself.
+      _write(
+        project,
+        'lib/src/domain/entities/import_probe/import_probe.dart',
+        'final class SelfDeclared {}\n',
+      );
+
+      final plugin = EntityPlugin(
+        root: project.path,
+        entities: [
+          EntitySpec(
+            name: 'ImportProbe',
+            archetype: ZorphyArchetype.value,
+            fields: const [PatternField(name: 'state', type: 'SelfDeclared')],
+          ),
+        ],
+      );
+      final content = (await plugin.plan(contextAt(project.path)))
+          .operations
+          .first
+          .content!;
+      expect(
+        content.split('\n').where((line) => line.startsWith('import ')),
+        unorderedEquals([
+          "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+        ]),
+      );
+    });
+
+    test('reports a referenced type no library declares as a diagnostic, '
+        'pointing at the imports escape hatch', () async {
+      final project = Directory.systemTemp.createTempSync('zcg_entity_miss_');
+      addTearDown(() => project.deleteSync(recursive: true));
+      _seedPackage(project);
+
+      final plugin = EntityPlugin(
+        root: project.path,
+        entities: [
+          EntitySpec(
+            name: 'ImportProbe',
+            archetype: ZorphyArchetype.value,
+            fields: const [PatternField(name: 'state', type: 'RemoteState')],
+          ),
+        ],
+      );
+      final plan = await plugin.plan(context());
+      expect(
+        plan.diagnostics.single,
+        allOf(contains('RemoteState'), contains('"imports"')),
+      );
+    });
+
+    test('reports no diagnostic when every referenced type is a dart:core '
+        'name', () async {
+      final project = Directory.systemTemp.createTempSync('zcg_entity_core_');
+      addTearDown(() => project.deleteSync(recursive: true));
+      _seedPackage(project);
+
+      final plugin = EntityPlugin(
+        root: project.path,
+        entities: [
+          EntitySpec(
+            name: 'ImportProbe',
+            archetype: ZorphyArchetype.value,
+            fields: const [
+              PatternField(name: 'name', type: 'String'),
+              PatternField(name: 'tags', type: 'List<String>'),
+              PatternField(name: 'at', type: 'DateTime'),
+            ],
+          ),
+        ],
+      );
+      final plan = await plugin.plan(context());
+      expect(plan.diagnostics, isEmpty);
+    });
   });
 }
 
@@ -377,4 +535,25 @@ void _write(Directory root, String path, String content) {
   final file = File(p.join(root.path, path));
   file.parent.createSync(recursive: true);
   file.writeAsStringSync(content);
+}
+
+/// Writes the minimal consumer package (`pubspec.yaml` + package config) the
+/// analyzer-backed type resolution needs, with [name] as the root package.
+void _seedPackage(Directory root, {String name = 'shop_app'}) {
+  _write(root, 'pubspec.yaml', 'name: $name\n');
+  _write(
+    root,
+    '.dart_tool/package_config.json',
+    jsonEncode({
+      'configVersion': 2,
+      'packages': [
+        {
+          'name': name,
+          'rootUri': '../',
+          'packageUri': 'lib/',
+          'languageVersion': '3.9',
+        },
+      ],
+    }),
+  );
 }
