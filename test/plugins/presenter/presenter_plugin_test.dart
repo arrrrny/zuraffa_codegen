@@ -8,7 +8,7 @@ import 'package:zuraffa_codegen/src/plugins/presenter/presenter_plugin.dart';
 /// `PresenterPlugin` — the thin v8 presenter surface (ZCG-006 / issue #40).
 ///
 /// The v8 controller retires multi-method presenter boilerplate: a presenter is
-/// now one typed forwarder per intent into `dispatchIntent`, and it owns no
+/// now one typed forwarder per intent into `dispatch`, and it owns no
 /// state transitions of its own. That is what these tests pin.
 void main() {
   const feature = VpcFeature(
@@ -58,7 +58,7 @@ void main() {
     test('every forwarder delegates to the single dispatch loop', () {
       final source = PresenterPlugin().emitPresenter(feature);
 
-      expect(source, contains('controller.dispatchIntent('));
+      expect(source, contains('controller.dispatch('));
       expect(source, contains('const LoadProductIntent()'));
       expect(source, contains('const SaveProductIntent()'));
       expect(source, contains('ctx ?? ZfaContext.root()'));
@@ -91,7 +91,7 @@ void main() {
       const bare = VpcFeature(entity: 'Empty', feature: 'empty');
       final source = PresenterPlugin().emitPresenter(bare);
       expect(source, contains('class EmptyPresenter'));
-      expect(source, isNot(contains('dispatchIntent')));
+      expect(source, isNot(contains('controller.dispatch(')));
     });
   });
 

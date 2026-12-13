@@ -18,12 +18,28 @@ import 'package:code_builder/code_builder.dart';
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/factories/route_factory.dart';
 import '../../core/builder/patterns/vpc_patterns.dart';
+import '../../core/builder/shared/naming.dart';
 import '../../core/builder/shared/spec_library.dart';
+import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
+import '../../core/transaction/file_operation.dart';
 
 /// Emits the typed route surface for one application.
 class RoutePlugin extends ZuraffaCodegenPlugin {
+  /// Creates a route plugin, optionally bound to one [route].
+  ///
+  /// Without a route it is the registry's catalog-only entry and [plan] emits
+  /// nothing. [feature] names the directory the artifacts are colocated in;
+  /// it defaults to the snake-case route class name.
+  RoutePlugin({this.route, this.feature});
+
+  /// The route [plan] emits the typed surface for.
+  final RouteSpec? route;
+
+  /// The feature directory stem, e.g. `pool_task`.
+  final String? feature;
+
   @override
   String get id => 'route';
 
@@ -38,6 +54,35 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
 
   @override
   Set<Capability> get dependsOn => const {Capability.state};
+
+  @override
+  Future<GenerationPlan> plan(GenerationContext context) async {
+    final target = route;
+    if (target == null) return const GenerationPlan();
+    final stem = feature ?? snakeCase(target.className);
+    final directory = 'lib/src/routes/$stem';
+    return GenerationPlan(
+      operations: [
+        FileOperation.create(
+          path: '$directory/${stem}_route_params.zfa.dart',
+          content: emitRouteParams(target),
+        ),
+        FileOperation.create(
+          path: '$directory/${stem}_route.zfa.dart',
+          content: emitRoute(target),
+        ),
+        FileOperation.create(
+          path: '$directory/${stem}_route_args.zfa.dart',
+          content: emitRouteArgs(target),
+        ),
+        if (target.isTabShell)
+          FileOperation.create(
+            path: '$directory/${stem}_tab_shell.zfa.dart',
+            content: emitTabShell(target),
+          ),
+      ],
+    );
+  }
 
   /// The `<View>RouteParams extends ZfaRouteParams` class: one typed field per
   /// declared parameter, plus the `fromState` factory that reads them off a

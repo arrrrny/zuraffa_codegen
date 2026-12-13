@@ -49,10 +49,10 @@ void main() {
       );
       expect(
         core,
-        '^8.0.0-dev.36',
+        '^8.0.0-dev.37',
         reason:
             'zuraffa_core must be pinned to the currently published '
-            '8.0.0-dev.36 hosted release',
+            '8.0.0-dev.37 hosted release',
       );
     },
   );
@@ -72,22 +72,24 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      '8.0.0-dev.36',
+      '8.0.0-dev.37',
       reason:
-          'lock must pin the currently published zuraffa_core 8.0.0-dev.36 '
+          'lock must pin the currently published zuraffa_core 8.0.0-dev.37 '
           'hosted release',
     );
   });
 
   test('pubspec declares the zorphy floors and the lock pins hosted versions', () {
     // Two facts, named separately: the *declared* floors below, and the
-    // *locked* versions. `zorphy_annotation` declares the kernel's own
-    // floor; `zorphy` moves with it in the lockstep line. The resolved lock
-    // follows the kernel: 3.8.0 carries the value-collection snapshot fix
-    // (zorphy#1040) and the generic-collection wire encoding (zorphy#1039)
-    // that the emitters inherit, so it is the line this release emits against.
-    const constraint = {'zorphy': '3.8.0', 'zorphy_annotation': '3.8.0'};
-    const locked = {'zorphy': '3.8.0', 'zorphy_annotation': '3.8.0'};
+    // *locked* versions. `zorphy_annotation` declares the kernel's own floor
+    // (`^3.8.0`); `zorphy` moves ahead of it in the lockstep line (`^3.8.1`).
+    // The resolved lock follows the kernel: 3.8.1 carries the value-collection
+    // snapshot fix (zorphy#1040), the generic-collection wire encoding
+    // (zorphy#1039) and the memberless archetype bases plus
+    // `ZorphyBoundedWireEncodable` (zorphy#1056) that the emitters inherit, so
+    // it is the line this release emits against.
+    const constraint = {'zorphy': '3.8.1', 'zorphy_annotation': '3.8.0'};
+    const locked = {'zorphy': '3.8.1', 'zorphy_annotation': '3.8.1'};
     final doc = _pubspec(File('pubspec.yaml'));
     final deps = doc['dependencies'] as YamlMap;
     for (final entry in constraint.entries) {

@@ -50,7 +50,7 @@ class StatePlugin extends ZuraffaCodegenPlugin {
 
   /// The default entity library location for [entity].
   static String defaultEntityPath(String entity) =>
-      'lib/src/domain/entities/${snakeCase(entity)}/${snakeCase(entity)}.dart';
+      VpcFeature.defaultEntityPath(entity);
 
   @override
   String get id => 'state';

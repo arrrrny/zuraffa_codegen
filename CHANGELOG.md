@@ -1,3 +1,38 @@
+## [8.0.0-dev.37] - 2026-12-13
+
+### Added
+
+- **The self-host surface is closed, and `proof.v2` gates on skew.** The
+  `zuraffa` barrel exports exactly its documented API, the testing surface moved
+  into its own barrel, and `zfa proof` reports a receipt whose metadata
+  disagrees with the tree it describes as `ZFA_RECEIPT_SKEW` instead of letting
+  the mismatch reach a consumer (#591).
+
+### Changed
+
+- **Emits against `zuraffa_core` 8.0.0-dev.37 and `zorphy` / `zorphy_annotation`
+  3.8.1.** The core pin is relaxed to the dev line rather than a single build,
+  so a consumer resolves the newest core that satisfies it; zorphy 3.8.1 keeps
+  the archetype bases memberless, so emitted parts keep compiling against an
+  older generated part (#1056).
+- **The queue janitor is an adapter over `zuraffa_ci`** (#592).
+
+### Emitted surface
+
+- **`ZfaModule` lifecycle, a federated platform/port scaffold, and package-mode
+  `.zfa.json` with a v7 migration path** (#601).
+- **Hardened Flutter bridge lifecycles and `ZfaScope<T>`** (#600 / #554): the
+  emitted `ControlledWidget` splits into `.create` (owns its controller) and
+  `.value` (borrows a parent's), `ZuraffaAppRunner.builder` is optional when a
+  router is supplied, and `ZfaSignalBuilder` allocates its leak detector only in
+  debug.
+- **Durable storage emits `sqlite3: ^3.x` and calls `close()`** on the storage it
+  opens (#599).
+- **The mutation manifest's comments are well-formed XML** (#596), and the
+  module bootstrap driver pins its classifier boundaries (#595).
+- **The facade consumer gate names the route surface** it compiles against
+  (#598 / #603).
+
 ## [8.0.0-dev.36] - 2026-12-13
 
 ### Changed

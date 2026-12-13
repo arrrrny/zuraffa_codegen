@@ -244,8 +244,13 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
 
     return Library((b) {
       b.directives.addAll(<Directive>[
+        // One import, the Layer 3 facade: it re-exports the kernel's
+        // `runtime.dart` / `durable.dart` barrels (zuraffa_codegen#591), so the
+        // `ZuraffaBootstrap` / `ZfaTypeRegistry` this file names resolve here.
+        // A `package:zuraffa_core/zuraffa_core.dart` import beside it is
+        // redundant, and the compiles-clean gates run `dart analyze
+        // --fatal-infos`, where `unnecessary_import` is a failure.
         Directive.import('package:zuraffa/zuraffa.dart'),
-        Directive.import('package:zuraffa_core/zuraffa_core.dart'),
         for (final entity in entities)
           Directive.import('${entity.snakeName}_module.dart'),
         for (final capability in capabilities)

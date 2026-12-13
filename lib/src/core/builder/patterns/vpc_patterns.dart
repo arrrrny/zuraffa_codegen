@@ -6,6 +6,10 @@
 /// shape a feature is described in lives in exactly one place.
 library;
 
+import 'package:path/path.dart' as p;
+
+import '../shared/naming.dart';
+
 /// One `@ZorphyIntent` command of a feature, and the slice it writes.
 class VpcIntent {
   /// The intent's clean type name, e.g. `'LoadProduct'`.
@@ -46,12 +50,33 @@ class VpcFeature {
   /// The commands this feature's controller dispatches.
   final List<VpcIntent> intents;
 
+  /// The entity library this feature describes, relative to the package root.
+  ///
+  /// Defaults to [defaultEntityPath]; a `zfa make entity --spec '{"path": …}'`
+  /// override is passed through here so an emitted import follows the entity
+  /// instead of dangling on the default layout.
+  final String? entityPath;
+
   /// Creates a feature descriptor.
   const VpcFeature({
     required this.entity,
     required this.feature,
     this.intents = const [],
+    this.entityPath,
   });
+
+  /// The colocated directory every VPC artifact of this feature is written to.
+  String get directory => 'lib/src/features/$feature';
+
+  /// The default entity library location for [entity].
+  static String defaultEntityPath(String entity) =>
+      'lib/src/domain/entities/${snakeCase(entity)}/${snakeCase(entity)}.dart';
+
+  /// The entity library as an import relative to [directory].
+  String get entityImport => p.posix.relative(
+    entityPath ?? defaultEntityPath(entity),
+    from: directory,
+  );
 
   /// The normalized domain-state class name (`ProductDomainState`).
   String get domainStateClass => '${entity}DomainState';

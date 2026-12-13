@@ -33,6 +33,7 @@
     <file>lib/src/cli/catalog_command.dart</file>
     <file>lib/src/cli/proof_header_skew.dart</file>
     <file>lib/src/cli/process_manager.dart</file>
+    <file>lib/src/commands/migrate_command.dart</file>
     <file>lib/src/core/ast/strategies/method_append_strategy.dart</file>
     <file>lib/src/core/builder/factories/repository_factory.dart</file>
     <file>lib/src/core/builder/factories/store_binding_factory.dart</file>
@@ -65,6 +66,7 @@
     <file>lib/src/graphql/types/graphql_type.dart</file>
     <file>lib/src/make/make_step.dart</file>
     <file>lib/src/make/type_library_resolver.dart</file>
+    <file>lib/src/migration/v7_symbol_migration.dart</file>
     <file>lib/src/mutation/mutation_gate.dart</file>
     <file>lib/src/plugins/agent_tools/agent_tools_plugin.dart</file>
     <file>lib/src/plugins/cache/cache_plugin.dart</file>
@@ -109,6 +111,7 @@
          exercise it instead of joining the backlog. -->
     <file>lib/src/proof/app_hygiene_auditor.dart</file>
     <file>lib/src/proof/proof_diagnostic.dart</file>
+    <file>lib/src/self_host/self_host_lockstep.dart</file>
     <file>lib/builder.dart</file>
     <file>lib/src/cli/exit_protocol.dart</file>
     <file>lib/src/cli/zfa_cli.dart</file>
@@ -167,6 +170,6 @@
          (arrrrny/zuraffa_codegen#364): a file may only be promoted behind a
          command that reaches it. The file measured ~15s here, the cheapest
          way to make those mutants gradeable at all. -->
-    <command group="test" timeout="900">dart test test/mutation test/core test/plugins test/dda test/skew test/version_test.dart test/graphql test/make test/proof test/commands test/tdd test/app test/cli/app_command_test.dart test/cli/catalog_command_test.dart test/cli/exit_protocol_test.dart test/cli/proof_header_skew_test.dart test/cli/process_manager_test.dart test/cli/zfa_command_test.dart test/cli/zfa_runner_test.dart</command>
+    <command group="test" timeout="900">dart test test/mutation test/core test/plugins test/dda test/skew test/version_test.dart test/graphql test/make test/proof test/commands test/tdd test/app test/cli/app_command_test.dart test/cli/catalog_command_test.dart test/cli/exit_protocol_test.dart test/cli/proof_header_skew_test.dart test/cli/process_manager_test.dart test/cli/zfa_command_test.dart test/cli/zfa_runner_test.dart test/migration/v7_symbol_migration_test.dart test/self_host/self_host_lockstep_test.dart</command>
   </commands>
 </mutations>

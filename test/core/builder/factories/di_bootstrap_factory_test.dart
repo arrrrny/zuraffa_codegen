@@ -171,6 +171,45 @@ void main() {
       expect(emitted, isNot(contains('Impl')));
     });
 
+    test('a module that fails to start is torn down with the started ones '
+        '(#597)', () {
+      final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
+
+      expect(parseString(content: emitted).errors, isEmpty);
+      // The module joins the teardown list BEFORE its start result is checked:
+      // a failed start may still have acquired resources, and `stop()` is
+      // documented idempotent and safe after a partial start (zuraffa_core's
+      // module contract).
+      expect(
+        emitted,
+        matches(
+          RegExp(
+            r'startedModules\.add\(module\);\s*'
+            r'final started = await module\.start\(effectiveContext\);',
+          ),
+        ),
+      );
+      // Both failure paths run ONE teardown helper, so the start-failure catch
+      // and the outer catch cannot drift.
+      expect(
+        emitted,
+        matches(
+          RegExp(
+            r'static Future<void> _teardownModules\(\s*'
+            r'List<ZfaModule> startedModules,\s*'
+            r'Future<void> Function\(\) closeStorage,\s*'
+            r'\) async \{\s*'
+            r'for \(final startedModule in startedModules\.reversed\) \{',
+          ),
+        ),
+      );
+      expect(
+        RegExp(r'await _teardownModules\(startedModules, closeStorage\);')
+            .allMatches(emitted),
+        hasLength(2),
+      );
+    });
+
     test('run accepts the caller store so the container never resolves a '
         'second ZfaStore (zuraffa_codegen#521)', () {
       final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);

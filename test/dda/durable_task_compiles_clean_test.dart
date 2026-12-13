@@ -42,7 +42,8 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
 
-final class RefreshInput implements ZorphyIntentBase {
+final class RefreshInput
+    implements ZorphyIntentBase, ZorphyBoundedWireEncodable {
   const RefreshInput({required this.sellerId, required this.configVersion});
 
   final String sellerId;

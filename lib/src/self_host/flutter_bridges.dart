@@ -193,12 +193,22 @@ super.dispose();
           _method(
             'leakDetector',
             returns: _zfa('ZfaSignalLeakDetector'),
-            body: Code('return _leaks!;'),
+            body: Code('''
+final leaks = _leaks;
+if (leaks == null) {
+  throw StateError(
+    'leakDetector() is debug/test-only: the detector is allocated only '
+    'when asserts are enabled',
+  );
+}
+return leaks;
+'''),
             docs: [
               '/// The detector watching this widget\'s reactive island.',
               '///',
               '/// The detector is allocated only in debug/test builds (asserts',
-              '/// enabled), so this accessor is only valid there. The',
+              '/// enabled), so this accessor is only valid there and throws a',
+              '/// [StateError] naming that contract otherwise. The',
               '/// verification harness drops the widget, runs a collection',
               '/// pressure pass and reads `verify(...)` from this detector. It',
               '/// reads it off the public [ZfaSignalBuilderState], so a harness',
@@ -253,8 +263,10 @@ Library _controlledWidget() {
           '/// [builder] whenever the controller\'s state signal changes.',
           '///',
           '/// [ControlledWidget.create] owns its controller: it is created once',
-          '/// in `initState` and disposed on unmount. [ControlledWidget.value]',
-          '/// borrows a controller the parent owns and never disposes it.',
+          '/// in `didChangeDependencies` (so the `create(context)` callback may',
+          '/// read inherited widgets, which `initState` forbids) and disposed',
+          '/// on unmount. [ControlledWidget.value] borrows a controller the',
+          '/// parent owns and never disposes it.',
         ],
         constructors: [
           Constructor((cc) {
@@ -355,6 +367,12 @@ return scope.controller;
             assignment: Code('false'),
             finalField: false,
           ),
+          _field(
+            '_created',
+            refer('bool'),
+            assignment: Code('false'),
+            finalField: false,
+          ),
         ],
         methods: [
           _method(
@@ -363,8 +381,29 @@ return scope.controller;
             override: true,
             body: Code('''
 super.initState();
+if (widget.create == null) {
+  _bind();
+}
+'''),
+          ),
+          _method(
+            'didChangeDependencies',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+super.didChangeDependencies();
+if (_created || widget.create == null) {
+  return;
+}
+_created = true;
 _bind();
 '''),
+            docs: [
+              '/// Creates an owned controller here rather than in `initState`:',
+              '/// `create(context)` may depend on an inherited widget, and',
+              '/// `BuildContext.dependOnInheritedWidgetOfExactType` must not be',
+              '/// called from `initState`. The `_created` guard keeps it once.',
+            ],
           ),
           _method(
             '_bind',
@@ -476,8 +515,10 @@ _started = true;
 /// `CleanView<T>`: renders an `AsyncSlice` and scopes a `ZfaContext`.
 Library _cleanView() {
   const widget = 'CleanView';
+  const state = '_CleanViewState';
   const scope = '_ZfaContextScope';
   final t = refer('T');
+  final widgetType = _type(widget, [t]);
   final failureSlot = _function(_flutter('Widget'), [
     _flutter('BuildContext'),
     _zfa('AppFailure'),
@@ -489,7 +530,7 @@ Library _cleanView() {
       _class(
         widget,
         modifier: ClassModifier.final$,
-        extend: _flutter('StatelessWidget'),
+        extend: _flutter('StatefulWidget'),
         types: [t],
         docs: [
           '/// `$widget` bridge widget (Layer 3).',
@@ -497,6 +538,10 @@ Library _cleanView() {
           '/// The feature-view shell: it renders the [AsyncSlice] slot the slice',
           '/// is in and scopes a [ZfaContext] for the subtree, so a view never',
           '/// reaches for an ambient context of its own.',
+          '///',
+          '/// With no ancestor scope, each mounted element falls back to its own',
+          '/// root [ZfaContext] — never one shared app-wide — so fallback',
+          '/// dispatches keep distinct trace identity and cancellation.',
         ],
         constructors: [
           Constructor((c) {
@@ -513,12 +558,6 @@ Library _cleanView() {
           }),
         ],
         fields: [
-          _field(
-            '_rootContext',
-            _zfa('ZfaContext'),
-            assignment: Code('ZfaContext.root()'),
-            static: true,
-          ),
           _field('slice', _zfa('AsyncSlice', [t])),
           _field(
             'ready',
@@ -537,10 +576,31 @@ Library _cleanView() {
             required: [_param('context', _flutter('BuildContext'))],
             body: Code('''
 final scope = context.dependOnInheritedWidgetOfExactType<$scope>();
-return scope?.context ?? _rootContext;
+return scope?.context ?? ZfaContext.root();
 '''),
             docs: ['/// The context scoped by the nearest [CleanView].'],
           ),
+          _method(
+            'createState',
+            returns: _type('State', [widgetType]),
+            override: true,
+            body: Code('return $state<T>();'),
+          ),
+        ],
+      ),
+      _class(
+        state,
+        modifier: ClassModifier.final$,
+        extend: _type('State', [widgetType]),
+        types: [t],
+        fields: [
+          _field(
+            '_rootContext',
+            _zfa('ZfaContext'),
+            assignment: Code('ZfaContext.root()'),
+          ),
+        ],
+        methods: [
           _method(
             'build',
             override: true,
@@ -548,15 +608,16 @@ return scope?.context ?? _rootContext;
             required: [_param('context', _flutter('BuildContext'))],
             body: Code('''
 final inherited = context.dependOnInheritedWidgetOfExactType<$scope>();
-final child = switch (slice) {
-  AsyncSliceIdle<T>() => empty?.call(context) ?? const SizedBox.shrink(),
+final child = switch (widget.slice) {
+  AsyncSliceIdle<T>() =>
+    widget.empty?.call(context) ?? const SizedBox.shrink(),
   AsyncSliceLoading<T>() =>
-    loading?.call(context) ?? const SizedBox.shrink(),
-  AsyncSliceReady<T>(:final data) => ready(context, data),
+    widget.loading?.call(context) ?? const SizedBox.shrink(),
+  AsyncSliceReady<T>(:final data) => widget.ready(context, data),
   AsyncSliceFailed<T>(:final failure) =>
-    error?.call(context, failure) ?? const SizedBox.shrink(),
+    widget.error?.call(context, failure) ?? const SizedBox.shrink(),
 };
-final scoped = this.context;
+final scoped = widget.context;
 if (scoped != null) {
   return $scope(context: scoped, child: child);
 }
@@ -740,6 +801,7 @@ _run();
 try {
   final result = await widget.bootstrap();
   if (!mounted) {
+    await result.valueOrNull?.dispose();
     return;
   }
   setState(() {
@@ -1005,31 +1067,31 @@ Library _zfaScope() {
           _method(
             'of',
             static: true,
-            types: [_typeParam('T', bound: refer('Object'))],
-            returns: refer('T'),
+            types: [_typeParam('S', bound: refer('Object'))],
+            returns: refer('S'),
             required: [_param('context', _flutter('BuildContext'))],
             body: Code('''
-final scope = context.dependOnInheritedWidgetOfExactType<$widget<T>>();
+final scope = context.dependOnInheritedWidgetOfExactType<$widget<S>>();
 if (scope == null) {
   throw FlutterError(
-    '$widget.of<\$T>() called outside a $widget<\$T> subtree',
+    '$widget.of<\$S>() called outside a $widget<\$S> subtree',
   );
 }
 return scope.value;
 '''),
             docs: [
-              '/// The value scoped by the nearest [$widget] of type `T`.',
+              '/// The value scoped by the nearest [$widget] of type `S`.',
             ],
           ),
           _method(
             'maybeOf',
             static: true,
-            types: [_typeParam('T', bound: refer('Object'))],
-            returns: _nullable(_type('T')),
+            types: [_typeParam('S', bound: refer('Object'))],
+            returns: _nullable(_type('S')),
             required: [_param('context', _flutter('BuildContext'))],
             body: Code(
               'return context'
-              '.dependOnInheritedWidgetOfExactType<$widget<T>>()?.value;',
+              '.dependOnInheritedWidgetOfExactType<$widget<S>>()?.value;',
             ),
             docs: ['/// The value scoped by the nearest [$widget], if any.'],
           ),

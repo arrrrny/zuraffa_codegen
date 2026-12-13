@@ -13,6 +13,7 @@ lib/src/cli/proof_header_skew.dart 17
 lib/src/cli/zfa_cli.dart 0
 lib/src/cli/zfa_command.dart 35
 lib/src/cli/zfa_runner.dart 31
+lib/src/commands/migrate_command.dart 10
 lib/src/core/ast/append_executor.dart 0
 lib/src/core/ast/file_parser.dart 0
 lib/src/core/ast/strategies/append_strategy.dart 0
@@ -64,6 +65,7 @@ lib/src/graphql/codegen/graphql_union_emitter.dart 4
 lib/src/graphql/types/graphql_type.dart 9
 lib/src/make/make_step.dart 8
 lib/src/make/type_library_resolver.dart 88
+lib/src/migration/v7_symbol_migration.dart 35
 lib/src/mutation/mutation_gate.dart 14
 lib/src/plugins/agent_tools/agent_tools_plugin.dart 38
 lib/src/plugins/cache/cache_plugin.dart 3
@@ -104,6 +106,7 @@ lib/src/plugins/usecase/usecase_test_emitter.dart 19
 lib/src/plugins/view/view_plugin.dart 1
 lib/src/proof/app_hygiene_auditor.dart 151
 lib/src/proof/proof_diagnostic.dart 7
+lib/src/self_host/self_host_lockstep.dart 78
 lib/src/skew/pubspec_reader.dart 1
 lib/src/version.dart 2
 lib/zuraffa_codegen.dart 0

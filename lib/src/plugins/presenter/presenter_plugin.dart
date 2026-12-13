@@ -2,7 +2,7 @@
 ///
 /// In v6/v7 a presenter carried one hand-written method per interaction, each
 /// duplicating the same loading/ready/failed dance. In v8 that boilerplate is
-/// gone: the [ControllerPlugin] owns the single `dispatchIntent` loop, and this
+/// gone: the [ControllerPlugin] owns the single `dispatch` loop, and this
 /// presenter is a *mechanical* compatibility surface generated from the same
 /// intent list — one typed forwarder per intent, nothing else.
 ///
@@ -15,11 +15,22 @@ import 'package:code_builder/code_builder.dart';
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/patterns/vpc_patterns.dart';
 import '../../core/builder/shared/spec_library.dart';
+import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
+import '../../core/transaction/file_operation.dart';
 
 /// Emits the mechanical presenter surface for one feature.
 class PresenterPlugin extends ZuraffaCodegenPlugin {
+  /// Creates a presenter plugin, optionally bound to one [feature].
+  ///
+  /// Without a feature it is the registry's catalog-only entry and [plan]
+  /// emits nothing.
+  PresenterPlugin({this.feature});
+
+  /// The feature [plan] emits the presenter for.
+  final VpcFeature? feature;
+
   @override
   String get id => 'presenter';
 
@@ -33,6 +44,20 @@ class PresenterPlugin extends ZuraffaCodegenPlugin {
 
   @override
   Set<Capability> get dependsOn => const {Capability.ui};
+
+  @override
+  Future<GenerationPlan> plan(GenerationContext context) async {
+    final target = feature;
+    if (target == null) return const GenerationPlan();
+    return GenerationPlan(
+      operations: [
+        FileOperation.create(
+          path: '${target.directory}/${target.feature}_presenter.zfa.dart',
+          content: emitPresenter(target),
+        ),
+      ],
+    );
+  }
 
   /// The `<Entity>Presenter` class: one `<Entity>Controller` field and one
   /// typed forwarder per intent.
@@ -71,10 +96,19 @@ class PresenterPlugin extends ZuraffaCodegenPlugin {
   }
 
   /// Emits the presenter as a standalone compilation unit.
+  ///
+  /// The controller is a sibling part of the same feature directory, so it is
+  /// imported rather than left dangling for the analyzer.
   String emitPresenter(VpcFeature feature) => CodeBuilderFactory.emit(
     Library(
       (b) => b
-        ..directives.add(Directive.import(SpecUrls.zuraffa))
+        ..directives.addAll([
+          Directive.import(SpecUrls.zuraffa),
+          Directive.import('${feature.feature}_controller.zfa.dart'),
+          // The intent command classes are part of the entity library.
+          if (feature.intents.isNotEmpty)
+            Directive.import(feature.entityImport),
+        ])
         ..body.add(presenterClass(feature)),
     ),
   );
@@ -98,7 +132,7 @@ class PresenterPlugin extends ZuraffaCodegenPlugin {
         ),
       )
       ..body = Code(
-        'return controller.dispatchIntent('
+        'return controller.dispatch('
         'const ${intent.name}Intent(), '
         'ctx ?? ZfaContext.root(),'
         ');',

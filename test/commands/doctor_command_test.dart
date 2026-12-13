@@ -180,6 +180,62 @@ void main() {
       expect(code, ExitProtocol.usage);
     });
   });
+
+  group('v7 -> v8 migration diagnostics (issue #555)', () {
+    Future<(int, String)> runCaptured(List<String> args) async {
+      final out = StringBuffer();
+      final code =
+          await doctorCommand(
+            shadow: PathShadow(environment: const {'PATH': ''}),
+          ).run(
+            args,
+            CliRunContext(stdout: out, stderr: StringBuffer(), cwd: root.path),
+          );
+      return (code, out.toString());
+    }
+
+    void writeLegacy(String source) {
+      File('${root.path}/lib/legacy.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(source);
+    }
+
+    test('a clean resolved tree prints OK', () async {
+      writePackage('zuraffa_core', '8.0.0-dev.1');
+      writePackage('zuraffa', '8.0.0-dev.1');
+      writePackage('zuraffa_flutter', '8.0.0-dev.1');
+
+      final (code, out) = await runCaptured([]);
+
+      expect(code, ExitProtocol.success);
+      expect(out, contains('doctor: OK'));
+    });
+
+    test('a v7 symbol is reported with its v8 replacement', () async {
+      writePackage('zuraffa_core', '8.0.0-dev.1');
+      writePackage('zuraffa', '8.0.0-dev.1');
+      writePackage('zuraffa_flutter', '8.0.0-dev.1');
+      writeLegacy('QueryParams? params;');
+
+      final (code, out) = await runCaptured([]);
+
+      // Diagnostic, not a hard failure: the default doctor still passes.
+      expect(code, ExitProtocol.success);
+      expect(out, contains('QueryParams'));
+      expect(out, contains('ZfaQuery'));
+    });
+
+    test('--strict escalates a v7 symbol to drift', () async {
+      writePackage('zuraffa_core', '8.0.0-dev.1');
+      writePackage('zuraffa', '8.0.0-dev.1');
+      writePackage('zuraffa_flutter', '8.0.0-dev.1');
+      writeLegacy('CancelToken? token;');
+
+      final (code, _) = await runCaptured(['--strict']);
+
+      expect(code, ExitProtocol.drift);
+    });
+  });
 }
 
 class _QuietStaleness extends BinaryStaleness {

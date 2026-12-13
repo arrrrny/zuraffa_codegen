@@ -437,7 +437,8 @@ void _writeClaimTaskTypes(Directory app) {
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
         '\n'
         '/// The command the generated durable use case is driven by.\n'
-        'final class ClaimTaskIntent implements ZorphyIntentBase {\n'
+        'final class ClaimTaskIntent\n'
+        '    implements ZorphyIntentBase, ZorphyBoundedWireEncodable {\n'
         '  const ClaimTaskIntent({required this.taskId, required this.ownerId});\n'
         '\n'
         '  final String taskId;\n'
@@ -466,7 +467,8 @@ void _writeClaimTaskTypes(Directory app) {
     "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
         '\n'
         '/// The entity the generated repository persists.\n'
-        'final class PoolTask implements ZorphyEntityBase<String> {\n'
+        'final class PoolTask\n'
+        '    implements ZorphyEntityBase<String>, ZorphyBoundedWireEncodable {\n'
         '  const PoolTask({required this.id, required this.title});\n'
         '\n'
         '  final String id;\n'
@@ -540,7 +542,8 @@ Directory _consumerPackage(Directory coreRoot, {List<String>? only}) {
       "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
           '\n'
           '/// The command the generated use case is driven by.\n'
-          'final class RefreshListingIntent implements ZorphyIntentBase {\n'
+          'final class RefreshListingIntent\n'
+          '    implements ZorphyIntentBase, ZorphyBoundedWireEncodable {\n'
           '  const RefreshListingIntent({required this.id});\n'
           '\n'
           '  final String id;\n'
@@ -619,7 +622,8 @@ Directory _consumerPackage(Directory coreRoot, {List<String>? only}) {
       "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
           '\n'
           '/// The command the ephemeral use case is driven by.\n'
-          'final class NavigateUrlIntent implements ZorphyIntentBase {\n'
+          'final class NavigateUrlIntent\n'
+          '    implements ZorphyIntentBase, ZorphyBoundedWireEncodable {\n'
           '  const NavigateUrlIntent({required this.url});\n'
           '\n'
           '  final String url;\n'
