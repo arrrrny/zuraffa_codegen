@@ -16,8 +16,11 @@ library;
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'process_manager.dart';
+
+part 'binary_staleness.zorphy.dart';
 
 /// Marker file written next to the installed binary at build time.
 const String zfaBuildCommitMarker = 'zfa.build_commit';
@@ -36,8 +39,9 @@ bool isVmExecutableName(String basename) {
 enum StalenessSkipReason { sourceRun, noMarker, noCheckout, noHead }
 
 /// The verdict of one staleness probe.
-class StalenessReport {
-  const StalenessReport({
+@ZorphyValue()
+class $StalenessReport {
+  const $StalenessReport({
     required this.binaryDir,
     required this.buildCommit,
     required this.checkoutRoot,
@@ -55,7 +59,10 @@ class StalenessReport {
 
   /// `git rev-parse HEAD` of that worktree.
   final String checkoutHead;
+}
 
+/// The derived verdict of a [StalenessReport].
+extension StalenessReportVerdict on StalenessReport {
   /// Whether the installed binary predates the worktree's HEAD.
   bool get isStale =>
       buildCommit.isNotEmpty &&

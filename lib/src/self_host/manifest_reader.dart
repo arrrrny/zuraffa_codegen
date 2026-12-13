@@ -14,6 +14,9 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'manifest_reader.zorphy.dart';
 
 /// One capability Layer 3 adapts (e.g. `session`, `i18n`).
 ///
@@ -23,13 +26,17 @@ import 'package:yaml/yaml.dart';
 /// in `CapabilityFactory.capabilityProviders`, and the `zuraffa` emitter
 /// declares exactly these providers. The descriptor is the Layer 2 record of
 /// that obligation; it carries no kernel type (AGENTS.md rule 1).
-class CapabilityDescriptor {
+@ZorphyValue()
+class $CapabilityDescriptor {
   /// Creates a capability descriptor for [name] (snake_case).
-  const CapabilityDescriptor({required this.name});
+  const $CapabilityDescriptor({required this.name});
 
   /// The clean capability name, e.g. `'session'`, `'i18n'`.
   final String name;
+}
 
+/// The derived names of a [CapabilityDescriptor].
+extension CapabilityDescriptorNames on CapabilityDescriptor {
   /// The legacy typed-adapter name for this capability, e.g.
   /// `ZfaSessionAdapter`.
   ///
@@ -40,16 +47,6 @@ class CapabilityDescriptor {
 
   /// The snake_case module stem, e.g. `'session'`, `'i18n'`.
   String get moduleStem => name;
-
-  @override
-  bool operator ==(Object other) =>
-      other is CapabilityDescriptor && other.name == name;
-
-  @override
-  int get hashCode => name.hashCode;
-
-  @override
-  String toString() => 'CapabilityDescriptor($name)';
 }
 
 /// One Flutter-bridge widget Layer 3 exposes (e.g. `CleanView`).
@@ -57,25 +54,19 @@ class CapabilityDescriptor {
 /// A bridge becomes a widget class in `package:zuraffa_flutter`. Bridges are
 /// disjoint from the core surface and the capability adapters, which is the
 /// zero-symbol-collision invariant (BUG-1173 / spec 014).
-class WidgetBridgeDescriptor {
+@ZorphyValue()
+class $WidgetBridgeDescriptor {
   /// Creates a bridge descriptor for the [widgetClass] (PascalCase).
-  const WidgetBridgeDescriptor({required this.widgetClass});
+  const $WidgetBridgeDescriptor({required this.widgetClass});
 
   /// The bridge widget class name, e.g. `'CleanView'`.
   final String widgetClass;
+}
 
+/// The derived names of a [WidgetBridgeDescriptor].
+extension WidgetBridgeDescriptorNames on WidgetBridgeDescriptor {
   /// The snake_case module stem, e.g. `'clean_view'`.
   String get moduleStem => _snake(widgetClass);
-
-  @override
-  bool operator ==(Object other) =>
-      other is WidgetBridgeDescriptor && other.widgetClass == widgetClass;
-
-  @override
-  int get hashCode => widgetClass.hashCode;
-
-  @override
-  String toString() => 'WidgetBridgeDescriptor($widgetClass)';
 }
 
 /// The resolved Layer 3 self-host manifest.
@@ -91,9 +82,10 @@ class WidgetBridgeDescriptor {
 /// manifests with equal fields are equal, which is what the determinism gate
 /// pins; equality deliberately follows the declared obligations, not the
 /// emitted bytes.
-class Manifest {
+@ZorphyValue()
+class $Manifest {
   /// Creates a manifest.
-  const Manifest({
+  const $Manifest({
     required this.coreVersion,
     required this.publicSurface,
     required this.capabilities,
@@ -155,7 +147,10 @@ class Manifest {
   /// (arrrrny/zuraffa_codegen#201, and the accumulated-selection contract on
   /// `SelfHostAxis`).
   final Map<String, String> runtimeDependencies;
+}
 
+/// The derived symbol views of a [Manifest].
+extension ManifestSymbols on Manifest {
   /// The legacy adapter class names, kept for collision bookkeeping only.
   ///
   /// The capability axis emits provider classes, not adapters; the names still
@@ -180,39 +175,6 @@ class Manifest {
     }
     return collisions.toList()..sort();
   }
-
-  @override
-  bool operator ==(Object other) =>
-      other is Manifest &&
-      other.coreVersion == coreVersion &&
-      _listEquals(other.publicSurface, publicSurface) &&
-      _listEquals(other.capabilities, capabilities) &&
-      _listEquals(other.bridges, bridges) &&
-      _mapEquals(other.runtimeDependencies, runtimeDependencies) &&
-      other.zorphyAnnotationConstraint == zorphyAnnotationConstraint;
-
-  @override
-  int get hashCode => Object.hash(
-    coreVersion,
-    Object.hashAll(publicSurface),
-    Object.hashAll(capabilities),
-    Object.hashAll(bridges),
-    Object.hashAll(
-      runtimeDependencies.entries.map((e) => '${e.key}:${e.value}').toList()
-        ..sort(),
-    ),
-    zorphyAnnotationConstraint,
-  );
-
-  @override
-  String toString() =>
-      'Manifest('
-      'coreVersion: $coreVersion, '
-      '${publicSurface.length} symbols, '
-      '${capabilities.length} capabilities, '
-      '${bridges.length} bridges, '
-      '${runtimeDependencies.length} runtime deps, '
-      'zorphy_annotation: $zorphyAnnotationConstraint)';
 }
 
 /// Reads a [Manifest] from a `zuraffa_core` allowlist barrel.
@@ -452,26 +414,6 @@ final class ManifestReader {
     }
     return names;
   }
-}
-
-/// Whether two lists are element-wise equal.
-bool _listEquals<T>(List<T> a, List<T> b) {
-  if (identical(a, b)) return true;
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
-}
-
-/// Whether two maps have the same keys and values.
-bool _mapEquals<K, V>(Map<K, V> a, Map<K, V> b) {
-  if (identical(a, b)) return true;
-  if (a.length != b.length) return false;
-  for (final entry in a.entries) {
-    if (b[entry.key] != entry.value) return false;
-  }
-  return true;
 }
 
 /// `PascalCase` -> `pascal_case` (already-snake input passes through).

@@ -43,7 +43,7 @@ class _FakeTransport implements PluginTransport {
 void main() {
   group('ExternalPluginConfig', () {
     test('reads id, command and arguments from a zfa.yaml entry', () {
-      final config = ExternalPluginConfig.fromJson({
+      final config = externalPluginConfigFromJson({
         'id': 'zfa.forms',
         'command': 'zfa-forms',
         'arguments': ['--stdio'],
@@ -54,7 +54,7 @@ void main() {
     });
 
     test('arguments default to empty when omitted', () {
-      final config = ExternalPluginConfig.fromJson({
+      final config = externalPluginConfigFromJson({
         'id': 'zfa.forms',
         'command': 'zfa-forms',
       });
@@ -63,7 +63,7 @@ void main() {
 
     test('a missing id or command is a ZfaMisuseError with a fix hint', () {
       expect(
-        () => ExternalPluginConfig.fromJson({'command': 'zfa-forms'}),
+        () => externalPluginConfigFromJson({'command': 'zfa-forms'}),
         throwsA(
           isA<ZfaMisuseError>().having(
             (e) => e.toString(),
@@ -73,7 +73,7 @@ void main() {
         ),
       );
       expect(
-        () => ExternalPluginConfig.fromJson({'id': 'zfa.forms'}),
+        () => externalPluginConfigFromJson({'id': 'zfa.forms'}),
         throwsA(isA<ZfaMisuseError>()),
       );
     });

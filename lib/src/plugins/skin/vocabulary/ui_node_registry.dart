@@ -13,10 +13,15 @@
 /// type re-declared).
 library;
 
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'ui_node_registry.zorphy.dart';
+
 /// One node contract the vocabulary authority indexes.
-class UiNodeContract {
+@ZorphyValue()
+class $UiNodeContract {
   /// Creates a contract for [contractId] of [kind] with optional [bindings].
-  const UiNodeContract({
+  const $UiNodeContract({
     required this.contractId,
     required this.kind,
     this.bindings = const [],

@@ -10,20 +10,24 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/zfa_plugin_contract.dart';
 import 'package:yaml/yaml.dart';
 
+part 'external_plugin_loader.zorphy.dart';
+
 /// One external plugin entry in `zfa.yaml`.
 ///
 /// A plugin is launched as its own process ([command] + [arguments]) and speaks
 /// the [ZfaPluginContract] over stdio JSON-RPC (pluginApiVersion
-/// [ZfaPluginContract.pluginApiVersion]). The host never imports the plugin's
+/// [zfaPluginApiVersion]). The host never imports the plugin's
 /// code — discovery is purely the manifest plus the wire contract.
-class ExternalPluginConfig {
+@ZorphyValue()
+class $ExternalPluginConfig {
   /// A plugin with [id], launched via [command] and [arguments].
-  const ExternalPluginConfig({
+  const $ExternalPluginConfig({
     required this.id,
     required this.command,
     this.arguments = const [],
@@ -37,79 +41,62 @@ class ExternalPluginConfig {
 
   /// Extra arguments passed to [command].
   final List<String> arguments;
+}
 
-  /// Reads a config from [json], refusing a missing id or command.
-  ///
-  /// A missing or non-string `id`/`command` throws a [ZfaMisuseError] whose
-  /// fix hint names the offending field, so a bad `zfa.yaml` entry is
-  /// actionable rather than a bare cast error.
-  factory ExternalPluginConfig.fromJson(Map<String, Object?> json) {
-    final id = json['id'];
-    if (id is! String || id.isEmpty) {
+/// Reads an [ExternalPluginConfig] from [json], refusing a missing id or
+/// command.
+///
+/// A missing or non-string `id`/`command` throws a [ZfaMisuseError] whose
+/// fix hint names the offending field, so a bad `zfa.yaml` entry is
+/// actionable rather than a bare cast error.
+ExternalPluginConfig externalPluginConfigFromJson(Map<String, Object?> json) {
+  final id = json['id'];
+  if (id is! String || id.isEmpty) {
+    throw ZfaMisuseError(
+      'external plugin entry has no string "id"',
+      fixHint:
+          'each zfa.yaml plugins entry needs a non-empty string "id" '
+          '(e.g. "- id: zfa.forms")',
+    );
+  }
+  final command = json['command'];
+  if (command is! String || command.isEmpty) {
+    throw ZfaMisuseError(
+      'external plugin "$id" has no string "command"',
+      fixHint:
+          'each zfa.yaml plugins entry needs a string "command" to launch '
+          'the plugin process (e.g. "command: zfa-forms")',
+    );
+  }
+  final rawArguments = json['arguments'];
+  final arguments = <String>[];
+  if (rawArguments != null) {
+    if (rawArguments is! List) {
       throw ZfaMisuseError(
-        'external plugin entry has no string "id"',
+        'external plugin "$id" has a non-list "arguments"',
         fixHint:
-            'each zfa.yaml plugins entry needs a non-empty string "id" '
-            '(e.g. "- id: zfa.forms")',
+            '"arguments" must be a list of strings '
+            '(e.g. "arguments: [--stdio]")',
       );
     }
-    final command = json['command'];
-    if (command is! String || command.isEmpty) {
-      throw ZfaMisuseError(
-        'external plugin "$id" has no string "command"',
-        fixHint:
-            'each zfa.yaml plugins entry needs a string "command" to launch '
-            'the plugin process (e.g. "command: zfa-forms")',
-      );
-    }
-    final rawArguments = json['arguments'];
-    final arguments = <String>[];
-    if (rawArguments != null) {
-      if (rawArguments is! List) {
+    for (final argument in rawArguments) {
+      if (argument is! String) {
         throw ZfaMisuseError(
-          'external plugin "$id" has a non-list "arguments"',
-          fixHint:
-              '"arguments" must be a list of strings '
-              '(e.g. "arguments: [--stdio]")',
+          'external plugin "$id" has a non-string argument',
+          fixHint: 'every "arguments" entry must be a string',
         );
       }
-      for (final argument in rawArguments) {
-        if (argument is! String) {
-          throw ZfaMisuseError(
-            'external plugin "$id" has a non-string argument',
-            fixHint: 'every "arguments" entry must be a string',
-          );
-        }
-        arguments.add(argument);
-      }
+      arguments.add(argument);
     }
-    return ExternalPluginConfig(id: id, command: command, arguments: arguments);
   }
-
-  @override
-  bool operator ==(Object other) =>
-      other is ExternalPluginConfig &&
-      other.id == id &&
-      other.command == command &&
-      _listEquals(other.arguments, arguments);
-
-  @override
-  int get hashCode => Object.hash(id, command, Object.hashAll(arguments));
-
-  static bool _listEquals(List<String> a, List<String> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
-  }
+  return ExternalPluginConfig(id: id, command: command, arguments: arguments);
 }
 
 /// Reads the `plugins:` list from a `zfa.yaml` [document].
 ///
 /// An absent or empty `plugins` key yields an empty list — a project with no
 /// external plugins is valid, not an error. A malformed entry surfaces the
-/// [ZfaMisuseError] from [ExternalPluginConfig.fromJson] so the operator sees
+/// [ZfaMisuseError] from [externalPluginConfigFromJson] so the operator sees
 /// which field to fix.
 List<ExternalPluginConfig> discoverExternalPlugins(String document) {
   final Object? decoded;
@@ -145,7 +132,7 @@ List<ExternalPluginConfig> discoverExternalPlugins(String document) {
       );
     }
     result.add(
-      ExternalPluginConfig.fromJson(
+      externalPluginConfigFromJson(
         jsonDecode(jsonEncode(entry)) as Map<String, Object?>,
       ),
     );
@@ -179,7 +166,7 @@ const String kZfaPluginContractMethod = 'zfa/pluginContract';
 /// Discovers [config]'s plugin, launches it, and returns its contract.
 ///
 /// The loader starts the transport, issues one [kZfaPluginContractMethod]
-/// request, decodes the reply through [ZfaPluginContract.fromJson] (which
+/// request, decodes the reply through [zfaPluginContractFromJson] (which
 /// refuses an unknown `pluginApiVersion` with a fix hint), and always closes
 /// the transport — even when the contract is rejected.
 Future<ZfaPluginContract> loadExternalPlugin(
@@ -193,7 +180,7 @@ Future<ZfaPluginContract> loadExternalPlugin(
   try {
     await channel.start(config.command, config.arguments);
     final reply = await channel.request(kZfaPluginContractMethod, const {});
-    return ZfaPluginContract.fromJson(reply);
+    return zfaPluginContractFromJson(reply);
   } finally {
     await channel.close();
   }
@@ -285,7 +272,7 @@ class _StdioPluginTransport implements PluginTransport {
             fixHint:
                 'run the plugin command by hand to see why it exited; a healthy '
                 'plugin answers $method with a '
-                'pluginApiVersion ${ZfaPluginContract.pluginApiVersion} contract',
+                'pluginApiVersion $zfaPluginApiVersion contract',
           ),
         );
       }
@@ -322,7 +309,7 @@ class _StdioPluginTransport implements PluginTransport {
           'plugin "$method" result is not an object',
           fixHint:
               'the plugin result must be a pluginApiVersion '
-              '${ZfaPluginContract.pluginApiVersion} contract object',
+              '$zfaPluginApiVersion contract object',
         );
       }
       return result;

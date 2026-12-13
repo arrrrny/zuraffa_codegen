@@ -9,14 +9,14 @@ void main() {
         path: 'lib/app.zfa.dart',
         contents: 'part of app;',
       );
-      final json = spec.toJson();
-      expect(GeneratedFileSpec.fromJson(json), spec);
+      final json = spec.toPluginJson();
+      expect(generatedFileSpecFromJson(json), spec);
     });
   });
 
   group('ZfaPluginContract', () {
     test('declares pluginApiVersion 1', () {
-      expect(ZfaPluginContract.pluginApiVersion, 1);
+      expect(zfaPluginApiVersion, 1);
     });
 
     test('round-trips a contract through JSON', () {
@@ -27,9 +27,9 @@ void main() {
           GeneratedFileSpec(path: 'lib/forms.zfa.dart', contents: 'part of x;'),
         ],
       );
-      final json = contract.toJson();
+      final json = contract.toPluginJson();
       expect(json['pluginApiVersion'], 1);
-      expect(ZfaPluginContract.fromJson(json), contract);
+      expect(zfaPluginContractFromJson(json), contract);
     });
 
     test('rejects an unknown pluginApiVersion with a fix hint', () {
@@ -40,7 +40,7 @@ void main() {
         'generatedFiles': <Object?>[],
       };
       expect(
-        () => ZfaPluginContract.fromJson(json),
+        () => zfaPluginContractFromJson(json),
         throwsA(
           isA<ZfaMisuseError>()
               .having((e) => e.toString(), 'toString', contains('--> fix:'))
@@ -57,7 +57,7 @@ void main() {
         'generatedFiles': <Object?>[],
       };
       expect(
-        () => ZfaPluginContract.fromJson(missingPluginId),
+        () => zfaPluginContractFromJson(missingPluginId),
         throwsA(
           isA<ZfaMisuseError>().having(
             (e) => e.toString(),
@@ -74,7 +74,7 @@ void main() {
         'generatedFiles': <Object?>['not-a-map'],
       };
       expect(
-        () => ZfaPluginContract.fromJson(nonMapElement),
+        () => zfaPluginContractFromJson(nonMapElement),
         throwsA(
           isA<ZfaMisuseError>().having(
             (e) => e.toString(),

@@ -50,7 +50,7 @@ final class XrayBridgeHandlers {
     }
     final Object? decoded;
     try {
-      decoded = XrayTreeNode.fromJson(root);
+      decoded = xrayTreeNodeFromJson(root);
     } on FormatException catch (error) {
       throw ZfaMisuseError(
         'the X-Ray tree answer is malformed: ${error.message}',
@@ -71,7 +71,7 @@ final class XrayBridgeHandlers {
     final answer = await _bridge.evaluate(kXrayDiffProbe, const {});
     final before = _node(answer, 'before');
     final after = _node(answer, 'after');
-    return XrayDiff.between(before, after);
+    return xrayDiffBetween(before, after);
   }
 
   XrayTreeNode _node(Map<String, Object?> answer, String key) {
@@ -85,7 +85,7 @@ final class XrayBridgeHandlers {
       );
     }
     try {
-      return XrayTreeNode.fromJson(raw);
+      return xrayTreeNodeFromJson(raw);
     } on FormatException catch (error) {
       throw ZfaMisuseError(
         'the X-Ray diff "$key" tree is malformed: ${error.message}',

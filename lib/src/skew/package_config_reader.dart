@@ -13,13 +13,17 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../core/errors/zfa_misuse_error.dart';
 
+part 'package_config_reader.zorphy.dart';
+
 /// One resolved package entry: its name and the absolute root it points at.
-class ZfaPackageEntry {
+@ZorphyValue()
+class $ZfaPackageEntry {
   /// Creates an entry for [name] rooted at [root].
-  const ZfaPackageEntry(this.name, this.root);
+  const $ZfaPackageEntry({required this.name, required this.root});
 
   /// The pub package name.
   final String name;
@@ -74,7 +78,12 @@ class ZfaPackageConfig {
       final name = entry['name'];
       if (name is! String) continue;
       final rootUri = entry['rootUri'] as String? ?? '';
-      resolved.add(ZfaPackageEntry(name, _resolveRootUri(rootUri, configDir)));
+      resolved.add(
+        ZfaPackageEntry.fromTrusted(
+          name: name,
+          root: _resolveRootUri(rootUri, configDir),
+        ),
+      );
     }
     return ZfaPackageConfig._(resolved);
   }
