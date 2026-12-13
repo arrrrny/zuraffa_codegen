@@ -23,12 +23,24 @@ import 'package:code_builder/code_builder.dart';
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/factories/vpc_factory.dart';
 import '../../core/builder/patterns/vpc_patterns.dart';
+import '../../core/builder/shared/naming.dart';
 import '../../core/builder/shared/spec_library.dart';
+import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
+import '../../core/transaction/file_operation.dart';
 
 /// Emits the lean dispatch controller for one feature.
 class ControllerPlugin extends ZuraffaCodegenPlugin {
+  /// Creates a controller plugin, optionally bound to one [feature].
+  ///
+  /// Without a feature it is the registry's catalog-only entry and [plan]
+  /// emits nothing.
+  ControllerPlugin({this.feature});
+
+  /// The feature [plan] emits the controller for.
+  final VpcFeature? feature;
+
   @override
   String get id => 'controller';
 
@@ -40,6 +52,20 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
 
   @override
   Set<Capability> get dependsOn => const {Capability.state};
+
+  @override
+  Future<GenerationPlan> plan(GenerationContext context) async {
+    final target = feature;
+    if (target == null) return const GenerationPlan();
+    return GenerationPlan(
+      operations: [
+        FileOperation.create(
+          path: '${target.directory}/${target.feature}_controller.zfa.dart',
+          content: emitController(target),
+        ),
+      ],
+    );
+  }
 
   /// The `<Entity>Controller` class: one `ZfaController` subclass per feature
   /// whose `dispatch` routes an intent to its `UseCase` and settles the named
@@ -83,10 +109,24 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
   }
 
   /// Emits the controller as a standalone compilation unit.
+  ///
+  /// The UI state is a sibling part of the same feature directory, and each
+  /// intent's use case lives in the domain layer, so both are imported rather
+  /// than left dangling for the analyzer.
   String emitController(VpcFeature feature) => CodeBuilderFactory.emit(
     Library(
       (b) => b
-        ..directives.add(Directive.import(SpecUrls.zuraffa))
+        ..directives.addAll([
+          Directive.import(SpecUrls.zuraffa),
+          Directive.import('${feature.feature}_ui_state.zfa.dart'),
+          // The intent command classes are part of the entity library.
+          if (feature.intents.isNotEmpty)
+            Directive.import(feature.entityImport),
+          for (final intent in feature.intents)
+            Directive.import(
+              '../../domain/usecases/${snakeCase(intent.usecase)}.dart',
+            ),
+        ])
         ..body.add(controllerClass(feature)),
     ),
   );

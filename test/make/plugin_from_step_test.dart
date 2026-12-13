@@ -1,17 +1,34 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/core/ast/entity_field_resolver.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/service_patterns.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
+import 'package:zuraffa_codegen/src/core/plugin_system/default_registry.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
 import 'package:zuraffa_codegen/src/plugins/agent_tools/agent_tools_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/cache/cache_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/datasource/datasource_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/i18n/i18n_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/mock/mock_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/module/module_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/package/package_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/platform/platform_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/provider/provider_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/service/service_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/skeleton/skeleton_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/sqlite/sqlite_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/state/state_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/strategy/strategy_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/sync/sync_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/usecase/usecase_plugin.dart';
+
+import '../support/consumer_package.dart';
 
 /// `pluginFromStep` is the adapter between a [MakeStep] and a concrete plugin
 /// (zuraffa_codegen#124). An unknown or unwired plugin must fail loudly with
@@ -1103,4 +1120,357 @@ void main() {
       expect(target, 'UpdateProduct');
     });
   });
+
+  // Issue #606: `zfa catalog` lists every plugin the registry knows, but the
+  // `make` dispatch refused most of them. The catalog and the dispatch are two
+  // surfaces over one plugin set, so every catalogued plugin must resolve, and
+  // every resolved plugin must either plan work or declare why it emits
+  // nothing (the runner's Gate 1 contract).
+  group('catalog and make dispatch agree (issue #606)', () {
+    test('every catalogued plugin resolves through pluginFromStep', () {
+      for (final plugin in zfaDefaultRegistry().plugins) {
+        expect(
+          () => pluginFromStep(_minimalStep(plugin.id)),
+          returnsNormally,
+          reason:
+              'zfa catalog lists "${plugin.id}" but zfa make refuses it with '
+              '"not wired"',
+        );
+      }
+    });
+
+    test('every catalogued plugin plans work or declares why not', () async {
+      final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      // The usecase emitter resolves its spec types through the analyzer, so
+      // the project it plans against must declare the types a default step
+      // names (UpdateProduct, Product, ProductRepository).
+      seedConsumerPackage(
+        temp,
+        types: ['UpdateProduct', 'Product', 'ProductRepository'],
+      );
+      final context = GenerationContext.create(root: temp.path);
+      for (final entry in zfaDefaultRegistry().plugins) {
+        final plugin = pluginFromStep(_minimalStep(entry.id), root: temp.path);
+        final plan = await plugin.plan(context);
+        expect(
+          plan.operations.isNotEmpty || plan.allowEmptyReason != null,
+          isTrue,
+          reason:
+              '"${entry.id}" is catalogued and resolves, but plans nothing '
+              '(the runner would fail it with EmptyPlanException)',
+        );
+      }
+    });
+
+    test('builds a service plugin from a service step', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'service',
+          target: 'Payment',
+          spec: const {
+            'methods': [
+              {
+                'name': 'charge',
+                'inputs': {'amount': 'int'},
+                'outputType': 'Receipt',
+                'kind': 'stream',
+              },
+            ],
+          },
+        ),
+      ) as ServicePlugin;
+      final service = plugin.services.single;
+      expect(service.capability, 'Payment');
+      expect(service.methods.single.name, 'charge');
+      expect(service.methods.single.inputs.single.name, 'amount');
+      expect(service.methods.single.inputs.single.type, 'int');
+      expect(service.methods.single.outputType, 'Receipt');
+      expect(service.methods.single.kind, ServiceReturnKind.stream);
+    });
+
+    test('builds a provider plugin from a provider step', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'provider',
+          target: 'Payment',
+          spec: const {'driver': 'Stripe'},
+        ),
+      ) as ProviderPlugin;
+      expect(plugin.providers.single.driver, 'Stripe');
+      expect(plugin.providers.single.capability, 'Payment');
+      expect(plugin.providers.single.methods, isEmpty);
+    });
+
+    test('builds a datasource plugin from a datasource step', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'datasource',
+          target: 'Product',
+          spec: const {'mechanism': 'Local'},
+        ),
+      ) as DataSourcePlugin;
+      expect(plugin.dataSources.single.entityType, 'Product');
+      expect(plugin.dataSources.single.mechanism, 'Local');
+    });
+
+    test('builds every entity-shaped plugin from one entity step', () {
+      final mock = pluginFromStep(
+        MakeStep(
+          plugin: 'mock',
+          target: 'Product',
+          spec: const {
+            'fields': {'id': 'String', 'sku': 'String'},
+            'principalKey': 'sku',
+            'capabilities': ['Camera'],
+          },
+        ),
+      ) as MockPlugin;
+      expect(mock.entities.single.name, 'Product');
+      expect(mock.entities.single.principalKey, 'sku');
+      expect(mock.entities.single.fields.map((field) => field.name), [
+        'id',
+        'sku',
+      ]);
+      expect(mock.capabilities, ['Camera']);
+
+      for (final id in ['cache', 'sync', 'sqlite', 'strategy']) {
+        final plugin = pluginFromStep(MakeStep(plugin: id, target: 'Product'));
+        final entities = switch (plugin) {
+          CachePlugin() => plugin.entities,
+          SyncPlugin() => plugin.entities,
+          SqlitePlugin() => plugin.entities,
+          StrategyPlugin() => plugin.entities,
+          _ => throw StateError('unexpected plugin for $id'),
+        };
+        expect(entities.single.name, 'Product', reason: id);
+      }
+    });
+
+    test('an entity-shaped step defaults to the id/String descriptor', () {
+      final cache = pluginFromStep(
+        MakeStep(plugin: 'cache', target: 'Product'),
+      ) as CachePlugin;
+      final entity = cache.entities.single;
+      expect(entity.principalKey, 'id');
+      expect(entity.fields.single.name, 'id');
+      expect(entity.fields.single.valueType, 'String');
+    });
+
+    test('builds an i18n plugin from an i18n step', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'i18n',
+          target: 'Messages',
+          spec: const {
+            'defaultLocale': 'tr',
+            'messages': [
+              {'key': 'greeting', 'value': 'Merhaba'},
+            ],
+          },
+        ),
+      ) as I18nPlugin;
+      expect(plugin.spec.className, 'Messages');
+      expect(plugin.spec.defaultLocale, 'tr');
+      expect(plugin.spec.messages.single.key, 'greeting');
+      expect(plugin.spec.messages.single.value, 'Merhaba');
+    });
+
+    test('builds a skeleton plugin from a skeleton step', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'skeleton',
+          target: 'Feature',
+          spec: const {
+            'bones': ['lib', 'test'],
+          },
+        ),
+      ) as SkeletonPlugin;
+      expect(plugin.skeleton.name, 'Feature');
+      expect(plugin.skeleton.bones, ['lib', 'test']);
+    });
+
+    test('a module step plans the module facade', () async {
+      final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'module',
+          target: 'Catalog',
+          spec: const {
+            'features': ['product'],
+          },
+        ),
+      ) as ModulePlugin;
+      final plan = await plugin.plan(GenerationContext.create(root: temp.path));
+      expect(
+        plan.operations.single.path,
+        'lib/src/modules/catalog_module.dart',
+      );
+      expect(plan.operations.single.content, contains('CatalogModule'));
+    });
+
+    test('a controller step plans the controller for its feature', () async {
+      final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'controller',
+          target: 'Product',
+          spec: const {
+            'intents': [
+              {
+                'name': 'LoadProduct',
+                'usecase': 'LoadProductUseCase',
+                'resultType': 'Product',
+                'slice': 'activeSlice',
+              },
+            ],
+          },
+        ),
+      );
+      final plan = await plugin.plan(GenerationContext.create(root: temp.path));
+      final operation = plan.operations.single;
+      expect(
+        operation.path,
+        'lib/src/features/product/product_controller.zfa.dart',
+      );
+      expect(operation.content, contains('final class ProductController'));
+      expect(operation.content, contains('LoadProductUseCase'));
+      expect(
+        operation.content,
+        contains("import 'product_ui_state.zfa.dart';"),
+      );
+      expect(
+        operation.content,
+        contains("import '../../domain/usecases/load_product_use_case.dart';"),
+      );
+      expect(
+        operation.content,
+        contains("import '../../domain/entities/product/product.dart';"),
+      );
+    });
+
+    test('a view step plans the view for its feature', () async {
+      final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'view',
+          target: 'Product',
+          spec: const {
+            'intents': [
+              {
+                'name': 'LoadProduct',
+                'usecase': 'LoadProductUseCase',
+                'resultType': 'Product',
+                'slice': 'activeSlice',
+              },
+            ],
+          },
+        ),
+      );
+      final plan = await plugin.plan(GenerationContext.create(root: temp.path));
+      final operation = plan.operations.single;
+      expect(operation.path, 'lib/src/features/product/product_view.zfa.dart');
+      expect(operation.content, contains('class ProductView'));
+      expect(operation.content, contains('activeSliceSlice'));
+    });
+
+    test('a presenter step plans the presenter for its feature', () async {
+      final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'presenter',
+          target: 'Product',
+          spec: const {
+            'intents': [
+              {
+                'name': 'LoadProduct',
+                'usecase': 'LoadProductUseCase',
+                'resultType': 'Product',
+                'slice': 'activeSlice',
+              },
+            ],
+          },
+        ),
+      );
+      final plan = await plugin.plan(GenerationContext.create(root: temp.path));
+      final operation = plan.operations.single;
+      expect(
+        operation.path,
+        'lib/src/features/product/product_presenter.zfa.dart',
+      );
+      expect(operation.content, contains('class ProductPresenter'));
+      expect(
+        operation.content,
+        contains("import 'product_controller.zfa.dart';"),
+      );
+    });
+
+    test('a route step plans the typed route surface', () async {
+      final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'route',
+          target: 'PoolTask',
+          spec: const {
+            'path': '/tasks/:id',
+            'pathParameters': {'id': 'String'},
+            'guards': ['AuthGuard'],
+          },
+        ),
+      );
+      final plan = await plugin.plan(GenerationContext.create(root: temp.path));
+      expect(plan.operations.map((operation) => operation.path), [
+        'lib/src/routes/pool_task/pool_task_route_params.zfa.dart',
+        'lib/src/routes/pool_task/pool_task_route.zfa.dart',
+        'lib/src/routes/pool_task/pool_task_route_args.zfa.dart',
+      ]);
+      expect(
+        plan.operations[1].content,
+        contains('final class PoolTaskViewRoute'),
+      );
+      expect(plan.operations[1].content, contains('AuthGuard'));
+    });
+
+    test('an entity-shaped step without a target is a usage error', () {
+      expect(
+        () => pluginFromStep(MakeStep(plugin: 'mock')),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('needs a target'),
+          ),
+        ),
+      );
+    });
+  });
 }
+
+/// The least-parameterised step each catalogued plugin can plan.
+///
+/// Every plugin gets the same `Product` target; only `agent_tools` needs a
+/// payload, because a tool pack with no tool is its own declared misuse.
+MakeStep _minimalStep(String id) => switch (id) {
+  'agent_tools' => const MakeStep(
+    plugin: 'agent_tools',
+    target: 'BrowserToolPack',
+    spec: {
+      'agent': 'zuraffa_browser',
+      'description': 'Browser tools.',
+      'tools': [
+        {
+          'name': 'browser_open',
+          'description': 'Open a tab.',
+          'arguments': {'url': 'String'},
+          'outputType': 'String',
+        },
+      ],
+    },
+  ),
+  _ => MakeStep(plugin: id, target: 'Product'),
+};

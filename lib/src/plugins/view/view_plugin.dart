@@ -15,11 +15,22 @@ import 'package:code_builder/code_builder.dart';
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/patterns/vpc_patterns.dart';
 import '../../core/builder/shared/spec_library.dart';
+import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
+import '../../core/transaction/file_operation.dart';
 
 /// Emits the view surface for one feature.
 class ViewPlugin extends ZuraffaCodegenPlugin {
+  /// Creates a view plugin, optionally bound to one [feature].
+  ///
+  /// Without a feature it is the registry's catalog-only entry and [plan]
+  /// emits nothing.
+  ViewPlugin({this.feature});
+
+  /// The feature [plan] emits the view for.
+  final VpcFeature? feature;
+
   @override
   String get id => 'view';
 
@@ -32,6 +43,20 @@ class ViewPlugin extends ZuraffaCodegenPlugin {
 
   @override
   Set<Capability> get dependsOn => const {Capability.ui};
+
+  @override
+  Future<GenerationPlan> plan(GenerationContext context) async {
+    final target = feature;
+    if (target == null) return const GenerationPlan();
+    return GenerationPlan(
+      operations: [
+        FileOperation.create(
+          path: '${target.directory}/${target.feature}_view.zfa.dart',
+          content: emitView(target),
+        ),
+      ],
+    );
+  }
 
   /// The `<Entity>View` class: one `AsyncSlice` getter per intent's slice, so
   /// a renderer binds to state instead of to methods.
@@ -94,10 +119,16 @@ class ViewPlugin extends ZuraffaCodegenPlugin {
   }
 
   /// Emits the view as a standalone compilation unit.
+  ///
+  /// The UI state is a sibling part of the same feature directory, so it is
+  /// imported rather than left dangling for the analyzer.
   String emitView(VpcFeature feature) => CodeBuilderFactory.emit(
     Library(
       (b) => b
-        ..directives.add(Directive.import(SpecUrls.zuraffa))
+        ..directives.addAll([
+          Directive.import(SpecUrls.zuraffa),
+          Directive.import('${feature.feature}_ui_state.zfa.dart'),
+        ])
         ..body.add(viewClass(feature)),
     ),
   );

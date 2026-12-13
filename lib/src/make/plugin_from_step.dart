@@ -16,19 +16,37 @@ import '../core/ast/entity_field_resolver.dart';
 import '../core/builder/factories/store_binding_factory.dart';
 import '../core/builder/factories/usecase_factory.dart';
 import '../core/builder/patterns/common_patterns.dart';
+import '../core/builder/patterns/i18n_patterns.dart';
+import '../core/builder/patterns/service_patterns.dart';
 import '../core/builder/patterns/usecase_patterns.dart';
+import '../core/builder/patterns/vpc_patterns.dart';
 import '../core/builder/shared/entity_key.dart';
+import '../core/builder/shared/naming.dart';
 import '../core/plugin_system/plugin_interface.dart';
 import '../plugins/agent_tools/agent_tools_plugin.dart';
+import '../plugins/cache/cache_plugin.dart';
+import '../plugins/controller/controller_plugin.dart';
+import '../plugins/datasource/datasource_plugin.dart';
 import '../plugins/di/di_plugin.dart';
 import '../plugins/entity/entity_plugin.dart';
 import '../plugins/entity_descriptor.dart';
+import '../plugins/i18n/i18n_plugin.dart';
+import '../plugins/mock/mock_plugin.dart';
 import '../plugins/module/module_plugin.dart';
 import '../plugins/package/package_plugin.dart';
 import '../plugins/platform/platform_plugin.dart';
+import '../plugins/presenter/presenter_plugin.dart';
+import '../plugins/provider/provider_plugin.dart';
 import '../plugins/repository/repository_plugin.dart';
+import '../plugins/route/route_plugin.dart';
+import '../plugins/service/service_plugin.dart';
+import '../plugins/skeleton/skeleton_plugin.dart';
+import '../plugins/sqlite/sqlite_plugin.dart';
 import '../plugins/state/state_plugin.dart';
+import '../plugins/strategy/strategy_plugin.dart';
+import '../plugins/sync/sync_plugin.dart';
 import '../plugins/usecase/usecase_plugin.dart';
+import '../plugins/view/view_plugin.dart';
 import 'make_step.dart';
 
 /// Constructs the plugin [step] names, or throws [CliUsageException].
@@ -89,6 +107,52 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
           channel: _trimmed(step.spec['channel']),
         ),
       );
+    case 'datasource':
+      return DataSourcePlugin(
+        dataSources: [
+          DataSourceSpec(
+            entityType: _requireTarget(step),
+            mechanism: _trimmed(step.spec['mechanism']) ?? 'Remote',
+          ),
+        ],
+      );
+    case 'service':
+      return ServicePlugin(services: [_serviceSpec(step)]);
+    case 'provider':
+      return ProviderPlugin(providers: [_providerSpec(step)]);
+    case 'mock':
+      return MockPlugin(
+        entities: [_entityDescriptor(step)],
+        capabilities: _stringList(step.spec['capabilities']),
+      );
+    case 'cache':
+      return CachePlugin(entities: [_entityDescriptor(step)]);
+    case 'sync':
+      return SyncPlugin(entities: [_entityDescriptor(step)]);
+    case 'sqlite':
+      return SqlitePlugin(entities: [_entityDescriptor(step)]);
+    case 'strategy':
+      return StrategyPlugin(entities: [_entityDescriptor(step)]);
+    case 'skeleton':
+      return SkeletonPlugin(
+        skeleton: SkeletonSpec(
+          name: _requireTarget(step),
+          bones: _stringList(step.spec['bones']),
+        ),
+      );
+    case 'i18n':
+      return I18nPlugin(spec: _i18nSpec(step));
+    case 'route':
+      return RoutePlugin(
+        route: _routeSpec(step),
+        feature: snakeCase(_requireTarget(step)),
+      );
+    case 'controller':
+      return ControllerPlugin(feature: _vpcFeature(step));
+    case 'presenter':
+      return PresenterPlugin(feature: _vpcFeature(step));
+    case 'view':
+      return ViewPlugin(feature: _vpcFeature(step));
     default:
       throw CliUsageException(
         'plugin "${step.plugin}" is not wired for `make` yet',
@@ -180,19 +244,302 @@ Map<String, Object?> synthesizedSpecFor(MakeStep step) {
 /// A bare `di` step has no target and plans no module (the registry's empty
 /// plugin); `di:Product` binds `ProductRepository` and registers
 /// `Product.descriptor`.
-EntityDescriptor _diEntity(MakeStep step) {
-  final target = step.target;
-  if (target == null) {
-    throw CliUsageException('step "di" needs a target, e.g. `di:Product`');
+EntityDescriptor _diEntity(MakeStep step) => _entityDescriptor(step);
+
+/// One entity-shaped step as the descriptor every v8 entity consumer takes.
+///
+/// `mock`, `cache`, `sync`, `sqlite`, `strategy` and `di` all read the same
+/// [EntityDescriptor]; the step declares the entity's fields and principal key
+/// with the same `fields` / `principalKey` payload the `entity` and
+/// `repository` steps use. Omitted, they are the default identity (`id:
+/// String`).
+EntityDescriptor _entityDescriptor(MakeStep step) {
+  final target = _requireTarget(step);
+  final key = _entityKey(step, sync: false);
+  if (key.components.length > 1) {
+    throw CliUsageException(
+      'step "${step.label}" declares the composite principalKey '
+      '[${key.components.map((component) => '#$component').join(', ')}]; '
+      'only the `entity` and `repository` steps support a composite key',
+    );
   }
+  final fields = _fieldsFrom(step.spec['fields']);
   return EntityDescriptor(
     name: target,
-    principalKey: 'id',
-    fields: const [
-      ResolvedField(name: 'id', valueType: 'String', pointer: '/id'),
+    principalKey: key.components.single,
+    fields: fields.isEmpty
+        ? [
+            ResolvedField(
+              name: key.components.single,
+              valueType: key.type,
+              pointer: '/${key.components.single}',
+            ),
+          ]
+        : fields
+              .map(
+                (field) => ResolvedField(
+                  name: field.name,
+                  valueType: field.type,
+                  pointer: '/${field.name}',
+                ),
+              )
+              .toList(),
+  );
+}
+
+/// The service one `service:` step declares: the target is the capability, and
+/// the optional `methods` payload lists its typed methods.
+ServiceSpec _serviceSpec(MakeStep step) => ServiceSpec(
+  capability: _requireTarget(step),
+  methods: _serviceMethods(step),
+);
+
+/// The provider one `provider:` step declares.
+///
+/// The target is the capability the driver implements; `driver` names the
+/// concrete implementation (default `Default`) and `methods` lists what it
+/// implements.
+ProviderSpec _providerSpec(MakeStep step) => ProviderSpec(
+  driver: _trimmed(step.spec['driver']) ?? 'Default',
+  capability: _trimmed(step.spec['capability']) ?? _requireTarget(step),
+  methods: _serviceMethods(step),
+);
+
+/// The `methods` payload of a capability step, in declaration order.
+List<ServiceMethodSpec> _serviceMethods(MakeStep step) {
+  final raw = step.spec['methods'];
+  if (raw == null) return const [];
+  if (raw is! List) {
+    throw CliUsageException(
+      'step "${step.label}" has "methods" that is not a list',
+    );
+  }
+  return [
+    for (var index = 0; index < raw.length; index++)
+      _serviceMethod(step, raw[index], index),
+  ];
+}
+
+/// One `methods[]` entry: `{name, inputs?, outputType?, kind?}`.
+ServiceMethodSpec _serviceMethod(MakeStep step, Object? raw, int index) {
+  if (raw is! Map) {
+    throw CliUsageException(
+      'step "${step.label}" has methods[$index] that is not an object',
+    );
+  }
+  final name = raw['name'];
+  if (name is! String || name.trim().isEmpty) {
+    throw CliUsageException(
+      'step "${step.label}" has methods[$index] without a "name"',
+    );
+  }
+  final kind = _trimmed(raw['kind']);
+  return ServiceMethodSpec(
+    name: name.trim(),
+    inputs: _fieldsFrom(raw['inputs']),
+    outputType: _trimmed(raw['outputType']) ?? 'void',
+    kind: switch (kind) {
+      null || 'future' => ServiceReturnKind.future,
+      'stream' => ServiceReturnKind.stream,
+      final unknown => throw CliUsageException(
+        'step "${step.label}" has methods[$index] with unknown kind '
+        '"$unknown" (expected future|stream)',
+      ),
+    },
+  );
+}
+
+/// The localization one `i18n:` step declares.
+///
+/// The target is the strings class name; `defaultLocale` and plain
+/// `{key, value}` messages are optional. ICU plural/gender messages are a
+/// richer shape than a JSON step can express, so they are refused here rather
+/// than silently downgraded to a plain message.
+I18nSpec _i18nSpec(MakeStep step) {
+  final raw = step.spec['messages'];
+  if (raw != null && raw is! List) {
+    throw CliUsageException(
+      'step "${step.label}" has "messages" that is not a list',
+    );
+  }
+  final messages = <I18nMessage>[];
+  final items = raw as List? ?? const [];
+  for (var index = 0; index < items.length; index++) {
+    final item = items[index];
+    if (item is! Map) {
+      throw CliUsageException(
+        'step "${step.label}" has messages[$index] that is not an object',
+      );
+    }
+    final key = item['key'];
+    if (key is! String || key.isEmpty) {
+      throw CliUsageException(
+        'step "${step.label}" has messages[$index] without a "key"',
+      );
+    }
+    if (item['plural'] != null || item['gender'] != null) {
+      throw CliUsageException(
+        'step "${step.label}" declares message "$key" with plural/gender; the '
+        'make payload supports plain "value" messages only',
+      );
+    }
+    final value = item['value'];
+    if (value is! String) {
+      throw CliUsageException(
+        'step "${step.label}" declares message "$key" without a string '
+        '"value"',
+      );
+    }
+    messages.add(I18nMessage(key: key, value: value));
+  }
+  return I18nSpec(
+    className: _trimmed(step.spec['className']) ?? _requireTarget(step),
+    defaultLocale: _trimmed(step.spec['defaultLocale']) ?? 'en',
+    messages: messages,
+  );
+}
+
+/// The feature one VPC step (`controller`, `presenter`, `view`) describes.
+///
+/// The target is the entity; `feature` overrides the derived snake-case name,
+/// and `intents` lists the `@ZorphyIntent` commands the controller dispatches
+/// (`{name, usecase?, resultType?, slice?}`).
+VpcFeature _vpcFeature(MakeStep step) {
+  final entity = _requireTarget(step);
+  final raw = step.spec['intents'];
+  if (raw != null && raw is! List) {
+    throw CliUsageException(
+      'step "${step.label}" has "intents" that is not a list',
+    );
+  }
+  final intents = <VpcIntent>[];
+  final items = raw as List? ?? const [];
+  for (var index = 0; index < items.length; index++) {
+    final item = items[index];
+    if (item is! Map) {
+      throw CliUsageException(
+        'step "${step.label}" has intents[$index] that is not an object',
+      );
+    }
+    final name = item['name'];
+    if (name is! String || name.trim().isEmpty) {
+      throw CliUsageException(
+        'step "${step.label}" has intents[$index] without a "name"',
+      );
+    }
+    final clean = name.trim();
+    intents.add(
+      VpcIntent(
+        name: clean,
+        usecase: _trimmed(item['usecase']) ?? '${clean}UseCase',
+        resultType: _trimmed(item['resultType']) ?? entity,
+        slice: _trimmed(item['slice']) ?? '${_lowerCamel(clean)}Slice',
+      ),
+    );
+  }
+  return VpcFeature(
+    entity: entity,
+    feature: _trimmed(step.spec['feature']) ?? snakeCase(entity),
+    intents: intents,
+    entityPath: _trimmed(step.spec['entityPath']),
+  );
+}
+
+/// The typed route one `route:` step declares.
+///
+/// The target names the feature; `className` defaults to `<Target>View` and
+/// the path to `/<target-kebab>`. Path/query parameters are `{name: Type}`
+/// maps, `guards` a list of guard class names, and `tabs` nested routes with
+/// their own `className` / `path` / parameters.
+RouteSpec _routeSpec(MakeStep step) {
+  final target = _requireTarget(step);
+  final className = _trimmed(step.spec['className']) ?? '${target}View';
+  final rawTabs = step.spec['tabs'];
+  if (rawTabs != null && rawTabs is! List) {
+    throw CliUsageException(
+      'step "${step.label}" has "tabs" that is not a list',
+    );
+  }
+  return RouteSpec(
+    className: className,
+    path: _trimmed(step.spec['path']) ?? '/${_kebab(target)}',
+    pathParameters: _stringMap(
+      step,
+      step.spec['pathParameters'],
+      'pathParameters',
+    ),
+    queryParameters: _stringMap(
+      step,
+      step.spec['queryParameters'],
+      'queryParameters',
+    ),
+    guards: _stringList(step.spec['guards']),
+    argsSchema: _trimmed(step.spec['argsSchema']),
+    tabs: [
+      for (final tab in (rawTabs as List? ?? const [])) _tabRoute(step, tab),
     ],
   );
 }
+
+/// One nested `tabs[]` route of a [RouteSpec].
+RouteSpec _tabRoute(MakeStep step, Object? raw) {
+  if (raw is! Map) {
+    throw CliUsageException(
+      'step "${step.label}" has a tabs entry that is not an object',
+    );
+  }
+  final className = _trimmed(raw['className']);
+  if (className == null) {
+    throw CliUsageException(
+      'step "${step.label}" has a tabs entry without a "className"',
+    );
+  }
+  return RouteSpec(
+    className: className,
+    path: _trimmed(raw['path']) ?? '/${_kebab(className)}',
+    pathParameters: _stringMap(
+      step,
+      raw['pathParameters'],
+      'tabs.pathParameters',
+    ),
+    queryParameters: _stringMap(
+      step,
+      raw['queryParameters'],
+      'tabs.queryParameters',
+    ),
+    guards: _stringList(raw['guards']),
+  );
+}
+
+/// A `{name: Type}` map from a step payload, rejecting malformed entries.
+Map<String, String> _stringMap(MakeStep step, Object? raw, String key) {
+  if (raw == null) return const {};
+  if (raw is! Map) {
+    throw CliUsageException(
+      'step "${step.label}" has "$key" that is not an object',
+    );
+  }
+  final result = <String, String>{};
+  for (final entry in raw.entries) {
+    final name = entry.key;
+    final type = entry.value;
+    if (name is! String || name.isEmpty || type is! String || type.isEmpty) {
+      throw CliUsageException(
+        'step "${step.label}" has "$key" with a malformed entry '
+        '"$name": "$type" (expected a non-empty name and Dart type)',
+      );
+    }
+    result[name] = type;
+  }
+  return result;
+}
+
+/// `productDetail` from `ProductDetail`.
+String _lowerCamel(String name) =>
+    '${name[0].toLowerCase()}${name.substring(1)}';
+
+/// `pool-task` from `PoolTask`.
+String _kebab(String name) => snakeCase(name).replaceAll('_', '-');
 
 /// The archetype specs one `entity:` step emits.
 ///
