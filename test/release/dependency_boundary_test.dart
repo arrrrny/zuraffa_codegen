@@ -49,10 +49,10 @@ void main() {
       );
       expect(
         core,
-        '^8.0.0-dev.35',
+        '^8.0.0-dev.36',
         reason:
             'zuraffa_core must be pinned to the currently published '
-            '8.0.0-dev.35 hosted release',
+            '8.0.0-dev.36 hosted release',
       );
     },
   );
@@ -72,9 +72,9 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      '8.0.0-dev.35',
+      '8.0.0-dev.36',
       reason:
-          'lock must pin the currently published zuraffa_core 8.0.0-dev.35 '
+          'lock must pin the currently published zuraffa_core 8.0.0-dev.36 '
           'hosted release',
     );
   });
@@ -85,10 +85,11 @@ void main() {
       // Two facts, named separately: the *declared* floors below, and the
       // *locked* versions. `zorphy_annotation` declares the kernel's own
       // floor; `zorphy` moves with it in the lockstep line. The resolved lock
-      // follows the kernel, and the kernel moved to the 3.6.0 line whose patch
-      // API (`PatchValue.changedPaths`, zorphy#1001) the emitted codecs call.
-      const constraint = {'zorphy': '3.7.0', 'zorphy_annotation': '3.7.0'};
-      const locked = {'zorphy': '3.7.0', 'zorphy_annotation': '3.7.0'};
+      // follows the kernel: 3.8.0 carries the value-collection snapshot fix
+      // (zorphy#1040) and the generic-collection wire encoding (zorphy#1039)
+      // that the emitters inherit, so it is the line this release emits against.
+      const constraint = {'zorphy': '3.8.0', 'zorphy_annotation': '3.8.0'};
+      const locked = {'zorphy': '3.8.0', 'zorphy_annotation': '3.8.0'};
       final doc = _pubspec(File('pubspec.yaml'));
       final deps = doc['dependencies'] as YamlMap;
       for (final entry in constraint.entries) {
