@@ -60,6 +60,9 @@ jobs:
       MAX_ISSUES: ${{ github.event.inputs.max_issues || '3' }}
     steps:
       - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
 
       # Step-level, not job-level (see ci-queue-janitor.yml): neither step
       # produces a verdict, so neither may hold a cron slot for six hours.
