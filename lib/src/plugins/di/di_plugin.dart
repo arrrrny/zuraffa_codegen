@@ -2,8 +2,10 @@
 ///
 /// For every [EntityDescriptor] it plans an `<entity>_module.dart` that
 /// registers `<Entity>.descriptor` in a [ZfaTypeRegistry] (the AOT reflection
-/// seam every generic container resolves metadata through), and binds
-/// `<Entity>Repository` only when that contract exists in the tree.
+/// seam every generic container resolves metadata through), and one
+/// `app_composition.dart` holding the compile-time composition root: the
+/// `ZuraffaBootstrap`, every planned module and the repository ports the tree
+/// actually carries, constructor-injected with no service locator.
 ///
 /// A configured [capabilities] list additionally plans a `<capability>_module`
 /// binding `<Capability>Service` to `<Driver><Capability>Provider`, and wires
@@ -99,24 +101,24 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
       for (final entity in entities)
         generatedFile(
           path: 'lib/src/di/${entity.snakeName}_module.dart',
-          spec: _entityModule(entity, context),
+          spec: _entityModule(entity),
         ),
       for (final capability in capabilities)
         generatedFile(
           path: 'lib/src/di/${capability.snakeName}_module.dart',
           spec: _capabilityModule(capability),
         ),
+      generatedFile(
+        path: 'lib/src/di/app_composition.dart',
+        spec: _appComposition(context),
+      ),
     ];
     return GenerationPlan(operations: operations);
   }
 
-  Library _entityModule(EntityDescriptor entity, GenerationContext context) {
+  Library _entityModule(EntityDescriptor entity) {
     final entityImport =
         '../domain/entities/${entity.snakeName}/${entity.snakeName}.dart';
-    final repositoryImport =
-        '../domain/repositories/${entity.snakeName}_repository.dart';
-    final repositoryPath =
-        'lib/src/domain/repositories/${entity.snakeName}_repository.dart';
 
     final registryBody = method(
       name: 'register${entity.name}Module',
@@ -133,34 +135,14 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
       body: 'registry.register(${entity.descriptorName});',
     );
 
-    final methods = <Method>[registryBody];
-    // The repository contract is abstract: there is nothing to construct from
-    // data sources, and no step of this run may have written it at all. Bind it
-    // only when the tree (or an earlier step of this same run) carries it, and
-    // take the implementation the caller already resolved.
-    if (_artifactExists(context, repositoryPath)) {
-      methods.add(
-        Method((b) {
-          b.name = 'bind${entity.name}Repository';
-          b.returns = refer(entity.repositoryName);
-          b.requiredParameters.add(
-            Parameter(
-              (p) => p
-                ..name = 'repository'
-                ..type = refer(entity.repositoryName),
-            ),
-          );
-          b.body = Code('return repository;');
-        }),
-      );
-    }
-
     return Library((b) {
       b.directives.add(Directive.import(entityImport));
-      if (methods.length > 1) {
-        b.directives.add(Directive.import(repositoryImport));
-      }
-      b.body.add(finalClass(name: '${entity.name}Module', methods: methods));
+      b.body.add(
+        finalClass(
+          name: '${entity.name}Module',
+          methods: <Method>[registryBody],
+        ),
+      );
     });
   }
 
@@ -221,4 +203,163 @@ final class DiPlugin extends ZuraffaCodegenPlugin {
       );
     });
   }
+
+  /// The compile-time composition root: every module the DI plugin planned,
+  /// plus the repository ports the tree actually carries, as constructor
+  /// parameters. Nothing here resolves by `Type` at runtime.
+  ///
+  /// This replaces the per-entity `bind<Entity>Repository(r) => r` identity
+  /// method: a binding that returned its only argument wired nothing. The
+  /// composition is a real object an application constructs once and reads
+  /// typed fields from, and [compose] is the one place module instances are
+  /// built.
+  Library _appComposition(GenerationContext context) {
+    final moduleTypes = <String>[
+      for (final entity in entities) '${entity.name}Module',
+      for (final capability in capabilities) '${capability.name}Module',
+    ];
+    final moduleFields = <String>[
+      for (final entity in entities) '${_lowerFirst(entity.name)}Module',
+      for (final capability in capabilities)
+        '${_lowerFirst(capability.name)}Module',
+    ];
+    final registerCalls = <String>[
+      for (final entity in entities)
+        '${_lowerFirst(entity.name)}Module.register${entity.name}Module('
+            'registry);',
+    ];
+    final repositories = <({String field, String type, String importUri})>[
+      for (final entity in entities)
+        if (_artifactExists(
+          context,
+          'lib/src/domain/repositories/${entity.snakeName}_repository.dart',
+        ))
+          (
+            field: '${_lowerFirst(entity.name)}Repository',
+            type: entity.repositoryName,
+            importUri:
+                '../domain/repositories/${entity.snakeName}_repository.dart',
+          ),
+    ];
+
+    return Library((b) {
+      b.directives.addAll(<Directive>[
+        Directive.import('package:zuraffa/zuraffa.dart'),
+        Directive.import('package:zuraffa_core/zuraffa_core.dart'),
+        for (final entity in entities)
+          Directive.import('${entity.snakeName}_module.dart'),
+        for (final capability in capabilities)
+          Directive.import('${capability.snakeName}_module.dart'),
+        for (final repository in repositories)
+          Directive.import(repository.importUri),
+      ]);
+      b.body.add(
+        Class((c) {
+          c
+            ..docs.add(
+              '/// The compile-time composition root: every DI module and every\n'
+              '/// repository port the application was generated with, held as a\n'
+              '/// typed final field. There is no service locator.',
+            )
+            ..name = 'AppComposition'
+            ..modifier = ClassModifier.final$
+            ..fields.addAll(<Field>[
+              _finalField('bootstrap', 'ZuraffaBootstrap'),
+              for (var i = 0; i < moduleTypes.length; i++)
+                _finalField(moduleFields[i], moduleTypes[i]),
+              for (final repository in repositories)
+                _finalField(repository.field, repository.type),
+            ])
+            ..constructors.add(
+              Constructor((constructor) {
+                constructor
+                  ..constant = true
+                  ..optionalParameters.addAll(<Parameter>[
+                    _namedThis('bootstrap'),
+                    for (var i = 0; i < moduleTypes.length; i++)
+                      _namedThis(moduleFields[i]),
+                    for (final repository in repositories)
+                      _namedThis(repository.field),
+                  ]);
+              }),
+            )
+            ..methods.addAll(<Method>[
+              if (registerCalls.isNotEmpty)
+                Method(
+                  (m) => m
+                    ..name = 'registerDescriptors'
+                    ..returns = refer('void')
+                    ..requiredParameters.add(
+                      _param('registry', 'ZfaTypeRegistry'),
+                    )
+                    ..body = Code(registerCalls.join('\n')),
+                ),
+              Method(
+                (m) => m
+                  ..docs.add(
+                    '/// Builds the composition: module instances here, ports\n'
+                    '/// injected by the caller.',
+                  )
+                  ..name = 'compose'
+                  ..static = true
+                  ..returns = refer('AppComposition')
+                  ..optionalParameters.addAll(<Parameter>[
+                    _requiredNamed('bootstrap', 'ZuraffaBootstrap'),
+                    for (final repository in repositories)
+                      _requiredNamed(repository.field, repository.type),
+                  ])
+                  ..body = Code(
+                    <String>[
+                      'return AppComposition(',
+                      '  bootstrap: bootstrap,',
+                      for (var i = 0; i < moduleTypes.length; i++)
+                        '  ${moduleFields[i]}: ${moduleTypes[i]}(),',
+                      for (final repository in repositories)
+                        '  ${repository.field}: ${repository.field},',
+                      ');',
+                    ].join('\n'),
+                  ),
+              ),
+            ]);
+        }),
+      );
+    });
+  }
+
+  /// [value] with its first letter lower-cased.
+  static String _lowerFirst(String value) =>
+      value.isEmpty ? value : '${value[0].toLowerCase()}${value.substring(1)}';
+
+  /// A final field of [type] named [name].
+  static Field _finalField(String name, String type) => Field((f) {
+    f
+      ..name = name
+      ..modifier = FieldModifier.final$
+      ..type = refer(type);
+  });
+
+  /// A required named parameter of [type] named [name].
+  static Parameter _requiredNamed(String name, String type) => Parameter((p) {
+    p
+      ..name = name
+      ..named = true
+      ..required = true
+      ..type = refer(type);
+  });
+
+  /// A required named `this.` parameter initializing the field [name].
+  static Parameter _namedThis(String name) => Parameter((p) {
+    p
+      ..name = name
+      ..named = true
+      ..required = true
+      ..toThis = true;
+  });
+
+  /// A required positional parameter of [type].
+  static Parameter _param(String name, String type) => Parameter(
+    (p) => p
+      ..name = name
+      ..type = refer(type),
+  );
 }

@@ -12,7 +12,7 @@
 /// - `lib/src/persistence/*` — the four `ZfaStoreAdapter<T>` data sources
 ///   ([PersistenceFactory]);
 /// - `lib/src/link/*` — the three `ZfaLink` transports ([LinkFactory]);
-/// - `lib/src/di/*` — the container, `get_it`-shaped adapter and bootstrap
+/// - `lib/src/di/*` — the container and bootstrap
 ///   ([DiBootstrapFactory]);
 /// - `lib/src/testing/*` + `lib/zuraffa_testing.dart` — the proof harness and
 ///   world differential gate ([TestingFactory]).

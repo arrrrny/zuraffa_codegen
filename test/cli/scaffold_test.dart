@@ -44,15 +44,24 @@ void main() {
         expect(paths, contains('.gitignore'));
         expect(paths, contains('README.md'));
         expect(paths, contains('lib/main.dart'));
+        expect(paths, contains('lib/app.dart'));
         expect(paths, contains('test/seed_test.dart'));
         expect(paths, isNot(contains('test/proof_harness_test.dart')));
 
         final pubspec = files.firstWhere((f) => f.path == 'pubspec.yaml');
         expect(pubspec.content, contains('name: demo_app'));
+        expect(pubspec.content, contains('zuraffa:'));
         expect(pubspec.content, contains('zuraffa_core:'));
         expect(pubspec.content, contains('zorphy:'));
         expect(pubspec.content, contains('build_runner:'));
         expect(pubspec.content, isNot(contains('sdk: flutter')));
+        expect(pubspec.content, isNot(contains('get_it')));
+
+        final app = files.firstWhere((f) => f.path == 'lib/app.dart');
+        expect(app.content, contains('ZuraffaBootstrap.run('));
+        expect(app.content, contains('ZfaContainer'));
+        expect(app.content, isNot(contains('get_it')));
+        expect(app.content, isNot(contains('GetIt')));
 
         final build = files.firstWhere((f) => f.path == 'build.yaml');
         expect(build.content, contains('zorphy:zorphy'));
@@ -71,10 +80,12 @@ void main() {
       final paths = files.map((f) => f.path).toList();
 
       expect(paths, contains('lib/main.dart'));
+      expect(paths, contains('lib/app.dart'));
       expect(paths, contains('test/widget_test.dart'));
 
       final pubspec = files.firstWhere((f) => f.path == 'pubspec.yaml');
       expect(pubspec.content, contains('sdk: flutter'));
+      expect(pubspec.content, isNot(contains('get_it')));
 
       final main = files.firstWhere((f) => f.path == 'lib/main.dart');
       expect(main.content, contains('DemoAppApp'));

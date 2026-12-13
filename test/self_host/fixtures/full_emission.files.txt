@@ -6,7 +6,6 @@ lib/src/capabilities/sha256_crypto_hash_provider.dart
 lib/src/capabilities/system_clock_provider.dart
 lib/src/capabilities/uuid_random_id_provider.dart
 lib/src/capabilities/virtual_clock_provider.dart
-lib/src/di/get_it_container_adapter.dart
 lib/src/di/zfa_container.dart
 lib/src/di/zuraffa_bootstrap.dart
 lib/src/infrastructure/durable/jsonl_durable_storage.dart

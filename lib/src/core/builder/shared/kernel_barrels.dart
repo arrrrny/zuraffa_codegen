@@ -52,6 +52,32 @@ bool proofMachineryLivesInTesting(String coreVersion) {
   return parsed >= proofMachineryMovedToTesting;
 }
 
+/// The first kernel release that ships the module lifecycle contract itself
+/// (`ZfaModule` / `ZfaBootstrapBuilder`, zuraffa_core#291).
+///
+/// A generated bootstrap declares that contract for a kernel that does not ship
+/// it. From this release on the kernel owns it, so a generated library that
+/// declared a second `ZfaModule` would make every consumer that imports both
+/// the generated bootstrap and `zuraffa_core/durable.dart` fail to compile with
+/// `'ZfaModule' is imported from both ...` — one type, one declaration.
+final Version kernelModuleContract = Version(8, 0, 0, pre: 'dev.34');
+
+/// Whether [coreVersion]'s kernel declares the module lifecycle contract.
+///
+/// An unparsable version answers `false`, the same degradation
+/// [proofMachineryLivesInTesting] makes: an unknown target keeps the shape that
+/// already shipped (the bootstrap declares the contract) instead of guessing a
+/// kernel that has it.
+bool kernelShipsModuleContract(String coreVersion) {
+  final Version parsed;
+  try {
+    parsed = Version.parse(coreVersion.trim());
+  } on FormatException {
+    return false;
+  }
+  return parsed >= kernelModuleContract;
+}
+
 /// The barrels a generated file targeting [coreVersion] imports when it names
 /// [referencesProofMachinery] symbols, in the order an import sorter expects.
 ///
