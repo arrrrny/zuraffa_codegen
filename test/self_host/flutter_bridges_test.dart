@@ -129,11 +129,11 @@ void main() {
       expect(source, contains('final T value;'));
       expect(
         source,
-        contains('static T of<T extends Object>(BuildContext context)'),
+        contains('static S of<S extends Object>(BuildContext context)'),
       );
       expect(
         source,
-        contains('static T? maybeOf<T extends Object>(BuildContext context)'),
+        contains('static S? maybeOf<S extends Object>(BuildContext context)'),
       );
       expect(source, contains('return oldWidget.value != value;'));
       expect(source, contains('FlutterError('));
@@ -155,7 +155,18 @@ void main() {
         source,
         contains('dependOnInheritedWidgetOfExactType<_ZfaContextScope>()'),
       );
-      expect(source, contains('static final ZfaContext _rootContext'));
+      // The fallback root is owned by each mounted element, not shared
+      // app-wide: one static root collapsed every fallback dispatch into the
+      // same trace identity and cancellation token.
+      expect(
+        source,
+        contains('class _CleanViewState<T> extends State<CleanView<T>>'),
+      );
+      expect(
+        source,
+        contains('final ZfaContext _rootContext = ZfaContext.root();'),
+      );
+      expect(source, isNot(contains('static final ZfaContext _rootContext')));
       expect(
         source,
         isNot(contains('context: this.context ?? ZfaContext.root()')),
@@ -177,5 +188,33 @@ void main() {
       expect(source, contains('ZfaSignalLeakDetector? _leaks'));
       expect(source, contains('_leaks = ZfaSignalLeakDetector();'));
     });
+
+    test('ZfaSignalBuilder names the debug-only leakDetector contract', () {
+      final source = emit('ZfaSignalBuilder');
+      expect(source, contains('leakDetector() is debug/test-only'));
+      expect(source, contains('throw StateError('));
+      expect(source, isNot(contains('return _leaks!;')));
+    });
+
+    test(
+      'ControlledWidget creates its controller in didChangeDependencies',
+      () {
+        final source = emit('ControlledWidget');
+        expect(source, contains('void didChangeDependencies()'));
+        expect(source, contains('if (_created || widget.create == null)'));
+        expect(source, contains('_created = true;'));
+        // initState must not create from context: inherited lookups are
+        // forbidden there, so it only binds the borrowed-controller case.
+        expect(source, contains('if (widget.create == null) {'));
+      },
+    );
+
+    test(
+      'ZuraffaAppRunner disposes a bootstrap that resolves after unmount',
+      () {
+        final source = emit('ZuraffaAppRunner');
+        expect(source, contains('await result.valueOrNull?.dispose();'));
+      },
+    );
   });
 }

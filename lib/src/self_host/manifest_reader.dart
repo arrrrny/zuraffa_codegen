@@ -294,7 +294,7 @@ final class ManifestReader {
     'session',
   ];
 
-  /// The five Flutter-bridge widgets Layer 3 exposes.
+  /// The six Flutter-bridge widgets Layer 3 exposes.
   static const List<String> kBridges = <String>[
     'CleanView',
     'ControlledWidget',
