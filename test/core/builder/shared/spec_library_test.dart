@@ -14,6 +14,10 @@ void main() {
       expect(SpecUrls.zuraffaCore, 'package:zuraffa_core/zuraffa_core.dart');
     });
 
+    test('the kernel testing surface keeps its own URI', () {
+      expect(SpecUrls.zuraffaCoreTesting, 'package:zuraffa_core/testing.dart');
+    });
+
     test('the zorphy annotations keep their own URI', () {
       expect(
         SpecUrls.zorphyAnnotation,
@@ -40,6 +44,7 @@ void main() {
     test('every URI is a package: URI', () {
       for (final uri in [
         SpecUrls.zuraffaCore,
+        SpecUrls.zuraffaCoreTesting,
         SpecUrls.zorphyAnnotation,
         SpecUrls.zuraffa,
         SpecUrls.zuraffaFlutter,
@@ -53,11 +58,12 @@ void main() {
     test('the URIs are distinct', () {
       expect({
         SpecUrls.zuraffaCore,
+        SpecUrls.zuraffaCoreTesting,
         SpecUrls.zorphyAnnotation,
         SpecUrls.zuraffa,
         SpecUrls.zuraffaFlutter,
         SpecUrls.goRouter,
-      }, hasLength(5));
+      }, hasLength(6));
     });
   });
 
@@ -67,6 +73,12 @@ void main() {
       expect(ref, isA<Reference>());
       expect(ref.symbol, 'ZfaStore');
       expect(ref.url, SpecUrls.zuraffaCore);
+    });
+
+    test('zuraffaCoreTesting builds a kernel testing-surface reference', () {
+      final ref = SpecLibrary.zuraffaCoreTesting('MockScenarioPolicy');
+      expect(ref.symbol, 'MockScenarioPolicy');
+      expect(ref.url, SpecUrls.zuraffaCoreTesting);
     });
 
     test('zorphyAnnotation builds an annotation reference', () {
