@@ -48,10 +48,23 @@ final class RefreshInput implements ZorphyIntentBase {
   final String sellerId;
   final int configVersion;
 
-  Map<String, Object?> toWire() => <String, Object?>{
-    'sellerId': sellerId,
-    'configVersion': configVersion,
-  };
+  // `ZorphyPolymorphicBase.toWire` carries the recursion policy across a
+  // generic hop (`{int depth = 0, int maxDepth = 64}`) as of
+  // `zorphy_annotation` 3.7.0. A payload that does not bound its own recursion
+  // may ignore them — the no-argument call still typechecks.
+  @override
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{
+        'sellerId': sellerId,
+        'configVersion': configVersion,
+      };
+
+  // `ZorphyIntentBase.intentDigest()` (3.7.0) is the canonical digest of the
+  // intent's MEANING — its own name plus its payload — so a replay can verify
+  // the intent through the base type instead of a `dynamic` call.
+  @override
+  String intentDigest() =>
+      ZorphyIntentDigest.compute('RefreshInput', toWire());
 
   static ZorphyBoundaryResult<RefreshInput> fromWire(
     Map<String, Object?> wire, {
@@ -302,7 +315,12 @@ ZfaTaskPhase<int, int> probeTypedPhase() => ZfaTaskPhase.typed<int>(
       'publish_to: none\n'
       'environment:\n  sdk: ^3.9.0\n'
       'dependencies:\n'
-      '  zorphy_annotation: ^3.3.4\n'
+      // Pinned to the annotation line the fixture source below is written
+      // against: `toWire({int depth, int maxDepth})` and
+      // `ZorphyIntentBase.intentDigest()` are the 3.7.0 surface. A floating
+      // `^3.3.4` is what let a new annotation release drift this gate red
+      // without a single line of this repo changing.
+      '  zorphy_annotation: ^3.7.0\n'
       '  zuraffa_core:\n'
       '    path: ${coreRoot.path}\n',
     );

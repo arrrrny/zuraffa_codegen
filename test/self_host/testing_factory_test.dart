@@ -5,6 +5,8 @@ import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
 
+import '../core/builder/factories/locked_zorphy_annotation.dart';
+
 /// The Layer 3 testing-axis factory (ZCG-011 / issue #107).
 ///
 /// [TestingFactory] consumes [ZfaLayerSpec.testingContract] and
@@ -355,8 +357,10 @@ final class FaultInjectingProvider {
         // The kernel below is the PATH-overridden one, built against the
         // annotation version this package locks. Resolving the newest
         // published annotation instead makes zuraffa_core's own descriptor
-        // code fail to compile before any emitted double runs.
-        '  zorphy_annotation: ^3.5.0\n'
+        // code fail to compile before any emitted double runs — a caret here
+        // (`^3.5.0`) is exactly how that happened, so the pin is read from the
+        // lockfile instead of restated as a range.
+        '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
         'dev_dependencies:\n'
         '  test: ^1.32.0\n'
         'dependency_overrides:\n'
@@ -406,6 +410,70 @@ final class FaultInjectingProvider {
       );
     }, timeout: const Timeout(Duration(minutes: 5)));
 
+    test('the proof artifacts import the testing barrel from dev.34 on', () {
+      const testingImport = "import 'package:zuraffa_core/testing.dart';";
+      const coreImport = "import 'package:zuraffa_core/zuraffa_core.dart';";
+
+      final dev34 = {
+        for (final op in const TestingFactory().emit(
+          spec: _spec(),
+          coreVersion: '8.0.0-dev.34',
+        ))
+          op.path: op.content!,
+      };
+
+      // The proof harness names proof types only, so it takes the testing
+      // barrel alone — `zuraffa_core` 8.0.0-dev.34 moved them there and left
+      // the runtime barrels without them (kernel #294/#302).
+      expect(
+        dev34['lib/src/testing/zfa_proof_harness.dart'],
+        contains(testingImport),
+      );
+      expect(
+        dev34['lib/src/testing/zfa_proof_harness.dart'],
+        isNot(contains(coreImport)),
+      );
+
+      // These two straddle the split: proof types from the testing barrel,
+      // runtime ports from the runtime barrel.
+      for (final path in <String>[
+        'lib/src/testing/refresh_cycle_proof.dart',
+        'lib/src/testing/world_differential_gate.dart',
+      ]) {
+        expect(dev34[path], contains(testingImport), reason: path);
+        expect(dev34[path], contains(coreImport), reason: path);
+      }
+
+      // A fault-injection double is a runtime port on every kernel.
+      expect(
+        dev34['lib/src/testing/fault_injecting_task_storage.dart'],
+        contains(coreImport),
+      );
+      expect(
+        dev34['lib/src/testing/fault_injecting_task_storage.dart'],
+        isNot(contains(testingImport)),
+      );
+
+      // A pre-split target keeps the surface it actually has: importing
+      // `testing.dart` there would be an `unused_import`, which the analyzer
+      // escalates to an error.
+      final dev33 = {
+        for (final op in const TestingFactory().emit(
+          spec: _spec(),
+          coreVersion: '8.0.0-dev.33',
+        ))
+          op.path: op.content!,
+      };
+      expect(
+        dev33['lib/src/testing/zfa_proof_harness.dart'],
+        contains(coreImport),
+      );
+      expect(
+        dev33['lib/src/testing/zfa_proof_harness.dart'],
+        isNot(contains(testingImport)),
+      );
+    });
+
     test(
       'the emitted testing files analyze clean against published zuraffa_core',
       () async {
@@ -427,9 +495,14 @@ final class FaultInjectingProvider {
           if (temp.existsSync()) temp.deleteSync(recursive: true);
         });
 
+        // Stamped with the kernel this gate resolves from pub.dev: the
+        // emitted import set is keyed on the target surface, so a pre-split
+        // stamp here would emit the runtime-barrel shape and the analyzer
+        // would reject the proof names as undefined.
+        const emittedAgainst = '8.0.0-dev.34';
         for (final op in const TestingFactory().emit(
           spec: _spec(),
-          coreVersion: '8.0.0-dev.5',
+          coreVersion: emittedAgainst,
         )) {
           final file = File('${temp.path}/${op.path}');
           await file.parent.create(recursive: true);
