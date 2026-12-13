@@ -168,3 +168,41 @@ void _overridePaths(Directory project, Map<String, Directory> entries) {
     '${source.substring(insertAt)}',
   );
 }
+
+/// The `zuraffa_core` version this checkout actually resolves, read from the
+/// resolved package's own `pubspec.yaml`.
+///
+/// A gate that emits code and then *runs* it must stamp the kernel it is really
+/// compiling against. A hardcoded stamp announces the surface it was written
+/// against, so a release bump silently pairs old emitted code with a new kernel
+/// — `layerLine` moves, the stamp does not, and the emitted imports describe a
+/// surface the resolved kernel no longer has.
+///
+/// Throws when the version cannot be read: a gate that cannot name its own
+/// kernel must fail loudly rather than emit for a guess.
+String resolvedCoreVersion() {
+  final root = resolvedPackageRoot('zuraffa_core');
+  if (root == null) {
+    throw StateError(
+      'zuraffa_core is not resolvable from package_config.json, so a gate that '
+      'runs emitted code cannot name the kernel it compiles against.',
+    );
+  }
+  final pubspec = File('${root.path}/pubspec.yaml');
+  if (!pubspec.existsSync()) {
+    throw StateError(
+      'resolved zuraffa_core has no pubspec.yaml at ${root.path}',
+    );
+  }
+  final match = RegExp(
+    r'^version:[ \t]*(\S+)',
+    multiLine: true,
+  ).firstMatch(pubspec.readAsStringSync());
+  final version = match?.group(1);
+  if (version == null) {
+    throw StateError(
+      'the resolved zuraffa_core pubspec declares no parsable version.',
+    );
+  }
+  return version;
+}

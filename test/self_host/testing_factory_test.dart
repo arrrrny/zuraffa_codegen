@@ -5,7 +5,10 @@ import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
 
+import 'package:zuraffa_codegen/src/core/builder/shared/kernel_barrels.dart';
+
 import '../core/builder/factories/locked_zorphy_annotation.dart';
+import '../support/zuraffa_core_gate.dart';
 
 /// The Layer 3 testing-axis factory (ZCG-011 / issue #107).
 ///
@@ -340,9 +343,14 @@ final class FaultInjectingProvider {
         if (temp.existsSync()) temp.deleteSync(recursive: true);
       });
 
+      // Stamped with the kernel this gate path-overrides below, not with the
+      // surface the fixtures were authored against: the emitted imports are
+      // keyed on the target kernel, so a stale stamp emits imports the resolved
+      // kernel no longer has and every proof symbol goes undefined.
+      final kernel = resolvedCoreVersion();
       for (final op in const TestingFactory().emit(
         spec: _spec(),
-        coreVersion: '8.0.0-dev.5',
+        coreVersion: kernel,
       )) {
         final file = File('${temp.path}/${op.path}');
         await file.parent.create(recursive: true);
@@ -369,7 +377,7 @@ final class FaultInjectingProvider {
       );
       File('${temp.path}/test/behavior_test.dart')
         ..parent.createSync(recursive: true)
-        ..writeAsStringSync(_behaviorTest);
+        ..writeAsStringSync(_behaviorTestFor(kernel));
 
       // `zuraffa_core` is path-overridden but `test` and its transitives still
       // resolve from pub.dev, so an offline/air-gapped CI would fail on that
@@ -569,9 +577,26 @@ ZfaLayerSpec _spec({ZfaTestingContract? contract}) => ZfaLayerSpec.fromTrusted(
   ),
 );
 
+/// The behaviour fixture, with the kernel imports its target needs.
+///
+/// The fixture drives `ZfaVirtualClock`, which the kernel keeps in its testing
+/// barrel from 8.0.0-dev.34 on (kernel #294/#302) alongside the durable ports it
+/// also uses (`ZfaTaskRecord`, `ZfaTaskStorage`, `ZfaTaskStatus`), so the import
+/// set is the barrel pair the shared decision names for that kernel.
+String _behaviorTestFor(String coreVersion) {
+  final barrels = kernelBarrelsFor(
+    coreVersion: coreVersion,
+    referencesProofMachinery: true,
+  ).map((url) => "import '$url';").join('\n');
+  return _behaviorTestSource.replaceFirst(
+    "import 'package:zuraffa_core/zuraffa_core.dart';",
+    barrels,
+  );
+}
+
 /// The behaviour test written into the temp package: every durable double is
 /// exercised against the real kernel, not only analyzed.
-const String _behaviorTest = r'''
+const String _behaviorTestSource = r'''
 import 'dart:async';
 
 import 'package:l3_testing/zuraffa_testing.dart';

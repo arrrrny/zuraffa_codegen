@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/core/builder/shared/kernel_barrels.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
 import '../../support/zuraffa_core_gate.dart';
@@ -137,7 +138,8 @@ void main() {
       // Analyzed with the rest, then run: the gate proves the bytes compile,
       // the behavior check proves the semantics the factory suite pins as
       // strings actually hold against the real kernel types.
-      File('${app.path}/behavior_check.dart').writeAsStringSync(_behavior);
+      File('${app.path}/behavior_check.dart')
+          .writeAsStringSync(_behaviorFor(resolvedCoreVersion()));
 
       // A consumer gates on `dart analyze --fatal-infos` with its own lint
       // set, and the analyzer enables no lint by default. The
@@ -315,10 +317,31 @@ ZfaStoreAdapter<Product>? probeResolve(ZfaContainer container) =>
 /// was (create deleted, patch reverted), and a rollback that itself fails is
 /// surfaced as a [CompositeAbortFailure] instead of a clean `Err`.
 ///
+/// The behavioural check, with the kernel imports its target needs.
+///
+/// It drives `FaultInjectingStoreAdapter`, which `zuraffa_core` 8.0.0-dev.34
+/// moved out of `durable.dart` into the test-only `testing.dart` (kernel
+/// #294/#302). Below that line the class is still reachable through the runtime
+/// barrel, where importing `testing.dart` would be an unused import — so the
+/// import set and the reference both follow the kernel being compiled against.
+String _behaviorFor(String coreVersion) {
+  var source = _behaviorSource;
+  if (!proofMachineryLivesInTesting(coreVersion)) return source;
+  source = source.replaceFirst(
+    "import 'package:zuraffa_core/zuraffa_core.dart' as core;",
+    "import 'package:zuraffa_core/testing.dart' as coreTesting;\n"
+        "import 'package:zuraffa_core/zuraffa_core.dart' as core;",
+  );
+  return source.replaceFirst(
+    'core.FaultInjectingStoreAdapter<Product>',
+    'coreTesting.FaultInjectingStoreAdapter<Product>',
+  );
+}
+
 /// The outbox is real (`ZfaSyncOutbox` over an in-memory or a throwing
 /// storage), and the adapter is the kernel's `FaultInjectingStoreAdapter`, so
 /// the rollback can be made to fail only on the compensating write.
-const String _behavior = r'''
+const String _behaviorSource = r'''
 import 'package:zuraffa/zuraffa.dart';
 import 'package:zuraffa_core/zuraffa_core.dart' as core;
 

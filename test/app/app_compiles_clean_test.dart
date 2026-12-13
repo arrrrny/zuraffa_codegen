@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/app/app_composition_factory.dart';
 import 'package:zuraffa_codegen/src/app/app_manifest.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/store_binding_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/shared/kernel_barrels.dart';
 
 import '../support/zuraffa_core_gate.dart';
 
@@ -86,9 +87,16 @@ void main() {
       plugins: [],
     );
 
+    // Target the kernel this checkout resolves once it carries the split, else
+    // the first release that does: the gate has to stay meaningful on both
+    // sides of a release bump instead of pinning one line forever.
+    final resolved = resolvedCoreVersion();
+    final target = proofMachineryLivesInTesting(resolved)
+        ? resolved
+        : '8.0.0-dev.34';
     for (final operation
         in const AppCompositionFactory()
-            .emit(manifest, coreVersion: '8.0.0-dev.34')
+            .emit(manifest, coreVersion: target)
             .operations) {
       final target = File(p.join(project.path, operation.path));
       target.parent.createSync(recursive: true);
@@ -102,7 +110,7 @@ void main() {
     pubspec.writeAsStringSync(
       '${pubspec.readAsStringSync()}'
       'dependency_overrides:\n'
-      '  zuraffa_core: 8.0.0-dev.34\n',
+      '  zuraffa_core: $target\n',
     );
 
     // The kernel must compile before its surface can be measured, and a bare
@@ -178,8 +186,13 @@ void main() {
       ],
     );
 
+    // Stamp the kernel this checkout resolved, not the layer line: the emitted
+    // imports (runtime barrel vs testing barrel) follow the stamp, so a stamp
+    // that lags the resolved kernel emits code for a surface that is gone.
     for (final operation
-        in const AppCompositionFactory().emit(manifest).operations) {
+        in const AppCompositionFactory()
+            .emit(manifest, coreVersion: resolvedCoreVersion())
+            .operations) {
       final target = File(p.join(project.path, operation.path));
       target.parent.createSync(recursive: true);
       target.writeAsStringSync(operation.content!);
@@ -189,7 +202,7 @@ void main() {
       ..writeAsStringSync(_reactionFixture);
     File(p.join(project.path, 'test', 'reaction_proof_test.dart'))
       ..parent.createSync(recursive: true)
-      ..writeAsStringSync(_reactionProof);
+      ..writeAsStringSync(_reactionProofFor(resolvedCoreVersion()));
 
     _expectClean(
       project,
@@ -213,8 +226,13 @@ void main() {
       plugins: [],
     );
 
+    // Same rule as the reaction gate: the stamp and the kernel the tree is
+    // compiled against must be the one kernel, or the imports describe a
+    // surface the resolver never sees.
     for (final operation
-        in const AppCompositionFactory().emit(manifest).operations) {
+        in const AppCompositionFactory()
+            .emit(manifest, coreVersion: resolvedCoreVersion())
+            .operations) {
       final target = File(p.join(project.path, operation.path));
       target.parent.createSync(recursive: true);
       target.writeAsStringSync(operation.content!);
@@ -273,9 +291,25 @@ class EchoOutcome {
 }
 ''';
 
+/// The reaction fixture, with the kernel imports its target needs.
+///
+/// It drives `ZfaVirtualClock`, which lives in the kernel's testing barrel from
+/// 8.0.0-dev.34 on (kernel #294/#302) and in the runtime barrel before that, so
+/// the import has to follow the kernel the fixture is compiled against.
+String _reactionProofFor(String coreVersion) {
+  final barrels = kernelBarrelsFor(
+    coreVersion: coreVersion,
+    referencesProofMachinery: true,
+  ).map((url) => "import '$url';").join('\n');
+  return _reactionProofSource.replaceFirst(
+    "import 'package:zuraffa_core/zuraffa_core.dart';",
+    barrels,
+  );
+}
+
 /// The proof harness: a retry-keyed chain fires to its declared depth, and a
 /// value-equal chain without a retry key is halted as a cycle.
-const String _reactionProof = '''
+const String _reactionProofSource = '''
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zcg_app_reaction/reactions.dart';
@@ -386,6 +420,24 @@ void _expectClean(
     if (Platform.environment['PUB_CACHE'] case final String cache)
       if (cache.isNotEmpty) 'PUB_CACHE': cache,
   };
+
+  // Resolve the emitted constraints against the line this generator resolved,
+  // never the registry: `zuraffa_core` is a prerelease caret, so a fresh
+  // resolve floats to the newest hosted prerelease while the emission above is
+  // stamped for the kernel in this checkout. Two kernels, one emitted tree, and
+  // the analyzer reports the difference as undefined types (issue #405).
+  final roots = resolvedLayerLineRoots();
+  if (roots == null) {
+    fail(
+      'zuraffa / zuraffa_core not resolvable from package_config.json — the '
+      'compiles-clean gate must actually run, not skip',
+    );
+  }
+  overrideLayerLine(
+    project,
+    zuraffaRoot: roots.zuraffa,
+    zuraffaCoreRoot: roots.zuraffaCore,
+  );
 
   // Both zorphy constraints are carets, so a fresh resolve can pair the newer
   // annotation with the older generator. Pin the pair this checkout resolved.
