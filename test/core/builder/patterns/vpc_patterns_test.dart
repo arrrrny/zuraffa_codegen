@@ -26,6 +26,24 @@ void main() {
     });
   });
 
+  group('VpcFeature — output root', () {
+    test('defaults to the v8 feature layout', () {
+      const feature = VpcFeature(entity: 'Product', feature: 'product');
+      expect(feature.directory, 'lib/src/features/product');
+    });
+
+    test('moves every artifact under a declared root', () {
+      const feature = VpcFeature(
+        entity: 'Product',
+        feature: 'product',
+        outputRoot: 'lib/src/presentation',
+      );
+      expect(feature.directory, 'lib/src/presentation/product');
+      // The entity import is relative to the feature directory, so it follows.
+      expect(feature.entityImport, startsWith('../../'));
+    });
+  });
+
   group('VpcFeature — slice projection', () {
     test('one slice per intent, in first-declared order', () {
       const feature = VpcFeature(

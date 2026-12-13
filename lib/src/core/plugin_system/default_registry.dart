@@ -16,12 +16,14 @@ import 'package:zuraffa_codegen/src/plugins/cache/cache_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/controller/controller_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/datasource/datasource_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/di/di_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/dynamic_ui/dynamic_ui_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/i18n/i18n_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/mock/mock_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/module/module_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/package/package_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/platform/platform_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/presentation_test/presentation_test_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/presenter/presenter_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/provider/provider_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/repository/repository_plugin.dart';
@@ -52,6 +54,8 @@ PluginRegistry zfaDefaultRegistry() {
     ViewPlugin(),
     ControllerPlugin(),
     PresenterPlugin(),
+    DynamicUiPlugin(),
+    PresentationTestPlugin(),
     DiPlugin(entities: const []),
     MockPlugin(entities: const []),
     CachePlugin(entities: const []),

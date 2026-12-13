@@ -6,6 +6,12 @@ analyzer:
     # parent library in this tree (the gate writes one into a throwaway
     # package), so analyzed in place they only report the library they belong
     # to as missing; the gate is what actually proves they compile.
+    # Checked-in zorphy OUTPUT, read as text by the intent compiles-clean gate
+    # (`test/plugins/entity/entity_compiles_clean_test.dart`): each file is a
+    # `part of` a library the gate materializes in a temp dir, so on its own it
+    # has no owner to resolve `ZorphyBoundaryResult` / `FieldViolation` from and
+    # `dart analyze lib bin test` fails on the fixture rather than on the code
+    # (issue #633). The gate that reads them is what proves them.
     - test/fixtures/intent_gate/**
   errors:
     unused_import: error

@@ -30,6 +30,8 @@ void main() {
           'sqlite',
           'strategy',
           'i18n',
+          'dynamic_ui',
+          'test',
         ]),
       );
     });
@@ -46,6 +48,7 @@ void main() {
       const expected = [
         'agent_tools',
         'browser_rpc',
+        'dynamic_ui',
         'entity',
         'cache',
         'di',
@@ -62,6 +65,7 @@ void main() {
         'sqlite',
         'strategy',
         'sync',
+        'test',
         'usecase',
         'state',
         'controller',

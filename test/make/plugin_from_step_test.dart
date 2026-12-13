@@ -1532,6 +1532,196 @@ void main() {
       );
     });
 
+    test('a controller step imports the use-case path each intent declares', () async {
+      final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'controller',
+          target: 'AgentSessionDocument',
+          spec: const {
+            'feature': 'agent',
+            'outputRoot': 'lib/src/presentation',
+            'intents': [
+              {
+                'name': 'PromptAgent',
+                'usecase': 'PromptAgentUseCase',
+                'resultType': 'AgentSessionDocument',
+                'slice': 'activeSlice',
+                'usecasePath':
+                    'lib/src/domain/usecases/agent/prompt_agent_use_case.dart',
+              },
+            ],
+          },
+        ),
+      );
+      final plan = await plugin.plan(GenerationContext.create(root: temp.path));
+      expect(
+        plan.operations.single.content,
+        contains(
+          "import '../../domain/usecases/agent/prompt_agent_use_case.dart';",
+        ),
+      );
+    });
+
+    test(
+      'normalizes a Windows-separated usecaseRoot to a POSIX import',
+      () async {
+        final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+        addTearDown(() => temp.deleteSync(recursive: true));
+        final plugin = pluginFromStep(
+          MakeStep(
+            plugin: 'controller',
+            target: 'AgentSessionDocument',
+            spec: const {
+              'feature': 'agent',
+              'usecaseRoot': r'lib\src\domain\usecases\agent',
+              'intents': [
+                {
+                  'name': 'PromptAgent',
+                  'usecase': 'PromptAgentUseCase',
+                  'resultType': 'AgentSessionDocument',
+                  'slice': 'activeSlice',
+                },
+              ],
+            },
+          ),
+        );
+        final plan = await plugin.plan(
+          GenerationContext.create(root: temp.path),
+        );
+        expect(
+          plan.operations.single.content,
+          contains(
+            "import '../../domain/usecases/agent/prompt_agent_use_case.dart';",
+          ),
+        );
+      },
+    );
+
+    test(
+      'a controller step derives use-case imports from usecaseRoot',
+      () async {
+        final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+        addTearDown(() => temp.deleteSync(recursive: true));
+        final plugin = pluginFromStep(
+          MakeStep(
+            plugin: 'controller',
+            target: 'AgentSessionDocument',
+            spec: const {
+              'feature': 'agent',
+              'usecaseRoot': 'lib/src/domain/usecases/agent',
+              'intents': [
+                {
+                  'name': 'PromptAgent',
+                  'usecase': 'PromptAgentUseCase',
+                  'resultType': 'AgentSessionDocument',
+                  'slice': 'activeSlice',
+                },
+              ],
+            },
+          ),
+        );
+        final plan = await plugin.plan(
+          GenerationContext.create(root: temp.path),
+        );
+        expect(
+          plan.operations.single.content,
+          contains(
+            "import '../../domain/usecases/agent/prompt_agent_use_case.dart';",
+          ),
+        );
+      },
+    );
+
+    test('refuses two intents that settle one slice with different types', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'controller',
+            target: 'AgentSessionDocument',
+            spec: const {
+              'intents': [
+                {
+                  'name': 'PromptAgent',
+                  'resultType': 'AgentSessionDocument',
+                  'slice': 'activeSlice',
+                },
+                {
+                  'name': 'ApproveTool',
+                  'resultType': 'bool',
+                  'slice': 'activeSlice',
+                },
+              ],
+            },
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    test('refuses a usecasePath that is not a safe relative Dart file', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'controller',
+            target: 'AgentSessionDocument',
+            spec: const {
+              'intents': [
+                {'name': 'PromptAgent', 'usecasePath': '../outside.dart'},
+              ],
+            },
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'controller',
+            target: 'AgentSessionDocument',
+            spec: const {
+              'intents': [
+                {
+                  'name': 'PromptAgent',
+                  'usecasePath':
+                      'lib/src/domain/usecases/prompt_agent.dart.txt',
+                },
+              ],
+            },
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    test('a state step declares the slices its intents settle', () async {
+      final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'state',
+          target: 'AgentSessionDocument',
+          spec: const {
+            'feature': 'agent',
+            'intents': [
+              {
+                'name': 'ApproveTool',
+                'usecase': 'ApproveToolUseCase',
+                'resultType': 'bool',
+                'slice': 'approveSlice',
+              },
+            ],
+          },
+        ),
+      );
+      final plan = await plugin.plan(GenerationContext.create(root: temp.path));
+      final uiState = plan.operations.singleWhere(
+        (operation) => operation.path.endsWith('agent_ui_state.zfa.dart'),
+      );
+      expect(uiState.content, contains('AsyncSlice<bool> get approveSlice'));
+    });
+
     test('a view step plans the view for its feature', () async {
       final temp = Directory.systemTemp.createTempSync('zfa_wire_');
       addTearDown(() => temp.deleteSync(recursive: true));
@@ -1587,6 +1777,186 @@ void main() {
       expect(
         operation.content,
         contains("import 'product_controller.zfa.dart';"),
+      );
+    });
+
+    test('a controller step honors a configurable output root', () async {
+      final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'controller',
+          target: 'Agent',
+          spec: const {'outputRoot': 'lib/src/presentation'},
+        ),
+      );
+      final plan = await plugin.plan(GenerationContext.create(root: temp.path));
+      expect(
+        plan.operations.single.path,
+        'lib/src/presentation/agent/agent_controller.zfa.dart',
+      );
+    });
+
+    test('an output root that escapes the package is refused', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'view',
+            target: 'Agent',
+            spec: const {'outputRoot': '../outside'},
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    test('an output root that is not a string is refused', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'view',
+            target: 'Agent',
+            spec: const {'outputRoot': 5},
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    test('an output root with a backslash segment is refused', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'view',
+            target: 'Agent',
+            spec: const {'outputRoot': r'lib\..\outside'},
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    test(
+      'a dynamic_ui step plans the screen JSON and codec registry',
+      () async {
+        final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+        addTearDown(() => temp.deleteSync(recursive: true));
+        final plugin = pluginFromStep(
+          MakeStep(
+            plugin: 'dynamic_ui',
+            target: 'AgentWorkspace',
+            spec: const {
+              'screenId': 'agent.workspace',
+              'title': 'Agent Workspace',
+              'outputRoot': 'lib/src/presentation',
+              'root': {
+                'nodeType': 'zfa_column_node',
+                'key': 'workspace',
+                'children': [
+                  {
+                    'nodeType': 'zfa_text_node',
+                    'key': 'prompt',
+                    'text': 'Ask the agent',
+                  },
+                ],
+              },
+            },
+          ),
+        );
+        final plan = await plugin.plan(
+          GenerationContext.create(root: temp.path),
+        );
+        expect(plan.operations.map((o) => o.path), [
+          'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
+          'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+        ]);
+        final json = plan.operations.first.content;
+        expect(json, contains('"screenId": "agent.workspace"'));
+        expect(json, contains('"contractId": "agent.workspace.workspace"'));
+        expect(
+          json,
+          contains('"contractId": "agent.workspace.workspace.prompt"'),
+        );
+        final registry = plan.operations.last.content;
+        expect(registry, contains('final class AgentWorkspaceUiCodecRegistry'));
+        expect(
+          registry,
+          contains("'agent.workspace.workspace': 'zfa_column_node'"),
+        );
+        expect(
+          registry,
+          contains("'agent.workspace.workspace.prompt': 'zfa_text_node'"),
+        );
+      },
+    );
+
+    test('a dynamic_ui step refuses a duplicated contractId', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'dynamic_ui',
+            target: 'AgentWorkspace',
+            spec: const {
+              'root': {
+                'nodeType': 'zfa_column_node',
+                'contractId': 'agent.same',
+                'children': [
+                  {'nodeType': 'zfa_text_node', 'contractId': 'agent.same'},
+                ],
+              },
+            },
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    test(
+      'a dynamic_ui step refuses a registry class that is no identifier',
+      () {
+        expect(
+          () => pluginFromStep(
+            MakeStep(
+              plugin: 'dynamic_ui',
+              target: 'AgentWorkspace',
+              spec: const {
+                'registryClassName': '123 Bad',
+                'root': {'nodeType': 'zfa_column_node'},
+              },
+            ),
+          ),
+          throwsA(isA<CliUsageException>()),
+        );
+      },
+    );
+
+    test('a test step plans the generated presentation test', () async {
+      final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'test',
+          target: 'AgentWorkspace',
+          spec: const {
+            'screenPath':
+                'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
+            'registryPath': 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+            'registryClass': 'AgentWorkspaceUiCodecRegistry',
+          },
+        ),
+      );
+      final plan = await plugin.plan(GenerationContext.create(root: temp.path));
+      final operation = plan.operations.single;
+      expect(
+        operation.path,
+        'test/presentation/dynamic_ui/agent_workspace_ui_test.dart',
+      );
+      expect(operation.content, contains('AgentWorkspaceUiCodecRegistry'));
+      expect(
+        operation.content,
+        contains(
+          "import '../../../lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart';",
+        ),
       );
     });
 
@@ -1780,6 +2150,28 @@ MakeStep _minimalStep(String id) => switch (id) {
           'outputType': 'String',
         },
       ],
+    },
+  ),
+  'dynamic_ui' => const MakeStep(
+    plugin: 'dynamic_ui',
+    target: 'AgentWorkspace',
+    spec: {
+      'screenId': 'agent.workspace',
+      'root': {
+        'nodeType': 'zfa_column_node',
+        'children': [
+          {'nodeType': 'zfa_text_node'},
+        ],
+      },
+    },
+  ),
+  'test' => const MakeStep(
+    plugin: 'test',
+    target: 'AgentWorkspace',
+    spec: {
+      'screenPath':
+          'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
+      'registryPath': 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
     },
   ),
   _ => MakeStep(plugin: id, target: 'Product'),

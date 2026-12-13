@@ -1,3 +1,38 @@
+## [8.0.0-dev.41] - 2026-12-13
+
+### Added
+
+- **The VPC emitter expresses a consumer's real domain** (#639 / #641): a
+  `vpc` step now plans against the use-case paths, typed intents and
+  per-intent slices the consumer actually declares, instead of the flat
+  placeholder surface it emitted before. `dynamic_ui` and `presentation_test`
+  join the sweep scope with it, and their measurements ride
+  `mutation-weights.txt` (7 + 63 + 27 + 1 mutants).
+
+## [8.0.0-dev.40] - 2026-12-13
+
+### Added
+
+- **`zfa make` emits the transport-neutral browser RPC seam** (#632): a step that
+  declares a page capability now plans a `browser_rpc` plugin, so the RPC surface
+  reaches the app as generated code instead of a hand-written client. The plugin
+  ships with its own compiles-clean gate, and the capability is registered in the
+  default plugin registry so `zfa make` addresses it by name.
+- **`@ZorphyIntent` hierarchies emit their declared names and their boundary
+  tests** (#633): `IntentTestEmitter` writes the intent gate tests beside the
+  intents it generates, and `EntityPlugin` composes them, so a hierarchy's wire
+  contract is asserted by the generator rather than by a hand-written follow-up.
+
+### Fixed
+
+- **The review findings on both features** (#635, #636): the seam's dispatch and
+  the intent emitter's declared-name handling.
+- **`mutation-weights.txt` describes the widened scope again**: the two files
+  #632/#633 added to `mutation-scope.xml` now carry their measured mass —
+  `browser_rpc_plugin.dart` 90 mutants, `intent_test_emitter.dart` 13 — so
+  `mutation-scope-check`'s file-set guard passes and the six shards stay a
+  balanced slice of 2117 measured mutants.
+
 ## [8.0.0-dev.39] - 2026-12-13
 
 ### Changed
