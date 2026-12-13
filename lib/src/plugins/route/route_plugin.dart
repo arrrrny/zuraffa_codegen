@@ -4,9 +4,10 @@
 /// The v8 route contract is typed end to end, so a path parameter reaches the
 /// view as its declared Dart type, never as a raw `String`:
 ///
-///  * `<View>RouteParams extends RouteParams` — one typed field per path /
+///  * `<View>RouteParams extends ZfaRouteParams` — one typed field per path /
 ///    query parameter plus a `fromState` factory that reads them off the
-///    `ZuraffaRouteState` a guard already receives;
+///    `ZfaRouteState` a guard already receives (the kernel's route contract,
+///    `zuraffa_core`);
 ///  * a `@ZfaRoute`-annotated definition carrying the path and its guard list;
 ///  * one `GoRouter` factory whose `routes` list registers every typed route
 ///    behind a single `redirect` that consults the guards.
@@ -38,9 +39,9 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
   @override
   Set<Capability> get dependsOn => const {Capability.state};
 
-  /// The `<View>RouteParams extends RouteParams` class: one typed field per
+  /// The `<View>RouteParams extends ZfaRouteParams` class: one typed field per
   /// declared parameter, plus the `fromState` factory that reads them off a
-  /// `ZuraffaRouteState`.
+  /// `ZfaRouteState`.
   Class routeParamsClass(RouteSpec route) {
     final fields = <Field>[
       for (final entry in route.pathParameters.entries)
@@ -51,7 +52,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
     return Class(
       (b) => b
         ..name = route.paramsClass
-        ..extend = refer('RouteParams')
+        ..extend = refer('ZfaRouteParams')
         ..constructors.add(_parametersConstructor(route))
         ..constructors.add(_fromStateFactory(route))
         ..fields.addAll(fields),
@@ -116,7 +117,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
                 Parameter(
                   (p) => p
                     ..name = 'state'
-                    ..type = refer('ZuraffaRouteState'),
+                    ..type = refer('ZfaRouteState'),
                 ),
               )
               ..body = Code(
@@ -129,29 +130,67 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
 
   /// The guard adapter: `canActivate` consults every declared guard in order
   /// and rejects the route as soon as one says no.
+  ///
+  /// The guards are **constructor-injected** (issue #551): the adapter holds
+  /// each one as a typed field, so the router hands it the app's composition
+  /// instead of the emission instantiating a guard with no dependencies of its
+  /// own. Both members carry the caller's [ZfaContext], the kernel's
+  /// `ZfaRouteGuard` contract.
   Class guardedActivationClass(RouteSpec route) {
     final guards = route.guards;
+    final fields = [
+      for (final guard in guards) (name: _guardField(guard), type: guard),
+    ];
     return Class(
       (b) => b
         ..name = '${route.className}Guard'
-        ..extend = refer('ZuraffaRouteGuard')
+        ..extend = refer('ZfaRouteGuard')
+        ..constructors.add(
+          Constructor(
+            (c) => c
+              ..constant = true
+              ..requiredParameters.addAll([
+                for (final field in fields)
+                  Parameter(
+                    (p) => p
+                      ..name = field.name
+                      ..toThis = true,
+                  ),
+              ]),
+          ),
+        )
+        ..fields.addAll([
+          for (final field in fields)
+            Field(
+              (f) => f
+                ..name = field.name
+                ..modifier = FieldModifier.final$
+                ..type = refer(field.type),
+            ),
+        ])
         ..methods.add(
           Method(
             (m) => m
               ..name = 'canActivate'
               ..returns = refer('Future<bool>')
               ..modifier = MethodModifier.async
-              ..requiredParameters.add(
+              ..requiredParameters.addAll([
                 Parameter(
                   (p) => p
                     ..name = 'state'
-                    ..type = refer('ZuraffaRouteState'),
+                    ..type = refer('ZfaRouteState'),
                 ),
-              )
+                Parameter(
+                  (p) => p
+                    ..name = 'context'
+                    ..type = refer('ZfaContext'),
+                ),
+              ])
               ..body = Code(
                 [
-                  for (final guard in guards)
-                    'if (!await $guard().canActivate(state)) return false;',
+                  for (final field in fields)
+                    'if (!await ${field.name}.canActivate(state, context)) '
+                        'return false;',
                   'return true;',
                 ].join('\n'),
               ),
@@ -161,14 +200,20 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
           Method(
             (m) => m
               ..name = 'onRejected'
-              ..returns = refer('String')
-              ..requiredParameters.add(
+              ..returns = refer('Future<String?>')
+              ..modifier = MethodModifier.async
+              ..requiredParameters.addAll([
                 Parameter(
                   (p) => p
                     ..name = 'state'
-                    ..type = refer('ZuraffaRouteState'),
+                    ..type = refer('ZfaRouteState'),
                 ),
-              )
+                Parameter(
+                  (p) => p
+                    ..name = 'context'
+                    ..type = refer('ZfaContext'),
+                ),
+              ])
               ..body = const Code("return '/';"),
           ),
         ),
@@ -179,7 +224,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
   String emitRouteParams(RouteSpec route) => CodeBuilderFactory.emit(
     Library(
       (b) => b
-        ..directives.add(Directive.import(SpecUrls.zuraffa))
+        ..directives.add(Directive.import(SpecUrls.zuraffaCore))
         ..body.add(routeParamsClass(route)),
     ),
   );
@@ -188,7 +233,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
   String emitRoute(RouteSpec route) => CodeBuilderFactory.emit(
     Library(
       (b) => b
-        ..directives.add(Directive.import(SpecUrls.zuraffa))
+        ..directives.add(Directive.import(SpecUrls.zuraffaCore))
         ..body.addAll([routeDefinition(route), guardedActivationClass(route)]),
     ),
   );
@@ -197,7 +242,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
   String emitGuardedActivation(RouteSpec route) => CodeBuilderFactory.emit(
     Library(
       (b) => b
-        ..directives.add(Directive.import(SpecUrls.zuraffa))
+        ..directives.add(Directive.import(SpecUrls.zuraffaCore))
         ..body.add(guardedActivationClass(route)),
     ),
   );
@@ -243,7 +288,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
     Library(
       (b) => b
         ..directives.addAll([
-          Directive.import(SpecUrls.zuraffa),
+          Directive.import(SpecUrls.zuraffaCore),
           Directive.import(SpecUrls.zorphyAnnotation),
         ])
         ..body.add(routeArgsClass(route)),
@@ -332,7 +377,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
   );
 
   /// The args schema's `fromState` factory: it builds the raw deep-link map
-  /// from the `ZuraffaRouteState` and decodes it through the schema's own
+  /// from the `ZfaRouteState` and decodes it through the schema's own
   /// `fromWire`, so a malformed deep-link throws the kernel's
   /// `BoundaryViolationFailure` the router catches to redirect to the
   /// not-found route.
@@ -346,7 +391,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
             ..name = 'state'
             ..named = true
             ..required = true
-            ..type = refer('ZuraffaRouteState'),
+            ..type = refer('ZfaRouteState'),
         ),
       )
       ..body = Code(
@@ -366,7 +411,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
             ..name = 'state'
             ..named = true
             ..required = true
-            ..type = refer('ZuraffaRouteState'),
+            ..type = refer('ZfaRouteState'),
         ),
       )
       ..body = Code(
@@ -402,6 +447,9 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
       ..type = type
       ..modifier = FieldModifier.final$,
   );
+
+  /// The field name a guard type is injected under (`AuthGuard` → `authGuard`).
+  static String _guardField(String guard) => _lowerCamel(guard);
 
   static String _lowerCamel(String name) =>
       '${name[0].toLowerCase()}${name.substring(1)}';

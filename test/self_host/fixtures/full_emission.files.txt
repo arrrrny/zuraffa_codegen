@@ -19,7 +19,6 @@ lib/src/persistence/hive_store_datasource.dart
 lib/src/persistence/in_memory_store_datasource.dart
 lib/src/persistence/persistent_rows.dart
 lib/src/persistence/sqlite_store_datasource.dart
-lib/src/route/route_runtime.dart
 lib/src/sync/graphql_sync_transport.dart
 lib/src/sync/http_json_sync_transport.dart
 lib/src/sync/in_memory_sync_transport.dart

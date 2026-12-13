@@ -15,9 +15,11 @@
 /// - `lib/src/di/*` — the container, `get_it`-shaped adapter and bootstrap
 ///   ([DiBootstrapFactory]);
 /// - `lib/src/testing/*` + `lib/zuraffa_testing.dart` — the proof harness and
-///   world differential gate ([TestingFactory]);
-/// - `lib/src/route/route_runtime.dart` — the app-facing route contract the
-///   emitted route surface binds to ([RouteRuntimeFactory], issue #239).
+///   world differential gate ([TestingFactory]).
+///
+/// The route surface binds to the kernel's own route contract
+/// (`ZfaRouteState`, `ZfaRouteGuard`, `ZfaRouteParams`, `ZfaNavigationPort`),
+/// so this emitter no longer carries a facade-side route runtime (issue #551).
 ///
 /// On top of those it emits a curated `lib/zuraffa.dart` barrel (the core +
 /// annotation allowlist plus every emitted module), a `pubspec.yaml` whose
@@ -45,7 +47,6 @@ import 'package:zuraffa_codegen/src/self_host/link_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
-import 'package:zuraffa_codegen/src/self_host/route_runtime_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart' as codegen;
@@ -117,12 +118,6 @@ final class ZuraffaPackageEmitter {
         const TestingFactory().emit(spec: _kAxisSpec, coreVersion: coreVersion),
       );
     }
-    if (axes.contains(SelfHostAxis.route)) {
-      _addAll(
-        files,
-        const RouteRuntimeFactory().emit(coreVersion: coreVersion),
-      );
-    }
     if (axes.contains(SelfHostAxis.sync)) {
       _addAll(files, const SyncFactory().emit(coreVersion: coreVersion));
     }
@@ -152,7 +147,9 @@ final class ZuraffaPackageEmitter {
   /// against, declared once (issue #172, the follow-up nit on
   /// `arrrrny/zuraffa_codegen#135`).
   ///
-  /// This is `zuraffa_core`'s `ZfaLayerSpec` — the seven-axis descriptor. The
+  /// This is `zuraffa_core`'s `ZfaLayerSpec` — the six-axis descriptor, after
+  /// #575 retired the self-hosted route axis in favour of the kernel's own
+  /// `ZfaNavigationPort` / `ZfaRoute*` surface. The
   /// spec [BarrelFactory] takes is a **different** type that happens to share
   /// the name (the codegen-owned curated export allowlist in
   /// `src/self_host/zfa_layer_spec.dart`, whose only field is

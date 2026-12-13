@@ -58,9 +58,10 @@ final class ZfaLayerSpec {
   /// surface carries (issue #239): `<View>Route.route` is a
   /// `const ZfaRoute(path:, name:, middleware:)`, so an application — and the
   /// route compiles-clean gate — can only declare or read one through
-  /// `package:zuraffa` if this allowlist names it. The guard side of the route
-  /// contract is the facade's own `lib/src/route/route_runtime.dart`
-  /// ([RouteRuntimeFactory]), re-exported with the rest of the emitted modules.
+  /// `package:zuraffa` if this allowlist names it. The rest of the route
+  /// contract (`ZfaRouteState`, `ZfaRouteGuard`, `ZfaRouteParams`,
+  /// `ZfaNavigationPort`) also lives in the kernel, and the emitted route
+  /// surface imports `package:zuraffa_core` directly for it (issue #551).
   static const Map<String, List<String>> _kPublicExports =
       <String, List<String>>{
         SpecUrls.zuraffaCore: <String>[

@@ -74,10 +74,7 @@ void main() {
       // redirect built on paramsFrom would be dead code.
       expect(
         source,
-        contains(
-          'ProductDetailViewArgs.fromState('
-          'state: _zuraffaRouteState(state))',
-        ),
+        contains('ProductDetailViewArgs.fromState(state: _state)'),
       );
       expect(source, contains('NotFoundRoute'));
       expect(source, contains('BoundaryViolationFailure'));
@@ -87,7 +84,7 @@ void main() {
       // through fromState. paramsFrom survives only in the builder that
       // constructs the view, never inside the redirect's try.
       final redirect = source.substring(
-        source.indexOf('redirect: (context, state) async'),
+        source.indexOf('redirect: (_, state) async'),
       );
       expect(redirect, isNot(contains('paramsFrom')));
       expect(redirect, contains('ProductDetailViewArgs.fromState('));
@@ -195,7 +192,7 @@ void main() {
             routeSpecs: const [shell],
           )
           .toString();
-      expect(router, contains('const SettingsViewTabShell()'));
+      expect(router, contains('composition.settingsViewTabShell'));
     });
 
     test('the tab shell parses as valid Dart', () {
