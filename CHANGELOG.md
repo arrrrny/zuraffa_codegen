@@ -1,3 +1,27 @@
+## [8.0.0-dev.39] - 2026-12-13
+
+### Changed
+
+- **The Wave 2 tree, AST and hygiene specs are Zorphy archetypes** (#624), and
+  `$UiNode.children` / `$RouteSpec.tabs` keep the generated `$`-spec spelling
+  (#626), so a recursive field is typed by its generated sibling instead of a
+  hand-written twin.
+- **Test files are exempt from the codegen mandate** (#627): the mandate grades
+  the code that ships, not the tests that prove it.
+- **Emits against `zuraffa_core` 8.0.0-dev.38 and resolves `zorphy` 3.8.4** —
+  the pins track the published floor.
+
+### Fixed
+
+- **The app emitters' escaping is pinned by assertions** (#631): a route name or
+  path carrying a backslash, a single quote or a newline, the `", "` between two
+  route literals, and the blank line after every generated header are asserted,
+  so the mutation sweep can no longer delete any of them unnoticed.
+  `enabledPlugins` also loses a dead `else` branch — a `plugins.defaults` map
+  cannot repeat a key, so its `remove` could never run.
+- **`ci-self-heal` and `ci-queue-janitor` install the Dart SDK** (#629), so the
+  self-healing janitors no longer fail on a runner that has none.
+
 ## [8.0.0-dev.38] - 2026-12-13
 
 ### Added
