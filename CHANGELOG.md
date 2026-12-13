@@ -8,6 +8,13 @@
 - **`zfa self-host --all` emits both facades, strictly verifies them, and checks
   they are in lockstep with the pinned `zuraffa_core` version** (#612); the same
   change adds v7 → v8 diagnostics that name the symbol a stale tree must move.
+- **`self-host` emits a per-backend persistence axis and a facade-only smoke
+  test** (#620): the persistence backend is a selectable axis
+  (`--persistence in_memory,hive,sqlite,file_wal`), and the emitted smoke test
+  imports `package:zuraffa/zuraffa_testing.dart` instead of reaching into
+  `zuraffa_core`, so it proves the surface a consumer actually installs.
+- **`zfa make`'s entity step emits `@ZorphyMock` field hints** (#617), so a
+  generated entity test can seed a required union field instead of casting.
 
 ### Changed
 
@@ -17,10 +24,16 @@
   provider, which is why it rides the same dev.38 line as the facade re-emit.
 - **21 Wave 1 boundary contracts across 12 libraries are Zorphy archetypes now**
   (#614), with the generated parts checked in beside them.
-- **Emits against `zuraffa_core` 8.0.0-dev.38** and resolves `zuraffa`
-  8.0.0-dev.38, so `layerLine` tracks the dev.38 line. The kernel's
-  `ZfaPluginContract` archetype conversion is breaking; its migration is in the
-  `zuraffa_core` 8.0.0-dev.38 CHANGELOG.
+- **Pins `zorphy` and `zorphy_annotation` at `^3.8.2`** (#614 follow-up), so an
+  emitted intent part implements `ZorphyIntentBase` and
+  `ZorphyIntentDigestible` — 3.8.2 keeps `intentDigest()` on that opt-in
+  capability — and the lock resolves 3.8.2 with the value-collection snapshot and
+  generic-collection wire fixes.
+- **Emits against `zuraffa_core` 8.0.0-dev.38 and `zorphy` /
+  `zorphy_annotation` 3.8.2**, and resolves `zuraffa` 8.0.0-dev.38, so
+  `layerLine` tracks the dev.38 line. The kernel's `ZfaPluginContract` archetype
+  conversion is breaking; its migration is in the `zuraffa_core` 8.0.0-dev.38
+  CHANGELOG.
 
 ## [8.0.0-dev.37] - 2026-12-13
 

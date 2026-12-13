@@ -81,13 +81,15 @@ void main() {
 
   test('pubspec declares the zorphy floors and the lock pins hosted versions', () {
     // Two facts, named separately: the *declared* floors below, and the
-    // *locked* versions. `zorphy_annotation` declares the kernel's own floor
-    // (`^3.8.0`); `zorphy` moves ahead of it in the lockstep line (`^3.8.1`).
-    // The resolved lock follows the kernel: 3.8.1 carries the value-collection
-    // snapshot fix (zorphy#1040), the generic-collection wire encoding
-    // (zorphy#1039) and the memberless archetype bases plus
-    // `ZorphyBoundedWireEncodable` (zorphy#1056) that the emitters inherit, so
-    // it is the line this release emits against.
+    // *locked* versions. Both zorphy packages are pinned to the same 3.8.2
+    // line: `zorphy` and `zorphy_annotation` move together, because the
+    // emitters inherit the archetype bases from one and generate parts against
+    // the other — a floor that let them drift is how #614 broke. 3.8.2 carries
+    // the value-collection snapshot fix (zorphy#1040), the generic-collection
+    // wire encoding (zorphy#1039), the memberless archetype bases plus
+    // `ZorphyBoundedWireEncodable` (zorphy#1056), and it moves `intentDigest()`
+    // onto the opt-in `ZorphyIntentDigestible` capability, so it is the line
+    // this release emits against.
     const constraint = {'zorphy': '3.8.2', 'zorphy_annotation': '3.8.2'};
     const locked = {'zorphy': '3.8.2', 'zorphy_annotation': '3.8.2'};
     final doc = _pubspec(File('pubspec.yaml'));
