@@ -706,7 +706,10 @@ void main() {
           'id': {'preset': ''},
         },
         {
-          'id': {'preset': 'email', 'exmaple': [1]},
+          'id': {
+            'preset': 'email',
+            'exmaple': [1],
+          },
         },
       ]) {
         expect(
