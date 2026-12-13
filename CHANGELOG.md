@@ -1,3 +1,14 @@
+## [8.0.0-dev.41] - 2026-12-13
+
+### Added
+
+- **The VPC emitter expresses a consumer's real domain** (#639 / #641): a
+  `vpc` step now plans against the use-case paths, typed intents and
+  per-intent slices the consumer actually declares, instead of the flat
+  placeholder surface it emitted before. `dynamic_ui` and `presentation_test`
+  join the sweep scope with it, and their measurements ride
+  `mutation-weights.txt` (7 + 63 + 27 + 1 mutants).
+
 ## [8.0.0-dev.40] - 2026-12-13
 
 ### Added

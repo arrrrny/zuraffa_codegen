@@ -21,6 +21,15 @@ void main() {
   setUp(() {
     if (fixture.existsSync()) fixture.deleteSync(recursive: true);
     fixture.createSync(recursive: true);
+    // The analyzed directory must be a package a consumer could resolve, not a
+    // loose folder of files (AGENTS.md rule 15, and the inventory in
+    // `test/release/compiles_clean_inventory_test.dart` holds every gate to
+    // it). The emitted registry and test import only `dart:` libraries, so the
+    // manifest needs no dependencies.
+    File('${fixture.path}/pubspec.yaml').writeAsStringSync(
+      'name: dynamic_ui_gate\npublish_to: none\n'
+      'environment:\n  sdk: ^3.13.0\n',
+    );
     // Stop the analyzer from applying this package's lint set to emitted
     // consumer code: the gate is about whether it compiles, not about the
     // generator's own style rules.
