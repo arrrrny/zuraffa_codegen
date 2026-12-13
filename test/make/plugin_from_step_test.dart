@@ -628,6 +628,107 @@ void main() {
       );
     });
 
+    test('parses @ZorphyMock hints from the make spec (issue #616)', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'Profile',
+          spec: const {
+            'fields': {
+              'id': 'String',
+              'email': 'String',
+              'tags': 'List<String>',
+            },
+            'mocks': {
+              'email': 'email',
+              'tags': {
+                'example': ['seed-a'],
+              },
+            },
+          },
+        ),
+      ) as EntityPlugin;
+      final seeds = plugin.entities.single.mockSeeds;
+      expect(seeds['email']!.preset, 'email');
+      expect(seeds['tags']!.hasExample, isTrue);
+      expect(seeds['tags']!.example, ['seed-a']);
+      expect(seeds.containsKey('id'), isFalse);
+    });
+
+    test('keeps an explicit null example distinct from an absent one '
+        '(issue #616)', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'Profile',
+          spec: const {
+            'fields': {'id': 'String', 'nickname': 'String?'},
+            'mocks': {
+              'nickname': {'example': null},
+            },
+          },
+        ),
+      ) as EntityPlugin;
+      final seed = plugin.entities.single.mockSeeds['nickname']!;
+      expect(seed.hasExample, isTrue);
+      expect(seed.example, isNull);
+    });
+
+    test('rejects a mock for a field the archetype does not declare '
+        '(issue #616)', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'entity',
+            target: 'Profile',
+            spec: const {
+              'fields': {'id': 'String'},
+              'mocks': {'missing': 'email'},
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('"missing"'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects a malformed mocks payload (issue #616)', () {
+      for (final mocks in const <Object>[
+        'oops',
+        {'id': 2},
+        {'id': <String, Object?>{}},
+        {
+          'id': {'preset': ''},
+        },
+        {
+          'id': {
+            'preset': 'email',
+            'exmaple': [1],
+          },
+        },
+      ]) {
+        expect(
+          () => pluginFromStep(
+            MakeStep(
+              plugin: 'entity',
+              target: 'Profile',
+              spec: {
+                'fields': {'id': 'String'},
+                'mocks': mocks,
+              },
+            ),
+          ),
+          throwsA(isA<CliUsageException>()),
+          reason: 'mocks: $mocks',
+        );
+      }
+    });
+
     test('rejects a malformed entity imports list', () {
       expect(
         () => pluginFromStep(
