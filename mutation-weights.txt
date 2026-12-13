@@ -8,6 +8,7 @@ lib/src/cli/app_command.dart 20
 lib/src/cli/catalog_command.dart 6
 lib/src/cli/exit_protocol.dart 3
 lib/src/cli/process_manager.dart 4
+lib/src/cli/proof_header_skew.dart 17
 lib/src/cli/zfa_cli.dart 0
 lib/src/cli/zfa_command.dart 35
 lib/src/cli/zfa_runner.dart 31

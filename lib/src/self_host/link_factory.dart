@@ -52,10 +52,17 @@ final class LinkFactory {
   };
 
   /// The transport class name for [transport].
+  ///
+  /// The isolate and socket wrappers carry the `Adapter` suffix because the
+  /// kernel exports its own `IsolateZfaLink` / `SocketZfaLink` from
+  /// `runtime.dart`: a same-named Layer 3 class makes the fully re-exporting
+  /// `lib/zuraffa.dart` an `ambiguous_export` (#553). The in-process wrapper
+  /// has no kernel namesake (`InMemoryZfaLink` is the kernel class), so it
+  /// keeps its original name.
   String _className(ZfaLinkDescriptor transport) => switch (transport) {
     ZfaLinkDescriptor.inProcess => 'InProcessZfaLink',
-    ZfaLinkDescriptor.isolate => 'IsolateZfaLink',
-    ZfaLinkDescriptor.socket => 'SocketZfaLink',
+    ZfaLinkDescriptor.isolate => 'IsolateZfaLinkAdapter',
+    ZfaLinkDescriptor.socket => 'SocketZfaLinkAdapter',
   };
 
   /// The core concrete transport the emitted adapter delegates to.

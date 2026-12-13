@@ -2,12 +2,13 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/barrel_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart';
 
-/// The Layer 3 barrel-axis factory (ZFA-002 / issue #116).
+/// The Layer 3 barrel-axis factory (ZFA-002 / issue #116, #553).
 ///
-/// [BarrelFactory] deterministically emits `lib/zuraffa.dart` as a curated
-/// public barrel: one `Directive.export(url, show: <symbols>)` per source
-/// library, driven by [ZfaLayerSpec.publicExports]. The `show` clause
-/// structurally hides every compiler-only `Zfa*Descriptor` type.
+/// [BarrelFactory] deterministically emits `lib/zuraffa.dart`: one
+/// `export … show …` per [ZfaLayerSpec.publicExports] group, and one
+/// `export … hide …` (or bare `export`) per [ZfaLayerSpec.hiddenExports]
+/// group. The kernel's runtime and durable barrels are re-exported in full
+/// except for the compiler-only descriptor specs.
 void main() {
   group('BarrelFactory', () {
     test('emits lib/zuraffa.dart as a single curated file', () {
@@ -18,7 +19,7 @@ void main() {
       expect(ops.map((o) => o.path), <String>['lib/zuraffa.dart']);
     });
 
-    test('one export directive per source library with a show clause', () {
+    test('one export directive per source library, shaped by its group', () {
       final content = const BarrelFactory()
           .emit(
             spec: const ZfaLayerSpec.fromTrusted(),
@@ -29,18 +30,48 @@ void main() {
       final flat = content.replaceAll(RegExp(r'\s+'), ' ');
       expect(
         flat,
-        contains("export 'package:zuraffa_core/zuraffa_core.dart' show "),
-      );
-      expect(
-        flat,
         contains(
           "export 'package:zorphy_annotation/zorphy_annotation.dart' show ",
         ),
       );
-      // The blanket export is gone — the show clause is what hides descriptors.
+      // A full kernel barrel without hidden symbols is a bare export.
+      expect(flat, contains("export 'package:zuraffa_core/durable.dart';"));
+      // The runtime barrel hides the compiler-only descriptors.
+      expect(
+        flat,
+        contains(
+          "export 'package:zuraffa_core/runtime.dart' hide "
+          'ZfaCapabilityDescriptor, ZfaDiBootstrapDescriptor, '
+          'ZfaLinkDescriptor, ZfaWidgetBridgeDescriptor;',
+        ),
+      );
+      // The umbrella barrel is never exported wholesale.
       expect(
         flat,
         isNot(contains("export 'package:zuraffa_core/zuraffa_core.dart';")),
+      );
+    });
+
+    test('a custom hide list is emitted verbatim', () {
+      final content = const BarrelFactory()
+          .emit(
+            spec: ZfaLayerSpec.fromTrusted(
+              publicExports: const <String, List<String>>{},
+              hiddenExports: const <String, List<String>>{
+                'package:zuraffa_core/runtime.dart': <String>[
+                  'ZfaLinkDescriptor',
+                ],
+              },
+            ),
+            coreVersion: '8.0.0-dev.3',
+          )
+          .single
+          .content!;
+      expect(
+        content,
+        contains(
+          "export 'package:zuraffa_core/runtime.dart' hide ZfaLinkDescriptor;",
+        ),
       );
     });
 
@@ -95,55 +126,24 @@ void main() {
 export 'package:zorphy_annotation/zorphy_annotation.dart'
     show
         FieldViolation,
+        ZorphyBoundaryResult,
         ZorphyEntity,
         ZorphyEntityBase,
         ZorphyEntityDescriptor,
+        ZorphyFilter,
         ZorphyIntent,
         ZorphyIntentBase,
         ZorphyLens,
         ZorphyPatch,
-        ZorphyState;
-export 'package:zuraffa_core/zuraffa_core.dart'
-    show
-        AppFailure,
-        AsyncSlice,
-        AsyncSliceFailed,
-        AsyncSliceIdle,
-        AsyncSliceLoading,
-        AsyncSliceReady,
-        BoundaryViolationFailure,
-        FileWalPersistenceDescriptor,
-        HiveCePersistenceDescriptor,
-        IdempotencyOwnerService,
-        InMemoryPersistenceDescriptor,
-        Result,
-        SqlitePersistenceDescriptor,
-        ZfaComputed,
-        ZfaContext,
-        ZfaController,
-        ZfaEffect,
-        ZfaFeatureState,
-        ZfaIdempotencyStore,
-        ZfaIntentRegistry,
-        ZfaOutboxStorage,
-        ZfaPersistenceDescriptor,
-        ZfaQuery,
-        ZfaReactionBus,
-        ZfaRoute,
-        ZfaSignal,
-        ZfaSignalLeakDetector,
-        ZfaStore,
-        ZfaStoreAdapter,
-        ZfaStreamUseCase,
-        ZfaSupervisor,
-        ZfaSyncOutbox,
-        ZfaSyncPull,
-        ZfaSyncTransport,
-        ZfaTaskRegistry,
-        ZfaTaskResumeOutcome,
-        ZfaTaskRunner,
-        ZfaUseCase,
-        ZfaWalJournal;
+        ZorphyState,
+        ZorphyWireMode;
+export 'package:zuraffa_core/durable.dart';
+export 'package:zuraffa_core/runtime.dart'
+    hide
+        ZfaCapabilityDescriptor,
+        ZfaDiBootstrapDescriptor,
+        ZfaLinkDescriptor,
+        ZfaWidgetBridgeDescriptor;
 ''');
     });
   });

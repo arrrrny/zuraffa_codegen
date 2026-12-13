@@ -4,23 +4,17 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/barrel_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart';
 
-/// Barrel symbol-visibility gate (ZFA-002 / issue #116).
+/// Barrel symbol-visibility gate (ZFA-002 / issue #116, #553).
 ///
-/// The curated `lib/zuraffa.dart` must re-export an **explicit** symbol
-/// allowlist and hide every compiler-only `Zfa*Descriptor` type. This test
-/// parses the emitted barrel with the analyzer (AGENTS.md rule 1 — never a
-/// regex over source) and asserts, structurally:
+/// The `lib/zuraffa.dart` barrel is parsed with the analyzer (AGENTS.md rule 1
+/// — never a regex over source) and asserted structurally:
 ///
-/// - every `export` of a `package:` source carries a `show` clause (no blanket
-///   re-export that would leak the whole core surface, descriptors included);
-/// - the shown set contains the curated runtime symbols, the durable runtime
-///   surface the emitted bootstrap exposes, and the `zorphy_annotation`
-///   archetype annotations;
-/// - no shown name is a compiler-only `*Descriptor` (the structural guarantee
-///   that a future `ZfaCapabilityDescriptor` added to core stays hidden). The
-///   exceptions are runtime INPUT descriptors: the sealed persistence family an
-///   application passes to `ZuraffaBootstrap.initialize(persistence:)`, and the
-///   entity descriptor its `run` entrypoint registers.
+/// - the kernel's runtime and durable barrels are re-exported, and the
+///   umbrella barrel is never exported wholesale;
+/// - the runtime export hides exactly the compiler-only `Zfa*Descriptor`
+///   specs, so every other kernel symbol is reachable;
+/// - test-only harness symbols are neither shown nor left unhidden;
+/// - `ZfaSignalLeakDetector` stays reachable (Oracle Guardrail 1).
 void main() {
   final barrel = const BarrelFactory()
       .emit(spec: const ZfaLayerSpec.fromTrusted(), coreVersion: '8.0.0-dev.3')
@@ -30,40 +24,64 @@ void main() {
   final unit = parseString(content: barrel).unit;
   final exports = unit.directives.whereType<ExportDirective>().toList();
 
-  /// The shown names of every `package:` export, in source order.
-  List<String> shownNames() => [
-    for (final directive in exports)
-      for (final combinator in directive.combinators)
-        if (combinator is ShowCombinator)
-          for (final name in combinator.shownNames) name.name,
-  ];
+  /// The export of the library [uri], or `null`.
+  ExportDirective? exportOf(String uri) {
+    for (final directive in exports) {
+      if (directive.uri.stringValue == uri) return directive;
+    }
+    return null;
+  }
 
-  test(
-    'every package: export carries a show allowlist (no blanket export)',
-    () {
-      final packageExports = exports
-          .where((d) => (d.uri.stringValue ?? '').startsWith('package:'))
-          .toList();
-      expect(packageExports, isNotEmpty);
-      for (final directive in packageExports) {
-        final uri = directive.uri.stringValue;
-        final hasShow = directive.combinators.any((c) => c is ShowCombinator);
-        expect(
-          hasShow,
-          isTrue,
-          reason:
-              "export '$uri' must have a show clause — a blanket export "
-              're-exports the whole library, descriptors included',
-        );
-      }
-    },
+  /// The names of [directive]'s [ShowCombinator]s.
+  Set<String> shown(ExportDirective? directive) => <String>{
+    for (final combinator in directive?.combinators ?? const <Combinator>[])
+      if (combinator is ShowCombinator)
+        for (final name in combinator.shownNames) name.name,
+  };
+
+  /// The names of [directive]'s [HideCombinator]s.
+  Set<String> hidden(ExportDirective? directive) => <String>{
+    for (final combinator in directive?.combinators ?? const <Combinator>[])
+      if (combinator is HideCombinator)
+        for (final name in combinator.hiddenNames) name.name,
+  };
+
+  final runtime = exportOf('package:zuraffa_core/runtime.dart');
+  final durable = exportOf('package:zuraffa_core/durable.dart');
+  final annotations = exportOf(
+    'package:zorphy_annotation/zorphy_annotation.dart',
   );
 
-  test('the shown set is exactly the curated allowlist', () {
-    final expected = const ZfaLayerSpec.fromTrusted().publicExports.values
-        .expand((s) => s)
-        .toSet();
-    expect(shownNames().toSet(), expected);
+  test('re-exports the kernel runtime and durable barrels', () {
+    expect(runtime, isNotNull);
+    expect(durable, isNotNull);
+  });
+
+  test('never exports the umbrella kernel barrel wholesale', () {
+    expect(exportOf('package:zuraffa_core/zuraffa_core.dart'), isNull);
+  });
+
+  test('the runtime export hides exactly the compiler-only descriptors', () {
+    expect(hidden(runtime), <String>{
+      'ZfaCapabilityDescriptor',
+      'ZfaDiBootstrapDescriptor',
+      'ZfaLinkDescriptor',
+      'ZfaWidgetBridgeDescriptor',
+    });
+    expect(shown(runtime), isEmpty);
+  });
+
+  test('the durable export is full (no combinators)', () {
+    expect(durable!.combinators, isEmpty);
+  });
+
+  test('the annotation export is the curated show allowlist', () {
+    expect(
+      shown(annotations),
+      const ZfaLayerSpec.fromTrusted().publicExports.values
+          .expand((names) => names)
+          .toSet(),
+    );
   });
 
   test('no compiler-only *Descriptor type is re-exported', () {
@@ -78,7 +96,7 @@ void main() {
       'HiveCePersistenceDescriptor',
       'ZorphyEntityDescriptor',
     };
-    for (final name in shownNames()) {
+    for (final name in shown(annotations)) {
       if (runtimeInputDescriptors.contains(name)) continue;
       expect(
         name.endsWith('Descriptor'),
@@ -86,41 +104,32 @@ void main() {
         reason: '$name is a compiler-only descriptor and must stay hidden',
       );
     }
+    for (final name in hidden(runtime)) {
+      expect(name.endsWith('Descriptor'), isTrue);
+    }
   });
 
-  test('the curated runtime + annotation symbols are all present', () {
-    final shown = shownNames().toSet();
-    for (final symbol in const <String>[
-      'Result',
-      'AppFailure',
-      // The kernel failure the emitted router catches on a malformed link
-      // (route_factory.dart `_redirect`), so the barrel must re-export it.
-      'BoundaryViolationFailure',
-      'ZfaContext',
-      'ZfaSignal',
-      'ZfaComputed',
-      'ZfaReactionBus',
-      // The kernel route decorator the emitted route surface carries (#239).
-      'ZfaRoute',
-      'ZfaStore',
-      'ZfaQuery',
-      'ZfaSyncOutbox',
-      'ZfaUseCase',
-      'ZfaStreamUseCase',
-      // The durable runtime surface of the emitted ZuraffaBootstrap.
-      'ZfaPersistenceDescriptor',
-      'ZfaSupervisor',
-      'ZfaTaskRegistry',
-      'ZfaTaskRunner',
-      'ZfaIdempotencyStore',
-      'ZfaWalJournal',
-      'ZfaOutboxStorage',
-      'ZorphyEntity',
-      'ZorphyEntityDescriptor',
-      'ZorphyState',
-      'ZorphyIntent',
+  test('Oracle Guardrail 1: ZfaSignalLeakDetector stays reachable', () {
+    expect(hidden(runtime), isNot(contains('ZfaSignalLeakDetector')));
+  });
+
+  test('test-only harnesses are absent from the runtime barrel', () {
+    // They live in zuraffa_testing.dart only (the kernel testing barrel).
+    for (final name in const <String>[
+      'ZfaVirtualClock',
+      'ZfaProofHarness',
+      'ZfaProofSuite',
+      'ZfaBoundaryFuzzRunner',
+      'ZfaWorldDifferentialGate',
+      'ZfaSeededMutant',
+      'FaultInjectingStoreAdapter',
     ]) {
-      expect(shown, contains(symbol), reason: '$symbol must be re-exported');
+      expect(
+        hidden(runtime),
+        isNot(contains(name)),
+        reason: '$name is test-only and must not be named by the barrel',
+      );
+      expect(shown(annotations), isNot(contains(name)));
     }
   });
 }
