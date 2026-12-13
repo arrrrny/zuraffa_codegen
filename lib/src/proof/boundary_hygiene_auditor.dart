@@ -231,7 +231,6 @@ class $BoundaryViolation {
 
   /// The 1-based source column of the offending token, or `0` when unlocated.
   final int column;
-
 }
 
 /// The derived wire names, report line and typed diagnostic of a

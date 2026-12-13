@@ -167,10 +167,7 @@ extension UiNodeSemantics on UiNode {
 class $SkinAssetDeclaration {
   /// Creates a declaration of [path]; [isDirectory] is true for the trailing
   /// slash form (`- assets/icons/`).
-  const $SkinAssetDeclaration({
-    required this.path,
-    required this.isDirectory,
-  });
+  const $SkinAssetDeclaration({required this.path, required this.isDirectory});
 
   /// The declared path, without the trailing slash.
   final String path;

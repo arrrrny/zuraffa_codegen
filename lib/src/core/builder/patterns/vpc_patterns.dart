@@ -150,7 +150,6 @@ class $RouteSpec {
     this.argsSchema,
     this.tabs = const [],
   });
-
 }
 
 /// The derived names and predicates a [RouteSpec] carries.

@@ -73,7 +73,6 @@ class $DurableUseCaseBindingSpec {
   /// parameter name and valued as a Dart expression over `initialize`'s
   /// external dependencies.
   final Map<String, String> constructorArgs;
-
 }
 
 /// The derived names a [DurableUseCaseBindingSpec] carries.
