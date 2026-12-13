@@ -47,23 +47,6 @@ void main() {
       target.writeAsStringSync(operation.content!);
     }
 
-    // Resolve the emitted `zuraffa` / `zuraffa_core` constraints against the
-    // line this generator resolved, never the registry: a release commit bumps
-    // the package version before the line is hosted, and this gate must still
-    // measure the emitted code (issue #405).
-    final roots = resolvedLayerLineRoots();
-    if (roots == null) {
-      fail(
-        'zuraffa / zuraffa_core not resolvable from package_config.json — the '
-        'compiles-clean gate must actually run, not skip',
-      );
-    }
-    overrideLayerLine(
-      project,
-      zuraffaRoot: roots.zuraffa,
-      zuraffaCoreRoot: roots.zuraffaCore,
-    );
-
     _expectClean(project);
   });
 
@@ -321,6 +304,24 @@ void _expectClean(
     project,
     zorphyRoot: zorphy.zorphy,
     zorphyAnnotationRoot: zorphy.zorphyAnnotation,
+  );
+
+  // Resolve the emitted `zuraffa` / `zuraffa_core` constraints against the
+  // line this generator resolved, never the registry: a release commit bumps
+  // the package version before the line is hosted, and this gate must still
+  // measure the emitted code (issue #405). Every gate goes through here, so a
+  // new one cannot forget the pin and drift red on a kernel release.
+  final layer = resolvedLayerLineRoots();
+  if (layer == null) {
+    fail(
+      'zuraffa / zuraffa_core not resolvable from package_config.json — the '
+      'compiles-clean gate must actually run, not skip',
+    );
+  }
+  overrideLayerLine(
+    project,
+    zuraffaRoot: layer.zuraffa,
+    zuraffaCoreRoot: layer.zuraffaCore,
   );
 
   void expectStep(List<String> step, {required String why}) {
