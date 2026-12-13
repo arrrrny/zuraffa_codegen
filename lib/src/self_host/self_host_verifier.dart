@@ -268,7 +268,6 @@ final class SelfHostVerifier {
         for (final op in ZuraffaPackageEmitter().emit(
           manifest,
           axes: unselected,
-          persistenceMechanisms: persistenceMechanisms,
         ))
           'zuraffa/${op.path}',
     };

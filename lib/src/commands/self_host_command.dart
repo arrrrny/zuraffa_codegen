@@ -297,7 +297,8 @@ Future<int> _run(
       context.stderr.writeln(
         'usage: zfa self-host <emit|verify> [--all] '
         '[--zuraffa <dir>] [--zuraffa-flutter <dir>] '
-        '[--core-barrel <path>] [--strict] [--axes <list>]',
+        '[--core-barrel <path>] [--strict] [--axes <list>] '
+        '[--persistence <backends>]',
       );
       return ExitProtocol.usage;
   }
@@ -310,7 +311,7 @@ Future<int> _run(
 final String _verifyHelp =
     'usage: zfa self-host verify [--zuraffa <dir>] '
     '[--zuraffa-flutter <dir>] [--core-barrel <path>] [--strict] '
-    '[--axes <list>]\n'
+    '[--axes <list>] [--persistence <backends>]\n'
     '\n'
     'Re-emits the Layer 3 packages and diffs them against the target checkouts.\n'
     'A target whose pubspec is not on the 8.x line is refused with exit 2\n'
@@ -326,7 +327,11 @@ final String _verifyHelp =
     '             chain step states every axis that already landed plus its own\n'
     '             (persistence, then persistence,capability, ...), never a step\n'
     '             that drops an axis whose files the target still carries —\n'
-    '             that tree no longer resolves against the derived pubspec.';
+    '             that tree no longer resolves against the derived pubspec.\n'
+    '  --persistence <backends>  comma-separated persistence backend selection\n'
+    '             both `emit` and `verify` grade: '
+    '${PersistenceMechanism.values.map((m) => m.wireName).join(', ')}\n'
+    '             (absent = all)';
 
 /// The `emit` report's selection suffix: empty for the all-axis default, so the
 /// default line is unchanged, and the stated names otherwise so a subset run
