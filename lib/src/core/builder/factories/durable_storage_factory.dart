@@ -36,7 +36,11 @@ enum DurableStorageBackend {
   jsonl,
 
   /// Table-partitioned store on the native `package:sqlite3` driver.
-  sqlite,
+  sqlite;
+
+  /// Every backend, as the shared default of the selection sets that gate
+  /// emission (zuraffa_codegen#620).
+  static const Set<DurableStorageBackend> all = {jsonl, sqlite};
 }
 
 /// The deterministic durable-runtime storage factory (ZFC-023, #79 Q8/Q23).

@@ -173,10 +173,7 @@ final class DiBootstrapSpec {
     this.recoveryPolicy = const ZfaRecoveryPolicy.recoverOnStartup(),
     this.includeContainer = true,
     this.containerImport = 'zfa_container.dart',
-    this.durableBackends = const <DurableStorageBackend>{
-      DurableStorageBackend.jsonl,
-      DurableStorageBackend.sqlite,
-    },
+    this.durableBackends = DurableStorageBackend.all,
   });
 
   /// The emitted class name; a PascalCase identifier without `Impl`.
@@ -370,10 +367,7 @@ final class DiBootstrapFactory {
     required ZfaLayerSpec spec,
     required String coreVersion,
     List<DiArtifact> artifacts = DiArtifact.values,
-    Set<DurableStorageBackend> durableBackends = const <DurableStorageBackend>{
-      DurableStorageBackend.jsonl,
-      DurableStorageBackend.sqlite,
-    },
+    Set<DurableStorageBackend> durableBackends = DurableStorageBackend.all,
   }) {
     final bootstrapSpec = const DiBootstrapSpec(
       includeContainer: false,

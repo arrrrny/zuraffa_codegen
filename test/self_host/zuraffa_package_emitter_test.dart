@@ -656,14 +656,6 @@ final class SystemClockProvider implements ClockService {
     });
   });
 
-  /// The mixed-tree contract a `--axes` selection implies (issue #244): the
-  /// barrel and the pubspec are derived from the selection ALONE, so the
-  /// selection states the facade's **accumulated** content. A per-axis chain
-  /// step re-emits every axis that already landed plus its own, and the tree it
-  /// leaves behind resolves — every `package:` import on disk is declared in the
-  /// emitted `pubspec.yaml`. A step that DROPS an axis whose files the target
-  /// still carries is outside the contract, and the second test pins that limit
-  /// so the documented invariant cannot silently drift back into a bug.
   group('ZuraffaPackageEmitter --persistence selection', () {
     Map<String, String> emitWith(List<PersistenceMechanism> mechanisms) => {
       for (final op in ZuraffaPackageEmitter().emit(
