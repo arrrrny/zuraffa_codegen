@@ -1054,8 +1054,10 @@ Future<void> main() async {
     events.join(',') ==
         'register:a,register:b,register:c,'
             'configure:a,configure:b,configure:c,'
-            'start:a,start:b,start:c,stop:b,stop:a',
-    'rollback was not LIFO or a stop error aborted it: ' + events.join(','),
+            'start:a,start:b,start:c,stop:c,stop:b,stop:a',
+    'rollback was not LIFO, the module whose start failed was not stopped, '
+        'or a stop error aborted it: ' +
+        events.join(','),
   );
 
   final booted = await boot([
