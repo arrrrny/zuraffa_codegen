@@ -264,9 +264,14 @@ List<String> _planLines(
           'feature',
           'entityPath',
           'usecaseRoot',
-          'intents',
         ])
           if (step.spec.containsKey(key)) key: step.spec[key],
+        // `intents` means something different per plugin: the VPC intent
+        // schema only on a `state` step, entity intents everywhere else, so
+        // carrying it into every synthesized dependency would leak the VPC
+        // schema into an `entity:` step (zuraffa_codegen#641).
+        if (provider == 'state' && step.spec.containsKey('intents'))
+          'intents': step.spec['intents'],
       };
       byPlugin[provider] = MakeStep(
         plugin: added.plugin,

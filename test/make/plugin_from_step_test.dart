@@ -1565,6 +1565,41 @@ void main() {
     });
 
     test(
+      'normalizes a Windows-separated usecaseRoot to a POSIX import',
+      () async {
+        final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+        addTearDown(() => temp.deleteSync(recursive: true));
+        final plugin = pluginFromStep(
+          MakeStep(
+            plugin: 'controller',
+            target: 'AgentSessionDocument',
+            spec: const {
+              'feature': 'agent',
+              'usecaseRoot': r'lib\src\domain\usecases\agent',
+              'intents': [
+                {
+                  'name': 'PromptAgent',
+                  'usecase': 'PromptAgentUseCase',
+                  'resultType': 'AgentSessionDocument',
+                  'slice': 'activeSlice',
+                },
+              ],
+            },
+          ),
+        );
+        final plan = await plugin.plan(
+          GenerationContext.create(root: temp.path),
+        );
+        expect(
+          plan.operations.single.content,
+          contains(
+            "import '../../domain/usecases/agent/prompt_agent_use_case.dart';",
+          ),
+        );
+      },
+    );
+
+    test(
       'a controller step derives use-case imports from usecaseRoot',
       () async {
         final temp = Directory.systemTemp.createTempSync('zfa_wire_');

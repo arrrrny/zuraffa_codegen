@@ -209,6 +209,46 @@ void main() {
     );
   });
 
+  test('a synthesized entity does not inherit VPC intents', () async {
+    seedConsumerPackage(
+      temp,
+      types: [
+        'UpdateAgent',
+        'LoadAgent',
+        'AgentIntent',
+        'Agent',
+        'AgentRepository',
+      ],
+    );
+    final outcome = await runMake(
+      steps: [
+        MakeStep(
+          plugin: 'view',
+          target: 'Agent',
+          spec: const {
+            'intents': [
+              {
+                'name': 'LoadAgent',
+                'usecase': 'LoadAgentUseCase',
+                'resultType': 'Agent',
+                'slice': 'activeSlice',
+              },
+            ],
+          },
+        ),
+      ],
+      root: temp.path,
+    );
+    expect(outcome.exitCode, ExitProtocol.success);
+    final entity = File('${temp.path}/lib/src/domain/entities/agent/agent.dart')
+        .readAsStringSync();
+    expect(
+      entity,
+      isNot(contains(r'$LoadAgent')),
+      reason: 'the VPC intent schema belongs to the state step, not entity',
+    );
+  });
+
   test(
     'a closure reuses an entity already on disk instead of re-emitting it',
     () async {

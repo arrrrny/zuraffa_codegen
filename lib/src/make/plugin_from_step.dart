@@ -665,7 +665,10 @@ String _relativePath(MakeStep step, String key, String value) {
       'path: expected segments like lib/src/presentation',
     );
   }
-  return trimmed;
+  // The validated path is consumed as a POSIX URI by the emitters, so a
+  // Windows-authored separator is normalized rather than passed through
+  // (zuraffa_codegen#641).
+  return segments.join('/');
 }
 
 /// The dynamic-UI screen one `dynamic_ui:` step declares.
