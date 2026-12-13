@@ -4,8 +4,12 @@ import 'package:zuraffa/zuraffa.dart';
 /// `ZuraffaAppRunner` bridge widget (Layer 3).
 ///
 /// Awaits [bootstrap], renders [loading] while it runs and [error] on a
-/// failed boot, then mounts the [ZfaContainer] scope and the [router]
-/// seam (or [builder]) once it succeeds.
+/// failed boot (with a `retry` callback that disposes the previous
+/// bootstrap before booting again), then mounts the [ZfaContainer]
+/// scope and the [router] seam (or [builder]) once it succeeds.
+///
+/// [builder] is optional when [router] is supplied: a router owns the
+/// subtree it mounts.
 ///
 /// The router is a seam, not a `go_router` mount: `go_router` is a
 /// Flutter-consumer concern deliberately absent from the Layer 3
@@ -14,19 +18,19 @@ final class ZuraffaAppRunner extends StatefulWidget {
   const ZuraffaAppRunner({
     super.key,
     required this.bootstrap,
-    required this.builder,
+    this.builder,
     this.loading,
     this.error,
     this.router,
-  });
+  }) : assert(builder != null || router != null);
 
   final Future<Result<ZuraffaBootstrap, AppFailure>> Function() bootstrap;
 
-  final Widget Function(BuildContext, ZuraffaBootstrap) builder;
+  final Widget Function(BuildContext, ZuraffaBootstrap)? builder;
 
   final WidgetBuilder? loading;
 
-  final Widget Function(BuildContext, AppFailure)? error;
+  final Widget Function(BuildContext, AppFailure, VoidCallback)? error;
 
   final Widget Function(BuildContext, ZuraffaBootstrap)? router;
 
@@ -51,6 +55,8 @@ final class ZuraffaAppRunner extends StatefulWidget {
 final class _ZuraffaAppRunnerState extends State<ZuraffaAppRunner> {
   Result<ZuraffaBootstrap, AppFailure>? _result;
 
+  ZuraffaBootstrap? _bootstrap;
+
   @override
   void initState() {
     super.initState();
@@ -65,6 +71,7 @@ final class _ZuraffaAppRunnerState extends State<ZuraffaAppRunner> {
       }
       setState(() {
         _result = result;
+        _bootstrap = result.valueOrNull;
       });
     } on Object catch (error, stack) {
       if (!mounted) {
@@ -79,6 +86,25 @@ final class _ZuraffaAppRunnerState extends State<ZuraffaAppRunner> {
   }
 
   @override
+  void dispose() {
+    _bootstrap?.dispose();
+    _bootstrap = null;
+    super.dispose();
+  }
+
+  Future<void> _retry() async {
+    await _bootstrap?.dispose();
+    _bootstrap = null;
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _result = null;
+    });
+    await _run();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final result = _result;
     if (result == null) {
@@ -89,10 +115,11 @@ final class _ZuraffaAppRunnerState extends State<ZuraffaAppRunner> {
         container: bootstrap.container,
         child:
             widget.router?.call(context, bootstrap) ??
-            widget.builder(context, bootstrap),
+            widget.builder!(context, bootstrap),
       ),
       (failure) =>
-          widget.error?.call(context, failure) ?? const SizedBox.shrink(),
+          widget.error?.call(context, failure, _retry) ??
+          const SizedBox.shrink(),
     );
   }
 }

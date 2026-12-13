@@ -301,6 +301,7 @@ final class ManifestReader {
     'ZfaSignalBuilder',
     'ZuraffaAppRunner',
     'FlutterUncaughtErrorBridge',
+    'ZfaScope',
   ];
 
   /// The single owner of the Layer 3 runtime dependency boundary
