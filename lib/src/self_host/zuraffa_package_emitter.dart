@@ -147,7 +147,9 @@ final class ZuraffaPackageEmitter {
   /// against, declared once (issue #172, the follow-up nit on
   /// `arrrrny/zuraffa_codegen#135`).
   ///
-  /// This is `zuraffa_core`'s `ZfaLayerSpec` — the seven-axis descriptor. The
+  /// This is `zuraffa_core`'s `ZfaLayerSpec` — the six-axis descriptor, after
+  /// #575 retired the self-hosted route axis in favour of the kernel's own
+  /// `ZfaNavigationPort` / `ZfaRoute*` surface. The
   /// spec [BarrelFactory] takes is a **different** type that happens to share
   /// the name (the codegen-owned curated export allowlist in
   /// `src/self_host/zfa_layer_spec.dart`, whose only field is

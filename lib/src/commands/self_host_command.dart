@@ -57,6 +57,33 @@ CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
 /// Declares the options the self-host operations read.
 ///
 /// [verify] adds `--strict`; `emit` does not declare it, so `emit --strict`
+/// The `--axes` vocabulary as the help text states it, derived from the axis
+/// list the CLI actually accepts.
+///
+/// A help string is a promise: naming an axis the CLI no longer accepts sends a
+/// consumer looking for a name that is refused, and omitting one it does accept
+/// hides a real option. Both directions are drift, so the names come from
+/// [SelfHostAxis.ordered] rather than from a second copy of the list (#575
+/// dropped the `route` axis and left the prose naming it).
+String _axesVocabulary() =>
+    SelfHostAxis.ordered.map((axis) => axis.wireName).join(', ');
+
+/// The spelled-out size of the axis vocabulary, for the same reason.
+String _axesCountWord() =>
+    const <int, String>{
+      1: 'one',
+      2: 'two',
+      3: 'three',
+      4: 'four',
+      5: 'five',
+      6: 'six',
+      7: 'seven',
+      8: 'eight',
+      9: 'nine',
+      10: 'ten',
+    }[SelfHostAxis.ordered.length] ??
+    '${SelfHostAxis.ordered.length}';
+
 /// stays a grammar error instead of being silently ignored.
 void _configureSelfHost(ArgParser parser, {bool verify = false}) {
   parser
@@ -69,8 +96,8 @@ void _configureSelfHost(ArgParser parser, {bool verify = false}) {
     ..addOption(
       'axes',
       help:
-          'comma-separated axis selection (capability, persistence, link, '
-          'di, testing, route, sync; absent = all seven)',
+          'comma-separated axis selection (${_axesVocabulary()}; '
+          'absent = all ${_axesCountWord()})',
     );
   if (verify) {
     parser.addFlag(
@@ -184,7 +211,10 @@ Future<int> _run(
 }
 
 /// The `zfa self-host verify --help` text.
-const String _verifyHelp =
+///
+/// `final`, not `const`: the `--axes` vocabulary and its count are derived from
+/// [SelfHostAxis.ordered], so the help cannot name an axis the CLI refuses.
+final String _verifyHelp =
     'usage: zfa self-host verify [--zuraffa <dir>] '
     '[--zuraffa-flutter <dir>] [--core-barrel <path>] [--strict] '
     '[--axes <list>]\n'
@@ -196,8 +226,8 @@ const String _verifyHelp =
     '             produced (manual edit / missing / extra file fails CI); a file\n'
     '             of an axis outside --axes is neither expected nor drift\n'
     '  --axes <list>  comma-separated axis selection both `emit` and `verify`\n'
-    '             grade: capability, persistence, link, di, testing, route,\n'
-    '             sync (absent = all seven, the whole-tree contract)\n'
+    '             grade: ${_axesVocabulary()}\n'
+    '             (absent = all ${_axesCountWord()}, the whole-tree contract)\n'
     '             The selection is the facade\'s accumulated content, because\n'
     '             the barrel and pubspec are derived from it alone: a per-axis\n'
     '             chain step states every axis that already landed plus its own\n'
