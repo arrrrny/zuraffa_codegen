@@ -15,8 +15,10 @@ import 'package:code_builder/code_builder.dart';
 
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/shared/naming.dart';
+import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
+import '../../core/transaction/file_operation.dart';
 
 /// One micro-frontend module the plugin emits.
 class ModuleSpec {
@@ -72,6 +74,14 @@ class ModulePlugin extends ZuraffaCodegenPlugin {
 
   @override
   Set<Capability> get dependsOn => const {};
+
+  @override
+  Future<GenerationPlan> plan(GenerationContext context) async {
+    final path = 'lib/src/modules/${snakeCase(module.name)}_module.dart';
+    return GenerationPlan(
+      operations: [FileOperation.create(path: path, content: emit())],
+    );
+  }
 
   /// The `const features` list the module composes.
   Method featuresMethod() => Method(

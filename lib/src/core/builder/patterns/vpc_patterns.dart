@@ -53,6 +53,9 @@ class VpcFeature {
     this.intents = const [],
   });
 
+  /// The colocated directory every VPC artifact of this feature is written to.
+  String get directory => 'lib/src/features/$feature';
+
   /// The normalized domain-state class name (`ProductDomainState`).
   String get domainStateClass => '${entity}DomainState';
 
