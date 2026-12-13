@@ -87,12 +87,26 @@ void main() {
       ], reason: 'the emitted pubspec must declare exactly the imported set');
       expect(
         deps['zuraffa_core'],
-        '8.0.0-dev.1',
+        '>=8.0.0-dev.1 <9.0.0',
         reason:
-            'the facade is EMITTED from one core version, so it pins exactly: '
-            'a caret lets pub pair it with a newer core whose interface it '
-            'does not implement',
+            'a compatible range, not a bare exact pin: ecosystem libraries '
+            'depend on ^8.0.0-dev.N, and an exact pin makes the two '
+            'constraints unsatisfiable in one solve (#553)',
       );
+      // The ceiling is derived from the parsed major: the first stable kernel
+      // must not emit the empty range `>=8.0.0 <8.0.0`.
+      final stable = emitMap(
+        Manifest(
+          coreVersion: '8.0.0',
+          publicSurface: manifest.publicSurface,
+          capabilities: manifest.capabilities,
+          bridges: manifest.bridges,
+        ),
+      );
+      final stableDeps =
+          (loadYaml(stable['pubspec.yaml']!) as YamlMap)['dependencies']
+              as YamlMap;
+      expect(stableDeps['zuraffa_core'], '>=8.0.0 <9.0.0');
       expect(
         (doc['dev_dependencies'] as YamlMap).keys,
         contains('test'),
@@ -168,8 +182,13 @@ void main() {
       final flat = barrel.replaceAll(RegExp(r'\s+'), ' ');
       expect(
         flat,
-        contains("export 'package:zuraffa_core/zuraffa_core.dart' show "),
+        contains(
+          "export 'package:zuraffa_core/runtime.dart' hide "
+          'ZfaCapabilityDescriptor, ZfaDiBootstrapDescriptor, '
+          'ZfaLinkDescriptor, ZfaWidgetBridgeDescriptor;',
+        ),
       );
+      expect(flat, contains("export 'package:zuraffa_core/durable.dart';"));
       expect(
         flat,
         isNot(contains("export 'package:zuraffa_core/zuraffa_core.dart';")),
@@ -530,11 +549,11 @@ final class SystemClockProvider implements ClockService {
       expect(barrel, isNot(contains("export 'src/link/")));
       expect(barrel, isNot(contains("export 'src/di/")));
       expect(barrel, isNot(contains("export 'src/testing/")));
-      // The curated core surface is selection-independent: every selection
+      // The kernel surface is selection-independent: every selection
       // re-exports it.
       expect(
         barrel.replaceAll(RegExp(r'\s+'), ' '),
-        contains("export 'package:zuraffa_core/zuraffa_core.dart' show "),
+        contains("export 'package:zuraffa_core/runtime.dart' hide "),
       );
     });
 
@@ -798,11 +817,20 @@ void _durableSmokeAcceptance(Manifest manifest) {
             'below dev.34 the runtime barrel still exports it, so the '
             'import would be unused',
       );
-      expect(
-        below,
-        contains("import 'package:zuraffa_core/runtime.dart';"),
-        reason: 'the runtime ports stay on the runtime barrel',
-      );
+      for (final source in [below, at]) {
+        expect(
+          source,
+          isNot(contains("import 'package:zuraffa_core/runtime.dart';")),
+          reason:
+              'the facade barrel re-exports the runtime surface (#553), so a '
+              'direct import is an unnecessary_import',
+        );
+        expect(
+          source,
+          isNot(contains("import 'package:zuraffa_core/durable.dart';")),
+          reason: 'the facade barrel re-exports the durable surface (#553)',
+        );
+      }
     });
 
     test('the smoke test drives a durable task through kill and resume', () {

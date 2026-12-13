@@ -7,7 +7,9 @@ import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart'
 import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
 import 'package:zuraffa_codegen/src/plugins/agent_tools/agent_tools_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/module/module_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/package/package_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/platform/platform_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/state/state_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/usecase/usecase_plugin.dart';
 
@@ -842,6 +844,52 @@ void main() {
       ) as PackagePlugin;
       expect(plugin.package.name, 'notes_package');
       expect(plugin.package.mode, 'zfa.package_mode');
+    });
+
+    test('builds a module plugin from the step payload', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'module',
+          target: 'Catalog',
+          spec: const {
+            'features': ['product'],
+            'dependsOn': ['session'],
+            'descriptors': ['Product.descriptor'],
+            'lifecycle': true,
+          },
+        ),
+      ) as ModulePlugin;
+      expect(plugin.module.name, 'Catalog');
+      expect(plugin.module.features, ['product']);
+      expect(plugin.module.dependsOn, ['session']);
+      expect(plugin.module.descriptors, ['Product.descriptor']);
+      expect(plugin.module.lifecycle, isTrue);
+      expect(plugin.module.resolvedId, 'catalog');
+    });
+
+    test('a module step without a target is a usage error', () {
+      expect(
+        () => pluginFromStep(MakeStep(plugin: 'module')),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('needs a target'),
+          ),
+        ),
+      );
+    });
+
+    test('builds a platform plugin from the step payload', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'platform',
+          target: 'Share',
+          spec: const {'channel': 'share_plugin'},
+        ),
+      ) as PlatformPlugin;
+      expect(plugin.platform.name, 'Share');
+      expect(plugin.platform.resolvedChannel, 'share_plugin');
     });
 
     test('rejects a package name that would escape the output directory', () {

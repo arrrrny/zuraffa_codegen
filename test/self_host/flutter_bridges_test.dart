@@ -61,6 +61,7 @@ void main() {
           'PlatformDispatcher.instance.onError',
           'AppFailure',
         ],
+        'ZfaScope': ['InheritedWidget', 'maybeOf', 'updateShouldNotify'],
       };
       expected.forEach((name, markers) {
         final source = emit(name);
@@ -70,7 +71,7 @@ void main() {
       });
     });
 
-    test('the five bridges emit five distinct contracts', () {
+    test('the six bridges emit six distinct contracts', () {
       final sources = <String>{
         for (final name in ManifestReader.kBridges) emit(name),
       };
@@ -112,6 +113,69 @@ void main() {
               'an intended contract change',
         );
       }
+    });
+  });
+
+  /// The lifecycle, ownership and rebuild defects issue #554 fixes in the
+  /// emitted bridges. Each assertion names the emitted contract, not the
+  /// generator's internals.
+  group('bridge hardening (issue #554)', () {
+    test('ZfaScope is a typed InheritedWidget with of/maybeOf', () {
+      final source = emit('ZfaScope');
+      expect(
+        source,
+        contains('class ZfaScope<T extends Object> extends InheritedWidget'),
+      );
+      expect(source, contains('final T value;'));
+      expect(
+        source,
+        contains('static T of<T extends Object>(BuildContext context)'),
+      );
+      expect(
+        source,
+        contains('static T? maybeOf<T extends Object>(BuildContext context)'),
+      );
+      expect(source, contains('return oldWidget.value != value;'));
+      expect(source, contains('FlutterError('));
+    });
+
+    test('ControlledWidget splits create (owned) from value (external)', () {
+      final source = emit('ControlledWidget');
+      expect(source, contains('const ControlledWidget.create('));
+      expect(source, contains('const ControlledWidget.value('));
+      expect(source, contains('_ownsController'));
+      // .value never disposes the parent's controller.
+      expect(source, contains('if (_ownsController)'));
+      expect(source, contains('CleanView.of(context)'));
+    });
+
+    test('CleanView inherits an ancestor scope instead of re-minting root', () {
+      final source = emit('CleanView');
+      expect(
+        source,
+        contains('dependOnInheritedWidgetOfExactType<_ZfaContextScope>()'),
+      );
+      expect(source, contains('static final ZfaContext _rootContext'));
+      expect(
+        source,
+        isNot(contains('context: this.context ?? ZfaContext.root()')),
+      );
+    });
+
+    test('ZuraffaAppRunner guards builder/router and disposes on retry', () {
+      final source = emit('ZuraffaAppRunner');
+      expect(source, contains('assert(builder != null || router != null)'));
+      expect(source, contains('VoidCallback'));
+      expect(source, contains('_retry'));
+      expect(source, contains('await _bootstrap?.dispose()'));
+      expect(source, contains('widget.builder!(context, bootstrap)'));
+    });
+
+    test('ZfaSignalBuilder allocates the leak detector only under asserts', () {
+      final source = emit('ZfaSignalBuilder');
+      expect(source, contains('assert(() {'));
+      expect(source, contains('ZfaSignalLeakDetector? _leaks'));
+      expect(source, contains('_leaks = ZfaSignalLeakDetector();'));
     });
   });
 }

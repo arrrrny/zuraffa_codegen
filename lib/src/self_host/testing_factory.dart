@@ -2,7 +2,9 @@
 ///
 /// [TestingFactory] consumes [ZfaLayerSpec.testingContract] and emits the
 /// `zuraffa_testing.dart` barrel plus the ten testing support files for
-/// Layer 3 (`package:zuraffa`):
+/// Layer 3 (`package:zuraffa`). The barrel re-exports the kernel's
+/// `package:zuraffa_core/testing.dart` and every emitted `lib/src/testing/*`
+/// file, and nothing from it is exported by `lib/zuraffa.dart` (#553):
 /// - `lib/zuraffa_testing.dart`
 /// - `lib/src/testing/zfa_proof_harness.dart`
 /// - `lib/src/testing/world_differential_gate.dart`
@@ -1677,7 +1679,15 @@ final class TestingFactory {
 }
 
 /// The barrel's re-export targets, in sorted order.
+///
+/// The kernel's `testing.dart` comes first: it is the only home of the
+/// test-only proof machinery (`ZfaVirtualClock`, `ZfaProofHarness`,
+/// `ZfaProofSuite`, `ZfaBoundaryFuzzRunner`, `ZfaWorldDifferentialGate`,
+/// `ZfaSeededMutant`, `FaultInjectingStoreAdapter`, …) since kernel #294/#302,
+/// and `package:zuraffa/zuraffa_testing.dart` is the one barrel that may
+/// expose it (#553). `package:zuraffa/zuraffa.dart` never does.
 const List<String> _barrelTargets = <String>[
+  'package:zuraffa_core/testing.dart',
   'src/testing/fault_injecting_datasource.dart',
   'src/testing/fault_injecting_idempotency_storage.dart',
   'src/testing/fault_injecting_journal_storage.dart',

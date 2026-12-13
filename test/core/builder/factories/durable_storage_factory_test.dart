@@ -175,6 +175,18 @@ void main() {
       expect(jsonlSource, isNot(contains('package:sqlite3')));
     });
 
+    // sqlite3 3.x deprecates `CommonDatabase.dispose()` in favor of `close()`
+    // (arrrrny/zuraffa_codegen#594): the emitted adapter must call the
+    // non-deprecated method, or the emitted tree fails `dart analyze
+    // --fatal-infos` on a deprecation warning.
+    test('the sqlite backend closes the database with close(), not the '
+        'deprecated dispose()', () {
+      expect(sqliteSource, contains('_db.close()'));
+      expect(sqliteSource, contains('db?.close()'));
+      expect(sqliteSource, isNot(contains('_db.dispose()')));
+      expect(sqliteSource, isNot(contains('db?.dispose()')));
+    });
+
     test('both backends persist the sync cursor instead of holding it in '
         'memory', () {
       for (final source in <String>[jsonlSource, sqliteSource]) {
@@ -343,7 +355,7 @@ Future<void> _materializeSandbox(Directory tempRoot) async {
     "  sdk: '>=3.9.0 <4.0.0'\n"
     'dependencies:\n'
     '  meta: any\n'
-    '  sqlite3: ^2.9.0\n'
+    '  sqlite3: ^3.0.0\n'
     '  test: any\n'
     '  zorphy: any\n'
     '  zorphy_annotation: any\n'
@@ -936,7 +948,7 @@ void main() {
             db.execute(
               "INSERT INTO journal (id, wire) VALUES ('corrupt-1', 'not-json')",
             );
-            db.dispose();
+            db.close();
 
             await expectLater(
               () => backend.openStorage(backingFile),

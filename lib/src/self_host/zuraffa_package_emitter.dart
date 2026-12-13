@@ -33,6 +33,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
+import 'package:pub_semver/pub_semver.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_codegen/src/version.dart';
 
@@ -207,13 +208,21 @@ final class ZuraffaPackageEmitter {
         if (imported.contains(entry.key)) entry.key: entry.value,
       if (imported.contains('zorphy_annotation'))
         'zorphy_annotation': manifest.zorphyAnnotationConstraint,
-      // Exact pin, never a caret (#2388): the facade is EMITTED from one core
-      // version, and `^8.0.0-dev.N` lets pub pair it with a newer core whose
-      // interface it does not implement (a compile error, not an analyze
-      // finding). The pin is a property of the emission, so it belongs here,
-      // in the emitter, and is recorded in the full-emission golden.
+      // A compatible range, never a bare exact pin (#553): the facade is
+      // EMITTED from one core version, but ecosystem libraries depend on
+      // `zuraffa_core: ^8.0.0-dev.N`, and an exact `8.0.0-dev.N` pin makes
+      // those two constraints unsatisfiable in one solve. The lower bound is
+      // the version the facade was emitted from (templated from the manifest,
+      // never a literal) and the upper bound is the next major, so a solve
+      // can pair the facade with a newer compatible kernel. The ceiling is
+      // derived from the parsed major, never a literal `<8.0.0`: on the first
+      // stable kernel (`8.0.0`) a literal ceiling would emit the empty range
+      // `>=8.0.0 <8.0.0`. Recorded in the full-emission golden.
+      // Quoted: an unquoted `>=…` is a YAML folded scalar, not a string.
       if (imported.contains('zuraffa_core'))
-        'zuraffa_core': manifest.coreVersion,
+        'zuraffa_core':
+            "'>=${manifest.coreVersion} "
+            "<${Version.parse(manifest.coreVersion).major + 1}.0.0'",
     };
     final lines = <String>[
       'name: zuraffa',
@@ -271,11 +280,16 @@ final class ZuraffaPackageEmitter {
     return null;
   }
 
-  /// The `zuraffa` barrel: the **curated** core + annotation public surface
-  /// (one `export … show …` per source library, so every compiler-only
-  /// `Zfa*Descriptor` type is structurally hidden — ZFA-002 / issue #116) plus
-  /// every emitted `lib/src/**.dart` module (the two package barrels excluded).
-  /// The module list is derived from [emittedPaths] and sorted, so the barrel is
+  /// The `zuraffa` barrel: the kernel + annotation public surface
+  /// (`BarrelFactory.curatedDirectives`, so every compiler-only
+  /// `Zfa*Descriptor` type is structurally hidden while the whole runtime and
+  /// durable kernel is re-exported — ZFA-002 / issue #116, #553) plus every
+  /// emitted `lib/src/**.dart` **runtime** module.
+  ///
+  /// The two package barrels are excluded, and so is `lib/src/testing/**`:
+  /// the test-only proof harnesses and fault injectors live exclusively in
+  /// `zuraffa_testing.dart` (#553), never in the runtime import graph. The
+  /// module list is derived from [emittedPaths] and sorted, so the barrel is
   /// byte-deterministic regardless of the manifest's iteration order.
   String _barrel(Manifest manifest, Iterable<String> emittedPaths) {
     final modules =
@@ -286,7 +300,11 @@ final class ZuraffaPackageEmitter {
             // instead of silently keeping the same offset (AGENTS.md rule 14).
             .map((path) => path.replaceFirst('lib/', ''))
             .where(
-              (rel) => rel != 'zuraffa.dart' && rel != 'zuraffa_testing.dart',
+              (rel) =>
+                  rel != 'zuraffa.dart' &&
+                  rel != 'zuraffa_testing.dart' &&
+                  // Test-only harnesses leave the runtime barrel (#553).
+                  !rel.startsWith('src/testing/'),
             )
             .toList()
           ..sort();
@@ -365,9 +383,10 @@ final class ZuraffaPackageEmitter {
       _header(manifest.coreVersion),
       '',
       "import 'package:test/test.dart';",
+      // The facade barrel re-exports the full kernel runtime and durable
+      // barrels (#553), so importing them here too is an `unnecessary_import`
+      // under `--fatal-infos`.
       "import '${SpecUrls.zuraffa}';",
-      "import 'package:zuraffa_core/durable.dart';",
-      "import 'package:zuraffa_core/runtime.dart';",
       // The durable acceptance below drives `ZfaVirtualClock`, which the kernel
       // keeps in its testing barrel from 8.0.0-dev.34 on (kernel #294/#302).
       if (proofMachineryLivesInTesting(manifest.coreVersion))

@@ -1,12 +1,13 @@
-/// The Layer 3 barrel-axis factory (ZFA-002 / issue #116).
+/// The Layer 3 barrel-axis factory (ZFA-002 / issue #116, #553).
 ///
-/// [BarrelFactory] emits the `zuraffa` facade's curated public barrel,
-/// `lib/zuraffa.dart`, from a [ZfaLayerSpec]: one
-/// `Directive.export(url, show: <symbols>)` per source library. The `show`
-/// clause is an explicit symbol allowlist, so the barrel re-exports exactly the
-/// curated surface and **structurally hides** every compiler-only
-/// `Zfa*Descriptor` type — the blanket core export the facade emitted before
-/// re-exported the whole core surface, descriptors included.
+/// [BarrelFactory] emits the `zuraffa` facade's public barrel,
+/// `lib/zuraffa.dart`, from a [ZfaLayerSpec]: one `Directive` per source
+/// library. A library in [ZfaLayerSpec.publicExports] gets an explicit
+/// `show` allowlist; a library in [ZfaLayerSpec.hiddenExports] is re-exported
+/// in full with an explicit `hide` list (or bare when that list is empty).
+/// Either way the compiler-only `Zfa*Descriptor` types are **structurally
+/// hidden**, while a full kernel barrel cannot drift from the kernel release
+/// the facade targets.
 ///
 /// Emission is 100% `package:code_builder` (zero `StringBuffer`) and
 /// byte-deterministic: the same spec always yields the same bytes, which is
@@ -45,20 +46,35 @@ final class BarrelFactory {
     ];
   }
 
-  /// The curated `export … show …` directives for [spec], one per source
-  /// library in sorted URI order.
+  /// The curated `export …` directives for [spec], one per source library in
+  /// sorted URI order.
   ///
-  /// Exposed so a caller that composes the curated surface with additional
-  /// exports (e.g. [ZuraffaPackageEmitter] appending its capability-adapter
-  /// modules) reuses the exact same curated directives instead of re-deriving
-  /// them — the `show` clause is the single structural guard that hides every
-  /// compiler-only `Zfa*Descriptor`.
+  /// A `show` group becomes `export '<url>' show <names>;`. A hidden group
+  /// becomes `export '<url>' hide <names>;`, or a bare export when its hide
+  /// list is empty. Exposed so a caller that composes the curated surface with
+  /// additional exports (e.g. [ZuraffaPackageEmitter] appending its
+  /// capability-adapter modules) reuses the exact same directives instead of
+  /// re-deriving them.
   List<Directive> curatedDirectives(ZfaLayerSpec spec) {
-    final urls = spec.publicExports.keys.toList()..sort();
-    return [
-      for (final url in urls)
-        Directive.export(url, show: spec.publicExports[url]!),
-    ];
+    final urls = <String>{
+      ...spec.publicExports.keys,
+      ...spec.hiddenExports.keys,
+    }.toList()..sort();
+    final directives = <Directive>[];
+    for (final url in urls) {
+      final shown = spec.publicExports[url];
+      if (shown != null) {
+        directives.add(Directive.export(url, show: shown));
+        continue;
+      }
+      final hidden = spec.hiddenExports[url]!;
+      directives.add(
+        hidden.isEmpty
+            ? Directive.export(url)
+            : Directive.export(url, hide: hidden),
+      );
+    }
+    return directives;
   }
 
   String _header(String coreVersion) =>

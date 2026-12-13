@@ -181,6 +181,8 @@ final class CleanView<T> extends StatelessWidget {
     this.context,
   });
 
+  static final ZfaContext _rootContext = ZfaContext.root();
+
   final AsyncSlice<T> slice;
 
   final Widget Function(BuildContext, T) ready;
@@ -197,22 +199,29 @@ final class CleanView<T> extends StatelessWidget {
   static ZfaContext of(BuildContext context) {
     final scope = context
         .dependOnInheritedWidgetOfExactType<_ZfaContextScope>();
-    return scope?.context ?? ZfaContext.root();
+    return scope?.context ?? _rootContext;
   }
 
   @override
   Widget build(BuildContext context) {
-    return _ZfaContextScope(
-      context: this.context ?? ZfaContext.root(),
-      child: switch (slice) {
-        AsyncSliceIdle<T>() => empty?.call(context) ?? const SizedBox.shrink(),
-        AsyncSliceLoading<T>() =>
-          loading?.call(context) ?? const SizedBox.shrink(),
-        AsyncSliceReady<T>(:final data) => ready(context, data),
-        AsyncSliceFailed<T>(:final failure) =>
-          error?.call(context, failure) ?? const SizedBox.shrink(),
-      },
-    );
+    final inherited = context
+        .dependOnInheritedWidgetOfExactType<_ZfaContextScope>();
+    final child = switch (slice) {
+      AsyncSliceIdle<T>() => empty?.call(context) ?? const SizedBox.shrink(),
+      AsyncSliceLoading<T>() =>
+        loading?.call(context) ?? const SizedBox.shrink(),
+      AsyncSliceReady<T>(:final data) => ready(context, data),
+      AsyncSliceFailed<T>(:final failure) =>
+        error?.call(context, failure) ?? const SizedBox.shrink(),
+    };
+    final scoped = this.context;
+    if (scoped != null) {
+      return _ZfaContextScope(context: scoped, child: child);
+    }
+    if (inherited != null) {
+      return child;
+    }
+    return _ZfaContextScope(context: _rootContext, child: child);
   }
 }
 
