@@ -49,6 +49,9 @@ permissions:
   issues: write # the triage files and closes
   pull-requests: read
 
+env:
+  dart_sdk_version: "3.14.0"
+
 jobs:
   heal:
     runs-on: ubuntu-latest
@@ -62,7 +65,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dart-lang/setup-dart@v1
         with:
-          sdk: stable
+          sdk: ${{ env.dart_sdk_version }}
 
       # Step-level, not job-level (see ci-queue-janitor.yml): neither step
       # produces a verdict, so neither may hold a cron slot for six hours.

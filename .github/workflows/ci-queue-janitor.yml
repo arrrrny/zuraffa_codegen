@@ -43,6 +43,9 @@ permissions:
   contents: read
   pull-requests: read
 
+env:
+  dart_sdk_version: "3.14.0"
+
 jobs:
   janitor:
     runs-on: ubuntu-latest
@@ -55,7 +58,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dart-lang/setup-dart@v1
         with:
-          sdk: stable
+          sdk: ${{ env.dart_sdk_version }}
 
       # Step-level, not job-level: this job produces no verdict, so a hang here
       # must not hold a cron slot for GitHub's six-hour default. The sweep jobs
