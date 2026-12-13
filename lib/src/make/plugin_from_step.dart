@@ -854,11 +854,25 @@ Map<String, MockSeed> _mockSeeds(
         '"preset"/"example")',
       );
     }
+    final unknown = value.keys.where((k) => k != 'preset' && k != 'example');
+    if (unknown.isNotEmpty) {
+      throw CliUsageException(
+        'spec for "${step.label}" has a mock for "$name" with unknown '
+        '${unknown.length == 1 ? 'key' : 'keys'} '
+        '${unknown.map((k) => '"$k"').join(', ')} '
+        '(expected only "preset"/"example")',
+      );
+    }
     final preset = value['preset'];
     if (preset != null && preset is! String) {
       throw CliUsageException(
         'spec for "${step.label}" has a mock "preset" for "$name" that is '
         '${preset.runtimeType} (expected a string)',
+      );
+    }
+    if (preset is String && preset.isEmpty) {
+      throw CliUsageException(
+        'spec for "${step.label}" declares an empty mock preset for "$name"',
       );
     }
     final hasExample = value.containsKey('example');

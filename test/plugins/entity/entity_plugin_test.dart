@@ -692,7 +692,7 @@ void main() {
         expect(
           content,
           contains(
-            "@ZorphyMock(example: ['seed-a'])\n  List<String> get tags;",
+            "@ZorphyMock(example: [r'seed-a'])\n  List<String> get tags;",
           ),
         );
         expect(
@@ -708,6 +708,30 @@ void main() {
         );
       },
     );
+
+    test('escapes example strings so they stay literals', () async {
+      final plugin = EntityPlugin(
+        entities: [
+          EntitySpec(
+            name: 'Profile',
+            principalKey: ['id'],
+            fields: const [
+              PatternField(name: 'id', type: 'String'),
+              PatternField(name: 'price', type: 'String'),
+              PatternField(name: 'path', type: 'String'),
+            ],
+            mockSeeds: const {
+              'price': MockSeed(example: r'cost $5', hasExample: true),
+              'path': MockSeed(example: r'C:\tmp', hasExample: true),
+            },
+          ),
+        ],
+      );
+      final content = (await plugin.plan(context())).operations.first.content!;
+      // `$` must not become interpolation and `\` must not become an escape.
+      expect(content, contains(r"@ZorphyMock(example: r'cost $5')"));
+      expect(content, contains(r"@ZorphyMock(example: r'C:\tmp')"));
+    });
 
     test('never annotates an intent getter', () async {
       final plugin = EntityPlugin(

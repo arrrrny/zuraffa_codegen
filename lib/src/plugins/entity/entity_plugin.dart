@@ -625,7 +625,10 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
   /// stringified.
   Expression _exampleExpression(Object? value) {
     if (value == null) return literalNull;
-    if (value is String) return literalString(value);
+    // `raw: true` runs code_builder's full escaper, so an arbitrary JSON
+    // example ("cost $5", "C:\\tmp") stays a literal instead of becoming Dart
+    // interpolation or an escape sequence.
+    if (value is String) return literalString(value, raw: true);
     if (value is bool) return literalBool(value);
     if (value is num) return literalNum(value);
     if (value is List) return literalList(value.map(_exampleExpression));

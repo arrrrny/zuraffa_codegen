@@ -702,6 +702,12 @@ void main() {
         'oops',
         {'id': 2},
         {'id': <String, Object?>{}},
+        {
+          'id': {'preset': ''},
+        },
+        {
+          'id': {'preset': 'email', 'exmaple': [1]},
+        },
       ]) {
         expect(
           () => pluginFromStep(
