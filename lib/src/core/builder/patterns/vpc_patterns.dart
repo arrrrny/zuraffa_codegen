@@ -137,7 +137,7 @@ class $RouteSpec {
   /// Nested tab routes this route hosts as a stateful shell (ZCG-006). A
   /// non-empty list makes this route a tab shell; the children keep their
   /// state alive across tab switches.
-  final List<$RouteSpec> tabs;
+  final List<RouteSpec> tabs;
 
   /// Creates a route descriptor.
   const $RouteSpec({
