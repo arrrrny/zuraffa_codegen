@@ -6,10 +6,12 @@
 # forever. The same happens to a force-pushed branch's queued run and to a run
 # from before a group key existed.
 #
-# `scripts/ci_queue_janitor.sh` cancels exactly those three shapes and nothing
-# else: never an in-progress run (its work is already paid for), never the
-# default branch's committed runs (bisecting needs each verdict), never a tag
-# build, never a release/publish workflow.
+# `scripts/ci_queue_janitor.sh` is now a one-line adapter over `zci janitor`
+# (`zuraffa_ci`), so the fleet's repos cannot drift into forked janitors. The
+# engine has two passes: cancel an in_progress/queued/waiting run whose own
+# branch has a NEWER run (never the newest run of a branch), and delete a
+# completed run older than --older-than (30d), keeping every branch's head
+# verdict and never touching a run that is not completed.
 #
 # Twice a day is what the queue actually needs. It ran every 30 minutes while
 # the Action quota was healthy, but the stalls this job targets are measured in
