@@ -172,6 +172,125 @@ dependencies:
       expect(await run(['extra']), ExitProtocol.usage);
       expect(err.toString(), contains('no positional arguments'));
     });
+
+    test('composes a package-mode manifest', () async {
+      File(p.join(temp.path, appManifestFileName)).writeAsStringSync(
+        jsonEncode({
+          'package': {'name': 'ledger'},
+        }),
+      );
+
+      expect(await run([]), ExitProtocol.success);
+      expect(
+        File(p.join(temp.path, 'lib/src/package/ledger_package.dart'))
+            .readAsStringSync(),
+        contains('class LedgerPackage'),
+      );
+      expect(out.toString(), contains('composing ledger'));
+      expect(out.toString(), contains('wrote 1 files'));
+    });
+
+    test('--json prints a package plan', () async {
+      File(p.join(temp.path, appManifestFileName)).writeAsStringSync(
+        jsonEncode({
+          'package': {'name': 'ledger', 'mode': 'zfa.package_mode'},
+        }),
+      );
+
+      expect(await run(['--dry-run', '--json']), ExitProtocol.success);
+      final plan = jsonDecode(out.toString()) as Map<String, Object?>;
+      expect(plan['package'], 'ledger');
+      expect(plan['mode'], 'zfa.package_mode');
+      expect(plan['dryRun'], isTrue);
+    });
+
+    test('refuses a manifest declaring both app and package', () async {
+      File(p.join(temp.path, appManifestFileName)).writeAsStringSync(
+        jsonEncode({
+          'app': {'name': 'demo', 'persistence': 'inMemory'},
+          'package': {'name': 'ledger'},
+        }),
+      );
+
+      expect(await run([]), ExitProtocol.usage);
+      expect(err.toString(), contains('both "app" and "package"'));
+    });
+
+    test('a v7 document without --migrate names the migration', () async {
+      File(p.join(temp.path, appManifestFileName)).writeAsStringSync(
+        jsonEncode({
+          'plugins': {
+            'defaults': {'di': true},
+          },
+        }),
+      );
+
+      expect(await run([]), ExitProtocol.usage);
+      expect(err.toString(), contains('v7 project-defaults document'));
+      expect(err.toString(), contains('--migrate'));
+    });
+
+    test('--migrate upgrades a v7 document and composes it', () async {
+      File(p.join(temp.path, 'pubspec.yaml'))
+          .writeAsStringSync('name: legacy_app\n');
+      File(p.join(temp.path, appManifestFileName)).writeAsStringSync(
+        jsonEncode({
+          'plugins': {
+            'defaults': {'di': true},
+          },
+        }),
+      );
+
+      expect(await run(['--migrate', '--force']), ExitProtocol.success);
+      final rewritten = jsonDecode(
+        File(p.join(temp.path, appManifestFileName)).readAsStringSync(),
+      ) as Map<String, Object?>;
+      expect((rewritten['app']! as Map)['name'], 'legacy_app');
+      expect(
+        File(p.join(temp.path, 'lib/src/app/legacy_app_bootstrap.dart'))
+            .existsSync(),
+        isTrue,
+      );
+    });
+
+    test(
+      '--migrate --package upgrades a v7 document into package mode',
+      () async {
+        File(p.join(temp.path, 'pubspec.yaml'))
+            .writeAsStringSync('name: legacy_pkg\n');
+        File(p.join(temp.path, appManifestFileName)).writeAsStringSync(
+          jsonEncode({
+            'plugins': {
+              'defaults': {'di': true},
+            },
+          }),
+        );
+
+        expect(
+          await run(['--migrate', '--package', '--dry-run']),
+          ExitProtocol.success,
+        );
+        // A dry run plans but leaves the v7 document on disk.
+        expect(
+          File(p.join(temp.path, appManifestFileName)).readAsStringSync(),
+          contains('plugins'),
+        );
+        expect(out.toString(), contains('package: zfa.package_mode'));
+      },
+    );
+
+    test('--migrate without a pubspec name is a usage error', () async {
+      File(p.join(temp.path, appManifestFileName)).writeAsStringSync(
+        jsonEncode({
+          'plugins': {
+            'defaults': {'di': true},
+          },
+        }),
+      );
+
+      expect(await run(['--migrate']), ExitProtocol.usage);
+      expect(err.toString(), contains('no "name" in pubspec.yaml'));
+    });
   });
 }
 
