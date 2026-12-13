@@ -885,6 +885,7 @@ final class _ProbeModule extends ZfaModule {
     this.id, {
     this.dependsOn = const <String>{},
     this.startFails = false,
+    this.startThrowsRaw = false,
     this.stopThrows = false,
     this.registerAdapter = false,
     this.registerReaction = false,
@@ -898,6 +899,7 @@ final class _ProbeModule extends ZfaModule {
   final Set<String> dependsOn;
 
   final bool startFails;
+  final bool startThrowsRaw;
   final bool stopThrows;
   final bool registerAdapter;
   final bool registerReaction;
@@ -928,13 +930,24 @@ final class _ProbeModule extends ZfaModule {
       builder.registerReaction((bus) => events.add('reaction:' + id));
     }
     if (registerClassifier) {
-      builder.registerFailureClassifier((error, stackTrace) => null);
+      builder.registerFailureClassifier(
+        (error, stackTrace) => error is FormatException
+            ? AppFailure.network(
+                message: 'classified:' + error.message,
+                reason: NetworkFailureReason.protocol,
+                vendorCode: 'probe_fmt',
+              )
+            : null,
+      );
     }
   }
 
   @override
   Future<Result<void, AppFailure>> start(ZfaContext context) async {
     events.add('start:' + id);
+    if (startThrowsRaw) {
+      throw const FormatException('raw-start-boom');
+    }
     if (startFails) {
       return Err<void, AppFailure>(
         AppFailure.policyDenied(message: 'boom', code: 'test.boom'),
@@ -1061,18 +1074,51 @@ Future<void> main() async {
   await configuredBootstrap.dispose();
 
   events.clear();
-  final refused = await boot([
+  final classifiedBoot = await boot([
     _ProbeModule('a', registerClassifier: true),
   ]);
   check(
-    refused.errorOrNull?.code == 'bootstrap.module_classifier_unsupported',
-    'a module classifier was dropped silently instead of refused',
+    classifiedBoot.isOk,
+    'a module registering a failure classifier failed to boot: ' +
+        classifiedBoot.errorOrNull.toString(),
+  );
+  final classifiedBootstrap = classifiedBoot.valueOrNull!;
+  check(
+    classifiedBootstrap.failureClassifier != null,
+    'the composed module failureClassifier was not exposed on bootstrap',
+  );
+  final classifiedError = AppFailure.from(
+    const FormatException('wire-bad'),
+    StackTrace.current,
+    classifiedBootstrap.failureClassifier,
+  );
+  check(
+    classifiedError is NetworkFailure &&
+        classifiedError.vendorCode == 'probe_fmt' &&
+        classifiedError.message == 'classified:wire-bad',
+    'the exposed failureClassifier did not classify FormatException: ' +
+        classifiedError.toString(),
+  );
+  await classifiedBootstrap.dispose();
+
+  events.clear();
+  final classifiedStartFailure = await boot([
+    _ProbeModule('a', registerClassifier: true, startThrowsRaw: true),
+  ]);
+  check(
+    classifiedStartFailure.isErr &&
+        classifiedStartFailure.errorOrNull is NetworkFailure &&
+        (classifiedStartFailure.errorOrNull! as NetworkFailure).vendorCode ==
+            'probe_fmt',
+    'a raw error thrown during module.start did not route through the '
+        'module failureClassifier: ' +
+        classifiedStartFailure.errorOrNull.toString(),
   );
 
   stdout.writeln('MODULES_OK');
 }
 ''', marker: 'MODULES_OK');
-  });
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }
 
 /// Resolves the `zuraffa_core` package root from this package's resolved
