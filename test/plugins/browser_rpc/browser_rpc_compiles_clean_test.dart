@@ -46,7 +46,14 @@ void main() {
           BrowserRpcMethodSpec(
             name: 'browser_navigate',
             description: 'Navigate the active tab.',
-            arguments: [BrowserRpcArgumentSpec(name: 'url', type: 'String')],
+            arguments: [
+              BrowserRpcArgumentSpec(name: 'url', type: 'String'),
+              BrowserRpcArgumentSpec(
+                name: 'width',
+                type: 'int',
+                required: false,
+              ),
+            ],
             mutability: 'mutating',
             risk: 'medium',
             requiredCapabilities: ['browser.tabs'],

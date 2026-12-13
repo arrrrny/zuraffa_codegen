@@ -112,6 +112,26 @@ void main() {
       expect(spec.methods.single.requiredCapabilities, ['browser.tabs']);
     });
 
+    test('an explicit empty transports list is not read as both', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'browser_rpc',
+          target: 'BrowserRpc',
+          spec: const {
+            'transports': <String>[],
+            'methods': [
+              {'name': 'ping', 'description': 'Ping.'},
+            ],
+          },
+        ),
+      ) as BrowserRpcPlugin;
+      expect(plugin.spec.transports, isEmpty);
+      expect(
+        plugin.spec.problems,
+        contains(contains('no transport is selected')),
+      );
+    });
+
     test('builds a usecase plugin from a fully specified step', () {
       final plugin = pluginFromStep(
         MakeStep(

@@ -212,9 +212,9 @@ BrowserRpcSpec _browserRpcSpec(MakeStep step) {
     capability: capability,
     version: _trimmed(step.spec['version']) ?? '1.0.0',
     methods: methods,
-    transports: _stringList(step.spec['transports']).isEmpty
-        ? const ['embedded', 'bridge']
-        : _stringList(step.spec['transports']),
+    transports: step.spec.containsKey('transports')
+        ? _stringList(step.spec['transports'])
+        : const ['embedded', 'bridge'],
   );
 }
 

@@ -161,6 +161,10 @@ class BrowserRpcMethodSpec {
           '"$name" declares argument "${argument.name}", which is not a valid '
               'identifier',
       for (final argument in arguments)
+        if (_argumentReserved.contains(argument.name))
+          '"$name" declares argument "${argument.name}", which collides with a '
+              'generated parameter or a Dart keyword',
+      for (final argument in arguments)
         if (argument.type.trim().isEmpty)
           '"$name" declares argument "${argument.name}" with no type',
       for (final argument in arguments)
@@ -195,6 +199,7 @@ class BrowserRpcSpec {
   /// Every reason this declaration cannot be emitted, in the order checked.
   List<String> get problems {
     final seen = <String>{};
+    final seenInvoke = <String>{};
     return [
       if (!_identifier.hasMatch(capability))
         '"$capability" is not a valid capability family (expected a letter '
@@ -204,6 +209,11 @@ class BrowserRpcSpec {
       for (final method in methods)
         if (!seen.add(method.name))
           'method "${method.name}" is declared more than once',
+      for (final method in methods)
+        if (!seenInvoke.add(method.invokeName) ||
+            _reserved.contains(method.invokeName))
+          'method "${method.name}" normalizes to "${method.invokeName}", which '
+              'collides with another method or a reserved client member',
       for (final method in methods) ...method.problems,
       for (final transport in transports)
         if (!_transportNames.contains(transport))
@@ -957,7 +967,11 @@ class _BrowserRpcEmitter {
               ..name = argument.name
               ..named = true
               ..required = argument.required
-              ..type = refer(argument.type),
+              ..type = refer(
+                argument.required
+                    ? argument.type
+                    : _nullableType(argument.type),
+              ),
           ),
         Parameter(
           (q) => q
@@ -1992,6 +2006,12 @@ T? _firstOrNull<T>(Iterable<T> values) {
 /// The kernel context reference every emitted signature carries.
 Reference _zfaContext() => refer('ZfaContext', SpecUrls.zuraffaCore);
 
+/// [type], made nullable unless it already is.
+String _nullableType(String type) {
+  final trimmed = type.trim();
+  return trimmed.endsWith('?') ? trimmed : '$trimmed?';
+}
+
 /// The mutability values a method may declare.
 const List<String> _mutabilities = ['readOnly', 'idempotent', 'mutating'];
 
@@ -2003,6 +2023,24 @@ const List<String> _transportNames = ['embedded', 'bridge'];
 
 /// Members the client seam already declares, so a method cannot shadow them.
 const Set<String> _reserved = {'invoke', 'transport', 'capabilities'};
+
+/// Names a typed extension cannot emit as a named parameter: the `ctx`
+/// parameter it always adds, plus Dart's reserved words and built-in
+/// identifiers.
+const Set<String> _argumentReserved = {..._dartKeywords, 'ctx'};
+
+/// Dart's reserved words and built-in identifiers.
+const Set<String> _dartKeywords = {
+  'abstract', 'as', 'assert', 'async', 'await', 'base', 'break', 'case',
+  'catch', 'class', 'const', 'continue', 'covariant', 'default', 'deferred',
+  'do', 'dynamic', 'else', 'enum', 'export', 'extends', 'extension',
+  'external', 'factory', 'false', 'final', 'finally', 'for', 'Function',
+  'get', 'hide', 'if', 'implements', 'import', 'in', 'interface', 'is',
+  'late', 'library', 'mixin', 'new', 'null', 'of', 'on', 'operator', 'part',
+  'required', 'rethrow', 'return', 'sealed', 'set', 'show', 'static',
+  'super', 'switch', 'sync', 'this', 'throw', 'true', 'try', 'typedef',
+  'var', 'void', 'when', 'while', 'with', 'yield',
+};
 
 /// A valid Dart identifier: a letter, then letters, digits or `_`.
 final RegExp _identifier = RegExp(r'^[A-Za-z][A-Za-z0-9_]*$');
