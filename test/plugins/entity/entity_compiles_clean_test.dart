@@ -99,7 +99,14 @@ void main() {
           fields: const [
             PatternField(name: 'screenId', type: 'String'),
             PatternField(name: 'title', type: 'String'),
+            PatternField(name: 'tags', type: 'List<String>'),
           ],
+          // Both `@ZorphyMock` argument forms must analyze against the real
+          // annotation package (issue #616).
+          mockSeeds: const {
+            'title': MockSeed(preset: 'email'),
+            'tags': MockSeed(example: ['seed-a'], hasExample: true),
+          },
         ),
         // #498: a field typed by a sibling library is only compilable when
         // that library is imported.

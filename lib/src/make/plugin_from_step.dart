@@ -686,6 +686,7 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
       imports: _stringList(spec['imports']),
       schemaVersion: _schemaVersion(spec['schemaVersion'], step),
       migrateWireName: _migrateWireName(spec['migrateWireName'], step),
+      mockSeeds: _mockSeeds(spec['mocks'], step, fields),
     ),
   ];
   final rawHierarchy = spec['hierarchy'];
@@ -710,11 +711,12 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
         );
       }
       final branchKey = _principalKeyComponents(step, raw['principalKey']);
+      final branchFields = _fieldsFrom(raw['fields']);
       entities.add(
         EntitySpec(
           name: name,
           principalKey: branchKey.isEmpty ? null : branchKey,
-          fields: _fieldsFrom(raw['fields']),
+          fields: branchFields,
           intents: _intentsFrom(raw['intents']),
           archetype: _archetypeOf(raw['archetype'] ?? archetype.name),
           path: _outputPath(raw['path'], step) ?? path,
@@ -725,6 +727,7 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
           imports: _stringList(raw['imports']),
           schemaVersion: _schemaVersion(raw['schemaVersion'], step),
           migrateWireName: _migrateWireName(raw['migrateWireName'], step),
+          mockSeeds: _mockSeeds(raw['mocks'], step, branchFields),
         ),
       );
     }
@@ -805,6 +808,74 @@ String? _migrateWireName(Object? raw, MakeStep step) {
 
 /// A Dart identifier: the shape a symbol reference (`#<name>`) accepts.
 final RegExp _dartIdentifier = RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$');
+
+/// The `@ZorphyMock` field hints a spec declares under `mocks`
+/// (zuraffa_codegen#616).
+///
+/// The value is `{ "<field>": "<preset>" }` shorthand or
+/// `{ "<field>": {"preset": …, "example": …} }`. A hint for a field the
+/// archetype does not declare is a usage error: it would annotate nothing and
+/// quietly leave the test unseeded.
+Map<String, MockSeed> _mockSeeds(
+  Object? raw,
+  MakeStep step,
+  List<PatternField> fields,
+) {
+  if (raw == null) return const {};
+  if (raw is! Map) {
+    throw CliUsageException(
+      'spec for "${step.label}" has "mocks" that is not an object',
+    );
+  }
+  final declared = {for (final field in fields) field.name};
+  final seeds = <String, MockSeed>{};
+  for (final entry in raw.entries) {
+    final name = '${entry.key}';
+    if (!declared.contains(name)) {
+      throw CliUsageException(
+        'spec for "${step.label}" declares a mock for "$name", which is not '
+        'one of its fields (${declared.join(', ')})',
+      );
+    }
+    final value = entry.value;
+    if (value is String) {
+      if (value.isEmpty) {
+        throw CliUsageException(
+          'spec for "${step.label}" declares an empty mock preset for "$name"',
+        );
+      }
+      seeds[name] = MockSeed(preset: value);
+      continue;
+    }
+    if (value is! Map) {
+      throw CliUsageException(
+        'spec for "${step.label}" has a mock for "$name" that is '
+        '${value.runtimeType} (expected a preset name or an object with '
+        '"preset"/"example")',
+      );
+    }
+    final preset = value['preset'];
+    if (preset != null && preset is! String) {
+      throw CliUsageException(
+        'spec for "${step.label}" has a mock "preset" for "$name" that is '
+        '${preset.runtimeType} (expected a string)',
+      );
+    }
+    final hasExample = value.containsKey('example');
+    if (preset == null && !hasExample) {
+      throw CliUsageException(
+        'spec for "${step.label}" has a mock for "$name" with neither '
+        '"preset" nor "example"',
+      );
+    }
+    seeds[name] = MockSeed(
+      preset: preset as String?,
+      example: value['example'],
+      hasExample: hasExample,
+    );
+  }
+  return seeds;
+}
 
 /// The `@ZorphyIntent` command types a spec declares.
 List<IntentSpec> _intentsFrom(Object? raw) {
