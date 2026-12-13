@@ -1,0 +1,41 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/plugins/presentation_test/presentation_test_spec.dart';
+
+/// `PresentationTestSpec` derives the generated test path and its registry
+/// import (zuraffa_codegen#637).
+void main() {
+  const spec = PresentationTestSpec(
+    groupName: 'AgentWorkspaceUi',
+    screenPath: 'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
+    registryPath: 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+    registryClass: 'AgentWorkspaceUiCodecRegistry',
+  );
+
+  group('PresentationTestSpec', () {
+    test('mirrors the screen path under test/', () {
+      expect(
+        spec.resolvedOutputPath,
+        'test/presentation/dynamic_ui/agent_workspace_ui_test.dart',
+      );
+    });
+
+    test('an explicit output path wins', () {
+      const explicit = PresentationTestSpec(
+        groupName: 'AgentWorkspaceUi',
+        screenPath:
+            'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
+        registryPath: 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+        registryClass: 'AgentWorkspaceUiCodecRegistry',
+        outputPath: 'test/presentation/custom_test.dart',
+      );
+      expect(explicit.resolvedOutputPath, 'test/presentation/custom_test.dart');
+    });
+
+    test('imports the registry relative to the test file', () {
+      expect(
+        spec.registryImport,
+        '../../../lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+      );
+    });
+  });
+}

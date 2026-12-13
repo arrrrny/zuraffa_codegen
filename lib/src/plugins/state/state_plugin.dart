@@ -39,7 +39,15 @@ class StatePlugin extends ZuraffaCodegenPlugin {
   /// `feature` override and the state pair land in the same directory. Without
   /// a target the plugin is the registry's catalog-only entry and plans
   /// nothing.
-  StatePlugin({this.target, this.entityPath, this.feature});
+  StatePlugin({this.target, this.entityPath, this.feature, this.outputRoot});
+
+  /// The package-relative root the state pair is written under.
+  ///
+  /// Defaults to [VpcFeature.defaultOutputRoot] (`lib/src/features`); a
+  /// `zfa make state --spec '{"outputRoot": "lib/src/presentation"}'` step
+  /// moves the pair beside a controller / view emitted under the same root
+  /// (zuraffa_codegen#637).
+  final String? outputRoot;
 
   /// The entity the state pair is built for, e.g. `'Product'`.
   final String? target;
@@ -85,6 +93,7 @@ class StatePlugin extends ZuraffaCodegenPlugin {
     final feature = VpcFeature(
       entity: entity,
       feature: this.feature ?? snakeCase(entity),
+      outputRoot: outputRoot,
     );
     final files = buildFiles(feature, directory: featureDirectory(feature));
     return GenerationPlan(

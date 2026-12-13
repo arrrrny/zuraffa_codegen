@@ -28,6 +28,8 @@ import '../plugins/browser_rpc/browser_rpc_plugin.dart';
 import '../plugins/cache/cache_plugin.dart';
 import '../plugins/controller/controller_plugin.dart';
 import '../plugins/datasource/datasource_plugin.dart';
+import '../plugins/dynamic_ui/dynamic_ui_plugin.dart';
+import '../plugins/dynamic_ui/dynamic_ui_spec.dart';
 import '../plugins/di/di_plugin.dart';
 import '../plugins/entity/entity_plugin.dart';
 import '../plugins/entity_descriptor.dart';
@@ -37,6 +39,8 @@ import '../plugins/module/module_plugin.dart';
 import '../plugins/package/package_plugin.dart';
 import '../plugins/platform/platform_plugin.dart';
 import '../plugins/presenter/presenter_plugin.dart';
+import '../plugins/presentation_test/presentation_test_plugin.dart';
+import '../plugins/presentation_test/presentation_test_spec.dart';
 import '../plugins/provider/provider_plugin.dart';
 import '../plugins/repository/repository_plugin.dart';
 import '../plugins/route/route_plugin.dart';
@@ -86,6 +90,7 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
         feature: feature == null
             ? null
             : _pathSegment(step, 'feature', feature),
+        outputRoot: _outputRoot(step),
       );
     case 'di':
       return DiPlugin(entities: [_diEntity(step)]);
@@ -160,6 +165,10 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
       return PresenterPlugin(feature: _vpcFeature(step));
     case 'view':
       return ViewPlugin(feature: _vpcFeature(step));
+    case 'dynamic_ui':
+      return DynamicUiPlugin(spec: _dynamicUiSpec(step));
+    case 'test':
+      return PresentationTestPlugin(spec: _presentationTestSpec(step));
     default:
       throw CliUsageException(
         'plugin "${step.plugin}" is not wired for `make` yet',
@@ -554,7 +563,147 @@ VpcFeature _vpcFeature(MakeStep step) {
         : _pathSegment(step, 'feature', feature),
     intents: intents,
     entityPath: _trimmed(step.spec['entityPath']),
+    outputRoot: _outputRoot(step),
   );
+}
+
+/// The package-relative output root a VPC step declares, or `null`.
+String? _outputRoot(MakeStep step) {
+  final raw = step.spec['outputRoot'];
+  if (raw == null) return null;
+  if (raw is! String) {
+    throw CliUsageException(
+      'step "${step.label}" has outputRoot that is not a string',
+    );
+  }
+  return _relativePath(step, 'outputRoot', raw);
+}
+
+/// [value] as a safe package-relative POSIX path.
+///
+/// The path is joined into a filesystem path by the emitter, so it is
+/// validated here: no leading `/`, no `.`/`..` segment and no empty segment.
+/// Anything else could escape the package directory (zuraffa_codegen#637).
+String _relativePath(MakeStep step, String key, String value) {
+  final trimmed = value.trim();
+  // The path is joined into a filesystem path on the host, so a backslash is
+  // a separator there too (Windows): `lib\..\outside` must not pass the
+  // `..` test as one opaque segment.
+  final segments = trimmed.split(RegExp(r'[/\\]'));
+  if (trimmed.isEmpty ||
+      trimmed.startsWith('/') ||
+      trimmed.startsWith(r'\') ||
+      segments.any(
+        (s) =>
+            s.isEmpty ||
+            s == '.' ||
+            s == '..' ||
+            RegExp(r'^[A-Za-z]:').hasMatch(s),
+      )) {
+    throw CliUsageException(
+      'step "${step.label}" has $key "$value", which is not a safe relative '
+      'path: expected segments like lib/src/presentation',
+    );
+  }
+  return trimmed;
+}
+
+/// The dynamic-UI screen one `dynamic_ui:` step declares.
+///
+/// The target names the screen; `root` is the declarative node tree (required),
+/// `screenId` defaults to the snake-case target, and `outputRoot` /
+/// `directory` move the artifacts out of the default
+/// `lib/src/presentation/dynamic_ui`.
+DynamicUiSpec _dynamicUiSpec(MakeStep step) {
+  final target = _requireTarget(step);
+  final rawRoot = step.spec['root'];
+  if (rawRoot is! Map) {
+    throw CliUsageException('step "${step.label}" needs a "root" node object');
+  }
+  final outputRoot = _outputRoot(step) ?? 'lib/src/presentation';
+  final directory = step.spec['directory'] == null
+      ? '$outputRoot/dynamic_ui'
+      : _relativePath(step, 'directory', '${step.spec['directory']}');
+  final rawVersion = step.spec['schemaVersion'];
+  final schemaVersion = rawVersion ?? DynamicUiSpec.writerSchemaVersion;
+  if (schemaVersion is! int ||
+      schemaVersion < 1 ||
+      schemaVersion > DynamicUiSpec.writerSchemaVersion) {
+    throw CliUsageException(
+      'step "${step.label}" has schemaVersion "$rawVersion": expected an '
+      'integer 1..${DynamicUiSpec.writerSchemaVersion}',
+    );
+  }
+  final rawParams = step.spec['initialLocalParams'];
+  if (rawParams != null && rawParams is! Map) {
+    throw CliUsageException(
+      'step "${step.label}" has "initialLocalParams" that is not an object',
+    );
+  }
+  final spec = DynamicUiSpec(
+    screenId: _trimmed(step.spec['screenId']) ?? snakeCase(target),
+    title: _trimmed(step.spec['title']) ?? target,
+    directory: directory,
+    root: Map<String, Object?>.from(rawRoot),
+    schemaVersion: schemaVersion,
+    initialLocalParams: rawParams == null
+        ? const {}
+        : Map<String, Object?>.from(rawParams as Map),
+    registryClassName: _trimmed(step.spec['registryClassName']) == null
+        ? null
+        : _identifierValue(
+            step,
+            'registryClassName',
+            _trimmed(step.spec['registryClassName'])!,
+          ),
+  );
+  try {
+    spec.document();
+  } on FormatException catch (error) {
+    throw CliUsageException('step "${step.label}": ${error.message}');
+  }
+  return spec;
+}
+
+/// The presentation test one `test:` step declares.
+///
+/// `screenPath` and `registryPath` are the artifacts under test (required);
+/// `registryClass` defaults to `<Target>UiCodecRegistry`, `groupName` to
+/// `<Target>Ui`, and `outputPath` to the screen path mirrored under `test/`.
+PresentationTestSpec _presentationTestSpec(MakeStep step) {
+  final target = _requireTarget(step);
+  final screenPath = _requiredPath(step, 'screenPath', suffix: '.json');
+  final registryPath = _requiredPath(step, 'registryPath', suffix: '.dart');
+  final outputPath = step.spec['outputPath'] == null
+      ? null
+      : _requiredPath(step, 'outputPath', suffix: '_test.dart');
+  return PresentationTestSpec(
+    groupName: _trimmed(step.spec['groupName']) ?? '${target}Ui',
+    screenPath: screenPath,
+    registryPath: registryPath,
+    registryClass: _identifierValue(
+      step,
+      'registryClass',
+      _trimmed(step.spec['registryClass']) ?? '${target}UiCodecRegistry',
+    ),
+    outputPath: outputPath,
+  );
+}
+
+/// A required package-relative path spec value ending with [suffix].
+String _requiredPath(MakeStep step, String key, {required String suffix}) {
+  final raw = step.spec[key];
+  if (raw is! String) {
+    throw CliUsageException('step "${step.label}" needs a "$key" path');
+  }
+  final value = _relativePath(step, key, raw);
+  if (!value.endsWith(suffix)) {
+    throw CliUsageException(
+      'step "${step.label}" has $key "$value", which does not end with '
+      '"$suffix"',
+    );
+  }
+  return value;
 }
 
 /// The typed route one `route:` step declares.

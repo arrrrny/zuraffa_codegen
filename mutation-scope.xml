@@ -72,6 +72,8 @@
     <file>lib/src/plugins/controller/controller_plugin.dart</file>
     <file>lib/src/plugins/datasource/datasource_plugin.dart</file>
     <file>lib/src/plugins/di/di_plugin.dart</file>
+    <file>lib/src/plugins/dynamic_ui/dynamic_ui_plugin.dart</file>
+    <file>lib/src/plugins/dynamic_ui/dynamic_ui_spec.dart</file>
     <file>lib/src/plugins/emitter_support.dart</file>
     <file>lib/src/plugins/entity/entity_plugin.dart</file>
     <file>lib/src/plugins/entity/entity_test_emitter.dart</file>
@@ -84,6 +86,8 @@
     <file>lib/src/plugins/module/module_plugin.dart</file>
     <file>lib/src/plugins/package/package_plugin.dart</file>
     <file>lib/src/plugins/platform/platform_plugin.dart</file>
+    <file>lib/src/plugins/presentation_test/presentation_test_plugin.dart</file>
+    <file>lib/src/plugins/presentation_test/presentation_test_spec.dart</file>
     <file>lib/src/plugins/presenter/presenter_plugin.dart</file>
     <file>lib/src/plugins/provider/provider_plugin.dart</file>
     <file>lib/src/plugins/repository/repository_plugin.dart</file>

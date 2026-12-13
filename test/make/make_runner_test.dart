@@ -169,6 +169,46 @@ void main() {
     expect(outcome.diagnostics.join('\n'), isNot(contains('transitive')));
   });
 
+  test('a synthesized dependency inherits the output root', () async {
+    seedConsumerPackage(
+      temp,
+      types: ['UpdateAgent', 'AgentIntent', 'Agent', 'AgentRepository'],
+    );
+    final outcome = await runMake(
+      steps: [
+        MakeStep(
+          plugin: 'view',
+          target: 'Agent',
+          spec: const {
+            'outputRoot': 'lib/src/presentation',
+            'intents': [
+              {
+                'name': 'LoadAgent',
+                'usecase': 'LoadAgentUseCase',
+                'resultType': 'Agent',
+                'slice': 'activeSlice',
+              },
+            ],
+          },
+        ),
+      ],
+      root: temp.path,
+      dryRun: true,
+    );
+    final paths = outcome.operations.map((o) => o.path);
+    expect(paths, contains('lib/src/presentation/agent/agent_view.zfa.dart'));
+    expect(
+      paths,
+      contains('lib/src/presentation/agent/agent_ui_state.zfa.dart'),
+      reason: "the closure's synthesized state follows the step's root",
+    );
+    expect(
+      paths.where((path) => path.contains('lib/src/features/')),
+      isEmpty,
+      reason: 'no sibling may drift back to the default layout',
+    );
+  });
+
   test(
     'a closure reuses an entity already on disk instead of re-emitting it',
     () async {
