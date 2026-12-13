@@ -8,8 +8,19 @@
 /// configuration lives in exactly one place.
 library;
 
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'form_patterns.zorphy.dart';
+
 /// One reactive form's configuration.
-class FormSpec {
+@ZorphyValue()
+final class $FormSpec {
+  /// Creates a form spec over [entity] with the given [debounce] window.
+  const $FormSpec({
+    required this.entity,
+    this.debounce = const Duration(milliseconds: 300),
+  });
+
   /// The clean entity type name the form edits, e.g. `'Product'`.
   ///
   /// The emitted `ZfaFormSlice<T>` is generic over this entity; the name is
@@ -22,10 +33,4 @@ class FormSpec {
   /// A keystroke resets the timer, so only the last edit within [debounce]
   /// triggers the validator — the fifth of the form slice's tracked states.
   final Duration debounce;
-
-  /// Creates a form spec over [entity] with the given [debounce] window.
-  const FormSpec({
-    required this.entity,
-    this.debounce = const Duration(milliseconds: 300),
-  });
 }

@@ -5,6 +5,10 @@
 /// every later stage (dispatch, emission, commit) consumes only this model.
 library;
 
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'decorator_ast.zorphy.dart';
+
 /// The kind of declaration a [DecoratorAST] node describes.
 enum DecoratorKind { classDeclaration, function, method }
 
@@ -29,8 +33,9 @@ class DecoratorAnnotation {
 }
 
 /// One field of an annotated class, as the scanner read it.
-class DecoratorField {
-  const DecoratorField({required this.name, required this.type});
+@ZorphyValue()
+final class $DecoratorField {
+  const $DecoratorField({required this.name, required this.type});
 
   /// The field's source name.
   final String name;
@@ -47,8 +52,9 @@ class DecoratorField {
 /// pass as the class-level ones. [origin] is the source path the node was
 /// scanned from, when one is known: an emitter that must import the annotated
 /// library resolves it against this.
-class DecoratorAST {
-  const DecoratorAST({
+@ZorphyValue()
+final class $DecoratorAST {
+  const $DecoratorAST({
     required this.name,
     required this.decorators,
     this.fields = const [],
@@ -76,7 +82,10 @@ class DecoratorAST {
   /// The source path this node was scanned from, or null for an in-memory
   /// scan. Paths are as the caller spelled them (repo-relative in a pipeline).
   final String? origin;
+}
 
+/// Decorator lookups over a [DecoratorAST].
+extension DecoratorASTLookup on DecoratorAST {
   /// Every decorator name, in source order.
   Iterable<String> get annotationNames => decorators.map((d) => d.name);
 
@@ -101,8 +110,9 @@ class DecoratorAST {
 }
 
 /// One parameter of a [DecoratorMethod], as the scanner read it.
-class DecoratorParameter {
-  const DecoratorParameter({
+@ZorphyValue()
+final class $DecoratorParameter {
+  const $DecoratorParameter({
     required this.name,
     required this.type,
     required this.position,
@@ -120,8 +130,9 @@ class DecoratorParameter {
 
 /// One method of an annotated declaration: its signature plus its own
 /// decorators.
-class DecoratorMethod {
-  const DecoratorMethod({
+@ZorphyValue()
+final class $DecoratorMethod {
+  const $DecoratorMethod({
     required this.name,
     required this.returnType,
     this.parameters = const [],
@@ -140,7 +151,10 @@ class DecoratorMethod {
 
   /// The decorators on this method, in source order.
   final List<DecoratorAnnotation> annotations;
+}
 
+/// Decorator lookups over a [DecoratorMethod].
+extension DecoratorMethodLookup on DecoratorMethod {
   /// Whether [name] decorates this method.
   bool hasAnnotation(String name) =>
       annotations.any((annotation) => annotation.name == name);
