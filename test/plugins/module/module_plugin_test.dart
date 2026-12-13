@@ -23,5 +23,54 @@ void main() {
       // must fail here (mutation gate shard 5).
       expect(plugin.name, 'Module plugin (micro-frontend feature facade)');
     });
+
+    test('defaults the module id to the snake-case name', () {
+      expect(const ModuleSpec(name: 'CatalogBook').resolvedId, 'catalog_book');
+      expect(
+        const ModuleSpec(name: 'CatalogBook', id: 'catalog.v2').resolvedId,
+        'catalog.v2',
+      );
+    });
+
+    test('emits the v8 ZfaModule lifecycle when requested', () {
+      final source = ModulePlugin(
+        module: const ModuleSpec(
+          name: 'Catalog',
+          features: ['product'],
+          dependsOn: ['session'],
+          descriptors: ['Product.descriptor'],
+          lifecycle: true,
+        ),
+      ).emit();
+
+      expect(source, contains('final class CatalogModule extends ZfaModule'));
+      expect(source, contains('const CatalogModule();'));
+      expect(source, contains("String get id => 'catalog';"));
+      expect(
+        source,
+        contains("Set<String> get dependsOn => const {'session'};"),
+      );
+      expect(
+        source,
+        contains('void registerDescriptors(ZfaTypeRegistry registry)'),
+      );
+      expect(source, contains('registry.register(Product.descriptor);'));
+      expect(source, contains('void configure(ZfaBootstrapBuilder builder)'));
+      expect(
+        source,
+        contains('Future<Result<void, AppFailure>> start(ZfaContext context)'),
+      );
+      expect(source, contains('return const Ok<void, AppFailure>(null);'));
+      expect(source, contains('Future<void> stop() async'));
+      expect(source, contains("List<String> features() => ['product']"));
+      expect(parseString(content: source).errors, isEmpty);
+    });
+
+    test('omits the lifecycle when not requested', () {
+      final source = ModulePlugin(module: const ModuleSpec(name: 'Catalog'))
+          .emit();
+      expect(source, isNot(contains('ZfaModule')));
+      expect(source, isNot(contains('registerDescriptors')));
+    });
   });
 }

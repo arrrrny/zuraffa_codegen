@@ -1,10 +1,17 @@
 /// The `zfa app` subcommand (zuraffa_codegen#234, work item W5).
 ///
-/// Reads the consumer application manifest `.zfa.json` and writes the
-/// composition `AppCompositionFactory` plans: the bootstrap, the barrel, the
-/// v8 pubspec and the smoke test. The command is a pure function of the
-/// manifest and the tree, so it is exercised end-to-end against temp
-/// directories.
+/// Reads the consumer manifest `.zfa.json` and writes what the matching
+/// composition plans:
+///
+/// - an application manifest (`{"app": …}`) writes the composition
+///   [AppCompositionFactory] plans: the bootstrap, the barrel, the v8 pubspec
+///   and the smoke test;
+/// - a package manifest (`{"package": …}`) writes the [PackagePlugin] scaffold
+///   (zuraffa_codegen#589);
+/// - a v7 project-defaults document is upgraded first with `--migrate`.
+///
+/// The command is a pure function of the manifest and the tree, so it is
+/// exercised end-to-end against temp directories.
 library;
 
 import 'dart:convert';
@@ -15,6 +22,11 @@ import 'package:path/path.dart' as p;
 import '../app/app_composition_factory.dart';
 import '../app/app_manifest.dart';
 import '../app/pubspec_merge.dart';
+import '../app/zfa_json.dart';
+import '../core/context/file_system.dart';
+import '../core/generation/generation_context.dart';
+import '../core/transaction/file_operation.dart';
+import '../plugins/package/package_plugin.dart';
 import 'cli_runner.dart';
 import 'exit_protocol.dart';
 
@@ -24,7 +36,9 @@ const String appManifestFileName = '.zfa.json';
 /// Builds the `app` command.
 CliCommand appCommand() => CliCommand(
   name: 'app',
-  usage: 'compose an application from .zfa.json (--dry-run to plan only)',
+  usage:
+      'compose an application or package from .zfa.json '
+      '(--dry-run to plan only)',
   configure: (parser) => parser
     ..addFlag(
       'dry-run',
@@ -36,7 +50,17 @@ CliCommand appCommand() => CliCommand(
       negatable: false,
       help: 'compose over files that already exist (pubspec.yaml is merged)',
     )
-    ..addFlag('json', negatable: false, help: 'print the plan as JSON'),
+    ..addFlag('json', negatable: false, help: 'print the plan as JSON')
+    ..addFlag(
+      'migrate',
+      negatable: false,
+      help: 'upgrade a v7 project-defaults .zfa.json to the v8 shape first',
+    )
+    ..addFlag(
+      'package',
+      negatable: false,
+      help: 'migrate into package mode ({"package": …})',
+    ),
   acceptsPositionals: true,
   execute: (results, context) async {
     if (results.rest.isNotEmpty) {
@@ -48,6 +72,8 @@ CliCommand appCommand() => CliCommand(
     final dryRun = results['dry-run'] as bool;
     final force = results['force'] as bool;
     final json = results['json'] as bool;
+    final migrate = results['migrate'] as bool;
+    final packageMode = results['package'] as bool;
     final root = context.cwd ?? CliRunner.defaultCwd();
     final manifestFile = File(p.join(root, appManifestFileName));
     if (!manifestFile.existsSync()) {
@@ -55,19 +81,104 @@ CliCommand appCommand() => CliCommand(
         ..writeln('no $appManifestFileName in "$root"')
         ..writeln(
           ExitProtocol.fixLine(
-            'write $appManifestFileName with an "app" object, or run '
-            '`zfa init <app>` first',
+            'write $appManifestFileName with an "app" or "package" object, '
+            'or run `zfa init <app>` first',
           ),
         );
       return ExitProtocol.usage;
     }
 
-    final AppManifest manifest;
+    Map<String, Object?> document;
     try {
-      manifest = AppManifest.parse(
-        jsonDecode(manifestFile.readAsStringSync()),
-        source: appManifestFileName,
-      );
+      final decoded = jsonDecode(manifestFile.readAsStringSync());
+      if (decoded is! Map<String, Object?>) {
+        throw const FormatException('the document root must be a JSON object');
+      }
+      document = decoded;
+    } on FormatException catch (error) {
+      context.stderr
+        ..writeln('$appManifestFileName: ${error.message}')
+        ..writeln(ExitProtocol.fixLine('fix $appManifestFileName and re-run'));
+      return ExitProtocol.usage;
+    }
+
+    if (!ZfaJsonMigration.isV8(document)) {
+      if (!migrate) {
+        context.stderr
+          ..writeln(
+            '$appManifestFileName is a v7 project-defaults document, '
+            'not a v8 manifest',
+          )
+          ..writeln(
+            ExitProtocol.fixLine(
+              're-run with --migrate to upgrade it '
+              '(v7 "plugins.defaults" -> v8 "app.plugins"/"package")',
+            ),
+          );
+        return ExitProtocol.usage;
+      }
+      final projectName = _pubspecName(root);
+      if (projectName == null) {
+        context.stderr
+          ..writeln(
+            'cannot migrate $appManifestFileName: no "name" in pubspec.yaml',
+          )
+          ..writeln(
+            ExitProtocol.fixLine(
+              'add a "name:" to pubspec.yaml, or write a v8 manifest by hand',
+            ),
+          );
+        return ExitProtocol.usage;
+      }
+      document = ZfaJsonMigration(
+        name: projectName,
+        packageMode: packageMode,
+      ).migrate(document);
+      if (!dryRun) {
+        manifestFile.writeAsStringSync(
+          const JsonEncoder.withIndent('  ').convert(document),
+        );
+      }
+    }
+
+    final List<FileOperation> operations;
+    final String displayName;
+    final String? persistence;
+    final String? packageModeId;
+    try {
+      if (document.containsKey('app') && document.containsKey('package')) {
+        throw const FormatException(
+          'the manifest declares both "app" and "package"; keep exactly one',
+        );
+      }
+      if (document.containsKey('package')) {
+        final package = PackageManifest.parse(
+          document,
+          source: appManifestFileName,
+        );
+        final plan =
+            await PackagePlugin(
+              package: PackageSpec(name: package.name, mode: package.mode),
+            ).plan(
+              GenerationContext.create(
+                root: root,
+                fileSystem: FileSystem.create(root: root),
+              ),
+            );
+        operations = plan.operations;
+        displayName = package.name;
+        persistence = null;
+        packageModeId = package.mode;
+      } else {
+        final manifest = AppManifest.parse(
+          document,
+          source: appManifestFileName,
+        );
+        operations = const AppCompositionFactory().emit(manifest).operations;
+        displayName = manifest.name;
+        persistence = manifest.persistence.name;
+        packageModeId = null;
+      }
     } on FormatException catch (error) {
       context.stderr
         ..writeln(error.message)
@@ -75,22 +186,32 @@ CliCommand appCommand() => CliCommand(
       return ExitProtocol.usage;
     }
 
-    final composition = const AppCompositionFactory().emit(manifest);
-    final planned = composition.operations.map((operation) => operation.path);
+    final planned = operations.map((operation) => operation.path);
 
     if (json) {
       context.stdout.writeln(
-        jsonEncode({
-          'app': manifest.name,
-          'persistence': manifest.persistence.name,
-          'files': planned.toList()..sort(),
-          'dryRun': dryRun,
-        }),
+        jsonEncode(
+          packageModeId == null
+              ? {
+                  'app': displayName,
+                  'persistence': persistence,
+                  'files': planned.toList()..sort(),
+                  'dryRun': dryRun,
+                }
+              : {
+                  'package': displayName,
+                  'mode': packageModeId,
+                  'files': planned.toList()..sort(),
+                  'dryRun': dryRun,
+                },
+        ),
       );
     } else {
+      final detail = packageModeId == null
+          ? ' ($persistence)'
+          : ' (package: $packageModeId)';
       context.stdout.writeln(
-        '${dryRun ? 'would compose' : 'composing'} ${manifest.name} '
-        '(${manifest.persistence.name}):',
+        '${dryRun ? 'would compose' : 'composing'} $displayName$detail:',
       );
       for (final path in planned) {
         context.stdout.writeln('  $path');
@@ -99,7 +220,7 @@ CliCommand appCommand() => CliCommand(
     if (dryRun) return ExitProtocol.success;
 
     final existing = [
-      for (final operation in composition.operations)
+      for (final operation in operations)
         if (File(p.join(root, operation.path)).existsSync()) operation.path,
     ];
     if (existing.isNotEmpty && !force) {
@@ -116,7 +237,7 @@ CliCommand appCommand() => CliCommand(
     // Plan every write before writing any: a pubspec the merge cannot edit
     // leaves the tree untouched instead of half-composed.
     final writes = <(String, String)>[];
-    for (final operation in composition.operations) {
+    for (final operation in operations) {
       final target = File(p.join(root, operation.path));
       var content = operation.content!;
       if (operation.path == 'pubspec.yaml' && target.existsSync()) {
@@ -144,9 +265,23 @@ CliCommand appCommand() => CliCommand(
       target.writeAsStringSync(content);
     }
     context.stdout.writeln(
-      'wrote ${composition.operations.length} files; next: dart pub get && '
-      'dart test test/app_smoke_test.dart',
+      packageModeId == null
+          ? 'wrote ${operations.length} files; next: dart pub get && '
+                'dart test test/app_smoke_test.dart'
+          : 'wrote ${operations.length} files; next: dart pub get',
     );
     return ExitProtocol.success;
   },
 );
+
+/// The `name` a pubspec.yaml at [root] declares, or `null` when the file is
+/// absent, unreadable, or carries no string name.
+String? _pubspecName(String root) {
+  final pubspec = File(p.join(root, 'pubspec.yaml'));
+  if (!pubspec.existsSync()) return null;
+  final match = RegExp(
+    r'^name:\s*([A-Za-z0-9_]+)\s*$',
+    multiLine: true,
+  ).firstMatch(pubspec.readAsStringSync());
+  return match?.group(1);
+}
