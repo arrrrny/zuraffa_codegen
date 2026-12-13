@@ -14,6 +14,10 @@ abstract final class SpecUrls {
   /// Layer 1 — the kernel descriptors and runtime.
   static const String zuraffaCore = 'package:zuraffa_core/zuraffa_core.dart';
 
+  /// Layer 1 — the kernel's testing surface: test doubles, proofs and the
+  /// conformance suites (`MockScenarioPolicy`, `VirtualClock`, …).
+  static const String zuraffaCoreTesting = 'package:zuraffa_core/testing.dart';
+
   /// The zorphy v3 annotations (`@ZorphyEntity`, `ZorphyField<T, V>`, …).
   static const String zorphyAnnotation =
       'package:zorphy_annotation/zorphy_annotation.dart';
@@ -41,6 +45,11 @@ abstract final class SpecLibrary {
   /// A symbol from Layer 1 (`package:zuraffa_core/zuraffa_core.dart`).
   static Reference zuraffaCore(String symbol) =>
       refer(symbol, SpecUrls.zuraffaCore);
+
+  /// A symbol from the kernel's testing surface
+  /// (`package:zuraffa_core/testing.dart`).
+  static Reference zuraffaCoreTesting(String symbol) =>
+      refer(symbol, SpecUrls.zuraffaCoreTesting);
 
   /// A symbol from the zorphy annotations library.
   static Reference zorphyAnnotation(String symbol) =>

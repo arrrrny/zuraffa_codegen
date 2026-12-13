@@ -9,12 +9,14 @@
 /// For every configured capability it plans a
 /// `data/providers/mock_<capability>_provider.dart` whose
 /// `Mock<Capability>Provider` implements `<Capability>Service` with scripted
-/// responses, [VirtualClock] latency simulation and deterministic [AppFailure]
-/// injection. Emission is 100% `package:code_builder`, zero `*Impl` suffix.
+/// responses selected by a [MockScenarioPolicy], [ZfaVirtualClock] latency
+/// simulation and deterministic [AppFailure] injection. Emission is 100%
+/// `package:code_builder`, zero `*Impl` suffix.
 library;
 
 import 'package:code_builder/code_builder.dart';
 
+import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
@@ -163,7 +165,7 @@ final class MockPlugin extends ZuraffaCodegenPlugin {
     final latencyMethod = method(
       name: 'simulateLatency',
       returns: refer('Future<void>'),
-      body: 'return _clock.advance(_latency);',
+      body: 'return _clock.sleep(_latency);',
     );
 
     final failMethod = method(
@@ -188,18 +190,75 @@ final class MockPlugin extends ZuraffaCodegenPlugin {
       body: 'return this;',
     );
 
+    // The scripted outcome of one call: the selected [MockScenarioPolicy]
+    // decides nominal, empty or typed-failure results. A done [ZfaContext] is
+    // returned as its typed failure, never thrown, so the method honors the
+    // `Result<T, AppFailure>` port contract.
+    final respondMethod = Method((b) {
+      b.name = 'respond';
+      b.types.add(refer('T'));
+      b.returns = refer('Future<Result<T, AppFailure>>');
+      b.modifier = MethodModifier.async;
+      // Named parameters live in `optionalParameters`; `required` is what
+      // renders them inside `{...}` as `required`.
+      b.optionalParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'happyPath'
+            ..type = refer('T')
+            ..named = true
+            ..required = true,
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'empty'
+            ..type = refer('T')
+            ..named = true
+            ..required = true,
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'context'
+            ..type = refer('ZfaContext')
+            ..named = true
+            ..required = true,
+        ),
+      ]);
+      b.body = Code(r'''
+final abort = context.abortFailure;
+if (abort != null) {
+  return Result<T, AppFailure>.err(abort);
+}
+await simulateLatency();
+return switch (policy) {
+  MockScenarioPolicy.happyPath => Result<T, AppFailure>.ok(happyPath),
+  MockScenarioPolicy.empty => Result<T, AppFailure>.ok(empty),
+  MockScenarioPolicy.failure => Result<T, AppFailure>.err(
+    AppFailure.unexpected(message: 'scripted mock failure'),
+  ),
+  MockScenarioPolicy.timeout => Result<T, AppFailure>.err(
+    AppFailure.timeout(message: 'scripted mock timeout'),
+  ),
+  MockScenarioPolicy.cancelled => Result<T, AppFailure>.err(
+    AppFailure.cancelled(message: 'scripted mock cancellation'),
+  ),
+};''');
+    });
+
     return Library((b) {
-      b.directives.add(
-        Directive.import('package:zuraffa/zuraffa.dart', as: 'zfa'),
-      );
+      // The mock speaks the kernel's runtime vocabulary unprefixed and its
+      // testing surface (`MockScenarioPolicy`, `VirtualClock`) directly.
+      b.directives.add(Directive.import(SpecUrls.zuraffa));
+      b.directives.add(Directive.import(SpecUrls.zuraffaCoreTesting));
       b.body.add(
         finalClass(
           name: 'Mock${capability}Provider',
           fields: [
-            finalField(name: '_clock', type: refer('VirtualClock')),
+            finalField(name: '_clock', type: refer('ZfaVirtualClock')),
             finalField(name: '_latency', type: refer('Duration')),
+            finalField(name: 'policy', type: refer('MockScenarioPolicy')),
           ],
-          methods: [latencyMethod, failMethod, asServiceMethod],
+          methods: [latencyMethod, failMethod, asServiceMethod, respondMethod],
           implements: [refer(service)],
           constructors: [
             Constructor((c) {
@@ -215,6 +274,15 @@ final class MockPlugin extends ZuraffaCodegenPlugin {
                   (p) => p
                     ..name = '_latency'
                     ..toThis = true,
+                ),
+              );
+              c.optionalParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = 'policy'
+                    ..named = true
+                    ..toThis = true
+                    ..defaultTo = const Code('MockScenarioPolicy.happyPath'),
                 ),
               );
             }),

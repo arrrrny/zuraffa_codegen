@@ -148,7 +148,7 @@ String _gatePathFor(String plugin) =>
 
 /// The gates that exist today. Lowering this number is how a gate gets deleted
 /// without anyone noticing; raising it is the point of the rule.
-const int _gateFloor = 10;
+const int _gateFloor = 11;
 
 /// The store-adapter conformance gates that exist today (issue #401):
 /// `in_memory`, `sqlite` and `file_wal`. `hive` is out of scope (ZFA013).
@@ -158,6 +158,7 @@ const List<String> _gateFloorExamples = <String>[
   'entity',
   'form',
   'i18n',
+  'mock',
   'repository',
   'route',
   'skin',
