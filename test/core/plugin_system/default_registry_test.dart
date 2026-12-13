@@ -51,6 +51,7 @@ void main() {
         'mock',
         'module',
         'package',
+        'platform',
         'provider',
         'repository',
         'datasource',

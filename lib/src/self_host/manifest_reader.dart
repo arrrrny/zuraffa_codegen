@@ -301,6 +301,7 @@ final class ManifestReader {
     'ZfaSignalBuilder',
     'ZuraffaAppRunner',
     'FlutterUncaughtErrorBridge',
+    'ZfaScope',
   ];
 
   /// The single owner of the Layer 3 runtime dependency boundary
@@ -325,7 +326,10 @@ final class ManifestReader {
   static const Map<String, String> kRuntimeDependencies = <String, String>{
     'crypto': '^3.0.0',
     'http': '^1.2.0',
-    'sqlite3': '^2.9.0',
+    // sqlite3 3.x loads SQLite through Dart build hooks and deprecates
+    // `dispose()` in favor of `close()` (arrrrny/zuraffa_codegen#594): the
+    // emitted adapter calls `close()`, so the floor is the 3.x major.
+    'sqlite3': '^3.0.0',
     'uuid': '^4.0.0',
   };
 

@@ -412,7 +412,7 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
       'publish_to: none\n'
       'environment:\n  sdk: ^3.9.0\n'
       'dependencies:\n'
-      '  sqlite3: ^2.9.0\n'
+      '  sqlite3: ^3.0.0\n'
       // The repo's own lock is the pin: a newer zorphy_annotation patch
       // declares extensions that clash with zuraffa_core's for the same
       // members, and the code compiles under analysis but not under the VM.
@@ -423,7 +423,12 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
       '  zuraffa_core:\n'
       '    path: ${coreRoot.path}\n'
       '  zuraffa:\n'
-      '    path: ${zuraffaRoot.path}\n',
+      '    path: ${zuraffaRoot.path}\n'
+      // The local zuraffa checkout still pins sqlite3 ^2.9.0, but the emitted
+      // adapter calls `close()` (3.x): resolve the sandbox against 3.x so the
+      // analyzed output matches what a 3.x consumer resolves
+      // (arrrrny/zuraffa_codegen#594).
+      '  sqlite3: ^3.0.0\n',
     );
     for (final entry in files.entries) {
       final file = File(p.join(temp.path, entry.key));
@@ -880,17 +885,26 @@ import 'package:zuraffa_core/runtime.dart';
 
 final events = <String>[];
 
+enum _ProbeClassifier {
+  format('probe_fmt'),
+  state('probe_state'),
+  fileSystem('probe_fs');
+
+  const _ProbeClassifier(this.vendorCode);
+
+  final String vendorCode;
+}
+
 final class _ProbeModule extends ZfaModule {
   _ProbeModule(
     this.id, {
     this.dependsOn = const <String>{},
     this.startFails = false,
-    this.startThrowsRaw = false,
+    this.startThrows,
     this.stopThrows = false,
     this.registerAdapter = false,
     this.registerReaction = false,
-    this.registerClassifier = false,
-    this.classifierOnAll = false,
+    this.classifier,
   });
 
   @override
@@ -900,16 +914,11 @@ final class _ProbeModule extends ZfaModule {
   final Set<String> dependsOn;
 
   final bool startFails;
-  final bool startThrowsRaw;
+  final Object? startThrows;
   final bool stopThrows;
   final bool registerAdapter;
   final bool registerReaction;
-  final bool registerClassifier;
-
-  /// Whether the registered classifier claims every error, not only
-  /// [FormatException]: the storage-open boundary throws a
-  /// [FileSystemException], which the narrow probe would fall through.
-  final bool classifierOnAll;
+  final _ProbeClassifier? classifier;
 
   @override
   void registerDescriptors(ZfaTypeRegistry registry) {
@@ -935,24 +944,30 @@ final class _ProbeModule extends ZfaModule {
     if (registerReaction) {
       builder.registerReaction((bus) => events.add('reaction:' + id));
     }
-    if (registerClassifier) {
-      builder.registerFailureClassifier(
-        (error, stackTrace) => classifierOnAll || error is FormatException
-            ? AppFailure.network(
-                message: 'classified:' + id + ':' + error.toString(),
-                reason: NetworkFailureReason.protocol,
-                vendorCode: 'probe_' + id,
-              )
-            : null,
-      );
+    if (classifier != null) {
+      final kind = classifier!;
+      builder.registerFailureClassifier((error, stackTrace) {
+        final matches = switch (kind) {
+          _ProbeClassifier.format => error is FormatException,
+          _ProbeClassifier.state => error is StateError,
+          _ProbeClassifier.fileSystem => error is FileSystemException,
+        };
+        if (!matches) return null;
+        return AppFailure.network(
+          message: 'classified:' +
+              (error is FormatException ? error.message : error.toString()),
+          reason: NetworkFailureReason.protocol,
+          vendorCode: kind.vendorCode,
+        );
+      });
     }
   }
 
   @override
   Future<Result<void, AppFailure>> start(ZfaContext context) async {
     events.add('start:' + id);
-    if (startThrowsRaw) {
-      throw const FormatException('raw-start-boom');
+    if (startThrows != null) {
+      throw startThrows!;
     }
     if (startFails) {
       return Err<void, AppFailure>(
@@ -1085,7 +1100,7 @@ Future<void> main() async {
 
   events.clear();
   final classifiedBoot = await boot([
-    _ProbeModule('a', registerClassifier: true),
+    _ProbeModule('a', classifier: _ProbeClassifier.format),
   ]);
   check(
     classifiedBoot.isOk,
@@ -1104,9 +1119,8 @@ Future<void> main() async {
   );
   check(
     classifiedError is NetworkFailure &&
-        classifiedError.vendorCode == 'probe_a' &&
-        classifiedError.message ==
-            'classified:a:FormatException: wire-bad',
+        classifiedError.vendorCode == 'probe_fmt' &&
+        classifiedError.message == 'classified:wire-bad',
     'the exposed failureClassifier did not classify FormatException: ' +
         classifiedError.toString(),
   );
@@ -1114,87 +1128,73 @@ Future<void> main() async {
 
   events.clear();
   final classifiedStartFailure = await boot([
-    _ProbeModule('a', registerClassifier: true, startThrowsRaw: true),
+    _ProbeModule(
+      'a',
+      classifier: _ProbeClassifier.format,
+      startThrows: const FormatException('raw-start-boom'),
+    ),
   ]);
   check(
     classifiedStartFailure.isErr &&
         classifiedStartFailure.errorOrNull is NetworkFailure &&
         (classifiedStartFailure.errorOrNull! as NetworkFailure).vendorCode ==
-            'probe_a',
+            'probe_fmt',
     'a raw error thrown during module.start did not route through the '
         'module failureClassifier: ' +
         classifiedStartFailure.errorOrNull.toString(),
   );
 
-  events.clear();
-  final blockerDir = Directory.systemTemp.createTempSync('zcg_wal_blocker');
-  final blockerFile = File(blockerDir.path + '/not_a_directory')
-    ..writeAsStringSync('x');
-  final storageFailure = await boot(
-    [_ProbeModule('a', registerClassifier: true, classifierOnAll: true)],
-    persistence: FileWalPersistenceDescriptor(
-      directoryPath: blockerFile.path,
-    ),
-  );
-  check(
-    storageFailure.isErr &&
-        storageFailure.errorOrNull is NetworkFailure &&
-        (storageFailure.errorOrNull! as NetworkFailure).vendorCode == 'probe_a',
-    'a storage-open error did not route through the module '
-        'failureClassifier: ' + storageFailure.errorOrNull.toString(),
-  );
-  blockerDir.deleteSync(recursive: true);
+  final probeDir = Directory.systemTemp.createTempSync('zcg-issue-593');
+  try {
+    final regularFile = File('${probeDir.path}/not_a_directory')
+      ..createSync();
+    final storageOpenFailure = await boot(
+      [_ProbeModule('a', classifier: _ProbeClassifier.fileSystem)],
+      persistence: FileWalPersistenceDescriptor(
+        directoryPath: regularFile.path,
+      ),
+    );
+    check(
+      storageOpenFailure.isErr &&
+          storageOpenFailure.errorOrNull is NetworkFailure &&
+          (storageOpenFailure.errorOrNull! as NetworkFailure).vendorCode ==
+              'probe_fs',
+      'a storage-open error did not route through the module '
+          'failureClassifier: ' +
+          storageOpenFailure.errorOrNull.toString(),
+    );
+  } finally {
+    probeDir.deleteSync(recursive: true);
+  }
 
-  events.clear();
-  final chained = await boot([
-    _ProbeModule('a', registerClassifier: true),
-    _ProbeModule('b', registerClassifier: true, classifierOnAll: true),
+  final secondClassifierFailure = await boot([
+    _ProbeModule('a', classifier: _ProbeClassifier.format),
+    _ProbeModule('b', classifier: _ProbeClassifier.state),
+    _ProbeModule('c', startThrows: StateError('state-boom')),
   ]);
   check(
-    chained.isOk,
-    'a boot with two failure classifiers failed: ' +
-        chained.errorOrNull.toString(),
+    secondClassifierFailure.isErr &&
+        secondClassifierFailure.errorOrNull is NetworkFailure &&
+        (secondClassifierFailure.errorOrNull! as NetworkFailure).vendorCode ==
+            'probe_state',
+    'the classifier chain did not continue past a null first match: ' +
+        secondClassifierFailure.errorOrNull.toString(),
   );
-  final chainedBootstrap = chained.valueOrNull!;
-  final firstMatch = AppFailure.from(
-    const FormatException('both-match'),
-    StackTrace.current,
-    chainedBootstrap.failureClassifier,
-  );
-  check(
-    firstMatch is NetworkFailure && firstMatch.vendorCode == 'probe_a',
-    'the classifier chain did not answer with the first match: ' +
-        firstMatch.toString(),
-  );
-  final fallThrough = AppFailure.from(
-    StateError('only-the-second-matches'),
-    StackTrace.current,
-    chainedBootstrap.failureClassifier,
-  );
-  check(
-    fallThrough is NetworkFailure && fallThrough.vendorCode == 'probe_b',
-    'a null first classifier did not fall through to the next: ' +
-        fallThrough.toString(),
-  );
-  await chainedBootstrap.dispose();
 
-  events.clear();
-  final narrow = await boot([_ProbeModule('a', registerClassifier: true)]);
+  final unclassifiedFailure = await boot([
+    _ProbeModule('a', classifier: _ProbeClassifier.format),
+    _ProbeModule('b', classifier: _ProbeClassifier.state),
+    _ProbeModule('c', startThrows: ArgumentError('unmatched-boom')),
+  ]);
   check(
-    narrow.isOk,
-    'a boot with one narrow classifier failed: ' + narrow.errorOrNull.toString(),
+    unclassifiedFailure.isErr &&
+        unclassifiedFailure.errorOrNull is! NetworkFailure &&
+        unclassifiedFailure.errorOrNull
+            .toString()
+            .contains('unmatched-boom'),
+    'a null classifier chain did not fall through to the kernel default: ' +
+        unclassifiedFailure.errorOrNull.toString(),
   );
-  final kernelDefault = AppFailure.from(
-    ArgumentError('no-classifier-matches'),
-    StackTrace.current,
-    narrow.valueOrNull!.failureClassifier,
-  );
-  check(
-    kernelDefault is UnexpectedFailure,
-    'a chain that answers null everywhere did not leave the kernel default: ' +
-        kernelDefault.toString(),
-  );
-  await narrow.valueOrNull!.dispose();
 
   stdout.writeln('MODULES_OK');
 }

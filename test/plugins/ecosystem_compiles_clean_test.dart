@@ -63,6 +63,14 @@ void main() {
       'module.dart': ModulePlugin(
         module: const ModuleSpec(name: 'Catalog', features: ['product']),
       ).emit(),
+      'module_lifecycle.dart': ModulePlugin(
+        module: const ModuleSpec(
+          name: 'Catalog',
+          features: ['product'],
+          dependsOn: ['session'],
+          lifecycle: true,
+        ),
+      ).emit(),
       'package.dart': PackagePlugin(
         package: const PackageSpec(name: 'ledger', mode: 'zfa.package_mode'),
       ).emit(),

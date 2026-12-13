@@ -6,7 +6,7 @@
   (ZCG-005..ZCG-013) widens <target> as its emitters land with paired tests.
   ZCG-005 (issue #39) adds the domain & data layer factories and plugins: the
   two-axis Entity/UseCase/Repository->DataSource & Service->Provider emitters.
-  The gate is fail-closed: --strict succeeds only at survivedCount == 0.
+  The gate is fail-closed: strict mode succeeds only at survivedCount == 0.
 
   The pattern & shared reference builders are intentionally not listed as
   targets: they declare no `==`/`!=`/boolean operator for a mutant to flip, so
@@ -28,6 +28,7 @@
     <file>lib/src/app/app_composition_factory.dart</file>
     <file>lib/src/app/app_manifest.dart</file>
     <file>lib/src/app/pubspec_merge.dart</file>
+    <file>lib/src/app/zfa_json.dart</file>
     <file>lib/src/cli/app_command.dart</file>
     <file>lib/src/cli/catalog_command.dart</file>
     <file>lib/src/cli/proof_header_skew.dart</file>
@@ -77,6 +78,7 @@
     <file>lib/src/plugins/mock/mock_plugin.dart</file>
     <file>lib/src/plugins/module/module_plugin.dart</file>
     <file>lib/src/plugins/package/package_plugin.dart</file>
+    <file>lib/src/plugins/platform/platform_plugin.dart</file>
     <file>lib/src/plugins/presenter/presenter_plugin.dart</file>
     <file>lib/src/plugins/provider/provider_plugin.dart</file>
     <file>lib/src/plugins/repository/repository_plugin.dart</file>
