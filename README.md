@@ -89,8 +89,11 @@ dart run zuraffa_codegen:zfa proof check
 # Gate a project: dart pub get + analyze + test
 dart run zuraffa_codegen:zfa verify
 
-# Emit (or verify) the Layer 3 zuraffa + zuraffa_flutter packages
-dart run zuraffa_codegen:zfa self-host
+# Emit and verify the Layer 3 zuraffa + zuraffa_flutter packages in lockstep
+dart run zuraffa_codegen:zfa self-host --all
+
+# Find removed v7 symbols in your app and print their v8 replacements
+dart run zuraffa_codegen:zfa migrate --path .
 ```
 
 `test/release/readme_samples_test.dart` runs `catalog --json` and `proof check`
@@ -106,12 +109,19 @@ suites (`test/cli/init_command_test.dart`, `test/cli/verify_command_test.dart`,
 |---|---|
 | `app` | Compose from `.zfa.json`: an application (`{"app": …}` — bootstrap, barrel, v8 pubspec, smoke test), a package (`{"package": …}`), or a v7 project-defaults document with `--migrate`. |
 | `catalog` | List the symbols a build can emit (`--json` for machine output). |
-| `doctor` | Run the proof chain + three-layer skew health check. |
+| `doctor` | Run the proof chain + three-layer skew health check, and report removed v7 symbols with their v8 replacements (`--strict` makes them part of the verdict). |
 | `entity migrate <E> --from <n> --to <m>` | Emit a wire migration for an entity. |
 | `init <app> [--with-flutter]` | Scaffold a compiling, `zfa verify`-clean starter app. |
+| `migrate [--path <dir>] [--json]` | Scan a tree for removed v7 symbols and print each one's v8 replacement (drift exit when any is found). |
 | `proof check\|boundary\|skew` | Audit trust boundaries, receipts and layer skew. |
-| `self-host` | Emit or verify the Layer 3 `zuraffa` + `zuraffa_flutter` packages. |
+| `self-host [emit\|verify] [--all]` | Emit or verify the Layer 3 `zuraffa` + `zuraffa_flutter` packages; `--all` emits, strictly verifies and lockstep-checks both against the pinned `zuraffa_core`. |
 | `verify` | Gate a project: `dart pub get` + `analyze` + `test`. |
+
+Migrating from v7? [`docs/capability-ports.md`](docs/capability-ports.md)
+documents the v8 capability-port shape (`*Service` + trailing `ZfaContext` +
+`Result<T, AppFailure>`) and the `ZfaStreamUseCase` progress-streaming pattern
+for transport libraries; `zfa migrate` lists the removed symbols and their
+replacements.
 
 ## Quick reference (validated by `package:snippets`)
 
