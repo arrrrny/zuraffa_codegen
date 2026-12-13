@@ -108,5 +108,10 @@ import 'package:zuraffa/zuraffa.dart';
 
 class Product implements ZorphyEntityBase<Object> {
   const Product();
+
+  // `zorphy_annotation` 3.7.0 requires the wire encoder on the base, with the
+  // recursion policy across a generic hop. The stub carries no fields.
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      const <String, Object?>{};
 }
 ''';

@@ -560,6 +560,11 @@ import 'package:zuraffa/zuraffa.dart';
 
 class Product implements ZorphyEntityBase<Object> {
   const Product();
+
+  // `zorphy_annotation` 3.7.0 requires the wire encoder on the base, with the
+  // recursion policy across a generic hop. The stub carries no fields.
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      const <String, Object?>{};
 }
 ''';
 
@@ -585,5 +590,13 @@ class GetProductUseCase {
 
 class LoadProductIntent implements ZorphyIntentBase {
   const LoadProductIntent();
+
+  // 3.7.0 requires both members on an intent. A stand-in has no payload, so it
+  // encodes an empty map and reports a fixed digest — stable, which is the only
+  // property the interface actually promises.
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      const <String, Object?>{};
+
+  String intentDigest() => 'LoadProductIntent';
 }
 ''';

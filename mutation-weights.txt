@@ -30,6 +30,7 @@ lib/src/core/builder/patterns/theme_patterns.dart 0
 lib/src/core/builder/patterns/usecase_patterns.dart 5
 lib/src/core/builder/patterns/vpc_patterns.dart 1
 lib/src/core/builder/shared/entity_key.dart 9
+lib/src/core/builder/shared/kernel_barrels.dart 9
 lib/src/core/builder/shared/zfa_references.dart 3
 lib/src/core/context/file_system.dart 3
 lib/src/core/errors/zfa_misuse_error.dart 0

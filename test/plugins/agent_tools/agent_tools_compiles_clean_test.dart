@@ -171,8 +171,14 @@ String _intentPart(AgentToolSpec tool) {
     constructor,
     '',
     if (declarations.isNotEmpty) ...[declarations.join('\n\n'), ''],
-    '  Map<String, Object?> toWire() => <String, Object?>{'
-        '${wireMap.join(', ')}};',
+    // `zorphy_annotation` 3.7.0: `toWire` carries the recursion policy across a
+    // generic hop, and `ZorphyIntentBase` declares `intentDigest()` over the
+    // intent's own name plus its payload.
+    '  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => '
+        '<String, Object?>{${wireMap.join(', ')}};',
+    '',
+    '  String intentDigest() =>'
+        " ZorphyIntentDigest.compute('${tool.intentName}', toWire());",
     '',
     '  static ZorphyBoundaryResult<${tool.intentName}> fromWire(',
     '    Map<String, Object?> wire, {',
