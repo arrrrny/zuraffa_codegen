@@ -111,6 +111,39 @@ void main() {
       );
     });
 
+    test('imports a shared use-case library once for two intents', () {
+      const shared = VpcFeature(
+        entity: 'AgentSessionDocument',
+        feature: 'agent',
+        outputRoot: 'lib/src/presentation',
+        intents: [
+          VpcIntent(
+            name: 'PromptAgent',
+            usecase: 'PromptAgentUseCase',
+            resultType: 'AgentSessionDocument',
+            slice: 'activeSlice',
+            usecasePath: 'lib/src/domain/usecases/agent/agent_use_cases.dart',
+          ),
+          VpcIntent(
+            name: 'CancelAgent',
+            usecase: 'CancelAgentUseCase',
+            resultType: 'AgentSessionDocument',
+            slice: 'activeSlice',
+            usecasePath: 'lib/src/domain/usecases/agent/agent_use_cases.dart',
+          ),
+        ],
+      );
+
+      final source = ControllerPlugin().emitController(shared);
+      expect(
+        "import '../../domain/usecases/agent/agent_use_cases.dart';".allMatches(
+          source,
+        ),
+        hasLength(1),
+        reason: 'a duplicate import fails analyze on the generated controller',
+      );
+    });
+
     test('derives the use-case import from the feature use-case root', () {
       const withRoot = VpcFeature(
         entity: 'AgentSessionDocument',
