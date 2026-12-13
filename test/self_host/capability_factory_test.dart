@@ -835,6 +835,11 @@ const String _schedulerProofScript = r'''
 import 'dart:async';
 import 'dart:io';
 
+// The proof drives `ZfaVirtualClock`, which `zuraffa_core` 8.0.0-dev.34 keeps
+// in the testing barrel rather than the runtime surface (kernel #294/#302),
+// while `ClockService` — the seam `ClockSchedulerProvider` takes — stays in the
+// runtime barrel. The script straddles both, so it imports both.
+import 'package:zuraffa_core/testing.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'package:l3_scheduler_proof/src/capabilities/clock_scheduler_provider.dart';
