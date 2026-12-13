@@ -23,7 +23,9 @@ import '../plugins/agent_tools/agent_tools_plugin.dart';
 import '../plugins/di/di_plugin.dart';
 import '../plugins/entity/entity_plugin.dart';
 import '../plugins/entity_descriptor.dart';
+import '../plugins/module/module_plugin.dart';
 import '../plugins/package/package_plugin.dart';
+import '../plugins/platform/platform_plugin.dart';
 import '../plugins/repository/repository_plugin.dart';
 import '../plugins/state/state_plugin.dart';
 import '../plugins/usecase/usecase_plugin.dart';
@@ -67,6 +69,24 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
         package: PackageSpec(
           name: _packageName(step),
           mode: _trimmed(step.spec['mode']) ?? PackageSpec.defaultMode,
+        ),
+      );
+    case 'module':
+      return ModulePlugin(
+        module: ModuleSpec(
+          name: _requireTarget(step),
+          features: _stringList(step.spec['features']),
+          id: _trimmed(step.spec['id']),
+          dependsOn: _stringList(step.spec['dependsOn']),
+          descriptors: _stringList(step.spec['descriptors']),
+          lifecycle: _boolFlag(step, 'lifecycle'),
+        ),
+      );
+    case 'platform':
+      return PlatformPlugin(
+        platform: PlatformSpec(
+          name: _requireTarget(step),
+          channel: _trimmed(step.spec['channel']),
         ),
       );
     default:

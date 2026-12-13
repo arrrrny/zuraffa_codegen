@@ -20,6 +20,7 @@ import 'package:zuraffa_codegen/src/plugins/i18n/i18n_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/mock/mock_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/module/module_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/package/package_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/platform/platform_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/presenter/presenter_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/provider/provider_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/repository/repository_plugin.dart';
@@ -70,6 +71,7 @@ PluginRegistry zfaDefaultRegistry() {
       ),
     ),
     SkeletonPlugin(skeleton: const SkeletonSpec(name: 'example')),
+    PlatformPlugin(platform: const PlatformSpec(name: 'example')),
     I18nPlugin(
       spec: const I18nSpec(className: 'AppStrings', defaultLocale: 'en'),
     ),

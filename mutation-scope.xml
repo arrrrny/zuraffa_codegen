@@ -77,6 +77,7 @@
     <file>lib/src/plugins/mock/mock_plugin.dart</file>
     <file>lib/src/plugins/module/module_plugin.dart</file>
     <file>lib/src/plugins/package/package_plugin.dart</file>
+    <file>lib/src/plugins/platform/platform_plugin.dart</file>
     <file>lib/src/plugins/presenter/presenter_plugin.dart</file>
     <file>lib/src/plugins/provider/provider_plugin.dart</file>
     <file>lib/src/plugins/repository/repository_plugin.dart</file>
