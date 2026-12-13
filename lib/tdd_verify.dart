@@ -173,12 +173,21 @@ Verification runAudit({
         evidence: cyclePath,
       ));
     }
-    if (b.test.isNotEmpty && !_exists(p.join(repoRoot, b.test))) {
-      findings.add((
-        severity: 'HIGH',
-        text: '${b.id} traces to a missing test',
-        evidence: b.test,
-      ));
+    if (b.test.isNotEmpty) {
+      final testPath = p.join(repoRoot, b.test);
+      if (!_exists(testPath)) {
+        findings.add((
+          severity: 'HIGH',
+          text: '${b.id} traces to a missing test',
+          evidence: b.test,
+        ));
+      } else if (p.extension(b.test) != '.dart') {
+        findings.add((
+          severity: 'MED',
+          text: '${b.id} traces to a non-Dart artifact',
+          evidence: b.test,
+        ));
+      }
     }
   }
 
@@ -930,8 +939,10 @@ List<String> _cells(String line) => line
 
 /// Parse a Dart test file and confirm it asserts behavior (AST, never regex).
 /// Returns true when at least one `expect`/`assert`/`test` invocation is present.
+/// A non-Dart artifact (a shell script, a JSON fixture) parses with diagnostics
+/// and is evidence-less, never a crash.
 bool dartTestAsserts(String source) {
-  final unit = parseString(content: source).unit;
+  final unit = parseString(content: source, throwIfDiagnostics: false).unit;
   var found = false;
   void walk(AstNode node) {
     if (node is MethodInvocation &&

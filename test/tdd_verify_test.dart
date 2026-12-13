@@ -87,6 +87,44 @@ void main() {
     expect(dartTestAsserts('void main() { assert(true); }'), isTrue);
   });
 
+  test('dartTestAsserts treats a non-Dart artifact as evidence-less, never '
+      'a crash', () {
+    expect(dartTestAsserts('#!/bin/sh\nexit 0\n'), isFalse);
+  });
+
+  test('a test column naming an existing non-Dart artifact is a typed '
+      'finding, never a parse crash', () {
+    _git(ws, ['init', '-q', '-b', 'main']);
+    _git(ws, ['config', 'user.email', 'test@example.com']);
+    _git(ws, ['config', 'user.name', 'Test']);
+    _commit(ws, 'chore: fixture');
+    _write(ws, 'tool/check_provenance.sh', '#!/bin/sh\nexit 0\n');
+    final list = File(p.join(featureDir, 'tdd/test-list.md'));
+    list.writeAsStringSync(
+      '${list.readAsStringSync()}\n'
+      '| U129 | The provenance check finds stale receipts | FR-049 | example '
+      '| DONE | `tool/check_provenance.sh` |\n',
+    );
+    final log = File(p.join(featureDir, 'tdd/cycle-log.md'));
+    log.writeAsStringSync(
+      '${log.readAsStringSync()}\n'
+      '## Cycle 9: U129\n'
+      '- red: dart test tool/check_provenance.sh -> command not found\n',
+    );
+    _commit(ws, 'feat: add provenance row');
+
+    final r = runAudit(
+      repoRoot: ws.path,
+      featureDir: featureDir,
+      modifiers: (quick: true, deep: false, branch: false, noTasks: false),
+      verifiedAtOverride: 'deadbeef',
+      writeReport: false,
+      writeTasks: false,
+    );
+
+    expect(r.findings.map((f) => f.text), contains(contains('non-Dart')));
+  });
+
   test('criteria coverage ignores trace labels that are not real AC ids', () {
     // A bogus / N/A trace must not count as coverage past criteria_total.
     final list = File(p.join(featureDir, 'tdd/test-list.md'));
