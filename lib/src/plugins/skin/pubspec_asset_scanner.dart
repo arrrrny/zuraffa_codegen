@@ -59,8 +59,9 @@ class PubspecAssetScanner {
     final source = await _read(fileSystem);
     final document = _parse(source);
     final flutter = document['flutter'];
-    if (flutter is! Map)
+    if (flutter is! Map) {
       return const SkinSpec(declared: [], assets: [], fonts: []);
+    }
 
     final declared = <SkinAssetDeclaration>[];
     final assets = <SkinAsset>[];
