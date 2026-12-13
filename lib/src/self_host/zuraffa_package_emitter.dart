@@ -38,6 +38,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_codegen/src/version.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/durable_storage_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/kernel_barrels.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
@@ -79,6 +80,8 @@ final class ZuraffaPackageEmitter {
   List<FileOperation> emit(
     Manifest manifest, {
     Set<SelfHostAxis> axes = SelfHostAxis.all,
+    List<PersistenceMechanism> persistenceMechanisms =
+        PersistenceMechanism.values,
   }) {
     final files = <String, String>{};
     final coreVersion = manifest.coreVersion;
@@ -99,7 +102,13 @@ final class ZuraffaPackageEmitter {
       );
     }
     if (axes.contains(SelfHostAxis.persistence)) {
-      _addAll(files, const PersistenceFactory().emit(coreVersion: coreVersion));
+      _addAll(
+        files,
+        const PersistenceFactory().emit(
+          coreVersion: coreVersion,
+          mechanisms: persistenceMechanisms,
+        ),
+      );
     }
     if (axes.contains(SelfHostAxis.link)) {
       _addAll(files, const LinkFactory().emit(coreVersion: coreVersion));
@@ -110,6 +119,7 @@ final class ZuraffaPackageEmitter {
         const DiBootstrapFactory().emit(
           spec: _kAxisSpec,
           coreVersion: coreVersion,
+          durableBackends: _durableBackendsFor(persistenceMechanisms),
         ),
       );
     }
@@ -143,6 +153,26 @@ final class ZuraffaPackageEmitter {
         FileOperation.create(path: path, content: files[path]!),
     ];
   }
+
+  /// The durable storage backends a persistence selection implies
+  /// (zuraffa_codegen#619).
+  ///
+  /// The store-adapter mechanisms and the durable-runtime backends are
+  /// distinct artifacts (`Q8`), but they share one selection: `sqlite` selects
+  /// both the sqlite store adapter and `SqliteDurableStorage`; `file_wal`
+  /// selects the WAL store adapter and `JsonlDurableStorage`; `in_memory` and
+  /// `hive` carry no durable file backend (the kernel's in-memory doubles need
+  /// none, and the hive descriptor is refused by the bootstrap). A selection
+  /// that names neither durable-bearing mechanism emits no durable storage and
+  /// every durable arm throws a typed unsupported-backend failure.
+  static Set<DurableStorageBackend> _durableBackendsFor(
+    List<PersistenceMechanism> mechanisms,
+  ) => <DurableStorageBackend>{
+    if (mechanisms.contains(PersistenceMechanism.sqlite))
+      DurableStorageBackend.sqlite,
+    if (mechanisms.contains(PersistenceMechanism.fileWal))
+      DurableStorageBackend.jsonl,
+  };
 
   /// The one axis specification the DI-bootstrap and testing factories emit
   /// against, declared once (issue #172, the follow-up nit on
@@ -379,6 +409,15 @@ final class ZuraffaPackageEmitter {
               .nonNulls
               .toList(growable: false)
         : const <String>[];
+    // The durable acceptance drives `ZfaVirtualClock`, which the kernel moved
+    // into its testing barrel on 8.0.0-dev.34 (kernel #294/#302). From there
+    // on the clock is reachable only through `package:zuraffa_testing.dart`,
+    // which the testing axis emits: a selection without that axis cannot run
+    // the durable acceptance, so it is omitted rather than emitted against a
+    // barrel that is not there (zuraffa_codegen#619).
+    final proofInTesting = proofMachineryLivesInTesting(manifest.coreVersion);
+    final hasTestingAxis = axes.contains(SelfHostAxis.testing);
+    final emitDurableAcceptance = !proofInTesting || hasTestingAxis;
     final lines = <String>[
       _header(manifest.coreVersion),
       '',
@@ -387,10 +426,12 @@ final class ZuraffaPackageEmitter {
       // barrels (#553), so importing them here too is an `unnecessary_import`
       // under `--fatal-infos`.
       "import '${SpecUrls.zuraffa}';",
-      // The durable acceptance below drives `ZfaVirtualClock`, which the kernel
-      // keeps in its testing barrel from 8.0.0-dev.34 on (kernel #294/#302).
-      if (proofMachineryLivesInTesting(manifest.coreVersion))
-        "import 'package:zuraffa_core/testing.dart';",
+      // Testing symbols come through the facade's own testing barrel, never a
+      // direct `package:zuraffa_core/testing.dart` import: a Layer 3 consumer
+      // sees one facade surface, and the direct kernel import is what the
+      // facade exists to hide (zuraffa_codegen#619).
+      if (proofInTesting && hasTestingAxis)
+        "import 'package:zuraffa/zuraffa_testing.dart';",
       '',
       'void main() {',
       "  test('the facade exposes the curated core surface', () {",
@@ -402,9 +443,12 @@ final class ZuraffaPackageEmitter {
         for (final probe in probes) '    $probe',
         '  });',
       ],
-      _kDurableTests,
-      '}',
-      _kDurableSupport,
+      if (emitDurableAcceptance) ...[
+        _kDurableTests,
+        '}',
+        _kDurableSupport,
+      ] else
+        '}',
       '',
     ];
     return lines.join('\n');

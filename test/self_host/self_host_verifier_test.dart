@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_verifier.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
@@ -402,6 +403,91 @@ void main() {
         zuraffaDir: zuraffaDir.path,
         zuraffaFlutterDir: zuraffaFlutterDir.path,
         strict: true,
+      );
+
+      expect(result.ok, isFalse);
+      expect(
+        result.drifted,
+        contains('zuraffa/lib/src/persistence/in_memory_store_datasource.dart'),
+      );
+    });
+  });
+
+  /// `--persistence` grading (zuraffa_codegen#619): a backend outside the
+  /// stated selection is neither expected nor drift, exactly like an
+  /// unselected axis.
+  group('SelfHostVerifier --persistence selection', () {
+    const withoutSqlite = <PersistenceMechanism>[
+      PersistenceMechanism.inMemory,
+      PersistenceMechanism.hive,
+      PersistenceMechanism.fileWal,
+    ];
+
+    Future<void> seed(List<PersistenceMechanism> mechanisms) async {
+      for (final op in ZuraffaPackageEmitter().emit(
+        manifest,
+        persistenceMechanisms: mechanisms,
+      )) {
+        final file = File('${zuraffaDir.path}/${op.path}');
+        await file.parent.create(recursive: true);
+        await file.writeAsString(op.content!);
+      }
+      for (final op in ZuraffaFlutterPackageEmitter().emit(manifest)) {
+        final file = File('${zuraffaFlutterDir.path}/${op.path}');
+        await file.parent.create(recursive: true);
+        await file.writeAsString(op.content!);
+      }
+    }
+
+    test('a matching narrowed emit verifies clean', () async {
+      await seed(withoutSqlite);
+
+      final result = await SelfHostVerifier().verify(
+        manifest: manifest,
+        zuraffaDir: zuraffaDir.path,
+        zuraffaFlutterDir: zuraffaFlutterDir.path,
+        strict: true,
+        persistenceMechanisms: withoutSqlite,
+      );
+
+      expect(result.ok, isTrue, reason: 'drifted: ${result.drifted}');
+    });
+
+    test('strict tolerates a leftover backend outside the selection', () async {
+      await seed(withoutSqlite);
+      // A file the previous all-backend emission left behind.
+      final sqlite = {
+        for (final op in ZuraffaPackageEmitter().emit(manifest))
+          op.path: op.content!,
+      }['lib/src/persistence/sqlite_store_datasource.dart']!;
+      final leftover = File(
+        '${zuraffaDir.path}/lib/src/persistence/sqlite_store_datasource.dart',
+      );
+      await leftover.parent.create(recursive: true);
+      await leftover.writeAsString(sqlite);
+
+      final result = await SelfHostVerifier().verify(
+        manifest: manifest,
+        zuraffaDir: zuraffaDir.path,
+        zuraffaFlutterDir: zuraffaFlutterDir.path,
+        strict: true,
+        persistenceMechanisms: withoutSqlite,
+      );
+
+      expect(result.ok, isTrue, reason: 'drifted: ${result.drifted}');
+    });
+
+    test('a backend file missing from the selection is drift', () async {
+      await seed(withoutSqlite);
+      File(
+        '${zuraffaDir.path}/lib/src/persistence/in_memory_store_datasource.dart',
+      ).deleteSync();
+
+      final result = await SelfHostVerifier().verify(
+        manifest: manifest,
+        zuraffaDir: zuraffaDir.path,
+        zuraffaFlutterDir: zuraffaFlutterDir.path,
+        persistenceMechanisms: withoutSqlite,
       );
 
       expect(result.ok, isFalse);

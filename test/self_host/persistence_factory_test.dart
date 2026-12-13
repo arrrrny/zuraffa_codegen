@@ -1467,6 +1467,62 @@ Future<void> watcherFailureIsolated() async {
       );
     });
   });
+
+  group('PersistenceMechanism selection', () {
+    test('parses a comma-separated backend selection by wire name', () {
+      expect(
+        PersistenceMechanism.parseSelection('in_memory, hive'),
+        <PersistenceMechanism>[
+          PersistenceMechanism.inMemory,
+          PersistenceMechanism.hive,
+        ],
+      );
+      expect(
+        PersistenceMechanism.parseSelection('file_wal,sqlite'),
+        <PersistenceMechanism>[
+          PersistenceMechanism.fileWal,
+          PersistenceMechanism.sqlite,
+        ],
+      );
+      expect(PersistenceMechanism.values.map((m) => m.wireName), <String>[
+        'in_memory',
+        'hive',
+        'sqlite',
+        'file_wal',
+      ]);
+    });
+
+    test('rejects an empty or unknown backend instead of dropping it', () {
+      expect(
+        () => PersistenceMechanism.parseSelection('sqlite,redis'),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('unknown persistence backend "redis"'),
+          ),
+        ),
+      );
+      expect(
+        () => PersistenceMechanism.parseSelection('sqlite,,hive'),
+        throwsFormatException,
+      );
+      expect(
+        () => PersistenceMechanism.parseSelection(''),
+        throwsFormatException,
+      );
+    });
+
+    test('a duplicate backend collapses to its first occurrence', () {
+      expect(
+        PersistenceMechanism.parseSelection('sqlite,hive,sqlite'),
+        <PersistenceMechanism>[
+          PersistenceMechanism.sqlite,
+          PersistenceMechanism.hive,
+        ],
+      );
+    });
+  });
 }
 
 /// Whether [path] is one of the three mechanism-backed persistence adapters
