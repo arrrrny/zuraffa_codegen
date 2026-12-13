@@ -131,11 +131,13 @@ List<ScaffoldFile> scaffoldFiles(String appName, {bool withFlutter = false}) {
   ];
   if (withFlutter) {
     files.add(ScaffoldFile('lib/main.dart', _flutterMain(appName)));
+    files.add(ScaffoldFile('lib/app.dart', _app()));
     files.add(
       ScaffoldFile('test/widget_test.dart', _flutterWidgetTest(appName)),
     );
   } else {
     files.add(ScaffoldFile('lib/main.dart', _dartMain(appName)));
+    files.add(ScaffoldFile('lib/app.dart', _app()));
   }
   files.add(ScaffoldFile('test/seed_test.dart', _seedTest(appName)));
   return files;
@@ -171,7 +173,8 @@ version: 0.1.0
 environment:
   sdk: $emittedSdkConstraint
 dependencies:
-$flutterDep  zuraffa_core: ^$layerLine
+$flutterDep  zuraffa: ^$layerLine
+  zuraffa_core: ^$layerLine
   zorphy: $scaffoldZorphyConstraint
   zorphy_annotation: $scaffoldZorphyConstraint
 dev_dependencies:
@@ -210,25 +213,60 @@ The next command is `zfa make --all --from chain.yaml`.
 ''';
 
 String _dartMain(String appName) =>
-    '''import 'package:zuraffa_core/zuraffa_core.dart';
+    '''import 'app.dart';
 
 /// The $appName entrypoint.
 ///
-/// A Zuraffa app is a composition of use cases behind a [ZfaContext]; this
-/// starter wires the kernel and runs one [Result]-returning call so the
-/// generated app compiles and `zfa verify` passes out of the box. The seeded
-/// feature under `lib/src/domain/` is produced by `zfa make`.
+/// The composition root boots once, wires the container and releases the
+/// storage handle on exit. The seeded feature under `lib/src/domain/` is
+/// produced by `zfa make`.
 Future<void> main() async {
-  final context = ZfaContext.root();
-  final result = await _greet(context);
-  result.fold(
-    (message) => print(message),
-    (failure) => print('failed: \${failure.message}'),
-  );
+  final booted = await App.boot();
+  final app = booted.valueOrNull;
+  if (app == null) {
+    print('failed: \${booted.errorOrNull!.message}');
+    return;
+  }
+  print('hello from $appName');
+  await app.dispose();
 }
+''';
 
-Future<Result<String, AppFailure>> _greet(ZfaContext context) async {
-  return Result<String, AppFailure>.ok('hello from $appName');
+/// The composition root: one `ZuraffaBootstrap` and the `ZfaContainer` it
+/// wires, with no service locator.
+///
+/// Everything it names is reached through the `zuraffa` facade, so the
+/// scaffold is also a proof that the curated barrel carries the bootstrap
+/// surface an application needs.
+String _app() => '''import 'package:zuraffa/zuraffa.dart';
+
+/// The application composition root.
+final class App {
+  const App({required this.bootstrap});
+
+  /// The booted application root.
+  final ZuraffaBootstrap bootstrap;
+
+  /// The typed container the bootstrap built.
+  ZfaContainer get container => bootstrap.container;
+
+  /// Boots the application root.
+  static Future<Result<App, AppFailure>> boot() async {
+    final booted = await ZuraffaBootstrap.run(
+      descriptors: const <ZorphyEntityDescriptor>[],
+      persistence: const ZfaPersistenceDescriptor.inMemory(),
+    );
+    final failure = booted.errorOrNull;
+    if (failure != null) {
+      return Result<App, AppFailure>.err(failure);
+    }
+    return Result<App, AppFailure>.ok(
+      App(bootstrap: booted.valueOrNull!),
+    );
+  }
+
+  /// Releases the bootstrap's modules and storage handle.
+  Future<void> dispose() => bootstrap.dispose();
 }
 ''';
 
