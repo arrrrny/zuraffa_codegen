@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/make_command.dart';
 
+import '../../core/builder/factories/locked_zorphy_annotation.dart';
 import '../../support/zuraffa_core_gate.dart';
 
 /// Compiles-clean gate for the use-case emitter (AGENTS.md rules 4 and 15 /
@@ -523,7 +524,10 @@ Directory _consumerPackage(Directory coreRoot, {List<String>? only}) {
         'environment:\n'
         '  sdk: ^3.13.0\n'
         'dependencies:\n'
-        '  zorphy_annotation: ^3.3.1\n'
+        // The annotation the fixture source is written against is the one this
+        // checkout locks: a caret admits every later 3.x and lets a new
+        // annotation release drift this gate red without a repo line changing.
+        '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
         '  zuraffa_core: ^8.0.0-dev.16\n'
         'dev_dependencies:\n'
         '  test:\n'

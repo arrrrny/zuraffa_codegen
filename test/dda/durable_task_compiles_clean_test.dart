@@ -8,6 +8,8 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/ast_scanner.dart';
 import 'package:zuraffa_codegen/src/dda/plugins/durable/durable_dda_plugin.dart';
 
+import '../core/builder/factories/locked_zorphy_annotation.dart';
+
 /// Compiles-clean gate for the declarative durable-task plugin (AGENTS.md
 /// rule 4 / rule 15, issue #232).
 ///
@@ -316,12 +318,12 @@ ZfaTaskPhase<int, int> probeTypedPhase() => ZfaTaskPhase.typed<int>(
       'publish_to: none\n'
       'environment:\n  sdk: ^3.9.0\n'
       'dependencies:\n'
-      // Pinned to the annotation line the fixture source below is written
-      // against: `toWire({int depth, int maxDepth})` and
-      // `ZorphyIntentBase.intentDigest()` are the 3.7.0 surface. A floating
-      // `^3.3.4` is what let a new annotation release drift this gate red
+      // Pinned to the annotation this checkout locks, the surface the fixture
+      // source below is written against: `toWire({int depth, int maxDepth})`
+      // and `ZorphyIntentBase.intentDigest()`. A caret (`^3.3.4`, then
+      // `^3.7.0`) is what let a new annotation release drift this gate red
       // without a single line of this repo changing.
-      '  zorphy_annotation: ^3.7.0\n'
+      '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
       '  zuraffa_core:\n'
       '    path: ${coreRoot.path}\n',
     );

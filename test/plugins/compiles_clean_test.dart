@@ -539,6 +539,7 @@ String _fixtureSource() {
   for (final part in parts) {
     for (final line in part.split('\n')) {
       if (line.startsWith('import ')) {
+        if (_isUnmaterializedSiblingImport(line)) continue;
         imports.add(line);
       } else if (!line.startsWith('part ')) {
         // A merged unit is not the spec library: its `part` directive would
@@ -550,6 +551,18 @@ String _fixtureSource() {
   }
 
   return [...imports, '', ...body, _stubs].join('\n');
+}
+
+/// Whether [importLine] points at a generated sibling this merged unit does
+/// not materialize: the controller and view reference their colocated
+/// `<feature>_ui_state.zfa.dart` part and the feature's use-case library, and
+/// [_stubs] declares those symbols inline instead. Same reasoning as the
+/// dropped `part` directives in [_fixtureSource] (issue #546).
+bool _isUnmaterializedSiblingImport(String importLine) {
+  final uri = RegExp(r"^import '([^']+)';").firstMatch(importLine)?.group(1);
+  if (uri == null) return false;
+  return uri.endsWith('_ui_state.zfa.dart') ||
+      uri.contains('/domain/usecases/');
 }
 
 /// The entity library the state parts import, materialized at the path
