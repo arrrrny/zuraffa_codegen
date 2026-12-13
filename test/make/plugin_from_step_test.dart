@@ -804,6 +804,32 @@ void main() {
       expect(root.replaySafe, isTrue);
     });
 
+    test('parses declared intent names from the make spec (issue #633)', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'AgentSessionIntent',
+          spec: const {
+            'archetype': 'intent',
+            'intentName': 'agentSession',
+            'hierarchy': [
+              {
+                'name': 'SessionStarted',
+                'implements': 'AgentSessionIntent',
+                'intentName': 'sessionStarted',
+                'intents': [
+                  {'name': 'Focus', 'intentName': 'sessionFocus'},
+                ],
+              },
+            ],
+          },
+        ),
+      ) as EntityPlugin;
+      expect(plugin.entities.first.intentName, 'agentSession');
+      expect(plugin.entities[1].intentName, 'sessionStarted');
+      expect(plugin.entities[1].intents.single.intentName, 'sessionFocus');
+    });
+
     test('parses a branch intent from the make spec', () {
       final plugin = pluginFromStep(
         MakeStep(

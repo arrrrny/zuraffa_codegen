@@ -1,0 +1,150 @@
+import 'package:code_builder/code_builder.dart';
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
+import 'package:zuraffa_codegen/src/plugins/entity/intent_test_emitter.dart';
+
+void main() {
+  const emitter = IntentTestEmitter();
+
+  String emit(List<IntentTestTarget> nodes) => CodeBuilderFactory.emit(
+    Library(
+      (b) => b
+        ..body.add(
+          Method(
+            (m) => m
+              ..name = 'main'
+              ..body = Block(
+                (block) => block..statements.addAll(emitter.groups(nodes)),
+              ),
+          ),
+        ),
+    ),
+  );
+
+  const root = IntentTestTarget(
+    name: 'AgentSessionIntent',
+    root: 'AgentSessionIntent',
+    discriminator: 'kind',
+    intentName: 'agentSession',
+  );
+  const started = IntentTestTarget(
+    name: 'SessionStarted',
+    root: 'AgentSessionIntent',
+    discriminator: 'kind',
+    implementsType: 'AgentSessionIntent',
+    intentName: 'sessionStarted',
+    replaySafe: true,
+    fields: [PatternField(name: 'id', type: 'String')],
+  );
+  const ended = IntentTestTarget(
+    name: 'SessionEnded',
+    root: 'AgentSessionIntent',
+    discriminator: 'kind',
+    implementsType: 'AgentSessionIntent',
+    replaySafe: true,
+  );
+
+  test('groups the hierarchy under its root', () {
+    final content = emit([root, started, ended]);
+    expect(content, contains("group('AgentSessionIntent'"));
+    expect(content, isNot(contains("group('SessionStarted'")));
+  });
+
+  test('pins the root wire contract from the root descriptor', () {
+    final content = emit([root, started]);
+    expect(
+      content,
+      contains(
+        "expect(AgentSessionIntent.descriptor.intentName, 'agentSession')",
+      ),
+    );
+    expect(
+      content,
+      contains('expect(AgentSessionIntent.descriptor.replaySafe, false)'),
+    );
+    expect(
+      content,
+      contains("expect(AgentSessionIntent.descriptor.discriminator, 'kind')"),
+    );
+  });
+
+  test('round-trips every leaf through the sealed root', () {
+    final content = emit([root, started, ended]);
+    expect(content, contains('AgentSessionIntent.fromWire(intent.toWire())'));
+    expect(content, contains('isA<SessionStarted>()'));
+    expect(content, contains('isA<SessionEnded>()'));
+    expect(content, contains("expect(value.intentName, 'sessionStarted')"));
+    expect(content, contains('expect(value.replaySafe, true)'));
+    expect(
+      content,
+      contains('expect(value.intentDigest(), intent.intentDigest())'),
+    );
+  });
+
+  test('falls back to the class name for an undeclared intent name', () {
+    final content = emit([root, ended]);
+    expect(content, contains("expect(value.intentName, 'SessionEnded')"));
+    expect(
+      content,
+      contains("expect(SessionEnded.descriptor.intentName, 'SessionEnded')"),
+    );
+  });
+
+  test('rejects a wire map without the discriminator', () {
+    final content = emit([root, started]);
+    expect(content, contains("wire.remove('kind')"));
+    expect(
+      content,
+      contains('expect(AgentSessionIntent.fromWire(wire).isOk, isFalse)'),
+    );
+  });
+
+  test('a standalone intent is its own root and leaf', () {
+    const standalone = IntentTestTarget(
+      name: 'Ping',
+      root: 'Ping',
+      discriminator: 'kind',
+      replaySafe: true,
+    );
+    final content = emit([standalone]);
+    expect(content, contains("group('Ping'"));
+    expect(content, contains('Ping.fromWire(intent.toWire())'));
+    expect(content, contains('isA<Ping>()'));
+  });
+
+  test('a dispatch node that is not a leaf gets no round-trip row', () {
+    const middle = IntentTestTarget(
+      name: 'SessionLifecycle',
+      root: 'AgentSessionIntent',
+      discriminator: 'kind',
+      implementsType: 'AgentSessionIntent',
+    );
+    const leaf = IntentTestTarget(
+      name: 'SessionStarted',
+      root: 'AgentSessionIntent',
+      discriminator: 'kind',
+      implementsType: 'SessionLifecycle',
+    );
+    final content = emit([root, middle, leaf]);
+    expect(content, isNot(contains('isA<SessionLifecycle>()')));
+    expect(content, contains('isA<SessionStarted>()'));
+  });
+
+  test('a node whose payload occupies both registry names loses its '
+      'descriptor rows', () {
+    const shadowed = IntentTestTarget(
+      name: 'Shadowed',
+      root: 'Shadowed',
+      discriminator: 'kind',
+      fields: [PatternField(name: 'descriptor', type: 'String')],
+    );
+    final content = emit([shadowed]);
+    expect(content, isNot(contains('Shadowed.descriptor')));
+    expect(content, contains('isA<Shadowed>()'));
+  });
+
+  test('emission is deterministic', () {
+    expect(emit([root, started, ended]), emit([root, started, ended]));
+  });
+}

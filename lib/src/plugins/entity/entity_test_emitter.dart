@@ -28,6 +28,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/builder/patterns/common_patterns.dart';
+import 'intent_test_emitter.dart';
 
 /// One domain entity the paired test pins.
 class EntityTestTarget {
@@ -72,6 +73,10 @@ class EntityTestEmitter {
   /// Creates the emitter.
   const EntityTestEmitter();
 
+  /// Emits the boundary groups of an intent hierarchy declared in the same
+  /// library (issue #633).
+  final IntentTestEmitter _intentEmitter = const IntentTestEmitter();
+
   /// The test path paired with the entity library at [entityPath].
   ///
   /// AGENTS.md rule 11 pairs `lib/src/<path>.dart` with `test/<path>_test.dart`,
@@ -103,6 +108,7 @@ class EntityTestEmitter {
   Library emitLibrary({
     required String entityPath,
     required List<EntityTestTarget> entities,
+    List<IntentTestTarget> intents = const [],
     String? packageName,
     bool flutter = false,
   }) {
@@ -131,6 +137,7 @@ class EntityTestEmitter {
                 (block) => block
                   ..statements.addAll([
                     for (final entity in entities) _group(entity),
+                    ..._intentEmitter.groups(intents),
                   ]),
               ),
           ),

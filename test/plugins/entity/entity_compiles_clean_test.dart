@@ -285,6 +285,118 @@ Map<String, Object?> migrateProfile(Map<String, Object?> raw, int fromVersion) {
     );
   }, timeout: const Timeout(Duration(minutes: 5)));
 
+  test('the emitted intent boundary test compiles AND passes against real '
+      'zorphy output', () async {
+    final zorphyAnnotationRoot = _packageRoot('zorphy_annotation');
+    final testRoot = _packageRoot('test');
+    if (zorphyAnnotationRoot == null || testRoot == null) {
+      markTestSkipped(
+        'zorphy_annotation or test package root not resolvable from '
+        'package_config.json — the gate needs the resolved packages',
+      );
+      return;
+    }
+
+    // Checked-in REAL zorphy output for the exact specs below (issue #633),
+    // regenerated only when zorphy's intent surface moves: the gate then fails
+    // on the drift, which is the point.
+    final generatedPart = File(
+      'test/fixtures/intent_gate/agent_session_intent.zorphy.dart',
+    ).readAsStringSync();
+    const path = 'lib/src/intent/agent_session_intent.dart';
+    final plugin = EntityPlugin(
+      entities: const [
+        EntitySpec(
+          name: 'AgentSessionIntent',
+          archetype: ZorphyArchetype.intent,
+          path: path,
+          discriminator: 'kind',
+          intentName: 'agentSession',
+          explicitSubTypes: ['SessionStarted', 'SessionEnded'],
+          fields: [PatternField(name: 'sessionId', type: 'String')],
+        ),
+        EntitySpec(
+          name: 'SessionStarted',
+          archetype: ZorphyArchetype.intent,
+          path: path,
+          implementsType: 'AgentSessionIntent',
+          intentName: 'sessionStarted',
+          replaySafe: true,
+          fields: [PatternField(name: 'id', type: 'String')],
+        ),
+        EntitySpec(
+          name: 'SessionEnded',
+          archetype: ZorphyArchetype.intent,
+          path: path,
+          implementsType: 'AgentSessionIntent',
+          intentName: 'sessionEnded',
+          replaySafe: true,
+          fields: [PatternField(name: 'reason', type: 'String')],
+        ),
+      ],
+    );
+    final plan = await plugin.plan(
+      GenerationContext.create(fileSystem: InMemoryFileSystem()),
+    );
+    final files = <String, String>{
+      'pubspec.yaml':
+          'name: intent_gate\n'
+          'environment:\n'
+          '  sdk: ^3.13.0\n'
+          'dependencies:\n'
+          '  zorphy_annotation:\n'
+          '    path: ${zorphyAnnotationRoot.path}\n'
+          'dev_dependencies:\n'
+          '  test:\n'
+          '    path: ${testRoot.path}\n',
+      '${path.substring(0, path.length - 5)}.zorphy.dart': generatedPart,
+      // zorphy#1093: the generated root descriptor carries an unused `tag`
+      // local. It is zorphy's output, not this emitter's, so the gate ignores
+      // that one diagnostic instead of reading it as a failure of the test.
+      'analysis_options.yaml':
+          'analyzer:\n'
+          '  errors:\n'
+          '    unused_local_variable: ignore\n',
+      for (final operation in plan.operations)
+        operation.path: operation.content!,
+    };
+
+    const processes = LocalZfaProcessManager();
+    final report = await PooledCompilesCleanGate(
+      processes: processes,
+      workspace: temp,
+      concurrency: 1,
+      fixtureTimeout: const Duration(seconds: 240),
+    ).run([CompilesCleanFixture(name: 'intent_test', files: files)]);
+
+    final outcome = report.outcomes.single;
+    expect(
+      outcome.pubGet?.exitCode,
+      0,
+      reason: 'dart pub get failed:\n${outcome.pubGet?.stderr}',
+    );
+    expect(
+      outcome.analyze?.exitCode,
+      0,
+      reason:
+          'emitted intent test does not compile:\n${outcome.analyze?.stdout}',
+    );
+    expect(report.passed, isTrue, reason: report.describe());
+
+    // Compiling is not passing: the rows assert the real generated intent
+    // surface, so a wrong assertion must be red here, not green-by-analyzer.
+    final run = await processes.run(Platform.resolvedExecutable, const [
+      'test',
+    ], workingDirectory: outcome.project);
+    expect(
+      run.exitCode,
+      0,
+      reason:
+          'the emitted intent test does not pass:\n'
+          '${run.stdout}\n${run.stderr}',
+    );
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
   test(
     'the emitted Flutter-harness test compiles AND passes under flutter_test',
     () async {
