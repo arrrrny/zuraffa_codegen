@@ -69,6 +69,15 @@ class VpcFeature {
   /// instead of dangling on the default layout.
   final String? entityPath;
 
+  /// The library that declares this feature's `@ZorphyIntent` command classes,
+  /// relative to the package root, or `null` when they live in the entity
+  /// library.
+  ///
+  /// A consumer that keeps intents in their own libraries passes this so the
+  /// controller and presenter import them from where they are declared
+  /// (zuraffa_codegen#643).
+  final String? intentsPath;
+
   /// The package-relative root every VPC artifact is written under.
   ///
   /// Defaults to [defaultOutputRoot] (`lib/src/features`), the v8 feature
@@ -90,6 +99,7 @@ class VpcFeature {
     required this.feature,
     this.intents = const [],
     this.entityPath,
+    this.intentsPath,
     this.outputRoot,
     this.usecaseRoot,
   });
@@ -110,6 +120,16 @@ class VpcFeature {
   /// The entity library as an import relative to [directory].
   String get entityImport => p.posix.relative(
     entityPath ?? defaultEntityPath(entity),
+    from: directory,
+  );
+
+  /// The library declaring this feature's intent commands as an import
+  /// relative to [directory].
+  ///
+  /// [intentsPath] wins; without it the intents are assumed to live in the
+  /// entity library, the layout a `zfa make entity` produces by default.
+  String get intentsImport => p.posix.relative(
+    intentsPath ?? entityPath ?? defaultEntityPath(entity),
     from: directory,
   );
 

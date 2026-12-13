@@ -111,6 +111,30 @@ void main() {
       );
     });
 
+    test('imports the intents from the declared intents library', () {
+      const separateIntents = VpcFeature(
+        entity: 'AgentSessionDocument',
+        feature: 'agent',
+        outputRoot: 'lib/src/presentation',
+        intentsPath: 'lib/src/domain/intents/agent_intents.dart',
+        intents: [
+          VpcIntent(
+            name: 'PromptAgent',
+            usecase: 'PromptAgentUseCase',
+            resultType: 'AgentSessionDocument',
+            slice: 'activeSlice',
+            usecasePath:
+                'lib/src/domain/usecases/agent/prompt_agent_use_case.dart',
+          ),
+        ],
+      );
+
+      expect(
+        ControllerPlugin().emitController(separateIntents),
+        contains("import '../../domain/intents/agent_intents.dart';"),
+      );
+    });
+
     test('imports a shared use-case library once for two intents', () {
       const shared = VpcFeature(
         entity: 'AgentSessionDocument',
@@ -174,8 +198,34 @@ void main() {
       expect(source, contains('activeSlice'));
       expect(source, contains('AsyncSlice<Product>.loading()'));
       expect(source, contains('AsyncSlice<Product>.failed('));
-      expect(source, contains('AsyncSlice<Product>.ready('));
-      expect(source, contains('isRefreshing: false'));
+      // The concrete leaf the `AsyncSlice.ready` factory redirects to: the
+      // factory's `isRefreshing` reads as defaulted to the analyzer, so an
+      // explicit `false` is avoid_redundant_argument_values (zuraffa_codegen#643).
+      expect(source, contains('AsyncSliceReady<Product>(data: value)'));
+      expect(source, isNot(contains('isRefreshing')));
+    });
+
+    test('a void result settles without a void assignment', () {
+      const voidFeature = VpcFeature(
+        entity: 'Product',
+        feature: 'product',
+        intents: [
+          VpcIntent(
+            name: 'ResetProduct',
+            usecase: 'ResetProductUseCase',
+            resultType: 'void',
+            slice: 'resetSlice',
+          ),
+        ],
+      );
+      final source = ControllerPlugin().emitController(voidFeature);
+
+      // `data: value` on a `void` slice is void_checks; `ok(value)` on an
+      // `Object?` parameter is the same assignment one line down.
+      expect(source, contains('AsyncSliceReady<void>(data: null)'));
+      expect(source, contains('Result<Object?, AppFailure>.ok(null)'));
+      expect(source, isNot(contains('AsyncSliceReady<void>(data: value)')));
+      expect(source, isNot(contains('ok(value)')));
     });
 
     test('normalizes a raw use-case error at the dispatch boundary', () {
@@ -235,14 +285,17 @@ void main() {
     // Each flag is load-bearing: flip it and the use-case wiring stops being a
     // required named parameter, or the runner field stops being an immutable
     // late final — either way the emitted controller no longer compiles.
-    test('every use-case dependency is a required named parameter', () {
+    test('every use-case dependency is an initializing formal', () {
       final spec = ControllerPlugin().controllerClass(feature);
-      final params = spec.constructors.single.optionalParameters;
+      final params = spec.constructors.single.requiredParameters;
       final useCaseParam = params.singleWhere(
-        (p) => p.name == 'loadProductUseCase',
+        (p) => p.name == '_loadProductUseCase',
       );
-      expect(useCaseParam.named, isTrue);
-      expect(useCaseParam.required, isTrue);
+      // A private named parameter is not callable from another library, so the
+      // dependency is positional and initializes the field directly
+      // (prefer_initializing_formals, zuraffa_codegen#643).
+      expect(useCaseParam.named, isFalse);
+      expect(useCaseParam.toThis, isTrue);
     });
 
     test('the use-case fields are final, not mutable', () {

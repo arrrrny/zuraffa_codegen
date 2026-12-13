@@ -44,32 +44,41 @@ class PresentationTestPlugin extends ZuraffaCodegenPlugin {
       operations: [
         FileOperation.create(
           path: target.resolvedOutputPath,
-          content: emitTest(target),
+          content: emitTest(
+            target,
+            packageName: GenerationContext.packageNameOf(context.pubspec),
+          ),
         ),
       ],
     );
   }
 
   /// The generated test library.
-  String emitTest(PresentationTestSpec spec) => CodeBuilderFactory.emit(
-    Library(
-      (b) => b
-        ..directives.addAll([
-          Directive.import('dart:convert'),
-          Directive.import('dart:io'),
-          Directive.import('package:test/test.dart'),
-          Directive.import(spec.registryImport),
-        ])
-        ..body.add(
-          Method(
-            (m) => m
-              ..name = 'main'
-              ..returns = refer('void')
-              ..body = Code(_mainBody(spec)),
-          ),
+  ///
+  /// [packageName] is the consuming package's name: when the codec registry
+  /// lives under `lib/`, the import is emitted as a `package:` URI, because a
+  /// relative path into `lib/` is `avoid_relative_lib_imports` (the consuming
+  /// repo's analysis gate, zuraffa_codegen#643).
+  String emitTest(PresentationTestSpec spec, {String? packageName}) =>
+      CodeBuilderFactory.emit(
+        Library(
+          (b) => b
+            ..directives.addAll([
+              Directive.import('dart:convert'),
+              Directive.import('dart:io'),
+              Directive.import('package:test/test.dart'),
+              Directive.import(spec.registryImport(packageName: packageName)),
+            ])
+            ..body.add(
+              Method(
+                (m) => m
+                  ..name = 'main'
+                  ..returns = refer('void')
+                  ..body = Code(_mainBody(spec)),
+              ),
+            ),
         ),
-    ),
-  );
+      );
 
   String _mainBody(PresentationTestSpec spec) =>
       '''
@@ -81,14 +90,14 @@ class PresentationTestPlugin extends ZuraffaCodegenPlugin {
       Object? node,
       Map<String, String> into,
     ) {
-      if (node is! Map) return into;
+      if (node is! Map<Object?, Object?>) return into;
       final contractId = node['contractId'];
       final nodeType = node['nodeType'];
       if (contractId is String && nodeType is String) {
         into[contractId] = nodeType;
       }
       for (final value in node.values) {
-        if (value is List) {
+        if (value is List<Object?>) {
           for (final item in value) {
             contractIdsByNodeType(item, into);
           }
@@ -108,14 +117,14 @@ class PresentationTestPlugin extends ZuraffaCodegenPlugin {
     test('is a v8 UiScreenDocument', () {
       expect(screen['schemaVersion'], ${spec.registryClass}.schemaVersion);
       expect(screen['screenId'], ${spec.registryClass}.screenId);
-      expect(screen['root'], isA<Map>());
+      expect(screen['root'], isA<Map<Object?, Object?>>());
     });
 
     test('every node carries a unique contractId', () {
       final seen = <String>{};
       var count = 0;
       void walk(Object? node) {
-        if (node is! Map) return;
+        if (node is! Map<Object?, Object?>) return;
         // Opaque data maps (node properties copied verbatim) are not nodes:
         // only a map that declares a nodeType carries a contractId.
         final nodeType = node['nodeType'];
@@ -134,7 +143,7 @@ class PresentationTestPlugin extends ZuraffaCodegenPlugin {
           count++;
         }
         for (final value in node.values) {
-          if (value is List) {
+          if (value is List<Object?>) {
             for (final item in value) {
               walk(item);
             }

@@ -74,5 +74,26 @@ void main() {
       expect(source, contains(r"group('Agent\'s \$Ui'"));
       expect(source, contains(r"File('lib/src/a\$b/c\'s_screen.json')"));
     });
+
+    test('imports the registry through package: when the package is known', () {
+      final source = PresentationTestPlugin(spec: spec)
+          .emitTest(spec, packageName: 'zuraffa_agent');
+      expect(
+        source,
+        contains(
+          "import 'package:zuraffa_agent/src/presentation/dynamic_ui/"
+          "agent_workspace_ui_codec_registry.dart';",
+        ),
+      );
+    });
+
+    test('names no raw generic type (strict-raw-types)', () {
+      final source = PresentationTestPlugin(spec: spec).emitTest(spec);
+      expect(source, contains('Map<Object?, Object?>'));
+      expect(source, contains('List<Object?>'));
+      expect(source, isNot(contains('is! Map)')));
+      expect(source, isNot(contains('is List)')));
+      expect(source, isNot(contains('isA<Map>()')));
+    });
   });
 }

@@ -13,6 +13,7 @@ import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart'
 import 'package:zuraffa_codegen/src/plugins/agent_tools/agent_tools_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/browser_rpc/browser_rpc_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/cache/cache_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/controller/controller_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/datasource/datasource_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/i18n/i18n_plugin.dart';
@@ -1003,6 +1004,23 @@ void main() {
       ) as StatePlugin;
 
       expect(plugin.entityPath, 'lib/src/domain/model/product.dart');
+    });
+
+    test('passes a controller step intentsPath through to the feature', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'controller',
+          target: 'Product',
+          spec: const {
+            'intentsPath': 'lib/src/domain/intents/product_intents.dart',
+          },
+        ),
+      ) as ControllerPlugin;
+
+      expect(
+        plugin.feature!.intentsPath,
+        'lib/src/domain/intents/product_intents.dart',
+      );
     });
 
     test('builds a di plugin for di:Product', () {

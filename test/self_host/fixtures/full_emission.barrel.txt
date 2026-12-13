@@ -3,7 +3,10 @@
 
 export 'package:zorphy_annotation/zorphy_annotation.dart'
     show
+        BoundaryErr,
+        BoundaryOk,
         FieldViolation,
+        PatchValue,
         ZorphyBoundaryResult,
         ZorphyEntity,
         ZorphyEntityBase,
@@ -13,6 +16,7 @@ export 'package:zorphy_annotation/zorphy_annotation.dart'
         ZorphyIntentBase,
         ZorphyLens,
         ZorphyPatch,
+        ZorphyPatchWire,
         ZorphyState,
         ZorphyWireMode;
 export 'package:zuraffa_core/durable.dart';

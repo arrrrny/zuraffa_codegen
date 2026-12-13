@@ -78,12 +78,10 @@ void main() {
       // runtimeType switch.
       expect(source, contains('void bindEntity('));
       expect(source, contains('featureState.put('));
-      expect(
-        source,
-        contains(
-          'AsyncSlice<Product>.ready(data: entity, isRefreshing: false)',
-        ),
-      );
+      // The concrete leaf, not the `AsyncSlice.ready` factory: the factory
+      // redirects to it, so an explicit `isRefreshing: false` is
+      // avoid_redundant_argument_values (zuraffa_codegen#643).
+      expect(source, contains('AsyncSliceReady<Product>(data: entity)'));
     });
 
     test('declares the part its concrete state class is generated into', () {

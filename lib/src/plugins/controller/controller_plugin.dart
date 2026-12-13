@@ -118,9 +118,10 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
         ..directives.addAll([
           Directive.import(SpecUrls.zuraffa),
           Directive.import('${feature.feature}_ui_state.zfa.dart'),
-          // The intent command classes are part of the entity library.
+          // The intent command classes live in the declared intents library,
+          // or in the entity library when the step names none.
           if (feature.intents.isNotEmpty)
-            Directive.import(feature.entityImport),
+            Directive.import(feature.intentsImport),
           for (final uri in {
             for (final intent in feature.intents) feature.usecaseImport(intent),
           })
@@ -139,21 +140,16 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
             ..type = refer(feature.uiStateClass),
         ),
       )
-      ..optionalParameters.addAll([
+      // Initializing formals: a private named parameter is not callable from
+      // another library, so the use-case dependencies are positional
+      // (zuraffa_codegen#643) — the same shape `UseCaseFactory` emits.
+      ..requiredParameters.addAll([
         for (final intent in feature.intents)
           Parameter(
             (p) => p
-              ..name = _useCaseParam(intent)
-              ..named = true
-              ..required = true
-              ..type = refer(intent.usecase),
+              ..name = _useCaseField(intent)
+              ..toThis = true,
           ),
-      ])
-      ..initializers.addAll([
-        for (final intent in feature.intents)
-          refer(_useCaseField(intent))
-              .assign(refer(_useCaseParam(intent)))
-              .code,
       ])
       // `ZfaSignal` is owner-keyed: the owner is the controller, and `this`
       // is only nameable once the initializer list has run.
@@ -255,10 +251,7 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
         '  patchUiState((ui) {\n'
         '    return ui.copyWith(\n'
         '      ${intent.slice}: result.fold(\n'
-        '        (value) => AsyncSlice<${intent.resultType}>.ready(\n'
-        '          data: value,\n'
-        '          isRefreshing: false,\n'
-        '        ),\n'
+        '        (value) => ${_readySlice(intent)},\n'
         '        (failure) => AsyncSlice<${intent.resultType}>.failed(\n'
         '          failure: failure,\n'
         '        ),\n'
@@ -266,7 +259,7 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
         '    );\n'
         '  });\n'
         '  final normalized = result.fold(\n'
-        '    (value) => Result<Object?, AppFailure>.ok(value),\n'
+        '    (value) => Result<Object?, AppFailure>.ok(${_normalizedValue(intent)}),\n'
         '    (failure) => Result<Object?, AppFailure>.err(failure),\n'
         '  );\n'
         '  return normalized;\n'
@@ -284,6 +277,24 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
       ),
   );
 
+  /// The `ready` slice for [intent].
+  ///
+  /// The concrete `AsyncSliceReady` constructor is used instead of the
+  /// `AsyncSlice.ready` factory: the factory redirects to it, so the analyzer
+  /// reads its `isRefreshing` as defaulted and flags an explicit `false` as
+  /// redundant (`avoid_redundant_argument_values`) even though the factory
+  /// declares the parameter required (zuraffa_codegen#643).
+  static String _readySlice(VpcIntent intent) =>
+      'AsyncSliceReady<${intent.resultType}>'
+      '(data: ${_normalizedValue(intent)})';
+
+  /// The value a settled result carries, or `null` for a `void` result.
+  ///
+  /// A `void`-typed value cannot be passed to an `Object?` parameter or a
+  /// `void` data field without tripping `void_checks`.
+  static String _normalizedValue(VpcIntent intent) =>
+      intent.resultType == 'void' ? 'null' : 'value';
+
   static TypeReference _signalOf(Reference inner) => TypeReference(
     (b) => b
       ..symbol = 'ZfaSignal'
@@ -292,7 +303,4 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
 
   static String _useCaseField(VpcIntent intent) =>
       '_${intent.name[0].toLowerCase()}${intent.name.substring(1)}UseCase';
-
-  static String _useCaseParam(VpcIntent intent) =>
-      '${intent.name[0].toLowerCase()}${intent.name.substring(1)}UseCase';
 }

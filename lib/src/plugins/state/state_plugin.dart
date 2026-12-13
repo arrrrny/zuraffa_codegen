@@ -164,7 +164,11 @@ class StatePlugin extends ZuraffaCodegenPlugin {
               ..body = Code(
                 'featureState.put(\n'
                 '  entity,\n'
-                '  AsyncSlice<$entity>.ready(data: entity, isRefreshing: false),\n'
+                // The concrete leaf, not the `AsyncSlice.ready` factory: the
+                // factory redirects to it, so an explicit `isRefreshing:
+                // false` reads as redundant to the analyzer although the
+                // factory declares it required (zuraffa_codegen#643).
+                '  AsyncSliceReady<$entity>(data: entity),\n'
                 ');',
               ),
           ),
@@ -250,7 +254,10 @@ class StatePlugin extends ZuraffaCodegenPlugin {
   /// [feature]'s entity (arrrrny/zuraffa_codegen#509). `zorphy_annotation` is
   /// NOT imported beside `zuraffa`: the facade re-exports the zorphy surface,
   /// so an explicit import is an `unnecessary_import` under
-  /// `dart analyze --fatal-infos` over the emitted pair (measured, #546).
+  /// `dart analyze --fatal-infos` over the emitted pair (measured, #546). That
+  /// re-export is the facade's `show` allowlist, which carries the patch-wire
+  /// symbols a generated part names (`ZorphyPatchWire`, `PatchValue`,
+  /// `BoundaryOk`/`BoundaryErr`) as of zuraffa_codegen#643.
   ///
   /// [part] is the file zorphy generates beside this library: without the part
   /// directive the concrete state class is unreachable from the import

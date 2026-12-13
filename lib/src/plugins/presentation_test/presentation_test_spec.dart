@@ -52,7 +52,21 @@ class PresentationTestSpec {
     return 'test/$withoutJson';
   }
 
-  /// The registry import, relative to the test file.
-  String get registryImport =>
-      p.posix.relative(registryPath, from: p.posix.dirname(resolvedOutputPath));
+  /// The registry import.
+  ///
+  /// A `package:` URI when [packageName] is known and the registry lives under
+  /// `lib/` (a relative import into `lib/` is `avoid_relative_lib_imports`);
+  /// otherwise the path relative to the test file.
+  String registryImport({String? packageName}) {
+    final package = packageName;
+    if (package != null &&
+        package.isNotEmpty &&
+        registryPath.startsWith('lib/')) {
+      return 'package:$package/${registryPath.substring('lib/'.length)}';
+    }
+    return p.posix.relative(
+      registryPath,
+      from: p.posix.dirname(resolvedOutputPath),
+    );
+  }
 }
