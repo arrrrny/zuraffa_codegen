@@ -23,11 +23,12 @@ import '../support/zuraffa_core_gate.dart';
 /// The gate emits the real facade, writes a consumer library against it, and
 /// runs the real analyzer with `--fatal-infos`.
 ///
-/// The same consumer also names the kernel route decorator `ZfaRoute`, which
-/// an application writes on its own views. The rest of the route contract
-/// (`ZfaRouteState`, `ZfaRouteGuard`, `ZfaRouteParams`, `ZfaNavigationPort`)
-/// is imported from `package:zuraffa_core` by the emitted route surface
-/// (issue #551), so it is not part of this barrel-only consumer.
+/// The same consumer also names the whole kernel route surface an application
+/// implements against: the `ZfaRoute` decorator it writes on its own views,
+/// and the `ZfaRouteParams` / `ZfaRouteGuard` / `ZfaRouteState` base types the
+/// emitted `<View>RouteParams` and `<View>Guard` extend (issues #551, #598).
+/// The facade barrel re-exports `package:zuraffa_core/runtime.dart`, so all
+/// four must resolve from `package:zuraffa/zuraffa.dart` alone.
 void main() {
   test('an app importing only package:zuraffa can use the bootstrap', () async {
     final coreRoot = zuraffaCorePackageRoot();
@@ -170,5 +171,27 @@ const ZfaRoute productRoute = ZfaRoute(
   name: 'productDetail',
   middleware: <Type>[],
 );
+
+/// The route contract the emitted `<View>RouteParams` extends: an application
+/// names the base through the facade barrel alone.
+class ProductRouteParams extends ZfaRouteParams {
+  const ProductRouteParams({required this.id});
+
+  final String id;
+}
+
+/// The route contract the emitted `<View>Guard` extends: both members receive
+/// the caller's [ZfaContext] alongside the router [ZfaRouteState].
+class SignedInGuard extends ZfaRouteGuard {
+  const SignedInGuard();
+
+  @override
+  Future<bool> canActivate(ZfaRouteState state, ZfaContext context) async =>
+      state.pathParameters.containsKey('id');
+
+  @override
+  Future<String?> onRejected(ZfaRouteState state, ZfaContext context) async =>
+      '/sign-in';
+}
 
 ''';
