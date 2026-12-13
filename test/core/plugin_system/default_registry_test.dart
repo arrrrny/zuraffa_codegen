@@ -13,6 +13,7 @@ void main() {
           'entity',
           'usecase',
           'agent_tools',
+          'browser_rpc',
           'repository',
           'datasource',
           'service',
@@ -29,6 +30,8 @@ void main() {
           'sqlite',
           'strategy',
           'i18n',
+          'dynamic_ui',
+          'test',
         ]),
       );
     });
@@ -44,6 +47,8 @@ void main() {
       // package's DFS discovery order. A change here is golden-affecting.
       const expected = [
         'agent_tools',
+        'browser_rpc',
+        'dynamic_ui',
         'entity',
         'cache',
         'di',
@@ -60,6 +65,7 @@ void main() {
         'sqlite',
         'strategy',
         'sync',
+        'test',
         'usecase',
         'state',
         'controller',

@@ -24,6 +24,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
@@ -113,6 +114,8 @@ final class SelfHostVerifier {
     required String zuraffaFlutterDir,
     bool strict = false,
     Set<SelfHostAxis> axes = SelfHostAxis.all,
+    List<PersistenceMechanism> persistenceMechanisms =
+        PersistenceMechanism.values,
   }) async {
     // A target that is not a v8 Layer 3 checkout (e.g. a v7 tree) can only ever
     // produce permanent false drift against v8 output, so refuse before diffing
@@ -129,7 +132,7 @@ final class SelfHostVerifier {
         message: notV8Target,
       );
     }
-    final emitted = _emit(manifest, axes);
+    final emitted = _emit(manifest, axes, persistenceMechanisms);
     final temp = await Directory.systemTemp.createTemp('zcg_selfhost_verify_');
     try {
       for (final entry in emitted.entries) {
@@ -153,7 +156,11 @@ final class SelfHostVerifier {
       }
       if (strict) {
         final emittedPaths = emitted.keys.toSet();
-        final unselectedPaths = _unselectedPaths(manifest, axes);
+        final unselectedPaths = _unselectedPaths(
+          manifest,
+          axes,
+          persistenceMechanisms,
+        );
         for (final pkg in const ['zuraffa', 'zuraffa_flutter']) {
           final targetDir = pkg == 'zuraffa' ? zuraffaDir : zuraffaFlutterDir;
           final libDir = Directory(p.join(targetDir, 'lib'));
@@ -219,9 +226,17 @@ final class SelfHostVerifier {
   }
 
   /// The `<package>/<path>` -> content map of both emitted packages.
-  Map<String, String> _emit(Manifest manifest, Set<SelfHostAxis> axes) {
+  Map<String, String> _emit(
+    Manifest manifest,
+    Set<SelfHostAxis> axes,
+    List<PersistenceMechanism> persistenceMechanisms,
+  ) {
     final emitted = <String, String>{};
-    for (final op in ZuraffaPackageEmitter().emit(manifest, axes: axes)) {
+    for (final op in ZuraffaPackageEmitter().emit(
+      manifest,
+      axes: axes,
+      persistenceMechanisms: persistenceMechanisms,
+    )) {
       emitted['zuraffa/${op.path}'] = op.content!;
     }
     for (final op in ZuraffaFlutterPackageEmitter().emit(manifest)) {
@@ -239,15 +254,44 @@ final class SelfHostVerifier {
   /// emits the two selections' shared derived files (the barrel, the pubspec
   /// and the smoke test), which are keys of the graded emission too and are
   /// therefore still byte-compared.
-  Set<String> _unselectedPaths(Manifest manifest, Set<SelfHostAxis> axes) {
+  Set<String> _unselectedPaths(
+    Manifest manifest,
+    Set<SelfHostAxis> axes,
+    List<PersistenceMechanism> persistenceMechanisms,
+  ) {
     final unselected = <SelfHostAxis>{
       for (final axis in SelfHostAxis.ordered)
         if (!axes.contains(axis)) axis,
     };
-    return <String>{
-      for (final op in ZuraffaPackageEmitter().emit(manifest, axes: unselected))
-        'zuraffa/${op.path}',
+    final paths = <String>{
+      if (unselected.isNotEmpty)
+        for (final op in ZuraffaPackageEmitter().emit(
+          manifest,
+          axes: unselected,
+        ))
+          'zuraffa/${op.path}',
     };
+    // A persistence backend outside the selection owns its store adapter and
+    // (for sqlite / file_wal) its durable storage file, exactly like an axis
+    // outside the selection. Diffing the all-backend emission against the
+    // selected one under the SAME axes names those paths without a second
+    // hand-maintained list (zuraffa_codegen#619).
+    final selectedSet = persistenceMechanisms.toSet();
+    if (selectedSet.length != PersistenceMechanism.values.length) {
+      final selectedPaths = <String>{
+        for (final op in ZuraffaPackageEmitter().emit(
+          manifest,
+          axes: axes,
+          persistenceMechanisms: persistenceMechanisms,
+        ))
+          'zuraffa/${op.path}',
+      };
+      for (final op in ZuraffaPackageEmitter().emit(manifest, axes: axes)) {
+        final key = 'zuraffa/${op.path}';
+        if (!selectedPaths.contains(key)) paths.add(key);
+      }
+    }
+    return paths;
   }
 
   /// The lowercase hex SHA-256 of [bytes].

@@ -59,7 +59,21 @@ void main() {
       ..createSync(recursive: true);
     entity.writeAsStringSync(_entitySource);
 
-    const feature = VpcFeature(entity: 'Product', feature: 'product');
+    // An intent slice is part of the gate: the per-intent `AsyncSlice<T>`
+    // getters are emitted Dart, so they must compile against the kernel too
+    // (zuraffa_codegen#639).
+    const feature = VpcFeature(
+      entity: 'Product',
+      feature: 'product',
+      intents: [
+        VpcIntent(
+          name: 'Approve',
+          usecase: 'ApproveUseCase',
+          resultType: 'bool',
+          slice: 'approveSlice',
+        ),
+      ],
+    );
     final plugin = StatePlugin();
     final featureDir = Directory('${lib.path}/src/features/product')
       ..createSync(recursive: true);

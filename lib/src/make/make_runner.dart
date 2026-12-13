@@ -254,10 +254,29 @@ List<String> _planLines(
       if (provider == null || byPlugin.containsKey(provider)) continue;
       final target = dependencyTargetFor(providerId: provider, step: step);
       final added = MakeStep(plugin: provider, target: target);
+      // Path-shaping keys are the operator's intent for the whole feature
+      // directory, so a synthesized sibling lands beside the artifact that
+      // pulled it in instead of drifting back to the default layout
+      // (zuraffa_codegen#637).
+      final carried = <String, Object?>{
+        for (final key in const [
+          'outputRoot',
+          'feature',
+          'entityPath',
+          'usecaseRoot',
+        ])
+          if (step.spec.containsKey(key)) key: step.spec[key],
+        // `intents` means something different per plugin: the VPC intent
+        // schema only on a `state` step, entity intents everywhere else, so
+        // carrying it into every synthesized dependency would leak the VPC
+        // schema into an `entity:` step (zuraffa_codegen#641).
+        if (provider == 'state' && step.spec.containsKey('intents'))
+          'intents': step.spec['intents'],
+      };
       byPlugin[provider] = MakeStep(
         plugin: added.plugin,
         target: added.target,
-        spec: synthesizedSpecFor(added),
+        spec: {...synthesizedSpecFor(added), ...carried},
       );
       synthesizedPlugins.add(provider);
       queue.add(byPlugin[provider]!);

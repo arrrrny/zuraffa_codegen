@@ -425,7 +425,7 @@ final class _BackendHarness {
   });
 }
 
-final class _CheckoutIntent implements ZorphyIntentBase {
+final class _CheckoutIntent implements ZorphyIntentBase, ZorphyIntentDigestible {
   final String tenantId;
   final String orderId;
   final int amountCents;

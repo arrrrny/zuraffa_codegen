@@ -8,6 +8,7 @@ import '../../../support/zuraffa_core_gate.dart';
 import 'locked_zorphy_annotation.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/durable_storage_factory.dart';
 
 /// The DI & bootstrap-axis factory (ZCG-011 / issue #106).
 ///
@@ -163,6 +164,41 @@ void main() {
         );
         expect(source, contains('journalStorage = InMemoryJournalStorage();'));
         expect(source, contains('outboxStorage = InMemoryOutboxStorage();'));
+      });
+
+      test('a backend outside the durable selection is omitted, refused and '
+          'unimported', () {
+        final ops = const DiBootstrapFactory().emit(
+          spec: _spec(),
+          coreVersion: '8.0.0-dev.6',
+          durableBackends: const <DurableStorageBackend>{
+            DurableStorageBackend.jsonl,
+          },
+        );
+
+        expect(
+          ops.map((o) => o.path),
+          isNot(
+            contains(
+              'lib/src/infrastructure/durable/sqlite_durable_storage.dart',
+            ),
+          ),
+        );
+        final source = ops
+            .firstWhere((o) => o.path == 'lib/src/di/zuraffa_bootstrap.dart')
+            .content!;
+        expect(source, isNot(contains('SqliteDurableStorage')));
+        expect(source, isNot(contains('sqlite_durable_storage.dart')));
+        expect(source, isNot(contains('sqliteDatabasePath')));
+        // Exhaustiveness is kept: the leaf is named and refused, never dropped.
+        expect(source, contains('case SqlitePersistenceDescriptor():'));
+        expect(
+          source,
+          contains("'--> fix: select the sqlite persistence backend.'"),
+        );
+        expect(source, contains("'storage.unsupported_backend'"));
+        // The selected backend is still wired for real.
+        expect(source, contains('await JsonlDurableStorage.open(jsonlFile);'));
       });
 
       test('HiveCe is out of scope: a typed AppFailure with an actionable '
@@ -1250,7 +1286,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'package:di_bootstrap_compiles/src/di/zuraffa_bootstrap.dart';
 
-final class _PingIntent implements ZorphyIntentBase {
+final class _PingIntent implements ZorphyIntentBase, ZorphyIntentDigestible {
   const _PingIntent(this.n);
   final int n;
 

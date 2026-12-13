@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
@@ -655,14 +656,93 @@ final class SystemClockProvider implements ClockService {
     });
   });
 
+  group('ZuraffaPackageEmitter --persistence selection', () {
+    Map<String, String> emitWith(List<PersistenceMechanism> mechanisms) => {
+      for (final op in ZuraffaPackageEmitter().emit(
+        manifest,
+        persistenceMechanisms: mechanisms,
+      ))
+        op.path: op.content!,
+    };
+    const withoutSqlite = <PersistenceMechanism>[
+      PersistenceMechanism.inMemory,
+      PersistenceMechanism.hive,
+      PersistenceMechanism.fileWal,
+    ];
+
+    test('a backend outside the selection ships neither its adapter nor its '
+        'durable storage', () {
+      final files = emitWith(withoutSqlite);
+
+      expect(
+        files.keys,
+        isNot(contains('lib/src/persistence/sqlite_store_datasource.dart')),
+      );
+      expect(
+        files.keys,
+        isNot(
+          contains(
+            'lib/src/infrastructure/durable/sqlite_durable_storage.dart',
+          ),
+        ),
+      );
+      final bootstrap = files['lib/src/di/zuraffa_bootstrap.dart']!;
+      expect(bootstrap, isNot(contains('SqliteDurableStorage')));
+      expect(bootstrap, isNot(contains('sqliteDatabasePath')));
+      // The switch stays exhaustive over the sealed kernel union: the leaf
+      // is still named, it just refuses with a typed, actionable failure.
+      expect(bootstrap, contains('case SqlitePersistenceDescriptor():'));
+      expect(bootstrap, contains("'storage.unsupported_backend'"));
+      expect(
+        bootstrap,
+        contains("'--> fix: select the sqlite persistence backend.'"),
+      );
+      // No sqlite3 import anywhere, so the pubspec must not declare it.
+      final deps =
+          (loadYaml(files['pubspec.yaml']!) as YamlMap)['dependencies']
+              as YamlMap;
+      expect(deps.keys, isNot(contains('sqlite3')));
+      expect(deps.keys, containsAll(<String>['http', 'zuraffa_core']));
+    });
+
+    test('dropping file_wal omits the JSON-lines durable storage too', () {
+      final files = emitWith(<PersistenceMechanism>[
+        PersistenceMechanism.sqlite,
+      ]);
+
+      expect(
+        files.keys,
+        isNot(contains('lib/src/persistence/file_wal_store_datasource.dart')),
+      );
+      expect(
+        files.keys,
+        isNot(
+          contains('lib/src/infrastructure/durable/jsonl_durable_storage.dart'),
+        ),
+      );
+      final bootstrap = files['lib/src/di/zuraffa_bootstrap.dart']!;
+      expect(bootstrap, isNot(contains('JsonlDurableStorage')));
+      expect(bootstrap, contains('case FileWalPersistenceDescriptor():'));
+    });
+
+    test('the default selection is every backend', () {
+      expect(emitWith(PersistenceMechanism.values), emitMap(manifest));
+    });
+
+    test('a narrowed selection is byte-deterministic', () {
+      expect(emitWith(withoutSqlite), emitWith(withoutSqlite));
+    });
+  });
+
   /// The mixed-tree contract a `--axes` selection implies (issue #244): the
   /// barrel and the pubspec are derived from the selection ALONE, so the
   /// selection states the facade's **accumulated** content. A per-axis chain
   /// step re-emits every axis that already landed plus its own, and the tree it
-  /// leaves behind resolves — every `package:` import on disk is declared in the
-  /// emitted `pubspec.yaml`. A step that DROPS an axis whose files the target
-  /// still carries is outside the contract, and the second test pins that limit
-  /// so the documented invariant cannot silently drift back into a bug.
+  /// leaves behind resolves — every `package:` import on disk is declared in
+  /// the emitted `pubspec.yaml`. A step that DROPS an axis whose files the
+  /// target still carries is outside the contract, and the second test pins
+  /// that limit so the documented invariant cannot silently drift back into a
+  /// bug.
   group('ZuraffaPackageEmitter --axes mixed tree', () {
     late Directory root;
 
@@ -805,10 +885,23 @@ void _durableSmokeAcceptance(Manifest manifest) {
       expect(at, contains('ZfaVirtualClock('));
       expect(
         at,
-        contains("import 'package:zuraffa_core/testing.dart';"),
+        contains("import 'package:zuraffa/zuraffa_testing.dart';"),
         reason:
-            'a dev.34 target must import the barrel that declares the '
-            'virtual clock',
+            'a dev.34 target must reach the virtual clock through the '
+            "facade's testing barrel, never package:zuraffa_core/testing.dart "
+            'directly',
+      );
+      expect(
+        at,
+        isNot(contains("import 'package:zuraffa_core/testing.dart';")),
+        reason: 'a Layer 3 consumer sees one facade surface (issue #619)',
+      );
+      expect(
+        below,
+        isNot(contains("import 'package:zuraffa/zuraffa_testing.dart';")),
+        reason:
+            'below dev.34 the runtime barrel still exports the clock, so the '
+            'testing import would be unused',
       );
       expect(
         below,
@@ -831,6 +924,30 @@ void _durableSmokeAcceptance(Manifest manifest) {
           reason: 'the facade barrel re-exports the durable surface (#553)',
         );
       }
+    });
+
+    test('a selection without the testing axis emits no durable acceptance '
+        'on a testing-barrel kernel', () {
+      final smoke = {
+        for (final op in ZuraffaPackageEmitter().emit(
+          Manifest(
+            coreVersion: '8.0.0-dev.34',
+            publicSurface: manifest.publicSurface,
+            capabilities: manifest.capabilities,
+            bridges: manifest.bridges,
+          ),
+          axes: <SelfHostAxis>{SelfHostAxis.persistence},
+        ))
+          op.path: op.content!,
+      }['test/smoke_test.dart']!;
+
+      // `ZfaVirtualClock` lives in the kernel testing barrel on dev.34+, which
+      // the facade exposes only through `zuraffa_testing.dart` (testing axis).
+      // A selection without that axis cannot import it, so the durable
+      // acceptance is omitted rather than emitted against a missing barrel.
+      expect(smoke, isNot(contains('zuraffa_testing.dart')));
+      expect(smoke, isNot(contains('ZfaVirtualClock')));
+      expect(smoke, contains('ZfaContext.root()'));
     });
 
     test('the smoke test drives a durable task through kill and resume', () {

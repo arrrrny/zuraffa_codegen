@@ -59,6 +59,7 @@ library;
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
@@ -68,6 +69,8 @@ import 'package:path/path.dart' as p;
 
 import 'proof_diagnostic.dart';
 import 'identity_determinism.dart';
+
+part 'boundary_hygiene_auditor.zorphy.dart';
 
 /// One rule the auditor enforces.
 enum BoundaryRule {
@@ -200,12 +203,13 @@ enum BoundaryRule {
 }
 
 /// One rule violation at [path].
-class BoundaryViolation {
+@ZorphyValue()
+class $BoundaryViolation {
   /// Creates a violation of [rule] at [path] with [message].
   ///
   /// [line] and [column] locate the offending token for rules that report a
   /// precise position (`ZFA009`); the tree-scoped rules leave them at `0`.
-  const BoundaryViolation({
+  const $BoundaryViolation({
     required this.rule,
     required this.path,
     required this.message,
@@ -227,7 +231,11 @@ class BoundaryViolation {
 
   /// The 1-based source column of the offending token, or `0` when unlocated.
   final int column;
+}
 
+/// The derived wire names, report line and typed diagnostic of a
+/// [BoundaryViolation].
+extension BoundaryViolationReport on BoundaryViolation {
   /// The stable `ZFA0NN` code.
   String get code => rule.code;
 
@@ -256,9 +264,6 @@ class BoundaryViolation {
         message: message,
         fixHint: '--> fix: ${rule.fixHint}',
       );
-
-  @override
-  String toString() => reportLine;
 }
 
 /// Audits a source tree for the proof.v2 boundary rules.

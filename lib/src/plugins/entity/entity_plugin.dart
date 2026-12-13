@@ -36,6 +36,7 @@ import '../../core/plugin_system/plugin_interface.dart';
 import '../../core/transaction/file_operation.dart';
 import '../../make/type_library_resolver.dart';
 import 'entity_test_emitter.dart';
+import 'intent_test_emitter.dart';
 
 /// One `@ZorphyIntent` command type declared alongside an entity.
 class IntentSpec {
@@ -53,11 +54,19 @@ class IntentSpec {
   /// it is not assumed safe.
   final bool replaySafe;
 
+  /// The intent's DECLARED wire/identity name, emitted as `name: '<value>'`.
+  ///
+  /// `null` keeps zorphy's default (the generated class name). A declared name
+  /// is the durable identity a replayed intent persists, so renaming the class
+  /// does not invalidate stored intents (zorphy#844, issue #633).
+  final String? intentName;
+
   /// Creates an intent spec.
   const IntentSpec({
     required this.name,
     required this.fields,
     this.replaySafe = false,
+    this.intentName,
   });
 }
 
@@ -135,6 +144,13 @@ class EntitySpec {
   /// command types emitted alongside an entity.
   final bool replaySafe;
 
+  /// The intent's DECLARED wire/identity name, emitted as `name: '<value>'`.
+  ///
+  /// Used only by [ZorphyArchetype.intent]. `null` keeps zorphy's default (the
+  /// generated class name); a declared name is the durable identity a replayed
+  /// intent persists (zorphy#844, issue #633).
+  final String? intentName;
+
   /// Extra library URIs this archetype's library imports.
   ///
   /// A field may name a type declared outside the emitted library; the
@@ -178,6 +194,7 @@ class EntitySpec {
     this.explicitSubTypes = const [],
     this.implementsType,
     this.replaySafe = false,
+    this.intentName,
     this.imports = const [],
     this.schemaVersion,
     this.migrateWireName,
@@ -249,10 +266,14 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
         ),
         // A codegen-mandated delivery is generated output, tests included
         // (#357): the entity library ships with the test that pins its
-        // generated Zorphy surface. Value/union/intent libraries keep their
-        // own coverage; the principal key and patch are entity-only concerns.
+        // generated Zorphy surface, and an intent hierarchy ships with the
+        // boundary test that pins its replay contract (#633). Value/union
+        // libraries keep their own coverage; the principal key and patch are
+        // entity-only concerns.
         if (entry.value.any(
-          (entity) => entity.archetype == ZorphyArchetype.entity,
+          (entity) =>
+              entity.archetype == ZorphyArchetype.entity ||
+              entity.archetype == ZorphyArchetype.intent,
         ))
           FileOperation.create(
             path: _testEmitter.testPathFor(entry.key),
@@ -272,6 +293,20 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
                         migrateWireName: entity.migrateWireName,
                       ),
                 ],
+                intents: [
+                  for (final entity in entry.value)
+                    if (entity.archetype == ZorphyArchetype.intent)
+                      IntentTestTarget(
+                        name: entity.name,
+                        root: _hierarchyRootName(entity),
+                        discriminator: _hierarchyDiscriminator(entity),
+                        implementsType: entity.implementsType,
+                        intentName: entity.intentName,
+                        replaySafe: entity.replaySafe,
+                        fields: entity.fields,
+                        declaresSubTypes: entity.explicitSubTypes.isNotEmpty,
+                      ),
+                ],
               ),
             ),
           ),
@@ -289,7 +324,14 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
   /// [entities]; that root's [EntitySpec.outputPath] is the library every node
   /// of the hierarchy is emitted to. A parent that is not part of this request
   /// (a type from another library) stops the walk, keeping the node's own path.
-  String _hierarchyPath(EntitySpec entity) {
+  String _hierarchyPath(EntitySpec entity) => _hierarchyRoot(entity).outputPath;
+
+  /// The topmost spec of [entity]'s `implements` chain declared in this
+  /// request.
+  ///
+  /// A parent outside the request (a type from another library) stops the
+  /// walk, so the node itself is its own root then.
+  EntitySpec _hierarchyRoot(EntitySpec entity) {
     final byName = <String, EntitySpec>{
       for (final candidate in entities) candidate.name: candidate,
     };
@@ -302,8 +344,19 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
       if (parent == null || !seen.add(parent.name)) break;
       current = parent;
     }
-    return current.outputPath;
+    return current;
   }
+
+  /// The class name of [entity]'s hierarchy root.
+  String _hierarchyRootName(EntitySpec entity) => _hierarchyRoot(entity).name;
+
+  /// The wire discriminator [entity]'s hierarchy root declares.
+  ///
+  /// A branch usually leaves it `null`; the root's declaration is the
+  /// hierarchy's one discriminator, and zorphy's default (`kind`) applies when
+  /// the root declares none.
+  String _hierarchyDiscriminator(EntitySpec entity) =>
+      _hierarchyRoot(entity).discriminator ?? 'kind';
 
   Library _library(String path, List<EntitySpec> group, List<String> imports) {
     final classes = <Spec>[
@@ -529,10 +582,11 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
       ..name = '\$${intent.name}'
       ..abstract = true
       ..annotations.add(
-        refer(
-          'ZorphyIntent',
-          SpecUrls.zorphyAnnotation,
-        ).call([], {'replaySafe': literalBool(intent.replaySafe)}),
+        refer('ZorphyIntent', SpecUrls.zorphyAnnotation).call([], {
+          'replaySafe': literalBool(intent.replaySafe),
+          if (intent.intentName != null)
+            'name': literalString(intent.intentName!, raw: true),
+        }),
       )
       ..methods.addAll(_getters(intent.fields)),
   );
@@ -554,8 +608,11 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
       if (entity.archetype == ZorphyArchetype.entity &&
           entity.migrateWireName != null)
         'migrateWireName': refer('#${entity.migrateWireName}'),
-      if (entity.archetype == ZorphyArchetype.intent)
+      if (entity.archetype == ZorphyArchetype.intent) ...{
         'replaySafe': literalBool(entity.replaySafe),
+        if (entity.intentName != null)
+          'name': literalString(entity.intentName!, raw: true),
+      },
       if (entity.discriminator != null)
         'discriminator': literalString(entity.discriminator!),
       if (entity.explicitSubTypes.isNotEmpty &&

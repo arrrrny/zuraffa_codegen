@@ -96,7 +96,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 
 Duration retryBackoff(int attempt) => Duration(milliseconds: attempt * 10);
 
-final class UpdateProductInput implements ZorphyIntentBase {
+final class UpdateProductInput implements ZorphyIntentBase, ZorphyIntentDigestible {
   const UpdateProductInput({required this.id});
 
   final String id;

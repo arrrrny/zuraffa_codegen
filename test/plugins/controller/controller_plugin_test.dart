@@ -65,12 +65,107 @@ void main() {
     test('dispatches every @ZorphyIntent through its UseCase', () {
       final source = ControllerPlugin().emitController(feature);
 
-      expect(source, contains('LoadProductIntent()'));
       expect(source, contains('GetProductUseCase'));
       // The single dispatch entry point the kernel contract declares.
       expect(source, contains('Future<Result<Object?, AppFailure>> dispatch('));
       expect(source, isNot(contains('dispatchIntent')));
-      expect(source, contains('_runLoadProduct(intent, ctx)'));
+    });
+
+    test('binds the dispatched intent value instead of a zero-arg pattern', () {
+      final source = ControllerPlugin().emitController(feature);
+
+      // `dispatch` receives the typed instance: the arm must bind it so the
+      // handler gets `LoadProductIntent`, never the base `ZorphyIntentBase`
+      // (zuraffa_codegen#639).
+      expect(
+        source,
+        contains(
+          'final LoadProductIntent typed => _runLoadProduct(typed, ctx),',
+        ),
+      );
+      expect(source, isNot(contains('LoadProductIntent()')));
+    });
+
+    test('imports the use-case library the spec declares', () {
+      const withPath = VpcFeature(
+        entity: 'AgentSessionDocument',
+        feature: 'agent',
+        outputRoot: 'lib/src/presentation',
+        intents: [
+          VpcIntent(
+            name: 'PromptAgent',
+            usecase: 'PromptAgentUseCase',
+            resultType: 'AgentSessionDocument',
+            slice: 'activeSlice',
+            usecasePath:
+                'lib/src/domain/usecases/agent/prompt_agent_use_case.dart',
+          ),
+        ],
+      );
+
+      expect(
+        ControllerPlugin().emitController(withPath),
+        contains(
+          "import '../../domain/usecases/agent/prompt_agent_use_case.dart';",
+        ),
+      );
+    });
+
+    test('imports a shared use-case library once for two intents', () {
+      const shared = VpcFeature(
+        entity: 'AgentSessionDocument',
+        feature: 'agent',
+        outputRoot: 'lib/src/presentation',
+        intents: [
+          VpcIntent(
+            name: 'PromptAgent',
+            usecase: 'PromptAgentUseCase',
+            resultType: 'AgentSessionDocument',
+            slice: 'activeSlice',
+            usecasePath: 'lib/src/domain/usecases/agent/agent_use_cases.dart',
+          ),
+          VpcIntent(
+            name: 'CancelAgent',
+            usecase: 'CancelAgentUseCase',
+            resultType: 'AgentSessionDocument',
+            slice: 'activeSlice',
+            usecasePath: 'lib/src/domain/usecases/agent/agent_use_cases.dart',
+          ),
+        ],
+      );
+
+      final source = ControllerPlugin().emitController(shared);
+      expect(
+        "import '../../domain/usecases/agent/agent_use_cases.dart';".allMatches(
+          source,
+        ),
+        hasLength(1),
+        reason: 'a duplicate import fails analyze on the generated controller',
+      );
+    });
+
+    test('derives the use-case import from the feature use-case root', () {
+      const withRoot = VpcFeature(
+        entity: 'AgentSessionDocument',
+        feature: 'agent',
+        outputRoot: 'lib/src/presentation',
+        usecaseRoot: 'lib/src/domain/usecases/agent',
+        intents: [
+          VpcIntent(
+            name: 'PromptAgent',
+            usecase: 'PromptAgentUseCase',
+            resultType: 'AgentSessionDocument',
+            slice: 'activeSlice',
+          ),
+        ],
+      );
+
+      expect(
+        ControllerPlugin().emitController(withRoot),
+        contains(
+          "import '../../domain/usecases/agent/prompt_agent_use_case.dart';",
+        ),
+      );
     });
 
     test('updates the AsyncSlice the intent names', () {

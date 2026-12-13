@@ -185,7 +185,70 @@ void main() {
     expect(code, ExitProtocol.success);
   });
 
-  test('verify --help documents --strict', () async {
+  test(
+    '--persistence narrows the emitted backends and verifies strictly',
+    () async {
+      const selection = 'in_memory,hive,file_wal';
+      await run([
+        'emit',
+        '--persistence',
+        selection,
+        '--zuraffa',
+        zuraffaDir.path,
+        '--zuraffa-flutter',
+        flutterDir.path,
+      ]);
+
+      expect(
+        File(
+          '${zuraffaDir.path}/lib/src/persistence/sqlite_store_datasource.dart',
+        ).existsSync(),
+        isFalse,
+      );
+      expect(
+        File(
+          '${zuraffaDir.path}/lib/src/infrastructure/durable/'
+          'sqlite_durable_storage.dart',
+        ).existsSync(),
+        isFalse,
+      );
+
+      final code = await run([
+        'verify',
+        '--strict',
+        '--persistence',
+        selection,
+        '--zuraffa',
+        zuraffaDir.path,
+        '--zuraffa-flutter',
+        flutterDir.path,
+      ]);
+
+      expect(code, ExitProtocol.success);
+    },
+  );
+
+  test('an unknown persistence backend is a usage error', () async {
+    final err = StringBuffer();
+    final runner = CliRunner()..add(selfHostCommand(coreBarrelPath: barrel));
+    final code = await runner.run(
+      [
+        'self-host',
+        'emit',
+        '--persistence',
+        'sqlite,redis',
+        '--zuraffa',
+        zuraffaDir.path,
+      ],
+      out: StringBuffer(),
+      err: err,
+    );
+
+    expect(code, ExitProtocol.usage);
+    expect(err.toString(), contains('unknown persistence backend "redis"'));
+  });
+
+  test('verify --help documents --strict and --persistence', () async {
     final out = StringBuffer();
     final code = await selfHostCommand(coreBarrelPath: barrel).run([
       'verify',
@@ -194,6 +257,7 @@ void main() {
 
     expect(code, ExitProtocol.success);
     expect(out.toString(), contains('--strict'));
+    expect(out.toString(), contains('--persistence'));
   });
 
   test('verify exits usage (2) on a non-Layer-3 (v7) target', () async {

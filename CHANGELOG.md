@@ -1,3 +1,62 @@
+## [8.0.0-dev.41] - 2026-12-13
+
+### Added
+
+- **The VPC emitter expresses a consumer's real domain** (#639 / #641): a
+  `vpc` step now plans against the use-case paths, typed intents and
+  per-intent slices the consumer actually declares, instead of the flat
+  placeholder surface it emitted before. `dynamic_ui` and `presentation_test`
+  join the sweep scope with it, and their measurements ride
+  `mutation-weights.txt` (7 + 63 + 27 + 1 mutants).
+
+## [8.0.0-dev.40] - 2026-12-13
+
+### Added
+
+- **`zfa make` emits the transport-neutral browser RPC seam** (#632): a step that
+  declares a page capability now plans a `browser_rpc` plugin, so the RPC surface
+  reaches the app as generated code instead of a hand-written client. The plugin
+  ships with its own compiles-clean gate, and the capability is registered in the
+  default plugin registry so `zfa make` addresses it by name.
+- **`@ZorphyIntent` hierarchies emit their declared names and their boundary
+  tests** (#633): `IntentTestEmitter` writes the intent gate tests beside the
+  intents it generates, and `EntityPlugin` composes them, so a hierarchy's wire
+  contract is asserted by the generator rather than by a hand-written follow-up.
+
+### Fixed
+
+- **The review findings on both features** (#635, #636): the seam's dispatch and
+  the intent emitter's declared-name handling.
+- **`mutation-weights.txt` describes the widened scope again**: the two files
+  #632/#633 added to `mutation-scope.xml` now carry their measured mass —
+  `browser_rpc_plugin.dart` 90 mutants, `intent_test_emitter.dart` 13 — so
+  `mutation-scope-check`'s file-set guard passes and the six shards stay a
+  balanced slice of 2117 measured mutants.
+
+## [8.0.0-dev.39] - 2026-12-13
+
+### Changed
+
+- **The Wave 2 tree, AST and hygiene specs are Zorphy archetypes** (#624), and
+  `$UiNode.children` / `$RouteSpec.tabs` keep the generated `$`-spec spelling
+  (#626), so a recursive field is typed by its generated sibling instead of a
+  hand-written twin.
+- **Test files are exempt from the codegen mandate** (#627): the mandate grades
+  the code that ships, not the tests that prove it.
+- **Emits against `zuraffa_core` 8.0.0-dev.38 and resolves `zorphy` 3.8.4** —
+  the pins track the published floor.
+
+### Fixed
+
+- **The app emitters' escaping is pinned by assertions** (#631): a route name or
+  path carrying a backslash, a single quote or a newline, the `", "` between two
+  route literals, and the blank line after every generated header are asserted,
+  so the mutation sweep can no longer delete any of them unnoticed.
+  `enabledPlugins` also loses a dead `else` branch — a `plugins.defaults` map
+  cannot repeat a key, so its `remove` could never run.
+- **`ci-self-heal` and `ci-queue-janitor` install the Dart SDK** (#629), so the
+  self-healing janitors no longer fail on a runner that has none.
+
 ## [8.0.0-dev.38] - 2026-12-13
 
 ### Added

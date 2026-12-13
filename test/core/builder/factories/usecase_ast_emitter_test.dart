@@ -1235,7 +1235,7 @@ import 'package:zuraffa_core/runtime.dart';
 
 /// A test-only value intent standing in for a generated `@ZorphyIntent` leaf:
 /// [ZorphyIntentBase] is a bare marker interface, so no codegen is needed.
-final class LookupAccountInput implements ZorphyIntentBase {
+final class LookupAccountInput implements ZorphyIntentBase, ZorphyIntentDigestible {
   final String accountId;
 
   const LookupAccountInput(this.accountId);
@@ -1261,7 +1261,7 @@ abstract interface class AccountRepository {
   Future<AccountSummary> fetchSummary(String accountId, ZfaContext context);
 }
 
-final class TransferInput implements ZorphyIntentBase {
+final class TransferInput implements ZorphyIntentBase, ZorphyIntentDigestible {
   final String tenantId;
   final String transferId;
   final int amountCents;

@@ -63,7 +63,7 @@ import 'package:zuraffa_core/runtime.dart';
 /// the same stand-in `zuraffa_core`'s durable tests use: a durable use
 /// case's input is an intent by contract
 /// (`ZfaDurableUseCase<I extends ZorphyIntentBase, O>`).
-final class CheckoutInput implements ZorphyIntentBase {
+final class CheckoutInput implements ZorphyIntentBase, ZorphyIntentDigestible {
   const CheckoutInput({required this.orderId, required this.cents});
 
   final String orderId;
@@ -129,7 +129,7 @@ final class Receipt {
 
 /// The supervised intent: journaled by `ZfaSupervisor.dispatch` and decoded
 /// through the `fromWire` boundary the emitted bootstrap binds.
-final class SyncCatalogIntent implements ZorphyIntentBase {
+final class SyncCatalogIntent implements ZorphyIntentBase, ZorphyIntentDigestible {
   const SyncCatalogIntent({required this.region});
 
   final String region;

@@ -44,6 +44,7 @@ export 'src/core/context/file_system.dart';
 export 'src/core/context/progress_reporter.dart';
 export 'src/core/errors/zfa_misuse_error.dart';
 export 'src/core/generation/generation_context.dart';
+export 'src/core/mandate/codegen_mandate_policy.dart';
 export 'src/plugins/controller/controller_plugin.dart';
 export 'src/plugins/presenter/presenter_plugin.dart';
 export 'src/plugins/route/route_plugin.dart';

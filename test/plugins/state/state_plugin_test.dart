@@ -170,6 +170,76 @@ void main() {
     });
   });
 
+  group('StatePlugin — per-intent UiState slices', () {
+    const withIntents = VpcFeature(
+      entity: 'AgentSessionDocument',
+      feature: 'agent',
+      intents: [
+        VpcIntent(
+          name: 'PromptAgent',
+          usecase: 'PromptAgentUseCase',
+          resultType: 'AgentSessionDocument',
+          slice: 'activeSlice',
+        ),
+        VpcIntent(
+          name: 'ApproveTool',
+          usecase: 'ApproveToolUseCase',
+          resultType: 'bool',
+          slice: 'approveSlice',
+        ),
+      ],
+    );
+
+    test('declares one AsyncSlice getter per distinct intent slice', () {
+      final source = StatePlugin().emitUiState(withIntents);
+
+      expect(
+        source,
+        contains('AsyncSlice<AgentSessionDocument> get activeSlice'),
+      );
+      // A bool-returning use case settles AsyncSlice<bool>, never the
+      // entity-typed activeSlice (zuraffa_codegen#639).
+      expect(source, contains('AsyncSlice<bool> get approveSlice'));
+      expect(source, contains('AsyncSlice<void> get submitSlice'));
+      expect(
+        source,
+        contains('ZorphyPatch<AgentSessionDocument>? get editDraft'),
+      );
+    });
+
+    test('declares a slice once when two intents settle it', () {
+      const shared = VpcFeature(
+        entity: 'Product',
+        feature: 'product',
+        intents: [
+          VpcIntent(
+            name: 'Load',
+            usecase: 'LoadUseCase',
+            resultType: 'Product',
+            slice: 'activeSlice',
+          ),
+          VpcIntent(
+            name: 'Reload',
+            usecase: 'ReloadUseCase',
+            resultType: 'Product',
+            slice: 'activeSlice',
+          ),
+        ],
+      );
+
+      final source = StatePlugin().emitUiState(shared);
+      expect(
+        'AsyncSlice<Product> get activeSlice'.allMatches(source),
+        hasLength(1),
+      );
+    });
+
+    test('keeps the default activeSlice when no intent names one', () {
+      final source = StatePlugin().emitUiState(feature);
+      expect(source, contains('AsyncSlice<Product> get activeSlice'));
+    });
+  });
+
   group('StatePlugin — emitted imports', () {
     test('imports the facade and the entity library, nothing redundant', () {
       // Exact list, not contains: a duplicate URI is an analyze info the

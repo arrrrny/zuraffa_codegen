@@ -18,6 +18,7 @@ import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_lockstep.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_verifier.dart';
@@ -112,6 +113,13 @@ void _configureSelfHost(ArgParser parser, {bool verify = false}) {
       help:
           'comma-separated axis selection (${_axesVocabulary()}; '
           'absent = all ${_axesCountWord()})',
+    )
+    ..addOption(
+      'persistence',
+      help:
+          'comma-separated persistence backend selection '
+          '(${PersistenceMechanism.values.map((m) => m.wireName).join(', ')}; '
+          'absent = all)',
     );
   if (verify) {
     parser.addFlag(
@@ -164,11 +172,28 @@ Future<int> _run(
       throw CliUsageException('self-host: ${error.message}');
     }
   }
+  final persistenceRaw = results['persistence'] as String?;
+  final List<PersistenceMechanism> persistenceMechanisms;
+  if (persistenceRaw == null) {
+    persistenceMechanisms = PersistenceMechanism.values;
+  } else {
+    try {
+      persistenceMechanisms = PersistenceMechanism.parseSelection(
+        persistenceRaw,
+      );
+    } on FormatException catch (error) {
+      throw CliUsageException('self-host: ${error.message}');
+    }
+  }
 
   switch (sub) {
     case 'emit':
       await _writePackage(
-        ZuraffaPackageEmitter().emit(manifest, axes: axes),
+        ZuraffaPackageEmitter().emit(
+          manifest,
+          axes: axes,
+          persistenceMechanisms: persistenceMechanisms,
+        ),
         zuraffaDir,
       );
       await _writePackage(
@@ -189,6 +214,7 @@ Future<int> _run(
         zuraffaFlutterDir: flutterDir,
         strict: results['strict'] == true,
         axes: axes,
+        persistenceMechanisms: persistenceMechanisms,
       );
       if (result.outcome == VerifyOutcome.notV8Target) {
         context.stderr.writeln('self-host verify: ${result.message}');
@@ -219,7 +245,11 @@ Future<int> _run(
       // checked against each other and the pinned kernel (issue #555). The
       // verify is strict by definition: `--all` is the whole-tree contract.
       await _writePackage(
-        ZuraffaPackageEmitter().emit(manifest, axes: axes),
+        ZuraffaPackageEmitter().emit(
+          manifest,
+          axes: axes,
+          persistenceMechanisms: persistenceMechanisms,
+        ),
         zuraffaDir,
       );
       await _writePackage(
@@ -232,6 +262,7 @@ Future<int> _run(
         zuraffaFlutterDir: flutterDir,
         strict: true,
         axes: axes,
+        persistenceMechanisms: persistenceMechanisms,
       );
       if (verify.outcome == VerifyOutcome.notV8Target) {
         context.stderr.writeln('self-host --all: ${verify.message}');
@@ -266,7 +297,8 @@ Future<int> _run(
       context.stderr.writeln(
         'usage: zfa self-host <emit|verify> [--all] '
         '[--zuraffa <dir>] [--zuraffa-flutter <dir>] '
-        '[--core-barrel <path>] [--strict] [--axes <list>]',
+        '[--core-barrel <path>] [--strict] [--axes <list>] '
+        '[--persistence <backends>]',
       );
       return ExitProtocol.usage;
   }
@@ -279,7 +311,7 @@ Future<int> _run(
 final String _verifyHelp =
     'usage: zfa self-host verify [--zuraffa <dir>] '
     '[--zuraffa-flutter <dir>] [--core-barrel <path>] [--strict] '
-    '[--axes <list>]\n'
+    '[--axes <list>] [--persistence <backends>]\n'
     '\n'
     'Re-emits the Layer 3 packages and diffs them against the target checkouts.\n'
     'A target whose pubspec is not on the 8.x line is refused with exit 2\n'
@@ -295,7 +327,11 @@ final String _verifyHelp =
     '             chain step states every axis that already landed plus its own\n'
     '             (persistence, then persistence,capability, ...), never a step\n'
     '             that drops an axis whose files the target still carries —\n'
-    '             that tree no longer resolves against the derived pubspec.';
+    '             that tree no longer resolves against the derived pubspec.\n'
+    '  --persistence <backends>  comma-separated persistence backend selection\n'
+    '             both `emit` and `verify` grade: '
+    '${PersistenceMechanism.values.map((m) => m.wireName).join(', ')}\n'
+    '             (absent = all)';
 
 /// The `emit` report's selection suffix: empty for the all-axis default, so the
 /// default line is unchanged, and the stated names otherwise so a subset run
