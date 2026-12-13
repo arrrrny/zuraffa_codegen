@@ -92,6 +92,85 @@ void main() {
     expect(content, contains('@ZorphyIntent(replaySafe: true)'));
   });
 
+  test('emits a declared intent name on an attached @ZorphyIntent', () async {
+    final plugin = EntityPlugin(
+      entities: const [
+        EntitySpec(
+          name: 'Counter',
+          principalKey: ['id'],
+          fields: [PatternField(name: 'id', type: 'String')],
+          intents: [
+            IntentSpec(
+              name: 'Increment',
+              fields: [],
+              intentName: 'counterIncrement',
+            ),
+          ],
+        ),
+      ],
+    );
+    final content = (await plugin.plan(context())).operations.first.content!;
+    expect(
+      content,
+      contains("@ZorphyIntent(replaySafe: false, name: r'counterIncrement')"),
+    );
+  });
+
+  test(
+    'emits a sealed @ZorphyIntent hierarchy and its boundary test (issue #633)',
+    () async {
+      const path = 'lib/src/intent/agent_session_intent.dart';
+      final plugin = EntityPlugin(
+        entities: const [
+          EntitySpec(
+            name: 'AgentSessionIntent',
+            archetype: ZorphyArchetype.intent,
+            path: path,
+            discriminator: 'kind',
+            intentName: 'agentSession',
+            explicitSubTypes: ['SessionStarted'],
+          ),
+          EntitySpec(
+            name: 'SessionStarted',
+            archetype: ZorphyArchetype.intent,
+            path: path,
+            implementsType: 'AgentSessionIntent',
+            intentName: 'sessionStarted',
+            replaySafe: true,
+            fields: [PatternField(name: 'id', type: 'String')],
+          ),
+        ],
+      );
+      final plan = await plugin.plan(context());
+      final library = plan.operations.singleWhere(
+        (operation) => operation.path == path,
+      );
+      expect(
+        library.content,
+        contains(
+          '@ZorphyIntent(\n'
+          '  replaySafe: false,\n'
+          "  name: r'agentSession',\n"
+          "  discriminator: 'kind',\n"
+          '  explicitSubTypes: [\$SessionStarted],\n'
+          ')',
+        ),
+      );
+      expect(library.content, contains('abstract class \$SessionStarted'));
+      expect(library.content, contains('implements \$AgentSessionIntent'));
+      final test = plan.operations.singleWhere(
+        (operation) =>
+            operation.path == 'test/intent/agent_session_intent_test.dart',
+      );
+      expect(test.content, contains("group('AgentSessionIntent'"));
+      expect(test.content, contains('SessionStartedMockData.single()'));
+      expect(
+        test.content,
+        contains('AgentSessionIntent.fromWire(intent.toWire())'),
+      );
+    },
+  );
+
   test('an empty entity list plans no operations', () async {
     final plan = await EntityPlugin(entities: const []).plan(context());
     expect(plan.operations, isEmpty);

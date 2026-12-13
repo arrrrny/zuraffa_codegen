@@ -2,6 +2,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/common_patterns.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_test_emitter.dart';
+import 'package:zuraffa_codegen/src/plugins/entity/intent_test_emitter.dart';
 
 void main() {
   const emitter = EntityTestEmitter();
@@ -18,12 +19,14 @@ void main() {
         ],
       ),
     ],
+    List<IntentTestTarget> intents = const [],
     String? packageName,
     bool flutter = false,
   }) => CodeBuilderFactory.emit(
     emitter.emitLibrary(
       entityPath: entityPath,
       entities: entities,
+      intents: intents,
       packageName: packageName,
       flutter: flutter,
     ),
@@ -82,6 +85,23 @@ void main() {
         contains("import 'package:flutter_test/flutter_test.dart';"),
       );
       expect(content, isNot(contains("import 'package:test/test.dart';")));
+    });
+
+    test('appends the intent boundary groups declared in the same library '
+        '(issue #633)', () {
+      final content = emit(
+        intents: const [
+          IntentTestTarget(
+            name: 'Ping',
+            root: 'Ping',
+            discriminator: 'kind',
+            replaySafe: true,
+          ),
+        ],
+      );
+      expect(content, contains("group('User'"));
+      expect(content, contains("group('Ping'"));
+      expect(content, contains('Ping.fromWire(intent.toWire())'));
     });
 
     test('keeps package:test in a pure Dart package', () {

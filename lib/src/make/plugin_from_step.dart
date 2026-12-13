@@ -771,6 +771,7 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
       discriminator: spec['discriminator'] as String?,
       explicitSubTypes: _stringList(spec['explicitSubTypes']),
       replaySafe: spec['replaySafe'] as bool? ?? false,
+      intentName: spec['intentName'] as String?,
       imports: _stringList(spec['imports']),
       schemaVersion: _schemaVersion(spec['schemaVersion'], step),
       migrateWireName: _migrateWireName(spec['migrateWireName'], step),
@@ -812,6 +813,7 @@ List<EntitySpec> _entitySpecs(MakeStep step) {
           explicitSubTypes: _stringList(raw['explicitSubTypes']),
           implementsType: raw['implements'] as String?,
           replaySafe: raw['replaySafe'] as bool? ?? false,
+          intentName: raw['intentName'] as String?,
           imports: _stringList(raw['imports']),
           schemaVersion: _schemaVersion(raw['schemaVersion'], step),
           migrateWireName: _migrateWireName(raw['migrateWireName'], step),
@@ -992,6 +994,7 @@ List<IntentSpec> _intentsFrom(Object? raw) {
         name: name,
         fields: _fieldsFrom(item['fields']),
         replaySafe: item['replaySafe'] as bool? ?? false,
+        intentName: item['intentName'] as String?,
       ),
     );
   }
