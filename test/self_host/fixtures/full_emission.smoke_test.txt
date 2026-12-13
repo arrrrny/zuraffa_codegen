@@ -3,8 +3,6 @@
 
 import 'package:test/test.dart';
 import 'package:zuraffa/zuraffa.dart';
-import 'package:zuraffa_core/durable.dart';
-import 'package:zuraffa_core/runtime.dart';
 
 void main() {
   test('the facade exposes the curated core surface', () {

@@ -4,55 +4,24 @@
 export 'package:zorphy_annotation/zorphy_annotation.dart'
     show
         FieldViolation,
+        ZorphyBoundaryResult,
         ZorphyEntity,
         ZorphyEntityBase,
         ZorphyEntityDescriptor,
+        ZorphyFilter,
         ZorphyIntent,
         ZorphyIntentBase,
         ZorphyLens,
         ZorphyPatch,
-        ZorphyState;
-export 'package:zuraffa_core/zuraffa_core.dart'
-    show
-        AppFailure,
-        AsyncSlice,
-        AsyncSliceFailed,
-        AsyncSliceIdle,
-        AsyncSliceLoading,
-        AsyncSliceReady,
-        BoundaryViolationFailure,
-        FileWalPersistenceDescriptor,
-        HiveCePersistenceDescriptor,
-        IdempotencyOwnerService,
-        InMemoryPersistenceDescriptor,
-        Result,
-        SqlitePersistenceDescriptor,
-        ZfaComputed,
-        ZfaContext,
-        ZfaController,
-        ZfaEffect,
-        ZfaFeatureState,
-        ZfaIdempotencyStore,
-        ZfaIntentRegistry,
-        ZfaOutboxStorage,
-        ZfaPersistenceDescriptor,
-        ZfaQuery,
-        ZfaReactionBus,
-        ZfaRoute,
-        ZfaSignal,
-        ZfaSignalLeakDetector,
-        ZfaStore,
-        ZfaStoreAdapter,
-        ZfaStreamUseCase,
-        ZfaSupervisor,
-        ZfaSyncOutbox,
-        ZfaSyncPull,
-        ZfaSyncTransport,
-        ZfaTaskRegistry,
-        ZfaTaskResumeOutcome,
-        ZfaTaskRunner,
-        ZfaUseCase,
-        ZfaWalJournal;
+        ZorphyState,
+        ZorphyWireMode;
+export 'package:zuraffa_core/durable.dart';
+export 'package:zuraffa_core/runtime.dart'
+    hide
+        ZfaCapabilityDescriptor,
+        ZfaDiBootstrapDescriptor,
+        ZfaLinkDescriptor,
+        ZfaWidgetBridgeDescriptor;
 
 export 'src/capabilities/in_memory_session_provider.dart';
 export 'src/capabilities/map_i18n_provider.dart';
@@ -79,14 +48,4 @@ export 'src/sync/http_json_sync_transport.dart';
 export 'src/sync/in_memory_sync_transport.dart';
 export 'src/sync/zfa_sync_coordinator.dart';
 export 'src/sync/zfa_sync_report.dart';
-export 'src/testing/fault_injecting_datasource.dart';
-export 'src/testing/fault_injecting_idempotency_storage.dart';
-export 'src/testing/fault_injecting_journal_storage.dart';
-export 'src/testing/fault_injecting_outbox_storage.dart';
-export 'src/testing/fault_injecting_provider.dart';
-export 'src/testing/fault_injecting_task_storage.dart';
-export 'src/testing/lease_stealer.dart';
-export 'src/testing/refresh_cycle_proof.dart';
-export 'src/testing/world_differential_gate.dart';
-export 'src/testing/zfa_proof_harness.dart';
 export 'src/version.dart';

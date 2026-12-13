@@ -163,9 +163,9 @@ import 'dart:isolate';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart' as core;
 
-/// Layer 3 `IsolateZfaLink` transport adapter (ZCG-011).
-final class IsolateZfaLink<T> implements core.ZfaLink<T> {
-  IsolateZfaLink(
+/// Layer 3 `IsolateZfaLinkAdapter` transport adapter (ZCG-011).
+final class IsolateZfaLinkAdapter<T> implements core.ZfaLink<T> {
+  IsolateZfaLinkAdapter(
     SendPort outgoing,
     ReceivePort incoming,
     core.ZfaPatchDecoder<T> decoder, {
@@ -216,9 +216,9 @@ import 'dart:io';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart' as core;
 
-/// Layer 3 `SocketZfaLink` transport adapter (ZCG-011).
-final class SocketZfaLink<T> implements core.ZfaLink<T> {
-  SocketZfaLink(
+/// Layer 3 `SocketZfaLinkAdapter` transport adapter (ZCG-011).
+final class SocketZfaLinkAdapter<T> implements core.ZfaLink<T> {
+  SocketZfaLinkAdapter(
     Socket socket,
     core.ZfaPatchDecoder<T> decoder, {
     core.ZfaContext? context,
