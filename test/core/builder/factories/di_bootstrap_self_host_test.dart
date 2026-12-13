@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
+import '../../../support/zuraffa_core_gate.dart';
 import 'locked_zorphy_annotation.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.dart';
@@ -1148,7 +1149,11 @@ final class ZfaStartupReport {
 
         for (final op in const DiBootstrapFactory().emit(
           spec: _spec(),
-          coreVersion: '8.0.0-dev.6',
+          // The kernel this checkout resolves, never a placeholder: the stamp
+          // decides whether the bootstrap declares the module contract or
+          // inherits the kernel's, and a stale stamp emits code for a surface
+          // the resolved kernel does not have (#583).
+          coreVersion: resolvedCoreVersion(),
         )) {
           final file = File('${temp.path}/${op.path}');
           await file.parent.create(recursive: true);

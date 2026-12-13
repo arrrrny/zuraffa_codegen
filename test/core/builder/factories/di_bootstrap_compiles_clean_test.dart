@@ -873,6 +873,8 @@ Future<void> main() async {
 import 'dart:io';
 
 import 'package:zcg_di_compiles_fixture/modules_bootstrap.g.dart';
+import 'package:zcg_di_compiles_fixture/support.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
 
@@ -884,6 +886,9 @@ final class _ProbeModule extends ZfaModule {
     this.dependsOn = const <String>{},
     this.startFails = false,
     this.stopThrows = false,
+    this.registerAdapter = false,
+    this.registerReaction = false,
+    this.registerClassifier = false,
   });
 
   @override
@@ -894,10 +899,37 @@ final class _ProbeModule extends ZfaModule {
 
   final bool startFails;
   final bool stopThrows;
+  final bool registerAdapter;
+  final bool registerReaction;
+  final bool registerClassifier;
 
   @override
   void registerDescriptors(ZfaTypeRegistry registry) {
     events.add('register:' + id);
+  }
+
+  /// The kernel's phase 2 (zuraffa_core#291): adapters, classifiers and
+  /// reactions are collected BEFORE the store is constructed.
+  @override
+  void configure(ZfaBootstrapBuilder builder) {
+    events.add('configure:' + id);
+    if (registerAdapter) {
+      final descriptor = const WidgetDescriptor();
+      builder.registerStoreAdapter(
+        InMemoryZfaStore<Widget>(
+          store: ZfaStore(
+            registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[descriptor]),
+          ),
+          descriptor: descriptor,
+        ),
+      );
+    }
+    if (registerReaction) {
+      builder.registerReaction((bus) => events.add('reaction:' + id));
+    }
+    if (registerClassifier) {
+      builder.registerFailureClassifier((error, stackTrace) => null);
+    }
   }
 
   @override
@@ -967,8 +999,10 @@ Future<void> main() async {
   check(ordered.isOk, 'an ordered boot failed: ' + ordered.errorOrNull.toString());
   check(
     events.join(',') ==
-        'register:c,register:b,register:a,start:c,start:b,start:a',
-    'unexpected start order: ' + events.join(','),
+        'register:c,register:b,register:a,'
+            'configure:c,configure:b,configure:a,'
+            'start:c,start:b,start:a',
+    'unexpected phase order: ' + events.join(','),
   );
 
   events.clear();
@@ -981,6 +1015,7 @@ Future<void> main() async {
   check(
     events.join(',') ==
         'register:a,register:b,register:c,'
+            'configure:a,configure:b,configure:c,'
             'start:a,start:b,start:c,stop:b,stop:a',
     'rollback was not LIFO or a stop error aborted it: ' + events.join(','),
   );
@@ -1001,6 +1036,37 @@ Future<void> main() async {
   check(
     events.join(',') == 'stop:a,stop:b',
     'a second dispose was not a no-op: ' + events.join(','),
+  );
+
+  events.clear();
+  final configured = await boot([
+    _ProbeModule('a', registerAdapter: true, registerReaction: true),
+  ]);
+  check(
+    configured.isOk,
+    'a boot with a configured module failed: ' +
+        configured.errorOrNull.toString(),
+  );
+  final configuredBootstrap = configured.valueOrNull!;
+  check(
+    configuredBootstrap.container.storeAdapter<Widget>(const WidgetDescriptor())
+        is InMemoryZfaStore<Widget>,
+    'the adapter a module registered in phase 2 did not reach the container',
+  );
+  check(
+    events.contains('reaction:a'),
+    'the reaction registrar a module registered never saw the bus: ' +
+        events.join(','),
+  );
+  await configuredBootstrap.dispose();
+
+  events.clear();
+  final refused = await boot([
+    _ProbeModule('a', registerClassifier: true),
+  ]);
+  check(
+    refused.errorOrNull?.code == 'bootstrap.module_classifier_unsupported',
+    'a module classifier was dropped silently instead of refused',
   );
 
   stdout.writeln('MODULES_OK');

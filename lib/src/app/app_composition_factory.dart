@@ -60,7 +60,10 @@ final class AppCompositionFactory {
     final target = coreVersion ?? layerLine;
     final storage = const DurableStorageFactory();
     final files = <String, String>{
-      'lib/src/app/${manifest.name}_bootstrap.dart': _bootstrap(manifest),
+      'lib/src/app/${manifest.name}_bootstrap.dart': _bootstrap(
+        manifest,
+        target,
+      ),
       'lib/src/app/jsonl_durable_storage.dart': storage.emitJsonlDurableStorage(
         coreVersion: packageVersion,
       ),
@@ -79,7 +82,10 @@ final class AppCompositionFactory {
     );
   }
 
-  String _bootstrap(AppManifest manifest) {
+  /// The bootstrap library, emitted for [coreVersion]: the kernel's module
+  /// contract replaces the generated one from `8.0.0-dev.34` on, so the target
+  /// kernel decides which shape is correct (zuraffa_core#291).
+  String _bootstrap(AppManifest manifest, String coreVersion) {
     final spec = DiBootstrapSpec(
       // One ZfaContainer type: the bootstrap imports the kernel's from the
       // zuraffa barrel instead of declaring a second local class, so a
@@ -111,7 +117,10 @@ final class AppCompositionFactory {
           ),
       ],
     );
-    final source = const DiBootstrapFactory().emitBootstrap(spec);
+    final source = const DiBootstrapFactory().emitBootstrap(
+      spec,
+      coreVersion: coreVersion,
+    );
     return '$generatedHeader\n\n$source';
   }
 
