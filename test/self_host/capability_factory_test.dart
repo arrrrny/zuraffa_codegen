@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+
+import '../core/builder/factories/locked_zorphy_annotation.dart';
+
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 
 /// The Layer 3 capability-axis factory (ZCG-011 / issue #110).
@@ -665,7 +668,15 @@ final class ProcessIdempotencyOwnerProvider implements IdempotencyOwnerService {
         'environment:\n'
         '  sdk: ^3.9.0\n'
         'dependencies:\n'
-        '  zuraffa_core: ^8.0.0-dev.5\n',
+        '  zuraffa_core: ^8.0.0-dev.5\n'
+        // This gate RUNS the kernel, so it must resolve the annotation the
+        // kernel can actually compile against. Left transitive, the caret in
+        // `zuraffa_core`'s own pubspec picks up the newest 3.x, and a release
+        // that narrows the archetype bases turns this into an opaque compile
+        // error deep inside the kernel's generated parts — not a codegen
+        // defect, and not something this fixture can fix by changing its own
+        // source. See `lockedZorphyAnnotation`.
+        '  zorphy_annotation: ${lockedZorphyAnnotation()}\n',
       );
       final proof = File('${temp.path}/bin/proof.dart');
       await proof.parent.create(recursive: true);

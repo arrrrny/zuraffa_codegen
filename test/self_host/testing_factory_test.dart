@@ -5,6 +5,8 @@ import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
 
+import '../core/builder/factories/locked_zorphy_annotation.dart';
+
 /// The Layer 3 testing-axis factory (ZCG-011 / issue #107).
 ///
 /// [TestingFactory] consumes [ZfaLayerSpec.testingContract] and
@@ -355,8 +357,10 @@ final class FaultInjectingProvider {
         // The kernel below is the PATH-overridden one, built against the
         // annotation version this package locks. Resolving the newest
         // published annotation instead makes zuraffa_core's own descriptor
-        // code fail to compile before any emitted double runs.
-        '  zorphy_annotation: ^3.5.0\n'
+        // code fail to compile before any emitted double runs — a caret here
+        // (`^3.5.0`) is exactly how that happened, so the pin is read from the
+        // lockfile instead of restated as a range.
+        '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
         'dev_dependencies:\n'
         '  test: ^1.32.0\n'
         'dependency_overrides:\n'
