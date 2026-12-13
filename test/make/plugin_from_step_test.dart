@@ -11,6 +11,7 @@ import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/usecase_patterns.dart';
 import 'package:zuraffa_codegen/src/plugins/agent_tools/agent_tools_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/browser_rpc/browser_rpc_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/cache/cache_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/datasource/datasource_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/entity/entity_plugin.dart';
@@ -76,6 +77,59 @@ void main() {
       expect(pack.tools.single.name, 'browser_open');
       expect(pack.tools.single.intentName, 'BrowserOpenIntent');
       expect(pack.tools.single.arguments.single.name, 'url');
+    });
+
+    test('builds a browser-rpc plugin from a declaration step', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'browser_rpc',
+          target: 'BrowserRpc',
+          spec: const {
+            'version': '1.2.0',
+            'methods': [
+              {
+                'name': 'browser_navigate',
+                'description': 'Navigate the active tab.',
+                'arguments': [
+                  {'name': 'url', 'type': 'String'},
+                ],
+                'mutability': 'mutating',
+                'risk': 'medium',
+                'requiredCapabilities': ['browser.tabs'],
+                'resultContract': 'NavigationResult',
+              },
+            ],
+          },
+        ),
+      );
+      expect(plugin, isA<BrowserRpcPlugin>());
+      expect(plugin.id, 'browser_rpc');
+      final spec = (plugin as BrowserRpcPlugin).spec;
+      expect(spec.capability, 'BrowserRpc');
+      expect(spec.version, '1.2.0');
+      expect(spec.methods.single.name, 'browser_navigate');
+      expect(spec.methods.single.mutability, 'mutating');
+      expect(spec.methods.single.requiredCapabilities, ['browser.tabs']);
+    });
+
+    test('an explicit empty transports list is not read as both', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'browser_rpc',
+          target: 'BrowserRpc',
+          spec: const {
+            'transports': <String>[],
+            'methods': [
+              {'name': 'ping', 'description': 'Ping.'},
+            ],
+          },
+        ),
+      ) as BrowserRpcPlugin;
+      expect(plugin.spec.transports, isEmpty);
+      expect(
+        plugin.spec.problems,
+        contains(contains('no transport is selected')),
+      );
     });
 
     test('builds a usecase plugin from a fully specified step', () {
@@ -1671,6 +1725,21 @@ void main() {
 /// Every plugin gets the same `Product` target; only `agent_tools` needs a
 /// payload, because a tool pack with no tool is its own declared misuse.
 MakeStep _minimalStep(String id) => switch (id) {
+  'browser_rpc' => const MakeStep(
+    plugin: 'browser_rpc',
+    target: 'BrowserRpc',
+    spec: {
+      'methods': [
+        {
+          'name': 'browser_navigate',
+          'description': 'Navigate the active tab.',
+          'arguments': [
+            {'name': 'url', 'type': 'String'},
+          ],
+        },
+      ],
+    },
+  ),
   'agent_tools' => const MakeStep(
     plugin: 'agent_tools',
     target: 'BrowserToolPack',
