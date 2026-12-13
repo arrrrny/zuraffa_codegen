@@ -1250,7 +1250,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'package:di_bootstrap_compiles/src/di/zuraffa_bootstrap.dart';
 
-final class _PingIntent implements ZorphyIntentBase {
+final class _PingIntent implements ZorphyIntentBase, ZorphyIntentDigestible {
   const _PingIntent(this.n);
   final int n;
 

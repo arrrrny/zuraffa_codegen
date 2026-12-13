@@ -550,6 +550,22 @@ String _fixtureSource() {
     body.add('');
   }
 
+  // The same reason the `part` lines are dropped, one hop further out: an
+  // emitted part that *imports* a generated sibling (`*.zfa.dart`,
+  // `*.zorphy.dart`) or the use-case library this unit replaces with the
+  // `GetProductUseCase` stub below names a file the merged unit cannot have.
+  // Leaving those imports in made the fixture fail to analyze for a reason
+  // that was the fixture's, not the emitter's — the failure that landed with
+  // #614 and read as two red compiles-clean tests.
+  //
+  // Only these two documented shapes are dropped: any OTHER unresolved import
+  // still fails the gate, so a genuinely broken emission cannot hide here.
+  bool mergedAway(String line) =>
+      line.contains('.zfa.dart') ||
+      line.contains('.zorphy.dart') ||
+      line.contains('domain/usecases/get_product_use_case.dart');
+  imports.removeWhere(mergedAway);
+
   return [...imports, '', ...body, _stubs].join('\n');
 }
 
