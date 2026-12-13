@@ -9,15 +9,19 @@
 /// ```
 ///
 /// The header is a claim about the emitted code, and `pubspec.lock` is the
-/// kernel the project actually resolves. When the two disagree the generated
-/// artifacts were built against a different kernel than the one they compile
-/// with — the exact drift that surfaces later as an undefined-class error. This
-/// gate compares them and returns an actionable diagnostic instead.
+/// kernel the project actually resolves. The generated artifacts may use API
+/// from the header kernel, so a lock resolving an OLDER kernel (or a different
+/// major) is the drift that surfaces later as an undefined-class error. A
+/// lock resolving a NEWER kernel in the same major is expected: the app's
+/// `zuraffa_core` constraint is a range, and a caret solve legitimately picks
+/// a newer kernel than the one the SDK stamped. This gate compares the two
+/// with that ordering and returns an actionable diagnostic instead.
 library;
 
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
 import 'package:yaml/yaml.dart';
 
 /// The prefix of the provenance line a generated file carries.
@@ -70,7 +74,8 @@ final class ProofHeaderSkewReport {
   /// lock is absent or does not name it.
   final String? lockedVersion;
 
-  /// The files whose header disagrees with [lockedVersion], sorted by path.
+  /// The files whose header names a newer kernel than [lockedVersion]
+  /// resolves (or a different major), sorted by path.
   final List<ProofHeaderSkew> skews;
 
   /// The actionable diagnostic for a failing report, or `null` when clean.
@@ -82,8 +87,9 @@ final class ProofHeaderSkewReport {
         for (final skew in skews)
           '  ${skew.path}: $proofSourceMarker${skew.headerVersion} '
               '(pubspec.lock: $lockedVersion)',
-        '--> fix: run `zfa make --regenerate` (or `zfa self-host emit`) to '
-            'regenerate the artifacts against the locked kernel',
+        '--> fix: run `dart pub upgrade zuraffa_core` so pubspec.lock resolves '
+            'the header kernel, then `zfa make --regenerate` (or '
+            '`zfa self-host emit`) if the artifacts are stale',
       ].join('\n');
     }
     if (generatedPaths.isNotEmpty && lockedVersion == null) {
@@ -127,10 +133,32 @@ ProofHeaderSkewReport checkProofHeaderSkew(String root) {
     lockedVersion: lockedVersion,
     skews: <ProofHeaderSkew>[
       for (final path in generatedPaths)
-        if (lockedVersion != null && headerVersions[path] != lockedVersion)
+        if (lockedVersion != null &&
+            _isSkew(headerVersions[path]!, lockedVersion))
           ProofHeaderSkew(path: path, headerVersion: headerVersions[path]!),
     ],
   );
+}
+
+/// Whether [headerVersion] names a kernel [lockedVersion] cannot satisfy.
+///
+/// The header kernel is the floor: the artifact may use its API, so a lock
+/// resolving an older kernel (or a different major) is skew. A newer lock in
+/// the same major is the normal caret solve and is not reported.
+bool _isSkew(String headerVersion, String lockedVersion) {
+  final header = _tryParse(headerVersion);
+  final locked = _tryParse(lockedVersion);
+  if (header == null || locked == null) return headerVersion != lockedVersion;
+  return locked.major != header.major || locked < header;
+}
+
+/// [raw] as a [Version], or `null` when it is not one.
+Version? _tryParse(String raw) {
+  try {
+    return Version.parse(raw);
+  } on FormatException {
+    return null;
+  }
 }
 
 /// The kernel version in [lines]' `proof.v2` header, or `null` when absent.
@@ -141,7 +169,10 @@ String? _headerVersion(List<String> lines) {
       final trimmed = segment.trim();
       if (!trimmed.startsWith(proofSourceMarker)) continue;
       final version = trimmed.substring(proofSourceMarker.length).trim();
-      return version.isEmpty ? null : version;
+      // An empty kernel segment is not a version, but it does not end the
+      // scan: a later segment or proof line may still carry one.
+      if (version.isEmpty) continue;
+      return version;
     }
   }
   return null;
@@ -150,7 +181,14 @@ String? _headerVersion(List<String> lines) {
 /// The `zuraffa_core` version [lockFile] resolves, or `null` when unreadable.
 String? _lockedCoreVersion(File lockFile) {
   if (!lockFile.existsSync()) return null;
-  final document = loadYaml(lockFile.readAsStringSync());
+  final Object? document;
+  try {
+    document = loadYaml(lockFile.readAsStringSync());
+  } on YamlException {
+    // A malformed lock is an unreadable lock: the report's diagnostic names
+    // the missing version instead of the gate throwing an internal error.
+    return null;
+  }
   if (document is! YamlMap) return null;
   final packages = document['packages'];
   if (packages is! YamlMap) return null;

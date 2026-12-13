@@ -72,12 +72,44 @@ void main() {
       expect(err.toString(), isEmpty);
     });
 
+    test('a clean project runs pub get, analyze and test in order', () async {
+      _seedProject(temp, headerVersion: '8.0.0-dev.35');
+      File('${temp.path}/pubspec.lock')
+          .writeAsStringSync(_lock('8.0.0-dev.35'));
+      final manager = FakeZfaProcessManager.succeeding();
+
+      final code = await verifyCommand(processManager: manager)
+          .run([], CliRunContext(stdout: out, stderr: err, cwd: temp.path));
+
+      expect(code, ExitProtocol.success, reason: err.toString());
+      // The red-path tests pin where a failure stops; this pins that the
+      // green path runs every step, in order, and drops none.
+      expect(manager.commands.map((c) => c.sublist(1)), <List<String>>[
+        <String>['pub', 'get'],
+        <String>['analyze'],
+        <String>['test'],
+      ]);
+    });
+
+    test('a newer resolved kernel verifies clean', () async {
+      // The app's constraint is a range, so the lock can legitimately resolve
+      // a newer kernel than the SDK stamped: that is not drift.
+      _seedProject(temp, headerVersion: '8.0.0-dev.33');
+      File('${temp.path}/pubspec.lock')
+          .writeAsStringSync(_lock('8.0.0-dev.35'));
+
+      final code = await verifyCommand(processManager: _okProcesses)
+          .run([], CliRunContext(stdout: out, stderr: err, cwd: temp.path));
+
+      expect(code, ExitProtocol.success, reason: err.toString());
+    });
+
     test(
       'a skewed proof.v2 header fails with a regenerate diagnostic',
       () async {
-        _seedProject(temp, headerVersion: '8.0.0-dev.33');
+        _seedProject(temp, headerVersion: '8.0.0-dev.35');
         File('${temp.path}/pubspec.lock')
-            .writeAsStringSync(_lock('8.0.0-dev.35'));
+            .writeAsStringSync(_lock('8.0.0-dev.33'));
 
         final code = await verifyCommand(processManager: _okProcesses)
             .run([], CliRunContext(stdout: out, stderr: err, cwd: temp.path));

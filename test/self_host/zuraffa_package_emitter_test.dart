@@ -87,12 +87,26 @@ void main() {
       ], reason: 'the emitted pubspec must declare exactly the imported set');
       expect(
         deps['zuraffa_core'],
-        '>=8.0.0-dev.1 <8.0.0',
+        '>=8.0.0-dev.1 <9.0.0',
         reason:
             'a compatible range, not a bare exact pin: ecosystem libraries '
             'depend on ^8.0.0-dev.N, and an exact pin makes the two '
             'constraints unsatisfiable in one solve (#553)',
       );
+      // The ceiling is derived from the parsed major: the first stable kernel
+      // must not emit the empty range `>=8.0.0 <8.0.0`.
+      final stable = emitMap(
+        Manifest(
+          coreVersion: '8.0.0',
+          publicSurface: manifest.publicSurface,
+          capabilities: manifest.capabilities,
+          bridges: manifest.bridges,
+        ),
+      );
+      final stableDeps =
+          (loadYaml(stable['pubspec.yaml']!) as YamlMap)['dependencies']
+              as YamlMap;
+      expect(stableDeps['zuraffa_core'], '>=8.0.0 <9.0.0');
       expect(
         (doc['dev_dependencies'] as YamlMap).keys,
         contains('test'),

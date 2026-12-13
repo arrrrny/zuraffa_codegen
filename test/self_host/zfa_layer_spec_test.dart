@@ -1,6 +1,11 @@
+import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/dart/analysis/results.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart';
+
+import '../support/zuraffa_core_gate.dart';
 
 /// The `*Descriptor` names that are runtime INPUT rather than compiler-only
 /// surface: the sealed persistence family an application selects and passes to
@@ -53,6 +58,64 @@ void main() {
         );
       }
     });
+
+    test(
+      'the hide list is derived from the kernel, not a fixed snapshot',
+      () async {
+        // A fixed hide list silently re-exports a compiler-only descriptor the
+        // kernel adds later. Resolve the real runtime barrel and assert every
+        // top-level `Zfa*Descriptor` it exports is hidden unless it is a
+        // documented runtime-INPUT descriptor.
+        final coreRoot = zuraffaCorePackageRoot();
+        if (coreRoot == null) {
+          markTestSkipped(
+            'zuraffa_core package root not resolvable from '
+            'package_config.json',
+          );
+          return;
+        }
+        final runtimePath = p.join(coreRoot.path, 'lib', 'runtime.dart');
+        final collection = AnalysisContextCollection(
+          includedPaths: <String>[coreRoot.path],
+        );
+        addTearDown(collection.dispose);
+        final session = collection.contextFor(runtimePath).currentSession;
+        final resolved = await session.getResolvedLibrary(runtimePath);
+        if (resolved is! ResolvedLibraryResult) {
+          throw StateError('could not resolve $runtimePath: $resolved');
+        }
+        final descriptors = <String>{
+          for (final name
+              in resolved.element.exportNamespace.definedNames2.keys)
+            if (name.startsWith('Zfa') && name.endsWith('Descriptor')) name,
+        };
+        expect(
+          descriptors,
+          isNotEmpty,
+          reason: 'the kernel runtime must export descriptor specs',
+        );
+        final hidden = const ZfaLayerSpec.fromTrusted().hiddenExports.values
+            .expand((s) => s)
+            .toSet();
+        for (final descriptor in descriptors) {
+          if (_runtimeInputDescriptors.contains(descriptor)) {
+            expect(
+              hidden,
+              isNot(contains(descriptor)),
+              reason: '$descriptor is runtime INPUT and must stay visible',
+            );
+          } else {
+            expect(
+              hidden,
+              contains(descriptor),
+              reason:
+                  '$descriptor is compiler-only: a descriptor the kernel '
+                  'adds must be hidden, never silently re-exported',
+            );
+          }
+        }
+      },
+    );
 
     test('keeps the kernel runtime symbols visible', () {
       const spec = ZfaLayerSpec.fromTrusted();

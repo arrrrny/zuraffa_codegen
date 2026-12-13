@@ -33,6 +33,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
+import 'package:pub_semver/pub_semver.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_codegen/src/version.dart';
 
@@ -213,11 +214,15 @@ final class ZuraffaPackageEmitter {
       // those two constraints unsatisfiable in one solve. The lower bound is
       // the version the facade was emitted from (templated from the manifest,
       // never a literal) and the upper bound is the next major, so a solve
-      // can pair the facade with a newer compatible kernel. Recorded in the
-      // full-emission golden.
+      // can pair the facade with a newer compatible kernel. The ceiling is
+      // derived from the parsed major, never a literal `<8.0.0`: on the first
+      // stable kernel (`8.0.0`) a literal ceiling would emit the empty range
+      // `>=8.0.0 <8.0.0`. Recorded in the full-emission golden.
       // Quoted: an unquoted `>=…` is a YAML folded scalar, not a string.
       if (imported.contains('zuraffa_core'))
-        'zuraffa_core': "'>=${manifest.coreVersion} <8.0.0'",
+        'zuraffa_core':
+            "'>=${manifest.coreVersion} "
+            "<${Version.parse(manifest.coreVersion).major + 1}.0.0'",
     };
     final lines = <String>[
       'name: zuraffa',

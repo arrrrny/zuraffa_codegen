@@ -186,12 +186,18 @@ void _walkFunction(
 }
 
 /// Adds [type] and its component types to [holes] when not nameable.
+///
+/// [visitedTypeParameters] breaks cycles among type-parameter bounds: a
+/// self-bounded generic (`class X<T extends Comparable<T>>`) walks
+/// `T -> Comparable<T> -> T` forever without it.
 void _walkType(
   DartType type,
   String owner,
   Map<String, Element> namespace,
-  Set<String> holes,
-) {
+  Set<String> holes, [
+  Set<Element>? visitedTypeParameters,
+]) {
+  final visited = visitedTypeParameters ?? <Element>{};
   if (type is DynamicType ||
       type is VoidType ||
       type is NeverType ||
@@ -199,8 +205,12 @@ void _walkType(
     return;
   }
   if (type is TypeParameterType) {
-    final bound = type.element.bound;
-    if (bound != null) _walkType(bound, '$owner<$type>', namespace, holes);
+    final element = type.element;
+    if (!visited.add(element)) return;
+    final bound = element.bound;
+    if (bound != null) {
+      _walkType(bound, '$owner<$type>', namespace, holes, visited);
+    }
     return;
   }
   final element = type.element;
@@ -217,19 +227,19 @@ void _walkType(
   }
   if (type is InterfaceType) {
     for (final argument in type.typeArguments) {
-      _walkType(argument, owner, namespace, holes);
+      _walkType(argument, owner, namespace, holes, visited);
     }
   } else if (type is FunctionType) {
-    _walkType(type.returnType, owner, namespace, holes);
+    _walkType(type.returnType, owner, namespace, holes, visited);
     for (final parameter in type.formalParameters) {
-      _walkType(parameter.type, owner, namespace, holes);
+      _walkType(parameter.type, owner, namespace, holes, visited);
     }
   } else if (type is RecordType) {
     for (final field in type.positionalFields) {
-      _walkType(field.type, owner, namespace, holes);
+      _walkType(field.type, owner, namespace, holes, visited);
     }
     for (final field in type.namedFields) {
-      _walkType(field.type, owner, namespace, holes);
+      _walkType(field.type, owner, namespace, holes, visited);
     }
   }
 }

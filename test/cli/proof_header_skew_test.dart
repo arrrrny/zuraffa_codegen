@@ -56,29 +56,49 @@ void main() {
       expect(report.diagnostic, isNull);
     });
 
-    test('a header naming another kernel is skew with an actionable fix', () {
-      write('lib/a.dart', header('8.0.0-dev.33'));
-      lockVersion('8.0.0-dev.35');
+    test('a header naming a kernel newer than the lock is skew', () {
+      write('lib/a.dart', header('8.0.0-dev.35'));
+      lockVersion('8.0.0-dev.33');
 
       final report = checkProofHeaderSkew(root.path);
       expect(report.skews, <ProofHeaderSkew>[
         const ProofHeaderSkew(
           path: 'lib/a.dart',
-          headerVersion: '8.0.0-dev.33',
+          headerVersion: '8.0.0-dev.35',
         ),
       ]);
       final diagnostic = report.diagnostic!;
       expect(diagnostic, contains('lib/a.dart'));
-      expect(diagnostic, contains('8.0.0-dev.33'));
       expect(diagnostic, contains('8.0.0-dev.35'));
+      expect(diagnostic, contains('8.0.0-dev.33'));
+      expect(diagnostic, contains('dart pub upgrade zuraffa_core'));
       expect(diagnostic, contains('zfa make --regenerate'));
       expect(diagnostic, contains('zfa self-host emit'));
     });
 
-    test('only the skewed file is reported, sorted by path', () {
-      write('lib/b.dart', header('8.0.0-dev.30'));
+    test('a lock newer than the header is not skew', () {
+      // The app's `zuraffa_core` constraint is a range, so a caret solve
+      // legitimately resolves a newer kernel than the SDK stamped. Reporting
+      // it would be a false red no `zfa make --regenerate` could clear.
+      write('lib/a.dart', header('8.0.0-dev.33'));
+      lockVersion('8.0.0-dev.35');
+
+      final report = checkProofHeaderSkew(root.path);
+      expect(report.skews, isEmpty);
+      expect(report.diagnostic, isNull);
+    });
+
+    test('a lock in another major is skew', () {
       write('lib/a.dart', header('8.0.0-dev.35'));
-      write('lib/c.dart', header('8.0.0-dev.31'));
+      lockVersion('9.0.0');
+
+      expect(checkProofHeaderSkew(root.path).skews, isNotEmpty);
+    });
+
+    test('only the skewed file is reported, sorted by path', () {
+      write('lib/b.dart', header('8.0.0-dev.40'));
+      write('lib/a.dart', header('8.0.0-dev.35'));
+      write('lib/c.dart', header('8.0.0-dev.36'));
       lockVersion('8.0.0-dev.35');
 
       final report = checkProofHeaderSkew(root.path);
@@ -167,6 +187,19 @@ void main() {
       expect(checkProofHeaderSkew(root.path).skews, isEmpty);
     });
 
+    test('an empty kernel segment does not end the scan', () {
+      write(
+        'lib/a.dart',
+        '// proof.v2 | source:zuraffa_core@\n'
+            '// proof.v2 | source:zuraffa_core@8.0.0-dev.35\n',
+      );
+      lockVersion('8.0.0-dev.35');
+
+      final report = checkProofHeaderSkew(root.path);
+      expect(report.generatedPaths, <String>['lib/a.dart']);
+      expect(report.skews, isEmpty);
+    });
+
     test('generated headers without a lock are a diagnostic, not a skew', () {
       write('lib/a.dart', header('8.0.0-dev.35'));
 
@@ -187,6 +220,15 @@ void main() {
       final report = checkProofHeaderSkew(root.path);
       expect(report.lockedVersion, isNull);
       expect(report.diagnostic, isNotNull);
+    });
+
+    test('a lock that does not parse is unreadable, not a throw', () {
+      write('lib/a.dart', header('8.0.0-dev.35'));
+      lock('packages: [\n');
+
+      final report = checkProofHeaderSkew(root.path);
+      expect(report.lockedVersion, isNull);
+      expect(report.diagnostic, contains('pubspec.lock'));
     });
 
     test('a lock without packages is unreadable', () {
