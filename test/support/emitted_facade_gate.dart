@@ -45,18 +45,34 @@ String facadeConsumerPubspec({
   required String name,
   required EmittedFacade emitted,
   required Directory coreRoot,
-}) =>
-    'name: $name\n'
-    'publish_to: none\n'
-    'environment:\n'
-    '  sdk: $emittedSdkConstraint\n'
-    'dependencies:\n'
-    '  zuraffa:\n'
-    '    path: ${emitted.facade.path}\n'
-    // Named directly by the kernel probes / emitted units, so it is a real
-    // dependency; the override pins it to the checkout the facade was read
-    // from.
-    '  zuraffa_core: ^${emitted.coreVersion}\n'
-    'dependency_overrides:\n'
-    '  zuraffa_core:\n'
-    '    path: ${coreRoot.path}\n';
+}) {
+  // Both zorphy constraints are carets, so a fresh resolve pairs the newest
+  // annotation with whatever generator the kernel allows. Pin the pair this
+  // checkout resolved: the emitted fixtures are written against it, and a
+  // newer annotation makes their archetypes abstract-member red without a
+  // line of this repo changing (zuraffa_codegen#579).
+  final zorphy = resolvedZorphyRoots();
+  if (zorphy == null) {
+    throw StateError(
+      'zorphy / zorphy_annotation not resolvable from package_config.json',
+    );
+  }
+  return 'name: $name\n'
+      'publish_to: none\n'
+      'environment:\n'
+      '  sdk: $emittedSdkConstraint\n'
+      'dependencies:\n'
+      '  zuraffa:\n'
+      '    path: ${emitted.facade.path}\n'
+      // Named directly by the kernel probes / emitted units, so it is a real
+      // dependency; the override pins it to the checkout the facade was read
+      // from.
+      '  zuraffa_core: ^${emitted.coreVersion}\n'
+      'dependency_overrides:\n'
+      '  zuraffa_core:\n'
+      '    path: ${coreRoot.path}\n'
+      '  zorphy:\n'
+      '    path: ${zorphy.zorphy.path}\n'
+      '  zorphy_annotation:\n'
+      '    path: ${zorphy.zorphyAnnotation.path}\n';
+}

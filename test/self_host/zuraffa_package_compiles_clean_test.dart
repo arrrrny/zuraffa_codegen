@@ -5,6 +5,8 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
+import '../support/zuraffa_core_gate.dart';
+
 /// Compiles-clean gate for the `package:zuraffa` Layer 3 emitter
 /// (AGENTS.md rule 4 / arrrrny/zuraffa_codegen#99).
 ///
@@ -132,14 +134,30 @@ Future<void> _expectAnalyzesClean(Manifest manifest, Directory coreRoot) async {
 }
 
 /// Appends a `dependency_overrides` block resolving `zuraffa_core` to
-/// [coreRoot] in the temp package's emitted pubspec.
+/// [coreRoot] and the zorphy pair to this checkout's resolved versions in the
+/// temp package's emitted pubspec.
+///
+/// The zorphy pair matters for the same reason `zuraffa_core` does: both
+/// constraints are carets, so a fresh resolve pairs the newest annotation with
+/// the kernel's older generated parts, and the emitted smoke test fails to load
+/// with abstract-member errors inside the kernel (#579).
 void _overrideCore(Directory temp, Directory coreRoot) {
+  final zorphy = resolvedZorphyRoots();
+  if (zorphy == null) {
+    fail(
+      'zorphy / zorphy_annotation not resolvable from package_config.json',
+    );
+  }
   final pubspec = File('${temp.path}/pubspec.yaml');
   pubspec.writeAsStringSync(
     '${pubspec.readAsStringSync()}'
     'dependency_overrides:\n'
     '  zuraffa_core:\n'
-    '    path: ${coreRoot.path}\n',
+    '    path: ${coreRoot.path}\n'
+    '  zorphy:\n'
+    '    path: ${zorphy.zorphy.path}\n'
+    '  zorphy_annotation:\n'
+    '    path: ${zorphy.zorphyAnnotation.path}\n',
   );
 }
 

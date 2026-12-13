@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_codegen/src/self_host/link_factory.dart';
+
+import '../support/zuraffa_core_gate.dart';
 
 /// The Layer 3 transport-axis factory (ZCG-011 / issue #105).
 ///
@@ -261,7 +262,7 @@ final class SocketZfaLink<T> implements core.ZfaLink<T> {
         );
         return;
       }
-      final annotationRoot = _hostedPackageRoot('zorphy_annotation');
+      final annotationRoot = resolvedPackageRoot('zorphy_annotation');
       if (annotationRoot == null) {
         markTestSkipped(
           'zorphy_annotation package root not resolvable from the pub cache — '
@@ -466,55 +467,4 @@ Directory? _zuraffaCorePackageRoot() {
     }
   }
   return null;
-}
-
-/// Resolves a hosted package's root from the shared pub cache
-/// (`$PUB_CACHE`, else `~/.pub-cache`), or `null` when it cannot be found.
-Directory? _hostedPackageRoot(String name) {
-  final cache =
-      Platform.environment['PUB_CACHE'] ??
-      (Platform.environment['HOME'] == null
-          ? null
-          : p.join(Platform.environment['HOME']!, '.pub-cache'));
-  if (cache == null) return null;
-  final hosted = Directory(p.join(cache, 'hosted', 'pub.dev'));
-  if (!hosted.existsSync()) return null;
-  Directory? best;
-  var bestVersion = <int>[];
-  for (final entry in hosted.listSync()) {
-    if (entry is! Directory) continue;
-    final base = p.basename(entry.path);
-    if (!base.startsWith('$name-')) continue;
-    final version = _parseVersion(base.substring(name.length + 1));
-    if (version == null) continue;
-    if (_compareVersion(version, bestVersion) > 0) {
-      bestVersion = version;
-      best = entry;
-    }
-  }
-  return best;
-}
-
-/// Parses a dotted numeric version into its integer parts, or `null` when a
-/// part is not numeric (a prerelease suffix disqualifies it).
-List<int>? _parseVersion(String text) {
-  final parts = text.split('.');
-  if (parts.isEmpty) return null;
-  final out = <int>[];
-  for (final part in parts) {
-    final value = int.tryParse(part);
-    if (value == null) return null;
-    out.add(value);
-  }
-  return out;
-}
-
-/// Compares two version part lists lexicographically, shorter-is-smaller on a
-/// tie.
-int _compareVersion(List<int> a, List<int> b) {
-  final len = a.length < b.length ? a.length : b.length;
-  for (var i = 0; i < len; i++) {
-    if (a[i] != b[i]) return a[i] - b[i];
-  }
-  return a.length - b.length;
 }

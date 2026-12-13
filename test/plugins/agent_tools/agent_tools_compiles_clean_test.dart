@@ -67,6 +67,13 @@ void main() {
         packs: const [pack],
       ).plan(GenerationContext.create(fileSystem: fileSystem))).operations;
 
+      final zorphy = resolvedZorphyRoots();
+      if (zorphy == null) {
+        fail(
+          'zorphy / zorphy_annotation not resolvable from '
+          'package_config.json',
+        );
+      }
       final files = <String, String>{
         'pubspec.yaml':
             'name: agent_tools_app\n'
@@ -81,7 +88,15 @@ void main() {
             '    path: ${testRoot.path}\n'
             'dependency_overrides:\n'
             '  zuraffa_core:\n'
-            '    path: ${coreRoot.path}\n',
+            '    path: ${coreRoot.path}\n'
+            // Both zorphy constraints are carets: pin the pair this checkout
+            // resolved so the stubbed zorphy parts, written against it, do not
+            // turn red when a newer annotation narrows the archetype bases
+            // (#579).
+            '  zorphy:\n'
+            '    path: ${zorphy.zorphy.path}\n'
+            '  zorphy_annotation:\n'
+            '    path: ${zorphy.zorphyAnnotation.path}\n',
       };
 
       for (final operation in operations) {

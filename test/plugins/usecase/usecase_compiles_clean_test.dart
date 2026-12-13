@@ -423,6 +423,12 @@ Directory _consumerPackage(Directory coreRoot, {List<String>? only}) {
   addTearDown(() {
     if (app.existsSync()) app.deleteSync(recursive: true);
   });
+  final zorphy = resolvedZorphyRoots();
+  if (zorphy == null) {
+    throw StateError(
+      'zorphy / zorphy_annotation not resolvable from package_config.json',
+    );
+  }
   final testRoot = resolvedPackageRoot('test');
   _write(
     app,
@@ -439,7 +445,14 @@ Directory _consumerPackage(Directory coreRoot, {List<String>? only}) {
         '${testRoot == null ? '    any\n' : '    path: ${testRoot.path}\n'}'
         'dependency_overrides:\n'
         '  zuraffa_core:\n'
-        '    path: ${coreRoot.path}\n',
+        '    path: ${coreRoot.path}\n'
+        // Both zorphy constraints are carets: pin the pair this checkout
+        // resolved so the fixtures, written against it, do not turn red when
+        // a newer annotation narrows the archetype bases (#579).
+        '  zorphy:\n'
+        '    path: ${zorphy.zorphy.path}\n'
+        '  zorphy_annotation:\n'
+        '    path: ${zorphy.zorphyAnnotation.path}\n',
   );
 
   bool wanted(String type) => only == null || only.contains(type);
