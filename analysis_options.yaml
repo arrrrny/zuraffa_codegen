@@ -1,11 +1,6 @@
 include: package:lints/recommended.yaml
 analyzer:
   exclude:
-    # Checked-in `zorphy build` output read as STRINGS by
-    # test/plugins/entity/entity_compiles_clean_test.dart. The parts have no
-    # parent library in this tree (the gate writes one into a throwaway
-    # package), so analyzed in place they only report the library they belong
-    # to as missing; the gate is what actually proves they compile.
     # Checked-in zorphy OUTPUT, read as text by the intent compiles-clean gate
     # (`test/plugins/entity/entity_compiles_clean_test.dart`): each file is a
     # `part of` a library the gate materializes in a temp dir, so on its own it
