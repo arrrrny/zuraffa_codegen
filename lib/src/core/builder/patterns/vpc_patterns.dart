@@ -116,7 +116,15 @@ class RouteSpec {
   final Map<String, String> queryParameters;
 
   /// Guard classes checked before the route activates.
+  ///
+  /// A guard is referenced by class name in the emitted library, so each one
+  /// needs an import: [guardImports] maps the class to its library URI, and a
+  /// guard without an entry cannot resolve when the emitted file is analyzed
+  /// on its own.
   final List<String> guards;
+
+  /// Guard class name → library URI, imported beside the route definition.
+  final Map<String, String> guardImports;
 
   /// The `@ZorphyValue` route-args schema class name this route binds, e.g.
   /// `'ProductDetailViewArgs'`. Defaults to `<View>Args` when omitted.
@@ -134,6 +142,7 @@ class RouteSpec {
     this.pathParameters = const {},
     this.queryParameters = const {},
     this.guards = const [],
+    this.guardImports = const {},
     this.argsSchema,
     this.tabs = const [],
   });

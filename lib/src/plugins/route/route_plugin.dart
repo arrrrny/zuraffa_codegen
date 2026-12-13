@@ -278,7 +278,10 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
   String emitRoute(RouteSpec route) => CodeBuilderFactory.emit(
     Library(
       (b) => b
-        ..directives.add(Directive.import(SpecUrls.zuraffaCore))
+        ..directives.addAll([
+          Directive.import(SpecUrls.zuraffaCore),
+          ..._guardLibraries(route),
+        ])
         ..body.addAll([routeDefinition(route), guardedActivationClass(route)]),
     ),
   );
@@ -287,10 +290,23 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
   String emitGuardedActivation(RouteSpec route) => CodeBuilderFactory.emit(
     Library(
       (b) => b
-        ..directives.add(Directive.import(SpecUrls.zuraffaCore))
+        ..directives.addAll([
+          Directive.import(SpecUrls.zuraffaCore),
+          ..._guardLibraries(route),
+        ])
         ..body.add(guardedActivationClass(route)),
     ),
   );
+
+  /// The imports that make every guard type [route] references resolvable,
+  /// one per distinct library URI.
+  Iterable<Directive> _guardLibraries(RouteSpec route) sync* {
+    final seen = <String>{};
+    for (final guard in route.guards) {
+      final uri = route.guardImports[guard];
+      if (uri != null && seen.add(uri)) yield Directive.import(uri);
+    }
+  }
 
   /// Emits the `GoRouter` factory registering every route in [spec].
   String emitRouter(RouterSpec spec) => CodeBuilderFactory.emit(
