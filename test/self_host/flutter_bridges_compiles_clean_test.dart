@@ -77,12 +77,18 @@ void main() {
       '  zuraffa_core:\n'
       '    path: ${coreRoot.path}\n',
     );
-    final lib = Directory('${app.path}/lib')..createSync();
+    // The bridges are written where ZuraffaFlutterPackageEmitter puts them:
+    // one library per bridge under lib/src/bridges/. A bridge may reference a
+    // sibling (ControlledWidget.dispatch defaults to CleanView.of), and that
+    // relative import only resolves in the real layout.
     for (final name in ManifestReader.kBridges) {
-      File('${lib.path}/$name.dart').writeAsStringSync(
-        CodeBuilderFactory.emit(
-          flutterBridgeLibrary(WidgetBridgeDescriptor(widgetClass: name)),
-        ),
+      final bridge = WidgetBridgeDescriptor(widgetClass: name);
+      final file = File(
+        '${app.path}/lib/src/bridges/${bridge.moduleStem}.dart',
+      );
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(
+        CodeBuilderFactory.emit(flutterBridgeLibrary(bridge)),
       );
     }
 

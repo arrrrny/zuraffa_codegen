@@ -19,6 +19,8 @@
 /// - `FlutterUncaughtErrorBridge` routes `FlutterError.onError` and
 ///   `PlatformDispatcher.instance.onError` into `AppFailure`, restoring both
 ///   handlers on teardown.
+/// - `ZfaScope<T>` is the minimal typed `InheritedWidget` scope, with no
+///   `package:provider` or `package:get_it` behind it.
 ///
 /// Every emitted constructor takes `super.key`. Emission is 100%
 /// `package:code_builder` (no `StringBuffer`), matching the rest of the
@@ -48,6 +50,7 @@ Library flutterBridgeLibrary(WidgetBridgeDescriptor bridge) =>
       'CleanView' => _cleanView(),
       'ZuraffaAppRunner' => _appRunner(),
       'FlutterUncaughtErrorBridge' => _uncaughtErrorBridge(),
+      'ZfaScope' => _zfaScope(),
       _ => _passThrough(bridge),
     };
 
@@ -128,8 +131,8 @@ Library _signalBuilder() {
           _field('_effect', _nullable(_zfa('ZfaEffect')), finalField: false),
           _field(
             '_leaks',
-            _zfa('ZfaSignalLeakDetector'),
-            assignment: Code('ZfaSignalLeakDetector()'),
+            _nullable(_zfa('ZfaSignalLeakDetector')),
+            finalField: false,
           ),
           _field(
             '_started',
@@ -145,8 +148,12 @@ Library _signalBuilder() {
             override: true,
             body: Code('''
 super.initState();
+assert(() {
+  _leaks = ZfaSignalLeakDetector();
+  return true;
+}());
 _effect = ZfaEffect(this, _onChanged);
-_leaks.watch(_effect!);
+_leaks?.watch(_effect!);
 '''),
           ),
           _method(
@@ -161,12 +168,12 @@ if (identical(oldWidget._source, widget._source)) {
 }
 final effect = _effect;
 if (effect != null) {
-  _leaks.unwatch(effect);
+  _leaks?.unwatch(effect);
   effect.dispose();
 }
 _started = false;
 _effect = ZfaEffect(this, _onChanged);
-_leaks.watch(_effect!);
+_leaks?.watch(_effect!);
 '''),
           ),
           _method(
@@ -177,7 +184,7 @@ _leaks.watch(_effect!);
 final effect = _effect;
 _effect = null;
 if (effect != null) {
-  _leaks.unwatch(effect);
+  _leaks?.unwatch(effect);
   effect.dispose();
 }
 super.dispose();
@@ -186,11 +193,13 @@ super.dispose();
           _method(
             'leakDetector',
             returns: _zfa('ZfaSignalLeakDetector'),
-            body: Code('return _leaks;'),
+            body: Code('return _leaks!;'),
             docs: [
               '/// The detector watching this widget\'s reactive island.',
               '///',
-              '/// The verification harness drops the widget, runs a collection',
+              '/// The detector is allocated only in debug/test builds (asserts',
+              '/// enabled), so this accessor is only valid there. The',
+              '/// verification harness drops the widget, runs a collection',
               '/// pressure pass and reads `verify(...)` from this detector. It',
               '/// reads it off the public [ZfaSignalBuilderState], so a harness',
               '/// outside this library can name the type it calls.',
@@ -230,7 +239,7 @@ Library _controlledWidget() {
   final widgetType = _type(widget, [cRef]);
 
   return _library(
-    [_flutterImport, _zuraffaImport],
+    [_cleanViewImport, _flutterImport, _zuraffaImport],
     [
       _class(
         widget,
@@ -240,27 +249,41 @@ Library _controlledWidget() {
         docs: [
           '/// `$widget` bridge widget (Layer 3).',
           '///',
-          '/// Owns a [ZfaController], exposes it to the subtree through [of] and',
-          '/// releases it on unmount. [builder] runs again whenever the',
-          '/// controller\'s state signal changes.',
+          '/// Exposes a [ZfaController] to the subtree through [of] and rebuilds',
+          '/// [builder] whenever the controller\'s state signal changes.',
           '///',
-          '/// Ownership is the widget\'s: the controller it is constructed with',
-          '/// is disposed when it unmounts. A controller a parent swaps in',
-          '/// through a rebuild belongs to that parent — this widget only stops',
-          '/// listening to the old one, it never disposes it.',
+          '/// [ControlledWidget.create] owns its controller: it is created once',
+          '/// in `initState` and disposed on unmount. [ControlledWidget.value]',
+          '/// borrows a controller the parent owns and never disposes it.',
         ],
         constructors: [
           Constructor((cc) {
+            cc.name = 'create';
             cc.constant = true;
             cc.optionalParameters.addAll([
               _key(),
-              _namedToThis('controller'),
+              _named('create', _function(cRef, [_flutter('BuildContext')])),
               _namedToThis('builder'),
             ]);
+            cc.initializers.add(Code('controller = null, create = create'));
+          }),
+          Constructor((cc) {
+            cc.name = 'value';
+            cc.constant = true;
+            cc.optionalParameters.addAll([
+              _key(),
+              _named('controller', cRef),
+              _namedToThis('builder'),
+            ]);
+            cc.initializers.add(Code('controller = controller, create = null'));
           }),
         ],
         fields: [
-          _field('controller', cRef),
+          _field('controller', _nullable(_type('C'))),
+          _field(
+            'create',
+            _nullable(_function(cRef, [_flutter('BuildContext')])),
+          ),
           _field(
             'builder',
             _function(_flutter('Widget'), [_flutter('BuildContext'), cRef]),
@@ -300,7 +323,7 @@ return scope.controller;
             ],
             named: [_namedParam('ctx', _nullable(_zfa('ZfaContext')))],
             body: Code(
-              'return of<C>(context).dispatch(intent, ctx ?? ZfaContext.root());',
+              'return of<C>(context).dispatch(intent, ctx ?? CleanView.of(context));',
             ),
             docs: ['/// Dispatches [intent] against the scoped controller.'],
           ),
@@ -318,6 +341,13 @@ return scope.controller;
         extend: _type('State', [widgetType]),
         types: [_typeParam('C', bound: _controllerBound())],
         fields: [
+          _field('_controller', _nullable(_type('C')), finalField: false),
+          _field(
+            '_ownsController',
+            refer('bool'),
+            assignment: Code('false'),
+            finalField: false,
+          ),
           _field('_effect', _nullable(_zfa('ZfaEffect')), finalField: false),
           _field(
             '_started',
@@ -333,6 +363,28 @@ return scope.controller;
             override: true,
             body: Code('''
 super.initState();
+_bind();
+'''),
+          ),
+          _method(
+            '_bind',
+            returns: refer('void'),
+            body: Code('''
+final previous = _controller;
+final owned = _ownsController;
+final create = widget.create;
+if (create != null) {
+  _controller = create(context);
+  _ownsController = true;
+} else {
+  _controller = widget.controller;
+  _ownsController = false;
+}
+if (owned && !identical(previous, _controller)) {
+  previous?.dispose();
+}
+_effect?.dispose();
+_started = false;
 _effect = ZfaEffect(this, _onChanged);
 '''),
           ),
@@ -343,12 +395,11 @@ _effect = ZfaEffect(this, _onChanged);
             required: [_param('oldWidget', widgetType)],
             body: Code('''
 super.didUpdateWidget(oldWidget);
-if (identical(oldWidget.controller, widget.controller)) {
+if ((oldWidget.create != null) == (widget.create != null) &&
+    identical(oldWidget.controller, widget.controller)) {
   return;
 }
-_effect?.dispose();
-_started = false;
-_effect = ZfaEffect(this, _onChanged);
+_bind();
 '''),
           ),
           _method(
@@ -357,7 +408,11 @@ _effect = ZfaEffect(this, _onChanged);
             override: true,
             body: Code('''
 _effect?.dispose();
-widget.controller.dispose();
+_effect = null;
+if (_ownsController) {
+  _controller?.dispose();
+}
+_controller = null;
 super.dispose();
 '''),
           ),
@@ -367,9 +422,10 @@ super.dispose();
             returns: _flutter('Widget'),
             required: [_param('context', _flutter('BuildContext'))],
             body: Code('''
+final controller = _controller!;
 return $scope<C>(
-  controller: widget.controller,
-  child: widget.builder(context, widget.controller),
+  controller: controller,
+  child: widget.builder(context, controller),
 );
 '''),
           ),
@@ -377,7 +433,7 @@ return $scope<C>(
             '_onChanged',
             returns: refer('void'),
             body: Code('''
-widget.controller.state.value;
+_controller?.state.value;
 if (_started) {
   setState(() {});
 }
@@ -457,6 +513,12 @@ Library _cleanView() {
           }),
         ],
         fields: [
+          _field(
+            '_rootContext',
+            _zfa('ZfaContext'),
+            assignment: Code('ZfaContext.root()'),
+            static: true,
+          ),
           _field('slice', _zfa('AsyncSlice', [t])),
           _field(
             'ready',
@@ -475,7 +537,7 @@ Library _cleanView() {
             required: [_param('context', _flutter('BuildContext'))],
             body: Code('''
 final scope = context.dependOnInheritedWidgetOfExactType<$scope>();
-return scope?.context ?? ZfaContext.root();
+return scope?.context ?? _rootContext;
 '''),
             docs: ['/// The context scoped by the nearest [CleanView].'],
           ),
@@ -485,17 +547,23 @@ return scope?.context ?? ZfaContext.root();
             returns: _flutter('Widget'),
             required: [_param('context', _flutter('BuildContext'))],
             body: Code('''
-return $scope(
-  context: this.context ?? ZfaContext.root(),
-  child: switch (slice) {
-    AsyncSliceIdle<T>() => empty?.call(context) ?? const SizedBox.shrink(),
-    AsyncSliceLoading<T>() =>
-      loading?.call(context) ?? const SizedBox.shrink(),
-    AsyncSliceReady<T>(:final data) => ready(context, data),
-    AsyncSliceFailed<T>(:final failure) =>
-      error?.call(context, failure) ?? const SizedBox.shrink(),
-  },
-);
+final inherited = context.dependOnInheritedWidgetOfExactType<$scope>();
+final child = switch (slice) {
+  AsyncSliceIdle<T>() => empty?.call(context) ?? const SizedBox.shrink(),
+  AsyncSliceLoading<T>() =>
+    loading?.call(context) ?? const SizedBox.shrink(),
+  AsyncSliceReady<T>(:final data) => ready(context, data),
+  AsyncSliceFailed<T>(:final failure) =>
+    error?.call(context, failure) ?? const SizedBox.shrink(),
+};
+final scoped = this.context;
+if (scoped != null) {
+  return $scope(context: scoped, child: child);
+}
+if (inherited != null) {
+  return child;
+}
+return $scope(context: _rootContext, child: child);
 '''),
           ),
         ],
@@ -549,8 +617,12 @@ Library _appRunner() {
           '/// `$widget` bridge widget (Layer 3).',
           '///',
           '/// Awaits [bootstrap], renders [loading] while it runs and [error] on a',
-          '/// failed boot, then mounts the [ZfaContainer] scope and the [router]',
-          '/// seam (or [builder]) once it succeeds.',
+          '/// failed boot (with a `retry` callback that disposes the previous',
+          '/// bootstrap before booting again), then mounts the [ZfaContainer]',
+          '/// scope and the [router] seam (or [builder]) once it succeeds.',
+          '///',
+          '/// [builder] is optional when [router] is supplied: a router owns the',
+          '/// subtree it mounts.',
           '///',
           '/// The router is a seam, not a `go_router` mount: `go_router` is a',
           '/// Flutter-consumer concern deliberately absent from the Layer 3',
@@ -562,11 +634,14 @@ Library _appRunner() {
             c.optionalParameters.addAll([
               _key(),
               _namedToThis('bootstrap'),
-              _namedToThis('builder'),
+              _namedToThis('builder', required: false),
               _namedToThis('loading', required: false),
               _namedToThis('error', required: false),
               _namedToThis('router', required: false),
             ]);
+            c.initializers.add(
+              Code('assert(builder != null || router != null)'),
+            );
           }),
         ],
         fields: [
@@ -576,10 +651,12 @@ Library _appRunner() {
           ),
           _field(
             'builder',
-            _function(_flutter('Widget'), [
-              _flutter('BuildContext'),
-              _zfa('ZuraffaBootstrap'),
-            ]),
+            _nullable(
+              _function(_flutter('Widget'), [
+                _flutter('BuildContext'),
+                _zfa('ZuraffaBootstrap'),
+              ]),
+            ),
           ),
           _field('loading', _nullable(_flutter('WidgetBuilder'))),
           _field(
@@ -588,6 +665,7 @@ Library _appRunner() {
               _function(_flutter('Widget'), [
                 _flutter('BuildContext'),
                 _zfa('AppFailure'),
+                _flutter('VoidCallback'),
               ]),
             ),
           ),
@@ -638,6 +716,11 @@ return scope.container;
             ),
             finalField: false,
           ),
+          _field(
+            '_bootstrap',
+            _nullable(_zfa('ZuraffaBootstrap')),
+            finalField: false,
+          ),
         ],
         methods: [
           _method(
@@ -661,6 +744,7 @@ try {
   }
   setState(() {
     _result = result;
+    _bootstrap = result.valueOrNull;
   });
 } on Object catch (error, stack) {
   if (!mounted) {
@@ -672,6 +756,32 @@ try {
     );
   });
 }
+'''),
+          ),
+          _method(
+            'dispose',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+_bootstrap?.dispose();
+_bootstrap = null;
+super.dispose();
+'''),
+          ),
+          _method(
+            '_retry',
+            returns: _type('Future', [refer('void')]),
+            async: true,
+            body: Code('''
+await _bootstrap?.dispose();
+_bootstrap = null;
+if (!mounted) {
+  return;
+}
+setState(() {
+  _result = null;
+});
+await _run();
 '''),
           ),
           _method(
@@ -688,10 +798,10 @@ return result.fold(
   (bootstrap) => $scope(
     container: bootstrap.container,
     child: widget.router?.call(context, bootstrap) ??
-        widget.builder(context, bootstrap),
+        widget.builder!(context, bootstrap),
   ),
   (failure) =>
-      widget.error?.call(context, failure) ?? const SizedBox.shrink(),
+      widget.error?.call(context, failure, _retry) ?? const SizedBox.shrink(),
 );
 '''),
           ),
@@ -858,6 +968,86 @@ return widget.onFailure != null;
   );
 }
 
+/// `ZfaScope<T>`: a minimal typed `InheritedWidget` scope.
+///
+/// This is the sixth bridge (issue #554): the smallest typed scope a view can
+/// read, with no `package:provider` and no `package:get_it` behind it.
+Library _zfaScope() {
+  const widget = 'ZfaScope';
+
+  return _library(
+    [_flutterImport],
+    [
+      _class(
+        widget,
+        modifier: ClassModifier.final$,
+        extend: _flutter('InheritedWidget'),
+        types: [_typeParam('T', bound: refer('Object'))],
+        docs: [
+          '/// `$widget` bridge widget (Layer 3).',
+          '///',
+          '/// A minimal typed [InheritedWidget]: it exposes one [value] to the',
+          '/// subtree through [of] and [maybeOf], with no `package:provider` or',
+          '/// `package:get_it` dependency.',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _key(),
+              _namedToThis('value'),
+              _superNamed('child'),
+            ]);
+          }),
+        ],
+        fields: [_field('value', refer('T'))],
+        methods: [
+          _method(
+            'of',
+            static: true,
+            types: [_typeParam('T', bound: refer('Object'))],
+            returns: refer('T'),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code('''
+final scope = context.dependOnInheritedWidgetOfExactType<$widget<T>>();
+if (scope == null) {
+  throw FlutterError(
+    '$widget.of<\$T>() called outside a $widget<\$T> subtree',
+  );
+}
+return scope.value;
+'''),
+            docs: [
+              '/// The value scoped by the nearest [$widget] of type `T`.',
+            ],
+          ),
+          _method(
+            'maybeOf',
+            static: true,
+            types: [_typeParam('T', bound: refer('Object'))],
+            returns: _nullable(_type('T')),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code(
+              'return context'
+              '.dependOnInheritedWidgetOfExactType<$widget<T>>()?.value;',
+            ),
+            docs: ['/// The value scoped by the nearest [$widget], if any.'],
+          ),
+          _method(
+            'updateShouldNotify',
+            override: true,
+            returns: refer('bool'),
+            required: [
+              _param('oldWidget', _type(widget, [refer('T')])),
+            ],
+            body: Code('return oldWidget.value != value;'),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
 /// A keyed pass-through for a bridge name this generator does not know.
 Library _passThrough(WidgetBridgeDescriptor bridge) {
   final widget = bridge.widgetClass;
@@ -902,6 +1092,13 @@ final Directive _dartUiImport = Directive.import(
 
 /// The `package:zuraffa/zuraffa.dart` import directive.
 final Directive _zuraffaImport = Directive.import(SpecUrls.zuraffa);
+
+/// The sibling `CleanView` bridge library.
+///
+/// `ControlledWidget.dispatch` defaults its context to `CleanView.of`, and
+/// each bridge is emitted as its own library under `lib/src/bridges/`, so the
+/// reference needs this relative import to resolve.
+final Directive _cleanViewImport = Directive.import('clean_view.dart');
 
 /// The generic bound every controller-scoped bridge shares.
 Reference _controllerBound() => _zfa('ZfaController', [
@@ -1014,10 +1211,12 @@ Field _field(
   Reference type, {
   Code? assignment,
   bool finalField = true,
+  bool static = false,
 }) => Field((f) {
   f.name = name;
   f.type = type;
   if (finalField) f.modifier = FieldModifier.final$;
+  if (static) f.static = true;
   if (assignment != null) f.assignment = assignment;
 });
 
