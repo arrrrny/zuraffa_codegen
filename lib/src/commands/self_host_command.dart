@@ -19,6 +19,7 @@ import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
+import 'package:zuraffa_codegen/src/self_host/self_host_lockstep.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_verifier.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
@@ -32,7 +33,20 @@ import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 CliCommand selfHostCommand({String? coreBarrelPath}) => CliCommand(
   name: 'self-host',
   usage: 'emit or verify the Layer 3 zuraffa + zuraffa_flutter packages',
+  configure: (parser) {
+    _configureSelfHost(parser);
+    parser.addFlag(
+      'all',
+      negatable: false,
+      help:
+          'emit both facades, strictly verify them, and check they are in '
+          'lockstep with the pinned zuraffa_core version',
+    );
+  },
   execute: (results, context) async {
+    if (results['all'] == true) {
+      return _run(results, context, sub: 'all', coreBarrelPath: coreBarrelPath);
+    }
     context.stdout.writeln(_verifyHelp);
     return ExitProtocol.success;
   },
@@ -200,9 +214,57 @@ Future<int> _run(
         ExitProtocol.fixLine('run `zfa self-host emit` to regenerate'),
       );
       return ExitProtocol.drift;
+    case 'all':
+      // Lockstep: the two facades are emitted and verified as one unit, then
+      // checked against each other and the pinned kernel (issue #555). The
+      // verify is strict by definition: `--all` is the whole-tree contract.
+      await _writePackage(
+        ZuraffaPackageEmitter().emit(manifest, axes: axes),
+        zuraffaDir,
+      );
+      await _writePackage(
+        ZuraffaFlutterPackageEmitter().emit(manifest),
+        flutterDir,
+      );
+      final verify = await SelfHostVerifier().verify(
+        manifest: manifest,
+        zuraffaDir: zuraffaDir,
+        zuraffaFlutterDir: flutterDir,
+        strict: true,
+        axes: axes,
+      );
+      if (verify.outcome == VerifyOutcome.notV8Target) {
+        context.stderr.writeln('self-host --all: ${verify.message}');
+        return ExitProtocol.usage;
+      }
+      if (!verify.ok) {
+        context.stderr.writeln(
+          'self-host --all: DRIFT in ${verify.drifted.length} file(s):',
+        );
+        for (final path in verify.drifted) {
+          context.stderr.writeln('  $path');
+        }
+        return ExitProtocol.drift;
+      }
+      final lockstep = const SelfHostLockstep().check(
+        manifest: manifest,
+        zuraffaDir: zuraffaDir,
+        zuraffaFlutterDir: flutterDir,
+      );
+      if (!lockstep.ok) {
+        for (final finding in lockstep.findings) {
+          context.stderr.writeln(finding);
+        }
+        return ExitProtocol.drift;
+      }
+      context.stdout.writeln(
+        'self-host --all: OK (zuraffa + zuraffa_flutter lockstep at '
+        'zuraffa_core ${manifest.coreVersion})',
+      );
+      return ExitProtocol.success;
     default:
       context.stderr.writeln(
-        'usage: zfa self-host <emit|verify> '
+        'usage: zfa self-host <emit|verify> [--all] '
         '[--zuraffa <dir>] [--zuraffa-flutter <dir>] '
         '[--core-barrel <path>] [--strict] [--axes <list>]',
       );

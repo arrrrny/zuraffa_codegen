@@ -543,6 +543,49 @@ void main() {
       expect(File('${zuraffaDir.path}/lib/zuraffa.dart'), isFile);
     },
   );
+
+  group('--all (lockstep)', () {
+    test('emits both packages and verifies them together', () async {
+      final (code, out, err) = await runCaptured([
+        '--all',
+        '--zuraffa',
+        zuraffaDir.path,
+        '--zuraffa-flutter',
+        flutterDir.path,
+      ]);
+
+      expect(code, ExitProtocol.success, reason: err);
+      expect(File('${zuraffaDir.path}/pubspec.yaml'), isFile);
+      expect(File('${flutterDir.path}/pubspec.yaml'), isFile);
+      expect(out, contains('lockstep'));
+    });
+
+    test('--help documents --all', () async {
+      final out = StringBuffer();
+      final code = await selfHostCommand(coreBarrelPath: barrel).run([
+        '--all',
+        '--help',
+      ], CliRunContext(stdout: out, stderr: StringBuffer(), cwd: root.path));
+
+      expect(code, ExitProtocol.success);
+      expect(out.toString(), contains('--all'));
+    });
+
+    test('a missing core barrel is usage (2)', () async {
+      final out = StringBuffer();
+      final err = StringBuffer();
+      final code = await selfHostCommand().run([
+        '--all',
+        '--zuraffa',
+        zuraffaDir.path,
+        '--zuraffa-flutter',
+        flutterDir.path,
+      ], CliRunContext(stdout: out, stderr: err, cwd: root.path));
+
+      expect(code, ExitProtocol.usage);
+      expect(err.toString(), contains('zuraffa_core'));
+    });
+  });
 }
 
 /// The `--axes` help spells its default-selection count as a word ("all

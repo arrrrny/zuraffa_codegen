@@ -172,9 +172,14 @@ const Map<String, String> _transcripts = {
   'dart run zuraffa_codegen:zfa verify':
       'illustrative: runs `dart pub get` + '
       '`analyze` + `test` on the scaffold; test/cli/verify_command_test.dart',
-  'dart run zuraffa_codegen:zfa self-host':
-      'illustrative: emits the Layer 3 '
-      'packages; test/self_host/ covers the emission',
+  'dart run zuraffa_codegen:zfa self-host --all':
+      'illustrative: emits and '
+      'lockstep-verifies the Layer 3 packages; test/self_host/ covers the '
+      'emission and test/commands/self_host_command_test.dart the lockstep CLI',
+  'dart run zuraffa_codegen:zfa migrate --path .':
+      'illustrative: scans the '
+      'working tree for v7 symbols; test/commands/migrate_command_test.dart '
+      'runs it hermetically',
 };
 
 const String _executed = 'executed by this suite';

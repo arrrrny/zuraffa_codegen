@@ -15,6 +15,7 @@ library;
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/cli/path_shadow.dart';
+import 'package:zuraffa_codegen/src/migration/v7_symbol_migration.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 import 'package:zuraffa_codegen/src/skew/skew_contract.dart';
 
@@ -49,6 +50,23 @@ CliCommand doctorCommand({PathShadow? shadow}) => CliCommand(
     final skew = SkewContract(root: base, strict: strict).run();
     context.stdout.writeln(skew.report);
 
+    // v7 -> v8 migration diagnostics (issue #555): a removed v7 symbol is
+    // reported with its exact v8 replacement. It is a warning by default so
+    // an in-progress migration does not turn a clean tree red; --strict makes
+    // it part of the verdict, like every other strict-only escalation.
+    final migrationFindings = const V7MigrationScanner().scanDirectory(base);
+    if (migrationFindings.isNotEmpty) {
+      context.stdout.writeln('v7 -> v8 migration findings:');
+      for (final finding in migrationFindings) {
+        context.stdout.writeln('  $finding');
+      }
+      context.stdout.writeln(
+        ExitProtocol.fixLine(
+          'run `zfa migrate` for the full list and replace each symbol',
+        ),
+      );
+    }
+
     if (!proof.ok) return ExitProtocol.failure;
     if (shadowFinding != null && strict) return ExitProtocol.drift;
     switch (skew.outcome) {
@@ -58,6 +76,7 @@ CliCommand doctorCommand({PathShadow? shadow}) => CliCommand(
         return ExitProtocol.usage;
       case SkewOutcome.skipped:
       case SkewOutcome.clean:
+        if (strict && migrationFindings.isNotEmpty) return ExitProtocol.drift;
         context.stdout.writeln('doctor: OK');
         return ExitProtocol.success;
     }
