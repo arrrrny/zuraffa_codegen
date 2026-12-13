@@ -138,43 +138,6 @@ void main() {
       );
     });
   });
-  group('DecoratorAST generated contract', () {
-    test('resolves every declared JSON pointer', () {
-      final lensName = DecoratorAST.resolvePath('/name');
-      expect(lensName, isNotNull);
-      expect(lensName!.path, equals('/name'));
-      final lensDecorators = DecoratorAST.resolvePath('/decorators');
-      expect(lensDecorators, isNotNull);
-      expect(lensDecorators!.path, equals('/decorators'));
-      final lensFields = DecoratorAST.resolvePath('/fields');
-      expect(lensFields, isNotNull);
-      expect(lensFields!.path, equals('/fields'));
-      final lensMethods = DecoratorAST.resolvePath('/methods');
-      expect(lensMethods, isNotNull);
-      expect(lensMethods!.path, equals('/methods'));
-      final lensKind = DecoratorAST.resolvePath('/kind');
-      expect(lensKind, isNotNull);
-      expect(lensKind!.path, equals('/kind'));
-      final lensOrigin = DecoratorAST.resolvePath('/origin');
-      expect(lensOrigin, isNotNull);
-      expect(lensOrigin!.path, equals('/origin'));
-    });
-    test('rejects a wire missing a required field', () {
-      final emptyWire = <String, Object?>{};
-      final emptyResultWire = Map<String, Object?>.of(emptyWire);
-      final emptyResult = DecoratorAST.fromWire(emptyResultWire);
-      expect(emptyResult.isOk, isFalse);
-      expect(emptyResult, isA<BoundaryErr<DecoratorAST>>());
-      expect(
-        (emptyResult as BoundaryErr<DecoratorAST>).violations.any(
-          (FieldViolation v) =>
-              v.path == '/name' && v.expected.isNotEmpty && v.actual.isNotEmpty,
-        ),
-        isTrue,
-      );
-      expect(() => emptyResult.getOrThrow(), throwsStateError);
-    });
-  });
   group('DecoratorParameter generated contract', () {
     test('round-trips, compares structurally, and renders every field', () {
       final baseline = DecoratorParameter.fromTrusted(
@@ -341,37 +304,6 @@ void main() {
         DecoratorParameterMockData.single(seed: 3),
         isNot(equals(DecoratorParameterMockData.single(seed: 9))),
       );
-    });
-  });
-  group('DecoratorMethod generated contract', () {
-    test('resolves every declared JSON pointer', () {
-      final lensName = DecoratorMethod.resolvePath('/name');
-      expect(lensName, isNotNull);
-      expect(lensName!.path, equals('/name'));
-      final lensReturnType = DecoratorMethod.resolvePath('/returnType');
-      expect(lensReturnType, isNotNull);
-      expect(lensReturnType!.path, equals('/returnType'));
-      final lensParameters = DecoratorMethod.resolvePath('/parameters');
-      expect(lensParameters, isNotNull);
-      expect(lensParameters!.path, equals('/parameters'));
-      final lensAnnotations = DecoratorMethod.resolvePath('/annotations');
-      expect(lensAnnotations, isNotNull);
-      expect(lensAnnotations!.path, equals('/annotations'));
-    });
-    test('rejects a wire missing a required field', () {
-      final emptyWire = <String, Object?>{};
-      final emptyResultWire = Map<String, Object?>.of(emptyWire);
-      final emptyResult = DecoratorMethod.fromWire(emptyResultWire);
-      expect(emptyResult.isOk, isFalse);
-      expect(emptyResult, isA<BoundaryErr<DecoratorMethod>>());
-      expect(
-        (emptyResult as BoundaryErr<DecoratorMethod>).violations.any(
-          (FieldViolation v) =>
-              v.path == '/name' && v.expected.isNotEmpty && v.actual.isNotEmpty,
-        ),
-        isTrue,
-      );
-      expect(() => emptyResult.getOrThrow(), throwsStateError);
     });
   });
 }

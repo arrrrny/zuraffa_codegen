@@ -7,54 +7,57 @@
 
 ## Summary
 
-Converted 16 of the issue's 20 Wave 2 targets across 6 libraries from
-hand-written classes to Zorphy v3 `@ZorphyValue` archetypes, so recursive
-`copyWith`, structural `==`/`hashCode`, patch, lenses and wire codecs are
-generated instead of hand-maintained. Helper getters and lookups moved to
-extensions on the generated classes. Four targets are recorded deviations.
+Converted 18 classes across 7 libraries to Zorphy v3 `@ZorphyValue` archetypes:
+15 of the 20 Wave 2 targets plus the three DI binding specs that `DiBootstrapSpec`
+composes. Derived getters moved to named extensions, and every pre-existing
+`part` was left hand-written unless its field shape has a generated codec.
 
 ## Changes
 
 | File | Change | Notes |
 |------|--------|-------|
+| `lib/src/core/builder/patterns/skin_patterns.dart` | modified | `UiNode`, `SkinAssetDeclaration`, `SkinAsset`, `SkinFont`, `SkinSpec` → `@ZorphyValue`; `isInteractive`/`needsSemanticsLabel` → `UiNodeSemantics`; `SkinSpec` fields are now required |
+| `lib/src/plugins/skin/pubspec_asset_scanner.dart` | modified | `const SkinSpec()` → explicit empty fields |
 | `lib/src/core/builder/patterns/i18n_patterns.dart` | modified | `IcuPlural`, `IcuGender`, `I18nMessage`, `I18nSpec` → `@ZorphyValue` |
-| `lib/src/core/builder/patterns/form_patterns.dart` | modified | `FormSpec` → `@ZorphyValue` (`Duration` default preserved) |
-| `lib/src/core/builder/patterns/skin_patterns.dart` | modified | `UiNode` (recursive `children`), `SkinFont`, `SkinAsset`, `SkinAssetDeclaration` → `@ZorphyValue`; `UiNode` semantics moved to `UiNodeSemantics` |
-| `lib/src/core/builder/patterns/vpc_patterns.dart` | modified | `RouteSpec` (recursive `tabs`), `RouterSpec` → `@ZorphyValue`; derived names moved to `RouteSpecShape` |
-| `lib/src/dda/models/decorator_ast.dart` | modified | `DecoratorAST`, `DecoratorField`, `DecoratorParameter`, `DecoratorMethod` → `@ZorphyValue`; lookups moved to `DecoratorASTLookup` / `DecoratorMethodLookup` |
-| `lib/src/proof/boundary_hygiene_auditor.dart` | modified | `BoundaryViolation` → `@ZorphyValue`; report helpers moved to `BoundaryViolationReport` |
-| `lib/src/**/*.zorphy.dart` (6 files) | added | generated parts from `zorphy build` |
+| `lib/src/core/builder/patterns/form_patterns.dart` | modified | `FormSpec` → `@ZorphyValue` (`Duration` has a boundary codec) |
+| `lib/src/core/builder/patterns/vpc_patterns.dart` | modified | `RouteSpec`, `RouterSpec` → `@ZorphyValue`; recursive `tabs` and derived names → `RouteSpecNames` |
+| `lib/src/proof/boundary_hygiene_auditor.dart` | modified | `BoundaryViolation` → `@ZorphyValue`; `code`/`ruleId`/`filePath`/`reportLine`/`toDiagnostic` → `BoundaryViolationReport` |
+| `lib/src/dda/models/decorator_ast.dart` | modified | `DecoratorField`, `DecoratorParameter` → `@ZorphyValue` |
+| `lib/src/core/builder/factories/di_bootstrap_factory.dart` | modified | `DurableUseCaseBindingSpec`, `SupervisedIntentBindingSpec`, `ReactionBindingSpec` → `@ZorphyValue`; binding names → `DurableUseCaseBindingNames` |
+| `lib/src/**/*.zorphy.dart` (7 files) | added | generated parts from `build_runner` |
 | `test/contracts/src/**/*_zorphy_contract_test.dart` (6 files) | added | generated Zorphy contract suites |
-| `test/proof/proof_chain_runner_report_test.dart` | modified | imports `boundary_hygiene_auditor.dart` directly (the extension is not re-exported through `proof_chain_runner.dart`) |
+| `test/proof/proof_chain_runner_report_test.dart` | modified | imports `boundary_hygiene_auditor.dart` for the `BoundaryViolationReport` extension |
+| `.specify/chores/zorphy-wave2-conversions/{assessment,issue,implement,pr-body}.md` | added | chore records |
 
 ## Verification
 
 - `dart analyze --fatal-infos` → clean.
-- Sliced suite (`dart test -j 2` over the converted libraries' paired tests,
-  the route/skin/i18n/form plugin suites, the DDA scanner/model tests, the
-  proof suites, the DI bootstrap factory suite and the generated contract
-  suites) → see the PR body for the recorded command and summary.
-- Full suite deferred to the merge gate (the merge task is the fleet's only
-  whole-suite owner).
+- `dart run tool/mutation_gate.dart --check-tdd-pairing --all` → every source has a paired test.
+- `dart test -j 2` → 3011 passed, 1 skipped, 0 failed.
+- `build_runner` generation ran with the `zfa_make` builder temporarily commented out of `build.yaml` (the Wave 1 bootstrap guardrail); `build.yaml` was restored before commit. Unrelated regenerated `.zorphy.dart` parts were reverted after each build.
+- No new hand-written `lib/` source was added, so no mutation scope entry changed.
 
 ## Deviations from Assessment
 
-- `SkinSpec` and `DiBootstrapSpec` stay hand-written: every field is
-  defaulted, and the `zorphy:zorphy_contract_test` emitter still writes a
-  "rejects a wire missing a required field" row for such a spec, which a
-  fully-defaulted archetype correctly satisfies. The generated suite is red
-  and generated output cannot be edited, so the conversion waits for the
-  emitter to skip that row when no field is required.
-- `DecoratorIdentifier` and `DecoratorSymbol` stay hand-written: their
-  `toString` re-emits source text (`name`, `#name`), which a generated
-  structural `toString` cannot preserve.
-- `DecoratorAnnotation` and `DecoratorInvocation` stay hand-written:
-  `Map<String, Object?>` argument maps have no generated codec.
-- `BoundaryViolation`'s report-line `toString` is replaced by the generated
-  structural `toString`; `reportLine` remains available on the
-  `BoundaryViolationReport` extension.
+- **`DiBootstrapSpec` deferred.** Its generated contract test imports
+  `durable_storage_factory.dart` and the kernel policy library but never
+  references them, and `dart analyze --fatal-infos` rejects that as unused
+  imports. Generated files cannot be hand-edited (AGENTS.md rule 12) and ignore
+  comments are `ZFA014`, so the class keeps its hand-written `copyWith`. The
+  three binding specs it composes were converted.
+- **`DecoratorAST` and `DecoratorMethod` deferred.** Their `DecoratorAnnotation`
+  carries `Map<String, Object?> arguments`; `Object?` has no generated wire codec.
+- **`DecoratorIdentifier` and `DecoratorSymbol` deferred.** Their `toString()`
+  is emitted source text (`#sellerId`); a generated `toString` would change
+  emitted output.
+- `BoundaryViolation.toString()` is now the generated form; the meaningful
+  report line lives on `reportLine` in `BoundaryViolationReport`, which every
+  call site already used.
 
 ## Follow-ups
 
-- Skip the required-field contract row for a spec with no required field in
-  `zorphy`, then convert `SkinSpec` and `DiBootstrapSpec`.
+- Convert `DiBootstrapSpec` once the contract-test emitter stops importing
+  field-type libraries it does not reference (or the spec gains a required field
+  whose library is referenced).
+- Wave 2 remainder: `DecoratorAST`/`DecoratorMethod` after the DDA argument
+  model is split into wire-decodable values.

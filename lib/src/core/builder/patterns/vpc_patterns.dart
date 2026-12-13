@@ -106,7 +106,7 @@ class VpcFeature {
 
 /// One `@ZfaRoute`-annotated view and the parameters it carries.
 @ZorphyValue()
-final class $RouteSpec {
+class $RouteSpec {
   /// The view's clean type name, e.g. `'ProductDetailView'`.
   final String className;
 
@@ -137,7 +137,7 @@ final class $RouteSpec {
   /// Nested tab routes this route hosts as a stateful shell (ZCG-006). A
   /// non-empty list makes this route a tab shell; the children keep their
   /// state alive across tab switches.
-  final List<RouteSpec> tabs;
+  final List<$RouteSpec> tabs;
 
   /// Creates a route descriptor.
   const $RouteSpec({
@@ -152,8 +152,8 @@ final class $RouteSpec {
   });
 }
 
-/// The derived names and shape predicates of a [RouteSpec].
-extension RouteSpecShape on RouteSpec {
+/// The derived names and predicates a [RouteSpec] carries.
+extension RouteSpecNames on RouteSpec {
   /// The `<View>RouteParams` class name this route emits.
   String get paramsClass => '${className}RouteParams';
 
@@ -173,7 +173,7 @@ extension RouteSpecShape on RouteSpec {
 
 /// The whole application's route table.
 @ZorphyValue()
-final class $RouterSpec {
+class $RouterSpec {
   /// The emitted router factory's function name.
   final String functionName;
 

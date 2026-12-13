@@ -34,7 +34,7 @@ class DecoratorAnnotation {
 
 /// One field of an annotated class, as the scanner read it.
 @ZorphyValue()
-final class $DecoratorField {
+class $DecoratorField {
   const $DecoratorField({required this.name, required this.type});
 
   /// The field's source name.
@@ -52,9 +52,8 @@ final class $DecoratorField {
 /// pass as the class-level ones. [origin] is the source path the node was
 /// scanned from, when one is known: an emitter that must import the annotated
 /// library resolves it against this.
-@ZorphyValue()
-final class $DecoratorAST {
-  const $DecoratorAST({
+class DecoratorAST {
+  const DecoratorAST({
     required this.name,
     required this.decorators,
     this.fields = const [],
@@ -82,10 +81,7 @@ final class $DecoratorAST {
   /// The source path this node was scanned from, or null for an in-memory
   /// scan. Paths are as the caller spelled them (repo-relative in a pipeline).
   final String? origin;
-}
 
-/// Decorator lookups over a [DecoratorAST].
-extension DecoratorASTLookup on DecoratorAST {
   /// Every decorator name, in source order.
   Iterable<String> get annotationNames => decorators.map((d) => d.name);
 
@@ -111,7 +107,7 @@ extension DecoratorASTLookup on DecoratorAST {
 
 /// One parameter of a [DecoratorMethod], as the scanner read it.
 @ZorphyValue()
-final class $DecoratorParameter {
+class $DecoratorParameter {
   const $DecoratorParameter({
     required this.name,
     required this.type,
@@ -130,9 +126,8 @@ final class $DecoratorParameter {
 
 /// One method of an annotated declaration: its signature plus its own
 /// decorators.
-@ZorphyValue()
-final class $DecoratorMethod {
-  const $DecoratorMethod({
+class DecoratorMethod {
+  const DecoratorMethod({
     required this.name,
     required this.returnType,
     this.parameters = const [],
@@ -151,10 +146,7 @@ final class $DecoratorMethod {
 
   /// The decorators on this method, in source order.
   final List<DecoratorAnnotation> annotations;
-}
 
-/// Decorator lookups over a [DecoratorMethod].
-extension DecoratorMethodLookup on DecoratorMethod {
   /// Whether [name] decorates this method.
   bool hasAnnotation(String name) =>
       annotations.any((annotation) => annotation.name == name);

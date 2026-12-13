@@ -14,27 +14,27 @@ part 'i18n_patterns.zorphy.dart';
 
 /// One ICU plural message: a `count` selector mapped to its per-case text.
 @ZorphyValue()
-final class $IcuPlural {
-  /// Creates a plural message over [cases].
-  const $IcuPlural({required this.cases});
-
+class $IcuPlural {
   /// The ICU cases, keyed by `zero` / `one` / `two` / `few` / `many` / `other`.
   ///
   /// The `other` case is required by ICU; an emitted plural without it does not
   /// format. The case text may reference `{count}`.
   final Map<String, String> cases;
+
+  /// Creates a plural message over [cases].
+  const $IcuPlural({required this.cases});
 }
 
 /// One ICU gender (select) message: a `gender` selector mapped to its per-case
 /// text.
 @ZorphyValue()
-final class $IcuGender {
-  /// Creates a gender message over [cases].
-  const $IcuGender({required this.cases});
-
+class $IcuGender {
   /// The ICU cases, keyed by `female` / `male` / `other`. The `other` case is
   /// required by ICU.
   final Map<String, String> cases;
+
+  /// Creates a gender message over [cases].
+  const $IcuGender({required this.cases});
 }
 
 /// One message key the typed surface exposes.
@@ -43,10 +43,7 @@ final class $IcuGender {
 /// string getter, [plural] an ICU `plural(...)` getter taking an `int count`,
 /// [gender] an ICU `gender(...)` getter taking a `String gender`.
 @ZorphyValue()
-final class $I18nMessage {
-  /// Creates a message over [key] with exactly one payload set.
-  const $I18nMessage({required this.key, this.value, this.plural, this.gender});
-
+class $I18nMessage {
   /// The message key, e.g. `'greeting'`.
   final String key;
 
@@ -58,18 +55,14 @@ final class $I18nMessage {
 
   /// The ICU gender descriptor, when this key is a gender message.
   final IcuGender? gender;
+
+  /// Creates a message over [key] with exactly one payload set.
+  const $I18nMessage({required this.key, this.value, this.plural, this.gender});
 }
 
 /// One app's typed localization surface and its reactive locale.
 @ZorphyValue()
-final class $I18nSpec {
-  /// Creates an i18n spec over [messages].
-  const $I18nSpec({
-    required this.className,
-    required this.defaultLocale,
-    this.messages = const [],
-  });
-
+class $I18nSpec {
   /// The emitted strings class name, e.g. `'AppStrings'`.
   final String className;
 
@@ -79,4 +72,11 @@ final class $I18nSpec {
 
   /// The message set, in declaration order.
   final List<I18nMessage> messages;
+
+  /// Creates an i18n spec over [messages].
+  const $I18nSpec({
+    required this.className,
+    required this.defaultLocale,
+    this.messages = const [],
+  });
 }

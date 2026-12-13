@@ -98,7 +98,7 @@ enum UiSemanticsRole {
 
 /// One widget in a feature's view tree, with its accessibility semantics.
 @ZorphyValue()
-final class $UiNode {
+class $UiNode {
   /// Creates a node over [name] and [kind].
   ///
   /// Every semantics field defaults to the absent value, so a node that omits
@@ -135,10 +135,10 @@ final class $UiNode {
   final bool excludeFromSemantics;
 
   /// The nodes this one wraps, in declaration order.
-  final List<UiNode> children;
+  final List<$UiNode> children;
 }
 
-/// The accessibility semantics derived from a [UiNode]'s shape.
+/// The accessibility predicates a [UiNode] carries.
 extension UiNodeSemantics on UiNode {
   /// Whether this node is interactive, and therefore a11y-bearing.
   bool get isInteractive => kind.isInteractive;
@@ -164,7 +164,7 @@ extension UiNodeSemantics on UiNode {
 /// gone expands to zero constants, and only the declaration can say that the
 /// empty expansion is a missing asset rather than an empty design system.
 @ZorphyValue()
-final class $SkinAssetDeclaration {
+class $SkinAssetDeclaration {
   /// Creates a declaration of [path]; [isDirectory] is true for the trailing
   /// slash form (`- assets/icons/`).
   const $SkinAssetDeclaration({required this.path, required this.isDirectory});
@@ -178,7 +178,7 @@ final class $SkinAssetDeclaration {
 
 /// One typed asset constant: the emitted [name] and the asset [path] it holds.
 @ZorphyValue()
-final class $SkinAsset {
+class $SkinAsset {
   /// Creates an asset constant named [name] for [path].
   const $SkinAsset({required this.name, required this.path});
 
@@ -191,7 +191,7 @@ final class $SkinAsset {
 
 /// One font family declared under `flutter: fonts:`.
 @ZorphyValue()
-final class $SkinFont {
+class $SkinFont {
   /// Creates a font family named [family] over its font [assets] files, with
   /// the resolved constant [name] the emitter writes.
   const $SkinFont({
@@ -213,13 +213,14 @@ final class $SkinFont {
 }
 
 /// One app's asset surface: what the pubspec declared, and what it resolves to.
-class SkinSpec {
+@ZorphyValue()
+class $SkinSpec {
   /// Creates a skin spec over the declared entries, resolved constants and
   /// font families.
-  const SkinSpec({
-    this.declared = const [],
-    this.assets = const [],
-    this.fonts = const [],
+  const $SkinSpec({
+    required this.declared,
+    required this.assets,
+    required this.fonts,
   });
 
   /// Every declared entry (assets, declared directories and font files), in

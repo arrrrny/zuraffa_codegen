@@ -521,6 +521,11 @@ class RouteSpecMockData {
   RouteSpecMockData._();
 
   static RouteSpec single({int seed = 0, int depth = 0}) {
+    if (depth > 8) {
+      throw UnsupportedError(
+        'RouteSpecMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
     return RouteSpec.fromTrusted(
       className: 'classname-${seed}',
       path: 'path-${seed}',
@@ -529,7 +534,7 @@ class RouteSpecMockData {
       guards: ['guards-${seed}'],
       guardImports: {'guardimports-${seed}': 'guardimports-${seed}'},
       argsSchema: 'argsschema-${seed}',
-      tabs: [],
+      tabs: [?RouteSpecMockData.maybeSingle(seed: seed, depth: depth + 1)],
     );
   }
 

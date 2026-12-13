@@ -416,6 +416,11 @@ class UiNodeMockData {
   UiNodeMockData._();
 
   static UiNode single({int seed = 0, int depth = 0}) {
+    if (depth > 8) {
+      throw UnsupportedError(
+        'UiNodeMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
     return UiNode.fromTrusted(
       name: 'name-${seed}',
       kind: UiNodeKind.values[seed % UiNodeKind.values.length],
@@ -424,7 +429,7 @@ class UiNodeMockData {
       semanticsRole:
           UiSemanticsRole.values[seed % UiSemanticsRole.values.length],
       excludeFromSemantics: (seed + 585) % 2 == 0,
-      children: [],
+      children: [?UiNodeMockData.maybeSingle(seed: seed, depth: depth + 1)],
     );
   }
 
@@ -1110,6 +1115,327 @@ class SkinFontMockData {
   }
 }
 
+final class SkinSpec implements ZorphyValueBase, ZorphyBoundedWireEncodable {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const SkinSpec({
+    required this.declared,
+    required this.assets,
+    required this.fonts,
+  });
+
+  SkinSpec.fromTrusted({
+    required List<SkinAssetDeclaration> declared,
+    required List<SkinAsset> assets,
+    required List<SkinFont> fonts,
+  }) : declared = List<SkinAssetDeclaration>.unmodifiable(declared),
+       assets = List<SkinAsset>.unmodifiable(assets),
+       fonts = List<SkinFont>.unmodifiable(fonts);
+
+  final List<SkinAssetDeclaration> declared;
+
+  final List<SkinAsset> assets;
+
+  final List<SkinFont> fonts;
+
+  static const SkinSpecLenses lenses = SkinSpecLenses();
+
+  static const String declaredPointer = '/declared';
+
+  static const String assetsPointer = '/assets';
+
+  static const String fontsPointer = '/fonts';
+
+  SkinSpecCopyWith get copyWith => _SkinSpecCopyWith(this);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is SkinSpec &&
+        ZorphyCollections.equals(this.declared, other.declared) &&
+        ZorphyCollections.equals(this.assets, other.assets) &&
+        ZorphyCollections.equals(this.fonts, other.fonts);
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    ZorphyCollections.hash(declared),
+    ZorphyCollections.hash(assets),
+    ZorphyCollections.hash(fonts),
+  ]);
+
+  @override
+  String toString() =>
+      'SkinSpec(declared: ${declared}, assets: ${assets}, fonts: ${fonts})';
+
+  static ZorphyBoundaryResult<SkinSpec> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) {
+    final violations = <FieldViolation>[];
+    var rawMap = raw;
+    final persistedVersion = rawMap['schemaVersion'] ?? 1;
+    if (persistedVersion is! int) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion > 1) {
+      violations.add(
+        FieldViolation(
+          path: '/schemaVersion',
+          expected: 'int <= 1',
+          actual: _boundaryDescribe(persistedVersion),
+        ),
+      );
+    } else if (persistedVersion < 1) {
+      rawMap = rawMap;
+    }
+    if (rawMap.containsKey('schemaVersion')) {
+      rawMap = Map<String, Object?>.of(rawMap)..remove('schemaVersion');
+    }
+    if (depth > maxDepth) {
+      return BoundaryErr<SkinSpec>(
+        targetType: 'SkinSpec',
+        violations: <FieldViolation>[
+          FieldViolation(
+            path: '',
+            expected: 'depth <= $maxDepth',
+            actual: 'depth $depth',
+            code: 'max_depth_exceeded',
+          ),
+        ],
+      );
+    }
+    if (mode == ZorphyWireMode.strict) {
+      for (final key in rawMap.keys) {
+        if (!<String>{'declared', 'assets', 'fonts'}.contains(key)) {
+          violations.add(
+            FieldViolation(
+              path: '/${ZorphyPatchWire.pointerToken(key)}',
+              expected: 'a declared field',
+              actual: 'unknown key',
+              code: 'unknown_field',
+            ),
+          );
+        }
+      }
+    }
+    final Object? raw_declared = rawMap['declared'];
+    List<SkinAssetDeclaration>? _declared;
+    final list_declared = _boundaryList(
+      raw_declared,
+      declaredPointer,
+      violations,
+    );
+    if (list_declared != null) {
+      final decoded_declared = <SkinAssetDeclaration>[];
+      for (var i = 0; i < list_declared.length; i++) {
+        final path_declared = declaredPointer + '[$i]';
+        final element_declared = _boundaryObject(
+          list_declared[i],
+          path_declared,
+          violations,
+        );
+        if (element_declared != null) {
+          SkinAssetDeclaration.fromWire(
+            element_declared,
+            mode: mode,
+            depth: depth + 1,
+            maxDepth: maxDepth,
+          ).fold(
+            (value) => decoded_declared.add(value),
+            (error) => violations.addAll(
+              _boundaryPrefix(error.violations, path_declared),
+            ),
+          );
+        }
+      }
+      _declared = decoded_declared;
+    }
+    final Object? raw_assets = rawMap['assets'];
+    List<SkinAsset>? _assets;
+    final list_assets = _boundaryList(raw_assets, assetsPointer, violations);
+    if (list_assets != null) {
+      final decoded_assets = <SkinAsset>[];
+      for (var i = 0; i < list_assets.length; i++) {
+        final path_assets = assetsPointer + '[$i]';
+        final element_assets = _boundaryObject(
+          list_assets[i],
+          path_assets,
+          violations,
+        );
+        if (element_assets != null) {
+          SkinAsset.fromWire(
+            element_assets,
+            mode: mode,
+            depth: depth + 1,
+            maxDepth: maxDepth,
+          ).fold(
+            (value) => decoded_assets.add(value),
+            (error) => violations.addAll(
+              _boundaryPrefix(error.violations, path_assets),
+            ),
+          );
+        }
+      }
+      _assets = decoded_assets;
+    }
+    final Object? raw_fonts = rawMap['fonts'];
+    List<SkinFont>? _fonts;
+    final list_fonts = _boundaryList(raw_fonts, fontsPointer, violations);
+    if (list_fonts != null) {
+      final decoded_fonts = <SkinFont>[];
+      for (var i = 0; i < list_fonts.length; i++) {
+        final path_fonts = fontsPointer + '[$i]';
+        final element_fonts = _boundaryObject(
+          list_fonts[i],
+          path_fonts,
+          violations,
+        );
+        if (element_fonts != null) {
+          SkinFont.fromWire(
+            element_fonts,
+            mode: mode,
+            depth: depth + 1,
+            maxDepth: maxDepth,
+          ).fold(
+            (value) => decoded_fonts.add(value),
+            (error) => violations.addAll(
+              _boundaryPrefix(error.violations, path_fonts),
+            ),
+          );
+        }
+      }
+      _fonts = decoded_fonts;
+    }
+    if (violations.isNotEmpty) {
+      return BoundaryErr<SkinSpec>(
+        targetType: 'SkinSpec',
+        violations: violations,
+      );
+    }
+    return BoundaryOk<SkinSpec>(
+      SkinSpec.fromTrusted(
+        declared: _declared!,
+        assets: _assets!,
+        fonts: _fonts!,
+      ),
+    );
+  }
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
+    if (depth > maxDepth) {
+      throw StateError(
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding SkinSpec',
+      );
+    }
+    final map = <String, Object?>{};
+    map['declared'] = this.declared
+        .map((e) => e.toWire(depth: depth + 1, maxDepth: maxDepth))
+        .toList();
+    map['assets'] = this.assets
+        .map((e) => e.toWire(depth: depth + 1, maxDepth: maxDepth))
+        .toList();
+    map['fonts'] = this.fonts
+        .map((e) => e.toWire(depth: depth + 1, maxDepth: maxDepth))
+        .toList();
+    return map;
+  }
+
+  static ZorphyBoundaryResult<SkinSpec> fromJson(Map<String, dynamic> json) {
+    return SkinSpec.fromWire(json);
+  }
+
+  Map<String, dynamic> toJson() {
+    return toWire();
+  }
+
+  /// Resolves a JSON Pointer into a [ZorphyLens] over [SkinSpec].
+  ///
+  /// One switch step per segment, so a pointer costs O(depth)
+  /// — no regex, no mirrors, no reflective lookup.
+  ///
+  /// A pointer this node does not carry answers `null`.
+  static ZorphyLens<SkinSpec, Object?>? resolvePath(String pointer) {
+    return switch (pointer) {
+      declaredPointer => ZorphyLens<SkinSpec, Object?>(
+        path: declaredPointer,
+        get: (root) => root.declared,
+        set: (root, value) =>
+            root.copyWith(declared: value as List<SkinAssetDeclaration>),
+      ),
+      assetsPointer => ZorphyLens<SkinSpec, Object?>(
+        path: assetsPointer,
+        get: (root) => root.assets,
+        set: (root, value) => root.copyWith(assets: value as List<SkinAsset>),
+      ),
+      fontsPointer => ZorphyLens<SkinSpec, Object?>(
+        path: fontsPointer,
+        get: (root) => root.fonts,
+        set: (root, value) => root.copyWith(fonts: value as List<SkinFont>),
+      ),
+      _ => null,
+    };
+  }
+}
+
+abstract interface class SkinSpecCopyWith {
+  SkinSpec call({
+    List<SkinAssetDeclaration>? declared,
+    List<SkinAsset>? assets,
+    List<SkinFont>? fonts,
+  });
+}
+
+final class _SkinSpecCopyWith implements SkinSpecCopyWith {
+  const _SkinSpecCopyWith(this._value);
+
+  final SkinSpec _value;
+
+  @override
+  SkinSpec call({Object? declared, Object? assets, Object? fonts}) {
+    _value;
+    return SkinSpec.fromTrusted(
+      declared: declared == null
+          ? _value.declared
+          : declared as List<SkinAssetDeclaration>,
+      assets: assets == null ? _value.assets : assets as List<SkinAsset>,
+      fonts: fonts == null ? _value.fonts : fonts as List<SkinFont>,
+    );
+  }
+}
+
+class SkinSpecMockData {
+  SkinSpecMockData._();
+
+  static SkinSpec single({int seed = 0, int depth = 0}) {
+    return SkinSpec.fromTrusted(declared: [], assets: [], fonts: []);
+  }
+
+  static SkinSpec? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
+  }
+
+  static List<SkinSpec> list({int count = 10}) {
+    return List<SkinSpec>.generate(count, (index) => single(seed: index));
+  }
+}
+
 String _boundaryDescribe(Object? value) {
   if (value == null) return 'null';
   final text = value.toString();
@@ -1378,6 +1704,53 @@ final class SkinFontLenses {
       root.copyWith(assets: value);
 }
 
+/// Typed lenses over [SkinSpec] — one per writable field.
+///
+/// Compose with `then` to reach a nested value:
+/// `SkinSpec.lenses.<field>.then(<Nested>.lenses.<leaf>)`.
+final class SkinSpecLenses {
+  const SkinSpecLenses();
+
+  ZorphyLens<SkinSpec, List<SkinAssetDeclaration>> get declared =>
+      const ZorphyLens<SkinSpec, List<SkinAssetDeclaration>>(
+        path: SkinSpec.declaredPointer,
+        get: _getDeclared,
+        set: _setDeclared,
+      );
+
+  static List<SkinAssetDeclaration> _getDeclared(SkinSpec root) =>
+      root.declared;
+
+  static SkinSpec _setDeclared(
+    SkinSpec root,
+    List<SkinAssetDeclaration> value,
+  ) => root.copyWith(declared: value);
+
+  ZorphyLens<SkinSpec, List<SkinAsset>> get assets =>
+      const ZorphyLens<SkinSpec, List<SkinAsset>>(
+        path: SkinSpec.assetsPointer,
+        get: _getAssets,
+        set: _setAssets,
+      );
+
+  static List<SkinAsset> _getAssets(SkinSpec root) => root.assets;
+
+  static SkinSpec _setAssets(SkinSpec root, List<SkinAsset> value) =>
+      root.copyWith(assets: value);
+
+  ZorphyLens<SkinSpec, List<SkinFont>> get fonts =>
+      const ZorphyLens<SkinSpec, List<SkinFont>>(
+        path: SkinSpec.fontsPointer,
+        get: _getFonts,
+        set: _setFonts,
+      );
+
+  static List<SkinFont> _getFonts(SkinSpec root) => root.fonts;
+
+  static SkinSpec _setFonts(SkinSpec root, List<SkinFont> value) =>
+      root.copyWith(fonts: value);
+}
+
 /// Typed field descriptors over [UiNode] — one
 /// `ZorphyField` per payload field, inherited fields
 /// included (issue #247).
@@ -1636,4 +2009,64 @@ abstract final class SkinFontFields {
 
   static SkinFont _setAssets(SkinFont root, List<String> value) =>
       root.copyWith(assets: value);
+}
+
+/// Typed field descriptors over [SkinSpec] — one
+/// `ZorphyField` per payload field, inherited fields
+/// included (issue #247).
+///
+/// Query with the predicate methods, sort with `asc` /
+/// `desc`, resolve wire pointers through
+/// `SkinSpecFields.all`.
+abstract final class SkinSpecFields {
+  static const ZorphyField<SkinSpec, List<SkinAssetDeclaration>> declared =
+      ZorphyField<SkinSpec, List<SkinAssetDeclaration>>(
+        name: 'declared',
+        jsonKey: 'declared',
+        pointer: SkinSpec.declaredPointer,
+        get: _getDeclared,
+        set: _setDeclared,
+      );
+
+  static const ZorphyField<SkinSpec, List<SkinAsset>> assets =
+      ZorphyField<SkinSpec, List<SkinAsset>>(
+        name: 'assets',
+        jsonKey: 'assets',
+        pointer: SkinSpec.assetsPointer,
+        get: _getAssets,
+        set: _setAssets,
+      );
+
+  static const ZorphyField<SkinSpec, List<SkinFont>> fonts =
+      ZorphyField<SkinSpec, List<SkinFont>>(
+        name: 'fonts',
+        jsonKey: 'fonts',
+        pointer: SkinSpec.fontsPointer,
+        get: _getFonts,
+        set: _setFonts,
+      );
+
+  static final List<ZorphyField<SkinSpec, Object?>> all = List.unmodifiable([
+    declared.asObject,
+    assets.asObject,
+    fonts.asObject,
+  ]);
+
+  static List<SkinAssetDeclaration> _getDeclared(SkinSpec root) =>
+      root.declared;
+
+  static SkinSpec _setDeclared(
+    SkinSpec root,
+    List<SkinAssetDeclaration> value,
+  ) => root.copyWith(declared: value);
+
+  static List<SkinAsset> _getAssets(SkinSpec root) => root.assets;
+
+  static SkinSpec _setAssets(SkinSpec root, List<SkinAsset> value) =>
+      root.copyWith(assets: value);
+
+  static List<SkinFont> _getFonts(SkinSpec root) => root.fonts;
+
+  static SkinSpec _setFonts(SkinSpec root, List<SkinFont> value) =>
+      root.copyWith(fonts: value);
 }

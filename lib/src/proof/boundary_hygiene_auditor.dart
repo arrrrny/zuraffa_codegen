@@ -59,13 +59,13 @@ library;
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
 import 'package:path/path.dart' as p;
-import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'proof_diagnostic.dart';
 import 'identity_determinism.dart';
@@ -203,9 +203,8 @@ enum BoundaryRule {
 }
 
 /// One rule violation at [path].
-/// One broken boundary rule at one source location.
 @ZorphyValue()
-final class $BoundaryViolation {
+class $BoundaryViolation {
   /// Creates a violation of [rule] at [path] with [message].
   ///
   /// [line] and [column] locate the offending token for rules that report a
@@ -234,7 +233,8 @@ final class $BoundaryViolation {
   final int column;
 }
 
-/// The report surface derived from a [BoundaryViolation].
+/// The derived wire names, report line and typed diagnostic of a
+/// [BoundaryViolation].
 extension BoundaryViolationReport on BoundaryViolation {
   /// The stable `ZFA0NN` code.
   String get code => rule.code;
