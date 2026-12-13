@@ -135,7 +135,7 @@ class $UiNode {
   final bool excludeFromSemantics;
 
   /// The nodes this one wraps, in declaration order.
-  final List<UiNode> children;
+  final List<$UiNode> children;
 }
 
 /// The accessibility predicates a [UiNode] carries.
