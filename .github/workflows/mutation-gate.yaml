@@ -30,15 +30,15 @@ on:
 
 env:
   dart_sdk_version: "3.14.0"
-  # 12, not 6: the scope mass grew to ~2117 mutants, and at 6 shards every slice
-  # (~350 mutants) ran past GitHub's 360-minute job ceiling and was cancelled
+  # 12, not 6: the scope mass is 2215 mutants, and at 6 shards every slice
+  # (~370 mutants) ran past GitHub's 360-minute job ceiling and was cancelled
   # with no verdict (six shards cancelled at 360.3 min on 2026-12-13) — a
   # cancelled sweep certifies nothing, so no scope-touching change could merge.
-  # At 12 the partition is [244, 171, 171, 171, 170 x8]: the heaviest slice is
+  # At 12 the partition is [244, 180, 180, 179 x9]: the heaviest slice is
   # one indivisible file (`lib/src/core/builder/factories/usecase_factory.dart`,
   # 244 mutants) and every other slice is half its former mass. The census
   # guard in `test/release/mutation_weights_inventory_test.dart` still passes:
-  # the mean (~176) exceeds the heaviest file only below 9 shards, and above it
+  # the mean (184.6) exceeds the heaviest file only at 9 shards or fewer, and above it
   # the mean-based floor keeps the limit above the 244-mutant slice.
   #
   # The shard COUNT cannot shorten the gate below that file: a sharded sweep
