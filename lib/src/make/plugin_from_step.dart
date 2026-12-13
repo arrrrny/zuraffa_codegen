@@ -570,7 +570,13 @@ VpcFeature _vpcFeature(MakeStep step) {
 /// The package-relative output root a VPC step declares, or `null`.
 String? _outputRoot(MakeStep step) {
   final raw = step.spec['outputRoot'];
-  return raw == null ? null : _relativePath(step, 'outputRoot', '$raw');
+  if (raw == null) return null;
+  if (raw is! String) {
+    throw CliUsageException(
+      'step "${step.label}" has outputRoot that is not a string',
+    );
+  }
+  return _relativePath(step, 'outputRoot', raw);
 }
 
 /// [value] as a safe package-relative POSIX path.
@@ -580,10 +586,20 @@ String? _outputRoot(MakeStep step) {
 /// Anything else could escape the package directory (zuraffa_codegen#637).
 String _relativePath(MakeStep step, String key, String value) {
   final trimmed = value.trim();
-  final segments = trimmed.split('/');
+  // The path is joined into a filesystem path on the host, so a backslash is
+  // a separator there too (Windows): `lib\..\outside` must not pass the
+  // `..` test as one opaque segment.
+  final segments = trimmed.split(RegExp(r'[/\\]'));
   if (trimmed.isEmpty ||
       trimmed.startsWith('/') ||
-      segments.any((s) => s.isEmpty || s == '.' || s == '..')) {
+      trimmed.startsWith(r'\') ||
+      segments.any(
+        (s) =>
+            s.isEmpty ||
+            s == '.' ||
+            s == '..' ||
+            RegExp(r'^[A-Za-z]:').hasMatch(s),
+      )) {
     throw CliUsageException(
       'step "${step.label}" has $key "$value", which is not a safe relative '
       'path: expected segments like lib/src/presentation',
@@ -633,7 +649,13 @@ DynamicUiSpec _dynamicUiSpec(MakeStep step) {
     initialLocalParams: rawParams == null
         ? const {}
         : Map<String, Object?>.from(rawParams as Map),
-    registryClassName: _trimmed(step.spec['registryClassName']),
+    registryClassName: _trimmed(step.spec['registryClassName']) == null
+        ? null
+        : _identifierValue(
+            step,
+            'registryClassName',
+            _trimmed(step.spec['registryClassName'])!,
+          ),
   );
   try {
     spec.document();

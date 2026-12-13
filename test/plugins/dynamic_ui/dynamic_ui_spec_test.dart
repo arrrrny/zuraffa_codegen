@@ -126,5 +126,47 @@ void main() {
         'agent.workspace.workspace.answer': 'zfa_text_node',
       });
     });
+
+    test('a digit-leading screen id yields an identifier registry class', () {
+      const digitLeading = DynamicUiSpec(
+        screenId: '9lives',
+        title: 'Nine Lives',
+        directory: 'lib/src/presentation/dynamic_ui',
+        root: {'nodeType': 'zfa_column_node'},
+      );
+      expect(digitLeading.registryClass, 'Screen9livesUiCodecRegistry');
+      expect(
+        RegExp('^[A-Za-z_][A-Za-z0-9_]*\$')
+            .hasMatch(digitLeading.registryClass),
+        isTrue,
+      );
+    });
+
+    test('an explicit registry class name wins over the derived one', () {
+      const named = DynamicUiSpec(
+        screenId: 'agent.workspace',
+        title: 'Agent Workspace',
+        directory: 'lib/src/presentation/dynamic_ui',
+        registryClassName: 'CustomRegistry',
+        root: {'nodeType': 'zfa_column_node'},
+      );
+      expect(named.registryClass, 'CustomRegistry');
+    });
+
+    test('a contractId inside an opaque data map is not a node id', () {
+      const withDataMap = DynamicUiSpec(
+        screenId: 'agent.workspace',
+        title: 'Agent Workspace',
+        directory: 'lib/src/presentation/dynamic_ui',
+        root: {
+          'nodeType': 'zfa_column_node',
+          'key': 'workspace',
+          'props': {'contractId': 'agent.workspace.workspace', 'color': 'red'},
+        },
+      );
+      // The props map is copied verbatim and is never a node, so its
+      // contractId does not collide with the root's derived id.
+      expect(withDataMap.document, returnsNormally);
+    });
   });
 }

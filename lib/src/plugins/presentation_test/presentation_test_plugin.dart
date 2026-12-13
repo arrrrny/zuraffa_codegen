@@ -73,7 +73,7 @@ class PresentationTestPlugin extends ZuraffaCodegenPlugin {
 
   String _mainBody(PresentationTestSpec spec) =>
       '''
-  group('${spec.groupName}', () {
+  group('${_stringLiteral(spec.groupName)}', () {
     late Map<String, Object?> screen;
 
     /// Every node's contractId mapped to its nodeType, in document order.
@@ -101,7 +101,7 @@ class PresentationTestPlugin extends ZuraffaCodegenPlugin {
 
     setUpAll(() {
       screen = jsonDecode(
-        File('${spec.screenPath}').readAsStringSync(),
+        File('${_stringLiteral(spec.screenPath)}').readAsStringSync(),
       ) as Map<String, Object?>;
     });
 
@@ -116,18 +116,23 @@ class PresentationTestPlugin extends ZuraffaCodegenPlugin {
       var count = 0;
       void walk(Object? node) {
         if (node is! Map) return;
-        final contractId = node['contractId'];
-        expect(
-          contractId,
-          isA<String>(),
-          reason: 'node \${node['nodeType']} has no contractId',
-        );
-        expect(
-          seen.add(contractId as String),
-          isTrue,
-          reason: 'duplicate contractId \$contractId',
-        );
-        count++;
+        // Opaque data maps (node properties copied verbatim) are not nodes:
+        // only a map that declares a nodeType carries a contractId.
+        final nodeType = node['nodeType'];
+        if (nodeType is String) {
+          final contractId = node['contractId'];
+          expect(
+            contractId,
+            isA<String>(),
+            reason: 'node \$nodeType has no contractId',
+          );
+          expect(
+            seen.add(contractId as String),
+            isTrue,
+            reason: 'duplicate contractId \$contractId',
+          );
+          count++;
+        }
         for (final value in node.values) {
           if (value is List) {
             for (final item in value) {
@@ -151,4 +156,13 @@ class PresentationTestPlugin extends ZuraffaCodegenPlugin {
       expect(${spec.registryClass}.codecs, equals(byContractId));
     });
   });''';
+
+  /// [value] escaped for a single-quoted Dart string literal.
+  ///
+  /// A path or group name may contain `$` or `'`; spliced raw into the
+  /// generated source they would interpolate or terminate the literal.
+  static String _stringLiteral(String value) => value
+      .replaceAll(r'\', r'\\')
+      .replaceAll("'", r"\'")
+      .replaceAll(r'$', r'\$');
 }

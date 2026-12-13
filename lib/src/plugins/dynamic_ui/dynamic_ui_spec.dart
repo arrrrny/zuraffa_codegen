@@ -64,8 +64,15 @@ class DynamicUiSpec {
   String get registryPath => '$directory/${fileStem}_ui_codec_registry.dart';
 
   /// The codec registry class name.
-  String get registryClass =>
-      registryClassName ?? '${_pascal(fileStem)}UiCodecRegistry';
+  String get registryClass {
+    final override = registryClassName;
+    if (override != null) return override;
+    final base = _pascal(fileStem);
+    // A digit-leading screen id would otherwise emit invalid Dart
+    // (`9livesUiCodecRegistry`); prefix a non-letter stem with `Screen`.
+    final safe = RegExp('^[A-Za-z_]').hasMatch(base) ? base : 'Screen$base';
+    return '${safe}UiCodecRegistry';
+  }
 
   /// The normalized UiScreenDocument wire map.
   ///
@@ -217,8 +224,12 @@ class DynamicUiSpec {
 
   static void _collectContractIds(Object? node, List<String> ids) {
     if (node is! Map) return;
-    final contractId = node['contractId'];
-    if (contractId is String) ids.add(contractId);
+    // Only real nodes carry an id: an opaque data map is copied verbatim and
+    // its `contractId` key is plain data, never a node identity.
+    if (node['nodeType'] is String) {
+      final contractId = node['contractId'];
+      if (contractId is String) ids.add(contractId);
+    }
     for (final value in node.values) {
       if (value is List) {
         for (final item in value) {

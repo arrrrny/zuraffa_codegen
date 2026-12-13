@@ -1620,6 +1620,32 @@ void main() {
       );
     });
 
+    test('an output root that is not a string is refused', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'view',
+            target: 'Agent',
+            spec: const {'outputRoot': 5},
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    test('an output root with a backslash segment is refused', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'view',
+            target: 'Agent',
+            spec: const {'outputRoot': r'lib\..\outside'},
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
     test(
       'a dynamic_ui step plans the screen JSON and codec registry',
       () async {
@@ -1694,6 +1720,25 @@ void main() {
         throwsA(isA<CliUsageException>()),
       );
     });
+
+    test(
+      'a dynamic_ui step refuses a registry class that is no identifier',
+      () {
+        expect(
+          () => pluginFromStep(
+            MakeStep(
+              plugin: 'dynamic_ui',
+              target: 'AgentWorkspace',
+              spec: const {
+                'registryClassName': '123 Bad',
+                'root': {'nodeType': 'zfa_column_node'},
+              },
+            ),
+          ),
+          throwsA(isA<CliUsageException>()),
+        );
+      },
+    );
 
     test('a test step plans the generated presentation test', () async {
       final temp = Directory.systemTemp.createTempSync('zfa_wire_');

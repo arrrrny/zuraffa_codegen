@@ -54,5 +54,25 @@ void main() {
       );
       expect(source, contains('every node carries a unique contractId'));
     });
+
+    test('the contractId walk asserts only on node maps', () {
+      final source = PresentationTestPlugin(spec: spec).emitTest(spec);
+      expect(source, contains("final nodeType = node['nodeType'];"));
+      expect(source, contains('if (nodeType is String) {'));
+    });
+
+    test('splices paths and group names as escaped Dart literals', () {
+      const quoted = PresentationTestSpec(
+        groupName: "Agent's \$Ui",
+        screenPath: "lib/src/a\$b/c's_screen.json",
+        registryPath:
+            'lib/src/presentation/dynamic_ui/agent_ui_codec_registry.dart',
+        registryClass: 'AgentUiCodecRegistry',
+      );
+      final source = PresentationTestPlugin(spec: quoted).emitTest(quoted);
+      expect(parseString(content: source).errors, isEmpty);
+      expect(source, contains(r"group('Agent\'s \$Ui'"));
+      expect(source, contains(r"File('lib/src/a\$b/c\'s_screen.json')"));
+    });
   });
 }

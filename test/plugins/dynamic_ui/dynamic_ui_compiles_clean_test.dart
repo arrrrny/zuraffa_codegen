@@ -13,7 +13,10 @@ import 'package:zuraffa_codegen/src/plugins/presentation_test/presentation_test_
 /// runs the analyzer over them, so a semantic mismatch between the two
 /// artifacts fails here instead of in a consumer.
 void main() {
-  final fixture = Directory('test/generated_tmp_637');
+  // Per-process, so two concurrent test runs on one checkout never share (and
+  // delete) each other's fixture tree.
+  final fixturePath = 'test/generated_tmp_637_$pid';
+  final fixture = Directory(fixturePath);
 
   setUp(() {
     if (fixture.existsSync()) fixture.deleteSync(recursive: true);
@@ -31,10 +34,10 @@ void main() {
   test(
     'the emitted registry and test compile through the real analyzer',
     () async {
-      const spec = DynamicUiSpec(
+      final spec = DynamicUiSpec(
         screenId: 'agent.workspace',
         title: 'Agent Workspace',
-        directory: 'test/generated_tmp_637',
+        directory: fixturePath,
         root: {
           'nodeType': 'zfa_column_node',
           'key': 'workspace',
@@ -55,7 +58,7 @@ void main() {
             'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
         registryPath: spec.registryPath,
         registryClass: spec.registryClass,
-        outputPath: 'test/generated_tmp_637/agent_workspace_ui_test.dart',
+        outputPath: '$fixturePath/agent_workspace_ui_test.dart',
       );
       File(testSpec.resolvedOutputPath).writeAsStringSync(
         PresentationTestPlugin(spec: testSpec).emitTest(testSpec),
