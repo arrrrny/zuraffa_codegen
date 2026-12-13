@@ -14,6 +14,10 @@
 /// value, so the constant set lives in exactly one place.
 library;
 
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'skin_patterns.zorphy.dart';
+
 /// One widget kind a [UiNode] can describe.
 ///
 /// The interactive kinds are exactly the three the issue's acceptance criterion
@@ -93,12 +97,13 @@ enum UiSemanticsRole {
 }
 
 /// One widget in a feature's view tree, with its accessibility semantics.
-class UiNode {
+@ZorphyValue()
+class $UiNode {
   /// Creates a node over [name] and [kind].
   ///
   /// Every semantics field defaults to the absent value, so a node that omits
   /// them is visibly unlabelled rather than silently carrying a placeholder.
-  const UiNode({
+  const $UiNode({
     required this.name,
     required this.kind,
     this.semanticsLabel,
@@ -130,8 +135,11 @@ class UiNode {
   final bool excludeFromSemantics;
 
   /// The nodes this one wraps, in declaration order.
-  final List<UiNode> children;
+  final List<$UiNode> children;
+}
 
+/// The accessibility predicates a [UiNode] carries.
+extension UiNodeSemantics on UiNode {
   /// Whether this node is interactive, and therefore a11y-bearing.
   bool get isInteractive => kind.isInteractive;
 
@@ -155,10 +163,14 @@ class UiNode {
 /// the DECLARATION to detect a gap: a declared directory whose files are all
 /// gone expands to zero constants, and only the declaration can say that the
 /// empty expansion is a missing asset rather than an empty design system.
-class SkinAssetDeclaration {
+@ZorphyValue()
+class $SkinAssetDeclaration {
   /// Creates a declaration of [path]; [isDirectory] is true for the trailing
   /// slash form (`- assets/icons/`).
-  const SkinAssetDeclaration({required this.path, required this.isDirectory});
+  const $SkinAssetDeclaration({
+    required this.path,
+    required this.isDirectory,
+  });
 
   /// The declared path, without the trailing slash.
   final String path;
@@ -168,9 +180,10 @@ class SkinAssetDeclaration {
 }
 
 /// One typed asset constant: the emitted [name] and the asset [path] it holds.
-class SkinAsset {
+@ZorphyValue()
+class $SkinAsset {
   /// Creates an asset constant named [name] for [path].
-  const SkinAsset({required this.name, required this.path});
+  const $SkinAsset({required this.name, required this.path});
 
   /// The Dart identifier of the emitted `static const String`.
   final String name;
@@ -180,10 +193,11 @@ class SkinAsset {
 }
 
 /// One font family declared under `flutter: fonts:`.
-class SkinFont {
+@ZorphyValue()
+class $SkinFont {
   /// Creates a font family named [family] over its font [assets] files, with
   /// the resolved constant [name] the emitter writes.
-  const SkinFont({
+  const $SkinFont({
     required this.name,
     required this.family,
     required this.assets,
@@ -202,13 +216,14 @@ class SkinFont {
 }
 
 /// One app's asset surface: what the pubspec declared, and what it resolves to.
-class SkinSpec {
+@ZorphyValue()
+class $SkinSpec {
   /// Creates a skin spec over the declared entries, resolved constants and
   /// font families.
-  const SkinSpec({
-    this.declared = const [],
-    this.assets = const [],
-    this.fonts = const [],
+  const $SkinSpec({
+    required this.declared,
+    required this.assets,
+    required this.fonts,
   });
 
   /// Every declared entry (assets, declared directories and font files), in

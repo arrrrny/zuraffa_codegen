@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 import 'package:zuraffa_codegen/src/proof/proof_diagnostic.dart';
 

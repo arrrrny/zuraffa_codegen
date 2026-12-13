@@ -7,8 +7,11 @@
 library;
 
 import 'package:path/path.dart' as p;
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import '../shared/naming.dart';
+
+part 'vpc_patterns.zorphy.dart';
 
 /// One `@ZorphyIntent` command of a feature, and the slice it writes.
 class VpcIntent {
@@ -102,7 +105,8 @@ class VpcFeature {
 }
 
 /// One `@ZfaRoute`-annotated view and the parameters it carries.
-class RouteSpec {
+@ZorphyValue()
+class $RouteSpec {
   /// The view's clean type name, e.g. `'ProductDetailView'`.
   final String className;
 
@@ -133,10 +137,10 @@ class RouteSpec {
   /// Nested tab routes this route hosts as a stateful shell (ZCG-006). A
   /// non-empty list makes this route a tab shell; the children keep their
   /// state alive across tab switches.
-  final List<RouteSpec> tabs;
+  final List<$RouteSpec> tabs;
 
   /// Creates a route descriptor.
-  const RouteSpec({
+  const $RouteSpec({
     required this.className,
     required this.path,
     this.pathParameters = const {},
@@ -147,6 +151,10 @@ class RouteSpec {
     this.tabs = const [],
   });
 
+}
+
+/// The derived names and predicates a [RouteSpec] carries.
+extension RouteSpecNames on RouteSpec {
   /// The `<View>RouteParams` class name this route emits.
   String get paramsClass => '${className}RouteParams';
 
@@ -165,7 +173,8 @@ class RouteSpec {
 }
 
 /// The whole application's route table.
-class RouterSpec {
+@ZorphyValue()
+class $RouterSpec {
   /// The emitted router factory's function name.
   final String functionName;
 
@@ -177,7 +186,7 @@ class RouterSpec {
   final String notFoundRoute;
 
   /// Creates a router descriptor.
-  const RouterSpec({
+  const $RouterSpec({
     required this.functionName,
     this.routes = const [],
     this.notFoundRoute = 'NotFoundRoute',
