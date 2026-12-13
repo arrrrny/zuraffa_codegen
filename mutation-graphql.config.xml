@@ -5,10 +5,10 @@
   schema parser, cache, breaking-change differ, mapping and the v8 Zorphy
   emitters. The graded report feeds:
 
-      dart run tool/mutation_gate.dart --config <report.xunit.xml> --strict
+      dart run tool/mutation_gate.dart
 
-  and the gate exits non-zero unless survivedCount == 0 (a timeout is not a
-  kill).
+  with `<report.xunit.xml>` as its config, in strict mode, and the gate exits
+  non-zero unless survivedCount == 0 (a timeout is not a kill).
 -->
 <mutations version="1.2">
   <files>

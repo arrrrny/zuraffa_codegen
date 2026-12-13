@@ -389,4 +389,41 @@ esac
     expect(result.stdout, contains('mutation survivor: lib/b.dart:2'));
     expect(exists('gh-state/created-titles.txt'), isFalse);
   });
+
+  test('every committed manifest is well-formed XML for the shard step', () {
+    // The nightly lane generates a shard by parsing the committed manifest with
+    // ElementTree. A `--` inside an XML comment is invalid XML, which killed
+    // every GraphQL shard with a ParseError (issue #585). These files declare an
+    // XML version, so they must survive the strict parse, not only
+    // mutation_test's lenient one.
+    final manifests = [
+      ...Directory('.')
+          .listSync()
+          .whereType<File>()
+          .map((file) => file.uri.pathSegments.last)
+          .where((name) => RegExp(r'^mutation-.*\.xml$').hasMatch(name)),
+      // Tracked on purpose (.gitignore whitelists it, .pubignore ships it,
+      // scripts/mutation_ratchet.sh refuses to delete it) and parsed by the
+      // same shard step, so it carries the same well-formedness guarantee.
+      'mutation-out/shard-scope.xml',
+    ]..sort();
+    expect(manifests, isNotEmpty, reason: 'no mutation manifest at the root');
+
+    for (final manifest in manifests) {
+      String? failure;
+      try {
+        final result = Process.runSync('python3', [
+          '-c',
+          'import sys, xml.etree.ElementTree as ET; ET.parse(sys.argv[1])',
+          manifest,
+        ]);
+        if (result.exitCode != 0) {
+          failure = '$manifest is not well-formed XML: ${result.stderr}';
+        }
+      } on ProcessException catch (error) {
+        failure = 'python3 is required to parse $manifest: $error';
+      }
+      expect(failure, isNull);
+    }
+  });
 }
