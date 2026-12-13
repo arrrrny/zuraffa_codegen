@@ -4,7 +4,8 @@ lib/builder.dart 0
 lib/src/app/app_composition_factory.dart 38
 lib/src/app/app_manifest.dart 107
 lib/src/app/pubspec_merge.dart 67
-lib/src/cli/app_command.dart 20
+lib/src/app/zfa_json.dart 51
+lib/src/cli/app_command.dart 55
 lib/src/cli/catalog_command.dart 6
 lib/src/cli/exit_protocol.dart 3
 lib/src/cli/process_manager.dart 4
@@ -74,8 +75,9 @@ lib/src/plugins/form/form_plugin.dart 21
 lib/src/plugins/i18n/i18n_plugin.dart 51
 lib/src/plugins/migrate/upcaster_emitter.dart 5
 lib/src/plugins/mock/mock_plugin.dart 33
-lib/src/plugins/module/module_plugin.dart 1
+lib/src/plugins/module/module_plugin.dart 7
 lib/src/plugins/package/package_plugin.dart 6
+lib/src/plugins/platform/platform_plugin.dart 19
 lib/src/plugins/presenter/presenter_plugin.dart 3
 lib/src/plugins/provider/provider_plugin.dart 5
 lib/src/plugins/repository/repository_plugin.dart 25
