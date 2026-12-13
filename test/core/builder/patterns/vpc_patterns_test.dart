@@ -44,6 +44,38 @@ void main() {
     });
   });
 
+  group('VpcFeature — intents import', () {
+    test('falls back to the default entity library', () {
+      const feature = VpcFeature(entity: 'Product', feature: 'product');
+      expect(
+        feature.intentsImport,
+        '../../domain/entities/product/product.dart',
+      );
+    });
+
+    test('prefers entityPath over the default entity library', () {
+      const feature = VpcFeature(
+        entity: 'Product',
+        feature: 'product',
+        entityPath: 'lib/src/domain/model/product.dart',
+      );
+      expect(feature.intentsImport, '../../domain/model/product.dart');
+    });
+
+    test('prefers intentsPath over entityPath', () {
+      const feature = VpcFeature(
+        entity: 'Product',
+        feature: 'product',
+        entityPath: 'lib/src/domain/model/product.dart',
+        intentsPath: 'lib/src/domain/intents/product_intents.dart',
+      );
+      expect(
+        feature.intentsImport,
+        '../../domain/intents/product_intents.dart',
+      );
+    });
+  });
+
   group('VpcFeature — slice projection', () {
     test('one slice per intent, in first-declared order', () {
       const feature = VpcFeature(

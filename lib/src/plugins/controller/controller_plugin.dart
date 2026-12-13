@@ -119,9 +119,14 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
           Directive.import(SpecUrls.zuraffa),
           Directive.import('${feature.feature}_ui_state.zfa.dart'),
           // The intent command classes live in the declared intents library,
-          // or in the entity library when the step names none.
+          // or in the entity library when the step names none. An intent's
+          // result type is commonly the entity, and importing a library does
+          // not re-export its imports, so the entity library is imported too;
+          // the set collapses to one directive when both resolve to the same
+          // file (zuraffa_codegen#646).
           if (feature.intents.isNotEmpty)
-            Directive.import(feature.intentsImport),
+            for (final uri in {feature.entityImport, feature.intentsImport})
+              Directive.import(uri),
           for (final uri in {
             for (final intent in feature.intents) feature.usecaseImport(intent),
           })

@@ -1006,6 +1006,19 @@ void main() {
       expect(plugin.entityPath, 'lib/src/domain/model/product.dart');
     });
 
+    test('an intents path that is not a string is refused', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'controller',
+            target: 'Product',
+            spec: const {'intentsPath': 42},
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
     test('passes a controller step intentsPath through to the feature', () {
       final plugin = pluginFromStep(
         MakeStep(

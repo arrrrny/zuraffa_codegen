@@ -47,7 +47,11 @@ void main() {
       entity: 'Product',
       feature: 'product',
       outputRoot: 'lib/src/presentation',
-      entityPath: 'lib/src/domain/intents/product_intents.dart',
+      // Distinct libraries: the controller names the entity in
+      // `AsyncSlice<Product>` and the intents in `_run<Intent>` signatures,
+      // and importing one library does not re-export the other
+      // (zuraffa_codegen#646).
+      entityPath: 'lib/src/domain/entities/product/product.dart',
       intentsPath: 'lib/src/domain/intents/product_intents.dart',
       intents: [
         VpcIntent(
@@ -73,6 +77,11 @@ void main() {
         .writeAsStringSync(_uiStateSource);
     File('${featureDir.path}/product_controller.zfa.dart')
         .writeAsStringSync(ControllerPlugin().emitController(feature));
+
+    final entity = File(
+      '${app.path}/lib/src/domain/entities/product/product.dart',
+    )..createSync(recursive: true);
+    entity.writeAsStringSync(_entitySource);
 
     final intents = File(
       '${app.path}/lib/src/domain/intents/product_intents.dart',
@@ -131,7 +140,7 @@ linter:
 const _uiStateSource = '''
 import 'package:zuraffa/zuraffa.dart';
 
-import '../../domain/intents/product_intents.dart';
+import '../../domain/entities/product/product.dart';
 
 class ProductUiState {
   const ProductUiState();
@@ -147,13 +156,16 @@ class ProductUiState {
 }
 ''';
 
-/// The intents library the controller imports: the entity and its command.
-const _intentsSource = '''
-import 'package:zuraffa/zuraffa.dart';
-
+/// The entity library the controller imports for `AsyncSlice<Product>`.
+const _entitySource = '''
 class Product {
   const Product();
 }
+''';
+
+/// The intents library the controller imports: the command classes.
+const _intentsSource = '''
+import 'package:zuraffa/zuraffa.dart';
 
 class LoadProductIntent implements ZorphyIntentBase {
   const LoadProductIntent();
@@ -177,6 +189,7 @@ class ResetProductIntent implements ZorphyIntentBase {
 const _entityUseCaseSource = '''
 import 'package:zuraffa/zuraffa.dart';
 
+import '../entities/product/product.dart';
 import '../intents/product_intents.dart';
 
 class GetProductUseCase {

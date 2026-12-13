@@ -131,7 +131,15 @@ void main() {
 
       expect(
         ControllerPlugin().emitController(separateIntents),
-        contains("import '../../domain/intents/agent_intents.dart';"),
+        allOf(
+          contains("import '../../domain/intents/agent_intents.dart';"),
+          // The result type is the entity, and the intents library does not
+          // re-export it (zuraffa_codegen#646).
+          contains(
+            "import '../../domain/entities/agent_session_document/"
+            "agent_session_document.dart';",
+          ),
+        ),
       );
     });
 
