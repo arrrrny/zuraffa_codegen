@@ -283,7 +283,8 @@ final class User implements ZorphyEntityBase<String> {
 
   static User fromWire(Object? raw) => User((raw as Map)['id'] as String);
 
-  Object? toWire() => {'id': id};
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      {'id': id};
 }
 
 final class RemoteBackend {
