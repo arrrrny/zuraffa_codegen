@@ -441,6 +441,7 @@ VpcFeature _vpcFeature(MakeStep step) {
     entity: entity,
     feature: _trimmed(step.spec['feature']) ?? snakeCase(entity),
     intents: intents,
+    entityPath: _trimmed(step.spec['entityPath']),
   );
 }
 

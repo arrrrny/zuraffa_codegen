@@ -105,6 +105,9 @@ class PresenterPlugin extends ZuraffaCodegenPlugin {
         ..directives.addAll([
           Directive.import(SpecUrls.zuraffa),
           Directive.import('${feature.feature}_controller.zfa.dart'),
+          // The intent command classes are part of the entity library.
+          if (feature.intents.isNotEmpty)
+            Directive.import(feature.entityImport),
         ])
         ..body.add(presenterClass(feature)),
     ),

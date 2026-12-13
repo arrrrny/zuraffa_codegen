@@ -119,6 +119,9 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
         ..directives.addAll([
           Directive.import(SpecUrls.zuraffa),
           Directive.import('${feature.feature}_ui_state.zfa.dart'),
+          // The intent command classes are part of the entity library.
+          if (feature.intents.isNotEmpty)
+            Directive.import(feature.entityImport),
           for (final intent in feature.intents)
             Directive.import(
               '../../domain/usecases/${snakeCase(intent.usecase)}.dart',

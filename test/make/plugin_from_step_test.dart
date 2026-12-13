@@ -1345,6 +1345,10 @@ void main() {
         operation.content,
         contains("import '../../domain/usecases/load_product_use_case.dart';"),
       );
+      expect(
+        operation.content,
+        contains("import '../../domain/entities/product/product.dart';"),
+      );
     });
 
     test('a view step plans the view for its feature', () async {
