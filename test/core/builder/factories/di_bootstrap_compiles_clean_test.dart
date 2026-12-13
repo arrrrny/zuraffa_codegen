@@ -1140,22 +1140,27 @@ Future<void> main() async {
   );
 
   final probeDir = Directory.systemTemp.createTempSync('zcg-issue-593');
-  final regularFile = File('${probeDir.path}/not_a_directory')
-    ..createSync();
-  final storageOpenFailure = await boot(
-    [_ProbeModule('a', classifier: _ProbeClassifier.fileSystem)],
-    persistence: FileWalPersistenceDescriptor(directoryPath: regularFile.path),
-  );
-  check(
-    storageOpenFailure.isErr &&
-        storageOpenFailure.errorOrNull is NetworkFailure &&
-        (storageOpenFailure.errorOrNull! as NetworkFailure).vendorCode ==
-            'probe_fs',
-    'a storage-open error did not route through the module '
-        'failureClassifier: ' +
-        storageOpenFailure.errorOrNull.toString(),
-  );
-  probeDir.deleteSync(recursive: true);
+  try {
+    final regularFile = File('${probeDir.path}/not_a_directory')
+      ..createSync();
+    final storageOpenFailure = await boot(
+      [_ProbeModule('a', classifier: _ProbeClassifier.fileSystem)],
+      persistence: FileWalPersistenceDescriptor(
+        directoryPath: regularFile.path,
+      ),
+    );
+    check(
+      storageOpenFailure.isErr &&
+          storageOpenFailure.errorOrNull is NetworkFailure &&
+          (storageOpenFailure.errorOrNull! as NetworkFailure).vendorCode ==
+              'probe_fs',
+      'a storage-open error did not route through the module '
+          'failureClassifier: ' +
+          storageOpenFailure.errorOrNull.toString(),
+    );
+  } finally {
+    probeDir.deleteSync(recursive: true);
+  }
 
   final secondClassifierFailure = await boot([
     _ProbeModule('a', classifier: _ProbeClassifier.format),
@@ -1178,7 +1183,10 @@ Future<void> main() async {
   ]);
   check(
     unclassifiedFailure.isErr &&
-        unclassifiedFailure.errorOrNull is! NetworkFailure,
+        unclassifiedFailure.errorOrNull is! NetworkFailure &&
+        unclassifiedFailure.errorOrNull
+            .toString()
+            .contains('unmatched-boom'),
     'a null classifier chain did not fall through to the kernel default: ' +
         unclassifiedFailure.errorOrNull.toString(),
   );
