@@ -84,13 +84,15 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
       return BrowserRpcPlugin(spec: _browserRpcSpec(step));
     case 'state':
       final feature = _trimmed(step.spec['feature']);
+      final target = _requireTarget(step);
       return StatePlugin(
-        target: _requireTarget(step),
+        target: target,
         entityPath: _trimmed(step.spec['entityPath']),
         feature: feature == null
             ? null
             : _pathSegment(step, 'feature', feature),
         outputRoot: _outputRoot(step),
+        intents: _intents(step, target),
       );
     case 'di':
       return DiPlugin(entities: [_diEntity(step)]);
@@ -507,6 +509,26 @@ I18nSpec _i18nSpec(MakeStep step) {
 /// (`{name, usecase?, resultType?, slice?}`).
 VpcFeature _vpcFeature(MakeStep step) {
   final entity = _requireTarget(step);
+  final feature = _trimmed(step.spec['feature']);
+  return VpcFeature(
+    entity: entity,
+    feature: feature == null
+        ? snakeCase(entity)
+        : _pathSegment(step, 'feature', feature),
+    intents: _intents(step, entity),
+    entityPath: _trimmed(step.spec['entityPath']),
+    outputRoot: _outputRoot(step),
+    usecaseRoot: _usecaseRoot(step),
+  );
+}
+
+/// The `@ZorphyIntent` commands a VPC step declares, in order.
+///
+/// Each entry is `{name, usecase?, resultType?, slice?, usecasePath?}`. Two
+/// intents may settle one slice only when they agree on its type: the UiState
+/// declares one getter per slice, so a `bool` approval and an entity-typed
+/// load cannot share `activeSlice` (zuraffa_codegen#639).
+List<VpcIntent> _intents(MakeStep step, String entity) {
   final raw = step.spec['intents'];
   if (raw != null && raw is! List) {
     throw CliUsageException(
@@ -514,6 +536,7 @@ VpcFeature _vpcFeature(MakeStep step) {
     );
   }
   final intents = <VpcIntent>[];
+  final sliceTypes = <String, String>{};
   final items = raw as List? ?? const [];
   for (var index = 0; index < items.length; index++) {
     final item = items[index];
@@ -539,32 +562,69 @@ VpcFeature _vpcFeature(MakeStep step) {
       'intents[$index].resultType',
       _trimmed(item['resultType']) ?? entity,
     );
-    // The state plugin's UiState declares `activeSlice` / `submitSlice`; any
-    // other name is a `copyWith` member the emitted controller cannot resolve.
+    // The UiState declares `editDraft` / `submitSlice` itself; an intent
+    // naming one would emit a duplicate getter.
     final slice = _identifierValue(
       step,
       'intents[$index].slice',
       _trimmed(item['slice']) ?? 'activeSlice',
     );
+    if (slice == 'editDraft' || slice == 'submitSlice') {
+      throw CliUsageException(
+        'step "${step.label}" has intents[$index] settling "$slice", which '
+        'the UiState already declares; name the intent slice differently',
+      );
+    }
+    final declared = sliceTypes[slice];
+    if (declared != null && declared != resultType) {
+      throw CliUsageException(
+        'step "${step.label}" has intents settling "$slice" with both '
+        '"$declared" and "$resultType": one UiState slice has one type',
+      );
+    }
+    sliceTypes[slice] = resultType;
     intents.add(
       VpcIntent(
         name: clean,
         usecase: usecase,
         resultType: resultType,
         slice: slice,
+        usecasePath: _usecasePath(step, item['usecasePath'], index),
       ),
     );
   }
-  final feature = _trimmed(step.spec['feature']);
-  return VpcFeature(
-    entity: entity,
-    feature: feature == null
-        ? snakeCase(entity)
-        : _pathSegment(step, 'feature', feature),
-    intents: intents,
-    entityPath: _trimmed(step.spec['entityPath']),
-    outputRoot: _outputRoot(step),
-  );
+  return intents;
+}
+
+/// The package-relative use-case directory a VPC step declares, or `null`.
+String? _usecaseRoot(MakeStep step) {
+  final raw = step.spec['usecaseRoot'];
+  if (raw == null) return null;
+  if (raw is! String) {
+    throw CliUsageException(
+      'step "${step.label}" has usecaseRoot that is not a string',
+    );
+  }
+  return _relativePath(step, 'usecaseRoot', raw);
+}
+
+/// One intent's `usecasePath`: a safe package-relative `.dart` file, or `null`.
+String? _usecasePath(MakeStep step, Object? raw, int index) {
+  if (raw == null) return null;
+  if (raw is! String) {
+    throw CliUsageException(
+      'step "${step.label}" has intents[$index].usecasePath that is not a '
+      'string',
+    );
+  }
+  final path = _relativePath(step, 'intents[$index].usecasePath', raw);
+  if (!path.endsWith('.dart')) {
+    throw CliUsageException(
+      'step "${step.label}" has intents[$index].usecasePath "$path", which '
+      'does not end with ".dart"',
+    );
+  }
+  return path;
 }
 
 /// The package-relative output root a VPC step declares, or `null`.

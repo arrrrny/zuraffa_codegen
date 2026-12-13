@@ -23,7 +23,6 @@ import 'package:code_builder/code_builder.dart';
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/factories/vpc_factory.dart';
 import '../../core/builder/patterns/vpc_patterns.dart';
-import '../../core/builder/shared/naming.dart';
 import '../../core/builder/shared/spec_library.dart';
 import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
@@ -123,9 +122,7 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
           if (feature.intents.isNotEmpty)
             Directive.import(feature.entityImport),
           for (final intent in feature.intents)
-            Directive.import(
-              '../../domain/usecases/${snakeCase(intent.usecase)}.dart',
-            ),
+            Directive.import(feature.usecaseImport(intent)),
         ])
         ..body.add(controllerClass(feature)),
     ),
@@ -191,7 +188,10 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
       ])
       ..body = Code(
         'return switch (intent) {\n'
-        '${feature.intents.map((i) => '  ${i.name}Intent() => _run${i.name}(intent, ctx),').join('\n')}\n'
+        // Bind the typed instance: a bare `${i.name}Intent()` pattern narrows
+        // nothing, so the handler would receive `ZorphyIntentBase` and the
+        // intent's required fields would be unreachable (zuraffa_codegen#639).
+        '${feature.intents.map((i) => '  final ${i.name}Intent typed => _run${i.name}(typed, ctx),').join('\n')}\n'
         '  _ => Future.value(\n'
         '    Result<Object?, AppFailure>.err(\n'
         '      AppFailure.unexpected(message: \'Unhandled intent \$intent\'),\n'

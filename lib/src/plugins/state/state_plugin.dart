@@ -39,7 +39,21 @@ class StatePlugin extends ZuraffaCodegenPlugin {
   /// `feature` override and the state pair land in the same directory. Without
   /// a target the plugin is the registry's catalog-only entry and plans
   /// nothing.
-  StatePlugin({this.target, this.entityPath, this.feature, this.outputRoot});
+  StatePlugin({
+    this.target,
+    this.entityPath,
+    this.feature,
+    this.outputRoot,
+    this.intents = const [],
+  });
+
+  /// The intents the sibling controller dispatches.
+  ///
+  /// Each distinct intent slice becomes an `AsyncSlice<T>` getter on the UI
+  /// state, typed by that intent's result, so a `bool`-returning use case
+  /// settles `AsyncSlice<bool>` instead of colliding on the entity-typed
+  /// `activeSlice` (zuraffa_codegen#639).
+  final List<VpcIntent> intents;
 
   /// The package-relative root the state pair is written under.
   ///
@@ -94,6 +108,7 @@ class StatePlugin extends ZuraffaCodegenPlugin {
       entity: entity,
       feature: this.feature ?? snakeCase(entity),
       outputRoot: outputRoot,
+      intents: intents,
     );
     final files = buildFiles(feature, directory: featureDirectory(feature));
     return GenerationPlan(
@@ -162,7 +177,7 @@ class StatePlugin extends ZuraffaCodegenPlugin {
   Class uiStateClass(VpcFeature feature) {
     final entity = feature.entity;
     final draftType = _nullable(_zorphyPatchOf(refer(entity)));
-    final activeType = _asyncSliceOf(refer(entity));
+    final slices = feature.slices;
     final submitType = _asyncSliceOf(refer('void'));
     return Class(
       (b) => b
@@ -171,7 +186,13 @@ class StatePlugin extends ZuraffaCodegenPlugin {
         ..annotations.add(refer('ZorphyState').call([]))
         ..methods.addAll([
           _getter('editDraft', draftType),
-          _getter('activeSlice', activeType),
+          // The entity-typed active slice stays the default for a feature
+          // that names no intent slice; an intent that settles `activeSlice`
+          // declares it with its own result type below.
+          if (!slices.any((slice) => slice.name == 'activeSlice'))
+            _getter('activeSlice', _asyncSliceOf(refer(entity))),
+          for (final slice in slices)
+            _getter(slice.name, _asyncSliceOf(refer(slice.type))),
           _getter('submitSlice', submitType),
         ]),
     );

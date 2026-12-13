@@ -31,12 +31,21 @@ class VpcIntent {
   /// `'activeSlice'`.
   final String slice;
 
+  /// The package-relative library that declares [usecase], or `null` to derive
+  /// it from [VpcFeature.usecaseRoot] and the use-case class name.
+  ///
+  /// A consumer whose use cases are not one class per file at
+  /// `domain/usecases/<snake>.dart` declares the real path here
+  /// (zuraffa_codegen#639).
+  final String? usecasePath;
+
   /// Creates an intent descriptor.
   const VpcIntent({
     required this.name,
     required this.usecase,
     required this.resultType,
     required this.slice,
+    this.usecasePath,
   });
 }
 
@@ -68,6 +77,13 @@ class VpcFeature {
   /// and view all move with it (zuraffa_codegen#637).
   final String? outputRoot;
 
+  /// The package-relative directory holding this feature's use-case libraries.
+  ///
+  /// Defaults to [defaultUsecaseRoot]; an intent without its own
+  /// [VpcIntent.usecasePath] imports
+  /// `<usecaseRoot>/<snake_case(usecase)>.dart` (zuraffa_codegen#639).
+  final String? usecaseRoot;
+
   /// Creates a feature descriptor.
   const VpcFeature({
     required this.entity,
@@ -75,10 +91,14 @@ class VpcFeature {
     this.intents = const [],
     this.entityPath,
     this.outputRoot,
+    this.usecaseRoot,
   });
 
   /// The default package-relative root of the VPC artifacts.
   static const defaultOutputRoot = 'lib/src/features';
+
+  /// The default package-relative root of the use-case libraries.
+  static const defaultUsecaseRoot = 'lib/src/domain/usecases';
 
   /// The colocated directory every VPC artifact of this feature is written to.
   String get directory => '${outputRoot ?? defaultOutputRoot}/$feature';
@@ -90,6 +110,18 @@ class VpcFeature {
   /// The entity library as an import relative to [directory].
   String get entityImport => p.posix.relative(
     entityPath ?? defaultEntityPath(entity),
+    from: directory,
+  );
+
+  /// The use-case library for [intent] as an import relative to [directory].
+  ///
+  /// An intent that declares [VpcIntent.usecasePath] wins; otherwise the path
+  /// is `<usecaseRoot>/<snake_case(usecase)>.dart`, resolving to
+  /// [defaultUsecaseRoot] when the feature declares no root.
+  String usecaseImport(VpcIntent intent) => p.posix.relative(
+    intent.usecasePath ??
+        '${usecaseRoot ?? defaultUsecaseRoot}/'
+            '${snakeCase(intent.usecase)}.dart',
     from: directory,
   );
 

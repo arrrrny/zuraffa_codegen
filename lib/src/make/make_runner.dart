@@ -259,7 +259,13 @@ List<String> _planLines(
       // pulled it in instead of drifting back to the default layout
       // (zuraffa_codegen#637).
       final carried = <String, Object?>{
-        for (final key in const ['outputRoot', 'feature', 'entityPath'])
+        for (final key in const [
+          'outputRoot',
+          'feature',
+          'entityPath',
+          'usecaseRoot',
+          'intents',
+        ])
           if (step.spec.containsKey(key)) key: step.spec[key],
       };
       byPlugin[provider] = MakeStep(
