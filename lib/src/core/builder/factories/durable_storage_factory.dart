@@ -287,7 +287,7 @@ try {
 } on Object {
   // A refused open must not leak the lock or the database handle: both were
   // acquired above, and the caller has no object to close.
-  db?.dispose();
+  db?.close();
   await lockHandle.close();
   if (await lockFile.exists()) {
     await lockFile.delete();
@@ -303,7 +303,7 @@ try {
       ..body = Code('''
 if (_closed) return;
 _closed = true;
-${backend == DurableStorageBackend.sqlite ? '_db.dispose();\n' : ''}await _lockHandle.flush();
+${backend == DurableStorageBackend.sqlite ? '_db.close();\n' : ''}await _lockHandle.flush();
 await _lockHandle.close();
 if (await _lockFile.exists()) {
   await _lockFile.delete();

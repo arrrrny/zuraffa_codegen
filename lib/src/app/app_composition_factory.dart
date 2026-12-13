@@ -201,7 +201,7 @@ environment:
 dependencies:
   zuraffa: ^$layerLine
   zuraffa_core: ^$coreVersion
-  sqlite3: ^2.9.0
+  sqlite3: ^3.0.0
   zorphy: $scaffoldZorphyConstraint
   zorphy_annotation: $scaffoldZorphyConstraint
 dev_dependencies:
