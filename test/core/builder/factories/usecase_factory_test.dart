@@ -74,6 +74,168 @@ void main() {
       expect(out, isNot(contains('read(')));
     });
 
+    test('a phase-wired ephemeral use case calls the declared phase', () {
+      // zuraffa_codegen#574: the non-durable shape used to be an
+      // UnimplementedError scaffold, so a generated-only consumer could not
+      // use the ephemeral archetype at all.
+      final out = emit(
+        UseCaseFactory.useCase(
+          name: 'ReadNavigationState',
+          outputType: 'NavigationState',
+          intentType: 'ReadNavigationStateIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['WebViewPlatformPort'],
+          phases: const [
+            DurablePhase(
+              name: 'run',
+              inputType: 'ReadNavigationStateIntent',
+              outputType: 'NavigationState',
+              serviceField: '_webViewPlatformPort',
+              executeMethod: 'readNavigationState',
+            ),
+          ],
+        ),
+      );
+      expect(out, contains('_webViewPlatformPort.readNavigationState('));
+      expect(out, contains('intent'));
+      // A non-repository dependency keeps the kernel request-id convention,
+      // with the ephemeral context standing in for the phase runtime.
+      expect(out, contains('requestId: ctx.traceId'));
+      expect(out, contains('context: ctx'));
+      expect(out, contains('.fold('));
+      expect(out, isNot(contains('UnimplementedError')));
+    });
+
+    test(
+      'a phase-wired ephemeral use case calls a repository context-last',
+      () {
+        final out = emit(
+          UseCaseFactory.useCase(
+            name: 'AddToCart',
+            outputType: 'Cart',
+            intentType: 'AddToCartIntent',
+            kind: UseCaseKind.use,
+            dependencies: ['CartRepository'],
+            phases: const [
+              DurablePhase(
+                name: 'add',
+                inputType: 'AddToCartIntent',
+                outputType: 'Cart',
+                serviceField: '_cartRepository',
+                executeMethod: 'add',
+              ),
+            ],
+          ),
+        );
+        expect(out, contains('_cartRepository.add(intent, ctx)'));
+        expect(out, isNot(contains('requestId:')));
+      },
+    );
+
+    test(
+      'a phase-wired ephemeral use case touches the dependencies it does not '
+      'call',
+      () {
+        // zuraffa_codegen#576: an unread injected field is `unused_field`, and
+        // `dart analyze --fatal-infos` fails on it.
+        final out = emit(
+          UseCaseFactory.useCase(
+            name: 'ReadNavigationState',
+            outputType: 'NavigationState',
+            intentType: 'ReadNavigationStateIntent',
+            kind: UseCaseKind.use,
+            dependencies: ['WebViewPlatformPort', 'AuditService'],
+            phases: const [
+              DurablePhase(
+                name: 'run',
+                inputType: 'ReadNavigationStateIntent',
+                outputType: 'NavigationState',
+                serviceField: '_webViewPlatformPort',
+                executeMethod: 'readNavigationState',
+              ),
+            ],
+          ),
+        );
+        expect(out, contains('final _ = _auditService;'));
+        expect(out, isNot(contains('final _ = _webViewPlatformPort;')));
+      },
+    );
+
+    test('explicit phase arguments are rewritten into the ephemeral scope', () {
+      // zuraffa_codegen#576: `stepInput` is the durable phase scope's name for
+      // the task input; the ephemeral body calls it `intent`.
+      final out = emit(
+        UseCaseFactory.useCase(
+          name: 'ReadNavigationState',
+          outputType: 'NavigationState',
+          intentType: 'ReadNavigationStateIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['WebViewPlatformPort'],
+          phases: const [
+            DurablePhase(
+              name: 'run',
+              inputType: 'ReadNavigationStateIntent',
+              outputType: 'NavigationState',
+              serviceField: '_webViewPlatformPort',
+              executeMethod: 'readNavigationState',
+              arguments: ['stepInput.url'],
+            ),
+          ],
+        ),
+      );
+      expect(out, contains('intent.url'));
+      expect(out, isNot(contains('stepInput')));
+    });
+
+    test('a multi-phase ephemeral use case fails with a typed diagnostic', () {
+      const phase = DurablePhase(
+        name: 'run',
+        inputType: 'ReadNavigationStateIntent',
+        outputType: 'NavigationState',
+        serviceField: '_webViewPlatformPort',
+        executeMethod: 'readNavigationState',
+      );
+      expect(
+        () => UseCaseFactory.useCase(
+          name: 'ReadNavigationState',
+          outputType: 'NavigationState',
+          intentType: 'ReadNavigationStateIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['WebViewPlatformPort'],
+          phases: const [phase, phase],
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (ZfaMisuseError e) => e.message,
+            'message',
+            contains('exactly one phase'),
+          ),
+        ),
+      );
+    });
+
+    test('a phase naming a field that is not injected fails closed', () {
+      expect(
+        () => UseCaseFactory.useCase(
+          name: 'AddToCart',
+          outputType: 'Cart',
+          intentType: 'AddToCartIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['CartRepository'],
+          phases: const [
+            DurablePhase(
+              name: 'add',
+              inputType: 'AddToCartIntent',
+              outputType: 'Cart',
+              serviceField: '_other',
+              executeMethod: 'add',
+            ),
+          ],
+        ),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+
     test('constructor accepts only repository and service interfaces', () {
       final out = emit(
         UseCaseFactory.useCase(

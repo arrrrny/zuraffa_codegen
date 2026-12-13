@@ -275,8 +275,7 @@ void main() {
       );
     });
 
-    test('an explicit durable: false contradicting durable structure is '
-        'rejected', () {
+    test('an explicit durable: false with identityFields is rejected', () {
       expect(
         () => pluginFromStep(
           MakeStep(
@@ -289,6 +288,142 @@ void main() {
           ),
         ),
         throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    test('an explicit durable: false may declare one phase to wire the body', () {
+      // zuraffa_codegen#574: the ephemeral archetype had no way to declare the
+      // port call it should generate, and durable structure with
+      // `durable: false` was refused.
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'usecase',
+          target: 'ReadNavigationState',
+          spec: const {
+            'durable': false,
+            'intentType': 'ReadNavigationStateIntent',
+            'outputType': 'NavigationState',
+            'kind': 'use',
+            'dependencies': ['WebViewPlatformPort'],
+            'phases': [
+              {
+                'name': 'run',
+                'inputType': 'ReadNavigationStateIntent',
+                'outputType': 'NavigationState',
+                'serviceField': '_webViewPlatformPort',
+                'executeMethod': 'readNavigationState',
+              },
+            ],
+          },
+        ),
+      ) as UseCasePlugin;
+      final spec = plugin.usecases.single;
+      expect(spec.durable, isFalse);
+      expect(spec.phases, hasLength(1));
+      expect(spec.identityFields, isEmpty);
+    });
+
+    test('an ephemeral spec wires at most one phase', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'usecase',
+            target: 'ReadNavigationState',
+            spec: const {
+              'durable': false,
+              'intentType': 'ReadNavigationStateIntent',
+              'outputType': 'NavigationState',
+              'phases': [
+                {
+                  'name': 'first',
+                  'inputType': 'ReadNavigationStateIntent',
+                  'outputType': 'NavigationState',
+                  'serviceField': '_port',
+                  'executeMethod': 'read',
+                },
+                {
+                  'name': 'second',
+                  'inputType': 'ReadNavigationStateIntent',
+                  'outputType': 'NavigationState',
+                  'serviceField': '_port',
+                  'executeMethod': 'read',
+                },
+              ],
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('one phase'),
+          ),
+        ),
+      );
+    });
+
+    test('an ephemeral phase must match the intent and output types', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'usecase',
+            target: 'ReadNavigationState',
+            spec: const {
+              'durable': false,
+              'intentType': 'ReadNavigationStateIntent',
+              'outputType': 'NavigationState',
+              'phases': [
+                {
+                  'name': 'run',
+                  'inputType': 'OtherIntent',
+                  'outputType': 'NavigationState',
+                  'serviceField': '_port',
+                  'executeMethod': 'read',
+                },
+              ],
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('inputType'),
+          ),
+        ),
+      );
+    });
+
+    test('an ephemeral phase is refused for a non-async kind', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'usecase',
+            target: 'ReadNavigationState',
+            spec: const {
+              'durable': false,
+              'intentType': 'ReadNavigationStateIntent',
+              'outputType': 'NavigationState',
+              'kind': 'sync',
+              'phases': [
+                {
+                  'name': 'run',
+                  'inputType': 'ReadNavigationStateIntent',
+                  'outputType': 'NavigationState',
+                  'serviceField': '_port',
+                  'executeMethod': 'read',
+                },
+              ],
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('kind'),
+          ),
+        ),
       );
     });
 
