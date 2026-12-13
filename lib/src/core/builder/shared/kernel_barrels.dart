@@ -1,0 +1,75 @@
+/// Which `zuraffa_core` barrel a generated file must import for the kernel
+/// surface it names.
+///
+/// The kernel is split into two public barrels, and the split moved in
+/// `8.0.0-dev.34` (kernel #294/#302):
+///
+/// * `package:zuraffa_core/zuraffa_core.dart` — the umbrella (`runtime.dart` +
+///   `durable.dart`), i.e. the production surface;
+/// * `package:zuraffa_core/testing.dart` — the test-only proof machinery.
+///
+/// Through `dev.33` the proof types (`ZfaVirtualClock`, `ZfaProofHarness`,
+/// `ZfaProofSuite`, `ZfaBoundaryFuzzRunner`, `ZfaWireBoundaryProof`,
+/// `ZfaWorldDifferentialGate`) were exported from the runtime barrel too. From
+/// `dev.34` they live in `testing.dart` only, because they are test-only and
+/// must not sit in a runtime import graph.
+///
+/// A generated file that names one of them must therefore import `testing.dart`
+/// whenever it targets `dev.34`+, or it fails `dart analyze --fatal-infos` with
+/// `undefined_class` / `undefined_function`. It must **not** import it below
+/// `dev.34`: the symbol is already visible from the runtime barrel there, so
+/// the import is unused and `unused_import` is an error in this repo.
+///
+/// This is the single source of truth for that decision — every emitter that
+/// can name a proof type routes through [kernelBarrelsFor].
+library;
+
+import 'package:pub_semver/pub_semver.dart';
+
+/// The production barrel of the kernel (umbrella over runtime + durable).
+const String kernelRuntimeBarrelUrl = 'package:zuraffa_core/zuraffa_core.dart';
+
+/// The test-only proof barrel of the kernel.
+const String kernelTestingBarrelUrl = 'package:zuraffa_core/testing.dart';
+
+/// The first kernel release that keeps the proof machinery in
+/// [kernelTestingBarrelUrl] only (kernel #294/#302).
+final Version proofMachineryMovedToTesting = Version(8, 0, 0, pre: 'dev.34');
+
+/// Whether [coreVersion] targets a kernel that keeps the proof machinery in the
+/// testing barrel.
+///
+/// An unparsable version answers `false`: that reproduces the shape emitted
+/// before the split, so an unknown target degrades to the behaviour that was
+/// already shipping rather than guessing a new surface.
+bool proofMachineryLivesInTesting(String coreVersion) {
+  final Version parsed;
+  try {
+    parsed = Version.parse(coreVersion.trim());
+  } on FormatException {
+    return false;
+  }
+  return parsed >= proofMachineryMovedToTesting;
+}
+
+/// The barrels a generated file targeting [coreVersion] imports when it names
+/// [referencesProofMachinery] symbols, in the order an import sorter expects.
+///
+/// [referencesRuntimeTypes] keeps the runtime barrel even for a proof file: the
+/// proof harness names proof types alone, while `refresh_cycle_proof` and
+/// `world_differential_gate` straddle the split (`ZfaVirtualClock` /
+/// `ZfaDiffOutcome` from the testing barrel, `ZfaClock` / `ZfaMisuseError` /
+/// `ZfaOutboxStorage` / `ZfaTaskStorage` from the runtime one).
+List<String> kernelBarrelsFor({
+  required String coreVersion,
+  required bool referencesProofMachinery,
+  bool referencesRuntimeTypes = true,
+}) {
+  if (!referencesProofMachinery || !proofMachineryLivesInTesting(coreVersion)) {
+    return const <String>[kernelRuntimeBarrelUrl];
+  }
+  return <String>[
+    kernelTestingBarrelUrl,
+    if (referencesRuntimeTypes) kernelRuntimeBarrelUrl,
+  ];
+}

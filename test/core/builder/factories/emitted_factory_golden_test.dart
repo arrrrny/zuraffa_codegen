@@ -283,7 +283,12 @@ final class User implements ZorphyEntityBase<String> {
 
   static User fromWire(Object? raw) => User((raw as Map)['id'] as String);
 
-  Object? toWire() => {'id': id};
+  // `zorphy_annotation` 3.7.0 narrowed `ZorphyPolymorphicBase.toWire` to carry
+  // the recursion policy across a generic hop, and made it return the wire map
+  // rather than `Object?`.
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) => {
+    'id': id,
+  };
 }
 
 final class RemoteBackend {

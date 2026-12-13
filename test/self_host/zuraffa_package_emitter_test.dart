@@ -757,6 +757,57 @@ void _durableSmokeAcceptance(Manifest manifest) {
         op.path: op.content!,
     };
 
+    test('the smoke test imports the testing barrel only on dev.34+', () {
+      // kernel #294/#302 moved the proof machinery into
+      // `package:zuraffa_core/testing.dart`. The smoke test drives
+      // `ZfaVirtualClock`, so the import has to follow the target kernel: on
+      // dev.34+ the runtime barrels no longer export it, and below there the
+      // testing import would be unused — an error, not a style nit.
+      final below = {
+        for (final op in ZuraffaPackageEmitter().emit(
+          Manifest(
+            coreVersion: '8.0.0-dev.33',
+            publicSurface: manifest.publicSurface,
+            capabilities: manifest.capabilities,
+            bridges: manifest.bridges,
+          ),
+        ))
+          op.path: op.content!,
+      }['test/smoke_test.dart']!;
+      final at = {
+        for (final op in ZuraffaPackageEmitter().emit(
+          Manifest(
+            coreVersion: '8.0.0-dev.34',
+            publicSurface: manifest.publicSurface,
+            capabilities: manifest.capabilities,
+            bridges: manifest.bridges,
+          ),
+        ))
+          op.path: op.content!,
+      }['test/smoke_test.dart']!;
+
+      expect(at, contains('ZfaVirtualClock('));
+      expect(
+        at,
+        contains("import 'package:zuraffa_core/testing.dart';"),
+        reason:
+            'a dev.34 target must import the barrel that declares the '
+            'virtual clock',
+      );
+      expect(
+        below,
+        isNot(contains("import 'package:zuraffa_core/testing.dart';")),
+        reason:
+            'below dev.34 the runtime barrel still exports it, so the '
+            'import would be unused',
+      );
+      expect(
+        below,
+        contains("import 'package:zuraffa_core/runtime.dart';"),
+        reason: 'the runtime ports stay on the runtime barrel',
+      );
+    });
+
     test('the smoke test drives a durable task through kill and resume', () {
       final smoke = emitMap()['test/smoke_test.dart']!;
 

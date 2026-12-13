@@ -35,6 +35,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 import 'package:zuraffa_codegen/src/version.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/shared/kernel_barrels.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/self_host/barrel_factory.dart';
@@ -370,6 +371,10 @@ final class ZuraffaPackageEmitter {
       "import '${SpecUrls.zuraffa}';",
       "import 'package:zuraffa_core/durable.dart';",
       "import 'package:zuraffa_core/runtime.dart';",
+      // The durable acceptance below drives `ZfaVirtualClock`, which the kernel
+      // keeps in its testing barrel from 8.0.0-dev.34 on (kernel #294/#302).
+      if (proofMachineryLivesInTesting(manifest.coreVersion))
+        "import 'package:zuraffa_core/testing.dart';",
       '',
       'void main() {',
       "  test('the facade exposes the curated core surface', () {",

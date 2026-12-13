@@ -5,6 +5,8 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
+import '../support/zuraffa_core_gate.dart';
+
 /// Compiles-clean gate for the `package:zuraffa` Layer 3 emitter
 /// (AGENTS.md rule 4 / arrrrny/zuraffa_codegen#99).
 ///
@@ -132,14 +134,30 @@ Future<void> _expectAnalyzesClean(Manifest manifest, Directory coreRoot) async {
 }
 
 /// Appends a `dependency_overrides` block resolving `zuraffa_core` to
-/// [coreRoot] in the temp package's emitted pubspec.
+/// [coreRoot] and `zorphy_annotation` to the annotation this checkout locks.
+///
+/// Pinning only the kernel is not enough: the emitted pubspec leaves the
+/// annotation as a caret, so a newer annotation resolves against a kernel
+/// generated for the older one and the kernel's own generated parts stop
+/// compiling — an opaque failure inside `zuraffa_core`, not a defect in the
+/// emitted package this gate is measuring.
 void _overrideCore(Directory temp, Directory coreRoot) {
+  final annotationRoot = resolvedPackageRoot('zorphy_annotation');
+  if (annotationRoot == null) {
+    fail(
+      'zorphy_annotation not resolvable from package_config.json — the gate '
+      'must compile the kernel against the annotation this checkout locks, '
+      'not against whatever the cache happens to hold',
+    );
+  }
   final pubspec = File('${temp.path}/pubspec.yaml');
   pubspec.writeAsStringSync(
     '${pubspec.readAsStringSync()}'
     'dependency_overrides:\n'
     '  zuraffa_core:\n'
-    '    path: ${coreRoot.path}\n',
+    '    path: ${coreRoot.path}\n'
+    '  zorphy_annotation:\n'
+    '    path: ${annotationRoot.path}\n',
   );
 }
 
