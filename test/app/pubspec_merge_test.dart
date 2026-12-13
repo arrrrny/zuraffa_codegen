@@ -12,7 +12,7 @@ environment:
 dependencies:
   zuraffa: ^8.0.0-dev.31
   zuraffa_core: ^8.0.0-dev.31
-  sqlite3: ^2.9.0
+  sqlite3: ^3.0.0
   zorphy: ^3.3.3
   zorphy_annotation: ^3.3.3
 dev_dependencies:
@@ -57,7 +57,7 @@ flutter:
       expect(dependencies['zuraffa'], '8.0.0-dev.31');
       expect(dependencies['zorphy_annotation'], '^3.6.0');
       // What the composition needs and the tree lacks is added.
-      expect(dependencies['sqlite3'], '^2.9.0');
+      expect(dependencies['sqlite3'], '^3.0.0');
       expect(dependencies['zorphy'], '^3.3.3');
 
       final devDependencies = doc['dev_dependencies'] as YamlMap;

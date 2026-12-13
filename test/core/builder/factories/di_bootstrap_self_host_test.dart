@@ -1174,7 +1174,7 @@ final class ZfaStartupReport {
           'environment:\n'
           '  sdk: ^3.9.0\n'
           'dependencies:\n'
-          '  sqlite3: ^2.9.0\n'
+          '  sqlite3: ^3.0.0\n'
           '  zuraffa_core: any\n'
           '  zuraffa: any\n'
           '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
@@ -1182,7 +1182,12 @@ final class ZfaStartupReport {
           '  zuraffa_core:\n'
           '    path: ${coreRoot.path}\n'
           '  zuraffa:\n'
-          '    path: ${zuraffaRoot.path}\n',
+          '    path: ${zuraffaRoot.path}\n'
+          // The local zuraffa checkout still pins sqlite3 ^2.9.0, but the
+          // emitted adapter calls `close()` (3.x): resolve the sandbox against
+          // 3.x so the analyzed output matches a 3.x consumer
+          // (arrrrny/zuraffa_codegen#594).
+          '  sqlite3: ^3.0.0\n',
         );
 
         final pubCache = Platform.environment['PUB_CACHE'];

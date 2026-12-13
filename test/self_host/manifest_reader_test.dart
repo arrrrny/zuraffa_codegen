@@ -107,7 +107,7 @@ void main() {
       expect(manifest.runtimeDependencies, {
         'crypto': '^3.0.0',
         'http': '^1.2.0',
-        'sqlite3': '^2.9.0',
+        'sqlite3': '^3.0.0',
         'uuid': '^4.0.0',
       });
       expect(manifest.runtimeDependencies.keys, isNot(contains('go_router')));
