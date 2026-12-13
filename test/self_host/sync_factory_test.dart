@@ -413,6 +413,14 @@ final class Doc implements ZorphyEntityBase<String> {
 
   @override
   String toString() => 'Doc($id, $title)';
+
+  // `zorphy_annotation` 3.7.0 makes the wire encoder abstract on the archetype
+  // base and gives it the recursion policy that crosses a generic hop. `Doc` is
+  // a leaf (its fields are scalars), so it carries the policy through without
+  // bounding anything and writes its own payload — asserted in the test below
+  // against the map a generated entity would write.
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id, 'title': title};
 }
 
 /// The patch algebra a generated `<Entity>Patch` provides.
@@ -467,6 +475,11 @@ final class CompositeDoc implements ZorphyEntityBase<Map<String, Object?>> {
 
   @override
   int get hashCode => Object.hash(shop, sku);
+
+  // The same 3.7.0 requirement as `Doc`: a real payload, not a stub, so the
+  // composite-key branch is driven by an entity that can also encode itself.
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'shop': shop, 'sku': sku};
 }
 
 /// The patch algebra for [CompositeDoc], so the composite-key pull decodes a
@@ -630,6 +643,30 @@ ZfaSyncRegistration<ZorphyEntityBase<Object?>, Object?> newRegistration<
 );
 
 void main() {
+  // The archetype base's wire encoder, asserted rather than merely implemented:
+  // 3.7.0 requires it on every entity, and it is the shape the transports carry.
+  group('the entity wire form', () {
+    test('is the payload the entity holds', () {
+      expect(
+        const Doc(id: 'doc-1', title: 'hello').toWire(),
+        <String, Object?>{'id': 'doc-1', 'title': 'hello'},
+      );
+      expect(
+        const CompositeDoc(shop: 'shop-1', sku: 'sku-1').toWire(),
+        <String, Object?>{'shop': 'shop-1', 'sku': 'sku-1'},
+      );
+    });
+
+    test('accepts the recursion policy a generic hop forwards', () {
+      const doc = Doc(id: 'doc-1', title: 'hello');
+      expect(
+        doc.toWire(depth: 3, maxDepth: 8),
+        doc.toWire(),
+        reason: 'a leaf entity has no nested wire value for the bound to cut',
+      );
+    });
+  });
+
   group('InMemorySyncTransport', () {
     test('pulls the seeded remote and records every accepted push', () async {
       final transport = InMemorySyncTransport<Doc, String>(

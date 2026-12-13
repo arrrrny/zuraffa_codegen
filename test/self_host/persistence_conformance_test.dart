@@ -164,6 +164,13 @@ final class Widget implements ZorphyEntityBase<String> {
 
   @override
   int get hashCode => Object.hash(id, name);
+
+  // `zorphy_annotation` 3.7.0 declares the wire encoder abstract on the
+  // archetype base, with the recursion policy a generic hop forwards. `Widget`
+  // is a leaf, so it accepts the policy and writes its own payload — the same
+  // map `WidgetDescriptor.toWire` writes, which the sandbox test asserts.
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id, 'name': name};
 }
 
 Object? _idOf(Widget widget) => widget.id;
@@ -487,6 +494,25 @@ void main() {
       );
     });
   }
+
+  test('the entity wire form is the payload the descriptor writes', () {
+    final entity = widgetEntity(7);
+    expect(
+      entity.toWire(),
+      <String, Object?>{'id': 'w7', 'name': 'name-7'},
+      reason: 'the entity encodes its own fields, not a throwaway map',
+    );
+    expect(
+      entity.toWire(),
+      descriptor.toWire(entity),
+      reason: 'the generated entity and its descriptor must agree on the wire',
+    );
+    expect(
+      entity.toWire(depth: 3, maxDepth: 8),
+      entity.toWire(),
+      reason: 'a leaf entity has no nested wire value for the bound to cut',
+    );
+  });
 
   test('batch applies every staged write as one change', () async {
     final adapter = InMemoryStoreDataSource<Widget>(freshStore(), descriptor);

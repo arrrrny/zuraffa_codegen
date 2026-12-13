@@ -108,7 +108,13 @@ final class UpdateProductInput implements ZorphyIntentBase {
   @override
   int get hashCode => id.hashCode;
 
-  Map<String, Object?> toWire() => <String, Object?>{'id': id};
+  // 3.7.0: the archetype base declares the wire encoder with the recursion
+  // policy a generic hop forwards, and every intent carries a canonical digest.
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id};
+
+  String intentDigest() =>
+      ZorphyIntentDigest.compute('UpdateProductInput', toWire());
 
   static ZorphyBoundaryResult<UpdateProductInput> fromWire(
     Map<String, Object?> wire, {

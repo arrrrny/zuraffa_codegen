@@ -1239,6 +1239,15 @@ final class LookupAccountInput implements ZorphyIntentBase {
   final String accountId;
 
   const LookupAccountInput(this.accountId);
+
+  // `zorphy_annotation` 3.7.0 puts the wire encoder on the archetype base (with
+  // the recursion policy a generic hop forwards) and gives every intent a
+  // canonical digest over its own name and payload.
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'accountId': accountId};
+
+  String intentDigest() =>
+      ZorphyIntentDigest.compute('LookupAccountInput', toWire());
 }
 
 final class AccountSummary {
@@ -1292,11 +1301,15 @@ final class TransferInput implements ZorphyIntentBase {
     );
   }
 
-  Map<String, Object?> toWire() => <String, Object?>{
-    'tenantId': tenantId,
-    'transferId': transferId,
-    'amountCents': amountCents,
-  };
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{
+        'tenantId': tenantId,
+        'transferId': transferId,
+        'amountCents': amountCents,
+      };
+
+  String intentDigest() =>
+      ZorphyIntentDigest.compute('TransferInput', toWire());
 }
 
 final class DebitHold {

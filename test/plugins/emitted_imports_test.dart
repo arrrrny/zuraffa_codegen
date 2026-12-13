@@ -31,86 +31,101 @@ import 'package:zuraffa_codegen/src/plugins/repository/repository_plugin.dart';
 /// #123 (usecase base), but the import/relative-import contract this issue owns
 /// is falsifiable here on its own.
 void main() {
-  test(
-    'the emitted repository contract resolves with zero unresolved ids',
-    () async {
-      final packageConfig = File('.dart_tool/package_config.json');
-      if (!packageConfig.existsSync()) {
-        markTestSkipped(
-          'no .dart_tool/package_config.json — run `dart pub get` first; the '
-          'gate needs the resolved zuraffa_core + zorphy_annotation',
-        );
-        return;
-      }
-
-      final temp = Directory.systemTemp.createTempSync('zcg_imports_');
-      addTearDown(() {
-        if (temp.existsSync()) temp.deleteSync(recursive: true);
-      });
-
-      final repositoryPath =
-          'lib/src/domain/repositories/'
-          '${snakeCase('Product')}_repository.dart';
-      final entityPath =
-          'lib/src/domain/entities/${snakeCase('Product')}/'
-          '${snakeCase('Product')}.dart';
-
-      final operations = <FileOperation>[
-        FileOperation.create(
-          path: entityPath,
-          // A sibling entity stub satisfying the `ZorphyEntityBase` bound the
-          // kernel's `ZfaQuery<T>` carries — the shape #122's archetype emits.
-          content:
-              "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
-              'class Product implements ZorphyEntityBase<String> {\n'
-              '  const Product();\n'
-              '}\n',
-        ),
-        ...await _repositoryOperations(),
-      ];
-
-      final sandbox = Directory(p.join(temp.path, 'app'))..createSync();
-      for (final operation in operations) {
-        final target = File(p.join(sandbox.path, operation.path));
-        target.parent.createSync(recursive: true);
-        target.writeAsStringSync(operation.content ?? '');
-      }
-      final sandboxConfig = File(
-        p.join(sandbox.path, '.dart_tool', 'package_config.json'),
-      )..parent.createSync(recursive: true);
-      sandboxConfig.writeAsStringSync(packageConfig.readAsStringSync());
-
-      final emitted = File(p.join(sandbox.path, repositoryPath))
-          .readAsStringSync();
-
-      // The kernel + annotation imports are allocated from the references...
-      expect(
-        emitted,
-        contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+  test('the emitted repository contract resolves with zero unresolved ids', () async {
+    final packageConfig = File('.dart_tool/package_config.json');
+    if (!packageConfig.existsSync()) {
+      markTestSkipped(
+        'no .dart_tool/package_config.json — run `dart pub get` first; the '
+        'gate needs the resolved zuraffa_core + zorphy_annotation',
       );
-      expect(
-        emitted,
-        contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
-      );
-      // ...the sibling entity is reached through a relative import...
-      expect(emitted, contains("import '../entities/product/product.dart';"));
-      // ...and Layer 3 is never a compile-time dependency of domain code.
-      expect(emitted, isNot(contains('package:zuraffa/')));
+      return;
+    }
 
-      final analyze = Process.runSync(resolveDartExecutable(), [
-        'analyze',
-        '--fatal-infos',
-        sandbox.path,
-      ], workingDirectory: sandbox.path);
-      expect(
-        analyze.exitCode,
-        0,
-        reason:
-            'emitted repository contract does not compile:\n'
-            '${analyze.stdout}${analyze.stderr}',
-      );
-    },
-  );
+    final temp = Directory.systemTemp.createTempSync('zcg_imports_');
+    addTearDown(() {
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+
+    final repositoryPath =
+        'lib/src/domain/repositories/'
+        '${snakeCase('Product')}_repository.dart';
+    final entityPath =
+        'lib/src/domain/entities/${snakeCase('Product')}/'
+        '${snakeCase('Product')}.dart';
+
+    final operations = <FileOperation>[
+      FileOperation.create(
+        path: entityPath,
+        // A sibling entity stub satisfying the `ZorphyEntityBase` bound the
+        // kernel's `ZfaQuery<T>` carries — the shape #122's archetype emits.
+        // `zorphy_annotation` 3.7.0 declares the wire encoder on the archetype
+        // base, with the recursion policy a generic hop forwards, so even the
+        // sibling stub has to write a real payload.
+        content:
+            "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+            'class Product implements ZorphyEntityBase<String> {\n'
+            '  const Product({required this.id});\n'
+            '\n'
+            '  final String id;\n'
+            '\n'
+            '  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64})'
+            ' =>\n'
+            "      <String, Object?>{'id': id};\n"
+            '}\n',
+      ),
+      ...await _repositoryOperations(),
+    ];
+
+    final sandbox = Directory(p.join(temp.path, 'app'))..createSync();
+    for (final operation in operations) {
+      final target = File(p.join(sandbox.path, operation.path));
+      target.parent.createSync(recursive: true);
+      target.writeAsStringSync(operation.content ?? '');
+    }
+    final sandboxConfig = File(
+      p.join(sandbox.path, '.dart_tool', 'package_config.json'),
+    )..parent.createSync(recursive: true);
+    sandboxConfig.writeAsStringSync(packageConfig.readAsStringSync());
+
+    final emitted = File(p.join(sandbox.path, repositoryPath))
+        .readAsStringSync();
+    // The sibling entity stub carries the archetype wire encoder the resolved
+    // annotation declares; without it the sandbox does not analyze at all and
+    // this gate would be proving the stub, not the contract.
+    expect(
+      File(p.join(sandbox.path, entityPath)).readAsStringSync(),
+      contains(
+        'Map<String, Object?> toWire({int depth = 0, int maxDepth = 64})',
+      ),
+    );
+
+    // The kernel + annotation imports are allocated from the references...
+    expect(
+      emitted,
+      contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+    );
+    expect(
+      emitted,
+      contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
+    );
+    // ...the sibling entity is reached through a relative import...
+    expect(emitted, contains("import '../entities/product/product.dart';"));
+    // ...and Layer 3 is never a compile-time dependency of domain code.
+    expect(emitted, isNot(contains('package:zuraffa/')));
+
+    final analyze = Process.runSync(resolveDartExecutable(), [
+      'analyze',
+      '--fatal-infos',
+      sandbox.path,
+    ], workingDirectory: sandbox.path);
+    expect(
+      analyze.exitCode,
+      0,
+      reason:
+          'emitted repository contract does not compile:\n'
+          '${analyze.stdout}${analyze.stderr}',
+    );
+  });
 }
 
 /// The repository contract the plugin plans for `Product`.

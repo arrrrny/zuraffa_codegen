@@ -79,10 +79,12 @@ final class CheckoutInput implements ZorphyIntentBase {
   @override
   String toString() => 'CheckoutInput($orderId, $cents)';
 
-  Map<String, Object?> toWire() => <String, Object?>{
-    'orderId': orderId,
-    'cents': cents,
-  };
+  // 3.7.0: the archetype base declares the wire encoder with the recursion
+  // policy a generic hop forwards, and every intent carries a canonical digest.
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'orderId': orderId, 'cents': cents};
+
+  String intentDigest() => ZorphyIntentDigest.compute('CheckoutInput', toWire());
 
   static ZorphyBoundaryResult<CheckoutInput> fromWire(
     Map<String, Object?> wire, {

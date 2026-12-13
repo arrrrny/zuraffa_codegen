@@ -428,11 +428,18 @@ final class _CheckoutIntent implements ZorphyIntentBase {
     required this.amountCents,
   });
 
-  Map<String, Object?> toWire() => <String, Object?>{
-    'tenantId': tenantId,
-    'orderId': orderId,
-    'amountCents': amountCents,
-  };
+  // `zorphy_annotation` 3.7.0 declares the wire encoder on the archetype base
+  // with the recursion policy a generic hop forwards, and gives every intent a
+  // canonical digest over its own name and payload.
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{
+        'tenantId': tenantId,
+        'orderId': orderId,
+        'amountCents': amountCents,
+      };
+
+  String intentDigest() =>
+      ZorphyIntentDigest.compute('CheckoutIntent', toWire());
 
   static ZorphyBoundaryResult<_CheckoutIntent> fromWire(
     Map<String, Object?> raw,
