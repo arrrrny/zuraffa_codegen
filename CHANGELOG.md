@@ -1,3 +1,16 @@
+## [8.0.0-dev.35] - 2026-12-13
+
+### Changed
+
+- Emits against zuraffa_core 8.0.0-dev.35 and zorphy_annotation 3.7.0: the emitted
+  testing layer and smoke test import the kernel's
+  package:zuraffa_core/testing.dart barrel (the proof harnesses moved out of the
+  production surface), and every emitted wire stub carries the 3.7.0
+  toWire({int depth, int maxDepth}) / intentDigest() surface.
+- The emitted-code gates resolve the repo's own lock instead of the newest
+  annotation in the pub cache, so a published annotation can no longer slip into
+  a fixture that pins an older line.
+
 ## [8.0.0-dev.33] - 2026-12-13
 
 ### Changed
