@@ -30,20 +30,23 @@ on:
 
 env:
   dart_sdk_version: "3.14.0"
-  # 6, not 14: a shard is a slice of MASS, and one scoped file is indivisible —
-  # `lib/src/proof/app_hygiene_auditor.dart`, 148 mutants. Above 7 shards that
-  # file alone exceeds 1.6x the mean shard mass and the census guard in
-  # `test/release/mutation_weights_inventory_test.dart` fails the release gate
-  # for every PR (it was red at 14: masses [148, 51, 38 x8, 37 x4], 3.18x).
-  # At 6 the partition is [148, 101, 101, 100, 101, 100] — 1.36x, with margin.
+  # 12, not 6: the scope mass grew to ~2117 mutants, and at 6 shards every slice
+  # (~350 mutants) ran past GitHub's 360-minute job ceiling and was cancelled
+  # with no verdict (six shards cancelled at 360.3 min on 2026-12-13) — a
+  # cancelled sweep certifies nothing, so no scope-touching change could merge.
+  # At 12 the partition is [244, 171, 171, 171, 170 x8]: the heaviest slice is
+  # one indivisible file (`lib/src/core/builder/factories/usecase_factory.dart`,
+  # 244 mutants) and every other slice is half its former mass. The census
+  # guard in `test/release/mutation_weights_inventory_test.dart` still passes:
+  # the mean (~176) exceeds the heaviest file only below 9 shards, and above it
+  # the mean-based floor keeps the limit above the 244-mutant slice.
   #
-  # The shard COUNT cannot shorten the gate while that file is indivisible: a
-  # sharded sweep finishes when its largest shard does, and the largest shard is
-  # 148 mutants at every count above 7. What the lower count buys is eight fewer
-  # runners per sweep for the same verdict — the mass is identical, so the total
-  # minutes are identical too. Raise it only after the audit file is split; the
-  # census guard is the thing that says when.
-  shard_count: "6"
+  # The shard COUNT cannot shorten the gate below that file: a sharded sweep
+  # finishes when its largest shard does, and the largest shard is 244 mutants
+  # at every count above 9. Raising beyond 12 buys no wall time, only more
+  # runners; lowering it lengthens every other slice. Splitting the 244-mutant
+  # file is what would move the floor.
+  shard_count: "12"
   scope: mutation-scope.xml
   # Mass-weighted partition: `mutation-weights.txt` is the mutant mass each
   # scoped file contributes, so slices carry equal *work* rather than equal file
@@ -168,7 +171,7 @@ jobs:
     if: needs.mutation-scope-check.outputs.sweep == 'true'
     runs-on: ubuntu-latest
     # Sized to the heaviest slice, not to the average: with the mass-weighted
-    # partition that is one 51-mutant file (~30 min at ~35 s/mutant). The job
+    # partition that is the 244-mutant `usecase_factory.dart` shard. The job
     # used to carry 45 minutes over an *index* partition, where round-robin put
     # four heavy files in shard 0 (73 mutants, ~43 min) and the limit — not a
     # survivor — cancelled it. That is the shape that read as "shard 0 and 3 are
@@ -183,7 +186,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     steps:
       - uses: actions/checkout@v4
         with:
