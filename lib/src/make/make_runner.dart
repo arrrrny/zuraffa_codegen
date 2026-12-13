@@ -263,6 +263,7 @@ List<String> _planLines(
           'outputRoot',
           'feature',
           'entityPath',
+          'intentsPath',
           'usecaseRoot',
         ])
           if (step.spec.containsKey(key)) key: step.spec[key],

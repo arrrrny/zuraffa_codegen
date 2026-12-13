@@ -145,6 +145,23 @@ void main() {
       );
     });
 
+    test('shows the patch-wire surface a generated state part names', () {
+      // A `@ZorphyState` with a `ZorphyPatch<Entity>` field generates a part
+      // that decodes through these; omitting them made the emitted pair
+      // uncompilable while the facade still looked complete
+      // (zuraffa_codegen#643).
+      expect(
+        const ZfaLayerSpec.fromTrusted().publicExports[SpecUrls
+            .zorphyAnnotation],
+        containsAll(<String>[
+          'BoundaryErr',
+          'BoundaryOk',
+          'PatchValue',
+          'ZorphyPatchWire',
+        ]),
+      );
+    });
+
     test('drops the non-existent StreamUseCase / UseCase names', () {
       const spec = ZfaLayerSpec.fromTrusted();
       final shown = spec.publicExports.values.expand((s) => s).toSet();

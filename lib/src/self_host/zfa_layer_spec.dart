@@ -59,7 +59,14 @@ final class ZfaLayerSpec {
   static const Map<String, List<String>> _kPublicExports =
       <String, List<String>>{
         SpecUrls.zorphyAnnotation: <String>[
+          // The patch-wire surface a generated `@ZorphyState` part names for
+          // a `ZorphyPatch<Entity>` field (zuraffa_codegen#643): the part
+          // decodes the draft through `ZorphyPatchWire`, carries
+          // `PatchValue`s, and answers `BoundaryOk` / `BoundaryErr`.
+          'BoundaryErr',
+          'BoundaryOk',
           'FieldViolation',
+          'PatchValue',
           // The boundary value types the kernel's generated wire codecs name
           // in their public signatures (#553 API closure): an app calling
           // `fromWire(mode:)` or a store query must be able to name them.
@@ -74,6 +81,7 @@ final class ZfaLayerSpec {
           'ZorphyIntentBase',
           'ZorphyLens',
           'ZorphyPatch',
+          'ZorphyPatchWire',
           'ZorphyState',
           'ZorphyWireMode',
         ],

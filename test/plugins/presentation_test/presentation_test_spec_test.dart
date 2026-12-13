@@ -33,8 +33,15 @@ void main() {
 
     test('imports the registry relative to the test file', () {
       expect(
-        spec.registryImport,
+        spec.registryImport(),
         '../../../lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+      );
+    });
+
+    test('a known package name imports the registry through package:', () {
+      expect(
+        spec.registryImport(packageName: 'zuraffa_agent'),
+        'package:zuraffa_agent/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
       );
     });
   });

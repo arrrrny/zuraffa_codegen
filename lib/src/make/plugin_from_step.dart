@@ -517,9 +517,22 @@ VpcFeature _vpcFeature(MakeStep step) {
         : _pathSegment(step, 'feature', feature),
     intents: _intents(step, entity),
     entityPath: _trimmed(step.spec['entityPath']),
+    intentsPath: _intentsPath(step),
     outputRoot: _outputRoot(step),
     usecaseRoot: _usecaseRoot(step),
   );
+}
+
+/// The package-relative intents library a VPC step declares, or `null`.
+String? _intentsPath(MakeStep step) {
+  final raw = step.spec['intentsPath'];
+  if (raw == null) return null;
+  if (raw is! String) {
+    throw CliUsageException(
+      'step "${step.label}" has intentsPath that is not a string',
+    );
+  }
+  return _relativePath(step, 'intentsPath', raw);
 }
 
 /// The `@ZorphyIntent` commands a VPC step declares, in order.

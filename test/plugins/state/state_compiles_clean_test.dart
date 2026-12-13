@@ -46,12 +46,13 @@ void main() {
     final app = Directory('${temp.path}/app')..createSync();
     final lib = Directory('${app.path}/lib')..createSync(recursive: true);
     File('${app.path}/pubspec.yaml').writeAsStringSync(
-      facadeConsumerPubspec(
-        name: 'zcg_state_compiles',
-        emitted: emitted,
-        coreRoot: coreRoot,
-      ),
+      '${facadeConsumerPubspec(name: 'zcg_state_compiles', emitted: emitted, coreRoot: coreRoot)}\n'
+      'dev_dependencies:\n'
+      '  lints: any\n',
     );
+    // The consuming app's strict gate: lints recommended plus the rule it
+    // enables, over strict raw types (zuraffa_codegen#643).
+    File('${app.path}/analysis_options.yaml').writeAsStringSync(_strictLints);
 
     // The entity library the emitted relative import must resolve to:
     // lib/src/features/product/../../domain/entities/product/product.dart.
@@ -82,11 +83,14 @@ void main() {
       'product_ui_state.zfa.dart': plugin.emitUiState(feature),
     }.entries) {
       File('${featureDir.path}/${entry.key}').writeAsStringSync(entry.value);
-      // The generated part is zorphy's output, not this emitter's: an empty
-      // `part of` file keeps the library analyzable and satisfies the part
-      // directive the spec now carries (issue #546).
+      // The generated part is zorphy's output, not this emitter's. It is
+      // materialized with the patch-wire surface a real `@ZorphyState` carrying
+      // a `ZorphyPatch<Entity>` field emits, because the library's imports must
+      // make every symbol the part names reachable (zuraffa_codegen#643): an
+      // empty `part of` file (issue #546) proves the part directive but not the
+      // import surface.
       File('${featureDir.path}/${StatePlugin.zorphyPartOf(entry.key)}')
-          .writeAsStringSync("part of '${entry.key}';\n");
+          .writeAsStringSync(_zorphyPartSource(entry.key));
     }
 
     final pubCache = Platform.environment['PUB_CACHE'];
@@ -113,6 +117,40 @@ void main() {
     );
   });
 }
+
+/// The zorphy-generated sibling of [library], carrying the patch-wire surface
+/// a `@ZorphyState` with a `ZorphyPatch<Entity>` field emits.
+///
+/// The library imports the zuraffa facade; every symbol here must be reachable
+/// through that facade (or an import beside it) for the pair to compile.
+String _zorphyPartSource(String library) =>
+    '''
+part of '$library';
+
+final String patchWireOpsKey = ZorphyPatchWire.opsKey;
+final PatchValue<Object?> patchValue = PatchValue<Object?>.unchanged();
+final ZorphyBoundaryResult<Object?> boundaryOk = BoundaryOk<Object?>(0);
+final ZorphyBoundaryResult<Object?> boundaryErr = BoundaryErr<Object?>(
+  targetType: 'Object',
+  violations: const <FieldViolation>[],
+);
+''';
+
+/// The consumer's analysis gate: lints recommended plus the extra rule the
+/// `zuraffa_agent` checkout enables, over strict type checking.
+const _strictLints = '''
+include: package:lints/recommended.yaml
+
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+
+linter:
+  rules:
+    - avoid_redundant_argument_values
+''';
 
 /// The entity the emitted state pair is parameterized over. The generator never
 /// emits it; the fixture supplies the marker interface shape the kernel bound
