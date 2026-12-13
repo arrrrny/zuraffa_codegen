@@ -628,6 +628,107 @@ void main() {
       );
     });
 
+    test('parses @ZorphyMock hints from the make spec (issue #616)', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'Profile',
+          spec: const {
+            'fields': {
+              'id': 'String',
+              'email': 'String',
+              'tags': 'List<String>',
+            },
+            'mocks': {
+              'email': 'email',
+              'tags': {
+                'example': ['seed-a'],
+              },
+            },
+          },
+        ),
+      ) as EntityPlugin;
+      final seeds = plugin.entities.single.mockSeeds;
+      expect(seeds['email']!.preset, 'email');
+      expect(seeds['tags']!.hasExample, isTrue);
+      expect(seeds['tags']!.example, ['seed-a']);
+      expect(seeds.containsKey('id'), isFalse);
+    });
+
+    test('keeps an explicit null example distinct from an absent one '
+        '(issue #616)', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'entity',
+          target: 'Profile',
+          spec: const {
+            'fields': {'id': 'String', 'nickname': 'String?'},
+            'mocks': {
+              'nickname': {'example': null},
+            },
+          },
+        ),
+      ) as EntityPlugin;
+      final seed = plugin.entities.single.mockSeeds['nickname']!;
+      expect(seed.hasExample, isTrue);
+      expect(seed.example, isNull);
+    });
+
+    test('rejects a mock for a field the archetype does not declare '
+        '(issue #616)', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'entity',
+            target: 'Profile',
+            spec: const {
+              'fields': {'id': 'String'},
+              'mocks': {'missing': 'email'},
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('"missing"'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects a malformed mocks payload (issue #616)', () {
+      for (final mocks in const <Object>[
+        'oops',
+        {'id': 2},
+        {'id': <String, Object?>{}},
+        {
+          'id': {'preset': ''},
+        },
+        {
+          'id': {
+            'preset': 'email',
+            'exmaple': [1],
+          },
+        },
+      ]) {
+        expect(
+          () => pluginFromStep(
+            MakeStep(
+              plugin: 'entity',
+              target: 'Profile',
+              spec: {
+                'fields': {'id': 'String'},
+                'mocks': mocks,
+              },
+            ),
+          ),
+          throwsA(isA<CliUsageException>()),
+          reason: 'mocks: $mocks',
+        );
+      }
+    });
+
     test('rejects a malformed entity imports list', () {
       expect(
         () => pluginFromStep(
@@ -1374,7 +1475,7 @@ void main() {
       final operation = plan.operations.single;
       expect(operation.path, 'lib/src/features/product/product_view.zfa.dart');
       expect(operation.content, contains('class ProductView'));
-      expect(operation.content, contains('activeSliceSlice'));
+      expect(operation.content, contains('get activeSlice'));
     });
 
     test('a presenter step plans the presenter for its feature', () async {
@@ -1420,6 +1521,9 @@ void main() {
             'path': '/tasks/:id',
             'pathParameters': {'id': 'String'},
             'guards': ['AuthGuard'],
+            'guardImports': {
+              'AuthGuard': 'package:pool_task/guards/auth_guard.dart',
+            },
           },
         ),
       );
@@ -1434,6 +1538,117 @@ void main() {
         contains('final class PoolTaskViewRoute'),
       );
       expect(plan.operations[1].content, contains('AuthGuard'));
+      expect(
+        plan.operations[1].content,
+        contains("import 'package:pool_task/guards/auth_guard.dart';"),
+      );
+    });
+
+    test('a route guard without its import is a usage error', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'route',
+            target: 'PoolTask',
+            spec: const {
+              'guards': ['AuthGuard'],
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains('AuthGuard'), contains('guardImports')),
+          ),
+        ),
+      );
+    });
+
+    test(
+      'an intent without a slice defaults to the UiState active slice',
+      () async {
+        final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+        addTearDown(() => temp.deleteSync(recursive: true));
+        final plugin = pluginFromStep(
+          MakeStep(
+            plugin: 'view',
+            target: 'Product',
+            spec: const {
+              'intents': [
+                {'name': 'LoadProduct'},
+              ],
+            },
+          ),
+        );
+        final plan = await plugin.plan(
+          GenerationContext.create(root: temp.path),
+        );
+        final content = plan.operations.single.content;
+        // `activeSlice` is a member of the emitted UiState; `<intent>Slice`
+        // would be a `copyWith` member it does not declare.
+        expect(content, contains('get activeSlice'));
+        expect(content, isNot(contains('loadProductSlice')));
+      },
+    );
+
+    test('a feature override that escapes the package is a usage error', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'view',
+            target: 'Product',
+            spec: const {'feature': '../../..'},
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('safe path segment'),
+          ),
+        ),
+      );
+    });
+
+    test('an intent name that is not an identifier is a usage error', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'controller',
+            target: 'Product',
+            spec: const {
+              'intents': [
+                {'name': 'Load; drop table'},
+              ],
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('not a Dart identifier'),
+          ),
+        ),
+      );
+    });
+
+    test('a state step honours the feature override', () async {
+      final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'state',
+          target: 'Product',
+          spec: const {'feature': 'catalog'},
+        ),
+      );
+      final plan = await plugin.plan(GenerationContext.create(root: temp.path));
+      expect(plan.operations.map((operation) => operation.path), [
+        'lib/src/features/catalog/catalog_domain_state.zfa.dart',
+        'lib/src/features/catalog/catalog_ui_state.zfa.dart',
+      ]);
     });
 
     test('an entity-shaped step without a target is a usage error', () {

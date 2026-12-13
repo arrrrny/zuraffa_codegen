@@ -657,6 +657,111 @@ void main() {
       },
     );
   });
+
+  group('@ZorphyMock field hints (issue #616)', () {
+    test(
+      'annotates only the seeded getters, with preset and example',
+      () async {
+        final plugin = EntityPlugin(
+          entities: [
+            EntitySpec(
+              name: 'Profile',
+              principalKey: ['id'],
+              fields: const [
+                PatternField(name: 'id', type: 'String'),
+                PatternField(name: 'email', type: 'String'),
+                PatternField(name: 'tags', type: 'List<String>'),
+                PatternField(name: 'nickname', type: 'String?'),
+              ],
+              mockSeeds: const {
+                'email': MockSeed(preset: 'email'),
+                'tags': MockSeed(example: ['seed-a'], hasExample: true),
+                'nickname': MockSeed(example: null, hasExample: true),
+              },
+            ),
+          ],
+        );
+        final content = (await plugin.plan(context()))
+            .operations
+            .first
+            .content!;
+        expect(
+          content,
+          contains("@ZorphyMock(preset: 'email')\n  String get email;"),
+        );
+        expect(
+          content,
+          contains(
+            "@ZorphyMock(example: [r'seed-a'])\n  List<String> get tags;",
+          ),
+        );
+        expect(
+          content,
+          contains('@ZorphyMock(example: null)\n  String? get nickname;'),
+        );
+        // A field without a hint keeps a bare getter.
+        expect(content, contains('@ZorphyEntity(principalKey: #id)'));
+        expect(content, contains('String get id;'));
+        expect(
+          content,
+          isNot(contains("@ZorphyMock(preset: 'email')\n  String get id;")),
+        );
+      },
+    );
+
+    test('escapes example strings so they stay literals', () async {
+      final plugin = EntityPlugin(
+        entities: [
+          EntitySpec(
+            name: 'Profile',
+            principalKey: ['id'],
+            fields: const [
+              PatternField(name: 'id', type: 'String'),
+              PatternField(name: 'price', type: 'String'),
+              PatternField(name: 'path', type: 'String'),
+            ],
+            mockSeeds: const {
+              'price': MockSeed(example: r'cost $5', hasExample: true),
+              'path': MockSeed(example: r'C:\tmp', hasExample: true),
+            },
+          ),
+        ],
+      );
+      final content = (await plugin.plan(context())).operations.first.content!;
+      // `$` must not become interpolation and `\` must not become an escape.
+      expect(content, contains(r"@ZorphyMock(example: r'cost $5')"));
+      expect(content, contains(r"@ZorphyMock(example: r'C:\tmp')"));
+    });
+
+    test('never annotates an intent getter', () async {
+      final plugin = EntityPlugin(
+        entities: [
+          EntitySpec(
+            name: 'Profile',
+            principalKey: ['id'],
+            fields: const [PatternField(name: 'id', type: 'String')],
+            intents: const [
+              IntentSpec(
+                name: 'CreateProfile',
+                fields: [PatternField(name: 'email', type: 'String')],
+              ),
+            ],
+            mockSeeds: const {'id': MockSeed(preset: 'uuid')},
+          ),
+        ],
+      );
+      final content = (await plugin.plan(context())).operations.first.content!;
+      expect(
+        content,
+        contains("@ZorphyMock(preset: 'uuid')\n  String get id;"),
+      );
+      expect(content, contains('String get email;'));
+      expect(
+        content,
+        isNot(contains("@ZorphyMock(preset: 'uuid')\n  String get email;")),
+      );
+    });
+  });
 }
 
 void _write(Directory root, String path, String content) {

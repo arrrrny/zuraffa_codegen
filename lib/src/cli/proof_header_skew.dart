@@ -23,6 +23,9 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:yaml/yaml.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'proof_header_skew.zorphy.dart';
 
 /// The prefix of the provenance line a generated file carries.
 const String proofHeaderMarker = '// proof.v2 |';
@@ -31,37 +34,23 @@ const String proofHeaderMarker = '// proof.v2 |';
 const String proofSourceMarker = 'source:zuraffa_core@';
 
 /// One generated file whose header names a kernel the lock does not resolve.
-final class ProofHeaderSkew {
+@ZorphyValue()
+class $ProofHeaderSkew {
   /// Creates a skew record.
-  const ProofHeaderSkew({required this.path, required this.headerVersion});
+  const $ProofHeaderSkew({required this.path, required this.headerVersion});
 
   /// The project-relative path of the generated file.
   final String path;
 
   /// The `zuraffa_core` version its `proof.v2` header names.
   final String headerVersion;
-
-  @override
-  bool operator ==(Object other) =>
-      other is ProofHeaderSkew &&
-      other.path == path &&
-      other.headerVersion == headerVersion;
-
-  @override
-  // `hashAll` over one list, not `Object.hash(a, b)`: the gate mutates a
-  // two-argument `Object.hash` by swapping its arguments, which is a survivor
-  // no test can kill (a swapped hash is still a valid hash). One argument has
-  // no order to swap.
-  int get hashCode => Object.hashAll(<Object>[path, headerVersion]);
-
-  @override
-  String toString() => 'ProofHeaderSkew($path, $headerVersion)';
 }
 
 /// The outcome of checking every generated header against `pubspec.lock`.
-final class ProofHeaderSkewReport {
+@ZorphyValue()
+class $ProofHeaderSkewReport {
   /// Creates a report.
-  const ProofHeaderSkewReport({
+  const $ProofHeaderSkewReport({
     required this.generatedPaths,
     required this.lockedVersion,
     required this.skews,
@@ -77,7 +66,10 @@ final class ProofHeaderSkewReport {
   /// The files whose header names a newer kernel than [lockedVersion]
   /// resolves (or a different major), sorted by path.
   final List<ProofHeaderSkew> skews;
+}
 
+/// The report as a proof diagnostic, when it carries skew.
+extension ProofHeaderSkewReportDiagnostic on ProofHeaderSkewReport {
   /// The actionable diagnostic for a failing report, or `null` when clean.
   String? get diagnostic {
     if (skews.isNotEmpty) {

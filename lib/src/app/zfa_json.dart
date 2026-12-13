@@ -12,10 +12,15 @@ library;
 import '../cli/scaffold.dart' show isValidAppName;
 import '../plugins/package/package_plugin.dart' show PackageSpec;
 
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'zfa_json.zorphy.dart';
+
 /// The validated `package` object of `.zfa.json`.
-final class PackageManifest {
+@ZorphyValue()
+final class $PackageManifest {
   /// Creates a package manifest.
-  const PackageManifest({
+  const $PackageManifest({
     required this.name,
     required this.mode,
     this.plugins = const [],
@@ -29,74 +34,75 @@ final class PackageManifest {
 
   /// The plugins the package enables.
   final List<String> plugins;
+}
 
-  /// Every key the `package` object may carry.
-  static const Set<String> packageKeys = {'name', 'mode', 'plugins'};
+/// Every key the `package` object may carry.
+const Set<String> packageManifestKeys = {'name', 'mode', 'plugins'};
 
-  /// Reads the `package` object of a decoded `.zfa.json`.
-  ///
-  /// [source] names the file in every error message. A missing or malformed
-  /// object is a [FormatException] carrying the exact field and the expected
-  /// shape.
-  static PackageManifest parse(Object? json, {required String source}) {
-    if (json is! Map) {
-      throw FormatException('$source: the document root must be a JSON object');
-    }
-    final raw = json['package'];
-    if (raw == null) {
-      throw FormatException(
-        '$source: missing the "package" object '
-        '(expected {"package": {"name": …}})',
-      );
-    }
-    if (raw is! Map) {
-      throw FormatException('$source: "package" must be a JSON object');
-    }
-    for (final key in raw.keys) {
-      if (!packageKeys.contains(key)) {
-        throw FormatException(
-          '$source: unknown "package" key "$key" '
-          '(expected one of ${packageKeys.join('|')})',
-        );
-      }
-    }
-    final name = raw['name'];
-    if (name is! String || !isValidAppName(name)) {
-      throw FormatException(
-        '$source: "package.name" must be a lowercase Dart package name '
-        '(a-z, 0-9, _; not starting with a digit), got $name',
-      );
-    }
-    final mode = raw['mode'];
-    if (mode != null && (mode is! String || mode.trim().isEmpty)) {
-      throw FormatException(
-        '$source: "package.mode" must be a non-empty string',
-      );
-    }
-    final plugins = <String>[];
-    final rawPlugins = raw['plugins'];
-    if (rawPlugins != null) {
-      if (rawPlugins is! List) {
-        throw FormatException(
-          '$source: "package.plugins" must be a list of strings',
-        );
-      }
-      for (var index = 0; index < rawPlugins.length; index++) {
-        final plugin = rawPlugins[index];
-        if (plugin is! String || plugin.trim().isEmpty) {
-          throw FormatException(
-            '$source: "package.plugins[$index]" must be a non-empty string',
-          );
-        }
-        plugins.add(plugin.trim());
-      }
-    }
-    return PackageManifest(
-      name: name,
-      mode: mode == null ? PackageSpec.defaultMode : (mode as String).trim(),
-      plugins: plugins,
+/// Reads the `package` object of a decoded `.zfa.json`.
+///
+/// [source] names the file in every error message. A missing or malformed
+/// object is a [FormatException] carrying the exact field and the expected
+/// shape.
+PackageManifest packageManifestFromJson(
+  Object? json, {
+  required String source,
+}) {
+  if (json is! Map) {
+    throw FormatException('$source: the document root must be a JSON object');
+  }
+  final raw = json['package'];
+  if (raw == null) {
+    throw FormatException(
+      '$source: missing the "package" object '
+      '(expected {"package": {"name": …}})',
     );
   }
+  if (raw is! Map) {
+    throw FormatException('$source: "package" must be a JSON object');
+  }
+  for (final key in raw.keys) {
+    if (!packageManifestKeys.contains(key)) {
+      throw FormatException(
+        '$source: unknown "package" key "$key" '
+        '(expected one of ${packageManifestKeys.join('|')})',
+      );
+    }
+  }
+  final name = raw['name'];
+  if (name is! String || !isValidAppName(name)) {
+    throw FormatException(
+      '$source: "package.name" must be a lowercase Dart package name '
+      '(a-z, 0-9, _; not starting with a digit), got $name',
+    );
+  }
+  final mode = raw['mode'];
+  if (mode != null && (mode is! String || mode.trim().isEmpty)) {
+    throw FormatException('$source: "package.mode" must be a non-empty string');
+  }
+  final plugins = <String>[];
+  final rawPlugins = raw['plugins'];
+  if (rawPlugins != null) {
+    if (rawPlugins is! List) {
+      throw FormatException(
+        '$source: "package.plugins" must be a list of strings',
+      );
+    }
+    for (var index = 0; index < rawPlugins.length; index++) {
+      final plugin = rawPlugins[index];
+      if (plugin is! String || plugin.trim().isEmpty) {
+        throw FormatException(
+          '$source: "package.plugins[$index]" must be a non-empty string',
+        );
+      }
+      plugins.add(plugin.trim());
+    }
+  }
+  return PackageManifest(
+    name: name,
+    mode: mode == null ? PackageSpec.defaultMode : (mode as String).trim(),
+    plugins: plugins,
+  );
 }
 
 /// Upgrades a v7 `.zfa.json` project-defaults document to the v8 shape.

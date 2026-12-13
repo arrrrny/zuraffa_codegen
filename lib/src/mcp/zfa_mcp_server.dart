@@ -346,7 +346,7 @@ class ZfaMcpServer {
             ? payload
             : const <String, Object?>{},
       );
-      return _result(id, _toolJson(jsonEncode(outcome.toJson())));
+      return _result(id, _toolJson(jsonEncode(outcome.toToolJson())));
     } on ZfaMisuseError catch (error) {
       return _result(id, _toolError(error.toString()));
     }

@@ -127,6 +127,31 @@ void main() {
       );
     });
 
+    test('imports every guard library it references', () {
+      const withImports = RouteSpec(
+        className: 'ProductDetailView',
+        path: '/products/:id',
+        guards: ['AuthGuard', 'AdminGuard'],
+        guardImports: {
+          'AuthGuard': 'package:app/guards/auth_guard.dart',
+          'AdminGuard': 'package:app/guards/admin_guard.dart',
+        },
+      );
+      final routeSource = RoutePlugin().emitRoute(withImports);
+      expect(
+        routeSource,
+        contains("import 'package:app/guards/auth_guard.dart';"),
+      );
+      expect(
+        routeSource,
+        contains("import 'package:app/guards/admin_guard.dart';"),
+      );
+      expect(
+        RoutePlugin().emitGuardedActivation(withImports),
+        contains("import 'package:app/guards/auth_guard.dart';"),
+      );
+    });
+
     test('onRejected carries the context and answers a nullable path', () {
       final source = RoutePlugin().emitGuardedActivation(route);
       expect(source, contains('Future<String?> onRejected('));

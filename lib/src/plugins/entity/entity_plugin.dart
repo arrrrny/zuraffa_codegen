@@ -61,6 +61,28 @@ class IntentSpec {
   });
 }
 
+/// One `@ZorphyMock` field hint (zuraffa_codegen#616).
+///
+/// Zorphy's mock seeder cannot produce a value for every field type, and its
+/// documented remedy is a `@ZorphyMock` annotation on the field: a [preset]
+/// name from `ZorphyMockPresets` (`email`, `uuid`, `price`, `url`) or a literal
+/// [example]. [hasExample] distinguishes `example: null` from "no example":
+/// `null` is a meaningful seed for a nullable field, and JSON cannot otherwise
+/// tell the two apart.
+class MockSeed {
+  /// Creates a mock seed with an optional [preset] and/or [example].
+  const MockSeed({this.preset, this.example, this.hasExample = false});
+
+  /// A named seed preset (e.g. `email`), or `null`.
+  final String? preset;
+
+  /// A literal example value used verbatim, when [hasExample] is true.
+  final Object? example;
+
+  /// Whether [example] is present (so `null` is a seed, not an absence).
+  final bool hasExample;
+}
+
 /// One Zorphy archetype to emit.
 ///
 /// A hierarchy is expressed as several specs sharing a [path]: the root names
@@ -136,6 +158,14 @@ class EntitySpec {
   /// the entity library. Entity-only, like [schemaVersion].
   final String? migrateWireName;
 
+  /// `@ZorphyMock` hints per field name (zuraffa_codegen#616).
+  ///
+  /// Zorphy's mock seeder only knows the types in its own generation surface;
+  /// a required field of any other type makes the paired entity test's seed
+  /// throw. The seeder's documented remedy is a `@ZorphyMock` annotation on
+  /// the field, which this map emits on that field's getter.
+  final Map<String, MockSeed> mockSeeds;
+
   /// Creates an entity spec.
   const EntitySpec({
     required this.name,
@@ -151,6 +181,7 @@ class EntitySpec {
     this.imports = const [],
     this.schemaVersion,
     this.migrateWireName,
+    this.mockSeeds = const {},
   });
 
   /// The file this archetype is emitted to: [path] when given, else the legacy
@@ -490,7 +521,7 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
       ..implements.addAll([
         if (entity.implementsType != null) refer('\$${entity.implementsType}'),
       ])
-      ..methods.addAll(_getters(entity.fields)),
+      ..methods.addAll(_getters(entity.fields, entity.mockSeeds)),
   );
 
   Class _intentClass(IntentSpec intent) => Class(
@@ -558,13 +589,58 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
         ZorphyArchetype.intent => 'ZorphyIntent',
       };
 
-  List<Method> _getters(List<PatternField> fields) => [
+  List<Method> _getters(
+    List<PatternField> fields, [
+    Map<String, MockSeed> mockSeeds = const {},
+  ]) => [
     for (final field in fields)
       Method(
         (m) => m
           ..name = field.name
           ..type = MethodType.getter
-          ..returns = refer(field.type),
+          ..returns = refer(field.type)
+          ..annotations.addAll([
+            if (mockSeeds[field.name] != null)
+              _mockAnnotation(mockSeeds[field.name]!),
+          ]),
       ),
   ];
+
+  /// The `@ZorphyMock(...)` annotation for [seed] (zuraffa_codegen#616).
+  ///
+  /// `example` is emitted whenever the spec supplied one, even `null`: the
+  /// annotation's constructor distinguishes an absent argument from an
+  /// explicit `null`, and a nullable field's seed may legitimately be `null`.
+  Expression _mockAnnotation(MockSeed seed) =>
+      refer('ZorphyMock', SpecUrls.zorphyAnnotation).call([], {
+        if (seed.preset != null) 'preset': literalString(seed.preset!),
+        if (seed.hasExample) 'example': _exampleExpression(seed.example),
+      });
+
+  /// A JSON-shaped example value as a const Dart literal.
+  ///
+  /// The spec payload is JSON, so the surface is exactly JSON's: null, bool,
+  /// num, String, List and Map. Map keys recurse the same way, which keeps a
+  /// non-string key (a YAML `--spec` can carry one) typed instead of
+  /// stringified.
+  Expression _exampleExpression(Object? value) {
+    if (value == null) return literalNull;
+    // `raw: true` runs code_builder's full escaper, so an arbitrary JSON
+    // example ("cost $5", "C:\\tmp") stays a literal instead of becoming Dart
+    // interpolation or an escape sequence.
+    if (value is String) return literalString(value, raw: true);
+    if (value is bool) return literalBool(value);
+    if (value is num) return literalNum(value);
+    if (value is List) return literalList(value.map(_exampleExpression));
+    if (value is Map) {
+      return literalMap({
+        for (final entry in value.entries)
+          _exampleExpression(entry.key): _exampleExpression(entry.value),
+      });
+    }
+    throw ZfaMisuseError(
+      'a @ZorphyMock example must be a JSON value, got ${value.runtimeType}',
+      fixHint: 'use null, a bool, a number, a string, a list or a map',
+    );
+  }
 }

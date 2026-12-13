@@ -105,7 +105,9 @@ class ViewPlugin extends ZuraffaCodegenPlugin {
           for (final slice in feature.slices)
             Method(
               (m) => m
-                ..name = '${slice.name}Slice'
+                // `VpcIntent.slice` is the UiState accessor name itself
+                // (`activeSlice`), so the view exposes it unchanged.
+                ..name = slice.name
                 ..type = MethodType.getter
                 ..returns = TypeReference(
                   (t) => t

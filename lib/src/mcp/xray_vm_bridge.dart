@@ -55,7 +55,10 @@ library;
 
 import 'dart:convert';
 
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
+
+part 'xray_vm_bridge.zorphy.dart';
 
 /// The library-file suffix the running app carries its X-Ray probe under.
 const String kXraySeamLibrarySuffix = 'zfa_xray.dart';
@@ -90,9 +93,10 @@ const Set<String> kXrayFilterOps = {
 
 /// One library of the target isolate: the [id] the VM service evaluates
 /// against and the [uri] a human (and [kXraySeamLibrarySuffix]) recognises.
-final class XrayVmLibrary {
+@ZorphyValue()
+class $XrayVmLibrary {
   /// A library reference of a live isolate.
-  const XrayVmLibrary({required this.id, required this.uri});
+  const $XrayVmLibrary({required this.id, required this.uri});
 
   /// The VM service object id of the library (`libraries/<n>`).
   final String id;
@@ -180,7 +184,7 @@ final class XrayStoreQuery {
 
   /// The probe request payload: only the keys this query actually sets, so a
   /// predicate-free query asks the app for the whole store.
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toToolJson() => {
     'store': store,
     if (where.isNotEmpty) 'where': where,
     if (orderBy.isNotEmpty) 'orderBy': orderBy,
@@ -328,9 +332,10 @@ final class XrayStoreQueryResult {
 /// [accepted] `false` is the app REJECTING the payload (a `fromWire` verdict,
 /// carried in [rejection]) — a legitimate answer the app delivered, never a
 /// bridge failure.
-final class XrayIntentOutcome {
+@ZorphyValue()
+class $XrayIntentOutcome {
   /// An intent dispatch answer.
-  const XrayIntentOutcome({
+  const $XrayIntentOutcome({
     required this.intent,
     required this.accepted,
     this.data,
@@ -348,9 +353,12 @@ final class XrayIntentOutcome {
 
   /// Why the app rejected the payload, when [accepted] is `false`.
   final String? rejection;
+}
 
+/// The tool JSON spelling of [XrayIntentOutcome].
+extension XrayIntentOutcomeJson on XrayIntentOutcome {
   /// The tool result.
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toToolJson() => {
     'intent': intent,
     'accepted': accepted,
     if (data != null) 'data': data,
@@ -378,7 +386,7 @@ final class XrayVmBridge {
   /// candidate library can answer, and when an answer is not the documented
   /// JSON object — never a silently-empty result.
   Future<XrayStoreQueryResult> queryStore(XrayStoreQuery query) async {
-    final answer = await _ask(kXrayQueryStoreProbe, query.toJson());
+    final answer = await _ask(kXrayQueryStoreProbe, query.toToolJson());
     final records = answer['records'];
     if (records is! List) {
       throw ZfaMisuseError(

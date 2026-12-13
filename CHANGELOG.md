@@ -1,3 +1,27 @@
+## [8.0.0-dev.38] - 2026-12-13
+
+### Added
+
+- **`zfa make` wires every catalogued plugin into its dispatch** (#611 / #615),
+  so a plugin in the catalogue is addressable by name instead of only through
+  the plugins that happened to be hand-listed.
+- **`zfa self-host --all` emits both facades, strictly verifies them, and checks
+  they are in lockstep with the pinned `zuraffa_core` version** (#612); the same
+  change adds v7 → v8 diagnostics that name the symbol a stale tree must move.
+
+### Changed
+
+- **The mock provider consumes `MockScenarioPolicy`** (#613), so an emitted mock
+  honours the kernel's once / cycles / repeats policy instead of re-inventing a
+  counter (zuraffa_core #318). This changes emitted bytes for every mock
+  provider, which is why it rides the same dev.38 line as the facade re-emit.
+- **21 Wave 1 boundary contracts across 12 libraries are Zorphy archetypes now**
+  (#614), with the generated parts checked in beside them.
+- **Emits against `zuraffa_core` 8.0.0-dev.38** and resolves `zuraffa`
+  8.0.0-dev.38, so `layerLine` tracks the dev.38 line. The kernel's
+  `ZfaPluginContract` archetype conversion is breaking; its migration is in the
+  `zuraffa_core` 8.0.0-dev.38 CHANGELOG.
+
 ## [8.0.0-dev.37] - 2026-12-13
 
 ### Added

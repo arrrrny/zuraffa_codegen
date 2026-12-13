@@ -334,7 +334,7 @@ void main() {
           path: 'lib/a.dart',
           headerVersion: '8.0.0-dev.33',
         ).toString(),
-        'ProofHeaderSkew(lib/a.dart, 8.0.0-dev.33)',
+        'ProofHeaderSkew(path: lib/a.dart, headerVersion: 8.0.0-dev.33)',
       );
     });
   });
