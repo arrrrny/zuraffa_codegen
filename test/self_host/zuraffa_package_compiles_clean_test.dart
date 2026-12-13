@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
 import '../support/zuraffa_core_gate.dart';
@@ -83,18 +84,53 @@ void main() {
       );
       await _expectAnalyzesClean(narrowed, coreRoot);
     }, timeout: toolchainTimeout);
+
+    test('for a persistence selection without sqlite', () async {
+      final coreRoot = _zuraffaCorePackageRoot();
+      if (coreRoot == null) {
+        markTestSkipped(
+          'zuraffa_core package root not resolvable from package_config.json '
+          '— the compiles-clean gate needs the resolved zuraffa_core '
+          'dependency',
+        );
+        return;
+      }
+      final manifest = ManifestReader(
+        coreBarrelPath: '${coreRoot.path}/lib/zuraffa_core.dart',
+      ).read();
+      // The externalized-sqlite shape (arrrrny/zuraffa_storage#8): no sqlite
+      // store adapter, no SqliteDurableStorage, no sqlite3 dependency, and a
+      // bootstrap whose Sqlite arm refuses instead of naming a missing class.
+      await _expectAnalyzesClean(
+        manifest,
+        coreRoot,
+        persistenceMechanisms: const <PersistenceMechanism>[
+          PersistenceMechanism.inMemory,
+          PersistenceMechanism.hive,
+          PersistenceMechanism.fileWal,
+        ],
+      );
+    }, timeout: toolchainTimeout);
   });
 }
 
 /// Emits [manifest] into a temp package, resolves it, then asserts the real
 /// analyzer reports it clean and the package passes its own `dart test`.
-Future<void> _expectAnalyzesClean(Manifest manifest, Directory coreRoot) async {
+Future<void> _expectAnalyzesClean(
+  Manifest manifest,
+  Directory coreRoot, {
+  List<PersistenceMechanism> persistenceMechanisms =
+      PersistenceMechanism.values,
+}) async {
   final temp = await Directory.systemTemp.createTemp('zcg_zuraffa_compiles_');
   addTearDown(() {
     if (temp.existsSync()) temp.deleteSync(recursive: true);
   });
 
-  for (final op in ZuraffaPackageEmitter().emit(manifest)) {
+  for (final op in ZuraffaPackageEmitter().emit(
+    manifest,
+    persistenceMechanisms: persistenceMechanisms,
+  )) {
     final file = File('${temp.path}/${op.path}');
     await file.parent.create(recursive: true);
     await file.writeAsString(op.content!);

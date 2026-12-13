@@ -173,6 +173,10 @@ final class DiBootstrapSpec {
     this.recoveryPolicy = const ZfaRecoveryPolicy.recoverOnStartup(),
     this.includeContainer = true,
     this.containerImport = 'zfa_container.dart',
+    this.durableBackends = const <DurableStorageBackend>{
+      DurableStorageBackend.jsonl,
+      DurableStorageBackend.sqlite,
+    },
   });
 
   /// The emitted class name; a PascalCase identifier without `Impl`.
@@ -183,6 +187,24 @@ final class DiBootstrapSpec {
 
   /// The import declaring `SqliteDurableStorage`.
   final String sqliteStorageImport;
+
+  /// The durable storage backends this bootstrap ships (zuraffa_codegen#619).
+  ///
+  /// The exhaustive `switch (persistence)` over the kernel's sealed
+  /// `ZfaPersistenceDescriptor` always names every leaf, but a backend outside
+  /// this set has no emitted storage class: its arm throws a typed
+  /// `AppFailure.storage` with an actionable `--> fix:` instead of naming a
+  /// class the facade does not carry. Defaulting to every backend keeps the
+  /// full-facade emission byte-identical.
+  final Set<DurableStorageBackend> durableBackends;
+
+  /// Whether the JSON-lines durable storage is part of this bootstrap.
+  bool get emitsJsonlStorage =>
+      durableBackends.contains(DurableStorageBackend.jsonl);
+
+  /// Whether the sqlite durable storage is part of this bootstrap.
+  bool get emitsSqliteStorage =>
+      durableBackends.contains(DurableStorageBackend.sqlite);
 
   /// The durable use cases to instantiate, register and expose.
   final List<DurableUseCaseBindingSpec> durableUseCases;
@@ -250,10 +272,12 @@ final class DiBootstrapSpec {
     ZfaRecoveryPolicy? recoveryPolicy,
     bool? includeContainer,
     String? containerImport,
+    Set<DurableStorageBackend>? durableBackends,
   }) => DiBootstrapSpec(
     className: className ?? this.className,
     jsonlStorageImport: jsonlStorageImport ?? this.jsonlStorageImport,
     sqliteStorageImport: sqliteStorageImport ?? this.sqliteStorageImport,
+    durableBackends: durableBackends ?? this.durableBackends,
     durableUseCases: durableUseCases ?? this.durableUseCases,
     supervisedIntents: supervisedIntents ?? this.supervisedIntents,
     reactions: reactions ?? this.reactions,
@@ -338,13 +362,18 @@ final class DiBootstrapFactory {
 
   /// Plans the `package:zuraffa` DI & bootstrap files in sorted path order.
   ///
-  /// The bootstrap's exhaustive `switch (persistence)` names both durable
-  /// backends unconditionally (the descriptor is a runtime argument), so they
-  /// ship beside it whenever the composition root is emitted.
+  /// The bootstrap's exhaustive `switch (persistence)` always names every
+  /// sealed descriptor leaf, but only the backends in [durableBackends] ship a
+  /// storage class beside it: an omitted backend's arm throws a typed
+  /// `AppFailure.storage` with an actionable `--> fix:` (zuraffa_codegen#619).
   List<FileOperation> emit({
     required ZfaLayerSpec spec,
     required String coreVersion,
     List<DiArtifact> artifacts = DiArtifact.values,
+    Set<DurableStorageBackend> durableBackends = const <DurableStorageBackend>{
+      DurableStorageBackend.jsonl,
+      DurableStorageBackend.sqlite,
+    },
   }) {
     final bootstrapSpec = const DiBootstrapSpec(
       includeContainer: false,
@@ -352,7 +381,7 @@ final class DiBootstrapFactory {
           '../infrastructure/durable/jsonl_durable_storage.dart',
       sqliteStorageImport:
           '../infrastructure/durable/sqlite_durable_storage.dart',
-    ).withContract(spec.diContract);
+    ).withContract(spec.diContract).copyWith(durableBackends: durableBackends);
     final files = <String, String>{
       for (final artifact in artifacts)
         'lib/src/di/${_moduleStem(artifact)}.dart': _emitArtifact(
@@ -363,10 +392,14 @@ final class DiBootstrapFactory {
     };
     if (artifacts.contains(DiArtifact.zuraffaBootstrap)) {
       final storage = const DurableStorageFactory();
-      files['$_durableDir/jsonl_durable_storage.dart'] = storage
-          .emitJsonlDurableStorage(coreVersion: coreVersion);
-      files['$_durableDir/sqlite_durable_storage.dart'] = storage
-          .emitSqliteDurableStorage(coreVersion: coreVersion);
+      if (bootstrapSpec.emitsJsonlStorage) {
+        files['$_durableDir/jsonl_durable_storage.dart'] = storage
+            .emitJsonlDurableStorage(coreVersion: coreVersion);
+      }
+      if (bootstrapSpec.emitsSqliteStorage) {
+        files['$_durableDir/sqlite_durable_storage.dart'] = storage
+            .emitSqliteDurableStorage(coreVersion: coreVersion);
+      }
     }
     final paths = files.keys.toList()..sort();
     return [
@@ -428,8 +461,8 @@ final class DiBootstrapFactory {
     add('package:zorphy_annotation/zorphy_annotation.dart');
     add('package:zuraffa_core/durable.dart');
     add('package:zuraffa_core/runtime.dart');
-    add(spec.jsonlStorageImport);
-    add(spec.sqliteStorageImport);
+    if (spec.emitsJsonlStorage) add(spec.jsonlStorageImport);
+    if (spec.emitsSqliteStorage) add(spec.sqliteStorageImport);
     for (final useCase in spec.durableUseCases) {
       add(useCase.importUri);
     }
@@ -904,13 +937,14 @@ final class DiBootstrapFactory {
         ..named = true
         ..type = refer('void Function(ZfaSupervisor supervisor)?');
     }),
-    Parameter((p) {
-      p
-        ..name = 'sqliteDatabasePath'
-        ..named = true
-        ..type = refer('String')
-        ..defaultTo = literalString('zuraffa_durable.db').code;
-    }),
+    if (spec.emitsSqliteStorage)
+      Parameter((p) {
+        p
+          ..name = 'sqliteDatabasePath'
+          ..named = true
+          ..type = refer('String')
+          ..defaultTo = literalString('zuraffa_durable.db').code;
+      }),
     // One process identity for both lease-holding seams (#347): the host
     // supplies it when a crashed process's successor must resume inside the
     // old lease; it defaults to this process's pid.
@@ -1029,22 +1063,43 @@ final class DiBootstrapFactory {
       'Future<void> Function() closeStorage = () async {};',
       'try {',
       '  switch (persistence) {',
-      '    case FileWalPersistenceDescriptor(:final directoryPath):',
-      "      final jsonlFile = File(directoryPath + '/zuraffa_durable.jsonl');",
-      '      final jsonlStorage = await JsonlDurableStorage.open(jsonlFile);',
-      '      taskStorage = jsonlStorage;',
-      '      idempotencyStorage = jsonlStorage;',
-      '      journalStorage = jsonlStorage;',
-      '      outboxStorage = jsonlStorage;',
-      '      closeStorage = jsonlStorage.close;',
+      if (spec.emitsJsonlStorage)
+        '    case FileWalPersistenceDescriptor(:final directoryPath):'
+      else
+        '    case FileWalPersistenceDescriptor():',
+      if (spec.emitsJsonlStorage) ...<String>[
+        "      final jsonlFile = File(directoryPath + '/zuraffa_durable.jsonl');",
+        '      final jsonlStorage = await JsonlDurableStorage.open(jsonlFile);',
+        '      taskStorage = jsonlStorage;',
+        '      idempotencyStorage = jsonlStorage;',
+        '      journalStorage = jsonlStorage;',
+        '      outboxStorage = jsonlStorage;',
+        '      closeStorage = jsonlStorage.close;',
+      ] else ...<String>[
+        '      throw AppFailure.storage(',
+        "        message: 'FileWalPersistenceDescriptor does not support ' +",
+        "            'single-owner durable storage in this facade ' +",
+        "            '--> fix: select the file_wal persistence backend.',",
+        "        code: 'storage.unsupported_backend',",
+        '      );',
+      ],
       '    case SqlitePersistenceDescriptor():',
-      '      final dbFile = File(sqliteDatabasePath);',
-      '      final sqliteStorage = await SqliteDurableStorage.open(dbFile);',
-      '      taskStorage = sqliteStorage;',
-      '      idempotencyStorage = sqliteStorage;',
-      '      journalStorage = sqliteStorage;',
-      '      outboxStorage = sqliteStorage;',
-      '      closeStorage = sqliteStorage.close;',
+      if (spec.emitsSqliteStorage) ...<String>[
+        '      final dbFile = File(sqliteDatabasePath);',
+        '      final sqliteStorage = await SqliteDurableStorage.open(dbFile);',
+        '      taskStorage = sqliteStorage;',
+        '      idempotencyStorage = sqliteStorage;',
+        '      journalStorage = sqliteStorage;',
+        '      outboxStorage = sqliteStorage;',
+        '      closeStorage = sqliteStorage.close;',
+      ] else ...<String>[
+        '      throw AppFailure.storage(',
+        "        message: 'SqlitePersistenceDescriptor does not support ' +",
+        "            'single-owner durable storage in this facade ' +",
+        "            '--> fix: select the sqlite persistence backend.',",
+        "        code: 'storage.unsupported_backend',",
+        '      );',
+      ],
       '    case InMemoryPersistenceDescriptor():',
       '      taskStorage = InMemoryTaskStorage();',
       '      idempotencyStorage = InMemoryIdempotencyStorage();',
