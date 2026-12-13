@@ -171,6 +171,72 @@ void main() {
       expect(barrel, contains(r"path: '/items/\$id'"));
     });
 
+    test('a backslash, a quote and a newline are escaped in the literal', () {
+      final barrel = _files(
+        AppManifest(
+          name: 'demo_app',
+          persistence: StorePersistence.inMemory,
+          capabilities: const [],
+          syncTransport: 'none',
+          cachePolicy: 'none',
+          tasks: const [],
+          routes: const [
+            AppRouteSpec(name: "it's", path: r'/a\b'),
+            AppRouteSpec(name: 'Multi', path: '/a\nb'),
+          ],
+          plugins: const [],
+        ),
+      )['lib/src/app/demo_app.dart']!;
+
+      expect(barrel, contains(r"(name: 'it\'s', path: '/a\\b')"));
+      expect(barrel, contains(r"path: '/a\nb'"));
+    });
+
+    test('two routes keep the comma-and-space the literal emits', () {
+      final barrel = _files(
+        AppManifest(
+          name: 'demo_app',
+          persistence: StorePersistence.inMemory,
+          capabilities: const [],
+          syncTransport: 'none',
+          cachePolicy: 'none',
+          tasks: const [],
+          routes: const [
+            AppRouteSpec(name: 'Home', path: '/'),
+            AppRouteSpec(name: 'Item', path: '/items'),
+          ],
+          plugins: const [],
+        ),
+      )['lib/src/app/demo_app.dart']!;
+
+      expect(
+        barrel,
+        contains(
+          "<({String name, String path})>[(name: 'Home', path: '/'), "
+          "(name: 'Item', path: '/items')]",
+        ),
+      );
+    });
+
+    test(
+      'every generated Dart file separates the header with a blank line',
+      () {
+        final files = _files(_manifest());
+
+        for (final path in [
+          'lib/src/app/demo_app_bootstrap.dart',
+          'lib/src/app/demo_app.dart',
+          'test/app_smoke_test.dart',
+        ]) {
+          expect(
+            files[path],
+            startsWith('${AppCompositionFactory.generatedHeader}\n\n'),
+            reason: path,
+          );
+        }
+      },
+    );
+
     test('a declared reaction emits its registration into the bootstrap', () {
       final bootstrap = _files(
         _reactionManifest(),
