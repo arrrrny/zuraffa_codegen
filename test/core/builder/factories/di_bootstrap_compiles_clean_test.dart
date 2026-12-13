@@ -880,16 +880,26 @@ import 'package:zuraffa_core/runtime.dart';
 
 final events = <String>[];
 
+enum _ProbeClassifier {
+  format('probe_fmt'),
+  state('probe_state'),
+  fileSystem('probe_fs');
+
+  const _ProbeClassifier(this.vendorCode);
+
+  final String vendorCode;
+}
+
 final class _ProbeModule extends ZfaModule {
   _ProbeModule(
     this.id, {
     this.dependsOn = const <String>{},
     this.startFails = false,
-    this.startThrowsRaw = false,
+    this.startThrows,
     this.stopThrows = false,
     this.registerAdapter = false,
     this.registerReaction = false,
-    this.registerClassifier = false,
+    this.classifier,
   });
 
   @override
@@ -899,11 +909,11 @@ final class _ProbeModule extends ZfaModule {
   final Set<String> dependsOn;
 
   final bool startFails;
-  final bool startThrowsRaw;
+  final Object? startThrows;
   final bool stopThrows;
   final bool registerAdapter;
   final bool registerReaction;
-  final bool registerClassifier;
+  final _ProbeClassifier? classifier;
 
   @override
   void registerDescriptors(ZfaTypeRegistry registry) {
@@ -929,24 +939,30 @@ final class _ProbeModule extends ZfaModule {
     if (registerReaction) {
       builder.registerReaction((bus) => events.add('reaction:' + id));
     }
-    if (registerClassifier) {
-      builder.registerFailureClassifier(
-        (error, stackTrace) => error is FormatException
-            ? AppFailure.network(
-                message: 'classified:' + error.message,
-                reason: NetworkFailureReason.protocol,
-                vendorCode: 'probe_fmt',
-              )
-            : null,
-      );
+    if (classifier != null) {
+      final kind = classifier!;
+      builder.registerFailureClassifier((error, stackTrace) {
+        final matches = switch (kind) {
+          _ProbeClassifier.format => error is FormatException,
+          _ProbeClassifier.state => error is StateError,
+          _ProbeClassifier.fileSystem => error is FileSystemException,
+        };
+        if (!matches) return null;
+        return AppFailure.network(
+          message: 'classified:' +
+              (error is FormatException ? error.message : error.toString()),
+          reason: NetworkFailureReason.protocol,
+          vendorCode: kind.vendorCode,
+        );
+      });
     }
   }
 
   @override
   Future<Result<void, AppFailure>> start(ZfaContext context) async {
     events.add('start:' + id);
-    if (startThrowsRaw) {
-      throw const FormatException('raw-start-boom');
+    if (startThrows != null) {
+      throw startThrows!;
     }
     if (startFails) {
       return Err<void, AppFailure>(
@@ -971,11 +987,15 @@ void check(bool condition, String message) {
   }
 }
 
-Future<Result<ZuraffaBootstrap, AppFailure>> boot(List<ZfaModule> modules) {
+Future<Result<ZuraffaBootstrap, AppFailure>> boot(
+  List<ZfaModule> modules, {
+  ZfaPersistenceDescriptor persistence =
+      const ZfaPersistenceDescriptor.inMemory(),
+}) {
   return ZuraffaBootstrap.run(
     descriptors: const [],
     modules: modules,
-    persistence: const ZfaPersistenceDescriptor.inMemory(),
+    persistence: persistence,
   );
 }
 
@@ -1075,7 +1095,7 @@ Future<void> main() async {
 
   events.clear();
   final classifiedBoot = await boot([
-    _ProbeModule('a', registerClassifier: true),
+    _ProbeModule('a', classifier: _ProbeClassifier.format),
   ]);
   check(
     classifiedBoot.isOk,
@@ -1103,7 +1123,11 @@ Future<void> main() async {
 
   events.clear();
   final classifiedStartFailure = await boot([
-    _ProbeModule('a', registerClassifier: true, startThrowsRaw: true),
+    _ProbeModule(
+      'a',
+      classifier: _ProbeClassifier.format,
+      startThrows: const FormatException('raw-start-boom'),
+    ),
   ]);
   check(
     classifiedStartFailure.isErr &&
@@ -1115,10 +1139,62 @@ Future<void> main() async {
         classifiedStartFailure.errorOrNull.toString(),
   );
 
+  final probeDir = Directory.systemTemp.createTempSync('zcg-issue-593');
+  try {
+    final regularFile = File('${probeDir.path}/not_a_directory')
+      ..createSync();
+    final storageOpenFailure = await boot(
+      [_ProbeModule('a', classifier: _ProbeClassifier.fileSystem)],
+      persistence: FileWalPersistenceDescriptor(
+        directoryPath: regularFile.path,
+      ),
+    );
+    check(
+      storageOpenFailure.isErr &&
+          storageOpenFailure.errorOrNull is NetworkFailure &&
+          (storageOpenFailure.errorOrNull! as NetworkFailure).vendorCode ==
+              'probe_fs',
+      'a storage-open error did not route through the module '
+          'failureClassifier: ' +
+          storageOpenFailure.errorOrNull.toString(),
+    );
+  } finally {
+    probeDir.deleteSync(recursive: true);
+  }
+
+  final secondClassifierFailure = await boot([
+    _ProbeModule('a', classifier: _ProbeClassifier.format),
+    _ProbeModule('b', classifier: _ProbeClassifier.state),
+    _ProbeModule('c', startThrows: StateError('state-boom')),
+  ]);
+  check(
+    secondClassifierFailure.isErr &&
+        secondClassifierFailure.errorOrNull is NetworkFailure &&
+        (secondClassifierFailure.errorOrNull! as NetworkFailure).vendorCode ==
+            'probe_state',
+    'the classifier chain did not continue past a null first match: ' +
+        secondClassifierFailure.errorOrNull.toString(),
+  );
+
+  final unclassifiedFailure = await boot([
+    _ProbeModule('a', classifier: _ProbeClassifier.format),
+    _ProbeModule('b', classifier: _ProbeClassifier.state),
+    _ProbeModule('c', startThrows: ArgumentError('unmatched-boom')),
+  ]);
+  check(
+    unclassifiedFailure.isErr &&
+        unclassifiedFailure.errorOrNull is! NetworkFailure &&
+        unclassifiedFailure.errorOrNull
+            .toString()
+            .contains('unmatched-boom'),
+    'a null classifier chain did not fall through to the kernel default: ' +
+        unclassifiedFailure.errorOrNull.toString(),
+  );
+
   stdout.writeln('MODULES_OK');
 }
 ''', marker: 'MODULES_OK');
-  }, timeout: const Timeout(Duration(minutes: 2)));
+  }, timeout: const Timeout(Duration(minutes: 5)));
 }
 
 /// Resolves the `zuraffa_core` package root from this package's resolved
