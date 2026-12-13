@@ -1532,6 +1532,161 @@ void main() {
       );
     });
 
+    test('a controller step imports the use-case path each intent declares', () async {
+      final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'controller',
+          target: 'AgentSessionDocument',
+          spec: const {
+            'feature': 'agent',
+            'outputRoot': 'lib/src/presentation',
+            'intents': [
+              {
+                'name': 'PromptAgent',
+                'usecase': 'PromptAgentUseCase',
+                'resultType': 'AgentSessionDocument',
+                'slice': 'activeSlice',
+                'usecasePath':
+                    'lib/src/domain/usecases/agent/prompt_agent_use_case.dart',
+              },
+            ],
+          },
+        ),
+      );
+      final plan = await plugin.plan(GenerationContext.create(root: temp.path));
+      expect(
+        plan.operations.single.content,
+        contains(
+          "import '../../domain/usecases/agent/prompt_agent_use_case.dart';",
+        ),
+      );
+    });
+
+    test(
+      'a controller step derives use-case imports from usecaseRoot',
+      () async {
+        final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+        addTearDown(() => temp.deleteSync(recursive: true));
+        final plugin = pluginFromStep(
+          MakeStep(
+            plugin: 'controller',
+            target: 'AgentSessionDocument',
+            spec: const {
+              'feature': 'agent',
+              'usecaseRoot': 'lib/src/domain/usecases/agent',
+              'intents': [
+                {
+                  'name': 'PromptAgent',
+                  'usecase': 'PromptAgentUseCase',
+                  'resultType': 'AgentSessionDocument',
+                  'slice': 'activeSlice',
+                },
+              ],
+            },
+          ),
+        );
+        final plan = await plugin.plan(
+          GenerationContext.create(root: temp.path),
+        );
+        expect(
+          plan.operations.single.content,
+          contains(
+            "import '../../domain/usecases/agent/prompt_agent_use_case.dart';",
+          ),
+        );
+      },
+    );
+
+    test('refuses two intents that settle one slice with different types', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'controller',
+            target: 'AgentSessionDocument',
+            spec: const {
+              'intents': [
+                {
+                  'name': 'PromptAgent',
+                  'resultType': 'AgentSessionDocument',
+                  'slice': 'activeSlice',
+                },
+                {
+                  'name': 'ApproveTool',
+                  'resultType': 'bool',
+                  'slice': 'activeSlice',
+                },
+              ],
+            },
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    test('refuses a usecasePath that is not a safe relative Dart file', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'controller',
+            target: 'AgentSessionDocument',
+            spec: const {
+              'intents': [
+                {'name': 'PromptAgent', 'usecasePath': '../outside.dart'},
+              ],
+            },
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'controller',
+            target: 'AgentSessionDocument',
+            spec: const {
+              'intents': [
+                {
+                  'name': 'PromptAgent',
+                  'usecasePath':
+                      'lib/src/domain/usecases/prompt_agent.dart.txt',
+                },
+              ],
+            },
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
+      );
+    });
+
+    test('a state step declares the slices its intents settle', () async {
+      final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'state',
+          target: 'AgentSessionDocument',
+          spec: const {
+            'feature': 'agent',
+            'intents': [
+              {
+                'name': 'ApproveTool',
+                'usecase': 'ApproveToolUseCase',
+                'resultType': 'bool',
+                'slice': 'approveSlice',
+              },
+            ],
+          },
+        ),
+      );
+      final plan = await plugin.plan(GenerationContext.create(root: temp.path));
+      final uiState = plan.operations.singleWhere(
+        (operation) => operation.path.endsWith('agent_ui_state.zfa.dart'),
+      );
+      expect(uiState.content, contains('AsyncSlice<bool> get approveSlice'));
+    });
+
     test('a view step plans the view for its feature', () async {
       final temp = Directory.systemTemp.createTempSync('zfa_wire_');
       addTearDown(() => temp.deleteSync(recursive: true));
