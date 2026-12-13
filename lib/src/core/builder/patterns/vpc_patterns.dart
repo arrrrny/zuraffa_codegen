@@ -60,16 +60,28 @@ class VpcFeature {
   /// instead of dangling on the default layout.
   final String? entityPath;
 
+  /// The package-relative root every VPC artifact is written under.
+  ///
+  /// Defaults to [defaultOutputRoot] (`lib/src/features`), the v8 feature
+  /// layout. A consumer whose presentation tier lives elsewhere passes its own
+  /// root (`lib/src/presentation`) and the state pair, controller, presenter
+  /// and view all move with it (zuraffa_codegen#637).
+  final String? outputRoot;
+
   /// Creates a feature descriptor.
   const VpcFeature({
     required this.entity,
     required this.feature,
     this.intents = const [],
     this.entityPath,
+    this.outputRoot,
   });
 
+  /// The default package-relative root of the VPC artifacts.
+  static const defaultOutputRoot = 'lib/src/features';
+
   /// The colocated directory every VPC artifact of this feature is written to.
-  String get directory => 'lib/src/features/$feature';
+  String get directory => '${outputRoot ?? defaultOutputRoot}/$feature';
 
   /// The default entity library location for [entity].
   static String defaultEntityPath(String entity) =>
