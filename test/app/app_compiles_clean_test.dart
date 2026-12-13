@@ -67,6 +67,85 @@ void main() {
     _expectClean(project);
   });
 
+  test('the emitted app analyzes clean against the dev.34 kernel surface', () {
+    // The hosted line this generator emits pins `zuraffa`, whose own pubspec
+    // pins `zuraffa_core` to an exact version, so a plain resolve of the
+    // emitted pubspec never reaches the kernel that moved the proof machinery
+    // (8.0.0-dev.34, kernel #294/#302). Force it, then prove the emitted tree
+    // still analyzes: this is the gate that catches an emitted file naming a
+    // harness symbol (`ZfaVirtualClock` and friends) while importing only the
+    // runtime barrels.
+    const manifest = AppManifest(
+      name: 'zcg_app_kernel_surface',
+      persistence: StorePersistence.inMemory,
+      capabilities: [],
+      syncTransport: 'none',
+      cachePolicy: 'none',
+      tasks: [],
+      routes: [AppRouteSpec(name: 'Home', path: '/')],
+      plugins: [],
+    );
+
+    for (final operation
+        in const AppCompositionFactory()
+            .emit(manifest, coreVersion: '8.0.0-dev.34')
+            .operations) {
+      final target = File(p.join(project.path, operation.path));
+      target.parent.createSync(recursive: true);
+      target.writeAsStringSync(operation.content!);
+    }
+
+    // The emitted pubspec pins `zuraffa`, whose own pubspec pins
+    // `zuraffa_core` to an exact version, so reaching the dev.34 kernel needs
+    // an override even though the emission targets it.
+    final pubspec = File(p.join(project.path, 'pubspec.yaml'));
+    pubspec.writeAsStringSync(
+      '${pubspec.readAsStringSync()}'
+      'dependency_overrides:\n'
+      '  zuraffa_core: 8.0.0-dev.34\n',
+    );
+
+    // The kernel must compile before its surface can be measured, and a bare
+    // caret would pair the newest annotation with it.
+    final zorphy = resolvedZorphyRoots();
+    if (zorphy == null) {
+      fail(
+        'zorphy / zorphy_annotation not resolvable from package_config.json — '
+        'the compiles-clean gate must actually run, not skip',
+      );
+    }
+    overrideZorphyPair(
+      project,
+      zorphyRoot: zorphy.zorphy,
+      zorphyAnnotationRoot: zorphy.zorphyAnnotation,
+    );
+
+    final environment = <String, String>{
+      if (Platform.environment['PUB_CACHE'] case final String cache)
+        if (cache.isNotEmpty) 'PUB_CACHE': cache,
+    };
+    for (final step in <List<String>>[
+      <String>['pub', 'get'],
+      <String>['analyze', '--fatal-infos'],
+    ]) {
+      final result = Process.runSync(
+        Platform.resolvedExecutable,
+        step,
+        workingDirectory: project.path,
+        environment: environment,
+        runInShell: false,
+      );
+      expect(
+        result.exitCode,
+        0,
+        reason:
+            '`dart ${step.join(' ')}` failed on the emitted app resolved '
+            'against zuraffa_core 8.0.0-dev.34:\n'
+            '${result.stdout}\n${result.stderr}',
+      );
+    }
+  });
+
   test('a declared reaction compiles and its chain is bounded at runtime', () {
     const manifest = AppManifest(
       name: 'zcg_app_reaction',

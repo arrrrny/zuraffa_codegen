@@ -22,10 +22,10 @@
 library;
 
 import 'package:code_builder/code_builder.dart';
-import 'package:pub_semver/pub_semver.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/shared/kernel_barrels.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 
 /// The testing artifacts Layer 3 emits (plus the barrel).
@@ -1690,72 +1690,29 @@ const List<String> _barrelTargets = <String>[
   'src/testing/zfa_proof_harness.dart',
 ];
 
-const String _zuraffaCoreUrl = 'package:zuraffa_core/zuraffa_core.dart';
-
-/// The testing barrel of the kernel.
+/// The kernel barrels [artifact]'s emitted file imports for [coreVersion].
 ///
-/// `zuraffa_core` 8.0.0-dev.34 moved the proof machinery out of the production
-/// surface (kernel #294/#302): `ZfaVirtualClock`, the seeded-mutant
-/// `ZfaProofHarness`/`ZfaProofSuite`, `ZfaBoundaryFuzzRunner`,
-/// `ZfaWireBoundaryProof` and `ZfaWorldDifferentialGate` are exported from
-/// `package:zuraffa_core/testing.dart` and no longer from the runtime barrels,
-/// because they are test-only and must not sit in a runtime import graph. A
-/// proof artifact emitted for a `dev.34` target that keeps importing
-/// `zuraffa_core.dart` fails `dart analyze --fatal-infos` with
-/// `undefined_class`.
-const String _zuraffaTestingUrl = 'package:zuraffa_core/testing.dart';
-
-/// The first kernel release that keeps the proof machinery in `testing.dart`
-/// rather than the runtime barrels (kernel #294/#302).
-///
-/// Emission is keyed on the version the caller is emitting *against*, because
-/// the same emitted file cannot satisfy both surfaces: under `dev.33` a
-/// `testing.dart` import contributes nothing and `unused_import` is fatal
-/// here, while under `dev.34` the proof names are simply absent from the
-/// runtime barrel. Targeting the caller's declared kernel is therefore the
-/// only correct answer, and it is why this factory takes `coreVersion`.
-final Version _proofMachineryMovedToTesting = Version(8, 0, 0, pre: 'dev.34');
-
-/// Whether [coreVersion] targets the kernel that keeps proof machinery in
-/// `testing.dart`.
-///
-/// An unparsable version keeps the pre-`dev.34` shape: that is exactly what
-/// this factory emitted before the split, so an unknown target degrades to the
-/// behaviour that was already shipping rather than guessing a new surface.
-bool _proofMachineryLivesInTesting(String coreVersion) {
-  final Version parsed;
-  try {
-    parsed = Version.parse(coreVersion.trim());
-  } on FormatException {
-    return false;
-  }
-  return parsed >= _proofMachineryMovedToTesting;
-}
-
-/// The kernel barrels [artifact]'s emitted file imports for [coreVersion], in
-/// sorted order.
-///
-/// The storage doubles and the lease stealer are fault-injection ports: they
-/// name runtime types only (`ZfaTaskStorage`, `ZfaWalRecord`, `ZfaClock`), so
-/// they keep the runtime barrel on every kernel. The proof harness names proof
-/// types only, so on `dev.34`+ it takes the testing barrel alone. Two
-/// artifacts straddle the boundary — `refresh_cycle_proof` drives
-/// `ZfaVirtualClock` but reports `ZfaClock` / `ZfaMisuseError`, and
-/// `world_differential_gate` returns `ZfaDiffOutcome` over `ZfaOutboxStorage` /
-/// `ZfaTaskStorage` — so they import both there.
+/// The decision itself lives in `kernel_barrels.dart` so every emitter agrees
+/// on where the proof machinery moved (kernel #294/#302). What is local is the
+/// per-artifact shape: the proof harness names proof types alone, the two
+/// straddling artifacts name runtime types too, and the fault-injection doubles
+/// and lease stealer are runtime ports on every kernel.
 List<String> _kernelImports(TestingArtifact artifact, String coreVersion) {
-  const core = <String>[_zuraffaCoreUrl];
-  if (!_proofMachineryLivesInTesting(coreVersion)) return core;
-  return switch (artifact) {
-    TestingArtifact.barrel => const <String>[],
-    TestingArtifact.zfaProofHarness => const <String>[_zuraffaTestingUrl],
+  if (artifact == TestingArtifact.barrel) return const <String>[];
+  final referencesProofMachinery = switch (artifact) {
+    TestingArtifact.zfaProofHarness ||
     TestingArtifact.refreshCycleProof ||
-    TestingArtifact.worldDifferentialGate => const <String>[
-      _zuraffaTestingUrl,
-      _zuraffaCoreUrl,
-    ],
-    _ => core,
+    TestingArtifact.worldDifferentialGate => true,
+    _ => false,
   };
+  // The harness names proof types only; the two straddling artifacts also name
+  // `ZfaClock` / `ZfaMisuseError` / `ZfaOutboxStorage` / `ZfaTaskStorage`.
+  final referencesRuntimeTypes = artifact != TestingArtifact.zfaProofHarness;
+  return kernelBarrelsFor(
+    coreVersion: coreVersion,
+    referencesProofMachinery: referencesProofMachinery,
+    referencesRuntimeTypes: referencesRuntimeTypes,
+  );
 }
 
 /// One parameter of a storage-port method.
