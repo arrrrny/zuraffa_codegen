@@ -4,7 +4,7 @@ import 'package:zuraffa_codegen/src/app/zfa_json.dart';
 void main() {
   group('PackageManifest', () {
     PackageManifest parse(Object? json) =>
-        PackageManifest.parse(json, source: '.zfa.json');
+        packageManifestFromJson(json, source: '.zfa.json');
 
     test('reads every declared field', () {
       final manifest = parse({

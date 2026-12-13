@@ -31,25 +31,19 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
 import 'package:path/path.dart' as p;
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 
 import 'boundary_hygiene_auditor.dart';
 import 'identity_determinism.dart';
 import 'proof_diagnostic.dart';
 import 'receipt_verifier.dart';
 
-/// One parsed receipt.
-class ProofReceipt {
-  /// Creates a receipt from [json] read at [receiptPath].
-  factory ProofReceipt.fromJson(Map<String, Object?> json, String receiptPath) {
-    return ProofReceipt._(
-      artifact: json['artifact'] as String? ?? '',
-      sha256: json['sha256'] as String? ?? '',
-      version: json['version'] as String?,
-      receiptPath: receiptPath,
-    );
-  }
+part 'proof_chain_runner.zorphy.dart';
 
-  const ProofReceipt._({
+/// One parsed receipt.
+@ZorphyValue()
+class $ProofReceipt {
+  const $ProofReceipt({
     required this.artifact,
     required this.sha256,
     required this.version,
@@ -67,6 +61,19 @@ class ProofReceipt {
 
   /// The receipt file's path, relative to [ProofChainRunner.root].
   final String receiptPath;
+}
+
+/// Reads a [ProofReceipt] from [json] read at [receiptPath].
+ProofReceipt proofReceiptFromJson(
+  Map<String, Object?> json,
+  String receiptPath,
+) {
+  return ProofReceipt.fromTrusted(
+    artifact: json['artifact'] as String? ?? '',
+    sha256: json['sha256'] as String? ?? '',
+    version: json['version'] as String?,
+    receiptPath: receiptPath,
+  );
 }
 
 /// The verdict of one proof-chain run.
@@ -418,7 +425,7 @@ final class ProofChainRunner {
         continue;
       }
       if (decoded is! Map) continue;
-      final receipt = ProofReceipt.fromJson(
+      final receipt = proofReceiptFromJson(
         decoded.map((k, v) => MapEntry('$k', v)),
         p.relative(file.path, from: root),
       );

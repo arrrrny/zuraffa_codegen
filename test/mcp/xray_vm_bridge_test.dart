@@ -389,7 +389,7 @@ void main() {
       expect(outcome.accepted, isTrue);
       expect(outcome.data, {'cartId': 'c-1'});
       expect(outcome.rejection, isNull);
-      expect(outcome.toJson().containsKey('rejection'), isFalse);
+      expect(outcome.toToolJson().containsKey('rejection'), isFalse);
       final (_, expression) = vm.evaluated.single;
       expect(expression, startsWith('$kXrayDispatchIntentProbe('));
       expect(_payloadOf(expression), {
@@ -412,7 +412,7 @@ void main() {
 
       expect(outcome.accepted, isFalse);
       expect(outcome.rejection, contains('expected String'));
-      expect(outcome.toJson()['accepted'], isFalse);
+      expect(outcome.toToolJson()['accepted'], isFalse);
     });
 
     test('requires an intent name', () async {

@@ -13,6 +13,10 @@ library;
 import '../core/builder/factories/store_binding_factory.dart';
 import '../cli/scaffold.dart' show isValidAppName;
 
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'app_manifest.zorphy.dart';
+
 /// One durable task the application registers at boot.
 ///
 /// [useCase] is the generated durable use case class, and [importUri] is the
@@ -21,9 +25,10 @@ import '../cli/scaffold.dart' show isValidAppName;
 /// stripped and the first letter lower-cased; [constructorArgs] forwards named
 /// arguments the use case constructor takes from the bootstrap's `initialize`
 /// dependencies.
-final class AppTaskSpec {
+@ZorphyValue()
+final class $AppTaskSpec {
   /// Creates a task binding.
-  const AppTaskSpec({
+  const $AppTaskSpec({
     required this.name,
     required this.useCase,
     required this.importUri,
@@ -46,21 +51,24 @@ final class AppTaskSpec {
   /// Named constructor arguments, keyed by parameter name and valued as a Dart
   /// expression over the bootstrap's external dependencies.
   final Map<String, String> constructorArgs;
+}
 
+/// The derived bootstrap field name of an [AppTaskSpec].
+extension AppTaskSpecNames on AppTaskSpec {
   /// The bootstrap field name, derived when the manifest omits one.
   String get resolvedFieldName =>
       fieldName ?? _lowerCamel(_stripSuffix(useCase));
+}
 
-  static String _stripSuffix(String value) => value.endsWith('UseCase')
-      ? value.substring(0, value.length - 'UseCase'.length)
-      : value;
+String _stripSuffix(String value) => value.endsWith('UseCase')
+    ? value.substring(0, value.length - 'UseCase'.length)
+    : value;
 
-  static String _lowerCamel(String value) {
-    if (value.isEmpty) return value;
-    final first = value[0];
-    if (first.toLowerCase() == first) return value;
-    return '${first.toLowerCase()}${value.substring(1)}';
-  }
+String _lowerCamel(String value) {
+  if (value.isEmpty) return value;
+  final first = value[0];
+  if (first.toLowerCase() == first) return value;
+  return '${first.toLowerCase()}${value.substring(1)}';
 }
 
 /// One reaction the application registers on the bootstrap's reaction bus.
@@ -73,9 +81,10 @@ final class AppTaskSpec {
 /// the expressions that make one attempt distinct, so a legitimately recursive
 /// reaction is not halted as a cycle. [importUri] declares the library holding
 /// every named type.
-final class AppReactionSpec {
+@ZorphyValue()
+final class $AppReactionSpec {
   /// Creates a reaction binding.
-  const AppReactionSpec({
+  const $AppReactionSpec({
     required this.on,
     required this.output,
     required this.reactionId,
@@ -110,7 +119,10 @@ final class AppReactionSpec {
 
   /// The expressions that make one attempt distinct, in declaration order.
   final List<String> retryKey;
+}
 
+/// The expressions an [AppReactionSpec] renders.
+extension AppReactionSpecExpressions on AppReactionSpec {
   /// The intent constructor expression this reaction emits.
   String get intentExpression {
     final arguments = this.arguments.entries
@@ -132,9 +144,10 @@ final class AppReactionSpec {
 }
 
 /// One route the application registers.
-final class AppRouteSpec {
+@ZorphyValue()
+final class $AppRouteSpec {
   /// Creates a route.
-  const AppRouteSpec({required this.name, required this.path});
+  const $AppRouteSpec({required this.name, required this.path});
 
   /// The route's symbol name, e.g. `Home`.
   final String name;

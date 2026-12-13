@@ -15,7 +15,7 @@ void main() {
         children: [XrayTreeNode(id: 'n2', name: 'Column')],
       );
 
-      final diff = XrayDiff.between(before, after);
+      final diff = xrayDiffBetween(before, after);
 
       expect(diff.changed, isEmpty);
       expect(diff.added, isEmpty);
@@ -27,7 +27,7 @@ void main() {
       const before = XrayTreeNode(id: 'n1', name: 'Text');
       const after = XrayTreeNode(id: 'n1', name: 'RichText');
 
-      final diff = XrayDiff.between(before, after);
+      final diff = xrayDiffBetween(before, after);
 
       expect(diff.changed, hasLength(1));
       final change = diff.changed.single;
@@ -55,7 +55,7 @@ void main() {
         ],
       );
 
-      final diff = XrayDiff.between(before, after);
+      final diff = xrayDiffBetween(before, after);
 
       expect(diff.added, ['new']);
       expect(diff.removed, ['gone']);
@@ -70,7 +70,7 @@ void main() {
         children: [XrayTreeNode(id: 'c', name: 'Child')],
       );
 
-      final json = XrayDiff.between(before, after).toJson();
+      final json = xrayDiffBetween(before, after).toToolJson();
 
       expect(json['added'], ['c']);
       expect(json['removed'], isEmpty);

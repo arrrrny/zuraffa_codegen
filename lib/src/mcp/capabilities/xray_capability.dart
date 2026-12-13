@@ -15,6 +15,7 @@ library;
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/mcp/capabilities/arch_capability.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_bridge/xray_bridge_handlers.dart';
+import 'package:zuraffa_codegen/src/mcp/xray_bridge/xray_diff.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
 
 /// The live-app X-Ray tools (ZCG-012, #46).
@@ -101,13 +102,13 @@ final class XrayCapability implements McpCapability {
                 ? payload
                 : const <String, Object?>{},
           );
-          return outcome.toJson();
+          return outcome.toToolJson();
         case 'xray_tree':
           final node = await _handlers!.tree();
-          return {'capability': 'xray-tree', 'root': node.toJson()};
+          return {'capability': 'xray-tree', 'root': node.toToolJson()};
         case 'xray_diff':
           final diff = await _handlers!.diff();
-          return {'capability': 'xray-diff', ...diff.toJson()};
+          return {'capability': 'xray-diff', ...diff.toToolJson()};
         default:
           throw ZfaMisuseError(
             'XrayCapability does not own tool "$name"',

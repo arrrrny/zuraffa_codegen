@@ -152,7 +152,7 @@ CliCommand appCommand() => CliCommand(
         );
       }
       if (document.containsKey('package')) {
-        final package = PackageManifest.parse(
+        final package = packageManifestFromJson(
           document,
           source: appManifestFileName,
         );
