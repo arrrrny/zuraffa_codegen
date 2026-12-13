@@ -304,6 +304,7 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
                         intentName: entity.intentName,
                         replaySafe: entity.replaySafe,
                         fields: entity.fields,
+                        declaresSubTypes: entity.explicitSubTypes.isNotEmpty,
                       ),
                 ],
               ),

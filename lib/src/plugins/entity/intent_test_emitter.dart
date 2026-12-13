@@ -32,6 +32,7 @@ class IntentTestTarget {
     this.intentName,
     this.replaySafe = false,
     this.fields = const [],
+    this.declaresSubTypes = false,
   });
 
   /// The node's class name, without the `$` prefix.
@@ -55,6 +56,13 @@ class IntentTestTarget {
 
   /// The node's fields, in declaration order.
   final List<PatternField> fields;
+
+  /// Whether the node declares subtypes zorphy dispatches to.
+  ///
+  /// [IntentTestEmitter.groups] sees only the nodes of one library, so a
+  /// subtype declared elsewhere is invisible there; the generator passes the
+  /// spec's own declaration so a dispatch root is never classified as a leaf.
+  final bool declaresSubTypes;
 
   /// The identity the generated `intentName` getter reports.
   String get effectiveIntentName => intentName ?? name;
@@ -97,14 +105,24 @@ class IntentTestEmitter {
       for (final node in nodes)
         if (node.implementsType != null) node.implementsType!,
     };
-    final leaves = [
-      for (final node in nodes)
-        if (!implemented.contains(node.name)) node,
-    ];
-    final rootNode = nodes.firstWhere((node) => node.name == root);
+    // A dispatch node emits a `fromWire` that reads the discriminator tag; a
+    // concrete leaf's never does. Subtypes may be declared outside [nodes], so
+    // the node's own declaration counts too.
+    bool dispatches(IntentTestTarget node) =>
+        node.declaresSubTypes || implemented.contains(node.name);
+    final byName = <String, IntentTestTarget>{
+      for (final node in nodes) node.name: node,
+    };
+    // The root may not be an intent at all: an intent's `implements` chain can
+    // reach a non-intent archetype in the same request, and only intents are
+    // passed here. Tolerating the miss keeps the group emitting.
+    final rootNode = byName[root];
+    final sealedRoot = rootNode != null && dispatches(rootNode);
     final tests = <Code>[
-      if (rootNode.hasDescriptor) _rootContractTest(rootNode),
-      for (final leaf in leaves) ..._leafTests(leaf),
+      if (rootNode != null && rootNode.hasDescriptor)
+        _rootContractTest(rootNode),
+      for (final node in nodes)
+        if (!dispatches(node)) ..._leafTests(node, sealedRoot: sealedRoot),
     ];
     return _ref('group').call([literalString(root), _closure(tests)]).statement;
   }
@@ -127,34 +145,48 @@ class IntentTestEmitter {
   }
 
   /// Every row of one concrete leaf.
-  List<Code> _leafTests(IntentTestTarget leaf) => [
-    _roundTripTest(leaf),
+  ///
+  /// [sealedRoot] is whether the hierarchy root dispatches: then the leaf's
+  /// wire map round-trips through that root and a map missing the
+  /// discriminator is a rejection. A standalone intent has no dispatch root,
+  /// so it round-trips through its own boundary and its `fromWire` never reads
+  /// the tag.
+  List<Code> _leafTests(IntentTestTarget leaf, {required bool sealedRoot}) => [
+    _roundTripTest(leaf, sealedRoot: sealedRoot),
     if (leaf.hasDescriptor) _identityTest(leaf),
-    _corruptWireTest(leaf),
+    if (sealedRoot) _corruptWireTest(leaf),
   ];
 
   /// The round-trip row: the root decodes the leaf's wire map back to the
   /// same leaf, preserving its identity, replay decision and digest.
-  Code _roundTripTest(IntentTestTarget leaf) {
+  Code _roundTripTest(IntentTestTarget leaf, {required bool sealedRoot}) {
     final intent = refer('intent');
     final decoded = refer('decoded');
     final value = refer('value');
-    return _test('round-trips through the sealed root', [
-      _declare('intent', _mockSingle(leaf.name)),
-      _declare(
-        'decoded',
-        _invoke(refer(leaf.root), 'fromWire', [_invoke(intent, 'toWire')]),
-      ),
-      _expect(decoded.property('isOk'), _matcher('isTrue')),
-      _declare('value', _invoke(decoded, 'getOrThrow')),
-      _expect(value, refer('isA<${leaf.name}>').call([])),
-      _expect(
-        value.property('intentName'),
-        literalString(leaf.effectiveIntentName),
-      ),
-      _expect(value.property('replaySafe'), literalBool(leaf.replaySafe)),
-      _expect(_invoke(value, 'intentDigest'), _invoke(intent, 'intentDigest')),
-    ]);
+    final boundary = sealedRoot ? leaf.root : leaf.name;
+    return _test(
+      'round-trips through '
+      '${sealedRoot ? 'the sealed root' : 'its own boundary'} (${leaf.name})',
+      [
+        _declare('intent', _mockSingle(leaf.name)),
+        _declare(
+          'decoded',
+          _invoke(refer(boundary), 'fromWire', [_invoke(intent, 'toWire')]),
+        ),
+        _expect(decoded.property('isOk'), _matcher('isTrue')),
+        _declare('value', _invoke(decoded, 'getOrThrow')),
+        _expect(value, refer('isA<${leaf.name}>').call([])),
+        _expect(
+          value.property('intentName'),
+          literalString(leaf.effectiveIntentName),
+        ),
+        _expect(value.property('replaySafe'), literalBool(leaf.replaySafe)),
+        _expect(
+          _invoke(value, 'intentDigest'),
+          _invoke(intent, 'intentDigest'),
+        ),
+      ],
+    );
   }
 
   /// The identity row: the leaf's own descriptor reports its declared name
@@ -162,33 +194,45 @@ class IntentTestEmitter {
   /// persisted intent resolves by.
   Code _identityTest(IntentTestTarget leaf) {
     final descriptor = refer(leaf.name).property('descriptor');
-    return _test('declares its identity and replay classification', [
-      _expect(
-        descriptor.property('intentName'),
-        literalString(leaf.effectiveIntentName),
-      ),
-      _expect(descriptor.property('replaySafe'), literalBool(leaf.replaySafe)),
-      _expect(
-        descriptor.property('discriminator'),
-        literalString(leaf.discriminator),
-      ),
-    ]);
+    return _test(
+      'declares its identity and replay classification (${leaf.name})',
+      [
+        _expect(
+          descriptor.property('intentName'),
+          literalString(leaf.effectiveIntentName),
+        ),
+        _expect(
+          descriptor.property('replaySafe'),
+          literalBool(leaf.replaySafe),
+        ),
+        _expect(
+          descriptor.property('discriminator'),
+          literalString(leaf.discriminator),
+        ),
+      ],
+    );
   }
 
   /// The rejection row: a wire map without the discriminator is a boundary
   /// error, never a throw.
+  ///
+  /// Only a dispatch root validates the tag, so this row is emitted only for
+  /// a leaf of a dispatching hierarchy (see [_leafTests]).
   Code _corruptWireTest(IntentTestTarget leaf) {
     final wire = refer('wire');
-    return _test('fromWire rejects a map without the discriminator', [
-      _declare('wire', _invoke(_mockSingle(leaf.name), 'toWire')),
-      wire.property('remove').call([
-        literalString(leaf.discriminator),
-      ]).statement,
-      _expect(
-        _invoke(refer(leaf.root), 'fromWire', [wire]).property('isOk'),
-        _matcher('isFalse'),
-      ),
-    ]);
+    return _test(
+      'fromWire rejects a map without the discriminator (${leaf.name})',
+      [
+        _declare('wire', _invoke(_mockSingle(leaf.name), 'toWire')),
+        wire.property('remove').call([
+          literalString(leaf.discriminator),
+        ]).statement,
+        _expect(
+          _invoke(refer(leaf.root), 'fromWire', [wire]).property('isOk'),
+          _matcher('isFalse'),
+        ),
+      ],
+    );
   }
 
   /// `<Name>MockData.single()`.

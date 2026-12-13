@@ -303,6 +303,12 @@ Map<String, Object?> migrateProfile(Map<String, Object?> raw, int fromVersion) {
     final generatedPart = File(
       'test/fixtures/intent_gate/agent_session_intent.zorphy.dart',
     ).readAsStringSync();
+    // A standalone intent is its own root and leaf; its checked-in zorphy
+    // output is what proves the emitted test does not assert a
+    // missing-discriminator rejection its concrete-leaf fromWire cannot make.
+    final standalonePart = File(
+      'test/fixtures/intent_gate/ping_intent.zorphy.dart',
+    ).readAsStringSync();
     const path = 'lib/src/intent/agent_session_intent.dart';
     final plugin = EntityPlugin(
       entities: const [
@@ -338,64 +344,98 @@ Map<String, Object?> migrateProfile(Map<String, Object?> raw, int fromVersion) {
     final plan = await plugin.plan(
       GenerationContext.create(fileSystem: InMemoryFileSystem()),
     );
+
+    const standalonePath = 'lib/src/intent/ping_intent.dart';
+    final standalonePlan = await EntityPlugin(
+      entities: const [
+        EntitySpec(
+          name: 'Ping',
+          archetype: ZorphyArchetype.intent,
+          path: standalonePath,
+          fields: [PatternField(name: 'label', type: 'String')],
+        ),
+      ],
+    ).plan(GenerationContext.create(fileSystem: InMemoryFileSystem()));
+
+    String pubspec() =>
+        'name: intent_gate\n'
+        'environment:\n'
+        '  sdk: ^3.13.0\n'
+        'dependencies:\n'
+        '  zorphy_annotation:\n'
+        '    path: ${zorphyAnnotationRoot.path}\n'
+        'dev_dependencies:\n'
+        '  test:\n'
+        '    path: ${testRoot.path}\n';
+    // zorphy#1093: the generated root descriptor carries an unused `tag`
+    // local. It is zorphy's output, not this emitter's, so the gate ignores
+    // that one diagnostic instead of reading it as a failure of the test.
+    const analysisOptions =
+        'analyzer:\n'
+        '  errors:\n'
+        '    unused_local_variable: ignore\n';
     final files = <String, String>{
-      'pubspec.yaml':
-          'name: intent_gate\n'
-          'environment:\n'
-          '  sdk: ^3.13.0\n'
-          'dependencies:\n'
-          '  zorphy_annotation:\n'
-          '    path: ${zorphyAnnotationRoot.path}\n'
-          'dev_dependencies:\n'
-          '  test:\n'
-          '    path: ${testRoot.path}\n',
+      'pubspec.yaml': pubspec(),
       '${path.substring(0, path.length - 5)}.zorphy.dart': generatedPart,
-      // zorphy#1093: the generated root descriptor carries an unused `tag`
-      // local. It is zorphy's output, not this emitter's, so the gate ignores
-      // that one diagnostic instead of reading it as a failure of the test.
-      'analysis_options.yaml':
-          'analyzer:\n'
-          '  errors:\n'
-          '    unused_local_variable: ignore\n',
+      'analysis_options.yaml': analysisOptions,
       for (final operation in plan.operations)
+        operation.path: operation.content!,
+    };
+    final standaloneFiles = <String, String>{
+      'pubspec.yaml': pubspec(),
+      '${standalonePath.substring(0, standalonePath.length - 5)}.zorphy.dart':
+          standalonePart,
+      'analysis_options.yaml': analysisOptions,
+      for (final operation in standalonePlan.operations)
         operation.path: operation.content!,
     };
 
     const processes = LocalZfaProcessManager();
-    final report = await PooledCompilesCleanGate(
-      processes: processes,
-      workspace: temp,
-      concurrency: 1,
-      fixtureTimeout: const Duration(seconds: 240),
-    ).run([CompilesCleanFixture(name: 'intent_test', files: files)]);
+    final report =
+        await PooledCompilesCleanGate(
+          processes: processes,
+          workspace: temp,
+          concurrency: 1,
+          fixtureTimeout: const Duration(seconds: 240),
+        ).run([
+          CompilesCleanFixture(name: 'intent_test', files: files),
+          CompilesCleanFixture(
+            name: 'intent_test_standalone',
+            files: standaloneFiles,
+          ),
+        ]);
 
-    final outcome = report.outcomes.single;
-    expect(
-      outcome.pubGet?.exitCode,
-      0,
-      reason: 'dart pub get failed:\n${outcome.pubGet?.stderr}',
-    );
-    expect(
-      outcome.analyze?.exitCode,
-      0,
-      reason:
-          'emitted intent test does not compile:\n${outcome.analyze?.stdout}',
-    );
+    for (final outcome in report.outcomes) {
+      expect(
+        outcome.pubGet?.exitCode,
+        0,
+        reason:
+            '${outcome.name}: dart pub get failed:\n'
+            '${outcome.pubGet?.stderr}',
+      );
+      expect(
+        outcome.analyze?.exitCode,
+        0,
+        reason:
+            '${outcome.name}: emitted intent test does not compile:\n'
+            '${outcome.analyze?.stdout}',
+      );
+
+      // Compiling is not passing: the rows assert the real generated intent
+      // surface, so a wrong assertion must be red here, not green-by-analyzer.
+      final run = await processes.run(Platform.resolvedExecutable, const [
+        'test',
+      ], workingDirectory: outcome.project);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            '${outcome.name}: the emitted intent test does not pass:\n'
+            '${run.stdout}\n${run.stderr}',
+      );
+    }
     expect(report.passed, isTrue, reason: report.describe());
-
-    // Compiling is not passing: the rows assert the real generated intent
-    // surface, so a wrong assertion must be red here, not green-by-analyzer.
-    final run = await processes.run(Platform.resolvedExecutable, const [
-      'test',
-    ], workingDirectory: outcome.project);
-    expect(
-      run.exitCode,
-      0,
-      reason:
-          'the emitted intent test does not pass:\n'
-          '${run.stdout}\n${run.stderr}',
-    );
-  }, timeout: const Timeout(Duration(minutes: 5)));
+  }, timeout: const Timeout(Duration(minutes: 8)));
 
   test(
     'the emitted Flutter-harness test compiles AND passes under flutter_test',

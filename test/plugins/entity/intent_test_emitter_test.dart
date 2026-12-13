@@ -111,6 +111,62 @@ void main() {
     expect(content, contains("group('Ping'"));
     expect(content, contains('Ping.fromWire(intent.toWire())'));
     expect(content, contains('isA<Ping>()'));
+    // A concrete leaf's fromWire never reads the discriminator, so removing
+    // it still decodes: the rejection row would be a false failure.
+    expect(content, isNot(contains('wire.remove')));
+    expect(content, isNot(contains('isFalse')));
+  });
+
+  test('a dispatch root does not get its own round-trip row', () {
+    final content = emit([root, started, ended]);
+    expect(content, isNot(contains('isA<AgentSessionIntent>()')));
+    expect(content, contains('isA<SessionStarted>()'));
+  });
+
+  test('a declared subtype marks the root as dispatching even when the '
+      'subtype is not among the nodes', () {
+    const dispatchRoot = IntentTestTarget(
+      name: 'AgentSessionIntent',
+      root: 'AgentSessionIntent',
+      discriminator: 'kind',
+      declaresSubTypes: true,
+    );
+    final content = emit([dispatchRoot]);
+    expect(content, isNot(contains('isA<AgentSessionIntent>()')));
+    expect(content, contains("group('AgentSessionIntent'"));
+  });
+
+  test('a root that is not among the nodes does not throw', () {
+    const orphan = IntentTestTarget(
+      name: 'Attached',
+      root: 'SomeEntity',
+      discriminator: 'kind',
+      implementsType: 'SomeEntity',
+    );
+    final content = emit([orphan]);
+    expect(content, contains("group('SomeEntity'"));
+    expect(content, contains('Attached.fromWire(intent.toWire())'));
+    expect(content, isNot(contains('wire.remove')));
+  });
+
+  test('generated test names carry the leaf name', () {
+    final content = emit([root, started, ended]);
+    expect(
+      content,
+      contains('round-trips through the sealed root (SessionStarted)'),
+    );
+    expect(
+      content,
+      contains(
+        'declares its identity and replay classification (SessionStarted)',
+      ),
+    );
+    expect(
+      content,
+      contains(
+        'fromWire rejects a map without the discriminator (SessionEnded)',
+      ),
+    );
   });
 
   test('a dispatch node that is not a leaf gets no round-trip row', () {
