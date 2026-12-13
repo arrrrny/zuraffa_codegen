@@ -18,6 +18,11 @@ extension type const Capability(String name) {
   /// (zuraffa_codegen#532).
   static const Capability agentTools = Capability('agent_tools');
 
+  /// The `browser_rpc` capability: emitting the transport-neutral browser RPC
+  /// seam, its neutral catalog/dispatcher and its two transports
+  /// (zuraffa_codegen#632).
+  static const Capability browserRpc = Capability('browser_rpc');
+
   /// The `repository` capability: emitting repository contracts.
   static const Capability repository = Capability('repository');
 

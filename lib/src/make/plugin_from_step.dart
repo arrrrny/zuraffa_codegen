@@ -24,6 +24,7 @@ import '../core/builder/shared/entity_key.dart';
 import '../core/builder/shared/naming.dart';
 import '../core/plugin_system/plugin_interface.dart';
 import '../plugins/agent_tools/agent_tools_plugin.dart';
+import '../plugins/browser_rpc/browser_rpc_plugin.dart';
 import '../plugins/cache/cache_plugin.dart';
 import '../plugins/controller/controller_plugin.dart';
 import '../plugins/datasource/datasource_plugin.dart';
@@ -75,6 +76,8 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
       return UseCasePlugin(usecases: [_useCaseSpec(step)], root: root);
     case 'agent_tools':
       return AgentToolsPlugin(packs: [_agentToolPack(step)]);
+    case 'browser_rpc':
+      return BrowserRpcPlugin(spec: _browserRpcSpec(step));
     case 'state':
       final feature = _trimmed(step.spec['feature']);
       return StatePlugin(
@@ -164,6 +167,78 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
   }
 }
 
+/// The browser RPC declaration [step] carries, or exit `2`.
+///
+/// The target is the capability family (`browser_rpc:BrowserRpc`); a spec's
+/// `capability` is the fallback when the step is untargeted, so both
+/// `zfa make browser_rpc:BrowserRpc --spec …` and
+/// `zfa make browser_rpc --spec '{"capability":"BrowserRpc", …}'` work.
+BrowserRpcSpec _browserRpcSpec(MakeStep step) {
+  final capability =
+      step.target ?? _trimmed(step.spec['capability']) ?? 'Example';
+  final methods = <BrowserRpcMethodSpec>[];
+  final rawMethods = step.spec['methods'];
+  if (rawMethods is List) {
+    for (final raw in rawMethods) {
+      if (raw is! Map) {
+        throw CliUsageException(
+          'step "${step.label}" has a method that is not a JSON object',
+        );
+      }
+      final method = Map<String, Object?>.from(raw);
+      final name = _trimmed(method['name']);
+      if (name == null) {
+        throw CliUsageException(
+          'step "${step.label}" has a method with no name',
+        );
+      }
+      methods.add(
+        BrowserRpcMethodSpec(
+          name: name,
+          description: _trimmed(method['description']) ?? '',
+          arguments: _browserRpcArguments(step, method['arguments']),
+          inputSchema: method['inputSchema'] is Map
+              ? Map<String, Object?>.from(method['inputSchema'] as Map)
+              : null,
+          mutability: _trimmed(method['mutability']) ?? 'readOnly',
+          risk: _trimmed(method['risk']) ?? 'low',
+          requiredCapabilities: _stringList(method['requiredCapabilities']),
+          resultContract: _trimmed(method['resultContract']) ?? 'Object?',
+        ),
+      );
+    }
+  }
+  return BrowserRpcSpec(
+    capability: capability,
+    version: _trimmed(step.spec['version']) ?? '1.0.0',
+    methods: methods,
+    transports: _stringList(step.spec['transports']).isEmpty
+        ? const ['embedded', 'bridge']
+        : _stringList(step.spec['transports']),
+  );
+}
+
+/// The argument list of one browser RPC method.
+List<BrowserRpcArgumentSpec> _browserRpcArguments(MakeStep step, Object? raw) {
+  if (raw is! List) return const [];
+  return [
+    for (final entry in raw)
+      if (entry is Map)
+        BrowserRpcArgumentSpec(
+          name: _trimmed(entry['name']) ?? '',
+          type: _trimmed(entry['type']) ?? 'Object?',
+          required: entry['required'] is bool
+              ? entry['required'] as bool
+              : true,
+          description: _trimmed(entry['description']) ?? '',
+        )
+      else
+        throw CliUsageException(
+          'step "${step.label}" has an argument that is not a JSON object',
+        ),
+  ];
+}
+
 /// The package name a `package:` step declares, or exit `2`.
 ///
 /// The name is user input with two sinks: a Dart class name (`_pascal`) and a
@@ -209,6 +284,19 @@ Map<String, Object?> defaultSpecFor(MakeStep step) => switch (step.plugin) {
   'repository' => const {},
   'usecase' => const {},
   'agent_tools' => const {},
+  'browser_rpc' => const {
+    'capability': 'Example',
+    'version': '1.0.0',
+    'methods': [
+      {
+        'name': 'ping',
+        'description': 'A default capability.',
+        'mutability': 'readOnly',
+        'risk': 'low',
+        'resultContract': 'Object?',
+      },
+    ],
+  },
   'state' => const {},
   'di' => const {},
   _ => const {},

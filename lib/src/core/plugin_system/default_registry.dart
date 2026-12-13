@@ -11,6 +11,7 @@ library;
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_registry.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/i18n_patterns.dart';
 import 'package:zuraffa_codegen/src/plugins/agent_tools/agent_tools_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/browser_rpc/browser_rpc_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/cache/cache_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/controller/controller_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/datasource/datasource_plugin.dart';
@@ -41,6 +42,7 @@ PluginRegistry zfaDefaultRegistry() {
     EntityPlugin(entities: const []),
     UseCasePlugin(usecases: const []),
     AgentToolsPlugin(packs: const []),
+    BrowserRpcPlugin(spec: const BrowserRpcSpec(capability: 'Example')),
     RepositoryPlugin(entities: const []),
     DataSourcePlugin(dataSources: const []),
     ServicePlugin(services: const []),

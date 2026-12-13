@@ -13,6 +13,7 @@ void main() {
           'entity',
           'usecase',
           'agent_tools',
+          'browser_rpc',
           'repository',
           'datasource',
           'service',
@@ -44,6 +45,7 @@ void main() {
       // package's DFS discovery order. A change here is golden-affecting.
       const expected = [
         'agent_tools',
+        'browser_rpc',
         'entity',
         'cache',
         'di',
