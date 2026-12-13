@@ -1,3 +1,40 @@
+## [8.0.0-dev.36] - 2026-12-13
+
+### Changed
+
+- **Emits against `zuraffa_core` 8.0.0-dev.36 and `zorphy` / `zorphy_annotation`
+  3.8.0.** The generator's own pins move with the line, and the emitted surface
+  follows the two zorphy fixes: a `@ZorphyValue`'s `fromTrusted` snapshots its
+  collection fields with `<Type>.unmodifiable(...)` (zorphy #1040), and a generic
+  `T` carrying a `List` / `Set` / `Map` encodes instead of throwing (zorphy
+  #1039).
+- **The route axis is emitted against the kernel's navigation ports (#551).**
+  `<View>Route` is built from `ZfaRoute`, `ZfaRouteParams`, `ZfaRouteGuard` and
+  `ZfaRouteState`, with observers and DI wired through `GoRouterNavigationAdapter`
+  — the self-host axis list no longer names a `route` axis of its own, and its
+  `--axes` help text and the axis count are now derived from
+  `SelfHostAxis.ordered`, so a help string can no longer advertise an axis the
+  CLI refuses.
+- **DI emits `AppCompositionFactory` and a two-phase `ZfaModule` bootstrap
+  (#552).** `GetItContainerAdapter` is deleted. Where the resolved kernel already
+  ships `ZfaModule` / `ZfaBootstrapBuilder` (dev.34+), the emitted bootstrap
+  inherits that contract instead of declaring a second one — the collision that
+  made every consumer importing both the generated library and `durable.dart`
+  fail — and phase 2 (`configure`) now runs between descriptor registration and
+  store construction. A module reaction registrar whose classifier channel this
+  bootstrap cannot drive is refused with
+  `bootstrap.module_classifier_unsupported` rather than silently dropped.
+- **A non-`.dart` test-list artifact is evidence-less, not a parse crash
+  (#577).** `runAudit` reports a typed `MED` finding for an existing non-Dart
+  evidence path, and `dartTestAsserts` parses with `throwIfDiagnostics: false`.
+
+### Fixed
+
+- The stale `coreVersion` stamp in `di_bootstrap_self_host_test`'s compiles-clean
+  gate resolved a fixed `8.0.0-dev.6` while compiling against dev.35; it now reads
+  `resolvedCoreVersion()`, so the gate measures the line the generator pinned
+  (the same defect #583 fixed elsewhere).
+
 ## [8.0.0-dev.35] - 2026-12-13
 
 ### Changed
