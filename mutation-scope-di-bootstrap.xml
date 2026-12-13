@@ -15,7 +15,9 @@
 
   Run it by hand with
 
-      bash scripts/mutation_secondary.sh --manifest mutation-scope-di-bootstrap.xml
+      bash scripts/mutation_secondary.sh
+
+  with its manifest flag set to `mutation-scope-di-bootstrap.xml`.
 
   The test command covers the paired tests of every targeted file, so a
   surviving mutant means a behaviour no test asserts.

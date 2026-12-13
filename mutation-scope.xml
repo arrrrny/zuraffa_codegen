@@ -6,7 +6,7 @@
   (ZCG-005..ZCG-013) widens <target> as its emitters land with paired tests.
   ZCG-005 (issue #39) adds the domain & data layer factories and plugins: the
   two-axis Entity/UseCase/Repository->DataSource & Service->Provider emitters.
-  The gate is fail-closed: --strict succeeds only at survivedCount == 0.
+  The gate is fail-closed: strict mode succeeds only at survivedCount == 0.
 
   The pattern & shared reference builders are intentionally not listed as
   targets: they declare no `==`/`!=`/boolean operator for a mutant to flip, so

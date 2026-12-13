@@ -389,4 +389,34 @@ esac
     expect(result.stdout, contains('mutation survivor: lib/b.dart:2'));
     expect(exists('gh-state/created-titles.txt'), isFalse);
   });
+
+  test('every committed manifest is well-formed XML for the shard step', () {
+    // The nightly lane generates a shard by parsing the committed manifest with
+    // ElementTree. A `--` inside an XML comment is invalid XML, which killed
+    // every GraphQL shard with a ParseError (issue #585). These files declare an
+    // XML version, so they must survive the strict parse, not only
+    // mutation_test's lenient one.
+    final manifests =
+        Directory('.')
+            .listSync()
+            .whereType<File>()
+            .map((file) => file.uri.pathSegments.last)
+            .where((name) => RegExp(r'^mutation-.*\.xml$').hasMatch(name))
+            .toList()
+          ..sort();
+    expect(manifests, isNotEmpty, reason: 'no mutation manifest at the root');
+
+    for (final manifest in manifests) {
+      final result = Process.runSync('python3', [
+        '-c',
+        'import sys, xml.etree.ElementTree as ET; ET.parse(sys.argv[1])',
+        manifest,
+      ]);
+      expect(
+        result.exitCode,
+        0,
+        reason: '$manifest is not well-formed XML: ${result.stderr}',
+      );
+    }
+  });
 }
