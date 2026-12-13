@@ -595,6 +595,7 @@ final class DiBootstrapFactory {
         _startSyncWorkerMethod(),
         _sortModulesMethod(),
         _moduleFailureMethod(),
+        _teardownModulesMethod(),
         _disposeMethod(),
       ]);
   });
@@ -1126,6 +1127,11 @@ final class DiBootstrapFactory {
       // sweep can use them.
       '  for (final module in orderedModules) {',
       '    try {',
+      // The module joins the teardown list BEFORE its start result is
+      // checked: a start that returns Err or throws may still have acquired
+      // resources, and `stop()` is idempotent and safe after a partial start
+      // (zuraffa_core#291, issue #597).
+      '      startedModules.add(module);',
       '      final started = await module.start(effectiveContext);',
       '      if (started.isErr) {',
       '        throw started.errorOrNull!;',
@@ -1135,17 +1141,9 @@ final class DiBootstrapFactory {
         '      final failure = AppFailure.from(error, stackTrace, failureClassifier);'
       else
         '      final failure = AppFailure.from(error, stackTrace);',
-      '      for (final startedModule in startedModules.reversed) {',
-      '        try {',
-      '          await startedModule.stop();',
-      '        } on Object {',
-      '          // Isolated: one failing stop must not skip the rest.',
-      '        }',
-      '      }',
-      '      await closeStorage();',
+      '      await _teardownModules(startedModules, closeStorage);',
       '      return Err<${spec.className}, AppFailure>(failure);',
       '    }',
-      '    startedModules.add(module);',
       '  }',
       '  switch (recovery) {',
       '    case RecoverOnStartupPolicy():',
@@ -1307,14 +1305,7 @@ final class DiBootstrapFactory {
       '    ),',
       '  );',
       '} on Object catch (error, stackTrace) {',
-      '  for (final startedModule in startedModules.reversed) {',
-      '    try {',
-      '      await startedModule.stop();',
-      '    } on Object {',
-      '      // Isolated: one failing stop must not skip the rest.',
-      '    }',
-      '  }',
-      '  await closeStorage();',
+      '  await _teardownModules(startedModules, closeStorage);',
       '  return Err<${spec.className}, AppFailure>(',
       if (hasModuleContract)
         '    AppFailure.from(error, stackTrace, failureClassifier),'
@@ -1578,6 +1569,39 @@ final class DiBootstrapFactory {
         '      \'only existing ids in dependsOn.\',\n'
         '  code: code,\n'
         ');',
+      );
+  });
+
+  /// Stops every module in [startedModules] in reverse start order, then
+  /// releases the single-owner storage lock.
+  ///
+  /// ONE helper for both failure paths (a module start failure and a later
+  /// wiring failure): the teardown cannot drift between the two catches, and
+  /// the module whose `start()` failed is in the list, so its partial
+  /// resources are released too (issue #597).
+  Method _teardownModulesMethod() => Method((m) {
+    m
+      ..docs.add(
+        '/// Stops every started module in reverse order, isolating a failing\n'
+        '/// stop, then releases the single-owner storage lock.',
+      )
+      ..name = '_teardownModules'
+      ..static = true
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..requiredParameters.add(_param('startedModules', 'List<ZfaModule>'))
+      ..requiredParameters.add(
+        _param('closeStorage', 'Future<void> Function()'),
+      )
+      ..body = const Code(
+        'for (final startedModule in startedModules.reversed) {\n'
+        '  try {\n'
+        '    await startedModule.stop();\n'
+        '  } on Object {\n'
+        '    // Isolated: one failing stop must not skip the rest.\n'
+        '  }\n'
+        '}\n'
+        'await closeStorage();',
       );
   });
 
