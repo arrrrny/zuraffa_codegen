@@ -156,7 +156,11 @@ void main() {
             name: 'browser_resize',
             description: 'Resize.',
             arguments: [
-              BrowserRpcArgumentSpec(name: 'width', type: 'int', required: false),
+              BrowserRpcArgumentSpec(
+                name: 'width',
+                type: 'int',
+                required: false,
+              ),
               BrowserRpcArgumentSpec(name: 'height', type: 'int'),
             ],
           ),
@@ -302,47 +306,55 @@ void main() {
       expect(result.isValid, isFalse);
     });
 
-    test('rejects an argument that is a keyword or the generated ctx', () async {
-      for (final reserved in const ['ctx', 'for']) {
-        final plugin = BrowserRpcPlugin(
-          spec: BrowserRpcSpec(
-            capability: 'BrowserRpc',
-            methods: [
-              BrowserRpcMethodSpec(
-                name: 'browser_focus',
-                description: 'Focus.',
-                arguments: [
-                  BrowserRpcArgumentSpec(name: reserved, type: 'String'),
-                ],
-              ),
-            ],
-          ),
-        );
-        final result = await plugin.validate(
-          PluginContext(generation: context(), capabilities: const {}),
-        );
-        expect(result.isValid, isFalse, reason: reserved);
-      }
-    });
+    test(
+      'rejects an argument that is a keyword or the generated ctx',
+      () async {
+        for (final reserved in const ['ctx', 'for']) {
+          final plugin = BrowserRpcPlugin(
+            spec: BrowserRpcSpec(
+              capability: 'BrowserRpc',
+              methods: [
+                BrowserRpcMethodSpec(
+                  name: 'browser_focus',
+                  description: 'Focus.',
+                  arguments: [
+                    BrowserRpcArgumentSpec(name: reserved, type: 'String'),
+                  ],
+                ),
+              ],
+            ),
+          );
+          final result = await plugin.validate(
+            PluginContext(generation: context(), capabilities: const {}),
+          );
+          expect(result.isValid, isFalse, reason: reserved);
+        }
+      },
+    );
 
-    test('rejects a normalized invokeName that collides or is reserved', () async {
-      const colliding = BrowserRpcSpec(
-        capability: 'BrowserRpc',
-        methods: [
-          BrowserRpcMethodSpec(name: 'a_b', description: 'One.'),
-          BrowserRpcMethodSpec(name: 'aB', description: 'Two.'),
-        ],
-      );
-      const shadowing = BrowserRpcSpec(
-        capability: 'BrowserRpc',
-        methods: [BrowserRpcMethodSpec(name: 'invoke_', description: 'Shadow.')],
-      );
-      for (final invalid in const [colliding, shadowing]) {
-        final result = await BrowserRpcPlugin(spec: invalid).validate(
-          PluginContext(generation: context(), capabilities: const {}),
+    test(
+      'rejects a normalized invokeName that collides or is reserved',
+      () async {
+        const colliding = BrowserRpcSpec(
+          capability: 'BrowserRpc',
+          methods: [
+            BrowserRpcMethodSpec(name: 'a_b', description: 'One.'),
+            BrowserRpcMethodSpec(name: 'aB', description: 'Two.'),
+          ],
         );
-        expect(result.isValid, isFalse);
-      }
-    });
+        const shadowing = BrowserRpcSpec(
+          capability: 'BrowserRpc',
+          methods: [
+            BrowserRpcMethodSpec(name: 'invoke_', description: 'Shadow.'),
+          ],
+        );
+        for (final invalid in const [colliding, shadowing]) {
+          final result = await BrowserRpcPlugin(spec: invalid).validate(
+            PluginContext(generation: context(), capabilities: const {}),
+          );
+          expect(result.isValid, isFalse);
+        }
+      },
+    );
   });
 }
