@@ -537,6 +537,10 @@ final class DiBootstrapFactory {
       ..fields.add(_finalField('startupReport', 'ZfaStartupReport'))
       ..fields.add(_finalField('syncTransport', 'ZfaSyncTransport?'))
       ..fields.add(_finalField('cachePolicy', 'CachePolicy?'))
+      ..fields.addAll(<Field>[
+        if (kernelShipsModuleContract(coreVersion))
+          _finalField('failureClassifier', 'ZfaFailureClassifier<AppFailure>?'),
+      ])
       ..constructors.add(
         Constructor((c) {
           c
@@ -563,6 +567,8 @@ final class DiBootstrapFactory {
               _namedThis('startupReport'),
               _namedThis('syncTransport'),
               _namedThis('cachePolicy'),
+              if (kernelShipsModuleContract(coreVersion))
+                _namedThis('failureClassifier'),
               Parameter((p) {
                 p
                   ..name = 'startedModules'
@@ -994,26 +1000,26 @@ final class DiBootstrapFactory {
       if (hasModuleContract) ...[
         // Phase 2 (pre-store): a module contributes store adapters, failure
         // classifiers and reaction registrars before the store is constructed, so
-        // hydration loads through the adapter the module registered and its
+        // hydration loads through the adapter the module registered, raw errors
+        // normalize through the composed host classifier chain, and its
         // reactions are on the bus.
         'final moduleBuilder = ZfaBootstrapBuilder();',
         'for (final module in orderedModules) {',
         '  module.configure(moduleBuilder);',
         '}',
-        // The classifier channel has no consumer in this bootstrap: the kernel
-        // collects the chain for hosts that own one. Dropping a module's
-        // classifiers silently would be an invisible no-op, so refuse and name the
-        // fix instead.
-        'if (moduleBuilder.failureClassifiers.isNotEmpty) {',
-        '  return Err<${spec.className}, AppFailure>(',
-        '    AppFailure.policyDenied(',
-        "      message: 'A module registered a failure classifier, but this '",
-        "          'bootstrap owns no classifier chain; register it on the host '",
-        "          'chain instead',",
-        "      code: 'bootstrap.module_classifier_unsupported',",
-        '    ),',
-        '  );',
-        '}',
+        'final ZfaFailureClassifier<AppFailure>? failureClassifier =',
+        '    moduleBuilder.failureClassifiers.isEmpty',
+        '        ? null',
+        '        : ZfaChainedFailureClassifier<AppFailure>(',
+        '            moduleBuilder.failureClassifiers',
+        '                .map(',
+        '                  (classifier) => ZfaCallbackFailureClassifier<AppFailure>(',
+        '                    (error, stackTrace) =>',
+        '                        classifier(error, stackTrace ?? StackTrace.empty),',
+        '                  ),',
+        '                )',
+        '                .toList(growable: false),',
+        '          );',
       ],
       'late final ZfaTaskStorage taskStorage;',
       'late final ZfaIdempotencyStorage idempotencyStorage;',
@@ -1056,7 +1062,10 @@ final class DiBootstrapFactory {
       '} on Object catch (error, stackTrace) {',
       '  await closeStorage();',
       '  return Err<${spec.className}, AppFailure>(',
-      '    AppFailure.from(error, stackTrace),',
+      if (hasModuleContract)
+        '    AppFailure.from(error, stackTrace, failureClassifier),'
+      else
+        '    AppFailure.from(error, stackTrace),',
       '  );',
       '}',
       'final startedModules = <ZfaModule>[];',
@@ -1122,7 +1131,10 @@ final class DiBootstrapFactory {
       '        throw started.errorOrNull!;',
       '      }',
       '    } on Object catch (error, stackTrace) {',
-      '      final failure = AppFailure.from(error, stackTrace);',
+      if (hasModuleContract)
+        '      final failure = AppFailure.from(error, stackTrace, failureClassifier);'
+      else
+        '      final failure = AppFailure.from(error, stackTrace);',
       '      for (final startedModule in startedModules.reversed) {',
       '        try {',
       '          await startedModule.stop();',
@@ -1290,6 +1302,7 @@ final class DiBootstrapFactory {
       '      startupReport: startupReport,',
       '      syncTransport: sync,',
       '      cachePolicy: cache,',
+      if (hasModuleContract) '      failureClassifier: failureClassifier,',
       '      closeStorage: closeStorage,',
       '    ),',
       '  );',
@@ -1303,7 +1316,10 @@ final class DiBootstrapFactory {
       '  }',
       '  await closeStorage();',
       '  return Err<${spec.className}, AppFailure>(',
-      '    AppFailure.from(error, stackTrace),',
+      if (hasModuleContract)
+        '    AppFailure.from(error, stackTrace, failureClassifier),'
+      else
+        '    AppFailure.from(error, stackTrace),',
       '  );',
       '}',
     ];
