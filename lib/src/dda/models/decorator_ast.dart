@@ -5,6 +5,10 @@
 /// every later stage (dispatch, emission, commit) consumes only this model.
 library;
 
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+part 'decorator_ast.zorphy.dart';
+
 /// The kind of declaration a [DecoratorAST] node describes.
 enum DecoratorKind { classDeclaration, function, method }
 
@@ -29,8 +33,9 @@ class DecoratorAnnotation {
 }
 
 /// One field of an annotated class, as the scanner read it.
-class DecoratorField {
-  const DecoratorField({required this.name, required this.type});
+@ZorphyValue()
+class $DecoratorField {
+  const $DecoratorField({required this.name, required this.type});
 
   /// The field's source name.
   final String name;
@@ -101,8 +106,9 @@ class DecoratorAST {
 }
 
 /// One parameter of a [DecoratorMethod], as the scanner read it.
-class DecoratorParameter {
-  const DecoratorParameter({
+@ZorphyValue()
+class $DecoratorParameter {
+  const $DecoratorParameter({
     required this.name,
     required this.type,
     required this.position,

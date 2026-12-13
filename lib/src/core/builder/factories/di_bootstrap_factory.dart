@@ -19,7 +19,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
-import 'package:meta/meta.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart' hide Field;
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import '../../../version.dart';
@@ -32,6 +32,8 @@ import '../shared/kernel_barrels.dart';
 import '../shared/naming.dart' as naming;
 import 'durable_storage_factory.dart';
 
+part 'di_bootstrap_factory.zorphy.dart';
+
 /// The two DI & bootstrap artifacts the package emitter plans.
 enum DiArtifact {
   /// Typed service locator container.
@@ -43,9 +45,10 @@ enum DiArtifact {
 
 /// One durable use case the emitted bootstrap instantiates and registers.
 @immutable
-final class DurableUseCaseBindingSpec {
+@ZorphyValue()
+class $DurableUseCaseBindingSpec {
   /// Creates a binding for the use case named [useCaseName].
-  const DurableUseCaseBindingSpec({
+  const $DurableUseCaseBindingSpec({
     required this.useCaseName,
     required this.fieldName,
     required this.importUri,
@@ -70,7 +73,10 @@ final class DurableUseCaseBindingSpec {
   /// parameter name and valued as a Dart expression over `initialize`'s
   /// external dependencies.
   final Map<String, String> constructorArgs;
+}
 
+/// The derived names a [DurableUseCaseBindingSpec] carries.
+extension DurableUseCaseBindingNames on DurableUseCaseBindingSpec {
   /// The emitted class name: [useCaseName] with exactly one `UseCase` suffix.
   ///
   /// Shares the `naming.dart` rule (`useCaseClassName`) with the plugin
@@ -89,9 +95,10 @@ final class DurableUseCaseBindingSpec {
 
 /// One supervised intent the emitted bootstrap binds to the supervisor.
 @immutable
-final class SupervisedIntentBindingSpec {
+@ZorphyValue()
+class $SupervisedIntentBindingSpec {
   /// Creates a binding of [useCaseType] under [intentName].
-  const SupervisedIntentBindingSpec({
+  const $SupervisedIntentBindingSpec({
     required this.intentName,
     required this.intentType,
     required this.outputType,
@@ -121,9 +128,10 @@ final class SupervisedIntentBindingSpec {
 
 /// One reaction the emitted bootstrap registers on its [ZfaReactionBus].
 @immutable
-final class ReactionBindingSpec {
+@ZorphyValue()
+class $ReactionBindingSpec {
   /// Creates a reaction binding.
-  const ReactionBindingSpec({
+  const $ReactionBindingSpec({
     required this.inputType,
     required this.outputType,
     required this.reactionId,
