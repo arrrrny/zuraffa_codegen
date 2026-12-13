@@ -443,8 +443,13 @@ void _writeClaimTaskTypes(Directory app) {
         '  final String taskId;\n'
         '  final String ownerId;\n'
         '\n'
-        '  Map<String, Object?> toWire() =>\n'
+        '  @override\n'
+        '  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>\n'
         "      <String, Object?>{'taskId': taskId, 'ownerId': ownerId};\n"
+        '\n'
+        '  @override\n'
+        '  String intentDigest() =>\n'
+        "      ZorphyIntentDigest.compute('ClaimTaskIntent', toWire());\n"
         '\n'
         '  static ZorphyBoundaryResult<ClaimTaskIntent> fromWire(\n'
         '    Map<String, Object?> wire, {\n'
@@ -467,7 +472,8 @@ void _writeClaimTaskTypes(Directory app) {
         '  final String id;\n'
         '  final String title;\n'
         '\n'
-        '  Map<String, Object?> toWire() =>\n'
+        '  @override\n'
+        '  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>\n'
         "      <String, Object?>{'id': id, 'title': title};\n"
         '\n'
         '  static ZorphyBoundaryResult<PoolTask> fromWire(\n'
@@ -539,7 +545,13 @@ Directory _consumerPackage(Directory coreRoot, {List<String>? only}) {
           '\n'
           '  final String id;\n'
           '\n'
-          '  Map<String, Object?> toWire() => <String, Object?>{\'id\': id};\n'
+          '  @override\n'
+          '  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>\n'
+          "      <String, Object?>{'id': id};\n"
+          '\n'
+          '  @override\n'
+          '  String intentDigest() =>\n'
+          "      ZorphyIntentDigest.compute('RefreshListingIntent', toWire());\n"
           '\n'
           '  static ZorphyBoundaryResult<RefreshListingIntent> fromWire(\n'
           '    Map<String, Object?> wire, {\n'
@@ -612,7 +624,13 @@ Directory _consumerPackage(Directory coreRoot, {List<String>? only}) {
           '\n'
           '  final String url;\n'
           '\n'
-          '  Map<String, Object?> toWire() => <String, Object?>{\'url\': url};\n'
+          '  @override\n'
+          '  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>\n'
+          "      <String, Object?>{'url': url};\n"
+          '\n'
+          '  @override\n'
+          '  String intentDigest() =>\n'
+          "      ZorphyIntentDigest.compute('NavigateUrlIntent', toWire());\n"
           '\n'
           '  static ZorphyBoundaryResult<NavigateUrlIntent> fromWire(\n'
           '    Map<String, Object?> wire, {\n'
