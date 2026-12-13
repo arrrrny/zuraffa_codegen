@@ -34,12 +34,22 @@ class StatePlugin extends ZuraffaCodegenPlugin {
   ///
   /// [target] names the entity the state pair is built for; when set, [plan]
   /// emits the colocated `_domain_state.zfa.dart` / `_ui_state.zfa.dart` parts
-  /// under the feature directory. Without it the plugin is the registry's
-  /// catalog-only entry and plans nothing.
-  StatePlugin({this.target, this.entityPath});
+  /// under the feature directory. [feature] overrides the directory stem the
+  /// pair is colocated in, so a `controller` / `presenter` / `view` step's
+  /// `feature` override and the state pair land in the same directory. Without
+  /// a target the plugin is the registry's catalog-only entry and plans
+  /// nothing.
+  StatePlugin({this.target, this.entityPath, this.feature});
 
   /// The entity the state pair is built for, e.g. `'Product'`.
   final String? target;
+
+  /// The feature directory stem, e.g. `product`.
+  ///
+  /// Defaults to the snake-case entity name; a step's `feature` override is
+  /// threaded through here so the state pair is written beside the controller
+  /// / view that import it.
+  final String? feature;
 
   /// The entity library this state pair imports, relative to the package root.
   ///
@@ -72,7 +82,10 @@ class StatePlugin extends ZuraffaCodegenPlugin {
   Future<GenerationPlan> plan(GenerationContext context) async {
     final entity = target;
     if (entity == null) return const GenerationPlan();
-    final feature = VpcFeature(entity: entity, feature: snakeCase(entity));
+    final feature = VpcFeature(
+      entity: entity,
+      feature: this.feature ?? snakeCase(entity),
+    );
     final files = buildFiles(feature, directory: featureDirectory(feature));
     return GenerationPlan(
       operations: [
@@ -156,8 +169,10 @@ class StatePlugin extends ZuraffaCodegenPlugin {
   }
 
   /// The feature directory the state pair is colocated in.
-  static String featureDirectory(VpcFeature feature) =>
-      'lib/src/features/${feature.feature}';
+  ///
+  /// Delegates to [VpcFeature.directory] so the state pair and every sibling
+  /// VPC artifact of the feature resolve the same path from the same field.
+  static String featureDirectory(VpcFeature feature) => feature.directory;
 
   /// Emits the domain-state class as a standalone compilation unit.
   String emitDomainState(VpcFeature feature, {String? directory}) =>

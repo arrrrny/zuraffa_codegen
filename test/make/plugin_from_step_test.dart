@@ -1374,7 +1374,7 @@ void main() {
       final operation = plan.operations.single;
       expect(operation.path, 'lib/src/features/product/product_view.zfa.dart');
       expect(operation.content, contains('class ProductView'));
-      expect(operation.content, contains('activeSliceSlice'));
+      expect(operation.content, contains('get activeSlice'));
     });
 
     test('a presenter step plans the presenter for its feature', () async {
@@ -1420,6 +1420,9 @@ void main() {
             'path': '/tasks/:id',
             'pathParameters': {'id': 'String'},
             'guards': ['AuthGuard'],
+            'guardImports': {
+              'AuthGuard': 'package:pool_task/guards/auth_guard.dart',
+            },
           },
         ),
       );
@@ -1434,6 +1437,117 @@ void main() {
         contains('final class PoolTaskViewRoute'),
       );
       expect(plan.operations[1].content, contains('AuthGuard'));
+      expect(
+        plan.operations[1].content,
+        contains("import 'package:pool_task/guards/auth_guard.dart';"),
+      );
+    });
+
+    test('a route guard without its import is a usage error', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'route',
+            target: 'PoolTask',
+            spec: const {
+              'guards': ['AuthGuard'],
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains('AuthGuard'), contains('guardImports')),
+          ),
+        ),
+      );
+    });
+
+    test(
+      'an intent without a slice defaults to the UiState active slice',
+      () async {
+        final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+        addTearDown(() => temp.deleteSync(recursive: true));
+        final plugin = pluginFromStep(
+          MakeStep(
+            plugin: 'view',
+            target: 'Product',
+            spec: const {
+              'intents': [
+                {'name': 'LoadProduct'},
+              ],
+            },
+          ),
+        );
+        final plan = await plugin.plan(
+          GenerationContext.create(root: temp.path),
+        );
+        final content = plan.operations.single.content;
+        // `activeSlice` is a member of the emitted UiState; `<intent>Slice`
+        // would be a `copyWith` member it does not declare.
+        expect(content, contains('get activeSlice'));
+        expect(content, isNot(contains('loadProductSlice')));
+      },
+    );
+
+    test('a feature override that escapes the package is a usage error', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'view',
+            target: 'Product',
+            spec: const {'feature': '../../..'},
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('safe path segment'),
+          ),
+        ),
+      );
+    });
+
+    test('an intent name that is not an identifier is a usage error', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'controller',
+            target: 'Product',
+            spec: const {
+              'intents': [
+                {'name': 'Load; drop table'},
+              ],
+            },
+          ),
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('not a Dart identifier'),
+          ),
+        ),
+      );
+    });
+
+    test('a state step honours the feature override', () async {
+      final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'state',
+          target: 'Product',
+          spec: const {'feature': 'catalog'},
+        ),
+      );
+      final plan = await plugin.plan(GenerationContext.create(root: temp.path));
+      expect(plan.operations.map((operation) => operation.path), [
+        'lib/src/features/catalog/catalog_domain_state.zfa.dart',
+        'lib/src/features/catalog/catalog_ui_state.zfa.dart',
+      ]);
     });
 
     test('an entity-shaped step without a target is a usage error', () {

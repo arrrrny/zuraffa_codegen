@@ -57,9 +57,9 @@ void main() {
     test('exposes one AsyncSlice getter per distinct slice', () {
       final source = ViewPlugin().emitView(feature);
 
-      expect(source, contains('AsyncSlice<Product> get activeSliceSlice'));
+      expect(source, contains('AsyncSlice<Product> get activeSlice'));
       // Two intents settle the SAME slice: it is exposed once, not twice.
-      expect(RegExp('get activeSliceSlice').allMatches(source).length, 1);
+      expect(RegExp('get activeSlice').allMatches(source).length, 1);
     });
 
     test(
