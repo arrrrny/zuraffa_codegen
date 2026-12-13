@@ -99,6 +99,44 @@ void main() {
         }),
         throwsA(isA<FormatException>()),
       );
+      expect(
+        () => parse({
+          'package': {
+            'name': 'ledger',
+            'plugins': ['di', '   '],
+          },
+        }),
+        throwsA(isA<FormatException>()),
+        reason: 'a whitespace-only plugin id is empty after trimming',
+      );
+    });
+
+    test('trims the mode and every plugin id', () {
+      final manifest = parse({
+        'package': {
+          'name': 'ledger',
+          'mode': ' zfa.package_mode ',
+          'plugins': [' di ', ' mock '],
+        },
+      });
+
+      expect(manifest.mode, 'zfa.package_mode');
+      expect(manifest.plugins, ['di', 'mock']);
+    });
+
+    test('the unknown-key message names the whole expected key set', () {
+      expect(
+        () => parse({
+          'package': {'name': 'ledger', 'modee': 'x'},
+        }),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('(expected one of name|mode|plugins)'),
+          ),
+        ),
+      );
     });
   });
 

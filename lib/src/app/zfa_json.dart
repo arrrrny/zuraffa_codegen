@@ -141,12 +141,8 @@ final class ZfaJsonMigration {
       final defaults = plugins['defaults'];
       if (defaults is Map) {
         for (final entry in defaults.entries) {
-          if (entry.value is bool) {
-            if (entry.value as bool) {
-              enabled.add('${entry.key}');
-            } else {
-              enabled.remove('${entry.key}');
-            }
+          if (entry.value is bool && (entry.value as bool)) {
+            enabled.add('${entry.key}');
           }
         }
       }
