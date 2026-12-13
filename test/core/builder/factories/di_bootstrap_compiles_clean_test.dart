@@ -78,10 +78,14 @@ final class CheckoutInput implements ZorphyIntentBase {
   @override
   int get hashCode => Object.hash(orderId, cents);
 
-  Map<String, Object?> toWire() => <String, Object?>{
-    'orderId': orderId,
-    'cents': cents,
-  };
+  // `zorphy_annotation` 3.7.0 declares the wire encoder on the archetype base
+  // with the recursion policy a generic hop forwards, and gives every intent a
+  // canonical digest over its own name and payload.
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'orderId': orderId, 'cents': cents};
+
+  String intentDigest() =>
+      ZorphyIntentDigest.compute('CheckoutInput', toWire());
 
   static ZorphyBoundaryResult<CheckoutInput> fromWire(
     Map<String, Object?> wire, {
@@ -130,7 +134,11 @@ final class SyncCatalogIntent implements ZorphyIntentBase {
 
   final String region;
 
-  Map<String, Object?> toWire() => <String, Object?>{'region': region};
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'region': region};
+
+  String intentDigest() =>
+      ZorphyIntentDigest.compute('SyncCatalogIntent', toWire());
 
   static ZorphyBoundaryResult<SyncCatalogIntent> fromWire(
     Map<String, Object?> wire, {
@@ -195,6 +203,10 @@ final class Widget implements ZorphyEntityBase<String> {
   final String id;
 
   final String name;
+
+  // The archetype base's wire encoder (3.7.0), writing this entity's payload.
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'id': id, 'name': name};
 }
 
 Object? _idOf(Widget widget) => widget.id;

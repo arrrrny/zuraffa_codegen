@@ -1105,6 +1105,13 @@ import 'package:di_bootstrap_compiles/src/di/zuraffa_bootstrap.dart';
 final class _PingIntent implements ZorphyIntentBase {
   const _PingIntent(this.n);
   final int n;
+
+  // `zorphy_annotation` 3.7.0 requires the entity wire encoder on the archetype
+  // base and a canonical digest on every intent.
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>
+      <String, Object?>{'n': n};
+
+  String intentDigest() => ZorphyIntentDigest.compute('PingIntent', toWire());
 }
 
 final class _PingUseCase extends ZfaUseCase<_PingIntent, int> {
