@@ -265,6 +265,46 @@ void main() {
       },
     );
 
+    test('regenerating a changed artifact overwrites its receipt instead of '
+        'leaving stale drift', () async {
+      final root = Directory.systemTemp.createTempSync('zfa_pipeline_regen_');
+      addTearDown(() {
+        if (root.existsSync()) root.deleteSync(recursive: true);
+      });
+      final fs = _DiskFileSystem(root);
+      final pipeline = PreCommitPipeline(
+        archetypeValidator: _AcceptingArchetypeValidator(),
+      );
+
+      Future<PipelineOutcome> generate(String content) => pipeline.run(
+        plan: PlanBatch(
+          pluginLabel: 'entity',
+          operations: [PlannedFile(path: 'lib/a.zfa.dart', content: content)],
+        ),
+        fileSystem: fs,
+      );
+
+      final first = await generate('void a() {}\n');
+      final second = await generate('void a() { final x = 1; }\n');
+      expect(first.success, isTrue);
+      expect(second.success, isTrue);
+      // One stable name per artifact: the regeneration reused the path.
+      expect(second.receiptPaths, first.receiptPaths);
+
+      // A digest-named receipt would survive beside the new one and fail
+      // the drift phase forever (#727).
+      final report = await ProofChainRunner(root: root.path)
+          .runReport(projectRoot: root.path);
+      expect(
+        report.passed,
+        isTrue,
+        reason: report.diagnostics
+            .map((d) => '${d.code} ${d.filePath}')
+            .join('\n'),
+      );
+      expect(report.exitCode, ProofChainRunner.exitClean);
+    });
+
     test('a mid-batch write failure rolls the written files back', () async {
       final fs = _MemoryFileSystem()
         ..files['lib/a.dart'] = 'original a\n'

@@ -289,13 +289,13 @@ class PreCommitPipeline {
   /// SHA-256. The old batch digest attested a list of paths with no artifact
   /// field, so the proof chain could not resolve it and reported every
   /// generated file as missing (zuraffa_codegen#726). [name] is derived from
-  /// the artifact path and digest so two files with identical bytes keep
-  /// their own receipts.
+  /// the artifact path alone so a regeneration of the same artifact
+  /// overwrites its predecessor: a digest in the name would leave the old
+  /// receipt behind, and the drift phase can never match it again
+  /// (zuraffa_codegen#727).
   ({String name, String body}) _receiptFor(PlannedFile file) {
     final digest = sha256.convert(utf8.encode(file.content)).toString();
-    final name = sha256
-        .convert(utf8.encode('${file.path}\u0000$digest'))
-        .toString();
+    final name = sha256.convert(utf8.encode(file.path)).toString();
     final body = const JsonEncoder.withIndent('  ')
         .convert({'artifact': file.path, 'sha256': digest});
     return (name: name, body: body);

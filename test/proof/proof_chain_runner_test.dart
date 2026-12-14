@@ -148,4 +148,28 @@ void main() {
     expect(result.ok, isTrue);
     expect(result.report, isNot(contains('ZFA_RECEIPT_DRIFT')));
   });
+
+  test('a retained proof.v1 receipt with a version is history, not skew', () {
+    receiptFor('lib/generated/product.zfa.dart');
+    // A v1 record from a superseded major that also carries a top-level
+    // `version` and an `artifact`: the skew phase used to grade it and exit 4
+    // even though the drift phase already skipped it as history (#727).
+    File('${receipts.path}/2026-09-08T21-32-42.123096Z-tdd_plan.json')
+        .writeAsStringSync(
+          jsonEncode(<String, Object?>{
+            'command': 'zfa tdd plan',
+            'repro': <String, Object?>{'zuraffa_codegen': '6.2.2'},
+            'files': <String, Object?>{
+              'lib/generated/legacy.zfa.dart': 'legacy-digest',
+            },
+            'artifact': 'lib/generated/legacy.zfa.dart',
+            'version': '7.0.0',
+          }),
+        );
+
+    final result = run();
+
+    expect(result.exitCode, ProofChainRunner.exitClean);
+    expect(result.report, isNot(contains('ZFA_RECEIPT_SKEW')));
+  });
 }

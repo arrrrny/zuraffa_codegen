@@ -14,7 +14,8 @@
 /// The precedence is boundary > missing > skew > drift > clean, so the most
 /// actionable structural failure wins. Every non-clean report ends with a
 /// `--> fix:` line. Retained proof.v1 records (`command`/`repro`/`files`, no
-/// proof.v2 `artifact`/`sha256`) are history the drift phase skips, not drift.
+/// proof.v2 `artifact`/`sha256`) are history every receipt phase skips, not
+/// drift.
 ///
 /// [ProofChainRunner.strict] decides how `ZFA009` (deterministic durable task
 /// identity) is graded. It is the newest rule and lands on trees that predate
@@ -430,6 +431,14 @@ final class ProofChainRunner {
     } on FormatException {
       return false;
     }
+    return _isLegacyJson(decoded);
+  }
+
+  /// Whether [decoded] is the proof.v1 shape [_isLegacyReceipt] recognizes.
+  ///
+  /// Split out so [_readReceipts] grades a file from the JSON it already
+  /// decoded instead of reading it a second time.
+  bool _isLegacyJson(Object? decoded) {
     if (decoded is! Map) return false;
     final artifact = decoded['artifact'];
     final digest = decoded['sha256'];
@@ -444,11 +453,15 @@ final class ProofChainRunner {
         decoded.containsKey('files');
   }
 
-  /// Parses the receipts keyed by artifact, skipping any that are unreadable.
+  /// Parses the receipts keyed by artifact, skipping any that are unreadable
+  /// or retained proof.v1 records.
   ///
   /// A malformed receipt is not a parse failure here: [ReceiptVerifier] reports
   /// it as actionable drift in the drift phase, so this only collects the
-  /// well-formed receipts the missing/skew phases need.
+  /// well-formed receipts the missing/skew phases need. A proof.v1 record is
+  /// history: its `version` (when present) names a superseded generator major,
+  /// so grading it in the skew phase would fail a tree whose v2 receipts are
+  /// clean (zuraffa_codegen#727).
   Map<String, ProofReceipt> _readReceipts() {
     final receipts = <String, ProofReceipt>{};
     for (final file in _receiptFiles()) {
@@ -459,6 +472,7 @@ final class ProofChainRunner {
         continue;
       }
       if (decoded is! Map) continue;
+      if (_isLegacyJson(decoded)) continue;
       final receipt = proofReceiptFromJson(
         decoded.map((k, v) => MapEntry('$k', v)),
         p.relative(file.path, from: root),
