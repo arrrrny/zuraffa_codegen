@@ -337,10 +337,29 @@ void main() {
       expect(
         () => XrayStoreQuery.parse({'store': 'Product', 'limit': -1}),
         throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                '"limit" must be a non-negative integer, got -1',
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('e.g. "limit": 10'),
+              ),
+        ),
+      );
+    });
+
+    test('rejects a negative offset', () {
+      expect(
+        () => XrayStoreQuery.parse({'store': 'Product', 'offset': -1}),
+        throwsA(
           isA<ZfaMisuseError>().having(
-            (error) => error.message,
-            'message',
-            '"limit" must be a non-negative integer, got -1',
+            (error) => error.fixHint,
+            'fixHint',
+            contains('e.g. "offset": 10'),
           ),
         ),
       );
