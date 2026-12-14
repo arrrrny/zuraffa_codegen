@@ -171,7 +171,12 @@ void main() {
         throwsA(
           isA<ZfaMisuseError>()
               .having((error) => error.message, 'message', contains('lessThan'))
-              .having((error) => error.fixHint, 'fixHint', contains('lt')),
+              .having((error) => error.fixHint, 'fixHint', contains('lt'))
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('"contains"/"startsWith" are string tests'),
+              ),
         ),
       );
     });
