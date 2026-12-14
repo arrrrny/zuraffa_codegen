@@ -69,6 +69,7 @@ import 'package:path/path.dart' as p;
 
 import 'proof_diagnostic.dart';
 import 'identity_determinism.dart';
+import 'receipt_verifier.dart';
 
 part 'boundary_hygiene_auditor.zorphy.dart';
 
@@ -406,7 +407,7 @@ final class BoundaryHygieneAuditor {
     final selfHost = _isSelfHostTree();
     for (final entity in libDir.listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      if (entity.path.endsWith('.zfa.dart') ||
+      if (entity.path.endsWith(ReceiptWriter.generatedArtifactSuffix) ||
           entity.path.endsWith('.zorphy.dart')) {
         continue;
       }

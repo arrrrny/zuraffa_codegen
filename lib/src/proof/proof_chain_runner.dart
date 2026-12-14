@@ -323,8 +323,9 @@ final class ProofChainRunner {
               column: 0,
               message: 'missing receipt for generated artifact',
               fixHint:
-                  '--> fix: regenerate the artifact so its .zfa/receipts '
-                  'entry is written',
+                  '--> fix: delete the artifact, then regenerate it, so its '
+                  '.zfa/receipts entry is written (a reused artifact keeps its '
+                  'existing bytes and gets no receipt)',
             ),
         ],
       );
@@ -407,7 +408,7 @@ final class ProofChainRunner {
 
   /// Every `*.json` receipt file under `.zfa/receipts/`, unsorted.
   List<File> _receiptFiles() {
-    final dir = Directory(p.join(root, '.zfa', 'receipts'));
+    final dir = Directory(p.join(root, ReceiptWriter.receiptDirectory));
     if (!dir.existsSync()) return <File>[];
     final files = <File>[];
     for (final entity in dir.listSync()) {
@@ -488,7 +489,10 @@ final class ProofChainRunner {
     final artifacts = <String>[];
     if (!libDir.existsSync()) return artifacts;
     for (final entity in libDir.listSync(recursive: true)) {
-      if (entity is! File || !entity.path.endsWith('.zfa.dart')) continue;
+      if (entity is! File ||
+          !entity.path.endsWith(ReceiptWriter.generatedArtifactSuffix)) {
+        continue;
+      }
       artifacts.add(p.relative(entity.path, from: root));
     }
     artifacts.sort();

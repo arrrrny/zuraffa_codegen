@@ -25,12 +25,24 @@ enum ConflictPolicy {
   force,
 }
 
+/// Plans extra mutations to stage after a batch's own writes.
+///
+/// The returned operations join the same all-or-nothing apply as the batch, so
+/// a failure in one rolls everything back. It is how a proof-side collaborator
+/// (e.g. a receipt writer) rides the transaction's atomicity without the
+/// kernel knowing anything about its schema.
+typedef BatchExtensionPlanner = Future<List<FileOperation>> Function(
+  FileSystem fileSystem,
+  List<FileOperation> written,
+);
+
 /// One atomic batch of [FileOperation]s.
 class GenerationTransaction {
   GenerationTransaction({
     this.dryRun = false,
     this.conflictPolicy = ConflictPolicy.fail,
     SourceFormatter? formatter,
+    this.extensionPlanner,
   }) : formatter = formatter ?? const DartFormatterSeam();
 
   /// Validate and report, but never write.
@@ -41,6 +53,10 @@ class GenerationTransaction {
 
   /// Formats every `.dart` payload before it is written.
   final SourceFormatter formatter;
+
+  /// Stages extra operations after the batch's writes, in the same rollback
+  /// scope. Null means the batch is exactly what was added.
+  final BatchExtensionPlanner? extensionPlanner;
 
   final List<FileOperation> _operations = [];
 
@@ -121,6 +137,15 @@ class GenerationTransaction {
       for (final operation in pending) {
         await operation.apply(fileSystem);
         applied.add(operation);
+      }
+      // Extensions (e.g. proof receipts pinning the artifacts just written)
+      // join the same batch, so their failure rolls the artifacts back too.
+      final planner = extensionPlanner;
+      if (planner != null) {
+        for (final operation in await planner(fileSystem, pending)) {
+          await operation.apply(fileSystem);
+          applied.add(operation);
+        }
       }
       return TransactionResult(
         success: true,
