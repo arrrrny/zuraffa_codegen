@@ -507,7 +507,9 @@ void main() {
                 .having(
                   (error) => error.message,
                   'message',
-                  contains('no "records" list'),
+                  startsWith(
+                    'the X-Ray store answer carries no "records" list: ',
+                  ),
                 )
                 .having(
                   (error) => error.fixHint,
