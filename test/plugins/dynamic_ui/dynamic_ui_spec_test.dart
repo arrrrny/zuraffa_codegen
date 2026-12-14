@@ -238,6 +238,54 @@ void main() {
       expect(withBoundary.document, throwsFormatException);
     });
 
+    test('a slot node with a non-string slotName is refused', () {
+      const withSlot = DynamicUiSpec(
+        screenId: 'agent.workspace',
+        title: 'Agent Workspace',
+        directory: 'lib/src/presentation/dynamic_ui',
+        root: {'nodeType': 'slot_ui_node', 'slotName': 42},
+      );
+      expect(withSlot.document, throwsFormatException);
+    });
+
+    test('an async boundary node with a non-string bind is refused', () {
+      const withBoundary = DynamicUiSpec(
+        screenId: 'agent.workspace',
+        title: 'Agent Workspace',
+        directory: 'lib/src/presentation/dynamic_ui',
+        root: {'nodeType': 'async_boundary_ui_node', 'bind': 7},
+      );
+      expect(withBoundary.document, throwsFormatException);
+    });
+
+    test('a generation error names the offending node contractId', () {
+      const withBadInput = DynamicUiSpec(
+        screenId: 'agent.workspace',
+        title: 'Agent Workspace',
+        directory: 'lib/src/presentation/dynamic_ui',
+        root: {
+          'nodeType': 'zfa_column_node',
+          'children': [
+            {
+              'nodeType': 'interactive_ui_node',
+              'interactiveType': 'input',
+              'enabled': 'yes',
+            },
+          ],
+        },
+      );
+      expect(
+        withBadInput.document,
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('agent.workspace.root.children.interactive-ui-node'),
+          ),
+        ),
+      );
+    });
+
     test('an interactive input directly under a row is wrapped in a flexed '
         'column', () {
       // `layoutChildren` honors flex only for LayoutUiNode children, so an

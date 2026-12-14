@@ -178,7 +178,7 @@ class DynamicUiSpec {
         normalized[entry.key] = value;
       }
     }
-    _applyRequiredDefaults(normalized, nodeType);
+    _applyRequiredDefaults(normalized, nodeType, contractId);
     normalized['contractId'] = contractId;
     return normalized;
   }
@@ -205,29 +205,34 @@ class DynamicUiSpec {
   static void _applyRequiredDefaults(
     Map<String, Object?> node,
     String nodeType,
+    String contractId,
   ) {
     if (_layoutNodeTypes.contains(nodeType)) {
-      _defaultList(node, 'children', nodeType);
+      _defaultList(node, 'children', nodeType, contractId);
     } else if (nodeType == 'interactive_ui_node') {
       final enabled = node['enabled'];
       if (enabled == null) {
         node['enabled'] = true;
       } else if (enabled is! bool) {
         throw FormatException(
-          'interactive_ui_node "enabled" must be a bool, '
+          '$nodeType "$contractId" "enabled" must be a bool, '
           'got ${enabled.runtimeType}',
         );
       }
     } else if (nodeType == 'collection_ui_node') {
-      _defaultList(node, 'items', nodeType);
+      _defaultList(node, 'items', nodeType, contractId);
     } else if (nodeType == 'slot_ui_node') {
-      if (node['slotName'] == null) {
-        throw const FormatException('slot_ui_node must declare a "slotName"');
+      if (node['slotName'] is! String) {
+        throw FormatException(
+          '$nodeType "$contractId" must declare a string "slotName", '
+          'got ${node['slotName'].runtimeType}',
+        );
       }
     } else if (nodeType == 'async_boundary_ui_node') {
-      if (node['bind'] == null) {
-        throw const FormatException(
-          'async_boundary_ui_node must declare a "bind"',
+      if (node['bind'] is! String) {
+        throw FormatException(
+          '$nodeType "$contractId" must declare a string "bind", '
+          'got ${node['bind'].runtimeType}',
         );
       }
     }
@@ -239,13 +244,15 @@ class DynamicUiSpec {
     Map<String, Object?> node,
     String field,
     String nodeType,
+    String contractId,
   ) {
     final value = node[field];
     if (value == null) {
       node[field] = <Object?>[];
     } else if (value is! List) {
       throw FormatException(
-        '$nodeType "$field" must be a list, got ${value.runtimeType}',
+        '$nodeType "$contractId" "$field" must be a list, '
+        'got ${value.runtimeType}',
       );
     }
   }
