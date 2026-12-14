@@ -88,8 +88,8 @@ void main() {
     // (zorphy#1039) and the memberless archetype bases plus
     // `ZorphyBoundedWireEncodable` (zorphy#1056) that the emitters inherit, so
     // it is the line this release emits against.
-    const constraint = {'zorphy': '3.8.2', 'zorphy_annotation': '3.8.2'};
-    const locked = {'zorphy': '3.8.2', 'zorphy_annotation': '3.8.2'};
+    const constraint = {'zorphy': '3.9.1', 'zorphy_annotation': '3.9.1'};
+    const locked = {'zorphy': '3.9.1', 'zorphy_annotation': '3.9.1'};
     final doc = _pubspec(File('pubspec.yaml'));
     final deps = doc['dependencies'] as YamlMap;
     for (final entry in constraint.entries) {
