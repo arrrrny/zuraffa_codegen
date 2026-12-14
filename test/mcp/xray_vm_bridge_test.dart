@@ -294,6 +294,34 @@ void main() {
       );
     });
 
+    test(
+      'rejects an answer without a records list, naming the shape',
+      () async {
+        final vm = _FakeXrayVm(
+          answer: (_, _) => jsonEncode({'store': 'Product', 'total': 0}),
+        );
+        final bridge = XrayVmBridge(connection: vm);
+
+        await expectLater(
+          bridge.queryStore(XrayStoreQuery(store: 'Product')),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  contains('no "records" list'),
+                )
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  'answer the probe with {"store":…,"total":…,"records":'
+                      '[{"key":…,"value":{…}}]}',
+                ),
+          ),
+        );
+      },
+    );
+
     test('rejects a record whose value is not an object', () async {
       final vm = _FakeXrayVm(
         answer: (_, _) => jsonEncode({
