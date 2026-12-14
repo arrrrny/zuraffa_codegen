@@ -196,6 +196,31 @@ void main() {
       );
     });
 
+    test(
+      'rejects a non-list predicate collection with its example payload',
+      () {
+        expect(
+          () =>
+              XrayStoreQuery.parse({'store': 'Product', 'where': 'not a list'}),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  contains('"where" must be a list'),
+                )
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  contains(
+                    '"where":[{"field":"/price","op":"lt","value":100}]',
+                  ),
+                ),
+          ),
+        );
+      },
+    );
+
     test('requires a store name', () {
       expect(
         () => XrayStoreQuery.parse(const {}),
