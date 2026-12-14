@@ -84,7 +84,7 @@ abstract final class DurableUseCaseFactory {
     if (dependencies.length == 1) {
       final dependency = dependencies.single;
       final names = phases.isEmpty
-          ? <String>[_fieldName(dependency)]
+          ? <String>[dependencyFieldName(dependency)]
           : <String>{for (final phase in phases) phase.serviceField};
       // One dependency is one object, so every phase must call it by the same
       // name: two names would declare it twice as a required parameter and
@@ -103,7 +103,7 @@ abstract final class DurableUseCaseFactory {
       }
     } else {
       for (final dependency in dependencies) {
-        final name = _fieldName(dependency);
+        final name = dependencyFieldName(dependency);
         final existing = injected[name];
         // Two distinct types can derive the same field name; overwriting
         // would silently drop one dependency and inject the other under the
@@ -562,6 +562,4 @@ $phaseEntries
     ],
     DurablePhaseCall.phaseRuntime => [runtime],
   };
-
-  static String _fieldName(String typeName) => dependencyFieldName(typeName);
 }

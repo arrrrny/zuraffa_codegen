@@ -91,4 +91,131 @@ void main() {
       expect(phase.compensateMethod, isNull);
     });
   });
+
+  group('resolvedPhaseCall', () {
+    DurablePhase phase({
+      String serviceField = 'inventoryRepository',
+      String executeMethod = 'reserve',
+      List<String>? arguments,
+      DurablePhaseCall? call,
+    }) => DurablePhase(
+      name: 'reserve_stock',
+      inputType: 'ReserveRequest',
+      outputType: 'Reservation',
+      serviceField: serviceField,
+      executeMethod: executeMethod,
+      arguments: arguments,
+      call: call,
+    );
+
+    const repository = {'inventoryRepository': 'InventoryRepository'};
+    const service = {'pricingService': 'PricingService'};
+
+    // The inferred convention is a function of the dependency type alone:
+    // a generated repository contract is context-last, everything else keeps
+    // the requestId convention, and an unregistered field cannot be a
+    // repository.
+    final inferenceRows =
+        <
+          ({
+            String label,
+            String serviceField,
+            Map<String, String> injected,
+            DurablePhaseCall expected,
+          })
+        >[
+          (
+            label: 'a repository',
+            serviceField: 'inventoryRepository',
+            injected: repository,
+            expected: DurablePhaseCall.context,
+          ),
+          (
+            label: 'a service',
+            serviceField: 'pricingService',
+            injected: service,
+            expected: DurablePhaseCall.requestIdContext,
+          ),
+          (
+            label: 'an unregistered dependency',
+            serviceField: 'unknown',
+            injected: repository,
+            expected: DurablePhaseCall.requestIdContext,
+          ),
+        ];
+    for (final row in inferenceRows) {
+      test('${row.label} infers ${row.expected.name}', () {
+        final resolved = resolvedPhaseCall(
+          phase(serviceField: row.serviceField),
+          row.injected,
+          const [],
+        );
+        expect(resolved.call, row.expected);
+        expect(resolved.arguments, ['stepInput']);
+      });
+    }
+
+    test('a repository point read addresses the single identity field', () {
+      final resolved = resolvedPhaseCall(
+        phase(executeMethod: 'getById'),
+        repository,
+        const ['orderId'],
+      );
+      expect(resolved.call, DurablePhaseCall.context);
+      expect(resolved.arguments, ['stepInput.orderId']);
+    });
+
+    test('a composite identity refuses the getById guess', () {
+      expect(
+        () => resolvedPhaseCall(
+          phase(executeMethod: 'getById'),
+          repository,
+          const ['tenantId', 'orderId'],
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains('tenantId'), contains('orderId')),
+          ),
+        ),
+      );
+    });
+
+    test('getByKey is refused because the key record shape is unknown', () {
+      expect(
+        () => resolvedPhaseCall(
+          phase(executeMethod: 'getByKey'),
+          repository,
+          const ['orderId'],
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.message,
+            'message',
+            contains('getByKey'),
+          ),
+        ),
+      );
+    });
+
+    test('an explicit call convention wins over the inferred one', () {
+      final resolved = resolvedPhaseCall(
+        phase(call: DurablePhaseCall.requestIdContext),
+        repository,
+        const [],
+      );
+      expect(resolved.call, DurablePhaseCall.requestIdContext);
+      expect(resolved.arguments, ['stepInput']);
+    });
+
+    test('explicit arguments are passed through untouched', () {
+      final resolved = resolvedPhaseCall(
+        phase(executeMethod: 'getById', arguments: const ['stepInput.key']),
+        repository,
+        const ['orderId'],
+      );
+      expect(resolved.arguments, ['stepInput.key']);
+    });
+  });
 }

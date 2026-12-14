@@ -30,15 +30,16 @@ on:
 
 env:
   dart_sdk_version: "3.14.0"
-  # 20, not 12: the scope mass is 2486 mutants (122 files). The 12-shard
-  # partition's heaviest slice was 208 mutants; at 20 shards the slices are
-  # 151, 150, 122 x7 and 121 x11, and the heaviest is 151. The floor is no longer this
-  # issue's file: `usecase_factory.dart` was 251 mutants before #717 split it
-  # (now 6 files: 121 + 67 + 34 + 31 + 6 + 2), so the heaviest file is now
-  # `lib/src/proof/app_hygiene_auditor.dart` at 151 mutants, an indivisible
-  # shard floor outside #717's scope. The census guard in
-  # `test/release/mutation_weights_inventory_test.dart` still passes at 20:
-  # mean 124.3, heaviest file 151, limit 151 + 0.6 * 124.3 = 225.6 > 151.
+  # 20, not 12: the scope mass is 2604 mutants (123 files). The 12-shard
+  # partition balances at 217 mutants per slice; at 20 shards the slices are
+  # 151, 150, 133, 128 x11 and 127 x6, and the heaviest is 151. The floor is
+  # no longer this issue's file: `usecase_factory.dart` was 251 mutants before
+  # #717 split it (now 6 files: 121 + 67 + 34 + 31 + 6 + 2 = 261, +10 because
+  # the split turns private static helpers into top-level public functions),
+  # so the heaviest file is now `lib/src/proof/app_hygiene_auditor.dart` at
+  # 151 mutants, an indivisible shard floor outside #717's scope. The census
+  # guard in `test/release/mutation_weights_inventory_test.dart` still passes
+  # at 20: mean 130.2, heaviest file 151, limit 151 + 0.6 * 130.2 = 229.1 > 151.
   # Raising beyond 20 buys no wall time until that 151-mutant file is split.
   shard_count: "20"
   scope: mutation-scope.xml

@@ -55,7 +55,7 @@ abstract final class UseCaseFactory {
       for (final dependency in dependencies)
         Field(
           (f) => f
-            ..name = _fieldName(dependency)
+            ..name = dependencyFieldName(dependency)
             ..modifier = FieldModifier.final$
             ..type = refer(dependency, typeImports[dependency]),
         ),
@@ -66,7 +66,7 @@ abstract final class UseCaseFactory {
           for (final dependency in dependencies)
             Parameter(
               (p) => p
-                ..name = _fieldName(dependency)
+                ..name = dependencyFieldName(dependency)
                 ..toThis = true,
             ),
         ]),
@@ -181,7 +181,7 @@ abstract final class UseCaseFactory {
     // `ctx.throwIfCancelled()`.
     final touched = [
       for (final dependency in dependencies)
-        '  final _ = ${_fieldName(dependency)};',
+        '  final _ = ${dependencyFieldName(dependency)};',
     ].join('\n');
     return [
       if (touched.isNotEmpty) touched,
@@ -231,7 +231,8 @@ abstract final class UseCaseFactory {
       );
     }
     final injected = <String, String>{
-      for (final dependency in dependencies) _fieldName(dependency): dependency,
+      for (final dependency in dependencies)
+        dependencyFieldName(dependency): dependency,
     };
     if (!injected.containsKey(phase.serviceField)) {
       throw ZfaMisuseError(
@@ -270,8 +271,8 @@ abstract final class UseCaseFactory {
     // it (zuraffa_codegen#576). Same shape as `_stubBody`.
     final untouched = [
       for (final dependency in dependencies)
-        if (_fieldName(dependency) != phase.serviceField)
-          '  final _ = ${_fieldName(dependency)};',
+        if (dependencyFieldName(dependency) != phase.serviceField)
+          '  final _ = ${dependencyFieldName(dependency)};',
     ].join('\n');
     return [
       if (untouched.isNotEmpty) untouched,
@@ -279,6 +280,4 @@ abstract final class UseCaseFactory {
       '  return outcome.fold((value) => value, (failure) => throw failure);',
     ].join('\n');
   }
-
-  static String _fieldName(String typeName) => dependencyFieldName(typeName);
 }
