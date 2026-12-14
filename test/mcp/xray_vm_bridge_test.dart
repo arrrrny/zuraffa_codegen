@@ -542,7 +542,8 @@ void main() {
           isA<ZfaMisuseError>().having(
             (error) => error.message,
             'message',
-            contains('record value'),
+            'the X-Ray store answer carries a String record value, '
+                'not an object',
           ),
         ),
       );
