@@ -303,6 +303,35 @@ void main() {
       );
     });
 
+    for (final (label, payload) in [
+      (
+        'the error payload has none',
+        {'error': 'no store registered for "Product"'},
+      ),
+      (
+        'the payload hint is empty',
+        {'error': 'no store registered for "Product"', 'fixHint': ''},
+      ),
+    ]) {
+      test('falls back to the generic hint when $label', () async {
+        final vm = _FakeXrayVm(answer: (_, _) => jsonEncode(payload));
+        final bridge = XrayVmBridge(connection: vm);
+
+        await expectLater(
+          bridge.queryStore(XrayStoreQuery(store: 'Product')),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (error) => error.fixHint,
+              'fixHint',
+              equals(
+                'fix the app-side probe failure the message names, then retry',
+              ),
+            ),
+          ),
+        );
+      });
+    }
+
     test('rejects a non-JSON answer instead of guessing records', () async {
       final vm = _FakeXrayVm(answer: (_, _) => 'null');
       final bridge = XrayVmBridge(connection: vm);
