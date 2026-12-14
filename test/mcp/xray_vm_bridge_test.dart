@@ -516,6 +516,23 @@ void main() {
       );
     });
 
+    test('caps a long answer at 200 characters in the brief', () async {
+      final answer = '${'a' * 200}${'b' * 50}';
+      final vm = _FakeXrayVm(answer: (_, _) => answer);
+      final bridge = XrayVmBridge(connection: vm);
+
+      await expectLater(
+        bridge.queryStore(XrayStoreQuery(store: 'Product')),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            allOf(contains('${'a' * 200}…'), isNot(contains('${'a' * 200}b'))),
+          ),
+        ),
+      );
+    });
+
     test(
       'rejects an answer without a records list, naming the shape',
       () async {
