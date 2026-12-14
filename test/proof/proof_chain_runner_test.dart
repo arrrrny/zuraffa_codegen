@@ -126,4 +126,26 @@ void main() {
     expect(result.exitCode, ProofChainRunner.exitDrift);
     expect(result.report, contains('--> fix:'));
   });
+
+  test('a retained proof.v1 receipt is history, not drift', () {
+    receiptFor('lib/generated/product.zfa.dart');
+    // The proof.v1 shape a superseded generator major left behind: command,
+    // repro and per-file digests, no top-level artifact/sha256.
+    File('${receipts.path}/2026-09-08T21-32-42.123096Z-tdd_plan.json')
+        .writeAsStringSync(
+          jsonEncode(<String, Object?>{
+            'command': 'zfa tdd plan',
+            'repro': <String, Object?>{'zuraffa_codegen': '6.2.2'},
+            'files': <String, Object?>{
+              'lib/generated/product.zfa.dart': 'legacy-digest',
+            },
+          }),
+        );
+
+    final result = run();
+
+    expect(result.exitCode, ProofChainRunner.exitClean);
+    expect(result.ok, isTrue);
+    expect(result.report, isNot(contains('ZFA_RECEIPT_DRIFT')));
+  });
 }

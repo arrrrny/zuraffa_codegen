@@ -9,7 +9,8 @@
 ///   Gate 1  non-empty plan      — fail closed unless the plugin opts in
 ///   Gate 2  archetype check     — [ArchetypeValidator] on every `@Zorphy*` file
 ///   Gate 3  AST + format        — [SourceFormatter] (DartFormatterSeam)
-///   Gate 4  atomic commit       — write all-or-nothing + SHA-256 receipt
+///   Gate 4  atomic commit       — write all-or-nothing + per-artifact
+///                                 proof.v2 SHA-256 receipt
 ///   Gate 5  compile smoke       — `make --check` / CI, never the write path
 ///
 /// Gates 1–4 run here; Gate 5 is the `make --check` sandbox
@@ -111,6 +112,7 @@ class PipelineOutcome {
     required this.diagnostics,
     this.emptyPlanReason,
     this.receiptPath,
+    this.receiptPaths = const <String>[],
   });
 
   /// Whether every gate passed and the batch committed.
@@ -125,8 +127,11 @@ class PipelineOutcome {
   /// The opt-in reason, when an empty plan was allowed through.
   final String? emptyPlanReason;
 
-  /// The receipt path Gate 4 wrote, on success.
+  /// The first receipt path Gate 4 wrote, on success.
   final String? receiptPath;
+
+  /// Every receipt path Gate 4 wrote, one per committed file, in plan order.
+  final List<String> receiptPaths;
 }
 
 /// A [ZfaMisuseError] for a 0-op plan with no opt-in (Gate 1).
@@ -261,30 +266,38 @@ class PreCommitPipeline {
       );
     }
 
-    final receipt = _receiptFor(formatted);
-    final receiptPath = '.zfa/receipts/${receipt['sha256']}.json';
-    await fileSystem.write(receiptPath, receipt['body'] as String);
+    final receiptPaths = <String>[];
+    for (final file in formatted) {
+      final receipt = _receiptFor(file);
+      final receiptPath = '.zfa/receipts/${receipt.name}.json';
+      await fileSystem.write(receiptPath, receipt.body);
+      receiptPaths.add(receiptPath);
+    }
     return PipelineOutcome(
       success: true,
       gate: '',
       diagnostics: const [],
-      receiptPath: receiptPath,
+      receiptPath: receiptPaths.isEmpty ? null : receiptPaths.first,
+      receiptPaths: List<String>.unmodifiable(receiptPaths),
     );
   }
 
-  /// Builds the SHA-256 receipt body for [files].
-  Map<String, Object> _receiptFor(List<PlannedFile> files) {
-    final entries = [
-      for (final file in files)
-        '${file.path}\u0000${sha256.convert(utf8.encode(file.content))}',
-    ]..sort();
-    final digest = sha256
-        .convert(utf8.encode(entries.join('\u0001')))
+  /// Builds the proof.v2 receipt for [file]: the shape [ReceiptVerifier]
+  /// reads.
+  ///
+  /// One receipt names exactly one artifact and pins that artifact's own
+  /// SHA-256. The old batch digest attested a list of paths with no artifact
+  /// field, so the proof chain could not resolve it and reported every
+  /// generated file as missing (zuraffa_codegen#726). [name] is derived from
+  /// the artifact path and digest so two files with identical bytes keep
+  /// their own receipts.
+  ({String name, String body}) _receiptFor(PlannedFile file) {
+    final digest = sha256.convert(utf8.encode(file.content)).toString();
+    final name = sha256
+        .convert(utf8.encode('${file.path}\u0000$digest'))
         .toString();
-    final body = const JsonEncoder.withIndent('  ').convert({
-      'sha256': digest,
-      'files': [for (final file in files) file.path],
-    });
-    return {'sha256': digest, 'body': body};
+    final body = const JsonEncoder.withIndent('  ')
+        .convert({'artifact': file.path, 'sha256': digest});
+    return (name: name, body: body);
   }
 }
