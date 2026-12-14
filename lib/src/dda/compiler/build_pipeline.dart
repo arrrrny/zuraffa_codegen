@@ -23,6 +23,7 @@ import 'package:zuraffa_codegen/src/dda/compiler/ast_scanner.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/decorator_dispatcher.dart';
 import 'package:zuraffa_codegen/src/dda/compiler/plugin_discovery.dart';
 import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
+import 'package:zuraffa_codegen/src/proof/receipt_verifier.dart';
 
 /// The staged result of a pipeline [BuildPipeline.plan]: what was scanned, how
 /// it dispatched, and the file operations the commit would apply.
@@ -96,7 +97,9 @@ class BuildPipeline {
   /// Stages and then commits the batch atomically.
   Future<PipelineResult> run(GenerationContext context) async {
     final plan = await this.plan(context);
-    final transaction = _transactionFactory?.call() ?? GenerationTransaction();
+    final transaction =
+        _transactionFactory?.call() ??
+        GenerationTransaction(extensionPlanner: ReceiptWriter.plan);
     for (final operation in plan.operations) {
       transaction.add(operation);
     }

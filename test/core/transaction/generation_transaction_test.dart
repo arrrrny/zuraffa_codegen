@@ -6,6 +6,7 @@ import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/core/transaction/generation_transaction.dart';
 import 'package:zuraffa_codegen/src/core/transaction/source_formatter.dart';
+import 'package:zuraffa_codegen/src/proof/receipt_verifier.dart';
 import 'package:zuraffa_codegen/src/version.dart';
 
 import '../../support/throwing_file_system.dart';
@@ -277,6 +278,15 @@ void main() {
   });
 
   group('GenerationTransaction receipts', () {
+    /// A transaction wired the way the artifact producers wire it: receipt
+    /// policy comes from the proof side, not from the kernel.
+    GenerationTransaction receiptTransaction({bool dryRun = false}) =>
+        GenerationTransaction(
+          dryRun: dryRun,
+          formatter: FakeFormatter(),
+          extensionPlanner: ReceiptWriter.plan,
+        );
+
     /// Every receipt file the tree holds, keyed by path.
     Map<String, Map<String, Object?>> receipts(InMemoryFileSystem fs) => {
       for (final entry in fs.files.entries)
@@ -289,7 +299,7 @@ void main() {
       () async {
         final fs = InMemoryFileSystem();
         const artifact = 'lib/src/features/product/product_ui_state.zfa.dart';
-        final transaction = GenerationTransaction(formatter: FakeFormatter())
+        final transaction = receiptTransaction()
           ..add(FileOperation.create(path: artifact, content: 'class S {}'));
 
         final result = await transaction.commit(fs);
@@ -309,7 +319,7 @@ void main() {
 
     test('a non-generated file gets no receipt', () async {
       final fs = InMemoryFileSystem();
-      final transaction = GenerationTransaction(formatter: FakeFormatter())
+      final transaction = receiptTransaction()
         ..add(FileOperation.create(path: 'lib/a.dart', content: 'class A {}'));
 
       expect((await transaction.commit(fs)).success, isTrue);
@@ -319,11 +329,11 @@ void main() {
     test('regenerating an artifact overwrites its receipt', () async {
       final fs = InMemoryFileSystem();
       const artifact = 'lib/src/features/product/product_ui_state.zfa.dart';
-      await (GenerationTransaction(
-        formatter: FakeFormatter(),
-      )..add(FileOperation.create(path: artifact, content: 'v1'))).commit(fs);
+      await (receiptTransaction()
+            ..add(FileOperation.create(path: artifact, content: 'v1')))
+          .commit(fs);
       final first = fs.files[artifact]!;
-      await (GenerationTransaction(formatter: FakeFormatter())..add(
+      await (receiptTransaction()..add(
             FileOperation.update(
               path: artifact,
               content: 'v2',
@@ -343,10 +353,8 @@ void main() {
 
     test('a dry run writes no receipt', () async {
       final fs = InMemoryFileSystem();
-      final transaction = GenerationTransaction(
-        dryRun: true,
-        formatter: FakeFormatter(),
-      )..add(FileOperation.create(path: 'lib/a.zfa.dart', content: 'x'));
+      final transaction = receiptTransaction(dryRun: true)
+        ..add(FileOperation.create(path: 'lib/a.zfa.dart', content: 'x'));
 
       expect((await transaction.commit(fs)).success, isTrue);
       expect(fs.files, isEmpty);
@@ -355,14 +363,14 @@ void main() {
     test('deleting a .zfa.dart artifact removes its receipt', () async {
       final fs = InMemoryFileSystem();
       const artifact = 'lib/src/features/product/product_ui_state.zfa.dart';
-      await (GenerationTransaction(
-        formatter: FakeFormatter(),
-      )..add(FileOperation.create(path: artifact, content: 'v1'))).commit(fs);
+      await (receiptTransaction()
+            ..add(FileOperation.create(path: artifact, content: 'v1')))
+          .commit(fs);
       expect(receipts(fs), hasLength(1));
       final written = fs.files[artifact]!;
 
       final result =
-          await (GenerationTransaction(formatter: FakeFormatter())..add(
+          await (receiptTransaction()..add(
                 FileOperation.delete(path: artifact, previousContent: written),
               ))
               .commit(fs);
@@ -370,5 +378,50 @@ void main() {
       expect(result.success, isTrue);
       expect(receipts(fs), isEmpty);
     });
+
+    test(
+      'a receipt write failure rolls the artifact back with the batch',
+      () async {
+        final inner = InMemoryFileSystem();
+        const artifact = 'lib/src/features/product/product_ui_state.zfa.dart';
+        final receiptPath = ReceiptWriter.receiptPathFor(artifact);
+        final fs = ThrowingFileSystem(inner, throwOnWrite: receiptPath);
+        final transaction = receiptTransaction()
+          ..add(FileOperation.create(path: artifact, content: 'class S {}'));
+
+        final result = await transaction.commit(fs);
+
+        expect(result.success, isFalse);
+        expect(result.errors.single, contains('Commit failed'));
+        expect(
+          fs.files.containsKey(artifact),
+          isFalse,
+          reason: 'the artifact is rolled back with its failed receipt',
+        );
+        expect(fs.files.containsKey(receiptPath), isFalse);
+      },
+    );
+
+    test(
+      'an unnormalized artifact path is receipted under its proof key',
+      () async {
+        final fs = InMemoryFileSystem();
+        const artifact = 'lib/src/features/product/product_ui_state.zfa.dart';
+        final transaction = receiptTransaction()
+          ..add(
+            FileOperation.create(path: './$artifact', content: 'class S {}'),
+          );
+
+        expect((await transaction.commit(fs)).success, isTrue);
+        final written = receipts(fs);
+        expect(written, hasLength(1));
+        expect(written.keys.single, ReceiptWriter.receiptPathFor(artifact));
+        expect(
+          written.values.single['artifact'],
+          artifact,
+          reason: 'the proof chain keys receipts by a root-relative POSIX path',
+        );
+      },
+    );
   });
 }

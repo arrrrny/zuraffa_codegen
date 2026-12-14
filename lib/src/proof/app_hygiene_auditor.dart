@@ -38,6 +38,7 @@ import 'package:path/path.dart' as p;
 import 'app_hygiene_finders.dart';
 import 'boundary_hygiene_auditor.dart';
 import 'proof_diagnostic.dart';
+import 'receipt_verifier.dart';
 
 /// Audits a consumer application for hand-written v7 architecture shapes.
 final class AppHygieneAuditor {
@@ -308,7 +309,7 @@ final class AppHygieneAuditor {
   /// Whether [path] is builder output, which no rule owns.
   static bool _isGeneratedPart(String path) =>
       path.endsWith('.g.dart') ||
-      path.endsWith('.zfa.dart') ||
+      path.endsWith(ReceiptWriter.generatedArtifactSuffix) ||
       path.endsWith('.zorphy.dart');
 
   /// Whether [node] is a durable task: it extends `ZfaDurableUseCase` or

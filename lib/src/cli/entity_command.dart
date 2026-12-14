@@ -17,6 +17,7 @@ import '../core/context/file_system.dart';
 import '../core/transaction/file_operation.dart';
 import '../core/transaction/generation_transaction.dart';
 import '../plugins/migrate/upcaster_emitter.dart';
+import '../proof/receipt_verifier.dart';
 import 'cli_runner.dart';
 import 'exit_protocol.dart';
 
@@ -138,7 +139,9 @@ Future<int> _runMigrate(ArgResults results, CliRunContext context) async {
   // DartFormatterSeam every other emitter uses (issue #127 / L2-006 Gate 3):
   // the written bytes are dart-format clean and the code_builder `, )`
   // artefact is resolved by the formatter.
-  final transaction = GenerationTransaction();
+  final transaction = GenerationTransaction(
+    extensionPlanner: ReceiptWriter.plan,
+  );
   transaction.add(
     FileOperation.create(path: relative, content: source, force: true),
   );

@@ -9,12 +9,8 @@
 /// files when any write (or any format) fails.
 library;
 
-import 'dart:convert';
-
-import 'package:crypto/crypto.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 
-import '../../version.dart';
 import 'conflict_detector.dart';
 import 'file_operation.dart';
 import 'source_formatter.dart';
@@ -29,12 +25,24 @@ enum ConflictPolicy {
   force,
 }
 
+/// Plans extra mutations to stage after a batch's own writes.
+///
+/// The returned operations join the same all-or-nothing apply as the batch, so
+/// a failure in one rolls everything back. It is how a proof-side collaborator
+/// (e.g. a receipt writer) rides the transaction's atomicity without the
+/// kernel knowing anything about its schema.
+typedef BatchExtensionPlanner = Future<List<FileOperation>> Function(
+  FileSystem fileSystem,
+  List<FileOperation> written,
+);
+
 /// One atomic batch of [FileOperation]s.
 class GenerationTransaction {
   GenerationTransaction({
     this.dryRun = false,
     this.conflictPolicy = ConflictPolicy.fail,
     SourceFormatter? formatter,
+    this.extensionPlanner,
   }) : formatter = formatter ?? const DartFormatterSeam();
 
   /// Validate and report, but never write.
@@ -46,16 +54,14 @@ class GenerationTransaction {
   /// Formats every `.dart` payload before it is written.
   final SourceFormatter formatter;
 
+  /// Stages extra operations after the batch's writes, in the same rollback
+  /// scope. Null means the batch is exactly what was added.
+  final BatchExtensionPlanner? extensionPlanner;
+
   final List<FileOperation> _operations = [];
 
   /// The staged operations, in plan order.
   List<FileOperation> get operations => List.unmodifiable(_operations);
-
-  /// Where the proof chain reads receipts from, repo-relative.
-  static const String receiptDirectory = '.zfa/receipts';
-
-  /// The generated-part suffix the proof chain pairs with a receipt.
-  static const String generatedArtifactSuffix = '.zfa.dart';
 
   /// Stages [operation] for the next [commit].
   void add(FileOperation operation) => _operations.add(operation);
@@ -132,11 +138,14 @@ class GenerationTransaction {
         await operation.apply(fileSystem);
         applied.add(operation);
       }
-      // Receipts are staged into the same batch as the artifacts they pin, so
-      // a receipt write failure rolls the artifacts back with it.
-      for (final receipt in await _receiptOperations(fileSystem, pending)) {
-        await receipt.apply(fileSystem);
-        applied.add(receipt);
+      // Extensions (e.g. proof receipts pinning the artifacts just written)
+      // join the same batch, so their failure rolls the artifacts back too.
+      final planner = extensionPlanner;
+      if (planner != null) {
+        for (final operation in await planner(fileSystem, pending)) {
+          await operation.apply(fileSystem);
+          applied.add(operation);
+        }
       }
       return TransactionResult(
         success: true,
@@ -161,58 +170,6 @@ class GenerationTransaction {
       );
     }
   }
-
-  /// The receipt mutations pinning the generated artifacts in [written].
-  ///
-  /// `zfa proof check` pairs every `lib/**/*.zfa.dart` artifact with a
-  /// `.zfa/receipts/*.json` entry carrying its `artifact` path and SHA-256;
-  /// without one it reports `ZFA_RECEIPT_MISSING` (zuraffa_codegen#728). The
-  /// commit is the only point where the final bytes exist, so it writes them
-  /// here. A receipt is named by its artifact path's digest — one file per
-  /// artifact, overwritten on regeneration — so a stale digest is never left
-  /// behind to be reported as drift.
-  Future<List<FileOperation>> _receiptOperations(
-    FileSystem fileSystem,
-    List<FileOperation> written,
-  ) async {
-    final receipts = <FileOperation>[];
-    for (final operation in written) {
-      if (!operation.path.endsWith(generatedArtifactSuffix)) continue;
-      final receiptPath = _receiptPathFor(operation.path);
-      final previous = await fileSystem.exists(receiptPath)
-          ? await fileSystem.read(receiptPath)
-          : null;
-      if (operation.type == FileOperationType.delete) {
-        if (previous != null) {
-          receipts.add(
-            FileOperation.delete(path: receiptPath, previousContent: previous),
-          );
-        }
-        continue;
-      }
-      final content = operation.content;
-      if (content == null) continue;
-      final receipt = const JsonEncoder.withIndent('  ').convert({
-        'artifact': operation.path,
-        'sha256': sha256.convert(utf8.encode(content)).toString(),
-        'version': packageVersion,
-      });
-      receipts.add(
-        previous == null
-            ? FileOperation.create(path: receiptPath, content: receipt)
-            : FileOperation.update(
-                path: receiptPath,
-                content: receipt,
-                previousContent: previous,
-              ),
-      );
-    }
-    return receipts;
-  }
-
-  /// One receipt path per artifact, named by the artifact path's digest.
-  static String _receiptPathFor(String artifact) =>
-      '$receiptDirectory/${sha256.convert(utf8.encode(artifact))}.json';
 
   /// Format every `.dart` payload up front so a parse error aborts the batch
   /// before the first byte is written.
