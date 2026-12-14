@@ -205,6 +205,27 @@ void main() {
     });
 
     test(
+      'rejects a non-list predicate collection with the pointer example',
+      () {
+        expect(
+          () => XrayStoreQuery.parse({
+            'store': 'Product',
+            'where': {'field': '/price', 'op': 'lt', 'value': 100},
+          }),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having((error) => error.message, 'message', contains('where'))
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  contains('"field":"/price"'),
+                ),
+          ),
+        );
+      },
+    );
+
+    test(
       'rejects a non-list predicate collection with its example payload',
       () {
         expect(
