@@ -1,0 +1,13 @@
+# Every artifact the agent chain must have emitted; see ui/expected.txt.
+# With a custom `feature: chat`, the VPC files are named after the feature,
+# not the entity.
+lib/src/domain/agent/intents/agent_intents.dart
+lib/src/agent/ui/chat/chat_ui_state.zfa.dart
+lib/src/agent/ui/chat/chat_controller.zfa.dart
+lib/src/agent/ui/chat/chat_presenter.zfa.dart
+lib/src/agent/ui/chat/chat_view.zfa.dart
+lib/src/agent/ui/screens/agent_chat_screen.json
+lib/src/agent/ui/screens/agent_chat_ui_codec_registry.dart
+test/agent/ui/agent_chat_ui_test.dart
+lib/src/modules/agent_module.dart
+lib/src/di/agent_session_module.dart

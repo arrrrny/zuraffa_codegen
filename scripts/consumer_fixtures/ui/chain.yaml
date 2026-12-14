@@ -1,0 +1,102 @@
+# zuraffa_ui-shaped consumer (zuraffa_codegen#700).
+#
+# The shape this fixture pins:
+#   - intents in their OWN domain library, not the entity's
+#   - the whole VPC tier under a CUSTOM output root (lib/src/presentation)
+#   - one intent whose use case lives at an explicit per-intent path
+#   - a UiScreenDocument dynamic-UI screen plus its generated presentation test
+#   - module and DI slices
+steps:
+  - step: entity:Product
+    spec:
+      fields:
+        id: String
+        name: String
+        price: double
+  - repository:Product
+  - step: entity:LoadProductIntent
+    spec:
+      archetype: intent
+      path: lib/src/domain/intents/product_intents.dart
+      fields:
+        id: String
+      intents:
+        - name: ResetProductIntent
+          fields:
+            id: String
+  - step: state:Product
+    spec:
+      outputRoot: lib/src/presentation
+      intents:
+        - name: LoadProduct
+          usecase: GetProductUseCase
+          resultType: Product
+          slice: activeSlice
+        - name: ResetProduct
+          usecase: ResetProductUseCase
+          resultType: void
+          slice: resetSlice
+  - step: controller:Product
+    spec:
+      outputRoot: lib/src/presentation
+      intentsPath: lib/src/domain/intents/product_intents.dart
+      intents:
+        - name: LoadProduct
+          usecase: GetProductUseCase
+          resultType: Product
+          slice: activeSlice
+        - name: ResetProduct
+          usecase: ResetProductUseCase
+          resultType: void
+          slice: resetSlice
+          usecasePath: lib/src/domain/usecases/product/reset_product_use_case.dart
+  - step: presenter:Product
+    spec:
+      outputRoot: lib/src/presentation
+      intentsPath: lib/src/domain/intents/product_intents.dart
+      intents:
+        - name: LoadProduct
+          usecase: GetProductUseCase
+          resultType: Product
+          slice: activeSlice
+        - name: ResetProduct
+          usecase: ResetProductUseCase
+          resultType: void
+          slice: resetSlice
+          usecasePath: lib/src/domain/usecases/product/reset_product_use_case.dart
+  - step: view:Product
+    spec:
+      outputRoot: lib/src/presentation
+      intents:
+        - name: LoadProduct
+          resultType: Product
+          slice: activeSlice
+        - name: ResetProduct
+          resultType: void
+          slice: resetSlice
+  - step: dynamic_ui:AgentWorkspace
+    spec:
+      outputRoot: lib/src/presentation
+      title: Agent Workspace
+      root:
+        nodeType: zfa_scaffold_node
+        key: workspace
+        children:
+          - nodeType: zfa_column_node
+            key: body
+            children:
+              - nodeType: zfa_text_node
+                key: prompt
+                text: Ask the agent
+              - nodeType: zfa_button_node
+                key: send
+                label: Send
+  - step: test:AgentWorkspace
+    spec:
+      screenPath: lib/src/presentation/dynamic_ui/agent_workspace_screen.json
+      registryPath: lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart
+  - step: module:Catalog
+    spec:
+      features:
+        - product
+  - di:Product

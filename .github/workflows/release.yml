@@ -47,6 +47,13 @@ jobs:
       - name: Test
         run: dart test -j 2
 
+      - name: Compiled-consumer fixtures
+        # BLOCKING before the publish dry-run (zuraffa_codegen#700, Oracle
+        # Ruling 5): the 8.0.0-dev.42 line must not be published until a real
+        # consumer package built from the emitted slices resolves, analyzes
+        # clean and tests green.
+        run: ./scripts/verify_consumer_fixtures.sh
+
       - name: Publish dry-run
         # BLOCKING: `zuraffa_core` is hosted (`8.0.0-dev.N` on pub.dev), so the
         # git-source deviation is retired. A publishable package must resolve

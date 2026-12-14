@@ -66,6 +66,28 @@ jobs:
       - name: Test
         run: dart test -j 2
 
+  consumer-fixtures:
+    # The mandatory compiled-consumer gate (zuraffa_codegen#700, Oracle
+    # Ruling 5): emits the full feature/module/state/UI slices into fresh
+    # zuraffa_ui- and zuraffa_agent-shaped consumer packages and proves they
+    # resolve, analyze clean (--fatal-infos) and test green. Golden string
+    # diffs cannot see an uncompilable consumer; a red check here blocks the
+    # merge.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configuring Dart environment
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ env.dart_sdk_version }}
+
+      - name: Get dependencies
+        run: dart pub get --enforce-lockfile --no-example
+
+      - name: Verify compiled-consumer fixtures
+        run: ./scripts/verify_consumer_fixtures.sh
+
   snippets:
     # README code-sample drift gate (issue #162). Every fenced `dart` block that
     # carries an `@example <path>#<region>` info string is extracted from the

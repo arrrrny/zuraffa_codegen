@@ -85,11 +85,8 @@ class ViewPlugin extends ZuraffaCodegenPlugin {
                 Parameter(
                   (p) => p
                     ..name = 'uiState'
-                    ..type = signalType,
+                    ..toThis = true,
                 ),
-              )
-              ..initializers.add(
-                refer('uiState').assign(refer('uiState')).code,
               ),
           ),
         )
@@ -123,15 +120,24 @@ class ViewPlugin extends ZuraffaCodegenPlugin {
   /// Emits the view as a standalone compilation unit.
   ///
   /// The UI state is a sibling part of the same feature directory, so it is
-  /// imported rather than left dangling for the analyzer.
-  String emitView(VpcFeature feature) => CodeBuilderFactory.emit(
-    Library(
-      (b) => b
-        ..directives.addAll([
-          Directive.import(SpecUrls.zuraffa),
-          Directive.import('${feature.feature}_ui_state.zfa.dart'),
-        ])
-        ..body.add(viewClass(feature)),
-    ),
-  );
+  /// imported rather than left dangling for the analyzer. A slice typed by the
+  /// entity needs the entity library too: importing the UI state does not
+  /// re-export what it imports, so the getter's `AsyncSlice<Product>` would
+  /// name a type this library never sees (zuraffa_codegen#646).
+  String emitView(VpcFeature feature) {
+    final namesEntity = feature.slices.any(
+      (slice) => slice.type == feature.entity,
+    );
+    return CodeBuilderFactory.emit(
+      Library(
+        (b) => b
+          ..directives.addAll([
+            Directive.import(SpecUrls.zuraffa),
+            Directive.import('${feature.feature}_ui_state.zfa.dart'),
+            if (namesEntity) Directive.import(feature.entityImport),
+          ])
+          ..body.add(viewClass(feature)),
+      ),
+    );
+  }
 }

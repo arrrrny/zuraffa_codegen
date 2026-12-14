@@ -50,8 +50,40 @@ void main() {
 
       expect(source, contains('class ProductView'));
       expect(source, contains('final ZfaSignal<ProductUiState> uiState;'));
+      // The constructor assigns through an initializing formal: a
+      // `uiState = uiState` initializer is `prefer_initializing_formals`, and
+      // an annotated initializing formal is `type_init_formals` (the field
+      // already declares the type).
+      expect(source, matches(RegExp(r'ProductView\(this\.uiState\)')));
       expect(source, contains('ProductUiState current()'));
       expect(source, contains('return uiState.value;'));
+    });
+
+    test('imports the entity library a slice names', () {
+      // Importing the UI state does not re-export the entity it imports, so
+      // the `AsyncSlice<Product>` getter needs the entity library itself.
+      final source = ViewPlugin().emitView(feature);
+      expect(
+        source,
+        contains("import '../../domain/entities/product/product.dart';"),
+      );
+    });
+
+    test('does not import the entity when no slice names it', () {
+      const voidOnly = VpcFeature(
+        entity: 'Product',
+        feature: 'product',
+        intents: [
+          VpcIntent(
+            name: 'ResetProduct',
+            usecase: 'ResetProductUseCase',
+            resultType: 'void',
+            slice: 'resetSlice',
+          ),
+        ],
+      );
+      final source = ViewPlugin().emitView(voidOnly);
+      expect(source, isNot(contains("import '../../domain/entities/")));
     });
 
     test('exposes one AsyncSlice getter per distinct slice', () {

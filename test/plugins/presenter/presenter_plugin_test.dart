@@ -59,8 +59,11 @@ void main() {
       final source = PresenterPlugin().emitPresenter(feature);
 
       expect(source, contains('controller.dispatch('));
-      expect(source, contains('const LoadProductIntent()'));
-      expect(source, contains('const SaveProductIntent()'));
+      // The intent is handed in, never constructed: a real command has
+      // required fields, so `const LoadProductIntent()` cannot compile.
+      expect(source, contains('LoadProductIntent intent'));
+      expect(source, contains('SaveProductIntent intent'));
+      expect(source, isNot(contains('Intent()')));
       expect(source, contains('ctx ?? ZfaContext.root()'));
       // The retired v7 boilerplate: the presenter repeated the
       // loading/ready/failed dance in every method.
@@ -70,7 +73,8 @@ void main() {
 
     test('the forwarder takes an optional context, not a required one', () {
       final source = PresenterPlugin().emitPresenter(feature);
-      expect(source, contains('{ZfaContext? ctx}'));
+      expect(source, contains('ZfaContext? ctx'));
+      expect(source, isNot(contains('ZfaContext ctx')));
     });
 
     test('is deterministic', () {

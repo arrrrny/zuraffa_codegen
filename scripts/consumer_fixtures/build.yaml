@@ -1,0 +1,10 @@
+# The zorphy build seam, the same one `zfa init` scaffolds: the colocated
+# `.zorphy.dart` part builder, with source_gen's combining builder disabled so
+# it cannot claim the same outputs.
+targets:
+  $default:
+    builders:
+      zorphy:zorphy:
+        enabled: true
+      source_gen|combining_builder:
+        enabled: false

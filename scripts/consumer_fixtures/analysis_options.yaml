@@ -1,0 +1,14 @@
+include: package:lints/recommended.yaml
+
+# The consuming app's gate (zuraffa_agent's analysis_options.yaml): the strict
+# type checks and the extra lint its checkout enables. Emitted consumer code is
+# held to this, not to the generator's own lint set.
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+
+linter:
+  rules:
+    - avoid_redundant_argument_values
