@@ -338,7 +338,11 @@ void main() {
         () => XrayStoreQuery.parse({'store': 'Product', 'limit': -1}),
         throwsA(
           isA<ZfaMisuseError>()
-              .having((error) => error.message, 'message', contains('limit'))
+              .having(
+                (error) => error.message,
+                'message',
+                '"limit" must be a non-negative integer, got -1',
+              )
               .having(
                 (error) => error.fixHint,
                 'fixHint',
@@ -514,7 +518,9 @@ void main() {
                 .having(
                   (error) => error.message,
                   'message',
-                  contains('no "records" list'),
+                  startsWith(
+                    'the X-Ray store answer carries no "records" list: ',
+                  ),
                 )
                 .having(
                   (error) => error.fixHint,
@@ -544,8 +550,36 @@ void main() {
           isA<ZfaMisuseError>().having(
             (error) => error.message,
             'message',
-            contains('record value'),
+            'the X-Ray store answer carries a String record value, '
+                'not an object',
           ),
+        ),
+      );
+    });
+
+    test('rejects a record that is not an object, naming its type', () async {
+      final vm = _FakeXrayVm(
+        answer: (_, _) => jsonEncode({
+          'store': 'Product',
+          'records': ['not-an-object'],
+        }),
+      );
+      final bridge = XrayVmBridge(connection: vm);
+
+      await expectLater(
+        bridge.queryStore(XrayStoreQuery(store: 'Product')),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                'the X-Ray store answer carries a String record, not an object',
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('{"key":…,"value":{…}}'),
+              ),
         ),
       );
     });
@@ -709,10 +743,273 @@ void main() {
           isA<ZfaMisuseError>().having(
             (error) => error.message,
             'message',
-            contains('accepted'),
+            'the X-Ray intent answer carries no boolean "accepted" verdict: '
+                '{"intent":"AddToCart"}',
           ),
         ),
       );
+    });
+  });
+
+  // The sweep grades this file operator by operator (`mutation-scope-catalog.xml`),
+  // so each of these surfaces is pinned whole: a `contains` fragment leaves every
+  // character outside it free for a mutant to change, and a diagnostic that
+  // nobody reads back is the shape rule 14 calls a finding rather than an
+  // exemption. Each test names the survivor it kills.
+  group('XrayVmBridge diagnostics are pinned exactly (#63)', () {
+    ZfaMisuseError misuse(void Function() body) {
+      try {
+        body();
+      } on ZfaMisuseError catch (error) {
+        return error;
+      }
+      fail('expected a ZfaMisuseError');
+    }
+
+    test(
+      'a valid predicate and a descending-free ordering parse unchanged',
+      () {
+        // Kills the `||` at `descending != null && descending is! bool` (a
+        // null `descending` must not throw) and the double negation at
+        // `op is! String || !kXrayFilterOps.contains(op)` (a known op must not
+        // throw).
+        final query = XrayStoreQuery.parse({
+          'store': 'Product',
+          'where': [
+            {'field': '/price', 'op': 'lt', 'value': 100},
+          ],
+          'orderBy': [
+            {'field': '/price'},
+          ],
+        });
+
+        expect(query.toToolJson(), {
+          'store': 'Product',
+          'where': [
+            {'field': '/price', 'op': 'lt', 'value': 100},
+          ],
+          'orderBy': [
+            {'field': '/price'},
+          ],
+        });
+      },
+    );
+
+    test('the where fixHint is the pointer example, verbatim', () {
+      final error = misuse(
+        () => XrayStoreQuery.parse({
+          'store': 'Product',
+          'where': [
+            {'field': 'price', 'op': 'eq'},
+          ],
+        }),
+      );
+
+      expect(
+        error.fixHint,
+        'name the field as the generated descriptor points it, '
+        'e.g. {"field":"/price","op":"lt","value":100}',
+      );
+    });
+
+    test('the orderBy fixHint is the descending example, verbatim', () {
+      final error = misuse(
+        () => XrayStoreQuery.parse({
+          'store': 'Product',
+          'orderBy': [
+            {'field': 'price'},
+          ],
+        }),
+      );
+
+      expect(
+        error.fixHint,
+        'name the field as the generated descriptor points it, '
+        'e.g. {"field":"/price","descending":true}',
+      );
+    });
+
+    test('the entry fixHint is the predicate example, verbatim', () {
+      final error = misuse(
+        () => XrayStoreQuery.parse({
+          'store': 'Product',
+          'where': [1],
+        }),
+      );
+
+      expect(error.message, '"where" entries must be objects, got int');
+      expect(
+        error.fixHint,
+        'each entry names a field pointer and an op, '
+        'e.g. {"field":"/price","op":"lt","value":100}',
+      );
+    });
+
+    test('the slice diagnostics are verbatim', () {
+      final error = misuse(
+        () => XrayStoreQuery.parse({'store': 'Product', 'limit': -1}),
+      );
+
+      expect(error.message, '"limit" must be a non-negative integer, got -1');
+      expect(error.fixHint, 'pass a whole number of records, e.g. "limit": 10');
+    });
+
+    test('the store-answer diagnostics are verbatim', () async {
+      Future<ZfaMisuseError> failureFor(String answer) async {
+        final bridge = XrayVmBridge(
+          connection: _FakeXrayVm(answer: (_, _) => answer),
+        );
+        try {
+          await bridge.queryStore(XrayStoreQuery(store: 'Product'));
+        } on ZfaMisuseError catch (error) {
+          return error;
+        }
+        fail('expected a ZfaMisuseError');
+      }
+
+      expect(
+        (await failureFor(jsonEncode({'store': 'Product', 'total': 0})))
+            .message,
+        'the X-Ray store answer carries no "records" list: '
+        '{"store":"Product","total":0}',
+      );
+      expect(
+        (await failureFor(
+          jsonEncode({
+            'store': 'Product',
+            'records': ['not-a-record'],
+          }),
+        )).message,
+        'the X-Ray store answer carries a String record, not an object',
+      );
+      expect(
+        (await failureFor(
+          jsonEncode({
+            'store': 'Product',
+            'records': [
+              {'key': 'sku-1', 'value': 7},
+            ],
+          }),
+        )).message,
+        'the X-Ray store answer carries a int record value, not an object',
+      );
+    });
+
+    test('the intent-answer diagnostic is verbatim', () async {
+      final bridge = XrayVmBridge(
+        connection: _FakeXrayVm(
+          answer: (_, _) => jsonEncode({'intent': 'AddToCart'}),
+        ),
+      );
+
+      await expectLater(
+        bridge.dispatchIntent(intent: 'AddToCart'),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            'the X-Ray intent answer carries no boolean "accepted" verdict: '
+                '{"intent":"AddToCart"}',
+          ),
+        ),
+      );
+    });
+
+    test('the aggregate seam diagnostics are verbatim', () async {
+      final bridge = XrayVmBridge(
+        connection: _FakeXrayVm(
+          available: const [
+            XrayVmLibrary(id: 'libs/1', uri: 'package:app/src/zfa_xray.dart'),
+            XrayVmLibrary(id: 'libs/2', uri: 'package:other/src/zfa_xray.dart'),
+          ],
+          answer: (_, _) => null,
+        ),
+      );
+
+      await expectLater(
+        bridge.queryStore(XrayStoreQuery(store: 'Product')),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                'no X-Ray seam library could answer $kXrayQueryStoreProbe: '
+                    'package:app/src/zfa_xray.dart: no such probe in '
+                    'package:app/src/zfa_xray.dart; '
+                    'package:other/src/zfa_xray.dart: no such probe in '
+                    'package:other/src/zfa_xray.dart',
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                'expose $kXrayQueryStoreProbe as a top-level function in the '
+                    'library ending "$kXraySeamLibrarySuffix" and run the app in a '
+                    'debug/JIT VM that serves the VM service protocol',
+              ),
+        ),
+      );
+    });
+
+    test('the missing-seam diagnostics are verbatim', () async {
+      final bridge = XrayVmBridge(
+        connection: _FakeXrayVm(
+          available: const [
+            XrayVmLibrary(id: 'libs/1', uri: 'package:app/main.dart'),
+            XrayVmLibrary(id: 'libs/2', uri: 'dart:core'),
+          ],
+          answer: (_, _) => '{}',
+        ),
+      );
+
+      await expectLater(
+        bridge.queryStore(XrayStoreQuery(store: 'Product')),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                'the running app carries no X-Ray probe library (a library '
+                    'ending "$kXraySeamLibrarySuffix") among 2 loaded libraries',
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                'run the app with the v8 X-Ray probe enabled — the generated '
+                    'zfa_xray library exposing $kXrayQueryStoreProbe and '
+                    '$kXrayDispatchIntentProbe over the app ZfaStore and its '
+                    'intents',
+              ),
+        ),
+      );
+    });
+
+    test('the brief truncation boundary is 200 characters', () async {
+      // The answer is echoed back through `_brief`, so its length pins both
+      // halves of the boundary: exactly 200 characters come back whole (`<=`
+      // is load-bearing) and 201 characters come back cut at 200 plus the
+      // ellipsis (the cut index is 200, never a negative one).
+      Future<String> messageFor(int storeLength) async {
+        final answer = jsonEncode({'store': 'a' * storeLength, 'total': 0});
+        final bridge = XrayVmBridge(
+          connection: _FakeXrayVm(answer: (_, _) => answer),
+        );
+        try {
+          await bridge.queryStore(XrayStoreQuery(store: 'Product'));
+        } on ZfaMisuseError catch (error) {
+          return error.message;
+        }
+        fail('expected a ZfaMisuseError');
+      }
+
+      const lead = 'the X-Ray store answer carries no "records" list: ';
+      final atLimit = await messageFor(178);
+      expect(atLimit.length, lead.length + 200);
+      expect(atLimit, endsWith('"total":0}'));
+      expect(atLimit, isNot(contains('…')));
+
+      final overLimit = await messageFor(179);
+      expect(overLimit, endsWith('…'));
+      expect(overLimit.length, lead.length + 201);
     });
   });
 }
