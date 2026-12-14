@@ -317,7 +317,10 @@ void main() {
               .having(
                 (error) => error.message,
                 'message',
-                contains(kXraySeamLibrarySuffix),
+                allOf(
+                  contains('carries no X-Ray probe library'),
+                  contains(kXraySeamLibrarySuffix),
+                ),
               )
               .having(
                 (error) => error.fixHint,
