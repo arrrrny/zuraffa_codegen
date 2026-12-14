@@ -337,11 +337,13 @@ void main() {
       expect(
         () => XrayStoreQuery.parse({'store': 'Product', 'limit': -1}),
         throwsA(
-          isA<ZfaMisuseError>().having(
-            (error) => error.message,
-            'message',
-            contains('limit'),
-          ),
+          isA<ZfaMisuseError>()
+              .having((error) => error.message, 'message', contains('limit'))
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                'pass a whole number of records, e.g. "limit": 10',
+              ),
         ),
       );
     });
