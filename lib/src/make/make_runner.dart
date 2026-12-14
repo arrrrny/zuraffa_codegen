@@ -23,6 +23,7 @@ import '../core/plugin_system/plugin_registry.dart';
 import '../core/transaction/file_operation.dart';
 import '../core/transaction/generation_transaction.dart';
 import '../core/transaction/pre_commit_pipeline.dart' show EmptyPlanException;
+import '../proof/receipt_verifier.dart';
 import 'check_sandbox.dart';
 import 'make_step.dart';
 import 'plugin_from_step.dart';
@@ -86,7 +87,10 @@ Future<MakeOutcome> runMake({
     root: root,
     options: GenerationOptions(dryRun: dryRun),
   );
-  final transaction = GenerationTransaction(dryRun: dryRun);
+  final transaction = GenerationTransaction(
+    dryRun: dryRun,
+    extensionPlanner: ReceiptWriter.plan,
+  );
   final operations = <FileOperation>[];
 
   for (final step in ordered) {

@@ -1,9 +1,11 @@
-/// The receipt digest verifier (ZCG-013 / issue #47).
+/// The receipt digest verifier and writer (ZCG-013 / issue #47).
 ///
 /// [ReceiptVerifier] is the single place a `.zfa/receipts/*.json` artifact's
-/// SHA-256 digest is recomputed and compared. [ProofChainRunner] composes it;
-/// tests and the `zfa proof` command can use it directly to answer "does this
-/// one receipt still match its artifact?".
+/// SHA-256 digest is recomputed and compared. [ReceiptWriter] is its writing
+/// half: the receipt layout, the JSON schema and the mutations a generation
+/// batch stages. [ProofChainRunner] composes both; tests and the `zfa proof`
+/// command can use them directly to answer "does this one receipt still match
+/// its artifact?".
 library;
 
 import 'dart:convert';
@@ -12,6 +14,10 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+import '../core/context/file_system.dart';
+import '../core/transaction/file_operation.dart';
+import '../version.dart';
 
 part 'receipt_verifier.zorphy.dart';
 
@@ -112,5 +118,86 @@ final class ReceiptVerifier {
       );
     }
     return ReceiptCheck.fromTrusted(artifact: artifact, ok: true, reason: '');
+  }
+}
+
+/// Plans the `.zfa/receipts` mutations that pin the generated artifacts a
+/// generation batch writes.
+///
+/// The layout and the receipt JSON schema live here, beside [ReceiptVerifier]
+/// and [ProofChainRunner] that read them back. A transaction stays about
+/// *when* bytes reach the disk: it takes [plan] as a batch extension and stages
+/// whatever operations it returns into the same rollback scope.
+final class ReceiptWriter {
+  const ReceiptWriter._();
+
+  /// Where the proof chain reads receipts from, repo-relative.
+  static const String receiptDirectory = '.zfa/receipts';
+
+  /// The generated-part suffix the proof chain pairs with a receipt.
+  static const String generatedArtifactSuffix = '.zfa.dart';
+
+  /// [artifact] as a repo-relative POSIX path, the key the proof chain uses.
+  ///
+  /// A `./`-prefixed or `dir/../` path normalizes to the same key the proof
+  /// chain derives with `p.relative`, so its receipt is found instead of the
+  /// artifact being reported missing.
+  static String normalizeArtifact(String artifact) =>
+      p.posix.normalize(artifact.replaceAll(r'\', '/'));
+
+  /// One receipt path per artifact, named by the artifact path's digest.
+  static String receiptPathFor(String artifact) =>
+      '$receiptDirectory/'
+      '${sha256.convert(utf8.encode(normalizeArtifact(artifact)))}.json';
+
+  /// The receipt mutations pinning the generated artifacts in [written].
+  ///
+  /// `zfa proof check` pairs every `lib/**/*.zfa.dart` artifact with a
+  /// `.zfa/receipts/*.json` entry carrying its `artifact` path and SHA-256;
+  /// without one it reports `ZFA_RECEIPT_MISSING` (zuraffa_codegen#728). The
+  /// commit is the only point where the final bytes exist, so it plans them
+  /// here. A receipt is named by its artifact path's digest — one file per
+  /// artifact, overwritten on regeneration — so a stale digest is never left
+  /// behind to be reported as drift. Deleting an artifact *through this batch*
+  /// deletes its receipt; an artifact removed out of band leaves the receipt
+  /// behind, and the proof chain reports it as drift.
+  static Future<List<FileOperation>> plan(
+    FileSystem fileSystem,
+    List<FileOperation> written,
+  ) async {
+    final receipts = <FileOperation>[];
+    for (final operation in written) {
+      final artifact = normalizeArtifact(operation.path);
+      if (!artifact.endsWith(generatedArtifactSuffix)) continue;
+      final receiptPath = receiptPathFor(artifact);
+      final previous = await fileSystem.exists(receiptPath)
+          ? await fileSystem.read(receiptPath)
+          : null;
+      if (operation.type == FileOperationType.delete) {
+        if (previous != null) {
+          receipts.add(
+            FileOperation.delete(path: receiptPath, previousContent: previous),
+          );
+        }
+        continue;
+      }
+      final content = operation.content;
+      if (content == null) continue;
+      final receipt = const JsonEncoder.withIndent('  ').convert({
+        'artifact': artifact,
+        'sha256': sha256.convert(utf8.encode(content)).toString(),
+        'version': packageVersion,
+      });
+      receipts.add(
+        previous == null
+            ? FileOperation.create(path: receiptPath, content: receipt)
+            : FileOperation.update(
+                path: receiptPath,
+                content: receipt,
+                previousContent: previous,
+              ),
+      );
+    }
+    return receipts;
   }
 }

@@ -10,6 +10,7 @@ import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/make/make_runner.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
+import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 
 import '../support/consumer_package.dart';
 import '../support/file_matchers.dart';
@@ -654,6 +655,38 @@ void main() {
       }
     },
   );
+
+  test('a real make run receipts its .zfa.dart output, so proof finds none missing', () async {
+    seedConsumerPackage(
+      temp,
+      types: ['Product', 'ProductIntent', 'ProductRepository', 'UpdateProduct'],
+    );
+    final outcome = await runMake(
+      steps: [parseStepToken('state:Product')],
+      root: temp.path,
+    );
+    expect(outcome.exitCode, ExitProtocol.success);
+    expect(
+      outcome.operations.map((operation) => operation.path),
+      contains('lib/src/features/product/product_ui_state.zfa.dart'),
+      reason: 'the run must exercise the .zfa.dart producer',
+    );
+
+    final proof = ProofChainRunner(root: temp.path).run();
+
+    expect(
+      proof.report,
+      isNot(contains(ProofChainRunner.receiptMissingCode)),
+      reason: proof.report,
+    );
+    expect(
+      proof.exitCode,
+      ProofChainRunner.exitClean,
+      reason:
+          'the proof must reach and pass the receipt phases, not stop at '
+          'an earlier one: ${proof.report}',
+    );
+  });
 
   test(
     'a failing step in a 3-step chain leaves the tree byte-identical',
