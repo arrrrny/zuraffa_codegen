@@ -543,6 +543,33 @@ void main() {
       );
     });
 
+    test('rejects a record that is not an object, naming its type', () async {
+      final vm = _FakeXrayVm(
+        answer: (_, _) => jsonEncode({
+          'store': 'Product',
+          'records': ['not-an-object'],
+        }),
+      );
+      final bridge = XrayVmBridge(connection: vm);
+
+      await expectLater(
+        bridge.queryStore(XrayStoreQuery(store: 'Product')),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                'the X-Ray store answer carries a String record, not an object',
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('{"key":…,"value":{…}}'),
+              ),
+        ),
+      );
+    });
+
     test('tries every seam candidate and uses the one that answers', () async {
       final vm = _FakeXrayVm(
         available: const [
