@@ -204,6 +204,28 @@ void main() {
       );
     });
 
+    test('rejects a non-object predicate entry with the pointer example', () {
+      expect(
+        () => XrayStoreQuery.parse({
+          'store': 'Product',
+          'where': ['/price'],
+        }),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('entries must be objects'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('{"field":"/price","op":"lt","value":100}'),
+              ),
+        ),
+      );
+    });
+
     test(
       'rejects a non-list predicate collection with the pointer example',
       () {
@@ -249,6 +271,30 @@ void main() {
         );
       },
     );
+
+    test('rejects a where entry without a field JSON pointer', () {
+      expect(
+        () => XrayStoreQuery.parse({
+          'store': 'Product',
+          'where': [
+            {'field': '*price', 'op': 'eq', 'value': 100},
+          ],
+        }),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('field JSON pointer'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('e.g. {"field":"/price","op":"lt","value":100}'),
+              ),
+        ),
+      );
+    });
 
     test('rejects an orderBy entry without a field JSON pointer', () {
       expect(
@@ -318,14 +364,20 @@ void main() {
                 (error) => error.message,
                 'message',
                 allOf(
-                  contains('carries no X-Ray probe library'),
                   contains(kXraySeamLibrarySuffix),
+                  contains('carries no X-Ray probe library'),
+                  contains('no X-Ray probe library'),
                 ),
               )
               .having(
                 (error) => error.fixHint,
                 'fixHint',
-                contains('zfa_xray'),
+                allOf(
+                  contains('run the app with the v8 X-Ray probe enabled'),
+                  contains('zfa_xray'),
+                  contains(kXrayQueryStoreProbe),
+                  contains(kXrayDispatchIntentProbe),
+                ),
               ),
         ),
       );
