@@ -694,7 +694,8 @@ void main() {
           isA<ZfaMisuseError>().having(
             (error) => error.message,
             'message',
-            contains('accepted'),
+            'the X-Ray intent answer carries no boolean "accepted" verdict: '
+                '{"intent":"AddToCart"}',
           ),
         ),
       );
