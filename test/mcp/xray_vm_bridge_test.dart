@@ -365,6 +365,7 @@ void main() {
                 'message',
                 allOf(
                   contains(kXraySeamLibrarySuffix),
+                  contains('carries no X-Ray probe library'),
                   contains('no X-Ray probe library'),
                 ),
               )
