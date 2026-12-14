@@ -359,7 +359,11 @@ void main() {
               .having(
                 (error) => error.fixHint,
                 'fixHint',
-                contains('debug/JIT VM'),
+                allOf(
+                  contains('as a top-level function in the library ending'),
+                  contains('"$kXraySeamLibrarySuffix"'),
+                  contains('debug/JIT VM'),
+                ),
               ),
         ),
       );
