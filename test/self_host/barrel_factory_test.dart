@@ -129,6 +129,7 @@ export 'package:zorphy_annotation/zorphy_annotation.dart'
         FieldViolation,
         PatchValue,
         ZorphyBoundaryResult,
+        ZorphyBoundedWireEncodable,
         ZorphyEntity,
         ZorphyEntityBase,
         ZorphyEntityDescriptor,
@@ -139,6 +140,7 @@ export 'package:zorphy_annotation/zorphy_annotation.dart'
         ZorphyPatch,
         ZorphyPatchWire,
         ZorphyState,
+        ZorphyStateBase,
         ZorphyWireMode;
 export 'package:zuraffa_core/durable.dart';
 export 'package:zuraffa_core/runtime.dart'

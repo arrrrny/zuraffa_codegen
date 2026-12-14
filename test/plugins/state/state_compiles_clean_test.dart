@@ -129,6 +129,8 @@ part of '$library';
 
 final String patchWireOpsKey = ZorphyPatchWire.opsKey;
 final PatchValue<Object?> patchValue = PatchValue<Object?>.unchanged();
+final Type stateBaseType = ZorphyStateBase;
+final Type boundedWireType = ZorphyBoundedWireEncodable;
 final ZorphyBoundaryResult<Object?> boundaryOk = BoundaryOk<Object?>(0);
 final ZorphyBoundaryResult<Object?> boundaryErr = BoundaryErr<Object?>(
   targetType: 'Object',

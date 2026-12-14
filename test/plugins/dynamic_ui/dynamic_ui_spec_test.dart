@@ -153,6 +153,203 @@ void main() {
       expect(named.registryClass, 'CustomRegistry');
     });
 
+    test('an interactive node without enabled defaults it to true', () {
+      const withInput = DynamicUiSpec(
+        screenId: 'agent.workspace',
+        title: 'Agent Workspace',
+        directory: 'lib/src/presentation/dynamic_ui',
+        root: {
+          'nodeType': 'zfa_column_node',
+          'children': [
+            {'nodeType': 'interactive_ui_node', 'interactiveType': 'input'},
+          ],
+        },
+      );
+      final root = withInput.document()['root'] as Map<String, Object?>;
+      final input = (root['children'] as List).single as Map;
+      expect(input['enabled'], isTrue);
+    });
+
+    test('an interactive node keeps an explicit enabled value', () {
+      const withInput = DynamicUiSpec(
+        screenId: 'agent.workspace',
+        title: 'Agent Workspace',
+        directory: 'lib/src/presentation/dynamic_ui',
+        root: {
+          'nodeType': 'zfa_column_node',
+          'children': [
+            {
+              'nodeType': 'interactive_ui_node',
+              'interactiveType': 'button',
+              'enabled': false,
+            },
+          ],
+        },
+      );
+      final root = withInput.document()['root'] as Map<String, Object?>;
+      final button = (root['children'] as List).single as Map;
+      expect(button['enabled'], isFalse);
+    });
+
+    test('a layout node without children defaults it to an empty list', () {
+      const specWithoutChildren = DynamicUiSpec(
+        screenId: 'agent.workspace',
+        title: 'Agent Workspace',
+        directory: 'lib/src/presentation/dynamic_ui',
+        root: {
+          'nodeType': 'zfa_responsive_scaffold_node',
+          'body': {'nodeType': 'zfa_column_node'},
+        },
+      );
+      final root =
+          specWithoutChildren.document()['root'] as Map<String, Object?>;
+      expect(root['children'], isEmpty);
+      expect((root['body'] as Map)['children'], isEmpty);
+    });
+
+    test('a collection node without items defaults it to an empty list', () {
+      const withCollection = DynamicUiSpec(
+        screenId: 'agent.workspace',
+        title: 'Agent Workspace',
+        directory: 'lib/src/presentation/dynamic_ui',
+        root: {'nodeType': 'collection_ui_node'},
+      );
+      final root = withCollection.document()['root'] as Map<String, Object?>;
+      expect(root['items'], isEmpty);
+    });
+
+    test('a slot node without slotName is refused', () {
+      const withSlot = DynamicUiSpec(
+        screenId: 'agent.workspace',
+        title: 'Agent Workspace',
+        directory: 'lib/src/presentation/dynamic_ui',
+        root: {'nodeType': 'slot_ui_node'},
+      );
+      expect(withSlot.document, throwsFormatException);
+    });
+
+    test('an async boundary node without bind is refused', () {
+      const withBoundary = DynamicUiSpec(
+        screenId: 'agent.workspace',
+        title: 'Agent Workspace',
+        directory: 'lib/src/presentation/dynamic_ui',
+        root: {'nodeType': 'async_boundary_ui_node'},
+      );
+      expect(withBoundary.document, throwsFormatException);
+    });
+
+    test('a slot node with a non-string slotName is refused', () {
+      const withSlot = DynamicUiSpec(
+        screenId: 'agent.workspace',
+        title: 'Agent Workspace',
+        directory: 'lib/src/presentation/dynamic_ui',
+        root: {'nodeType': 'slot_ui_node', 'slotName': 42},
+      );
+      expect(withSlot.document, throwsFormatException);
+    });
+
+    test('an async boundary node with a non-string bind is refused', () {
+      const withBoundary = DynamicUiSpec(
+        screenId: 'agent.workspace',
+        title: 'Agent Workspace',
+        directory: 'lib/src/presentation/dynamic_ui',
+        root: {'nodeType': 'async_boundary_ui_node', 'bind': 7},
+      );
+      expect(withBoundary.document, throwsFormatException);
+    });
+
+    test('a generation error names the offending node contractId', () {
+      const withBadInput = DynamicUiSpec(
+        screenId: 'agent.workspace',
+        title: 'Agent Workspace',
+        directory: 'lib/src/presentation/dynamic_ui',
+        root: {
+          'nodeType': 'zfa_column_node',
+          'children': [
+            {
+              'nodeType': 'interactive_ui_node',
+              'interactiveType': 'input',
+              'enabled': 'yes',
+            },
+          ],
+        },
+      );
+      expect(
+        withBadInput.document,
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('agent.workspace.root.children.interactive-ui-node'),
+          ),
+        ),
+      );
+    });
+
+    test('an interactive input directly under a row is wrapped in a flexed '
+        'column', () {
+      // `layoutChildren` honors flex only for LayoutUiNode children, so an
+      // expanding input under a Row is laid out with an infinite width and
+      // asserts (zuraffa_codegen#648).
+      const rowWithInput = DynamicUiSpec(
+        screenId: 'agent.workspace',
+        title: 'Agent Workspace',
+        directory: 'lib/src/presentation/dynamic_ui',
+        root: {
+          'nodeType': 'zfa_row_node',
+          'children': [
+            {
+              'nodeType': 'interactive_ui_node',
+              'interactiveType': 'input',
+              'key': 'prompt',
+            },
+          ],
+        },
+      );
+      final root = rowWithInput.document()['root'] as Map<String, Object?>;
+      final wrapper = (root['children'] as List).single as Map;
+      expect(wrapper['nodeType'], 'zfa_column_node');
+      expect(wrapper['flex'], 1);
+      expect(wrapper['contractId'], 'agent.workspace.root.prompt.flex');
+      final input = (wrapper['children'] as List).single as Map;
+      expect(input['nodeType'], 'interactive_ui_node');
+      expect(input['contractId'], 'agent.workspace.root.prompt.flex.prompt');
+    });
+
+    test('a non-expanding interactive node under a row is not wrapped', () {
+      const rowWithButton = DynamicUiSpec(
+        screenId: 'agent.workspace',
+        title: 'Agent Workspace',
+        directory: 'lib/src/presentation/dynamic_ui',
+        root: {
+          'nodeType': 'zfa_row_node',
+          'children': [
+            {'nodeType': 'interactive_ui_node', 'interactiveType': 'button'},
+          ],
+        },
+      );
+      final root = rowWithButton.document()['root'] as Map<String, Object?>;
+      final child = (root['children'] as List).single as Map;
+      expect(child['nodeType'], 'interactive_ui_node');
+    });
+
+    test('an interactive input under a column is not wrapped', () {
+      const columnWithInput = DynamicUiSpec(
+        screenId: 'agent.workspace',
+        title: 'Agent Workspace',
+        directory: 'lib/src/presentation/dynamic_ui',
+        root: {
+          'nodeType': 'zfa_column_node',
+          'children': [
+            {'nodeType': 'interactive_ui_node', 'interactiveType': 'input'},
+          ],
+        },
+      );
+      final root = columnWithInput.document()['root'] as Map<String, Object?>;
+      final child = (root['children'] as List).single as Map;
+      expect(child['nodeType'], 'interactive_ui_node');
+    });
+
     test('a contractId inside an opaque data map is not a node id', () {
       const withDataMap = DynamicUiSpec(
         screenId: 'agent.workspace',
