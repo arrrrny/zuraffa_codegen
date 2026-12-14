@@ -340,7 +340,7 @@ void main() {
           isA<ZfaMisuseError>().having(
             (error) => error.message,
             'message',
-            contains('limit'),
+            '"limit" must be a non-negative integer, got -1',
           ),
         ),
       );
