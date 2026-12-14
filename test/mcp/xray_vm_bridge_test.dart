@@ -346,6 +346,40 @@ void main() {
       ]);
     });
 
+    test('names every refusing seam library in the aggregate error', () async {
+      final vm = _FakeXrayVm(
+        available: const [
+          XrayVmLibrary(id: 'libs/1', uri: 'package:app/src/zfa_xray.dart'),
+          XrayVmLibrary(id: 'libs/2', uri: 'package:other/src/zfa_xray.dart'),
+        ],
+        answer: (_, _) => null,
+      );
+      final bridge = XrayVmBridge(connection: vm);
+
+      await expectLater(
+        bridge.queryStore(XrayStoreQuery(store: 'Product')),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains(
+                  'package:app/src/zfa_xray.dart: no such probe in '
+                  'package:app/src/zfa_xray.dart',
+                ),
+              )
+              .having(
+                (error) => error.message,
+                'message',
+                contains(
+                  '; package:other/src/zfa_xray.dart: no such probe in '
+                  'package:other/src/zfa_xray.dart',
+                ),
+              ),
+        ),
+      );
+    });
+
     test(
       'quotes an adversarial store name into one inert Dart literal',
       () async {
