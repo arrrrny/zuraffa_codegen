@@ -6,6 +6,7 @@ import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_context.dart';
 import 'package:zuraffa_codegen/src/plugins/browser_rpc/browser_rpc_plugin.dart';
+import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 
 const _spec = BrowserRpcSpec(
   capability: 'BrowserRpc',
@@ -356,5 +357,21 @@ void main() {
         }
       },
     );
+
+    test('the emitted seam adds no ZFA010 proof findings', () async {
+      final operations = (await BrowserRpcPlugin(spec: _spec).plan(context()))
+          .operations;
+      const auditor = BoundaryHygieneAuditor();
+      final findings = <String>[
+        for (final operation in operations)
+          if (operation.content case final String content)
+            for (final violation
+                in auditor
+                    .auditSource(source: content, filePath: operation.path)
+                    .where((violation) => violation.code == 'ZFA010'))
+              '${violation.path}: ${violation.message}',
+      ];
+      expect(findings, isEmpty, reason: findings.join('\n'));
+    });
   });
 }
