@@ -37,7 +37,14 @@ env:
   # app_hygiene_auditor 151 -> 106 + app_hygiene_finders 45,
   # durable_dda_plugin 150 -> 111 + durable_type_syntax 44,
   # presentation_visual_test_emitter 133 -> 87 + presentation_visual_test_harness 46,
-  # usecase_ast_emitter 121 -> 31 + usecase_ast_validator 89. The heaviest file
+  # usecase_ast_emitter 121 -> 31 + usecase_ast_validator 89. Of the census's
+  # +32 mass over master, +4 is those splits; +28 is pre-existing drift in
+  # four untouched files that the full census refreshed
+  # (presentation_test_plugin 27 -> 25, presentation_test_spec 1 -> 21,
+  # presenter_plugin 3 -> 9, view_plugin 8 -> 12). Excluding that drift the
+  # mass is 2608: 20 shards balance at ~131 and 23 at ~114, so the
+  # shard_count decision rests on the split and the wall time, not on the
+  # drift. The heaviest file
   # is now `lib/src/dda/plugins/durable/durable_dda_plugin.dart` at 111
   # mutants. The census guard in
   # `test/release/mutation_weights_inventory_test.dart` passes at 23: mean
