@@ -317,12 +317,20 @@ void main() {
               .having(
                 (error) => error.message,
                 'message',
-                contains(kXraySeamLibrarySuffix),
+                allOf(
+                  contains(kXraySeamLibrarySuffix),
+                  contains('no X-Ray probe library'),
+                ),
               )
               .having(
                 (error) => error.fixHint,
                 'fixHint',
-                contains('zfa_xray'),
+                allOf(
+                  contains('run the app with the v8 X-Ray probe enabled'),
+                  contains('zfa_xray'),
+                  contains(kXrayQueryStoreProbe),
+                  contains(kXrayDispatchIntentProbe),
+                ),
               ),
         ),
       );
