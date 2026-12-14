@@ -1,8 +1,12 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/core/transaction/generation_transaction.dart';
 import 'package:zuraffa_codegen/src/core/transaction/source_formatter.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 import '../../support/throwing_file_system.dart';
 
@@ -270,5 +274,101 @@ void main() {
         expect(fs.files['a.dart'], 'class A {}\n');
       },
     );
+  });
+
+  group('GenerationTransaction receipts', () {
+    /// Every receipt file the tree holds, keyed by path.
+    Map<String, Map<String, Object?>> receipts(InMemoryFileSystem fs) => {
+      for (final entry in fs.files.entries)
+        if (entry.key.startsWith('.zfa/receipts/'))
+          entry.key: jsonDecode(entry.value) as Map<String, Object?>,
+    };
+
+    test(
+      'a committed .zfa.dart artifact gets a receipt the proof reads',
+      () async {
+        final fs = InMemoryFileSystem();
+        const artifact = 'lib/src/features/product/product_ui_state.zfa.dart';
+        final transaction = GenerationTransaction(formatter: FakeFormatter())
+          ..add(FileOperation.create(path: artifact, content: 'class S {}'));
+
+        final result = await transaction.commit(fs);
+
+        expect(result.success, isTrue);
+        final written = receipts(fs);
+        expect(written, hasLength(1));
+        final receipt = written.values.single;
+        expect(receipt['artifact'], artifact);
+        expect(
+          receipt['sha256'],
+          sha256.convert(utf8.encode(fs.files[artifact]!)).toString(),
+        );
+        expect(receipt['version'], packageVersion);
+      },
+    );
+
+    test('a non-generated file gets no receipt', () async {
+      final fs = InMemoryFileSystem();
+      final transaction = GenerationTransaction(formatter: FakeFormatter())
+        ..add(FileOperation.create(path: 'lib/a.dart', content: 'class A {}'));
+
+      expect((await transaction.commit(fs)).success, isTrue);
+      expect(receipts(fs), isEmpty);
+    });
+
+    test('regenerating an artifact overwrites its receipt', () async {
+      final fs = InMemoryFileSystem();
+      const artifact = 'lib/src/features/product/product_ui_state.zfa.dart';
+      await (GenerationTransaction(
+        formatter: FakeFormatter(),
+      )..add(FileOperation.create(path: artifact, content: 'v1'))).commit(fs);
+      final first = fs.files[artifact]!;
+      await (GenerationTransaction(formatter: FakeFormatter())..add(
+            FileOperation.update(
+              path: artifact,
+              content: 'v2',
+              previousContent: first,
+            ),
+          ))
+          .commit(fs);
+
+      final written = receipts(fs);
+      expect(written, hasLength(1), reason: 'one receipt per artifact');
+      expect(fs.files[artifact], contains('v2'));
+      expect(
+        written.values.single['sha256'],
+        sha256.convert(utf8.encode(fs.files[artifact]!)).toString(),
+      );
+    });
+
+    test('a dry run writes no receipt', () async {
+      final fs = InMemoryFileSystem();
+      final transaction = GenerationTransaction(
+        dryRun: true,
+        formatter: FakeFormatter(),
+      )..add(FileOperation.create(path: 'lib/a.zfa.dart', content: 'x'));
+
+      expect((await transaction.commit(fs)).success, isTrue);
+      expect(fs.files, isEmpty);
+    });
+
+    test('deleting a .zfa.dart artifact removes its receipt', () async {
+      final fs = InMemoryFileSystem();
+      const artifact = 'lib/src/features/product/product_ui_state.zfa.dart';
+      await (GenerationTransaction(
+        formatter: FakeFormatter(),
+      )..add(FileOperation.create(path: artifact, content: 'v1'))).commit(fs);
+      expect(receipts(fs), hasLength(1));
+      final written = fs.files[artifact]!;
+
+      final result =
+          await (GenerationTransaction(formatter: FakeFormatter())..add(
+                FileOperation.delete(path: artifact, previousContent: written),
+              ))
+              .commit(fs);
+
+      expect(result.success, isTrue);
+      expect(receipts(fs), isEmpty);
+    });
   });
 }
