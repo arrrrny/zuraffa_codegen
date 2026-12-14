@@ -278,6 +278,56 @@ void main() {
       );
     });
 
+    test(
+      'falls back to the generic hint when the error payload has none',
+      () async {
+        final vm = _FakeXrayVm(
+          answer: (_, _) =>
+              jsonEncode({'error': 'no store registered for "Product"'}),
+        );
+        final bridge = XrayVmBridge(connection: vm);
+
+        await expectLater(
+          bridge.queryStore(XrayStoreQuery(store: 'Product')),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (error) => error.fixHint,
+              'fixHint',
+              equals(
+                'fix the app-side probe failure the message names, then retry',
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'falls back to the generic hint when the payload hint is empty',
+      () async {
+        final vm = _FakeXrayVm(
+          answer: (_, _) => jsonEncode({
+            'error': 'no store registered for "Product"',
+            'fixHint': '',
+          }),
+        );
+        final bridge = XrayVmBridge(connection: vm);
+
+        await expectLater(
+          bridge.queryStore(XrayStoreQuery(store: 'Product')),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (error) => error.fixHint,
+              'fixHint',
+              equals(
+                'fix the app-side probe failure the message names, then retry',
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
     test('rejects a non-JSON answer instead of guessing records', () async {
       final vm = _FakeXrayVm(answer: (_, _) => 'null');
       final bridge = XrayVmBridge(connection: vm);
