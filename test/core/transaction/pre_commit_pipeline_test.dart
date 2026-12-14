@@ -1,7 +1,13 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/core/transaction/pre_commit_pipeline.dart';
 import 'package:zuraffa_codegen/src/core/transaction/source_formatter.dart';
+import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 
 /// Gates 1–4 of the pre-commit pipeline (zuraffa_codegen#126): a generation
 /// batch is validated before a byte reaches the tree. These pin the fail-closed
@@ -207,6 +213,98 @@ void main() {
       expect(receipt, contains('lib/a.dart'));
     });
 
+    test(
+      'the receipts it writes are the proof.v2 shape the proof chain reads',
+      () async {
+        final root = Directory.systemTemp.createTempSync('zfa_pipeline_proof_');
+        addTearDown(() {
+          if (root.existsSync()) root.deleteSync(recursive: true);
+        });
+        final fs = _DiskFileSystem(root);
+        final pipeline = PreCommitPipeline(
+          archetypeValidator: _AcceptingArchetypeValidator(),
+        );
+        final outcome = await pipeline.run(
+          plan: PlanBatch(
+            pluginLabel: 'entity',
+            operations: [
+              PlannedFile(path: 'lib/a.zfa.dart', content: 'void a() {}\n'),
+              PlannedFile(path: 'lib/b.zfa.dart', content: 'void b() {}\n'),
+            ],
+          ),
+          fileSystem: fs,
+        );
+        expect(outcome.success, isTrue);
+        expect(outcome.receiptPaths, hasLength(2));
+
+        // Writer shape == verifier shape: every receipt names one artifact
+        // and pins that artifact's own SHA-256.
+        for (final receiptPath in outcome.receiptPaths) {
+          final receipt = jsonDecode(
+            File(p.join(root.path, receiptPath)).readAsStringSync(),
+          ) as Map<String, Object?>;
+          final artifact = receipt['artifact'] as String;
+          final digest = sha256
+              .convert(File(p.join(root.path, artifact)).readAsBytesSync())
+              .toString();
+          expect(receipt['sha256'], digest, reason: 'receipt for $artifact');
+        }
+
+        // The chain over the committed tree is clean: no ZFA_RECEIPT_MISSING
+        // for an artifact the writer just attested.
+        final report = await ProofChainRunner(root: root.path)
+            .runReport(projectRoot: root.path);
+        expect(
+          report.passed,
+          isTrue,
+          reason: report.diagnostics
+              .map((d) => '${d.code} ${d.filePath}')
+              .join('\n'),
+        );
+        expect(report.exitCode, ProofChainRunner.exitClean);
+      },
+    );
+
+    test('regenerating a changed artifact overwrites its receipt instead of '
+        'leaving stale drift', () async {
+      final root = Directory.systemTemp.createTempSync('zfa_pipeline_regen_');
+      addTearDown(() {
+        if (root.existsSync()) root.deleteSync(recursive: true);
+      });
+      final fs = _DiskFileSystem(root);
+      final pipeline = PreCommitPipeline(
+        archetypeValidator: _AcceptingArchetypeValidator(),
+      );
+
+      Future<PipelineOutcome> generate(String content) => pipeline.run(
+        plan: PlanBatch(
+          pluginLabel: 'entity',
+          operations: [PlannedFile(path: 'lib/a.zfa.dart', content: content)],
+        ),
+        fileSystem: fs,
+      );
+
+      final first = await generate('void a() {}\n');
+      final second = await generate('void a() { final x = 1; }\n');
+      expect(first.success, isTrue);
+      expect(second.success, isTrue);
+      // One stable name per artifact: the regeneration reused the path.
+      expect(second.receiptPaths, first.receiptPaths);
+
+      // A digest-named receipt would survive beside the new one and fail
+      // the drift phase forever (#727).
+      final report = await ProofChainRunner(root: root.path)
+          .runReport(projectRoot: root.path);
+      expect(
+        report.passed,
+        isTrue,
+        reason: report.diagnostics
+            .map((d) => '${d.code} ${d.filePath}')
+            .join('\n'),
+      );
+      expect(report.exitCode, ProofChainRunner.exitClean);
+    });
+
     test('a mid-batch write failure rolls the written files back', () async {
       final fs = _MemoryFileSystem()
         ..files['lib/a.dart'] = 'original a\n'
@@ -254,6 +352,29 @@ class _MemoryFileSystem implements PipelineFileSystem {
       throw StateError('simulated write failure for $path');
     }
     files[path] = content;
+  }
+}
+
+/// A real-disk [PipelineFileSystem], so a committed batch can be handed to the
+/// proof chain that reads the same tree.
+class _DiskFileSystem implements PipelineFileSystem {
+  _DiskFileSystem(this.root);
+
+  final Directory root;
+
+  File _file(String path) => File(p.join(root.path, path));
+
+  @override
+  Future<String?> read(String path) async {
+    final file = _file(path);
+    return file.existsSync() ? file.readAsStringSync() : null;
+  }
+
+  @override
+  Future<void> write(String path, String content) async {
+    final file = _file(path);
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(content);
   }
 }
 

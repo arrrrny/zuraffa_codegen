@@ -13,7 +13,9 @@
 ///
 /// The precedence is boundary > missing > skew > drift > clean, so the most
 /// actionable structural failure wins. Every non-clean report ends with a
-/// `--> fix:` line.
+/// `--> fix:` line. Retained proof.v1 records (`command`/`repro`/`files`, no
+/// proof.v2 `artifact`/`sha256`) are history every receipt phase skips, not
+/// drift.
 ///
 /// [ProofChainRunner.strict] decides how `ZFA009` (deterministic durable task
 /// identity) is graded. It is the newest rule and lands on trees that predate
@@ -362,6 +364,10 @@ final class ProofChainRunner {
     final drifted = <String>[];
     final verifier = ReceiptVerifier(root: root);
     for (final receiptFile in _receiptFiles()) {
+      // A retained proof.v1 record is history, not drift: it carries
+      // `command`/`repro`/`files` and no proof.v2 `artifact`/`sha256`, so the
+      // digest verifier has nothing to check it against.
+      if (_isLegacyReceipt(receiptFile)) continue;
       final check = verifier.check(receiptFile.path);
       if (check.ok) continue;
       final artifact = receipts[check.artifact]?.artifact;
@@ -411,11 +417,52 @@ final class ProofChainRunner {
     return files;
   }
 
-  /// Parses the receipts keyed by artifact, skipping any that are unreadable.
+  /// Whether [file] is a retained proof.v1 record.
+  ///
+  /// A proof.v1 receipt is a JSON object carrying the legacy
+  /// `command`/`repro`/`files` fields and no proof.v2 top-level
+  /// `artifact`/`sha256`. It documents a superseded generator major and is
+  /// kept for traceability, so the drift phase skips it. Anything else that
+  /// is not the proof.v2 shape stays actionable drift: a malformed file, or
+  /// a receipt that names an artifact but no digest, is still reported.
+  bool _isLegacyReceipt(File file) {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(file.readAsStringSync());
+    } on FormatException {
+      return false;
+    }
+    return _isLegacyJson(decoded);
+  }
+
+  /// Whether [decoded] is the proof.v1 shape [_isLegacyReceipt] recognizes.
+  ///
+  /// Split out so [_readReceipts] grades a file from the JSON it already
+  /// decoded instead of reading it a second time.
+  bool _isLegacyJson(Object? decoded) {
+    if (decoded is! Map) return false;
+    final artifact = decoded['artifact'];
+    final digest = decoded['sha256'];
+    final declaresProofV2 =
+        artifact is String &&
+        artifact.isNotEmpty &&
+        digest is String &&
+        digest.isNotEmpty;
+    if (declaresProofV2) return false;
+    return decoded.containsKey('command') ||
+        decoded.containsKey('repro') ||
+        decoded.containsKey('files');
+  }
+
+  /// Parses the receipts keyed by artifact, skipping any that are unreadable
+  /// or retained proof.v1 records.
   ///
   /// A malformed receipt is not a parse failure here: [ReceiptVerifier] reports
   /// it as actionable drift in the drift phase, so this only collects the
-  /// well-formed receipts the missing/skew phases need.
+  /// well-formed receipts the missing/skew phases need. A proof.v1 record is
+  /// history: its `version` (when present) names a superseded generator major,
+  /// so grading it in the skew phase would fail a tree whose v2 receipts are
+  /// clean (zuraffa_codegen#727).
   Map<String, ProofReceipt> _readReceipts() {
     final receipts = <String, ProofReceipt>{};
     for (final file in _receiptFiles()) {
@@ -426,6 +473,7 @@ final class ProofChainRunner {
         continue;
       }
       if (decoded is! Map) continue;
+      if (_isLegacyJson(decoded)) continue;
       final receipt = proofReceiptFromJson(
         decoded.map((k, v) => MapEntry('$k', v)),
         p.relative(file.path, from: root),
