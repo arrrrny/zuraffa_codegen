@@ -36,6 +36,9 @@ steps:
           usecase: ResetProductUseCase
           resultType: void
           slice: resetSlice
+        - name: ListProducts
+          resultType: List<Product>
+          slice: listSlice
   - step: controller:Product
     spec:
       outputRoot: lib/src/presentation
@@ -74,6 +77,9 @@ steps:
         - name: ResetProduct
           resultType: void
           slice: resetSlice
+        - name: ListProducts
+          resultType: List<Product>
+          slice: listSlice
   - step: dynamic_ui:AgentWorkspace
     spec:
       outputRoot: lib/src/presentation

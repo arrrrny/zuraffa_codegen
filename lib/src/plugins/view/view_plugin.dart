@@ -126,7 +126,8 @@ class ViewPlugin extends ZuraffaCodegenPlugin {
   /// name a type this library never sees (zuraffa_codegen#646).
   String emitView(VpcFeature feature) {
     final namesEntity = feature.slices.any(
-      (slice) => slice.type == feature.entity,
+      (slice) =>
+          slice.type.split(RegExp(r'[^A-Za-z0-9_]+')).contains(feature.entity),
     );
     return CodeBuilderFactory.emit(
       Library(

@@ -69,6 +69,32 @@ void main() {
       );
     });
 
+    test(
+      'imports the entity library when a slice names it in a composite type',
+      () {
+        // `resultType` is an arbitrary Dart type string: `List<Product>` and
+        // `Product?` still name the entity, so the exact-equality check would
+        // leave `AsyncSlice<List<Product>>` dangling (zuraffa_codegen#722).
+        const composite = VpcFeature(
+          entity: 'Product',
+          feature: 'product',
+          intents: [
+            VpcIntent(
+              name: 'ListProducts',
+              usecase: 'ListProductsUseCase',
+              resultType: 'List<Product>',
+              slice: 'listSlice',
+            ),
+          ],
+        );
+        final source = ViewPlugin().emitView(composite);
+        expect(
+          source,
+          contains("import '../../domain/entities/product/product.dart';"),
+        );
+      },
+    );
+
     test('does not import the entity when no slice names it', () {
       const voidOnly = VpcFeature(
         entity: 'Product',
