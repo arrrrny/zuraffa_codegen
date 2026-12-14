@@ -96,6 +96,7 @@
     <file>lib/src/plugins/platform/platform_plugin.dart</file>
     <file>lib/src/plugins/presentation_test/presentation_test_plugin.dart</file>
     <file>lib/src/plugins/presentation_test/presentation_test_spec.dart</file>
+    <file>lib/src/plugins/presentation_test/presentation_visual_test_emitter.dart</file>
     <file>lib/src/plugins/presenter/presenter_plugin.dart</file>
     <file>lib/src/plugins/provider/provider_plugin.dart</file>
     <file>lib/src/plugins/repository/repository_plugin.dart</file>

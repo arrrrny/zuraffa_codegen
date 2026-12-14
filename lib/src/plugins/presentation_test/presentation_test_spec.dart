@@ -18,6 +18,11 @@ class PresentationTestSpec {
     required this.registryPath,
     required this.registryClass,
     this.outputPath,
+    this.visual = false,
+    this.largeTextScale = 2.0,
+    this.frameBudget = 8,
+    this.goldenDirectory,
+    this.registryImportOverride,
   });
 
   /// The `group(...)` name, e.g. `AgentWorkspaceUi`.
@@ -34,6 +39,40 @@ class PresentationTestSpec {
 
   /// The test file path; defaults to the screen path mirrored under `test/`.
   final String? outputPath;
+
+  /// Whether to emit the Flutter widget/visual verification suite.
+  ///
+  /// The default document-only test needs no Flutter host; the visual suite
+  /// renders the committed document through the real `zuraffa_ui` renderer,
+  /// so it is emitted only for a workspace that depends on Flutter
+  /// (zuraffa_codegen#698).
+  final bool visual;
+
+  /// The text scale the large-text case renders at.
+  final double largeTextScale;
+
+  /// The frame count the first layout must settle within.
+  final int frameBudget;
+
+  /// Where the visual golden lives; defaults to `<test dir>/goldens`.
+  final String? goldenDirectory;
+
+  /// An explicit registry import URI.
+  ///
+  /// A monorepo host whose test package cannot depend on the package that
+  /// owns the registry imports it through a relative path instead of a
+  /// `package:` URI; this override is that bridge.
+  final String? registryImportOverride;
+
+  /// The golden directory for this test file.
+  String get resolvedGoldenDirectory =>
+      goldenDirectory ?? '${p.posix.dirname(resolvedOutputPath)}/goldens';
+
+  /// The golden file for this screen, named after the output test file.
+  String get goldenPath {
+    final stem = p.posix.basenameWithoutExtension(resolvedOutputPath);
+    return '$resolvedGoldenDirectory/$stem.png';
+  }
 
   /// The test file path.
   ///
@@ -58,6 +97,8 @@ class PresentationTestSpec {
   /// `lib/` (a relative import into `lib/` is `avoid_relative_lib_imports`);
   /// otherwise the path relative to the test file.
   String registryImport({String? packageName}) {
+    final override = registryImportOverride;
+    if (override != null) return override;
     final package = packageName;
     if (package != null &&
         package.isNotEmpty &&

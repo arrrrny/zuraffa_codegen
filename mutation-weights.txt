@@ -93,9 +93,10 @@ lib/src/plugins/mock/mock_plugin.dart 40
 lib/src/plugins/module/module_plugin.dart 12
 lib/src/plugins/package/package_plugin.dart 11
 lib/src/plugins/platform/platform_plugin.dart 19
-lib/src/plugins/presentation_test/presentation_test_plugin.dart 24
-lib/src/plugins/presentation_test/presentation_test_spec.dart 12
-lib/src/plugins/presenter/presenter_plugin.dart 10
+lib/src/plugins/presentation_test/presentation_test_plugin.dart 27
+lib/src/plugins/presentation_test/presentation_test_spec.dart 1
+lib/src/plugins/presentation_test/presentation_visual_test_emitter.dart 133
+lib/src/plugins/presenter/presenter_plugin.dart 3
 lib/src/plugins/provider/provider_plugin.dart 5
 lib/src/plugins/repository/repository_plugin.dart 25
 lib/src/plugins/route/route_plugin.dart 21

@@ -746,6 +746,9 @@ DynamicUiSpec _dynamicUiSpec(MakeStep step) {
 /// `screenPath` and `registryPath` are the artifacts under test (required);
 /// `registryClass` defaults to `<Target>UiCodecRegistry`, `groupName` to
 /// `<Target>Ui`, and `outputPath` to the screen path mirrored under `test/`.
+/// `visual: true` emits the Flutter widget/visual verification suite
+/// (zuraffa_codegen#698), configured by `largeTextScale`, `frameBudget`,
+/// `goldenDirectory` and `registryImport`.
 PresentationTestSpec _presentationTestSpec(MakeStep step) {
   final target = _requireTarget(step);
   final screenPath = _requiredPath(step, 'screenPath', suffix: '.json');
@@ -753,6 +756,8 @@ PresentationTestSpec _presentationTestSpec(MakeStep step) {
   final outputPath = step.spec['outputPath'] == null
       ? null
       : _requiredPath(step, 'outputPath', suffix: '_test.dart');
+  final largeTextScale = step.spec['largeTextScale'];
+  final frameBudget = step.spec['frameBudget'];
   return PresentationTestSpec(
     groupName: _trimmed(step.spec['groupName']) ?? '${target}Ui',
     screenPath: screenPath,
@@ -763,8 +768,41 @@ PresentationTestSpec _presentationTestSpec(MakeStep step) {
       _trimmed(step.spec['registryClass']) ?? '${target}UiCodecRegistry',
     ),
     outputPath: outputPath,
+    visual: step.spec['visual'] == true,
+    largeTextScale: _positiveNumber(step, 'largeTextScale', largeTextScale, 2),
+    frameBudget: _positiveInt(step, 'frameBudget', frameBudget, 8),
+    goldenDirectory: _trimmed(step.spec['goldenDirectory']),
+    registryImportOverride: _trimmed(step.spec['registryImport']),
   );
 }
+
+/// A positive `num` spec value, or [fallback] when the key is absent.
+///
+/// A present but non-numeric or non-positive value fails the step: silently
+/// falling back would assert a scale or budget the caller never asked for.
+double _positiveNumber(
+  MakeStep step,
+  String key,
+  Object? raw,
+  double fallback,
+) {
+  if (raw == null) return fallback;
+  if (raw is! num) {
+    throw CliUsageException(
+      'step "${step.label}" has $key "$raw", which is not a number',
+    );
+  }
+  if (raw <= 0) {
+    throw CliUsageException(
+      'step "${step.label}" has $key "$raw", which must be greater than 0',
+    );
+  }
+  return raw.toDouble();
+}
+
+/// [_positiveNumber] narrowed to an `int`.
+int _positiveInt(MakeStep step, String key, Object? raw, int fallback) =>
+    _positiveNumber(step, key, raw, fallback.toDouble()).toInt();
 
 /// A required package-relative path spec value ending with [suffix].
 String _requiredPath(MakeStep step, String key, {required String suffix}) {
