@@ -71,6 +71,10 @@ final class ZfaLayerSpec {
           // in their public signatures (#553 API closure): an app calling
           // `fromWire(mode:)` or a store query must be able to name them.
           'ZorphyBoundaryResult',
+          // The base the generated concrete state extends, and the bounded
+          // wire contract it implements (#648): the part names both, so a
+          // facade without them leaves the state pair uncompilable.
+          'ZorphyBoundedWireEncodable',
           'ZorphyEntity',
           // The bound of the adapter registration surface
           // (zuraffa_codegen#393).
@@ -83,6 +87,7 @@ final class ZfaLayerSpec {
           'ZorphyPatch',
           'ZorphyPatchWire',
           'ZorphyState',
+          'ZorphyStateBase',
           'ZorphyWireMode',
         ],
       };

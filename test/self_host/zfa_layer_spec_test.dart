@@ -162,6 +162,18 @@ void main() {
       );
     });
 
+    test('shows the state-base and bounded-wire surface a part names', () {
+      // The generated part of a `@ZorphyState` extends `ZorphyStateBase` and
+      // carries `ZorphyBoundedWireEncodable`; with either missing from the
+      // facade the state pair is uncompilable against published packages
+      // (zuraffa_codegen#648).
+      expect(
+        const ZfaLayerSpec.fromTrusted().publicExports[SpecUrls
+            .zorphyAnnotation],
+        containsAll(<String>['ZorphyStateBase', 'ZorphyBoundedWireEncodable']),
+      );
+    });
+
     test('drops the non-existent StreamUseCase / UseCase names', () {
       const spec = ZfaLayerSpec.fromTrusted();
       final shown = spec.publicExports.values.expand((s) => s).toSet();

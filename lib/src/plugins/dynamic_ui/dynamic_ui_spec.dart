@@ -167,24 +167,148 @@ class DynamicUiSpec {
           key: _segmentOf(_asNode(value), entry.key),
         );
       } else if (value is List && value.any(_isNode)) {
-        normalized[entry.key] = [
-          for (final item in value)
-            if (_isNode(item))
-              _normalizeNode(
-                _asNode(item),
-                parentContractId: contractId,
-                key: _childKey(_asNode(item), entry.key, occurrences),
-              )
-            else
-              item,
-        ];
+        normalized[entry.key] = _normalizeList(
+          value,
+          parentContractId: contractId,
+          parentNodeType: nodeType,
+          slot: entry.key,
+          occurrences: occurrences,
+        );
       } else {
         normalized[entry.key] = value;
       }
     }
+    _applyRequiredDefaults(normalized, nodeType);
     normalized['contractId'] = contractId;
     return normalized;
   }
+
+  /// The layout node types: every one carries a required `children` list.
+  static const Set<String> _layoutNodeTypes = {
+    'zfa_column_node',
+    'zfa_row_node',
+    'zfa_stack_node',
+    'zfa_grid_node',
+    'zfa_card_node',
+    'zfa_scroll_node',
+    'zfa_responsive_scaffold_node',
+  };
+
+  /// Fills the fields the v8 boundary parser requires on a known node type.
+  ///
+  /// The declarative tree may omit a required field that has an obvious
+  /// default (`children` / `items` are empty, an interactive node is
+  /// enabled); without it the emitted document is silently invalid
+  /// (zuraffa_codegen#648). A field with no safe default is refused here,
+  /// where the CLI can report the node, instead of at the consumer's parser.
+  /// Unknown node types pass through untouched.
+  static void _applyRequiredDefaults(
+    Map<String, Object?> node,
+    String nodeType,
+  ) {
+    if (_layoutNodeTypes.contains(nodeType)) {
+      _defaultList(node, 'children', nodeType);
+    } else if (nodeType == 'interactive_ui_node') {
+      final enabled = node['enabled'];
+      if (enabled == null) {
+        node['enabled'] = true;
+      } else if (enabled is! bool) {
+        throw FormatException(
+          'interactive_ui_node "enabled" must be a bool, '
+          'got ${enabled.runtimeType}',
+        );
+      }
+    } else if (nodeType == 'collection_ui_node') {
+      _defaultList(node, 'items', nodeType);
+    } else if (nodeType == 'slot_ui_node') {
+      if (node['slotName'] == null) {
+        throw const FormatException('slot_ui_node must declare a "slotName"');
+      }
+    } else if (nodeType == 'async_boundary_ui_node') {
+      if (node['bind'] == null) {
+        throw const FormatException(
+          'async_boundary_ui_node must declare a "bind"',
+        );
+      }
+    }
+  }
+
+  /// Defaults [node]'s required list field [field] to an empty list, refusing
+  /// a present value that is not a list.
+  static void _defaultList(
+    Map<String, Object?> node,
+    String field,
+    String nodeType,
+  ) {
+    final value = node[field];
+    if (value == null) {
+      node[field] = <Object?>[];
+    } else if (value is! List) {
+      throw FormatException(
+        '$nodeType "$field" must be a list, got ${value.runtimeType}',
+      );
+    }
+  }
+
+  /// Normalizes one node list, wrapping an expanding interactive child of a
+  /// row in a flexed column.
+  ///
+  /// A `Row` hands its non-flex children an unbounded main-axis width, and
+  /// `layoutChildren` reads `flex` only off a [LayoutUiNode] child, so an
+  /// input or slider placed directly under a row asserts with
+  /// `BoxConstraints forces an infinite width`. The wrapper is the documented
+  /// spec-level workaround, defaulted here so a valid document also lays out
+  /// (zuraffa_codegen#648).
+  List<Object?> _normalizeList(
+    List<Object?> items, {
+    required String parentContractId,
+    required String parentNodeType,
+    required String slot,
+    required Map<String, int> occurrences,
+  }) {
+    final normalized = <Object?>[];
+    for (final item in items) {
+      if (!_isNode(item)) {
+        normalized.add(item);
+        continue;
+      }
+      final node = _asNode(item);
+      final key = _childKey(node, slot, occurrences);
+      if (_needsFlexBox(node, parentNodeType: parentNodeType, slot: slot)) {
+        normalized.add(
+          _normalizeNode(
+            {
+              'nodeType': 'zfa_column_node',
+              'key': '$key.flex',
+              'flex': 1,
+              'children': [node],
+            },
+            parentContractId: parentContractId,
+            key: '$key.flex',
+          ),
+        );
+      } else {
+        normalized.add(
+          _normalizeNode(node, parentContractId: parentContractId, key: key),
+        );
+      }
+    }
+    return normalized;
+  }
+
+  /// The interactive renderers that expand along their parent's main axis.
+  static const Set<String> _expandingInteractiveTypes = {'input', 'slider'};
+
+  /// Whether [node] needs the flexed-column wrapper under its parent.
+  static bool _needsFlexBox(
+    Map<String, Object?> node, {
+    required String parentNodeType,
+    required String slot,
+  }) =>
+      parentNodeType == 'zfa_row_node' &&
+      slot == 'children' &&
+      node['nodeType'] == 'interactive_ui_node' &&
+      _expandingInteractiveTypes.contains(node['interactiveType']);
 
   /// The stable path segment of one list child.
   ///
