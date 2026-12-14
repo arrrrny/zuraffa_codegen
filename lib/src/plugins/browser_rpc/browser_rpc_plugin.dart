@@ -413,10 +413,13 @@ class _BrowserRpcEmitter {
           _mutabilityEnum(),
           _riskEnum(),
           _capabilitySetClass(),
+          _capabilitySetWire(),
           _errorBase(),
           for (final error in _errorSubclasses()) error,
           _requestClass(),
+          _requestWire(),
           _responseClass(),
+          _responseWire(),
           _clientInterface(),
           _typedExtension(),
         ]),
@@ -456,7 +459,7 @@ class _BrowserRpcEmitter {
     (c) => c
       ..name = 'CapabilitySet'
       ..modifier = ClassModifier.final$
-      ..constructors.add(
+      ..constructors.addAll([
         Constructor(
           (ctor) => ctor
             ..constant = true
@@ -480,7 +483,24 @@ class _BrowserRpcEmitter {
               ),
             ]),
         ),
-      )
+        Constructor(
+          (ctor) => ctor
+            ..name = 'fromWire'
+            ..factory = true
+            ..requiredParameters.add(
+              Parameter(
+                (q) => q
+                  ..name = 'wire'
+                  ..type = _mapOf('String', 'Object?'),
+              ),
+            )
+            ..body = Code(
+              "return CapabilitySet(version: wire['version'] as String? ?? '', "
+              'capabilities: {...(wire[\'capabilities\'] as List<Object?>? ?? '
+              'const <Object?>[]).whereType<String>()});',
+            ),
+        ),
+      ])
       ..fields.addAll([
         finalField(name: 'version', type: refer('String')),
         finalField(name: 'capabilities', type: _setOf('String')),
@@ -568,6 +588,16 @@ class _BrowserRpcEmitter {
               '{...capabilities.where(other.capabilities.contains)})',
             ),
         ),
+      ]),
+  );
+
+  /// The wire codec of [CapabilitySet], kept off the class body so the type is
+  /// not a concrete class *declaring* a codec (ZFA010, AGENTS.md rule 7).
+  Extension _capabilitySetWire() => Extension(
+    (e) => e
+      ..name = '${prefix}CapabilitySetWire'
+      ..on = refer('CapabilitySet')
+      ..methods.add(
         Method(
           (m) => m
             ..name = 'toWire'
@@ -575,26 +605,7 @@ class _BrowserRpcEmitter {
             ..lambda = true
             ..body = Code("{'version': version, 'capabilities': sorted}"),
         ),
-        Method(
-          (m) => m
-            ..name = 'fromWire'
-            ..static = true
-            ..returns = refer('CapabilitySet')
-            ..requiredParameters.add(
-              Parameter(
-                (q) => q
-                  ..name = 'wire'
-                  ..type = _mapOf('String', 'Object?'),
-              ),
-            )
-            ..lambda = true
-            ..body = Code(
-              "CapabilitySet(version: wire['version'] as String? ?? '', "
-              'capabilities: {...(wire[\'capabilities\'] as List<Object?>? ?? '
-              'const <Object?>[]).whereType<String>()})',
-            ),
-        ),
-      ]),
+      ),
   );
 
   Class _errorBase() => Class(
@@ -756,7 +767,7 @@ class _BrowserRpcEmitter {
     (c) => c
       ..name = requestName
       ..modifier = ClassModifier.final$
-      ..constructors.add(
+      ..constructors.addAll([
         Constructor(
           (ctor) => ctor
             ..constant = true
@@ -781,24 +792,10 @@ class _BrowserRpcEmitter {
               ),
             ]),
         ),
-      )
-      ..fields.addAll([
-        finalField(name: 'capability', type: refer('String')),
-        finalField(name: 'arguments', type: _mapOf('String', 'Object?')),
-      ])
-      ..methods.addAll([
-        Method(
-          (m) => m
-            ..name = 'toWire'
-            ..returns = _mapOf('String', 'Object?')
-            ..lambda = true
-            ..body = Code("{'capability': capability, 'arguments': arguments}"),
-        ),
-        Method(
-          (m) => m
+        Constructor(
+          (ctor) => ctor
             ..name = 'fromWire'
-            ..static = true
-            ..returns = refer(requestName)
+            ..factory = true
             ..requiredParameters.add(
               Parameter(
                 (q) => q
@@ -806,14 +803,33 @@ class _BrowserRpcEmitter {
                   ..type = _mapOf('String', 'Object?'),
               ),
             )
-            ..lambda = true
             ..body = Code(
-              "$requestName(capability: wire['capability'] as String? ?? '', "
-              "arguments: wire['arguments'] as Map<String, Object?>? ?? "
-              'const <String, Object?>{})',
+              "return $requestName(capability: wire['capability'] as String? "
+              "?? '', arguments: wire['arguments'] as Map<String, Object?>? "
+              '?? const <String, Object?>{});',
             ),
         ),
+      ])
+      ..fields.addAll([
+        finalField(name: 'capability', type: refer('String')),
+        finalField(name: 'arguments', type: _mapOf('String', 'Object?')),
       ]),
+  );
+
+  /// The wire codec of [requestName], kept off the class body (ZFA010).
+  Extension _requestWire() => Extension(
+    (e) => e
+      ..name = '${prefix}RequestWire'
+      ..on = refer(requestName)
+      ..methods.add(
+        Method(
+          (m) => m
+            ..name = 'toWire'
+            ..returns = _mapOf('String', 'Object?')
+            ..lambda = true
+            ..body = Code("{'capability': capability, 'arguments': arguments}"),
+        ),
+      ),
   );
 
   Class _responseClass() => Class(
@@ -847,6 +863,25 @@ class _BrowserRpcEmitter {
             )
             ..initializers.add(Code('result = null')),
         ),
+        Constructor(
+          (ctor) => ctor
+            ..name = 'fromWire'
+            ..factory = true
+            ..requiredParameters.add(
+              Parameter(
+                (q) => q
+                  ..name = 'wire'
+                  ..type = _mapOf('String', 'Object?'),
+              ),
+            )
+            ..body = Code(
+              "final error = wire['error'];\n"
+              'if (error is Map<String, Object?>) {\n'
+              '  return $responseName.failed($errorName.fromWire(error));\n'
+              '}\n'
+              "return $responseName.ok(wire['result']);\n",
+            ),
+        ),
       ])
       ..fields.addAll([
         finalField(name: 'result', type: refer('Object?')),
@@ -869,6 +904,15 @@ class _BrowserRpcEmitter {
             ..lambda = true
             ..body = Code('result is T ? result as T : null'),
         ),
+      ]),
+  );
+
+  /// The wire codec of [responseName], kept off the class body (ZFA010).
+  Extension _responseWire() => Extension(
+    (e) => e
+      ..name = '${prefix}ResponseWire'
+      ..on = refer(responseName)
+      ..methods.add(
         Method(
           (m) => m
             ..name = 'toWire'
@@ -878,27 +922,7 @@ class _BrowserRpcEmitter {
               "error == null ? {'result': result} : {'error': error!.toWire()}",
             ),
         ),
-        Method(
-          (m) => m
-            ..name = 'fromWire'
-            ..static = true
-            ..returns = refer(responseName)
-            ..requiredParameters.add(
-              Parameter(
-                (q) => q
-                  ..name = 'wire'
-                  ..type = _mapOf('String', 'Object?'),
-              ),
-            )
-            ..body = Code(
-              "final error = wire['error'];\n"
-              'if (error is Map<String, Object?>) {\n'
-              '  return $responseName.failed($errorName.fromWire(error));\n'
-              '}\n'
-              "return $responseName.ok(wire['result']);\n",
-            ),
-        ),
-      ]),
+      ),
   );
 
   Class _clientInterface() => Class(
@@ -994,6 +1018,7 @@ class _BrowserRpcEmitter {
         ..directives.add(Directive.import(clientUri))
         ..body.addAll([
           _descriptorClass(),
+          _descriptorWire(),
           Field(
             (f) => f
               ..name = descriptorsName
@@ -1072,6 +1097,15 @@ class _BrowserRpcEmitter {
               '    : const <String>[];\n',
             ),
         ),
+      ]),
+  );
+
+  /// The wire codec of [descriptorName], kept off the class body (ZFA010).
+  Extension _descriptorWire() => Extension(
+    (e) => e
+      ..name = '${prefix}CapabilityDescriptorWire'
+      ..on = refer(descriptorName)
+      ..methods.add(
         Method(
           (m) => m
             ..name = 'toWire'
@@ -1085,7 +1119,7 @@ class _BrowserRpcEmitter {
               "'resultContract': resultContract}",
             ),
         ),
-      ]),
+      ),
   );
 
   Class _catalogClass() => Class(
