@@ -74,6 +74,15 @@ void main() {
       ).plan(GenerationContext.create(fileSystem: fileSystem))).operations;
 
       final files = <String, String>{
+        // The consuming repo gates on `flutter analyze --fatal-infos`
+        // (flutter_lints). The two rules below are the ones that caught the
+        // emitted seam (#649): they are analyzer built-ins, so the throwaway
+        // package needs no lint package to resolve them.
+        'analysis_options.yaml':
+            'linter:\n'
+            '  rules:\n'
+            '    - annotate_overrides\n'
+            '    - use_super_parameters\n',
         'pubspec.yaml':
             'name: $packageName\n'
             'publish_to: none\n'

@@ -712,7 +712,7 @@ class _BrowserRpcEmitter {
                 Parameter(
                   (q) => q
                     ..name = 'message'
-                    ..type = refer('String'),
+                    ..toSuper = true,
                 ),
               )
               ..optionalParameters.addAll([
@@ -720,23 +720,15 @@ class _BrowserRpcEmitter {
                   (q) => q
                     ..name = 'cause'
                     ..named = true
-                    ..type = refer('Object?'),
+                    ..toSuper = true,
                 ),
                 Parameter(
                   (q) => q
                     ..name = 'details'
                     ..named = true
-                    ..type = _mapOf('String', 'Object?')
-                    ..defaultTo = literalConstMap(
-                      <Object?, Object?>{},
-                      refer('String'),
-                      refer('Object?'),
-                    ).code,
+                    ..toSuper = true,
                 ),
-              ])
-              ..initializers.add(
-                Code('super(message, cause: cause, details: details)'),
-              ),
+              ]),
           ),
         )
         ..methods.add(
@@ -1433,7 +1425,13 @@ class _BrowserRpcEmitter {
               )
               ..fields.addAll([
                 finalField(name: 'dispatcher', type: refer(dispatcherName)),
-                finalField(name: 'capabilities', type: refer('CapabilitySet')),
+                Field(
+                  (b) => b
+                    ..name = 'capabilities'
+                    ..type = refer('CapabilitySet')
+                    ..modifier = FieldModifier.final$
+                    ..annotations.add(refer('override')),
+                ),
               ])
               ..methods.addAll([
                 Method(
@@ -1531,7 +1529,13 @@ class _BrowserRpcEmitter {
               )
               ..fields.addAll([
                 finalField(name: 'bridge', type: refer(bridgeInterfaceName)),
-                finalField(name: 'capabilities', type: refer('CapabilitySet')),
+                Field(
+                  (b) => b
+                    ..name = 'capabilities'
+                    ..type = refer('CapabilitySet')
+                    ..modifier = FieldModifier.final$
+                    ..annotations.add(refer('override')),
+                ),
               ])
               ..methods.addAll([
                 Method(
