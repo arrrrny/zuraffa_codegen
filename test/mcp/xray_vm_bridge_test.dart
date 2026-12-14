@@ -171,7 +171,15 @@ void main() {
         throwsA(
           isA<ZfaMisuseError>()
               .having((error) => error.message, 'message', contains('lessThan'))
-              .having((error) => error.fixHint, 'fixHint', contains('lt')),
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                'use the op the Zorphy filter emits: "eq" is equality, "lt" '
+                    'is less-than, "lte"/"gt"/"gte" complete the range, '
+                    '"contains"/"startsWith" are string tests, '
+                    '"isNull"/"isNotNull" take no value; allowed ops: '
+                    '${kXrayFilterOps.join(', ')}',
+              ),
         ),
       );
     });
@@ -211,6 +219,31 @@ void main() {
                   (error) => error.fixHint,
                   'fixHint',
                   contains('"field":"/price"'),
+                ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'rejects a non-list predicate collection with its example payload',
+      () {
+        expect(
+          () =>
+              XrayStoreQuery.parse({'store': 'Product', 'where': 'not a list'}),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  contains('"where" must be a list'),
+                )
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  contains(
+                    '"where":[{"field":"/price","op":"lt","value":100}]',
+                  ),
                 ),
           ),
         );
@@ -299,6 +332,35 @@ void main() {
       );
     });
 
+    for (final (label, payload) in [
+      (
+        'the error payload has none',
+        {'error': 'no store registered for "Product"'},
+      ),
+      (
+        'the payload hint is empty',
+        {'error': 'no store registered for "Product"', 'fixHint': ''},
+      ),
+    ]) {
+      test('falls back to the generic hint when $label', () async {
+        final vm = _FakeXrayVm(answer: (_, _) => jsonEncode(payload));
+        final bridge = XrayVmBridge(connection: vm);
+
+        await expectLater(
+          bridge.queryStore(XrayStoreQuery(store: 'Product')),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (error) => error.fixHint,
+              'fixHint',
+              equals(
+                'fix the app-side probe failure the message names, then retry',
+              ),
+            ),
+          ),
+        );
+      });
+    }
+
     test('rejects a non-JSON answer instead of guessing records', () async {
       final vm = _FakeXrayVm(answer: (_, _) => 'null');
       final bridge = XrayVmBridge(connection: vm);
@@ -314,6 +376,34 @@ void main() {
         ),
       );
     });
+
+    test(
+      'rejects an answer without a records list, naming the shape',
+      () async {
+        final vm = _FakeXrayVm(
+          answer: (_, _) => jsonEncode({'store': 'Product', 'total': 0}),
+        );
+        final bridge = XrayVmBridge(connection: vm);
+
+        await expectLater(
+          bridge.queryStore(XrayStoreQuery(store: 'Product')),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  contains('no "records" list'),
+                )
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  'answer the probe with {"store":…,"total":…,"records":'
+                      '[{"key":…,"value":{…}}]}',
+                ),
+          ),
+        );
+      },
+    );
 
     test('rejects a record whose value is not an object', () async {
       final vm = _FakeXrayVm(
@@ -365,6 +455,40 @@ void main() {
         'package:app/src/zfa_xray.dart',
         'package:other/src/zfa_xray.dart',
       ]);
+    });
+
+    test('names every refusing seam library in the aggregate error', () async {
+      final vm = _FakeXrayVm(
+        available: const [
+          XrayVmLibrary(id: 'libs/1', uri: 'package:app/src/zfa_xray.dart'),
+          XrayVmLibrary(id: 'libs/2', uri: 'package:other/src/zfa_xray.dart'),
+        ],
+        answer: (_, _) => null,
+      );
+      final bridge = XrayVmBridge(connection: vm);
+
+      await expectLater(
+        bridge.queryStore(XrayStoreQuery(store: 'Product')),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains(
+                  'package:app/src/zfa_xray.dart: no such probe in '
+                  'package:app/src/zfa_xray.dart',
+                ),
+              )
+              .having(
+                (error) => error.message,
+                'message',
+                contains(
+                  '; package:other/src/zfa_xray.dart: no such probe in '
+                  'package:other/src/zfa_xray.dart',
+                ),
+              ),
+        ),
+      );
     });
 
     test(
