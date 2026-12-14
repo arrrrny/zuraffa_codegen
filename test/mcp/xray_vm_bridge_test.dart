@@ -196,6 +196,30 @@ void main() {
       );
     });
 
+    test('rejects an orderBy entry without a field JSON pointer', () {
+      expect(
+        () => XrayStoreQuery.parse({
+          'store': 'Product',
+          'orderBy': [
+            {'field': 'price', 'descending': true},
+          ],
+        }),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('field JSON pointer'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('e.g. {"field":"/price","descending":true}'),
+              ),
+        ),
+      );
+    });
+
     test('requires a store name', () {
       expect(
         () => XrayStoreQuery.parse(const {}),
