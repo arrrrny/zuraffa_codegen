@@ -26,7 +26,8 @@ lib/src/core/builder/factories/repository_factory.dart 6
 lib/src/core/builder/factories/route_factory.dart 20
 lib/src/core/builder/factories/service_factory.dart 2
 lib/src/core/builder/factories/store_binding_factory.dart 36
-lib/src/core/builder/factories/usecase_ast_emitter.dart 121
+lib/src/core/builder/factories/usecase_ast_emitter.dart 31
+lib/src/core/builder/factories/usecase_ast_validator.dart 89
 lib/src/core/builder/factories/usecase_emission_spec.dart 6
 lib/src/core/builder/factories/usecase_factory.dart 2
 lib/src/core/builder/factories/vpc_factory.dart 3
@@ -63,7 +64,8 @@ lib/src/dda/compiler/zorphy_decorator_plugin.dart 2
 lib/src/dda/models/decorator_ast.dart 36
 lib/src/dda/plugins/cache/cache_dda_plugin.dart 4
 lib/src/dda/plugins/di/di_dda_plugin.dart 1
-lib/src/dda/plugins/durable/durable_dda_plugin.dart 150
+lib/src/dda/plugins/durable/durable_dda_plugin.dart 111
+lib/src/dda/plugins/durable/durable_type_syntax.dart 44
 lib/src/dda/plugins/middleware/middleware_dda_plugin.dart 1
 lib/src/dda/plugins/route/route_dda_plugin.dart 5
 lib/src/graphql/codegen/graphql_entity_emitter.dart 8
@@ -93,10 +95,11 @@ lib/src/plugins/mock/mock_plugin.dart 40
 lib/src/plugins/module/module_plugin.dart 12
 lib/src/plugins/package/package_plugin.dart 11
 lib/src/plugins/platform/platform_plugin.dart 19
-lib/src/plugins/presentation_test/presentation_test_plugin.dart 27
-lib/src/plugins/presentation_test/presentation_test_spec.dart 1
-lib/src/plugins/presentation_test/presentation_visual_test_emitter.dart 133
-lib/src/plugins/presenter/presenter_plugin.dart 3
+lib/src/plugins/presentation_test/presentation_test_plugin.dart 25
+lib/src/plugins/presentation_test/presentation_test_spec.dart 21
+lib/src/plugins/presentation_test/presentation_visual_test_emitter.dart 87
+lib/src/plugins/presentation_test/presentation_visual_test_harness.dart 46
+lib/src/plugins/presenter/presenter_plugin.dart 9
 lib/src/plugins/provider/provider_plugin.dart 5
 lib/src/plugins/repository/repository_plugin.dart 25
 lib/src/plugins/route/route_plugin.dart 21
@@ -116,8 +119,9 @@ lib/src/plugins/theme/theme_plugin.dart 23
 lib/src/plugins/tui/tui_plugin.dart 0
 lib/src/plugins/usecase/usecase_plugin.dart 46
 lib/src/plugins/usecase/usecase_test_emitter.dart 19
-lib/src/plugins/view/view_plugin.dart 8
-lib/src/proof/app_hygiene_auditor.dart 151
+lib/src/plugins/view/view_plugin.dart 12
+lib/src/proof/app_hygiene_auditor.dart 106
+lib/src/proof/app_hygiene_finders.dart 45
 lib/src/proof/proof_diagnostic.dart 7
 lib/src/self_host/self_host_lockstep.dart 79
 lib/src/skew/pubspec_reader.dart 1

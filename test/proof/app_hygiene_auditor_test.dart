@@ -95,11 +95,6 @@ class OrderDataSource implements OrderRepository {
       'ChangeNotifier',
       'ValueNotifier',
     });
-    expect(AppHygieneAuditor.phaseBodyArguments, <String>{
-      'execute',
-      'compensate',
-      'compensatePending',
-    });
     expect(AppHygieneAuditor.allowlistFields, <String>{
       'reason',
       'issue',
