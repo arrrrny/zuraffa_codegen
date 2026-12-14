@@ -12,6 +12,8 @@ void main() {
       'ZorphyPatch<Object> _decodePatch',
       'String _resolvePath',
       'List<String> _contractIds',
+      'Map<String, String> _textByContractId',
+      'Iterable<UiNode> _nodes',
       'void _sizeView',
       'Future<void> _pumpWorkspace',
       'Future<void> _pumpWire',

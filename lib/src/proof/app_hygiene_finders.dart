@@ -1,6 +1,6 @@
 /// The AST finders behind `zfa proof check --app`'s hygiene rules.
 ///
-/// [AppHygieneAuditor] owns the rules and their reporting; these visitors do
+/// `AppHygieneAuditor` owns the rules and their reporting; these visitors do
 /// the mechanical collection each rule reads: the `CancelToken` references
 /// (`ZFA017`), the phase-body closures of a durable task, and the wall-clock /
 /// random tokens a phase body reads (`ZFA018`).
@@ -9,8 +9,14 @@ library;
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 
-import 'app_hygiene_auditor.dart';
 import 'identity_determinism.dart';
+
+/// The named arguments a durable phase body is passed as.
+const Set<String> phaseBodyArguments = <String>{
+  'execute',
+  'compensate',
+  'compensatePending',
+};
 
 /// Collects every `CancelToken` reference in a unit: the type annotation, the
 /// bare constructor call (parsed as a callee-named invocation until the
@@ -48,8 +54,7 @@ final class PhaseBodyFinder extends RecursiveAstVisitor<void> {
   void visitNamedArgument(NamedArgument node) {
     final name = node.name.lexeme;
     final expression = node.argumentExpression;
-    if (AppHygieneAuditor.phaseBodyArguments.contains(name) &&
-        expression is FunctionExpression) {
+    if (phaseBodyArguments.contains(name) && expression is FunctionExpression) {
       bodies.add(expression.body);
       return;
     }

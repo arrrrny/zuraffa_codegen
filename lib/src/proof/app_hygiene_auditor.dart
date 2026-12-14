@@ -81,13 +81,6 @@ final class AppHygieneAuditor {
     'ValueNotifier',
   };
 
-  /// The named arguments a durable phase body is passed as.
-  static const Set<String> phaseBodyArguments = <String>{
-    'execute',
-    'compensate',
-    'compensatePending',
-  };
-
   /// The allowlist fields an entry must carry to exempt anything.
   static const Set<String> allowlistFields = <String>{
     'reason',

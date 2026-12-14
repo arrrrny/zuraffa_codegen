@@ -56,6 +56,14 @@ class T {
         );
       expect(bodies.bodies, hasLength(3));
     });
+
+    test('names exactly the durable phase-body arguments', () {
+      expect(phaseBodyArguments, <String>{
+        'execute',
+        'compensate',
+        'compensatePending',
+      });
+    });
   });
 
   group('PhaseClockFinder', () {

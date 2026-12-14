@@ -41,7 +41,7 @@ env:
   # is now `lib/src/dda/plugins/durable/durable_dda_plugin.dart` at 111
   # mutants. The census guard in
   # `test/release/mutation_weights_inventory_test.dart` passes at 23: mean
-  # 114.6, heaviest file 111, limit 111 + 0.6 * 114.6 = 179.8 > 115.
+  # 114.6, heaviest file 111, limit 114.6 + 0.6 * 114.6 = 183.4 > 115.
   # Raising beyond 23 buys little until that 111-mutant file is split further.
   shard_count: "23"
   scope: mutation-scope.xml

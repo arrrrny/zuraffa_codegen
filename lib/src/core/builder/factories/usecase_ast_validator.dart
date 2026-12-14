@@ -1,4 +1,4 @@
-/// The validation seam of [UseCaseAstEmitter]: the structural contract of a
+/// The validation seam of `UseCaseAstEmitter`: the structural contract of a
 /// [UseCaseEmissionSpec] and its `ZFA009` durable identity findings.
 ///
 /// Kept beside the emitter rather than inside it so a validation rule and an
@@ -38,7 +38,7 @@ final class UseCaseAstValidator {
   ///
   /// A standard (non-durable) use case has no durable identity, so it is
   /// always valid here. Structural problems are outside this seam: they raise
-  /// [ArgumentError] from [emit] / [buildLibrary].
+  /// [ArgumentError] from `emit` / `buildLibrary`.
   List<ProofDiagnostic> validate(UseCaseEmissionSpec spec) {
     if (!spec.isDurable) return const <ProofDiagnostic>[];
 
