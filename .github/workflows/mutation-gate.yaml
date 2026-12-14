@@ -30,23 +30,18 @@ on:
 
 env:
   dart_sdk_version: "3.14.0"
-  # 12, not 6: the scope mass is 2215 mutants, and at 6 shards every slice
-  # (~370 mutants) ran past GitHub's 360-minute job ceiling and was cancelled
-  # with no verdict (six shards cancelled at 360.3 min on 2026-12-13) — a
-  # cancelled sweep certifies nothing, so no scope-touching change could merge.
-  # At 12 the partition is [244, 180, 180, 179 x9]: the heaviest slice is
-  # one indivisible file (`lib/src/core/builder/factories/usecase_factory.dart`,
-  # 244 mutants) and every other slice is half its former mass. The census
-  # guard in `test/release/mutation_weights_inventory_test.dart` still passes:
-  # the mean (184.6) exceeds the heaviest file only at 9 shards or fewer, and above it
-  # the mean-based floor keeps the limit above the 244-mutant slice.
-  #
-  # The shard COUNT cannot shorten the gate below that file: a sharded sweep
-  # finishes when its largest shard does, and the largest shard is 244 mutants
-  # at every count above 9. Raising beyond 12 buys no wall time, only more
-  # runners; lowering it lengthens every other slice. Splitting the 244-mutant
-  # file is what would move the floor.
-  shard_count: "12"
+  # 20, not 12: the scope mass is 2604 mutants (123 files). The 12-shard
+  # partition balances at 217 mutants per slice; at 20 shards the slices are
+  # 151, 150, 133, 128 x11 and 127 x6, and the heaviest is 151. The floor is
+  # no longer this issue's file: `usecase_factory.dart` was 251 mutants before
+  # #717 split it (now 6 files: 121 + 67 + 34 + 31 + 6 + 2 = 261, +10 because
+  # the split turns private static helpers into top-level public functions),
+  # so the heaviest file is now `lib/src/proof/app_hygiene_auditor.dart` at
+  # 151 mutants, an indivisible shard floor outside #717's scope. The census
+  # guard in `test/release/mutation_weights_inventory_test.dart` still passes
+  # at 20: mean 130.2, heaviest file 151, limit 151 + 0.6 * 130.2 = 229.1 > 151.
+  # Raising beyond 20 buys no wall time until that 151-mutant file is split.
+  shard_count: "20"
   scope: mutation-scope.xml
   # Mass-weighted partition: `mutation-weights.txt` is the mutant mass each
   # scoped file contributes, so slices carry equal *work* rather than equal file
