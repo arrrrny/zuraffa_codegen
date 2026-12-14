@@ -1,4 +1,5 @@
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/mcp/capabilities/arch_capability.dart';
 
 void main() {
@@ -25,8 +26,25 @@ void main() {
       expect(result['operations'], contains('entity'));
     });
 
-    test('zfa_make with no stack is a misuse error', () {
-      expect(capability.call('zfa_make', {}), throwsA(isA<Object>()));
+    test('zfa_make with no stack is a misuse error naming every key', () {
+      expect(
+        capability.call('zfa_make', {}),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (e) => e.message,
+                'message',
+                'zfa_make needs at least one of "entity", "service" or '
+                    '"provider"',
+              )
+              .having(
+                (e) => e.fixHint,
+                'fixHint',
+                'pass {"entity":{…}} and/or {"service":{…}} and/or '
+                    '{"provider":{…}}',
+              ),
+        ),
+      );
     });
 
     test('zfa_build reports the default contractIds', () async {
