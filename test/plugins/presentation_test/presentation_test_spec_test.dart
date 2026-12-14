@@ -44,5 +44,46 @@ void main() {
         'package:zuraffa_agent/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
       );
     });
+
+    test('an explicit registry import overrides every derivation', () {
+      const bridged = PresentationTestSpec(
+        groupName: 'AgentWorkspaceUi',
+        screenPath:
+            'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
+        registryPath: 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+        registryClass: 'AgentWorkspaceUiCodecRegistry',
+        registryImportOverride: '../../../lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+      );
+      expect(
+        bridged.registryImport(packageName: 'zuraffa_agent'),
+        '../../../lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+      );
+    });
+
+    test(
+      'the visual suite is off by default and the golden mirrors the test',
+      () {
+        expect(spec.visual, isFalse);
+        expect(
+          spec.goldenPath,
+          'test/presentation/dynamic_ui/goldens/agent_workspace_ui_test.png',
+        );
+      },
+    );
+
+    test('an explicit golden directory wins', () {
+      const explicit = PresentationTestSpec(
+        groupName: 'AgentWorkspaceUi',
+        screenPath:
+            'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
+        registryPath: 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+        registryClass: 'AgentWorkspaceUiCodecRegistry',
+        goldenDirectory: 'test/visual_baselines',
+      );
+      expect(
+        explicit.goldenPath,
+        'test/visual_baselines/agent_workspace_ui_test.png',
+      );
+    });
   });
 }

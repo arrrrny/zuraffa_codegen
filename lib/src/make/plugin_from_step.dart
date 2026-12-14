@@ -746,6 +746,9 @@ DynamicUiSpec _dynamicUiSpec(MakeStep step) {
 /// `screenPath` and `registryPath` are the artifacts under test (required);
 /// `registryClass` defaults to `<Target>UiCodecRegistry`, `groupName` to
 /// `<Target>Ui`, and `outputPath` to the screen path mirrored under `test/`.
+/// `visual: true` emits the Flutter widget/visual verification suite
+/// (zuraffa_codegen#698), configured by `largeTextScale`, `frameBudget`,
+/// `goldenDirectory` and `registryImport`.
 PresentationTestSpec _presentationTestSpec(MakeStep step) {
   final target = _requireTarget(step);
   final screenPath = _requiredPath(step, 'screenPath', suffix: '.json');
@@ -753,6 +756,8 @@ PresentationTestSpec _presentationTestSpec(MakeStep step) {
   final outputPath = step.spec['outputPath'] == null
       ? null
       : _requiredPath(step, 'outputPath', suffix: '_test.dart');
+  final largeTextScale = step.spec['largeTextScale'];
+  final frameBudget = step.spec['frameBudget'];
   return PresentationTestSpec(
     groupName: _trimmed(step.spec['groupName']) ?? '${target}Ui',
     screenPath: screenPath,
@@ -763,6 +768,11 @@ PresentationTestSpec _presentationTestSpec(MakeStep step) {
       _trimmed(step.spec['registryClass']) ?? '${target}UiCodecRegistry',
     ),
     outputPath: outputPath,
+    visual: step.spec['visual'] == true,
+    largeTextScale: largeTextScale is num ? largeTextScale.toDouble() : 2.0,
+    frameBudget: frameBudget is int ? frameBudget : 8,
+    goldenDirectory: _trimmed(step.spec['goldenDirectory']),
+    registryImportOverride: _trimmed(step.spec['registryImport']),
   );
 }
 

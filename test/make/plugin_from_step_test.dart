@@ -1991,6 +1991,47 @@ void main() {
       );
     });
 
+    test('a test step carries the visual verification options', () async {
+      final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'test',
+          target: 'AgentWorkspace',
+          spec: const {
+            'screenPath':
+                'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
+            'registryPath': 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+            'visual': true,
+            'largeTextScale': 3,
+            'frameBudget': 4,
+            'goldenDirectory': 'test/visual_baselines',
+            'registryImport': '../../../lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+          },
+        ),
+      );
+      final plan = await plugin.plan(GenerationContext.create(root: temp.path));
+      final content = plan.operations.single.content;
+      expect(
+        content,
+        contains("import 'package:flutter_test/flutter_test.dart';"),
+      );
+      expect(content, contains('SocketZfaLink<Object>'));
+      expect(content, contains('renders at 3.0x text scale'));
+      expect(content, contains('settles within 4 frames'));
+      expect(
+        content,
+        contains(
+          "import '../../../lib/src/presentation/dynamic_ui/"
+          "agent_workspace_ui_codec_registry.dart';",
+        ),
+      );
+      expect(
+        content,
+        contains("File('test/visual_baselines/agent_workspace_ui_test.png')"),
+      );
+    });
+
     test('a route step plans the typed route surface', () async {
       final temp = Directory.systemTemp.createTempSync('zfa_wire_');
       addTearDown(() => temp.deleteSync(recursive: true));
