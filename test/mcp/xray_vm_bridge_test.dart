@@ -251,6 +251,32 @@ void main() {
       expect(vm.evaluated, isEmpty);
     });
 
+    test('names every refusing seam library when none can answer', () async {
+      final vm = _FakeXrayVm(answer: (_, _) => null);
+      final bridge = XrayVmBridge(connection: vm);
+
+      await expectLater(
+        bridge.queryStore(XrayStoreQuery(store: 'Product')),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                allOf(
+                  contains('no X-Ray seam library could answer'),
+                  contains('package:app/src/zfa_xray.dart'),
+                ),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('debug/JIT VM'),
+              ),
+        ),
+      );
+      expect(vm.evaluated, hasLength(1));
+    });
+
     test('surfaces the app-side error payload as a misuse error', () async {
       final vm = _FakeXrayVm(
         answer: (_, _) => jsonEncode({
