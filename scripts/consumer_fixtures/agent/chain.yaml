@@ -1,0 +1,128 @@
+# zuraffa_agent-shaped consumer (zuraffa_codegen#700).
+#
+# The shape this fixture pins, distinct from the ui fixture:
+#   - a CUSTOM feature name (`chat`) and a custom VPC root (lib/src/agent/ui)
+#   - intents in their own library under lib/src/domain/agent/
+#   - a CUSTOM use-case root the VPC imports resolve against
+#   - a dynamic_ui screen under a custom directory with an explicit screenId,
+#     registry class and initial local params, plus a generated presentation
+#     test at an explicit output path
+steps:
+  - step: entity:AgentSession
+    spec:
+      fields:
+        id: String
+        title: String
+  - repository:AgentSession
+  - step: entity:SendMessageIntent
+    spec:
+      archetype: intent
+      path: lib/src/domain/agent/intents/agent_intents.dart
+      fields:
+        sessionId: String
+        prompt: String
+      intents:
+        - name: CancelSessionIntent
+          fields:
+            sessionId: String
+  - step: state:AgentSession
+    spec:
+      feature: chat
+      outputRoot: lib/src/agent/ui
+      entityPath: lib/src/domain/entities/agent_session/agent_session.dart
+      intents:
+        - name: SendMessage
+          usecase: SendMessageUseCase
+          resultType: AgentSession
+          slice: activeSlice
+        - name: CancelSession
+          usecase: CancelSessionUseCase
+          resultType: void
+          slice: cancelledSlice
+  - step: controller:AgentSession
+    spec:
+      feature: chat
+      outputRoot: lib/src/agent/ui
+      entityPath: lib/src/domain/entities/agent_session/agent_session.dart
+      intentsPath: lib/src/domain/agent/intents/agent_intents.dart
+      usecaseRoot: lib/src/domain/agent/usecases
+      intents:
+        - name: SendMessage
+          usecase: SendMessageUseCase
+          resultType: AgentSession
+          slice: activeSlice
+        - name: CancelSession
+          usecase: CancelSessionUseCase
+          resultType: void
+          slice: cancelledSlice
+  - step: presenter:AgentSession
+    spec:
+      feature: chat
+      outputRoot: lib/src/agent/ui
+      entityPath: lib/src/domain/entities/agent_session/agent_session.dart
+      intentsPath: lib/src/domain/agent/intents/agent_intents.dart
+      usecaseRoot: lib/src/domain/agent/usecases
+      intents:
+        - name: SendMessage
+          usecase: SendMessageUseCase
+          resultType: AgentSession
+          slice: activeSlice
+        - name: CancelSession
+          usecase: CancelSessionUseCase
+          resultType: void
+          slice: cancelledSlice
+  - step: view:AgentSession
+    spec:
+      feature: chat
+      outputRoot: lib/src/agent/ui
+      entityPath: lib/src/domain/entities/agent_session/agent_session.dart
+      intents:
+        - name: SendMessage
+          resultType: AgentSession
+          slice: activeSlice
+        - name: CancelSession
+          resultType: void
+          slice: cancelledSlice
+  - step: dynamic_ui:AgentChat
+    spec:
+      outputRoot: lib/src/agent/ui
+      directory: lib/src/agent/ui/screens
+      screenId: agent.chat
+      title: Agent Chat
+      registryClassName: AgentChatUiCodecRegistry
+      initialLocalParams:
+        sessionId: ''
+      root:
+        nodeType: zfa_scaffold_node
+        key: chat
+        children:
+          - nodeType: zfa_column_node
+            key: transcript
+            children:
+              - nodeType: zfa_list_node
+                key: messages
+                children:
+                  - nodeType: zfa_text_node
+                    key: message
+                    text: Hello
+          - nodeType: zfa_row_node
+            key: composer
+            children:
+              - nodeType: zfa_text_field_node
+                key: input
+                hint: Type a message
+              - nodeType: zfa_button_node
+                key: send
+                label: Send
+  - step: test:AgentChat
+    spec:
+      screenPath: lib/src/agent/ui/screens/agent_chat_screen.json
+      registryPath: lib/src/agent/ui/screens/agent_chat_ui_codec_registry.dart
+      outputPath: test/agent/ui/agent_chat_ui_test.dart
+      groupName: AgentChatUi
+      registryClass: AgentChatUiCodecRegistry
+  - step: module:Agent
+    spec:
+      features:
+        - chat
+  - di:AgentSession

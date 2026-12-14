@@ -1,0 +1,224 @@
+/// The support half of the visual verification suite emitted by
+/// [PresentationVisualTestEmitter]: the recording controller, the map patch,
+/// the path and contract-id helpers and the widget pumps every scenario uses.
+library;
+
+/// The emitted test's support code, spliced ahead of its scenario groups.
+const String visualTestHarness = r'''
+/// A controller that records every dispatched intent and never mutates state.
+final class _RecordingController
+    extends ZfaController<Object, ZorphyIntentBase, Object> {
+  _RecordingController() : _state = ZfaSignal<Object>(Object(), Object());
+
+  final List<ZorphyIntentBase> dispatched = <ZorphyIntentBase>[];
+  final ZfaSignal<Object> _state;
+
+  @override
+  ZfaSignal<Object> get state => _state;
+
+  @override
+  Future<Result<Object?, AppFailure>> dispatch(
+    ZorphyIntentBase intent,
+    ZfaContext ctx,
+  ) async {
+    dispatched.add(intent);
+    return Result<Object?, AppFailure>.ok(null);
+  }
+
+  @override
+  void dispose() {}
+}
+
+/// A minimal patch carrying a wire map, so the socket transport is exercised
+/// through its real contract without an app entity.
+final class _MapPatch implements ZorphyPatch<Object> {
+  _MapPatch(this.changes);
+
+  final Map<String, Object?> changes;
+
+  @override
+  bool get isEmpty => changes.isEmpty;
+
+  @override
+  bool get isNotEmpty => changes.isNotEmpty;
+
+  @override
+  Object apply(Object target) => target;
+
+  @override
+  ZorphyPatch<Object> compose(ZorphyPatch<Object> next) => next is _MapPatch
+      ? _MapPatch(<String, Object?>{...changes, ...next.changes})
+      : this;
+
+  @override
+  ZorphyPatch<Object> invert(Object before) =>
+      _MapPatch(const <String, Object?>{});
+
+  @override
+  Map<String, Object?> toWire() => changes;
+
+  @override
+  Set<String> get changedPaths =>
+      changes.keys.map((key) => '/$key').toSet();
+}
+
+ZorphyPatch<Object> _decodePatch(Map<String, Object?> wire) => _MapPatch(wire);
+
+/// Resolves a package-relative path from wherever the test runner started:
+/// the checkout root is the first ancestor that holds the file.
+String _resolvePath(String relative) {
+  var dir = Directory.current.absolute;
+  while (true) {
+    final candidate = File('${dir.path}/$relative');
+    if (candidate.existsSync()) return candidate.path;
+    final parent = dir.parent;
+    if (parent.path == dir.path) return relative;
+    dir = parent;
+  }
+}
+
+/// Every committed contractId, in document order, duplicates preserved.
+List<String> _contractIds(Object? node, [List<String>? into]) {
+  final ids = into ?? <String>[];
+  if (node is Map<Object?, Object?>) {
+    final contractId = node['contractId'];
+    if (node['nodeType'] is String && contractId is String) ids.add(contractId);
+    for (final value in node.values) {
+      if (value is List<Object?>) {
+        for (final item in value) {
+          _contractIds(item, ids);
+        }
+      } else {
+        _contractIds(value, ids);
+      }
+    }
+  } else if (node is List<Object?>) {
+    for (final item in node) {
+      _contractIds(item, ids);
+    }
+  }
+  return ids;
+}
+
+/// Every committed text node's contractId mapped to its text.
+Map<String, String> _textByContractId(
+  Object? node, [
+  Map<String, String>? into,
+]) {
+  final texts = into ?? <String, String>{};
+  if (node is Map<Object?, Object?>) {
+    final contractId = node['contractId'];
+    final text = node['text'];
+    if (node['nodeType'] == 'zfa_text_node' &&
+        contractId is String &&
+        text is String) {
+      texts[contractId] = text;
+    }
+    for (final value in node.values) {
+      if (value is List<Object?>) {
+        for (final item in value) {
+          _textByContractId(item, texts);
+        }
+      } else {
+        _textByContractId(value, texts);
+      }
+    }
+  } else if (node is List<Object?>) {
+    for (final item in node) {
+      _textByContractId(item, texts);
+    }
+  }
+  return texts;
+}
+
+/// Every node of [node]'s subtree, slots included.
+Iterable<UiNode> _nodes(UiNode node) sync* {
+  yield node;
+  if (node is LayoutUiNode) {
+    for (final child in node.children) {
+      yield* _nodes(child);
+    }
+    final slots = <UiNode?>[
+      switch (node) {
+        ZfaResponsiveScaffoldNode() => node.appBar,
+        _ => null,
+      },
+      switch (node) {
+        ZfaResponsiveScaffoldNode() => node.body,
+        _ => null,
+      },
+      switch (node) {
+        ZfaResponsiveScaffoldNode() => node.bottomBar,
+        _ => null,
+      },
+      switch (node) {
+        ZfaResponsiveScaffoldNode() => node.drawer,
+        _ => null,
+      },
+      switch (node) {
+        ZfaResponsiveScaffoldNode() => node.rail,
+        _ => null,
+      },
+    ];
+    for (final slot in slots) {
+      if (slot != null && !node.children.contains(slot)) yield* _nodes(slot);
+    }
+  }
+}
+
+/// A deterministic, phone-width but tall view so the whole workspace lays out.
+void _sizeView(WidgetTester tester) {
+  tester.view.physicalSize = const Size(480, 4000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+Future<void> _pumpWorkspace(
+  WidgetTester tester,
+  UiScreenDocument screen, {
+  TextDirection textDirection = TextDirection.ltr,
+  double textScale = 1,
+}) async {
+  await tester.pumpUiScreen(
+    screen,
+    controller: _RecordingController(),
+    store: ZfaStore(registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[])),
+    textDirection: textDirection,
+    mediaQuery: MediaQueryData(textScaler: TextScaler.linear(textScale)),
+  );
+  await tester.pump();
+}
+
+Future<void> _pumpWire(
+  WidgetTester tester,
+  Map<String, Object?> payload,
+) async {
+  await tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: MediaQuery(
+        data: const MediaQueryData(),
+        child: ShadTheme(
+          data: ShadThemeData(),
+          child: Overlay(
+            initialEntries: <OverlayEntry>[
+              OverlayEntry(
+                builder: (context) => UiScreenRenderer.fromWire(
+                  payload,
+                  controller: _RecordingController(),
+                  store: ZfaStore(
+                    registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[]),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+}
+
+''';

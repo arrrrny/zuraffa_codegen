@@ -1,0 +1,221 @@
+import 'package:code_builder/code_builder.dart';
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/durable_specs.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
+
+/// The allocator a renderer gets in a test: the plain symbol, no import.
+String plain(Reference reference) => reference.symbol!;
+
+void main() {
+  group('renderInvocation', () {
+    test('renders the root type, its constructor and every argument', () {
+      final out = renderInvocation(
+        plain,
+        const DurableInvocation(
+          type: 'ZfaTaskRetryPolicy',
+          constructor: 'exponential',
+          arguments: {
+            'maxDelay': DurableInvocation(
+              type: 'Duration',
+              arguments: {'seconds': 5},
+            ),
+            'maxAttempts': 3,
+          },
+        ),
+        root: refer('ZfaTaskRetryPolicy'),
+      );
+      expect(
+        out,
+        'ZfaTaskRetryPolicy.exponential('
+        'maxDelay: Duration(seconds: 5), maxAttempts: 3)',
+      );
+    });
+
+    test('a String argument is emitted as a Dart literal', () {
+      final out = renderInvocation(
+        plain,
+        const DurableInvocation(type: 'Duration', arguments: {'label': 'a b'}),
+      );
+      expect(out, "Duration(label: 'a b')");
+    });
+
+    test('a list argument renders each element as source', () {
+      final out = renderInvocation(
+        plain,
+        const DurableInvocation(
+          type: 'Duration',
+          arguments: {
+            'values': ['a', DurableIdentifier('retryBackoff')],
+          },
+        ),
+      );
+      expect(out, "Duration(values: ['a', retryBackoff])");
+    });
+
+    test('a nested type the policy surface cannot resolve is refused', () {
+      expect(
+        () =>
+            renderInvocation(plain, const DurableInvocation(type: 'DateTime')),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+  });
+
+  group('renderIdentifier', () {
+    test('a public top-level identifier passes through', () {
+      expect(renderIdentifier('retryBackoff'), 'retryBackoff');
+    });
+
+    test('a private identifier is refused at any segment', () {
+      expect(() => renderIdentifier('_clock'), throwsA(isA<ZfaMisuseError>()));
+      expect(
+        () => renderIdentifier('Retry._backoff'),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+  });
+
+  group('DurablePhase', () {
+    test('keeps its declared invocation convention and memo flag', () {
+      const phase = DurablePhase(
+        name: 'issue_refund',
+        inputType: 'RefundRequest',
+        outputType: 'RefundReceipt',
+        serviceField: 'refundRepository',
+        executeMethod: 'issue',
+        call: DurablePhaseCall.context,
+        memoized: true,
+      );
+      expect(phase.call, DurablePhaseCall.context);
+      expect(phase.memoized, isTrue);
+      expect(phase.compensateMethod, isNull);
+    });
+  });
+
+  group('resolvedPhaseCall', () {
+    DurablePhase phase({
+      String serviceField = 'inventoryRepository',
+      String executeMethod = 'reserve',
+      List<String>? arguments,
+      DurablePhaseCall? call,
+    }) => DurablePhase(
+      name: 'reserve_stock',
+      inputType: 'ReserveRequest',
+      outputType: 'Reservation',
+      serviceField: serviceField,
+      executeMethod: executeMethod,
+      arguments: arguments,
+      call: call,
+    );
+
+    const repository = {'inventoryRepository': 'InventoryRepository'};
+    const service = {'pricingService': 'PricingService'};
+
+    // The inferred convention is a function of the dependency type alone:
+    // a generated repository contract is context-last, everything else keeps
+    // the requestId convention, and an unregistered field cannot be a
+    // repository.
+    final inferenceRows =
+        <
+          ({
+            String label,
+            String serviceField,
+            Map<String, String> injected,
+            DurablePhaseCall expected,
+          })
+        >[
+          (
+            label: 'a repository',
+            serviceField: 'inventoryRepository',
+            injected: repository,
+            expected: DurablePhaseCall.context,
+          ),
+          (
+            label: 'a service',
+            serviceField: 'pricingService',
+            injected: service,
+            expected: DurablePhaseCall.requestIdContext,
+          ),
+          (
+            label: 'an unregistered dependency',
+            serviceField: 'unknown',
+            injected: repository,
+            expected: DurablePhaseCall.requestIdContext,
+          ),
+        ];
+    for (final row in inferenceRows) {
+      test('${row.label} infers ${row.expected.name}', () {
+        final resolved = resolvedPhaseCall(
+          phase(serviceField: row.serviceField),
+          row.injected,
+          const [],
+        );
+        expect(resolved.call, row.expected);
+        expect(resolved.arguments, ['stepInput']);
+      });
+    }
+
+    test('a repository point read addresses the single identity field', () {
+      final resolved = resolvedPhaseCall(
+        phase(executeMethod: 'getById'),
+        repository,
+        const ['orderId'],
+      );
+      expect(resolved.call, DurablePhaseCall.context);
+      expect(resolved.arguments, ['stepInput.orderId']);
+    });
+
+    test('a composite identity refuses the getById guess', () {
+      expect(
+        () => resolvedPhaseCall(
+          phase(executeMethod: 'getById'),
+          repository,
+          const ['tenantId', 'orderId'],
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains('tenantId'), contains('orderId')),
+          ),
+        ),
+      );
+    });
+
+    test('getByKey is refused because the key record shape is unknown', () {
+      expect(
+        () => resolvedPhaseCall(
+          phase(executeMethod: 'getByKey'),
+          repository,
+          const ['orderId'],
+        ),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (e) => e.message,
+            'message',
+            contains('getByKey'),
+          ),
+        ),
+      );
+    });
+
+    test('an explicit call convention wins over the inferred one', () {
+      final resolved = resolvedPhaseCall(
+        phase(call: DurablePhaseCall.requestIdContext),
+        repository,
+        const [],
+      );
+      expect(resolved.call, DurablePhaseCall.requestIdContext);
+      expect(resolved.arguments, ['stepInput']);
+    });
+
+    test('explicit arguments are passed through untouched', () {
+      final resolved = resolvedPhaseCall(
+        phase(executeMethod: 'getById', arguments: const ['stepInput.key']),
+        repository,
+        const ['orderId'],
+      );
+      expect(resolved.arguments, ['stepInput.key']);
+    });
+  });
+}

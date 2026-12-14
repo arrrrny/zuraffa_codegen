@@ -8,6 +8,12 @@ analyzer:
     # `dart analyze lib bin test` fails on the fixture rather than on the code
     # (issue #633). The gate that reads them is what proves them.
     - test/fixtures/intent_gate/**
+    # Consumer fixture templates (scripts/verify_consumer_fixtures.sh,
+    # zuraffa_codegen#700): each file is copied into a materialized consumer
+    # package before it resolves, so in place it names libraries that only
+    # exist in that temp workspace. The gate that materializes them is what
+    # proves them.
+    - scripts/consumer_fixtures/**
   errors:
     unused_import: error
     unused_local_variable: error

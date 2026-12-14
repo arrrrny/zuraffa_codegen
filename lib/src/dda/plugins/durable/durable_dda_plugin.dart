@@ -30,6 +30,8 @@ import 'package:zuraffa_codegen/src/dda/compiler/decorator_dispatcher.dart';
 import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
 import 'package:zuraffa_codegen/src/proof/identity_determinism.dart';
 
+import 'durable_type_syntax.dart';
+
 /// Emits a durable use case from a `@ZfaDurableTask` declaration.
 class DurableDdaPlugin extends DdaPlugin {
   /// Creates the plugin.
@@ -117,7 +119,7 @@ class DurableDdaPlugin extends DdaPlugin {
     return declared ?? node.name;
   }
 
-  _DeclaredTask _readTask(DecoratorAST node) {
+  DeclaredTask _readTask(DecoratorAST node) {
     final annotation = node.annotation('ZfaDurableTask');
     if (annotation == null) {
       throw ZfaMisuseError(
@@ -216,7 +218,7 @@ class DurableDdaPlugin extends DdaPlugin {
     final retryPolicy = annotation.arguments.containsKey('retryPolicy')
         ? _readRetryPolicy(name, annotation.arguments['retryPolicy'])
         : null;
-    return _DeclaredTask(
+    return DeclaredTask(
       name: name,
       version: version is int ? version : 1,
       identityFields: identityFields,
@@ -400,8 +402,8 @@ class DurableDdaPlugin extends DdaPlugin {
       final mapOpen = committedMapType.indexOf('Map<');
       final committedArgs = mapOpen < 0
           ? const <String>[]
-          : _splitTopLevel(
-              _typeArguments(committedMapType, mapOpen + 'Map'.length),
+          : splitTopLevel(
+              typeArguments(committedMapType, mapOpen + 'Map'.length),
             );
       if (committedArgs.length != 2 ||
           committedArgs.last.trim() != childTypes.output) {
@@ -445,7 +447,7 @@ class DurableDdaPlugin extends DdaPlugin {
   /// The import URI of every type the emitted use case names: the annotated
   /// source library by default, because the generated file is colocated with
   /// it.
-  Map<String, String> _typeImportsFor(DecoratorAST node, _DeclaredTask task) {
+  Map<String, String> _typeImportsFor(DecoratorAST node, DeclaredTask task) {
     final origin = node.origin;
     if (origin == null) return typeImports;
     final sourceUri = p.basename(origin);
@@ -476,8 +478,8 @@ class DurableDdaPlugin extends DdaPlugin {
             'generated phase has a wire-encodable output',
       );
     }
-    final arguments = _typeArguments(returnType, open + 'Result'.length);
-    final value = _splitTopLevel(arguments).first.trim();
+    final arguments = typeArguments(returnType, open + 'Result'.length);
+    final value = splitTopLevel(arguments).first.trim();
     if (value.isEmpty) {
       throw ZfaMisuseError(
         'durable phase "$phase" returns a Result with no value type',
@@ -500,12 +502,12 @@ class DurableDdaPlugin extends DdaPlugin {
         fixHint: 'return Map<String, ZfaTask<ChildInput, ChildOutput>>',
       );
     }
-    final mapArguments = _splitTopLevel(
-      _typeArguments(returnType, mapOpen + 'Map'.length),
+    final mapArguments = splitTopLevel(
+      typeArguments(returnType, mapOpen + 'Map'.length),
     );
     final taskType = mapArguments.last.trim();
-    final taskArguments = _splitTopLevel(
-      _typeArguments(taskType, taskType.indexOf('ZfaTask<') + 'ZfaTask'.length),
+    final taskArguments = splitTopLevel(
+      typeArguments(taskType, taskType.indexOf('ZfaTask<') + 'ZfaTask'.length),
     );
     if (taskArguments.length != 2) {
       throw ZfaMisuseError(
@@ -526,62 +528,4 @@ class DurableDdaPlugin extends DdaPlugin {
       for (final element in value)
         if (element is DecoratorSymbol) element,
   ];
-}
-
-/// The type arguments of the first `<...>` starting at [openIndex].
-String _typeArguments(String source, int openIndex) {
-  var depth = 0;
-  for (var index = openIndex; index < source.length; index++) {
-    final char = source[index];
-    if (char == '<') {
-      depth++;
-    } else if (char == '>') {
-      depth--;
-      if (depth == 0) return source.substring(openIndex + 1, index);
-    }
-  }
-  throw StateError('unbalanced type arguments in "$source"');
-}
-
-/// Splits [source] on its top-level commas.
-List<String> _splitTopLevel(String source) {
-  final parts = <String>[];
-  var depth = 0;
-  var start = 0;
-  for (var index = 0; index < source.length; index++) {
-    final char = source[index];
-    if (char == '<' || char == '(' || char == '[' || char == '{') {
-      depth++;
-    } else if (char == '>' || char == ')' || char == ']' || char == '}') {
-      depth--;
-    } else if (char == ',' && depth == 0) {
-      parts.add(source.substring(start, index));
-      start = index + 1;
-    }
-  }
-  parts.add(source.substring(start));
-  return parts;
-}
-
-/// One validated `@ZfaDurableTask` declaration.
-final class _DeclaredTask {
-  const _DeclaredTask({
-    required this.name,
-    required this.version,
-    required this.identityFields,
-    required this.phases,
-    this.retryPolicy,
-  });
-
-  final String name;
-  final int version;
-  final List<String> identityFields;
-  final List<DurablePhase> phases;
-  final DurableInvocation? retryPolicy;
-
-  /// The task's input type: what its first phase consumes.
-  String get inputType => phases.first.inputType;
-
-  /// The task's output type: what its last phase commits.
-  String get outputType => phases.last.outputType;
 }

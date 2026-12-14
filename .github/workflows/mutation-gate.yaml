@@ -30,23 +30,20 @@ on:
 
 env:
   dart_sdk_version: "3.14.0"
-  # 12, not 6: the scope mass is 2215 mutants, and at 6 shards every slice
-  # (~370 mutants) ran past GitHub's 360-minute job ceiling and was cancelled
-  # with no verdict (six shards cancelled at 360.3 min on 2026-12-13) — a
-  # cancelled sweep certifies nothing, so no scope-touching change could merge.
-  # At 12 the partition is [244, 180, 180, 179 x9]: the heaviest slice is
-  # one indivisible file (`lib/src/core/builder/factories/usecase_factory.dart`,
-  # 244 mutants) and every other slice is half its former mass. The census
-  # guard in `test/release/mutation_weights_inventory_test.dart` still passes:
-  # the mean (184.6) exceeds the heaviest file only at 9 shards or fewer, and above it
-  # the mean-based floor keeps the limit above the 244-mutant slice.
-  #
-  # The shard COUNT cannot shorten the gate below that file: a sharded sweep
-  # finishes when its largest shard does, and the largest shard is 244 mutants
-  # at every count above 9. Raising beyond 12 buys no wall time, only more
-  # runners; lowering it lengthens every other slice. Splitting the 244-mutant
-  # file is what would move the floor.
-  shard_count: "12"
+  # 23, not 20: the scope mass is 2636 mutants (127 files). The 20-shard
+  # partition balances at 131.8 mutants per slice (heaviest 132, ~2.0 h at
+  # 55 s/mutant); at 23 shards the slices are 114-115 mutants, so the heaviest
+  # shard is 115 (~1.76 h). #723 split the four files that set the old floor:
+  # app_hygiene_auditor 151 -> 106 + app_hygiene_finders 45,
+  # durable_dda_plugin 150 -> 111 + durable_type_syntax 44,
+  # presentation_visual_test_emitter 133 -> 87 + presentation_visual_test_harness 46,
+  # usecase_ast_emitter 121 -> 31 + usecase_ast_validator 89. The heaviest file
+  # is now `lib/src/dda/plugins/durable/durable_dda_plugin.dart` at 111
+  # mutants. The census guard in
+  # `test/release/mutation_weights_inventory_test.dart` passes at 23: mean
+  # 114.6, heaviest file 111, limit 114.6 + 0.6 * 114.6 = 183.4 > 115.
+  # Raising beyond 23 buys little until that 111-mutant file is split further.
+  shard_count: "23"
   scope: mutation-scope.xml
   # Mass-weighted partition: `mutation-weights.txt` is the mutant mass each
   # scoped file contributes, so slices carry equal *work* rather than equal file

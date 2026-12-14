@@ -1,3 +1,21 @@
+## [8.0.0-dev.42] - 2026-12-14
+
+### Changed
+
+- **Adopted the `zorphy` 3.9.1 line.** The floors move to `zorphy: ^3.9.1` and
+  `zorphy_annotation: ^3.9.1`. Nothing in the generator had to change: the
+  analyzer already resolves the 3.9.1 surface clean. The bump is what keeps the
+  declared floor honest — the generator emits code that names the 3.9.x
+  archetype capabilities (`ZorphyIntentDigestible` off the `ZorphyIntentBase`
+  marker), and 3.9.0 stopped re-exporting `@JsonKey`, which is why an emitted
+  wire name is `@ZorphyField(wireName: ...)`.
+- **The `zuraffa_core` floor stays at `^8.0.0-dev.38`, deliberately.** A caret on
+  a prerelease admits every later `8.0.0-dev.N`, so it already resolves the
+  published `8.0.0-dev.40`; advancing the declared floor would instead fork the
+  three-layer line, which `test/release/facade_lock_line_test.dart` forbids —
+  the locked `zuraffa` (Layer 3, published at `8.0.0-dev.38`) must share the
+  line of the kernel this package resolves. Move it with the fleet, not alone.
+
 ## [8.0.0-dev.41] - 2026-12-13
 
 ### Added
