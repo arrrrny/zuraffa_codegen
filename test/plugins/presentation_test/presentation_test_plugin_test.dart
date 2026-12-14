@@ -87,6 +87,25 @@ void main() {
       );
     });
 
+    test('a visual spec emits the Flutter verification suite', () {
+      const visual = PresentationTestSpec(
+        groupName: 'AgentWorkspaceUi',
+        screenPath:
+            'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
+        registryPath: 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+        registryClass: 'AgentWorkspaceUiCodecRegistry',
+        visual: true,
+      );
+      final source = PresentationTestPlugin(spec: visual).emitTest(visual);
+      expect(parseString(content: source).errors, isEmpty);
+      expect(
+        source,
+        contains("import 'package:flutter_test/flutter_test.dart';"),
+      );
+      expect(source, contains('SocketZfaLink<Object>'));
+      expect(source, isNot(contains("test('is a v8 UiScreenDocument'")));
+    });
+
     test('names no raw generic type (strict-raw-types)', () {
       final source = PresentationTestPlugin(spec: spec).emitTest(spec);
       expect(source, contains('Map<Object?, Object?>'));

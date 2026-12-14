@@ -15,6 +15,7 @@ import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
 import '../../core/transaction/file_operation.dart';
 import 'presentation_test_spec.dart';
+import 'presentation_visual_test_emitter.dart';
 
 /// Emits the test for one dynamic-UI presentation.
 class PresentationTestPlugin extends ZuraffaCodegenPlugin {
@@ -59,7 +60,17 @@ class PresentationTestPlugin extends ZuraffaCodegenPlugin {
   /// lives under `lib/`, the import is emitted as a `package:` URI, because a
   /// relative path into `lib/` is `avoid_relative_lib_imports` (the consuming
   /// repo's analysis gate, zuraffa_codegen#643).
-  String emitTest(PresentationTestSpec spec, {String? packageName}) =>
+  String emitTest(PresentationTestSpec spec, {String? packageName}) {
+    if (spec.visual) {
+      return const PresentationVisualTestEmitter().emit(
+        spec,
+        packageName: packageName,
+      );
+    }
+    return _emitDocumentTest(spec, packageName: packageName);
+  }
+
+  String _emitDocumentTest(PresentationTestSpec spec, {String? packageName}) =>
       CodeBuilderFactory.emit(
         Library(
           (b) => b

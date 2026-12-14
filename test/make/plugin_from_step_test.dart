@@ -1991,6 +1991,116 @@ void main() {
       );
     });
 
+    test('a test step carries the visual verification options', () async {
+      final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'test',
+          target: 'AgentWorkspace',
+          spec: const {
+            'screenPath':
+                'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
+            'registryPath': 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+            'visual': true,
+            'largeTextScale': 3,
+            'frameBudget': 4,
+            'goldenDirectory': 'test/visual_baselines',
+            'registryImport': '../../../lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+          },
+        ),
+      );
+      final plan = await plugin.plan(GenerationContext.create(root: temp.path));
+      final content = plan.operations.single.content;
+      expect(
+        content,
+        contains("import 'package:flutter_test/flutter_test.dart';"),
+      );
+      expect(content, contains('SocketZfaLink<Object>'));
+      expect(content, contains('renders at 3.0x text scale'));
+      expect(content, contains('settles within 4 frames'));
+      expect(
+        content,
+        contains(
+          "import '../../../lib/src/presentation/dynamic_ui/"
+          "agent_workspace_ui_codec_registry.dart';",
+        ),
+      );
+      expect(
+        content,
+        contains("File('test/visual_baselines/agent_workspace_ui_test.png')"),
+      );
+    });
+
+    test('a test step accepts a numeric frame budget and text scale', () async {
+      final temp = Directory.systemTemp.createTempSync('zfa_wire_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'test',
+          target: 'AgentWorkspace',
+          spec: const {
+            'screenPath':
+                'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
+            'registryPath': 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+            'visual': true,
+            'largeTextScale': 2.5,
+            'frameBudget': 4.0,
+          },
+        ),
+      );
+      final plan = await plugin.plan(GenerationContext.create(root: temp.path));
+      final content = plan.operations.single.content;
+      expect(content, contains('renders at 2.5x text scale'));
+      expect(content, contains('settles within 4 frames'));
+    });
+
+    test('a test step refuses a non-positive frame budget or text scale', () {
+      for (final key in ['frameBudget', 'largeTextScale']) {
+        for (final value in <Object>[0, -1, 0.0]) {
+          expect(
+            () => pluginFromStep(
+              MakeStep(
+                plugin: 'test',
+                target: 'AgentWorkspace',
+                spec: {
+                  'screenPath': 'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
+                  'registryPath': 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+                  'visual': true,
+                  key: value,
+                },
+              ),
+            ),
+            throwsA(isA<CliUsageException>()),
+            reason: '$key: $value must fail the step',
+          );
+        }
+      }
+    });
+
+    test('a test step refuses a non-numeric frame budget or text scale', () {
+      for (final key in ['frameBudget', 'largeTextScale']) {
+        for (final value in <Object>['4', true]) {
+          expect(
+            () => pluginFromStep(
+              MakeStep(
+                plugin: 'test',
+                target: 'AgentWorkspace',
+                spec: {
+                  'screenPath': 'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
+                  'registryPath': 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+                  'visual': true,
+                  key: value,
+                },
+              ),
+            ),
+            throwsA(isA<CliUsageException>()),
+            reason: '$key: $value must fail the step',
+          );
+        }
+      }
+    });
+
     test('a route step plans the typed route surface', () async {
       final temp = Directory.systemTemp.createTempSync('zfa_wire_');
       addTearDown(() => temp.deleteSync(recursive: true));
