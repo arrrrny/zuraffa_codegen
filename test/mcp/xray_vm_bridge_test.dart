@@ -196,6 +196,28 @@ void main() {
       );
     });
 
+    test('rejects a non-object predicate entry with the pointer example', () {
+      expect(
+        () => XrayStoreQuery.parse({
+          'store': 'Product',
+          'where': ['/price'],
+        }),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('entries must be objects'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('{"field":"/price","op":"lt","value":100}'),
+              ),
+        ),
+      );
+    });
+
     test('requires a store name', () {
       expect(
         () => XrayStoreQuery.parse(const {}),
