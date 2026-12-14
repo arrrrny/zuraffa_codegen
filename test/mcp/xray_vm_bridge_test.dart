@@ -272,6 +272,30 @@ void main() {
       },
     );
 
+    test('rejects a where entry without a field JSON pointer', () {
+      expect(
+        () => XrayStoreQuery.parse({
+          'store': 'Product',
+          'where': [
+            {'field': '*price', 'op': 'eq', 'value': 100},
+          ],
+        }),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('field JSON pointer'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('e.g. {"field":"/price","op":"lt","value":100}'),
+              ),
+        ),
+      );
+    });
+
     test('rejects an orderBy entry without a field JSON pointer', () {
       expect(
         () => XrayStoreQuery.parse({
