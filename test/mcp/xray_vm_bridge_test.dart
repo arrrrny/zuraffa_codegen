@@ -171,11 +171,19 @@ void main() {
         throwsA(
           isA<ZfaMisuseError>()
               .having((error) => error.message, 'message', contains('lessThan'))
-              .having((error) => error.fixHint, 'fixHint', contains('lt'))
               .having(
                 (error) => error.fixHint,
                 'fixHint',
                 contains('"lte"/"gt"/"gte" complete the range'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                'use the op the Zorphy filter emits: "eq" is equality, "lt" '
+                    'is less-than, "lte"/"gt"/"gte" complete the range, '
+                    '"contains"/"startsWith" are string tests, '
+                    '"isNull"/"isNotNull" take no value; allowed ops: '
+                    '${kXrayFilterOps.join(', ')}',
               ),
         ),
       );
