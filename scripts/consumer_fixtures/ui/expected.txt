@@ -1,0 +1,13 @@
+# Every artifact the ui chain must have emitted. A chain that stops early can
+# still exit 0 (a truncated YAML parses as fewer steps), so the gate asserts
+# these paths instead of trusting the exit code.
+lib/src/domain/intents/product_intents.dart
+lib/src/presentation/product/product_ui_state.zfa.dart
+lib/src/presentation/product/product_controller.zfa.dart
+lib/src/presentation/product/product_presenter.zfa.dart
+lib/src/presentation/product/product_view.zfa.dart
+lib/src/presentation/dynamic_ui/agent_workspace_screen.json
+lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart
+test/presentation/dynamic_ui/agent_workspace_ui_test.dart
+lib/src/modules/catalog_module.dart
+lib/src/di/product_module.dart

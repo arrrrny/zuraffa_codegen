@@ -111,12 +111,24 @@ class PresenterPlugin extends ZuraffaCodegenPlugin {
     ),
   );
 
-  /// One typed forwarder: build the intent, hand it to the controller's single
+  /// One typed forwarder: hand the caller's intent to the controller's single
   /// dispatch loop. No loading/ready/failed code is repeated here.
+  ///
+  /// The intent is a parameter, never constructed here: an intent is a command
+  /// with required fields (`LoadProductIntent(id: …)`), so `const
+  /// LoadProductIntent()` would not compile for any real command
+  /// (zuraffa_codegen#700).
   Method _forwarder(VpcIntent intent) => Method(
     (m) => m
       ..name = '${intent.name[0].toLowerCase()}${intent.name.substring(1)}'
       ..returns = refer('Future<Result<Object?, AppFailure>>')
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'intent'
+            ..type = refer('${intent.name}Intent'),
+        ),
+      )
       ..optionalParameters.add(
         Parameter(
           (p) => p
@@ -130,10 +142,7 @@ class PresenterPlugin extends ZuraffaCodegenPlugin {
         ),
       )
       ..body = Code(
-        'return controller.dispatch('
-        'const ${intent.name}Intent(), '
-        'ctx ?? ZfaContext.root(),'
-        ');',
+        'return controller.dispatch(intent, ctx ?? ZfaContext.root());',
       ),
   );
 }
