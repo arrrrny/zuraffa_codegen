@@ -58,10 +58,12 @@
     <file>lib/src/core/context/context_store.dart</file>
     <file>lib/src/core/context/file_system.dart</file>
     <file>lib/src/core/context/progress_reporter.dart</file>
+    <file>lib/src/core/diagnostics/semantics_audit.dart</file>
     <file>lib/src/core/generation/generation_context.dart</file>
     <file>lib/src/core/mandate/codegen_mandate_policy.dart</file>
     <file>lib/src/core/plugin_system/cycle_exception.dart</file>
     <file>lib/src/core/plugin_system/default_registry.dart</file>
+    <file>lib/src/core/plugin_system/zfa_plugin_contract.dart</file>
     <file>lib/src/core/transaction/file_operation.dart</file>
     <file>lib/src/dda/compiler/plugin_discovery.dart</file>
     <file>lib/src/dda/models/decorator_ast.dart</file>
@@ -71,6 +73,7 @@
     <file>lib/src/dda/plugins/middleware/middleware_dda_plugin.dart</file>
     <file>lib/src/graphql/codegen/graphql_entity_emitter.dart</file>
     <file>lib/src/graphql/codegen/graphql_union_emitter.dart</file>
+    <file>lib/src/graphql/document/document_builder.dart</file>
     <file>lib/src/graphql/types/graphql_type.dart</file>
     <file>lib/src/make/make_step.dart</file>
     <file>lib/src/make/type_library_resolver.dart</file>
