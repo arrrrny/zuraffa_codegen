@@ -40,6 +40,7 @@
     <file>lib/src/core/builder/factories/identity_expression_inspector.dart</file>
     <file>lib/src/core/builder/factories/repository_factory.dart</file>
     <file>lib/src/core/builder/factories/usecase_ast_emitter.dart</file>
+    <file>lib/src/core/builder/factories/usecase_ast_validator.dart</file>
     <file>lib/src/core/builder/factories/usecase_emission_spec.dart</file>
     <file>lib/src/core/builder/factories/store_binding_factory.dart</file>
     <file>lib/src/core/builder/factories/route_factory.dart</file>
@@ -65,6 +66,7 @@
     <file>lib/src/dda/compiler/plugin_discovery.dart</file>
     <file>lib/src/dda/models/decorator_ast.dart</file>
     <file>lib/src/dda/plugins/durable/durable_dda_plugin.dart</file>
+    <file>lib/src/dda/plugins/durable/durable_type_syntax.dart</file>
     <file>lib/src/dda/plugins/di/di_dda_plugin.dart</file>
     <file>lib/src/dda/plugins/middleware/middleware_dda_plugin.dart</file>
     <file>lib/src/graphql/codegen/graphql_entity_emitter.dart</file>
@@ -97,6 +99,7 @@
     <file>lib/src/plugins/presentation_test/presentation_test_plugin.dart</file>
     <file>lib/src/plugins/presentation_test/presentation_test_spec.dart</file>
     <file>lib/src/plugins/presentation_test/presentation_visual_test_emitter.dart</file>
+    <file>lib/src/plugins/presentation_test/presentation_visual_test_harness.dart</file>
     <file>lib/src/plugins/presenter/presenter_plugin.dart</file>
     <file>lib/src/plugins/provider/provider_plugin.dart</file>
     <file>lib/src/plugins/repository/repository_plugin.dart</file>
@@ -123,6 +126,7 @@
          requires at zero survivors, so it enters the sweep with the tests that
          exercise it instead of joining the backlog. -->
     <file>lib/src/proof/app_hygiene_auditor.dart</file>
+    <file>lib/src/proof/app_hygiene_finders.dart</file>
     <file>lib/src/proof/proof_diagnostic.dart</file>
     <file>lib/src/self_host/self_host_lockstep.dart</file>
     <file>lib/builder.dart</file>

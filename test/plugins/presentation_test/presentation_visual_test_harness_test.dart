@@ -1,0 +1,28 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/plugins/presentation_test/presentation_visual_test_harness.dart';
+
+/// The support half of the emitted visual suite: every helper the scenario
+/// groups call must be declared here, and the half must stop at `main()` so the
+/// emitter's scenario string starts with it.
+void main() {
+  test('declares every support symbol the scenario groups call', () {
+    for (final symbol in <String>[
+      'final class _RecordingController',
+      'final class _MapPatch',
+      'ZorphyPatch<Object> _decodePatch',
+      'String _resolvePath',
+      'List<String> _contractIds',
+      'void _sizeView',
+      'Future<void> _pumpWorkspace',
+      'Future<void> _pumpWire',
+    ]) {
+      expect(visualTestHarness, contains(symbol));
+    }
+  });
+
+  test('stops at main(), leaving the scenario groups to the emitter', () {
+    expect(visualTestHarness, endsWith('\n'));
+    expect(visualTestHarness, isNot(contains('void main()')));
+    expect(visualTestHarness, isNot(contains('group(')));
+  });
+}

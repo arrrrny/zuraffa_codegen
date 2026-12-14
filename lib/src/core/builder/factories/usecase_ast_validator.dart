@@ -1,0 +1,330 @@
+/// The validation seam of [UseCaseAstEmitter]: the structural contract of a
+/// [UseCaseEmissionSpec] and its `ZFA009` durable identity findings.
+///
+/// Kept beside the emitter rather than inside it so a validation rule and an
+/// emission shape can be read (and mutated) independently; the emitter
+/// delegates both entry points here unchanged.
+library;
+
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart' as ast;
+
+import '../../../proof/identity_determinism.dart';
+import '../../../proof/proof_diagnostic.dart';
+import 'identity_expression_inspector.dart';
+import 'usecase_emission_spec.dart';
+
+/// Validates a [UseCaseEmissionSpec] before anything is emitted.
+final class UseCaseAstValidator {
+  /// Creates a validator.
+  const UseCaseAstValidator();
+
+  /// A PascalCase type identifier.
+  static final RegExp _pascalIdentifierPattern = RegExp(
+    r'^[A-Z][a-zA-Z0-9_]*$',
+  );
+
+  /// A lowerCamelCase member identifier.
+  static final RegExp _camelIdentifierPattern = RegExp(
+    r'^[a-z_$][a-zA-Z0-9_$]*$',
+  );
+
+  /// The synthetic location a spec-level finding is attributed to: the spec
+  /// is not a file, but a [ProofDiagnostic] needs a path.
+  static const String specLocation = '<usecase_spec>';
+
+  /// Validates [spec] and returns its `ZFA009` durable task identity findings
+  /// without throwing.
+  ///
+  /// A standard (non-durable) use case has no durable identity, so it is
+  /// always valid here. Structural problems are outside this seam: they raise
+  /// [ArgumentError] from [emit] / [buildLibrary].
+  List<ProofDiagnostic> validate(UseCaseEmissionSpec spec) {
+    if (!spec.isDurable) return const <ProofDiagnostic>[];
+
+    final diagnostics = <ProofDiagnostic>[];
+    final customExpr = spec.identityExpression?.trim();
+    final hasCustomExpr = customExpr != null && customExpr.isNotEmpty;
+    final hasFields = spec.identityFields.isNotEmpty;
+
+    if (!hasCustomExpr && !hasFields) {
+      return <ProofDiagnostic>[
+        _zfa009(
+          'Durable task `${spec.resolvedTaskName}` is missing required durable '
+              'identity fields or `identityExpression`.',
+          "--> fix: provide non-empty `identityFields` (e.g., `['tenantId', "
+              '`orderId`]`) or a deterministic `identityExpression` derived from '
+              '`input`.',
+        ),
+      ];
+    }
+
+    if (hasFields) diagnostics.addAll(_validateIdentityFields(spec));
+    if (hasCustomExpr) {
+      diagnostics.addAll(
+        _validateCustomIdentityExpression(
+          taskName: spec.resolvedTaskName,
+          expressionSource: customExpr,
+        ),
+      );
+    }
+    return List<ProofDiagnostic>.unmodifiable(diagnostics);
+  }
+
+  void validateStructural(UseCaseEmissionSpec spec) {
+    final trimmedName = spec.name.trim();
+    if (trimmedName.isEmpty ||
+        !_pascalIdentifierPattern.hasMatch(trimmedName)) {
+      throw ArgumentError.value(
+        spec.name,
+        'name',
+        'UseCaseEmissionSpec.name "$trimmedName" must be a valid PascalCase identifier '
+            '--> fix: pass a PascalCase name such as `FetchOrder` or '
+            '`OrderCheckout`.',
+      );
+    }
+    if (trimmedName.endsWith('Impl') ||
+        spec.resolvedClassName.endsWith('Impl')) {
+      throw ArgumentError.value(
+        spec.name,
+        'name',
+        'UseCaseEmissionSpec.name "$trimmedName" must not use the forbidden `Impl` '
+            'suffix --> fix: name the use case after its domain action (e.g. '
+            '`FetchOrder`).',
+      );
+    }
+    if (spec.inputType.trim().isEmpty) {
+      throw ArgumentError.value(
+        spec.inputType,
+        'inputType',
+        'UseCaseEmissionSpec.inputType must not be empty --> fix: specify a typed '
+            'input model such as `FetchOrderInput`.',
+      );
+    }
+    if (spec.outputType.trim().isEmpty) {
+      throw ArgumentError.value(
+        spec.outputType,
+        'outputType',
+        'UseCaseEmissionSpec.outputType must not be empty --> fix: specify a typed '
+            'output model such as `OrderReceipt`.',
+      );
+    }
+
+    final seenDepNames = <String>{};
+    for (final dep in spec.dependencies) {
+      final depType = dep.type.trim();
+      final depName = dep.name.trim();
+      if (depType.isEmpty) {
+        throw ArgumentError.value(
+          dep.type,
+          'dependencies.type',
+          'Dependency type must not be empty --> fix: specify an abstract '
+              'repository or service interface type.',
+        );
+      }
+      if (depType.endsWith('Impl') || _implTokenPattern.hasMatch(depType)) {
+        throw ArgumentError.value(
+          dep.type,
+          'dependencies.type',
+          'Dependency type "$depType" uses the forbidden `Impl` suffix '
+              '--> fix: depend on an abstract repository or service interface '
+              'instead of `*Impl`.',
+        );
+      }
+      if (depName.isEmpty || !_camelIdentifierPattern.hasMatch(depName)) {
+        throw ArgumentError.value(
+          dep.name,
+          'dependencies.name',
+          'Dependency name "$depName" must be a valid lowerCamelCase '
+              'identifier --> fix: pass a valid field identifier such as '
+              '`orderRepository`.',
+        );
+      }
+      if (!seenDepNames.add(depName)) {
+        throw ArgumentError.value(
+          dep.name,
+          'dependencies',
+          'Duplicate dependency parameter "$depName" --> fix: ensure '
+              'dependency names are unique.',
+        );
+      }
+    }
+
+    if (!spec.isDurable) {
+      final expr = spec.executeExpression?.trim() ?? '';
+      if (expr.isEmpty) {
+        throw ArgumentError.value(
+          spec.executeExpression,
+          'executeExpression',
+          'Standard non-durable UseCaseEmissionSpec requires a non-empty '
+              '`executeExpression` --> fix: provide `executeExpression` returning '
+              '`Result<${spec.outputType}, AppFailure>`.',
+        );
+      }
+      return;
+    }
+
+    if (spec.taskVersion < 1) {
+      throw ArgumentError.value(
+        spec.taskVersion,
+        'taskVersion',
+        'Durable taskVersion must be >= 1, got ${spec.taskVersion} --> fix: '
+            'pass a positive integer `taskVersion` (default: 1).',
+      );
+    }
+    if (spec.phases.isEmpty) {
+      throw ArgumentError.value(
+        spec.phases,
+        'phases',
+        'Durable UseCaseEmissionSpec "${spec.resolvedTaskName}" requires at least one '
+            'phase --> fix: supply one or more `DurablePhaseSpec` entries in '
+            '`phases`.',
+      );
+    }
+    final seenPhases = <String>{};
+    for (final phase in spec.phases) {
+      if (phase.name.trim().isEmpty ||
+          phase.inputType.trim().isEmpty ||
+          phase.outputType.trim().isEmpty ||
+          phase.executeExpression.trim().isEmpty) {
+        throw ArgumentError.value(
+          phase.name,
+          'phases',
+          'Each DurablePhaseSpec requires non-empty `name`, `inputType`, '
+              '`outputType`, and `executeExpression` --> fix: populate all '
+              'required phase fields.',
+        );
+      }
+      if (!seenPhases.add(phase.name.trim())) {
+        throw ArgumentError.value(
+          phase.name,
+          'phases',
+          'Duplicate durable phase "${phase.name}" --> fix: give each phase a '
+              'unique name.',
+        );
+      }
+    }
+  }
+
+  /// An `*Impl` type token anywhere in a dependency type.
+  static final RegExp _implTokenPattern = RegExp(
+    r'\b[A-Za-z_][A-Za-z0-9_]*Impl\b',
+  );
+
+  List<ProofDiagnostic> _validateIdentityFields(UseCaseEmissionSpec spec) {
+    final diagnostics = <ProofDiagnostic>[];
+    final seenFields = <String>{};
+    for (final rawField in spec.identityFields) {
+      final field = rawField.trim();
+      if (field.isEmpty || !_camelIdentifierPattern.hasMatch(field)) {
+        diagnostics.add(
+          _zfa009(
+            'Durable task `${spec.resolvedTaskName}` has invalid identity field '
+                '"$rawField".',
+            '--> fix: supply valid non-empty property names from '
+                '`${spec.inputType}` in `identityFields`.',
+          ),
+        );
+      } else if (!seenFields.add(field)) {
+        diagnostics.add(
+          _zfa009(
+            'Durable task `${spec.resolvedTaskName}` declares duplicate identity '
+                'field "$field".',
+            '--> fix: remove duplicate entries from `identityFields`.',
+          ),
+        );
+      }
+    }
+    return diagnostics;
+  }
+
+  List<ProofDiagnostic> _validateCustomIdentityExpression({
+    required String taskName,
+    required String expressionSource,
+  }) {
+    // Parsed as a function body so both a bare map expression and a full
+    // closure are syntactically valid in the same probe.
+    final parsed = parseString(
+      content:
+          'Map<String, Object?> _zfaValidateIdentity(dynamic input) =>\n'
+          '    $expressionSource;',
+      throwIfDiagnostics: false,
+    );
+    if (parsed.errors.isNotEmpty) {
+      return <ProofDiagnostic>[
+        _zfa009(
+          'Durable task `$taskName` has a syntactically invalid '
+              '`identityExpression`: ${parsed.errors.first.message}.',
+          '--> fix: supply a valid Dart `Map<String, Object?>` expression '
+              'referencing `input`.',
+        ),
+      ];
+    }
+
+    final body = parsed.unit.declarations
+        .whereType<ast.FunctionDeclaration>()
+        .first
+        .functionExpression
+        .body;
+    final inspector = IdentityExpressionAstInspector();
+    body.accept(inspector);
+
+    // Non-determinism is decided by the single shared ZFA009 detector, so the
+    // emitter's `validate`, the proof-chain source seam and the boundary
+    // auditor cannot drift. The wrapper's parameter is always `input`.
+    inspector.nonDeterministicConstructs.addAll(
+      scanIdentityDeterminism(
+        body,
+        intentParamNames: const <String>{'input'},
+      ).map((finding) => finding.token),
+    );
+
+    if (inspector.returnsEmptyMap) {
+      return <ProofDiagnostic>[
+        _zfa009(
+          'Durable task `$taskName` `extractIdentity` must return a non-empty '
+              'identity map.',
+          '--> fix: return a non-empty `Map<String, Object?>` containing '
+              'deterministic identity fields from `input`.',
+        ),
+      ];
+    }
+
+    final diagnostics = <ProofDiagnostic>[];
+    if (inspector.nonDeterministicConstructs.isNotEmpty) {
+      final hits = inspector.nonDeterministicConstructs.join(', ');
+      diagnostics.add(
+        _zfa009(
+          'Durable task `$taskName` `extractIdentity` must be deterministic '
+              'across replays and restarts, but uses `$hits`.',
+          '--> fix: derive `extractIdentity` strictly from immutable fields on '
+              '`input` without `DateTime.now()`, `Random()`, `Uuid`, `Ulid`, '
+              '`Stopwatch`, or `Object.hash*()`.',
+        ),
+      );
+    }
+    if (!inspector.referencesInput) {
+      diagnostics.add(
+        _zfa009(
+          'Durable task `$taskName` `extractIdentity` does not reference '
+              '`input` and would collapse distinct executions onto a static task '
+              'identity.',
+          '--> fix: reference one or more immutable fields on `input` inside '
+              '`identityExpression`.',
+        ),
+      );
+    }
+    return diagnostics;
+  }
+
+  ProofDiagnostic _zfa009(String message, String fixHint) =>
+      ProofDiagnostic.fromTrusted(
+        code: 'ZFA009',
+        severity: ProofSeverity.error,
+        filePath: specLocation,
+        line: 1,
+        column: 1,
+        message: message,
+        fixHint: fixHint,
+      );
+}
