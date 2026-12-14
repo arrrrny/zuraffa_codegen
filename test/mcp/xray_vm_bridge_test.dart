@@ -252,7 +252,13 @@ void main() {
     });
 
     test('names every refusing seam library when none can answer', () async {
-      final vm = _FakeXrayVm(answer: (_, _) => null);
+      final vm = _FakeXrayVm(
+        available: const [
+          XrayVmLibrary(id: 'libs/1', uri: 'package:app/src/zfa_xray.dart'),
+          XrayVmLibrary(id: 'libs/2', uri: 'package:app/other/zfa_xray.dart'),
+        ],
+        answer: (_, _) => null,
+      );
       final bridge = XrayVmBridge(connection: vm);
 
       await expectLater(
@@ -264,7 +270,12 @@ void main() {
                 'message',
                 allOf(
                   contains('no X-Ray seam library could answer'),
-                  contains('package:app/src/zfa_xray.dart'),
+                  contains(
+                    'package:app/other/zfa_xray.dart: no such probe in '
+                    'package:app/other/zfa_xray.dart; '
+                    'package:app/src/zfa_xray.dart: no such probe in '
+                    'package:app/src/zfa_xray.dart',
+                  ),
                 ),
               )
               .having(
@@ -274,7 +285,7 @@ void main() {
               ),
         ),
       );
-      expect(vm.evaluated, hasLength(1));
+      expect(vm.evaluated, hasLength(2));
     });
 
     test('surfaces the app-side error payload as a misuse error', () async {
