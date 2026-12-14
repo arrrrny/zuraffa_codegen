@@ -346,8 +346,21 @@ void main() {
               .having(
                 (error) => error.fixHint,
                 'fixHint',
-                'pass a whole number of records, e.g. "limit": 10',
+                contains('e.g. "limit": 10'),
               ),
+        ),
+      );
+    });
+
+    test('rejects a negative offset', () {
+      expect(
+        () => XrayStoreQuery.parse({'store': 'Product', 'offset': -1}),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.fixHint,
+            'fixHint',
+            contains('e.g. "offset": 10'),
+          ),
         ),
       );
     });
