@@ -55,16 +55,35 @@ class PresentationVisualTestEmitter {
   String _body(PresentationTestSpec spec) => _template
       .replaceAll('{{GROUP}}', _stringLiteral(spec.groupName))
       .replaceAll('{{SCREEN}}', _stringLiteral(spec.screenPath))
-      .replaceAll('{{REGISTRY}}', spec.registryClass)
+      .replaceAll('{{REGISTRY}}', _registryClass(spec.registryClass))
       .replaceAll('{{TEXT_SCALE}}', '${spec.largeTextScale}')
       .replaceAll('{{FRAME_BUDGET}}', '${spec.frameBudget}')
       .replaceAll('{{GOLDEN}}', _stringLiteral(spec.goldenPath));
+
+  /// A Dart identifier: the template splices it as a type name and reads
+  /// `.schemaVersion` / `.codecs` off it, so anything else emits a test that
+  /// cannot compile with no actionable error.
+  static final RegExp _identifier = RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$');
+
+  /// [value] when it is a Dart identifier, or an [ArgumentError].
+  static String _registryClass(String value) {
+    if (!_identifier.hasMatch(value)) {
+      throw ArgumentError.value(
+        value,
+        'registryClass',
+        'is not a Dart identifier; the emitted test uses it as a type name',
+      );
+    }
+    return value;
+  }
 
   /// [value] escaped for a single-quoted Dart string literal.
   static String _stringLiteral(String value) => value
       .replaceAll(r'\', r'\\')
       .replaceAll("'", r"\'")
-      .replaceAll(r'$', r'\$');
+      .replaceAll(r'$', r'\$')
+      .replaceAll('\r', r'\r')
+      .replaceAll('\n', r'\n');
 
   static const String _template = r'''
 /// A controller that records every dispatched intent and never mutates state.
@@ -118,6 +137,10 @@ final class _MapPatch implements ZorphyPatch<Object> {
 
   @override
   Map<String, Object?> toWire() => changes;
+
+  @override
+  Set<String> get changedPaths =>
+      changes.keys.map((key) => '/$key').toSet();
 }
 
 ZorphyPatch<Object> _decodePatch(Map<String, Object?> wire) => _MapPatch(wire);
@@ -410,20 +433,28 @@ void main() {
       await _pumpWorkspace(tester, screen);
       final rebuilt = <Element>[];
       debugOnRebuildDirtyWidget = (element, builtOnce) => rebuilt.add(element);
-      await tester.pump();
-      debugOnRebuildDirtyWidget = null;
+      try {
+        await tester.pump();
+      } finally {
+        // A global debug hook: a pump that throws must not leak it into every
+        // later test in this file.
+        debugOnRebuildDirtyWidget = null;
+      }
       expect(rebuilt, isEmpty);
     });
 
     testWidgets('the rendered surface matches its golden', (tester) async {
       _sizeView(tester);
       await _pumpWorkspace(tester, screen);
-      final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
+      final layer = tester.binding.renderViews.first.debugLayer;
+      if (layer is! OffsetLayer) {
+        throw TestFailure(
+          'the root layer is ${layer.runtimeType}, not an OffsetLayer',
+        );
+      }
+      final viewport = tester.view.physicalSize;
       final image = await tester.runAsync(
-        () => layer.toImage(
-          const Rect.fromLTWH(0, 0, 480, 4000),
-          pixelRatio: 1,
-        ),
+        () => layer.toImage(Offset.zero & viewport, pixelRatio: 1),
       );
       expect(image, isNotNull);
       final bytes = await tester.runAsync(
@@ -436,6 +467,12 @@ void main() {
       );
       final golden = File('{{GOLDEN}}');
       if (!golden.existsSync()) {
+        if (Platform.environment['UPDATE_GOLDENS'] != '1') {
+          fail(
+            'missing golden ${golden.path}; '
+            'run with UPDATE_GOLDENS=1 to record it',
+          );
+        }
         golden.parent.createSync(recursive: true);
         golden.writeAsBytesSync(rendered);
         return;
@@ -443,7 +480,9 @@ void main() {
       expect(
         rendered,
         equals(golden.readAsBytesSync()),
-        reason: 'golden drifted: delete ${golden.path} to re-record it',
+        reason:
+            'golden drifted: delete ${golden.path} and re-record it with '
+            'UPDATE_GOLDENS=1',
       );
     });
 

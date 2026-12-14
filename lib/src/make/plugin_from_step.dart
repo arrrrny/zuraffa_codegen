@@ -769,12 +769,40 @@ PresentationTestSpec _presentationTestSpec(MakeStep step) {
     ),
     outputPath: outputPath,
     visual: step.spec['visual'] == true,
-    largeTextScale: largeTextScale is num ? largeTextScale.toDouble() : 2.0,
-    frameBudget: frameBudget is int ? frameBudget : 8,
+    largeTextScale: _positiveNumber(step, 'largeTextScale', largeTextScale, 2),
+    frameBudget: _positiveInt(step, 'frameBudget', frameBudget, 8),
     goldenDirectory: _trimmed(step.spec['goldenDirectory']),
     registryImportOverride: _trimmed(step.spec['registryImport']),
   );
 }
+
+/// A positive `num` spec value, or [fallback] when the key is absent.
+///
+/// A present but non-numeric or non-positive value fails the step: silently
+/// falling back would assert a scale or budget the caller never asked for.
+double _positiveNumber(
+  MakeStep step,
+  String key,
+  Object? raw,
+  double fallback,
+) {
+  if (raw == null) return fallback;
+  if (raw is! num) {
+    throw CliUsageException(
+      'step "${step.label}" has $key "$raw", which is not a number',
+    );
+  }
+  if (raw <= 0) {
+    throw CliUsageException(
+      'step "${step.label}" has $key "$raw", which must be greater than 0',
+    );
+  }
+  return raw.toDouble();
+}
+
+/// [_positiveNumber] narrowed to an `int`.
+int _positiveInt(MakeStep step, String key, Object? raw, int fallback) =>
+    _positiveNumber(step, key, raw, fallback.toDouble()).toInt();
 
 /// A required package-relative path spec value ending with [suffix].
 String _requiredPath(MakeStep step, String key, {required String suffix}) {

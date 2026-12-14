@@ -123,5 +123,71 @@ void main() {
         contains('test/visual_baselines/agent_workspace_ui_test.png'),
       );
     });
+
+    test('records a golden only behind the explicit update flag', () {
+      final source = emitter.emit(spec);
+      expect(source, contains("Platform.environment['UPDATE_GOLDENS'] != '1'"));
+      expect(source, contains('missing golden'));
+      expect(source, contains('run with UPDATE_GOLDENS=1 to record it'));
+    });
+
+    test('resets the rebuild hook even when the pump throws', () {
+      final source = emitter.emit(spec);
+      expect(
+        source,
+        contains(
+          'try {\n'
+          '        await tester.pump();\n'
+          '      } finally {',
+        ),
+      );
+    });
+
+    test(
+      'captures the golden from the real viewport, not a cast root layer',
+      () {
+        final source = emitter.emit(spec);
+        expect(source, isNot(contains('as OffsetLayer')));
+        expect(source, contains('if (layer is! OffsetLayer)'));
+        expect(source, contains('tester.view.physicalSize'));
+        expect(source, isNot(contains('Rect.fromLTWH(0, 0, 480, 4000)')));
+      },
+    );
+
+    test('refuses a registry class that is not a Dart identifier', () {
+      const malformed = PresentationTestSpec(
+        groupName: 'AgentWorkspaceUi',
+        screenPath:
+            'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
+        registryPath: 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+        registryClass: 'AgentWorkspaceUiCodecRegistry<T>',
+        visual: true,
+      );
+      expect(() => emitter.emit(malformed), throwsArgumentError);
+      expect(
+        () => emitter.emit(malformed),
+        throwsA(
+          isA<ArgumentError>().having(
+            (error) => error.name,
+            'name',
+            'registryClass',
+          ),
+        ),
+      );
+    });
+
+    test('escapes line breaks in a string literal', () {
+      const multiline = PresentationTestSpec(
+        groupName: 'Agent\nWorkspace',
+        screenPath:
+            'lib/src/presentation/dynamic_ui/agent_workspace_screen.json',
+        registryPath: 'lib/src/presentation/dynamic_ui/agent_workspace_ui_codec_registry.dart',
+        registryClass: 'AgentWorkspaceUiCodecRegistry',
+        visual: true,
+      );
+      final source = emitter.emit(multiline);
+      expect(source, contains(r"group('Agent\nWorkspace'"));
+      expect(parseString(content: source).errors, isEmpty);
+    });
   });
 }
