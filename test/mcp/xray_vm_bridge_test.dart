@@ -171,11 +171,14 @@ void main() {
         throwsA(
           isA<ZfaMisuseError>()
               .having((error) => error.message, 'message', contains('lessThan'))
-              .having((error) => error.fixHint, 'fixHint', contains('lt'))
               .having(
                 (error) => error.fixHint,
                 'fixHint',
-                contains('"contains"/"startsWith" are string tests'),
+                'use the op the Zorphy filter emits: "eq" is equality, "lt" '
+                    'is less-than, "lte"/"gt"/"gte" complete the range, '
+                    '"contains"/"startsWith" are string tests, '
+                    '"isNull"/"isNotNull" take no value; allowed ops: '
+                    '${kXrayFilterOps.join(', ')}',
               ),
         ),
       );
@@ -202,6 +205,27 @@ void main() {
     });
 
     test(
+      'rejects a non-list predicate collection with the pointer example',
+      () {
+        expect(
+          () => XrayStoreQuery.parse({
+            'store': 'Product',
+            'where': {'field': '/price', 'op': 'lt', 'value': 100},
+          }),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having((error) => error.message, 'message', contains('where'))
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  contains('"field":"/price"'),
+                ),
+          ),
+        );
+      },
+    );
+
+    test(
       'rejects a non-list predicate collection with its example payload',
       () {
         expect(
@@ -225,6 +249,30 @@ void main() {
         );
       },
     );
+
+    test('rejects an orderBy entry without a field JSON pointer', () {
+      expect(
+        () => XrayStoreQuery.parse({
+          'store': 'Product',
+          'orderBy': [
+            {'field': 'price', 'descending': true},
+          ],
+        }),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('field JSON pointer'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('e.g. {"field":"/price","descending":true}'),
+              ),
+        ),
+      );
+    });
 
     test('requires a store name', () {
       expect(
