@@ -1,3 +1,17 @@
+## [8.0.0-dev.42] - 2026-12-14
+
+### Changed
+
+- **Adopted the `zorphy` 3.9.1 line and the kernel that carries it.** The
+  floors move to `zorphy: ^3.9.1`, `zorphy_annotation: ^3.9.1` and
+  `zuraffa_core: ^8.0.0-dev.40`. Nothing in the generator had to change: the
+  analyzer already resolves the 3.9.1 surface clean, and `dart analyze
+  --fatal-infos` over this package reports no issues against it. The bump is
+  what keeps the generator's declared floor honest — the generator emits code
+  that names the 3.9.x archetype capabilities (`ZorphyIntentDigestible` off the
+  `ZorphyIntentBase` marker), and 3.9.0 also stopped re-exporting
+  `@JsonKey`, which is why emitted wire names are `@ZorphyField(wireName: ...)`.
+
 ## [8.0.0-dev.41] - 2026-12-13
 
 ### Added
