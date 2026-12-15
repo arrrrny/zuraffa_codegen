@@ -9,10 +9,7 @@ void main() {
   group('BootstrapStorageBackend', () {
     test('maps every durable backend onto its bootstrap spelling', () {
       for (final backend in DurableStorageBackend.values) {
-        expect(
-          BootstrapStorageBackend.fromDurable(backend).name,
-          backend.name,
-        );
+        expect(BootstrapStorageBackend.fromDurable(backend).name, backend.name);
       }
     });
   });
@@ -48,9 +45,7 @@ void main() {
       expect(spec.backend, BootstrapStorageBackend.sqlite);
       expect(
         spec.resolvedStorageClassName,
-        const DurableStorageFactory().className(
-          DurableStorageBackend.sqlite,
-        ),
+        const DurableStorageFactory().className(DurableStorageBackend.sqlite),
       );
       expect(spec.embeddedBackend, isNull);
     });
