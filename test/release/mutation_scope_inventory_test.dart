@@ -1,9 +1,10 @@
 /// The mutation-scope inventory gate (AGENTS.md rules 11 and 13).
 ///
 /// `zuraffa_core` and `zorphy` each carry one manifest; this repo partitions the
-/// same rule across three (`mutation-scope.xml`, `-catalog`, `-di-bootstrap`)
-/// because the CI sweep shades those trees separately. Three manifests are
-/// still one scope, so the invariant is the same: **every hand-written
+/// same rule across four (`mutation-scope.xml`, `-catalog`, `-di-bootstrap`
+/// and the GraphQL config) because the CI sweep shades those trees
+/// separately. Four manifests are still one scope, so the invariant is the
+/// same: **every hand-written
 /// `lib/**/*.dart` file is either swept or recorded as deliberately unswept,
 /// and no generated output is ever either.**
 ///
@@ -21,6 +22,7 @@ import 'package:zuraffa_mutation_gate/zuraffa_mutation_gate.dart';
 const String _scopeManifests = 'mutation-scope.xml';
 const String _catalogManifest = 'mutation-scope-catalog.xml';
 const String _diBootstrapManifest = 'mutation-scope-di-bootstrap.xml';
+const String _graphqlManifest = 'mutation-graphql.config.xml';
 const String _exemptRegistry = 'mutation-scope-exempt.txt';
 
 /// Every `mutation-*.xml` manifest committed at the repository root.
@@ -100,7 +102,7 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// A ceiling, not a target: promoting a file into a manifest lowers the real
 /// count and this constant must be lowered in the same PR. Raising it is a
 /// reviewed decision — `scripts/mutation_ratchet.sh` only ever lowers it.
-const int mutationBacklogBudget = 53;
+const int mutationBacklogBudget = 45;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///
@@ -248,6 +250,7 @@ const List<String> manifests = <String>[
   _scopeManifests,
   _catalogManifest,
   _diBootstrapManifest,
+  _graphqlManifest,
 ];
 
 void main() {
@@ -300,6 +303,22 @@ void main() {
         reason:
             'Shards would mutate these files twice and count their mutants '
             'twice in the aggregate: $doubled',
+      );
+    });
+
+    test('no file is both swept and exempt', () {
+      final overlap = scoped.intersection(exempt.keys.toSet()).toList()
+        ..sort();
+      expect(
+        overlap,
+        isEmpty,
+        reason:
+            'A path in a manifest AND in $_exemptRegistry is two contradicting '
+            'declarations: the sweep grades it while the registry says nobody '
+            'grades it. The overlap used to be silent because a `*` glob '
+            'resolved onto exempt files without naming them (#737). Give each '
+            'file exactly one owner: promote it (and delete the exemption) or '
+            'narrow the manifest entry.',
       );
     });
 
