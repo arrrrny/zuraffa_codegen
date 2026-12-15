@@ -85,10 +85,7 @@ void main() {
       // the fromWire decode that actually throws BoundaryViolationFailure on
       // a bad deep-link. The lenient RouteParams.fromState never throws, so a
       // redirect built on paramsFrom would be dead code.
-      expect(
-        source,
-        contains('ProductDetailViewArgs.fromState(state: _state)'),
-      );
+      expect(source, contains('ProductDetailViewArgs.fromState(state: state)'));
       expect(source, contains('NotFoundRoute'));
       expect(source, contains('BoundaryViolationFailure'));
       expect(source, contains('catch'));
@@ -96,8 +93,10 @@ void main() {
       // The redirect body — not the view builder — is what must decode
       // through fromState. paramsFrom survives only in the builder that
       // constructs the view, never inside the redirect's try.
+      final redirectStart = source.indexOf('redirect: (state, context) async');
       final redirect = source.substring(
-        source.indexOf('redirect: (_, state) async'),
+        redirectStart,
+        source.indexOf('builder:', redirectStart),
       );
       expect(redirect, isNot(contains('paramsFrom')));
       expect(redirect, contains('ProductDetailViewArgs.fromState('));
@@ -167,12 +166,11 @@ void main() {
       final source = RoutePlugin().emitTabShell(shell);
 
       expect(source, contains('class SettingsViewTabShell'));
-      // go_router's indexed-stack shell owns the branch navigators: the
-      // widget hands the mounted shell back instead of rebuilding every tab
-      // in a manual IndexedStack.
-      expect(source, contains('StatefulNavigationShell navigationShell'));
+      // The generated ZfaTabShellNavigator owns the per-tab navigators: the
+      // widget hands the mounted shell back instead of rebuilding every tab.
+      expect(source, contains('ZfaTabShellNavigator navigationShell'));
       expect(source, contains('return navigationShell;'));
-      expect(source, isNot(contains('IndexedStack')));
+      expect(source, isNot(contains('IndexedStack(')));
     });
 
     test('the tab shell is const-constructible with a required '
@@ -194,7 +192,7 @@ void main() {
       expect(param.named, isTrue);
       expect(param.required, isTrue);
 
-      // The router hands the shell the go_router navigation shell it mounts.
+      // The router hands the shell the Navigator 2.0 shell it mounts.
       final router = RouteFactory()
           .routerLibrary(
             functionName: 'createAppRouter',
@@ -214,7 +212,7 @@ void main() {
       );
     });
 
-    test('the router registers a shell route with one branch per tab', () {
+    test('the router registers a shell with one ZfaTabDestination per tab', () {
       final source = RouteFactory()
           .routerLibrary(
             functionName: 'createAppRouter',
@@ -222,9 +220,10 @@ void main() {
           )
           .toString();
 
-      expect(source, contains('StatefulShellRoute.indexedStack'));
-      expect(source, contains('StatefulShellBranch'));
+      expect(source, contains('ZfaTabDestination('));
       expect(source, contains('SettingsViewTabShell'));
+      expect(source, isNot(contains('StatefulShellRoute')));
+      expect(source, isNot(contains('StatefulShellBranch')));
       expect(source, contains('ProfileTabRoute.name'));
       expect(source, contains('SecurityTabRoute.name'));
       // A branch route is top-level, so a relative tab path is joined onto
