@@ -524,6 +524,35 @@ ZfaTask<Object?, Object?> buildBadTask(Object? input) => ZfaTask<Object?, Object
     });
 
     test(
+      'refuses an outputPath through more than 40 chained symlinks',
+      () async {
+        final outside = await Directory.systemTemp.createTemp(
+          'zfa_mcp_outside_',
+        );
+        addTearDown(() async {
+          if (await outside.exists()) await outside.delete(recursive: true);
+        });
+        // 41 chained links: the depth cap must refuse rather than return the
+        // unresolved path and let the write follow the 41st link out.
+        var target = outside.path;
+        for (var index = 0; index < 41; index++) {
+          final link = p.join(sandbox.path, 'chain_$index');
+          await Link(link).create(target);
+          target = link;
+        }
+
+        final result = await generate('chain_40/linked_use_case.g.dart');
+
+        expect(result['isError'], isTrue);
+        expect(result['content'].toString(), contains('chained symlinks'));
+        expect(
+          await File(p.join(outside.path, 'linked_use_case.g.dart')).exists(),
+          isFalse,
+        );
+      },
+    );
+
+    test(
       'writes an in-bounds outputPath and answers its absolute path',
       () async {
         final result = await generate('lib/domain/usecases/fetch_order.g.dart');

@@ -158,6 +158,21 @@ void main() {
       },
     );
 
+    test('handleHttp answers a batch exactly as stdio does', () async {
+      final batch =
+          '[{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}]';
+      final sink = _CaptureSink();
+      await serve(
+        input: Stream<List<int>>.value(utf8.encode('$batch\n')),
+        output: sink,
+        server: ZfaMcpServer(),
+      );
+
+      final overHttp = await handleHttp(ZfaMcpServer(), batch);
+
+      expect(jsonDecode(overHttp!), jsonDecode(sink.text.trim()));
+    });
+
     test(
       'a notification is never answered and an id gets one response',
       () async {

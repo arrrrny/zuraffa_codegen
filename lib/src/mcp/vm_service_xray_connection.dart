@@ -134,6 +134,7 @@ final class VmServiceXrayConnection implements XrayVmConnection {
   vm.VmService? _service;
   String? _isolateId;
   List<XrayVmLibrary>? _libraries;
+  Future<vm.VmService>? _connecting;
 
   @override
   Future<List<XrayVmLibrary>> libraries() async {
@@ -302,9 +303,17 @@ final class VmServiceXrayConnection implements XrayVmConnection {
     _libraries = null;
   }
 
-  Future<vm.VmService> _attach() async {
+  Future<vm.VmService> _attach() {
     final connected = _service;
-    if (connected != null) return connected;
+    if (connected != null) return Future.value(connected);
+    // Single flight: two concurrent callers that both see _service == null
+    // would otherwise open two sockets, and the second assignment would orphan
+    // the first (never disposed). Every caller awaits the same connect, and
+    // the field is cleared on completion so a failure retries next time.
+    return _connecting ??= _connect().whenComplete(() => _connecting = null);
+  }
+
+  Future<vm.VmService> _connect() async {
     final wsUri = _webSocketUri();
     try {
       final service = await vm_io

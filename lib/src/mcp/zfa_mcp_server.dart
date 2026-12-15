@@ -199,15 +199,32 @@ class ZfaMcpServer {
   /// Handles one raw JSON line, decoding it first.
   ///
   /// A line that is not valid JSON gets a parse error with a null id; a line
-  /// that is valid JSON but not an object gets `-32600 Invalid Request`. This
-  /// is the one entry point both transports share, so stdio and HTTP cannot
-  /// drift on malformed input.
+  /// that is valid JSON but not an object gets `-32600 Invalid Request`, and a
+  /// top-level array is refused with the batch-specific `-32600`. This is the
+  /// one entry point both transports share ([serve] and [handleHttp]), so
+  /// stdio and HTTP cannot drift on malformed input.
   Future<Map<String, Object?>?> handleRaw(String line) async {
     final Object? decoded;
     try {
       decoded = jsonDecode(line);
     } on FormatException catch (error) {
       return _error(null, -32700, 'parse error: $error');
+    }
+    if (decoded is List) {
+      // A top-level array is a JSON-RPC 2.0 batch. This server speaks
+      // 2024-11-05, where batching is still legal, and refuses it anyway:
+      // MCP removed batching in 2025-06-18 (spec changelog, "Remove support
+      // for JSON-RPC batching", PR #416) and no client this server serves
+      // sends one. Answering -32600 keeps the decision stated instead of
+      // half-implementing a feature the protocol dropped — do not "fix" this
+      // into a batch executor.
+      return _error(
+        null,
+        _JsonRpcError.invalidRequest,
+        'invalid request: this server does not accept a JSON-RPC batch '
+        '(a top-level array) — MCP removed batch support in its '
+        '2025-06-18 revision',
+      );
     }
     if (decoded is! Map<String, Object?>) {
       return _error(
@@ -868,8 +885,14 @@ class ZfaMcpServer {
         '"outputPath" must be a non-empty string',
       );
     }
-    final target = File(await _confinedPath(rawOutputPath));
+    var target = File(await _confinedPath(rawOutputPath));
     await target.parent.create(recursive: true);
+    // The check above resolved the path, but create()/writeAsString() traverse
+    // it again: a symlink swapped into a parent between the check and the
+    // write would redirect the write outside the working directory. Re-check
+    // right before writing to narrow that window; the residual race (the final
+    // open is not fd-relative) is accepted for a local developer tool.
+    target = File(await _confinedPath(rawOutputPath));
     await target.writeAsString(content, flush: true);
     return target.path;
   }
@@ -898,7 +921,14 @@ class ZfaMcpServer {
   /// path that does not exist yet is still checked against where it WOULD go.
   static Future<String> _realPath(String path, {int depth = 0}) async {
     final normalized = p.normalize(p.absolute(path));
-    if (depth > 40) return normalized;
+    if (depth > 40) {
+      // Failing open here would hand _confinedPath an unresolved path it
+      // cannot trust: refuse instead.
+      throw ZfaMisuseError(
+        'refusing to resolve "$path": more than 40 chained symlinks',
+        fixHint: 'pass an outputPath inside the working directory',
+      );
+    }
     final type = FileSystemEntity.typeSync(normalized, followLinks: false);
     if (type == FileSystemEntityType.link) {
       final linkTarget = Link(normalized).targetSync();
@@ -917,8 +947,12 @@ class ZfaMcpServer {
     }
     try {
       return await File(normalized).resolveSymbolicLinks();
-    } on FileSystemException {
-      return normalized;
+    } on FileSystemException catch (error) {
+      // Same fail-closed rule: an unresolved path is not a safe answer.
+      throw ZfaMisuseError(
+        'cannot resolve "$normalized": ${error.message}',
+        fixHint: 'pass an outputPath inside the working directory',
+      );
     }
   }
 
@@ -1360,18 +1394,14 @@ class ZfaMcpServer {
 
 /// The stdio loop: read one JSON-RPC message per line, write one response.
 ///
-/// A blank line is skipped; a line that is not valid JSON gets a parse error
-/// with a null id, and a line that is valid JSON but not an object gets an
-/// `-32600 Invalid Request` with a null id, both per the JSON-RPC 2.0 spec. A
-/// top-level array is a JSON-RPC batch — legal in the 2024-11-05 revision this
-/// server negotiates, and rejected on purpose anyway (MCP dropped batching in
-/// 2025-06-18) — so it answers `-32600` as well rather than being executed. A
-/// notification (a request with no `id`) is never answered, and a server that
-/// throws past its own dispatch answers `-32603 Internal Error` with a null id
-/// while the loop keeps serving. [input] is a raw byte stream (`Stdin`); it is
-/// decoded as UTF-8 and split on newlines before parsing. [xray] is the bridge
-/// the X-Ray tools answer through, and is ignored when an explicit [server] is
-/// handed in.
+/// A blank line is skipped. Decoding and dispatch are [ZfaMcpServer.handleRaw]'s
+/// job, so stdio answers exactly what the HTTP transport answers: a parse error,
+/// `-32600` for a non-object or a JSON-RPC batch, and no reply to a
+/// notification (a request with no `id`). A server that throws past its own
+/// dispatch answers `-32603 Internal Error` with a null id while the loop keeps
+/// serving. [input] is a raw byte stream (`Stdin`); it is decoded as UTF-8 and
+/// split on newlines before parsing. [xray] is the bridge the X-Ray tools answer
+/// through, and is ignored when an explicit [server] is handed in.
 Future<void> serve({
   Stream<List<int>>? input,
   IOSink? output,
@@ -1388,47 +1418,9 @@ Future<void> serve({
     await for (final line in lines) {
       final text = line.trimRight();
       if (text.isEmpty) continue;
-      final Object? decoded;
-      try {
-        decoded = jsonDecode(text);
-      } on FormatException catch (error) {
-        sink.writeln(jsonEncode(_nullIdError(-32700, 'parse error: $error')));
-        continue;
-      }
-      if (decoded is List) {
-        // A top-level array is a JSON-RPC 2.0 batch. This server speaks
-        // 2024-11-05, where batching is still legal, and refuses it anyway:
-        // MCP removed batching in 2025-06-18 (spec changelog, "Remove support
-        // for JSON-RPC batching", PR #416) and no client this server serves
-        // sends one. Answering -32600 keeps the decision stated instead of
-        // half-implementing a feature the protocol dropped — do not "fix" this
-        // into a batch executor.
-        sink.writeln(
-          jsonEncode(
-            _nullIdError(
-              _JsonRpcError.invalidRequest,
-              'invalid request: this server does not accept a JSON-RPC batch '
-              '(a top-level array) — MCP removed batch support in its '
-              '2025-06-18 revision',
-            ),
-          ),
-        );
-        continue;
-      }
-      if (decoded is! Map<String, Object?>) {
-        sink.writeln(
-          jsonEncode(
-            _nullIdError(
-              _JsonRpcError.invalidRequest,
-              'invalid request: expected a JSON object',
-            ),
-          ),
-        );
-        continue;
-      }
       final Map<String, Object?>? response;
       try {
-        response = await theServer.handle(decoded);
+        response = await theServer.handleRaw(text);
       } on Object catch (error) {
         // Defense in depth: [ZfaMcpServer.handle] already turns a throwing
         // handler into -32603, but a server that throws past its own dispatch
