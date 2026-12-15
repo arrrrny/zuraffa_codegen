@@ -4,6 +4,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/vpc_patterns.dart';
 import 'package:zuraffa_codegen/src/plugins/state/state_plugin.dart';
 
+import '../../core/builder/factories/locked_zorphy_annotation.dart';
 import '../../support/emitted_facade_gate.dart';
 import '../../support/zuraffa_core_gate.dart';
 
@@ -46,7 +47,7 @@ void main() {
     final app = Directory('${temp.path}/app')..createSync();
     final lib = Directory('${app.path}/lib')..createSync(recursive: true);
     File('${app.path}/pubspec.yaml').writeAsStringSync(
-      '${facadeConsumerPubspec(name: 'zcg_state_compiles', emitted: emitted, coreRoot: coreRoot)}\n'
+      '${facadeConsumerPubspec(name: 'zcg_state_compiles', emitted: emitted, coreRoot: coreRoot, extraDependencies: {'zorphy_annotation': lockedZorphyAnnotation()})}\n'
       'dev_dependencies:\n'
       '  lints: any\n',
     );
