@@ -445,6 +445,94 @@ void main() {
   });
 
   test(
+    '--force re-emits an existing entity as an update instead of a conflict',
+    () async {
+      // zuraffa_codegen#731: adding a field to a generated entity must stay on
+      // the generator path. The forced create becomes an update pinned to what
+      // is on disk, so the batch commits and a rollback would restore the
+      // previous declaration rather than delete it.
+      final seeded = await runMake(
+        steps: [
+          MakeStep(
+            plugin: 'entity',
+            target: 'Product',
+            spec: const {
+              'fields': {'id': 'String'},
+            },
+          ),
+        ],
+        root: temp.path,
+      );
+      expect(seeded.exitCode, ExitProtocol.success);
+      final entityPath = 'lib/src/domain/entities/product/product.dart';
+      final entityFile = File('${temp.path}/$entityPath');
+      final before = entityFile.readAsStringSync();
+
+      final outcome = await runMake(
+        steps: [
+          MakeStep(
+            plugin: 'entity',
+            target: 'Product',
+            spec: const {
+              'fields': {'id': 'String', 'sku': 'String'},
+            },
+          ),
+        ],
+        root: temp.path,
+        force: true,
+      );
+
+      expect(
+        outcome.exitCode,
+        ExitProtocol.success,
+        reason: outcome.lines.join('\n'),
+      );
+      expect(outcome.lines.join('\n'), isNot(contains('conflict:')));
+      expect(entityFile.readAsStringSync(), isNot(before));
+      expect(entityFile.readAsStringSync(), contains('sku'));
+      for (final operation in outcome.operations) {
+        expect(
+          operation.type,
+          FileOperationType.update,
+          reason:
+              '${operation.path} existed, so a forced create must become an '
+              'update: a create rollback deletes the file it overwrote',
+        );
+      }
+    },
+  );
+
+  test('--force keeps a create for a target that does not exist yet', () async {
+    final seeded = await runMake(
+      steps: [parseStepToken('entity:Product')],
+      root: temp.path,
+    );
+    expect(seeded.exitCode, ExitProtocol.success);
+    final pairedTest = File(
+      '${temp.path}/test/domain/entities/product/product_test.dart',
+    );
+    pairedTest.deleteSync();
+
+    final outcome = await runMake(
+      steps: [parseStepToken('entity:Product')],
+      root: temp.path,
+      force: true,
+    );
+
+    expect(
+      outcome.exitCode,
+      ExitProtocol.success,
+      reason: outcome.lines.join('\n'),
+    );
+    final regenerated = outcome.operations.singleWhere(
+      (operation) =>
+          operation.path == 'test/domain/entities/product/product_test.dart',
+    );
+    expect(regenerated.type, FileOperationType.create);
+    expect(pairedTest.existsSync(), isTrue);
+  });
+
+  test(
     'an operator-named entity step still conflicts with an existing file',
     () async {
       final seeded = await runMake(

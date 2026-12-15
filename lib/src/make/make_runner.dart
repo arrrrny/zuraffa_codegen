@@ -61,6 +61,11 @@ typedef MakePluginResolver = ZuraffaCodegenPlugin Function(
 });
 
 /// Runs [steps] against [root].
+///
+/// [force] re-emits over files that already exist: a planned create whose
+/// target is on disk becomes an update pinned to the current content
+/// (zuraffa_codegen#731), so re-running a generator repairs an existing
+/// artifact instead of conflicting with it.
 Future<MakeOutcome> runMake({
   required List<MakeStep> steps,
   required String root,
@@ -68,6 +73,7 @@ Future<MakeOutcome> runMake({
   bool check = false,
   bool dryRun = false,
   bool keepSandbox = false,
+  bool force = false,
   MakePluginResolver pluginResolver = pluginFromStep,
 }) async {
   if (steps.isEmpty) {
@@ -152,8 +158,13 @@ Future<MakeOutcome> runMake({
     for (final note in plan.diagnostics) {
       diagnostics.add('${step.label}: $note');
     }
-    operations.addAll(plannedOperations);
-    for (final operation in plannedOperations) {
+    // `--force` turns the conflict an existing artifact would raise into the
+    // update it means: re-emit the file over what is on disk (#731).
+    final staged = force
+        ? await _forceExistingCreates(plannedOperations, context.fileSystem)
+        : plannedOperations;
+    operations.addAll(staged);
+    for (final operation in staged) {
       transaction.add(operation);
     }
   }
@@ -303,6 +314,39 @@ List<String> _existingCreateTargets(
         fileSystem.existsSync(operation.path))
       operation.path,
 ];
+
+/// Re-targets every planned create whose file already exists as an update.
+///
+/// `--force` means "re-emit over what is there" (#731), and an update is the
+/// operation that says so: it carries the content it found as
+/// [FileOperation.previousContent], so a failed batch rolls back to the old
+/// file. A forced create would commit the new bytes but its rollback deletes
+/// the path, destroying the artifact it just overwrote. A path that does not
+/// exist (or is a directory, which the old conflict report named) keeps its
+/// create.
+Future<List<FileOperation>> _forceExistingCreates(
+  List<FileOperation> operations,
+  FileSystem fileSystem,
+) async {
+  final forced = <FileOperation>[];
+  for (final operation in operations) {
+    if (operation.type == FileOperationType.create &&
+        !fileSystem.isDirectorySync(operation.path) &&
+        await fileSystem.exists(operation.path)) {
+      forced.add(
+        FileOperation.update(
+          path: operation.path,
+          content: operation.content ?? '',
+          previousContent: await fileSystem.read(operation.path),
+          force: true,
+        ),
+      );
+    } else {
+      forced.add(operation);
+    }
+  }
+  return forced;
+}
 
 /// Orders [steps] by the registry's topological order.
 List<MakeStep> _order(

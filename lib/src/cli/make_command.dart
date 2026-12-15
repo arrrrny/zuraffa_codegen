@@ -30,7 +30,7 @@ const _usage =
     'usage: zfa make <plugin[:Target]> [--spec <json|file>] '
     '[--then <plugin[:Target]>]… [--from <chain.yaml>] [--all] '
     '[--store] [--persistence=<sqlite|fileWal|inMemory>] [--sync] '
-    '[--check] [--dry-run] [--json] [--with-deps|--only]';
+    '[--force] [--check] [--dry-run] [--json] [--with-deps|--only]';
 
 /// Splits the `--persistence=<mechanism>` spelling into the two tokens the
 /// shared flag grammar reads.
@@ -81,6 +81,11 @@ void _configureMake(ArgParser parser) => parser
     help: 'enable capability closure (the default)',
   )
   ..addFlag('only', negatable: false, help: 'disable capability closure')
+  ..addFlag(
+    'force',
+    negatable: false,
+    help: 're-emit over files that already exist (a create becomes an update)',
+  )
   ..addFlag(
     'check',
     negatable: false,
@@ -137,6 +142,7 @@ Future<int> _run(
   final dryRun = results['dry-run'] == true;
   final json = results['json'] == true;
   final keepSandbox = results['keep-sandbox'] == true;
+  final force = results['force'] == true;
   String? chainFile;
 
   for (var i = 0; i < argv.length; i++) {
@@ -225,6 +231,7 @@ Future<int> _run(
     check: check,
     dryRun: dryRun,
     keepSandbox: keepSandbox,
+    force: force,
   );
 
   if (json) {
