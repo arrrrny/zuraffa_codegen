@@ -61,9 +61,14 @@ void main() {
 
   test('CI gates the suite through the coverage adapter', () {
     final workflow = File('.github/workflows/ci.yaml').readAsStringSync();
+    // Anchor to a live `run:` line: a bare `contains(_ciGate)` also matches a
+    // commented-out step (`# run: ...`), leaving the gate disabled while this
+    // test stays green.
     expect(
       workflow,
-      contains(_ciGate),
+      matches(
+        RegExp(r'^\s*run: ' + RegExp.escape(_ciGate) + r'$', multiLine: true),
+      ),
       reason: 'the floor is only a gate while the Test step runs it',
     );
     expect(File('scripts/check_coverage.sh').existsSync(), isTrue);

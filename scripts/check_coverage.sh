@@ -52,9 +52,15 @@ MIN=100
 LCOV="coverage/lcov.info"
 while [ $# -gt 0 ]; do
     case "$1" in
-        --min) MIN="$2"; shift 2 ;;
-        --lcov) LCOV="$2"; shift 2 ;;
-        -h|--help) sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --min|--lcov)
+            [ $# -ge 2 ] || { echo "check_coverage: $1 needs a value" >&2; exit 2; }
+            if [ "$1" = --min ]; then MIN="$2"; else LCOV="$2"; fi
+            shift 2 ;;
+        # The header is the usage text; print it up to the first non-comment
+        # line so it cannot drift out of sync with a fixed line range.
+        -h|--help)
+            awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"
+            exit 0 ;;
         *) echo "check_coverage: unknown argument: $1" >&2; exit 2 ;;
     esac
 done
@@ -68,6 +74,12 @@ if [ -n "${ZURAFFA_CI_PACKAGE:-}" ]; then
     PACKAGE_DIR="$ZURAFFA_CI_PACKAGE"
 elif [ -f "$ROOT_DIR/../zuraffa_ci/pubspec.yaml" ]; then
     PACKAGE_DIR="$ROOT_DIR/../zuraffa_ci"
+fi
+
+if [ -n "$PACKAGE_DIR" ] && [ -d "$PACKAGE_DIR" ]; then
+    # The value may be relative to the invocation directory, but it is used
+    # again from $ROOT_DIR below; normalize it once so it means one directory.
+    PACKAGE_DIR="$(cd "$PACKAGE_DIR" && pwd)"
 fi
 
 if [ -n "$PACKAGE_DIR" ]; then
@@ -89,9 +101,42 @@ if [ -n "$PACKAGE_DIR" ]; then
     exec dart run "$PACKAGE_DIR/bin/zci.dart" "${args[@]}"
 fi
 
+# The activation is checked against $CI_VERSION rather than merely for
+# presence. A machine that once activated an older release would otherwise
+# keep running that release forever - `--help` succeeds, so nothing
+# re-activates - and the fleet splits into engines that disagree about what
+# CI means.
+ge() { # $1 >= $2, as major.minor.patch
+    local want_i have_i
+    for i in 1 2 3; do
+        have_i="$(printf '%s' "$1" | cut -d. -f"$i")"
+        want_i="$(printf '%s' "$2" | cut -d. -f"$i")"
+        have_i="${have_i%%[!0-9]*}"; have_i="${have_i:-0}"
+        want_i="${want_i%%[!0-9]*}"; want_i="${want_i:-0}"
+        [ "$have_i" -gt "$want_i" ] && return 0
+        [ "$have_i" -lt "$want_i" ] && return 1
+    done
+    return 0
+}
+satisfies() { # $1 = activated, $2 = the ^X.Y.Z requirement
+    local w_major="${2#^}"
+    w_major="${w_major%%.*}"
+    local w_rest="${2#^}"; w_rest="${w_rest#*.}"
+    local w_minor="${w_rest%%.*}"
+    local upper
+    ge "$1" "${2#^}" || return 1
+    # The upper bound is exclusive: ^0.2.0 means < 0.3.0, not <= 0.3.0.
+    if [ "$w_major" -eq 0 ]; then
+        upper="0.$((w_minor + 1)).0"
+    else
+        upper="$((w_major + 1)).0.0"
+    fi
+    ! ge "$1" "$upper"
+}
+
 activated="$(dart pub global list 2>/dev/null | awk '$1=="zuraffa_ci"{print $2; exit}')"
-if [ -z "$activated" ]; then
-    echo "check_coverage: activating zuraffa_ci $CI_VERSION" >&2
+if [ -z "$activated" ] || ! satisfies "$activated" "$CI_VERSION"; then
+    echo "check_coverage: activating zuraffa_ci $CI_VERSION (had ${activated:-none})" >&2
     dart pub global activate zuraffa_ci "$CI_VERSION"
 fi
 
