@@ -5,7 +5,7 @@ import 'package:zuraffa_codegen/src/core/builder/patterns/vpc_patterns.dart';
 
 void main() {
   group('RouteFactory', () {
-    test('emits one GoRouter whose routes list is non-empty', () {
+    test('emits one ZfaAppRouter whose destination table is non-empty', () {
       final lib = RouteFactory().routerLibrary(
         functionName: 'createAppRouter',
         routeSpecs: const [RouteSpec(className: 'HomeView', path: '/')],
@@ -13,9 +13,11 @@ void main() {
       final source = DartEmitter(useNullSafetySyntax: true)
           .visitLibrary(lib)
           .toString();
-      expect(source, contains('GoRouter'));
-      expect(source, contains('createAppRouter'));
+      expect(source, contains('ZfaAppRouter createAppRouter('));
+      expect(source, contains('ZfaDestination('));
       expect(source, contains('HomeViewRoute.path'));
+      expect(source, isNot(contains('GoRouter')));
+      expect(source, isNot(contains('go_router')));
     });
 
     test('a parameterised route reads its path off the typed definition', () {
@@ -32,10 +34,7 @@ void main() {
       final source = DartEmitter(useNullSafetySyntax: true)
           .visitLibrary(lib)
           .toString();
-      expect(
-        source,
-        contains('ProductDetailViewRoute.paramsFrom(_zfaRouteState(state))'),
-      );
+      expect(source, contains('ProductDetailViewRoute.paramsFrom(state)'));
       expect(source, isNot(contains("path: '/products/:id'")));
     });
 
@@ -50,20 +49,33 @@ void main() {
       expect(source, contains('composition.homeView'));
     });
 
-    test('the router parks cold-start deep links until the app is ready', () {
+    test('the delegate receives the cold-start parking seams', () {
       final source = _emit(const [RouteSpec(className: 'HomeView', path: '/')]);
-      // The top-level redirect is emitted surface: it buffers the OS's
-      // initial location until `isReady()` flips, then replays it FIFO.
+      // Parking itself lives in the emitted ZfaRouterDelegate: the factory
+      // hands it the readiness probe, the replay trigger and the home path.
+      expect(source, contains('isReady: isReady,'));
       expect(source, contains('refreshListenable: refreshListenable,'));
-      expect(source, contains('if (ready == null || ready()) {'));
-      expect(source, contains('return deepLinks.take();'));
-      expect(source, contains('return deepLinks.park(state.uri.toString());'));
-      expect(source, contains('final class ZfaDeepLinkBuffer'));
-      expect(source, isNot(contains('redirect: (context, state) => null,')));
+      expect(source, contains('homePath: homePath,'));
+      expect(source, contains('navigationPort: delegate,'));
+      expect(source, isNot(contains('ZfaDeepLinkBuffer')));
+    });
+
+    test('the not-found path is passed only when a redirect can use it', () {
+      final plain = _emit(const [RouteSpec(className: 'HomeView', path: '/')]);
+      expect(plain, isNot(contains('notFoundPath:')));
+
+      final guarded = _emit(const [
+        RouteSpec(
+          className: 'AdminView',
+          path: '/admin',
+          guards: ['AuthGuard'],
+        ),
+      ]);
+      expect(guarded, contains('notFoundPath: NotFoundRoute.path,'));
     });
 
     test(
-      'a guarded route with no parameters redirects and needs the adapter',
+      'a guarded route with no parameters redirects and injects the guard',
       () {
         final source = _emit(const [
           RouteSpec(
@@ -72,19 +84,16 @@ void main() {
             guards: ['AuthGuard'],
           ),
         ]);
-        // Guards alone are reason enough to emit both the redirect and the
-        // `GoRouterState` adapter — neither is parameter-driven.
-        expect(source, contains('redirect: (_, state) async {'));
+        expect(source, contains('redirect: (state, context) async {'));
         expect(
           source,
           contains('final _guard = AdminViewGuard(composition.authGuard);'),
         );
         expect(
           source,
-          contains('if (!await _guard.canActivate(_state, context)) {'),
+          contains('if (!await _guard.canActivate(state, context)) {'),
         );
-        expect(source, contains('return _guard.onRejected(_state, context);'));
-        expect(source, contains('ZfaRouteState'));
+        expect(source, contains('return _guard.onRejected(state, context);'));
         // Constructor injection: the guard is never built with no arguments.
         expect(source, isNot(contains('AuthGuard()')));
       },
@@ -100,25 +109,23 @@ void main() {
             pathParameters: {'id': 'String'},
           ),
         ]);
-        expect(source, contains('redirect: (_, state) async {'));
+        expect(source, contains('redirect: (state, context) async {'));
         expect(
           source,
-          contains('ProductDetailViewArgs.fromState(state: _state);'),
+          contains('ProductDetailViewArgs.fromState(state: state);'),
         );
-        expect(source, contains('ZfaRouteState'));
+        expect(source, contains('BoundaryViolationFailure'));
         expect(source, isNot(contains('canActivate')));
       },
     );
 
     test('a route with neither guards nor parameters redirects nowhere', () {
       final source = _emit(const [RouteSpec(className: 'HomeView', path: '/')]);
-      // No async redirect and no adapter: a bare path cannot reject a link, and
-      // an unused adapter class is dead weight in every generated router.
-      expect(source, isNot(contains('redirect: (_, state) async')));
+      expect(source, isNot(contains('redirect: (state, context) async')));
       expect(source, isNot(contains('ZfaRouteState _zfaRouteState(')));
     });
 
-    test('a tab shell mounts its tabs as stateful shell branches', () {
+    test('a tab shell mounts its tabs as ZfaTabDestination entries', () {
       final source = _emit(const [
         RouteSpec(
           className: 'SettingsView',
@@ -128,10 +135,23 @@ void main() {
           ],
         ),
       ]);
-      expect(source, contains('StatefulShellRoute.indexedStack'));
-      expect(source, contains('StatefulShellBranch'));
+      expect(source, contains('ZfaTabDestination('));
       expect(source, contains('SettingsViewTabShell'));
       expect(source, contains('ProfileViewRoute.name'));
+      expect(source, contains("path: '/settings/profile'"));
+      expect(source, isNot(contains('StatefulShellRoute')));
+      expect(source, isNot(contains('StatefulShellBranch')));
+    });
+
+    test('a relative tab path is mounted absolute', () {
+      final source = _emit(const [
+        RouteSpec(
+          className: 'SettingsView',
+          path: '/settings',
+          tabs: [RouteSpec(className: 'ProfileView', path: 'profile')],
+        ),
+      ]);
+      expect(source, contains("path: '/settings/profile'"));
     });
   });
 
@@ -145,7 +165,7 @@ void main() {
 
     test('createAppRouter takes composition, observers and optional pins', () {
       final source = _emit(const [spec]);
-      expect(source, contains('GoRouter createAppRouter('));
+      expect(source, contains('ZfaAppRouter createAppRouter('));
       expect(source, contains('required AppComposition composition'));
       expect(source, contains('required ZfaContext context'));
       expect(
@@ -168,30 +188,21 @@ void main() {
       expect(
         source,
         contains(
-          'ProductDetailView productDetailView(ProductDetailViewRouteParams params);',
+          'ProductDetailView productDetailView('
+          'ProductDetailViewRouteParams params);',
         ),
       );
     });
 
-    test('the state adapter carries no extra field', () {
+    test('the app router owns the delegate, parser and port', () {
       final source = _emit(const [spec]);
-      expect(source, contains('ZfaRouteState _zfaRouteState('));
-      expect(source, isNot(contains('extra:')));
-    });
-
-    test('the adapter implements ZfaNavigationPort and translates GoError', () {
-      final source = _emit(const [spec]);
+      expect(source, contains('final delegate = ZfaRouterDelegate('));
       expect(
         source,
-        contains(
-          'class GoRouterNavigationAdapter implements ZfaNavigationPort',
-        ),
+        contains('routeInformationParser: const ZfaRouteInformationParser()'),
       );
-      expect(source, contains('on GoError catch (error)'));
-      expect(source, contains('NotFoundFailure(message: error.message)'));
-      expect(source, contains('on ZfaContextAbortedException catch (aborted)'));
-      expect(source, contains('AppFailure.from(error, stackTrace)'));
-      expect(source, contains('StreamController<ZfaRouteState>.broadcast()'));
+      expect(source, contains('navigationPort: delegate'));
+      expect(source, isNot(contains('GoRouterNavigationAdapter')));
       expect(source, isNot(contains('Object? extra')));
     });
   });

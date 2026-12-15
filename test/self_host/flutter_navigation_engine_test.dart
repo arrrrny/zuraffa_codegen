@@ -1,0 +1,54 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:code_builder/code_builder.dart';
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/flutter_navigation_engine.dart';
+import 'package:zuraffa_codegen/src/self_host/flutter_navigation_support.dart';
+
+/// The Navigator 2.0 value types emitted into zuraffa_flutter (issue #769).
+void main() {
+  String emit() => CodeBuilderFactory.emit(
+    navLibrary([
+      Directive.import('dart:async'),
+      Directive.import('package:flutter/widgets.dart'),
+      Directive.import('package:zuraffa/zuraffa.dart'),
+    ], flutterNavigationEngineBody()),
+  );
+
+  group('flutterNavigationEngineBody', () {
+    test('emits every engine value type', () {
+      final source = emit();
+      for (final type in [
+        'ZfaRoutePattern',
+        'ZfaDestination',
+        'ZfaTabDestination',
+        'ZfaDeepLinkBuffer',
+        'ZfaRouteInformationParser',
+        'ZfaPage',
+      ]) {
+        expect(source, contains('final class $type'), reason: type);
+      }
+      expect(source, contains('ZfaRouteState _stateFor(String location)'));
+    });
+
+    test('the pattern expands parameters and the buffer parks deep links', () {
+      final source = emit();
+      expect(source, contains('String expand('));
+      expect(source, contains('String park('));
+      expect(source, contains('String? take('));
+    });
+
+    test('the parser round-trips the kernel route state', () {
+      final source = emit();
+      expect(source, contains('parseRouteInformation('));
+      expect(source, contains('restoreRouteInformation('));
+    });
+
+    test('parses clean', () {
+      expect(
+        parseString(content: emit(), throwIfDiagnostics: false).errors,
+        isEmpty,
+      );
+    });
+  });
+}

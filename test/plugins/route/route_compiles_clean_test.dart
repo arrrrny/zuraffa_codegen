@@ -9,26 +9,29 @@ import 'package:zuraffa_codegen/src/core/builder/factories/route_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/vpc_patterns.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/plugins/route/route_plugin.dart';
+import 'package:zuraffa_codegen/src/self_host/flutter_navigation.dart';
+
+import '../../support/zuraffa_core_gate.dart';
 
 /// Compiles-clean gate for the route emitter (AGENTS.md rules 4 and 15 /
-/// arrrrny/zuraffa_codegen#125, #239, #551).
+/// arrrrny/zuraffa_codegen#125, #239, #551, #769).
 ///
 /// The route plugin's per-plugin suite asserts substrings and
 /// `parseString(...).errors.isEmpty` — syntax, never semantics. This gate
-/// writes the emitter's real output into a throwaway Flutter package with a
-/// real `pubspec.yaml`, resolves the real `go_router`, Flutter SDK and the
-/// facade this generator emits, and runs `dart analyze --fatal-infos` over it.
+/// writes the emitter's real output into a throwaway Flutter workspace with a
+/// real `pubspec.yaml`, resolves the real Flutter SDK, the kernel and the
+/// emitted `zuraffa_flutter` navigation engine, and runs
+/// `dart analyze --fatal-infos` over it.
 ///
-/// What it pins (issue #551):
+/// What it pins (issues #551 and #769):
 ///
 /// - `<View>RouteParams extends ZfaRouteParams` and the `@ZfaRoute`
 ///   definition, against the kernel's route contract;
 /// - `<View>Guard extends ZfaRouteGuard` with `ZfaContext`-bearing members and
 ///   constructor-injected guards;
-/// - `createAppRouter(observers:, initialLocation:, navigatorKey:)` over an
-///   `AppComposition`;
-/// - `GoRouterNavigationAdapter implements ZfaNavigationPort`, including the
-///   `GoError` → `NotFoundFailure` boundary.
+/// - `createAppRouter(...)` returning `ZfaAppRouter` over
+///   `ZfaRouterDelegate` / `ZfaRouteInformationParser`, with zero `go_router`;
+/// - the strict `<Args>.fromState` deep-link decode and the guard redirect.
 void main() {
   const toolchainTimeout = Timeout(Duration(minutes: 5));
 
@@ -41,10 +44,42 @@ void main() {
       );
       return;
     }
+    final coreRoot = zuraffaCorePackageRoot();
+    if (coreRoot == null) {
+      markTestSkipped(
+        'zuraffa_core package root not resolvable from package_config.json — '
+        'the compiles-clean gate needs the resolved kernel',
+      );
+      return;
+    }
     final temp = Directory.systemTemp.createTempSync('zcg_route_compiles_');
     addTearDown(() {
       if (temp.existsSync()) temp.deleteSync(recursive: true);
     });
+
+    // The emitted zuraffa_flutter: the navigation engine plus the barrel the
+    // app router imports. It is a real package so `package:zuraffa_flutter/`
+    // resolves exactly as a consumer receives it.
+    final layer3 = Directory('${temp.path}/zuraffa_flutter')..createSync();
+    File('${layer3.path}/pubspec.yaml').writeAsStringSync(
+      'name: zuraffa_flutter\n'
+      'publish_to: none\n'
+      'environment:\n'
+      '  sdk: $emittedSdkConstraint\n'
+      'dependencies:\n'
+      '  flutter:\n'
+      '    sdk: flutter\n'
+      '  zuraffa: ^8.0.0-dev.38\n',
+    );
+    final layer3Lib = Directory('${layer3.path}/lib')..createSync();
+    final navigation = flutterNavigationFiles().single;
+    File('${layer3Lib.path}/zuraffa_flutter.dart').writeAsStringSync(
+      "export 'package:zuraffa/zuraffa.dart';\n"
+      "export 'src/navigation/zfa_navigation.dart';\n",
+    );
+    File('${layer3.path}/${navigation.path}')
+      ..createSync(recursive: true)
+      ..writeAsStringSync(CodeBuilderFactory.emit(navigation.library));
 
     // A consumer application: the emitted route surface plus the app-side
     // guard, args schema, view and composition the generator legitimately
@@ -58,18 +93,19 @@ void main() {
       'dependencies:\n'
       '  flutter:\n'
       '    sdk: flutter\n'
-      '  go_router: ^18.2.0\n'
-      // The kernel release carrying ZfaNavigationPort (zuraffa_core#291).
-      // The route contract is kernel-level now, so this gate needs no
-      // `zuraffa` facade at all (issue #551).
-      '  zuraffa_core: ^8.0.0-dev.34\n',
+      '  zuraffa_core: ^8.0.0-dev.38\n'
+      '  zuraffa_flutter:\n'
+      '    path: ../zuraffa_flutter\n'
+      'dependency_overrides:\n'
+      '  zuraffa_core:\n'
+      '    path: ${coreRoot.path}\n',
     );
 
     final lib = Directory('${app.path}/lib')..createSync(recursive: true);
 
     // One library assembling every unit the emitter produces for one route:
     // typed params, the definition carrying `ZfaRoute(...)`, the guard adapter
-    // and the router (composition, `createAppRouter`, the navigation adapter).
+    // and the router (composition and `createAppRouter`).
     final plugin = RoutePlugin();
     final router = RouteFactory().routerLibrary(
       functionName: 'createAppRouter',
@@ -80,9 +116,7 @@ void main() {
         Library(
           (b) => b
             ..directives.addAll([
-              Directive.import('dart:async'),
-              Directive.import(SpecUrls.zuraffaCore),
-              Directive.import(SpecUrls.goRouter),
+              Directive.import(SpecUrls.zuraffaFlutter),
               Directive.import(SpecUrls.flutterWidgets),
               Directive.import('not_found_route.dart'),
               Directive.import('product_detail_args.dart'),
@@ -141,8 +175,7 @@ void main() {
       '}\n',
     );
 
-    // The view the composition builds, a real widget because `GoRoute.builder`
-    // must return one.
+    // The view the composition builds.
     File('${lib.path}/product_detail_view.dart').writeAsStringSync(
       "import 'package:flutter/widgets.dart';\n"
       "import 'app_router.dart';\n"
@@ -162,8 +195,7 @@ void main() {
     File('${lib.path}/app_composition.dart').writeAsStringSync(
       "import 'dart:async';\n"
       "import 'package:flutter/widgets.dart';\n"
-      "import 'package:go_router/go_router.dart';\n"
-      "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+      "import 'package:zuraffa_flutter/zuraffa_flutter.dart';\n"
       '\n'
       "import 'app_router.dart';\n"
       "import 'product_detail_view.dart';\n"
@@ -182,39 +214,38 @@ void main() {
       '\n'
       'Future<void> boot() async {\n'
       '  final ZfaContext context = ZfaContext.root();\n'
-      '  final GoRouter router = createAppRouter(\n'
+      '  final ZfaAppRouter router = createAppRouter(\n'
       '    composition: const AppCompositionImpl(),\n'
       '    context: context,\n'
       '    observers: const <NavigatorObserver>[],\n'
       "    initialLocation: '/products/1',\n"
       '    navigatorKey: GlobalKey<NavigatorState>(),\n'
       '  );\n'
-      '  final GoRouterNavigationAdapter adapter =\n'
-      '      GoRouterNavigationAdapter(router);\n'
+      '  final ZfaNavigationPort port = router.navigationPort;\n'
       '  final List<Result<void, AppFailure>> results = <Result<void, AppFailure>>[\n'
-      '    await adapter.goNamed(\n'
+      '    await port.goNamed(\n'
       "      'productDetailView',\n"
       "      pathParameters: const <String, String>{'id': '1'},\n"
       "      queryParameters: const <String, String>{'tab': '2'},\n"
       '      context: context,\n'
       '    ),\n'
-      '    await adapter.pushNamed(\n'
+      '    await port.pushNamed(\n'
       "      'productDetailView',\n"
       "      pathParameters: const <String, String>{'id': '1'},\n"
       '      context: context,\n'
       '    ),\n'
-      '    await adapter.replaceNamed(\n'
+      '    await port.replaceNamed(\n'
       "      'productDetailView',\n"
       "      pathParameters: const <String, String>{'id': '1'},\n"
       '      context: context,\n'
       '    ),\n'
-      '    await adapter.pop(context),\n'
+      '    await port.pop(context),\n'
       '  ];\n'
-      '  final ZfaRouteState state = adapter.currentState;\n'
+      '  final ZfaRouteState state = port.currentState;\n'
       '  final StreamSubscription<ZfaRouteState> subscription =\n'
-      '      adapter.stateStream.listen((_) {});\n'
+      '      port.stateStream.listen((_) {});\n'
       '  await subscription.cancel();\n'
-      '  await adapter.dispose();\n'
+      '  await port.dispose();\n'
       '  results\n'
       '    ..map((result) => result.isOk || state.matchedLocation.isNotEmpty)\n'
       '    ..toList();\n'
@@ -263,7 +294,7 @@ void main() {
       0,
       reason:
           'the emitted route surface does not compile against the emitted '
-          'facade and go_router:\n${analyze.stdout}',
+          'facade and navigation engine:\n${analyze.stdout}',
     );
   }, timeout: toolchainTimeout);
 }

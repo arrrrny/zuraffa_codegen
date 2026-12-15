@@ -1,5 +1,5 @@
 /// Typed route emission: `@ZfaRoute` definitions, `RouteParams` classes and a
-/// `GoRouter` configuration (ZCG-006 / issue #40).
+/// `ZfaAppRouter` configuration (ZCG-006 / issue #40).
 ///
 /// The v8 route contract is typed end to end, so a path parameter reaches the
 /// view as its declared Dart type, never as a raw `String`:
@@ -9,8 +9,8 @@
 ///    `ZfaRouteState` a guard already receives (the kernel's route contract,
 ///    `zuraffa_core`);
 ///  * a `@ZfaRoute`-annotated definition carrying the path and its guard list;
-///  * one `GoRouter` factory whose `routes` list registers every typed route
-///    behind a single `redirect` that consults the guards.
+///  * one `ZfaAppRouter` factory whose destination table registers every
+///    typed route behind a single `redirect` that consults the guards.
 library;
 
 import 'package:code_builder/code_builder.dart';
@@ -44,7 +44,8 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
   String get id => 'route';
 
   @override
-  String get name => 'Route plugin (typed @ZfaRoute, RouteParams, GoRouter)';
+  String get name =>
+      'Route plugin (typed @ZfaRoute, RouteParams, ZfaAppRouter)';
 
   /// The `route` capability, distinct from `ui`: a route is a navigation edge,
   /// not a widget, so a feature may ship views without a route (or a route
@@ -308,7 +309,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
     }
   }
 
-  /// Emits the `GoRouter` factory registering every route in [spec].
+  /// Emits the `ZfaAppRouter` factory registering every route in [spec].
   String emitRouter(RouterSpec spec) => CodeBuilderFactory.emit(
     RouteFactory().routerLibrary(
       functionName: spec.functionName,
@@ -370,14 +371,12 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
   }
 
   /// Emits the stateful tab shell for a route that declares [route.tabs]
-  /// (ZCG-006).
+  /// (ZCG-006 / issue #769).
   ///
-  /// `StatefulShellRoute.indexedStack` owns the per-branch navigators and keeps
-  /// each tab alive across switches, so the shell no longer builds a manual
-  /// [IndexedStack] over freshly constructed tab views (which rebuilt every tab
-  /// from scratch and referenced a `ZfaTabShell` base the facade never
-  /// declared). This widget is the app's seam over the
-  /// [StatefulNavigationShell] the router hands it: it can style, scaffold or
+  /// `ZfaTabShellNavigator` owns one nested navigator per tab behind an
+  /// `IndexedStack`, so each tab keeps its own back stack and scroll state
+  /// across switches. This widget is the app's seam over the
+  /// [ZfaTabShellNavigator] the router hands it: it can style, scaffold or
   /// wrap it, and the default returns it unchanged.
   Class tabShellClass(RouteSpec route) => Class(
     (b) => b
@@ -386,9 +385,9 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
       ..docs.addAll([
         '/// The stateful shell for ${route.className}\'s tabs (ZCG-006).',
         '///',
-        '/// The router mounts this through',
-        '/// `StatefulShellRoute.indexedStack`, which keeps every branch',
-        '/// navigator alive; [navigationShell] is that mounted shell.',
+        '/// The router mounts a [ZfaTabShellNavigator] (one nested navigator',
+        '/// per tab behind an [IndexedStack]); [navigationShell] is that',
+        '/// mounted shell.',
       ])
       ..constructors.add(
         Constructor(
@@ -416,7 +415,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
           (f) => f
             ..name = 'navigationShell'
             ..modifier = FieldModifier.final$
-            ..type = refer('StatefulNavigationShell'),
+            ..type = refer('ZfaTabShellNavigator'),
         ),
       )
       ..methods.add(
@@ -442,7 +441,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
     Library(
       (b) => b
         ..directives.addAll([
-          Directive.import(SpecUrls.goRouter),
+          Directive.import(SpecUrls.zuraffaFlutter),
           Directive.import(SpecUrls.flutterWidgets),
         ])
         ..body.add(tabShellClass(route)),
