@@ -109,7 +109,7 @@ fi
 constraint_of() { # <pubspec> <dependency name>
   sed -n -E "s/^  $2: (.*)$/\1/p" "$1" | head -n 1
 }
-SDK_CONSTRAINT="$(sed -n -E "s/^const String emittedSdkConstraint = '(.*)';$/\1/p" "$ROOT/lib/src/version.dart" | head -n 1)"
+SDK_CONSTRAINT="$(constraint_of "$ROOT/pubspec.yaml" sdk)"
 ZURAUFA_CORE="$(constraint_of "$ROOT/pubspec.yaml" zuraffa_core)"
 ZORPHY="$(constraint_of "$ROOT/pubspec.yaml" zorphy)"
 ZORPHY_ANNOTATION="$(constraint_of "$ROOT/pubspec.yaml" zorphy_annotation)"
@@ -209,7 +209,12 @@ EOF
   # zorphy is the dev-time builder (issue #733): a consumer that ships it in
   # its runtime graph would prove the wrong shape. Assert on the written file,
   # not on the heredoc above.
-  if awk '/^dependencies:/{runtime=1; next} /^dev_dependencies:/{runtime=0} runtime && /^  zorphy:/{found=1} END{exit found ? 0 : 1}' "$consumer/pubspec.yaml"; then
+  if awk '
+    /^[[:space:]]*#/ { next }
+    /^[^[:space:]]/ { runtime = ($0 ~ /^dependencies:[[:space:]]*$/); next }
+    runtime && /^[[:space:]]+zorphy:/ { found = 1 }
+    END { exit found ? 0 : 1 }
+  ' "$consumer/pubspec.yaml"; then
     echo "$fixture: zorphy must not be a runtime dependency" >&2
     exit 1
   fi

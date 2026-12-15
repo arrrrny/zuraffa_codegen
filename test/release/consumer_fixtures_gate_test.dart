@@ -51,6 +51,43 @@ void main() {
       }
     });
 
+    test('every constraint the gate reads comes from this checkout', () {
+      final source =
+          file('scripts/verify_consumer_fixtures.sh').readAsStringSync();
+      final pubspec =
+          loadYaml(file('pubspec.yaml').readAsStringSync()) as YamlMap;
+      final dependencies = pubspec['dependencies'] as YamlMap?;
+      final devDependencies = pubspec['dev_dependencies'] as YamlMap?;
+      final environment = pubspec['environment'] as YamlMap;
+
+      // The SDK line is the manifest's, never a regex over an alias in
+      // version.dart: when `emittedSdkConstraint` became an alias of
+      // `packageSdkConstraint`, the extraction silently returned an empty
+      // string and the guard loop exited 2 before any fixture ran (#735).
+      expect(environment['sdk'], isNotNull);
+      expect(source, contains('constraint_of "\$ROOT/pubspec.yaml" sdk'));
+
+      for (final name in [
+        'zuraffa_core',
+        'zorphy',
+        'zorphy_annotation',
+        'build_runner',
+        'lints',
+        'test',
+      ]) {
+        expect(
+          dependencies?[name] ?? devDependencies?[name],
+          isNotNull,
+          reason: 'the gate reads `$name` from the manifest',
+        );
+        expect(
+          source,
+          contains('constraint_of "\$ROOT/pubspec.yaml" $name'),
+          reason: '`$name` must come from this checkout, not a frozen copy',
+        );
+      }
+    });
+
     test('both consumer shapes are fixtures of the gate', () {
       for (final name in ['ui', 'agent']) {
         expect(

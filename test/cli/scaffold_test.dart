@@ -1,6 +1,8 @@
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/cli/scaffold.dart';
+import 'package:zuraffa_codegen/src/version.dart'
+    show packageZorphyAnnotationConstraint;
 
 /// Unit tests for the greenfield scaffold templates (issue #62).
 ///
@@ -113,7 +115,7 @@ void main() {
             'zorphy is the dev-time builder; an app that ships it pulls the '
             'compiler graph into its runtime dependencies (issue #733)',
       );
-      expect(dependencies['zorphy_annotation'], scaffoldZorphyConstraint);
+      expect(dependencies['zorphy_annotation'], packageZorphyAnnotationConstraint);
       expect(devDependencies['zorphy'], scaffoldZorphyConstraint);
     });
 
