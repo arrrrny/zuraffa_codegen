@@ -323,6 +323,43 @@ void main() {
     });
   });
 
+  group('--force', () {
+    late StringBuffer out;
+    late StringBuffer err;
+
+    setUp(() {
+      out = StringBuffer();
+      err = StringBuffer();
+    });
+
+    Future<int> invoke(List<String> args) =>
+        makeCommand(root: temp.path)
+            .run(args, CliRunContext(stdout: out, stderr: err, cwd: temp.path));
+
+    test('re-emits an existing entity instead of conflicting', () async {
+      // zuraffa_codegen#731: a second `zfa make entity:Product` is a conflict
+      // with no route forward; `--force` is that route.
+      expect(
+        await invoke(<String>['entity:Product']),
+        ExitProtocol.success,
+        reason: err.toString(),
+      );
+      expect(
+        await invoke(<String>['entity:Product']),
+        isNot(ExitProtocol.success),
+        reason: 'the unforced re-run is the conflict the issue reports',
+      );
+
+      out.clear();
+      expect(
+        await invoke(<String>['entity:Product', '--force']),
+        ExitProtocol.success,
+        reason: err.toString(),
+      );
+      expect(out.toString(), isNot(contains('conflict:')));
+    });
+  });
+
   group('makeOutcomeJson', () {
     test('is machine-readable', () {
       const outcome = MakeOutcome(
