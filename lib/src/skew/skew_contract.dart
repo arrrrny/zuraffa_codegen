@@ -1,12 +1,17 @@
 /// The Three-Layer `SkewContract` (ZCG-013 / issue #47).
 ///
-/// The v8 three-layer split (`arrrrny/zuraffa#2259`) has three independently
-/// versioned packages: `zuraffa_core` (Layer 1), `zuraffa_codegen` (Layer 2,
-/// this package) and `zuraffa` / `zuraffa_flutter` (Layer 3). [SkewContract]
-/// resolves Layers 1 and 3 from a `.dart_tool/package_config.json`, verifies
-/// each resolved package sits on the expected major line (`8.x` by default)
-/// and clears its declared surface floor, and reports any missing layer. A
-/// refusal lists every problem and ends with a `--> fix:` line.
+/// The v8 three-layer split (`arrrrny/zuraffa#2259`) has independently
+/// versioned packages across three layers: `zorphy` / `zorphy_annotation`
+/// (Layer 0, the wire archetypes and their annotations), `zuraffa_core`
+/// (Layer 1), `zuraffa_codegen` (Layer 2, this package) and `zuraffa` /
+/// `zuraffa_flutter` (Layer 3). [SkewContract] resolves Layers 0, 1 and 3 from
+/// a `.dart_tool/package_config.json`, verifies each resolved package sits on
+/// its layer's major line (`3.x` for Layer 0, `8.x` by default for Layers 1
+/// and 3) and clears its declared surface floor, and reports any missing
+/// layer. Layer 0 is also checked for lockstep: `zorphy` and
+/// `zorphy_annotation` are released together, so a mixed pair is skew even
+/// when each sits on the right major. A refusal lists every problem and ends
+/// with a `--> fix:` line.
 library;
 
 import 'dart:io';
@@ -23,6 +28,14 @@ part 'skew_contract.zorphy.dart';
 
 /// One layer the contract checks.
 enum SkewLayer {
+  /// Layer 0 — the wire-archetype runtime (required: the archetypes every
+  /// generated part extends).
+  zorphy('zorphy', required: true, majorLine: '3'),
+
+  /// Layer 0 — the archetype annotations (required: the `@Zorphy*` surface
+  /// every generated part implements).
+  zorphyAnnotation('zorphy_annotation', required: true, majorLine: '3'),
+
   /// Layer 1 — the runtime kernel (required: the generator's input contract).
   core('zuraffa_core', required: true),
 
@@ -33,16 +46,27 @@ enum SkewLayer {
   flutter('zuraffa_flutter', required: false);
 
   /// Creates a layer for the package named [package].
-  const SkewLayer(this.package, {required this.required});
+  const SkewLayer(this.package, {required this.required, this.majorLine});
 
   /// The pub package name.
   final String package;
 
-  /// Whether the layer must resolve for the contract to run. Layer 1 is the
-  /// generator's input and is required; the Layer 3 packages are generated
-  /// outputs and are optional — when one does not resolve it is *skipped*, not
-  /// a drift (issue #129).
+  /// Whether the layer must resolve for the contract to run. Layers 0 and 1
+  /// are the generator's input and are required; the Layer 3 packages are
+  /// generated outputs and are optional — when one does not resolve it is
+  /// *skipped*, not a drift (issue #129).
   final bool required;
+
+  /// The major line this layer is versioned on, or `null` for the contract's
+  /// [SkewContract.expectedMajor].
+  ///
+  /// Layer 0 is on its own `3.x` line: `zorphy` shares no version scheme with
+  /// the `8.x` Zuraffa packages, so checking it against `8` would refuse a
+  /// healthy install.
+  final String? majorLine;
+
+  /// The major line this layer must sit on under [contractMajor].
+  String expectedMajorFor(String contractMajor) => majorLine ?? contractMajor;
 }
 
 /// The class of verdict a [SkewContract] run produced.
@@ -130,10 +154,11 @@ final class SkewContract {
         continue;
       }
       final major = version.major.toString();
-      if (major != expectedMajor) {
+      final layerMajor = layer.expectedMajorFor(expectedMajor);
+      if (major != layerMajor) {
         skewed.add(
           '${layer.package}: major $major does not match the expected '
-          '$expectedMajor.x (version $version)',
+          '$layerMajor.x (version $version)',
         );
         continue;
       }
@@ -144,6 +169,20 @@ final class SkewContract {
           'floor $floor',
         );
       }
+    }
+
+    // Layer 0 releases as one line: `zorphy` generates what
+    // `zorphy_annotation` declares, so a mixed pair can compile against one
+    // and emit for the other even when both majors match.
+    final zorphyVersion = resolved[SkewLayer.zorphy.package];
+    final annotationVersion = resolved[SkewLayer.zorphyAnnotation.package];
+    if (zorphyVersion != null &&
+        annotationVersion != null &&
+        zorphyVersion != annotationVersion) {
+      skewed.add(
+        'zorphy $zorphyVersion and zorphy_annotation $annotationVersion are '
+        'not in lockstep (Layer 0 releases together)',
+      );
     }
 
     // `--strict` escalates a skipped optional layer back to a hard problem.
@@ -177,7 +216,9 @@ final class SkewContract {
     return SkewResult.fromTrusted(
       ok: true,
       outcome: SkewOutcome.clean,
-      report: 'skew: OK (layers 1 & 3 on major $expectedMajor, floors clear)',
+      report:
+          'skew: OK (Layer 0 on 3.x, Layers 1 & 3 on major $expectedMajor, '
+          'floors clear)',
     );
   }
 
@@ -194,7 +235,8 @@ final class SkewContract {
       );
     } else {
       lines.add(
-        '--> fix: align zuraffa_core, zuraffa and zuraffa_flutter on the '
+        '--> fix: align zorphy and zorphy_annotation on the same 3.x release, '
+        'and zuraffa_core, zuraffa and zuraffa_flutter on the '
         '$expectedMajor.x line at or above their surface floors',
       );
     }

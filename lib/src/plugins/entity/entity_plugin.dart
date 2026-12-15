@@ -209,6 +209,13 @@ class EntitySpec {
 }
 
 /// Emits Zorphy archetype contracts and `@ZorphyIntent` command types.
+///
+/// **The `zfa make` half of the archetype boundary (#734).** `zorphy create`
+/// (Layer 0) scaffolds a `$<Name>` spec and its part for a hand-written
+/// library; this plugin emits the same archetype contract, its paired test and
+/// the `@ZorphyIntent` command types into a *generated* application from
+/// [EntitySpec] descriptors, so an app never hand-writes one. `zfa entity`
+/// owns neither: it writes only the migration upcaster for an existing entity.
 class EntityPlugin extends ZuraffaCodegenPlugin {
   /// Creates the plugin for [entities].
   ///

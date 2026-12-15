@@ -108,6 +108,18 @@ void main() {
       },
     );
 
+    test('help names the scaffolding boundary', () async {
+      // `zfa entity` owns migration only: a new archetype is scaffolded by
+      // the Layer 0 CLI and emitted by `zfa make`, and a reader who lands
+      // here looking for `create` must be told where it lives (#734).
+      final code = await runner.run(['entity', '--help'], out: out, err: err);
+
+      expect(code, ExitProtocol.success);
+      final printed = '$out$err';
+      expect(printed, contains('zorphy create'));
+      expect(printed, contains('zfa make'));
+    });
+
     test('a missing entity is a usage error with a fix line', () async {
       final code = await runner.run(
         ['entity', 'migrate', '--from', '1', '--to', '2', '-C', temp.path],
