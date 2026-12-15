@@ -3,7 +3,8 @@ part of 'external_plugin_loader.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class ExternalPluginConfig implements ZorphyValueBase {
+final class ExternalPluginConfig
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///

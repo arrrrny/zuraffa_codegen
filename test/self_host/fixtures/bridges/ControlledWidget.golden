@@ -126,6 +126,9 @@ final class _ControlledWidgetState<
         identical(oldWidget.controller, widget.controller)) {
       return;
     }
+    if (widget.create != null) {
+      _created = true;
+    }
     _bind();
   }
 
@@ -151,6 +154,9 @@ final class _ControlledWidgetState<
 
   void _onChanged() {
     _controller?.state.value;
+    if (!mounted) {
+      return;
+    }
     if (_started) {
       setState(() {});
     }

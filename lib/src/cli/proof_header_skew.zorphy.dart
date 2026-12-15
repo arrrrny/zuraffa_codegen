@@ -12,7 +12,8 @@ bool _zorphyCopyWithIdentical(Object? a, Object? b) {
   return identical(a, b);
 }
 
-final class ProofHeaderSkew implements ZorphyValueBase {
+final class ProofHeaderSkew
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -227,7 +228,8 @@ class ProofHeaderSkewMockData {
   }
 }
 
-final class ProofHeaderSkewReport implements ZorphyValueBase {
+final class ProofHeaderSkewReport
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -519,10 +521,17 @@ class ProofHeaderSkewReportMockData {
   ProofHeaderSkewReportMockData._();
 
   static ProofHeaderSkewReport single({int seed = 0, int depth = 0}) {
+    if (depth > 8) {
+      throw UnsupportedError(
+        'ProofHeaderSkewReportMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
     return ProofHeaderSkewReport.fromTrusted(
       generatedPaths: ['generatedpaths-${seed}'],
       lockedVersion: 'lockedversion-${seed}',
-      skews: [],
+      skews: [
+        ?ProofHeaderSkewMockData.maybeSingle(seed: seed, depth: depth + 1),
+      ],
     );
   }
 

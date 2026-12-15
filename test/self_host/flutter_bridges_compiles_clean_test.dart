@@ -1,9 +1,8 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
-import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
 
 import '../support/zuraffa_core_gate.dart';
@@ -62,9 +61,12 @@ void main() {
       file.writeAsStringSync(op.content!);
     }
 
+    // The fixture IS the emitted `zuraffa_flutter` package: the root widget
+    // suites import `package:zuraffa_flutter/zuraffa_flutter.dart`, so the
+    // package name and the barrel must match the real emission.
     final app = Directory('${workspace.path}/app')..createSync();
     File('${app.path}/pubspec.yaml').writeAsStringSync(
-      'name: zcg_flutter_bridges_fixture\n'
+      'name: zuraffa_flutter\n'
       'publish_to: none\n'
       'environment:\n'
       '  sdk: ^3.13.0\n'
@@ -73,23 +75,24 @@ void main() {
       '    sdk: flutter\n'
       '  zuraffa:\n'
       '    path: ../zuraffa\n'
+      'dev_dependencies:\n'
+      '  flutter_test:\n'
+      '    sdk: flutter\n'
       'dependency_overrides:\n'
       '  zuraffa_core:\n'
       '    path: ${coreRoot.path}\n',
     );
-    // The bridges are written where ZuraffaFlutterPackageEmitter puts them:
-    // one library per bridge under lib/src/bridges/. A bridge may reference a
-    // sibling (ControlledWidget.dispatch defaults to CleanView.of), and that
-    // relative import only resolves in the real layout.
-    for (final name in ManifestReader.kBridges) {
-      final bridge = WidgetBridgeDescriptor(widgetClass: name);
-      final file = File(
-        '${app.path}/lib/src/bridges/${bridge.moduleStem}.dart',
-      );
+    // Every emitted file except the pubspec (the fixture owns that: it needs
+    // the path override and the Flutter SDK dev dependency): the barrel, one
+    // library per bridge under lib/src/bridges/, and the root widget suites
+    // under test/bridges/. A bridge may reference a sibling
+    // (ControlledWidget.dispatch defaults to CleanView.of), and that relative
+    // import only resolves in the real layout.
+    for (final op in ZuraffaFlutterPackageEmitter().emit(manifest)) {
+      if (op.path == 'pubspec.yaml') continue;
+      final file = File('${app.path}/${op.path}');
       file.parent.createSync(recursive: true);
-      file.writeAsStringSync(
-        CodeBuilderFactory.emit(flutterBridgeLibrary(bridge)),
-      );
+      file.writeAsStringSync(op.content!);
     }
 
     final pubCache = Platform.environment['PUB_CACHE'];

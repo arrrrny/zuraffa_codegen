@@ -3,7 +3,21 @@ part of 'receipt_verifier.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class ReceiptCheck implements ZorphyValueBase {
+final class ReceiptCheck
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ReceiptCheck({
+    required this.artifact,
+    required this.ok,
+    required this.reason,
+  });
+
   const ReceiptCheck.fromTrusted({
     required this.artifact,
     required this.ok,
@@ -17,6 +31,12 @@ final class ReceiptCheck implements ZorphyValueBase {
   final String reason;
 
   static const ReceiptCheckLenses lenses = ReceiptCheckLenses();
+
+  static const String artifactPointer = '/artifact';
+
+  static const String okPointer = '/ok';
+
+  static const String reasonPointer = '/reason';
 
   ReceiptCheckCopyWith get copyWith => _ReceiptCheckCopyWith(this);
 
@@ -97,15 +117,15 @@ final class ReceiptCheck implements ZorphyValueBase {
     final Object? raw_artifact = rawMap['artifact'];
     final String? _artifact = _boundaryAs<String>(
       raw_artifact,
-      '/artifact',
+      artifactPointer,
       violations,
     );
     final Object? raw_ok = rawMap['ok'];
-    final bool? _ok = _boundaryAs<bool>(raw_ok, '/ok', violations);
+    final bool? _ok = _boundaryAs<bool>(raw_ok, okPointer, violations);
     final Object? raw_reason = rawMap['reason'];
     final String? _reason = _boundaryAs<String>(
       raw_reason,
-      '/reason',
+      reasonPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -126,7 +146,7 @@ final class ReceiptCheck implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ReceiptCheck',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ReceiptCheck',
       );
     }
     final map = <String, Object?>{};
@@ -154,18 +174,18 @@ final class ReceiptCheck implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ReceiptCheck, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/artifact' => ZorphyLens<ReceiptCheck, Object?>(
-        path: '/artifact',
+      artifactPointer => ZorphyLens<ReceiptCheck, Object?>(
+        path: artifactPointer,
         get: (root) => root.artifact,
         set: (root, value) => root.copyWith(artifact: value as String),
       ),
-      '/ok' => ZorphyLens<ReceiptCheck, Object?>(
-        path: '/ok',
+      okPointer => ZorphyLens<ReceiptCheck, Object?>(
+        path: okPointer,
         get: (root) => root.ok,
         set: (root, value) => root.copyWith(ok: value as bool),
       ),
-      '/reason' => ZorphyLens<ReceiptCheck, Object?>(
-        path: '/reason',
+      reasonPointer => ZorphyLens<ReceiptCheck, Object?>(
+        path: reasonPointer,
         get: (root) => root.reason,
         set: (root, value) => root.copyWith(reason: value as String),
       ),
@@ -197,12 +217,20 @@ final class _ReceiptCheckCopyWith implements ReceiptCheckCopyWith {
 class ReceiptCheckMockData {
   ReceiptCheckMockData._();
 
-  static ReceiptCheck single({int seed = 0}) {
+  static ReceiptCheck single({int seed = 0, int depth = 0}) {
     return ReceiptCheck.fromTrusted(
       artifact: 'artifact-${seed}',
       ok: seed.isEven,
       reason: 'reason-${seed}',
     );
+  }
+
+  static ReceiptCheck? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ReceiptCheck> list({int count = 10}) {
@@ -238,7 +266,7 @@ final class ReceiptCheckLenses {
 
   ZorphyLens<ReceiptCheck, String> get artifact =>
       const ZorphyLens<ReceiptCheck, String>(
-        path: '/artifact',
+        path: ReceiptCheck.artifactPointer,
         get: _getArtifact,
         set: _setArtifact,
       );
@@ -249,7 +277,7 @@ final class ReceiptCheckLenses {
       root.copyWith(artifact: value);
 
   ZorphyLens<ReceiptCheck, bool> get ok => const ZorphyLens<ReceiptCheck, bool>(
-    path: '/ok',
+    path: ReceiptCheck.okPointer,
     get: _getOk,
     set: _setOk,
   );
@@ -261,7 +289,7 @@ final class ReceiptCheckLenses {
 
   ZorphyLens<ReceiptCheck, String> get reason =>
       const ZorphyLens<ReceiptCheck, String>(
-        path: '/reason',
+        path: ReceiptCheck.reasonPointer,
         get: _getReason,
         set: _setReason,
       );
@@ -284,7 +312,7 @@ abstract final class ReceiptCheckFields {
       ZorphyField<ReceiptCheck, String>(
         name: 'artifact',
         jsonKey: 'artifact',
-        pointer: '/artifact',
+        pointer: ReceiptCheck.artifactPointer,
         get: _getArtifact,
         set: _setArtifact,
       );
@@ -293,7 +321,7 @@ abstract final class ReceiptCheckFields {
       ZorphyField<ReceiptCheck, bool>(
         name: 'ok',
         jsonKey: 'ok',
-        pointer: '/ok',
+        pointer: ReceiptCheck.okPointer,
         get: _getOk,
         set: _setOk,
       );
@@ -302,7 +330,7 @@ abstract final class ReceiptCheckFields {
       ZorphyField<ReceiptCheck, String>(
         name: 'reason',
         jsonKey: 'reason',
-        pointer: '/reason',
+        pointer: ReceiptCheck.reasonPointer,
         get: _getReason,
         set: _setReason,
       );

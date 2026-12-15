@@ -372,50 +372,67 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
   /// Emits the stateful tab shell for a route that declares [route.tabs]
   /// (ZCG-006).
   ///
-  /// The shell holds every tab in an [IndexedStack] so each tab keeps its
-  /// state alive across switches — a nested tab is never rebuilt from scratch
-  /// when the user returns to it.
+  /// `StatefulShellRoute.indexedStack` owns the per-branch navigators and keeps
+  /// each tab alive across switches, so the shell no longer builds a manual
+  /// [IndexedStack] over freshly constructed tab views (which rebuilt every tab
+  /// from scratch and referenced a `ZfaTabShell` base the facade never
+  /// declared). This widget is the app's seam over the
+  /// [StatefulNavigationShell] the router hands it: it can style, scaffold or
+  /// wrap it, and the default returns it unchanged.
   Class tabShellClass(RouteSpec route) => Class(
     (b) => b
       ..name = route.tabShellClass
-      ..extend = refer('ZfaTabShell')
+      ..extend = refer('StatelessWidget')
+      ..docs.addAll([
+        '/// The stateful shell for ${route.className}\'s tabs (ZCG-006).',
+        '///',
+        '/// The router mounts this through',
+        '/// `StatefulShellRoute.indexedStack`, which keeps every branch',
+        '/// navigator alive; [navigationShell] is that mounted shell.',
+      ])
       ..constructors.add(
         Constructor(
           (c) => c
             ..constant = true
-            ..optionalParameters.add(
+            ..optionalParameters.addAll([
               Parameter(
                 (p) => p
-                  ..name = 'initialIndex'
+                  ..name = 'key'
                   ..named = true
-                  ..defaultTo = Code('0')
-                  ..type = refer('int'),
+                  ..toSuper = true,
               ),
-            )
-            ..initializers.add(Code('this.initialIndex = initialIndex')),
+              Parameter(
+                (p) => p
+                  ..name = 'navigationShell'
+                  ..named = true
+                  ..required = true
+                  ..toThis = true,
+              ),
+            ]),
         ),
       )
       ..fields.add(
         Field(
           (f) => f
-            ..name = 'initialIndex'
+            ..name = 'navigationShell'
             ..modifier = FieldModifier.final$
-            ..type = refer('int'),
+            ..type = refer('StatefulNavigationShell'),
         ),
       )
       ..methods.add(
         Method(
           (m) => m
-            ..name = 'buildTabs'
+            ..name = 'build'
+            ..annotations.add(refer('override'))
             ..returns = refer('Widget')
-            ..body = Code(
-              'return IndexedStack(\n'
-              '  index: initialIndex,\n'
-              '  children: <Widget>[\n'
-              '${route.tabs.map((tab) => '    ${tab.className}(),\n').join('')}'
-              '  ],\n'
-              ');',
-            ),
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'context'
+                  ..type = refer('BuildContext'),
+              ),
+            )
+            ..body = const Code('return navigationShell;'),
         ),
       ),
   );
@@ -424,7 +441,10 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
   String emitTabShell(RouteSpec route) => CodeBuilderFactory.emit(
     Library(
       (b) => b
-        ..directives.add(Directive.import(SpecUrls.zuraffaFlutter))
+        ..directives.addAll([
+          Directive.import(SpecUrls.goRouter),
+          Directive.import(SpecUrls.flutterWidgets),
+        ])
         ..body.add(tabShellClass(route)),
     ),
   );

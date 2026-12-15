@@ -135,7 +135,10 @@ void main() {
             'zorphy is the dev-time builder; an app that ships it pulls the '
             'compiler graph into its runtime dependencies (issue #733)',
       );
-      expect(dependencies['zorphy_annotation'], packageZorphyAnnotationConstraint);
+      expect(
+        dependencies['zorphy_annotation'],
+        packageZorphyAnnotationConstraint,
+      );
       expect(devDependencies['zorphy'], scaffoldZorphyConstraint);
     });
 

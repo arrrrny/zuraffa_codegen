@@ -3,7 +3,8 @@ part of 'xray_diff.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class XrayTreeNode implements ZorphyValueBase {
+final class XrayTreeNode
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -257,10 +258,17 @@ class XrayTreeNodeMockData {
   XrayTreeNodeMockData._();
 
   static XrayTreeNode single({int seed = 0, int depth = 0}) {
+    if (depth > 8) {
+      throw UnsupportedError(
+        'XrayTreeNodeMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
     return XrayTreeNode.fromTrusted(
       id: 'id-${seed}',
       name: 'name-${seed}',
-      children: [],
+      children: [
+        ?XrayTreeNodeMockData.maybeSingle(seed: seed, depth: depth + 1),
+      ],
     );
   }
 
@@ -277,7 +285,8 @@ class XrayTreeNodeMockData {
   }
 }
 
-final class XrayNodeChange implements ZorphyValueBase {
+final class XrayNodeChange
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -507,7 +516,7 @@ class XrayNodeChangeMockData {
   }
 }
 
-final class XrayDiff implements ZorphyValueBase {
+final class XrayDiff implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -784,10 +793,17 @@ class XrayDiffMockData {
   XrayDiffMockData._();
 
   static XrayDiff single({int seed = 0, int depth = 0}) {
+    if (depth > 8) {
+      throw UnsupportedError(
+        'XrayDiffMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
     return XrayDiff.fromTrusted(
       added: ['added-${seed}'],
       removed: ['removed-${seed}'],
-      changed: [],
+      changed: [
+        ?XrayNodeChangeMockData.maybeSingle(seed: seed, depth: depth + 1),
+      ],
     );
   }
 

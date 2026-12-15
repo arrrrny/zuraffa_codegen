@@ -44,6 +44,13 @@ final class ZuraffaFlutterPackageEmitter {
     for (final bridge in manifest.bridges) {
       final path = 'lib/src/bridges/${bridge.moduleStem}.dart';
       files[path] = _bridge(manifest, bridge);
+      // The root widget suite covering the bridge (issue #740): a Layer 3
+      // package that emits its runtime must emit its tests too, or every
+      // consumer inherits an untested bridge.
+      files['test/bridges/${bridge.moduleStem}_test.dart'] = _bridgeTest(
+        manifest,
+        bridge,
+      );
     }
     final paths = files.keys.toList()..sort();
     return [
@@ -78,6 +85,14 @@ final class ZuraffaFlutterPackageEmitter {
     // declared-but-unimported dependency is exactly the bug this emitter
     // shipped once (issue #417).
     lines.add('  zuraffa: $coreVersion');
+    lines.addAll([
+      'dev_dependencies:',
+      // The emitted root widget suites (issue #740) run under the Flutter
+      // test binding; flutter_test re-exports `test`'s matchers, so no
+      // second dev dependency is declared.
+      '  flutter_test:',
+      '    sdk: flutter',
+    ]);
     return '${lines.join('\n')}\n';
   }
 
@@ -99,6 +114,12 @@ final class ZuraffaFlutterPackageEmitter {
   /// this emitter owns the file header and the path, never the widget body.
   String _bridge(Manifest manifest, WidgetBridgeDescriptor bridge) {
     final spec = flutterBridgeLibrary(bridge);
+    return _withHeader(manifest, CodeBuilderFactory.emit(spec));
+  }
+
+  /// The root widget test covering [bridge] (issue #740).
+  String _bridgeTest(Manifest manifest, WidgetBridgeDescriptor bridge) {
+    final spec = flutterBridgeTestLibrary(bridge);
     return _withHeader(manifest, CodeBuilderFactory.emit(spec));
   }
 

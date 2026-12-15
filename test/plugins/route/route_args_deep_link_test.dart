@@ -1,5 +1,5 @@
 import 'package:analyzer/dart/analysis/utilities.dart';
-import 'package:code_builder/code_builder.dart' show DartEmitter, FieldModifier;
+import 'package:code_builder/code_builder.dart' show FieldModifier;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/route_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/patterns/vpc_patterns.dart';
@@ -167,45 +167,44 @@ void main() {
       final source = RoutePlugin().emitTabShell(shell);
 
       expect(source, contains('class SettingsViewTabShell'));
-      expect(source, contains('ProfileTab'));
-      expect(source, contains('SecurityTab'));
-      // Each tab is held in an indexed stack so its state survives a switch.
-      expect(source, contains('IndexedStack'));
+      // go_router's indexed-stack shell owns the branch navigators: the
+      // widget hands the mounted shell back instead of rebuilding every tab
+      // in a manual IndexedStack.
+      expect(source, contains('StatefulNavigationShell navigationShell'));
+      expect(source, contains('return navigationShell;'));
+      expect(source, isNot(contains('IndexedStack')));
     });
 
-    test('the tab shell is const-constructible with a defaulted, non-late '
-        'initialIndex', () {
-      // These are the exact flags whose violation made the emitted
-      // `const <View>TabShell()` a three-error compile blocker: a const
-      // constructor, a non-late final field, and an optional (non-required)
-      // `initialIndex` that defaults to 0.
+    test('the tab shell is const-constructible with a required '
+        'navigationShell', () {
       final spec = RoutePlugin().tabShellClass(shell);
 
       final ctor = spec.constructors.single;
       expect(ctor.constant, isTrue);
 
-      final initialIndex = spec.fields.singleWhere(
-        (f) => f.name == 'initialIndex',
+      final navigationShell = spec.fields.singleWhere(
+        (f) => f.name == 'navigationShell',
       );
-      expect(initialIndex.late, isFalse);
-      expect(initialIndex.modifier, FieldModifier.final$);
+      expect(navigationShell.late, isFalse);
+      expect(navigationShell.modifier, FieldModifier.final$);
 
       final param = ctor.optionalParameters.singleWhere(
-        (p) => p.name == 'initialIndex',
+        (p) => p.name == 'navigationShell',
       );
       expect(param.named, isTrue);
-      expect(param.required, isFalse);
-      expect(param.defaultTo?.accept(DartEmitter()).toString(), '0');
+      expect(param.required, isTrue);
 
-      // The router constructs the shell with no argument — `const` + a
-      // defaulted field is what makes that compile.
+      // The router hands the shell the go_router navigation shell it mounts.
       final router = RouteFactory()
           .routerLibrary(
             functionName: 'createAppRouter',
             routeSpecs: const [shell],
           )
           .toString();
-      expect(router, contains('composition.settingsViewTabShell'));
+      expect(
+        router,
+        contains('composition.settingsViewTabShell(navigationShell)'),
+      );
     });
 
     test('the tab shell parses as valid Dart', () {
@@ -215,7 +214,7 @@ void main() {
       );
     });
 
-    test('the router registers a shell route with its nested tab routes', () {
+    test('the router registers a shell route with one branch per tab', () {
       final source = RouteFactory()
           .routerLibrary(
             functionName: 'createAppRouter',
@@ -223,9 +222,15 @@ void main() {
           )
           .toString();
 
+      expect(source, contains('StatefulShellRoute.indexedStack'));
+      expect(source, contains('StatefulShellBranch'));
       expect(source, contains('SettingsViewTabShell'));
-      expect(source, contains('ProfileTab'));
-      expect(source, contains('SecurityTab'));
+      expect(source, contains('ProfileTabRoute.name'));
+      expect(source, contains('SecurityTabRoute.name'));
+      // A branch route is top-level, so a relative tab path is joined onto
+      // the shell's path instead of being mounted relative to it.
+      expect(source, contains("path: '/settings/profile'"));
+      expect(source, contains("path: '/settings/security'"));
     });
   });
 }

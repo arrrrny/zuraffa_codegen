@@ -3,7 +3,21 @@ part of 'tdd_pairing_auditor.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class PairingFinding implements ZorphyValueBase {
+final class PairingFinding
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const PairingFinding({
+    required this.source,
+    required this.severity,
+    required this.message,
+  });
+
   const PairingFinding.fromTrusted({
     required this.source,
     required this.severity,
@@ -17,6 +31,12 @@ final class PairingFinding implements ZorphyValueBase {
   final String message;
 
   static const PairingFindingLenses lenses = PairingFindingLenses();
+
+  static const String sourcePointer = '/source';
+
+  static const String severityPointer = '/severity';
+
+  static const String messagePointer = '/message';
 
   PairingFindingCopyWith get copyWith => _PairingFindingCopyWith(this);
 
@@ -97,7 +117,7 @@ final class PairingFinding implements ZorphyValueBase {
     final Object? raw_source = rawMap['source'];
     final String? _source = _boundaryAs<String>(
       raw_source,
-      '/source',
+      sourcePointer,
       violations,
     );
     final Object? raw_severity = rawMap['severity'];
@@ -105,13 +125,13 @@ final class PairingFinding implements ZorphyValueBase {
         ZorphyPatchWire.enumByName<PairingSeverity>(
           PairingSeverity.values,
           raw_severity,
-          '/severity',
+          severityPointer,
           violations,
         );
     final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
-      '/message',
+      messagePointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -132,7 +152,7 @@ final class PairingFinding implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding PairingFinding',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding PairingFinding',
       );
     }
     final map = <String, Object?>{};
@@ -160,18 +180,18 @@ final class PairingFinding implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<PairingFinding, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/source' => ZorphyLens<PairingFinding, Object?>(
-        path: '/source',
+      sourcePointer => ZorphyLens<PairingFinding, Object?>(
+        path: sourcePointer,
         get: (root) => root.source,
         set: (root, value) => root.copyWith(source: value as String),
       ),
-      '/severity' => ZorphyLens<PairingFinding, Object?>(
-        path: '/severity',
+      severityPointer => ZorphyLens<PairingFinding, Object?>(
+        path: severityPointer,
         get: (root) => root.severity,
         set: (root, value) => root.copyWith(severity: value as PairingSeverity),
       ),
-      '/message' => ZorphyLens<PairingFinding, Object?>(
-        path: '/message',
+      messagePointer => ZorphyLens<PairingFinding, Object?>(
+        path: messagePointer,
         get: (root) => root.message,
         set: (root, value) => root.copyWith(message: value as String),
       ),
@@ -209,12 +229,20 @@ final class _PairingFindingCopyWith implements PairingFindingCopyWith {
 class PairingFindingMockData {
   PairingFindingMockData._();
 
-  static PairingFinding single({int seed = 0}) {
+  static PairingFinding single({int seed = 0, int depth = 0}) {
     return PairingFinding.fromTrusted(
       source: 'source-${seed}',
       severity: PairingSeverity.values[seed % PairingSeverity.values.length],
       message: 'message-${seed}',
     );
+  }
+
+  static PairingFinding? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<PairingFinding> list({int count = 10}) {
@@ -250,7 +278,7 @@ final class PairingFindingLenses {
 
   ZorphyLens<PairingFinding, String> get source =>
       const ZorphyLens<PairingFinding, String>(
-        path: '/source',
+        path: PairingFinding.sourcePointer,
         get: _getSource,
         set: _setSource,
       );
@@ -262,7 +290,7 @@ final class PairingFindingLenses {
 
   ZorphyLens<PairingFinding, PairingSeverity> get severity =>
       const ZorphyLens<PairingFinding, PairingSeverity>(
-        path: '/severity',
+        path: PairingFinding.severityPointer,
         get: _getSeverity,
         set: _setSeverity,
       );
@@ -276,7 +304,7 @@ final class PairingFindingLenses {
 
   ZorphyLens<PairingFinding, String> get message =>
       const ZorphyLens<PairingFinding, String>(
-        path: '/message',
+        path: PairingFinding.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -299,7 +327,7 @@ abstract final class PairingFindingFields {
       ZorphyField<PairingFinding, String>(
         name: 'source',
         jsonKey: 'source',
-        pointer: '/source',
+        pointer: PairingFinding.sourcePointer,
         get: _getSource,
         set: _setSource,
       );
@@ -308,7 +336,7 @@ abstract final class PairingFindingFields {
       ZorphyField<PairingFinding, PairingSeverity>(
         name: 'severity',
         jsonKey: 'severity',
-        pointer: '/severity',
+        pointer: PairingFinding.severityPointer,
         get: _getSeverity,
         set: _setSeverity,
       );
@@ -317,7 +345,7 @@ abstract final class PairingFindingFields {
       ZorphyField<PairingFinding, String>(
         name: 'message',
         jsonKey: 'message',
-        pointer: '/message',
+        pointer: PairingFinding.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );

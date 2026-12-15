@@ -12,7 +12,7 @@ bool _zorphyCopyWithIdentical(Object? a, Object? b) {
   return identical(a, b);
 }
 
-final class AppTaskSpec implements ZorphyValueBase {
+final class AppTaskSpec implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -354,7 +354,8 @@ class AppTaskSpecMockData {
   }
 }
 
-final class AppReactionSpec implements ZorphyValueBase {
+final class AppReactionSpec
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -794,7 +795,8 @@ class AppReactionSpecMockData {
   }
 }
 
-final class AppRouteSpec implements ZorphyValueBase {
+final class AppRouteSpec
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///

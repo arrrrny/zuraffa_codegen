@@ -3,7 +3,25 @@ part of 'proof_diagnostic.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class ProofDiagnostic implements ZorphyValueBase {
+final class ProofDiagnostic
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ProofDiagnostic({
+    required this.code,
+    required this.severity,
+    required this.filePath,
+    required this.line,
+    required this.column,
+    required this.message,
+    required this.fixHint,
+  });
+
   const ProofDiagnostic.fromTrusted({
     required this.code,
     required this.severity,
@@ -29,6 +47,20 @@ final class ProofDiagnostic implements ZorphyValueBase {
   final String fixHint;
 
   static const ProofDiagnosticLenses lenses = ProofDiagnosticLenses();
+
+  static const String codePointer = '/code';
+
+  static const String severityPointer = '/severity';
+
+  static const String filePathPointer = '/filePath';
+
+  static const String linePointer = '/line';
+
+  static const String columnPointer = '/column';
+
+  static const String messagePointer = '/message';
+
+  static const String fixHintPointer = '/fixHint';
 
   ProofDiagnosticCopyWith get copyWith => _ProofDiagnosticCopyWith(this);
 
@@ -127,34 +159,42 @@ final class ProofDiagnostic implements ZorphyValueBase {
       }
     }
     final Object? raw_code = rawMap['code'];
-    final String? _code = _boundaryAs<String>(raw_code, '/code', violations);
+    final String? _code = _boundaryAs<String>(
+      raw_code,
+      codePointer,
+      violations,
+    );
     final Object? raw_severity = rawMap['severity'];
     final ProofSeverity? _severity = ZorphyPatchWire.enumByName<ProofSeverity>(
       ProofSeverity.values,
       raw_severity,
-      '/severity',
+      severityPointer,
       violations,
     );
     final Object? raw_filePath = rawMap['filePath'];
     final String? _filePath = _boundaryAs<String>(
       raw_filePath,
-      '/filePath',
+      filePathPointer,
       violations,
     );
     final Object? raw_line = rawMap['line'];
-    final int? _line = _boundaryAs<int>(raw_line, '/line', violations);
+    final int? _line = _boundaryAs<int>(raw_line, linePointer, violations);
     final Object? raw_column = rawMap['column'];
-    final int? _column = _boundaryAs<int>(raw_column, '/column', violations);
+    final int? _column = _boundaryAs<int>(
+      raw_column,
+      columnPointer,
+      violations,
+    );
     final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
-      '/message',
+      messagePointer,
       violations,
     );
     final Object? raw_fixHint = rawMap['fixHint'];
     final String? _fixHint = _boundaryAs<String>(
       raw_fixHint,
-      '/fixHint',
+      fixHintPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -179,7 +219,7 @@ final class ProofDiagnostic implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ProofDiagnostic',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ProofDiagnostic',
       );
     }
     final map = <String, Object?>{};
@@ -211,38 +251,38 @@ final class ProofDiagnostic implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ProofDiagnostic, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/code' => ZorphyLens<ProofDiagnostic, Object?>(
-        path: '/code',
+      codePointer => ZorphyLens<ProofDiagnostic, Object?>(
+        path: codePointer,
         get: (root) => root.code,
         set: (root, value) => root.copyWith(code: value as String),
       ),
-      '/severity' => ZorphyLens<ProofDiagnostic, Object?>(
-        path: '/severity',
+      severityPointer => ZorphyLens<ProofDiagnostic, Object?>(
+        path: severityPointer,
         get: (root) => root.severity,
         set: (root, value) => root.copyWith(severity: value as ProofSeverity),
       ),
-      '/filePath' => ZorphyLens<ProofDiagnostic, Object?>(
-        path: '/filePath',
+      filePathPointer => ZorphyLens<ProofDiagnostic, Object?>(
+        path: filePathPointer,
         get: (root) => root.filePath,
         set: (root, value) => root.copyWith(filePath: value as String),
       ),
-      '/line' => ZorphyLens<ProofDiagnostic, Object?>(
-        path: '/line',
+      linePointer => ZorphyLens<ProofDiagnostic, Object?>(
+        path: linePointer,
         get: (root) => root.line,
         set: (root, value) => root.copyWith(line: value as int),
       ),
-      '/column' => ZorphyLens<ProofDiagnostic, Object?>(
-        path: '/column',
+      columnPointer => ZorphyLens<ProofDiagnostic, Object?>(
+        path: columnPointer,
         get: (root) => root.column,
         set: (root, value) => root.copyWith(column: value as int),
       ),
-      '/message' => ZorphyLens<ProofDiagnostic, Object?>(
-        path: '/message',
+      messagePointer => ZorphyLens<ProofDiagnostic, Object?>(
+        path: messagePointer,
         get: (root) => root.message,
         set: (root, value) => root.copyWith(message: value as String),
       ),
-      '/fixHint' => ZorphyLens<ProofDiagnostic, Object?>(
-        path: '/fixHint',
+      fixHintPointer => ZorphyLens<ProofDiagnostic, Object?>(
+        path: fixHintPointer,
         get: (root) => root.fixHint,
         set: (root, value) => root.copyWith(fixHint: value as String),
       ),
@@ -294,7 +334,7 @@ final class _ProofDiagnosticCopyWith implements ProofDiagnosticCopyWith {
 class ProofDiagnosticMockData {
   ProofDiagnosticMockData._();
 
-  static ProofDiagnostic single({int seed = 0}) {
+  static ProofDiagnostic single({int seed = 0, int depth = 0}) {
     return ProofDiagnostic.fromTrusted(
       code: 'code-${seed}',
       severity: ProofSeverity.values[seed % ProofSeverity.values.length],
@@ -304,6 +344,14 @@ class ProofDiagnosticMockData {
       message: 'message-${seed}',
       fixHint: 'fixhint-${seed}',
     );
+  }
+
+  static ProofDiagnostic? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ProofDiagnostic> list({int count = 10}) {
@@ -342,7 +390,7 @@ final class ProofDiagnosticLenses {
 
   ZorphyLens<ProofDiagnostic, String> get code =>
       const ZorphyLens<ProofDiagnostic, String>(
-        path: '/code',
+        path: ProofDiagnostic.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -354,7 +402,7 @@ final class ProofDiagnosticLenses {
 
   ZorphyLens<ProofDiagnostic, ProofSeverity> get severity =>
       const ZorphyLens<ProofDiagnostic, ProofSeverity>(
-        path: '/severity',
+        path: ProofDiagnostic.severityPointer,
         get: _getSeverity,
         set: _setSeverity,
       );
@@ -368,7 +416,7 @@ final class ProofDiagnosticLenses {
 
   ZorphyLens<ProofDiagnostic, String> get filePath =>
       const ZorphyLens<ProofDiagnostic, String>(
-        path: '/filePath',
+        path: ProofDiagnostic.filePathPointer,
         get: _getFilePath,
         set: _setFilePath,
       );
@@ -380,7 +428,7 @@ final class ProofDiagnosticLenses {
 
   ZorphyLens<ProofDiagnostic, int> get line =>
       const ZorphyLens<ProofDiagnostic, int>(
-        path: '/line',
+        path: ProofDiagnostic.linePointer,
         get: _getLine,
         set: _setLine,
       );
@@ -392,7 +440,7 @@ final class ProofDiagnosticLenses {
 
   ZorphyLens<ProofDiagnostic, int> get column =>
       const ZorphyLens<ProofDiagnostic, int>(
-        path: '/column',
+        path: ProofDiagnostic.columnPointer,
         get: _getColumn,
         set: _setColumn,
       );
@@ -404,7 +452,7 @@ final class ProofDiagnosticLenses {
 
   ZorphyLens<ProofDiagnostic, String> get message =>
       const ZorphyLens<ProofDiagnostic, String>(
-        path: '/message',
+        path: ProofDiagnostic.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -416,7 +464,7 @@ final class ProofDiagnosticLenses {
 
   ZorphyLens<ProofDiagnostic, String> get fixHint =>
       const ZorphyLens<ProofDiagnostic, String>(
-        path: '/fixHint',
+        path: ProofDiagnostic.fixHintPointer,
         get: _getFixHint,
         set: _setFixHint,
       );
@@ -439,7 +487,7 @@ abstract final class ProofDiagnosticFields {
       ZorphyField<ProofDiagnostic, String>(
         name: 'code',
         jsonKey: 'code',
-        pointer: '/code',
+        pointer: ProofDiagnostic.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -448,7 +496,7 @@ abstract final class ProofDiagnosticFields {
       ZorphyField<ProofDiagnostic, ProofSeverity>(
         name: 'severity',
         jsonKey: 'severity',
-        pointer: '/severity',
+        pointer: ProofDiagnostic.severityPointer,
         get: _getSeverity,
         set: _setSeverity,
       );
@@ -457,7 +505,7 @@ abstract final class ProofDiagnosticFields {
       ZorphyField<ProofDiagnostic, String>(
         name: 'filePath',
         jsonKey: 'filePath',
-        pointer: '/filePath',
+        pointer: ProofDiagnostic.filePathPointer,
         get: _getFilePath,
         set: _setFilePath,
       );
@@ -466,7 +514,7 @@ abstract final class ProofDiagnosticFields {
       ZorphyField<ProofDiagnostic, int>(
         name: 'line',
         jsonKey: 'line',
-        pointer: '/line',
+        pointer: ProofDiagnostic.linePointer,
         get: _getLine,
         set: _setLine,
       );
@@ -475,7 +523,7 @@ abstract final class ProofDiagnosticFields {
       ZorphyField<ProofDiagnostic, int>(
         name: 'column',
         jsonKey: 'column',
-        pointer: '/column',
+        pointer: ProofDiagnostic.columnPointer,
         get: _getColumn,
         set: _setColumn,
       );
@@ -484,7 +532,7 @@ abstract final class ProofDiagnosticFields {
       ZorphyField<ProofDiagnostic, String>(
         name: 'message',
         jsonKey: 'message',
-        pointer: '/message',
+        pointer: ProofDiagnostic.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -493,7 +541,7 @@ abstract final class ProofDiagnosticFields {
       ZorphyField<ProofDiagnostic, String>(
         name: 'fixHint',
         jsonKey: 'fixHint',
-        pointer: '/fixHint',
+        pointer: ProofDiagnostic.fixHintPointer,
         get: _getFixHint,
         set: _setFixHint,
       );

@@ -3,7 +3,8 @@ part of 'profile.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class Profile implements ZorphyEntityBase<String> {
+final class Profile
+    implements ZorphyEntityBase<String>, ZorphyBoundedWireEncodable {
   const Profile.fromTrusted({required this.profileId});
 
   final String profileId;

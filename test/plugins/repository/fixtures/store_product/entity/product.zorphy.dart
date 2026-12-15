@@ -3,7 +3,8 @@ part of 'product.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class Product implements ZorphyEntityBase<String> {
+final class Product
+    implements ZorphyEntityBase<String>, ZorphyBoundedWireEncodable {
   const Product.fromTrusted({
     required this.id,
     required this.name,

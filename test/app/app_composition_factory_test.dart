@@ -180,7 +180,7 @@ void main() {
       expect(
         files['lib/src/app/demo_app.dart'],
         contains(
-          "ZfaPersistenceDescriptor.fileWal("
+          'ZfaPersistenceDescriptor.fileWal('
           "directoryPath: 'zuraffa_durable_wal')",
         ),
       );
