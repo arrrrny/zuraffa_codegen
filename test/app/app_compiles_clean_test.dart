@@ -285,7 +285,11 @@ class PingOutcome {
 }
 
 class EchoEvent {
-  const EchoEvent();
+  // Deliberately non-const: the emitted intent expression is `EchoEvent()`,
+  // and the generator cannot know whether a consumer's constructor is const,
+  // so the fixture must not make `prefer_const_constructors` fire on emitted
+  // code the generator does not own.
+  EchoEvent();
 
   @override
   bool operator ==(Object other) => other is EchoEvent;
@@ -366,11 +370,11 @@ void main() {
     final clock = ZfaVirtualClock(0);
     var hops = 0;
     final result = await app.container.reactionBus.run(
-      const EchoEvent(),
+      EchoEvent(),
       ZfaContext.root(clock: clock),
       handler: (intent, context) async {
         hops++;
-        return Result<Object?, AppFailure>.ok(const EchoOutcome());
+        return const Result<Object?, AppFailure>.ok(EchoOutcome());
       },
     );
 
@@ -478,6 +482,27 @@ void _expectClean(
           '${result.stdout}\n${result.stderr}',
     );
   }
+
+  // `dart analyze` without an options file enables no lints, so a composition
+  // full of `prefer_const`, `annotate_overrides` and missing return types
+  // still reads clean (zuraffa_codegen#776). Analyze the emitted app under the
+  // same gate a consumer applies: the fleet's recommended set, the consumer
+  // fixtures' strict modes, and the extra rules the reported app enabled.
+  File(p.join(project.path, 'analysis_options.yaml')).writeAsStringSync('''
+include: package:lints/recommended.yaml
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+linter:
+  rules:
+    - avoid_redundant_argument_values
+    - always_declare_return_types
+    - prefer_const_constructors
+    - prefer_const_declarations
+    - unnecessary_lambdas
+''');
 
   expectStep(['pub', 'get'], why: 'the emitted pubspec does not resolve');
   expectStep([

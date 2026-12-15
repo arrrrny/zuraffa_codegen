@@ -212,7 +212,7 @@ final class DurableStorageFactory {
       'Map<String, Map<String, String>>',
       '<String, Map<String, String>>{}',
     ),
-    _mutableField('_cursor', 'String?', 'null'),
+    _mutableField('_cursor', 'String?', null),
     Field(
       (f) => f
         ..name = '_cursorRecordId'
@@ -221,6 +221,7 @@ final class DurableStorageFactory {
         ..type = refer('String')
         ..assignment = Code("'pull'"),
     ),
+
     _mutableField('_walMaxSequence', 'int', '0'),
     _finalField('_terminalOrder', 'List<String>', '<String>[]'),
   ];
@@ -272,7 +273,7 @@ try {
 try {
   // The OS owns the lock while this handle is open: a crashed holder releases
   // it with its process, so no pid probe (and no TOCTOU race) is needed.
-  await lockHandle.lock(FileLock.exclusive);
+  await lockHandle.lock();
 } on Object {
   _lockedPaths.remove(lockKey);
   await lockHandle.close();
@@ -283,7 +284,7 @@ try {
 }
 await lockHandle.setPosition(0);
 await lockHandle.truncate(0);
-await lockHandle.writeString('\${pid}');
+await lockHandle.writeString('\$pid');
 await lockHandle.flush();
 ${backend == DurableStorageBackend.sqlite ? _sqliteOpenTail(className) : _jsonlOpenTail(className)}
 '''),
@@ -585,13 +586,19 @@ if (record is ZfaTaskRecord) {
   final parkedForRecovery =
       existing.status == ZfaTaskStatus.compensationFailed;
   if (!sameOwner && !leaseExpired && !parkedForRecovery) return false;
+  // The wait is over the moment a runner owns the task again: keeping the
+  // instant would leave an acquired task looking parked to listDueTasks.
+  // `copyWith` sentinel-defaults this parameter, so omitting it KEEPS the
+  // parked instant and the clear is an explicit null. It travels through a
+  // local because `avoid_redundant_argument_values` reads a null argument as
+  // the default (it cannot see the sentinel), and the proof rules forbid a
+  // suppression comment.
+  int? clearedInstant;
   final acquired = existing.copyWith(
     ownerId: record.ownerId,
     leaseExpiresAtMillis: record.leaseExpiresAtMillis,
     status: record.status,
-    // The wait is over the moment a runner owns the task again: keeping the
-    // instant would leave an acquired task looking parked to listDueTasks.
-    nextAttemptAtMillis: null,
+    nextAttemptAtMillis: clearedInstant,
   );
   await _append('task', 'upsert', record.taskId, acquired.toWire());
   _tasks[record.taskId] = acquired;
@@ -978,8 +985,7 @@ for (final entryId in entryIds) {
         ..annotations.add(refer('override'))
         ..body = Code('''
 final removed = <String, ZfaOutboxEntry>{
-  for (final id in _delivered)
-    if (_outbox[id] case final entry?) id: entry,
+  for (final id in _delivered) id: ?_outbox[id],
 };
 _outbox.removeWhere((id, _) => _delivered.contains(id));
 _delivered.clear();
@@ -1020,6 +1026,7 @@ try {
         ..name = 'loadCursor'
         ..returns = refer('Future<String?>')
         ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
         ..docs.add(
           '/// The base the last committed pull advanced to, or `null` when no '
           'pull has committed one.',
@@ -1031,6 +1038,7 @@ try {
         ..name = 'saveCursor'
         ..returns = refer('Future<void>')
         ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('cursor', 'String'))
         ..docs.add(
           '/// Commits [cursor] as the base the next pull advances from, ahead '
@@ -1051,6 +1059,7 @@ _cursor = cursor;
         ..name = 'clearCursor'
         ..returns = refer('Future<void>')
         ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
         ..docs.add(
           '/// Clears the stored cursor, so the next pull asks for the whole '
           'remote state.',
@@ -1738,11 +1747,13 @@ return records;
       ..type = refer(type),
   );
 
-  Field _mutableField(String name, String type, String initial) => Field(
+  /// A non-final field; [initial] is omitted when null, so a nullable field
+  /// is not written as the `= null` the analyzer flags (`avoid_init_to_null`).
+  Field _mutableField(String name, String type, String? initial) => Field(
     (f) => f
       ..name = name
       ..type = refer(type)
-      ..assignment = Code(initial),
+      ..assignment = initial == null ? null : Code(initial),
   );
 
   Field _finalMapField(String name, String keyType, String valueType) => Field(

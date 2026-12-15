@@ -184,14 +184,18 @@ final class AppCompositionFactory {
           ),
           Field(
             (f) => f
-              ..modifier = FieldModifier.final$
+              // Only the in-memory descriptor is a constant expression; a
+              // `const` declaration would not compile for sqlite / fileWal.
+              ..modifier = manifest.persistence == StorePersistence.inMemory
+                  ? FieldModifier.constant
+                  : FieldModifier.final$
               ..name = 'appPersistence'
               ..type = refer('ZfaPersistenceDescriptor')
               ..assignment = Code(_persistenceLiteral(manifest.persistence)),
           ),
           Field(
             (f) => f
-              ..modifier = FieldModifier.final$
+              ..modifier = FieldModifier.constant
               ..name = 'appCachePolicy'
               ..type = refer('CachePolicy')
               ..assignment = Code(
@@ -220,7 +224,12 @@ final class AppCompositionFactory {
                   (p) => p
                     ..name = 'sync'
                     ..named = true
-                    ..type = refer('ZfaSyncTransport?'),
+                    // Spelled out: `strict-raw-types` rejects the bare
+                    // `ZfaSyncTransport`, and this is the instantiation the
+                    // raw type means.
+                    ..type = refer(
+                      'ZfaSyncTransport<ZorphyEntityBase<dynamic>, dynamic>?',
+                    ),
                 ),
                 Parameter(
                   (p) => p
@@ -330,6 +339,8 @@ final class AppCompositionFactory {
   /// The kernel persistence descriptor a [StorePersistence] mechanism maps to.
   static String _persistenceLiteral(StorePersistence persistence) =>
       switch (persistence) {
+        // Only the in-memory descriptor has a const constructor; sqlite and
+        // fileWal open resources and stay non-const.
         StorePersistence.sqlite => 'ZfaPersistenceDescriptor.sqlite()',
         StorePersistence.fileWal =>
           'ZfaPersistenceDescriptor.fileWal('
@@ -344,6 +355,8 @@ final class AppCompositionFactory {
   /// `isA<…>` assertion can never disagree when a policy is added.
   static ({String expression, String type}) _cachePolicy(String policy) =>
       switch (policy) {
+        // Every CachePolicy constructor is const; the barrel field that holds
+        // the expression is a `const` declaration, so the keyword is implicit.
         'lru' => (
           expression: 'CachePolicy.cacheFirst()',
           type: 'CacheFirstPolicy',
@@ -449,6 +462,7 @@ dev_dependencies:
           Method(
             (m) => m
               ..name = 'main'
+              ..returns = refer('void')
               ..body = Code('''
 $facts
 

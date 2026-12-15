@@ -522,6 +522,15 @@ final class DiBootstrapFactory {
       ..toThis = true;
   });
 
+  /// A positional `this.` parameter initializing field [name].
+  ///
+  /// The private-field form: a named parameter may not start with `_`.
+  Parameter _positionalThis(String name) => Parameter(
+    (p) => p
+      ..name = name
+      ..toThis = true,
+  );
+
   /// The runtime members every bootstrap exposes, in declaration order.
   ///
   /// The private name is the constructor parameter; the public name is what
@@ -579,7 +588,14 @@ final class DiBootstrapFactory {
       )
       // #154/#233: the typed projection a UI reads instead of an untyped bag.
       ..fields.add(_finalField('startupReport', 'ZfaStartupReport'))
-      ..fields.add(_finalField('syncTransport', 'ZfaSyncTransport?'))
+      // Spelled out: `strict-raw-types` rejects the bare
+      // `ZfaSyncTransport`, and this is the instantiation the raw type means.
+      ..fields.add(
+        _finalField(
+          'syncTransport',
+          'ZfaSyncTransport<ZorphyEntityBase<dynamic>, dynamic>?',
+        ),
+      )
       ..fields.add(_finalField('cachePolicy', 'CachePolicy?'))
       ..fields.addAll(<Field>[
         if (kernelShipsModuleContract(coreVersion))
@@ -592,55 +608,29 @@ final class DiBootstrapFactory {
             ..requiredParameters.addAll(<Parameter>[
               _param('container', 'ZfaContainer'),
               _param('registry', 'ZfaTypeRegistry'),
+              // Positional initializing formals: a named parameter cannot
+              // start with `_`, and a plain named parameter assigned to a
+              // private field in the initializer list is
+              // `prefer_initializing_formals` (zuraffa_codegen#776).
+              _positionalThis('_closeStorage'),
+              _positionalThis('_closeSyncTransport'),
+              _positionalThis('_storeAdapters'),
+              _positionalThis('_startedModules'),
             ])
             ..optionalParameters.addAll(
               allFields.map((f) => _namedThis(f.name)),
             )
             ..optionalParameters.addAll(<Parameter>[
-              // A public-named parameter, not `this._closeStorage`: a
-              // private-named parameter is a language experiment, so the
-              // private field is assigned from the initializer list instead.
-              Parameter((p) {
-                p
-                  ..name = 'closeStorage'
-                  ..named = true
-                  ..required = true
-                  ..type = refer('Future<void> Function()');
-              }),
-              Parameter((p) {
-                p
-                  ..name = 'closeSyncTransport'
-                  ..named = true
-                  ..type = refer('Future<void> Function()?');
-              }),
-              Parameter((p) {
-                p
-                  ..name = 'storeAdapters'
-                  ..named = true
-                  ..required = true
-                  ..type = refer('List<ZfaStoreAdapter>');
-              }),
               _namedThis('startupTaskRecoveryResults'),
               _namedThis('startupReport'),
               _namedThis('syncTransport'),
               _namedThis('cachePolicy'),
               if (kernelShipsModuleContract(coreVersion))
                 _namedThis('failureClassifier'),
-              Parameter((p) {
-                p
-                  ..name = 'startedModules'
-                  ..named = true
-                  ..required = true
-                  ..type = refer('List<ZfaModule>');
-              }),
             ])
             ..initializers.addAll(const <Code>[
               Code('_container = container'),
               Code('_registry = registry'),
-              Code('_closeStorage = closeStorage'),
-              Code('_closeSyncTransport = closeSyncTransport'),
-              Code('_storeAdapters = storeAdapters'),
-              Code('_startedModules = startedModules'),
             ]);
         }),
       )
@@ -978,7 +968,7 @@ final class DiBootstrapFactory {
       p
         ..name = 'sync'
         ..named = true
-        ..type = refer('ZfaSyncTransport?');
+        ..type = refer('ZfaSyncTransport<ZorphyEntityBase<dynamic>, dynamic>?');
     }),
     // The transport passed as `sync` is disposed through this hook: the
     // kernel's ZfaSyncTransport declares no close, while the emitted HTTP and
@@ -1151,7 +1141,7 @@ final class DiBootstrapFactory {
       else
         '    case FileWalPersistenceDescriptor():',
       if (spec.emitsJsonlStorage) ...<String>[
-        "      final jsonlFile = File(directoryPath + '/zuraffa_durable.jsonl');",
+        "      final jsonlFile = File('\$directoryPath/zuraffa_durable.jsonl');",
         '      final jsonlStorage = await JsonlDurableStorage.open(jsonlFile);',
         '      taskStorage = jsonlStorage;',
         '      idempotencyStorage = jsonlStorage;',
@@ -1160,9 +1150,9 @@ final class DiBootstrapFactory {
         '      closeStorage = jsonlStorage.close;',
       ] else ...<String>[
         '      throw AppFailure.storage(',
-        "        message: 'FileWalPersistenceDescriptor does not support ' +",
-        "            'single-owner durable storage in this facade ' +",
-        "            '--> fix: select the file_wal persistence backend.',",
+        "        message: 'FileWalPersistenceDescriptor does not support "
+            'single-owner durable storage in this facade '
+            "--> fix: select the file_wal persistence backend.',",
         "        code: 'storage.unsupported_backend',",
         '      );',
       ],
@@ -1177,9 +1167,9 @@ final class DiBootstrapFactory {
         '      closeStorage = sqliteStorage.close;',
       ] else ...<String>[
         '      throw AppFailure.storage(',
-        "        message: 'SqlitePersistenceDescriptor does not support ' +",
-        "            'single-owner durable storage in this facade ' +",
-        "            '--> fix: select the sqlite persistence backend.',",
+        "        message: 'SqlitePersistenceDescriptor does not support "
+            'single-owner durable storage in this facade '
+            "--> fix: select the sqlite persistence backend.',",
         "        code: 'storage.unsupported_backend',",
         '      );',
       ],
@@ -1190,11 +1180,10 @@ final class DiBootstrapFactory {
       '      outboxStorage = InMemoryOutboxStorage();',
       '    case HiveCePersistenceDescriptor(:final boxName):',
       '      throw AppFailure.storage(',
-      "        message: 'HiveCePersistenceDescriptor(\"' +",
-      '            boxName +',
-      "            '\") does not support single-owner durable storage ' +",
-      "            '--> fix: configure FileWalPersistenceDescriptor or ' +",
-      "            'SqlitePersistenceDescriptor.',",
+      "        message: 'HiveCePersistenceDescriptor(\"\$boxName\") does not "
+          'support single-owner durable storage '
+          '--> fix: configure FileWalPersistenceDescriptor or '
+          "SqlitePersistenceDescriptor.',",
       "        code: 'storage.unsupported_backend',",
       '      );',
       '  }',
@@ -1430,18 +1419,18 @@ final class DiBootstrapFactory {
       '    ${spec.className}._(',
       '      container,',
       '      registry,',
+      '      closeStorage,',
+      '      closeSyncTransport,',
+      '      hydratedAdapters,',
+      '      startedModules,',
       for (final field in _runtimeFields) '      ${field.name}: ${field.name},',
       for (final useCase in spec.durableUseCases)
         '      ${useCase.fieldName}: ${useCase.fieldName},',
-      '      startedModules: startedModules,',
       '      startupTaskRecoveryResults: resumeOutcomes,',
       '      startupReport: startupReport,',
       '      syncTransport: sync,',
       '      cachePolicy: cache,',
       if (hasModuleContract) '      failureClassifier: failureClassifier,',
-      '      closeStorage: closeStorage,',
-      '      closeSyncTransport: closeSyncTransport,',
-      '      storeAdapters: hydratedAdapters,',
       '    ),',
       '  );',
       '} on Object catch (error, stackTrace) {',
@@ -1569,12 +1558,11 @@ final class DiBootstrapFactory {
     '    .toList(growable: false);',
     'if (missing.isNotEmpty) {',
     '  throw AppFailure.policyDenied(',
-    "    message: 'Incomplete ZfaTaskRegistry registration; missing durable ' +",
-    "        'task hydrators: ' +",
-    "        missing.join(', ') +",
-    "        ' --> fix: invoke register<Name>DurableTask(taskRegistry, ' +",
-    "        'useCase) for every declared durable use case (bootstrap: ' +",
-    "        '${spec.className}).',",
+    "    message: 'Incomplete ZfaTaskRegistry registration; missing durable "
+        "task hydrators: \${missing.join(', ')}"
+        ' --> fix: invoke register<Name>DurableTask(taskRegistry, '
+        'useCase) for every declared durable use case (bootstrap: '
+        "${spec.className}).',",
     "    code: 'bootstrap.task_registry_incomplete',",
     '  );',
     '}',
@@ -1647,7 +1635,7 @@ final class DiBootstrapFactory {
         '  if (byId.containsKey(module.id)) {\n'
         '    return Err<List<ZfaModule>, AppFailure>(\n'
         '      _moduleFailure(\n'
-        '        \'Duplicate ZfaModule id "\' + module.id + \'"\',\n'
+        '        \'Duplicate ZfaModule id "\${module.id}"\',\n'
         '        \'bootstrap.module_duplicate_id\',\n'
         '      ),\n'
         '    );\n'
@@ -1659,11 +1647,7 @@ final class DiBootstrapFactory {
         '    if (!byId.containsKey(dependency)) {\n'
         '      return Err<List<ZfaModule>, AppFailure>(\n'
         '        _moduleFailure(\n'
-        '          \'ZfaModule "\' +\n'
-        '              module.id +\n'
-        '              \'" depends on missing module "\' +\n'
-        '              dependency +\n'
-        '              \'"\',\n'
+        '          \'ZfaModule "\${module.id}" depends on missing module "\$dependency"\',\n'
         '          \'bootstrap.module_missing_dependency\',\n'
         '        ),\n'
         '      );\n'
@@ -1680,7 +1664,7 @@ final class DiBootstrapFactory {
         '  if (!visiting.add(module.id)) {\n'
         '    return Err<void, AppFailure>(\n'
         '      _moduleFailure(\n'
-        '        \'ZfaModule dependency cycle through "\' + module.id + \'"\',\n'
+        '        \'ZfaModule dependency cycle through "\${module.id}"\',\n'
         '        \'bootstrap.module_cycle\',\n'
         '      ),\n'
         '    );\n'
@@ -1720,9 +1704,8 @@ final class DiBootstrapFactory {
       ])
       ..body = const Code(
         'return AppFailure.policyDenied(\n'
-        '  message: message +\n'
-        '      \' --> fix: give every ZfaModule a unique id and declare \'\n'
-        '      \'only existing ids in dependsOn.\',\n'
+        '  message: \'\$message --> fix: give every ZfaModule a unique id \'\n'
+        '      \'and declare only existing ids in dependsOn.\',\n'
         '  code: code,\n'
         ');',
       );

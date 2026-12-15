@@ -223,7 +223,7 @@ void main() {
       );
       for (final source in <String>[jsonlSource, sqliteSource]) {
         expect(
-          RegExp(r'String\? _cursor = null;').allMatches(source).length,
+          RegExp(r'String\? _cursor;').allMatches(source).length,
           1,
           reason: 'one cursor field: the interface carries exactly one base',
         );
@@ -293,7 +293,8 @@ void main() {
     test('the lock is an OS lock on an open handle, released in finally', () {
       final jsonl = const DurableStorageFactory().emitJsonlDurableStorage();
 
-      expect(jsonl, contains('await lockHandle.lock(FileLock.exclusive);'));
+      // `lock()` defaults to `FileLock.exclusive`: naming it is redundant.
+      expect(jsonl, contains('await lockHandle.lock();'));
       // No pid probe: liveness is the OS lock, so there is no exists() race
       // and no POSIX-only `kill -0`.
       expect(jsonl, isNot(contains('_pidAlive')));
