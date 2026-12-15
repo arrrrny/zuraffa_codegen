@@ -111,6 +111,10 @@ class DartTypeNamer {
     'Void',
   };
 
+  /// Whether [word] is a Dart keyword, contextual keyword or built-in type
+  /// identifier this namer escapes.
+  static bool isReserved(String word) => _reservedFieldWords.contains(word);
+
   /// Converts a GraphQL field name to a Dart field name (camelCase,
   /// reserved words escaped with the documented `_$` prefix).
   static String fieldName(String graphQLName) {

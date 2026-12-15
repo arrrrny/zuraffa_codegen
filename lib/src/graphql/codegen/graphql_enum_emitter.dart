@@ -104,11 +104,20 @@ class GraphqlEnumEmitter {
   }
 
   /// One Dart member per wire value, in declaration order, de-duplicated.
+  ///
+  /// The member keeps the GraphQL wire token verbatim whenever that token is a
+  /// usable Dart identifier (`USD`, `SHIPPING_DELAY`): zorphy's enum codec
+  /// resolves an enum field with `values.byName`, so a member renamed to
+  /// camelCase would fail to decode the server's value. A token that is a
+  /// reserved word or not an identifier falls back to the escaped camelCase
+  /// form and keeps its wire token in [wire].
   static List<_EnumMember> _members(List<String> wireValues) {
     final used = <String>{};
     final members = <_EnumMember>[];
     for (final wire in wireValues) {
-      final base = DartTypeNamer.fieldName(wire);
+      final base = _isDartIdentifier(wire) && !DartTypeNamer.isReserved(wire)
+          ? wire
+          : DartTypeNamer.fieldName(wire);
       var name = base;
       var suffix = 2;
       while (!used.add(name)) {
@@ -120,6 +129,10 @@ class GraphqlEnumEmitter {
     return members;
   }
 }
+
+/// Whether [value] is a valid Dart identifier (letters, digits, `_`, `$`).
+bool _isDartIdentifier(String value) =>
+    RegExp(r'^[A-Za-z_$][A-Za-z0-9_$]*$').hasMatch(value);
 
 final class _EnumMember {
   const _EnumMember(this.dartName, this.wire);

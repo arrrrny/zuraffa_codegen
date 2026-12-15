@@ -16,20 +16,20 @@ void main() {
     );
 
     expect(code, contains('enum CurrencyCode {'));
-    expect(code, contains("usd('USD')"));
-    expect(code, contains(r"_$try('TRY')"));
-    expect(code, contains("eur('EUR')"));
+    expect(code, contains("USD('USD')"));
+    expect(code, contains("TRY('TRY')"));
+    expect(code, contains("EUR('EUR')"));
     expect(code, contains('final String wire;'));
     expect(code, contains('const CurrencyCode(this.wire);'));
   });
 
   test('a member that is a Dart keyword is escaped, not dropped', () {
     final code = emit(
-      const GraphQLEnumType(name: 'OrderType', values: ['TRY', 'CLASS']),
+      const GraphQLEnumType(name: 'OrderType', values: ['class', 'try']),
     );
 
-    expect(code, contains(r'_$try('));
-    expect(code, contains(r'_$class('));
+    expect(code, contains(r"_$class('class')"));
+    expect(code, contains(r"_$try('try')"));
   });
 
   test('members that collide after camel-casing are disambiguated', () {
@@ -47,7 +47,7 @@ void main() {
     );
 
     expect(code, contains('static const Map<String, SortOrder> _byWire'));
-    expect(code, contains("'ASC': SortOrder.asc"));
+    expect(code, contains("'ASC': SortOrder.ASC"));
     expect(code, contains('static SortOrder fromWire(String wire)'));
     expect(code, contains('Unknown SortOrder'));
     expect(code, contains('String toWire()'));
