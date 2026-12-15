@@ -499,6 +499,16 @@ void main() {
               'update: a create rollback deletes the file it overwrote',
         );
       }
+      final entityOp = outcome.operations.singleWhere(
+        (operation) => operation.path == entityPath,
+      );
+      expect(
+        entityOp.previousContent,
+        before,
+        reason:
+            'rollback restores previousContent; an update without the bytes '
+            'it overwrote cannot restore the declaration',
+      );
     },
   );
 
