@@ -59,13 +59,13 @@ void main() {
     test('declares the zorphy part its concrete schema is generated into', () {
       expect(
         RoutePlugin().emitRouteArgs(detail),
-        contains("part 'product_detail_view_route_args.zorphy.dart';"),
+        contains("part 'product_detail_view_route_args.zfa.zorphy.dart';"),
       );
       // The plan's stem is the file stem, so a feature override names the
       // sibling part the plan actually writes beside.
       expect(
         RoutePlugin().emitRouteArgs(detail, stem: 'pool_task'),
-        contains("part 'pool_task_route_args.zorphy.dart';"),
+        contains("part 'pool_task_route_args.zfa.zorphy.dart';"),
       );
     });
   });

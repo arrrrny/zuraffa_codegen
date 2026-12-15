@@ -86,6 +86,9 @@ void main() {
       final pubspec = files.firstWhere((f) => f.path == 'pubspec.yaml');
       expect(pubspec.content, contains('sdk: flutter'));
       expect(pubspec.content, contains('zuraffa_flutter:'));
+      // The emitted widget test imports `package:flutter_test`, so the scaffold
+      // must declare it or the first `zfa verify` of a fresh app cannot run.
+      expect(pubspec.content, contains('flutter_test:\n    sdk: flutter'));
       expect(pubspec.content, isNot(contains('get_it')));
 
       final main = files.firstWhere((f) => f.path == 'lib/main.dart');

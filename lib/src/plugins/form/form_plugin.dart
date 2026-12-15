@@ -3,9 +3,9 @@
 ///
 /// One colocated file is planned for one [FormSpec]:
 ///
-///  * `<entity>_form_slice.dart` — a `final class ZfaFormSlice<T>` generic over the
-///    edited entity. It emits and tracks all five field states a reactive form
-///    needs: **value** (`ZfaSignal<T>`), per-field **error**
+///  * `<entity>_form_slice.dart` — a `final class <Entity>FormSlice<T>` generic
+///    over the edited entity. It emits and tracks all five field states a
+///    reactive form needs: **value** (`ZfaSignal<T>`), per-field **error**
 ///    (`ZfaSignal<String?>`), per-field **touched** and **dirty**
 ///    (`ZfaSignal<bool>`), and a **debounced async validation**. The per-field
 ///    signals are keyed by the field's JSON pointer — the same path a
@@ -27,7 +27,7 @@ import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
 import '../../core/transaction/file_operation.dart';
 
-/// Emits the reactive `ZfaFormSlice<T>` for one [FormSpec].
+/// Emits the reactive `<Entity>FormSlice<T>` for one [FormSpec].
 class FormPlugin extends ZuraffaCodegenPlugin {
   /// Creates the plugin for [spec].
   FormPlugin({required this.spec});
@@ -39,7 +39,8 @@ class FormPlugin extends ZuraffaCodegenPlugin {
   String get id => 'form';
 
   @override
-  String get name => 'Form plugin (ZfaFormSlice<T> reactive form-field state)';
+  String get name =>
+      'Form plugin ($_sliceClassName<T> reactive form-field state)';
 
   @override
   Set<Capability> get provides => const {Capability.form};
@@ -47,11 +48,16 @@ class FormPlugin extends ZuraffaCodegenPlugin {
   @override
   Set<Capability> get dependsOn => const {Capability.entity};
 
-  /// The `final class ZfaFormSlice<T>`: the five tracked field states plus the
-  /// violation-mapping and debounced-validation methods.
+  /// The entity-specific slice name: one file per entity is not enough when
+  /// two generated slices are imported together, so the declaration is
+  /// entity-specific too.
+  String get _sliceClassName => '${spec.entity}FormSlice';
+
+  /// The `final class <Entity>FormSlice<T>`: the five tracked field states
+  /// plus the violation-mapping and debounced-validation methods.
   Class formSliceClass() => Class(
     (b) => b
-      ..name = 'ZfaFormSlice'
+      ..name = _sliceClassName
       ..modifier = ClassModifier.final$
       ..types.add(refer('T'))
       ..constructors.add(_constructor())
@@ -107,7 +113,7 @@ class FormPlugin extends ZuraffaCodegenPlugin {
       ]),
   );
 
-  /// Emits the `ZfaFormSlice<T>` as a standalone compilation unit.
+  /// Emits the `<Entity>FormSlice<T>` as a standalone compilation unit.
   String emitFormSlice() => CodeBuilderFactory.emit(
     Library(
       (b) => b

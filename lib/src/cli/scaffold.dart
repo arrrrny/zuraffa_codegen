@@ -167,6 +167,12 @@ String _pubspec(String appName, {required bool withFlutter}) {
   zuraffa_flutter: ^$layerLine
 '''
       : '';
+  final flutterDevDep = withFlutter
+      ? '''
+  flutter_test:
+    sdk: flutter
+'''
+      : '';
   return '''name: $appName
 description: A Zuraffa v8 starter app scaffolded by `zfa init`.
 publish_to: none
@@ -180,7 +186,7 @@ $flutterDep  zuraffa: ^$layerLine
   zorphy_annotation: $scaffoldZorphyConstraint
 dev_dependencies:
   build_runner: ^2.17.1
-  lints: ^6.1.0
+$flutterDevDep  lints: ^6.1.0
   test: ^1.32.0
 ''';
 }

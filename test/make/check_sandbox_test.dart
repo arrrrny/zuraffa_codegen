@@ -154,7 +154,18 @@ void main() {
         'name: demo\ndev_dependencies:\n  build_runner: ^2.17.1\n',
       );
       File('${root.path}/build.yaml').writeAsStringSync('targets:\n');
-      final manager = FakeZfaProcessManager.succeeding();
+      // The sandbox is deleted when the check returns, so the files the
+      // builder reads must be observed while it runs.
+      bool? sandboxHasPubspec;
+      bool? sandboxHasBuildYaml;
+      final manager = FakeZfaProcessManager(
+        onRun: (_, _, workingDirectory) async {
+          final sandbox = workingDirectory!;
+          sandboxHasPubspec = File('$sandbox/pubspec.yaml').existsSync();
+          sandboxHasBuildYaml = File('$sandbox/build.yaml').existsSync();
+          return const ZfaProcessResult(exitCode: 0);
+        },
+      );
 
       final outcome = await runCheckSandbox(
         root: root.path,
@@ -176,9 +187,10 @@ void main() {
         '--delete-conflicting-outputs',
       ]);
       expect(commands.last.take(2), <String>['analyze', '--fatal-infos']);
-      // The builder needs a package to run in: the sandbox carries the manifest
-      // and the build config it reads.
-      expect(File('${root.path}/pubspec.yaml').existsSync(), isTrue);
+      // The builder needs a package to run in: the sandbox it runs in carries
+      // the manifest and the build config it reads.
+      expect(sandboxHasPubspec, isTrue);
+      expect(sandboxHasBuildYaml, isTrue);
     },
   );
 

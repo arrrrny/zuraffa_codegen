@@ -194,7 +194,9 @@ final class AppCompositionFactory {
               ..modifier = FieldModifier.final$
               ..name = 'appCachePolicy'
               ..type = refer('CachePolicy')
-              ..assignment = Code(_cacheLiteral(manifest.cachePolicy)),
+              ..assignment = Code(
+                _cachePolicy(manifest.cachePolicy).expression,
+              ),
           ),
           Method(
             (m) => m
@@ -319,12 +321,23 @@ final class AppCompositionFactory {
         StorePersistence.inMemory => 'ZfaPersistenceDescriptor.inMemory()',
       };
 
-  /// The kernel cache policy a manifest cache kind maps to.
-  static String _cacheLiteral(String policy) => switch (policy) {
-    'lru' => 'CachePolicy.cacheFirst()',
-    'ttl' => 'CachePolicy.cacheFirst(ttl: Duration(minutes: 5))',
-    _ => 'CachePolicy.noCache()',
-  };
+  /// The kernel cache policy a manifest cache kind maps to: the constructor
+  /// expression and the concrete type it instantiates.
+  ///
+  /// One switch owns both halves, so the emitted barrel and the smoke test's
+  /// `isA<…>` assertion can never disagree when a policy is added.
+  static ({String expression, String type}) _cachePolicy(String policy) =>
+      switch (policy) {
+        'lru' => (
+          expression: 'CachePolicy.cacheFirst()',
+          type: 'CacheFirstPolicy',
+        ),
+        'ttl' => (
+          expression: 'CachePolicy.cacheFirst(ttl: Duration(minutes: 5))',
+          type: 'CacheFirstPolicy',
+        ),
+        _ => (expression: 'CachePolicy.noCache()', type: 'NoCachePolicy'),
+      };
 
   /// [value] as a single-quoted Dart string literal.
   static String _dartString(String value) {
@@ -383,9 +396,7 @@ dev_dependencies:
       StorePersistence.fileWal => 'FileWalPersistenceDescriptor',
       StorePersistence.inMemory => 'InMemoryPersistenceDescriptor',
     };
-    final cacheType = manifest.cachePolicy == 'none'
-        ? 'NoCachePolicy'
-        : 'CacheFirstPolicy';
+    final cacheType = _cachePolicy(manifest.cachePolicy).type;
     final facts = [
       "  test('the composition root carries every manifest fact', () {",
       '    expect(appName, ${_dartString(manifest.name)});',

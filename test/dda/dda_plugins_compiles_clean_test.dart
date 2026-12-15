@@ -22,23 +22,6 @@ import '../core/builder/factories/locked_zorphy_annotation.dart';
 /// kernel layer's arguments, and the route/cache descriptors read as their
 /// kernel types.
 void main() {
-  final config = File('.dart_tool/package_config.json');
-  if (!config.existsSync()) {
-    markTestSkipped(
-      'package_config.json not found (run `dart pub get`): the compiles-clean '
-      'gate needs the resolved zuraffa dependency',
-    );
-    return;
-  }
-  final zuraffaRoot = _packageRoot(config, 'zuraffa');
-  final coreRoot = _packageRoot(config, 'zuraffa_core');
-  if (zuraffaRoot == null || coreRoot == null) {
-    fail(
-      'zuraffa / zuraffa_core is a direct dependency but its package root is '
-      'not resolvable from package_config.json: the gate cannot run',
-    );
-  }
-
   /// The annotated source the DDA pipeline scans.
   ///
   /// The decorators are declared here because they are the consumer's
@@ -172,7 +155,15 @@ List<ZfaMiddleware<int, int>> probeMiddleware() => <ZfaMiddleware<int, int>>[
 ];
 ''';
 
-  Future<Directory> analyzeEmitted() async {
+  Future<Directory> analyzeEmitted(File config) async {
+    final zuraffaRoot = _packageRoot(config, 'zuraffa');
+    final coreRoot = _packageRoot(config, 'zuraffa_core');
+    if (zuraffaRoot == null || coreRoot == null) {
+      fail(
+        'zuraffa / zuraffa_core is a direct dependency but its package root is '
+        'not resolvable from package_config.json: the gate cannot run',
+      );
+    }
     final fs = InMemoryFileSystem()..seed('lib/src/app.dart', fixture);
     final plan = await BuildPipeline().plan(
       GenerationContext(
@@ -253,7 +244,15 @@ List<ZfaMiddleware<int, int>> probeMiddleware() => <ZfaMiddleware<int, int>>[
   }
 
   test('the four DDA emitters analyze clean against the kernel', () async {
-    await analyzeEmitted();
+    final config = File('.dart_tool/package_config.json');
+    if (!config.existsSync()) {
+      markTestSkipped(
+        'package_config.json not found (run `dart pub get`): the '
+        'compiles-clean gate needs the resolved zuraffa dependency',
+      );
+      return;
+    }
+    await analyzeEmitted(config);
   });
 }
 

@@ -11,7 +11,7 @@ import 'package:zuraffa_codegen/src/plugins/form/form_plugin.dart';
 ///
 /// The contract under test:
 ///
-///  * `ZfaFormSlice<T>` is a `final class` generic over the entity whose
+///  * `<Entity>FormSlice<T>` is a `final class` generic over the entity whose
 ///    `<Entity>Fields` constants and `ZorphyLens<T, V>` accessors key it.
 ///  * It emits and tracks all FIVE field states: **value** (`ZfaSignal<T>`),
 ///    **error** (per-field `ZfaSignal<String?>`), **touched** (per-field
@@ -31,18 +31,18 @@ void main() {
       // edit to the `form-field` compound still reads as a plausible label.
       expect(
         plugin.name,
-        'Form plugin (ZfaFormSlice<T> reactive form-field state)',
+        'Form plugin (ProductFormSlice<T> reactive form-field state)',
       );
       expect(plugin.provides, contains(Capability.form));
       expect(plugin.dependsOn, contains(Capability.entity));
     });
   });
 
-  group('FormPlugin — ZfaFormSlice<T>', () {
-    test('emits a final generic ZfaFormSlice<T> class', () {
+  group('FormPlugin — <Entity>FormSlice<T>', () {
+    test('emits a final generic <Entity>FormSlice<T> class', () {
       final source = FormPlugin(spec: spec).emitFormSlice();
 
-      expect(source, contains('final class ZfaFormSlice<T>'));
+      expect(source, contains('final class ProductFormSlice<T>'));
       expect(source, contains("import 'package:zuraffa/zuraffa.dart';"));
     });
 
@@ -192,6 +192,16 @@ void main() {
         expect(
           product.operations.single.path,
           isNot(order.operations.single.path),
+        );
+        // The declaration is entity-specific too: importing both generated
+        // slices must not collide on the class name.
+        expect(
+          product.operations.single.content,
+          contains('final class ProductFormSlice<T>'),
+        );
+        expect(
+          order.operations.single.content,
+          contains('final class OrderFormSlice<T>'),
         );
       },
     );

@@ -68,6 +68,10 @@ class CacheDdaPlugin extends DdaPlugin {
     );
   }
 
-  String _firstHandled(DecoratorAST node) =>
-      node.decorators.firstWhere((decorator) => handles(decorator.name)).name;
+  String _firstHandled(DecoratorAST node) => node.decorators
+      .firstWhere(
+        (decorator) => handles(decorator.name),
+        orElse: () => node.decorators.first,
+      )
+      .name;
 }

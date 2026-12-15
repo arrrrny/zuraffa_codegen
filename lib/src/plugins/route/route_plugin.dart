@@ -347,9 +347,11 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
   /// Emits only the `@ZorphyValue` route-args schema, as a standalone unit.
   ///
   /// [stem] is the file stem the plan writes beside it
-  /// (`<stem>_route_args.zfa.dart`), so the `part` directive names the sibling
-  /// zorphy output exactly. It defaults to the snake-case route class name,
-  /// which is the plan's stem when no feature overrides it.
+  /// (`<stem>_route_args.zfa.dart`). Zorphy names its colocated output by
+  /// replacing only the final extension, so the generated part is
+  /// `<stem>_route_args.zfa.zorphy.dart` and the `part` directive names it
+  /// exactly. It defaults to the snake-case route class name, which is the
+  /// plan's stem when no feature overrides it.
   String emitRouteArgs(RouteSpec route, {String? stem}) {
     final file = stem ?? snakeCase(route.className);
     return CodeBuilderFactory.emit(
@@ -360,7 +362,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
             Directive.import(SpecUrls.zorphyAnnotation),
             // The schema is a `@ZorphyValue` root: its concrete class is
             // generated into the colocated part.
-            Directive.part('${file}_route_args.zorphy.dart'),
+            Directive.part('${file}_route_args.zfa.zorphy.dart'),
           ])
           ..body.add(routeArgsClass(route)),
       ),
