@@ -10,6 +10,7 @@
 /// emitted parts.
 library;
 
+import '../core/dart_reserved_words.dart';
 import '../version.dart';
 
 /// The seed feature every scaffold wires: one `@ZorphyEntity` (`Workout`) and its
@@ -36,80 +37,8 @@ bool isValidAppName(String appName) {
   if (appName.isEmpty) return false;
   if (!RegExp(r'^[a-z_]').hasMatch(appName)) return false;
   if (!RegExp(r'^[a-z0-9_]+$').hasMatch(appName)) return false;
-  return !_dartReservedWords.contains(appName);
+  return !dartReservedWords.contains(appName);
 }
-
-/// Dart reserved words that `pub` rejects as package names.
-const Set<String> _dartReservedWords = {
-  'abstract',
-  'as',
-  'assert',
-  'async',
-  'await',
-  'base',
-  'break',
-  'case',
-  'catch',
-  'class',
-  'const',
-  'continue',
-  'covariant',
-  'default',
-  'deferred',
-  'do',
-  'dynamic',
-  'else',
-  'enum',
-  'export',
-  'extends',
-  'extension',
-  'external',
-  'factory',
-  'false',
-  'final',
-  'finally',
-  'for',
-  'function',
-  'get',
-  'hide',
-  'if',
-  'implements',
-  'import',
-  'in',
-  'interface',
-  'is',
-  'late',
-  'library',
-  'mixin',
-  'new',
-  'null',
-  'of',
-  'on',
-  'operator',
-  'part',
-  'required',
-  'rethrow',
-  'return',
-  'sealed',
-  'set',
-  'show',
-  'static',
-  'super',
-  'switch',
-  'sync',
-  'this',
-  'throw',
-  'true',
-  'try',
-  'type',
-  'typedef',
-  'var',
-  'void',
-  'when',
-  'while',
-  'with',
-  'yield',
-};
 
 /// The full set of non-domain starter files for an app named [appName].
 ///

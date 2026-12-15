@@ -19,6 +19,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/dart_reserved_words.dart';
 import '../../core/builder/shared/naming.dart';
 import '../../core/builder/shared/spec_library.dart';
 import '../../core/errors/zfa_misuse_error.dart';
@@ -2065,78 +2066,7 @@ const Set<String> _reserved = {'invoke', 'transport', 'capabilities'};
 /// Names a typed extension cannot emit as a named parameter: the `ctx`
 /// parameter it always adds, plus Dart's reserved words and built-in
 /// identifiers.
-const Set<String> _argumentReserved = {..._dartKeywords, 'ctx'};
-
-/// Dart's reserved words and built-in identifiers.
-const Set<String> _dartKeywords = {
-  'abstract',
-  'as',
-  'assert',
-  'async',
-  'await',
-  'base',
-  'break',
-  'case',
-  'catch',
-  'class',
-  'const',
-  'continue',
-  'covariant',
-  'default',
-  'deferred',
-  'do',
-  'dynamic',
-  'else',
-  'enum',
-  'export',
-  'extends',
-  'extension',
-  'external',
-  'factory',
-  'false',
-  'final',
-  'finally',
-  'for',
-  'Function',
-  'get',
-  'hide',
-  'if',
-  'implements',
-  'import',
-  'in',
-  'interface',
-  'is',
-  'late',
-  'library',
-  'mixin',
-  'new',
-  'null',
-  'of',
-  'on',
-  'operator',
-  'part',
-  'required',
-  'rethrow',
-  'return',
-  'sealed',
-  'set',
-  'show',
-  'static',
-  'super',
-  'switch',
-  'sync',
-  'this',
-  'throw',
-  'true',
-  'try',
-  'typedef',
-  'var',
-  'void',
-  'when',
-  'while',
-  'with',
-  'yield',
-};
+const Set<String> _argumentReserved = {...dartReservedWords, 'ctx'};
 
 /// A valid Dart identifier: a letter, then letters, digits or `_`.
 final RegExp _identifier = RegExp(r'^[A-Za-z][A-Za-z0-9_]*$');
