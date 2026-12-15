@@ -241,15 +241,20 @@ final class AppCompositionFactory {
                     ..type = refer('ZfaContext Function()?'),
                 ),
               ])
-              ..body = Code('''
-  return ZuraffaBootstrap.run(
-    descriptors: descriptors,
-    persistence: persistence ?? appPersistence,
-    sync: appSyncTransport == 'none' ? null : sync,
-    cache: cache ?? appCachePolicy,
-    context: context,
-  );
-'''),
+              ..body = refer('ZuraffaBootstrap')
+                  .property('run')
+                  .call(const <Expression>[], {
+                    'descriptors': refer('descriptors'),
+                    'persistence': refer('persistence')
+                        .ifNullThen(refer('appPersistence')),
+                    'sync': refer('appSyncTransport')
+                        .equalTo(literalString('none'))
+                        .conditional(literalNull, refer('sync')),
+                    'cache': refer('cache').ifNullThen(refer('appCachePolicy')),
+                    'context': refer('context'),
+                  })
+                  .returned
+                  .statement,
           ),
           Method(
             (m) => m
@@ -282,7 +287,11 @@ final class AppCompositionFactory {
                     ..type = refer('String'),
                 ),
               )
-              ..body = const Code('  return appPlugins.contains(plugin);\n'),
+              ..body = refer('appPlugins')
+                  .property('contains')
+                  .call([refer('plugin')])
+                  .returned
+                  .statement,
           ),
         ]);
     });
