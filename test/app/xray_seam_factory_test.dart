@@ -147,7 +147,10 @@ void main() {
       expect(source, isNot(contains('get_it')));
       expect(source, isNot(contains('go_router')));
       expect(source, contains('descriptor.fieldByPath'));
-      expect(source, contains('state.store.readAll<ZorphyEntityBase>'));
+      expect(
+        source,
+        contains('state.store.readAll<ZorphyEntityBase<Object?>>'),
+      );
       expect(source, contains('state.navigation.goNamed'));
     });
 
