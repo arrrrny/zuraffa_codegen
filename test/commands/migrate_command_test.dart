@@ -112,4 +112,90 @@ void main() {
 
     expect(runner.commandNames, contains('migrate'));
   });
+
+  group('v7-to-v8 codemod', () {
+    test('a mechanical rewrite is a drift exit without --apply', () async {
+      write('lib/token.dart', 'void main(CancelToken token) {}\n');
+
+      final (code, out, _) = await run(['v7-to-v8']);
+
+      expect(code, ExitProtocol.drift);
+      expect(out, contains('CancelToken -> CancellationToken'));
+      expect(
+        File('${root.path}/lib/token.dart').readAsStringSync(),
+        contains('CancelToken'),
+        reason: 'a dry run must not write',
+      );
+    });
+
+    test(
+      '--apply writes the rewrite and succeeds when nothing is left',
+      () async {
+        write('lib/token.dart', 'void main(CancelToken token) {}\n');
+
+        final (code, out, _) = await run(['v7-to-v8', '--apply']);
+
+        expect(code, ExitProtocol.success);
+        expect(
+          File('${root.path}/lib/token.dart').readAsStringSync(),
+          contains('CancellationToken token'),
+        );
+        expect(out, contains('1 file(s) rewritten'));
+      },
+    );
+
+    test(
+      'a remaining ZFA016 site keeps the drift exit after --apply',
+      () async {
+        write(
+          'lib/locator.dart',
+          "import 'package:get_it/get_it.dart';\n"
+              'void main() { GetIt.instance.get<int>(); }\n',
+        );
+
+        final (code, out, _) = await run(['v7-to-v8', '--apply']);
+
+        expect(code, ExitProtocol.drift);
+        expect(out, contains('ZFA016'));
+        expect(out, contains('--> fix: resolve through ZfaContainer'));
+      },
+    );
+
+    test('--json prints one report per file', () async {
+      write('lib/token.dart', 'void main(CancelToken token) {}\n');
+
+      final (code, out, _) = await run(['v7-to-v8', '--json', '--apply']);
+
+      expect(code, ExitProtocol.success);
+      final decoded = jsonDecode(out.trim()) as List<dynamic>;
+      final report = decoded.single as Map<String, dynamic>;
+      expect(report['path'], 'lib/token.dart');
+      expect(report['changed'], isTrue);
+      expect(
+        (report['edits'] as List<dynamic>).single,
+        containsPair('reason', 'CancelToken -> CancellationToken'),
+      );
+      expect(report['diagnostics'], isEmpty);
+    });
+
+    test('reads the resolved zuraffa major from package_config.json', () async {
+      write('lib/app.dart', "import 'package:zuraffa/zuraffa.dart';\n");
+      final zuraffaRoot = Directory('${root.path}/zuraffa')
+        ..createSync(recursive: true);
+      File('${zuraffaRoot.path}/pubspec.yaml')
+        ..createSync()
+        ..writeAsStringSync('name: zuraffa\nversion: 7.6.1\n');
+      write(
+        '.dart_tool/package_config.json',
+        '{"configVersion": 2, "packages": ['
+            '{"name": "zuraffa", "rootUri": "../zuraffa"}]}',
+      );
+
+      final (code, out, _) = await run(['v7-to-v8']);
+
+      expect(code, ExitProtocol.drift);
+      expect(out, contains('ZFA017'));
+      expect(out, contains('resolves from a 7.x zuraffa package'));
+    });
+  });
 }

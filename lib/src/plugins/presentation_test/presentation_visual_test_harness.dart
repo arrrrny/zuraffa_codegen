@@ -166,9 +166,12 @@ Iterable<UiNode> _nodes(UiNode node) sync* {
   }
 }
 
-/// A deterministic, phone-width but tall view so the whole workspace lays out.
-void _sizeView(WidgetTester tester) {
-  tester.view.physicalSize = const Size(480, 4000);
+/// A deterministic view so the whole workspace lays out.
+///
+/// [size] defaults to phone-width but tall; the matrix harness passes each
+/// viewport's real logical size.
+void _sizeView(WidgetTester tester, [Size size = const Size(480, 4000)]) {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -179,13 +182,19 @@ Future<void> _pumpWorkspace(
   UiScreenDocument screen, {
   TextDirection textDirection = TextDirection.ltr,
   double textScale = 1,
+  Brightness brightness = Brightness.light,
+  bool disableAnimations = false,
 }) async {
   await tester.pumpUiScreen(
     screen,
     controller: _RecordingController(),
     store: ZfaStore(registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[])),
     textDirection: textDirection,
-    mediaQuery: MediaQueryData(textScaler: TextScaler.linear(textScale)),
+    mediaQuery: MediaQueryData(
+      textScaler: TextScaler.linear(textScale),
+      platformBrightness: brightness,
+      disableAnimations: disableAnimations,
+    ),
   );
   await tester.pump();
 }

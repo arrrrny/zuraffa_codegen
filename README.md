@@ -113,7 +113,9 @@ suites (`test/cli/init_command_test.dart`, `test/cli/verify_command_test.dart`,
 | `entity migrate <E> --from <n> --to <m>` | Emit a wire migration for an entity. |
 | `init <app> [--with-flutter]` | Scaffold a compiling, `zfa verify`-clean starter app. |
 | `migrate [--path <dir>] [--json]` | Scan a tree for removed v7 symbols and print each one's v8 replacement (drift exit when any is found). |
+| `migrate v7-to-v8 [--path <dir>] [--apply] [--json]` | Rewrite the mechanical v7 shapes onto v8 (removed `zuraffa` shard imports, `CancelToken` → `CancellationToken`, `provider` lookups → `ZfaScope`) and report the rest with its exact `ZFA0NN` proof code; `--apply` writes the files (drift exit while anything is left). |
 | `proof check\|boundary\|skew` | Audit trust boundaries, receipts and layer skew. |
+| `test --matrix --screen <json> --registry <dart> --registry-class <Name> [--output <dart>] [--locales …] [--viewports …] [--brightness light,dark] [--animations both\|on\|off] [--goldens] [--run]` | Emit (and with `--run`, run) the global QA matrix suite: every cell crosses locale/direction/text scale × viewport × brightness × `disableAnimations` and asserts no overflow, every contract id rendered, RTL direction when the locale is RTL, screen-reader text, and an opt-in per-cell golden. |
 | `self-host [emit\|verify] [--all] [--axes <list>] [--persistence <backends>]` | Emit or verify the Layer 3 `zuraffa` + `zuraffa_flutter` packages; `--all` emits, strictly verifies and lockstep-checks both against the pinned `zuraffa_core`. `--axes` narrows the emitted axis set and `--persistence` selects the persistence backends (`in_memory`, `sqlite`, `file_wal`; default all) — dropping `sqlite` omits both its store adapter and `SqliteDurableStorage`, for a facade whose sqlite backend moved to `zuraffa_sqlite`. |
 | `verify` | Gate a project: `dart pub get` + `analyze` + `test`. |
 
@@ -121,7 +123,7 @@ Migrating from v7? [`docs/capability-ports.md`](docs/capability-ports.md)
 documents the v8 capability-port shape (`*Service` + trailing `ZfaContext` +
 `Result<T, AppFailure>`) and the `ZfaStreamUseCase` progress-streaming pattern
 for transport libraries; `zfa migrate` lists the removed symbols and their
-replacements.
+replacements, and `zfa migrate v7-to-v8` rewrites the mechanical ones.
 
 ## Quick reference (validated by `package:snippets`)
 

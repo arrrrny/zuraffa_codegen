@@ -21,6 +21,7 @@ import 'package:zuraffa_codegen/src/commands/doctor_command.dart';
 import 'package:zuraffa_codegen/src/commands/migrate_command.dart';
 import 'package:zuraffa_codegen/src/commands/proof_command.dart';
 import 'package:zuraffa_codegen/src/commands/self_host_command.dart';
+import 'package:zuraffa_codegen/src/commands/test_command.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/default_registry.dart';
 
 Future<void> main(List<String> argv) async {
@@ -36,7 +37,8 @@ Future<void> main(List<String> argv) async {
     ..add(tddCommand())
     ..add(proofCommand())
     ..add(doctorCommand())
-    ..add(migrateCommand());
+    ..add(migrateCommand())
+    ..add(testCommand());
   // Chain.capture links each async cause to the site that awaited it, so the
   // runner's one error funnel can report a causal chain instead of a bare
   // root-frame trace (issue #164).
