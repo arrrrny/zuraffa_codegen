@@ -32,6 +32,7 @@
     <file>lib/src/cli/app_command.dart</file>
     <file>lib/src/cli/catalog_command.dart</file>
     <file>lib/src/cli/mcp_command.dart</file>
+    <file>lib/src/cli/plugin_command.dart</file>
     <file>lib/src/cli/proof_header_skew.dart</file>
     <file>lib/src/cli/process_manager.dart</file>
     <file>lib/src/commands/migrate_command.dart</file>
@@ -99,6 +100,12 @@
     <file>lib/src/plugins/entity/entity_test_emitter.dart</file>
     <file>lib/src/plugins/entity/intent_test_emitter.dart</file>
     <file>lib/src/plugins/entity_descriptor.dart</file>
+    <file>lib/src/plugins/federated/federated_app_emitter.dart</file>
+    <file>lib/src/plugins/federated/federated_platform_emitter.dart</file>
+    <file>lib/src/plugins/federated/federated_platform_interface_emitter.dart</file>
+    <file>lib/src/plugins/federated/federated_plugin_spec.dart</file>
+    <file>lib/src/plugins/federated/federated_workspace_emitter.dart</file>
+    <file>lib/src/plugins/federated/federated_workspace_reader.dart</file>
     <file>lib/src/plugins/form/form_plugin.dart</file>
     <file>lib/src/plugins/i18n/i18n_plugin.dart</file>
     <file>lib/src/plugins/migrate/upcaster_emitter.dart</file>
@@ -143,6 +150,7 @@
          exercise it instead of joining the backlog. -->
     <file>lib/src/proof/app_hygiene_auditor.dart</file>
     <file>lib/src/proof/app_hygiene_finders.dart</file>
+    <file>lib/src/proof/federated_plugin_audit.dart</file>
     <file>lib/src/proof/proof_diagnostic.dart</file>
     <file>lib/src/proof/proof_chain_visitors.dart</file>
     <file>lib/src/self_host/self_host_lockstep.dart</file>
@@ -204,6 +212,6 @@
          (arrrrny/zuraffa_codegen#364): a file may only be promoted behind a
          command that reaches it. The file measured ~15s here, the cheapest
          way to make those mutants gradeable at all. -->
-    <command group="test" timeout="900">dart test test/mutation test/core test/plugins test/dda test/skew test/version_test.dart test/graphql test/make test/proof test/commands test/tdd test/app test/cli/app_command_test.dart test/cli/catalog_command_test.dart test/cli/exit_protocol_test.dart test/cli/mcp_command_test.dart test/cli/proof_header_skew_test.dart test/cli/process_manager_test.dart test/cli/zfa_command_test.dart test/cli/zfa_runner_test.dart test/migration/v7_symbol_migration_test.dart test/self_host/self_host_lockstep_test.dart</command>
+    <command group="test" timeout="900">dart test test/mutation test/core test/plugins test/dda test/skew test/version_test.dart test/graphql test/make test/proof test/commands test/tdd test/app test/cli/app_command_test.dart test/cli/catalog_command_test.dart test/cli/exit_protocol_test.dart test/cli/mcp_command_test.dart test/cli/plugin_command_test.dart test/cli/proof_header_skew_test.dart test/cli/process_manager_test.dart test/cli/zfa_command_test.dart test/cli/zfa_runner_test.dart test/migration/v7_symbol_migration_test.dart test/self_host/self_host_lockstep_test.dart</command>
   </commands>
 </mutations>

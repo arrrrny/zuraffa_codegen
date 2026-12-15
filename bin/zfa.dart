@@ -15,6 +15,7 @@ import 'package:zuraffa_codegen/src/cli/entity_command.dart';
 import 'package:zuraffa_codegen/src/cli/init_command.dart';
 import 'package:zuraffa_codegen/src/cli/make_command.dart';
 import 'package:zuraffa_codegen/src/cli/mcp_command.dart';
+import 'package:zuraffa_codegen/src/cli/plugin_command.dart';
 import 'package:zuraffa_codegen/src/cli/tdd_command.dart';
 import 'package:zuraffa_codegen/src/cli/verify_command.dart';
 import 'package:zuraffa_codegen/src/commands/doctor_command.dart';
@@ -32,6 +33,7 @@ Future<void> main(List<String> argv) async {
     ..add(entityCommand())
     ..add(makeCommand())
     ..add(mcpCommand())
+    ..add(pluginCommand())
     ..add(initCommand())
     ..add(verifyCommand())
     ..add(tddCommand())

@@ -1,0 +1,226 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/plugins/federated/federated_plugin_spec.dart';
+import 'package:zuraffa_codegen/src/plugins/federated/federated_workspace_emitter.dart';
+import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
+import 'package:zuraffa_codegen/src/proof/federated_plugin_audit.dart';
+
+const _spec = FederatedPluginSpec(
+  name: 'share',
+  platforms: [
+    FederatedPlatform.android,
+    FederatedPlatform.ios,
+    FederatedPlatform.web,
+  ],
+);
+
+/// Writes the emitted workspace into a unique temp tree.
+Directory _materialize({FederatedPluginSpec spec = _spec}) {
+  final root = Directory.systemTemp.createTempSync('zfa019_');
+  addTearDown(() {
+    if (root.existsSync()) root.deleteSync(recursive: true);
+  });
+  for (final operation in FederatedWorkspaceEmitter(spec: spec).plan()) {
+    final file = File(p.join(root.path, operation.path));
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(operation.content!);
+  }
+  return root;
+}
+
+List<String> _findings(Directory root) => [
+  for (final finding in FederatedPluginAudit(root: root.path).findings())
+    '${finding.path}|${finding.message}',
+];
+
+void _expectFinding(Directory root, String needle) {
+  expect(_findings(root).join('\n'), contains(needle));
+}
+
+void _edit(Directory root, String relativePath, String Function(String) edit) {
+  final file = File(p.join(root.path, relativePath));
+  file.writeAsStringSync(edit(file.readAsStringSync()));
+}
+
+void main() {
+  group('FederatedPluginAudit (ZFA019)', () {
+    test('the generator output is clean', () {
+      expect(_findings(_materialize()), isEmpty);
+    });
+
+    test('a tree that is not a federated workspace is silent', () {
+      final root = Directory.systemTemp.createTempSync('zfa019_plain_');
+      addTearDown(() => root.deleteSync(recursive: true));
+      File(p.join(root.path, 'pubspec.yaml'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('name: ordinary_package\n');
+      Directory(p.join(root.path, 'lib', 'src')).createSync(recursive: true);
+      File(p.join(root.path, 'lib', 'src', 'thing.dart'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('final class Thing {}\n');
+
+      expect(_findings(root), isEmpty);
+    });
+
+    test('an unendorsed platform implementation is reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share/pubspec.yaml',
+        (source) =>
+            source.replaceFirst('        default_package: share_android\n', ''),
+      );
+
+      _expectFinding(root, 'endorses "nothing" instead of "share_android"');
+    });
+
+    test('a misnamed platform interface is reported', () {
+      final root = _materialize();
+      final interface = Directory(
+        p.join(root.path, 'packages', 'share_platform_interface'),
+      );
+      interface.renameSync(p.join(root.path, 'packages', 'share_platform'));
+      _edit(
+        root,
+        'pubspec.yaml',
+        (source) => source.replaceAll(
+          'packages/share_platform_interface',
+          'packages/share_platform',
+        ),
+      );
+      _edit(
+        root,
+        'packages/share_platform/pubspec.yaml',
+        (source) => source.replaceFirst(
+          'name: share_platform_interface',
+          'name: share_platform',
+        ),
+      );
+
+      _expectFinding(
+        root,
+        'must be named "share_platform_interface", found share_platform',
+      );
+    });
+
+    test('a platform interface without a verified token is reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share_platform_interface/lib/src/share_platform.dart',
+        (_) => 'abstract class SharePlatform {}\n',
+      );
+
+      _expectFinding(root, 'declares no verifyToken');
+    });
+
+    test('drifted member versions are reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share_ios/pubspec.yaml',
+        (source) => source.replaceFirst('version: 0.1.0', 'version: 0.2.0'),
+      );
+
+      _expectFinding(root, 'not in lockstep');
+    });
+
+    test('a committed dependency override is reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share_web/pubspec.yaml',
+        (source) =>
+            '$source\ndependency_overrides:\n  share_platform_interface:\n    path: ../share_platform_interface\n',
+      );
+
+      _expectFinding(root, 'commits dependency_overrides');
+    });
+
+    test('a v7 constraint on the v8 line is reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share/pubspec.yaml',
+        (source) => source.replaceFirst(
+          'zuraffa_core: ^8.0.0-dev.38',
+          'zuraffa_core: ^7.1.0',
+        ),
+      );
+
+      _expectFinding(root, 'a v7/v2 constraint on the v8 line');
+    });
+
+    test('a ZfaModule without stop() disposal is reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share/lib/src/share_module.dart',
+        (_) =>
+            "import 'package:zuraffa_core/zuraffa_core.dart';\n\n"
+            'final class ShareModule extends ZfaModule {\n'
+            '  const ShareModule();\n\n'
+            "  @override\n  String get id => 'share';\n"
+            '}\n',
+      );
+
+      _expectFinding(root, 'does not override stop()');
+    });
+
+    test('a missing launch CI is reported', () {
+      final root = _materialize();
+      File(p.join(root.path, '.github', 'workflows', 'ci.yml')).deleteSync();
+
+      _expectFinding(root, 'no hardened launch CI');
+    });
+
+    test('unpinned Actions in the launch CI are reported', () {
+      final root = _materialize();
+      _edit(
+        root,
+        '.github/workflows/ci.yml',
+        (source) => source.replaceFirst(
+          'actions/checkout@11d5960a326750d5838078e36cf38b85af677262',
+          'actions/checkout@v4',
+        ),
+      );
+
+      _expectFinding(
+        root,
+        'SHA-pinned Actions (unpinned: actions/checkout@v4)',
+      );
+    });
+
+    test('the auditor raises ZFA019 for a drifted workspace', () {
+      final root = _materialize();
+      _edit(
+        root,
+        'packages/share/pubspec.yaml',
+        (source) =>
+            source.replaceFirst('        default_package: share_ios\n', ''),
+      );
+
+      final violations = BoundaryHygieneAuditor(root: root.path)
+          .audit()
+          .where((v) => v.rule == BoundaryRule.federatedPluginHygiene)
+          .toList();
+
+      expect(violations, isNotEmpty);
+      expect(violations.first.code, 'ZFA019');
+      expect(violations.first.path, 'packages/share/pubspec.yaml');
+    });
+
+    test('the auditor raises no ZFA019 for a clean workspace', () {
+      final root = _materialize();
+
+      final violations = BoundaryHygieneAuditor(root: root.path)
+          .audit()
+          .where((v) => v.rule == BoundaryRule.federatedPluginHygiene)
+          .toList();
+
+      expect(violations, isEmpty);
+    });
+  });
+}
