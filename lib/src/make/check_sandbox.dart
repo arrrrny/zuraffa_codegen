@@ -96,9 +96,54 @@ Future<CheckOutcome> runCheckSandbox({
     final sandboxConfig = File(
       p.join(sandbox.path, '.dart_tool', 'package_config.json'),
     )..parent.createSync(recursive: true);
-    sandboxConfig.writeAsStringSync(packageConfig.readAsStringSync());
+    // `rootUri`s are often relative to the ORIGINAL `.dart_tool`, so a verbatim
+    // copy points them at the sandbox's own ancestors instead. Rewrite each to
+    // an absolute file URI, keeping the project's own entry pointed at the
+    // sandbox so `lib/…` is the materialized copy, not the live tree.
+    sandboxConfig.writeAsStringSync(
+      _rewrittenPackageConfig(
+        packageConfig,
+        projectRoot: root,
+        sandboxRoot: sandbox.path,
+      ),
+    );
 
     final processes = processManager ?? kLocalZfaProcessManager;
+
+    // A planned library carrying `part '*.zorphy.dart'` / `part '*.zfa.dart'`
+    // does not analyze until build_runner has generated those parts. When the
+    // project configures the builder, run it in the sandbox first; skipping it
+    // reported every such plan as a missing-part failure.
+    final buildYaml = File(p.join(root, 'build.yaml'));
+    final pubspec = File(p.join(root, 'pubspec.yaml'));
+    if (buildYaml.existsSync() &&
+        pubspec.existsSync() &&
+        _declaresBuildRunner(pubspec.readAsStringSync())) {
+      File(p.join(sandbox.path, 'build.yaml'))
+          .writeAsStringSync(buildYaml.readAsStringSync());
+      File(p.join(sandbox.path, 'pubspec.yaml'))
+          .writeAsStringSync(pubspec.readAsStringSync());
+      final build = await processes.run(resolveDartExecutable(), [
+        'run',
+        'build_runner',
+        'build',
+        '--delete-conflicting-outputs',
+      ], workingDirectory: sandbox.path);
+      if (build.exitCode != 0) {
+        final buildOutput = [
+          build.stdout.trim(),
+          build.stderr.trim(),
+        ].where((s) => s.isNotEmpty).join('\n');
+        return CheckOutcome.fromTrusted(
+          ok: false,
+          report: buildOutput.isEmpty
+              ? 'check: build_runner failed (exit ${build.exitCode})'
+              : buildOutput,
+          sandboxPath: keepSandbox ? sandbox.path : null,
+        );
+      }
+    }
+
     final result = await processes.run(resolveDartExecutable(), [
       'analyze',
       '--fatal-infos',
@@ -136,6 +181,45 @@ void _seedProjectLibrary(String root, Directory sandbox) {
     target.parent.createSync(recursive: true);
     target.writeAsBytesSync(entity.readAsBytesSync());
   }
+}
+
+/// Whether [pubspec] declares the `build_runner` dev dependency.
+bool _declaresBuildRunner(String pubspec) =>
+    RegExp(r'^\s*build_runner\s*:', multiLine: true).hasMatch(pubspec);
+
+/// [config]'s contents with every `rootUri` resolved to an absolute directory
+/// URI.
+///
+/// A relative `rootUri` is resolved against [config]'s own directory (where
+/// pub wrote it), never against the sandbox's `.dart_tool`. The package whose
+/// root is [projectRoot] is re-pointed at [sandboxRoot] so its `lib/` is the
+/// sandbox's materialized copy.
+String _rewrittenPackageConfig(
+  File config, {
+  required String projectRoot,
+  required String sandboxRoot,
+}) {
+  final source = config.readAsStringSync();
+  final decoded = jsonDecode(source);
+  if (decoded is! Map<String, Object?>) return source;
+  final packages = decoded['packages'];
+  if (packages is! List) return source;
+  final base = config.parent.absolute.path;
+  final project = p.normalize(p.absolute(projectRoot));
+  for (final entry in packages) {
+    if (entry is! Map) continue;
+    final uri = entry['rootUri'];
+    if (uri is! String) continue;
+    final resolved = uri.startsWith('file:')
+        ? p.fromUri(uri)
+        : p.normalize(p.join(base, uri));
+    final target = p.normalize(resolved) == project ? sandboxRoot : resolved;
+    final directoryUri = p.toUri(p.absolute(target)).toString();
+    entry['rootUri'] = directoryUri.endsWith('/')
+        ? directoryUri
+        : '$directoryUri/';
+  }
+  return const JsonEncoder.withIndent('  ').convert(decoded);
 }
 
 /// A content digest so a repeated `--check` reuses the same sandbox path.

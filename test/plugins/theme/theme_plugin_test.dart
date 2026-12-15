@@ -66,6 +66,10 @@ void main() {
         source,
         contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
       );
+      // The @ZorphyValue root's concrete sibling is generated into the
+      // colocated part; without the directive the library has no part to
+      // write it into and `ZfaThemeSpec` never exists.
+      expect(source, contains("part 'zfa_theme_spec.zorphy.dart';"));
     });
 
     test('is deterministic — same spec, same bytes', () {

@@ -88,16 +88,36 @@ void main() {
 
       final pubspec = files.firstWhere((f) => f.path == 'pubspec.yaml');
       expect(pubspec.content, contains('sdk: flutter'));
+      expect(pubspec.content, contains('zuraffa_flutter:'));
+      // The emitted widget test imports `package:flutter_test`, so the scaffold
+      // must declare it or the first `zfa verify` of a fresh app cannot run.
+      expect(pubspec.content, contains('flutter_test:\n    sdk: flutter'));
       expect(pubspec.content, isNot(contains('get_it')));
 
       final main = files.firstWhere((f) => f.path == 'lib/main.dart');
       expect(main.content, contains('DemoAppApp'));
       expect(main.content, contains('runApp'));
+      expect(main.content, contains("import 'app.dart';"));
+
+      // The Flutter composition root is the runner, not a bare MaterialApp:
+      // the runner owns the bootstrap lifecycle and scopes the container.
+      final app = files.firstWhere((f) => f.path == 'lib/app.dart');
+      expect(app.content, contains('ZuraffaAppRunner('));
+      expect(app.content, contains('ZuraffaBootstrap.run('));
+      expect(
+        app.content,
+        contains('package:zuraffa_flutter/zuraffa_flutter.dart'),
+      );
 
       final widgetTest = files.firstWhere(
         (f) => f.path == 'test/widget_test.dart',
       );
       expect(widgetTest.content, contains('testWidgets'));
+      expect(
+        widgetTest.content,
+        contains("import 'package:demo_app/app.dart';"),
+      );
+      expect(widgetTest.content, contains('pumpAndSettle'));
     });
 
     test('the pubspec keeps zorphy out of the runtime dependencies', () {

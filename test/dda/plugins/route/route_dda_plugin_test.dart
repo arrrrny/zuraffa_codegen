@@ -9,7 +9,7 @@ void main() {
 
     test('declares its id, output file and handled annotations', () {
       expect(plugin.id, 'dda.route');
-      expect(plugin.outputFile, 'zfa_routes.g.dart');
+      expect(plugin.outputFile, 'zfa_routes.zfa.dart');
       expect(plugin.annotations, contains('ZfaRoute'));
     });
 

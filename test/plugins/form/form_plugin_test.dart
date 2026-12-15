@@ -11,7 +11,7 @@ import 'package:zuraffa_codegen/src/plugins/form/form_plugin.dart';
 ///
 /// The contract under test:
 ///
-///  * `ZfaFormSlice<T>` is a `final class` generic over the entity whose
+///  * `<Entity>FormSlice<T>` is a `final class` generic over the entity whose
 ///    `<Entity>Fields` constants and `ZorphyLens<T, V>` accessors key it.
 ///  * It emits and tracks all FIVE field states: **value** (`ZfaSignal<T>`),
 ///    **error** (per-field `ZfaSignal<String?>`), **touched** (per-field
@@ -31,18 +31,18 @@ void main() {
       // edit to the `form-field` compound still reads as a plausible label.
       expect(
         plugin.name,
-        'Form plugin (ZfaFormSlice<T> reactive form-field state)',
+        'Form plugin (ProductFormSlice<T> reactive form-field state)',
       );
       expect(plugin.provides, contains(Capability.form));
       expect(plugin.dependsOn, contains(Capability.entity));
     });
   });
 
-  group('FormPlugin — ZfaFormSlice<T>', () {
-    test('emits a final generic ZfaFormSlice<T> class', () {
+  group('FormPlugin — <Entity>FormSlice<T>', () {
+    test('emits a final generic <Entity>FormSlice<T> class', () {
       final source = FormPlugin(spec: spec).emitFormSlice();
 
-      expect(source, contains('final class ZfaFormSlice<T>'));
+      expect(source, contains('final class ProductFormSlice<T>'));
       expect(source, contains("import 'package:zuraffa/zuraffa.dart';"));
     });
 
@@ -88,6 +88,23 @@ void main() {
       expect(source, contains('void dispose('));
     });
 
+    test('a debounced validation resolving after dispose writes no signal', () {
+      final source = FormPlugin(spec: spec).emitFormSlice();
+
+      // The timer callback checks the disposed flag AFTER the validation
+      // resolves and BEFORE applying violations, and the completer still
+      // settles so a caller awaiting it is never left hanging.
+      final validated = source.indexOf('await validator(_value.value)');
+      final guarded = source.indexOf('if (_disposed) {');
+      final applied = source.indexOf('applyViolations(violations);');
+      expect(validated, greaterThanOrEqualTo(0));
+      expect(guarded, greaterThan(validated));
+      expect(applied, greaterThan(guarded));
+      // dispose marks the slice, and applyViolations is itself guarded.
+      expect(source, contains('_disposed = true;'));
+      expect(source, contains('if (_disposed) return;'));
+    });
+
     test('carries the configured debounce window as the default', () {
       const custom = FormSpec(
         entity: 'Product',
@@ -95,10 +112,12 @@ void main() {
       );
       final source = FormPlugin(spec: custom).emitFormSlice();
       expect(source, contains('const Duration(milliseconds: 500)'));
-      // The debounce window is a NAMED optional parameter (`{this.debounce …}`),
-      // not a positional one — a positional `[this.debounce …]` would change the
-      // emitted signature without breaking any other substring assertion.
-      expect(source, contains('{this.debounce'));
+      // The debounce window is a NAMED optional parameter, not a positional
+      // one. The emitted parameter list wraps once the class name grows, so
+      // match the braces loosely instead of pinning `{this.debounce` on one
+      // line.
+      expect(RegExp(r'\{\s*this\.debounce').hasMatch(source), isTrue);
+      expect(source, isNot(contains('[this.debounce')));
     });
 
     test('marks a field touched and dirty on touch', () {
@@ -149,12 +168,44 @@ void main() {
       final plan = await FormPlugin(spec: spec).plan(generation);
 
       expect(plan.operations.map((o) => o.path), [
-        'lib/src/forms/zfa_form_slice.dart',
+        'lib/src/forms/product_form_slice.dart',
       ]);
       expect(
         plan.operations.every((o) => !o.content!.contains('StringBuffer')),
         isTrue,
       );
     });
+
+    test(
+      'a second entity plans its own file, never overwriting the first',
+      () async {
+        final generation = GenerationContext.create(
+          fileSystem: InMemoryFileSystem(),
+        );
+        final product = await FormPlugin(spec: spec).plan(generation);
+        final order = await FormPlugin(spec: const FormSpec(entity: 'Order'))
+            .plan(generation);
+
+        expect(
+          product.operations.single.path,
+          endsWith('product_form_slice.dart'),
+        );
+        expect(order.operations.single.path, endsWith('order_form_slice.dart'));
+        expect(
+          product.operations.single.path,
+          isNot(order.operations.single.path),
+        );
+        // The declaration is entity-specific too: importing both generated
+        // slices must not collide on the class name.
+        expect(
+          product.operations.single.content,
+          contains('final class ProductFormSlice<T>'),
+        );
+        expect(
+          order.operations.single.content,
+          contains('final class OrderFormSlice<T>'),
+        );
+      },
+    );
   });
 }

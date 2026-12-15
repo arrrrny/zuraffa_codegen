@@ -9,7 +9,7 @@ void main() {
 
     test('declares its id, output file and handled annotations', () {
       expect(plugin.id, 'dda.middleware');
-      expect(plugin.outputFile, 'zfa_middleware.g.dart');
+      expect(plugin.outputFile, 'zfa_middleware.zfa.dart');
       expect(
         plugin.annotations,
         containsAll(<String>['Auth', 'Retry', 'TrackEvent']),
@@ -32,15 +32,15 @@ void main() {
 
       expect(
         CodeBuilderFactory.emit(plugin.emit(authNode)),
-        contains('PolicyGateMiddleware'),
+        contains('PolicyMiddleware'),
       );
       expect(
         CodeBuilderFactory.emit(plugin.emit(retryNode)),
-        contains('TimeoutAndRetryMiddleware'),
+        contains('RetryMiddleware'),
       );
       expect(
         CodeBuilderFactory.emit(plugin.emit(trackNode)),
-        contains('TelemetryCostMiddleware'),
+        contains('TelemetryMiddleware'),
       );
     });
 
@@ -52,7 +52,7 @@ void main() {
 
       final source = CodeBuilderFactory.emit(plugin.emit(node));
 
-      expect(source, contains('SecuredHandlerMiddleware'));
+      expect(source, contains('SecuredHandlerAuthMiddleware'));
     });
   });
 }

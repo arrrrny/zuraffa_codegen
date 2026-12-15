@@ -7,6 +7,7 @@
 library;
 
 import 'package:code_builder/code_builder.dart';
+import 'package:path/path.dart' as p;
 import 'package:zuraffa_codegen/src/dda/models/decorator_ast.dart';
 
 /// One DDA emitter: it claims a set of decorators and emits a spec for each.
@@ -33,6 +34,32 @@ abstract class DdaPlugin {
   /// annotation can contribute several declarations to one file.
   List<Spec> emitAll(DecoratorAST node) => <Spec>[emit(node)];
 
+  /// Every spec to emit for [node] under [annotation].
+  ///
+  /// The dispatcher calls this once per decorator the plugin handles, so a
+  /// node carrying `@Auth` and `@Retry` records both. Defaults to
+  /// [emitAll]; a plugin whose emission depends on WHICH decorator is being
+  /// recorded overrides it, and a plugin that emits one declaration per node
+  /// returns an empty list for every annotation but the first.
+  List<Spec> emitAllFor(DecoratorAST node, String annotation) => emitAll(node);
+
+  /// The import URIs the file holding [node]'s emission needs.
+  ///
+  /// [outputDir] is the directory the generated file is written under, so a
+  /// plugin referencing the annotated declaration can resolve a relative
+  /// import back to its origin library. Defaults to no imports.
+  List<String> importsFor(DecoratorAST node, {String outputDir = '.'}) =>
+      const <String>[];
+
+  /// The relative import URI of [node]'s origin library from a generated
+  /// file under [outputDir], or `null` when the node carries no origin.
+  String? originImport(DecoratorAST node, String outputDir) {
+    final origin = node.origin;
+    if (origin == null) return null;
+    final relative = p.relative(origin, from: outputDir);
+    return p.posix.joinAll(p.posix.split(relative));
+  }
+
   /// The generated file [node]'s specs are written into, relative to the run's
   /// output directory.
   ///
@@ -54,6 +81,7 @@ class DdaEmitResult {
     required this.annotation,
     required this.spec,
     this.header,
+    this.imports = const <String>[],
   });
 
   final String pluginId;
@@ -63,6 +91,9 @@ class DdaEmitResult {
 
   /// The plugin's provenance header for [outputFile], or null.
   final String? header;
+
+  /// The import URIs the emitted file needs for this result.
+  final List<String> imports;
 }
 
 /// The outcome of one dispatch pass.
@@ -99,7 +130,8 @@ class DecoratorDispatcher {
         // @Auth + @Retry) records both instead of silently dropping all but
         // the first.
         for (final decorator in matched) {
-          for (final spec in plugin.emitAll(node)) {
+          final imports = plugin.importsFor(node, outputDir: outputDir);
+          for (final spec in plugin.emitAllFor(node, decorator.name)) {
             results.add(
               DdaEmitResult(
                 pluginId: plugin.id,
@@ -107,6 +139,7 @@ class DecoratorDispatcher {
                 annotation: decorator.name,
                 spec: spec,
                 header: plugin.generatedHeader,
+                imports: imports,
               ),
             );
           }

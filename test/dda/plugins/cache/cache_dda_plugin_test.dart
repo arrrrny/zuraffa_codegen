@@ -9,7 +9,7 @@ void main() {
 
     test('declares its id, output file and handled annotations', () {
       expect(plugin.id, 'dda.cache');
-      expect(plugin.outputFile, 'zfa_cache.g.dart');
+      expect(plugin.outputFile, 'zfa_cache.zfa.dart');
       expect(
         plugin.annotations,
         containsAll(<String>['Cacheable', 'CacheInvalidate']),

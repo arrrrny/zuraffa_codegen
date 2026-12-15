@@ -220,6 +220,28 @@ void main() {
       );
     });
 
+    test('allows several providers of the shared ui capability', () {
+      final registry = PluginRegistry()
+        ..register(FakePlugin('a', providesCapabilities: {Capability.ui}))
+        ..register(FakePlugin('b', providesCapabilities: {Capability.ui}));
+
+      expect(registry.capabilities, contains(Capability.ui));
+      expect(registry.plugins.map((p) => p.id), ['a', 'b']);
+    });
+
+    test('orders a dependent after every provider of a shared capability', () {
+      final registry = PluginRegistry()
+        ..registerAll([
+          FakePlugin('consumer', dependsOnCapabilities: {Capability.ui}),
+          FakePlugin('a', providesCapabilities: {Capability.ui}),
+          FakePlugin('b', providesCapabilities: {Capability.ui}),
+        ]);
+
+      final order = registry.ordered().map((p) => p.id).toList();
+      expect(order.indexOf('consumer'), greaterThan(order.indexOf('a')));
+      expect(order.indexOf('consumer'), greaterThan(order.indexOf('b')));
+    });
+
     test('exposes plugins, capabilities and lookup', () {
       final entity = FakePlugin(
         'entity',

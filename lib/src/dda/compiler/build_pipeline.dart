@@ -5,8 +5,8 @@
 ///   2. [PluginDiscovery] resolves the DDA plugins.
 ///   3. [DecoratorDispatcher] routes each node to its plugins.
 ///   4.–5. each plugin's `code_builder` specs are assembled into one library
-///          per output file (`zfa_di.g.dart`, `zfa_routes.g.dart`,
-///          `zfa_cache.g.dart`, `zfa_middleware.g.dart`).
+///          per output file (`zfa_di.zfa.dart`, `zfa_routes.zfa.dart`,
+///          `zfa_cache.zfa.dart`, `zfa_middleware.zfa.dart`).
 ///   6. a [GenerationTransaction] commits the batch atomically.
 ///
 /// [plan] is pure — it stages operations and writes nothing — so a plugin can
@@ -39,7 +39,7 @@ class BuildPlan {
   final DispatchResult dispatch;
   final List<FileOperation> operations;
 
-  /// Generated file name (e.g. `zfa_di.g.dart`) to its emitted source.
+  /// Generated file name (e.g. `zfa_di.zfa.dart`) to its emitted source.
   final Map<String, String> outputs;
 }
 
@@ -115,6 +115,7 @@ class BuildPipeline {
   Map<String, String> _assemble(DispatchResult dispatch) {
     final specsByFile = <String, List<Spec>>{};
     final headersByFile = <String, Set<String>>{};
+    final importsByFile = <String, Set<String>>{};
     for (final result in dispatch.results) {
       specsByFile
           .putIfAbsent(result.outputFile, () => <Spec>[])
@@ -125,12 +126,22 @@ class BuildPipeline {
             .putIfAbsent(result.outputFile, () => <String>{})
             .add(header);
       }
+      importsByFile
+          .putIfAbsent(result.outputFile, () => <String>{})
+          .addAll(result.imports);
     }
     final outputs = <String, String>{};
     for (final entry in specsByFile.entries) {
+      // Sorted so the same inputs assemble byte-identical directives.
+      final imports =
+          (importsByFile[entry.key] ?? const <String>{})
+              .where((uri) => uri.isNotEmpty)
+              .toList()
+            ..sort();
       final library = Library(
         (b) => b
           ..comments.addAll(headersByFile[entry.key] ?? const <String>{})
+          ..directives.addAll(imports.map(Directive.import))
           ..body.addAll(entry.value),
       );
       outputs[entry.key] = CodeBuilderFactory.emit(library);

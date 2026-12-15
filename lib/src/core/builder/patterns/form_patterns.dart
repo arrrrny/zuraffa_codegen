@@ -17,9 +17,9 @@ part 'form_patterns.zorphy.dart';
 class $FormSpec {
   /// The clean entity type name the form edits, e.g. `'Product'`.
   ///
-  /// The emitted `ZfaFormSlice<T>` is generic over this entity; the name is
-  /// carried so the generated doc names the `<Entity>Fields` constants and the
-  /// `ZorphyLens<T, V>` accessors that key the slice's per-field signals.
+  /// The emitted `<Entity>FormSlice<T>` is generic over this entity; the name
+  /// is carried so the generated doc names the `<Entity>Fields` constants and
+  /// the `ZorphyLens<T, V>` accessors that key the slice's per-field signals.
   final String entity;
 
   /// The debounce window a debounced async validation waits before it runs.

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -99,5 +100,119 @@ void main() {
     );
     expect(outcome.sandboxPath, isNotNull);
     expect(Directory(outcome.sandboxPath!), isDirectory);
+  });
+
+  test(
+    'rewrites relative package_config rootUris so they survive the copy',
+    () async {
+      // Relative URIs are written against the ORIGINAL .dart_tool; copied
+      // verbatim into the sandbox's own .dart_tool they resolve somewhere else
+      // entirely.
+      File('${root.path}/.dart_tool/package_config.json').writeAsStringSync(
+        '{"configVersion":2,"packages":['
+        '{"name":"demo","rootUri":"../","packageUri":"lib/"},'
+        '{"name":"dep","rootUri":"../../dep","packageUri":"lib/"}]}',
+      );
+      Map<String, Object?>? copied;
+      final manager = FakeZfaProcessManager(
+        onRun: (_, _, workingDirectory) async {
+          copied = jsonDecode(
+            File('${workingDirectory!}/.dart_tool/package_config.json')
+                .readAsStringSync(),
+          ) as Map<String, Object?>;
+          return const ZfaProcessResult(exitCode: 0);
+        },
+      );
+
+      final outcome = await runCheckSandbox(
+        root: root.path,
+        operations: [
+          FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+        ],
+        processManager: manager,
+      );
+
+      expect(outcome.ok, isTrue);
+      final packages = <String, String>{
+        for (final entry in (copied!['packages'] as List).cast<Map>())
+          entry['name'] as String: entry['rootUri'] as String,
+      };
+      // Every URI is absolute, resolved against the original config's dir.
+      expect(packages['dep'], startsWith('file://'));
+      expect(packages['dep'], endsWith('/dep/'));
+      // The project's own package points at the sandbox, so `lib/…` is the
+      // materialized copy and not the live tree.
+      expect(packages['demo'], startsWith('file://'));
+      expect(packages['demo'], contains('.dart_tool/zfa_check_sandbox/'));
+    },
+  );
+
+  test(
+    'runs build_runner before analyze when the project configures it',
+    () async {
+      File('${root.path}/pubspec.yaml').writeAsStringSync(
+        'name: demo\ndev_dependencies:\n  build_runner: ^2.17.1\n',
+      );
+      File('${root.path}/build.yaml').writeAsStringSync('targets:\n');
+      // The sandbox is deleted when the check returns, so the files the
+      // builder reads must be observed while it runs.
+      bool? sandboxHasPubspec;
+      bool? sandboxHasBuildYaml;
+      final manager = FakeZfaProcessManager(
+        onRun: (_, _, workingDirectory) async {
+          final sandbox = workingDirectory!;
+          sandboxHasPubspec = File('$sandbox/pubspec.yaml').existsSync();
+          sandboxHasBuildYaml = File('$sandbox/build.yaml').existsSync();
+          return const ZfaProcessResult(exitCode: 0);
+        },
+      );
+
+      final outcome = await runCheckSandbox(
+        root: root.path,
+        operations: [
+          FileOperation.create(
+            path: 'lib/a.dart',
+            content: "part 'a.zorphy.dart';",
+          ),
+        ],
+        processManager: manager,
+      );
+
+      expect(outcome.ok, isTrue);
+      final commands = manager.commands.map((c) => c.sublist(1)).toList();
+      expect(commands.first, <String>[
+        'run',
+        'build_runner',
+        'build',
+        '--delete-conflicting-outputs',
+      ]);
+      expect(commands.last.take(2), <String>['analyze', '--fatal-infos']);
+      // The builder needs a package to run in: the sandbox it runs in carries
+      // the manifest and the build config it reads.
+      expect(sandboxHasPubspec, isTrue);
+      expect(sandboxHasBuildYaml, isTrue);
+    },
+  );
+
+  test('a failed build_runner fails the check with its output', () async {
+    File('${root.path}/pubspec.yaml').writeAsStringSync(
+      'name: demo\ndev_dependencies:\n  build_runner: ^2.17.1\n',
+    );
+    File('${root.path}/build.yaml').writeAsStringSync('targets:\n');
+    final manager = FakeZfaProcessManager(
+      onRun: (_, _, _) async =>
+          const ZfaProcessResult(exitCode: 1, stdout: 'builder exploded'),
+    );
+
+    final outcome = await runCheckSandbox(
+      root: root.path,
+      operations: [
+        FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+      ],
+      processManager: manager,
+    );
+
+    expect(outcome.ok, isFalse);
+    expect(outcome.report, contains('builder exploded'));
   });
 }

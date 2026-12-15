@@ -143,6 +143,78 @@ void main() {
         <String>['pub', 'get'],
       ]);
     });
+
+    test('a Flutter app is gated by the flutter tool', () async {
+      File('${temp.path}/pubspec.yaml').writeAsStringSync(
+        'name: demo\n'
+        'dependencies:\n'
+        '  flutter:\n'
+        '    sdk: flutter\n',
+      );
+      final manager = FakeZfaProcessManager.succeeding();
+
+      final code = await verifyCommand(processManager: manager)
+          .run([], CliRunContext(stdout: out, stderr: err, cwd: temp.path));
+
+      expect(code, ExitProtocol.success, reason: err.toString());
+      expect(out.toString(), contains('(flutter)'));
+      // `dart test` cannot run a widget test, and Flutter ignores
+      // dart_test.yaml, so the concurrency cap is passed explicitly.
+      expect(manager.commands.map((c) => c.sublist(1)), <List<String>>[
+        <String>['pub', 'get'],
+        <String>['analyze'],
+        <String>['test', '--concurrency=2'],
+      ]);
+      for (final command in manager.commands) {
+        expect(command.first, endsWith('flutter'));
+      }
+    });
+
+    test('a pure-Dart app keeps the dart tool', () async {
+      _seedProject(temp, headerVersion: '8.0.0-dev.35');
+      File('${temp.path}/pubspec.lock')
+          .writeAsStringSync(_lock('8.0.0-dev.35'));
+      final manager = FakeZfaProcessManager.succeeding();
+
+      await verifyCommand(processManager: manager)
+          .run([], CliRunContext(stdout: out, stderr: err, cwd: temp.path));
+
+      expect(manager.commands.map((c) => c.sublist(1)), <List<String>>[
+        <String>['pub', 'get'],
+        <String>['analyze'],
+        <String>['test'],
+      ]);
+      for (final command in manager.commands) {
+        expect(command.first, endsWith('dart'));
+      }
+    });
+  });
+
+  group('isFlutterProject', () {
+    late Directory root;
+
+    setUp(() => root = Directory.systemTemp.createTempSync('zfa_flutter_'));
+    tearDown(() => root.deleteSync(recursive: true));
+
+    test('is true only when the pubspec declares the flutter SDK', () {
+      File('${root.path}/pubspec.yaml').writeAsStringSync(
+        'name: demo\n'
+        'dependencies:\n'
+        '  flutter:\n'
+        '    sdk: flutter\n',
+      );
+      expect(isFlutterProject(root.path), isTrue);
+    });
+
+    test('is false for a pure-Dart pubspec', () {
+      File('${root.path}/pubspec.yaml')
+          .writeAsStringSync('name: demo\ndependencies:\n  zuraffa: ^8.0.0\n');
+      expect(isFlutterProject(root.path), isFalse);
+    });
+
+    test('is false without a pubspec', () {
+      expect(isFlutterProject(root.path), isFalse);
+    });
   });
 }
 

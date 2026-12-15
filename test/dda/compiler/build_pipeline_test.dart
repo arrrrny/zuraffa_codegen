@@ -25,9 +25,9 @@ void main() {
 
       expect(plan.scanned.single.name, 'UserRepository');
       expect(plan.operations, hasLength(1));
-      expect(plan.operations.single.path, 'lib/src/zfa_di.g.dart');
+      expect(plan.operations.single.path, 'lib/src/zfa_di.zfa.dart');
       expect(
-        fs.files.containsKey('lib/src/zfa_di.g.dart'),
+        fs.files.containsKey('lib/src/zfa_di.zfa.dart'),
         isFalse,
         reason: 'plan must not write',
       );
@@ -46,10 +46,10 @@ void main() {
 
       expect(
         plan.outputs.keys,
-        containsAll(<String>['zfa_di.g.dart', 'zfa_routes.g.dart']),
+        containsAll(<String>['zfa_di.zfa.dart', 'zfa_routes.zfa.dart']),
       );
-      expect(plan.outputs['zfa_di.g.dart'], contains('ADiBinding'));
-      expect(plan.outputs['zfa_routes.g.dart'], contains('BRoute'));
+      expect(plan.outputs['zfa_di.zfa.dart'], contains('ADiBinding'));
+      expect(plan.outputs['zfa_routes.zfa.dart'], contains('BRoute'));
     });
   });
 
@@ -66,9 +66,9 @@ void main() {
       final result = await pipeline.run(_context(fs));
 
       expect(result.success, isTrue);
-      expect(fs.files.containsKey('lib/src/zfa_di.g.dart'), isTrue);
+      expect(fs.files.containsKey('lib/src/zfa_di.zfa.dart'), isTrue);
       expect(
-        fs.files['lib/src/zfa_di.g.dart'],
+        fs.files['lib/src/zfa_di.zfa.dart'],
         contains('UserRepositoryDiBinding'),
       );
     });
@@ -84,8 +84,8 @@ void main() {
       await BuildPipeline().run(_context(secondFs));
 
       expect(
-        secondFs.files['lib/src/zfa_di.g.dart'],
-        firstFs.files['lib/src/zfa_di.g.dart'],
+        secondFs.files['lib/src/zfa_di.zfa.dart'],
+        firstFs.files['lib/src/zfa_di.zfa.dart'],
       );
     });
 

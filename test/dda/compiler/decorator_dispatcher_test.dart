@@ -21,7 +21,7 @@ void main() {
       expect(result.results, hasLength(1));
       final emitted = result.results.single;
       expect(emitted.pluginId, 'dda.di');
-      expect(emitted.outputFile, 'zfa_di.g.dart');
+      expect(emitted.outputFile, 'zfa_di.zfa.dart');
       expect(emitted.annotation, 'Repository');
     });
 

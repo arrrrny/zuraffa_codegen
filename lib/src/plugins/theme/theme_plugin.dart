@@ -168,6 +168,10 @@ class ThemePlugin extends ZuraffaCodegenPlugin {
     Library(
       (b) => b
         ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
+        // The `@ZorphyValue` root's concrete sibling is generated into the
+        // colocated part; without the directive zorphy has nowhere to write it
+        // and the emitted library references a class that does not exist.
+        ..directives.add(Directive.part('zfa_theme_spec.zorphy.dart'))
         ..body.add(themeSpecClass()),
     ),
   );
