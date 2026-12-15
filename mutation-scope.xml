@@ -36,6 +36,9 @@
     <file>lib/src/cli/process_manager.dart</file>
     <file>lib/src/commands/migrate_command.dart</file>
     <file>lib/src/core/ast/strategies/method_append_strategy.dart</file>
+    <file>lib/src/core/dart_reserved_words.dart</file>
+    <file>lib/src/core/builder/factories/bootstrap_ast_emitter.dart</file>
+    <file>lib/src/core/builder/factories/bootstrap_specs.dart</file>
     <file>lib/src/core/builder/factories/durable_specs.dart</file>
     <file>lib/src/core/builder/factories/durable_usecase_factory.dart</file>
     <file>lib/src/core/builder/factories/identity_expression_inspector.dart</file>
@@ -90,6 +93,7 @@
     <file>lib/src/plugins/dynamic_ui/dynamic_ui_spec.dart</file>
     <file>lib/src/plugins/emitter_support.dart</file>
     <file>lib/src/plugins/entity/entity_plugin.dart</file>
+    <file>lib/src/plugins/entity/entity_specs.dart</file>
     <file>lib/src/plugins/entity/entity_test_emitter.dart</file>
     <file>lib/src/plugins/entity/intent_test_emitter.dart</file>
     <file>lib/src/plugins/entity_descriptor.dart</file>
@@ -132,6 +136,7 @@
     <file>lib/src/proof/app_hygiene_auditor.dart</file>
     <file>lib/src/proof/app_hygiene_finders.dart</file>
     <file>lib/src/proof/proof_diagnostic.dart</file>
+    <file>lib/src/proof/proof_chain_visitors.dart</file>
     <file>lib/src/self_host/self_host_lockstep.dart</file>
     <file>lib/builder.dart</file>
     <file>lib/src/cli/exit_protocol.dart</file>

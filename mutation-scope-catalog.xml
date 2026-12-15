@@ -25,6 +25,7 @@
     <file>lib/src/mcp/xray_bridge/xray_bridge_handlers.dart</file>
     <file>lib/src/mcp/xray_bridge/xray_diff.dart</file>
     <file>lib/src/mcp/xray_vm_bridge.dart</file>
+    <file>lib/src/mcp/xray_store_query.dart</file>
     <file>lib/src/mcp/zfa_mcp_server.dart</file>
   </files>
   <commands>
