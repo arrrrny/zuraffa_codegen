@@ -313,14 +313,37 @@ final class _V7ToV8Visitor extends RecursiveAstVisitor<void> {
   final List<V7ToV8Diagnostic> diagnostics = <V7ToV8Diagnostic>[];
 
   ImportDirective? _providerImport;
+  ImportDirective? _getItImport;
   bool _hasZfaFlutterImport = false;
   int _providerFlagged = 0;
+  int _getItSites = 0;
+  int _getItMigrated = 0;
+  final List<(int, int)> _rewrittenSpans = <(int, int)>[];
   bool _usesZfaScope = false;
   int _importInsertOffset = 0;
 
   /// The edits plus the import bookkeeping computed after the traversal.
   List<V7ToV8Edit> finalEdits() {
     final edits = List<V7ToV8Edit>.of(_edits);
+    final getItImport = _getItImport;
+    if (getItImport != null && _getItSites > _getItMigrated) {
+      _diagnose(
+        BoundaryRule.v7Locator,
+        getItImport.offset,
+        'import "package:get_it/get_it.dart" (v7 service locator)',
+      );
+    }
+    if (getItImport != null && _getItSites == _getItMigrated) {
+      edits.add(
+        V7ToV8Edit(
+          offset: getItImport.offset,
+          length: getItImport.length,
+          replacement: '',
+          line: _lineOf(getItImport.offset),
+          reason: 'package:get_it import removed (every read was migrated)',
+        ),
+      );
+    }
     final providerImport = _providerImport;
     if (providerImport != null && _providerFlagged > 0) {
       _diagnose(
@@ -416,6 +439,9 @@ final class _V7ToV8Visitor extends RecursiveAstVisitor<void> {
     if (uri == 'package:provider/provider.dart') {
       _providerImport = node;
     }
+    if (uri == 'package:get_it/get_it.dart') {
+      _getItImport = node;
+    }
     if (uri == 'package:zuraffa_flutter/zuraffa_flutter.dart') {
       _hasZfaFlutterImport = true;
     }
@@ -433,13 +459,6 @@ final class _V7ToV8Visitor extends RecursiveAstVisitor<void> {
           BoundaryRule.v7Cancellation,
           node.offset,
           'import "$uri" resolves from a 7.x zuraffa package',
-        );
-      }
-      if (uri == 'package:get_it/get_it.dart') {
-        _diagnose(
-          BoundaryRule.v7Locator,
-          node.offset,
-          'import "package:get_it/get_it.dart" (v7 service locator)',
         );
       }
     }
@@ -480,6 +499,10 @@ final class _V7ToV8Visitor extends RecursiveAstVisitor<void> {
     final method = node.methodName.name;
     final receiver = _receiverName(node.target);
 
+    if (_migrateGetItRead(node)) {
+      super.visitMethodInvocation(node);
+      return;
+    }
     if (method == 'hiveCe') {
       _diagnose(
         BoundaryRule.noHivePersistence,
@@ -547,6 +570,58 @@ final class _V7ToV8Visitor extends RecursiveAstVisitor<void> {
     super.visitMethodInvocation(node);
   }
 
+  /// Rewrites `GetIt.instance.get<T>()` / `GetIt.I.get<T>()` to
+  /// `ZfaScope.of<T>(context)` when the enclosing method has a `context`.
+  ///
+  /// A locator read with no `context` in scope has no v8 equivalent the
+  /// codemod can invent, so it is left for the `ZFA016` report.
+  bool _migrateGetItRead(MethodInvocation node) {
+    final target = node.target;
+    if (target is! PrefixedIdentifier) return false;
+    if (target.prefix.name != 'GetIt') return false;
+    if (target.identifier.name != 'instance' && target.identifier.name != 'I') {
+      return false;
+    }
+    if (node.methodName.name != 'get') return false;
+    final typeArguments = node.typeArguments?.arguments;
+    if (typeArguments == null || typeArguments.length != 1) return false;
+    if (!_hasContextParameter(node)) return false;
+    final type = _span(typeArguments.single);
+    _rewrite(
+      node,
+      'ZfaScope.of<$type>(context)',
+      'GetIt read<$type>() -> ZfaScope.of<$type>(context)',
+    );
+    _usesZfaScope = true;
+    _getItMigrated++;
+    _rewrittenSpans.add((node.offset, node.end));
+    return true;
+  }
+
+  /// Whether the enclosing method or function declares a `context` parameter.
+  bool _hasContextParameter(AstNode node) {
+    AstNode? current = node.parent;
+    while (current != null) {
+      final parameters = switch (current) {
+        MethodDeclaration() => current.parameters,
+        FunctionExpression() => current.parameters,
+        _ => null,
+      };
+      if (parameters != null) {
+        return parameters.parameters.any(
+          (parameter) => parameter.name?.lexeme == 'context',
+        );
+      }
+      if (current is CompilationUnit) return false;
+      current = current.parent;
+    }
+    return false;
+  }
+
+  /// Whether [offset] sits inside a span this codemod rewrites.
+  bool _isRewritten(int offset) =>
+      _rewrittenSpans.any((span) => offset >= span.$1 && offset < span.$2);
+
   void _migrateTokenMember(MethodInvocation node, String receiver) {
     switch (node.methodName.name) {
       case 'createChild':
@@ -610,11 +685,14 @@ final class _V7ToV8Visitor extends RecursiveAstVisitor<void> {
   @override
   void visitSimpleIdentifier(SimpleIdentifier node) {
     if (node.name == 'GetIt') {
-      _diagnose(
-        BoundaryRule.v7Locator,
-        node.offset,
-        'GetIt (v7 service locator)',
-      );
+      _getItSites++;
+      if (!_isRewritten(node.offset)) {
+        _diagnose(
+          BoundaryRule.v7Locator,
+          node.offset,
+          'GetIt (v7 service locator)',
+        );
+      }
     }
     super.visitSimpleIdentifier(node);
   }

@@ -223,6 +223,49 @@ void main() {
       );
     });
 
+    test(
+      'migrates a GetIt read to ZfaScope when a BuildContext is in scope',
+      () {
+        const source = '''
+import 'package:get_it/get_it.dart';
+
+Widget build(BuildContext context) {
+  final clock = GetIt.instance.get<ClockService>();
+  return clock;
+}
+''';
+        final result = migrate(source);
+
+        expect(
+          result.output,
+          contains('final clock = ZfaScope.of<ClockService>(context);'),
+        );
+        expect(
+          result.output,
+          isNot(contains("import 'package:get_it/get_it.dart';")),
+        );
+        expect(
+          result.output,
+          contains("import 'package:zuraffa_flutter/zuraffa_flutter.dart';"),
+        );
+        expect(result.diagnostics, isEmpty);
+      },
+    );
+
+    test('leaves a GetIt read without a context for the ZFA016 report', () {
+      const source = '''
+import 'package:get_it/get_it.dart';
+
+void main() {
+  final clock = GetIt.instance.get<ClockService>();
+}
+''';
+      final result = migrate(source);
+
+      expect(result.output, source);
+      expect(codes(result), contains('ZFA016'));
+    });
+
     test('flags Hive persistence descriptors as ZFA013', () {
       const source = '''
 final descriptor = ZfaPersistenceDescriptor.hiveCe(directory: 'db');
