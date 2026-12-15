@@ -69,10 +69,10 @@ abstract final class GraphqlDocumentPrinter {
               : ' ${selection.directives.join(' ')}';
           final nested = selection.selection;
           if (nested == null) {
-            lines.add('$indent${alias}${selection.name}$arguments$directives');
+            lines.add('$indent$alias${selection.name}$arguments$directives');
           } else {
             lines.add(
-              '$indent${alias}${selection.name}$arguments$directives {',
+              '$indent$alias${selection.name}$arguments$directives {',
             );
             _printSelectionSet(lines, nested, depth + 1);
             lines.add('$indent}');
