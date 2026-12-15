@@ -28,6 +28,9 @@ on:
   push:
     branches: [master]
 
+permissions:
+  contents: read
+
 env:
   dart_sdk_version: "3.14.0"
   # 23, not 20: the scope mass is 2636 mutants (127 files). The 20-shard
@@ -70,11 +73,11 @@ jobs:
   tdd-pairing:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
-      - uses: dart-lang/setup-dart@v1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: ${{ env.dart_sdk_version }}
 
@@ -98,11 +101,11 @@ jobs:
     outputs:
       sweep: ${{ steps.scope.outputs.sweep }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
-      - uses: dart-lang/setup-dart@v1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: ${{ env.dart_sdk_version }}
 
@@ -136,10 +139,14 @@ jobs:
 
       - id: scope
         name: Does the diff reach a scoped source?
+        env:
+          # Untrusted input reaches the shell only through the environment,
+          # never interpolated into the script text.
+          BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="origin/${{ github.base_ref }}"
+            base="origin/$BASE_REF"
           else
             base="${{ github.event.before }}"
             if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
@@ -185,11 +192,11 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
-      - uses: dart-lang/setup-dart@v1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: ${{ env.dart_sdk_version }}
 
@@ -233,10 +240,14 @@ jobs:
           fi
 
       - name: Mutation gate (shard ${{ matrix.shard }}/${{ env.shard_count }})
+        env:
+          # Untrusted input reaches the shell only through the environment,
+          # never interpolated into the script text.
+          BASE_REF: ${{ github.base_ref }}
         run: |
           set -euo pipefail
-          BASE="origin/${{ github.base_ref }}"
-          [ -z "${{ github.base_ref }}" ] && BASE="HEAD~1"
+          BASE="origin/$BASE_REF"
+          [ -z "$BASE_REF" ] && BASE="HEAD~1"
           # Grade the config the sweep ran, never a re-derived slice:
           # zuraffa_mutation_gate 0.6.0 refuses `--shard` + `--report` because
           # two partitions of one scope disagree as soon as weights are used.
@@ -256,7 +267,7 @@ jobs:
       # needs to tell "this shard failed" from "this shard never ran".
       - name: Upload shard manifest
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mutation-shard-${{ matrix.shard }}
           path: shard-${{ matrix.shard }}.xml
@@ -283,11 +294,11 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
-      - uses: dart-lang/setup-dart@v1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: ${{ env.dart_sdk_version }}
 
@@ -296,7 +307,7 @@ jobs:
 
       - name: Download shard manifests
         if: needs.mutation-scope-check.outputs.sweep == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: shards
           pattern: mutation-shard-*

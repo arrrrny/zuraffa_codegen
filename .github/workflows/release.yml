@@ -19,6 +19,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 env:
   dart_sdk_version: "3.14.0"
 
@@ -27,11 +30,20 @@ jobs:
     name: clean-checkout release gate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
-      - uses: dart-lang/setup-dart@v1
+      - name: Configuring Flutter environment
+        # The Flutter bridge compiles-clean gate and the consumer fixtures
+        # need `package:flutter` from the SDK on the release commit too,
+        # exactly as ci.yaml installs it. Installed BEFORE setup-dart so the
+        # pinned Dart SDK stays the `dart` every repo command runs.
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: "3.50.1"
+
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: ${{ env.dart_sdk_version }}
 

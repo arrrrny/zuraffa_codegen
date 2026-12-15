@@ -21,7 +21,6 @@
     <file>lib/src/mcp/capabilities/code_capability.dart</file>
     <file>lib/src/mcp/capabilities/test_capability.dart</file>
     <file>lib/src/mcp/capabilities/xray_capability.dart</file>
-    <file>lib/src/mcp/mcp_codegen_server.dart</file>
     <file>lib/src/mcp/vm_service_xray_connection.dart</file>
     <file>lib/src/mcp/xray_bridge/xray_bridge_handlers.dart</file>
     <file>lib/src/mcp/xray_bridge/xray_diff.dart</file>

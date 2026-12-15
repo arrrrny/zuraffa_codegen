@@ -1,5 +1,8 @@
-/// The `zuraffa_catalog` MCP tool: a stdio JSON-RPC server that exposes the
-/// generator's full symbol set for agent discovery (issue #60).
+/// The one MCP server: a JSON-RPC 2.0 surface over stdio (and Streamable
+/// HTTP/SSE through [handleHttp]) that exposes the generator's full symbol set
+/// for agent discovery (issue #60), its durable-runtime tools (#79), the live
+/// X-Ray bridge (#63), and the capability groups that used to live in a second
+/// server class (#46, #736). `zfa mcp` is the entrypoint.
 ///
 /// The server speaks the Model Context Protocol over stdio: one JSON-RPC 2.0
 /// message per line. It advertises a single tool, `zuraffa_catalog`, whose
@@ -51,6 +54,10 @@ import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/make/make_runner.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
+import 'package:zuraffa_codegen/src/mcp/capabilities/arch_capability.dart';
+import 'package:zuraffa_codegen/src/mcp/capabilities/code_capability.dart';
+import 'package:zuraffa_codegen/src/mcp/capabilities/test_capability.dart';
+import 'package:zuraffa_codegen/src/mcp/capabilities/xray_capability.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 import 'package:zuraffa_codegen/src/proof/proof_diagnostic.dart';
@@ -87,15 +94,41 @@ class ZfaMcpServer {
     PluginRegistry? registry,
     XrayVmBridge? xray,
     Directory? workingDirectory,
+    List<McpCapability>? capabilities,
   }) : _registry = registry ?? zfaDefaultRegistry(),
        _xray = xray,
-       _workingDirectory = workingDirectory ?? Directory.current;
+       _workingDirectory = workingDirectory ?? Directory.current,
+       _capabilities =
+           capabilities ??
+           [
+             ArchCapability(registry: registry),
+             CodeCapability(),
+             TestCapability(),
+             XrayCapability(bridge: xray),
+           ] {
+    for (final capability in _capabilities) {
+      for (final tool in capability.tools) {
+        final name = tool['name'];
+        if (name is String) _byTool[name] = capability;
+      }
+    }
+  }
 
   final PluginRegistry _registry;
   final XrayVmBridge? _xray;
 
   /// The directory a relative `outputPath` / `projectPath` resolves against.
   final Directory _workingDirectory;
+
+  /// The cohesive tool groups merged into this one server.
+  final List<McpCapability> _capabilities;
+  final Map<String, McpCapability> _byTool = <String, McpCapability>{};
+
+  /// Releases the X-Ray transport this server owns, if any. [serve] calls it
+  /// when the session ends so the VM service socket does not outlive it.
+  Future<void> close() async {
+    await _xray?.close();
+  }
 
   /// Handles one decoded JSON-RPC [message], returning the response object, or
   /// `null` when the message is a notification and MUST NOT be answered.
@@ -163,6 +196,69 @@ class ZfaMcpServer {
     }
   }
 
+  /// Handles one raw JSON line, decoding it first.
+  ///
+  /// A line that is not valid JSON gets a parse error with a null id; a line
+  /// that is valid JSON but not an object gets `-32600 Invalid Request`, and a
+  /// top-level array is refused with the batch-specific `-32600`. This is the
+  /// one entry point both transports share ([serve] and [handleHttp]), so
+  /// stdio and HTTP cannot drift on malformed input.
+  Future<Map<String, Object?>?> handleRaw(String line) async {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(line);
+    } on FormatException catch (error) {
+      return _error(null, -32700, 'parse error: $error');
+    }
+    if (decoded is List) {
+      // A top-level array is a JSON-RPC 2.0 batch. This server speaks
+      // 2024-11-05, where batching is still legal, and refuses it anyway:
+      // MCP removed batching in 2025-06-18 (spec changelog, "Remove support
+      // for JSON-RPC batching", PR #416) and no client this server serves
+      // sends one. Answering -32600 keeps the decision stated instead of
+      // half-implementing a feature the protocol dropped — do not "fix" this
+      // into a batch executor.
+      return _error(
+        null,
+        _JsonRpcError.invalidRequest,
+        'invalid request: this server does not accept a JSON-RPC batch '
+        '(a top-level array) — MCP removed batch support in its '
+        '2025-06-18 revision',
+      );
+    }
+    if (decoded is! Map<String, Object?>) {
+      return _error(
+        null,
+        _JsonRpcError.invalidRequest,
+        'invalid request: expected a JSON object',
+      );
+    }
+    return handle(decoded);
+  }
+
+  /// Every tool this server advertises: its own durable/catalog/X-Ray set
+  /// first, then each capability's tools that it does not already own (the
+  /// X-Ray store/intent pair exists in both, and the server's own handler is
+  /// the one that answers it).
+  List<Map<String, Object?>> _allTools() {
+    final own = <Map<String, Object?>>[
+      _catalogToolDescriptor(),
+      _makeToolDescriptor(),
+      _xrayStoreToolDescriptor(),
+      _xrayIntentToolDescriptor(),
+      _generateUseCaseToolDescriptor(),
+      _generateBootstrapToolDescriptor(),
+      _proofCheckToolDescriptor(),
+    ];
+    final names = <Object?>{for (final tool in own) tool['name']};
+    return [
+      ...own,
+      for (final capability in _capabilities)
+        for (final tool in capability.tools)
+          if (!names.contains(tool['name'])) tool,
+    ];
+  }
+
   /// Routes one validated request to its handler.
   Future<Map<String, Object?>> _dispatch(
     Object? id,
@@ -173,17 +269,7 @@ class ZfaMcpServer {
       case 'initialize':
         return _result(id, _initializeResult(message['params']));
       case 'tools/list':
-        return _result(id, {
-          'tools': [
-            _catalogToolDescriptor(),
-            _makeToolDescriptor(),
-            _xrayStoreToolDescriptor(),
-            _xrayIntentToolDescriptor(),
-            _generateUseCaseToolDescriptor(),
-            _generateBootstrapToolDescriptor(),
-            _proofCheckToolDescriptor(),
-          ],
-        });
+        return _result(id, {'tools': _allTools()});
       case 'tools/call':
         return _callTool(id, message['params']);
       default:
@@ -234,8 +320,53 @@ class ZfaMcpServer {
       case 'zfa_proof_check':
         return _callProofCheck(id, params?['arguments']);
       default:
-        return _result(id, _toolError('unknown tool "$name"'));
+        final capability = name is String ? _byTool[name] : null;
+        if (capability == null) {
+          return _result(id, _toolError('unknown tool "$name"'));
+        }
+        return _callCapability(
+          id,
+          capability,
+          name as String,
+          params?['arguments'],
+        );
     }
+  }
+
+  /// Answers one tool owned by a merged capability, with the same
+  /// error-to-`isError` rendering the server gives its own handlers.
+  Future<Map<String, Object?>> _callCapability(
+    Object? id,
+    McpCapability capability,
+    String name,
+    Object? rawArguments,
+  ) async {
+    final arguments = rawArguments is Map<String, Object?>
+        ? rawArguments
+        : const <String, Object?>{};
+    Object? payload;
+    var isError = false;
+    try {
+      payload = await capability.call(name, arguments);
+      if (payload is Map<String, Object?> && payload['isError'] == true) {
+        isError = true;
+      }
+    } on ZfaMisuseError catch (error) {
+      payload = {'error': error.toString()};
+      isError = true;
+    } on ArgumentError catch (error) {
+      payload = {'error': error.message};
+      isError = true;
+    } on FormatException catch (error) {
+      payload = {'error': 'invalid arguments: ${error.message}'};
+      isError = true;
+    }
+    return _result(id, {
+      'content': [
+        {'type': 'text', 'text': jsonEncode(payload)},
+      ],
+      'isError': isError,
+    });
   }
 
   Map<String, Object?> _callCatalog(Object? id, Object? rawArguments) {
@@ -737,6 +868,10 @@ class ZfaMcpServer {
   /// Writes [content] to the caller's `outputPath`, resolved against the
   /// working directory, and answers the absolute path — or `null` when no
   /// `outputPath` was requested.
+  ///
+  /// The resolved path is confined to [_workingDirectory]: a path that leaves
+  /// it, lexically (`../`) or through a symlink, is refused with a
+  /// [ZfaMisuseError] before anything is created or written.
   Future<String?> _writeIfRequested(
     Map<String, Object?> args,
     String content,
@@ -750,12 +885,75 @@ class ZfaMcpServer {
         '"outputPath" must be a non-empty string',
       );
     }
-    final target = File(
-      p.normalize(p.absolute(_workingDirectory.path, rawOutputPath)),
-    );
+    var target = File(await _confinedPath(rawOutputPath));
     await target.parent.create(recursive: true);
+    // The check above resolved the path, but create()/writeAsString() traverse
+    // it again: a symlink swapped into a parent between the check and the
+    // write would redirect the write outside the working directory. Re-check
+    // right before writing to narrow that window; the residual race (the final
+    // open is not fd-relative) is accepted for a local developer tool.
+    target = File(await _confinedPath(rawOutputPath));
     await target.writeAsString(content, flush: true);
     return target.path;
+  }
+
+  /// [rawOutputPath] resolved against [_workingDirectory] and proven inside
+  /// it after every symlink is resolved.
+  Future<String> _confinedPath(String rawOutputPath) async {
+    final workingDirectory = await _realPath(_workingDirectory.path);
+    final resolved = await _realPath(
+      p.normalize(p.absolute(_workingDirectory.path, rawOutputPath)),
+    );
+    if (!p.isWithin(workingDirectory, resolved)) {
+      throw ZfaMisuseError(
+        'refusing to write "$rawOutputPath": it resolves to "$resolved", '
+        'outside the working directory "$workingDirectory"',
+        fixHint:
+            'pass an outputPath inside the working directory, e.g. '
+            '"lib/domain/usecases/order_checkout_usecase.g.dart"',
+      );
+    }
+    return resolved;
+  }
+
+  /// The canonical absolute path of [path]: every symlink in the existing
+  /// prefix is resolved and a not-yet-existing suffix is kept as named, so a
+  /// path that does not exist yet is still checked against where it WOULD go.
+  static Future<String> _realPath(String path, {int depth = 0}) async {
+    final normalized = p.normalize(p.absolute(path));
+    if (depth > 40) {
+      // Failing open here would hand _confinedPath an unresolved path it
+      // cannot trust: refuse instead.
+      throw ZfaMisuseError(
+        'refusing to resolve "$path": more than 40 chained symlinks',
+        fixHint: 'pass an outputPath inside the working directory',
+      );
+    }
+    final type = FileSystemEntity.typeSync(normalized, followLinks: false);
+    if (type == FileSystemEntityType.link) {
+      final linkTarget = Link(normalized).targetSync();
+      final next = p.isAbsolute(linkTarget)
+          ? linkTarget
+          : p.join(p.dirname(normalized), linkTarget);
+      return _realPath(next, depth: depth + 1);
+    }
+    if (type == FileSystemEntityType.notFound) {
+      final parent = p.dirname(normalized);
+      if (parent == normalized) return normalized;
+      return p.join(
+        await _realPath(parent, depth: depth),
+        p.basename(normalized),
+      );
+    }
+    try {
+      return await File(normalized).resolveSymbolicLinks();
+    } on FileSystemException catch (error) {
+      // Same fail-closed rule: an unresolved path is not a safe answer.
+      throw ZfaMisuseError(
+        'cannot resolve "$normalized": ${error.message}',
+        fixHint: 'pass an outputPath inside the working directory',
+      );
+    }
   }
 
   Map<String, Object?> _generateUseCaseToolDescriptor() => {
@@ -1181,9 +1379,14 @@ class ZfaMcpServer {
     'error': {'code': code, 'message': message},
   };
 
+  /// One tool failure, in the same machine-readable shape every merged
+  /// capability answers: the message JSON-encoded under `error`.
   static Map<String, Object?> _toolError(String message) => {
     'content': [
-      {'type': 'text', 'text': message},
+      {
+        'type': 'text',
+        'text': jsonEncode({'error': message, 'isError': true}),
+      },
     ],
     'isError': true,
   };
@@ -1191,18 +1394,14 @@ class ZfaMcpServer {
 
 /// The stdio loop: read one JSON-RPC message per line, write one response.
 ///
-/// A blank line is skipped; a line that is not valid JSON gets a parse error
-/// with a null id, and a line that is valid JSON but not an object gets an
-/// `-32600 Invalid Request` with a null id, both per the JSON-RPC 2.0 spec. A
-/// top-level array is a JSON-RPC batch — legal in the 2024-11-05 revision this
-/// server negotiates, and rejected on purpose anyway (MCP dropped batching in
-/// 2025-06-18) — so it answers `-32600` as well rather than being executed. A
-/// notification (a request with no `id`) is never answered, and a server that
-/// throws past its own dispatch answers `-32603 Internal Error` with a null id
-/// while the loop keeps serving. [input] is a raw byte stream (`Stdin`); it is
-/// decoded as UTF-8 and split on newlines before parsing. [xray] is the bridge
-/// the X-Ray tools answer through, and is ignored when an explicit [server] is
-/// handed in.
+/// A blank line is skipped. Decoding and dispatch are [ZfaMcpServer.handleRaw]'s
+/// job, so stdio answers exactly what the HTTP transport answers: a parse error,
+/// `-32600` for a non-object or a JSON-RPC batch, and no reply to a
+/// notification (a request with no `id`). A server that throws past its own
+/// dispatch answers `-32603 Internal Error` with a null id while the loop keeps
+/// serving. [input] is a raw byte stream (`Stdin`); it is decoded as UTF-8 and
+/// split on newlines before parsing. [xray] is the bridge the X-Ray tools answer
+/// through, and is ignored when an explicit [server] is handed in.
 Future<void> serve({
   Stream<List<int>>? input,
   IOSink? output,
@@ -1215,65 +1414,45 @@ Future<void> serve({
   final lines = stdinStream
       .transform(utf8.decoder)
       .transform(const LineSplitter());
-  await for (final line in lines) {
-    final text = line.trimRight();
-    if (text.isEmpty) continue;
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(text);
-    } on FormatException catch (error) {
-      sink.writeln(jsonEncode(_nullIdError(-32700, 'parse error: $error')));
-      continue;
-    }
-    if (decoded is List) {
-      // A top-level array is a JSON-RPC 2.0 batch. This server speaks
-      // 2024-11-05, where batching is still legal, and refuses it anyway:
-      // MCP removed batching in 2025-06-18 (spec changelog, "Remove support
-      // for JSON-RPC batching", PR #416) and no client this server serves
-      // sends one. Answering -32600 keeps the decision stated instead of
-      // half-implementing a feature the protocol dropped — do not "fix" this
-      // into a batch executor.
-      sink.writeln(
-        jsonEncode(
-          _nullIdError(
-            _JsonRpcError.invalidRequest,
-            'invalid request: this server does not accept a JSON-RPC batch '
-            '(a top-level array) — MCP removed batch support in its '
-            '2025-06-18 revision',
+  try {
+    await for (final line in lines) {
+      final text = line.trimRight();
+      if (text.isEmpty) continue;
+      final Map<String, Object?>? response;
+      try {
+        response = await theServer.handleRaw(text);
+      } on Object catch (error) {
+        // Defense in depth: [ZfaMcpServer.handle] already turns a throwing
+        // handler into -32603, but a server that throws past its own dispatch
+        // must still not take the loop down with it. No id is attributable
+        // here, so the answer carries a null one and the next line is served.
+        sink.writeln(
+          jsonEncode(
+            _nullIdError(_JsonRpcError.internalError, 'internal error: $error'),
           ),
-        ),
-      );
-      continue;
+        );
+        continue;
+      }
+      if (response == null) continue; // a notification is never answered
+      sink.writeln(jsonEncode(response));
     }
-    if (decoded is! Map<String, Object?>) {
-      sink.writeln(
-        jsonEncode(
-          _nullIdError(
-            _JsonRpcError.invalidRequest,
-            'invalid request: expected a JSON object',
-          ),
-        ),
-      );
-      continue;
-    }
-    final Map<String, Object?>? response;
-    try {
-      response = await theServer.handle(decoded);
-    } on Object catch (error) {
-      // Defense in depth: [ZfaMcpServer.handle] already turns a throwing
-      // handler into -32603, but a server that throws past its own dispatch
-      // must still not take the loop down with it. No id is attributable
-      // here, so the answer carries a null one and the next line is served.
-      sink.writeln(
-        jsonEncode(
-          _nullIdError(_JsonRpcError.internalError, 'internal error: $error'),
-        ),
-      );
-      continue;
-    }
-    if (response == null) continue; // a notification is never answered
-    sink.writeln(jsonEncode(response));
+  } finally {
+    await theServer.close();
   }
+}
+
+/// Handles one Streamable-HTTP/SSE POST body, returning the JSON text to send
+/// back, or `null` for a notification (an empty body MUST NOT be answered).
+///
+/// This is the HTTP/SSE transport's per-request handler: it carries the same
+/// decode/dispatch/encode path as [serve], so the two transports answer the
+/// same request with byte-identical JSON. A real server reads the request
+/// body, calls this, and writes the returned text as `application/json` (or,
+/// for a streaming client, one `text/event-stream` `data:` frame per
+/// response).
+Future<String?> handleHttp(ZfaMcpServer server, String body) async {
+  final response = await server.handleRaw(body);
+  return response == null ? null : jsonEncode(response);
 }
 
 /// A JSON-RPC error envelope carrying a null id — the shape every failure

@@ -30,6 +30,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_registry.dart';
+import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
 import 'package:zuraffa_codegen/src/mcp/zfa_mcp_server.dart';
 
 void main() {
@@ -157,6 +158,21 @@ void main() {
       },
     );
 
+    test('handleHttp answers a batch exactly as stdio does', () async {
+      final batch =
+          '[{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}]';
+      final sink = _CaptureSink();
+      await serve(
+        input: Stream<List<int>>.value(utf8.encode('$batch\n')),
+        output: sink,
+        server: ZfaMcpServer(),
+      );
+
+      final overHttp = await handleHttp(ZfaMcpServer(), batch);
+
+      expect(jsonDecode(overHttp!), jsonDecode(sink.text.trim()));
+    });
+
     test(
       'a notification is never answered and an id gets one response',
       () async {
@@ -203,9 +219,22 @@ void main() {
         expect(served['result'], isA<Map<String, Object?>>());
       },
     );
+
+    test('serve closes the X-Ray connection when the session ends', () async {
+      final connection = _ClosingVm();
+      final sink = _CaptureSink();
+
+      await serve(
+        input: Stream<List<int>>.empty(),
+        output: sink,
+        xray: XrayVmBridge(connection: connection),
+      );
+
+      expect(connection.closed, isTrue);
+    });
   });
 
-  group('bin/zfa_mcp.dart round-trip (#161)', () {
+  group('bin/zfa.dart mcp round-trip (#161)', () {
     test(
       'initialize then tools/list then tools/call over real stdio',
       () async {
@@ -246,7 +275,7 @@ void main() {
   });
 }
 
-/// Drives `bin/zfa_mcp.dart` as a real process, one JSON-RPC message per line.
+/// Drives `zfa mcp` as a real process, one JSON-RPC message per line.
 ///
 /// The in-process tests above never cross the entrypoint, so this is the
 /// positive control: it pins that the binary wires [serve] to real stdin and
@@ -257,7 +286,8 @@ Future<List<String>> _runMcpEntrypoint(
 }) async {
   final process = await Process.start(Platform.resolvedExecutable, [
     'run',
-    p.join('bin', 'zfa_mcp.dart'),
+    p.join('bin', 'zfa.dart'),
+    'mcp',
   ], workingDirectory: p.current);
   final replies = <String>[];
   final stderrLines = <String>[];
@@ -287,7 +317,7 @@ Future<List<String>> _runMcpEntrypoint(
     await answered.future.timeout(const Duration(minutes: 3));
   } on TimeoutException {
     fail(
-      'bin/zfa_mcp.dart answered ${replies.length} of $expected messages; '
+      'bin/zfa.dart mcp answered ${replies.length} of $expected messages; '
       'stderr: ${stderrLines.join(' | ')}',
     );
   } finally {
@@ -371,4 +401,23 @@ class _ExplodingRegistry extends PluginRegistry {
   @override
   List<ZuraffaCodegenPlugin> get plugins =>
       throw StateError('registry exploded');
+}
+
+/// A VM connection that records whether the server released it.
+final class _ClosingVm implements XrayVmConnection {
+  bool closed = false;
+
+  @override
+  Future<List<XrayVmLibrary>> libraries() async => const <XrayVmLibrary>[];
+
+  @override
+  Future<String> evaluateString({
+    required XrayVmLibrary library,
+    required String expression,
+  }) async => throw UnsupportedError('no evaluate in this fake');
+
+  @override
+  Future<void> close() async {
+    closed = true;
+  }
 }

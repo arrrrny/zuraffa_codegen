@@ -4,25 +4,25 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/mcp/capabilities/arch_capability.dart';
-import 'package:zuraffa_codegen/src/mcp/mcp_codegen_server.dart';
+import 'package:zuraffa_codegen/src/mcp/zfa_mcp_server.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_bridge/xray_bridge_handlers.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_bridge/xray_diff.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
 
 void main() {
-  group('McpCodegenServer tools/list (#46)', () {
+  group('ZfaMcpServer tools/list (#46)', () {
     test('initialize negotiates the protocol version', () async {
-      final server = McpCodegenServer();
+      final server = ZfaMcpServer();
 
       final response = (await server.handle({
         'jsonrpc': '2.0',
         'id': 1,
         'method': 'initialize',
-        'params': {'protocolVersion': kMcpCodegenProtocolVersion},
+        'params': {'protocolVersion': kZfaMcpProtocolVersion},
       }))!;
 
       final result = response['result'] as Map<String, Object?>;
-      expect(result['protocolVersion'], kMcpCodegenProtocolVersion);
+      expect(result['protocolVersion'], kZfaMcpProtocolVersion);
       expect(
         (result['capabilities'] as Map<String, Object?>)['tools'],
         isA<Map<String, Object?>>(),
@@ -30,7 +30,7 @@ void main() {
     });
 
     test('a notification (no id) is not answered', () async {
-      final server = McpCodegenServer();
+      final server = ZfaMcpServer();
 
       final response = await server.handle({
         'jsonrpc': '2.0',
@@ -41,7 +41,7 @@ void main() {
     });
 
     test('tools/list advertises every v8 codegen and Xray tool', () async {
-      final server = McpCodegenServer();
+      final server = ZfaMcpServer();
 
       final response = (await server.handle({
         'jsonrpc': '2.0',
@@ -75,7 +75,7 @@ void main() {
     });
 
     test('every advertised tool carries an object input schema', () async {
-      final server = McpCodegenServer();
+      final server = ZfaMcpServer();
 
       final response = (await server.handle({
         'jsonrpc': '2.0',
@@ -94,7 +94,7 @@ void main() {
     });
 
     test('an unknown method yields method-not-found', () async {
-      final server = McpCodegenServer();
+      final server = ZfaMcpServer();
 
       final response = (await server.handle({
         'jsonrpc': '2.0',
@@ -107,7 +107,7 @@ void main() {
     });
 
     test('an unknown tool name yields a tool error result', () async {
-      final server = McpCodegenServer();
+      final server = ZfaMcpServer();
 
       final response = (await server.handle({
         'jsonrpc': '2.0',
@@ -125,7 +125,7 @@ void main() {
     test(
       'a capability that throws ArgumentError is an isError result',
       () async {
-        final server = McpCodegenServer(
+        final server = ZfaMcpServer(
           capabilities: [
             _ThrowingCapability(error: ArgumentError('bad argument')),
           ],
@@ -141,7 +141,7 @@ void main() {
     test(
       'a capability that throws FormatException is an isError result',
       () async {
-        final server = McpCodegenServer(
+        final server = ZfaMcpServer(
           capabilities: [
             _ThrowingCapability(error: const FormatException('bad format')),
           ],
@@ -155,7 +155,7 @@ void main() {
     );
   });
 
-  group('McpCodegenServer transports (#46)', () {
+  group('ZfaMcpServer transports (#46)', () {
     test('serve answers one request line and skips a blank line', () async {
       final controller = StreamController<List<int>>();
       final chunks = <List<int>>[];
@@ -183,7 +183,7 @@ void main() {
     test(
       'handleHttp returns JSON for a request and null for a notification',
       () async {
-        final server = McpCodegenServer();
+        final server = ZfaMcpServer();
 
         final answered = await handleHttp(
           server,
@@ -199,11 +199,27 @@ void main() {
         expect(notification, isNull);
       },
     );
+
+    test('serve closes the X-Ray connection when the session ends', () async {
+      final connection = _FakeXrayVm(() => '{}');
+      final controller = StreamController<List<int>>();
+      final sink = IOSink(controller);
+      controller.stream.listen((_) {});
+
+      await serve(
+        input: Stream<List<int>>.empty(),
+        output: sink,
+        xray: XrayVmBridge(connection: connection),
+      );
+      await sink.close();
+
+      expect(connection.closed, isTrue);
+    });
   });
 
-  group('McpCodegenServer codegen tools (#46)', () {
+  group('ZfaMcpServer codegen tools (#46)', () {
     test('zfa_entity_create returns the planned entity files', () async {
-      final server = McpCodegenServer();
+      final server = ZfaMcpServer();
 
       final result = await _call(server, 'zfa_entity_create', {
         'name': 'Product',
@@ -221,7 +237,7 @@ void main() {
     });
 
     test('zfa_service_create names the capability service', () async {
-      final server = McpCodegenServer();
+      final server = ZfaMcpServer();
 
       final decoded = _text(
         await _call(server, 'zfa_service_create', {
@@ -234,7 +250,7 @@ void main() {
     });
 
     test('zfa_provider_create carries driver and capability', () async {
-      final server = McpCodegenServer();
+      final server = ZfaMcpServer();
 
       final decoded = _text(
         await _call(server, 'zfa_provider_create', {
@@ -248,7 +264,7 @@ void main() {
     });
 
     test('zfa_make plans a whole architecture stack', () async {
-      final server = McpCodegenServer();
+      final server = ZfaMcpServer();
 
       final decoded = _text(
         await _call(server, 'zfa_make', {
@@ -272,7 +288,7 @@ void main() {
     });
 
     test('zfa_build runs the default registry plan', () async {
-      final server = McpCodegenServer();
+      final server = ZfaMcpServer();
 
       final decoded = _text(await _call(server, 'zfa_build', {}));
 
@@ -283,7 +299,7 @@ void main() {
     test(
       'zfa_skin_vocabulary lists the registered UiNode vocabulary',
       () async {
-        final server = McpCodegenServer();
+        final server = ZfaMcpServer();
 
         final decoded = _text(await _call(server, 'zfa_skin_vocabulary', {}));
 
@@ -293,7 +309,7 @@ void main() {
     );
 
     test('an invalid argument is a tool error, never a crash', () async {
-      final server = McpCodegenServer();
+      final server = ZfaMcpServer();
 
       final result = await _call(server, 'zfa_entity_create', {});
 
@@ -301,9 +317,9 @@ void main() {
     });
   });
 
-  group('McpCodegenServer proof + mutation tools (#46)', () {
+  group('ZfaMcpServer proof + mutation tools (#46)', () {
     test('zfa_proof_verify reports a passing proof for a clean plan', () async {
-      final server = McpCodegenServer();
+      final server = ZfaMcpServer();
 
       final decoded = _text(
         await _call(server, 'zfa_proof_verify', {
@@ -325,7 +341,7 @@ void main() {
     test(
       'zfa_mutation_gate reports the pairing verdict without a VM',
       () async {
-        final server = McpCodegenServer();
+        final server = ZfaMcpServer();
 
         final decoded = _text(
           await _call(server, 'zfa_mutation_gate', {'repoRoot': '.'}),
@@ -338,11 +354,11 @@ void main() {
     );
   });
 
-  group('McpCodegenServer Xray tools (#46)', () {
+  group('ZfaMcpServer Xray tools (#46)', () {
     test(
       'without a bridge the Xray tools answer an actionable error',
       () async {
-        final server = McpCodegenServer();
+        final server = ZfaMcpServer();
 
         final result = await _call(server, 'xray_query_store', {
           'store': 'Product',
@@ -354,7 +370,7 @@ void main() {
     );
 
     test('xray_query_store returns the live records the app reports', () async {
-      final server = McpCodegenServer(
+      final server = ZfaMcpServer(
         xray: XrayVmBridge(
           connection: _FakeXrayVm(
             () => jsonEncode({
@@ -384,7 +400,7 @@ void main() {
     });
 
     test('xray_dispatch_intent reports the app verdict', () async {
-      final server = McpCodegenServer(
+      final server = ZfaMcpServer(
         xray: XrayVmBridge(
           connection: _FakeXrayVm(
             () => jsonEncode({
@@ -408,7 +424,7 @@ void main() {
     });
 
     test('xray_tree returns the live widget tree the app reports', () async {
-      final server = McpCodegenServer(
+      final server = ZfaMcpServer(
         xray: XrayVmBridge(
           connection: _FakeXrayVm(
             () => jsonEncode({
@@ -432,7 +448,7 @@ void main() {
     });
 
     test('xray_diff compares two live trees the app reports', () async {
-      final server = McpCodegenServer(
+      final server = ZfaMcpServer(
         xray: XrayVmBridge(
           connection: _FakeXrayVm(
             () => jsonEncode({
@@ -491,7 +507,7 @@ void main() {
 
 /// Calls [server] with one `tools/call` and returns the tool result map.
 Future<Map<String, Object?>> _call(
-  McpCodegenServer server,
+  ZfaMcpServer server,
   String name,
   Map<String, Object?> arguments,
 ) async {
@@ -539,6 +555,8 @@ final class _FakeXrayVm implements XrayVmConnection {
 
   final String Function() answer;
 
+  bool closed = false;
+
   @override
   Future<List<XrayVmLibrary>> libraries() async => const [
     XrayVmLibrary(id: 'libs/1', uri: 'package:app/src/zfa_xray.dart'),
@@ -549,4 +567,9 @@ final class _FakeXrayVm implements XrayVmConnection {
     required XrayVmLibrary library,
     required String expression,
   }) async => answer();
+
+  @override
+  Future<void> close() async {
+    closed = true;
+  }
 }

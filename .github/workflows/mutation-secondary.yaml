@@ -72,7 +72,7 @@ jobs:
     outputs:
       files: ${{ steps.list.outputs.files }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - id: list
         env:
           MANIFEST: ${{ needs.select.outputs.manifest }}
@@ -103,9 +103,9 @@ jobs:
       matrix:
         file: ${{ fromJson(needs.plan.outputs.files) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: dart-lang/setup-dart@v1
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: ${{ env.dart_sdk_version }}
 
@@ -123,7 +123,7 @@ jobs:
 
       - name: Upload the sweep report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mutation-secondary-${{ strategy.job-index }}
           path: mutation-secondary-out/

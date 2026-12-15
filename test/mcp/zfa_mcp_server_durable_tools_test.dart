@@ -68,6 +68,16 @@ void main() {
           'zfa_generate_usecase',
           'zfa_generate_bootstrap',
           'zfa_proof_check',
+          'zfa_make',
+          'zfa_build',
+          'zfa_skin_vocabulary',
+          'zfa_entity_create',
+          'zfa_service_create',
+          'zfa_provider_create',
+          'zfa_proof_verify',
+          'zfa_mutation_gate',
+          'xray_tree',
+          'xray_diff',
         ]);
       },
     );
@@ -443,6 +453,120 @@ ZfaTask<Object?, Object?> buildBadTask(Object? input) => ZfaTask<Object?, Object
 
         expect(result['isError'], isTrue);
         expect(structured(result)['code'], 'project_not_found');
+      },
+    );
+  });
+
+  group('outputPath confinement', () {
+    Future<Map<String, Object?>> generate(
+      String outputPath,
+    ) => callTool(30, 'zfa_generate_usecase', {
+      'name': 'FetchOrder',
+      'inputType': 'FetchOrderInput',
+      'outputType': 'Order',
+      'imports': <String>['../entities/order.dart'],
+      'dependencies': <Object?>[
+        <String, Object?>{'type': 'OrderRepository', 'name': 'orderRepository'},
+      ],
+      'executeExpression': 'orderRepository.findById(input.orderId, context)',
+      'outputPath': outputPath,
+    });
+
+    test(
+      'refuses a relative outputPath that escapes the working directory',
+      () async {
+        final escaped = File(
+          p.join(
+            sandbox.parent.path,
+            'escaped_${p.basename(sandbox.path)}.g.dart',
+          ),
+        );
+        if (await escaped.exists()) await escaped.delete();
+        final result = await generate('../${p.basename(escaped.path)}');
+
+        expect(result['isError'], isTrue);
+        expect(result['content'].toString(), contains('outside'));
+        expect(await escaped.exists(), isFalse);
+      },
+    );
+
+    test(
+      'refuses an absolute outputPath outside the working directory',
+      () async {
+        final outside = File(
+          p.join(
+            sandbox.parent.path,
+            'absolute_${p.basename(sandbox.path)}.g.dart',
+          ),
+        );
+        if (await outside.exists()) await outside.delete();
+        final result = await generate(outside.path);
+
+        expect(result['isError'], isTrue);
+        expect(await outside.exists(), isFalse);
+      },
+    );
+
+    test('refuses an outputPath that escapes through a symlink', () async {
+      final outside = await Directory.systemTemp.createTemp('zfa_mcp_outside_');
+      addTearDown(() async {
+        if (await outside.exists()) await outside.delete(recursive: true);
+      });
+      await Link(p.join(sandbox.path, 'escape')).create(outside.path);
+
+      final result = await generate('escape/linked_use_case.g.dart');
+
+      expect(result['isError'], isTrue);
+      expect(
+        await File(p.join(outside.path, 'linked_use_case.g.dart')).exists(),
+        isFalse,
+      );
+    });
+
+    test(
+      'refuses an outputPath through more than 40 chained symlinks',
+      () async {
+        final outside = await Directory.systemTemp.createTemp(
+          'zfa_mcp_outside_',
+        );
+        addTearDown(() async {
+          if (await outside.exists()) await outside.delete(recursive: true);
+        });
+        // 41 chained links: the depth cap must refuse rather than return the
+        // unresolved path and let the write follow the 41st link out.
+        var target = outside.path;
+        for (var index = 0; index < 41; index++) {
+          final link = p.join(sandbox.path, 'chain_$index');
+          await Link(link).create(target);
+          target = link;
+        }
+
+        final result = await generate('chain_40/linked_use_case.g.dart');
+
+        expect(result['isError'], isTrue);
+        expect(result['content'].toString(), contains('chained symlinks'));
+        expect(
+          await File(p.join(outside.path, 'linked_use_case.g.dart')).exists(),
+          isFalse,
+        );
+      },
+    );
+
+    test(
+      'writes an in-bounds outputPath and answers its absolute path',
+      () async {
+        final result = await generate('lib/domain/usecases/fetch_order.g.dart');
+
+        expect(result['isError'], isFalse);
+        final writtenPath = structured(result)['writtenPath']! as String;
+        expect(
+          writtenPath,
+          p.join(
+            await sandbox.resolveSymbolicLinks(),
+            'lib/domain/usecases/fetch_order.g.dart',
+          ),
+        );
+        expect(await File(writtenPath).exists(), isTrue);
       },
     );
   });

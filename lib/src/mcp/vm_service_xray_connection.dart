@@ -117,8 +117,13 @@ final class VmServiceXrayConnection implements XrayVmConnection {
     required String dartUri,
     this.connectTimeout = const Duration(seconds: 10),
     @visibleForTesting vm.VmService? service,
-  }) : dartUri = dartUri.trim(),
-       _service = service;
+  }) : dartUri = dartUri.trim() {
+    final seeded = service;
+    if (seeded != null) {
+      _service = seeded;
+      _watch(seeded);
+    }
+  }
 
   /// The VM service URI as the app printed it.
   final String dartUri;
@@ -129,6 +134,7 @@ final class VmServiceXrayConnection implements XrayVmConnection {
   vm.VmService? _service;
   String? _isolateId;
   List<XrayVmLibrary>? _libraries;
+  Future<vm.VmService>? _connecting;
 
   @override
   Future<List<XrayVmLibrary>> libraries() async {
@@ -258,7 +264,12 @@ final class VmServiceXrayConnection implements XrayVmConnection {
     return answer;
   }
 
+  /// Whether a VM service connection is currently held (test-visible).
+  @visibleForTesting
+  bool get isAttached => _service != null;
+
   /// Releases the VM service connection, if one was opened.
+  @override
   Future<void> close() async {
     final service = _service;
     _service = null;
@@ -271,14 +282,44 @@ final class VmServiceXrayConnection implements XrayVmConnection {
     }
   }
 
-  Future<vm.VmService> _attach() async {
+  /// Forgets [service] the moment its socket is gone.
+  ///
+  /// A disconnected service stays usable-looking (`_service != null`) and
+  /// every later RPC fails on the dead socket forever, so the state is
+  /// cleared on `onDone` and the next call re-attaches from [dartUri].
+  void _watch(vm.VmService service) {
+    service.onDone.then(
+      (_) => _forget(service),
+      onError: (Object _) => _forget(service),
+    );
+  }
+
+  void _forget(vm.VmService service) {
+    // A close() that already dropped it (or a reconnect that installed a new
+    // service) must not be undone by a late onDone of the old one.
+    if (!identical(_service, service)) return;
+    _service = null;
+    _isolateId = null;
+    _libraries = null;
+  }
+
+  Future<vm.VmService> _attach() {
     final connected = _service;
-    if (connected != null) return connected;
+    if (connected != null) return Future.value(connected);
+    // Single flight: two concurrent callers that both see _service == null
+    // would otherwise open two sockets, and the second assignment would orphan
+    // the first (never disposed). Every caller awaits the same connect, and
+    // the field is cleared on completion so a failure retries next time.
+    return _connecting ??= _connect().whenComplete(() => _connecting = null);
+  }
+
+  Future<vm.VmService> _connect() async {
     final wsUri = _webSocketUri();
     try {
       final service = await vm_io
           .vmServiceConnectUri(wsUri.toString())
           .timeout(connectTimeout);
+      _watch(service);
       return _service = service;
     } on TimeoutException {
       throw ZfaMisuseError(
