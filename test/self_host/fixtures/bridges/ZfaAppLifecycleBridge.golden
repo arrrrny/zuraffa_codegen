@@ -78,13 +78,24 @@ final class _ZfaAppLifecycleBridgeState extends State<ZfaAppLifecycleBridge> {
   }
 
   Future<AppExitResponse> _onExitRequested() async {
-    final onExitRequested = widget.onExitRequested;
-    final allowed = onExitRequested == null ? true : await onExitRequested();
-    if (!allowed) {
+    try {
+      final onExitRequested = widget.onExitRequested;
+      final allowed = onExitRequested == null ? true : await onExitRequested();
+      if (!allowed) {
+        return AppExitResponse.cancel;
+      }
+      await widget.bootstrap.dispose();
+      return AppExitResponse.exit;
+    } on Object catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'zuraffa_flutter',
+        ),
+      );
       return AppExitResponse.cancel;
     }
-    await widget.bootstrap.dispose();
-    return AppExitResponse.exit;
   }
 
   @override

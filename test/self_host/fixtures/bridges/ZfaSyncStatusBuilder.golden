@@ -67,6 +67,29 @@ final class _ZfaSyncStatusBuilderState<T extends ZorphyEntityBase<K>, K>
   }
 
   @override
+  void didUpdateWidget(ZfaSyncStatusBuilder<T, K> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.outbox, widget.outbox) &&
+        identical(oldWidget.worker, widget.worker) &&
+        oldWidget.interval == widget.interval) {
+      return;
+    }
+    _timer?.cancel();
+    _timer = null;
+    _stopEnqueued?.call();
+    _stopEnqueued = null;
+    _stopConflict?.call();
+    _stopConflict = null;
+    _stopEnqueued = widget.outbox.onEnqueued(_refresh);
+    final worker = widget.worker;
+    if (worker != null) {
+      _stopConflict = worker.onConflict((_) => _refresh());
+    }
+    _refresh();
+    _timer = Timer.periodic(widget.interval, (_) => _refresh());
+  }
+
+  @override
   void dispose() {
     _timer?.cancel();
     _timer = null;

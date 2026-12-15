@@ -1317,13 +1317,24 @@ try {
             returns: _type('Future', [_flutter('AppExitResponse')]),
             async: true,
             body: Code('''
-final onExitRequested = widget.onExitRequested;
-final allowed = onExitRequested == null ? true : await onExitRequested();
-if (!allowed) {
+try {
+  final onExitRequested = widget.onExitRequested;
+  final allowed = onExitRequested == null ? true : await onExitRequested();
+  if (!allowed) {
+    return AppExitResponse.cancel;
+  }
+  await widget.bootstrap.dispose();
+  return AppExitResponse.exit;
+} on Object catch (error, stack) {
+  FlutterError.reportError(
+    FlutterErrorDetails(
+      exception: error,
+      stack: stack,
+      library: 'zuraffa_flutter',
+    ),
+  );
   return AppExitResponse.cancel;
 }
-await widget.bootstrap.dispose();
-return AppExitResponse.exit;
 '''),
           ),
           _method(
@@ -1819,6 +1830,33 @@ _timer = Timer.periodic(widget.interval, (_) => _refresh());
 '''),
           ),
           _method(
+            'didUpdateWidget',
+            returns: refer('void'),
+            override: true,
+            required: [_param('oldWidget', widgetType)],
+            body: Code('''
+super.didUpdateWidget(oldWidget);
+if (identical(oldWidget.outbox, widget.outbox) &&
+    identical(oldWidget.worker, widget.worker) &&
+    oldWidget.interval == widget.interval) {
+  return;
+}
+_timer?.cancel();
+_timer = null;
+_stopEnqueued?.call();
+_stopEnqueued = null;
+_stopConflict?.call();
+_stopConflict = null;
+_stopEnqueued = widget.outbox.onEnqueued(_refresh);
+final worker = widget.worker;
+if (worker != null) {
+  _stopConflict = worker.onConflict((_) => _refresh());
+}
+_refresh();
+_timer = Timer.periodic(widget.interval, (_) => _refresh());
+'''),
+          ),
+          _method(
             'dispose',
             returns: refer('void'),
             override: true,
@@ -2241,7 +2279,12 @@ return PlatformMenu(
 return PlatformMenuBar(
   menus: [
     for (final entry in entries)
-      PlatformMenu(label: entry.label, menus: [entry.toPlatform()]),
+      PlatformMenu(
+        label: entry.label,
+        menus: entry.items.isEmpty
+            ? [entry.toPlatform()]
+            : [for (final item in entry.items) item.toPlatform()],
+      ),
   ],
   child: child,
 );
