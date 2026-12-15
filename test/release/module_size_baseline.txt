@@ -12,5 +12,5 @@ lib/src/self_host/flutter_bridges.dart	2894
 lib/src/self_host/persistence_factory.dart	1562
 lib/src/self_host/sync_factory.dart	2015
 lib/src/self_host/testing_factory.dart	2049
-lib/src/self_host/zuraffa_package_emitter.dart	899
+lib/src/self_host/zuraffa_package_emitter.dart	935
 lib/tdd_verify.dart	960
