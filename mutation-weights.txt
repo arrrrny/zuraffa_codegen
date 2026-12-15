@@ -26,7 +26,9 @@ lib/src/core/builder/factories/durable_specs.dart 34
 lib/src/core/builder/factories/durable_usecase_factory.dart 67
 lib/src/core/builder/factories/identity_expression_inspector.dart 31
 lib/src/core/builder/factories/repository_factory.dart 6
+lib/src/core/builder/factories/route_deep_link_buffer.dart 1
 lib/src/core/builder/factories/route_factory.dart 30
+lib/src/core/builder/factories/route_navigation_adapter.dart 2
 lib/src/core/builder/factories/service_factory.dart 2
 lib/src/core/builder/factories/store_binding_factory.dart 36
 lib/src/core/builder/factories/usecase_ast_emitter.dart 31
@@ -99,6 +101,7 @@ lib/src/plugins/entity_descriptor.dart 14
 lib/src/plugins/form/form_plugin.dart 22
 lib/src/plugins/i18n/i18n_plugin.dart 51
 lib/src/plugins/migrate/upcaster_emitter.dart 5
+lib/src/plugins/migrate/v7_to_v8_models.dart 3
 lib/src/plugins/mock/mock_plugin.dart 40
 lib/src/plugins/module/module_plugin.dart 12
 lib/src/plugins/package/package_plugin.dart 11
