@@ -34,7 +34,13 @@ void main() {
           'outputPath': 'lib/domain/order_checkout.g.dart',
         }, 'final class OrderCheckout {}');
         expect(written, isNotNull);
-        expect(p.isWithin(root.path, written!), isTrue);
+        // The writer answers a resolved path, so compare against a resolved
+        // root: on macOS the temp directory sits under `/var`, a symlink to
+        // `/private/var`, and the unresolved spelling is not a prefix of it.
+        expect(
+          p.isWithin(Directory(root.path).resolveSymbolicLinksSync(), written!),
+          isTrue,
+        );
         expect(
           File(written).readAsStringSync(),
           'final class OrderCheckout {}',
