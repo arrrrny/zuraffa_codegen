@@ -1,0 +1,180 @@
+/// The module-size ceiling gate.
+///
+/// A generator file that grows past a few hundred lines stops being reviewable
+/// as one unit: its emitters, its helpers and its contracts blur into a single
+/// diff surface. This gate puts a hard ceiling on every hand-written source
+/// under `lib/` and records the files already over it in
+/// `test/release/module_size_baseline.txt`.
+///
+/// The baseline is a ratchet, exactly like the mutation backlog
+/// (`mutationBacklogBudget` in `mutation_scope_inventory_test.dart`):
+///
+///  * a file not in the baseline must stay at or below [moduleSizeCeiling];
+///  * a baseline entry records the file's exact line count, so the file can
+///    neither grow (that raises the number) nor shrink without the entry being
+///    lowered in the same change (an unbanked gain is a gain the ratchet
+///    forgets);
+///  * a file that fits the ceiling must leave the baseline;
+///  * [moduleSizeBacklogBudget] is the summed excess the baseline may hold, so
+///    ANY entry edit moves it too — raising it is a reviewed decision with a
+///    reason in the PR body, lowering it is the reward of a decomposition.
+///
+/// Generated parts (`*.g.dart`, `*.zfa.dart`, `*.zorphy.dart`) are builder
+/// output, not hand-written modules, and are exempt.
+library;
+
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+/// The maximum line count a hand-written source under `lib/` may reach.
+const int moduleSizeCeiling = 600;
+
+/// The summed excess over [moduleSizeCeiling] the recorded backlog may hold.
+///
+/// The ratchet: it only moves DOWN. A decomposition that lowers a file's size
+/// lowers this constant in the same change; a new or grown entry cannot land
+/// without raising it here, which a reviewer sees in the diff.
+const int moduleSizeBacklogBudget = 13834;
+
+/// The recorded backlog: `<path><TAB><lines>` per line, sorted by path.
+const String _baselinePath = 'test/release/module_size_baseline.txt';
+
+/// The three suffixes the builders emit in place (`build_to: source`).
+final RegExp _generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
+
+/// The `wc -l` line count of [source]: newline count, plus one for a final
+/// unterminated line.
+int lineCount(String source) {
+  if (source.isEmpty) return 0;
+  final newlines = '\n'.allMatches(source).length;
+  return source.endsWith('\n') ? newlines : newlines + 1;
+}
+
+/// Every hand-written source under `lib/`, with its line count.
+Map<String, int> measureLib() {
+  final sizes = <String, int>{};
+  for (final entity in Directory('lib').listSync(recursive: true)) {
+    if (entity is! File) continue;
+    final path = p.posix.joinAll(p.split(p.relative(entity.path)));
+    if (!path.endsWith('.dart') || _generatedPart.hasMatch(path)) continue;
+    sizes[path] = lineCount(entity.readAsStringSync());
+  }
+  return sizes;
+}
+
+/// The recorded backlog, parsed from [_baselinePath].
+///
+/// Blank lines and `#` comments are skipped. A malformed line is left out
+/// here and named by the format test below, so a hand-edited baseline fails
+/// with its own text instead of crashing `main()` with a `RangeError` /
+/// `FormatException`.
+Map<String, int> readBaseline() {
+  final file = File(_baselinePath);
+  if (!file.existsSync()) return <String, int>{};
+  final entries = <String, int>{};
+  for (final line in file.readAsLinesSync()) {
+    if (line.trim().isEmpty || line.trimLeft().startsWith('#')) continue;
+    final fields = line.split('\t');
+    final lines = fields.length == 2 ? int.tryParse(fields[1]) : null;
+    if (lines == null) continue;
+    entries[fields[0]] = lines;
+  }
+  return entries;
+}
+
+void main() {
+  final sizes = measureLib();
+  final baseline = readBaseline();
+
+  group('module-size ceiling', () {
+    test('every hand-written source outside the baseline fits the ceiling', () {
+      final over =
+          sizes.entries
+              .where((e) => e.value > moduleSizeCeiling)
+              .where((e) => !baseline.containsKey(e.key))
+              .map((e) => '${e.key}: ${e.value} lines')
+              .toList()
+            ..sort();
+      expect(
+        over,
+        isEmpty,
+        reason:
+            'a new module over $moduleSizeCeiling lines must be decomposed, '
+            'not added to $_baselinePath',
+      );
+    });
+
+    test('every baseline entry is a real file still over the ceiling', () {
+      for (final entry in baseline.entries) {
+        expect(
+          sizes.containsKey(entry.key),
+          isTrue,
+          reason: '${entry.key} is in the baseline but no longer exists',
+        );
+        expect(
+          sizes[entry.key],
+          greaterThan(moduleSizeCeiling),
+          reason:
+              '${entry.key} now fits the $moduleSizeCeiling-line ceiling and '
+              'must leave $_baselinePath',
+        );
+      }
+    });
+
+    test('every baseline entry records the exact current size', () {
+      for (final entry in baseline.entries) {
+        expect(
+          sizes[entry.key],
+          entry.value,
+          reason:
+              '${entry.key} is recorded at ${entry.value} lines; a change to '
+              'its size must be banked in $_baselinePath (and in '
+              'moduleSizeBacklogBudget) in the same PR',
+        );
+      }
+    });
+
+    test('the backlog is exactly the recorded budget', () {
+      final excess = baseline.values.fold<int>(
+        0,
+        (sum, lines) => sum + (lines - moduleSizeCeiling),
+      );
+      expect(
+        excess,
+        moduleSizeBacklogBudget,
+        reason:
+            'the summed excess over the ceiling is the ratchet budget: lower '
+            'moduleSizeBacklogBudget when a decomposition lands, and raise it '
+            'only with a reviewed reason',
+      );
+    });
+
+    test('the baseline is sorted and holds no duplicate path', () {
+      final lines = File(_baselinePath)
+          .readAsLinesSync()
+          .where((line) => line.trim().isNotEmpty)
+          .toList();
+      final paths = lines.map((line) => line.split('\t').first).toList();
+      expect(paths.toSet().length, paths.length, reason: 'duplicate entry');
+      final sorted = [...paths]..sort();
+      expect(paths, sorted, reason: 'the baseline is sorted by path');
+    });
+
+    test('every baseline line is <path><TAB><lines>', () {
+      final file = File(_baselinePath);
+      if (!file.existsSync()) return;
+      for (final line in file.readAsLinesSync()) {
+        if (line.trim().isEmpty || line.trimLeft().startsWith('#')) continue;
+        final fields = line.split('\t');
+        expect(fields.length, 2, reason: 'malformed baseline line: $line');
+        expect(
+          int.tryParse(fields[1]),
+          isNotNull,
+          reason: 'malformed baseline line: $line',
+        );
+      }
+    });
+  });
+}

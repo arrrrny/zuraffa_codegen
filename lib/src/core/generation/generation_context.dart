@@ -109,7 +109,7 @@ class GenerationContext {
     try {
       final decoded = loadYaml(files.readSync('pubspec.yaml'));
       return decoded is YamlMap ? decoded : null;
-    } catch (_) {
+    } on Object catch (_) {
       return null;
     }
   }
