@@ -136,12 +136,17 @@ void main() {
 }
 
 /// The newest cached `zuraffa_ui` on the major line [zuraffaCoreVersion]
-/// resolves, or `null` when the pub cache holds none.
+/// resolves that still carries the `testing.dart` surface the emitted test
+/// imports, or `null` when the pub cache holds none.
 ///
 /// This package is pure Dart and cannot declare the Flutter renderer, so
 /// `package_config.json` has no `zuraffa_ui` entry: the pub cache is the one
 /// declared location the gate can read it from. Filtering on the kernel's
-/// major keeps the analyzed renderer and kernel on the same line.
+/// major keeps the analyzed renderer and kernel on the same line, and the
+/// `testing.dart` check keeps the gate analyzing against a renderer that
+/// actually exposes `pumpUiScreen` / `byContractId` / `expectContractVisible`
+/// — `8.0.0-dev.37` retired the testing surface, and analyzing the emitted
+/// test against it fails on the renderer's own removal, not on the emitter.
 Directory? _cachedZuraffaUiRoot() {
   final coreVersion = zuraffaCoreVersion();
   if (coreVersion == null) return null;
@@ -164,6 +169,7 @@ Directory? _cachedZuraffaUiRoot() {
       continue;
     }
     if (version.major != major) continue;
+    if (!File(p.join(entry.path, 'lib', 'testing.dart')).existsSync()) continue;
     if (best == null || version > best) {
       best = version;
       bestRoot = entry;

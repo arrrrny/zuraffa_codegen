@@ -255,7 +255,12 @@ List<String> _planLines(
   for (final plugin in registry.plugins) {
     dependsById[plugin.id] = plugin.dependsOn;
     for (final capability in plugin.provides) {
-      providerByCapability[capability] = plugin.id;
+      // A shared capability (ui) has several providers and they compose for
+      // ordering, but a synthesized dependency is ONE concrete step: the
+      // first registered provider is the primary one (controller before
+      // tui), so a view's closure keeps its controller -> state -> entity
+      // chain instead of being hijacked by the last ui provider.
+      providerByCapability.putIfAbsent(capability, () => plugin.id);
     }
   }
 

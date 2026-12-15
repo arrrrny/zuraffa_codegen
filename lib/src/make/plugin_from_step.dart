@@ -16,8 +16,10 @@ import '../core/ast/entity_field_resolver.dart';
 import '../core/builder/factories/store_binding_factory.dart';
 import '../core/builder/factories/usecase_factory.dart';
 import '../core/builder/patterns/common_patterns.dart';
+import '../core/builder/patterns/form_patterns.dart';
 import '../core/builder/patterns/i18n_patterns.dart';
 import '../core/builder/patterns/service_patterns.dart';
+import '../core/builder/patterns/theme_patterns.dart';
 import '../core/builder/patterns/usecase_patterns.dart';
 import '../core/builder/patterns/vpc_patterns.dart';
 import '../core/builder/shared/entity_key.dart';
@@ -33,6 +35,7 @@ import '../plugins/dynamic_ui/dynamic_ui_spec.dart';
 import '../plugins/di/di_plugin.dart';
 import '../plugins/entity/entity_plugin.dart';
 import '../plugins/entity_descriptor.dart';
+import '../plugins/form/form_plugin.dart';
 import '../plugins/i18n/i18n_plugin.dart';
 import '../plugins/mock/mock_plugin.dart';
 import '../plugins/module/module_plugin.dart';
@@ -46,10 +49,13 @@ import '../plugins/repository/repository_plugin.dart';
 import '../plugins/route/route_plugin.dart';
 import '../plugins/service/service_plugin.dart';
 import '../plugins/skeleton/skeleton_plugin.dart';
+import '../plugins/skin/skin_plugin.dart';
 import '../plugins/sqlite/sqlite_plugin.dart';
 import '../plugins/state/state_plugin.dart';
 import '../plugins/strategy/strategy_plugin.dart';
 import '../plugins/sync/sync_plugin.dart';
+import '../plugins/theme/theme_plugin.dart';
+import '../plugins/tui/tui_plugin.dart';
 import '../plugins/usecase/usecase_plugin.dart';
 import '../plugins/view/view_plugin.dart';
 import 'make_step.dart';
@@ -171,6 +177,14 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
       return DynamicUiPlugin(spec: _dynamicUiSpec(step));
     case 'test':
       return PresentationTestPlugin(spec: _presentationTestSpec(step));
+    case 'form':
+      return FormPlugin(spec: FormSpec(entity: _requireTarget(step)));
+    case 'skin':
+      return SkinPlugin();
+    case 'theme':
+      return ThemePlugin(spec: const ThemeSpec());
+    case 'tui':
+      return TuiPlugin(screen: TuiScreen(name: _requireTarget(step)));
     default:
       throw CliUsageException(
         'plugin "${step.plugin}" is not wired for `make` yet',
