@@ -4,7 +4,7 @@
   ZCG-009). Scope is the GraphQL sources not already owned by
   mutation-scope.xml (the pull-request gate) or mutation-scope-exempt.txt:
   introspection, the SDL printer, the schema parser, the cache, the
-  breaking-change differ, the type mapping and the Zorphy emitters. Every
+  breaking-change differ, the type mapping and the error-mapping config. Every
   file is listed literally: a `*` glob (or a `<target>` directory) lets a new
   file enter the sweep without a line changing in any diff (AGENTS.md rule
   13). The graded report feeds:

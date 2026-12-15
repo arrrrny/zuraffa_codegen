@@ -231,6 +231,21 @@ Set<String> ghostDeclarations({
 Set<String> unreasonedExemptions(Map<String, String> exempt) =>
     exempt.entries.where((e) => e.value.isEmpty).map((e) => e.key).toSet();
 
+/// The files a manifest set declares, with every entry resolved against the
+/// real file list.
+///
+/// A `*` glob names the files it matches, never its own text: comparing raw
+/// entry text against the exemption registry lets a glob overlap an exempt
+/// file silently, which is the state #737 promoted the eight GraphQL files out
+/// of. Literal entries resolve to themselves, so this is unchanged for them.
+Set<String> resolvedTargets(
+  Map<String, Set<String>> byManifest,
+  Iterable<String> candidates,
+) => {
+  for (final entries in byManifest.values)
+    for (final entry in entries) ...resolveManifestEntry(entry, candidates),
+};
+
 /// Files declared by more than one manifest, which the sweep would mutate twice.
 Map<String, List<String>> multiplyDeclared(
   Map<String, Set<String>> byManifest,
@@ -307,7 +322,8 @@ void main() {
     });
 
     test('no file is both swept and exempt', () {
-      final overlap = scoped.intersection(exempt.keys.toSet()).toList()
+      final resolved = resolvedTargets(byManifest, libFiles);
+      final overlap = resolved.intersection(exempt.keys.toSet()).toList()
         ..sort();
       expect(
         overlap,
@@ -319,6 +335,25 @@ void main() {
             'resolved onto exempt files without naming them (#737). Give each '
             'file exactly one owner: promote it (and delete the exemption) or '
             'narrow the manifest entry.',
+      );
+    });
+
+    test('a glob manifest entry resolves to the files it matches', () {
+      expect(
+        resolvedTargets(
+          <String, Set<String>>{
+            'mutation-x.xml': <String>{'lib/src/emitters/*.dart'},
+          },
+          <String>[
+            'lib/src/emitters/a.dart',
+            'lib/src/emitters/nested/b.dart',
+            'lib/src/other.dart',
+          ],
+        ),
+        <String>{'lib/src/emitters/a.dart'},
+        reason:
+            'A `*` stays inside one path segment, so the resolved set is what '
+            'the sweep would actually mutate.',
       );
     });
 
@@ -378,6 +413,24 @@ void main() {
               '$manifest declares no `<command group="test">` to sweep with.',
         );
       }
+    });
+
+    test('every committed scope manifest is inventoried', () {
+      final declaring = committedManifests()
+          .where(
+            (manifest) =>
+                scopedTargets(File(manifest).readAsStringSync()).isNotEmpty,
+          )
+          .toList();
+      expect(
+        manifests,
+        containsAll(declaring),
+        reason:
+            'A root `mutation-*.xml` that declares files but is missing from '
+            '`manifests` is invisible to the overlap invariant and to '
+            'multiplyDeclared: add it to the list, so its declarations are '
+            'judged like every other manifest\'s.',
+      );
     });
 
     test('every scoped cli file is graded by its own paired suite', () {
