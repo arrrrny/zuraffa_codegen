@@ -70,7 +70,7 @@ final class ZuraffaFlutterPackageEmitter {
       'repository: $_repositoryUrl',
       'environment:',
       '  sdk: $emittedSdkConstraint',
-      '  flutter: \'>=3.0.0\'',
+      '  flutter: \'$emittedFlutterConstraint\'',
       'dependencies:',
       '  flutter:',
       '    sdk: flutter',
@@ -92,6 +92,10 @@ final class ZuraffaFlutterPackageEmitter {
       // second dev dependency is declared.
       '  flutter_test:',
       '    sdk: flutter',
+      // The facade's lint rule set is package:flutter_lints: declaring it here
+      // is what lets the root `analysis_options.yaml` include it instead of
+      // hand-maintaining a copy of its rules (issue #773).
+      '  flutter_lints: ^6.0.0',
     ]);
     return '${lines.join('\n')}\n';
   }
