@@ -78,8 +78,11 @@ void main() {
         'lib/src/app/demo_app.dart',
         'lib/src/app/jsonl_durable_storage.dart',
         'lib/src/app/sqlite_durable_storage.dart',
+        'lib/src/xray/xray_test_client.dart',
+        'lib/src/xray/zfa_xray.dart',
         'pubspec.yaml',
         'test/app_smoke_test.dart',
+        'test/xray/zfa_xray_test.dart',
       ]) {
         expect(
           File(p.join(temp.path, path)).existsSync(),
@@ -87,7 +90,7 @@ void main() {
           reason: path,
         );
       }
-      expect(out.toString(), contains('wrote 6 files'));
+      expect(out.toString(), contains('wrote 9 files'));
     });
 
     test('refuses to overwrite existing files without --force', () async {
