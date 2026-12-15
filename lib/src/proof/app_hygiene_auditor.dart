@@ -7,7 +7,7 @@
 /// v7 cancellation tokens. Those shapes are the drift a code review catches
 /// today and a gate must catch tomorrow.
 ///
-/// The rules (`ZFA015`–`ZFA018`) are declared on [BoundaryRule] — one enum for
+/// The rules (`ZFA015`–`ZFA018`, `ZFA020`) are declared on [BoundaryRule] — one enum for
 /// every proof wire code and its `--> fix:` hint — and detected here:
 ///
 ///  * `ZFA015` — a hand-written class under the generated trees
@@ -20,6 +20,10 @@
 ///    resolved from a 7.x package (read from `.dart_tool/package_config.json`).
 ///  * `ZFA018` — a wall-clock or random read inside a durable phase body, the
 ///    `ZFA009` rule extended beyond `extractIdentity`.
+///  * `ZFA020` — the X-Ray seam is not release-safe: an `ext.zuraffa.*`
+///    registration or a diagnostic-state write outside an `assert` guard in
+///    the generated `zfa_xray.dart`, or any such registration in another file
+///    (a bypass of the generated seam).
 ///
 /// `.zfa/proof_allowlist.json` buys a bounded migration window: an **entry**
 /// is `path -> {reason, issue, expires}`, and an entry missing any of the three
@@ -239,6 +243,54 @@ final class AppHygieneAuditor {
         'imports "$uri" resolved from $package $version — the app must be on '
         'the v8 line',
       );
+    }
+
+    // ZFA020 — the X-Ray seam stays debug/profile-only and centralized.
+    final isXraySeam = relPath.endsWith('zfa_xray.dart');
+    final mutableTopLevel = <String>{
+      for (final declaration
+          in unit.declarations.whereType<TopLevelVariableDeclaration>())
+        if (!declaration.variables.isConst && !declaration.variables.isFinal)
+          for (final variable in declaration.variables.variables)
+            variable.name.lexeme,
+    };
+    final xrayGuard = XrayReleaseGuardFinder(
+      mutableTopLevelNames: mutableTopLevel,
+    )..collect(unit);
+    for (final registration in xrayGuard.registrations) {
+      final method = registration.method;
+      if (method != null && !method.startsWith('ext.zuraffa.')) continue;
+      // A non-literal first argument cannot be proven to name another
+      // package's extension, so it is graded where the X-Ray contract
+      // applies instead of being skipped.
+      final named = method == null
+          ? 'an extension whose name is not a literal'
+          : '"$method"';
+      if (!isXraySeam) {
+        report(
+          BoundaryRule.xrayReleaseGuard,
+          registration.offset,
+          'registers $named outside the generated zfa_xray.dart seam — '
+          'the MCP X-Ray bridge reaches the app only through that seam',
+        );
+      } else if (!registration.guarded) {
+        report(
+          BoundaryRule.xrayReleaseGuard,
+          registration.offset,
+          'registers $named without a debug/profile guard — a release '
+          'build would expose the X-Ray API',
+        );
+      }
+    }
+    if (isXraySeam) {
+      for (final offset in xrayGuard.unguardedStateWrites) {
+        report(
+          BoundaryRule.xrayReleaseGuard,
+          offset,
+          'writes X-Ray diagnostic state outside a debug/profile guard — a '
+          'release build would retain it',
+        );
+      }
     }
 
     // ZFA018 — a durable phase body reads the wall clock or a random source.

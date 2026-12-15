@@ -73,7 +73,13 @@ void main() {
       zuraffaCoreRoot: roots.zuraffaCore,
     );
 
-    _expectClean(project);
+    _expectClean(
+      project,
+      testPaths: const [
+        'test/app_smoke_test.dart',
+        'test/xray/zfa_xray_test.dart',
+      ],
+    );
   });
 
   test('the emitted app analyzes clean against the dev.34 kernel surface', () {

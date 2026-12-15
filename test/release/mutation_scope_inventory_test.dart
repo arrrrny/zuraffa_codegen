@@ -102,7 +102,14 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// A ceiling, not a target: promoting a file into a manifest lowers the real
 /// count and this constant must be lowered in the same PR. Raising it is a
 /// reviewed decision — `scripts/mutation_ratchet.sh` only ever lowers it.
-const int mutationBacklogBudget = 45;
+///
+/// Raised 45 -> 46 for `lib/src/app/xray_seam_factory.dart` (zuraffa_codegen#757):
+/// it is a pure `code_builder` emitter whose output is pinned by
+/// `test/app/xray_seam_factory_test.dart` plus the app compiles-clean gate that
+/// runs the emitted tree under `dart analyze --fatal-infos` and executes the
+/// emitted E2E suite. Sweeping its mutants would re-run that whole gate per
+/// mutant, so it is declared unswept until a cheaper grading command exists.
+const int mutationBacklogBudget = 46;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///

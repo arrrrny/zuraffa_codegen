@@ -1,7 +1,9 @@
+import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_flutter_package_emitter.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 /// The `package:zuraffa_flutter` Layer 3 emitter (ZCG-011 / issue #45).
 ///
@@ -101,6 +103,109 @@ void main() {
       // `repository` is declared, so the emitter owns this line
       // (issue #267 / zuraffa#2332).
       expect(doc['repository'], 'https://github.com/arrrrny/zuraffa_flutter');
+    });
+
+    group('pubspec floors and root test dev dependencies (issue #773)', () {
+      YamlMap pubspec() =>
+          loadYaml(emitMap(manifest)['pubspec.yaml']!) as YamlMap;
+
+      /// The Flutter releases that moved the bundled Dart line, oldest first.
+      ///
+      /// Flutter ships a bundled Dart SDK, so a Flutter floor is only
+      /// meaningful next to the Dart SDK it brings: `3.47.0` ships Dart
+      /// `3.13.0` and `3.50.0` ships Dart `3.14.0`. Add a row when a new
+      /// Flutter line moves the bundled Dart.
+      const bundledDart = {'3.47.0': '3.13.0', '3.50.0': '3.14.0'};
+
+      test('the Flutter floor never admits a Flutter below the sdk floor', () {
+        final environment = pubspec()['environment'] as YamlMap;
+        final sdk = VersionConstraint.parse(environment['sdk'] as String);
+        final flutter = VersionConstraint.parse(
+          environment['flutter'] as String,
+        );
+
+        expect(environment['flutter'], emittedFlutterConstraint);
+
+        // The floor is the lowest Flutter this constraint admits.
+        final floor = Version.parse(
+          (environment['flutter'] as String).replaceFirst('>=', ''),
+        );
+        final dart = bundledDart['$floor'];
+        expect(
+          dart,
+          isNotNull,
+          reason:
+              'Flutter $floor is not in the bundled-Dart table: record the '
+              'Dart SDK it ships before declaring it as a floor',
+        );
+        expect(
+          sdk.allows(Version.parse(dart!)),
+          isTrue,
+          reason:
+              'the emitted pubspec declares `sdk: $sdk` but `flutter: '
+              '$flutter`, and Flutter $floor ships Dart $dart: the Flutter '
+              'floor admits a Flutter that cannot satisfy the sdk floor',
+        );
+      });
+
+      test('the Flutter floor is at or above the consumer harness floor', () {
+        final environment = pubspec()['environment'] as YamlMap;
+        final flutter = VersionConstraint.parse(
+          environment['flutter'] as String,
+        );
+
+        // `zuraffa_flutter`'s `verification/pubspec.yaml` and
+        // `tools/flutter_smoke_gate.sh` declare `flutter: '>=3.47.0'`; the
+        // emitted facade must never undercut the harness that proves it.
+        expect(
+          VersionConstraint.parse('>=3.47.0').allowsAll(flutter),
+          isTrue,
+          reason:
+              '`flutter: $flutter` admits Flutter versions below the 3.47.0 '
+              'floor the consumer verification harness and smoke gate declare',
+        );
+      });
+
+      test('the root test tree declares every package it imports', () {
+        final doc = pubspec();
+        final dependencies = doc['dependencies'] as YamlMap;
+        final devDependencies = doc['dev_dependencies'] as YamlMap;
+
+        expect(
+          (devDependencies['flutter_test'] as YamlMap)['sdk'],
+          'flutter',
+          reason: 'the emitted widget suites import package:flutter_test',
+        );
+        expect(
+          devDependencies.keys,
+          contains('flutter_lints'),
+          reason:
+              'the facade is analyzed against package:flutter_lints, so the '
+              'emitter owns declaring it',
+        );
+
+        final files = emitMap(manifest);
+        final declared = <String>{
+          ...dependencies.keys.cast<String>(),
+          ...devDependencies.keys.cast<String>(),
+          doc['name'] as String,
+        };
+        files.forEach((path, content) {
+          if (!path.startsWith('test/') || !path.endsWith('.dart')) return;
+          for (final match in RegExp(
+            r'package:([a-z0-9_]+)/',
+          ).allMatches(content)) {
+            expect(
+              declared,
+              contains(match.group(1)),
+              reason:
+                  '$path imports package:${match.group(1)}/ but the emitted '
+                  'pubspec declares neither a dependency nor a dev dependency '
+                  'for it',
+            );
+          }
+        });
+      });
     });
 
     test('every emitted Dart file carries the proof.v2 provenance header', () {
