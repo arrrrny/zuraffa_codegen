@@ -666,7 +666,6 @@ final class SystemClockProvider implements ClockService {
     };
     const withoutSqlite = <PersistenceMechanism>[
       PersistenceMechanism.inMemory,
-      PersistenceMechanism.hive,
       PersistenceMechanism.fileWal,
     ];
 

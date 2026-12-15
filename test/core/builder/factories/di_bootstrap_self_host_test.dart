@@ -385,9 +385,23 @@ void main() {
               r'if \(_disposed\) \{\s+return;\s+\}\s+'
               r'_disposed = true;\s+'
               r'for \(final module in _startedModules\.reversed\) \{\s+'
-              r'try \{\s+await module\.stop\(\);\s+\} on Object \{\s+'
+              r'try \{\s+await module\.stop\(\);\s+'
+              r'\} on Object \{\s+'
               r'// Isolated: one failing stop must not skip the rest\.\s+'
-              r'\}\s+\}\s+await _closeStorage\(\);',
+              r'\}\s+\}\s+'
+              r'final closeSyncTransport = _closeSyncTransport;\s+'
+              r'if \(closeSyncTransport != null\) \{\s+'
+              r'try \{\s+await closeSyncTransport\(\);\s+'
+              r'\} on Object \{\s+'
+              r'// Isolated: a transport that fails to close must not skip\s+'
+              r'// the container adapters or the storage lock\.\s+'
+              r'\}\s+\}\s+'
+              r'for \(final adapter in _storeAdapters\) \{\s+'
+              r'try \{\s+await adapter\.dispose\(\);\s+'
+              r'\} on Object \{\s+'
+              r'// Isolated: one failing adapter must not skip the rest\.\s+'
+              r'\}\s+\}\s+'
+              r'await _closeStorage\(\);',
             ),
           ),
         );
@@ -443,24 +457,55 @@ final class ZfaContainer {
     required ZfaStore? store,
     required ZfaOutboxStorage outboxStorage,
     required ZfaReactionBus reactionBus,
+    ZfaContainer? parent,
   }) : registry = registry,
-       store = store,
+       _store = store,
        outboxStorage = outboxStorage,
-       reactionBus = reactionBus;
+       reactionBus = reactionBus,
+       parent = parent;
+
+  /// A profile-scoped child: resolves everything [parent] holds
+  /// and registers into its own overlay, so one profile's
+  /// bindings never leak into the root or a sibling profile.
+  factory ZfaContainer.child(ZfaContainer parent) {
+    return ZfaContainer(
+      registry: parent.registry,
+      store: parent.store,
+      outboxStorage: parent.outboxStorage,
+      reactionBus: parent.reactionBus,
+      parent: parent,
+    );
+  }
+
+  final ZfaContainer? parent;
 
   final ZfaTypeRegistry registry;
 
-  ZfaStore? store;
+  ZfaStore? _store;
 
   final ZfaOutboxStorage outboxStorage;
 
   final ZfaReactionBus reactionBus;
+
+  final Map<Type, Object> _services = <Type, Object>{};
 
   final Map<String, ZfaStoreAdapter<ZorphyEntityBase<Object?>>> _storeAdapters =
       <String, ZfaStoreAdapter<ZorphyEntityBase<Object?>>>{};
 
   final Map<String, ZfaSyncOutbox<ZorphyEntityBase<Object?>, Object?>>
   _syncOutboxes = <String, ZfaSyncOutbox<ZorphyEntityBase<Object?>, Object?>>{};
+
+  bool _disposed = false;
+
+  /// The store this scope resolves: its own, else the nearest
+  /// ancestor's.
+  ZfaStore? get store {
+    return _store ?? parent?.store;
+  }
+
+  void set store(ZfaStore? value) {
+    _store = value;
+  }
 
   ZfaStore requireStore() {
     if (registry.typeNames.isEmpty) {
@@ -469,11 +514,56 @@ final class ZfaContainer {
         fixHint: 'Call ZuraffaBootstrap.run before resolving the store',
       );
     }
-    return store ??= ZfaStore(registry: registry);
+    final existing = store;
+    if (existing != null) {
+      return existing;
+    }
+    final parent = this.parent;
+    if (parent != null) {
+      // A profile child never owns a store: the root store is the
+      // family one.
+      return parent.requireStore();
+    }
+    return _store = ZfaStore(registry: registry);
+  }
+
+  /// Binds [service] under its static type [T] in this scope.
+  void register<T extends Object>(T service) {
+    _services[T] = service;
+  }
+
+  /// The service bound under [T] in this scope or an ancestor,
+  /// or `null` when none is.
+  T? resolve<T extends Object>() {
+    final own = _services[T];
+    if (own is T) {
+      return own;
+    }
+    return parent?.resolve<T>();
+  }
+
+  /// The service bound under [T], or a [ZfaMisuseError].
+  T require<T extends Object>() {
+    final service = resolve<T>();
+    if (service == null) {
+      throw ZfaMisuseError(
+        'ZfaContainer has no $T service registered',
+        fixHint: 'Register it with ZfaContainer.register before resolving',
+      );
+    }
+    return service;
+  }
+
+  /// Removes this scope's binding for [T]; an ancestor's stays
+  /// visible.
+  void unregister<T extends Object>() {
+    _services.remove(T);
   }
 
   /// Registers [adapter] as the ONE adapter for its entity type.
-  registerStoreAdapter<T extends ZorphyEntityBase>(ZfaStoreAdapter<T> adapter) {
+  void registerStoreAdapter<T extends ZorphyEntityBase>(
+    ZfaStoreAdapter<T> adapter,
+  ) {
     _storeAdapters[adapter.descriptor.typeName] = adapter;
   }
 
@@ -483,12 +573,15 @@ final class ZfaContainer {
     ZorphyEntityDescriptor<T> descriptor,
   ) {
     final adapter = _storeAdapters[descriptor.typeName];
-    return adapter is ZfaStoreAdapter<T> ? adapter : null;
+    if (adapter is ZfaStoreAdapter<T>) {
+      return adapter;
+    }
+    return parent?.storeAdapter<T>(descriptor);
   }
 
   /// Registers [outbox] as the ONE sync outbox for [descriptor]'s
   /// entity type.
-  registerSyncOutbox<T extends ZorphyEntityBase<K>, K>(
+  void registerSyncOutbox<T extends ZorphyEntityBase<K>, K>(
     ZorphyEntityDescriptor<T> descriptor,
     ZfaSyncOutbox<T, K> outbox,
   ) {
@@ -501,7 +594,31 @@ final class ZfaContainer {
     ZorphyEntityDescriptor<T> descriptor,
   ) {
     final outbox = _syncOutboxes[descriptor.typeName];
-    return outbox is ZfaSyncOutbox<T, K> ? outbox : null;
+    if (outbox is ZfaSyncOutbox<T, K>) {
+      return outbox;
+    }
+    return parent?.syncOutbox<T, K>(descriptor);
+  }
+
+  /// Releases the resources this scope registered, then clears it.
+  ///
+  /// Idempotent, and one failing adapter does not skip the rest. An
+  /// ancestor scope is untouched.
+  Future<void> dispose() async {
+    if (_disposed) {
+      return;
+    }
+    _disposed = true;
+    for (final adapter in _storeAdapters.values) {
+      try {
+        await adapter.dispose();
+      } on Object {
+        // Isolated: one failing adapter must not skip the rest.
+      }
+    }
+    _storeAdapters.clear();
+    _syncOutboxes.clear();
+    _services.clear();
   }
 }
 ''',
@@ -547,6 +664,8 @@ final class ZuraffaBootstrap {
     required this.walJournal,
     required this.supervisor,
     required Future<void> Function() closeStorage,
+    Future<void> Function()? closeSyncTransport,
+    required List<ZfaStoreAdapter> storeAdapters,
     required this.startupTaskRecoveryResults,
     required this.startupReport,
     required this.syncTransport,
@@ -555,6 +674,8 @@ final class ZuraffaBootstrap {
   }) : _container = container,
        _registry = registry,
        _closeStorage = closeStorage,
+       _closeSyncTransport = closeSyncTransport,
+       _storeAdapters = storeAdapters,
        _startedModules = startedModules;
 
   static const List<String> expectedDurableTaskNames = <String>[];
@@ -587,6 +708,10 @@ final class ZuraffaBootstrap {
 
   final Future<void> Function() _closeStorage;
 
+  final Future<void> Function()? _closeSyncTransport;
+
+  final List<ZfaStoreAdapter> _storeAdapters;
+
   bool _disposed = false;
 
   final List<ZfaTaskResumeOutcome> startupTaskRecoveryResults;
@@ -614,6 +739,7 @@ final class ZuraffaBootstrap {
     Duration perTaskDeadline = const Duration(minutes: 5),
     ZfaContext Function()? context,
     ZfaSyncTransport? sync,
+    Future<void> Function()? closeSyncTransport,
     CachePolicy? cache,
     List<ZfaStoreAdapter> storeAdapters = const <ZfaStoreAdapter>[],
     ZfaStore? store,
@@ -883,6 +1009,8 @@ final class ZuraffaBootstrap {
           syncTransport: sync,
           cachePolicy: cache,
           closeStorage: closeStorage,
+          closeSyncTransport: closeSyncTransport,
+          storeAdapters: hydratedAdapters,
         ),
       );
     } on Object catch (error, stackTrace) {
@@ -925,7 +1053,7 @@ final class ZuraffaBootstrap {
     _container.requireStore();
   }
 
-  registerUseCase<I extends ZorphyIntentBase, O>({
+  void registerUseCase<I extends ZorphyIntentBase, O>({
     required String intentName,
     required I Function(Map<String, Object?> wire) decodeIntent,
     required ZfaUseCase<I, O> useCase,
@@ -1087,6 +1215,22 @@ final class ZuraffaBootstrap {
         // Isolated: one failing stop must not skip the rest.
       }
     }
+    final closeSyncTransport = _closeSyncTransport;
+    if (closeSyncTransport != null) {
+      try {
+        await closeSyncTransport();
+      } on Object {
+        // Isolated: a transport that fails to close must not skip
+        // the container adapters or the storage lock.
+      }
+    }
+    for (final adapter in _storeAdapters) {
+      try {
+        await adapter.dispose();
+      } on Object {
+        // Isolated: one failing adapter must not skip the rest.
+      }
+    }
     await _closeStorage();
   }
 }
@@ -1125,13 +1269,43 @@ String _processOwnerId() {
   return '${Platform.localHostname}-$pid-${_bootId()}';
 }
 
+String? _cachedBootId;
 String _bootId() {
-  final boot = File('/proc/sys/kernel/random/boot_id');
-  if (boot.existsSync()) {
+  final cached = _cachedBootId;
+  if (cached != null) {
+    return cached;
+  }
+  return _cachedBootId = _readBootId();
+}
+
+String _readBootId() {
+  if (Platform.isLinux || Platform.isAndroid) {
+    final boot = File('/proc/sys/kernel/random/boot_id');
+    if (boot.existsSync()) {
+      try {
+        final id = boot.readAsStringSync().trim();
+        if (id.isNotEmpty) {
+          return id;
+        }
+      } on FileSystemException {
+        // procfs masked/unreadable: use the boot-unique fallback below.
+      }
+    }
+  }
+  if (Platform.isMacOS) {
     try {
-      return boot.readAsStringSync().trim();
-    } on FileSystemException {
-      // procfs masked/unreadable: use the boot-unique fallback below.
+      final result = Process.runSync('sysctl', <String>[
+        '-n',
+        'kern.bootsessionuuid',
+      ]);
+      if (result.exitCode == 0) {
+        final id = (result.stdout as String).trim();
+        if (id.isNotEmpty) {
+          return id;
+        }
+      }
+    } on ProcessException {
+      // sysctl unavailable/sandboxed: use the fallback below.
     }
   }
   return DateTime.now().microsecondsSinceEpoch.toRadixString(16);
@@ -1339,10 +1513,9 @@ Future<void> main() async {
     throw StateError('WAL record was not committed');
   }
   await first.dispose();
-  final lock = File('${dir.path}/zuraffa_durable.jsonl.lock');
-  if (await lock.exists()) {
-    throw StateError('dispose did not release the single-owner lock');
-  }
+  // The lock is an OS advisory lock on an open handle, not the lock file's
+  // existence (the file stays by design): the second composition root below
+  // is the proof it was released.
 
   final secondResult = await ZuraffaBootstrap.run(
     descriptors: [],

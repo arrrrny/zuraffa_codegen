@@ -85,8 +85,6 @@ void main() {
             .split('/')
             .last
             .replaceAll('_store_datasource.dart', '');
-        // The Hive backend is permanently out of scope (ZFA013, #79 Q27).
-        if (stem == 'hive') continue;
         final match = RegExp(r'final class (\w+)<T extends')
             .firstMatch(op.content!);
         expect(
