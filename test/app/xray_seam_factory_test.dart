@@ -1,0 +1,182 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/app/xray_seam_factory.dart';
+
+/// The app-side X-Ray seam emitter (zuraffa_codegen#757).
+///
+/// The seam is runtime code emitted into a consumer app, so this suite pins
+/// what it says structurally: the three paths, byte determinism, the probe and
+/// extension vocabulary, the absence of the banned v7 seams, and the release
+/// guard every registration must live behind.
+void main() {
+  const factory = XraySeamFactory();
+
+  Map<String, String> files() => {
+    for (final operation in factory.emit(
+      appName: 'demo_app',
+      coreVersion: '8.0.0-dev.38',
+    ))
+      operation.path: operation.content!,
+  };
+
+  String seam() => files()[XraySeamFactory.seamPath]!;
+
+  /// The text between the install's `assert(() {` and the `}());` closing it.
+  String installAssertSpan(String source) {
+    final start = source.indexOf('void zfaXrayInstall');
+    expect(start, isNonNegative, reason: 'zfaXrayInstall must be emitted');
+    final assertStart = source.indexOf('assert(() {', start);
+    expect(assertStart, isNonNegative, reason: 'the install must be asserted');
+    final end = source.indexOf('}());', assertStart);
+    expect(end, isNonNegative);
+    return source.substring(assertStart, end);
+  }
+
+  group('XraySeamFactory', () {
+    test('emits the seam, the test client and the E2E suite in order', () {
+      final paths = factory
+          .emit(appName: 'demo_app', coreVersion: '8.0.0-dev.38')
+          .map((operation) => operation.path)
+          .toList();
+
+      expect(paths, orderedEquals(List<String>.from(paths)..sort()));
+      expect(paths, <String>[
+        XraySeamFactory.testClientPath,
+        XraySeamFactory.seamPath,
+        XraySeamFactory.testPath,
+      ]);
+    });
+
+    test('every file carries the generated header and the app identity', () {
+      for (final entry in files().entries) {
+        final content = entry.value;
+        expect(content, startsWith('${XraySeamFactory.generatedHeader}\n'));
+        expect(
+          content,
+          contains('// proof.v2 | package:demo_app | layer:3'),
+          reason: '${entry.key} names the app it was emitted for',
+        );
+      }
+    });
+
+    test('emission is byte-deterministic', () {
+      expect(files(), files());
+    });
+
+    test('the seam exposes the four documented probes', () {
+      final source = seam();
+      for (final probe in const <String>[
+        'zfaXrayQueryStoreJson',
+        'zfaXrayDispatchIntentJson',
+        'zfaXrayTreeJson',
+        'zfaXrayDiffJson',
+      ]) {
+        expect(
+          source,
+          contains('String $probe(String requestJson)'),
+          reason: '$probe is the probe contract the MCP bridge evaluates',
+        );
+      }
+    });
+
+    test('the seam registers the nine ext.zuraffa.* extensions', () {
+      final source = seam();
+      for (final name in const <String>[
+        'describe',
+        'query',
+        'dispatch',
+        'stream.open',
+        'stream.poll',
+        'stream.cancel',
+        'navigate',
+        'tree',
+        'diff',
+      ]) {
+        expect(source, contains("'ext.zuraffa.$name'"));
+      }
+      expect('ext.zuraffa.'.allMatches(source).length, greaterThanOrEqualTo(9));
+    });
+
+    test('every extension registration lives behind the assert guard', () {
+      final span = installAssertSpan(seam());
+
+      expect(
+        'developer.registerExtension('.allMatches(span).length,
+        9,
+        reason: 'all nine registrations must be inside the assert closure',
+      );
+      expect(
+        'developer.registerExtension('.allMatches(seam()).length,
+        9,
+        reason: 'no registration may exist outside the assert closure',
+      );
+      expect(span, contains('_extensionsRegistered = true;'));
+    });
+
+    test('the debug state is written only inside an assert closure', () {
+      final source = seam();
+      final spans = <String>[
+        for (
+          var start = source.indexOf('assert(() {');
+          start >= 0;
+          start = source.indexOf('assert(() {', start + 1)
+        )
+          source.substring(start, source.indexOf('}());', start)),
+      ];
+      expect(spans, isNotEmpty);
+      final assignments = <String>[
+        for (final match in RegExp(
+          r'_state = |_extensionsRegistered = |_state\?\.ui = ',
+        ).allMatches(source))
+          match.group(0)!,
+      ];
+      expect(assignments, isNotEmpty);
+      for (final match in RegExp(
+        r'_state = |_extensionsRegistered = |_state\?\.ui = ',
+      ).allMatches(source)) {
+        final statement = source.substring(match.start, match.end);
+        expect(
+          spans.any((span) => span.contains(statement)),
+          isTrue,
+          reason: '${match.group(0)} at ${match.start} must be asserted',
+        );
+      }
+    });
+
+    test('the seam uses no v7 locator, router or hand-written JSON codec', () {
+      final source = seam();
+      expect(source, isNot(contains('get_it')));
+      expect(source, isNot(contains('go_router')));
+      expect(source, contains('descriptor.fieldByPath'));
+      expect(source, contains('state.store.readAll<ZorphyEntityBase>'));
+      expect(source, contains('state.navigation.goNamed'));
+    });
+
+    test('the UI hook is the narrow zuraffa_ui seam', () {
+      final source = seam();
+      expect(source, contains('abstract interface class ZfaXrayUiHook'));
+      expect(source, contains('void zfaXrayRegisterUiHook('));
+      expect(source, contains('void zfaXrayClearUiHook('));
+    });
+
+    test('the test client drives both transports through one interface', () {
+      final source = files()[XraySeamFactory.testClientPath]!;
+      expect(source, contains('abstract interface class XrayProbeTransport'));
+      expect(source, contains('final class XrayInProcessTransport'));
+      expect(source, contains('final class XrayProbeSet'));
+      expect(source, contains('final class XrayTestClient'));
+      for (final method in const <String>[
+        'describe',
+        'queryStore',
+        'dispatchIntent',
+        'tree',
+        'diff',
+        'navigate',
+        'openStream',
+        'pollStream',
+        'cancelStream',
+      ]) {
+        expect(source, contains('Future<Map<String, Object?>> $method('));
+      }
+    });
+  });
+}

@@ -887,6 +887,116 @@ class OrderState extends ChangeNotifier {
     });
   });
 
+  group('ZFA020 — the X-Ray seam is release-safe and centralized', () {
+    const seamPath = 'lib/src/xray/zfa_xray.dart';
+
+    /// A seam whose registration and state writes all sit inside the assert.
+    const guardedSeam = '''
+import 'dart:developer' as developer;
+
+_ZfaXrayState? _state;
+bool _extensionsRegistered = false;
+
+void zfaXrayInstall(Object store) {
+  assert(() {
+    _state = _ZfaXrayState(store);
+    if (!_extensionsRegistered) {
+      _extensionsRegistered = true;
+      developer.registerExtension('ext.zuraffa.describe', (m, p) async {
+        return developer.ServiceExtensionResponse.result('{}');
+      });
+    }
+    return true;
+  }());
+}
+''';
+
+    test('a fully asserted seam is clean', () {
+      appWith({seamPath: guardedSeam});
+      expect(audit(), isEmpty);
+    });
+
+    test('a registration outside the assert is a finding', () {
+      appWith({
+        seamPath: '''
+import 'dart:developer' as developer;
+
+void leak() {
+  developer.registerExtension('ext.zuraffa.query', (m, p) async {
+    return developer.ServiceExtensionResponse.result('{}');
+  });
+}
+''',
+      });
+      final finding = only(BoundaryRule.xrayReleaseGuard.code);
+      expect(finding.filePath, seamPath);
+      expect(
+        finding.message,
+        'registers "ext.zuraffa.query" without a debug/profile guard — a '
+        'release build would expose the X-Ray API',
+      );
+      expect(
+        finding.fixHint,
+        '--> fix: keep every ext.zuraffa.* registration and every diagnostic '
+        'field inside the assert / kDebugMode guard of the generated '
+        'zfa_xray.dart, and reach the seam only through its generated probes',
+      );
+    });
+
+    test('a diagnostic-state write outside the assert is a finding', () {
+      appWith({
+        seamPath: '''
+_ZfaXrayState? _state;
+
+void reset() {
+  _state = null;
+}
+''',
+      });
+      final finding = only(BoundaryRule.xrayReleaseGuard.code);
+      expect(
+        finding.message,
+        'writes X-Ray diagnostic state outside a debug/profile guard — a '
+        'release build would retain it',
+      );
+    });
+
+    test('a registration outside the generated seam is a bypass finding', () {
+      appWith({
+        'lib/src/app/main.dart': '''
+import 'dart:developer' as developer;
+
+void main() {
+  developer.registerExtension('ext.zuraffa.dispatch', (m, p) async {
+    return developer.ServiceExtensionResponse.result('{}');
+  });
+}
+''',
+      });
+      final finding = only(BoundaryRule.xrayReleaseGuard.code);
+      expect(finding.filePath, 'lib/src/app/main.dart');
+      expect(
+        finding.message,
+        contains('outside the generated zfa_xray.dart seam'),
+      );
+    });
+
+    test('an extension of another package is not this rule', () {
+      appWith({
+        'lib/src/app/main.dart': '''
+import 'dart:developer' as developer;
+
+void main() {
+  developer.registerExtension('ext.other.tool', (m, p) async {
+    return developer.ServiceExtensionResponse.result('{}');
+  });
+}
+''',
+      });
+      expect(audit(), isEmpty);
+    });
+  });
+
   test('findings are ordered by (filePath, line, column, code)', () {
     appWith({
       'lib/src/data/b.dart': 'class B implements BRepository {}\n',

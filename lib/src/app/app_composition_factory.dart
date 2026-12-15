@@ -27,6 +27,7 @@ import '../core/builder/shared/kernel_barrels.dart';
 import '../core/builder/factories/durable_storage_factory.dart';
 import '../version.dart';
 import 'app_manifest.dart';
+import 'xray_seam_factory.dart';
 
 /// What one `zfa app` run plans.
 final class AppComposition {
@@ -74,6 +75,11 @@ final class AppCompositionFactory {
       'lib/src/app/${manifest.name}.dart': _barrel(manifest),
       'pubspec.yaml': _pubspec(manifest, target),
       'test/app_smoke_test.dart': _smokeTest(manifest, target),
+      for (final operation in const XraySeamFactory().emit(
+        appName: manifest.name,
+        coreVersion: target,
+      ))
+        operation.path: operation.content!,
     };
     final paths = files.keys.toList()..sort();
     return AppComposition(
