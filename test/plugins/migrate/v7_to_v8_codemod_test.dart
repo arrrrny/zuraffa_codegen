@@ -1,0 +1,310 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/plugins/migrate/v7_to_v8_codemod.dart';
+
+/// `V7ToV8Codemod` mechanically migrates v7 `zuraffa` code onto v8 and
+/// reports what no mechanical rewrite can express (arrrrny/zuraffa_codegen#741).
+void main() {
+  const codemod = V7ToV8Codemod();
+
+  V7ToV8FileResult migrate(String source, {int? zuraffaMajorVersion}) {
+    final engine = zuraffaMajorVersion == null
+        ? codemod
+        : V7ToV8Codemod(zuraffaMajorVersion: zuraffaMajorVersion);
+    return engine.migrate(path: 'lib/app/download.dart', source: source);
+  }
+
+  List<String> codes(V7ToV8FileResult result) => [
+    for (final diagnostic in result.diagnostics) diagnostic.code,
+  ];
+
+  group('V7ToV8Codemod', () {
+    test('a clean v8 file is returned byte-for-byte unchanged', () {
+      const source = '''
+import 'package:zuraffa/zuraffa.dart';
+
+final class Counter {
+  int value = 0;
+}
+''';
+      final result = migrate(source);
+
+      expect(result.output, source);
+      expect(result.changed, isFalse);
+      expect(result.edits, isEmpty);
+      expect(result.diagnostics, isEmpty);
+    });
+
+    test('rewrites CancelToken type, constructor and members', () {
+      const source = '''
+class Downloader {
+  CancelToken? token;
+
+  void start() {
+    token = CancelToken();
+    final child = token!.createChild();
+    final reason = token!.cancelReason;
+    child.cancel();
+    print(reason);
+  }
+}
+''';
+      final result = migrate(source);
+
+      expect(result.output, contains('CancellationToken? token;'));
+      expect(result.output, contains('token = CancellationToken();'));
+      expect(result.output, contains('token!.newChild()'));
+      expect(result.output, contains('token!.reason'));
+      expect(result.output, isNot(contains('CancelToken')));
+      expect(result.output, isNot(contains('createChild')));
+      expect(result.output, isNot(contains('cancelReason')));
+      expect(result.diagnostics, isEmpty);
+    });
+
+    test('leaves an unrelated createChild() receiver untouched', () {
+      const source = '''
+class Node {
+  Node createChild() => this;
+}
+
+void main() {
+  final node = Node();
+  node.createChild();
+}
+''';
+      final result = migrate(source);
+
+      expect(result.output, source);
+      expect(result.diagnostics, isEmpty);
+    });
+
+    test('collapses removed v7 zuraffa sub-library imports', () {
+      const source = '''
+import 'package:zuraffa/agent.dart';
+import 'package:zuraffa/mock.dart';
+import 'package:zuraffa/zap.dart';
+''';
+      final result = migrate(source);
+
+      expect(result.output, contains("import 'package:zuraffa/zuraffa.dart';"));
+      expect(
+        result.output,
+        contains("import 'package:zuraffa/zuraffa_testing.dart';"),
+      );
+      expect(result.output, isNot(contains('agent.dart')));
+      expect(result.output, isNot(contains('mock.dart')));
+      expect(result.output, isNot(contains('zap.dart')));
+      expect(result.diagnostics, isEmpty);
+    });
+
+    test('migrates provider lookups and value providers to ZfaScope', () {
+      const source = '''
+import 'package:provider/provider.dart';
+
+Widget build(BuildContext context, ClockService clock) {
+  final watched = context.watch<ClockService>();
+  final read = context.read<ClockService>();
+  final inherited = Provider.of<ClockService>(context);
+  final quiet = Provider.of<ClockService>(context, listen: false);
+  return Provider<ClockService>(
+    value: clock,
+    child: const SizedBox.shrink(),
+  );
+}
+''';
+      final result = migrate(source);
+
+      expect(
+        result.output,
+        contains('final watched = ZfaScope.of<ClockService>(context);'),
+      );
+      expect(
+        result.output,
+        contains(
+          'final read = '
+          'context.getInheritedWidgetOfExactType<ZfaScope<ClockService>>()!'
+          '.value;',
+        ),
+      );
+      expect(
+        result.output,
+        contains('final inherited = ZfaScope.of<ClockService>(context);'),
+      );
+      expect(
+        result.output,
+        contains(
+          'final quiet = '
+          'context.getInheritedWidgetOfExactType<ZfaScope<ClockService>>()!'
+          '.value;',
+        ),
+      );
+      expect(result.output, contains('return ZfaScope<ClockService>('));
+      expect(
+        result.output,
+        contains("import 'package:zuraffa_flutter/zuraffa_flutter.dart';"),
+      );
+      expect(
+        result.output,
+        isNot(contains("import 'package:provider/provider.dart';")),
+      );
+      expect(result.diagnostics, isEmpty);
+    });
+
+    test('migrates an unused-context create callback to a value', () {
+      const source = '''
+import 'package:provider/provider.dart';
+
+Widget build() => Provider<ClockService>(
+  create: (_) => SystemClock(),
+  child: const SizedBox.shrink(),
+);
+''';
+      final result = migrate(source);
+
+      expect(
+        result.output,
+        contains(
+          'ZfaScope<ClockService>(value: SystemClock(), '
+          'child: const SizedBox.shrink())',
+        ),
+      );
+    });
+
+    test('flags a create callback that uses its BuildContext', () {
+      const source = '''
+import 'package:provider/provider.dart';
+
+Widget build() => Provider<ClockService>(
+  create: (context) => ClockScope.of(context),
+  child: const SizedBox.shrink(),
+);
+''';
+      final result = migrate(source);
+
+      expect(result.output, contains('Provider<ClockService>'));
+      expect(codes(result), contains('ZFA016'));
+    });
+
+    test('flags remaining provider reactivity with the exact ZFA016 hint', () {
+      const source = '''
+import 'package:provider/provider.dart';
+
+class Counter extends ChangeNotifier {
+  int value = 0;
+}
+''';
+      final result = migrate(source);
+
+      expect(result.output, source);
+      expect(codes(result), contains('ZFA016'));
+      expect(
+        result.diagnostics.first.reportLine,
+        contains(
+          '--> fix: resolve through ZfaContainer; reactive state is '
+          'ZfaSignal / AsyncSlice',
+        ),
+      );
+    });
+
+    test('flags get_it registrations without inventing a container API', () {
+      const source = '''
+import 'package:get_it/get_it.dart';
+
+void main() {
+  GetIt.instance.registerSingleton<ClockService>(SystemClock());
+}
+''';
+      final result = migrate(source);
+
+      expect(result.output, source);
+      expect(codes(result), contains('ZFA016'));
+      expect(
+        result.diagnostics.map((diagnostic) => diagnostic.message).join('\n'),
+        contains('GetIt'),
+      );
+    });
+
+    test('flags Hive persistence descriptors as ZFA013', () {
+      const source = '''
+final descriptor = ZfaPersistenceDescriptor.hiveCe(directory: 'db');
+HiveCePersistenceDescriptor? legacy;
+''';
+      final result = migrate(source);
+
+      expect(result.output, source);
+      expect(codes(result), ['ZFA013', 'ZFA013']);
+      expect(result.diagnostics.first.reportLine, contains('ZFA013'));
+    });
+
+    test('flags linkTo and CancelToken.timeout as ZFA017', () {
+      const source = '''
+void main(CancelToken parent, CancelToken other) {
+  parent.linkTo(other);
+  CancelToken.timeout(const Duration(seconds: 1));
+}
+''';
+      final result = migrate(source);
+
+      expect(codes(result).where((code) => code == 'ZFA017'), hasLength(2));
+    });
+
+    test('flags every zuraffa import when zuraffa resolves from 7.x', () {
+      const source = '''
+import 'package:zuraffa/zuraffa.dart';
+
+void main() {}
+''';
+      final result = migrate(source, zuraffaMajorVersion: 7);
+
+      expect(codes(result), contains('ZFA017'));
+    });
+
+    test('does not flag zuraffa imports on the v8 line', () {
+      const source = '''
+import 'package:zuraffa/zuraffa.dart';
+
+void main() {}
+''';
+      final result = migrate(source, zuraffaMajorVersion: 8);
+
+      expect(result.diagnostics, isEmpty);
+    });
+
+    test('reports a parse error as ZFA000 and rewrites nothing', () {
+      const source = 'void main( {';
+      final result = migrate(source);
+
+      expect(result.output, source);
+      expect(codes(result), contains('ZFA000'));
+    });
+
+    test('is deterministic and idempotent', () {
+      const source = '''
+import 'package:zuraffa/agent.dart';
+
+void main(CancelToken token) {
+  token.createChild();
+}
+''';
+      final first = migrate(source);
+      final second = migrate(first.output);
+
+      expect(migrate(source).output, first.output);
+      expect(second.output, first.output);
+      expect(second.edits.where((edit) => edit.replacement != ''), isEmpty);
+    });
+
+    test('reports one line per applied edit with its line number', () {
+      const source = '''
+void main(CancelToken token) {
+  token.cancel();
+}
+''';
+      final result = migrate(source);
+
+      expect(
+        result.reportLines,
+        contains(contains('lib/app/download.dart:1:')),
+      );
+    });
+  });
+}
