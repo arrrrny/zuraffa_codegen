@@ -13,6 +13,14 @@
 /// the declaration is confirmed on the resolved [LibraryElement] before it is
 /// reported. A name declared by no library is reported unresolved, and one
 /// declared by two is reported ambiguous with both URIs.
+///
+/// A `part` file is not a library, so a candidate that is a part is resolved
+/// through its owning library (followed from the `part of` directive): the
+/// owning [LibraryElement] carries every part's declarations as fragments.
+/// This also covers a generated part that the consumer's
+/// `analysis_options.yaml` excludes from analysis (zuraffa_codegen#750) —
+/// the part has no analysis context of its own, but its owning library does,
+/// and a part excluded from the context stays a fragment of that library.
 library;
 
 import 'dart:convert';
@@ -176,15 +184,18 @@ final class TypeLibraryResolver {
     }
 
     // A file can only declare a requested name if its parsed AST does, so the
-    // analyzer resolves the few candidates instead of the whole tree.
-    final candidates = <String>[
-      for (final entity in libDir.listSync(recursive: true))
-        if (entity is File &&
-            entity.path.endsWith('.dart') &&
-            _topLevelTypeNames(entity.readAsStringSync())
-                .any(requested.contains))
-          p.normalize(entity.path),
-    ]..sort();
+    // analyzer resolves the few candidates instead of the whole tree. The
+    // parsed unit is kept: a candidate that is a `part` needs its `part of`
+    // directive to find the owning library.
+    final candidates = <({String path, CompilationUnit unit})>[];
+    for (final entity in libDir.listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      final unit = FileParser.parseString(entity.readAsStringSync());
+      if (_topLevelTypeNames(unit).any(requested.contains)) {
+        candidates.add((path: p.normalize(entity.path), unit: unit));
+      }
+    }
+    candidates.sort((a, b) => a.path.compareTo(b.path));
 
     final declaredBy = <String, List<String>>{};
     if (candidates.isNotEmpty) {
@@ -193,12 +204,23 @@ final class TypeLibraryResolver {
         sdkPath: _resolveSdkPath(),
       );
       try {
-        for (final path in candidates) {
+        for (final candidate in candidates) {
+          // A part is resolved through its owning library: the part itself
+          // may have no analysis context (generated parts are routinely
+          // excluded), while the owning library still carries its
+          // declarations as fragments (zuraffa_codegen#750).
+          final libraryPath = _owningLibraryPath(
+            candidate.path,
+            candidate.unit,
+            projectRoot,
+          );
           final LibraryElement library;
           final String importUri;
           try {
-            final context = collection.contextFor(path);
-            final result = await context.currentSession.getResolvedUnit(path);
+            final context = collection.contextFor(libraryPath);
+            final result = await context.currentSession.getResolvedUnit(
+              libraryPath,
+            );
             if (result is! ResolvedUnitResult) continue;
             library = result.libraryElement;
             importUri = _importUriOf(library, libDir.path, projectRoot);
@@ -323,10 +345,10 @@ final class TypeLibraryResolver {
       library.extensionTypes.any((element) => element.name == name) ||
       library.typeAliases.any((element) => element.name == name);
 
-  /// The names of every top-level type declaration in [source].
-  static Set<String> _topLevelTypeNames(String source) {
+  /// The names of every top-level type declaration in [unit].
+  static Set<String> _topLevelTypeNames(CompilationUnit unit) {
     final names = <String>{};
-    for (final declaration in FileParser.parseString(source).declarations) {
+    for (final declaration in unit.declarations) {
       final name = switch (declaration) {
         ClassDeclaration() => declaration.namePart.typeName.lexeme,
         MixinDeclaration() => declaration.name.lexeme,
@@ -338,6 +360,86 @@ final class TypeLibraryResolver {
       if (name != null) names.add(name);
     }
     return names;
+  }
+
+  /// The owning library file of [startPath], following `part of` directives.
+  ///
+  /// Returns [startPath] itself when the file is a library, or when the chain
+  /// cannot be resolved (a missing target, a `dart:` URI, a cycle): the caller
+  /// then resolves the file as before and reports the name unresolved if the
+  /// analyzer has no context for it.
+  String _owningLibraryPath(
+    String startPath,
+    CompilationUnit unit,
+    String projectRoot,
+  ) {
+    var path = startPath;
+    var current = unit;
+    final seen = <String>{path};
+    for (var hop = 0; hop < 16; hop++) {
+      final partOf = _partOfUri(current);
+      if (partOf == null) return path;
+      final next = _resolvePartUri(partOf, path, projectRoot);
+      if (next == null || !seen.add(next)) return path;
+      final file = File(next);
+      if (!file.existsSync()) return path;
+      path = next;
+      current = FileParser.parseString(file.readAsStringSync());
+    }
+    return path;
+  }
+
+  /// The URI a `part of` directive names, or `null` when [unit] is a library.
+  static String? _partOfUri(CompilationUnit unit) {
+    for (final directive in unit.directives) {
+      if (directive is PartOfDirective) return directive.uri?.stringValue;
+    }
+    return null;
+  }
+
+  /// Resolves a `part of` [uri] written in the file at [fromPath].
+  String? _resolvePartUri(String uri, String fromPath, String projectRoot) {
+    final parsed = Uri.tryParse(uri);
+    if (parsed == null) return null;
+    switch (parsed.scheme) {
+      case 'package':
+        return _packageUriPath(parsed, projectRoot);
+      case 'file':
+        return p.normalize(parsed.toFilePath());
+      case '':
+        return p.normalize(p.join(p.dirname(fromPath), uri));
+      default:
+        return null;
+    }
+  }
+
+  /// The file a `package:` [uri] names, via the project's package config.
+  String? _packageUriPath(Uri uri, String projectRoot) {
+    final segments = uri.pathSegments;
+    if (segments.isEmpty) return null;
+    final config = File(
+      p.join(projectRoot, '.dart_tool', 'package_config.json'),
+    );
+    if (!config.existsSync()) return null;
+    try {
+      final decoded = jsonDecode(config.readAsStringSync());
+      if (decoded is! Map || decoded['packages'] is! List) return null;
+      final configDir = p.dirname(config.path);
+      for (final entry in decoded['packages'] as List) {
+        if (entry is! Map || entry['name'] != segments.first) continue;
+        final rootUri = entry['rootUri'];
+        if (rootUri is! String) return null;
+        final root = _resolveRootUri(rootUri, configDir);
+        final packageUri = entry['packageUri'];
+        final packageRoot = packageUri is String
+            ? p.normalize(p.join(root, packageUri))
+            : p.join(root, 'lib');
+        return p.normalize(p.join(packageRoot, segments.skip(1).join('/')));
+      }
+    } on FormatException {
+      return null;
+    }
+    return null;
   }
 
   /// The Dart SDK root the analyzer reads, or `null` to let it decide.
