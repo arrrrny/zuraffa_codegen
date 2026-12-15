@@ -17,6 +17,14 @@ void main() {
       );
     });
 
+    test('folds each code unit as hash * 31 + unit', () {
+      // h starts at 0 and each unit folds in as h = h * 31 + unit, masked to
+      // 31 bits: 'ab' = 97 * 31 + 98, 'abc' = (97 * 31 + 98) * 31 + 99.
+      expect(ConflictDetector.hashContent('a'), 97);
+      expect(ConflictDetector.hashContent('ab'), 3105);
+      expect(ConflictDetector.hashContent('abc'), 96354);
+    });
+
     test('stays inside the 31-bit mask', () {
       final hash = ConflictDetector.hashContent('x' * 5000);
       expect(hash, greaterThanOrEqualTo(0));
