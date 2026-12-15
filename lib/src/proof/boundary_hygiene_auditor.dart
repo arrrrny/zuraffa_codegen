@@ -14,10 +14,14 @@
 ///  * `ZFA003` — zero `*Impl` suffixes on any class, mixin, typedef or file.
 ///  * `ZFA004` — domain & presentation purity: no `package:flutter`, no
 ///    `data/datasources` / `data/providers` imports, no `.fromWire(...)` calls.
+///    A Flutter plugin's `presentation/` is exempt from the flutter-import
+///    half only: it is Flutter widget code by design (#756).
 ///  * `ZFA005` — UseCase / controller dependency inversion: only `*Repository`
 ///    / `*Service` interfaces, never `*DataSource` / `*Provider`.
 ///  * `ZFA006` — trusted boundary & context-last: `Repository`/`Service`/
-///    `UseCase` methods take `ZfaContext` last and return `Result`.
+///    `UseCase` methods take `ZfaContext` last and return `Result`. A
+///    `*Controller` is graded only when it extends a Zuraffa base type, and an
+///    `@override` of a framework base member is never graded (#756).
 ///  * `ZFA008` — UI & store contract skew (documented on [BoundaryRule]).
 ///  * `ZFA009` — deterministic durable task identity.
 ///  * `ZFA010` — wire/persistence types are zorphy archetypes: a concrete
@@ -336,6 +340,7 @@ final class BoundaryHygieneAuditor {
     required String source,
     required String filePath,
     bool selfHost = false,
+    bool flutterPlugin = false,
   }) {
     final parsed = parseString(
       content: source,
@@ -344,7 +349,12 @@ final class BoundaryHygieneAuditor {
     );
     final violations = <BoundaryViolation>[
       ...auditSyntaxErrors(parsed, filePath: filePath),
-      ...auditUnit(parsed.unit, filePath, selfHost: selfHost),
+      ...auditUnit(
+        parsed.unit,
+        filePath,
+        selfHost: selfHost,
+        flutterPlugin: flutterPlugin,
+      ),
     ];
     return List<BoundaryViolation>.unmodifiable(violations);
   }
@@ -377,9 +387,16 @@ final class BoundaryHygieneAuditor {
     CompilationUnit unit,
     String filePath, {
     bool selfHost = false,
+    bool flutterPlugin = false,
   }) {
     final violations = <BoundaryViolation>[];
-    _auditFile(filePath, unit, violations, selfHost: selfHost);
+    _auditFile(
+      filePath,
+      unit,
+      violations,
+      selfHost: selfHost,
+      flutterPlugin: flutterPlugin,
+    );
     violations.sort((a, b) {
       final byLine = a.line.compareTo(b.line);
       if (byLine != 0) return byLine;
@@ -405,6 +422,7 @@ final class BoundaryHygieneAuditor {
     final libDir = Directory(p.join(root, 'lib'));
     if (!libDir.existsSync()) return const [];
     final selfHost = _isSelfHostTree();
+    final flutterPlugin = _isFlutterTree();
     for (final entity in libDir.listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       if (entity.path.endsWith(ReceiptWriter.generatedArtifactSuffix) ||
@@ -417,6 +435,7 @@ final class BoundaryHygieneAuditor {
           source: entity.readAsStringSync(),
           filePath: relPath,
           selfHost: selfHost,
+          flutterPlugin: flutterPlugin,
         ),
       );
     }
@@ -435,6 +454,7 @@ final class BoundaryHygieneAuditor {
     CompilationUnit unit,
     List<BoundaryViolation> out, {
     bool selfHost = false,
+    bool flutterPlugin = false,
   }) {
     final segments = relPath.split('/');
     final inDomain = segments.contains('domain');
@@ -457,11 +477,17 @@ final class BoundaryHygieneAuditor {
     }
 
     // ZFA004 — imports.
+    //
+    // A Flutter plugin's presentation layer is Flutter widget code by design
+    // (#756): on a tree whose pubspec pins `sdk: flutter` the flutter import
+    // is sanctioned there. Domain stays pure on every tree, and the
+    // data-layer import rule is unchanged.
+    final flutterUiLayer = inPresentation && !inDomain && flutterPlugin;
     for (final directive in unit.directives) {
       if (directive is! ImportDirective) continue;
       final uri = directive.uri.stringValue ?? '';
       if (inDomain || inPresentation) {
-        if (uri.contains('package:flutter')) {
+        if (uri.contains('package:flutter') && !flutterUiLayer) {
           out.add(
             BoundaryViolation(
               rule: BoundaryRule.purity,
@@ -636,6 +662,24 @@ final class BoundaryHygieneAuditor {
     return match != null;
   }
 
+  /// Whether [root] is a Flutter package tree (its pubspec pins
+  /// `sdk: flutter`).
+  ///
+  /// A Flutter plugin's presentation layer is Flutter widget code by design,
+  /// so ZFA004's flutter-import half does not grade it there (#756); the
+  /// domain layer stays pure on every tree. A source-only auditor has no
+  /// root, so it keeps the strict rule.
+  bool _isFlutterTree() {
+    final root = this.root;
+    if (root == null) return false;
+    final pubspec = File(p.join(root, 'pubspec.yaml'));
+    if (!pubspec.existsSync()) return false;
+    return RegExp(
+      r'^\s*sdk:\s*flutter\s*$',
+      multiLine: true,
+    ).hasMatch(pubspec.readAsStringSync());
+  }
+
   /// `ZFA009`: ensures `ZfaTask.extractIdentity` never captures ephemeral
   /// runtime context (`context.traceId`, `context.spanId`, `context.deadline`,
   /// `context.clock`, `context.cancellation`, `context.budget`), wall-clock
@@ -773,6 +817,7 @@ final class BoundaryHygieneAuditor {
     );
 
     final isAbstract = node.abstractKeyword != null;
+    final extendsZuraffaBase = _extendsZuraffaBase(node);
     final isRepository = name.endsWith('Repository');
     final isService = name.endsWith('Service');
     final isDataSource = name.endsWith('DataSource');
@@ -844,7 +889,13 @@ final class BoundaryHygieneAuditor {
       );
     }
 
-    final isUseCase = name.endsWith('UseCase') || name.endsWith('Controller');
+    // A `*Controller` is graded only when it extends a Zuraffa base type: a
+    // Flutter `ChangeNotifier` controller lives in the same presentation
+    // folder under the same name suffix but is not a Zuraffa controller
+    // (#756).
+    final isUseCase =
+        name.endsWith('UseCase') ||
+        (name.endsWith('Controller') && extendsZuraffaBase);
     final isStateModel = _isStateModel(node);
     final extendsDurableUseCase = _extendsDurableUseCase(node);
 
@@ -869,6 +920,10 @@ final class BoundaryHygieneAuditor {
     final contractApplies = isRepository || isService || isUseCase;
     for (final member in node.body.members) {
       if (member is! MethodDeclaration) continue;
+      // A member overriding a framework base type's own declaration is not
+      // the author's contract to shape: `ZfaUseCase.execute` is defined by
+      // zuraffa_core, so grading it as ZFA006 is a false positive (#756).
+      if (extendsZuraffaBase && _isOverride(member)) continue;
       final methodName = member.name.lexeme;
       final params = member.parameters;
       final paramList = params?.parameters ?? const <FormalParameter>[];
@@ -989,20 +1044,37 @@ final class BoundaryHygieneAuditor {
     return superclass.name.lexeme == 'ZfaDurableUseCase';
   }
 
+  /// Whether [node] extends a Zuraffa framework base type (`ZfaUseCase`,
+  /// `ZfaController`, `ZfaDurableUseCase`, …).
+  ///
+  /// The auditor is syntax-only (AGENTS.md rule 1: no resolution), so the
+  /// `Zfa` prefix on the superclass is the framework marker: every kernel base
+  /// a generated class extends carries it.
+  bool _extendsZuraffaBase(ClassDeclaration node) {
+    final superclass = node.extendsClause?.superclass;
+    if (superclass == null) return false;
+    return superclass.name.lexeme.startsWith('Zfa');
+  }
+
+  /// Whether [node] carries an `@override` annotation.
+  bool _isOverride(MethodDeclaration node) =>
+      node.metadata.any((annotation) => annotation.name.name == 'override');
+
   /// Whether [node] is a `@ZorphyState` model.
   ///
   /// The `@ZorphyState` annotation is the primary signal. The `*State` name
-  /// suffix is a *narrow fallback* for sources that predate the annotation: it
-  /// will also match an unrelated domain/helper class whose name merely ends in
-  /// `State` (e.g. `OrderState`), subjecting it to the AsyncSlice-return and
-  /// lifecycle-boolean rules. That blast radius is accepted so legacy
-  /// annotation-free state models stay covered; annotate new models with
-  /// `@ZorphyState` to avoid relying on the heuristic.
+  /// suffix is a *narrow fallback* for sources that predate the annotation,
+  /// and it applies only to a class extending a Zuraffa base type (#756): a
+  /// Flutter `State<T>` subclass or a Zorphy value root like `$NavigationState`
+  /// is matched by the suffix alone but is not a state model, and grading it
+  /// reported framework-canonical code as ZFA007 violations. Annotate new
+  /// models with `@ZorphyState` to have them graded.
   bool _isStateModel(ClassDeclaration node) {
     for (final annotation in node.metadata) {
       if (annotation.name.name == 'ZorphyState') return true;
     }
-    return node.namePart.typeName.lexeme.endsWith('State');
+    return node.namePart.typeName.lexeme.endsWith('State') &&
+        _extendsZuraffaBase(node);
   }
 }
 
