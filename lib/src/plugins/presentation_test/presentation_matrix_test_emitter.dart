@@ -61,12 +61,12 @@ final class PresentationMatrixTestEmitter {
 
   /// The `_cells` literal: one constructor call per axis cross, in axis order.
   static String _cells(PresentationMatrixSpec spec) {
-    final buffer = StringBuffer();
+    final cells = <String>[];
     for (final locale in spec.locales) {
       for (final viewport in spec.viewports) {
         for (final brightness in spec.brightnesses) {
           for (final animations in spec.animationModes) {
-            buffer.writeln(
+            cells.add(
               '    _MatrixCell('
               "'${_literal(locale.tag)}', "
               'TextDirection.${locale.direction.name}, '
@@ -81,7 +81,7 @@ final class PresentationMatrixTestEmitter {
         }
       }
     }
-    return buffer.toString().trimRight();
+    return cells.join('\n');
   }
 
   /// [value] as a Dart double literal (`1` -> `1.0`).

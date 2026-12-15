@@ -3,7 +3,10 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
+import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 import 'package:zuraffa_codegen/src/commands/test_command.dart';
+
+import '../support/fake_zfa_process_manager.dart';
 
 /// The `zfa test --matrix` command (arrrrny/zuraffa_codegen#741).
 ///
@@ -20,13 +23,14 @@ void main() {
     if (root.existsSync()) root.deleteSync(recursive: true);
   });
 
-  Future<(int, String, String)> run(List<String> args) async {
+  Future<(int, String, String)> run(
+    List<String> args, {
+    ZfaProcessManager? processes,
+  }) async {
     final out = StringBuffer();
     final err = StringBuffer();
-    final code = await testCommand().run(
-      args,
-      CliRunContext(stdout: out, stderr: err, cwd: root.path),
-    );
+    final code = await testCommand(processManager: processes)
+        .run(args, CliRunContext(stdout: out, stderr: err, cwd: root.path));
     return (code, out.toString(), err.toString());
   }
 
@@ -114,6 +118,56 @@ void main() {
       expect(source, contains("'ar',\n    TextDirection.rtl"));
       expect(source, contains("'en-US',\n    TextDirection.ltr"));
     });
+
+    test('--run hands the emitted suite to flutter test', () async {
+      final processes = FakeZfaProcessManager.succeeding();
+
+      final (code, _, _) = await run(
+        matrix(extra: ['--run']),
+        processes: processes,
+      );
+
+      expect(code, ExitProtocol.success);
+      final invocation = processes.invocations.single;
+      expect(invocation.executable, 'flutter');
+      expect(invocation.arguments, [
+        'test',
+        '${root.path}/test/presentation/dynamic_ui/'
+            'agent_workspace_ui_matrix_test.dart',
+      ]);
+    });
+
+    test('--run maps a failing flutter test onto the failure exit', () async {
+      final processes = FakeZfaProcessManager(
+        onRunSync: (_, _, _) => const ZfaProcessResult(exitCode: 1),
+      );
+
+      final (code, _, err) = await run(
+        matrix(extra: ['--run']),
+        processes: processes,
+      );
+
+      expect(code, ExitProtocol.failure);
+      expect(err, contains('--> fix:'));
+    });
+
+    test(
+      '--run maps a missing flutter executable onto the failure exit',
+      () async {
+        final processes = FakeZfaProcessManager(
+          onRunSync: (executable, arguments, _) =>
+              throw ProcessException(executable, arguments),
+        );
+
+        final (code, _, err) = await run(
+          matrix(extra: ['--run']),
+          processes: processes,
+        );
+
+        expect(code, ExitProtocol.failure);
+        expect(err, contains('flutter test could not run'));
+      },
+    );
 
     test('rejects a malformed locale', () async {
       await expectLater(

@@ -14,117 +14,135 @@ import 'package:path/path.dart' as p;
 
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
+import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 import 'package:zuraffa_codegen/src/plugins/presentation_test/presentation_matrix_spec.dart';
 import 'package:zuraffa_codegen/src/plugins/presentation_test/presentation_matrix_test_emitter.dart';
 import 'package:zuraffa_codegen/src/plugins/presentation_test/presentation_test_spec.dart';
 
 /// Builds the `test` command.
-CliCommand testCommand() => CliCommand(
-  name: 'test',
-  usage: 'run generated presentation tests across the global QA matrix',
-  configure: (parser) => parser
-    ..addFlag(
-      'matrix',
-      negatable: false,
-      help: 'run the global QA matrix (LTR/RTL x viewport x theme x a11y)',
-    )
-    ..addOption('screen', help: 'the UiScreenDocument JSON under test')
-    ..addOption('registry', help: 'the codec registry Dart file under test')
-    ..addOption('registry-class', help: 'the codec registry class name')
-    ..addOption('group', defaultsTo: 'MatrixUi', help: 'the test group name')
-    ..addOption(
-      'output',
-      help: 'the emitted test path (default: mirrored under test/)',
-    )
-    ..addOption(
-      'locales',
-      help:
-          'comma list of tag[:ltr|rtl][:textScale] '
-          '(default: en-US, de-DE:1.3, ja-JP, ar-SA:rtl)',
-    )
-    ..addOption(
-      'viewports',
-      help:
-          'comma list of name:WxH '
-          '(default: mobile_narrow:320x640, tablet:1024x1366, '
-          'macos_desktop:1440x900)',
-    )
-    ..addOption('brightness', help: 'comma list of light,dark')
-    ..addOption(
-      'animations',
-      allowed: <String>['both', 'on', 'off'],
-      defaultsTo: 'both',
-      help: 'which disableAnimations values to run',
-    )
-    ..addFlag(
-      'goldens',
-      negatable: false,
-      help: 'record and compare a per-cell golden',
-    )
-    ..addFlag(
-      'run',
-      negatable: false,
-      help: 'run the emitted suite with flutter test',
-    ),
-  execute: (results, context) async {
-    if (results['matrix'] != true) {
-      throw CliUsageException(
-        'zfa test runs the global QA matrix: pass --matrix',
+///
+/// [processManager] defaults to [kLocalZfaProcessManager]; a test injects its
+/// own [ZfaProcessManager] so `--run` never launches the Flutter toolchain.
+CliCommand testCommand({ZfaProcessManager? processManager}) {
+  final processes = processManager ?? kLocalZfaProcessManager;
+  return CliCommand(
+    name: 'test',
+    usage: 'run generated presentation tests across the global QA matrix',
+    configure: (parser) => parser
+      ..addFlag(
+        'matrix',
+        negatable: false,
+        help: 'run the global QA matrix (LTR/RTL x viewport x theme x a11y)',
+      )
+      ..addOption('screen', help: 'the UiScreenDocument JSON under test')
+      ..addOption('registry', help: 'the codec registry Dart file under test')
+      ..addOption('registry-class', help: 'the codec registry class name')
+      ..addOption('group', defaultsTo: 'MatrixUi', help: 'the test group name')
+      ..addOption(
+        'output',
+        help: 'the emitted test path (default: mirrored under test/)',
+      )
+      ..addOption(
+        'locales',
+        help:
+            'comma list of tag[:ltr|rtl][:textScale] '
+            '(default: en-US, de-DE:1.3, ja-JP, ar-SA:rtl)',
+      )
+      ..addOption(
+        'viewports',
+        help:
+            'comma list of name:WxH '
+            '(default: mobile_narrow:320x640, tablet:1024x1366, '
+            'macos_desktop:1440x900)',
+      )
+      ..addOption('brightness', help: 'comma list of light,dark')
+      ..addOption(
+        'animations',
+        allowed: <String>['both', 'on', 'off'],
+        defaultsTo: 'both',
+        help: 'which disableAnimations values to run',
+      )
+      ..addFlag(
+        'goldens',
+        negatable: false,
+        help: 'record and compare a per-cell golden',
+      )
+      ..addFlag(
+        'run',
+        negatable: false,
+        help: 'run the emitted suite with flutter test',
+      ),
+    execute: (results, context) async {
+      if (results['matrix'] != true) {
+        throw CliUsageException(
+          'zfa test runs the global QA matrix: pass --matrix',
+        );
+      }
+      final screen = results['screen'] as String?;
+      final registry = results['registry'] as String?;
+      final registryClass = results['registry-class'] as String?;
+      if (screen == null || registry == null || registryClass == null) {
+        throw CliUsageException(
+          'zfa test --matrix needs --screen <json>, --registry <dart> and '
+          '--registry-class <Name>',
+        );
+      }
+      final test = PresentationTestSpec(
+        groupName: results['group'] as String,
+        screenPath: screen,
+        registryPath: registry,
+        registryClass: registryClass,
+        visual: true,
       );
-    }
-    final screen = results['screen'] as String?;
-    final registry = results['registry'] as String?;
-    final registryClass = results['registry-class'] as String?;
-    if (screen == null || registry == null || registryClass == null) {
-      throw CliUsageException(
-        'zfa test --matrix needs --screen <json>, --registry <dart> and '
-        '--registry-class <Name>',
+      // Every path the command touches is relative to the run context, not the
+      // process cwd: `zfa -C <dir> test` must write into <dir>.
+      final base = context.cwd ?? '.';
+      final output = _outputPath(results, test);
+      final resolvedOutput = p.isAbsolute(output)
+          ? output
+          : p.join(base, output);
+      final spec = PresentationMatrixSpec(
+        test: test,
+        locales: _locales(results['locales'] as String?),
+        viewports: _viewports(results['viewports'] as String?),
+        brightnesses: _brightnesses(results['brightness'] as String?),
+        animationModes: _animationModes(results['animations'] as String?),
+        goldens: results['goldens'] == true,
+        goldenDirectory: results['goldens'] == true
+            ? '${p.dirname(resolvedOutput)}/goldens'
+            : null,
       );
-    }
-    final test = PresentationTestSpec(
-      groupName: results['group'] as String,
-      screenPath: screen,
-      registryPath: registry,
-      registryClass: registryClass,
-      visual: true,
-    );
-    // Every path the command touches is relative to the run context, not the
-    // process cwd: `zfa -C <dir> test` must write into <dir>.
-    final base = context.cwd ?? '.';
-    final output = _outputPath(results, test);
-    final resolvedOutput = p.isAbsolute(output) ? output : p.join(base, output);
-    final spec = PresentationMatrixSpec(
-      test: test,
-      locales: _locales(results['locales'] as String?),
-      viewports: _viewports(results['viewports'] as String?),
-      brightnesses: _brightnesses(results['brightness'] as String?),
-      animationModes: _animationModes(results['animations'] as String?),
-      goldens: results['goldens'] == true,
-      goldenDirectory: results['goldens'] == true
-          ? '${p.dirname(resolvedOutput)}/goldens'
-          : null,
-    );
-    final source = const PresentationMatrixTestEmitter().emit(spec);
-    File(resolvedOutput)
-      ..createSync(recursive: true)
-      ..writeAsStringSync(source);
-    context.stdout.writeln(
-      'zfa test --matrix: wrote $resolvedOutput (${spec.cellCount} cells)',
-    );
-    if (results['run'] != true) return ExitProtocol.success;
-    final run = Process.runSync('flutter', <String>[
-      'test',
-      resolvedOutput,
-    ], workingDirectory: base);
-    context.stdout.write(run.stdout);
-    context.stderr.write(run.stderr);
-    if (run.exitCode == 0) return ExitProtocol.success;
-    context.stderr.writeln(
-      ExitProtocol.fixLine('read the failing matrix cell above and fix it'),
-    );
-    return ExitProtocol.failure;
-  },
-);
+      final source = const PresentationMatrixTestEmitter().emit(spec);
+      File(resolvedOutput)
+        ..createSync(recursive: true)
+        ..writeAsStringSync(source);
+      context.stdout.writeln(
+        'zfa test --matrix: wrote $resolvedOutput (${spec.cellCount} cells)',
+      );
+      if (results['run'] != true) return ExitProtocol.success;
+      final ZfaProcessResult run;
+      try {
+        run = processes.runSync('flutter', <String>[
+          'test',
+          resolvedOutput,
+        ], workingDirectory: base);
+      } on ProcessException catch (error) {
+        context.stderr.writeln('flutter test could not run: ${error.message}');
+        context.stderr.writeln(
+          ExitProtocol.fixLine('install the Flutter SDK or emit without --run'),
+        );
+        return ExitProtocol.failure;
+      }
+      context.stdout.write(run.stdout);
+      context.stderr.write(run.stderr);
+      if (run.exitCode == 0) return ExitProtocol.success;
+      context.stderr.writeln(
+        ExitProtocol.fixLine('read the failing matrix cell above and fix it'),
+      );
+      return ExitProtocol.failure;
+    },
+  );
+}
 
 /// The emitted test path: `--output`, or the screen mirrored under `test/`
 /// with a `_matrix_test.dart` suffix.
