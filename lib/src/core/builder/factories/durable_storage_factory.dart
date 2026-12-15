@@ -251,26 +251,36 @@ if (!await file.exists()) {
   await file.create(recursive: true);
 }
 final lockFile = File('\${file.path}.lock');
-final lockKey = lockFile.path;
-if (_lockedPaths.contains(lockKey)) {
+// Key on the resolved path so two spellings of the same file share one entry,
+// and reserve it BEFORE the first await: POSIX record locks do not exclude two
+// handles within one process, so this guard is what makes "single owner" true
+// inside the isolate.
+final lockKey = lockFile.absolute.path;
+if (!_lockedPaths.add(lockKey)) {
   throw AppFailure.storage(
     message: $lockMessage,
     code: 'storage.lock_held',
   );
 }
-final lockHandle = await lockFile.open(mode: FileMode.writeOnly);
+final RandomAccessFile lockHandle;
+try {
+  lockHandle = await lockFile.open(mode: FileMode.writeOnly);
+} on Object {
+  _lockedPaths.remove(lockKey);
+  rethrow;
+}
 try {
   // The OS owns the lock while this handle is open: a crashed holder releases
   // it with its process, so no pid probe (and no TOCTOU race) is needed.
   await lockHandle.lock(FileLock.exclusive);
-} on FileSystemException {
+} on Object {
+  _lockedPaths.remove(lockKey);
   await lockHandle.close();
   throw AppFailure.storage(
     message: $lockMessage,
     code: 'storage.lock_held',
   );
 }
-_lockedPaths.add(lockKey);
 await lockHandle.setPosition(0);
 await lockHandle.truncate(0);
 await lockHandle.writeString('\${pid}');
@@ -344,7 +354,7 @@ ${backend == DurableStorageBackend.sqlite ? '  _db.close();\n' : ''}  await _loc
     // Closing the handle releases the lock even when unlock fails.
   }
   await _lockHandle.close();
-  _lockedPaths.remove(_lockFile.path);
+  _lockedPaths.remove(_lockFile.absolute.path);
 }
 '''),
   );

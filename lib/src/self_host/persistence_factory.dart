@@ -27,13 +27,13 @@ import 'package:code_builder/code_builder.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 
-/// The four persistence mechanisms Layer 3 emits.
+/// The three persistence mechanisms Layer 3 emits.
 ///
 /// The enum is the **per-backend persistence axis** (zuraffa_codegen#619): a
 /// facade states which backends it ships instead of always carrying all four,
 /// so a backend that moved out to its own package (the sqlite extraction,
 /// `arrrrny/zuraffa_storage#8`) is dropped from the emission by name. The
-/// [wireName] is the CLI spelling (`in_memory`, `hive`, `sqlite`, `file_wal`)
+/// [wireName] is the CLI spelling (`in_memory`, `sqlite`, `file_wal`)
 /// and is stable independently of the Dart identifier.
 enum PersistenceMechanism {
   /// Reactive in-memory adapter over `ZfaStore<T>`.
@@ -830,9 +830,9 @@ final class PersistenceFactory {
   /// Emits `lib/src/persistence/persistent_rows.dart` (issue #192): the
   /// mechanism-neutral rows seam the three persistent adapters write through,
   /// plus the real `dart:io` write-ahead-log driver the `file_wal` mechanism
-  /// needs. The seam names no backend package, so a `sqlite3` table wrapper and a
-  /// `sqlite3` table wrapper satisfy it without the emitted facade depending on
-  /// either.
+  /// needs. The seam names no backend package, so a `sqlite3` table wrapper and
+  /// the emitted [FileWalRows] driver satisfy it without the emitted facade
+  /// depending on either.
   String _emitRows(String coreVersion) {
     final spec = Library((lib) {
       lib.directives.addAll([
@@ -856,7 +856,7 @@ final class PersistenceFactory {
         'wire maps through (ZCG-011 / issue #192).\n'
         '///\n'
         '/// The seam is deliberately mechanism-neutral: the `sqlite3` table '
-        'wrapper, the `sqlite3` table wrapper and the emitted [FileWalRows] '
+        'wrapper and the emitted [FileWalRows] '
         'driver all satisfy it, so an adapter never names — and the emitted '
         'facade never depends on — a backend package.',
       )

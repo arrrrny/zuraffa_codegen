@@ -1400,6 +1400,10 @@ final class SyncFactory {
             ..docs.addAll([
               '/// Runs [request] with the current headers under [_timeout].',
               '///',
+              '/// Header resolution happens INSIDE the timed future, so a',
+              '/// hanging token refresh is bounded by the same timeout as the',
+              '/// request itself.',
+              '///',
               '/// A `401` is retried ONCE after re-resolving the headers, which',
               '/// is where a refreshed token is picked up; a second `401` is',
               '/// returned for the status mapping.',
@@ -1414,9 +1418,10 @@ final class SyncFactory {
               ),
             )
             ..body = Code(
-              'var response = await request(await _headersFor()).timeout(_timeout);\n'
+              'Future<http.Response> attempt() async => request(await _headersFor());\n'
+              'var response = await attempt().timeout(_timeout);\n'
               'if (response.statusCode == 401 && _authorize != null) {\n'
-              '  response = await request(await _headersFor()).timeout(_timeout);\n'
+              '  response = await attempt().timeout(_timeout);\n'
               '}\n'
               'return response;',
             ),
@@ -1826,9 +1831,20 @@ final class SyncFactory {
               '  final entry = Map<String, Object?>.from(element);\n'
               '  final decodedKey = entry[\'key\'];\n'
               '  final decodeKey = _decodeKey;\n'
-              '  final key = decodeKey == null\n'
-              '      ? (decodedKey is K ? decodedKey : null)\n'
-              '      : decodeKey(decodedKey);\n'
+              '  final K? key;\n'
+              '  try {\n'
+              '    key = decodeKey == null\n'
+              '        ? (decodedKey is K ? decodedKey : null)\n'
+              '        : decodeKey(decodedKey);\n'
+              '  } on Object catch (error) {\n'
+              '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
+              '      AppFailure.boundaryViolation(\n'
+              '        message: \'syncPull key did not decode: \$error\',\n'
+              '        violations: const <FieldViolation>[],\n'
+              '        code: \'sync.graphql.key\',\n'
+              '      ),\n'
+              '    );\n'
+              '  }\n'
               '  if (key == null) {\n'
               '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
               '      AppFailure.boundaryViolation(\n'
@@ -1881,15 +1897,27 @@ final class SyncFactory {
             )
             ..body = Code(
               'final encodeKey = _encodeKey;\n'
-              'final batch = <Map<String, Object?>>[\n'
-              '  for (final entry in patches.entries)\n'
-              '    <String, Object?>{\n'
-              '      \'key\': encodeKey == null\n'
-              '          ? entry.key\n'
-              '          : encodeKey(entry.key),\n'
-              '      \'patch\': _encodePatch(entry.value),\n'
-              '    },\n'
-              '];\n'
+              'final batch = <Map<String, Object?>>[];\n'
+              'for (final entry in patches.entries) {\n'
+              '  final Object? encodedKey;\n'
+              '  try {\n'
+              '    encodedKey = encodeKey == null\n'
+              '        ? entry.key\n'
+              '        : encodeKey(entry.key);\n'
+              '  } on Object catch (error) {\n'
+              '    return Err<void, AppFailure>(\n'
+              '      AppFailure.boundaryViolation(\n'
+              '        message: \'syncPush key could not be encoded: \$error\',\n'
+              '        violations: const <FieldViolation>[],\n'
+              '        code: \'sync.graphql.key\',\n'
+              '      ),\n'
+              '    );\n'
+              '  }\n'
+              '  batch.add(<String, Object?>{\n'
+              '    \'key\': encodedKey,\n'
+              '    \'patch\': _encodePatch(entry.value),\n'
+              '  });\n'
+              '}\n'
               'try {\n'
               '  final data = await _execute(_pushDocument, <String, Object?>{\n'
               '    \'batch\': batch,\n'

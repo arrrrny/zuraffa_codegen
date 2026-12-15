@@ -300,10 +300,11 @@ final class CapabilityFactory {
       '\n'
           '///\n'
           '/// [tokens] seeds the session and is copied, never held by\n'
-          '/// reference. [store] is the durable backing seam: every [write]\n'
-          '/// is persisted through it and [hydrate] reloads the seeded keys,\n'
-          '/// so a secure platform store slots in without changing this\n'
-          '/// provider.',
+          '/// reference. [store] is the durable backing seam: a [write] is\n'
+          '/// persisted through it before the snapshot observes it, and\n'
+          '/// [hydrate] reloads the seeded keys. [KeyValueStore] has no\n'
+          '/// delete, so a `null` write is a tombstone and [hydrate] reads\n'
+          '/// `Ok(null)` as absent.',
     CapabilityProvider.processIdempotencyOwner =>
       '\n'
           '///\n'
@@ -600,6 +601,48 @@ final class CapabilityFactory {
           ..methods.addAll([
             ..._sessionMethods(persist: true),
             _method(
+              '_persist',
+              'final result = await store.write(key, value);\n'
+                  'if (result.isOk) {\n'
+                  '  _tokens[key] = value;\n'
+                  '}',
+              returnType: 'Future<void>',
+              params: [
+                (name: 'store', type: 'KeyValueStore'),
+                (name: 'key', type: 'String'),
+                (name: 'value', type: 'Object?'),
+              ],
+              override: false,
+              modifier: MethodModifier.async,
+              docs: [
+                '/// Persists [key] first, then publishes it to the snapshot.',
+                '///',
+                '/// A rejected durable write leaves [read] at the previous',
+                '/// value, so a failed persist is never mistaken for a',
+                '/// successful one.',
+              ],
+            ),
+            _method(
+              '_clearStore',
+              'for (final key in keys) {\n'
+                  '  await store.write(key, null);\n'
+                  '}',
+              returnType: 'Future<void>',
+              params: [
+                (name: 'store', type: 'KeyValueStore'),
+                (name: 'keys', type: 'List<String>'),
+              ],
+              override: false,
+              modifier: MethodModifier.async,
+              docs: [
+                '/// Retires [keys] from [store] with a `null` tombstone.',
+                '///',
+                '/// [KeyValueStore] has no delete, so a `null` write is the',
+                '/// tombstone [hydrate] reads as absent. The writes are',
+                '/// sequenced, never dropped: each is awaited before the next.',
+              ],
+            ),
+            _method(
               'hydrate',
               'final store = _store;\n'
                   'if (store == null) {\n'
@@ -607,13 +650,28 @@ final class CapabilityFactory {
                   '}\n'
                   'for (final key in _tokens.keys.toList()) {\n'
                   '  final result = await store.read(key);\n'
-                  '  if (result.isOk) {\n'
-                  '    _tokens[key] = result.valueOrNull;\n'
+                  '  if (result.isErr) {\n'
+                  '    continue;\n'
+                  '  }\n'
+                  '  final value = result.valueOrNull;\n'
+                  '  if (value == null) {\n'
+                  '    _tokens.remove(key);\n'
+                  '  } else {\n'
+                  '    _tokens[key] = value;\n'
                   '  }\n'
                   '}',
               returnType: 'Future<void>',
               modifier: MethodModifier.async,
               override: false,
+              docs: [
+                '/// Reloads every key the snapshot knows from [store].',
+                '///',
+                '/// [KeyValueStore] cannot list keys, so a persisted key',
+                '/// absent from the seed (and never written since) cannot be',
+                '/// discovered here. `Ok(null)` is a tombstone, not a value:',
+                '/// it removes the key instead of overwriting a seed with',
+                '/// `null`.',
+              ],
             ),
           ]);
       case CapabilityProvider.processIdempotencyOwner:
@@ -709,7 +767,10 @@ final class CapabilityFactory {
             ),
             _method(
               '_fireAfter',
-              'await Future.any<void>(<Future<void>>[\n'
+              'if (cancellation.isCancelled) {\n'
+                  '  return;\n'
+                  '}\n'
+                  'await Future.any<void>(<Future<void>>[\n'
                   '  _clock.sleep(delay),\n'
                   '  cancellation.onCancel,\n'
                   ']);\n'
@@ -722,6 +783,17 @@ final class CapabilityFactory {
                 (name: 'delay', type: 'Duration'),
                 (name: 'cancellation', type: 'CancellationToken'),
                 (name: 'fire', type: 'void Function()'),
+              ],
+              docs: [
+                '/// Fires [fire] after [delay], unless [cancellation] fires first.',
+                '///',
+                '/// The pre-check short-circuits an already-cancelled token, but a',
+                '/// token that is NOT cancelled accumulates one `onCancel`',
+                '/// completer per call: the kernel offers no public way to',
+                '/// withdraw one (`addCancelListener` is `@internal`), and',
+                '/// `Future.any` leaves the losing `_clock.sleep` future pending',
+                '/// until the clock advances. Both are bounded by the number of',
+                '/// fires, never by the delay.',
               ],
               override: false,
               modifier: MethodModifier.async,
@@ -995,11 +1067,12 @@ final class CapabilityFactory {
     _method(
       'write',
       persist
-          ? '_tokens[key] = value;\n'
-                'final store = _store;\n'
-                'if (store != null) {\n'
-                '  unawaited(store.write(key, value));\n'
-                '}'
+          ? 'final store = _store;\n'
+                'if (store == null) {\n'
+                '  _tokens[key] = value;\n'
+                '  return;\n'
+                '}\n'
+                'unawaited(_persist(store, key, value));'
           : '_tokens[key] = value;',
       returnType: 'void',
       params: [(name: 'key', type: 'String'), (name: 'value', type: 'Object?')],
@@ -1008,12 +1081,11 @@ final class CapabilityFactory {
       'clear',
       persist
           ? 'final store = _store;\n'
+                'final keys = _tokens.keys.toList();\n'
+                '_tokens.clear();\n'
                 'if (store != null) {\n'
-                '  for (final key in _tokens.keys.toList()) {\n'
-                '    unawaited(store.write(key, null));\n'
-                '  }\n'
-                '}\n'
-                '_tokens.clear();'
+                '  unawaited(_clearStore(store, keys));\n'
+                '}'
           : '_tokens.clear();',
       returnType: 'void',
     ),

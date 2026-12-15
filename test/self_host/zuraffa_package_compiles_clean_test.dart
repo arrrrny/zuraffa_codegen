@@ -106,7 +106,7 @@ void main() {
         coreRoot,
         persistenceMechanisms: const <PersistenceMechanism>[
           PersistenceMechanism.inMemory,
-              PersistenceMechanism.fileWal,
+          PersistenceMechanism.fileWal,
         ],
       );
     }, timeout: toolchainTimeout);

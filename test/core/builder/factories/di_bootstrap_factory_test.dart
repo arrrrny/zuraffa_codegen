@@ -563,18 +563,19 @@ void main() {
       // Order matters: the transport stops before the adapters and the
       // storage lock it could still be writing through.
       final dispose = emitted.indexOf('Future<void> dispose() async {');
-      final transport = emitted.indexOf(
-        'await closeSyncTransport();',
-        dispose,
-      );
+      final transport = emitted.indexOf('await closeSyncTransport();', dispose);
       final adapters = emitted.indexOf(
         'for (final adapter in _storeAdapters) {',
         dispose,
       );
+      // The container drops its own references to the same adapters after
+      // they are disposed, and before the storage lock is released.
+      final container = emitted.indexOf('await _container.dispose();', dispose);
       final storage = emitted.indexOf('await _closeStorage();', dispose);
       expect(transport, greaterThan(dispose));
       expect(adapters, greaterThan(transport));
-      expect(storage, greaterThan(adapters));
+      expect(container, greaterThan(adapters));
+      expect(storage, greaterThan(container));
     });
 
     test('the boot identity is platform-aware and resolved ONCE (#739)', () {
@@ -583,10 +584,7 @@ void main() {
       expect(parseString(content: emitted).errors, isEmpty);
       expect(emitted, contains('String? _cachedBootId;'));
       expect(emitted, contains('return _cachedBootId = _readBootId();'));
-      expect(
-        emitted,
-        contains("File('/proc/sys/kernel/random/boot_id')"),
-      );
+      expect(emitted, contains("File('/proc/sys/kernel/random/boot_id')"));
       expect(emitted, contains('Platform.isMacOS'));
       expect(emitted, contains("'kern.bootsessionuuid'"));
       // The wall-clock value is a last resort, never the macOS answer.
@@ -611,7 +609,10 @@ void main() {
       final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
 
       expect(parseString(content: emitted).errors, isEmpty);
-      expect(emitted, contains('factory ZfaContainer.child(ZfaContainer parent)'));
+      expect(
+        emitted,
+        contains('factory ZfaContainer.child(ZfaContainer parent)'),
+      );
       expect(emitted, contains('void register<T extends Object>(T service)'));
       expect(emitted, contains('T? resolve<T extends Object>()'));
       expect(emitted, contains('T require<T extends Object>()'));

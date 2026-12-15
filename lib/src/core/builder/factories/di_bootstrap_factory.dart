@@ -1621,6 +1621,14 @@ final class DiBootstrapFactory {
         '    // Isolated: one failing adapter must not skip the rest.\n'
         '  }\n'
         '}\n'
+        'try {\n'
+        '  // The adapters above are already disposed (idempotent); this\n'
+        '  // drops the container\'s own references to them.\n'
+        '  await _container.dispose();\n'
+        '} on Object {\n'
+        '  // Isolated: a container that fails to dispose must not skip\n'
+        '  // the storage lock.\n'
+        '}\n'
         'await _closeStorage();',
       );
   });

@@ -385,6 +385,16 @@ void main() {
       // Retry-After is measured on the injected clock, never the wall clock.
       expect(source, contains('date.difference(_clock.now().toUtc())'));
       expect(source, contains('.timeout(_timeout)'));
+      // The timeout wraps header resolution too, so a hanging token refresh
+      // is bounded by the same deadline as the request.
+      expect(
+        source,
+        contains(
+          'Future<http.Response> attempt() async => '
+          'request(await _headersFor());',
+        ),
+      );
+      expect(source, contains('await attempt().timeout(_timeout)'));
       expect(source, contains("headers['authorization'] = 'Bearer \$token';"));
       // A 401 is retried once after re-resolving the headers (the refresh
       // seam), never in a loop.
@@ -399,6 +409,13 @@ void main() {
 
       expect(source, contains('encodeKey'));
       expect(source, contains('decodeKey'));
+      // A user-supplied codec that throws is a boundary violation, never a
+      // raw exception escaping the Result contract.
+      expect(source, contains("code: 'sync.graphql.key'"));
+      expect(
+        source,
+        contains("message: 'syncPull key did not decode: \$error'"),
+      );
     });
 
     test('the coordinator reads the outbox it registered', () {
@@ -408,7 +425,6 @@ void main() {
       expect(source, contains('before.difference(after).length'));
     });
   });
-
 }
 
 /// The behavioural probe the compiles-clean gate runs against the emitted
