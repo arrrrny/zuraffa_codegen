@@ -143,7 +143,7 @@ void main() {
       expect(
         barrel,
         contains(
-          'final CachePolicy appCachePolicy = CachePolicy.cacheFirst();',
+          'const CachePolicy appCachePolicy = CachePolicy.cacheFirst();',
         ),
       );
       expect(
@@ -210,12 +210,12 @@ void main() {
 
       expect(
         barrel,
-        contains('final ZfaPersistenceDescriptor appPersistence ='),
+        contains('const ZfaPersistenceDescriptor appPersistence ='),
       );
       expect(barrel, contains('ZfaPersistenceDescriptor.inMemory();'));
       expect(
         barrel,
-        contains('final CachePolicy appCachePolicy = CachePolicy.noCache();'),
+        contains('const CachePolicy appCachePolicy = CachePolicy.noCache();'),
       );
     });
 

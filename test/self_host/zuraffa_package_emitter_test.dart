@@ -735,7 +735,7 @@ final class SystemClockProvider implements ClockService {
       expect(bootstrap, contains("'storage.unsupported_backend'"));
       expect(
         bootstrap,
-        contains("'--> fix: select the sqlite persistence backend.'"),
+        contains('--> fix: select the sqlite persistence backend.'),
       );
       // No sqlite3 import anywhere, so the pubspec must not declare it.
       final deps =

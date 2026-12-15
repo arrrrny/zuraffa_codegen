@@ -147,7 +147,7 @@ void main() {
         expect(source, contains('await JsonlDurableStorage.open(jsonlFile);'));
         expect(
           source,
-          contains("File(directoryPath + '/zuraffa_durable.jsonl')"),
+          contains(r"File('$directoryPath/zuraffa_durable.jsonl')"),
         );
         expect(source, contains('case SqlitePersistenceDescriptor():'));
         expect(source, contains('File(sqliteDatabasePath)'));
@@ -194,7 +194,7 @@ void main() {
         expect(source, contains('case SqlitePersistenceDescriptor():'));
         expect(
           source,
-          contains("'--> fix: select the sqlite persistence backend.'"),
+          contains('--> fix: select the sqlite persistence backend.'),
         );
         expect(source, contains("'storage.unsupported_backend'"));
         // The selected backend is still wired for real.
@@ -205,17 +205,14 @@ void main() {
           '--> fix:', () {
         final source = _bootstrap(_spec());
         expect(source, contains('throw AppFailure.storage('));
-        // The message is emitted as concatenated literals, so assert its
-        // fragments rather than the joined sentence.
         expect(
           source,
-          contains("does not support single-owner durable storage '"),
+          contains(
+            'does not support single-owner durable storage '
+            '--> fix: configure FileWalPersistenceDescriptor or '
+            'SqlitePersistenceDescriptor.',
+          ),
         );
-        expect(
-          source,
-          contains("'--> fix: configure FileWalPersistenceDescriptor or '"),
-        );
-        expect(source, contains("'SqlitePersistenceDescriptor.'"));
       });
 
       test('retains resumeAll results as startupTaskRecoveryResults (Q26) '
@@ -652,7 +649,11 @@ import 'zfa_container.dart' show ZfaContainer;
 final class ZuraffaBootstrap {
   ZuraffaBootstrap._(
     ZfaContainer container,
-    ZfaTypeRegistry registry, {
+    ZfaTypeRegistry registry,
+    this._closeStorage,
+    this._closeSyncTransport,
+    this._storeAdapters,
+    this._startedModules, {
     required this.taskStorage,
     required this.idempotencyStorage,
     required this.journalStorage,
@@ -663,20 +664,12 @@ final class ZuraffaBootstrap {
     required this.intentRegistry,
     required this.walJournal,
     required this.supervisor,
-    required Future<void> Function() closeStorage,
-    Future<void> Function()? closeSyncTransport,
-    required List<ZfaStoreAdapter> storeAdapters,
     required this.startupTaskRecoveryResults,
     required this.startupReport,
     required this.syncTransport,
     required this.cachePolicy,
-    required List<ZfaModule> startedModules,
   }) : _container = container,
-       _registry = registry,
-       _closeStorage = closeStorage,
-       _closeSyncTransport = closeSyncTransport,
-       _storeAdapters = storeAdapters,
-       _startedModules = startedModules;
+       _registry = registry;
 
   static const List<String> expectedDurableTaskNames = <String>[];
 
@@ -718,7 +711,7 @@ final class ZuraffaBootstrap {
 
   final ZfaStartupReport startupReport;
 
-  final ZfaSyncTransport? syncTransport;
+  final ZfaSyncTransport<ZorphyEntityBase<dynamic>, dynamic>? syncTransport;
 
   final CachePolicy? cachePolicy;
 
@@ -738,7 +731,7 @@ final class ZuraffaBootstrap {
     int resumeConcurrency = 4,
     Duration perTaskDeadline = const Duration(minutes: 5),
     ZfaContext Function()? context,
-    ZfaSyncTransport? sync,
+    ZfaSyncTransport<ZorphyEntityBase<dynamic>, dynamic>? sync,
     Future<void> Function()? closeSyncTransport,
     CachePolicy? cache,
     List<ZfaStoreAdapter> storeAdapters = const <ZfaStoreAdapter>[],
@@ -770,7 +763,7 @@ final class ZuraffaBootstrap {
     try {
       switch (persistence) {
         case FileWalPersistenceDescriptor(:final directoryPath):
-          final jsonlFile = File(directoryPath + '/zuraffa_durable.jsonl');
+          final jsonlFile = File('$directoryPath/zuraffa_durable.jsonl');
           final jsonlStorage = await JsonlDurableStorage.open(jsonlFile);
           taskStorage = jsonlStorage;
           idempotencyStorage = jsonlStorage;
@@ -793,11 +786,7 @@ final class ZuraffaBootstrap {
         case HiveCePersistenceDescriptor(:final boxName):
           throw AppFailure.storage(
             message:
-                'HiveCePersistenceDescriptor("' +
-                boxName +
-                '") does not support single-owner durable storage ' +
-                '--> fix: configure FileWalPersistenceDescriptor or ' +
-                'SqlitePersistenceDescriptor.',
+                'HiveCePersistenceDescriptor("$boxName") does not support single-owner durable storage --> fix: configure FileWalPersistenceDescriptor or SqlitePersistenceDescriptor.',
             code: 'storage.unsupported_backend',
           );
       }
@@ -993,6 +982,10 @@ final class ZuraffaBootstrap {
         ZuraffaBootstrap._(
           container,
           registry,
+          closeStorage,
+          closeSyncTransport,
+          hydratedAdapters,
+          startedModules,
           taskStorage: taskStorage,
           idempotencyStorage: idempotencyStorage,
           journalStorage: journalStorage,
@@ -1003,14 +996,10 @@ final class ZuraffaBootstrap {
           intentRegistry: intentRegistry,
           walJournal: walJournal,
           supervisor: supervisor,
-          startedModules: startedModules,
           startupTaskRecoveryResults: resumeOutcomes,
           startupReport: startupReport,
           syncTransport: sync,
           cachePolicy: cache,
-          closeStorage: closeStorage,
-          closeSyncTransport: closeSyncTransport,
-          storeAdapters: hydratedAdapters,
         ),
       );
     } on Object catch (error, stackTrace) {
@@ -1028,12 +1017,7 @@ final class ZuraffaBootstrap {
     if (missing.isNotEmpty) {
       throw AppFailure.policyDenied(
         message:
-            'Incomplete ZfaTaskRegistry registration; missing durable ' +
-            'task hydrators: ' +
-            missing.join(', ') +
-            ' --> fix: invoke register<Name>DurableTask(taskRegistry, ' +
-            'useCase) for every declared durable use case (bootstrap: ' +
-            'ZuraffaBootstrap).',
+            'Incomplete ZfaTaskRegistry registration; missing durable task hydrators: ${missing.join(', ')} --> fix: invoke register<Name>DurableTask(taskRegistry, useCase) for every declared durable use case (bootstrap: ZuraffaBootstrap).',
         code: 'bootstrap.task_registry_incomplete',
       );
     }
@@ -1116,7 +1100,7 @@ final class ZuraffaBootstrap {
       if (byId.containsKey(module.id)) {
         return Err<List<ZfaModule>, AppFailure>(
           _moduleFailure(
-            'Duplicate ZfaModule id "' + module.id + '"',
+            'Duplicate ZfaModule id "${module.id}"',
             'bootstrap.module_duplicate_id',
           ),
         );
@@ -1128,11 +1112,7 @@ final class ZuraffaBootstrap {
         if (!byId.containsKey(dependency)) {
           return Err<List<ZfaModule>, AppFailure>(
             _moduleFailure(
-              'ZfaModule "' +
-                  module.id +
-                  '" depends on missing module "' +
-                  dependency +
-                  '"',
+              'ZfaModule "${module.id}" depends on missing module "$dependency"',
               'bootstrap.module_missing_dependency',
             ),
           );
@@ -1149,7 +1129,7 @@ final class ZuraffaBootstrap {
       if (!visiting.add(module.id)) {
         return Err<void, AppFailure>(
           _moduleFailure(
-            'ZfaModule dependency cycle through "' + module.id + '"',
+            'ZfaModule dependency cycle through "${module.id}"',
             'bootstrap.module_cycle',
           ),
         );
@@ -1180,9 +1160,8 @@ final class ZuraffaBootstrap {
   static AppFailure _moduleFailure(String message, String code) {
     return AppFailure.policyDenied(
       message:
-          message +
-          ' --> fix: give every ZfaModule a unique id and declare '
-              'only existing ids in dependsOn.',
+          '$message --> fix: give every ZfaModule a unique id '
+          'and declare only existing ids in dependsOn.',
       code: code,
     );
   }

@@ -549,7 +549,7 @@ void main() {
       expect(parseString(content: emitted).errors, isEmpty);
       // The transport is passed in typed as the kernel's ZfaSyncTransport,
       // which declares no close; the closer is an explicit hook.
-      expect(emitted, contains('Future<void> Function()? closeSyncTransport,'));
+      expect(emitted, contains('this._closeSyncTransport,'));
       expect(
         emitted,
         contains('final closeSyncTransport = _closeSyncTransport;'),
@@ -559,7 +559,9 @@ void main() {
       // broadcast StreamControllers the kernel store never closes.
       expect(emitted, contains('for (final adapter in _storeAdapters) {'));
       expect(emitted, contains('await adapter.dispose();'));
-      expect(emitted, contains('storeAdapters: hydratedAdapters,'));
+      // Positional initializing formals: a named parameter cannot start with
+      // `_`, so the private-field assignments are positional (zuraffa_codegen#776).
+      expect(emitted, contains('      hydratedAdapters,'));
       // Order matters: the transport stops before the adapters and the
       // storage lock it could still be writing through.
       final dispose = emitted.indexOf('Future<void> dispose() async {');
