@@ -50,11 +50,16 @@ void main() {
       expect(source, contains('composition.homeView'));
     });
 
-    test('the router keeps its always-allow redirect line', () {
+    test('the router parks cold-start deep links until the app is ready', () {
       final source = _emit(const [RouteSpec(className: 'HomeView', path: '/')]);
-      // The top-level `redirect` is emitted surface: it is the one place a
-      // project adds a global redirect without rewriting every route.
-      expect(source, contains('redirect: (context, state) => null,'));
+      // The top-level redirect is emitted surface: it buffers the OS's
+      // initial location until `isReady()` flips, then replays it FIFO.
+      expect(source, contains('refreshListenable: refreshListenable,'));
+      expect(source, contains('if (ready == null || ready()) {'));
+      expect(source, contains('return deepLinks.take();'));
+      expect(source, contains('return deepLinks.park(state.uri.toString());'));
+      expect(source, contains('final class ZfaDeepLinkBuffer'));
+      expect(source, isNot(contains('redirect: (context, state) => null,')));
     });
 
     test(
@@ -113,7 +118,7 @@ void main() {
       expect(source, isNot(contains('ZfaRouteState _zfaRouteState(')));
     });
 
-    test('a tab shell nests its tabs as GoRoutes', () {
+    test('a tab shell mounts its tabs as stateful shell branches', () {
       final source = _emit(const [
         RouteSpec(
           className: 'SettingsView',
@@ -123,9 +128,10 @@ void main() {
           ],
         ),
       ]);
+      expect(source, contains('StatefulShellRoute.indexedStack'));
+      expect(source, contains('StatefulShellBranch'));
       expect(source, contains('SettingsViewTabShell'));
-      expect(source, contains('ProfileViewRoute.path'));
-      expect(source, contains('routes: ['));
+      expect(source, contains('ProfileViewRoute.name'));
     });
   });
 

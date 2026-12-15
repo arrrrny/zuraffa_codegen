@@ -262,7 +262,12 @@ final class ManifestReader {
     'session',
   ];
 
-  /// The six Flutter-bridge widgets Layer 3 exposes.
+  /// The Flutter-bridge widgets Layer 3 exposes.
+  ///
+  /// The original six (issue #554) plus the enterprise runtime (issue #740):
+  /// lifecycle, live store query, durable task progress, sync status, reaction
+  /// dispatch, form-violation binding, the macOS menu bar, intent shortcuts and
+  /// the multi-window scope.
   static const List<String> kBridges = <String>[
     'CleanView',
     'ControlledWidget',
@@ -270,6 +275,15 @@ final class ManifestReader {
     'ZuraffaAppRunner',
     'FlutterUncaughtErrorBridge',
     'ZfaScope',
+    'ZfaAppLifecycleBridge',
+    'ZfaStoreQueryBuilder',
+    'ZfaTaskProgressBuilder',
+    'ZfaSyncStatusBuilder',
+    'ZfaReactionListener',
+    'ZfaFormField',
+    'ZfaPlatformMenuBar',
+    'ZfaIntentShortcuts',
+    'ZfaWindowScope',
   ];
 
   /// The single owner of the Layer 3 runtime dependency boundary

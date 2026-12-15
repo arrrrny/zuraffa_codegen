@@ -38,6 +38,9 @@ const String _flutterWidgets = 'package:flutter/widgets.dart';
 /// The `dart:ui` types the uncaught-error bridge names.
 const String _dartUi = 'dart:ui';
 
+/// The `dart:async` types the stream/subscription bridges name.
+const String _dartAsync = 'dart:async';
+
 /// Builds the bridge library for [bridge].
 ///
 /// An unknown bridge name falls back to a keyed pass-through: a manifest may
@@ -51,6 +54,15 @@ Library flutterBridgeLibrary(WidgetBridgeDescriptor bridge) =>
       'ZuraffaAppRunner' => _appRunner(),
       'FlutterUncaughtErrorBridge' => _uncaughtErrorBridge(),
       'ZfaScope' => _zfaScope(),
+      'ZfaAppLifecycleBridge' => _appLifecycleBridge(),
+      'ZfaStoreQueryBuilder' => _storeQueryBuilder(),
+      'ZfaTaskProgressBuilder' => _taskProgressBuilder(),
+      'ZfaSyncStatusBuilder' => _syncStatusBuilder(),
+      'ZfaReactionListener' => _reactionListener(),
+      'ZfaFormField' => _formField(),
+      'ZfaPlatformMenuBar' => _platformMenuBar(),
+      'ZfaIntentShortcuts' => _intentShortcuts(),
+      'ZfaWindowScope' => _windowScope(),
       _ => _passThrough(bridge),
     };
 
@@ -227,6 +239,9 @@ return leaks;
             returns: refer('void'),
             body: Code('''
 widget._read();
+if (!mounted) {
+  return;
+}
 if (_started) {
   setState(() {});
 }
@@ -438,6 +453,9 @@ if ((oldWidget.create != null) == (widget.create != null) &&
     identical(oldWidget.controller, widget.controller)) {
   return;
 }
+if (widget.create != null) {
+  _created = true;
+}
 _bind();
 '''),
           ),
@@ -473,6 +491,9 @@ return $scope<C>(
             returns: refer('void'),
             body: Code('''
 _controller?.state.value;
+if (!mounted) {
+  return;
+}
 if (_started) {
   setState(() {});
 }
@@ -608,23 +629,21 @@ return scope?.context ?? ZfaContext.root();
             required: [_param('context', _flutter('BuildContext'))],
             body: Code('''
 final inherited = context.dependOnInheritedWidgetOfExactType<$scope>();
-final child = switch (widget.slice) {
-  AsyncSliceIdle<T>() =>
-    widget.empty?.call(context) ?? const SizedBox.shrink(),
-  AsyncSliceLoading<T>() =>
-    widget.loading?.call(context) ?? const SizedBox.shrink(),
-  AsyncSliceReady<T>(:final data) => widget.ready(context, data),
-  AsyncSliceFailed<T>(:final failure) =>
-    widget.error?.call(context, failure) ?? const SizedBox.shrink(),
-};
-final scoped = widget.context;
-if (scoped != null) {
-  return $scope(context: scoped, child: child);
-}
-if (inherited != null) {
-  return child;
-}
-return $scope(context: _rootContext, child: child);
+final scoped = widget.context ?? inherited?.context ?? _rootContext;
+return $scope(
+  context: scoped,
+  child: Builder(
+    builder: (context) => switch (widget.slice) {
+      AsyncSliceIdle<T>() =>
+        widget.empty?.call(context) ?? const SizedBox.shrink(),
+      AsyncSliceLoading<T>() =>
+        widget.loading?.call(context) ?? const SizedBox.shrink(),
+      AsyncSliceReady<T>(:final data) => widget.ready(context, data),
+      AsyncSliceFailed<T>(:final failure) =>
+        widget.error?.call(context, failure) ?? const SizedBox.shrink(),
+    },
+  ),
+);
 '''),
           ),
         ],
@@ -782,6 +801,17 @@ return scope.container;
             _nullable(_zfa('ZuraffaBootstrap')),
             finalField: false,
           ),
+          _field(
+            '_generation',
+            refer('int'),
+            assignment: Code('0'),
+            finalField: false,
+          ),
+          _field(
+            '_pendingDispose',
+            _nullable(_type('Future', [refer('void')])),
+            finalField: false,
+          ),
         ],
         methods: [
           _method(
@@ -798,9 +828,18 @@ _run();
             returns: _type('Future', [refer('void')]),
             async: true,
             body: Code('''
+final generation = ++_generation;
+final pending = _pendingDispose;
+_pendingDispose = null;
+if (pending != null) {
+  await pending;
+}
+if (!mounted || generation != _generation) {
+  return;
+}
 try {
   final result = await widget.bootstrap();
-  if (!mounted) {
+  if (!mounted || generation != _generation) {
     await result.valueOrNull?.dispose();
     return;
   }
@@ -809,7 +848,7 @@ try {
     _bootstrap = result.valueOrNull;
   });
 } on Object catch (error, stack) {
-  if (!mounted) {
+  if (!mounted || generation != _generation) {
     return;
   }
   setState(() {
@@ -825,8 +864,12 @@ try {
             returns: refer('void'),
             override: true,
             body: Code('''
-_bootstrap?.dispose();
+_generation++;
+final bootstrap = _bootstrap;
 _bootstrap = null;
+if (bootstrap != null) {
+  _pendingDispose = bootstrap.dispose();
+}
 super.dispose();
 '''),
           ),
@@ -835,8 +878,17 @@ super.dispose();
             returns: _type('Future', [refer('void')]),
             async: true,
             body: Code('''
-await _bootstrap?.dispose();
+final bootstrap = _bootstrap;
 _bootstrap = null;
+_generation++;
+if (bootstrap != null) {
+  _pendingDispose = bootstrap.dispose();
+}
+final pending = _pendingDispose;
+_pendingDispose = null;
+if (pending != null) {
+  await pending;
+}
 if (!mounted) {
   return;
 }
@@ -961,6 +1013,23 @@ Library _uncaughtErrorBridge() {
             ),
             finalField: false,
           ),
+          _field(
+            '_installedFlutterOnError',
+            _nullable(
+              _function(refer('void'), [_flutter('FlutterErrorDetails')]),
+            ),
+            finalField: false,
+          ),
+          _field(
+            '_installedPlatformOnError',
+            _nullable(
+              _function(refer('bool'), [
+                refer('Object'),
+                _flutter('StackTrace'),
+              ]),
+            ),
+            finalField: false,
+          ),
         ],
         methods: [
           _method(
@@ -971,8 +1040,10 @@ Library _uncaughtErrorBridge() {
 super.initState();
 _previousFlutterOnError = FlutterError.onError;
 _previousPlatformOnError = PlatformDispatcher.instance.onError;
-FlutterError.onError = _onFlutterError;
-PlatformDispatcher.instance.onError = _onPlatformError;
+_installedFlutterOnError = _onFlutterError;
+_installedPlatformOnError = _onPlatformError;
+FlutterError.onError = _installedFlutterOnError;
+PlatformDispatcher.instance.onError = _installedPlatformOnError;
 '''),
           ),
           _method(
@@ -980,8 +1051,16 @@ PlatformDispatcher.instance.onError = _onPlatformError;
             returns: refer('void'),
             override: true,
             body: Code('''
-FlutterError.onError = _previousFlutterOnError;
-PlatformDispatcher.instance.onError = _previousPlatformOnError;
+final flutterOnError = _installedFlutterOnError;
+if (flutterOnError != null &&
+    identical(FlutterError.onError, flutterOnError)) {
+  FlutterError.onError = _previousFlutterOnError;
+}
+final platformOnError = _installedPlatformOnError;
+if (platformOnError != null &&
+    identical(PlatformDispatcher.instance.onError, platformOnError)) {
+  PlatformDispatcher.instance.onError = _previousPlatformOnError;
+}
 super.dispose();
 '''),
           ),
@@ -1110,6 +1189,1438 @@ return scope.value;
   );
 }
 
+/// `ZfaAppLifecycleBridge`: flushes on pause and disposes on macOS quit.
+///
+/// Binds Flutter's own `AppLifecycleListener` (issue #740): the WAL is durable
+/// on every append, so a pause asks the host to drain its outbox through
+/// [onPause], and a desktop exit request awaits [onExitRequested] before
+/// closing the durable storages through `ZuraffaBootstrap.dispose`.
+Library _appLifecycleBridge() {
+  const widget = 'ZfaAppLifecycleBridge';
+  const state = '_ZfaAppLifecycleBridgeState';
+  final futureVoid = _type('Future', [refer('void')]);
+
+  return _library(
+    [_flutterImport, _dartAsyncImport, _appExitImport, _zuraffaImport],
+    [
+      _class(
+        widget,
+        modifier: ClassModifier.final$,
+        extend: _flutter('StatefulWidget'),
+        docs: [
+          '/// `$widget` bridge widget (Layer 3).',
+          '///',
+          '/// Owns an [AppLifecycleListener] for the application: a mobile',
+          '/// pause runs [onPause] (the host drains its WAL/outbox there), and a',
+          '/// desktop exit request runs [onExitRequested] before disposing the',
+          '/// [ZuraffaBootstrap] and letting the process quit.',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _key(),
+              _namedToThis('bootstrap'),
+              _namedToThis('child'),
+              _namedToThis('onPause', required: false),
+              _namedToThis('onExitRequested', required: false),
+            ]);
+          }),
+        ],
+        fields: [
+          _field('bootstrap', _zfa('ZuraffaBootstrap')),
+          _field('child', _flutter('Widget')),
+          _field('onPause', _nullable(_function(futureVoid, const []))),
+          _field(
+            'onExitRequested',
+            _nullable(_function(_type('Future', [refer('bool')]), const [])),
+          ),
+        ],
+        methods: [
+          _method(
+            'createState',
+            returns: _type('State', [_type(widget)]),
+            override: true,
+            body: Code('return $state();'),
+          ),
+        ],
+      ),
+      _class(
+        state,
+        modifier: ClassModifier.final$,
+        extend: _type('State', [_type(widget)]),
+        fields: [
+          _field(
+            '_listener',
+            _nullable(_flutter('AppLifecycleListener')),
+            finalField: false,
+          ),
+        ],
+        methods: [
+          _method(
+            'initState',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+super.initState();
+_listener = AppLifecycleListener(
+  onStateChange: _onStateChange,
+  onExitRequested: _onExitRequested,
+);
+'''),
+          ),
+          _method(
+            'dispose',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+_listener?.dispose();
+_listener = null;
+super.dispose();
+'''),
+          ),
+          _method(
+            '_onStateChange',
+            returns: refer('void'),
+            required: [_param('state', _flutter('AppLifecycleState'))],
+            body: Code('''
+if (state == AppLifecycleState.paused ||
+    state == AppLifecycleState.detached) {
+  unawaited(_flush());
+}
+'''),
+          ),
+          _method(
+            '_flush',
+            returns: futureVoid,
+            async: true,
+            body: Code('''
+final onPause = widget.onPause;
+if (onPause == null) {
+  return;
+}
+try {
+  await onPause();
+} on Object catch (error, stack) {
+  FlutterError.reportError(
+    FlutterErrorDetails(
+      exception: error,
+      stack: stack,
+      library: 'zuraffa_flutter',
+    ),
+  );
+}
+'''),
+          ),
+          _method(
+            '_onExitRequested',
+            returns: _type('Future', [_flutter('AppExitResponse')]),
+            async: true,
+            body: Code('''
+try {
+  final onExitRequested = widget.onExitRequested;
+  final allowed = onExitRequested == null ? true : await onExitRequested();
+  if (!allowed) {
+    return AppExitResponse.cancel;
+  }
+  await widget.bootstrap.dispose();
+  return AppExitResponse.exit;
+} on Object catch (error, stack) {
+  FlutterError.reportError(
+    FlutterErrorDetails(
+      exception: error,
+      stack: stack,
+      library: 'zuraffa_flutter',
+    ),
+  );
+  return AppExitResponse.cancel;
+}
+'''),
+          ),
+          _method(
+            'build',
+            override: true,
+            returns: _flutter('Widget'),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code('return widget.child;'),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// `ZfaStoreQueryBuilder<T>`: a live view over one store adapter.
+///
+/// Binds `ZfaStoreAdapter.watch` (issue #740): the subscription starts on
+/// mount, follows the adapter/where pair when the widget updates, and is
+/// cancelled on unmount. The builder receives an [AsyncSlice] so the loading,
+/// ready and failed states are the same four slots `CleanView` renders.
+Library _storeQueryBuilder() {
+  const widget = 'ZfaStoreQueryBuilder';
+  const state = '_ZfaStoreQueryBuilderState';
+  final t = _typeParam('T', bound: _zfa('ZorphyEntityBase'));
+  final tRef = refer('T');
+  final widgetType = _type(widget, [tRef]);
+  final rows = _type('List', [tRef]);
+  final slice = _zfa('AsyncSlice', [rows]);
+
+  return _library(
+    [_dartAsyncImport, _flutterImport, _zuraffaImport],
+    [
+      _class(
+        widget,
+        modifier: ClassModifier.final$,
+        extend: _flutter('StatefulWidget'),
+        types: [t],
+        docs: [
+          '/// `$widget` bridge widget (Layer 3).',
+          '///',
+          '/// Subscribes to [ZfaStoreAdapter.watch] for the lifetime of the',
+          '/// widget (re-subscribing when [adapter] or [where] changes) and',
+          '/// hands [builder] the [AsyncSlice] of matching entities.',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _key(),
+              _namedToThis('adapter'),
+              _namedToThis('where', required: false),
+              _namedToThis('builder'),
+            ]);
+          }),
+        ],
+        fields: [
+          _field('adapter', _zfa('ZfaStoreAdapter', [tRef])),
+          _field('where', _nullable(_zfa('ZorphyFilter', [tRef]))),
+          _field(
+            'builder',
+            _function(_flutter('Widget'), [_flutter('BuildContext'), slice]),
+          ),
+        ],
+        methods: [
+          _method(
+            'createState',
+            returns: _type('State', [widgetType]),
+            override: true,
+            body: Code('return $state<T>();'),
+          ),
+        ],
+      ),
+      _class(
+        state,
+        modifier: ClassModifier.final$,
+        extend: _type('State', [widgetType]),
+        types: [t],
+        fields: [
+          _field(
+            '_subscription',
+            _nullable(_type('StreamSubscription', [rows])),
+            finalField: false,
+          ),
+          _field(
+            '_slice',
+            slice,
+            assignment: Code('const AsyncSliceLoading()'),
+            finalField: false,
+          ),
+        ],
+        methods: [
+          _method(
+            'initState',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+super.initState();
+_subscribe();
+'''),
+          ),
+          _method(
+            'didUpdateWidget',
+            returns: refer('void'),
+            override: true,
+            required: [_param('oldWidget', widgetType)],
+            body: Code('''
+super.didUpdateWidget(oldWidget);
+if (!identical(oldWidget.adapter, widget.adapter) ||
+    !identical(oldWidget.where, widget.where)) {
+  _subscribe();
+}
+'''),
+          ),
+          _method(
+            'dispose',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+unawaited(_subscription?.cancel());
+_subscription = null;
+super.dispose();
+'''),
+          ),
+          _method(
+            '_subscribe',
+            returns: refer('void'),
+            body: Code('''
+unawaited(_subscription?.cancel());
+_slice = const AsyncSliceLoading();
+_subscription = widget.adapter.watch(where: widget.where).listen(
+  (entities) {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _slice = AsyncSlice.ready(data: entities, isRefreshing: false);
+    });
+  },
+  onError: (Object error, StackTrace stack) {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));
+    });
+  },
+);
+'''),
+          ),
+          _method(
+            'build',
+            override: true,
+            returns: _flutter('Widget'),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code('return widget.builder(context, _slice);'),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// `ZfaTaskProgressBuilder`: polls incomplete durable tasks into a progress
+/// view.
+///
+/// Binds `ZfaTaskStorage.listIncompleteTasks` (issue #740) on a timer, so a
+/// progress panel follows the task store without a stream the kernel does not
+/// expose. The timer is cancelled on unmount and restarted when the storage or
+/// interval changes.
+Library _taskProgressBuilder() {
+  const widget = 'ZfaTaskProgressBuilder';
+  const state = '_ZfaTaskProgressBuilderState';
+  const progress = 'ZfaTaskProgress';
+  final widgetType = _type(widget);
+  final slice = _zfa('AsyncSlice', [_type(progress)]);
+
+  return _library(
+    [_dartAsyncImport, _flutterImport, _zuraffaImport],
+    [
+      _class(
+        progress,
+        modifier: ClassModifier.final$,
+        docs: [
+          '/// The derived progress of the durable tasks still in flight.',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.add(_namedToThis('records'));
+            c.optionalParameters.add(_namedToThis('nowMillis'));
+          }),
+        ],
+        fields: [
+          _field('records', _type('List', [_zfa('ZfaTaskRecord')])),
+          _field('nowMillis', refer('int')),
+        ],
+        methods: [
+          _getter('total', refer('int'), Code('return records.length;')),
+          _getter(
+            'running',
+            refer('int'),
+            Code(
+              'return records.where((record) => '
+              'record.status == ZfaTaskStatus.running).length;',
+            ),
+          ),
+          _getter(
+            'waiting',
+            refer('int'),
+            Code(
+              'return records.where((record) => '
+              'record.status == ZfaTaskStatus.waiting).length;',
+            ),
+          ),
+          _getter(
+            'due',
+            refer('int'),
+            Code(
+              'return records.where((record) => '
+              '(record.nextAttemptAtMillis ?? 0) <= nowMillis).length;',
+            ),
+          ),
+          _getter(
+            'fraction',
+            refer('double'),
+            Code('return total == 0 ? 0 : (total - waiting) / total;'),
+          ),
+        ],
+      ),
+      _class(
+        widget,
+        modifier: ClassModifier.final$,
+        extend: _flutter('StatefulWidget'),
+        docs: [
+          '/// `$widget` bridge widget (Layer 3).',
+          '///',
+          '/// Polls [storage] every [interval] and hands [builder] the',
+          '/// [AsyncSlice] of the derived [$progress].',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _key(),
+              _namedToThis('storage'),
+              _namedToThis('builder'),
+              _namedDefault(
+                'interval',
+                _type('Duration'),
+                Code('const Duration(seconds: 2)'),
+              ),
+            ]);
+          }),
+        ],
+        fields: [
+          _field('storage', _zfa('ZfaTaskStorage')),
+          _field('interval', _type('Duration')),
+          _field(
+            'builder',
+            _function(_flutter('Widget'), [_flutter('BuildContext'), slice]),
+          ),
+        ],
+        methods: [
+          _method(
+            'createState',
+            returns: _type('State', [widgetType]),
+            override: true,
+            body: Code('return $state();'),
+          ),
+        ],
+      ),
+      _class(
+        state,
+        modifier: ClassModifier.final$,
+        extend: _type('State', [widgetType]),
+        fields: [
+          _field('_timer', _nullable(_type('Timer')), finalField: false),
+          _field(
+            '_slice',
+            slice,
+            assignment: Code('const AsyncSliceLoading()'),
+            finalField: false,
+          ),
+        ],
+        methods: [
+          _method(
+            'initState',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+super.initState();
+_refresh();
+_timer = Timer.periodic(widget.interval, (_) => _refresh());
+'''),
+          ),
+          _method(
+            'didUpdateWidget',
+            returns: refer('void'),
+            override: true,
+            required: [_param('oldWidget', widgetType)],
+            body: Code('''
+super.didUpdateWidget(oldWidget);
+if (identical(oldWidget.storage, widget.storage) &&
+    oldWidget.interval == widget.interval) {
+  return;
+}
+_timer?.cancel();
+_timer = Timer.periodic(widget.interval, (_) => _refresh());
+_refresh();
+'''),
+          ),
+          _method(
+            'dispose',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+_timer?.cancel();
+_timer = null;
+super.dispose();
+'''),
+          ),
+          _method(
+            '_refresh',
+            returns: _type('Future', [refer('void')]),
+            async: true,
+            body: Code('''
+try {
+  final records = await widget.storage.listIncompleteTasks();
+  if (!mounted) {
+    return;
+  }
+  setState(() {
+    _slice = AsyncSlice.ready(
+      data: $progress(
+        records: records,
+        nowMillis: DateTime.now().millisecondsSinceEpoch,
+      ),
+      isRefreshing: false,
+    );
+  });
+} on Object catch (error, stack) {
+  if (!mounted) {
+    return;
+  }
+  setState(() {
+    _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));
+  });
+}
+'''),
+          ),
+          _method(
+            'build',
+            override: true,
+            returns: _flutter('Widget'),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code('return widget.builder(context, _slice);'),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// `ZfaSyncStatusBuilder<T, K>`: the outbox's pending depth and conflicts.
+///
+/// Binds `ZfaSyncOutbox.pendingCount` / `onEnqueued` and
+/// `ZfaSyncWorker.lastConflicts` (issue #740): an enqueue refreshes the status
+/// immediately, a timer re-reads the depth, and the conflict listener keeps
+/// the latest drain's conflicts. Every subscription is dropped on unmount.
+Library _syncStatusBuilder() {
+  const widget = 'ZfaSyncStatusBuilder';
+  const state = '_ZfaSyncStatusBuilderState';
+  const status = 'ZfaSyncStatus';
+  final t = _typeParam('T', bound: _zfa('ZorphyEntityBase', [refer('K')]));
+  final k = _typeParam('K');
+  final tRef = refer('T');
+  final kRef = refer('K');
+  final widgetType = _type(widget, [tRef, kRef]);
+  final slice = _zfa('AsyncSlice', [_type(status)]);
+
+  return _library(
+    [_dartAsyncImport, _flutterImport, _zuraffaImport],
+    [
+      _class(
+        status,
+        modifier: ClassModifier.final$,
+        docs: ['/// A snapshot of the durable sync queue.'],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _namedToThis('pending'),
+              _namedToThis('conflicts'),
+            ]);
+          }),
+        ],
+        fields: [
+          _field('pending', refer('int')),
+          _field('conflicts', refer('int')),
+        ],
+        methods: [
+          _getter(
+            'isDrained',
+            refer('bool'),
+            Code('return pending == 0 && conflicts == 0;'),
+          ),
+        ],
+      ),
+      _class(
+        widget,
+        modifier: ClassModifier.final$,
+        extend: _flutter('StatefulWidget'),
+        types: [t, k],
+        docs: [
+          '/// `$widget` bridge widget (Layer 3).',
+          '///',
+          '/// Watches [outbox] (and [worker] when one is supplied) and hands',
+          '/// [builder] the [AsyncSlice] of the sync queue [$status].',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _key(),
+              _namedToThis('outbox'),
+              _namedToThis('worker', required: false),
+              _namedToThis('builder'),
+              _namedDefault(
+                'interval',
+                _type('Duration'),
+                Code('const Duration(seconds: 1)'),
+              ),
+            ]);
+          }),
+        ],
+        fields: [
+          _field('outbox', _zfa('ZfaSyncOutbox', [tRef, kRef])),
+          _field('worker', _nullable(_zfa('ZfaSyncWorker', [tRef, kRef]))),
+          _field(
+            'builder',
+            _function(_flutter('Widget'), [_flutter('BuildContext'), slice]),
+          ),
+          _field('interval', _type('Duration')),
+        ],
+        methods: [
+          _method(
+            'createState',
+            returns: _type('State', [widgetType]),
+            override: true,
+            body: Code('return $state<T, K>();'),
+          ),
+        ],
+      ),
+      _class(
+        state,
+        modifier: ClassModifier.final$,
+        extend: _type('State', [widgetType]),
+        types: [t, k],
+        fields: [
+          _field('_timer', _nullable(_type('Timer')), finalField: false),
+          _field(
+            '_stopEnqueued',
+            _nullable(_function(refer('void'), const [])),
+            finalField: false,
+          ),
+          _field(
+            '_stopConflict',
+            _nullable(_function(refer('void'), const [])),
+            finalField: false,
+          ),
+          _field(
+            '_slice',
+            slice,
+            assignment: Code('const AsyncSliceLoading()'),
+            finalField: false,
+          ),
+        ],
+        methods: [
+          _method(
+            'initState',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+super.initState();
+_stopEnqueued = widget.outbox.onEnqueued(_refresh);
+final worker = widget.worker;
+if (worker != null) {
+  _stopConflict = worker.onConflict((_) => _refresh());
+}
+_refresh();
+_timer = Timer.periodic(widget.interval, (_) => _refresh());
+'''),
+          ),
+          _method(
+            'didUpdateWidget',
+            returns: refer('void'),
+            override: true,
+            required: [_param('oldWidget', widgetType)],
+            body: Code('''
+super.didUpdateWidget(oldWidget);
+if (identical(oldWidget.outbox, widget.outbox) &&
+    identical(oldWidget.worker, widget.worker) &&
+    oldWidget.interval == widget.interval) {
+  return;
+}
+_timer?.cancel();
+_timer = null;
+_stopEnqueued?.call();
+_stopEnqueued = null;
+_stopConflict?.call();
+_stopConflict = null;
+_stopEnqueued = widget.outbox.onEnqueued(_refresh);
+final worker = widget.worker;
+if (worker != null) {
+  _stopConflict = worker.onConflict((_) => _refresh());
+}
+_refresh();
+_timer = Timer.periodic(widget.interval, (_) => _refresh());
+'''),
+          ),
+          _method(
+            'dispose',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+_timer?.cancel();
+_timer = null;
+_stopEnqueued?.call();
+_stopEnqueued = null;
+_stopConflict?.call();
+_stopConflict = null;
+super.dispose();
+'''),
+          ),
+          _method(
+            '_refresh',
+            returns: _type('Future', [refer('void')]),
+            async: true,
+            body: Code('''
+try {
+  final pending = await widget.outbox.pendingCount;
+  if (!mounted) {
+    return;
+  }
+  setState(() {
+    _slice = AsyncSlice.ready(
+      data: $status(
+        pending: pending,
+        conflicts: widget.worker?.lastConflicts.length ?? 0,
+      ),
+      isRefreshing: false,
+    );
+  });
+} on Object catch (error, stack) {
+  if (!mounted) {
+    return;
+  }
+  setState(() {
+    _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));
+  });
+}
+'''),
+          ),
+          _method(
+            'build',
+            override: true,
+            returns: _flutter('Widget'),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code('return widget.builder(context, _slice);'),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// `ZfaReactionListener`: runs a reaction chain whenever its intent signal
+/// fires.
+///
+/// Binds `ZfaReactionBus.run` through a `ZfaEffect` (issue #740), so each new
+/// value of [intents] dispatches exactly one chain, the effect is released on
+/// unmount, and the terminal `Result<ZfaReactionRun, AppFailure>` reaches
+/// [onRun] instead of being dropped.
+Library _reactionListener() {
+  const widget = 'ZfaReactionListener';
+  const state = '_ZfaReactionListenerState';
+  final widgetType = _type(widget);
+  final runResult = _zfa('Result', [
+    _zfa('ZfaReactionRun'),
+    _zfa('AppFailure'),
+  ]);
+
+  return _library(
+    [_flutterImport, _dartAsyncImport, _zuraffaImport],
+    [
+      _class(
+        widget,
+        modifier: ClassModifier.final$,
+        extend: _flutter('StatefulWidget'),
+        docs: [
+          '/// `$widget` bridge widget (Layer 3).',
+          '///',
+          '/// Runs [bus] once per distinct [intents] value, using [handler] as',
+          '/// the chain\'s terminal runner, and reports the outcome to [onRun].',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _key(),
+              _namedToThis('bus'),
+              _namedToThis('intents'),
+              _namedToThis('handler'),
+              _namedToThis('child'),
+              _namedToThis('onRun', required: false),
+              _namedToThis('context', required: false),
+            ]);
+          }),
+        ],
+        fields: [
+          _field('bus', _zfa('ZfaReactionBus')),
+          _field('intents', _zfa('ZfaSignal', [refer('Object?')])),
+          _field('handler', _zfa('ZfaReactionRunner')),
+          _field('onRun', _nullable(_function(refer('void'), [runResult]))),
+          _field('context', _nullable(_zfa('ZfaContext'))),
+          _field('child', _flutter('Widget')),
+        ],
+        methods: [
+          _method(
+            'createState',
+            returns: _type('State', [widgetType]),
+            override: true,
+            body: Code('return $state();'),
+          ),
+        ],
+      ),
+      _class(
+        state,
+        modifier: ClassModifier.final$,
+        extend: _type('State', [widgetType]),
+        fields: [
+          _field('_effect', _nullable(_zfa('ZfaEffect')), finalField: false),
+        ],
+        methods: [
+          _method(
+            'initState',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+super.initState();
+_effect = ZfaEffect(this, _onIntent);
+'''),
+          ),
+          _method(
+            'didUpdateWidget',
+            returns: refer('void'),
+            override: true,
+            required: [_param('oldWidget', widgetType)],
+            body: Code('''
+super.didUpdateWidget(oldWidget);
+if (identical(oldWidget.bus, widget.bus) &&
+    identical(oldWidget.intents, widget.intents) &&
+    identical(oldWidget.handler, widget.handler)) {
+  return;
+}
+_effect?.dispose();
+_effect = ZfaEffect(this, _onIntent);
+'''),
+          ),
+          _method(
+            'dispose',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+_effect?.dispose();
+_effect = null;
+super.dispose();
+'''),
+          ),
+          _method(
+            '_onIntent',
+            returns: refer('void'),
+            body: Code('''
+final intent = widget.intents.value;
+if (intent == null) {
+  return;
+}
+unawaited(
+  widget.bus
+      .run(
+        intent,
+        widget.context ?? ZfaContext.root(),
+        handler: widget.handler,
+      )
+      .then((result) {
+        widget.onRun?.call(result);
+      }),
+);
+'''),
+          ),
+          _method(
+            'build',
+            override: true,
+            returns: _flutter('Widget'),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code('return widget.child;'),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// `ZfaFormField`: a typed `FieldViolation` binding for one form field.
+///
+/// Binds the boundary's `FieldViolation` (issue #740): a `ZfaViolationScope`
+/// carries a form's violations, and a field builder receives only the
+/// violation whose JSON-pointer path addresses it.
+Library _formField() {
+  const scope = 'ZfaViolationScope';
+  const field = 'ZfaFormField';
+  const match = 'ZfaFieldViolationMatch';
+
+  return _library(
+    [_flutterImport, _zuraffaImport],
+    [
+      _class(
+        scope,
+        modifier: ClassModifier.final$,
+        extend: _flutter('InheritedWidget'),
+        docs: [
+          '/// The form violations the nearest [$field] descendants read.',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _key(),
+              _namedToThis('violations'),
+              _superNamed('child'),
+            ]);
+          }),
+        ],
+        fields: [
+          _field('violations', _type('List', [_zfa('FieldViolation')])),
+        ],
+        methods: [
+          _method(
+            'of',
+            static: true,
+            returns: _type('List', [_zfa('FieldViolation')]),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code('''
+final scope =
+    context.dependOnInheritedWidgetOfExactType<$scope>();
+return scope?.violations ?? const <FieldViolation>[];
+'''),
+          ),
+          _method(
+            'violationFor',
+            static: true,
+            returns: _nullable(_zfa('FieldViolation')),
+            required: [
+              _param('context', _flutter('BuildContext')),
+              _param('field', refer('String')),
+            ],
+            body: Code('''
+for (final violation in of(context)) {
+  if (violation.matches(field)) {
+    return violation;
+  }
+}
+return null;
+'''),
+          ),
+          _method(
+            'updateShouldNotify',
+            override: true,
+            returns: refer('bool'),
+            required: [_param('oldWidget', _type(scope))],
+            body: Code('return !identical(oldWidget.violations, violations);'),
+          ),
+        ],
+      ),
+      _class(
+        field,
+        modifier: ClassModifier.final$,
+        extend: _flutter('StatelessWidget'),
+        docs: [
+          '/// `$field` bridge widget (Layer 3).',
+          '///',
+          '/// Resolves the [FieldViolation] addressing [field] from the nearest',
+          '/// [$scope] and hands it to [builder] with the field context.',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _key(),
+              _namedToThis('field'),
+              _namedToThis('builder'),
+            ]);
+          }),
+        ],
+        fields: [
+          _field('field', refer('String')),
+          _field(
+            'builder',
+            _function(_flutter('Widget'), [
+              _flutter('BuildContext'),
+              _nullable(_zfa('FieldViolation')),
+            ]),
+          ),
+        ],
+        methods: [
+          _method(
+            'build',
+            override: true,
+            returns: _flutter('Widget'),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code(
+              'return builder(context, '
+              '$scope.violationFor(context, field));',
+            ),
+          ),
+        ],
+      ),
+      Extension((e) {
+        e.name = match;
+        e.on = _zfa('FieldViolation');
+        e.methods.add(
+          _method(
+            'matches',
+            returns: refer('bool'),
+            required: [_param('field', refer('String'))],
+            body: Code('''
+final normalized = path.startsWith('/') ? path.substring(1) : path;
+return normalized == field ||
+    normalized.startsWith('\$field/') ||
+    normalized.startsWith('\$field[') ||
+    normalized.endsWith('/\$field');
+'''),
+          ),
+        );
+      }),
+    ],
+  );
+}
+
+/// `ZfaPlatformMenuBar`: the macOS menu bar from declarative entries.
+///
+/// Binds Flutter's `PlatformMenuBar` (issue #740): [ZfaMenuEntry] describes a
+/// menu tree once, and [toPlatform] turns it into the `PlatformMenuItem` /
+/// `PlatformMenu` tree the bar renders. On a platform without a native menu
+/// bar the widget renders its child unchanged (Flutter's own contract).
+Library _platformMenuBar() {
+  const widget = 'ZfaPlatformMenuBar';
+  const entry = 'ZfaMenuEntry';
+  final entryRef = refer(entry);
+
+  return _library(
+    [_flutterImport],
+    [
+      _class(
+        entry,
+        modifier: ClassModifier.final$,
+        docs: [
+          '/// One declarative macOS menu entry, with an optional submenu.',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _namedToThis('label'),
+              _namedToThis('shortcut', required: false),
+              _namedToThis('onSelected', required: false),
+              _namedDefault(
+                'items',
+                _type('List', [entryRef]),
+                Code('const <$entry>[]'),
+              ),
+            ]);
+          }),
+        ],
+        fields: [
+          _field('label', refer('String')),
+          _field('shortcut', _nullable(_flutter('MenuSerializableShortcut'))),
+          _field('onSelected', _nullable(_flutter('VoidCallback'))),
+          _field('items', _type('List', [entryRef])),
+        ],
+        methods: [
+          _method(
+            'toPlatform',
+            returns: _flutter('PlatformMenuItem'),
+            body: Code('''
+if (items.isEmpty) {
+  return PlatformMenuItem(
+    label: label,
+    shortcut: shortcut,
+    onSelected: onSelected,
+  );
+}
+return PlatformMenu(
+  label: label,
+  menus: [for (final item in items) item.toPlatform()],
+);
+'''),
+          ),
+        ],
+      ),
+      _class(
+        widget,
+        modifier: ClassModifier.final$,
+        extend: _flutter('StatelessWidget'),
+        docs: [
+          '/// `$widget` bridge widget (Layer 3).',
+          '///',
+          '/// Renders [entries] as the macOS application menu bar above [child].',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _key(),
+              _namedToThis('entries'),
+              _namedToThis('child', required: false),
+            ]);
+          }),
+        ],
+        fields: [
+          _field('entries', _type('List', [entryRef])),
+          _field('child', _nullable(_flutter('Widget'))),
+        ],
+        methods: [
+          _method(
+            'build',
+            override: true,
+            returns: _flutter('Widget'),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code('''
+return PlatformMenuBar(
+  menus: [
+    for (final entry in entries)
+      PlatformMenu(
+        label: entry.label,
+        menus: entry.items.isEmpty
+            ? [entry.toPlatform()]
+            : [for (final item in entry.items) item.toPlatform()],
+      ),
+  ],
+  child: child,
+);
+'''),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// `ZfaIntentShortcuts`: keyboard shortcuts that dispatch typed intents.
+///
+/// Binds Flutter's `CallbackShortcuts` to a `ZfaController` scoped by
+/// `ControlledWidget` (issue #740): every activator maps to an intent
+/// factory, and the intent is dispatched through the controller with the
+/// widget's `ZfaContext`.
+Library _intentShortcuts() {
+  const widget = 'ZfaIntentShortcuts';
+  final c = _typeParam('C', bound: _controllerBound());
+  final intentFactory = _function(_zfa('ZorphyIntentBase'), const []);
+
+  return _library(
+    [_flutterImport, _dartAsyncImport, _zuraffaImport, _controlledWidgetImport],
+    [
+      _class(
+        widget,
+        modifier: ClassModifier.final$,
+        extend: _flutter('StatelessWidget'),
+        types: [c],
+        docs: [
+          '/// `$widget` bridge widget (Layer 3).',
+          '///',
+          '/// Installs [bindings] as application shortcuts and dispatches each',
+          '/// intent through the nearest `ControlledWidget` of type [C].',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _key(),
+              _namedToThis('bindings'),
+              _namedToThis('child'),
+              _namedToThis('context', required: false),
+            ]);
+          }),
+        ],
+        fields: [
+          _field(
+            'bindings',
+            _type('Map', [_flutter('ShortcutActivator'), intentFactory]),
+          ),
+          _field('child', _flutter('Widget')),
+          _field('context', _nullable(_zfa('ZfaContext'))),
+        ],
+        methods: [
+          _method(
+            'build',
+            override: true,
+            returns: _flutter('Widget'),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code('''
+return CallbackShortcuts(
+  bindings: {
+    for (final binding in bindings.entries)
+      binding.key: () {
+        unawaited(
+          ControlledWidget.dispatch<C>(
+            context,
+            binding.value(),
+            ctx: this.context,
+          ),
+        );
+      },
+  },
+  child: Focus(autofocus: true, child: child),
+);
+'''),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// `ZfaWindowScope`: the multi-window / multi-profile sharing scope.
+///
+/// Binds no kernel type of its own (issue #740): it is the concrete named
+/// scope a desktop host mounts once per window, carrying the window id, the
+/// optional profile id and the `ZfaContainer` that every window of the same
+/// profile shares. `ZfaScope` stays the generic typed scope; this is the
+/// desktop identity on top of it.
+Library _windowScope() {
+  const widget = 'ZfaWindowScope';
+
+  return _library(
+    [_flutterImport, _zuraffaImport],
+    [
+      _class(
+        widget,
+        modifier: ClassModifier.final$,
+        extend: _flutter('InheritedWidget'),
+        docs: [
+          '/// `$widget` bridge widget (Layer 3).',
+          '///',
+          '/// The identity of one desktop window: its [windowId], the optional',
+          '/// [profileId] it belongs to, and the [container] shared by every',
+          '/// window of that profile.',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _key(),
+              _namedToThis('windowId'),
+              _namedToThis('container'),
+              _namedToThis('profileId', required: false),
+              _superNamed('child'),
+            ]);
+          }),
+        ],
+        fields: [
+          _field('windowId', refer('String')),
+          _field('profileId', _nullable(refer('String'))),
+          _field('container', _zfa('ZfaContainer')),
+        ],
+        methods: [
+          _method(
+            'of',
+            static: true,
+            returns: _type(widget),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code('''
+final scope =
+    context.dependOnInheritedWidgetOfExactType<$widget>();
+if (scope == null) {
+  throw FlutterError(
+    '$widget.of called outside a $widget subtree',
+  );
+}
+return scope;
+'''),
+          ),
+          _method(
+            'maybeOf',
+            static: true,
+            returns: _nullable(_type(widget)),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code(
+              'return context.dependOnInheritedWidgetOfExactType<$widget>();',
+            ),
+          ),
+          _method(
+            'updateShouldNotify',
+            override: true,
+            returns: refer('bool'),
+            required: [_param('oldWidget', _type(widget))],
+            body: Code('''
+return oldWidget.windowId != windowId ||
+    oldWidget.profileId != profileId ||
+    !identical(oldWidget.container, container);
+'''),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// The root widget test for [bridge] (issue #740), emitted into the
+/// `zuraffa_flutter` package's own `test/` tree.
+///
+/// Every bridge gets a compile-level contract test naming it through the
+/// package barrel, and the bridges with a Flutter-only constructor additionally
+/// get a mount test that exercises their real behavior. A bridge whose
+/// dependencies are durable-runtime objects (a store adapter, a bootstrap) is
+/// covered by the contract test only: constructing a fake of a kernel
+/// interface in generated code would be a second, drifting definition of it.
+Library flutterBridgeTestLibrary(WidgetBridgeDescriptor bridge) {
+  final widget = bridge.widgetClass;
+  final smoke = _bridgeSmokeTest(widget);
+  return _library(
+    [
+      Directive.import('package:flutter_test/flutter_test.dart'),
+      if (_bridgeTestUsesWidgets(widget))
+        Directive.import('package:flutter/widgets.dart'),
+      if (widget == 'ZuraffaAppRunner') Directive.import(_dartAsync),
+      Directive.import('package:zuraffa_flutter/zuraffa_flutter.dart'),
+    ],
+    [
+      Method((m) {
+        m.name = 'main';
+        m.body = Code('''
+test('$widget is exported from the zuraffa_flutter barrel', () {
+  const Type bridge = $widget;
+  expect(bridge, isNotNull);
+});
+$smoke
+''');
+      }),
+    ],
+  );
+}
+
+/// Whether the emitted test for [widget] renders Flutter widgets.
+bool _bridgeTestUsesWidgets(String widget) => const {
+  'ZfaSignalBuilder',
+  'CleanView',
+  'FlutterUncaughtErrorBridge',
+  'ZfaScope',
+  'ZfaFormField',
+  'ZuraffaAppRunner',
+}.contains(widget);
+
+/// The mount test for [widget], or an empty string when it has none.
+String _bridgeSmokeTest(String widget) => switch (widget) {
+  'ZfaSignalBuilder' =>
+    '''
+testWidgets('ZfaSignalBuilder rebuilds when its signal changes', (
+  tester,
+) async {
+  final signal = ZfaSignal<int>(Object(), 0);
+  await tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: ZfaSignalBuilder<int>(
+        signal: signal,
+        builder: (context, value) => Text('value \$value'),
+      ),
+    ),
+  );
+  expect(find.text('value 0'), findsOneWidget);
+  signal.value = 1;
+  await tester.pump();
+  expect(find.text('value 1'), findsOneWidget);
+});
+''',
+  'CleanView' =>
+    '''
+testWidgets('CleanView renders the idle and ready slots', (tester) async {
+  await tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: CleanView<int>(
+        slice: const AsyncSliceIdle<int>(),
+        ready: (context, data) => Text('ready \$data'),
+        empty: (context) => const Text('empty'),
+      ),
+    ),
+  );
+  expect(find.text('empty'), findsOneWidget);
+  await tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: CleanView<int>(
+        slice: AsyncSlice.ready(data: 1, isRefreshing: false),
+        ready: (context, data) => Text('ready \$data'),
+      ),
+    ),
+  );
+  expect(find.text('ready 1'), findsOneWidget);
+});
+''',
+  'FlutterUncaughtErrorBridge' =>
+    '''
+testWidgets('FlutterUncaughtErrorBridge renders its child', (tester) async {
+  await tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: FlutterUncaughtErrorBridge(child: const Text('body')),
+    ),
+  );
+  expect(find.text('body'), findsOneWidget);
+});
+''',
+  'ZfaScope' =>
+    '''
+testWidgets('ZfaScope exposes its value to the subtree', (tester) async {
+  await tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: ZfaScope<int>(
+        value: 7,
+        child: Builder(
+          builder: (context) => Text('\${ZfaScope.of<int>(context)}'),
+        ),
+      ),
+    ),
+  );
+  expect(find.text('7'), findsOneWidget);
+});
+''',
+  'ZfaFormField' =>
+    '''
+testWidgets('ZfaFormField binds the matching violation', (tester) async {
+  const violations = <FieldViolation>[
+    FieldViolation(path: '/email', expected: 'String', actual: 'int'),
+  ];
+  await tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: ZfaViolationScope(
+        violations: violations,
+        child: ZfaFormField(
+          field: 'email',
+          builder: (context, violation) =>
+              Text(violation == null ? 'ok' : 'invalid'),
+        ),
+      ),
+    ),
+  );
+  expect(find.text('invalid'), findsOneWidget);
+});
+''',
+  'ZuraffaAppRunner' =>
+    '''
+testWidgets('ZuraffaAppRunner renders loading while boot is pending', (
+  tester,
+) async {
+  final completer = Completer<Result<ZuraffaBootstrap, AppFailure>>();
+  await tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: ZuraffaAppRunner(
+        bootstrap: () => completer.future,
+        loading: (context) => const Text('booting'),
+        builder: (context, bootstrap) => const SizedBox.shrink(),
+      ),
+    ),
+  );
+  expect(find.text('booting'), findsOneWidget);
+});
+''',
+  _ => '',
+};
+
 /// A keyed pass-through for a bridge name this generator does not know.
 Library _passThrough(WidgetBridgeDescriptor bridge) {
   final widget = bridge.widgetClass;
@@ -1155,6 +2666,24 @@ final Directive _dartUiImport = Directive.import(
 /// The `package:zuraffa/zuraffa.dart` import directive.
 final Directive _zuraffaImport = Directive.import(SpecUrls.zuraffa);
 
+/// The `dart:async` import directive (subscriptions, timers, `unawaited`).
+final Directive _dartAsyncImport = Directive.import(_dartAsync);
+
+/// The `dart:ui` import directive for the desktop exit response.
+final Directive _appExitImport = Directive.import(
+  _dartUi,
+  show: ['AppExitResponse'],
+);
+
+/// The sibling `ControlledWidget` bridge library.
+///
+/// `ZfaIntentShortcuts` dispatches through the controller the nearest
+/// `ControlledWidget` scopes, and each bridge is emitted as its own library
+/// under `lib/src/bridges/`, so the reference needs this relative import.
+final Directive _controlledWidgetImport = Directive.import(
+  'controlled_widget.dart',
+);
+
 /// The sibling `CleanView` bridge library.
 ///
 /// `ControlledWidget.dispatch` defaults its context to `CleanView.of`, and
@@ -1187,11 +2716,22 @@ Reference _flutter(String symbol, [List<Reference> types = const []]) =>
     );
 
 /// [inner] marked nullable, whichever spec kind it is.
-Reference _nullable(Reference inner) => switch (inner) {
-  TypeReference() => inner.rebuild((t) => t.isNullable = true),
-  FunctionType() => inner.rebuild((f) => f.isNullable = true),
-  _ => inner,
-};
+Reference _nullable(Reference inner) {
+  if (inner is TypeReference) {
+    return inner.rebuild((t) => t.isNullable = true);
+  }
+  if (inner is FunctionType) {
+    return inner.rebuild((f) => f.isNullable = true);
+  }
+  // `refer(...)` builds the base [Reference], which carries no nullability
+  // flag of its own: widen it to a [TypeReference] so `T?` is expressible.
+  return TypeReference(
+    (t) => t
+      ..symbol = inner.symbol
+      ..url = inner.url
+      ..isNullable = true,
+  );
+}
 
 /// A plain reference (a local type or a `dart:core` type).
 Reference _type(String symbol, [List<Reference> types = const []]) =>
@@ -1241,6 +2781,17 @@ Parameter _namedToThis(String name, {bool required = true}) => Parameter(
     ..toThis = true,
 );
 
+/// A named parameter [name] of [type] with an inline default [value],
+/// forwarded to the field of the same name.
+Parameter _namedDefault(String name, Reference type, Code value) => Parameter(
+  (p) => p
+    ..name = name
+    ..named = true
+    ..toThis = true
+    ..type = type
+    ..defaultTo = value,
+);
+
 /// A required named parameter [name] forwarded to `super`.
 Parameter _superNamed(String name) => Parameter(
   (p) => p
@@ -1280,6 +2831,14 @@ Field _field(
   if (finalField) f.modifier = FieldModifier.final$;
   if (static) f.static = true;
   if (assignment != null) f.assignment = assignment;
+});
+
+/// A getter named [name] returning [returns], with [body].
+Method _getter(String name, Reference returns, Code body) => Method((m) {
+  m.name = name;
+  m.type = MethodType.getter;
+  m.returns = returns;
+  m.body = body;
 });
 
 /// A method named [name].

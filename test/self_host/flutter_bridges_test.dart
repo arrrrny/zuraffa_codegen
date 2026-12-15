@@ -62,7 +62,60 @@ void main() {
           'AppFailure',
         ],
         'ZfaScope': ['InheritedWidget', 'maybeOf', 'updateShouldNotify'],
+        'ZfaAppLifecycleBridge': [
+          'AppLifecycleListener',
+          'AppExitResponse',
+          'ZuraffaBootstrap',
+          'onExitRequested',
+        ],
+        'ZfaStoreQueryBuilder': [
+          'ZfaStoreAdapter',
+          '.watch(',
+          'AsyncSlice',
+          'StreamSubscription',
+        ],
+        'ZfaTaskProgressBuilder': [
+          'ZfaTaskStorage',
+          'listIncompleteTasks',
+          'Timer',
+          'ZfaTaskProgress',
+        ],
+        'ZfaSyncStatusBuilder': [
+          'ZfaSyncOutbox',
+          'onEnqueued',
+          'lastConflicts',
+          'ZfaSyncStatus',
+        ],
+        'ZfaReactionListener': [
+          'ZfaReactionBus',
+          'ZfaEffect',
+          'ZfaSignal',
+          '.run(',
+        ],
+        'ZfaFormField': ['FieldViolation', 'ZfaViolationScope', 'matches'],
+        'ZfaPlatformMenuBar': [
+          'PlatformMenuBar',
+          'PlatformMenu',
+          'PlatformMenuItem',
+          'ZfaMenuEntry',
+        ],
+        'ZfaIntentShortcuts': [
+          'CallbackShortcuts',
+          'ControlledWidget.dispatch',
+          'ShortcutActivator',
+        ],
+        'ZfaWindowScope': [
+          'InheritedWidget',
+          'ZfaContainer',
+          'windowId',
+          'profileId',
+        ],
       };
+      expect(
+        expected.keys.toSet(),
+        ManifestReader.kBridges.toSet(),
+        reason: 'every standard bridge needs a contract assertion here',
+      );
       expected.forEach((name, markers) {
         final source = emit(name);
         for (final marker in markers) {
@@ -71,7 +124,7 @@ void main() {
       });
     });
 
-    test('the six bridges emit six distinct contracts', () {
+    test('every bridge emits a distinct contract', () {
       final sources = <String>{
         for (final name in ManifestReader.kBridges) emit(name),
       };
@@ -178,7 +231,12 @@ void main() {
       expect(source, contains('assert(builder != null || router != null)'));
       expect(source, contains('VoidCallback'));
       expect(source, contains('_retry'));
-      expect(source, contains('await _bootstrap?.dispose()'));
+      expect(
+        source,
+        contains('_pendingDispose = bootstrap.dispose();'),
+        reason: 'a retry must track the previous bootstrap disposal',
+      );
+      expect(source, contains('await pending;'));
       expect(source, contains('widget.builder!(context, bootstrap)'));
     });
 
@@ -216,5 +274,83 @@ void main() {
         expect(source, contains('await result.valueOrNull?.dispose();'));
       },
     );
+  });
+
+  /// The five bridge defects issue #740 confirms against the emitted runtime.
+  /// Each assertion pins the emitted contract, not the generator's internals.
+  group('bridge hardening (issue #740)', () {
+    test('ZfaSignalBuilder guards setState behind mounted', () {
+      final source = emit('ZfaSignalBuilder');
+      expect(
+        source,
+        contains('if (!mounted) {\n      return;\n    }\n    if (_started)'),
+        reason: 'a signal notification after unmount must not setState',
+      );
+    });
+
+    test('ControlledWidget guards setState behind mounted', () {
+      final source = emit('ControlledWidget');
+      expect(
+        source,
+        contains('if (!mounted) {\n      return;\n    }\n    if (_started)'),
+        reason: 'a controller notification after unmount must not setState',
+      );
+    });
+
+    test('ZuraffaAppRunner stamps a generation on every run', () {
+      final source = emit('ZuraffaAppRunner');
+      expect(source, contains('final generation = ++_generation;'));
+      expect(
+        source,
+        contains('if (!mounted || generation != _generation)'),
+        reason: 'a superseded boot must dispose its bootstrap, not publish it',
+      );
+      expect(
+        source,
+        contains('_pendingDispose = bootstrap.dispose();'),
+        reason: 'dispose() must keep the bootstrap disposal future trackable',
+      );
+    });
+
+    test('ControlledWidget marks an owned controller created on rebind', () {
+      final source = emit('ControlledWidget');
+      expect(
+        source,
+        contains('if (widget.create != null) {\n      _created = true;\n    }'),
+        reason:
+            'switching .value -> .create must not recreate the controller on '
+            'the next didChangeDependencies',
+      );
+    });
+
+    test('FlutterUncaughtErrorBridge restores only its own handlers', () {
+      final source = emit('FlutterUncaughtErrorBridge');
+      expect(source, contains('_installedFlutterOnError'));
+      expect(source, contains('_installedPlatformOnError'));
+      expect(
+        source,
+        contains('identical(FlutterError.onError, flutterOnError)'),
+      );
+      expect(
+        source,
+        contains(
+          'identical(PlatformDispatcher.instance.onError, platformOnError)',
+        ),
+        reason:
+            'a non-LIFO unmount must not clobber a handler installed after '
+            'this bridge (Crashlytics/Sentry)',
+      );
+    });
+
+    test('CleanView builds its slots inside the scoped context', () {
+      final source = emit('CleanView');
+      expect(
+        source,
+        contains('child: Builder('),
+        reason:
+            'the slot builders must receive a context below the _ZfaContextScope '
+            'so CleanView.of(context) resolves the scoped context',
+      );
+    });
   });
 }

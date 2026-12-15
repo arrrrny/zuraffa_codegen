@@ -62,6 +62,7 @@ class RouteFactory {
             _zfaRouteStateAdapter(),
           _compositionClass(guards, providers),
           _routerFunction(functionName, routeSpecs, notFoundRoute),
+          _deepLinkBufferClass(),
           _navigationAdapterClass(),
         ]),
     );
@@ -127,8 +128,28 @@ class RouteFactory {
             ..named = true
             ..type = refer('GlobalKey<NavigatorState>?'),
         ),
+        Parameter(
+          (p) => p
+            ..name = 'isReady'
+            ..named = true
+            ..type = refer('bool Function()?'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'refreshListenable'
+            ..named = true
+            ..type = refer('Listenable?'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'homePath'
+            ..named = true
+            ..type = refer('String')
+            ..defaultTo = const Code("'/'"),
+        ),
       ])
       ..body = Code(
+        'final deepLinks = ZfaDeepLinkBuffer(homePath: homePath);\n'
         'return GoRouter(\n'
         '  routes: [\n'
         '${routeSpecs.map((route) => _goRoute(route, notFoundRoute)).join('\n')}\n'
@@ -136,9 +157,112 @@ class RouteFactory {
         '  observers: observers,\n'
         '  initialLocation: initialLocation,\n'
         '  navigatorKey: navigatorKey,\n'
-        '  redirect: (context, state) => null,\n'
+        '  refreshListenable: refreshListenable,\n'
+        // Cold-start deep links: the OS hands the router its initial location
+        // before the app has finished booting, and navigating into a feature
+        // whose composition is not mounted yet loses the link. Until isReady()
+        // says otherwise, park every non-home location and show home; the
+        // refreshListenable re-runs this redirect the moment readiness flips,
+        // and the parked link is replayed in FIFO order.
+        '  redirect: (context, state) {\n'
+        '    final ready = isReady;\n'
+        '    if (ready == null || ready()) {\n'
+        '      return deepLinks.take();\n'
+        '    }\n'
+        '    return deepLinks.park(state.uri.toString());\n'
+        '  },\n'
         ');',
       ),
+  );
+
+  /// `ZfaDeepLinkBuffer` — the FIFO of OS deep links received before the app
+  /// is ready, emitted beside the router.
+  ///
+  /// The top-level redirect parks every location while `isReady()` is false
+  /// and replays one per redirect pass afterwards, so a cold start onto a
+  /// nested route is not dropped by a router whose composition is not mounted
+  /// yet.
+  Class _deepLinkBufferClass() => Class(
+    (b) => b
+      ..name = 'ZfaDeepLinkBuffer'
+      ..modifier = ClassModifier.final$
+      ..docs.addAll([
+        '/// Buffers cold-start deep links until the application is ready.',
+      ])
+      ..constructors.add(
+        Constructor(
+          (c) => c
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'homePath'
+                  ..named = true
+                  ..required = true
+                  ..toThis = true,
+              ),
+            ),
+        ),
+      )
+      ..fields.addAll([
+        Field(
+          (f) => f
+            ..name = 'homePath'
+            ..modifier = FieldModifier.final$
+            ..type = refer('String'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_pending'
+            ..modifier = FieldModifier.final$
+            ..type = refer('List<String>')
+            ..assignment = const Code('<String>[]'),
+        ),
+      ])
+      ..methods.addAll([
+        Method(
+          (m) => m
+            ..name = 'pending'
+            ..type = MethodType.getter
+            ..returns = refer('List<String>')
+            ..body = const Code('return List<String>.unmodifiable(_pending);'),
+        ),
+        Method(
+          (m) => m
+            ..name = 'hasPending'
+            ..type = MethodType.getter
+            ..returns = refer('bool')
+            ..body = const Code('return _pending.isNotEmpty;'),
+        ),
+        Method(
+          (m) => m
+            ..name = 'park'
+            ..returns = refer('String')
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'location'
+                  ..type = refer('String'),
+              ),
+            )
+            ..body = const Code(
+              'if (location != homePath) {\n'
+              '  _pending.add(location);\n'
+              '}\n'
+              'return homePath;',
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = 'take'
+            ..returns = refer('String?')
+            ..body = const Code(
+              'if (_pending.isEmpty) {\n'
+              '  return null;\n'
+              '}\n'
+              'return _pending.removeAt(0);',
+            ),
+        ),
+      ]),
   );
 
   /// The pure-Dart `GoRouterState` → `ZfaRouteState` adapter a guard's
@@ -200,8 +324,14 @@ class RouteFactory {
             Method(
               (m) => m
                 ..name = _viewMember(route)
-                ..type = MethodType.getter
-                ..returns = refer(route.tabShellClass),
+                ..returns = refer(route.tabShellClass)
+                ..requiredParameters.add(
+                  Parameter(
+                    (p) => p
+                      ..name = 'navigationShell'
+                      ..type = refer('StatefulNavigationShell'),
+                  ),
+                ),
             )
           else if (route.hasParameters)
             Method(
@@ -226,25 +356,46 @@ class RouteFactory {
       ]),
   );
 
-  String _goRoute(RouteSpec route, String notFoundRoute) {
+  String _goRoute(
+    RouteSpec route,
+    String notFoundRoute, {
+    String? pathOverride,
+  }) {
     final definition = '${route.className}Route';
-    final builder = switch (route) {
-      _ when route.isTabShell => 'composition.${_viewMember(route)}',
-      _ when route.hasParameters =>
-        'composition.${_viewMember(route)}('
-            '$definition.paramsFrom(_zfaRouteState(state)))',
-      _ => 'composition.${_viewMember(route)}',
-    };
-    final nested = route.isTabShell
-        ? '\n      routes: [\n'
-              '${route.tabs.map((tab) => _goRoute(tab, notFoundRoute)).join('\n')}\n'
-              '      ],\n'
-        : '';
+    if (route.isTabShell) {
+      // One branch per tab: `StatefulShellRoute.indexedStack` keeps every
+      // branch navigator alive, so a tab's state survives a switch without a
+      // manual IndexedStack over freshly constructed views.
+      final branches = route.tabs
+          .map((tab) {
+            final path = tab.path.startsWith('/')
+                ? tab.path
+                : '${route.path}/${tab.path}';
+            return '        StatefulShellBranch(\n'
+                '          routes: [\n'
+                '${_goRoute(tab, notFoundRoute, pathOverride: path)}\n'
+                '          ],\n'
+                '        ),';
+          })
+          .join('\n');
+      return '    StatefulShellRoute.indexedStack(\n'
+          '      builder: (context, state, navigationShell) =>\n'
+          '          composition.${_viewMember(route)}(navigationShell),\n'
+          '${_redirect(route, notFoundRoute)}'
+          '      branches: [\n'
+          '$branches\n'
+          '      ],\n'
+          '    ),';
+    }
+    final builder = route.hasParameters
+        ? 'composition.${_viewMember(route)}('
+              '$definition.paramsFrom(_zfaRouteState(state)))'
+        : 'composition.${_viewMember(route)}';
+    final path = pathOverride == null ? '$definition.path' : "'$pathOverride'";
     return '    GoRoute(\n'
-        '      path: $definition.path,\n'
+        '      path: $path,\n'
         '      name: $definition.name,\n'
         '      builder: (context, state) => $builder,\n'
-        '$nested'
         '${_redirect(route, notFoundRoute)}'
         '    ),';
   }
