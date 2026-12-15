@@ -224,19 +224,18 @@ void main() {
         .toString();
 
     expect(code, contains('@ZorphyUnion()'));
-    expect(code, contains(r'abstract class $$RenameProductResult'));
-    expect(
-      code,
-      contains(
-        r'factory $$RenameProductResult.product($Product product) = $RenameProductResult$Product;',
-      ),
-    );
+    expect(code, contains(r'abstract class $RenameProductResult'));
     expect(code, contains('@ZorphyValue()'));
     expect(
       code,
       contains(
-        r'abstract class $RenameProductResult$Product implements $$RenameProductResult',
+        r'abstract class $RenameProductResult$Product implements $RenameProductResult',
       ),
+    );
+    expect(
+      code,
+      contains('decodeRenameProductResultFromGraphqlWire'),
+      reason: 'the union carries its GraphQL __typename decoder',
     );
   });
 }
