@@ -64,7 +64,7 @@ class DurableDdaPlugin extends DdaPlugin {
   String get id => 'dda.durable';
 
   @override
-  String get outputFile => 'domain/usecases/zfa_durable.g.dart';
+  String get outputFile => 'domain/usecases/zfa_durable.zfa.dart';
 
   @override
   Set<String> get annotations => const <String>{'ZfaDurableTask'};

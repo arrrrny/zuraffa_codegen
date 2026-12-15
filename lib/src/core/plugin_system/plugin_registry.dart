@@ -68,13 +68,17 @@ class PluginRegistry {
   final Map<String, ZuraffaCodegenPlugin> _byId = {};
   final Map<Capability, String> _providerByCapability = {};
 
-  /// Registers [plugin], rejecting a duplicate id or a capability already
-  /// claimed by another plugin.
+  /// Registers [plugin], rejecting a duplicate id or an exclusive capability
+  /// already claimed by another plugin.
+  ///
+  /// A shared capability ([Capability.ui]) accepts several providers; the
+  /// last registration answers [getById]-style provider lookups, while
+  /// ordering places every dependent after all of them.
   void register(ZuraffaCodegenPlugin plugin) {
     if (_byId.containsKey(plugin.id)) throw DuplicatePluginException(plugin.id);
     for (final capability in plugin.provides) {
       final existing = _providerByCapability[capability];
-      if (existing != null) {
+      if (existing != null && capability.isExclusive) {
         throw CapabilityConflictException(capability, existing, plugin.id);
       }
     }
@@ -112,14 +116,18 @@ class PluginRegistry {
   /// [MissingCapabilityException] before any plugin runs; a cycle throws
   /// [PluginCycleException] carrying exactly the plugin ids in the cycle.
   List<ZuraffaCodegenPlugin> ordered() {
-    final capabilityProvider = {
-      for (final plugin in _plugins)
-        for (final capability in plugin.provides) capability: plugin,
-    };
+    // A shared capability has several providers; a dependent is ordered after
+    // every one of them, so the list keeps all providers rather than the last.
+    final capabilityProviders = <Capability, List<ZuraffaCodegenPlugin>>{};
+    for (final plugin in _plugins) {
+      for (final capability in plugin.provides) {
+        capabilityProviders.putIfAbsent(capability, () => []).add(plugin);
+      }
+    }
 
     for (final plugin in _plugins) {
       for (final capability in plugin.dependsOn) {
-        if (!capabilityProvider.containsKey(capability)) {
+        if (!capabilityProviders.containsKey(capability)) {
           throw MissingCapabilityException(plugin.id, capability);
         }
       }
@@ -133,7 +141,9 @@ class PluginRegistry {
     };
     for (final plugin in _plugins) {
       for (final capability in plugin.dependsOn) {
-        dependents[capabilityProvider[capability]!]!.add(plugin);
+        for (final provider in capabilityProviders[capability]!) {
+          dependents[provider]!.add(plugin);
+        }
       }
     }
 

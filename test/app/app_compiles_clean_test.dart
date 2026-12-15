@@ -30,15 +30,23 @@ void main() {
   });
 
   test('the emitted app analyzes clean and its smoke test passes', () {
+    // Every wiring the barrel owns is exercised here at once: a durable
+    // persistence mechanism, a sync transport kind, a cache policy, two
+    // routes and two plugins. The smoke test boots with in-memory
+    // persistence, so the sqlite descriptor is only constructed, never
+    // opened.
     const manifest = AppManifest(
       name: 'zcg_app_compiles',
-      persistence: StorePersistence.inMemory,
-      capabilities: ['session'],
-      syncTransport: 'none',
-      cachePolicy: 'none',
+      persistence: StorePersistence.sqlite,
+      capabilities: ['session', 'cache'],
+      syncTransport: 'http',
+      cachePolicy: 'lru',
       tasks: [],
-      routes: [AppRouteSpec(name: 'Home', path: '/')],
-      plugins: [],
+      routes: [
+        AppRouteSpec(name: 'Home', path: '/'),
+        AppRouteSpec(name: 'Item', path: '/items'),
+      ],
+      plugins: ['sync', 'cache'],
     );
 
     for (final operation

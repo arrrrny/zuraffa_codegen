@@ -76,12 +76,12 @@ void main() {
 
     expect(result.success, isTrue);
     expect(
-      fs.files.keys.where((k) => k.endsWith('.g.dart')).toSet(),
+      fs.files.keys.where((k) => k.endsWith('.zfa.dart')).toSet(),
       containsAll(<String>[
-        'lib/src/zfa_di.g.dart',
-        'lib/src/zfa_routes.g.dart',
-        'lib/src/zfa_cache.g.dart',
-        'lib/src/zfa_middleware.g.dart',
+        'lib/src/zfa_di.zfa.dart',
+        'lib/src/zfa_routes.zfa.dart',
+        'lib/src/zfa_cache.zfa.dart',
+        'lib/src/zfa_middleware.zfa.dart',
       ]),
     );
   });
@@ -93,24 +93,24 @@ void main() {
 
       await BuildPipeline().run(_context(fs));
 
-      final di = fs.files['lib/src/zfa_di.g.dart']!;
+      final di = fs.files['lib/src/zfa_di.zfa.dart']!;
       expect(di, contains('UserRepositoryDiBinding'));
       expect(di, contains('ApiDatasourceDiBinding'));
       expect(di, contains('UserServiceDiBinding'));
       expect(di, contains('AnalyticsProviderDiBinding'));
 
-      final routes = fs.files['lib/src/zfa_routes.g.dart']!;
+      final routes = fs.files['lib/src/zfa_routes.zfa.dart']!;
       expect(routes, contains('OrdersControllerRoute'));
       expect(routes, contains("'/orders'"));
 
-      final cache = fs.files['lib/src/zfa_cache.g.dart']!;
+      final cache = fs.files['lib/src/zfa_cache.zfa.dart']!;
       expect(cache, contains('CachedUserServiceCache'));
 
-      final middleware = fs.files['lib/src/zfa_middleware.g.dart']!;
-      expect(middleware, contains('SecuredHandlerMiddleware'));
-      expect(middleware, contains('PolicyGateMiddleware'));
-      expect(middleware, contains('TimeoutAndRetryMiddleware'));
-      expect(middleware, contains('TelemetryCostMiddleware'));
+      final middleware = fs.files['lib/src/zfa_middleware.zfa.dart']!;
+      expect(middleware, contains('SecuredHandlerAuthMiddleware'));
+      expect(middleware, contains('PolicyMiddleware'));
+      expect(middleware, contains('RetryMiddleware'));
+      expect(middleware, contains('TelemetryMiddleware'));
     },
   );
 

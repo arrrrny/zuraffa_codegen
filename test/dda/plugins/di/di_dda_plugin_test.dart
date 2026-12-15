@@ -9,7 +9,7 @@ void main() {
 
     test('declares its id, output file and handled annotations', () {
       expect(plugin.id, 'dda.di');
-      expect(plugin.outputFile, 'zfa_di.g.dart');
+      expect(plugin.outputFile, 'zfa_di.zfa.dart');
       expect(
         plugin.annotations,
         containsAll(<String>[

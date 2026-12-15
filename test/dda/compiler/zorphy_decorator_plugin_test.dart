@@ -34,7 +34,7 @@ void main() {
       final plan = await plugin.plan(_context(fs));
 
       expect(plan.operations, hasLength(1));
-      expect(plan.operations.single.path, 'lib/src/zfa_di.g.dart');
+      expect(plan.operations.single.path, 'lib/src/zfa_di.zfa.dart');
       expect(
         plan.diagnostics,
         <String>['DDA scanned 1 declaration(s); emitted 1 file(s)'],
@@ -45,7 +45,7 @@ void main() {
             '(issue #194)',
       );
       expect(
-        fs.files.containsKey('lib/src/zfa_di.g.dart'),
+        fs.files.containsKey('lib/src/zfa_di.zfa.dart'),
         isFalse,
         reason: 'a plugin plan must not write to disk',
       );

@@ -113,6 +113,13 @@ void main() {
 
       expect(barrel, startsWith(AppCompositionFactory.generatedHeader));
       expect(barrel, contains("export 'demo_app_bootstrap.dart';"));
+      expect(barrel, contains("import 'demo_app_bootstrap.dart';"));
+      expect(
+        barrel,
+        contains(
+          "import 'package:zuraffa/zuraffa.dart' hide ZuraffaBootstrap;",
+        ),
+      );
       expect(barrel, contains("const String appName = 'demo_app';"));
       expect(
         barrel,
@@ -121,11 +128,94 @@ void main() {
       expect(
         barrel,
         contains(
-          'const List<({String name, String path})> appRoutes = '
-          "<({String name, String path})>[(name: 'Home', path: '/')];",
+          'const List<ZfaRoute> appRoutes = '
+          "<ZfaRoute>[ZfaRoute(path: '/', name: 'Home')];",
         ),
       );
       expect(barrel, contains("const List<String> appPlugins = ['sync'];"));
+      expect(barrel, contains("const String appSyncTransport = 'http';"));
+      expect(
+        barrel,
+        contains('final ZfaPersistenceDescriptor appPersistence ='),
+      );
+      expect(barrel, contains('ZfaPersistenceDescriptor.sqlite();'));
+      expect(
+        barrel,
+        contains(
+          'final CachePolicy appCachePolicy = CachePolicy.cacheFirst();',
+        ),
+      );
+      expect(
+        barrel,
+        contains(
+          'Future<Result<ZuraffaBootstrap, AppFailure>> '
+          'boot(',
+        ),
+      );
+      expect(barrel, contains('persistence: persistence ?? appPersistence,'));
+      expect(
+        barrel,
+        contains("sync: appSyncTransport == 'none' ? null : sync,"),
+      );
+      expect(barrel, contains('cache: cache ?? appCachePolicy,'));
+      expect(barrel, contains('ZfaRoute? routeAt(String path)'));
+      expect(barrel, contains('bool pluginEnabled(String plugin)'));
+    });
+
+    test('the barrel records the persistence and cache kinds it maps', () {
+      final files = _files(
+        AppManifest(
+          name: 'demo_app',
+          persistence: StorePersistence.fileWal,
+          capabilities: const [],
+          syncTransport: 'none',
+          cachePolicy: 'ttl',
+          tasks: const [],
+          routes: const [],
+          plugins: const [],
+        ),
+      );
+
+      expect(
+        files['lib/src/app/demo_app.dart'],
+        contains(
+          "ZfaPersistenceDescriptor.fileWal("
+          "directoryPath: 'zuraffa_durable_wal')",
+        ),
+      );
+      expect(
+        files['lib/src/app/demo_app.dart'],
+        contains('CachePolicy.cacheFirst('),
+      );
+      expect(
+        files['lib/src/app/demo_app.dart'],
+        contains('ttl: Duration(minutes: 5),'),
+      );
+    });
+
+    test('an in-memory app records the in-memory descriptor and no cache', () {
+      final barrel = _files(
+        AppManifest(
+          name: 'demo_app',
+          persistence: StorePersistence.inMemory,
+          capabilities: const [],
+          syncTransport: 'none',
+          cachePolicy: 'none',
+          tasks: const [],
+          routes: const [],
+          plugins: const [],
+        ),
+      )['lib/src/app/demo_app.dart']!;
+
+      expect(
+        barrel,
+        contains('final ZfaPersistenceDescriptor appPersistence ='),
+      );
+      expect(barrel, contains('ZfaPersistenceDescriptor.inMemory();'));
+      expect(
+        barrel,
+        contains('final CachePolicy appCachePolicy = CachePolicy.noCache();'),
+      );
     });
 
     test('the pubspec is the hosted v8 set, never 7.x', () {
@@ -145,10 +235,7 @@ void main() {
       expect(smoke, startsWith(AppCompositionFactory.generatedHeader));
       expect(smoke, contains('ZfaVirtualClock(0)'));
       expect(smoke, contains('ZfaPersistenceDescriptor.inMemory()'));
-      expect(
-        smoke,
-        contains('package:demo_app/src/app/demo_app_bootstrap.dart'),
-      );
+      expect(smoke, contains('package:demo_app/src/app/demo_app.dart'));
       expect(smoke, contains('ZfaTask<int, int>'));
       expect(smoke, contains('runOrResume'));
       expect(smoke, contains('expect(outcome.valueOrNull, 42);'));
@@ -168,7 +255,7 @@ void main() {
         ),
       )['lib/src/app/demo_app.dart']!;
 
-      expect(barrel, contains(r"path: '/items/\$id'"));
+      expect(barrel, contains(r"ZfaRoute(path: '/items/\$id', name: 'Item')"));
     });
 
     test('a backslash, a quote and a newline are escaped in the literal', () {
@@ -188,11 +275,11 @@ void main() {
         ),
       )['lib/src/app/demo_app.dart']!;
 
-      expect(barrel, contains(r"(name: 'it\'s', path: '/a\\b')"));
+      expect(barrel, contains(r"ZfaRoute(path: '/a\\b', name: 'it\'s')"));
       expect(barrel, contains(r"path: '/a\nb'"));
     });
 
-    test('two routes keep the comma-and-space the literal emits', () {
+    test('two routes are emitted as separate ZfaRoute entries', () {
       final barrel = _files(
         AppManifest(
           name: 'demo_app',
@@ -209,13 +296,8 @@ void main() {
         ),
       )['lib/src/app/demo_app.dart']!;
 
-      expect(
-        barrel,
-        contains(
-          "<({String name, String path})>[(name: 'Home', path: '/'), "
-          "(name: 'Item', path: '/items')]",
-        ),
-      );
+      expect(barrel, contains("ZfaRoute(path: '/', name: 'Home'),"));
+      expect(barrel, contains("ZfaRoute(path: '/items', name: 'Item'),"));
     });
 
     test(

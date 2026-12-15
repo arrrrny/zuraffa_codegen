@@ -131,7 +131,7 @@ List<ScaffoldFile> scaffoldFiles(String appName, {bool withFlutter = false}) {
   ];
   if (withFlutter) {
     files.add(ScaffoldFile('lib/main.dart', _flutterMain(appName)));
-    files.add(ScaffoldFile('lib/app.dart', _app()));
+    files.add(ScaffoldFile('lib/app.dart', _flutterApp(appName)));
     files.add(
       ScaffoldFile('test/widget_test.dart', _flutterWidgetTest(appName)),
     );
@@ -164,6 +164,7 @@ String _pubspec(String appName, {required bool withFlutter}) {
       ? '''
   flutter:
     sdk: flutter
+  zuraffa_flutter: ^$layerLine
 '''
       : '';
   return '''name: $appName
@@ -273,18 +274,42 @@ final class App {
 String _flutterMain(String appName) =>
     '''import 'package:flutter/material.dart';
 
+import 'app.dart';
+
 /// The $appName Flutter entrypoint.
 void main() => runApp(const ${_pascal(appName)}App());
+''';
 
+/// The Flutter composition root: a [ZuraffaAppRunner] owns the bootstrap's
+/// lifecycle and mounts the widget tree once it resolves.
+///
+/// The runner is the Flutter half of the same boot the pure-Dart `app.dart`
+/// performs by hand: one `ZuraffaBootstrap.run`, its container scoped to the
+/// subtree, and disposal on teardown.
+String _flutterApp(String appName) =>
+    '''import 'package:flutter/material.dart';
+import 'package:zuraffa_flutter/zuraffa_flutter.dart';
+
+/// The application composition root.
 class ${_pascal(appName)}App extends StatelessWidget {
   const ${_pascal(appName)}App({super.key});
 
+  /// Boots the application root.
+  static Future<Result<ZuraffaBootstrap, AppFailure>> boot() =>
+      ZuraffaBootstrap.run(
+        descriptors: const <ZorphyEntityDescriptor>[],
+        persistence: const ZfaPersistenceDescriptor.inMemory(),
+      );
+
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: '$appName',
-    home: Scaffold(
-      appBar: AppBar(title: const Text('$appName')),
-      body: const Center(child: Text('hello from $appName')),
+  Widget build(BuildContext context) => ZuraffaAppRunner(
+    bootstrap: boot,
+    builder: (context, bootstrap) => MaterialApp(
+      title: '$appName',
+      home: Scaffold(
+        appBar: AppBar(title: const Text('$appName')),
+        body: const Center(child: Text('hello from $appName')),
+      ),
     ),
   );
 }
@@ -311,11 +336,14 @@ void main() {
 /// verify` ran `flutter test` (issue #131 acceptance, Layer 3 flutter half).
 String _flutterWidgetTest(String appName) =>
     '''import 'package:flutter_test/flutter_test.dart';
-import 'package:$appName/main.dart';
+import 'package:$appName/app.dart';
 
 void main() {
   testWidgets('mounts the scaffolded app', (tester) async {
     await tester.pumpWidget(const ${_pascal(appName)}App());
+    // The runner boots asynchronously, so the first frame is its loading
+    // surface; settle until the booted tree is mounted.
+    await tester.pumpAndSettle();
     expect(find.text('hello from $appName'), findsOneWidget);
   });
 }

@@ -48,7 +48,11 @@ void main() {
 
     final plugin = ThemePlugin(spec: _spec);
     File('${lib.path}/zfa_theme_spec.dart')
-        .writeAsStringSync(plugin.emitThemeSpec() + _concreteStub);
+        .writeAsStringSync(plugin.emitThemeSpec());
+    // The emitted spec declares `part 'zfa_theme_spec.zorphy.dart';`; the
+    // fixture supplies the part zorphy would generate.
+    File('${lib.path}/zfa_theme_spec.zorphy.dart')
+        .writeAsStringSync(_concreteStub);
     File('${lib.path}/theme_service.dart')
         .writeAsStringSync(plugin.emitThemeService());
 
@@ -85,6 +89,8 @@ const _spec = ThemeSpec(
 /// The concrete `ZfaThemeSpec` zorphy generates from the `$ZfaThemeSpec` root.
 /// The service references it by name, so the analyze fixture supplies the shape.
 const _concreteStub = r'''
+part of 'zfa_theme_spec.dart';
+
 class ZfaThemeSpec {
   const ZfaThemeSpec(this.primary, this.fontFamily, this.spacingSmall);
 

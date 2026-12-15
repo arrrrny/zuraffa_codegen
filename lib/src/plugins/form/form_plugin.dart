@@ -3,7 +3,7 @@
 ///
 /// One colocated file is planned for one [FormSpec]:
 ///
-///  * `zfa_form_slice.dart` — a `final class ZfaFormSlice<T>` generic over the
+///  * `<entity>_form_slice.dart` — a `final class ZfaFormSlice<T>` generic over the
 ///    edited entity. It emits and tracks all five field states a reactive form
 ///    needs: **value** (`ZfaSignal<T>`), per-field **error**
 ///    (`ZfaSignal<String?>`), per-field **touched** and **dirty**
@@ -20,6 +20,7 @@ import 'package:code_builder/code_builder.dart';
 
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/patterns/form_patterns.dart';
+import '../../core/builder/shared/naming.dart';
 import '../../core/builder/shared/spec_library.dart';
 import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
@@ -70,6 +71,14 @@ class FormPlugin extends ZuraffaCodegenPlugin {
             ..name = '_debounceCompleter'
             ..type = refer('Completer<void>?'),
         ),
+        // A debounced validation can resolve after the owning widget is gone;
+        // writing a signal then would update a disposed signal.
+        Field(
+          (f) => f
+            ..name = '_disposed'
+            ..type = refer('bool')
+            ..assignment = Code('false'),
+        ),
       ])
       ..methods.addAll([
         _getter('value', _signalOf(refer('T')), 'return _value;'),
@@ -112,7 +121,9 @@ class FormPlugin extends ZuraffaCodegenPlugin {
   Future<GenerationPlan> plan(GenerationContext context) async {
     final operations = <FileOperation>[
       FileOperation.create(
-        path: 'lib/src/forms/zfa_form_slice.dart',
+        // One file per edited entity: a shared generic path let the second
+        // form overwrite the first.
+        path: 'lib/src/forms/${snakeCase(spec.entity)}_form_slice.dart',
         content: emitFormSlice(),
       ),
     ];
@@ -232,6 +243,7 @@ class FormPlugin extends ZuraffaCodegenPlugin {
         ),
       )
       ..body = const Code(
+        'if (_disposed) return;\n'
         'for (final violation in violations) {\n'
         '  _errors\n'
         '      .putIfAbsent(\n'
@@ -268,6 +280,10 @@ class FormPlugin extends ZuraffaCodegenPlugin {
         '_debounceCompleter = completer;\n'
         '_debounceTimer = Timer(debounce, () async {\n'
         '  final violations = await validator(_value.value);\n'
+        '  if (_disposed) {\n'
+        '    if (!completer.isCompleted) completer.complete();\n'
+        '    return;\n'
+        '  }\n'
         '  applyViolations(violations);\n'
         '  if (!completer.isCompleted) completer.complete();\n'
         '});\n'
@@ -280,6 +296,7 @@ class FormPlugin extends ZuraffaCodegenPlugin {
       ..name = 'dispose'
       ..returns = refer('void')
       ..body = const Code(
+        '_disposed = true;\n'
         '_debounceTimer?.cancel();\n'
         'if (_debounceCompleter != null && !_debounceCompleter!.isCompleted) {\n'
         '  _debounceCompleter!.complete();\n'

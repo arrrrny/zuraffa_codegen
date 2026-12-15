@@ -7,6 +7,20 @@ library;
 /// than plugin ids, so a dependency survives a plugin being swapped for
 /// another implementation of the same capability.
 extension type const Capability(String name) {
+  /// Capabilities more than one plugin may legitimately provide.
+  ///
+  /// `ui` is the only one today: a view tree, a TUI screen and a composite
+  /// scaffolder all emit UI, and they compose instead of competing. Every
+  /// other capability stays exclusive, so two plugins claiming `entity` (for
+  /// example) is still a wiring error.
+  static const Set<String> _shared = <String>{'ui'};
+
+  /// Whether exactly one plugin may provide this capability.
+  ///
+  /// A shared capability ([ui]) allows several providers; a dependent is
+  /// ordered after every one of them.
+  bool get isExclusive => !_shared.contains(name);
+
   /// The `entity` capability: reading and describing Zorphy entities.
   static const Capability entity = Capability('entity');
 

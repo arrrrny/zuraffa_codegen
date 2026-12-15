@@ -88,6 +88,23 @@ void main() {
       expect(source, contains('void dispose('));
     });
 
+    test('a debounced validation resolving after dispose writes no signal', () {
+      final source = FormPlugin(spec: spec).emitFormSlice();
+
+      // The timer callback checks the disposed flag AFTER the validation
+      // resolves and BEFORE applying violations, and the completer still
+      // settles so a caller awaiting it is never left hanging.
+      final validated = source.indexOf('await validator(_value.value)');
+      final guarded = source.indexOf('if (_disposed) {');
+      final applied = source.indexOf('applyViolations(violations);');
+      expect(validated, greaterThanOrEqualTo(0));
+      expect(guarded, greaterThan(validated));
+      expect(applied, greaterThan(guarded));
+      // dispose marks the slice, and applyViolations is itself guarded.
+      expect(source, contains('_disposed = true;'));
+      expect(source, contains('if (_disposed) return;'));
+    });
+
     test('carries the configured debounce window as the default', () {
       const custom = FormSpec(
         entity: 'Product',
@@ -149,12 +166,34 @@ void main() {
       final plan = await FormPlugin(spec: spec).plan(generation);
 
       expect(plan.operations.map((o) => o.path), [
-        'lib/src/forms/zfa_form_slice.dart',
+        'lib/src/forms/product_form_slice.dart',
       ]);
       expect(
         plan.operations.every((o) => !o.content!.contains('StringBuffer')),
         isTrue,
       );
     });
+
+    test(
+      'a second entity plans its own file, never overwriting the first',
+      () async {
+        final generation = GenerationContext.create(
+          fileSystem: InMemoryFileSystem(),
+        );
+        final product = await FormPlugin(spec: spec).plan(generation);
+        final order = await FormPlugin(spec: const FormSpec(entity: 'Order'))
+            .plan(generation);
+
+        expect(
+          product.operations.single.path,
+          endsWith('product_form_slice.dart'),
+        );
+        expect(order.operations.single.path, endsWith('order_form_slice.dart'));
+        expect(
+          product.operations.single.path,
+          isNot(order.operations.single.path),
+        );
+      },
+    );
   });
 }

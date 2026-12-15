@@ -32,8 +32,24 @@ void main() {
           'i18n',
           'dynamic_ui',
           'test',
+          'form',
+          'skin',
+          'theme',
+          'tui',
         ]),
       );
+    });
+
+    test('registers several providers of the shared ui capability', () {
+      final registry = zfaDefaultRegistry();
+      final uiProviders = [
+        for (final plugin in registry.plugins)
+          if (plugin.provides.contains(Capability.ui)) plugin.id,
+      ];
+
+      // ControllerPlugin and TuiPlugin both emit UI; the registry allows a
+      // shared capability to have more than one provider.
+      expect(uiProviders, containsAll(<String>['controller', 'tui']));
     });
 
     test('orders every plugin without a missing capability', () {
@@ -52,6 +68,7 @@ void main() {
         'entity',
         'cache',
         'di',
+        'form',
         'i18n',
         'mock',
         'module',
@@ -62,10 +79,13 @@ void main() {
         'datasource',
         'service',
         'skeleton',
+        'skin',
         'sqlite',
         'strategy',
         'sync',
         'test',
+        'theme',
+        'tui',
         'usecase',
         'state',
         'controller',

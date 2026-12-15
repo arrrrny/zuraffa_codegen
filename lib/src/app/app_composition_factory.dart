@@ -17,10 +17,12 @@
 library;
 
 import 'package:code_builder/code_builder.dart';
+import 'package:dart_style/dart_style.dart';
 
 import '../cli/scaffold.dart' show scaffoldZorphyConstraint;
 import '../core/transaction/file_operation.dart';
 import '../core/builder/factories/di_bootstrap_factory.dart';
+import '../core/builder/factories/store_binding_factory.dart';
 import '../core/builder/shared/kernel_barrels.dart';
 import '../core/builder/factories/durable_storage_factory.dart';
 import '../version.dart';
@@ -65,10 +67,10 @@ final class AppCompositionFactory {
         target,
       ),
       'lib/src/app/jsonl_durable_storage.dart': storage.emitJsonlDurableStorage(
-        coreVersion: packageVersion,
+        coreVersion: target,
       ),
       'lib/src/app/sqlite_durable_storage.dart': storage
-          .emitSqliteDurableStorage(coreVersion: packageVersion),
+          .emitSqliteDurableStorage(coreVersion: target),
       'lib/src/app/${manifest.name}.dart': _barrel(manifest),
       'pubspec.yaml': _pubspec(manifest, target),
       'test/app_smoke_test.dart': _smokeTest(manifest, target),
@@ -131,9 +133,19 @@ final class AppCompositionFactory {
           '/// The `${manifest.name}` application composition root.\n'
           '///\n'
           '/// Every manifest fact the application reads at runtime is a\n'
-          '/// `const` here, beside the bootstrap it configures.',
+          '/// `const` here, beside the bootstrap it configures, and [boot]\n'
+          '/// composes them into the running application.',
         )
-        ..directives.add(Directive.export('${manifest.name}_bootstrap.dart'))
+        ..directives.addAll([
+          // The generated bootstrap declares the application's own
+          // `ZuraffaBootstrap`; hiding the kernel's keeps one name in scope.
+          Directive.import(
+            'package:zuraffa/zuraffa.dart',
+            hide: const ['ZuraffaBootstrap'],
+          ),
+          Directive.import('${manifest.name}_bootstrap.dart'),
+          Directive.export('${manifest.name}_bootstrap.dart'),
+        ])
         ..body.addAll([
           Field(
             (f) => f
@@ -153,7 +165,7 @@ final class AppCompositionFactory {
             (f) => f
               ..modifier = FieldModifier.constant
               ..name = 'appRoutes'
-              ..type = refer('List<({String name, String path})>')
+              ..type = refer('List<ZfaRoute>')
               ..assignment = Code(_routeLiterals(manifest.routes)),
           ),
           Field(
@@ -163,23 +175,156 @@ final class AppCompositionFactory {
               ..type = refer('List<String>')
               ..assignment = literalList(manifest.plugins).code,
           ),
+          Field(
+            (f) => f
+              ..modifier = FieldModifier.constant
+              ..name = 'appSyncTransport'
+              ..type = refer('String')
+              ..assignment = literalString(manifest.syncTransport).code,
+          ),
+          Field(
+            (f) => f
+              ..modifier = FieldModifier.final$
+              ..name = 'appPersistence'
+              ..type = refer('ZfaPersistenceDescriptor')
+              ..assignment = Code(_persistenceLiteral(manifest.persistence)),
+          ),
+          Field(
+            (f) => f
+              ..modifier = FieldModifier.final$
+              ..name = 'appCachePolicy'
+              ..type = refer('CachePolicy')
+              ..assignment = Code(_cacheLiteral(manifest.cachePolicy)),
+          ),
+          Method(
+            (m) => m
+              ..name = 'boot'
+              ..docs.add(
+                '/// Boots the application with its configured persistence,\n'
+                '/// sync transport and cache policy.',
+              )
+              ..returns = refer('Future<Result<ZuraffaBootstrap, AppFailure>>')
+              ..optionalParameters.addAll([
+                Parameter(
+                  (p) => p
+                    ..name = 'descriptors'
+                    ..named = true
+                    ..type = refer('List<ZorphyEntityDescriptor>')
+                    ..defaultTo = const Code(
+                      'const <ZorphyEntityDescriptor>[]',
+                    ),
+                ),
+                Parameter(
+                  (p) => p
+                    ..name = 'sync'
+                    ..named = true
+                    ..type = refer('ZfaSyncTransport?'),
+                ),
+                Parameter(
+                  (p) => p
+                    ..name = 'persistence'
+                    ..named = true
+                    ..type = refer('ZfaPersistenceDescriptor?'),
+                ),
+                Parameter(
+                  (p) => p
+                    ..name = 'cache'
+                    ..named = true
+                    ..type = refer('CachePolicy?'),
+                ),
+                Parameter(
+                  (p) => p
+                    ..name = 'context'
+                    ..named = true
+                    ..type = refer('ZfaContext Function()?'),
+                ),
+              ])
+              ..body = Code('''
+  return ZuraffaBootstrap.run(
+    descriptors: descriptors,
+    persistence: persistence ?? appPersistence,
+    sync: appSyncTransport == 'none' ? null : sync,
+    cache: cache ?? appCachePolicy,
+    context: context,
+  );
+'''),
+          ),
+          Method(
+            (m) => m
+              ..name = 'routeAt'
+              ..returns = refer('ZfaRoute?')
+              ..requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = 'path'
+                    ..type = refer('String'),
+                ),
+              )
+              ..body = const Code('''
+  for (final route in appRoutes) {
+    if (route.path == path) {
+      return route;
+    }
+  }
+  return null;
+'''),
+          ),
+          Method(
+            (m) => m
+              ..name = 'pluginEnabled'
+              ..returns = refer('bool')
+              ..requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = 'plugin'
+                    ..type = refer('String'),
+                ),
+              )
+              ..body = const Code('  return appPlugins.contains(plugin);\n'),
+          ),
         ]);
     });
-    final source = library.accept(
-      DartEmitter(orderDirectives: true, useNullSafetySyntax: true),
+    final source = _format(
+      library
+          .accept(DartEmitter(orderDirectives: true, useNullSafetySyntax: true))
+          .toString(),
     );
     return '$generatedHeader\n\n$source';
   }
 
-  /// The route record literals, escaped so a path with `$` or a quote cannot
-  /// change the emitted source.
+  /// [source] under the same formatter every emitted Dart file is written
+  /// through, so a composition is idiomatic before it reaches a consumer.
+  static String _format(String source) =>
+      DartFormatter(languageVersion: DartFormatter.latestLanguageVersion)
+          .format(source);
+
+  /// The route literals, escaped so a path with `$` or a quote cannot change
+  /// the emitted source.
   static String _routeLiterals(List<AppRouteSpec> routes) {
     final entries = [
       for (final route in routes)
-        '(name: ${_dartString(route.name)}, path: ${_dartString(route.path)})',
+        'ZfaRoute(path: ${_dartString(route.path)}, '
+            'name: ${_dartString(route.name)})',
     ];
-    return '<({String name, String path})>[${entries.join(', ')}]';
+    return '<ZfaRoute>[${entries.join(', ')}]';
   }
+
+  /// The kernel persistence descriptor a [StorePersistence] mechanism maps to.
+  static String _persistenceLiteral(StorePersistence persistence) =>
+      switch (persistence) {
+        StorePersistence.sqlite => 'ZfaPersistenceDescriptor.sqlite()',
+        StorePersistence.fileWal =>
+          'ZfaPersistenceDescriptor.fileWal('
+              "directoryPath: 'zuraffa_durable_wal')",
+        StorePersistence.inMemory => 'ZfaPersistenceDescriptor.inMemory()',
+      };
+
+  /// The kernel cache policy a manifest cache kind maps to.
+  static String _cacheLiteral(String policy) => switch (policy) {
+    'lru' => 'CachePolicy.cacheFirst()',
+    'ttl' => 'CachePolicy.cacheFirst(ttl: Duration(minutes: 5))',
+    _ => 'CachePolicy.noCache()',
+  };
 
   /// [value] as a single-quoted Dart string literal.
   static String _dartString(String value) {
@@ -227,13 +372,50 @@ dev_dependencies:
       coreVersion: coreVersion,
       referencesProofMachinery: true,
     );
+    // Every manifest fact gets an assertion, derived from the manifest itself
+    // so the smoke test can never disagree with the barrel it imports.
+    final firstRoute = manifest.routes.isEmpty ? null : manifest.routes.first;
+    final firstPlugin = manifest.plugins.isEmpty
+        ? null
+        : manifest.plugins.first;
+    final persistenceType = switch (manifest.persistence) {
+      StorePersistence.sqlite => 'SqlitePersistenceDescriptor',
+      StorePersistence.fileWal => 'FileWalPersistenceDescriptor',
+      StorePersistence.inMemory => 'InMemoryPersistenceDescriptor',
+    };
+    final cacheType = manifest.cachePolicy == 'none'
+        ? 'NoCachePolicy'
+        : 'CacheFirstPolicy';
+    final facts = [
+      "  test('the composition root carries every manifest fact', () {",
+      '    expect(appName, ${_dartString(manifest.name)});',
+      '    expect(appCapabilities, '
+          '<String>[${manifest.capabilities.map(_dartString).join(', ')}]);',
+      '    expect(appRoutes.map((route) => route.path).toList(), '
+          '<String>[${manifest.routes.map((route) => _dartString(route.path)).join(', ')}]);',
+      '    expect(appRoutes.map((route) => route.name).toList(), '
+          '<String>[${manifest.routes.map((route) => _dartString(route.name)).join(', ')}]);',
+      if (firstRoute != null)
+        '    expect(routeAt(${_dartString(firstRoute.path)})?.name, '
+            '${_dartString(firstRoute.name)});',
+      "    expect(routeAt('/__missing__'), isNull);",
+      '    expect(appPlugins, '
+          '<String>[${manifest.plugins.map(_dartString).join(', ')}]);',
+      if (firstPlugin != null)
+        '    expect(pluginEnabled(${_dartString(firstPlugin)}), isTrue);',
+      "    expect(pluginEnabled('__missing__'), isFalse);",
+      '    expect(appSyncTransport, ${_dartString(manifest.syncTransport)});',
+      '    expect(appPersistence, isA<$persistenceType>());',
+      '    expect(appCachePolicy, isA<$cacheType>());',
+      '  });',
+    ].join('\n');
     final library = Library((b) {
       b
         ..directives.addAll([
           Directive.import('package:test/test.dart'),
           for (final url in kernelBarrels) Directive.import(url),
           Directive.import(
-            'package:${manifest.name}/src/app/${manifest.name}_bootstrap.dart',
+            'package:${manifest.name}/src/app/${manifest.name}.dart',
           ),
         ])
         ..body.add(
@@ -241,10 +423,11 @@ dev_dependencies:
             (m) => m
               ..name = 'main'
               ..body = Code('''
+$facts
+
   test('the app boots with a virtual clock and in-memory persistence', () async {
     final clock = ZfaVirtualClock(0);
-    final booted = await ZuraffaBootstrap.run(
-      descriptors: const [],
+    final booted = await boot(
       persistence: const ZfaPersistenceDescriptor.inMemory(),
       context: () => ZfaContext.root(clock: clock),
     );
@@ -256,8 +439,7 @@ dev_dependencies:
 
   test('one durable task runs end-to-end', () async {
     final clock = ZfaVirtualClock(0);
-    final booted = await ZuraffaBootstrap.run(
-      descriptors: const [],
+    final booted = await boot(
       persistence: const ZfaPersistenceDescriptor.inMemory(),
       context: () => ZfaContext.root(clock: clock),
     );
@@ -298,8 +480,10 @@ dev_dependencies:
           ),
         );
     });
-    final source = library.accept(
-      DartEmitter(orderDirectives: true, useNullSafetySyntax: true),
+    final source = _format(
+      library
+          .accept(DartEmitter(orderDirectives: true, useNullSafetySyntax: true))
+          .toString(),
     );
     return '$generatedHeader\n\n$source';
   }

@@ -48,16 +48,21 @@ Future<int> _run(CliRunContext context, ZfaProcessManager processes) async {
     return ExitProtocol.usage;
   }
 
-  final dart = resolveDartExecutable();
+  // A Flutter app is gated by the Flutter tool, not the Dart VM: `dart test`
+  // cannot run a widget test, and `flutter analyze` is the analyzer the
+  // project's Flutter plugins are registered with. The pubspec decides.
+  final flutter = isFlutterProject(base);
+  final tool = flutter ? resolveFlutterExecutable() : resolveDartExecutable();
+  final label = flutter ? 'flutter' : 'dart';
   final out = context.stdout;
-  out.writeln('verify ${p.basename(base)}');
+  out.writeln('verify ${p.basename(base)}${flutter ? ' (flutter)' : ''}');
 
   Future<int?> runStep(List<String> step) async {
-    out.writeln('  dart ${step.join(' ')}');
-    final result = await processes.run(dart, step, workingDirectory: base);
+    out.writeln('  $label ${step.join(' ')}');
+    final result = await processes.run(tool, step, workingDirectory: base);
     if (result.exitCode == 0) return null;
     context.stderr.writeln(
-      '`dart ${step.join(' ')}` failed (exit ${result.exitCode})',
+      '`$label ${step.join(' ')}` failed (exit ${result.exitCode})',
     );
     final stepOut = result.stdout;
     final stepErr = result.stderr;
@@ -87,15 +92,47 @@ Future<int> _run(CliRunContext context, ZfaProcessManager processes) async {
     return ExitProtocol.drift;
   }
 
-  for (final step in const [
-    ['analyze'],
-    ['test'],
+  for (final step in <List<String>>[
+    const ['analyze'],
+    // The fleet's shared-host rule caps test concurrency at 2; Flutter
+    // ignores dart_test.yaml, so the flag must be passed explicitly.
+    flutter ? const ['test', '--concurrency=2'] : const ['test'],
   ]) {
     final failure = await runStep(step);
     if (failure != null) return failure;
   }
   out.writeln('verify passed');
   return ExitProtocol.success;
+}
+
+/// Whether the project at [base] is a Flutter app.
+///
+/// The pubspec is the only signal that cannot drift: a Flutter package
+/// declares the SDK dependency (`flutter:\n  sdk: flutter`), and nothing else
+/// in a pure-Dart project does. A missing pubspec is not Flutter (the caller
+/// already answered that as a usage error).
+bool isFlutterProject(String base) {
+  final pubspec = File(p.join(base, 'pubspec.yaml'));
+  if (!pubspec.existsSync()) return false;
+  return RegExp(
+    r'^\s*flutter:\s*(#.*)?$[\s\S]*?^\s*sdk:\s*flutter\s*$',
+    multiLine: true,
+  ).hasMatch(pubspec.readAsStringSync());
+}
+
+/// Resolves the `flutter` executable to drive `verify` on a Flutter app.
+///
+/// `FLUTTER_ROOT` is the declared location when the environment carries it;
+/// otherwise the tool is on `PATH` under its own name. Unlike
+/// [resolveDartExecutable] there is no running-executable shortcut: `zfa`
+/// never runs as `flutter`.
+String resolveFlutterExecutable() {
+  final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+  if (flutterRoot != null && flutterRoot.isNotEmpty) {
+    final candidate = p.join(flutterRoot, 'bin', 'flutter');
+    if (File(candidate).existsSync()) return candidate;
+  }
+  return 'flutter';
 }
 
 /// Resolves the real `dart` executable to drive `verify`.

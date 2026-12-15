@@ -64,10 +64,10 @@ void main() {
     expect(
       result.results.map((r) => r.outputFile).toSet(),
       containsAll(<String>[
-        'zfa_di.g.dart',
-        'zfa_routes.g.dart',
-        'zfa_cache.g.dart',
-        'zfa_middleware.g.dart',
+        'zfa_di.zfa.dart',
+        'zfa_routes.zfa.dart',
+        'zfa_cache.zfa.dart',
+        'zfa_middleware.zfa.dart',
       ]),
     );
   });

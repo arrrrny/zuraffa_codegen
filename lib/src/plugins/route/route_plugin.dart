@@ -73,7 +73,7 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
         ),
         FileOperation.create(
           path: '$directory/${stem}_route_args.zfa.dart',
-          content: emitRouteArgs(target),
+          content: emitRouteArgs(target, stem: stem),
         ),
         if (target.isTabShell)
           FileOperation.create(
@@ -345,16 +345,27 @@ class RoutePlugin extends ZuraffaCodegenPlugin {
   }
 
   /// Emits only the `@ZorphyValue` route-args schema, as a standalone unit.
-  String emitRouteArgs(RouteSpec route) => CodeBuilderFactory.emit(
-    Library(
-      (b) => b
-        ..directives.addAll([
-          Directive.import(SpecUrls.zuraffaCore),
-          Directive.import(SpecUrls.zorphyAnnotation),
-        ])
-        ..body.add(routeArgsClass(route)),
-    ),
-  );
+  ///
+  /// [stem] is the file stem the plan writes beside it
+  /// (`<stem>_route_args.zfa.dart`), so the `part` directive names the sibling
+  /// zorphy output exactly. It defaults to the snake-case route class name,
+  /// which is the plan's stem when no feature overrides it.
+  String emitRouteArgs(RouteSpec route, {String? stem}) {
+    final file = stem ?? snakeCase(route.className);
+    return CodeBuilderFactory.emit(
+      Library(
+        (b) => b
+          ..directives.addAll([
+            Directive.import(SpecUrls.zuraffaCore),
+            Directive.import(SpecUrls.zorphyAnnotation),
+            // The schema is a `@ZorphyValue` root: its concrete class is
+            // generated into the colocated part.
+            Directive.part('${file}_route_args.zorphy.dart'),
+          ])
+          ..body.add(routeArgsClass(route)),
+      ),
+    );
+  }
 
   /// Emits the stateful tab shell for a route that declares [route.tabs]
   /// (ZCG-006).
