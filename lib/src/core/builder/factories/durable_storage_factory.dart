@@ -14,8 +14,10 @@
 ///   every mutation returns, compaction rewrites atomically via temp + rename).
 /// - `sqlite_durable_storage.dart` — `SqliteDurableStorage`, the same
 ///   single-owner, crash-safe engine behind the same contract, backed by the
-///   native `package:sqlite3` driver in a table-per-interface layout
-///   (`tasks`, `checkpoints`, `idempotency`, `journal`, `outbox`). Every write
+///   native `package:sqlite3` driver in a table-per-interface layout under a
+///   `durable_` namespace (`durable_tasks`, `durable_checkpoints`,
+///   `durable_idempotency`, `durable_journal`, `durable_outbox`,
+///   `durable_cursor`) plus `durable_meta` for the schema stamp. Every write
 ///   is a committed SQL statement, so durability is the database's, not a
 ///   text codec's (issue #104 / #419).
 ///
@@ -167,9 +169,13 @@ final class DurableStorageFactory {
       '///',
       '/// The contract is identical to [JsonlDurableStorage] — the four',
       '/// runtime durability interfaces under one single-owner lock — with',
-      '/// one table per interface (`tasks`, `checkpoints`, `idempotency`,',
-      '/// `journal` and `outbox`). Every mutation is a committed SQL statement,',
-      '/// so a crash leaves the database at its last committed transaction.',
+      '/// one `durable_`-prefixed table per interface (`durable_tasks`,',
+      '/// `durable_checkpoints`, `durable_idempotency`, `durable_journal`,',
+      '/// `durable_outbox` and `durable_cursor`) plus `durable_meta` for the',
+      '/// schema stamp: the store can share a host database without adopting',
+      '/// (or being refused by) the host\'s own tables or `user_version`.',
+      '/// Every mutation is a committed SQL statement, so a crash leaves the',
+      '/// database at its last committed transaction.',
     ],
   };
 
@@ -239,12 +245,24 @@ final class DurableStorageFactory {
         "'\n"
         "        '\$file --> fix: close the current handle before '\n"
         "        'opening another.'";
+    final openDocs = <String>[
+      '/// Opens the single-owner durable store on [file].',
+      if (backend == DurableStorageBackend.sqlite) ...<String>[
+        '///',
+        '/// [database] is the host\'s ONE SQLite connection when the host',
+        '/// also keeps rows in the same file: it must back [file] and be in',
+        '/// autocommit mode. A host transaction held across a storage call is',
+        '/// refused (`storage.host_transaction`): the in-memory model cannot',
+        '/// observe a host rollback, so the host commits or rolls back first.',
+      ],
+    ];
     return Method(
       (m) => m
         ..name = 'open'
         ..static = true
         ..returns = refer('Future<$className>')
         ..modifier = MethodModifier.async
+        ..docs.addAll(openDocs)
         ..requiredParameters.add(
           Parameter(
             (p) => p
@@ -341,11 +359,30 @@ try {
   // the injected connection too: the wait policy belongs to the store.
   db.execute('PRAGMA busy_timeout = 5000;');
   db.execute('PRAGMA foreign_keys = ON;');
+  // The file is the identity of the store, and it is what the single-owner
+  // lock was taken on: a connection backing a DIFFERENT database would lock
+  // one file while writing another, so two processes injecting one host
+  // database under different paths could both believe they are the owner.
+  if (database != null) {
+    final main = db.select('PRAGMA database_list;').firstWhere(
+      (row) => row['name'] == 'main',
+    );
+    final actual = main['file']! as String;
+    if (actual.isNotEmpty && File(actual).absolute.path != file.absolute.path) {
+      throw AppFailure.storage(
+        message:
+            '$className.open refused: the injected connection backs '
+            '\$actual, not \${file.path} --> fix: pass the matching path.',
+        code: 'storage.database_path_mismatch',
+      );
+    }
+  }
   final storage = $className._();
   storage._lockFile = lockFile;
   storage._lockHandle = lockHandle;
   storage._db = db;
   storage._ownsDatabase = ownsDatabase;
+  storage._requireAutocommit();
   storage._migrate();
   await storage._replay();
   return storage;
@@ -377,7 +414,14 @@ try {
         'side\n'
         '/// can never answer `SQLITE_BUSY` to the other. A connection the '
         'host\n'
-        '/// injected is still the host\'s to close.',
+        '/// injected is still the host\'s to close.\n'
+        '///\n'
+        '/// Keep it in autocommit mode between storage calls: a host\n'
+        '/// transaction held across one is refused '
+        '(`storage.host_transaction`),\n'
+        '/// because this storage updates its in-memory model as it writes '
+        'and\n'
+        '/// cannot observe a host rollback.',
       )
       ..body = const Code('return _db;'),
   );
@@ -1127,6 +1171,7 @@ _cursor = null;
     _rewriteMethod(backend),
     if (backend == DurableStorageBackend.sqlite) _createTablesMethod(),
     if (backend == DurableStorageBackend.sqlite) _migrateMethod(),
+    if (backend == DurableStorageBackend.sqlite) _requireAutocommitMethod(),
     if (backend == DurableStorageBackend.sqlite) _decodeWireMethod(),
     if (backend == DurableStorageBackend.jsonl) _readLinesMethod(),
     _applyMethod(),
@@ -1139,66 +1184,109 @@ _cursor = null;
     _checkpointKeyMethod(),
   ];
 
+  /// Refuses a mutation while the shared connection carries an open
+  /// transaction.
+  ///
+  /// The in-memory model is updated as each durable statement runs, so a host
+  /// transaction held across a storage call would leave `loadTask` /
+  /// `listIncompleteTasks` / recovery ahead of the file the moment the host
+  /// rolled back. The storage cannot observe a host's commit or rollback, so
+  /// it refuses instead of silently desyncing: the host commits or rolls back
+  /// first, then calls the durable runtime.
+  Method _requireAutocommitMethod() => Method(
+    (m) => m
+      ..name = '_requireAutocommit'
+      ..returns = refer('void')
+      ..body = Code(r'''
+if (!_db.autocommit) {
+  throw AppFailure.storage(
+    message:
+        'SqliteDurableStorage refused: the shared connection has an open '
+        'transaction --> fix: commit or roll back before using the durable '
+        'runtime.',
+    code: 'storage.host_transaction',
+  );
+}
+'''),
+  );
+
   /// Runs the SQLite schema migrations this build knows, forward only.
   ///
-  /// `PRAGMA user_version` is the schema's own version stamp: a file written
-  /// by a newer build is refused (a downgrade would drop columns a newer
-  /// reader depends on), and an older one is brought up by the idempotent
-  /// table creation before the stamp advances.
+  /// The stamp lives in `durable_meta`, never in `PRAGMA user_version`: the
+  /// connection may be the host's own, and `user_version` is database-global,
+  /// so a host stamped by its own migrations would be misread as ours (refused
+  /// as newer, assumed already migrated, or have its stamp rewritten). A
+  /// durable schema written by a newer build is still refused (a downgrade
+  /// would drop columns a newer reader depends on), and an older one is
+  /// brought up by the idempotent table creation before the stamp advances.
   Method _migrateMethod() => Method(
     (m) => m
       ..name = '_migrate'
       ..returns = refer('void')
       ..body = Code(r'''
-final current = _db.select('PRAGMA user_version;').first.columnAt(0) as int;
+_db.execute(
+  'CREATE TABLE IF NOT EXISTS durable_meta ('
+  'key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)',
+);
+final stamp = _db.select(
+  "SELECT value FROM durable_meta WHERE key = 'schema_version'",
+);
+final current = stamp.isEmpty
+    ? 0
+    : int.parse(stamp.first.columnAt(0) as String);
 if (current > _schemaVersion) {
   throw AppFailure.storage(
     message:
-        'SqliteDurableStorage.open refused: the database schema is newer '
+        'SqliteDurableStorage.open refused: the durable schema is newer '
         '(${current.toString()}) than this build (${_schemaVersion.toString()}) '
-        '--> fix: upgrade the application; never downgrade the file.',
+        '--> fix: upgrade the application; never downgrade the durable tables.',
     code: 'storage.schema_newer',
   );
 }
 if (current < _schemaVersion) {
   _createTables();
-  _db.execute('PRAGMA user_version = ${_schemaVersion.toString()};');
+  _db.execute(
+    "INSERT OR REPLACE INTO durable_meta (key, value) VALUES ('schema_version', ?)",
+    <Object?>[_schemaVersion.toString()],
+  );
 }
 '''),
   );
 
-  /// The schema: one table per durability interface, each holding the latest
-  /// committed wire record per id. `outbox` carries the delivered flag the
-  /// in-memory model keeps in a separate set, so a delivered entry survives a
-  /// reopen without a second table.
+  /// The schema: one `durable_`-prefixed table per durability interface, each
+  /// holding the latest committed wire record per id. `durable_outbox`
+  /// carries the delivered flag the in-memory model keeps in a separate set,
+  /// so a delivered entry survives a reopen without a second table. The
+  /// prefix keeps the store a guest in a host database: a host `tasks` table
+  /// is neither adopted by `CREATE TABLE IF NOT EXISTS` nor overwritten.
   Method _createTablesMethod() => Method(
     (m) => m
       ..name = '_createTables'
       ..returns = refer('void')
       ..body = Code(r'''
 _db.execute(
-  'CREATE TABLE IF NOT EXISTS tasks ('
+  'CREATE TABLE IF NOT EXISTS durable_tasks ('
   'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
 );
 _db.execute(
-  'CREATE TABLE IF NOT EXISTS checkpoints ('
+  'CREATE TABLE IF NOT EXISTS durable_checkpoints ('
   'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
 );
 _db.execute(
-  'CREATE TABLE IF NOT EXISTS idempotency ('
+  'CREATE TABLE IF NOT EXISTS durable_idempotency ('
   'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
 );
 _db.execute(
-  'CREATE TABLE IF NOT EXISTS journal ('
+  'CREATE TABLE IF NOT EXISTS durable_journal ('
   'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
 );
 _db.execute(
-  'CREATE TABLE IF NOT EXISTS outbox ('
+  'CREATE TABLE IF NOT EXISTS durable_outbox ('
   'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL, '
   'delivered INTEGER NOT NULL DEFAULT 0)',
 );
 _db.execute(
-  'CREATE TABLE IF NOT EXISTS cursor ('
+  'CREATE TABLE IF NOT EXISTS durable_cursor ('
   'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
 );
 '''),
@@ -1404,51 +1492,56 @@ await _file.writeAsString('\${jsonEncode(envelope)}\\n', mode: FileMode.writeOnl
   /// One committed SQL statement per mutation: an upsert into the interface's
   /// table, a delete for a tombstone, a delivered flag for the outbox.
   String _sqliteAppendBody() => r'''
+_requireAutocommit();
 final encoded = jsonEncode(wire);
 switch (kind) {
   case 'task':
     if (op == 'evict') {
-      _db.execute('DELETE FROM tasks WHERE id = ?', <Object?>[id]);
+      _db.execute('DELETE FROM durable_tasks WHERE id = ?', <Object?>[id]);
       // The task's checkpoint rows are keyed `$id|<phaseIndex>` and `_apply`
       // drops them too: leaving them in the table would replay them back into
       // _checkpoints on the next open and grow the table without bound.
       // substr, not LIKE: task ids may contain `%` or `_`.
       _db.execute(
-        'DELETE FROM checkpoints WHERE substr(id, 1, ?) = ?',
+        'DELETE FROM durable_checkpoints WHERE substr(id, 1, ?) = ?',
         <Object?>[id.length + 1, '$id|'],
       );
       return;
     }
     _db.execute(
-      'INSERT OR REPLACE INTO tasks (id, wire) VALUES (?, ?)',
+      'INSERT OR REPLACE INTO durable_tasks (id, wire) VALUES (?, ?)',
       <Object?>[id, encoded],
     );
   case 'cp':
     _db.execute(
-      'INSERT OR REPLACE INTO checkpoints (id, wire) VALUES (?, ?)',
+      'INSERT OR REPLACE INTO durable_checkpoints (id, wire) VALUES (?, ?)',
       <Object?>[id, encoded],
     );
   case 'idem':
     if (op == 'delete') {
-      _db.execute('DELETE FROM idempotency WHERE id = ?', <Object?>[id]);
+      _db.execute('DELETE FROM durable_idempotency WHERE id = ?', <Object?>[id]);
       return;
     }
     _db.execute(
-      'INSERT OR REPLACE INTO idempotency (id, wire) VALUES (?, ?)',
+      'INSERT OR REPLACE INTO durable_idempotency (id, wire) VALUES (?, ?)',
       <Object?>[id, encoded],
     );
   case 'wal':
     _db.execute(
-      'INSERT OR REPLACE INTO journal (id, wire) VALUES (?, ?)',
+      'INSERT OR REPLACE INTO durable_journal (id, wire) VALUES (?, ?)',
       <Object?>[id, encoded],
     );
   case 'out':
     if (op == 'deliver') {
-      _db.execute('UPDATE outbox SET delivered = 1 WHERE id = ?', <Object?>[id]);
+      _db.execute(
+        'UPDATE durable_outbox SET delivered = 1 WHERE id = ?',
+        <Object?>[id],
+      );
       return;
     }
     _db.execute(
-      'INSERT OR REPLACE INTO outbox (id, wire, delivered) VALUES (?, ?, 0)',
+      'INSERT OR REPLACE INTO durable_outbox (id, wire, delivered) '
+      'VALUES (?, ?, 0)',
       <Object?>[id, encoded],
     );
   case 'cursor':
@@ -1456,11 +1549,11 @@ switch (kind) {
     // open must replay "no committed base", and an empty wire map cannot spell
     // that without a second sentinel this engine would have to decode.
     if (op == 'clear') {
-      _db.execute('DELETE FROM cursor WHERE id = ?', <Object?>[id]);
+      _db.execute('DELETE FROM durable_cursor WHERE id = ?', <Object?>[id]);
       return;
     }
     _db.execute(
-      'INSERT OR REPLACE INTO cursor (id, wire) VALUES (?, ?)',
+      'INSERT OR REPLACE INTO durable_cursor (id, wire) VALUES (?, ?)',
       <Object?>[id, encoded],
     );
 }''';
@@ -1559,7 +1652,9 @@ if (discardedTornTail) await _rewrite();
   /// it instead of quietly losing the record.
   String _sqliteReplayBody() => r'''
 final skipped = <String>[];
-for (final row in _db.select('SELECT id, wire FROM tasks ORDER BY rowid')) {
+for (final row in _db.select(
+  'SELECT id, wire FROM durable_tasks ORDER BY rowid',
+)) {
   try {
     _apply(
       'task',
@@ -1568,10 +1663,12 @@ for (final row in _db.select('SELECT id, wire FROM tasks ORDER BY rowid')) {
       _decodeWire(row['wire']! as String),
     );
   } on Object catch (error) {
-    skipped.add('tasks ${row['id']}: $error');
+    skipped.add('durable_tasks ${row['id']}: $error');
   }
 }
-for (final row in _db.select('SELECT id, wire FROM checkpoints ORDER BY rowid')) {
+for (final row in _db.select(
+  'SELECT id, wire FROM durable_checkpoints ORDER BY rowid',
+)) {
   try {
     _apply(
       'cp',
@@ -1580,10 +1677,12 @@ for (final row in _db.select('SELECT id, wire FROM checkpoints ORDER BY rowid'))
       _decodeWire(row['wire']! as String),
     );
   } on Object catch (error) {
-    skipped.add('checkpoints ${row['id']}: $error');
+    skipped.add('durable_checkpoints ${row['id']}: $error');
   }
 }
-for (final row in _db.select('SELECT id, wire FROM idempotency ORDER BY rowid')) {
+for (final row in _db.select(
+  'SELECT id, wire FROM durable_idempotency ORDER BY rowid',
+)) {
   try {
     _apply(
       'idem',
@@ -1592,10 +1691,12 @@ for (final row in _db.select('SELECT id, wire FROM idempotency ORDER BY rowid'))
       _decodeWire(row['wire']! as String),
     );
   } on Object catch (error) {
-    skipped.add('idempotency ${row['id']}: $error');
+    skipped.add('durable_idempotency ${row['id']}: $error');
   }
 }
-for (final row in _db.select('SELECT id, wire FROM journal ORDER BY rowid')) {
+for (final row in _db.select(
+  'SELECT id, wire FROM durable_journal ORDER BY rowid',
+)) {
   try {
     _apply(
       'wal',
@@ -1604,24 +1705,26 @@ for (final row in _db.select('SELECT id, wire FROM journal ORDER BY rowid')) {
       _decodeWire(row['wire']! as String),
     );
   } on Object catch (error) {
-    skipped.add('journal ${row['id']}: $error');
+    skipped.add('durable_journal ${row['id']}: $error');
   }
 }
 for (final row in _db.select(
-  'SELECT id, wire, delivered FROM outbox ORDER BY rowid',
+  'SELECT id, wire, delivered FROM durable_outbox ORDER BY rowid',
 )) {
   final id = row['id']! as String;
   try {
     _apply('out', 'upsert', id, _decodeWire(row['wire']! as String));
   } on Object catch (error) {
-    skipped.add('outbox $id: $error');
+    skipped.add('durable_outbox $id: $error');
     continue;
   }
   if ((row['delivered']! as int) != 0) {
     _apply('out', 'deliver', id, const <String, Object?>{});
   }
 }
-for (final row in _db.select('SELECT id, wire FROM cursor ORDER BY rowid')) {
+for (final row in _db.select(
+  'SELECT id, wire FROM durable_cursor ORDER BY rowid',
+)) {
   try {
     _apply(
       'cursor',
@@ -1630,7 +1733,7 @@ for (final row in _db.select('SELECT id, wire FROM cursor ORDER BY rowid')) {
       _decodeWire(row['wire']! as String),
     );
   } on Object catch (error) {
-    skipped.add('cursor ${row['id']}: $error');
+    skipped.add('durable_cursor ${row['id']}: $error');
   }
 }
 if (skipped.isNotEmpty) {
@@ -1692,44 +1795,52 @@ await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush:
 await tmp.rename(_file.path);
 ''';
 
-  /// Rebuilds every table from the in-memory model inside one transaction:
+  /// Rebuilds every table from the in-memory model inside one atomic unit:
   /// compaction is all-or-nothing, never a half-emptied database.
+  ///
+  /// A `SAVEPOINT` rather than `BEGIN IMMEDIATE`: savepoints nest, so the
+  /// rewrite stays correct even when it runs inside a transaction the caller
+  /// opened (a plain `BEGIN` there throws `cannot start a transaction within a
+  /// transaction`). The caller-transaction precondition itself is enforced by
+  /// [_requireAutocommit] at every mutation.
   String _sqliteRewriteBody() => r'''
-_db.execute('BEGIN IMMEDIATE');
+_requireAutocommit();
+_db.execute('SAVEPOINT durable_rewrite');
 try {
-  _db.execute('DELETE FROM tasks');
-  _db.execute('DELETE FROM checkpoints');
-  _db.execute('DELETE FROM idempotency');
-  _db.execute('DELETE FROM journal');
-  _db.execute('DELETE FROM outbox');
-  _db.execute('DELETE FROM cursor');
+  _db.execute('DELETE FROM durable_tasks');
+  _db.execute('DELETE FROM durable_checkpoints');
+  _db.execute('DELETE FROM durable_idempotency');
+  _db.execute('DELETE FROM durable_journal');
+  _db.execute('DELETE FROM durable_outbox');
+  _db.execute('DELETE FROM durable_cursor');
   for (final e in _tasks.entries) {
     _db.execute(
-      'INSERT OR REPLACE INTO tasks (id, wire) VALUES (?, ?)',
+      'INSERT OR REPLACE INTO durable_tasks (id, wire) VALUES (?, ?)',
       <Object?>[e.key, jsonEncode(e.value.toWire())],
     );
   }
   for (final e in _checkpoints.entries) {
     _db.execute(
-      'INSERT OR REPLACE INTO checkpoints (id, wire) VALUES (?, ?)',
+      'INSERT OR REPLACE INTO durable_checkpoints (id, wire) VALUES (?, ?)',
       <Object?>[e.key, jsonEncode(e.value.toWire())],
     );
   }
   for (final e in _idempotency.entries) {
     _db.execute(
-      'INSERT OR REPLACE INTO idempotency (id, wire) VALUES (?, ?)',
+      'INSERT OR REPLACE INTO durable_idempotency (id, wire) VALUES (?, ?)',
       <Object?>[e.key, jsonEncode(e.value.toWire())],
     );
   }
   for (final e in _journal.entries) {
     _db.execute(
-      'INSERT OR REPLACE INTO journal (id, wire) VALUES (?, ?)',
+      'INSERT OR REPLACE INTO durable_journal (id, wire) VALUES (?, ?)',
       <Object?>[e.key, jsonEncode(e.value.toWire())],
     );
   }
   for (final e in _outbox.entries) {
     _db.execute(
-      'INSERT OR REPLACE INTO outbox (id, wire, delivered) VALUES (?, ?, ?)',
+      'INSERT OR REPLACE INTO durable_outbox (id, wire, delivered) '
+      'VALUES (?, ?, ?)',
       <Object?>[
         e.key,
         jsonEncode(e.value.toWire()),
@@ -1740,13 +1851,14 @@ try {
   final cursor = _cursor;
   if (cursor != null) {
     _db.execute(
-      'INSERT OR REPLACE INTO cursor (id, wire) VALUES (?, ?)',
+      'INSERT OR REPLACE INTO durable_cursor (id, wire) VALUES (?, ?)',
       <Object?>[_cursorRecordId, jsonEncode(<String, Object?>{'cursor': cursor})],
     );
   }
-  _db.execute('COMMIT');
+  _db.execute('RELEASE durable_rewrite');
 } on Object {
-  _db.execute('ROLLBACK');
+  _db.execute('ROLLBACK TO durable_rewrite');
+  _db.execute('RELEASE durable_rewrite');
   rethrow;
 }
 ''';
