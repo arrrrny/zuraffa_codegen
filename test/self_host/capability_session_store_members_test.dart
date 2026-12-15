@@ -41,6 +41,8 @@ void main() {
       expect(source, contains('_store = store'));
       expect(source, contains('Object? read(String key)'));
       expect(source, contains('Future<void> hydrate() async'));
+      expect(source, contains('Future<void> _persist('));
+      expect(source, contains('Future<void> _clearStore('));
     });
 
     test('inMemoryKeyValueStore answers Results and exposes signals', () {

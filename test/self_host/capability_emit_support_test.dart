@@ -114,5 +114,13 @@ void main() {
         expect(sources[2], contains('_tokens.clear();'));
       },
     );
+
+    test('the persist branch routes write and clear through the store', () {
+      final sources = capabilitySessionMethods(persist: true)
+          .map(emit)
+          .toList();
+      expect(sources[1], contains('unawaited(_persist(store, key, value))'));
+      expect(sources[2], contains('unawaited(_clearStore(store, keys))'));
+    });
   });
 }

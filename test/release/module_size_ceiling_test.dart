@@ -65,14 +65,21 @@ Map<String, int> measureLib() {
 }
 
 /// The recorded backlog, parsed from [_baselinePath].
+///
+/// Blank lines and `#` comments are skipped. A malformed line is left out
+/// here and named by the format test below, so a hand-edited baseline fails
+/// with its own text instead of crashing `main()` with a `RangeError` /
+/// `FormatException`.
 Map<String, int> readBaseline() {
   final file = File(_baselinePath);
   if (!file.existsSync()) return <String, int>{};
   final entries = <String, int>{};
   for (final line in file.readAsLinesSync()) {
-    if (line.trim().isEmpty) continue;
+    if (line.trim().isEmpty || line.trimLeft().startsWith('#')) continue;
     final fields = line.split('\t');
-    entries[fields[0]] = int.parse(fields[1]);
+    final lines = fields.length == 2 ? int.tryParse(fields[1]) : null;
+    if (lines == null) continue;
+    entries[fields[0]] = lines;
   }
   return entries;
 }
@@ -153,6 +160,21 @@ void main() {
       expect(paths.toSet().length, paths.length, reason: 'duplicate entry');
       final sorted = [...paths]..sort();
       expect(paths, sorted, reason: 'the baseline is sorted by path');
+    });
+
+    test('every baseline line is <path><TAB><lines>', () {
+      final file = File(_baselinePath);
+      if (!file.existsSync()) return;
+      for (final line in file.readAsLinesSync()) {
+        if (line.trim().isEmpty || line.trimLeft().startsWith('#')) continue;
+        final fields = line.split('\t');
+        expect(fields.length, 2, reason: 'malformed baseline line: $line');
+        expect(
+          int.tryParse(fields[1]),
+          isNotNull,
+          reason: 'malformed baseline line: $line',
+        );
+      }
     });
   });
 }
