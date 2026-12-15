@@ -5,7 +5,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 /// The three `SessionService` methods shared by the session providers.
-List<Method> capabilitySessionMethods() => [
+List<Method> capabilitySessionMethods({bool persist = false}) => [
   capabilityMethod(
     'read',
     'return _tokens[key];',
@@ -14,11 +14,29 @@ List<Method> capabilitySessionMethods() => [
   ),
   capabilityMethod(
     'write',
-    '_tokens[key] = value;',
+    persist
+        ? 'final store = _store;\n'
+              'if (store == null) {\n'
+              '  _tokens[key] = value;\n'
+              '  return;\n'
+              '}\n'
+              'unawaited(_persist(store, key, value));'
+        : '_tokens[key] = value;',
     returnType: 'void',
     params: [(name: 'key', type: 'String'), (name: 'value', type: 'Object?')],
   ),
-  capabilityMethod('clear', '_tokens.clear();', returnType: 'void'),
+  capabilityMethod(
+    'clear',
+    persist
+        ? 'final store = _store;\n'
+              'final keys = _tokens.keys.toList();\n'
+              '_tokens.clear();\n'
+              'if (store != null) {\n'
+              '  unawaited(_clearStore(store, keys));\n'
+              '}'
+        : '_tokens.clear();',
+    returnType: 'void',
+  ),
 ];
 
 /// A single method (or getter) with a code body.

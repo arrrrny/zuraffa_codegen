@@ -33,11 +33,14 @@ void main() {
       expect(source, contains('void clear()'));
     });
 
-    test('persistedSession seeds its tokens from the constructor', () {
+    test('persistedSession seeds copied tokens behind a durable store', () {
       final source = emit((b) => b.configurePersistedSession());
-      expect(source, contains('Probe(Map<String, Object?> tokens)'));
-      expect(source, contains('_tokens = tokens'));
+      expect(source, contains('Probe(Map<String, Object?> tokens'));
+      expect(source, contains('KeyValueStore? store'));
+      expect(source, contains('_tokens = <String, Object?>{...tokens}'));
+      expect(source, contains('_store = store'));
       expect(source, contains('Object? read(String key)'));
+      expect(source, contains('Future<void> hydrate() async'));
     });
 
     test('inMemoryKeyValueStore answers Results and exposes signals', () {

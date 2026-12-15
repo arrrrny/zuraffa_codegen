@@ -302,8 +302,12 @@ final class CapabilityFactory {
     CapabilityProvider.persistedSession =>
       '\n'
           '///\n'
-          '/// [tokens] is held by reference as the persisted backing\n'
-          '/// store: external mutations are visible and writes leak out.',
+          '/// [tokens] seeds the session and is copied, never held by\n'
+          '/// reference. [store] is the durable backing seam: a [write] is\n'
+          '/// persisted through it before the snapshot observes it, and\n'
+          '/// [hydrate] reloads the seeded keys. [KeyValueStore] has no\n'
+          '/// delete, so a `null` write is a tombstone and [hydrate] reads\n'
+          '/// `Ok(null)` as absent.',
     CapabilityProvider.processIdempotencyOwner =>
       '\n'
           '///\n'
@@ -376,6 +380,7 @@ final class CapabilityFactory {
     if (provider == CapabilityProvider.systemClock ||
         provider == CapabilityProvider.virtualClock ||
         provider == CapabilityProvider.clockScheduler ||
+        provider == CapabilityProvider.persistedSession ||
         provider == CapabilityProvider.fileKeyValueStore)
       Directive.import('dart:async'),
     if (provider == CapabilityProvider.processIdempotencyOwner)

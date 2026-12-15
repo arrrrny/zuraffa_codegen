@@ -1,5 +1,5 @@
-lib/src/core/builder/factories/di_bootstrap_factory.dart	2743
-lib/src/core/builder/factories/durable_storage_factory.dart	1706
+lib/src/core/builder/factories/di_bootstrap_factory.dart	3043
+lib/src/core/builder/factories/durable_storage_factory.dart	1775
 lib/src/core/builder/factories/store_binding_factory.dart	809
 lib/src/make/plugin_from_step.dart	1697
 lib/src/mcp/xray_vm_bridge.dart	620
@@ -10,8 +10,8 @@ lib/src/plugins/entity/entity_plugin.dart	703
 lib/src/proof/boundary_hygiene_auditor.dart	1414
 lib/src/proof/proof_chain_runner.dart	724
 lib/src/self_host/flutter_bridges.dart	1335
-lib/src/self_host/persistence_factory.dart	1566
-lib/src/self_host/sync_factory.dart	1781
+lib/src/self_host/persistence_factory.dart	1562
+lib/src/self_host/sync_factory.dart	2015
 lib/src/self_host/testing_factory.dart	2049
 lib/src/self_host/zuraffa_package_emitter.dart	899
 lib/tdd_verify.dart	960

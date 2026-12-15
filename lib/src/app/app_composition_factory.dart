@@ -224,6 +224,12 @@ final class AppCompositionFactory {
                 ),
                 Parameter(
                   (p) => p
+                    ..name = 'closeSyncTransport'
+                    ..named = true
+                    ..type = refer('Future<void> Function()?'),
+                ),
+                Parameter(
+                  (p) => p
                     ..name = 'persistence'
                     ..named = true
                     ..type = refer('ZfaPersistenceDescriptor?'),
@@ -250,6 +256,7 @@ final class AppCompositionFactory {
                     'sync': refer('appSyncTransport')
                         .equalTo(literalString('none'))
                         .conditional(literalNull, refer('sync')),
+                    'closeSyncTransport': refer('closeSyncTransport'),
                     'cache': refer('cache').ifNullThen(refer('appCachePolicy')),
                     'context': refer('context'),
                   })

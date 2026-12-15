@@ -234,7 +234,13 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
         ),
         capabilityMethod(
           '_fireAfter',
-          'await _clock.sleep(delay);\n'
+          'if (cancellation.isCancelled) {\n'
+              '  return;\n'
+              '}\n'
+              'await Future.any<void>(<Future<void>>[\n'
+              '  _clock.sleep(delay),\n'
+              '  cancellation.onCancel,\n'
+              ']);\n'
               'if (cancellation.isCancelled) {\n'
               '  return;\n'
               '}\n'
@@ -244,6 +250,17 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
             (name: 'delay', type: 'Duration'),
             (name: 'cancellation', type: 'CancellationToken'),
             (name: 'fire', type: 'void Function()'),
+          ],
+          docs: [
+            '/// Fires [fire] after [delay], unless [cancellation] fires first.',
+            '///',
+            '/// The pre-check short-circuits an already-cancelled token, but a',
+            '/// token that is NOT cancelled accumulates one `onCancel`',
+            '/// completer per call: the kernel offers no public way to',
+            '/// withdraw one (`addCancelListener` is `@internal`), and',
+            '/// `Future.any` leaves the losing `_clock.sleep` future pending',
+            '/// until the clock advances. Both are bounded by the number of',
+            '/// fires, never by the delay.',
           ],
           override: false,
           modifier: MethodModifier.async,

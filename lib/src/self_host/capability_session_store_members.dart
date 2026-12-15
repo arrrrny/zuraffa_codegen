@@ -79,14 +79,20 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
   void configurePersistedSession() {
     final b = this;
     b
-      ..fields.add(
+      ..fields.addAll([
         Field(
           (f) => f
             ..name = '_tokens'
             ..modifier = FieldModifier.final$
             ..type = refer('Map<String, Object?>'),
         ),
-      )
+        Field(
+          (f) => f
+            ..name = '_store'
+            ..modifier = FieldModifier.final$
+            ..type = refer('KeyValueStore?'),
+        ),
+      ])
       ..constructors.add(
         Constructor(
           (c) => c
@@ -97,10 +103,94 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
                   ..type = refer('Map<String, Object?>'),
               ),
             )
-            ..initializers.add(refer('_tokens').assign(refer('tokens')).code),
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'store'
+                  ..named = true
+                  ..type = refer('KeyValueStore?'),
+              ),
+            )
+            ..initializers.add(Code('_tokens = <String, Object?>{...tokens}'))
+            ..initializers.add(refer('_store').assign(refer('store')).code),
         ),
       )
-      ..methods.addAll(capabilitySessionMethods());
+      ..methods.addAll([
+        ...capabilitySessionMethods(persist: true),
+        capabilityMethod(
+          '_persist',
+          'final result = await store.write(key, value);\n'
+              'if (result.isOk) {\n'
+              '  _tokens[key] = value;\n'
+              '}',
+          returnType: 'Future<void>',
+          params: [
+            (name: 'store', type: 'KeyValueStore'),
+            (name: 'key', type: 'String'),
+            (name: 'value', type: 'Object?'),
+          ],
+          override: false,
+          modifier: MethodModifier.async,
+          docs: [
+            '/// Persists [key] first, then publishes it to the snapshot.',
+            '///',
+            '/// A rejected durable write leaves [read] at the previous',
+            '/// value, so a failed persist is never mistaken for a',
+            '/// successful one.',
+          ],
+        ),
+        capabilityMethod(
+          '_clearStore',
+          'for (final key in keys) {\n'
+              '  await store.write(key, null);\n'
+              '}',
+          returnType: 'Future<void>',
+          params: [
+            (name: 'store', type: 'KeyValueStore'),
+            (name: 'keys', type: 'List<String>'),
+          ],
+          override: false,
+          modifier: MethodModifier.async,
+          docs: [
+            '/// Retires [keys] from [store] with a `null` tombstone.',
+            '///',
+            '/// [KeyValueStore] has no delete, so a `null` write is the',
+            '/// tombstone [hydrate] reads as absent. The writes are',
+            '/// sequenced, never dropped: each is awaited before the next.',
+          ],
+        ),
+        capabilityMethod(
+          'hydrate',
+          'final store = _store;\n'
+              'if (store == null) {\n'
+              '  return;\n'
+              '}\n'
+              'for (final key in _tokens.keys.toList()) {\n'
+              '  final result = await store.read(key);\n'
+              '  if (result.isErr) {\n'
+              '    continue;\n'
+              '  }\n'
+              '  final value = result.valueOrNull;\n'
+              '  if (value == null) {\n'
+              '    _tokens.remove(key);\n'
+              '  } else {\n'
+              '    _tokens[key] = value;\n'
+              '  }\n'
+              '}',
+          returnType: 'Future<void>',
+          modifier: MethodModifier.async,
+          override: false,
+          docs: [
+            '/// Reloads every key the snapshot knows from [store].',
+            '///',
+            '/// [KeyValueStore] cannot list keys, so a persisted key',
+            '/// absent from the seed (and never written since) cannot be',
+            '/// discovered here. `Ok(null)` is a tombstone, not a value:',
+            '/// it removes the key instead of overwriting a seed with',
+            '/// `null`.',
+          ],
+        ),
+      ]);
   }
 
   /// Configures the members of CapabilityProvider.inMemoryKeyValueStore.

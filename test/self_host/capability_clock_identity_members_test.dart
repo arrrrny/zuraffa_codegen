@@ -71,7 +71,9 @@ void main() {
       expect(source, contains('CancellationToken()'));
       expect(source, contains('Stream<DateTime> tick(Duration period)'));
       expect(source, contains('async*'));
-      expect(source, contains('await _clock.sleep(delay)'));
+      expect(source, contains('await Future.any<void>(<Future<void>>['));
+      expect(source, contains('_clock.sleep(delay)'));
+      expect(source, contains('cancellation.onCancel'));
     });
 
     test('every family member adds at least one member', () {

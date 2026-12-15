@@ -345,7 +345,9 @@ final class DiBootstrapFactory {
       if (spec.includeContainer) _containerClass(),
       _processOwnerClass(),
       _processOwnerIdFunction(),
+      _cachedBootIdField(),
       _bootIdFunction(),
+      _readBootIdFunction(),
       _startupReportClass(),
     ]);
   });
@@ -554,6 +556,10 @@ final class DiBootstrapFactory {
       ..fields.add(_finalField('_startedModules', 'List<ZfaModule>'))
       ..fields.addAll(allFields.map((f) => _finalField(f.name, f.type)))
       ..fields.add(_finalField('_closeStorage', 'Future<void> Function()'))
+      ..fields.add(
+        _finalField('_closeSyncTransport', 'Future<void> Function()?'),
+      )
+      ..fields.add(_finalField('_storeAdapters', 'List<ZfaStoreAdapter>'))
       // Oracle Guardrail 3: dispose is idempotent, so a retry and a widget's
       // `State.dispose()` can both call it without double-closing storage.
       ..fields.add(
@@ -598,6 +604,19 @@ final class DiBootstrapFactory {
                   ..required = true
                   ..type = refer('Future<void> Function()');
               }),
+              Parameter((p) {
+                p
+                  ..name = 'closeSyncTransport'
+                  ..named = true
+                  ..type = refer('Future<void> Function()?');
+              }),
+              Parameter((p) {
+                p
+                  ..name = 'storeAdapters'
+                  ..named = true
+                  ..required = true
+                  ..type = refer('List<ZfaStoreAdapter>');
+              }),
               _namedThis('startupTaskRecoveryResults'),
               _namedThis('startupReport'),
               _namedThis('syncTransport'),
@@ -616,6 +635,8 @@ final class DiBootstrapFactory {
               Code('_container = container'),
               Code('_registry = registry'),
               Code('_closeStorage = closeStorage'),
+              Code('_closeSyncTransport = closeSyncTransport'),
+              Code('_storeAdapters = storeAdapters'),
               Code('_startedModules = startedModules'),
             ]);
         }),
@@ -757,19 +778,66 @@ final class DiBootstrapFactory {
       );
   });
 
-  /// The boot identity read from the kernel's procfs, with a wall-clock
-  /// fallback where procfs does not exist.
+  /// The memo of [_bootIdFunction]'s resolved identity.
+  ///
+  /// The last-resort identity is wall-clock derived, so without the memo two
+  /// calls in ONE process would disagree and no lease taken by the first could
+  /// be recognized by the second (#739).
+  Field _cachedBootIdField() => Field((f) {
+    f
+      ..name = '_cachedBootId'
+      ..type = refer('String?');
+  });
+
+  /// The boot identity, resolved once per process.
   Method _bootIdFunction() => Method((m) {
     m
       ..name = '_bootId'
       ..returns = refer('String')
       ..body = const Code(
-        "final boot = File('/proc/sys/kernel/random/boot_id');\n"
-        'if (boot.existsSync()) {\n'
+        'final cached = _cachedBootId;\n'
+        'if (cached != null) {\n'
+        '  return cached;\n'
+        '}\n'
+        'return _cachedBootId = _readBootId();',
+      );
+  });
+
+  /// The boot identity read from the platform: procfs on Linux/Android, the
+  /// boot session UUID on macOS, and a wall-clock fallback where neither
+  /// exists (or is masked).
+  Method _readBootIdFunction() => Method((m) {
+    m
+      ..name = '_readBootId'
+      ..returns = refer('String')
+      ..body = const Code(
+        'if (Platform.isLinux || Platform.isAndroid) {\n'
+        "  final boot = File('/proc/sys/kernel/random/boot_id');\n"
+        '  if (boot.existsSync()) {\n'
+        '    try {\n'
+        '      final id = boot.readAsStringSync().trim();\n'
+        '      if (id.isNotEmpty) {\n'
+        '        return id;\n'
+        '      }\n'
+        '    } on FileSystemException {\n'
+        '      // procfs masked/unreadable: use the boot-unique fallback below.\n'
+        '    }\n'
+        '  }\n'
+        '}\n'
+        'if (Platform.isMacOS) {\n'
         '  try {\n'
-        '    return boot.readAsStringSync().trim();\n'
-        '  } on FileSystemException {\n'
-        '    // procfs masked/unreadable: use the boot-unique fallback below.\n'
+        "    final result = Process.runSync('sysctl', <String>[\n"
+        "      '-n',\n"
+        "      'kern.bootsessionuuid',\n"
+        '    ]);\n'
+        '    if (result.exitCode == 0) {\n'
+        '      final id = (result.stdout as String).trim();\n'
+        '      if (id.isNotEmpty) {\n'
+        '        return id;\n'
+        '      }\n'
+        '    }\n'
+        '  } on ProcessException {\n'
+        '    // sysctl unavailable/sandboxed: use the fallback below.\n'
         '  }\n'
         '}\n'
         'return DateTime.now().microsecondsSinceEpoch.toRadixString(16);',
@@ -908,6 +976,16 @@ final class DiBootstrapFactory {
         ..name = 'sync'
         ..named = true
         ..type = refer('ZfaSyncTransport?');
+    }),
+    // The transport passed as `sync` is disposed through this hook: the
+    // kernel's ZfaSyncTransport declares no close, while the emitted HTTP and
+    // GraphQL transports own an http.Client. Passing the closer keeps the
+    // bootstrap's dispose() from leaking that TCP pool (#739).
+    Parameter((p) {
+      p
+        ..name = 'closeSyncTransport'
+        ..named = true
+        ..type = refer('Future<void> Function()?');
     }),
     Parameter((p) {
       p
@@ -1359,6 +1437,8 @@ final class DiBootstrapFactory {
       '      cachePolicy: cache,',
       if (hasModuleContract) '      failureClassifier: failureClassifier,',
       '      closeStorage: closeStorage,',
+      '      closeSyncTransport: closeSyncTransport,',
+      '      storeAdapters: hydratedAdapters,',
       '    ),',
       '  );',
       '} on Object catch (error, stackTrace) {',
@@ -1524,6 +1604,30 @@ final class DiBootstrapFactory {
         '  } on Object {\n'
         '    // Isolated: one failing stop must not skip the rest.\n'
         '  }\n'
+        '}\n'
+        'final closeSyncTransport = _closeSyncTransport;\n'
+        'if (closeSyncTransport != null) {\n'
+        '  try {\n'
+        '    await closeSyncTransport();\n'
+        '  } on Object {\n'
+        '    // Isolated: a transport that fails to close must not skip\n'
+        '    // the container adapters or the storage lock.\n'
+        '  }\n'
+        '}\n'
+        'for (final adapter in _storeAdapters) {\n'
+        '  try {\n'
+        '    await adapter.dispose();\n'
+        '  } on Object {\n'
+        '    // Isolated: one failing adapter must not skip the rest.\n'
+        '  }\n'
+        '}\n'
+        'try {\n'
+        '  // The adapters above are already disposed (idempotent); this\n'
+        '  // drops the container\'s own references to them.\n'
+        '  await _container.dispose();\n'
+        '} on Object {\n'
+        '  // Isolated: a container that fails to dispose must not skip\n'
+        '  // the storage lock.\n'
         '}\n'
         'await _closeStorage();',
       );
@@ -1700,6 +1804,7 @@ final class DiBootstrapFactory {
   Method _registerUseCaseMethod() => Method(
     (m) => m
       ..name = 'registerUseCase'
+      ..returns = refer('void')
       ..types.add(
         TypeReference(
           (t) => t
@@ -1838,14 +1943,22 @@ final class DiBootstrapFactory {
   void _configureContainer(ClassBuilder b) {
     b
       ..fields.addAll(<Field>[
+        _finalField('parent', 'ZfaContainer?'),
         _finalField('registry', 'ZfaTypeRegistry'),
         Field(
           (f) => f
-            ..name = 'store'
+            ..name = '_store'
             ..type = refer('ZfaStore?'),
         ),
         _finalField('outboxStorage', 'ZfaOutboxStorage'),
         _finalField('reactionBus', 'ZfaReactionBus'),
+        Field(
+          (f) => f
+            ..name = '_services'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Map<Type, Object>')
+            ..assignment = const Code('<Type, Object>{}'),
+        ),
         Field(
           (f) => f
             ..name = '_storeAdapters'
@@ -1868,6 +1981,12 @@ final class DiBootstrapFactory {
               '<String, ZfaSyncOutbox<ZorphyEntityBase<Object?>, Object?>>{}',
             ),
         ),
+        Field(
+          (f) => f
+            ..name = '_disposed'
+            ..type = refer('bool')
+            ..assignment = literalFalse.code,
+        ),
       ])
       ..constructors.add(
         Constructor(
@@ -1877,23 +1996,82 @@ final class DiBootstrapFactory {
               _namedParam('store', 'ZfaStore?'),
               _namedParam('outboxStorage', 'ZfaOutboxStorage'),
               _namedParam('reactionBus', 'ZfaReactionBus'),
+              Parameter(
+                (p) => p
+                  ..name = 'parent'
+                  ..named = true
+                  ..type = refer('ZfaContainer?'),
+              ),
             ])
             ..initializers.addAll(<Code>[
               refer('registry').assign(refer('registry')).code,
-              refer('store').assign(refer('store')).code,
+              refer('_store').assign(refer('store')).code,
               refer('outboxStorage').assign(refer('outboxStorage')).code,
               refer('reactionBus').assign(refer('reactionBus')).code,
+              refer('parent').assign(refer('parent')).code,
             ]),
         ),
       )
+      ..constructors.add(
+        Constructor((c) {
+          c
+            ..name = 'child'
+            ..factory = true
+            ..docs.add(
+              '/// A profile-scoped child: resolves everything [parent] holds\n'
+              '/// and registers into its own overlay, so one profile\'s\n'
+              '/// bindings never leak into the root or a sibling profile.',
+            )
+            ..requiredParameters.add(_param('parent', 'ZfaContainer'))
+            ..body = const Code(
+              'return ZfaContainer(\n'
+              '  registry: parent.registry,\n'
+              '  store: parent.store,\n'
+              '  outboxStorage: parent.outboxStorage,\n'
+              '  reactionBus: parent.reactionBus,\n'
+              '  parent: parent,\n'
+              ');',
+            );
+        }),
+      )
       ..methods.addAll(<Method>[
+        _storeGetterMethod(),
+        _storeSetterMethod(),
         _requireStoreMethod(),
+        _registerServiceMethod(),
+        _resolveServiceMethod(),
+        _requireServiceMethod(),
+        _unregisterServiceMethod(),
         _registerStoreAdapterMethod(),
         _storeAdapterMethod(),
         _registerSyncOutboxMethod(),
         _syncOutboxMethod(),
+        _disposeContainerMethod(),
       ]);
   }
+
+  /// The effective store: this scope's own, else the nearest ancestor's.
+  Method _storeGetterMethod() => Method(
+    (m) => m
+      ..name = 'store'
+      ..type = MethodType.getter
+      ..returns = refer('ZfaStore?')
+      ..docs.add(
+        '/// The store this scope resolves: its own, else the nearest\n'
+        "/// ancestor's.",
+      )
+      ..body = const Code('return _store ?? parent?.store;'),
+  );
+
+  /// Rebinds this scope's own store handle.
+  Method _storeSetterMethod() => Method(
+    (m) => m
+      ..name = 'store'
+      ..type = MethodType.setter
+      ..returns = refer('void')
+      ..requiredParameters.add(_param('value', 'ZfaStore?'))
+      ..body = const Code('_store = value;'),
+  );
 
   /// The guarded `requireStore` accessor — throws [ZfaMisuseError] when the
   /// store is resolved before bootstrap, and builds the store on first resolve
@@ -1912,14 +2090,88 @@ final class DiBootstrapFactory {
     "    fixHint: 'Call ZuraffaBootstrap.run before resolving the store',",
     '  );',
     '}',
-    'return store ??= ZfaStore(registry: registry);',
+    'final existing = store;',
+    'if (existing != null) {',
+    '  return existing;',
+    '}',
+    'final parent = this.parent;',
+    'if (parent != null) {',
+    '  // A profile child never owns a store: the root store is the',
+    '  // family one.',
+    '  return parent.requireStore();',
+    '}',
+    'return _store = ZfaStore(registry: registry);',
   ];
+
+  /// `register` binds any service under its static type (ZFA016's general DI
+  /// seam): repositories, domain services, profile-scoped collaborators.
+  Method _registerServiceMethod() => Method(
+    (m) => m
+      ..name = 'register'
+      ..types.add(_objectTypeParameter())
+      ..returns = refer('void')
+      ..docs.add('/// Binds [service] under its static type [T] in this scope.')
+      ..requiredParameters.add(_param('service', 'T'))
+      ..body = const Code('_services[T] = service;'),
+  );
+
+  /// `resolve` reads this scope's binding, then walks to its ancestors.
+  Method _resolveServiceMethod() => Method(
+    (m) => m
+      ..name = 'resolve'
+      ..types.add(_objectTypeParameter())
+      ..returns = refer('T?')
+      ..docs.add(
+        '/// The service bound under [T] in this scope or an ancestor,\n'
+        '/// or `null` when none is.',
+      )
+      ..body = const Code(
+        'final own = _services[T];\n'
+        'if (own is T) {\n'
+        '  return own;\n'
+        '}\n'
+        'return parent?.resolve<T>();',
+      ),
+  );
+
+  /// `require` is [resolve] with a typed misuse error instead of `null`.
+  Method _requireServiceMethod() => Method(
+    (m) => m
+      ..name = 'require'
+      ..types.add(_objectTypeParameter())
+      ..returns = refer('T')
+      ..docs.add('/// The service bound under [T], or a [ZfaMisuseError].')
+      ..body = const Code(
+        'final service = resolve<T>();\n'
+        'if (service == null) {\n'
+        '  throw ZfaMisuseError(\n'
+        "    'ZfaContainer has no \$T service registered',\n"
+        "    fixHint: 'Register it with ZfaContainer.register before resolving',\n"
+        '  );\n'
+        '}\n'
+        'return service;',
+      ),
+  );
+
+  /// `unregister` drops this scope's binding only; an ancestor's stays.
+  Method _unregisterServiceMethod() => Method(
+    (m) => m
+      ..name = 'unregister'
+      ..types.add(_objectTypeParameter())
+      ..returns = refer('void')
+      ..docs.add(
+        "/// Removes this scope's binding for [T]; an ancestor's stays\n"
+        '/// visible.',
+      )
+      ..body = const Code('_services.remove(T);'),
+  );
 
   /// `registerStoreAdapter` keeps ONE adapter per entity type on the container,
   /// keyed by the descriptor's stable `typeName` (AOT-safe: no `runtimeType`).
   Method _registerStoreAdapterMethod() => Method(
     (m) => m
       ..name = 'registerStoreAdapter'
+      ..returns = refer('void')
       ..types.add(_entityTypeParameter())
       ..docs.add(
         '/// Registers [adapter] as the ONE adapter for its entity type.',
@@ -1945,7 +2197,10 @@ final class DiBootstrapFactory {
       )
       ..body = const Code(
         'final adapter = _storeAdapters[descriptor.typeName];\n'
-        'return adapter is ZfaStoreAdapter<T> ? adapter : null;',
+        'if (adapter is ZfaStoreAdapter<T>) {\n'
+        '  return adapter;\n'
+        '}\n'
+        'return parent?.storeAdapter<T>(descriptor);',
       ),
   );
 
@@ -1953,6 +2208,7 @@ final class DiBootstrapFactory {
   Method _registerSyncOutboxMethod() => Method(
     (m) => m
       ..name = 'registerSyncOutbox'
+      ..returns = refer('void')
       ..types.addAll(<TypeReference>[
         _entityTypeParameter(bound: 'ZorphyEntityBase<K>'),
         _keyTypeParameter(),
@@ -1986,8 +2242,52 @@ final class DiBootstrapFactory {
       )
       ..body = const Code(
         'final outbox = _syncOutboxes[descriptor.typeName];\n'
-        'return outbox is ZfaSyncOutbox<T, K> ? outbox : null;',
+        'if (outbox is ZfaSyncOutbox<T, K>) {\n'
+        '  return outbox;\n'
+        '}\n'
+        'return parent?.syncOutbox<T, K>(descriptor);',
       ),
+  );
+
+  /// Releases this scope's registered adapters and bindings.
+  ///
+  /// Idempotent and never throwing: an adapter that fails to dispose does not
+  /// skip the rest. An ancestor scope is untouched, so a profile child is
+  /// disposed before the root it resolves through.
+  Method _disposeContainerMethod() => Method(
+    (m) => m
+      ..name = 'dispose'
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..docs.add(
+        '/// Releases the resources this scope registered, then clears it.\n'
+        '///\n'
+        '/// Idempotent, and one failing adapter does not skip the rest. An\n'
+        '/// ancestor scope is untouched.',
+      )
+      ..body = const Code(
+        'if (_disposed) {\n'
+        '  return;\n'
+        '}\n'
+        '_disposed = true;\n'
+        'for (final adapter in _storeAdapters.values) {\n'
+        '  try {\n'
+        '    await adapter.dispose();\n'
+        '  } on Object {\n'
+        '    // Isolated: one failing adapter must not skip the rest.\n'
+        '  }\n'
+        '}\n'
+        '_storeAdapters.clear();\n'
+        '_syncOutboxes.clear();\n'
+        '_services.clear();',
+      ),
+  );
+
+  /// The `T` type parameter of the general service registry.
+  TypeReference _objectTypeParameter() => TypeReference(
+    (t) => t
+      ..symbol = 'T'
+      ..bound = refer('Object'),
   );
 
   /// The `T` type parameter every container registration/resolve method
