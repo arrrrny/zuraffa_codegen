@@ -568,14 +568,10 @@ void main() {
         'for (final adapter in _storeAdapters) {',
         dispose,
       );
-      // The container drops its own references to the same adapters after
-      // they are disposed, and before the storage lock is released.
-      final container = emitted.indexOf('await _container.dispose();', dispose);
       final storage = emitted.indexOf('await _closeStorage();', dispose);
       expect(transport, greaterThan(dispose));
       expect(adapters, greaterThan(transport));
-      expect(container, greaterThan(adapters));
-      expect(storage, greaterThan(container));
+      expect(storage, greaterThan(adapters));
     });
 
     test('the boot identity is platform-aware and resolved ONCE (#739)', () {

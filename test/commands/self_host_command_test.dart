@@ -188,7 +188,9 @@ void main() {
   test(
     '--persistence narrows the emitted backends and verifies strictly',
     () async {
-      const selection = 'in_memory,hive,file_wal';
+      // Hive is permanently out of scope (ZFA013, #79 ruling Q27), so the
+      // narrowable set is exactly the mechanisms the emitter can write.
+      const selection = 'in_memory,file_wal';
       await run([
         'emit',
         '--persistence',
