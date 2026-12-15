@@ -92,4 +92,7 @@ final class _FakeVm implements XrayVmConnection {
     required XrayVmLibrary library,
     required String expression,
   }) async => answer();
+
+  @override
+  Future<void> close() async {}
 }

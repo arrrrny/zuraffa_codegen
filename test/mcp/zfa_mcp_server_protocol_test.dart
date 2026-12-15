@@ -30,6 +30,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_registry.dart';
+import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
 import 'package:zuraffa_codegen/src/mcp/zfa_mcp_server.dart';
 
 void main() {
@@ -203,6 +204,19 @@ void main() {
         expect(served['result'], isA<Map<String, Object?>>());
       },
     );
+
+    test('serve closes the X-Ray connection when the session ends', () async {
+      final connection = _ClosingVm();
+      final sink = _CaptureSink();
+
+      await serve(
+        input: Stream<List<int>>.empty(),
+        output: sink,
+        xray: XrayVmBridge(connection: connection),
+      );
+
+      expect(connection.closed, isTrue);
+    });
   });
 
   group('bin/zfa_mcp.dart round-trip (#161)', () {
@@ -371,4 +385,23 @@ class _ExplodingRegistry extends PluginRegistry {
   @override
   List<ZuraffaCodegenPlugin> get plugins =>
       throw StateError('registry exploded');
+}
+
+/// A VM connection that records whether the server released it.
+final class _ClosingVm implements XrayVmConnection {
+  bool closed = false;
+
+  @override
+  Future<List<XrayVmLibrary>> libraries() async => const <XrayVmLibrary>[];
+
+  @override
+  Future<String> evaluateString({
+    required XrayVmLibrary library,
+    required String expression,
+  }) async => throw UnsupportedError('no evaluate in this fake');
+
+  @override
+  Future<void> close() async {
+    closed = true;
+  }
 }

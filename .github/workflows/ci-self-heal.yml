@@ -62,8 +62,8 @@ jobs:
       SINCE_HOURS: ${{ github.event.inputs.since_hours || '24' }}
       MAX_ISSUES: ${{ github.event.inputs.max_issues || '3' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: ${{ env.dart_sdk_version }}
 

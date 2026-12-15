@@ -42,6 +42,14 @@ final class _FakeXrayVm implements XrayVmConnection {
     }
     return text;
   }
+
+  /// Whether the bridge released this connection.
+  bool closed = false;
+
+  @override
+  Future<void> close() async {
+    closed = true;
+  }
 }
 
 /// The JSON payload the bridge embedded in the one `'…'` literal of
@@ -1040,6 +1048,17 @@ void main() {
       final overLimit = await messageFor(179);
       expect(overLimit, endsWith('…'));
       expect(overLimit.length, lead.length + 201);
+    });
+  });
+
+  group('XrayVmBridge.close (#63)', () {
+    test('releases the connection it was built over', () async {
+      final vm = _FakeXrayVm(answer: (_, _) => '{}');
+      final bridge = XrayVmBridge(connection: vm);
+
+      await bridge.close();
+
+      expect(vm.closed, isTrue);
     });
   });
 }

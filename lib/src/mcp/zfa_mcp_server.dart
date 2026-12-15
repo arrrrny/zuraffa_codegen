@@ -97,6 +97,12 @@ class ZfaMcpServer {
   /// The directory a relative `outputPath` / `projectPath` resolves against.
   final Directory _workingDirectory;
 
+  /// Releases the X-Ray transport this server owns, if any. [serve] calls it
+  /// when the session ends so the VM service socket does not outlive it.
+  Future<void> close() async {
+    await _xray?.close();
+  }
+
   /// Handles one decoded JSON-RPC [message], returning the response object, or
   /// `null` when the message is a notification and MUST NOT be answered.
   ///
@@ -737,6 +743,10 @@ class ZfaMcpServer {
   /// Writes [content] to the caller's `outputPath`, resolved against the
   /// working directory, and answers the absolute path — or `null` when no
   /// `outputPath` was requested.
+  ///
+  /// The resolved path is confined to [_workingDirectory]: a path that leaves
+  /// it, lexically (`../`) or through a symlink, is refused with a
+  /// [ZfaMisuseError] before anything is created or written.
   Future<String?> _writeIfRequested(
     Map<String, Object?> args,
     String content,
@@ -750,12 +760,58 @@ class ZfaMcpServer {
         '"outputPath" must be a non-empty string',
       );
     }
-    final target = File(
-      p.normalize(p.absolute(_workingDirectory.path, rawOutputPath)),
-    );
+    final target = File(await _confinedPath(rawOutputPath));
     await target.parent.create(recursive: true);
     await target.writeAsString(content, flush: true);
     return target.path;
+  }
+
+  /// [rawOutputPath] resolved against [_workingDirectory] and proven inside
+  /// it after every symlink is resolved.
+  Future<String> _confinedPath(String rawOutputPath) async {
+    final workingDirectory = await _realPath(_workingDirectory.path);
+    final resolved = await _realPath(
+      p.normalize(p.absolute(_workingDirectory.path, rawOutputPath)),
+    );
+    if (!p.isWithin(workingDirectory, resolved)) {
+      throw ZfaMisuseError(
+        'refusing to write "$rawOutputPath": it resolves to "$resolved", '
+        'outside the working directory "$workingDirectory"',
+        fixHint:
+            'pass an outputPath inside the working directory, e.g. '
+            '"lib/domain/usecases/order_checkout_usecase.g.dart"',
+      );
+    }
+    return resolved;
+  }
+
+  /// The canonical absolute path of [path]: every symlink in the existing
+  /// prefix is resolved and a not-yet-existing suffix is kept as named, so a
+  /// path that does not exist yet is still checked against where it WOULD go.
+  static Future<String> _realPath(String path, {int depth = 0}) async {
+    final normalized = p.normalize(p.absolute(path));
+    if (depth > 40) return normalized;
+    final type = FileSystemEntity.typeSync(normalized, followLinks: false);
+    if (type == FileSystemEntityType.link) {
+      final linkTarget = Link(normalized).targetSync();
+      final next = p.isAbsolute(linkTarget)
+          ? linkTarget
+          : p.join(p.dirname(normalized), linkTarget);
+      return _realPath(next, depth: depth + 1);
+    }
+    if (type == FileSystemEntityType.notFound) {
+      final parent = p.dirname(normalized);
+      if (parent == normalized) return normalized;
+      return p.join(
+        await _realPath(parent, depth: depth),
+        p.basename(normalized),
+      );
+    }
+    try {
+      return await File(normalized).resolveSymbolicLinks();
+    } on FileSystemException {
+      return normalized;
+    }
   }
 
   Map<String, Object?> _generateUseCaseToolDescriptor() => {
@@ -1215,64 +1271,68 @@ Future<void> serve({
   final lines = stdinStream
       .transform(utf8.decoder)
       .transform(const LineSplitter());
-  await for (final line in lines) {
-    final text = line.trimRight();
-    if (text.isEmpty) continue;
-    final Object? decoded;
-    try {
-      decoded = jsonDecode(text);
-    } on FormatException catch (error) {
-      sink.writeln(jsonEncode(_nullIdError(-32700, 'parse error: $error')));
-      continue;
-    }
-    if (decoded is List) {
-      // A top-level array is a JSON-RPC 2.0 batch. This server speaks
-      // 2024-11-05, where batching is still legal, and refuses it anyway:
-      // MCP removed batching in 2025-06-18 (spec changelog, "Remove support
-      // for JSON-RPC batching", PR #416) and no client this server serves
-      // sends one. Answering -32600 keeps the decision stated instead of
-      // half-implementing a feature the protocol dropped — do not "fix" this
-      // into a batch executor.
-      sink.writeln(
-        jsonEncode(
-          _nullIdError(
-            _JsonRpcError.invalidRequest,
-            'invalid request: this server does not accept a JSON-RPC batch '
-            '(a top-level array) — MCP removed batch support in its '
-            '2025-06-18 revision',
+  try {
+    await for (final line in lines) {
+      final text = line.trimRight();
+      if (text.isEmpty) continue;
+      final Object? decoded;
+      try {
+        decoded = jsonDecode(text);
+      } on FormatException catch (error) {
+        sink.writeln(jsonEncode(_nullIdError(-32700, 'parse error: $error')));
+        continue;
+      }
+      if (decoded is List) {
+        // A top-level array is a JSON-RPC 2.0 batch. This server speaks
+        // 2024-11-05, where batching is still legal, and refuses it anyway:
+        // MCP removed batching in 2025-06-18 (spec changelog, "Remove support
+        // for JSON-RPC batching", PR #416) and no client this server serves
+        // sends one. Answering -32600 keeps the decision stated instead of
+        // half-implementing a feature the protocol dropped — do not "fix" this
+        // into a batch executor.
+        sink.writeln(
+          jsonEncode(
+            _nullIdError(
+              _JsonRpcError.invalidRequest,
+              'invalid request: this server does not accept a JSON-RPC batch '
+              '(a top-level array) — MCP removed batch support in its '
+              '2025-06-18 revision',
+            ),
           ),
-        ),
-      );
-      continue;
-    }
-    if (decoded is! Map<String, Object?>) {
-      sink.writeln(
-        jsonEncode(
-          _nullIdError(
-            _JsonRpcError.invalidRequest,
-            'invalid request: expected a JSON object',
+        );
+        continue;
+      }
+      if (decoded is! Map<String, Object?>) {
+        sink.writeln(
+          jsonEncode(
+            _nullIdError(
+              _JsonRpcError.invalidRequest,
+              'invalid request: expected a JSON object',
+            ),
           ),
-        ),
-      );
-      continue;
+        );
+        continue;
+      }
+      final Map<String, Object?>? response;
+      try {
+        response = await theServer.handle(decoded);
+      } on Object catch (error) {
+        // Defense in depth: [ZfaMcpServer.handle] already turns a throwing
+        // handler into -32603, but a server that throws past its own dispatch
+        // must still not take the loop down with it. No id is attributable
+        // here, so the answer carries a null one and the next line is served.
+        sink.writeln(
+          jsonEncode(
+            _nullIdError(_JsonRpcError.internalError, 'internal error: $error'),
+          ),
+        );
+        continue;
+      }
+      if (response == null) continue; // a notification is never answered
+      sink.writeln(jsonEncode(response));
     }
-    final Map<String, Object?>? response;
-    try {
-      response = await theServer.handle(decoded);
-    } on Object catch (error) {
-      // Defense in depth: [ZfaMcpServer.handle] already turns a throwing
-      // handler into -32603, but a server that throws past its own dispatch
-      // must still not take the loop down with it. No id is attributable
-      // here, so the answer carries a null one and the next line is served.
-      sink.writeln(
-        jsonEncode(
-          _nullIdError(_JsonRpcError.internalError, 'internal error: $error'),
-        ),
-      );
-      continue;
-    }
-    if (response == null) continue; // a notification is never answered
-    sink.writeln(jsonEncode(response));
+  } finally {
+    await theServer.close();
   }
 }
 

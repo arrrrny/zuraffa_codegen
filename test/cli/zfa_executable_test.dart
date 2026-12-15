@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -22,7 +23,7 @@ FakeZfaProcessManager argvCompiler({
   void Function()? onCall,
   void Function(List<String> argv)? onArgv,
 }) => FakeZfaProcessManager(
-  onRun: (executable, arguments, workingDirectory) {
+  onStart: (executable, arguments, workingDirectory) {
     final argv = [executable, ...arguments];
     onCall?.call();
     onArgv?.call(argv);
@@ -32,12 +33,37 @@ FakeZfaProcessManager argvCompiler({
         File(argv[outputIndex + 1]).writeAsStringSync(bytes);
       }
     }
-    return ZfaProcessResult(
+    return scriptedProcess(
       exitCode: exitCode,
       stderr: exitCode == 0 ? '' : 'compile failed',
     );
   },
 );
+
+/// A live child whose exit code only settles when scripted, or when [kill]
+/// ends it, so a timeout test can prove the child was actually terminated.
+ZfaProcess scriptedProcess({
+  int exitCode = 0,
+  String stdout = '',
+  String stderr = '',
+  bool neverExits = false,
+  void Function()? onKill,
+}) {
+  final exit = Completer<int>();
+  if (!neverExits) exit.complete(exitCode);
+  return ZfaProcess(
+    pid: 4242,
+    stdout: Stream.value(utf8.encode(stdout)),
+    stderr: Stream.value(utf8.encode(stderr)),
+    exitCode: exit.future,
+    writeLine: (_) async {},
+    closeStdin: () async {},
+    kill: () {
+      onKill?.call();
+      if (!exit.isCompleted) exit.complete(-15);
+    },
+  );
+}
 
 void main() {
   group('ZfaExecutable.isDartScript', () {
@@ -307,13 +333,16 @@ void main() {
       Directory('${root.path}/bin').createSync();
       File('${root.path}/bin/zfa.dart').writeAsStringSync('void main() {}');
 
-      // A runner that never completes on its own: the compile budget must
-      // be what ends it, not a test-level timeout.
-      final never = Completer<ZfaProcessResult>();
+      // A child that never exits on its own: the compile budget must end it,
+      // and the child must be KILLED, not merely abandoned.
+      var killed = false;
       final failing = ZfaExecutable.ensureCompiled(
         '${root.path}/bin/zfa.dart',
         sourceRoot: root.path,
-        processManager: FakeZfaProcessManager(onRun: (_, _, _) => never.future),
+        processManager: FakeZfaProcessManager(
+          onStart: (_, _, _) =>
+              scriptedProcess(neverExits: true, onKill: () => killed = true),
+        ),
         environment: const {},
         compileTimeout: const Duration(milliseconds: 100),
       );
@@ -326,6 +355,7 @@ void main() {
               .having((e) => e.exitCode, 'exitCode', -1),
         ),
       );
+      expect(killed, isTrue, reason: 'the timed-out compiler must be killed');
       expect(
         File('${root.path}/.dart_tool/zfa_cli_bin/zfa_exe'),
         isNot(isFile),

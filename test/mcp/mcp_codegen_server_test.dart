@@ -199,6 +199,22 @@ void main() {
         expect(notification, isNull);
       },
     );
+
+    test('serve closes the X-Ray connection when the session ends', () async {
+      final connection = _FakeXrayVm(() => '{}');
+      final controller = StreamController<List<int>>();
+      final sink = IOSink(controller);
+      controller.stream.listen((_) {});
+
+      await serve(
+        input: Stream<List<int>>.empty(),
+        output: sink,
+        xray: XrayVmBridge(connection: connection),
+      );
+      await sink.close();
+
+      expect(connection.closed, isTrue);
+    });
   });
 
   group('McpCodegenServer codegen tools (#46)', () {
@@ -539,6 +555,8 @@ final class _FakeXrayVm implements XrayVmConnection {
 
   final String Function() answer;
 
+  bool closed = false;
+
   @override
   Future<List<XrayVmLibrary>> libraries() async => const [
     XrayVmLibrary(id: 'libs/1', uri: 'package:app/src/zfa_xray.dart'),
@@ -549,4 +567,9 @@ final class _FakeXrayVm implements XrayVmConnection {
     required XrayVmLibrary library,
     required String expression,
   }) async => answer();
+
+  @override
+  Future<void> close() async {
+    closed = true;
+  }
 }

@@ -125,6 +125,13 @@ abstract interface class XrayVmConnection {
     required XrayVmLibrary library,
     required String expression,
   });
+
+  /// Releases the transport behind this connection, if one was opened.
+  ///
+  /// Idempotent: closing a connection that is already closed is not a
+  /// failure, and a connection closed here can be reopened by the next call
+  /// that needs it.
+  Future<void> close();
 }
 
 /// A live `ZfaStore` query, in the wire form the app evaluates.
@@ -379,6 +386,11 @@ final class XrayVmBridge {
 
   final XrayVmConnection _connection;
   final String _seamLibrarySuffix;
+
+  /// Releases the VM connection this bridge asks. Call it when the server
+  /// that owns the bridge shuts down, so the socket does not outlive the
+  /// session.
+  Future<void> close() => _connection.close();
 
   /// The LIVE `ZfaStore` records [query] selects.
   ///

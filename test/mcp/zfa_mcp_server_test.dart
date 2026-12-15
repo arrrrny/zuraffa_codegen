@@ -469,6 +469,9 @@ final class _FakeXrayVm implements XrayVmConnection {
     required XrayVmLibrary library,
     required String expression,
   }) async => answer();
+
+  @override
+  Future<void> close() async {}
 }
 
 /// A minimal [IOSink] that captures writes into [buffer].

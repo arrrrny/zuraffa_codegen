@@ -15,6 +15,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 env:
   dart_sdk_version: "3.14.0"
 
@@ -25,7 +28,7 @@ jobs:
     # purity, role naming, AOT spawn) run as part of `dart test`.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
@@ -35,12 +38,12 @@ jobs:
         # pure Dart: this SDK is only the dependency the emitted widgets
         # import. Installed BEFORE setup-dart so the pinned Dart SDK is the
         # `dart` every repo command runs.
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: "3.50.1"
 
       - name: Configuring Dart environment
-        uses: dart-lang/setup-dart@v1
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: ${{ env.dart_sdk_version }}
 
@@ -75,10 +78,10 @@ jobs:
     # merge.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Configuring Dart environment
-        uses: dart-lang/setup-dart@v1
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: ${{ env.dart_sdk_version }}
 
@@ -99,10 +102,10 @@ jobs:
     # are not checked (test/release/readme_samples_test.dart holds that split).
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Configuring Dart environment
-        uses: dart-lang/setup-dart@v1
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: ${{ env.dart_sdk_version }}
 

@@ -256,6 +256,38 @@ void main() {
         await connection.close();
       },
     );
+
+    test(
+      'drops a disconnected service so it cannot poison the next call',
+      () async {
+        final responses = StreamController<dynamic>();
+        final service = vm.VmService(responses.stream, (String message) {});
+        final connection = VmServiceXrayConnection(
+          dartUri: 'http://127.0.0.1:8181/abc=/',
+          service: service,
+        );
+
+        expect(connection.isAttached, isTrue);
+        await responses.close();
+        await Future<void>.delayed(Duration.zero);
+
+        expect(connection.isAttached, isFalse);
+        await connection.close();
+      },
+    );
+
+    test('close() is part of the XrayVmConnection contract', () async {
+      final responses = StreamController<dynamic>();
+      final XrayVmConnection connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:8181/abc=/',
+        service: vm.VmService(responses.stream, (String message) {}),
+      );
+
+      await connection.close();
+
+      expect((connection as VmServiceXrayConnection).isAttached, isFalse);
+      await responses.close();
+    });
   });
 
   group('xrayDartUriFromArgs (#63)', () {

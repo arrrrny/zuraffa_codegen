@@ -14,6 +14,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -243,19 +244,39 @@ abstract final class ZfaExecutable {
       if (tmpFile.existsSync()) tmpFile.deleteSync();
 
       final argv = ['dart', 'compile', 'exe', candidate, '--output', tmpPath];
+      final budget = _compileTimeout(environment, override: compileTimeout);
       final ZfaProcessResult result;
+      ZfaProcess? child;
       try {
-        final budget = _compileTimeout(environment, override: compileTimeout);
-        result = await processManager
-            .run(
-              argv.first,
-              argv.skip(1).toList(),
-              workingDirectory: sourceRoot,
-            )
-            .timeout(budget);
+        // `Process.run` cannot terminate its child when the future times out,
+        // so a slow compile leaked `dart compile exe` and raced the temp-file
+        // cleanup. A live child can be killed, and its exit awaited.
+        child = await processManager.start(
+          argv.first,
+          argv.skip(1).toList(),
+          workingDirectory: sourceRoot,
+        );
+        final stdoutText = child.stdout.transform(utf8.decoder).join();
+        final stderrText = child.stderr.transform(utf8.decoder).join();
+        final exitCode = await child.exitCode.timeout(budget);
+        result = ZfaProcessResult(
+          exitCode: exitCode,
+          stdout: await stdoutText,
+          stderr: await stderrText,
+        );
       } on TimeoutException {
+        final timedOut = child;
+        if (timedOut != null) {
+          timedOut.kill();
+          // Wait for the child to actually die before deleting the file it
+          // was writing, so it cannot recreate or keep writing to it.
+          try {
+            await timedOut.exitCode.timeout(const Duration(seconds: 5));
+          } on TimeoutException {
+            // It ignored the kill; the host reaps the pid eventually.
+          }
+        }
         _deleteQuietly(tmpFile);
-        final budget = _compileTimeout(environment, override: compileTimeout);
         throw ZfaCompilationException(
           reason:
               'dart compile exe exceeded its '

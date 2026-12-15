@@ -59,7 +59,8 @@ final class McpCodegenServer {
     PluginRegistry? registry,
     XrayVmBridge? xray,
     List<McpCapability>? capabilities,
-  }) : _capabilities =
+  }) : _xray = xray,
+       _capabilities =
            capabilities ??
            [
              ArchCapability(registry: registry),
@@ -77,6 +78,13 @@ final class McpCodegenServer {
 
   final List<McpCapability> _capabilities;
   final Map<String, McpCapability> _byTool = <String, McpCapability>{};
+  final XrayVmBridge? _xray;
+
+  /// Releases the X-Ray transport this server owns, if any. [serve] calls it
+  /// when the session ends so the VM service socket does not outlive it.
+  Future<void> close() async {
+    await _xray?.close();
+  }
 
   /// Handles one decoded JSON-RPC [message], returning the response object, or
   /// `null` when the message is a notification and MUST NOT be answered.
@@ -227,12 +235,16 @@ Future<void> serve({
   final lines = stdinStream
       .transform(utf8.decoder)
       .transform(const LineSplitter());
-  await for (final line in lines) {
-    final text = line.trimRight();
-    if (text.isEmpty) continue;
-    final response = await theServer.handleRaw(text);
-    if (response == null) continue; // a notification is never answered
-    sink.writeln(jsonEncode(response));
+  try {
+    await for (final line in lines) {
+      final text = line.trimRight();
+      if (text.isEmpty) continue;
+      final response = await theServer.handleRaw(text);
+      if (response == null) continue; // a notification is never answered
+      sink.writeln(jsonEncode(response));
+    }
+  } finally {
+    await theServer.close();
   }
 }
 
