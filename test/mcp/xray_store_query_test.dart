@@ -97,7 +97,13 @@ void main() {
             {'field': '/price', 'descending': 1},
           ],
         }),
-        throwsA(isA<ZfaMisuseError>()),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            contains('non-boolean'),
+          ),
+        ),
       );
     });
 

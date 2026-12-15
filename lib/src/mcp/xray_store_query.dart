@@ -30,6 +30,7 @@ const Set<String> kXrayFilterOps = {
   'nested',
 };
 
+/// A live `ZfaStore` query, in the wire form the app evaluates.
 ///
 /// [where] and [orderBy] hold the kernel's own predicate/ordering wire maps
 /// (`{'field': '/price', 'op': 'lt', 'value': 100}` and

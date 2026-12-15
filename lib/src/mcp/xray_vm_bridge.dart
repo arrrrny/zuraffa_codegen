@@ -117,8 +117,6 @@ abstract interface class XrayVmConnection {
   Future<void> close();
 }
 
-/// A live `ZfaStore` query, in the wire form the app evaluates.
-
 /// The outcome of an [XrayVmBridge.dispatchIntent].
 ///
 /// [accepted] `false` is the app REJECTING the payload (a `fromWire` verdict,
