@@ -116,7 +116,15 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
     Library(
       (b) => b
         ..directives.addAll([
-          Directive.import(SpecUrls.zuraffa),
+          // Layer 1 only: the controller names the kernel surface
+          // (`ZfaController`, `ZfaSignal`, `ZfaContext`, `AsyncSlice`,
+          // `Result`, `AppFailure`) plus zorphy's `ZorphyIntentBase`, which
+          // `zuraffa_core` does not re-export. The Layer-3 `zuraffa` umbrella
+          // is reserved for code that names Layer-3 symbols, so a pure-kernel
+          // consumer never has to take it as a runtime dependency
+          // (zuraffa_codegen#775).
+          Directive.import(SpecUrls.zuraffaCore),
+          Directive.import(SpecUrls.zorphyAnnotation),
           Directive.import('${feature.feature}_ui_state.zfa.dart'),
           // The intent command classes live in the declared intents library,
           // or in the entity library when the step names none. An intent's

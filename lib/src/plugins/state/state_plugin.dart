@@ -246,18 +246,19 @@ class StatePlugin extends ZuraffaCodegenPlugin {
   static String zorphyPartOf(String file) =>
       '${p.basenameWithoutExtension(file)}.zorphy.dart';
 
-  /// A compilation unit holding [specs], with the Layer-1/Layer-3 imports every
-  /// state part needs and the `part` declaration for zorphy's generated
-  /// sibling.
+  /// A compilation unit holding [specs], with the Layer-1 imports every state
+  /// part needs and the `part` declaration for zorphy's generated sibling.
+  ///
+  /// The pair names only Layer-1 symbols: the kernel surface
+  /// (`ZfaFeatureState`, `AsyncSlice`, `AsyncSliceReady`) comes from
+  /// `zuraffa_core`, and the zorphy annotations (`@ZorphyState`,
+  /// `ZorphyPatch`) from `zorphy_annotation` — `zuraffa_core` does not
+  /// re-export them. The Layer-3 `zuraffa` umbrella is reserved for emitted
+  /// code that names Layer-3 symbols, so a pure-kernel consumer never has to
+  /// take it as a runtime dependency (arrrrny/zuraffa_codegen#775).
   ///
   /// The entity's own library is imported because both state roots name
-  /// [feature]'s entity (arrrrny/zuraffa_codegen#509). `zorphy_annotation` is
-  /// NOT imported beside `zuraffa`: the facade re-exports the zorphy surface,
-  /// so an explicit import is an `unnecessary_import` under
-  /// `dart analyze --fatal-infos` over the emitted pair (measured, #546). That
-  /// re-export is the facade's `show` allowlist, which carries the patch-wire
-  /// symbols a generated part names (`ZorphyPatchWire`, `PatchValue`,
-  /// `BoundaryOk`/`BoundaryErr`) as of zuraffa_codegen#643.
+  /// [feature]'s entity (arrrrny/zuraffa_codegen#509).
   ///
   /// [part] is the file zorphy generates beside this library: without the part
   /// directive the concrete state class is unreachable from the import
@@ -275,7 +276,8 @@ class StatePlugin extends ZuraffaCodegenPlugin {
     return Library(
       (b) => b
         ..directives.addAll([
-          Directive.import(SpecUrls.zuraffa),
+          Directive.import(SpecUrls.zuraffaCore),
+          Directive.import(SpecUrls.zorphyAnnotation),
           Directive.import(entityLibrary),
           Directive.part(part),
         ])

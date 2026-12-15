@@ -41,10 +41,17 @@ EmittedFacade emitFacade({
 
 /// The manifest of a consumer package that resolves `package:zuraffa` from
 /// [emitted]'s facade and `package:zuraffa_core` from [coreRoot].
+///
+/// [extraDependencies] are declared directly under `dependencies:`: emitted
+/// code that imports a package beyond the two layer barrels (e.g.
+/// `zorphy_annotation` for `@ZorphyState` / `ZorphyIntentBase`) makes it a
+/// direct dependency of the consumer, and `depend_on_referenced_packages`
+/// fails the analyze gate otherwise (zuraffa_codegen#775).
 String facadeConsumerPubspec({
   required String name,
   required EmittedFacade emitted,
   required Directory coreRoot,
+  Map<String, String> extraDependencies = const {},
 }) =>
     'name: $name\n'
     'publish_to: none\n'
@@ -57,6 +64,7 @@ String facadeConsumerPubspec({
     // dependency; the override pins it to the checkout the facade was read
     // from.
     '  zuraffa_core: ^${emitted.coreVersion}\n'
+    '${extraDependencies.entries.map((entry) => '  ${entry.key}: ${entry.value}\n').join()}'
     'dependency_overrides:\n'
     '  zuraffa_core:\n'
     '    path: ${coreRoot.path}\n';
