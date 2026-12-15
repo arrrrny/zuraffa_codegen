@@ -1,0 +1,385 @@
+import 'package:code_builder/code_builder.dart';
+
+import '../../core/builder/shared/spec_library.dart';
+import '../document/graphql_document.dart';
+import '../document/graphql_document_printer.dart';
+import '../mapping/dart_type_namer.dart';
+import '../mapping/type_mapper.dart';
+import '../types/graphql_type.dart';
+
+/// Emits one typed `GraphqlOperation<TVariables, TData>` library from a parsed
+/// GraphQL operation.
+///
+/// The library declares, as Zorphy v3 archetypes:
+///
+/// * `$<Op>Variables` (`@ZorphyValue`) from the operation's variable
+///   declarations, when it has any;
+/// * `$<Op>Data` and one nested `@ZorphyValue` per selected object path,
+///   mirroring the selection set.
+///
+/// and then the pre-printed document, its SHA-256 APQ hash, and the
+/// `GraphqlOperation` constant wiring `encodeVariables` (the variables DTO's
+/// `toWire`) to `decodeData` (the data DTO's generated `fromWire` boundary
+/// codec). A field whose selected type is a GraphQL union is carried as its
+/// raw `Object` map: the union root's `fromGraphqlWire` owns that decode, and
+/// guessing one member here would be wrong for every other member.
+///
+/// Output is 100% `package:code_builder`.
+class GraphqlOperationEmitter {
+  GraphqlOperationEmitter({required this.schema, required this.typeMapper});
+
+  /// The schema the operation is typed against.
+  final GraphQLSchema schema;
+
+  /// Maps GraphQL types to Dart type strings.
+  final TypeMapper typeMapper;
+
+  /// Emits the operation library.
+  ///
+  /// [partName] is the generated `<operation>.zorphy.dart` part; [imports]
+  /// are sibling generated libraries this operation names (enums, entities),
+  /// keyed by URI.
+  ///
+  /// Throws [ArgumentError] naming the field for an unknown field, a leaf
+  /// selection on an object, or a selection on a scalar; and
+  /// [GraphqlDocumentError] for an undeclared fragment.
+  Library emit(
+    GraphqlOperationNode operation, {
+    required Map<String, GraphqlFragmentNode> fragments,
+    required String partName,
+    Map<String, String> imports = const {},
+  }) {
+    final root = _rootType(operation.kind);
+    final document = GraphqlDocumentPrinter.print(operation, fragments);
+    final apqHash = GraphqlDocumentPrinter.apqHash(document);
+    final classBase = TypeMapper.className(operation.name);
+    final fieldBase = DartTypeNamer.fieldName(operation.name);
+    final dataClass = '${classBase}Data';
+
+    final classes = <Class>[
+      if (operation.variables.isNotEmpty) _variablesClass(classBase, operation),
+      ..._dataClasses(
+        operation: operation,
+        fragments: fragments,
+        root: root,
+        classBase: classBase,
+      ),
+    ];
+
+    final variablesType = operation.variables.isEmpty
+        ? 'Map<String, Object?>'
+        : '${classBase}Variables';
+    final operationType = 'GraphqlOperation<$variablesType, $dataClass>';
+
+    return Library(
+      (b) => b
+        ..directives.add(Directive.part(partName))
+        ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
+        ..directives.add(Directive.import(SpecUrls.zuraffaGraphql))
+        ..directives.addAll([
+          for (final uri in imports.values.toSet()) Directive.import(uri),
+        ])
+        ..body.addAll([
+          ...classes,
+          Field(
+            (f) => f
+              ..name = '${fieldBase}Document'
+              ..modifier = FieldModifier.constant
+              ..type = refer('String')
+              ..assignment = literalString(document).code,
+          ),
+          Field(
+            (f) => f
+              ..name = '${fieldBase}ApqHash'
+              ..modifier = FieldModifier.constant
+              ..type = refer('String')
+              ..assignment = literalString(apqHash).code,
+          ),
+          Field(
+            (f) => f
+              ..name = '${fieldBase}Operation'
+              ..modifier = FieldModifier.constant
+              ..type = refer(operationType)
+              ..assignment = refer(operationType).call([], {
+                'document': refer('${fieldBase}Document'),
+                'operationName': literalString(operation.name),
+                if (operation.kind != GraphqlDocumentKind.query)
+                  'kind': refer('GraphqlOperationKind')
+                      .property(operation.kind.name),
+                if (operation.variables.isNotEmpty)
+                  'encodeVariables': refer('_encode${classBase}Variables'),
+                'decodeData': refer(dataClass).property('fromWire'),
+              }).code,
+          ),
+          if (operation.variables.isNotEmpty)
+            Method(
+              (m) => m
+                ..name = '_encode${classBase}Variables'
+                ..returns = refer('Map<String, Object?>')
+                ..requiredParameters.add(
+                  Parameter(
+                    (p) => p
+                      ..name = 'variables'
+                      ..type = refer('${classBase}Variables'),
+                  ),
+                )
+                ..lambda = true
+                ..body = refer('variables').property('toWire').call([]).code,
+            ),
+        ]),
+    );
+  }
+
+  GraphQLType _rootType(GraphqlDocumentKind kind) {
+    final root = switch (kind) {
+      GraphqlDocumentKind.query => schema.getQueryType(),
+      GraphqlDocumentKind.mutation => schema.getMutationType(),
+      GraphqlDocumentKind.subscription => schema.getSubscriptionType(),
+    };
+    if (root == null) {
+      throw ArgumentError(
+        'The schema declares no ${kind.name} root type for this operation.',
+      );
+    }
+    return root;
+  }
+
+  Class _variablesClass(String classBase, GraphqlOperationNode operation) {
+    return _valueClass('\$${classBase}Variables', [
+      for (final variable in operation.variables)
+        (
+          TypeMapper.fieldName(variable.name),
+          _dartType(_parseTypeReference(variable.type)),
+        ),
+    ]);
+  }
+
+  /// The root data class and one nested class per selected object path.
+  List<Class> _dataClasses({
+    required GraphqlOperationNode operation,
+    required Map<String, GraphqlFragmentNode> fragments,
+    required GraphQLType root,
+    required String classBase,
+  }) {
+    final classes = <Class>[];
+    void walk(
+      GraphQLType type,
+      GraphqlSelectionSet selection,
+      String className,
+    ) {
+      final fields = _flattenFields(type, selection, fragments);
+      final getters = <(String, String)>[];
+      final nested = <(String, GraphQLType, GraphqlSelectionSet)>[];
+      for (final field in fields) {
+        if (field.responseKey == '__typename') {
+          getters.add(('__typename', 'String'));
+          continue;
+        }
+        final declared = _fieldOf(type, field.name);
+        final fieldType = declared.type;
+        final selectionSet = field.selection;
+        final inner = fieldType.innerType;
+        final dartName = TypeMapper.fieldName(field.responseKey);
+        if (selectionSet == null) {
+          if (inner is GraphQLObjectType ||
+              inner is GraphQLInterfaceType ||
+              inner is GraphQLUnionType) {
+            throw ArgumentError(
+              "Field '${field.name}' on ${type.name} is a composite and needs "
+              'a selection set.',
+            );
+          }
+          getters.add((dartName, _dartType(fieldType)));
+          continue;
+        }
+        if (inner is GraphQLUnionType) {
+          // The union root's `fromGraphqlWire` owns this decode.
+          getters.add((dartName, _wrap(fieldType, 'Object')));
+          continue;
+        }
+        if (inner is GraphQLObjectType || inner is GraphQLInterfaceType) {
+          final nestedName =
+              '$className${TypeMapper.className(field.responseKey)}';
+          getters.add((dartName, _wrap(fieldType, nestedName)));
+          nested.add((nestedName, inner, selectionSet));
+          continue;
+        }
+        throw ArgumentError(
+          "Field '${field.name}' on ${type.name} is a leaf but carries a "
+          'selection set.',
+        );
+      }
+      classes.add(_valueClass(className, getters));
+      for (final entry in nested) {
+        walk(entry.$2, entry.$3, entry.$1);
+      }
+    }
+
+    walk(root, operation.selection, '\$${classBase}Data');
+    return classes;
+  }
+
+  /// Flattens fragment spreads and inline fragments into the field list that
+  /// applies to [type], de-duplicated by response key (first wins).
+  static List<GraphqlFieldNode> _flattenFields(
+    GraphQLType type,
+    GraphqlSelectionSet selection,
+    Map<String, GraphqlFragmentNode> fragments,
+  ) {
+    final byKey = <String, GraphqlFieldNode>{};
+    void collect(GraphqlSelectionSet set) {
+      for (final node in set.selections) {
+        switch (node) {
+          case GraphqlFieldNode():
+            byKey.putIfAbsent(node.responseKey, () => node);
+          case GraphqlFragmentSpreadNode():
+            final fragment = fragments[node.name];
+            if (fragment == null) {
+              throw GraphqlDocumentError(
+                "Fragment '${node.name}' is spread but never declared.",
+              );
+            }
+            if (_appliesTo(type, fragment.onType)) {
+              collect(fragment.selection);
+            }
+          case GraphqlInlineFragmentNode():
+            if (node.onType.isEmpty || _appliesTo(type, node.onType)) {
+              collect(node.selection);
+            }
+        }
+      }
+    }
+
+    collect(selection);
+    return byKey.values.toList();
+  }
+
+  /// Whether a fragment conditioned on [onType] contributes fields to a
+  /// selection over [type].
+  static bool _appliesTo(GraphQLType type, String onType) {
+    if (type.name == onType) return true;
+    if (type is GraphQLObjectType) return type.interfaces.contains(onType);
+    return false;
+  }
+
+  static GraphQLField _fieldOf(GraphQLType type, String name) {
+    return switch (type) {
+      GraphQLObjectType() => type.fields.firstWhere(
+        (field) => field.name == name,
+        orElse: () => throw ArgumentError(
+          "The schema has no field '$name' on ${type.name}.",
+        ),
+      ),
+      GraphQLInterfaceType() => type.fields.firstWhere(
+        (field) => field.name == name,
+        orElse: () => throw ArgumentError(
+          "The schema has no field '$name' on ${type.name}.",
+        ),
+      ),
+      _ => throw ArgumentError(
+        "Cannot select '$name' on ${type.name}: it is not a composite type.",
+      ),
+    };
+  }
+
+  /// Parses a variable's GraphQL type reference text (`[ID!]!`) against the
+  /// schema.
+  GraphQLType _parseTypeReference(String text) {
+    var index = 0;
+    GraphQLType parse() {
+      final GraphQLType inner;
+      if (text.startsWith('[', index)) {
+        index += 1;
+        inner = GraphQLListType(ofType: parse());
+        if (!text.startsWith(']', index)) {
+          throw ArgumentError("Malformed type reference '$text'.");
+        }
+        index += 1;
+      } else {
+        final match = RegExp(r'[_A-Za-z][_0-9A-Za-z]*')
+            .matchAsPrefix(text, index);
+        if (match == null) {
+          throw ArgumentError("Malformed type reference '$text'.");
+        }
+        index = match.end;
+        final name = match.group(0)!;
+        inner =
+            schema.getType(name) ??
+            switch (name) {
+              'String' => const GraphQLScalarType(name: 'String'),
+              'ID' => const GraphQLScalarType(name: 'ID'),
+              'Int' => const GraphQLScalarType(name: 'Int'),
+              'Float' => const GraphQLScalarType(name: 'Float'),
+              'Boolean' => const GraphQLScalarType(name: 'Boolean'),
+              _ => throw ArgumentError(
+                "The type '$name' is referenced but not in the schema.",
+              ),
+            };
+      }
+      if (text.startsWith('!', index)) {
+        index += 1;
+        return GraphQLNonNullType(ofType: inner);
+      }
+      return inner;
+    }
+
+    final result = parse();
+    if (index != text.length) {
+      throw ArgumentError("Malformed type reference '$text'.");
+    }
+    return result;
+  }
+
+  String _dartType(GraphQLType type) {
+    if (type is GraphQLNonNullType) return _nonNull(type.ofType);
+    if (type is GraphQLListType) return 'List<${_dartType(type.ofType)}>?';
+    return '${_named(type)}?';
+  }
+
+  String _nonNull(GraphQLType type) {
+    if (type is GraphQLNonNullType) return _nonNull(type.ofType);
+    if (type is GraphQLListType) return 'List<${_dartType(type.ofType)}>';
+    return _named(type);
+  }
+
+  String _named(GraphQLType type) {
+    return switch (type) {
+      GraphQLInputObjectType() => '\$${TypeMapper.className(type.name)}',
+      GraphQLEnumType() => TypeMapper.className(type.name),
+      _ => typeMapper.mapType(GraphQLNonNullType(ofType: type)),
+    };
+  }
+
+  /// Applies [type]'s wrapper chain around the [named] Dart type.
+  static String _wrap(GraphQLType type, String named) {
+    if (type is GraphQLNonNullType) return _wrapNonNull(type.ofType, named);
+    if (type is GraphQLListType) return 'List<${_wrap(type.ofType, named)}>?';
+    return '$named?';
+  }
+
+  static String _wrapNonNull(GraphQLType type, String named) {
+    if (type is GraphQLNonNullType) return _wrapNonNull(type.ofType, named);
+    if (type is GraphQLListType) return 'List<${_wrap(type.ofType, named)}>';
+    return named;
+  }
+
+  static Class _valueClass(String name, List<(String, String)> getters) {
+    return Class(
+      (c) => c
+        ..name = name
+        ..abstract = true
+        ..annotations.add(
+          refer('ZorphyValue', SpecUrls.zorphyAnnotation).call([]),
+        )
+        ..methods.addAll([
+          for (final getter in getters)
+            Method(
+              (m) => m
+                ..name = getter.$1
+                ..type = MethodType.getter
+                ..returns = refer(getter.$2),
+            ),
+        ]),
+    );
+  }
+}

@@ -328,6 +328,12 @@ final class _SdlReader {
   // --------------------------------------------------------------- resolve
 
   GraphQLSchema _resolve(Map<String, String> roots, List<_RawDef> defs) {
+    // Every named type is created ONCE, with growable member lists, and
+    // references resolve against that final map. Members are then bound in
+    // place. Building a fresh instance per definition instead would leave
+    // earlier fields pointing at stale stubs (a field declared before its
+    // target type, or any recursive reference), which is exactly the bug this
+    // shape avoids.
     final types = <String, GraphQLType>{
       for (final builtIn in const ['String', 'Boolean', 'Int', 'Float', 'ID'])
         builtIn: GraphQLScalarType(name: builtIn),
@@ -339,53 +345,68 @@ final class _SdlReader {
       }
       types[def.name] = switch (def.kind) {
         _DefKind.scalar => GraphQLScalarType(name: def.name),
-        _DefKind.object => GraphQLObjectType(name: def.name, fields: const []),
+        _DefKind.object => GraphQLObjectType(
+          name: def.name,
+          fields: <GraphQLField>[],
+          interfaces: <String>[],
+        ),
         _DefKind.interface => GraphQLInterfaceType(
           name: def.name,
-          fields: const [],
+          fields: <GraphQLField>[],
+          possibleTypes: <String>[],
         ),
         _DefKind.union => GraphQLUnionType(
           name: def.name,
-          possibleTypes: const [],
+          possibleTypes: <String>[],
         ),
-        _DefKind.enum_ => GraphQLEnumType(name: def.name, values: const []),
+        _DefKind.enum_ => GraphQLEnumType(name: def.name, values: <String>[]),
         _DefKind.input => GraphQLInputObjectType(
           name: def.name,
-          inputFields: const [],
+          inputFields: <GraphQLInputField>[],
         ),
       };
     }
 
     for (final def in defs) {
-      types[def.name] = switch (def.kind) {
-        _DefKind.scalar => GraphQLScalarType(name: def.name),
-        _DefKind.object => GraphQLObjectType(
-          name: def.name,
-          fields: [for (final field in def.fields) _field(field, types)],
-          interfaces: def.interfaces,
-        ),
-        _DefKind.interface => GraphQLInterfaceType(
-          name: def.name,
-          fields: [for (final field in def.fields) _field(field, types)],
-        ),
-        _DefKind.union => GraphQLUnionType(
-          name: def.name,
-          possibleTypes: [
+      final type = types[def.name]!;
+      switch (def.kind) {
+        case _DefKind.scalar:
+          break;
+        case _DefKind.object:
+          final object = type as GraphQLObjectType;
+          object.fields.addAll([
+            for (final field in def.fields) _field(field, types),
+          ]);
+          object.interfaces.addAll(def.interfaces);
+        case _DefKind.interface:
+          final interface = type as GraphQLInterfaceType;
+          interface.fields.addAll([
+            for (final field in def.fields) _field(field, types),
+          ]);
+        case _DefKind.union:
+          (type as GraphQLUnionType).possibleTypes.addAll([
             for (final member in def.unionMembers)
               _requireType(member, types).name,
-          ],
-        ),
-        _DefKind.enum_ => GraphQLEnumType(
-          name: def.name,
-          values: def.enumValues,
-        ),
-        _DefKind.input => GraphQLInputObjectType(
-          name: def.name,
-          inputFields: [
+          ]);
+        case _DefKind.enum_:
+          (type as GraphQLEnumType).values.addAll(def.enumValues);
+        case _DefKind.input:
+          (type as GraphQLInputObjectType).inputFields.addAll([
             for (final field in def.inputFields) _input(field, types),
-          ],
-        ),
-      };
+          ]);
+      }
+    }
+
+    // An interface's possible types are its implementers, declared by the
+    // objects themselves.
+    for (final type in types.values) {
+      if (type is! GraphQLObjectType) continue;
+      for (final interfaceName in type.interfaces) {
+        final interface = types[interfaceName];
+        if (interface is GraphQLInterfaceType) {
+          interface.possibleTypes.add(type.name);
+        }
+      }
     }
 
     String? root(String key) {

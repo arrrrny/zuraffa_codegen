@@ -151,6 +151,23 @@ void main() {
       expect(total.type.innerType.name, 'Money');
     });
 
+    test('a reference declared before its target resolves complete', () {
+      // Query is declared first, Product references ProductVariant declared
+      // last: a single resolution pass would capture empty stubs transitively.
+      final schema = SdlParser.parse('''
+type Query { product: Product }
+type Product { id: ID! variant: ProductVariant }
+type ProductVariant { sku: String! }
+''');
+      final query = schema.getQueryType()!;
+      final product = query.fields.single.type.innerType as GraphQLObjectType;
+      expect(product.fields.map((f) => f.name), contains('id'));
+      final variant =
+          product.fields.firstWhere((f) => f.name == 'variant').type.innerType
+              as GraphQLObjectType;
+      expect(variant.fields.map((f) => f.name), contains('sku'));
+    });
+
     test('rejects a reference to a type the document never declares', () {
       expect(
         () => SdlParser.parse('type Query { ghost: Missing }'),

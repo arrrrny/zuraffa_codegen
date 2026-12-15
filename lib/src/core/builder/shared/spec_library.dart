@@ -22,6 +22,11 @@ abstract final class SpecUrls {
   static const String zorphyAnnotation =
       'package:zorphy_annotation/zorphy_annotation.dart';
 
+  /// The GraphQL protocol driver the generated operations and datasources
+  /// target (`GraphqlOperation`, `GraphqlPort`).
+  static const String zuraffaGraphql =
+      'package:zuraffa_graphql/zuraffa_graphql.dart';
+
   /// Layer 3 — the generated application package.
   static const String zuraffa = 'package:zuraffa/zuraffa.dart';
 

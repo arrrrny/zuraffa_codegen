@@ -25,6 +25,13 @@ void main() {
       );
     });
 
+    test('the GraphQL runtime keeps its own URI', () {
+      expect(
+        SpecUrls.zuraffaGraphql,
+        'package:zuraffa_graphql/zuraffa_graphql.dart',
+      );
+    });
+
     test('Layer 3 packages are the generated application packages', () {
       expect(SpecUrls.zuraffa, 'package:zuraffa/zuraffa.dart');
       expect(
@@ -46,6 +53,7 @@ void main() {
         SpecUrls.zuraffaCore,
         SpecUrls.zuraffaCoreTesting,
         SpecUrls.zorphyAnnotation,
+        SpecUrls.zuraffaGraphql,
         SpecUrls.zuraffa,
         SpecUrls.zuraffaFlutter,
         SpecUrls.goRouter,
@@ -60,10 +68,11 @@ void main() {
         SpecUrls.zuraffaCore,
         SpecUrls.zuraffaCoreTesting,
         SpecUrls.zorphyAnnotation,
+        SpecUrls.zuraffaGraphql,
         SpecUrls.zuraffa,
         SpecUrls.zuraffaFlutter,
         SpecUrls.goRouter,
-      }, hasLength(6));
+      }, hasLength(7));
     });
   });
 

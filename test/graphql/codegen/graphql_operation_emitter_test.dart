@@ -1,0 +1,249 @@
+import 'package:code_builder/code_builder.dart';
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/graphql/codegen/graphql_operation_emitter.dart';
+import 'package:zuraffa_codegen/src/graphql/document/graphql_document.dart';
+import 'package:zuraffa_codegen/src/graphql/mapping/type_mapper.dart';
+import 'package:zuraffa_codegen/src/graphql/sdl/sdl_parser.dart';
+
+const _sdl = r'''
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+scalar Money
+scalar JSON
+
+enum CurrencyCode {
+  USD
+  TRY
+}
+
+type Query {
+  product(id: ID!, options: ProductListOptions): Product
+  activeOrder: Order
+}
+
+type Mutation {
+  addItem(productVariantId: ID!, quantity: Int!): AddItemResult!
+}
+
+type Product {
+  id: ID!
+  title: String!
+  price: Money!
+  currencyCode: CurrencyCode!
+  customFields: JSON
+  variants(options: ProductListOptions): [ProductVariant!]!
+}
+
+type ProductVariant {
+  id: ID!
+  sku: String!
+}
+
+type Order {
+  id: ID!
+  code: String!
+}
+
+union AddItemResult = Order | ErrorResult
+
+type ErrorResult {
+  errorCode: String!
+}
+
+input ProductListOptions {
+  take: Int
+}
+''';
+
+String emit(String source) {
+  final schema = SdlParser.parse(_sdl);
+  final document = GraphqlDocumentParser.parse(source);
+  final operation = document.operation();
+  return GraphqlOperationEmitter(schema: schema, typeMapper: TypeMapper())
+      .emit(
+        operation,
+        fragments: document.fragments,
+        partName: 'operation.zorphy.dart',
+      )
+      .accept(DartEmitter())
+      .toString();
+}
+
+void main() {
+  test('emits typed variable and data archetypes for a query', () {
+    final code = emit(r'''
+query GetProduct($id: ID!, $options: ProductListOptions) {
+  product(id: $id, options: $options) {
+    id
+    title
+    price
+    currencyCode
+    variants {
+      id
+      sku
+    }
+  }
+}
+''');
+
+    expect(code, contains("part 'operation.zorphy.dart';"));
+    expect(code, contains('@ZorphyValue()'));
+    expect(code, contains(r'abstract class $GetProductVariables'));
+    expect(code, contains('String get id;'));
+    expect(code, contains(r'$ProductListOptions? get options;'));
+    expect(code, contains(r'abstract class $GetProductData'));
+    expect(code, contains(r'$GetProductDataProduct? get product;'));
+    expect(code, contains(r'abstract class $GetProductDataProduct'));
+    expect(code, contains('ZfaMoney get price;'));
+    expect(code, contains('CurrencyCode get currencyCode;'));
+    expect(
+      code,
+      contains(r'List<$GetProductDataProductVariants> get variants;'),
+    );
+    expect(code, contains(r'abstract class $GetProductDataProductVariants'));
+    expect(code, contains('String get sku;'));
+  });
+
+  test('emits the document, its APQ hash and the typed operation constant', () {
+    final code = emit(r'''
+query GetProduct($id: ID!) {
+  product(id: $id) {
+    id
+  }
+}
+''');
+
+    expect(code, contains('const String getProductDocument ='));
+    expect(code, contains('query GetProduct(\$id: ID!) {'));
+    expect(code, contains('const String getProductApqHash ='));
+    expect(code, matches(RegExp("getProductApqHash = '[0-9a-f]{64}'")));
+    expect(
+      code,
+      contains(
+        'const GraphqlOperation<GetProductVariables, GetProductData> '
+        'getProductOperation = GraphqlOperation<GetProductVariables, '
+        'GetProductData>(',
+      ),
+    );
+    expect(code, contains("operationName: 'GetProduct'"));
+    expect(code, contains('encodeVariables: _encodeGetProductVariables'));
+    expect(code, contains('decodeData: GetProductData.fromWire'));
+    expect(code, contains('Map<String, Object?> _encodeGetProductVariables('));
+    expect(code, contains('variables.toWire()'));
+  });
+
+  test('a mutation carries its kind and a union field stays a raw map', () {
+    final code = emit(r'''
+mutation AddItem($variantId: ID!, $quantity: Int!) {
+  addItem(productVariantId: $variantId, quantity: $quantity) {
+    ... on Order {
+      id
+      code
+    }
+  }
+}
+''');
+
+    expect(code, contains('kind: GraphqlOperationKind.mutation'));
+    expect(code, contains(r'abstract class $AddItemData'));
+    expect(code, contains('Object get addItem;'));
+    expect(
+      code,
+      isNot(contains(r'abstract class $AddItemDataAddItem')),
+      reason: 'a union member is decoded by the union root, not guessed here',
+    );
+  });
+
+  test('variables declared non-null list map through the wrapper', () {
+    final code = emit(r'''
+query ListProducts($ids: [ID!]!, $filter: ProductListOptions) {
+  product(id: "1") {
+    id
+  }
+}
+''');
+
+    expect(code, contains('List<String> get ids;'));
+    expect(code, contains(r'$ProductListOptions? get filter;'));
+    expect(code, isNot(contains('Map<String, Object?> get')));
+  });
+
+  test('an operation without variables uses the bare map variable type', () {
+    final code = emit('query ActiveOrder { activeOrder { id code } }');
+
+    expect(
+      code,
+      contains('GraphqlOperation<Map<String, Object?>, ActiveOrderData>'),
+    );
+    expect(code, isNot(contains('ActiveOrderVariables')));
+    expect(code, isNot(contains('encodeVariables')));
+    expect(code, contains(r'abstract class $ActiveOrderDataActiveOrder'));
+  });
+
+  test('refuses an unknown field', () {
+    expect(
+      () => emit('query Q { product(id: "1") { ghost } }'),
+      throwsA(
+        isA<ArgumentError>().having(
+          (e) => e.message,
+          'message',
+          contains('ghost'),
+        ),
+      ),
+    );
+  });
+
+  test('refuses a leaf field carrying a selection', () {
+    expect(
+      () => emit('query Q { product(id: "1") { id { nested } } }'),
+      throwsA(isA<ArgumentError>()),
+    );
+  });
+
+  test('refuses a composite field without a selection', () {
+    expect(
+      () => emit('query Q { product(id: "1") }'),
+      throwsA(
+        isA<ArgumentError>().having(
+          (e) => e.message,
+          'message',
+          contains('selection'),
+        ),
+      ),
+    );
+  });
+
+  test('refuses a variable type the schema does not declare', () {
+    expect(
+      () => emit(r'query Q($id: Missing!) { product(id: $id) { id } }'),
+      throwsA(
+        isA<ArgumentError>().having(
+          (e) => e.message,
+          'message',
+          contains('Missing'),
+        ),
+      ),
+    );
+  });
+
+  test('refuses an operation kind the schema has no root for', () {
+    expect(
+      () => emit('subscription OnOrder { anything }'),
+      throwsA(
+        isA<ArgumentError>().having(
+          (e) => e.message,
+          'message',
+          contains('subscription'),
+        ),
+      ),
+    );
+  });
+
+  test('output is deterministic', () {
+    const source = 'query Q { activeOrder { id } }';
+    expect(emit(source), emit(source));
+  });
+}
