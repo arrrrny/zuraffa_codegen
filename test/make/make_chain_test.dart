@@ -42,7 +42,39 @@ steps:
     test('an empty chain is a usage error', () {
       expect(
         () => parseChainYaml('steps: []'),
-        throwsA(isA<FormatException>()),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'chain.yaml declares no steps',
+          ),
+        ),
+      );
+    });
+
+    test('a non-map document names the expected shape', () {
+      expect(
+        () => parseChainYaml('- 1'),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'chain.yaml must be a mapping with a steps list',
+          ),
+        ),
+      );
+    });
+
+    test('a non-map spec names the expected shape', () {
+      expect(
+        () => parseChainYaml('steps:\n  - step: entity:Product\n    spec: 5\n'),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'a chain step `spec` must be a mapping',
+          ),
+        ),
       );
     });
 
