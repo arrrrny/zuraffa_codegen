@@ -224,6 +224,12 @@ final class AppCompositionFactory {
                 ),
                 Parameter(
                   (p) => p
+                    ..name = 'closeSyncTransport'
+                    ..named = true
+                    ..type = refer('Future<void> Function()?'),
+                ),
+                Parameter(
+                  (p) => p
                     ..name = 'persistence'
                     ..named = true
                     ..type = refer('ZfaPersistenceDescriptor?'),
@@ -246,6 +252,7 @@ final class AppCompositionFactory {
     descriptors: descriptors,
     persistence: persistence ?? appPersistence,
     sync: appSyncTransport == 'none' ? null : sync,
+    closeSyncTransport: closeSyncTransport,
     cache: cache ?? appCachePolicy,
     context: context,
   );

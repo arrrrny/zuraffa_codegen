@@ -176,6 +176,7 @@ void main() {
     for (final entry in expected.entries) {
       final transport = unitOf(entry.key).declarations
           .whereType<ClassDeclaration>()
+          .where((c) => !c.namePart.typeName.lexeme.startsWith('_'))
           .single;
       expect(transport.namePart.typeName.lexeme, entry.value);
       expect(
@@ -203,6 +204,7 @@ void main() {
     ]) {
       final params = unitOf(path).declarations
           .whereType<ClassDeclaration>()
+          .where((c) => !c.namePart.typeName.lexeme.startsWith('_'))
           .single
           .body
           .members
@@ -255,6 +257,9 @@ void main() {
       declared.addAll(
         unitOf(op.path).declarations
             .whereType<ClassDeclaration>()
+            // Private helpers (e.g. the default wall clock) are not part of
+            // the facade's public surface.
+            .where((d) => !d.namePart.typeName.lexeme.startsWith('_'))
             .map((d) => d.namePart.typeName.lexeme),
       );
       declared.addAll(
@@ -368,6 +373,42 @@ void main() {
           '${run.stdout}\n${run.stderr}',
     );
   }, timeout: const Timeout(Duration(minutes: 5)));
+  group('#739 transport seams', () {
+    test('the HTTP transport takes headers, a timeout, a clock and an auth '
+        'interceptor', () {
+      final source = unitOf(SyncFactory.httpJsonPath).toSource();
+
+      expect(source, contains('Map<String, String> headers'));
+      expect(source, contains('Duration timeout'));
+      expect(source, contains('ClockService? clock'));
+      expect(source, contains('Future<String?> Function()? authorize'));
+      // Retry-After is measured on the injected clock, never the wall clock.
+      expect(source, contains('date.difference(_clock.now().toUtc())'));
+      expect(source, contains('.timeout(_timeout)'));
+      expect(source, contains("headers['authorization'] = 'Bearer \$token';"));
+      // A 401 is retried once after re-resolving the headers (the refresh
+      // seam), never in a loop.
+      expect(
+        source,
+        contains('if (response.statusCode == 401 && _authorize != null)'),
+      );
+    });
+
+    test('the GraphQL transport routes keys through codecs', () {
+      final source = unitOf(SyncFactory.graphqlPath).toSource();
+
+      expect(source, contains('encodeKey'));
+      expect(source, contains('decodeKey'));
+    });
+
+    test('the coordinator reads the outbox it registered', () {
+      final source = unitOf(SyncFactory.coordinatorPath).toSource();
+
+      expect(source, contains('registration.outbox.pendingKeys'));
+      expect(source, contains('before.difference(after).length'));
+    });
+  });
+
 }
 
 /// The behavioural probe the compiles-clean gate runs against the emitted

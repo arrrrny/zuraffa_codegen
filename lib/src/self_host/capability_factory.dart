@@ -299,8 +299,11 @@ final class CapabilityFactory {
     CapabilityProvider.persistedSession =>
       '\n'
           '///\n'
-          '/// [tokens] is held by reference as the persisted backing\n'
-          '/// store: external mutations are visible and writes leak out.',
+          '/// [tokens] seeds the session and is copied, never held by\n'
+          '/// reference. [store] is the durable backing seam: every [write]\n'
+          '/// is persisted through it and [hydrate] reloads the seeded keys,\n'
+          '/// so a secure platform store slots in without changing this\n'
+          '/// provider.',
     CapabilityProvider.processIdempotencyOwner =>
       '\n'
           '///\n'
@@ -373,6 +376,7 @@ final class CapabilityFactory {
     if (provider == CapabilityProvider.systemClock ||
         provider == CapabilityProvider.virtualClock ||
         provider == CapabilityProvider.clockScheduler ||
+        provider == CapabilityProvider.persistedSession ||
         provider == CapabilityProvider.fileKeyValueStore)
       Directive.import('dart:async'),
     if (provider == CapabilityProvider.processIdempotencyOwner)
@@ -555,14 +559,20 @@ final class CapabilityFactory {
           ..methods.addAll(_sessionMethods());
       case CapabilityProvider.persistedSession:
         b
-          ..fields.add(
+          ..fields.addAll([
             Field(
               (f) => f
                 ..name = '_tokens'
                 ..modifier = FieldModifier.final$
                 ..type = refer('Map<String, Object?>'),
             ),
-          )
+            Field(
+              (f) => f
+                ..name = '_store'
+                ..modifier = FieldModifier.final$
+                ..type = refer('KeyValueStore?'),
+            ),
+          ])
           ..constructors.add(
             Constructor(
               (c) => c
@@ -573,12 +583,39 @@ final class CapabilityFactory {
                       ..type = refer('Map<String, Object?>'),
                   ),
                 )
+                ..optionalParameters.add(
+                  Parameter(
+                    (p) => p
+                      ..name = 'store'
+                      ..named = true
+                      ..type = refer('KeyValueStore?'),
+                  ),
+                )
                 ..initializers.add(
-                  refer('_tokens').assign(refer('tokens')).code,
-                ),
+                  Code('_tokens = <String, Object?>{...tokens}'),
+                )
+                ..initializers.add(refer('_store').assign(refer('store')).code),
             ),
           )
-          ..methods.addAll(_sessionMethods());
+          ..methods.addAll([
+            ..._sessionMethods(persist: true),
+            _method(
+              'hydrate',
+              'final store = _store;\n'
+                  'if (store == null) {\n'
+                  '  return;\n'
+                  '}\n'
+                  'for (final key in _tokens.keys.toList()) {\n'
+                  '  final result = await store.read(key);\n'
+                  '  if (result.isOk) {\n'
+                  '    _tokens[key] = result.valueOrNull;\n'
+                  '  }\n'
+                  '}',
+              returnType: 'Future<void>',
+              modifier: MethodModifier.async,
+              override: false,
+            ),
+          ]);
       case CapabilityProvider.processIdempotencyOwner:
         b
           ..fields.addAll([
@@ -672,7 +709,10 @@ final class CapabilityFactory {
             ),
             _method(
               '_fireAfter',
-              'await _clock.sleep(delay);\n'
+              'await Future.any<void>(<Future<void>>[\n'
+                  '  _clock.sleep(delay),\n'
+                  '  cancellation.onCancel,\n'
+                  ']);\n'
                   'if (cancellation.isCancelled) {\n'
                   '  return;\n'
                   '}\n'
@@ -945,7 +985,7 @@ final class CapabilityFactory {
   }
 
   /// The three `SessionService` methods shared by the session providers.
-  List<Method> _sessionMethods() => [
+  List<Method> _sessionMethods({bool persist = false}) => [
     _method(
       'read',
       'return _tokens[key];',
@@ -954,11 +994,29 @@ final class CapabilityFactory {
     ),
     _method(
       'write',
-      '_tokens[key] = value;',
+      persist
+          ? '_tokens[key] = value;\n'
+                'final store = _store;\n'
+                'if (store != null) {\n'
+                '  unawaited(store.write(key, value));\n'
+                '}'
+          : '_tokens[key] = value;',
       returnType: 'void',
       params: [(name: 'key', type: 'String'), (name: 'value', type: 'Object?')],
     ),
-    _method('clear', '_tokens.clear();', returnType: 'void'),
+    _method(
+      'clear',
+      persist
+          ? 'final store = _store;\n'
+                'if (store != null) {\n'
+                '  for (final key in _tokens.keys.toList()) {\n'
+                '    unawaited(store.write(key, null));\n'
+                '  }\n'
+                '}\n'
+                '_tokens.clear();'
+          : '_tokens.clear();',
+      returnType: 'void',
+    ),
   ];
 
   /// A single method (or getter) with a code body.

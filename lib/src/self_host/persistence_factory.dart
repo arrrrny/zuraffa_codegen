@@ -3,7 +3,6 @@
 /// [PersistenceFactory] emits the four persistent `ZfaStoreAdapter<T>`
 /// implementations for Layer 3 (`package:zuraffa`):
 /// - `lib/src/persistence/in_memory_store_datasource.dart`
-/// - `lib/src/persistence/hive_store_datasource.dart`
 /// - `lib/src/persistence/sqlite_store_datasource.dart`
 /// - `lib/src/persistence/file_wal_store_datasource.dart`
 ///
@@ -18,7 +17,7 @@
 /// reads that driver's rows back and decodes them through the same strict
 /// boundary, and `patch` / `delete` keep the backing rows in step. The driver
 /// seam is mechanism-neutral, so no adapter depends on a backend package: a
-/// `hive_ce` box wrapper and a `sqlite3` table wrapper satisfy it, and
+/// a `sqlite3` table wrapper satisfies it, and
 /// `lib/src/persistence/persistent_rows.dart` ships a real `dart:io` driver
 /// (`FileWalRows`) for the write-ahead-log mechanism.
 library;
@@ -40,9 +39,6 @@ enum PersistenceMechanism {
   /// Reactive in-memory adapter over `ZfaStore<T>`.
   inMemory('in_memory'),
 
-  /// Persistent `hive_ce` box adapter.
-  hive('hive'),
-
   /// Persistent `sqlite3` table adapter.
   sqlite('sqlite'),
 
@@ -63,7 +59,7 @@ enum PersistenceMechanism {
   }
 
   /// Parses a comma-separated backend [selection] such as
-  /// `in_memory,hive,file_wal`.
+  /// `in_memory,sqlite,file_wal`.
   ///
   /// An empty name or an unknown backend throws [FormatException] instead of
   /// being dropped: a typo must never quietly narrow the facade to fewer
@@ -122,7 +118,6 @@ final class PersistenceFactory {
   /// The snake_case module stem for [mechanism].
   String _moduleStem(PersistenceMechanism mechanism) => switch (mechanism) {
     PersistenceMechanism.inMemory => 'in_memory',
-    PersistenceMechanism.hive => 'hive',
     PersistenceMechanism.sqlite => 'sqlite',
     PersistenceMechanism.fileWal => 'file_wal',
   };
@@ -130,7 +125,6 @@ final class PersistenceFactory {
   /// The typed adapter class name for [mechanism].
   String _adapterClass(PersistenceMechanism mechanism) => switch (mechanism) {
     PersistenceMechanism.inMemory => 'InMemoryStoreDataSource',
-    PersistenceMechanism.hive => 'HiveStoreDataSource',
     PersistenceMechanism.sqlite => 'SqliteStoreDataSource',
     PersistenceMechanism.fileWal => 'FileWalStoreDataSource',
   };
@@ -337,8 +331,8 @@ final class PersistenceFactory {
       )
       ..body = Code(
         'try {\n'
-        '  _store.upsert<T>(_descriptor, entity);\n'
         '${mechanism == PersistenceMechanism.inMemory ? '' : '  await _persist(entity);\n'}'
+        '  _store.upsert<T>(_descriptor, entity);\n'
         '  _notify();\n'
         '  return Result<T, AppFailure>.ok(entity);\n'
         '} on Object catch (error, stackTrace) {\n'
@@ -378,6 +372,7 @@ final class PersistenceFactory {
         ),
       ])
       ..body = Code(
+        '${mechanism == PersistenceMechanism.inMemory ? '' : 'final previous = _store.read<T>(_descriptor, key);\n'}'
         'final T? next;\n'
         'try {\n'
         '  next = _store.patch<T>(_descriptor, key, patch);\n'
@@ -411,6 +406,13 @@ final class PersistenceFactory {
       'try {\n'
       '  await _persist(next);\n'
       '} on Object catch (error, stackTrace) {\n'
+      '  // Restore the pre-patch state: RAM must never hold a change the\n'
+      '  // durable write refused.\n'
+      '  if (previous == null) {\n'
+      '    _store.delete<T>(_descriptor, key);\n'
+      '  } else {\n'
+      '    _store.upsert<T>(_descriptor, previous);\n'
+      '  }\n'
       '  return Result<T, AppFailure>.err(\n'
       '    AppFailure.storage(\n'
       '      message: \'patch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
@@ -453,12 +455,10 @@ final class PersistenceFactory {
               '    ),\n'
               '  );\n'
               '}',
-        PersistenceMechanism.hive ||
-        PersistenceMechanism.sqlite ||
-        PersistenceMechanism.fileWal =>
+        PersistenceMechanism.sqlite || PersistenceMechanism.fileWal =>
           'try {\n'
-              '  final removed = _store.delete<T>(_descriptor, key);\n'
               '  await _rows.erase(_descriptor.typeName, key);\n'
+              '  final removed = _store.delete<T>(_descriptor, key);\n'
               '  _notify();\n'
               '  return Result<bool, AppFailure>.ok(removed);\n'
               '} on Object catch (error, stackTrace) {\n'
@@ -738,9 +738,7 @@ final class PersistenceFactory {
               '[query] and [watch] agree with what was loaded.',
       })
       ..body = Code(switch (mechanism) {
-        PersistenceMechanism.hive ||
-        PersistenceMechanism.sqlite ||
-        PersistenceMechanism.fileWal =>
+        PersistenceMechanism.sqlite || PersistenceMechanism.fileWal =>
           'final List<Map<String, Object?>> rows;\n'
               'try {\n'
               '  rows = await _rows.rows(_descriptor.typeName);\n'
@@ -819,9 +817,7 @@ final class PersistenceFactory {
       )
       ..docs.add('/// Persists [entity] through the mechanism\'s rows driver.')
       ..body = Code(switch (mechanism) {
-        PersistenceMechanism.hive ||
-        PersistenceMechanism.sqlite ||
-        PersistenceMechanism.fileWal =>
+        PersistenceMechanism.sqlite || PersistenceMechanism.fileWal =>
           'await _rows.put(\n'
               '  _descriptor.typeName,\n'
               '  _descriptor.zfaPrincipalKeyOf(entity),\n'
@@ -834,7 +830,7 @@ final class PersistenceFactory {
   /// Emits `lib/src/persistence/persistent_rows.dart` (issue #192): the
   /// mechanism-neutral rows seam the three persistent adapters write through,
   /// plus the real `dart:io` write-ahead-log driver the `file_wal` mechanism
-  /// needs. The seam names no backend package, so a `hive_ce` box wrapper and a
+  /// needs. The seam names no backend package, so a `sqlite3` table wrapper and a
   /// `sqlite3` table wrapper satisfy it without the emitted facade depending on
   /// either.
   String _emitRows(String coreVersion) {
@@ -859,7 +855,7 @@ final class PersistenceFactory {
         '/// The durable rows a persistent store adapter reads and writes its '
         'wire maps through (ZCG-011 / issue #192).\n'
         '///\n'
-        '/// The seam is deliberately mechanism-neutral: the `hive_ce` box '
+        '/// The seam is deliberately mechanism-neutral: the `sqlite3` table '
         'wrapper, the `sqlite3` table wrapper and the emitted [FileWalRows] '
         'driver all satisfy it, so an adapter never names — and the emitted '
         'facade never depends on — a backend package.',

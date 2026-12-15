@@ -289,6 +289,52 @@ void main() {
       },
     );
   });
+  group('#739 single-owner lock, SQLite pragmas and write ordering', () {
+    test('the lock is an OS lock on an open handle, released in finally', () {
+      final jsonl = const DurableStorageFactory().emitJsonlDurableStorage();
+
+      expect(jsonl, contains('await lockHandle.lock(FileLock.exclusive);'));
+      // No pid probe: liveness is the OS lock, so there is no exists() race
+      // and no POSIX-only `kill -0`.
+      expect(jsonl, isNot(contains('_pidAlive')));
+      expect(jsonl, isNot(contains("Process.runSync('kill'")));
+      // The handle is released even when the flush throws.
+      expect(jsonl, contains('} finally {'));
+      expect(jsonl, contains('await _lockHandle.unlock();'));
+      expect(jsonl, contains('_lockedPaths.remove(_lockFile.path);'));
+    });
+
+    test('SQLite waits for a busy database, enforces FKs and migrates '
+        'forward only', () {
+      final sqlite = const DurableStorageFactory().emitSqliteDurableStorage();
+
+      expect(sqlite, contains('PRAGMA busy_timeout = 5000;'));
+      expect(sqlite, contains('PRAGMA foreign_keys = ON;'));
+      expect(sqlite, contains('void _migrate()'));
+      expect(sqlite, contains("PRAGMA user_version;"));
+      expect(sqlite, contains('storage.schema_newer'));
+    });
+
+    test('a mutation updates RAM only after its durable record is written',
+        () {
+      final jsonl = const DurableStorageFactory().emitJsonlDurableStorage();
+
+      final append = jsonl.indexOf(
+        "await _append('task', 'upsert', record.taskId, record.toWire());",
+      );
+      final ram = jsonl.indexOf('_tasks[record.taskId] = record;');
+      expect(append, isNonNegative);
+      expect(ram, greaterThan(append));
+      // The same ordering for the idempotency commit.
+      final idemAppend = jsonl.indexOf(
+        "await _append('idem', 'upsert', record.requestId, record.toWire());",
+      );
+      final idemRam = jsonl.indexOf('_idempotency[record.requestId] = record;');
+      expect(idemAppend, isNonNegative);
+      expect(idemRam, greaterThan(idemAppend));
+    });
+  });
+
 }
 
 /// Resolves [packageName]'s root directory from this package's resolved

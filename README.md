@@ -114,7 +114,7 @@ suites (`test/cli/init_command_test.dart`, `test/cli/verify_command_test.dart`,
 | `init <app> [--with-flutter]` | Scaffold a compiling, `zfa verify`-clean starter app. |
 | `migrate [--path <dir>] [--json]` | Scan a tree for removed v7 symbols and print each one's v8 replacement (drift exit when any is found). |
 | `proof check\|boundary\|skew` | Audit trust boundaries, receipts and layer skew. |
-| `self-host [emit\|verify] [--all] [--axes <list>] [--persistence <backends>]` | Emit or verify the Layer 3 `zuraffa` + `zuraffa_flutter` packages; `--all` emits, strictly verifies and lockstep-checks both against the pinned `zuraffa_core`. `--axes` narrows the emitted axis set and `--persistence` selects the persistence backends (`in_memory`, `hive`, `sqlite`, `file_wal`; default all) — dropping `sqlite` omits both its store adapter and `SqliteDurableStorage`, for a facade whose sqlite backend moved to `zuraffa_sqlite`. |
+| `self-host [emit\|verify] [--all] [--axes <list>] [--persistence <backends>]` | Emit or verify the Layer 3 `zuraffa` + `zuraffa_flutter` packages; `--all` emits, strictly verifies and lockstep-checks both against the pinned `zuraffa_core`. `--axes` narrows the emitted axis set and `--persistence` selects the persistence backends (`in_memory`, `sqlite`, `file_wal`; default all) — dropping `sqlite` omits both its store adapter and `SqliteDurableStorage`, for a facade whose sqlite backend moved to `zuraffa_sqlite`. |
 | `verify` | Gate a project: `dart pub get` + `analyze` + `test`. |
 
 Migrating from v7? [`docs/capability-ports.md`](docs/capability-ports.md)

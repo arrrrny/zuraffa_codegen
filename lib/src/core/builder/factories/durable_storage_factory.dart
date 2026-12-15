@@ -183,7 +183,24 @@ final class DurableStorageFactory {
     _lateFinalField('_lockHandle', 'RandomAccessFile'),
     if (backend == DurableStorageBackend.sqlite)
       _lateFinalField('_db', 'Database'),
+    if (backend == DurableStorageBackend.sqlite)
+      Field(
+        (f) => f
+          ..name = '_schemaVersion'
+          ..static = true
+          ..modifier = FieldModifier.constant
+          ..type = refer('int')
+          ..assignment = literalNum(1).code,
+      ),
     _mutableField('_closed', 'bool', 'false'),
+    Field(
+      (f) => f
+        ..name = '_lockedPaths'
+        ..static = true
+        ..modifier = FieldModifier.final$
+        ..type = refer('Set<String>')
+        ..assignment = const Code('<String>{}'),
+    ),
     _finalMapField('_tasks', 'String', 'ZfaTaskRecord'),
     _finalMapField('_checkpoints', 'String', 'ZfaTaskCheckpoint'),
     _finalMapField('_idempotency', 'String', 'ZfaIdempotencyRecord'),
@@ -215,8 +232,7 @@ final class DurableStorageFactory {
         "'$className.open refused: the single-owner lock is already held for "
         "'\n"
         "        '\$file --> fix: close the current handle before '\n"
-        "        'opening another, or remove a stale <file>.lock left by a '\n"
-        "        'crashed process.'";
+        "        'opening another.'";
     return Method(
       (m) => m
         ..name = 'open'
@@ -235,18 +251,28 @@ if (!await file.exists()) {
   await file.create(recursive: true);
 }
 final lockFile = File('\${file.path}.lock');
-if (await lockFile.exists()) {
-  final holder = (await lockFile.readAsString()).trim();
-  final alive = holder.isNotEmpty && _pidAlive(int.tryParse(holder) ?? -1);
-  if (alive) {
-    throw AppFailure.storage(
-      message: $lockMessage,
-      code: 'storage.lock_held',
-    );
-  }
-  await lockFile.delete();
+final lockKey = lockFile.path;
+if (_lockedPaths.contains(lockKey)) {
+  throw AppFailure.storage(
+    message: $lockMessage,
+    code: 'storage.lock_held',
+  );
 }
-final lockHandle = await lockFile.open(mode: FileMode.writeOnlyAppend);
+final lockHandle = await lockFile.open(mode: FileMode.writeOnly);
+try {
+  // The OS owns the lock while this handle is open: a crashed holder releases
+  // it with its process, so no pid probe (and no TOCTOU race) is needed.
+  await lockHandle.lock(FileLock.exclusive);
+} on FileSystemException {
+  await lockHandle.close();
+  throw AppFailure.storage(
+    message: $lockMessage,
+    code: 'storage.lock_held',
+  );
+}
+_lockedPaths.add(lockKey);
+await lockHandle.setPosition(0);
+await lockHandle.truncate(0);
 await lockHandle.writeString('\${pid}');
 await lockHandle.flush();
 ${backend == DurableStorageBackend.sqlite ? _sqliteOpenTail(className) : _jsonlOpenTail(className)}
@@ -266,10 +292,8 @@ try {
   // A refused open must not leak the single-owner lock: replay is the only
   // step after acquisition that can fail, and a caller that receives the
   // failure has no handle to close.
+  _lockedPaths.remove(lockKey);
   await lockHandle.close();
-  if (await lockFile.exists()) {
-    await lockFile.delete();
-  }
   rethrow;
 }
 return storage;''';
@@ -281,21 +305,23 @@ try {
   db = sqlite3.open(file.path);
   db.execute('PRAGMA journal_mode = WAL;');
   db.execute('PRAGMA synchronous = FULL;');
+  // A second connection waits for a busy database instead of failing a
+  // write at once, and foreign keys are enforced for every table.
+  db.execute('PRAGMA busy_timeout = 5000;');
+  db.execute('PRAGMA foreign_keys = ON;');
   final storage = $className._();
   storage._lockFile = lockFile;
   storage._lockHandle = lockHandle;
   storage._db = db;
-  storage._createTables();
+  storage._migrate();
   await storage._replay();
   return storage;
 } on Object {
   // A refused open must not leak the lock or the database handle: both were
   // acquired above, and the caller has no object to close.
+  _lockedPaths.remove(lockKey);
   db?.close();
   await lockHandle.close();
-  if (await lockFile.exists()) {
-    await lockFile.delete();
-  }
   rethrow;
 }''';
 
@@ -307,10 +333,18 @@ try {
       ..body = Code('''
 if (_closed) return;
 _closed = true;
-${backend == DurableStorageBackend.sqlite ? '_db.close();\n' : ''}await _lockHandle.flush();
-await _lockHandle.close();
-if (await _lockFile.exists()) {
-  await _lockFile.delete();
+try {
+${backend == DurableStorageBackend.sqlite ? '  _db.close();\n' : ''}  await _lockHandle.flush();
+} finally {
+  // The lock handle is released even when the flush throws, so a failed
+  // close can never orphan the single-owner lock.
+  try {
+    await _lockHandle.unlock();
+  } on FileSystemException {
+    // Closing the handle releases the lock even when unlock fails.
+  }
+  await _lockHandle.close();
+  _lockedPaths.remove(_lockFile.path);
 }
 '''),
   );
@@ -328,9 +362,9 @@ if (await _lockFile.exists()) {
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('record', 'ZfaTaskRecord'))
         ..body = Code('''
+await _append('task', 'upsert', record.taskId, record.toWire());
 _tasks[record.taskId] = record;
 _noteTerminal(record);
-await _append('task', 'upsert', record.taskId, record.toWire());
 '''),
     ),
     Method(
@@ -357,9 +391,9 @@ await _append('task', 'upsert', record.taskId, record.toWire());
 final existing = _tasks[taskId];
 if (existing == null || existing.ownerId != ownerId) return false;
 final updated = existing.copyWith(status: status);
+await _append('task', 'upsert', taskId, updated.toWire());
 _tasks[taskId] = updated;
 _noteTerminal(updated);
-await _append('task', 'upsert', taskId, updated.toWire());
 return true;
 '''),
     ),
@@ -383,8 +417,8 @@ if (existing == null ||
 }
 final renewed =
     existing.copyWith(leaseExpiresAtMillis: newLeaseExpiresAtMillis);
-_tasks[taskId] = renewed;
 await _append('task', 'upsert', taskId, renewed.toWire());
+_tasks[taskId] = renewed;
 return true;
 '''),
     ),
@@ -463,8 +497,8 @@ final recorded = existing.copyWith(
   status: parked ? ZfaTaskStatus.waiting : existing.status,
   leaseExpiresAtMillis: parked ? 0 : existing.leaseExpiresAtMillis,
 );
-_tasks[taskId] = recorded;
 await _append('task', 'upsert', taskId, recorded.toWire());
+_tasks[taskId] = recorded;
 return true;
 '''),
     ),
@@ -480,8 +514,8 @@ return true;
 final task = _tasks[checkpoint.taskId];
 if (task == null || task.ownerId != ownerId) return false;
 final key = _checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
-_checkpoints[key] = checkpoint;
 await _append('cp', 'upsert', key, checkpoint.toWire());
+_checkpoints[key] = checkpoint;
 return true;
 '''),
     ),
@@ -498,9 +532,9 @@ if (_terminalOrder.length <= keepCount) return;
 final evictCount = _terminalOrder.length - keepCount;
 final toEvict = _terminalOrder.sublist(0, evictCount);
 for (final taskId in toEvict) {
+  await _append('task', 'evict', taskId, const <String, Object?>{});
   _tasks.remove(taskId);
   _checkpoints.removeWhere((key, _) => key.startsWith('\$taskId|'));
-  await _append('task', 'evict', taskId, const <String, Object?>{});
 }
 _terminalOrder.removeRange(0, evictCount);
 '''),
@@ -530,9 +564,9 @@ _terminalOrder.removeRange(0, evictCount);
 if (record is ZfaTaskRecord) {
   final existing = _tasks[record.taskId];
   if (existing == null) {
+    await _append('task', 'upsert', record.taskId, record.toWire());
     _tasks[record.taskId] = record;
     _noteTerminal(record);
-    await _append('task', 'upsert', record.taskId, record.toWire());
     return true;
   }
   if (existing.status == ZfaTaskStatus.completed) return false;
@@ -549,9 +583,9 @@ if (record is ZfaTaskRecord) {
     // instant would leave an acquired task looking parked to listDueTasks.
     nextAttemptAtMillis: null,
   );
+  await _append('task', 'upsert', record.taskId, acquired.toWire());
   _tasks[record.taskId] = acquired;
   _noteTerminal(acquired);
-  await _append('task', 'upsert', record.taskId, acquired.toWire());
   return true;
 }
 if (record is ZfaIdempotencyRecord) {
@@ -562,8 +596,8 @@ if (record is ZfaIdempotencyRecord) {
           existing.leaseExpiresAtMillis > nowMillis)) {
     return false;
   }
-  _idempotency[record.requestId] = record;
   await _append('idem', 'upsert', record.requestId, record.toWire());
+  _idempotency[record.requestId] = record;
   return true;
 }
 return false;
@@ -603,8 +637,8 @@ if (existing == null ||
   return false;
 }
 final renewed = existing.copyWith(leaseExpiresAtMillis: newLeaseExpiresAtMillis);
-_idempotency[requestId] = renewed;
 await _append('idem', 'upsert', requestId, renewed.toWire());
+_idempotency[requestId] = renewed;
 return true;
 '''),
     ),
@@ -616,8 +650,8 @@ return true;
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('record', 'ZfaIdempotencyRecord'))
         ..body = Code('''
-_idempotency[record.requestId] = record;
 await _append('idem', 'upsert', record.requestId, record.toWire());
+_idempotency[record.requestId] = record;
 '''),
     ),
     Method(
@@ -635,8 +669,8 @@ if (existing == null ||
     existing.ownerId != ownerId) {
   return;
 }
-_idempotency.remove(requestId);
 await _append('idem', 'delete', requestId, const <String, Object?>{});
+_idempotency.remove(requestId);
 '''),
     ),
     Method(
@@ -657,8 +691,8 @@ for (final entry in _idempotency.entries) {
   }
 }
 for (final requestId in doomed) {
-  _idempotency.remove(requestId);
   await _append('idem', 'delete', requestId, const <String, Object?>{});
+  _idempotency.remove(requestId);
 }
 return doomed.length;
 '''),
@@ -678,11 +712,11 @@ return doomed.length;
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('record', 'ZfaWalRecord'))
         ..body = Code('''
+await _append('wal', 'upsert', record.recordId, record.toWire());
 if (record.sequence > _walMaxSequence) {
   _walMaxSequence = record.sequence;
 }
 _journal[record.recordId] = record;
-await _append('wal', 'upsert', record.recordId, record.toWire());
 '''),
     ),
     Method(
@@ -704,8 +738,8 @@ await _append('wal', 'upsert', record.recordId, record.toWire());
 final existing = _journal[recordId];
 if (existing == null) return;
 final committed = existing.copyWith(status: ZfaWalStatus.committed);
-_journal[recordId] = committed;
 await _append('wal', 'upsert', recordId, committed.toWire());
+_journal[recordId] = committed;
 '''),
     ),
     Method(
@@ -742,10 +776,21 @@ final doomed = _journal.values
     .where((r) => r.sequence <= sequenceNumber)
     .map((r) => r.recordId)
     .toList();
+final removed = <String, ZfaWalRecord>{};
 for (final recordId in doomed) {
-  _journal.remove(recordId);
+  final record = _journal.remove(recordId);
+  if (record != null) {
+    removed[recordId] = record;
+  }
 }
-await _rewrite();
+try {
+  await _rewrite();
+} on Object {
+  // The rewrite is the durable half: a failure restores the in-memory entries
+  // so RAM never claims a compaction the file does not hold.
+  _journal.addAll(removed);
+  rethrow;
+}
 '''),
     ),
     Method(
@@ -780,6 +825,7 @@ await _rewrite();
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('entry', 'ZfaOutboxEntry'))
         ..body = Code('''
+await _append('out', 'upsert', entry.entryId, entry.toWire());
 final previous = _outbox[entry.entryId];
 if (previous != null) {
   _dropOutboxKey(previous);
@@ -787,7 +833,6 @@ if (previous != null) {
 _outbox[entry.entryId] = entry;
 _delivered.remove(entry.entryId);
 _indexOutboxEntry(entry);
-await _append('out', 'upsert', entry.entryId, entry.toWire());
 '''),
     ),
     Method(
@@ -865,9 +910,10 @@ return List<ZfaOutboxEntry>.unmodifiable(
         ..requiredParameters.add(_param('entryId', 'String'))
         ..body = Code('''
 final entry = _outbox[entryId];
-if (entry == null || !_delivered.add(entryId)) return;
-_dropOutboxKey(entry);
+if (entry == null || _delivered.contains(entryId)) return;
 await _append('out', 'deliver', entryId, const <String, Object?>{});
+_delivered.add(entryId);
+_dropOutboxKey(entry);
 '''),
     ),
     Method(
@@ -909,8 +955,8 @@ for (final entryId in entryIds) {
     nextRetryAtMillis: nextRetryAtMillis,
     lastError: lastError,
   );
-  _outbox[entryId] = stamped;
   await _append('out', 'upsert', entryId, stamped.toWire());
+  _outbox[entryId] = stamped;
 }
 '''),
     ),
@@ -921,9 +967,21 @@ for (final entryId in entryIds) {
         ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..body = Code('''
+final removed = <String, ZfaOutboxEntry>{
+  for (final id in _delivered)
+    if (_outbox[id] case final entry?) id: entry,
+};
 _outbox.removeWhere((id, _) => _delivered.contains(id));
 _delivered.clear();
-await _rewrite();
+try {
+  await _rewrite();
+} on Object {
+  // The rewrite is the durable half: a failure restores the in-memory entries
+  // so RAM never claims a compaction the file does not hold.
+  _outbox.addAll(removed);
+  _delivered.addAll(removed.keys);
+  rethrow;
+}
 '''),
     ),
     ..._cursorMethods(),
@@ -969,13 +1027,13 @@ await _rewrite();
           'of the call returning.',
         )
         ..body = Code('''
-_cursor = cursor;
 await _append(
   'cursor',
   'save',
   _cursorRecordId,
   <String, Object?>{'cursor': cursor},
 );
+_cursor = cursor;
 '''),
     ),
     Method(
@@ -988,8 +1046,8 @@ await _append(
           'remote state.',
         )
         ..body = Code('''
-_cursor = null;
 await _append('cursor', 'clear', _cursorRecordId, const <String, Object?>{});
+_cursor = null;
 '''),
     ),
   ];
@@ -1003,6 +1061,7 @@ await _append('cursor', 'clear', _cursorRecordId, const <String, Object?>{});
     _replayMethod(backend),
     _rewriteMethod(backend),
     if (backend == DurableStorageBackend.sqlite) _createTablesMethod(),
+    if (backend == DurableStorageBackend.sqlite) _migrateMethod(),
     if (backend == DurableStorageBackend.sqlite) _decodeWireMethod(),
     if (backend == DurableStorageBackend.jsonl) _readLinesMethod(),
     _applyMethod(),
@@ -1013,8 +1072,35 @@ await _append('cursor', 'clear', _cursorRecordId, const <String, Object?>{});
     _noteTerminalMethod(),
     _journalOrderedMethod(),
     _checkpointKeyMethod(),
-    _pidAliveMethod(),
   ];
+
+  /// Runs the SQLite schema migrations this build knows, forward only.
+  ///
+  /// `PRAGMA user_version` is the schema's own version stamp: a file written
+  /// by a newer build is refused (a downgrade would drop columns a newer
+  /// reader depends on), and an older one is brought up by the idempotent
+  /// table creation before the stamp advances.
+  Method _migrateMethod() => Method(
+    (m) => m
+      ..name = '_migrate'
+      ..returns = refer('void')
+      ..body = Code(r'''
+final current = _db.select('PRAGMA user_version;').first.columnAt(0) as int;
+if (current > _schemaVersion) {
+  throw AppFailure.storage(
+    message:
+        'SqliteDurableStorage.open refused: the database schema is newer '
+        '(${current.toString()}) than this build (${_schemaVersion.toString()}) '
+        '--> fix: upgrade the application; never downgrade the file.',
+    code: 'storage.schema_newer',
+  );
+}
+if (current < _schemaVersion) {
+  _createTables();
+  _db.execute('PRAGMA user_version = ${_schemaVersion.toString()};');
+}
+'''),
+  );
 
   /// The schema: one table per durability interface, each holding the latest
   /// committed wire record per id. `outbox` carries the delivered flag the
@@ -1622,33 +1708,6 @@ return records;
       ])
       ..body = Code("return '\$taskId|\$phaseIndex';"),
   );
-
-  Method _pidAliveMethod() => Method(
-    (m) => m
-      ..name = '_pidAlive'
-      ..returns = refer('bool')
-      ..static = true
-      ..requiredParameters.add(_param('pid', 'int'))
-      // `kill -0 <pid>` does not throw for a dead pid: it is a successful
-      // spawn that EXITS 1. A thrown ProcessException only means the `kill`
-      // binary itself could not run, so liveness is the exit code — reading
-      // "no exception" as "alive" would report every dead pid as alive and
-      // a crashed process's lock would never be reclaimed.
-      //
-      // The emitted body is Dart for the LAYER 3 package, which owns its own
-      // process call: this is emitted text, not a spawn this package makes.
-      // The seam scan in test/core/no_jit_zfa_spawn_scan_test.dart reads calls
-      // through the AST, so a template string is deliberately not flagged.
-      ..body = Code('''
-try {
-  final probe = Process.runSync('kill', <String>['-0', '\$pid']);
-  return probe.exitCode == 0;
-} on ProcessException {
-  return false;
-}
-'''),
-  );
-
   // ---------------------------------------------------------------------------
   // Shared builders
   // ---------------------------------------------------------------------------
