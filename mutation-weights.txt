@@ -115,6 +115,7 @@ lib/src/plugins/migrate/v7_to_v8_rewrites.dart 25
 lib/src/plugins/mock/mock_plugin.dart 40
 lib/src/plugins/module/module_plugin.dart 12
 lib/src/plugins/package/package_plugin.dart 11
+lib/src/plugins/platform/platform_method_channel.dart 10
 lib/src/plugins/platform/platform_plugin.dart 19
 lib/src/plugins/presentation_test/presentation_matrix_spec.dart 8
 lib/src/plugins/presentation_test/presentation_matrix_test_emitter.dart 20
