@@ -47,7 +47,7 @@ class IntrospectionException implements Exception {
   final int? statusCode;
 
   /// Raw GraphQL error objects reported by the server, if any.
-  final List<Map<String, dynamic>>? graphqlErrors;
+  final List<Map<String, Object?>>? graphqlErrors;
 
   @override
   String toString() => 'IntrospectionException: $message';
@@ -176,7 +176,7 @@ fragment FullType on __Type {
   /// statuses, malformed JSON, server-reported GraphQL errors (message +
   /// path), missing `data`/`__schema`, missing query root, and unknown or
   /// unnamed type kinds.
-  Future<Map<String, dynamic>> fetch(
+  Future<Map<String, Object?>> fetch(
     Uri endpoint, {
     Map<String, String>? headers,
   }) async {
@@ -200,9 +200,9 @@ fragment FullType on __Type {
       );
     }
 
-    final Map<String, dynamic> body;
+    final Map<String, Object?> body;
     try {
-      body = jsonDecode(response.body) as Map<String, dynamic>;
+      body = jsonDecode(response.body) as Map<String, Object?>;
     } on FormatException catch (e) {
       throw IntrospectionException(
         'Endpoint $endpoint returned a non-JSON body '
@@ -216,7 +216,7 @@ fragment FullType on __Type {
     if (rawErrors is List && rawErrors.isNotEmpty) {
       final errors = [
         for (final e in rawErrors)
-          if (e is Map<String, dynamic>) e,
+          if (e is Map<String, Object?>) e,
       ];
       if (errors.isNotEmpty) {
         final first = errors.first;
@@ -232,7 +232,7 @@ fragment FullType on __Type {
     }
 
     final data = body['data'];
-    if (data is! Map<String, dynamic>) {
+    if (data is! Map<String, Object?>) {
       throw IntrospectionException(
         'Introspection response has no data object '
         '(body: ${_truncate(jsonEncode(body))}).',
@@ -240,7 +240,7 @@ fragment FullType on __Type {
     }
 
     final schema = data['__schema'];
-    if (schema is! Map<String, dynamic>) {
+    if (schema is! Map<String, Object?>) {
       throw IntrospectionException(
         'Introspection response has no __schema object. The endpoint may '
         'have introspection disabled, or it may not be a GraphQL endpoint.',
@@ -248,7 +248,7 @@ fragment FullType on __Type {
     }
 
     final queryType = schema['queryType'];
-    if (queryType is! Map<String, dynamic>) {
+    if (queryType is! Map<String, Object?>) {
       throw IntrospectionException(
         'Introspection result has no query root type (__schema.queryType '
         'is null). A GraphQL schema must define a Query type.',
@@ -268,14 +268,14 @@ fragment FullType on __Type {
 
   /// Validates that every type entry has a known kind and, for named kinds,
   /// a non-empty name. Names the type that failed.
-  void _validateTypes(dynamic types) {
+  void _validateTypes(Object? types) {
     if (types is! List) {
       throw IntrospectionException(
         'Introspection result __schema.types is missing or not a list.',
       );
     }
     for (final entry in types) {
-      if (entry is! Map<String, dynamic>) {
+      if (entry is! Map<String, Object?>) {
         throw IntrospectionException(
           'Introspection result contains a non-object type entry: $entry.',
         );
@@ -300,7 +300,7 @@ fragment FullType on __Type {
   /// Formats a GraphQL error path (`['__schema', 'types', 'Product',
   /// 'fields', 'ghost']`) into a compact location (`Product.fields.ghost`),
   /// dropping the mechanical `__schema` prefix.
-  static String _formatPath(dynamic path) {
+  static String _formatPath(Object? path) {
     if (path is! List) return '';
     final segments = path.map((s) => s.toString()).toList();
     if (segments.isNotEmpty && segments.first == '__schema') {

@@ -329,7 +329,7 @@ class _StdioPluginTransport implements PluginTransport {
     _process = null;
     try {
       await process.closeStdin();
-    } catch (_) {
+    } on Object catch (_) {
       // The process may already be gone; nothing to close.
     }
     // Bounded wait: a plugin that ignores stdin EOF must not hang the finally.
@@ -341,7 +341,7 @@ class _StdioPluginTransport implements PluginTransport {
           return process.exitCode;
         },
       );
-    } catch (_) {
+    } on Object catch (_) {
       // Best-effort teardown; never let close() throw.
     }
   }
