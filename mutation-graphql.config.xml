@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   mutation_test configuration for the GraphQL subsystem (issue #43 /
-  ZCG-009). Scope is lib/src/graphql/** — introspection, SDL printer,
-  schema parser, cache, breaking-change differ, mapping and the v8 Zorphy
-  emitters. The graded report feeds:
+  ZCG-009). Scope is the GraphQL sources not already owned by
+  mutation-scope.xml (the pull-request gate) or mutation-scope-exempt.txt:
+  introspection, the SDL printer, the schema parser, the cache, the
+  breaking-change differ, the type mapping and the error-mapping config. Every
+  file is listed literally: a `*` glob (or a `<target>` directory) lets a new
+  file enter the sweep without a line changing in any diff (AGENTS.md rule
+  13). The graded report feeds:
 
       dart run tool/mutation_gate.dart
 
@@ -12,15 +16,14 @@
 -->
 <mutations version="1.2">
   <files>
-    <file>lib/src/graphql/types/*.dart</file>
-    <file>lib/src/graphql/schema/*.dart</file>
-    <file>lib/src/graphql/sdl/*.dart</file>
-    <file>lib/src/graphql/diff/*.dart</file>
-    <file>lib/src/graphql/mapping/*.dart</file>
-    <file>lib/src/graphql/introspection/*.dart</file>
-    <file>lib/src/graphql/cache/*.dart</file>
-    <file>lib/src/graphql/document/*.dart</file>
-    <file>lib/src/graphql/codegen/*.dart</file>
+    <file>lib/src/graphql/cache/schema_cache.dart</file>
+    <file>lib/src/graphql/codegen/error_mapping_config.dart</file>
+    <file>lib/src/graphql/diff/schema_diff.dart</file>
+    <file>lib/src/graphql/introspection/introspection_client.dart</file>
+    <file>lib/src/graphql/mapping/dart_type_namer.dart</file>
+    <file>lib/src/graphql/mapping/type_mapper.dart</file>
+    <file>lib/src/graphql/schema/schema_parser.dart</file>
+    <file>lib/src/graphql/sdl/sdl_printer.dart</file>
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory="." timeout="120">dart test -j 2 test/graphql/</command>
