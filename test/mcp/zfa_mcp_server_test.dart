@@ -301,6 +301,16 @@ void main() {
         'zfa_generate_usecase',
         'zfa_generate_bootstrap',
         'zfa_proof_check',
+        'zfa_make',
+        'zfa_build',
+        'zfa_skin_vocabulary',
+        'zfa_entity_create',
+        'zfa_service_create',
+        'zfa_provider_create',
+        'zfa_proof_verify',
+        'zfa_mutation_gate',
+        'xray_tree',
+        'xray_diff',
       ]);
       // Every tool past the catalog carries an object schema with properties.
       for (final tool in tools.skip(1)) {
@@ -317,6 +327,9 @@ void main() {
         'xray_dispatch_intent',
         'zfa_generate_usecase',
         'zuraffa_make',
+        'zfa_entity_create',
+        'zfa_service_create',
+        'zfa_provider_create',
       };
       for (final tool in tools.skip(1)) {
         final schema = tool['inputSchema'] as Map<String, Object?>;
@@ -448,7 +461,8 @@ void main() {
       expect(result['isError'], true);
       final text =
           ((result['content'] as List).single as Map)['text'] as String;
-      expect(text, contains('"store"'));
+      final decoded = jsonDecode(text) as Map<String, Object?>;
+      expect(decoded['error'], contains('"store"'));
     });
   });
 }

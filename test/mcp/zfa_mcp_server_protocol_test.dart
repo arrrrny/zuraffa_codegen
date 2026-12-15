@@ -219,7 +219,7 @@ void main() {
     });
   });
 
-  group('bin/zfa_mcp.dart round-trip (#161)', () {
+  group('bin/zfa.dart mcp round-trip (#161)', () {
     test(
       'initialize then tools/list then tools/call over real stdio',
       () async {
@@ -260,7 +260,7 @@ void main() {
   });
 }
 
-/// Drives `bin/zfa_mcp.dart` as a real process, one JSON-RPC message per line.
+/// Drives `zfa mcp` as a real process, one JSON-RPC message per line.
 ///
 /// The in-process tests above never cross the entrypoint, so this is the
 /// positive control: it pins that the binary wires [serve] to real stdin and
@@ -271,7 +271,8 @@ Future<List<String>> _runMcpEntrypoint(
 }) async {
   final process = await Process.start(Platform.resolvedExecutable, [
     'run',
-    p.join('bin', 'zfa_mcp.dart'),
+    p.join('bin', 'zfa.dart'),
+    'mcp',
   ], workingDirectory: p.current);
   final replies = <String>[];
   final stderrLines = <String>[];
@@ -301,7 +302,7 @@ Future<List<String>> _runMcpEntrypoint(
     await answered.future.timeout(const Duration(minutes: 3));
   } on TimeoutException {
     fail(
-      'bin/zfa_mcp.dart answered ${replies.length} of $expected messages; '
+      'bin/zfa.dart mcp answered ${replies.length} of $expected messages; '
       'stderr: ${stderrLines.join(' | ')}',
     );
   } finally {

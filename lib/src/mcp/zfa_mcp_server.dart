@@ -1,5 +1,8 @@
-/// The `zuraffa_catalog` MCP tool: a stdio JSON-RPC server that exposes the
-/// generator's full symbol set for agent discovery (issue #60).
+/// The one MCP server: a JSON-RPC 2.0 surface over stdio (and Streamable
+/// HTTP/SSE through [handleHttp]) that exposes the generator's full symbol set
+/// for agent discovery (issue #60), its durable-runtime tools (#79), the live
+/// X-Ray bridge (#63), and the capability groups that used to live in a second
+/// server class (#46, #736). `zfa mcp` is the entrypoint.
 ///
 /// The server speaks the Model Context Protocol over stdio: one JSON-RPC 2.0
 /// message per line. It advertises a single tool, `zuraffa_catalog`, whose
@@ -51,6 +54,10 @@ import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/make/make_runner.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
+import 'package:zuraffa_codegen/src/mcp/capabilities/arch_capability.dart';
+import 'package:zuraffa_codegen/src/mcp/capabilities/code_capability.dart';
+import 'package:zuraffa_codegen/src/mcp/capabilities/test_capability.dart';
+import 'package:zuraffa_codegen/src/mcp/capabilities/xray_capability.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 import 'package:zuraffa_codegen/src/proof/proof_diagnostic.dart';
@@ -87,15 +94,35 @@ class ZfaMcpServer {
     PluginRegistry? registry,
     XrayVmBridge? xray,
     Directory? workingDirectory,
+    List<McpCapability>? capabilities,
   }) : _registry = registry ?? zfaDefaultRegistry(),
        _xray = xray,
-       _workingDirectory = workingDirectory ?? Directory.current;
+       _workingDirectory = workingDirectory ?? Directory.current,
+       _capabilities =
+           capabilities ??
+           [
+             ArchCapability(registry: registry),
+             CodeCapability(),
+             TestCapability(),
+             XrayCapability(bridge: xray),
+           ] {
+    for (final capability in _capabilities) {
+      for (final tool in capability.tools) {
+        final name = tool['name'];
+        if (name is String) _byTool[name] = capability;
+      }
+    }
+  }
 
   final PluginRegistry _registry;
   final XrayVmBridge? _xray;
 
   /// The directory a relative `outputPath` / `projectPath` resolves against.
   final Directory _workingDirectory;
+
+  /// The cohesive tool groups merged into this one server.
+  final List<McpCapability> _capabilities;
+  final Map<String, McpCapability> _byTool = <String, McpCapability>{};
 
   /// Releases the X-Ray transport this server owns, if any. [serve] calls it
   /// when the session ends so the VM service socket does not outlive it.
@@ -169,6 +196,52 @@ class ZfaMcpServer {
     }
   }
 
+  /// Handles one raw JSON line, decoding it first.
+  ///
+  /// A line that is not valid JSON gets a parse error with a null id; a line
+  /// that is valid JSON but not an object gets `-32600 Invalid Request`. This
+  /// is the one entry point both transports share, so stdio and HTTP cannot
+  /// drift on malformed input.
+  Future<Map<String, Object?>?> handleRaw(String line) async {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(line);
+    } on FormatException catch (error) {
+      return _error(null, -32700, 'parse error: $error');
+    }
+    if (decoded is! Map<String, Object?>) {
+      return _error(
+        null,
+        _JsonRpcError.invalidRequest,
+        'invalid request: expected a JSON object',
+      );
+    }
+    return handle(decoded);
+  }
+
+  /// Every tool this server advertises: its own durable/catalog/X-Ray set
+  /// first, then each capability's tools that it does not already own (the
+  /// X-Ray store/intent pair exists in both, and the server's own handler is
+  /// the one that answers it).
+  List<Map<String, Object?>> _allTools() {
+    final own = <Map<String, Object?>>[
+      _catalogToolDescriptor(),
+      _makeToolDescriptor(),
+      _xrayStoreToolDescriptor(),
+      _xrayIntentToolDescriptor(),
+      _generateUseCaseToolDescriptor(),
+      _generateBootstrapToolDescriptor(),
+      _proofCheckToolDescriptor(),
+    ];
+    final names = <Object?>{for (final tool in own) tool['name']};
+    return [
+      ...own,
+      for (final capability in _capabilities)
+        for (final tool in capability.tools)
+          if (!names.contains(tool['name'])) tool,
+    ];
+  }
+
   /// Routes one validated request to its handler.
   Future<Map<String, Object?>> _dispatch(
     Object? id,
@@ -179,17 +252,7 @@ class ZfaMcpServer {
       case 'initialize':
         return _result(id, _initializeResult(message['params']));
       case 'tools/list':
-        return _result(id, {
-          'tools': [
-            _catalogToolDescriptor(),
-            _makeToolDescriptor(),
-            _xrayStoreToolDescriptor(),
-            _xrayIntentToolDescriptor(),
-            _generateUseCaseToolDescriptor(),
-            _generateBootstrapToolDescriptor(),
-            _proofCheckToolDescriptor(),
-          ],
-        });
+        return _result(id, {'tools': _allTools()});
       case 'tools/call':
         return _callTool(id, message['params']);
       default:
@@ -240,8 +303,53 @@ class ZfaMcpServer {
       case 'zfa_proof_check':
         return _callProofCheck(id, params?['arguments']);
       default:
-        return _result(id, _toolError('unknown tool "$name"'));
+        final capability = name is String ? _byTool[name] : null;
+        if (capability == null) {
+          return _result(id, _toolError('unknown tool "$name"'));
+        }
+        return _callCapability(
+          id,
+          capability,
+          name as String,
+          params?['arguments'],
+        );
     }
+  }
+
+  /// Answers one tool owned by a merged capability, with the same
+  /// error-to-`isError` rendering the server gives its own handlers.
+  Future<Map<String, Object?>> _callCapability(
+    Object? id,
+    McpCapability capability,
+    String name,
+    Object? rawArguments,
+  ) async {
+    final arguments = rawArguments is Map<String, Object?>
+        ? rawArguments
+        : const <String, Object?>{};
+    Object? payload;
+    var isError = false;
+    try {
+      payload = await capability.call(name, arguments);
+      if (payload is Map<String, Object?> && payload['isError'] == true) {
+        isError = true;
+      }
+    } on ZfaMisuseError catch (error) {
+      payload = {'error': error.toString()};
+      isError = true;
+    } on ArgumentError catch (error) {
+      payload = {'error': error.message};
+      isError = true;
+    } on FormatException catch (error) {
+      payload = {'error': 'invalid arguments: ${error.message}'};
+      isError = true;
+    }
+    return _result(id, {
+      'content': [
+        {'type': 'text', 'text': jsonEncode(payload)},
+      ],
+      'isError': isError,
+    });
   }
 
   Map<String, Object?> _callCatalog(Object? id, Object? rawArguments) {
@@ -1237,9 +1345,14 @@ class ZfaMcpServer {
     'error': {'code': code, 'message': message},
   };
 
+  /// One tool failure, in the same machine-readable shape every merged
+  /// capability answers: the message JSON-encoded under `error`.
   static Map<String, Object?> _toolError(String message) => {
     'content': [
-      {'type': 'text', 'text': message},
+      {
+        'type': 'text',
+        'text': jsonEncode({'error': message, 'isError': true}),
+      },
     ],
     'isError': true,
   };
@@ -1334,6 +1447,20 @@ Future<void> serve({
   } finally {
     await theServer.close();
   }
+}
+
+/// Handles one Streamable-HTTP/SSE POST body, returning the JSON text to send
+/// back, or `null` for a notification (an empty body MUST NOT be answered).
+///
+/// This is the HTTP/SSE transport's per-request handler: it carries the same
+/// decode/dispatch/encode path as [serve], so the two transports answer the
+/// same request with byte-identical JSON. A real server reads the request
+/// body, calls this, and writes the returned text as `application/json` (or,
+/// for a streaming client, one `text/event-stream` `data:` frame per
+/// response).
+Future<String?> handleHttp(ZfaMcpServer server, String body) async {
+  final response = await server.handleRaw(body);
+  return response == null ? null : jsonEncode(response);
 }
 
 /// A JSON-RPC error envelope carrying a null id — the shape every failure

@@ -7,6 +7,7 @@ lib/src/app/pubspec_merge.dart 67
 lib/src/app/zfa_json.dart 48
 lib/src/cli/app_command.dart 55
 lib/src/cli/catalog_command.dart 6
+lib/src/cli/mcp_command.dart 9
 lib/src/cli/exit_protocol.dart 3
 lib/src/cli/process_manager.dart 4
 lib/src/cli/proof_header_skew.dart 21

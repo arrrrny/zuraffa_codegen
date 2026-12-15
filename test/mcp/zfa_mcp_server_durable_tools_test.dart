@@ -68,6 +68,16 @@ void main() {
           'zfa_generate_usecase',
           'zfa_generate_bootstrap',
           'zfa_proof_check',
+          'zfa_make',
+          'zfa_build',
+          'zfa_skin_vocabulary',
+          'zfa_entity_create',
+          'zfa_service_create',
+          'zfa_provider_create',
+          'zfa_proof_verify',
+          'zfa_mutation_gate',
+          'xray_tree',
+          'xray_diff',
         ]);
       },
     );
