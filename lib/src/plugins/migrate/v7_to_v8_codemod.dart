@@ -234,7 +234,26 @@ final class V7ToV8Codemod {
   /// edit owns the region.
   static String _apply(String source, List<V7ToV8Edit> edits) {
     if (edits.isEmpty) return source;
-    final ordered = List<V7ToV8Edit>.of(edits)
+    final unique = <V7ToV8Edit>[];
+    final seen = <String>{};
+    for (final edit in edits) {
+      if (seen.add('${edit.offset}:${edit.length}')) unique.add(edit);
+    }
+    // Keep the outermost span: an edit strictly inside a longer one is dropped
+    // here, so the outer edit owns the region (a second migration pass, which
+    // the command's drift exit invites, completes the inner rewrite).
+    final outer = <V7ToV8Edit>[
+      for (final edit in unique)
+        if (edit.length == 0 ||
+            !unique.any(
+              (other) =>
+                  other.length > edit.length &&
+                  other.offset <= edit.offset &&
+                  other.end >= edit.end,
+            ))
+          edit,
+    ];
+    final ordered = outer
       ..sort((a, b) {
         final byOffset = b.offset.compareTo(a.offset);
         return byOffset != 0 ? byOffset : b.length.compareTo(a.length);
@@ -311,7 +330,24 @@ final class _V7ToV8Visitor extends RecursiveAstVisitor<void> {
         'import "package:provider/provider.dart" (v7 reactivity)',
       );
     }
-    if (providerImport != null && _providerFlagged == 0) {
+    // `_providerFlagged` only counts the shapes this visitor knows; a provider
+    // API it does not (`MultiProvider`, `ProxyProvider2`, `Consumer3`, …)
+    // would otherwise lose the import and stop compiling with no report.
+    final residualProviderSymbols =
+        providerImport != null && _providerFlagged == 0
+        ? _residualProviderSymbols()
+        : const <String>[];
+    if (residualProviderSymbols.isNotEmpty) {
+      _diagnose(
+        BoundaryRule.v7Locator,
+        providerImport!.offset,
+        'import "package:provider/provider.dart" still backs '
+        '${residualProviderSymbols.join(', ')}',
+      );
+    }
+    if (providerImport != null &&
+        _providerFlagged == 0 &&
+        residualProviderSymbols.isEmpty) {
       final keep = _usesZfaScope && !_hasZfaFlutterImport;
       edits.add(
         V7ToV8Edit(
@@ -343,6 +379,21 @@ final class _V7ToV8Visitor extends RecursiveAstVisitor<void> {
   }
 
   int _lineOf(int offset) => lineInfo.getLocation(offset).lineNumber;
+
+  /// The provider API names the rewritten source still references, sorted.
+  ///
+  /// The rewrites are applied to a copy of the source and the result is
+  /// re-parsed: a symbol that survived an edit is exactly what keeps the
+  /// provider import alive. An unparseable result keeps it too — nothing can
+  /// be proven gone from a file that does not parse.
+  List<String> _residualProviderSymbols() {
+    final migrated = V7ToV8Codemod._apply(source, _edits);
+    final parsed = parseString(content: migrated, throwIfDiagnostics: false);
+    if (parsed.errors.isNotEmpty) return const <String>['<unparseable source>'];
+    final collector = _ProviderSymbolCollector();
+    parsed.unit.accept(collector);
+    return collector.names.toList()..sort();
+  }
 
   void _diagnose(BoundaryRule rule, int offset, String message) {
     final location = lineInfo.getLocation(offset);

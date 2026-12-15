@@ -132,6 +132,15 @@ extension _V7ToV8Rewrites on _V7ToV8Visitor {
   }
 
   void _migrateContextMember(MethodInvocation node, String method) {
+    if (method == 'select') {
+      _providerFlagged++;
+      _diagnose(
+        BoundaryRule.v7Locator,
+        node.offset,
+        'context.select has no mechanical v8 equivalent',
+      );
+      return;
+    }
     if (method != 'watch' && method != 'read') return;
     final typeArguments = node.typeArguments?.arguments;
     if (typeArguments == null || typeArguments.length != 1) {
@@ -225,9 +234,16 @@ extension _V7ToV8Rewrites on _V7ToV8Visitor {
       final parameter = callback.parameters!.parameters.single;
       final parameterName = parameter.name?.lexeme;
       final functionBody = callback.body;
-      final body = functionBody is ExpressionFunctionBody
-          ? functionBody.expression
-          : functionBody;
+      if (functionBody is! ExpressionFunctionBody) {
+        _providerFlagged++;
+        _diagnose(
+          BoundaryRule.v7Locator,
+          node.offset,
+          'Provider(create:) has a block body; ZfaScope takes a value',
+        );
+        return;
+      }
+      final body = functionBody.expression;
       if (parameterName != null &&
           parameterName != '_' &&
           _mentions(body, parameterName)) {
@@ -319,6 +335,38 @@ final class _TokenReceiverCollector extends RecursiveAstVisitor<void> {
 
   static bool _isTokenName(String name) =>
       name == 'CancelToken' || name == 'CancellationToken';
+}
+
+/// The provider package's exported API names (a trailing digit covers the
+/// numbered variants: `ProxyProvider2`, `Consumer3`, `Selector0`, …).
+///
+/// [ChangeNotifier] and [ValueNotifier] are Flutter's, not provider's, so they
+/// stay out: the visitor reports them itself.
+final RegExp _providerSymbol = RegExp(
+  r'^(?:Provider|MultiProvider|InheritedProvider|DeferredInheritedProvider|'
+  r'ListenableProvider|ListenableProxyProvider|ValueListenableProvider|'
+  r'FutureProvider|StreamProvider|ProxyProvider|ChangeNotifierProvider|'
+  r'ChangeNotifierProxyProvider|Consumer|Selector|ProviderNotFoundException|'
+  r'ProviderNullException|InheritedContext|ProviderBinding|'
+  r'ReassembleHandler|ProviderBuilder|ProxyProviderBuilder)\d*$',
+);
+
+/// Collects every provider API name the migrated source still references.
+final class _ProviderSymbolCollector extends RecursiveAstVisitor<void> {
+  final Set<String> names = <String>{};
+
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    if (_providerSymbol.hasMatch(node.name)) names.add(node.name);
+    super.visitSimpleIdentifier(node);
+  }
+
+  @override
+  void visitNamedType(NamedType node) {
+    final name = node.name.lexeme;
+    if (_providerSymbol.hasMatch(name)) names.add(name);
+    super.visitNamedType(node);
+  }
 }
 
 /// Whether an identifier named [name] appears under the visited node.

@@ -88,5 +88,61 @@ Widget build() => Provider<ClockService>(
         contains('ZFA016'),
       );
     });
+
+    test('a block-bodied create callback is reported, never spliced', () {
+      const source = '''
+Widget build() => Provider<ClockService>(
+  create: (_) {
+    return SystemClock();
+  },
+  child: const SizedBox.shrink(),
+);
+''';
+      final result = migrate(source);
+
+      expect(result.output, source);
+      expect(
+        result.diagnostics.map((diagnostic) => diagnostic.message),
+        contains(contains('block body')),
+      );
+    });
+
+    test('a multi-statement create callback is reported too', () {
+      const source = '''
+Widget build() => Provider<ClockService>(
+  create: (_) {
+    final clock = SystemClock();
+    return clock;
+  },
+  child: const SizedBox.shrink(),
+);
+''';
+      final result = migrate(source);
+
+      expect(result.output, source);
+      expect(
+        result.diagnostics.map((diagnostic) => diagnostic.code),
+        contains('ZFA016'),
+      );
+    });
+
+    test('a context.select is reported as unmigrated provider API', () {
+      const source = '''
+import 'package:provider/provider.dart';
+
+Widget build(BuildContext context) =>
+    Text(context.select<ClockService, String>((clock) => clock.name));
+''';
+      final result = migrate(source);
+
+      expect(
+        result.output,
+        contains("import 'package:provider/provider.dart';"),
+      );
+      expect(
+        result.diagnostics.map((diagnostic) => diagnostic.code),
+        contains('ZFA016'),
+      );
+    });
   });
 }

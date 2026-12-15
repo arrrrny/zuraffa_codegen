@@ -169,6 +169,39 @@ Widget build() => Provider<ClockService>(
       );
     });
 
+    test('an untracked provider API keeps the provider import', () {
+      const source = '''
+import 'package:provider/provider.dart';
+
+Widget build(Widget child) =>
+    MultiProvider(providers: const <SingleChildWidget>[], child: child);
+''';
+      final result = migrate(source);
+
+      expect(
+        result.output,
+        contains("import 'package:provider/provider.dart';"),
+      );
+      expect(codes(result), contains('ZFA016'));
+      expect(
+        result.diagnostics.map((diagnostic) => diagnostic.message).join('\n'),
+        contains('MultiProvider'),
+      );
+    });
+
+    test('a nested span resolves to the outer edit, not the inner one', () {
+      const source = '''
+import 'package:provider/provider.dart';
+
+Widget build(Widget child) =>
+    Provider<CancelToken>(value: CancelToken(), child: child);
+''';
+      final result = migrate(source);
+
+      expect(result.output, contains('ZfaScope<CancelToken>'));
+      expect(result.output, isNot(contains('Provider<')));
+    });
+
     test('flags a create callback that uses its BuildContext', () {
       const source = '''
 import 'package:provider/provider.dart';

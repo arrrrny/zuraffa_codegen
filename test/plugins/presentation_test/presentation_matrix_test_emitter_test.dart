@@ -73,6 +73,18 @@ void main() {
       expect(source, contains('_textByContractId'));
       expect(source, contains('does not expose'));
       expect(source, contains('getSemantics'));
+      expect(source, contains('tester.ensureSemantics()'));
+      expect(source, contains('semanticsHandle.dispose'));
+    });
+
+    test('imports dart:ui only when a golden scenario is emitted', () {
+      expect(emit(), isNot(contains("import 'dart:ui'")));
+      expect(
+        emitter.emit(
+          const PresentationMatrixSpec(test: presentation, goldens: true),
+        ),
+        contains("import 'dart:ui' as ui;"),
+      );
     });
 
     test('emits no golden scenario unless asked', () {

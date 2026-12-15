@@ -31,7 +31,7 @@ final class PresentationMatrixTestEmitter {
           ..directives.addAll([
             Directive.import('dart:convert'),
             Directive.import('dart:io'),
-            Directive.import('dart:ui', as: 'ui'),
+            if (spec.goldens) Directive.import('dart:ui', as: 'ui'),
             Directive.import('package:flutter/rendering.dart'),
             Directive.import('package:flutter/widgets.dart'),
             Directive.import('package:flutter_test/flutter_test.dart'),
@@ -258,6 +258,8 @@ void main() {
       });
 
       testWidgets('exposes its text to the screen reader', (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        addTearDown(semanticsHandle.dispose);
         _sizeView(tester, cell.size);
         await _pumpWorkspace(
           tester,
