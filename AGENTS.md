@@ -152,4 +152,4 @@ The receipt phases (`ProofChainRunner`, `lib/src/proof/proof_chain_runner.dart`)
 **`--strict` promotes exactly one rule, `ZFA009`.** `--json` prints the `ProofReport.toJson()` wire form on stdout and nothing on stderr, so a CI log is one `jsonDecode` away from the verdict; `test/cli/proof_subprocess_test.dart` pins that contract through the real `bin/zfa.dart`. The wire form carries `summary` (errors / warnings / total) and `byCode` (per-`ZFA0NN` counts, ordered by code) so a consumer gates on `exitCode == 0` and names what failed without walking the diagnostic list.
 
 ## Version policy (prerelease-first)
-`zorphy: ^3.0.3` (and `zorphy_annotation: ^3.0.3`) and `zuraffa_core: ^8.0.0-dev.N` only. Never `^2.x` / `^7.x`. Publishes on the `8.0.0-dev.N` line through `arrrrny/zuraffa#2257`, version-locked with `zuraffa_core` and `zuraffa`.
+`zorphy` and `zorphy_annotation` on the current `3.x` line pinned in `pubspec.yaml` (and mirrored by `lib/src/version.dart`), and `zuraffa_core: ^8.0.0-dev.N` only. Never `^2.x` / `^7.x`. Publishes on the `8.0.0-dev.N` line through `arrrrny/zuraffa#2257`, version-locked with `zuraffa_core` and `zuraffa`.

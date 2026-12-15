@@ -13,9 +13,9 @@ dependencies:
   zuraffa: ^8.0.0-dev.31
   zuraffa_core: ^8.0.0-dev.31
   sqlite3: ^3.0.0
-  zorphy: ^3.3.3
-  zorphy_annotation: ^3.3.3
+  zorphy_annotation: ^3.9.1
 dev_dependencies:
+  zorphy: ^3.9.1
   build_runner: ^2.17.1
   lints: ^6.1.0
   test: ^1.32.0
@@ -58,14 +58,33 @@ flutter:
       expect(dependencies['zorphy_annotation'], '^3.6.0');
       // What the composition needs and the tree lacks is added.
       expect(dependencies['sqlite3'], '^3.0.0');
-      expect(dependencies['zorphy'], '^3.3.3');
+      // The builder is dev-time only (issue #733): merging never adds it to
+      // the runtime dependencies.
+      expect(dependencies.containsKey('zorphy'), isFalse);
 
       final devDependencies = doc['dev_dependencies'] as YamlMap;
+      expect(devDependencies['zorphy'], '^3.9.1');
       expect(devDependencies['flutter_test'], containsPair('sdk', 'flutter'));
       expect(devDependencies['build_runner'], '^2.17.1');
       expect(devDependencies['lints'], '^6.1.0');
       expect((doc['flutter'] as YamlMap)['uses-material-design'], isTrue);
       expect(doc['name'], 'demo_app');
+    });
+
+    test('an existing zorphy pin stays where the operator declared it', () {
+      // A runtime `zorphy` an app already declares is the operator's pin:
+      // merging adds the dev-time builder but never moves or replaces it.
+      const existing = '''
+name: legacy
+dependencies:
+  zorphy: ^3.3.3
+''';
+
+      final merged = mergeAppPubspec(existing: existing, composed: _composed);
+      final doc = _doc(merged);
+
+      expect((doc['dependencies'] as YamlMap)['zorphy'], '^3.3.3');
+      expect((doc['dev_dependencies'] as YamlMap)['zorphy'], '^3.9.1');
     });
 
     test('a dependency block with nested keys is never split', () {

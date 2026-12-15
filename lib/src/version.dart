@@ -12,6 +12,30 @@ const String packageVersion = '8.0.0-dev.42';
 /// Equal to [packageVersion] so a single bump moves both.
 const String zfaToolVersion = packageVersion;
 
+/// The `environment: sdk` floor this package itself declares.
+///
+/// Mirrored from `pubspec.yaml` and pinned by
+/// `test/release/package_metadata_test.dart`: the generator cannot run on an
+/// SDK older than the one it was built for, so this is also the floor every
+/// emitted pubspec declares.
+const String packageSdkConstraint = '^3.14.0';
+
+/// The `zorphy` line this package itself resolves.
+///
+/// Mirrored from `pubspec.yaml` and pinned by
+/// `test/release/package_metadata_test.dart`. A scaffolded app builds its
+/// parts with the same builder this generator runs, so it declares the same
+/// line instead of a frozen copy of it.
+const String packageZorphyConstraint = '^3.9.1';
+
+/// The `zorphy_annotation` line this package itself resolves.
+///
+/// Mirrored from `pubspec.yaml` and pinned by
+/// `test/release/package_metadata_test.dart`. The annotation package is the
+/// runtime half: generated parts reference its annotations, so emitted apps
+/// keep it in `dependencies:` while `zorphy` (the builder) stays dev-only.
+const String packageZorphyAnnotationConstraint = '^3.9.1';
+
 /// The `environment: sdk` lower bound every emitted pubspec declares.
 ///
 /// It is the language version the emitter's own output is proven stable
@@ -20,7 +44,11 @@ const String zfaToolVersion = packageVersion;
 /// until arrrrny/zuraffa_codegen#456 — made a bare `dart format` parse the
 /// emitted tree at 3.11 and rewrite the emitter's tall-style bytes, which is
 /// why that repo carried a `--language-version` pin nobody could guess.
-const String emittedSdkConstraint = '^3.13.0';
+///
+/// It is the package's own floor: an emitted app depends on this generator's
+/// output, so a lower floor would be a claim this package cannot keep
+/// (issue #733).
+const String emittedSdkConstraint = packageSdkConstraint;
 
 /// The hosted Layer 3 line this generator was verified against.
 ///

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/init_command.dart';
 import 'package:zuraffa_codegen/src/cli/process_manager.dart';
@@ -46,6 +47,20 @@ void main() {
     // 2. init already ran `dart pub get` + `dart run build_runner build`, so the
     //    generated zorphy part exists and the app analyzes clean. The pubspec
     //    resolves zuraffa_core against the resolved line, with no git source.
+    final pubspec = loadYaml(
+      File('${appDir.path}/pubspec.yaml').readAsStringSync(),
+    ) as YamlMap;
+    final dependencies = pubspec['dependencies'] as YamlMap;
+    final devDependencies = pubspec['dev_dependencies'] as YamlMap;
+    expect(
+      dependencies.containsKey('zorphy'),
+      isFalse,
+      reason:
+          'the scaffolded app must not ship the zorphy builder in its '
+          'runtime dependencies (issue #733)',
+    );
+    expect(devDependencies['zorphy'], isNotNull);
+    expect(dependencies['zorphy_annotation'], isNotNull);
 
     // 3. Run the real gate.
     final verifyOut = StringBuffer();

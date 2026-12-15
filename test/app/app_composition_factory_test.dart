@@ -1,4 +1,5 @@
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/app/app_composition_factory.dart';
 import 'package:zuraffa_codegen/src/app/app_manifest.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/store_binding_factory.dart';
@@ -126,6 +127,22 @@ void main() {
         ),
       );
       expect(barrel, contains("const List<String> appPlugins = ['sync'];"));
+    });
+
+    test('the pubspec keeps zorphy out of the runtime dependencies', () {
+      final doc = loadYaml(_files(_manifest())['pubspec.yaml']!) as YamlMap;
+      final dependencies = doc['dependencies'] as YamlMap;
+      final devDependencies = doc['dev_dependencies'] as YamlMap;
+
+      expect(
+        dependencies.containsKey('zorphy'),
+        isFalse,
+        reason:
+            'zorphy is the dev-time builder; an app that ships it pulls the '
+            'compiler graph into its runtime dependencies (issue #733)',
+      );
+      expect(dependencies['zorphy_annotation'], isNotNull);
+      expect(devDependencies['zorphy'], isNotNull);
     });
 
     test('the pubspec is the hosted v8 set, never 7.x', () {

@@ -16,6 +16,8 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 
+import '../version.dart';
+
 part 'manifest_reader.zorphy.dart';
 
 /// One capability Layer 3 adapts (e.g. `session`, `i18n`).
@@ -233,7 +235,11 @@ final class ManifestReader {
   static const String defaultCoreVersion = '8.0.0-dev.6';
 
   /// The `zorphy_annotation` floor used when the core package cannot be read.
-  static const String defaultZorphyAnnotationConstraint = '^3.0.2';
+  ///
+  /// It is this package's own resolved annotation line, so the fallback can
+  /// never sit below the kernel-era floor it replaced (issue #733).
+  static const String defaultZorphyAnnotationConstraint =
+      packageZorphyAnnotationConstraint;
 
   /// The capabilities Layer 3 adapts, and the only ones it may declare.
   ///
