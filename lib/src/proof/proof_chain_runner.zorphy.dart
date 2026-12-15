@@ -12,7 +12,8 @@ bool _zorphyCopyWithIdentical(Object? a, Object? b) {
   return identical(a, b);
 }
 
-final class ProofReceipt implements ZorphyValueBase {
+final class ProofReceipt
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///

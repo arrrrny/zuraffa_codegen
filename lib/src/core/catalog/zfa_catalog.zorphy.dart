@@ -3,7 +3,17 @@ part of 'zfa_catalog.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class ZfaFieldSymbol implements ZorphyValueBase {
+final class ZfaFieldSymbol
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaFieldSymbol({required this.name, required this.valueType});
+
   const ZfaFieldSymbol.fromTrusted({
     required this.name,
     required this.valueType,
@@ -14,6 +24,10 @@ final class ZfaFieldSymbol implements ZorphyValueBase {
   final String valueType;
 
   static const ZfaFieldSymbolLenses lenses = ZfaFieldSymbolLenses();
+
+  static const String namePointer = '/name';
+
+  static const String valueTypePointer = '/valueType';
 
   ZfaFieldSymbolCopyWith get copyWith => _ZfaFieldSymbolCopyWith(this);
 
@@ -90,11 +104,15 @@ final class ZfaFieldSymbol implements ZorphyValueBase {
       }
     }
     final Object? raw_name = rawMap['name'];
-    final String? _name = _boundaryAs<String>(raw_name, '/name', violations);
+    final String? _name = _boundaryAs<String>(
+      raw_name,
+      namePointer,
+      violations,
+    );
     final Object? raw_valueType = rawMap['valueType'];
     final String? _valueType = _boundaryAs<String>(
       raw_valueType,
-      '/valueType',
+      valueTypePointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -111,7 +129,7 @@ final class ZfaFieldSymbol implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaFieldSymbol',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaFieldSymbol',
       );
     }
     final map = <String, Object?>{};
@@ -138,13 +156,13 @@ final class ZfaFieldSymbol implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaFieldSymbol, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/name' => ZorphyLens<ZfaFieldSymbol, Object?>(
-        path: '/name',
+      namePointer => ZorphyLens<ZfaFieldSymbol, Object?>(
+        path: namePointer,
         get: (root) => root.name,
         set: (root, value) => root.copyWith(name: value as String),
       ),
-      '/valueType' => ZorphyLens<ZfaFieldSymbol, Object?>(
-        path: '/valueType',
+      valueTypePointer => ZorphyLens<ZfaFieldSymbol, Object?>(
+        path: valueTypePointer,
         get: (root) => root.valueType,
         set: (root, value) => root.copyWith(valueType: value as String),
       ),
@@ -175,11 +193,19 @@ final class _ZfaFieldSymbolCopyWith implements ZfaFieldSymbolCopyWith {
 class ZfaFieldSymbolMockData {
   ZfaFieldSymbolMockData._();
 
-  static ZfaFieldSymbol single({int seed = 0}) {
+  static ZfaFieldSymbol single({int seed = 0, int depth = 0}) {
     return ZfaFieldSymbol.fromTrusted(
       name: 'name-${seed}',
       valueType: 'valuetype-${seed}',
     );
+  }
+
+  static ZfaFieldSymbol? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaFieldSymbol> list({int count = 10}) {
@@ -187,12 +213,26 @@ class ZfaFieldSymbolMockData {
   }
 }
 
-final class ZfaEntitySymbol implements ZorphyValueBase {
+final class ZfaEntitySymbol
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaEntitySymbol({
+    required this.name,
+    required this.principalKey,
+    required this.fields,
+  });
+
   ZfaEntitySymbol.fromTrusted({
     required this.name,
     required this.principalKey,
     required List<ZfaFieldSymbol> fields,
-  }) : fields = List<ZfaFieldSymbol>.of(fields);
+  }) : fields = List<ZfaFieldSymbol>.unmodifiable(fields);
 
   final String name;
 
@@ -201,6 +241,12 @@ final class ZfaEntitySymbol implements ZorphyValueBase {
   final List<ZfaFieldSymbol> fields;
 
   static const ZfaEntitySymbolLenses lenses = ZfaEntitySymbolLenses();
+
+  static const String namePointer = '/name';
+
+  static const String principalKeyPointer = '/principalKey';
+
+  static const String fieldsPointer = '/fields';
 
   ZfaEntitySymbolCopyWith get copyWith => _ZfaEntitySymbolCopyWith(this);
 
@@ -280,20 +326,24 @@ final class ZfaEntitySymbol implements ZorphyValueBase {
       }
     }
     final Object? raw_name = rawMap['name'];
-    final String? _name = _boundaryAs<String>(raw_name, '/name', violations);
+    final String? _name = _boundaryAs<String>(
+      raw_name,
+      namePointer,
+      violations,
+    );
     final Object? raw_principalKey = rawMap['principalKey'];
     final String? _principalKey = _boundaryAs<String>(
       raw_principalKey,
-      '/principalKey',
+      principalKeyPointer,
       violations,
     );
     final Object? raw_fields = rawMap['fields'];
     List<ZfaFieldSymbol>? _fields;
-    final list_fields = _boundaryList(raw_fields, '/fields', violations);
+    final list_fields = _boundaryList(raw_fields, fieldsPointer, violations);
     if (list_fields != null) {
       final decoded_fields = <ZfaFieldSymbol>[];
       for (var i = 0; i < list_fields.length; i++) {
-        final path_fields = '/fields' + '[$i]';
+        final path_fields = fieldsPointer + '[$i]';
         final element_fields = _boundaryObject(
           list_fields[i],
           path_fields,
@@ -333,7 +383,7 @@ final class ZfaEntitySymbol implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaEntitySymbol',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaEntitySymbol',
       );
     }
     final map = <String, Object?>{};
@@ -363,18 +413,18 @@ final class ZfaEntitySymbol implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaEntitySymbol, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/name' => ZorphyLens<ZfaEntitySymbol, Object?>(
-        path: '/name',
+      namePointer => ZorphyLens<ZfaEntitySymbol, Object?>(
+        path: namePointer,
         get: (root) => root.name,
         set: (root, value) => root.copyWith(name: value as String),
       ),
-      '/principalKey' => ZorphyLens<ZfaEntitySymbol, Object?>(
-        path: '/principalKey',
+      principalKeyPointer => ZorphyLens<ZfaEntitySymbol, Object?>(
+        path: principalKeyPointer,
         get: (root) => root.principalKey,
         set: (root, value) => root.copyWith(principalKey: value as String),
       ),
-      '/fields' => ZorphyLens<ZfaEntitySymbol, Object?>(
-        path: '/fields',
+      fieldsPointer => ZorphyLens<ZfaEntitySymbol, Object?>(
+        path: fieldsPointer,
         get: (root) => root.fields,
         set: (root, value) =>
             root.copyWith(fields: value as List<ZfaFieldSymbol>),
@@ -413,12 +463,27 @@ final class _ZfaEntitySymbolCopyWith implements ZfaEntitySymbolCopyWith {
 class ZfaEntitySymbolMockData {
   ZfaEntitySymbolMockData._();
 
-  static ZfaEntitySymbol single({int seed = 0}) {
+  static ZfaEntitySymbol single({int seed = 0, int depth = 0}) {
+    if (depth > 8) {
+      throw UnsupportedError(
+        'ZfaEntitySymbolMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
     return ZfaEntitySymbol.fromTrusted(
       name: 'name-${seed}',
       principalKey: 'principalkey-${seed}',
-      fields: [],
+      fields: [
+        ?ZfaFieldSymbolMockData.maybeSingle(seed: seed, depth: depth + 1),
+      ],
     );
+  }
+
+  static ZfaEntitySymbol? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaEntitySymbol> list({int count = 10}) {
@@ -429,12 +494,24 @@ class ZfaEntitySymbolMockData {
   }
 }
 
-final class ZfaServiceSymbol implements ZorphyValueBase {
+final class ZfaServiceSymbol
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaServiceSymbol({required this.capability});
+
   const ZfaServiceSymbol.fromTrusted({required this.capability});
 
   final String capability;
 
   static const ZfaServiceSymbolLenses lenses = ZfaServiceSymbolLenses();
+
+  static const String capabilityPointer = '/capability';
 
   ZfaServiceSymbolCopyWith get copyWith => _ZfaServiceSymbolCopyWith(this);
 
@@ -511,7 +588,7 @@ final class ZfaServiceSymbol implements ZorphyValueBase {
     final Object? raw_capability = rawMap['capability'];
     final String? _capability = _boundaryAs<String>(
       raw_capability,
-      '/capability',
+      capabilityPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -528,7 +605,7 @@ final class ZfaServiceSymbol implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaServiceSymbol',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaServiceSymbol',
       );
     }
     final map = <String, Object?>{};
@@ -554,8 +631,8 @@ final class ZfaServiceSymbol implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaServiceSymbol, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/capability' => ZorphyLens<ZfaServiceSymbol, Object?>(
-        path: '/capability',
+      capabilityPointer => ZorphyLens<ZfaServiceSymbol, Object?>(
+        path: capabilityPointer,
         get: (root) => root.capability,
         set: (root, value) => root.copyWith(capability: value as String),
       ),
@@ -585,8 +662,16 @@ final class _ZfaServiceSymbolCopyWith implements ZfaServiceSymbolCopyWith {
 class ZfaServiceSymbolMockData {
   ZfaServiceSymbolMockData._();
 
-  static ZfaServiceSymbol single({int seed = 0}) {
+  static ZfaServiceSymbol single({int seed = 0, int depth = 0}) {
     return ZfaServiceSymbol.fromTrusted(capability: 'capability-${seed}');
+  }
+
+  static ZfaServiceSymbol? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaServiceSymbol> list({int count = 10}) {
@@ -597,7 +682,17 @@ class ZfaServiceSymbolMockData {
   }
 }
 
-final class ZfaProviderSymbol implements ZorphyValueBase {
+final class ZfaProviderSymbol
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaProviderSymbol({required this.driver, required this.capability});
+
   const ZfaProviderSymbol.fromTrusted({
     required this.driver,
     required this.capability,
@@ -608,6 +703,10 @@ final class ZfaProviderSymbol implements ZorphyValueBase {
   final String capability;
 
   static const ZfaProviderSymbolLenses lenses = ZfaProviderSymbolLenses();
+
+  static const String driverPointer = '/driver';
+
+  static const String capabilityPointer = '/capability';
 
   ZfaProviderSymbolCopyWith get copyWith => _ZfaProviderSymbolCopyWith(this);
 
@@ -687,13 +786,13 @@ final class ZfaProviderSymbol implements ZorphyValueBase {
     final Object? raw_driver = rawMap['driver'];
     final String? _driver = _boundaryAs<String>(
       raw_driver,
-      '/driver',
+      driverPointer,
       violations,
     );
     final Object? raw_capability = rawMap['capability'];
     final String? _capability = _boundaryAs<String>(
       raw_capability,
-      '/capability',
+      capabilityPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -710,7 +809,7 @@ final class ZfaProviderSymbol implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaProviderSymbol',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaProviderSymbol',
       );
     }
     final map = <String, Object?>{};
@@ -737,13 +836,13 @@ final class ZfaProviderSymbol implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaProviderSymbol, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/driver' => ZorphyLens<ZfaProviderSymbol, Object?>(
-        path: '/driver',
+      driverPointer => ZorphyLens<ZfaProviderSymbol, Object?>(
+        path: driverPointer,
         get: (root) => root.driver,
         set: (root, value) => root.copyWith(driver: value as String),
       ),
-      '/capability' => ZorphyLens<ZfaProviderSymbol, Object?>(
-        path: '/capability',
+      capabilityPointer => ZorphyLens<ZfaProviderSymbol, Object?>(
+        path: capabilityPointer,
         get: (root) => root.capability,
         set: (root, value) => root.copyWith(capability: value as String),
       ),
@@ -774,11 +873,19 @@ final class _ZfaProviderSymbolCopyWith implements ZfaProviderSymbolCopyWith {
 class ZfaProviderSymbolMockData {
   ZfaProviderSymbolMockData._();
 
-  static ZfaProviderSymbol single({int seed = 0}) {
+  static ZfaProviderSymbol single({int seed = 0, int depth = 0}) {
     return ZfaProviderSymbol.fromTrusted(
       driver: 'driver-${seed}',
       capability: 'capability-${seed}',
     );
+  }
+
+  static ZfaProviderSymbol? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaProviderSymbol> list({int count = 10}) {
@@ -789,7 +896,17 @@ class ZfaProviderSymbolMockData {
   }
 }
 
-final class ZfaRouteSymbol implements ZorphyValueBase {
+final class ZfaRouteSymbol
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaRouteSymbol({required this.className, required this.path});
+
   const ZfaRouteSymbol.fromTrusted({
     required this.className,
     required this.path,
@@ -800,6 +917,10 @@ final class ZfaRouteSymbol implements ZorphyValueBase {
   final String path;
 
   static const ZfaRouteSymbolLenses lenses = ZfaRouteSymbolLenses();
+
+  static const String classNamePointer = '/className';
+
+  static const String pathPointer = '/path';
 
   ZfaRouteSymbolCopyWith get copyWith => _ZfaRouteSymbolCopyWith(this);
 
@@ -878,11 +999,15 @@ final class ZfaRouteSymbol implements ZorphyValueBase {
     final Object? raw_className = rawMap['className'];
     final String? _className = _boundaryAs<String>(
       raw_className,
-      '/className',
+      classNamePointer,
       violations,
     );
     final Object? raw_path = rawMap['path'];
-    final String? _path = _boundaryAs<String>(raw_path, '/path', violations);
+    final String? _path = _boundaryAs<String>(
+      raw_path,
+      pathPointer,
+      violations,
+    );
     if (violations.isNotEmpty) {
       return BoundaryErr<ZfaRouteSymbol>(
         targetType: 'ZfaRouteSymbol',
@@ -897,7 +1022,7 @@ final class ZfaRouteSymbol implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaRouteSymbol',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaRouteSymbol',
       );
     }
     final map = <String, Object?>{};
@@ -924,13 +1049,13 @@ final class ZfaRouteSymbol implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaRouteSymbol, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/className' => ZorphyLens<ZfaRouteSymbol, Object?>(
-        path: '/className',
+      classNamePointer => ZorphyLens<ZfaRouteSymbol, Object?>(
+        path: classNamePointer,
         get: (root) => root.className,
         set: (root, value) => root.copyWith(className: value as String),
       ),
-      '/path' => ZorphyLens<ZfaRouteSymbol, Object?>(
-        path: '/path',
+      pathPointer => ZorphyLens<ZfaRouteSymbol, Object?>(
+        path: pathPointer,
         get: (root) => root.path,
         set: (root, value) => root.copyWith(path: value as String),
       ),
@@ -961,11 +1086,19 @@ final class _ZfaRouteSymbolCopyWith implements ZfaRouteSymbolCopyWith {
 class ZfaRouteSymbolMockData {
   ZfaRouteSymbolMockData._();
 
-  static ZfaRouteSymbol single({int seed = 0}) {
+  static ZfaRouteSymbol single({int seed = 0, int depth = 0}) {
     return ZfaRouteSymbol.fromTrusted(
       className: 'classname-${seed}',
       path: 'path-${seed}',
     );
+  }
+
+  static ZfaRouteSymbol? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaRouteSymbol> list({int count = 10}) {
@@ -1050,7 +1183,7 @@ final class ZfaFieldSymbolLenses {
 
   ZorphyLens<ZfaFieldSymbol, String> get name =>
       const ZorphyLens<ZfaFieldSymbol, String>(
-        path: '/name',
+        path: ZfaFieldSymbol.namePointer,
         get: _getName,
         set: _setName,
       );
@@ -1062,7 +1195,7 @@ final class ZfaFieldSymbolLenses {
 
   ZorphyLens<ZfaFieldSymbol, String> get valueType =>
       const ZorphyLens<ZfaFieldSymbol, String>(
-        path: '/valueType',
+        path: ZfaFieldSymbol.valueTypePointer,
         get: _getValueType,
         set: _setValueType,
       );
@@ -1082,7 +1215,7 @@ final class ZfaEntitySymbolLenses {
 
   ZorphyLens<ZfaEntitySymbol, String> get name =>
       const ZorphyLens<ZfaEntitySymbol, String>(
-        path: '/name',
+        path: ZfaEntitySymbol.namePointer,
         get: _getName,
         set: _setName,
       );
@@ -1094,7 +1227,7 @@ final class ZfaEntitySymbolLenses {
 
   ZorphyLens<ZfaEntitySymbol, String> get principalKey =>
       const ZorphyLens<ZfaEntitySymbol, String>(
-        path: '/principalKey',
+        path: ZfaEntitySymbol.principalKeyPointer,
         get: _getPrincipalKey,
         set: _setPrincipalKey,
       );
@@ -1106,7 +1239,7 @@ final class ZfaEntitySymbolLenses {
 
   ZorphyLens<ZfaEntitySymbol, List<ZfaFieldSymbol>> get fields =>
       const ZorphyLens<ZfaEntitySymbol, List<ZfaFieldSymbol>>(
-        path: '/fields',
+        path: ZfaEntitySymbol.fieldsPointer,
         get: _getFields,
         set: _setFields,
       );
@@ -1128,7 +1261,7 @@ final class ZfaServiceSymbolLenses {
 
   ZorphyLens<ZfaServiceSymbol, String> get capability =>
       const ZorphyLens<ZfaServiceSymbol, String>(
-        path: '/capability',
+        path: ZfaServiceSymbol.capabilityPointer,
         get: _getCapability,
         set: _setCapability,
       );
@@ -1148,7 +1281,7 @@ final class ZfaProviderSymbolLenses {
 
   ZorphyLens<ZfaProviderSymbol, String> get driver =>
       const ZorphyLens<ZfaProviderSymbol, String>(
-        path: '/driver',
+        path: ZfaProviderSymbol.driverPointer,
         get: _getDriver,
         set: _setDriver,
       );
@@ -1160,7 +1293,7 @@ final class ZfaProviderSymbolLenses {
 
   ZorphyLens<ZfaProviderSymbol, String> get capability =>
       const ZorphyLens<ZfaProviderSymbol, String>(
-        path: '/capability',
+        path: ZfaProviderSymbol.capabilityPointer,
         get: _getCapability,
         set: _setCapability,
       );
@@ -1182,7 +1315,7 @@ final class ZfaRouteSymbolLenses {
 
   ZorphyLens<ZfaRouteSymbol, String> get className =>
       const ZorphyLens<ZfaRouteSymbol, String>(
-        path: '/className',
+        path: ZfaRouteSymbol.classNamePointer,
         get: _getClassName,
         set: _setClassName,
       );
@@ -1194,7 +1327,7 @@ final class ZfaRouteSymbolLenses {
 
   ZorphyLens<ZfaRouteSymbol, String> get path =>
       const ZorphyLens<ZfaRouteSymbol, String>(
-        path: '/path',
+        path: ZfaRouteSymbol.pathPointer,
         get: _getPath,
         set: _setPath,
       );
@@ -1217,7 +1350,7 @@ abstract final class ZfaFieldSymbolFields {
       ZorphyField<ZfaFieldSymbol, String>(
         name: 'name',
         jsonKey: 'name',
-        pointer: '/name',
+        pointer: ZfaFieldSymbol.namePointer,
         get: _getName,
         set: _setName,
       );
@@ -1226,7 +1359,7 @@ abstract final class ZfaFieldSymbolFields {
       ZorphyField<ZfaFieldSymbol, String>(
         name: 'valueType',
         jsonKey: 'valueType',
-        pointer: '/valueType',
+        pointer: ZfaFieldSymbol.valueTypePointer,
         get: _getValueType,
         set: _setValueType,
       );
@@ -1257,7 +1390,7 @@ abstract final class ZfaEntitySymbolFields {
       ZorphyField<ZfaEntitySymbol, String>(
         name: 'name',
         jsonKey: 'name',
-        pointer: '/name',
+        pointer: ZfaEntitySymbol.namePointer,
         get: _getName,
         set: _setName,
       );
@@ -1266,7 +1399,7 @@ abstract final class ZfaEntitySymbolFields {
       ZorphyField<ZfaEntitySymbol, String>(
         name: 'principalKey',
         jsonKey: 'principalKey',
-        pointer: '/principalKey',
+        pointer: ZfaEntitySymbol.principalKeyPointer,
         get: _getPrincipalKey,
         set: _setPrincipalKey,
       );
@@ -1275,7 +1408,7 @@ abstract final class ZfaEntitySymbolFields {
       ZorphyField<ZfaEntitySymbol, List<ZfaFieldSymbol>>(
         name: 'fields',
         jsonKey: 'fields',
-        pointer: '/fields',
+        pointer: ZfaEntitySymbol.fieldsPointer,
         get: _getFields,
         set: _setFields,
       );
@@ -1317,7 +1450,7 @@ abstract final class ZfaServiceSymbolFields {
       ZorphyField<ZfaServiceSymbol, String>(
         name: 'capability',
         jsonKey: 'capability',
-        pointer: '/capability',
+        pointer: ZfaServiceSymbol.capabilityPointer,
         get: _getCapability,
         set: _setCapability,
       );
@@ -1343,7 +1476,7 @@ abstract final class ZfaProviderSymbolFields {
       ZorphyField<ZfaProviderSymbol, String>(
         name: 'driver',
         jsonKey: 'driver',
-        pointer: '/driver',
+        pointer: ZfaProviderSymbol.driverPointer,
         get: _getDriver,
         set: _setDriver,
       );
@@ -1352,7 +1485,7 @@ abstract final class ZfaProviderSymbolFields {
       ZorphyField<ZfaProviderSymbol, String>(
         name: 'capability',
         jsonKey: 'capability',
-        pointer: '/capability',
+        pointer: ZfaProviderSymbol.capabilityPointer,
         get: _getCapability,
         set: _setCapability,
       );
@@ -1385,7 +1518,7 @@ abstract final class ZfaRouteSymbolFields {
       ZorphyField<ZfaRouteSymbol, String>(
         name: 'className',
         jsonKey: 'className',
-        pointer: '/className',
+        pointer: ZfaRouteSymbol.classNamePointer,
         get: _getClassName,
         set: _setClassName,
       );
@@ -1394,7 +1527,7 @@ abstract final class ZfaRouteSymbolFields {
       ZorphyField<ZfaRouteSymbol, String>(
         name: 'path',
         jsonKey: 'path',
-        pointer: '/path',
+        pointer: ZfaRouteSymbol.pathPointer,
         get: _getPath,
         set: _setPath,
       );

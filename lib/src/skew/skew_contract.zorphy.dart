@@ -3,7 +3,20 @@ part of 'skew_contract.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class SkewResult implements ZorphyValueBase {
+final class SkewResult implements ZorphyValueBase, ZorphyBoundedWireEncodable {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const SkewResult({
+    required this.ok,
+    required this.outcome,
+    required this.report,
+  });
+
   const SkewResult.fromTrusted({
     required this.ok,
     required this.outcome,
@@ -17,6 +30,12 @@ final class SkewResult implements ZorphyValueBase {
   final String report;
 
   static const SkewResultLenses lenses = SkewResultLenses();
+
+  static const String okPointer = '/ok';
+
+  static const String outcomePointer = '/outcome';
+
+  static const String reportPointer = '/report';
 
   SkewResultCopyWith get copyWith => _SkewResultCopyWith(this);
 
@@ -95,18 +114,18 @@ final class SkewResult implements ZorphyValueBase {
       }
     }
     final Object? raw_ok = rawMap['ok'];
-    final bool? _ok = _boundaryAs<bool>(raw_ok, '/ok', violations);
+    final bool? _ok = _boundaryAs<bool>(raw_ok, okPointer, violations);
     final Object? raw_outcome = rawMap['outcome'];
     final SkewOutcome? _outcome = ZorphyPatchWire.enumByName<SkewOutcome>(
       SkewOutcome.values,
       raw_outcome,
-      '/outcome',
+      outcomePointer,
       violations,
     );
     final Object? raw_report = rawMap['report'];
     final String? _report = _boundaryAs<String>(
       raw_report,
-      '/report',
+      reportPointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -123,7 +142,7 @@ final class SkewResult implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding SkewResult',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding SkewResult',
       );
     }
     final map = <String, Object?>{};
@@ -149,18 +168,18 @@ final class SkewResult implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<SkewResult, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/ok' => ZorphyLens<SkewResult, Object?>(
-        path: '/ok',
+      okPointer => ZorphyLens<SkewResult, Object?>(
+        path: okPointer,
         get: (root) => root.ok,
         set: (root, value) => root.copyWith(ok: value as bool),
       ),
-      '/outcome' => ZorphyLens<SkewResult, Object?>(
-        path: '/outcome',
+      outcomePointer => ZorphyLens<SkewResult, Object?>(
+        path: outcomePointer,
         get: (root) => root.outcome,
         set: (root, value) => root.copyWith(outcome: value as SkewOutcome),
       ),
-      '/report' => ZorphyLens<SkewResult, Object?>(
-        path: '/report',
+      reportPointer => ZorphyLens<SkewResult, Object?>(
+        path: reportPointer,
         get: (root) => root.report,
         set: (root, value) => root.copyWith(report: value as String),
       ),
@@ -192,12 +211,20 @@ final class _SkewResultCopyWith implements SkewResultCopyWith {
 class SkewResultMockData {
   SkewResultMockData._();
 
-  static SkewResult single({int seed = 0}) {
+  static SkewResult single({int seed = 0, int depth = 0}) {
     return SkewResult.fromTrusted(
       ok: seed.isEven,
       outcome: SkewOutcome.values[seed % SkewOutcome.values.length],
       report: 'report-${seed}',
     );
+  }
+
+  static SkewResult? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<SkewResult> list({int count = 10}) {
@@ -231,8 +258,11 @@ T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
 final class SkewResultLenses {
   const SkewResultLenses();
 
-  ZorphyLens<SkewResult, bool> get ok =>
-      const ZorphyLens<SkewResult, bool>(path: '/ok', get: _getOk, set: _setOk);
+  ZorphyLens<SkewResult, bool> get ok => const ZorphyLens<SkewResult, bool>(
+    path: SkewResult.okPointer,
+    get: _getOk,
+    set: _setOk,
+  );
 
   static bool _getOk(SkewResult root) => root.ok;
 
@@ -241,7 +271,7 @@ final class SkewResultLenses {
 
   ZorphyLens<SkewResult, SkewOutcome> get outcome =>
       const ZorphyLens<SkewResult, SkewOutcome>(
-        path: '/outcome',
+        path: SkewResult.outcomePointer,
         get: _getOutcome,
         set: _setOutcome,
       );
@@ -253,7 +283,7 @@ final class SkewResultLenses {
 
   ZorphyLens<SkewResult, String> get report =>
       const ZorphyLens<SkewResult, String>(
-        path: '/report',
+        path: SkewResult.reportPointer,
         get: _getReport,
         set: _setReport,
       );
@@ -275,7 +305,7 @@ abstract final class SkewResultFields {
   static const ZorphyField<SkewResult, bool> ok = ZorphyField<SkewResult, bool>(
     name: 'ok',
     jsonKey: 'ok',
-    pointer: '/ok',
+    pointer: SkewResult.okPointer,
     get: _getOk,
     set: _setOk,
   );
@@ -284,7 +314,7 @@ abstract final class SkewResultFields {
       ZorphyField<SkewResult, SkewOutcome>(
         name: 'outcome',
         jsonKey: 'outcome',
-        pointer: '/outcome',
+        pointer: SkewResult.outcomePointer,
         get: _getOutcome,
         set: _setOutcome,
       );
@@ -293,7 +323,7 @@ abstract final class SkewResultFields {
       ZorphyField<SkewResult, String>(
         name: 'report',
         jsonKey: 'report',
-        pointer: '/report',
+        pointer: SkewResult.reportPointer,
         get: _getReport,
         set: _setReport,
       );

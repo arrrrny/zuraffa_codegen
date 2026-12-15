@@ -12,7 +12,21 @@ bool _zorphyCopyWithIdentical(Object? a, Object? b) {
   return identical(a, b);
 }
 
-final class CheckOutcome implements ZorphyValueBase {
+final class CheckOutcome
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const CheckOutcome({
+    required this.ok,
+    required this.report,
+    this.sandboxPath,
+  });
+
   const CheckOutcome.fromTrusted({
     required this.ok,
     required this.report,
@@ -26,6 +40,12 @@ final class CheckOutcome implements ZorphyValueBase {
   final String? sandboxPath;
 
   static const CheckOutcomeLenses lenses = CheckOutcomeLenses();
+
+  static const String okPointer = '/ok';
+
+  static const String reportPointer = '/report';
+
+  static const String sandboxPathPointer = '/sandboxPath';
 
   CheckOutcomeCopyWith get copyWith => _CheckOutcomeCopyWith(this);
 
@@ -104,11 +124,11 @@ final class CheckOutcome implements ZorphyValueBase {
       }
     }
     final Object? raw_ok = rawMap['ok'];
-    final bool? _ok = _boundaryAs<bool>(raw_ok, '/ok', violations);
+    final bool? _ok = _boundaryAs<bool>(raw_ok, okPointer, violations);
     final Object? raw_report = rawMap['report'];
     final String? _report = _boundaryAs<String>(
       raw_report,
-      '/report',
+      reportPointer,
       violations,
     );
     final Object? raw_sandboxPath = rawMap['sandboxPath'];
@@ -116,7 +136,7 @@ final class CheckOutcome implements ZorphyValueBase {
     if (raw_sandboxPath != null) {
       _sandboxPath = _boundaryAs<String>(
         raw_sandboxPath,
-        '/sandboxPath',
+        sandboxPathPointer,
         violations,
       );
     }
@@ -138,7 +158,7 @@ final class CheckOutcome implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding CheckOutcome',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding CheckOutcome',
       );
     }
     final map = <String, Object?>{};
@@ -169,18 +189,18 @@ final class CheckOutcome implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<CheckOutcome, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/ok' => ZorphyLens<CheckOutcome, Object?>(
-        path: '/ok',
+      okPointer => ZorphyLens<CheckOutcome, Object?>(
+        path: okPointer,
         get: (root) => root.ok,
         set: (root, value) => root.copyWith(ok: value as bool),
       ),
-      '/report' => ZorphyLens<CheckOutcome, Object?>(
-        path: '/report',
+      reportPointer => ZorphyLens<CheckOutcome, Object?>(
+        path: reportPointer,
         get: (root) => root.report,
         set: (root, value) => root.copyWith(report: value as String),
       ),
-      '/sandboxPath' => ZorphyLens<CheckOutcome, Object?>(
-        path: '/sandboxPath',
+      sandboxPathPointer => ZorphyLens<CheckOutcome, Object?>(
+        path: sandboxPathPointer,
         get: (root) => root.sandboxPath,
         set: (root, value) => root.copyWith(sandboxPath: value as String?),
       ),
@@ -218,12 +238,20 @@ final class _CheckOutcomeCopyWith implements CheckOutcomeCopyWith {
 class CheckOutcomeMockData {
   CheckOutcomeMockData._();
 
-  static CheckOutcome single({int seed = 0}) {
+  static CheckOutcome single({int seed = 0, int depth = 0}) {
     return CheckOutcome.fromTrusted(
       ok: seed.isEven,
       report: 'report-${seed}',
       sandboxPath: 'sandboxpath-${seed}',
     );
+  }
+
+  static CheckOutcome? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<CheckOutcome> list({int count = 10}) {
@@ -258,7 +286,7 @@ final class CheckOutcomeLenses {
   const CheckOutcomeLenses();
 
   ZorphyLens<CheckOutcome, bool> get ok => const ZorphyLens<CheckOutcome, bool>(
-    path: '/ok',
+    path: CheckOutcome.okPointer,
     get: _getOk,
     set: _setOk,
   );
@@ -270,7 +298,7 @@ final class CheckOutcomeLenses {
 
   ZorphyLens<CheckOutcome, String> get report =>
       const ZorphyLens<CheckOutcome, String>(
-        path: '/report',
+        path: CheckOutcome.reportPointer,
         get: _getReport,
         set: _setReport,
       );
@@ -282,7 +310,7 @@ final class CheckOutcomeLenses {
 
   ZorphyLens<CheckOutcome, String?> get sandboxPath =>
       const ZorphyLens<CheckOutcome, String?>(
-        path: '/sandboxPath',
+        path: CheckOutcome.sandboxPathPointer,
         get: _getSandboxPath,
         set: _setSandboxPath,
       );
@@ -305,7 +333,7 @@ abstract final class CheckOutcomeFields {
       ZorphyField<CheckOutcome, bool>(
         name: 'ok',
         jsonKey: 'ok',
-        pointer: '/ok',
+        pointer: CheckOutcome.okPointer,
         get: _getOk,
         set: _setOk,
       );
@@ -314,7 +342,7 @@ abstract final class CheckOutcomeFields {
       ZorphyField<CheckOutcome, String>(
         name: 'report',
         jsonKey: 'report',
-        pointer: '/report',
+        pointer: CheckOutcome.reportPointer,
         get: _getReport,
         set: _setReport,
       );
@@ -323,7 +351,7 @@ abstract final class CheckOutcomeFields {
       ZorphyField<CheckOutcome, String?>(
         name: 'sandboxPath',
         jsonKey: 'sandboxPath',
-        pointer: '/sandboxPath',
+        pointer: CheckOutcome.sandboxPathPointer,
         get: _getSandboxPath,
         set: _setSandboxPath,
       );

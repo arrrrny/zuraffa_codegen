@@ -684,7 +684,17 @@ class I18nMessageMockData {
   I18nMessageMockData._();
 
   static I18nMessage single({int seed = 0, int depth = 0}) {
-    return I18nMessage.fromTrusted(key: 'key-${seed}', value: 'value-${seed}');
+    if (depth > 8) {
+      throw UnsupportedError(
+        'I18nMessageMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
+    return I18nMessage.fromTrusted(
+      key: 'key-${seed}',
+      value: 'value-${seed}',
+      plural: IcuPluralMockData.maybeSingle(seed: seed, depth: depth + 1),
+      gender: IcuGenderMockData.maybeSingle(seed: seed, depth: depth + 1),
+    );
   }
 
   static I18nMessage? maybeSingle({int seed = 0, int depth = 0}) {
@@ -965,10 +975,17 @@ class I18nSpecMockData {
   I18nSpecMockData._();
 
   static I18nSpec single({int seed = 0, int depth = 0}) {
+    if (depth > 8) {
+      throw UnsupportedError(
+        'I18nSpecMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
     return I18nSpec.fromTrusted(
       className: 'classname-${seed}',
       defaultLocale: 'defaultlocale-${seed}',
-      messages: [],
+      messages: [
+        ?I18nMessageMockData.maybeSingle(seed: seed, depth: depth + 1),
+      ],
     );
   }
 

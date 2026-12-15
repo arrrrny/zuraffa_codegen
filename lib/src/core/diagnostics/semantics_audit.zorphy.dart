@@ -3,7 +3,21 @@ part of 'semantics_audit.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class ZfaDiagnostic implements ZorphyValueBase {
+final class ZfaDiagnostic
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ZfaDiagnostic({
+    required this.code,
+    required this.nodePath,
+    required this.message,
+  });
+
   const ZfaDiagnostic.fromTrusted({
     required this.code,
     required this.nodePath,
@@ -17,6 +31,12 @@ final class ZfaDiagnostic implements ZorphyValueBase {
   final String message;
 
   static const ZfaDiagnosticLenses lenses = ZfaDiagnosticLenses();
+
+  static const String codePointer = '/code';
+
+  static const String nodePathPointer = '/nodePath';
+
+  static const String messagePointer = '/message';
 
   ZfaDiagnosticCopyWith get copyWith => _ZfaDiagnosticCopyWith(this);
 
@@ -99,19 +119,19 @@ final class ZfaDiagnostic implements ZorphyValueBase {
         ZorphyPatchWire.enumByName<ZfaDiagnosticCode>(
           ZfaDiagnosticCode.values,
           raw_code,
-          '/code',
+          codePointer,
           violations,
         );
     final Object? raw_nodePath = rawMap['nodePath'];
     final String? _nodePath = _boundaryAs<String>(
       raw_nodePath,
-      '/nodePath',
+      nodePathPointer,
       violations,
     );
     final Object? raw_message = rawMap['message'];
     final String? _message = _boundaryAs<String>(
       raw_message,
-      '/message',
+      messagePointer,
       violations,
     );
     if (violations.isNotEmpty) {
@@ -132,7 +152,7 @@ final class ZfaDiagnostic implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ZfaDiagnostic',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ZfaDiagnostic',
       );
     }
     final map = <String, Object?>{};
@@ -160,18 +180,18 @@ final class ZfaDiagnostic implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ZfaDiagnostic, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/code' => ZorphyLens<ZfaDiagnostic, Object?>(
-        path: '/code',
+      codePointer => ZorphyLens<ZfaDiagnostic, Object?>(
+        path: codePointer,
         get: (root) => root.code,
         set: (root, value) => root.copyWith(code: value as ZfaDiagnosticCode),
       ),
-      '/nodePath' => ZorphyLens<ZfaDiagnostic, Object?>(
-        path: '/nodePath',
+      nodePathPointer => ZorphyLens<ZfaDiagnostic, Object?>(
+        path: nodePathPointer,
         get: (root) => root.nodePath,
         set: (root, value) => root.copyWith(nodePath: value as String),
       ),
-      '/message' => ZorphyLens<ZfaDiagnostic, Object?>(
-        path: '/message',
+      messagePointer => ZorphyLens<ZfaDiagnostic, Object?>(
+        path: messagePointer,
         get: (root) => root.message,
         set: (root, value) => root.copyWith(message: value as String),
       ),
@@ -207,12 +227,20 @@ final class _ZfaDiagnosticCopyWith implements ZfaDiagnosticCopyWith {
 class ZfaDiagnosticMockData {
   ZfaDiagnosticMockData._();
 
-  static ZfaDiagnostic single({int seed = 0}) {
+  static ZfaDiagnostic single({int seed = 0, int depth = 0}) {
     return ZfaDiagnostic.fromTrusted(
       code: ZfaDiagnosticCode.values[seed % ZfaDiagnosticCode.values.length],
       nodePath: 'nodepath-${seed}',
       message: 'message-${seed}',
     );
+  }
+
+  static ZfaDiagnostic? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ZfaDiagnostic> list({int count = 10}) {
@@ -248,7 +276,7 @@ final class ZfaDiagnosticLenses {
 
   ZorphyLens<ZfaDiagnostic, ZfaDiagnosticCode> get code =>
       const ZorphyLens<ZfaDiagnostic, ZfaDiagnosticCode>(
-        path: '/code',
+        path: ZfaDiagnostic.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -260,7 +288,7 @@ final class ZfaDiagnosticLenses {
 
   ZorphyLens<ZfaDiagnostic, String> get nodePath =>
       const ZorphyLens<ZfaDiagnostic, String>(
-        path: '/nodePath',
+        path: ZfaDiagnostic.nodePathPointer,
         get: _getNodePath,
         set: _setNodePath,
       );
@@ -272,7 +300,7 @@ final class ZfaDiagnosticLenses {
 
   ZorphyLens<ZfaDiagnostic, String> get message =>
       const ZorphyLens<ZfaDiagnostic, String>(
-        path: '/message',
+        path: ZfaDiagnostic.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );
@@ -295,7 +323,7 @@ abstract final class ZfaDiagnosticFields {
       ZorphyField<ZfaDiagnostic, ZfaDiagnosticCode>(
         name: 'code',
         jsonKey: 'code',
-        pointer: '/code',
+        pointer: ZfaDiagnostic.codePointer,
         get: _getCode,
         set: _setCode,
       );
@@ -304,7 +332,7 @@ abstract final class ZfaDiagnosticFields {
       ZorphyField<ZfaDiagnostic, String>(
         name: 'nodePath',
         jsonKey: 'nodePath',
-        pointer: '/nodePath',
+        pointer: ZfaDiagnostic.nodePathPointer,
         get: _getNodePath,
         set: _setNodePath,
       );
@@ -313,7 +341,7 @@ abstract final class ZfaDiagnosticFields {
       ZorphyField<ZfaDiagnostic, String>(
         name: 'message',
         jsonKey: 'message',
-        pointer: '/message',
+        pointer: ZfaDiagnostic.messagePointer,
         get: _getMessage,
         set: _setMessage,
       );

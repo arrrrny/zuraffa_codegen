@@ -12,7 +12,8 @@ bool _zorphyCopyWithIdentical(Object? a, Object? b) {
   return identical(a, b);
 }
 
-final class XrayVmLibrary implements ZorphyValueBase {
+final class XrayVmLibrary
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -207,7 +208,8 @@ class XrayVmLibraryMockData {
   }
 }
 
-final class XrayIntentOutcome implements ZorphyValueBase {
+final class XrayIntentOutcome
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///

@@ -12,7 +12,17 @@ bool _zorphyCopyWithIdentical(Object? a, Object? b) {
   return identical(a, b);
 }
 
-final class ShadowFinding implements ZorphyValueBase {
+final class ShadowFinding
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
+  /// Mirrors the spec constructor, so a caller can build this value
+  /// where a constant is required — an annotation, a `const` default.
+  ///
+  /// The parameters are FIELD FORMALS: no collection field is copied, so
+  /// a mutable collection handed here becomes this value's contents.
+  /// Pass an immutable collection, or use [fromTrusted], which snapshots
+  /// every collection it is handed.
+  const ShadowFinding({required this.path, this.package, this.version});
+
   const ShadowFinding.fromTrusted({
     required this.path,
     this.package,
@@ -26,6 +36,12 @@ final class ShadowFinding implements ZorphyValueBase {
   final String? version;
 
   static const ShadowFindingLenses lenses = ShadowFindingLenses();
+
+  static const String pathPointer = '/path';
+
+  static const String packagePointer = '/package';
+
+  static const String versionPointer = '/version';
 
   ShadowFindingCopyWith get copyWith => _ShadowFindingCopyWith(this);
 
@@ -104,16 +120,20 @@ final class ShadowFinding implements ZorphyValueBase {
       }
     }
     final Object? raw_path = rawMap['path'];
-    final String? _path = _boundaryAs<String>(raw_path, '/path', violations);
+    final String? _path = _boundaryAs<String>(
+      raw_path,
+      pathPointer,
+      violations,
+    );
     final Object? raw_package = rawMap['package'];
     String? _package;
     if (raw_package != null) {
-      _package = _boundaryAs<String>(raw_package, '/package', violations);
+      _package = _boundaryAs<String>(raw_package, packagePointer, violations);
     }
     final Object? raw_version = rawMap['version'];
     String? _version;
     if (raw_version != null) {
-      _version = _boundaryAs<String>(raw_version, '/version', violations);
+      _version = _boundaryAs<String>(raw_version, versionPointer, violations);
     }
     if (violations.isNotEmpty) {
       return BoundaryErr<ShadowFinding>(
@@ -133,7 +153,7 @@ final class ShadowFinding implements ZorphyValueBase {
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) {
     if (depth > maxDepth) {
       throw StateError(
-        'max_depth_exceeded: depth $depth > maxDepth 64 while encoding ShadowFinding',
+        'max_depth_exceeded: depth $depth > maxDepth $maxDepth while encoding ShadowFinding',
       );
     }
     final map = <String, Object?>{};
@@ -167,18 +187,18 @@ final class ShadowFinding implements ZorphyValueBase {
   /// A pointer this node does not carry answers `null`.
   static ZorphyLens<ShadowFinding, Object?>? resolvePath(String pointer) {
     return switch (pointer) {
-      '/path' => ZorphyLens<ShadowFinding, Object?>(
-        path: '/path',
+      pathPointer => ZorphyLens<ShadowFinding, Object?>(
+        path: pathPointer,
         get: (root) => root.path,
         set: (root, value) => root.copyWith(path: value as String),
       ),
-      '/package' => ZorphyLens<ShadowFinding, Object?>(
-        path: '/package',
+      packagePointer => ZorphyLens<ShadowFinding, Object?>(
+        path: packagePointer,
         get: (root) => root.package,
         set: (root, value) => root.copyWith(package: value as String?),
       ),
-      '/version' => ZorphyLens<ShadowFinding, Object?>(
-        path: '/version',
+      versionPointer => ZorphyLens<ShadowFinding, Object?>(
+        path: versionPointer,
         get: (root) => root.version,
         set: (root, value) => root.copyWith(version: value as String?),
       ),
@@ -218,12 +238,20 @@ final class _ShadowFindingCopyWith implements ShadowFindingCopyWith {
 class ShadowFindingMockData {
   ShadowFindingMockData._();
 
-  static ShadowFinding single({int seed = 0}) {
+  static ShadowFinding single({int seed = 0, int depth = 0}) {
     return ShadowFinding.fromTrusted(
       path: 'path-${seed}',
       package: 'package-${seed}',
       version: 'version-${seed}',
     );
+  }
+
+  static ShadowFinding? maybeSingle({int seed = 0, int depth = 0}) {
+    try {
+      return single(seed: seed, depth: depth);
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   static List<ShadowFinding> list({int count = 10}) {
@@ -259,7 +287,7 @@ final class ShadowFindingLenses {
 
   ZorphyLens<ShadowFinding, String> get path =>
       const ZorphyLens<ShadowFinding, String>(
-        path: '/path',
+        path: ShadowFinding.pathPointer,
         get: _getPath,
         set: _setPath,
       );
@@ -271,7 +299,7 @@ final class ShadowFindingLenses {
 
   ZorphyLens<ShadowFinding, String?> get package =>
       const ZorphyLens<ShadowFinding, String?>(
-        path: '/package',
+        path: ShadowFinding.packagePointer,
         get: _getPackage,
         set: _setPackage,
       );
@@ -283,7 +311,7 @@ final class ShadowFindingLenses {
 
   ZorphyLens<ShadowFinding, String?> get version =>
       const ZorphyLens<ShadowFinding, String?>(
-        path: '/version',
+        path: ShadowFinding.versionPointer,
         get: _getVersion,
         set: _setVersion,
       );
@@ -306,7 +334,7 @@ abstract final class ShadowFindingFields {
       ZorphyField<ShadowFinding, String>(
         name: 'path',
         jsonKey: 'path',
-        pointer: '/path',
+        pointer: ShadowFinding.pathPointer,
         get: _getPath,
         set: _setPath,
       );
@@ -315,7 +343,7 @@ abstract final class ShadowFindingFields {
       ZorphyField<ShadowFinding, String?>(
         name: 'package',
         jsonKey: 'package',
-        pointer: '/package',
+        pointer: ShadowFinding.packagePointer,
         get: _getPackage,
         set: _setPackage,
       );
@@ -324,7 +352,7 @@ abstract final class ShadowFindingFields {
       ZorphyField<ShadowFinding, String?>(
         name: 'version',
         jsonKey: 'version',
-        pointer: '/version',
+        pointer: ShadowFinding.versionPointer,
         get: _getVersion,
         set: _setVersion,
       );

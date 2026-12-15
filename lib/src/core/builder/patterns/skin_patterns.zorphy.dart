@@ -1420,7 +1420,18 @@ class SkinSpecMockData {
   SkinSpecMockData._();
 
   static SkinSpec single({int seed = 0, int depth = 0}) {
-    return SkinSpec.fromTrusted(declared: [], assets: [], fonts: []);
+    if (depth > 8) {
+      throw UnsupportedError(
+        'SkinSpecMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
+    return SkinSpec.fromTrusted(
+      declared: [
+        ?SkinAssetDeclarationMockData.maybeSingle(seed: seed, depth: depth + 1),
+      ],
+      assets: [?SkinAssetMockData.maybeSingle(seed: seed, depth: depth + 1)],
+      fonts: [?SkinFontMockData.maybeSingle(seed: seed, depth: depth + 1)],
+    );
   }
 
   static SkinSpec? maybeSingle({int seed = 0, int depth = 0}) {
