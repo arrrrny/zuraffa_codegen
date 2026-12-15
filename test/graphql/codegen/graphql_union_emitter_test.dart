@@ -9,19 +9,27 @@ const union = GraphQLUnionType(
   possibleTypes: ['Product', 'Order'],
 );
 
+String emit(GraphQLUnionType type) =>
+    GraphqlUnionEmitter(typeMapper: TypeMapper())
+        .emit(type, partName: 'search_result.zorphy.dart')
+        .accept(DartEmitter())
+        .toString();
+
 void main() {
   test('the union root is an @ZorphyUnion abstract class', () {
-    final emitter = GraphqlUnionEmitter(typeMapper: TypeMapper());
-    final code = emitter.emit(union).accept(DartEmitter()).toString();
+    final code = emit(union);
 
+    expect(code, contains("part 'search_result.zorphy.dart';"));
+    expect(
+      code,
+      contains("import 'package:zorphy_annotation/zorphy_annotation.dart'"),
+    );
     expect(code, contains('@ZorphyUnion()'));
     expect(code, contains(r'abstract class $$SearchResult'));
-    expect(code, contains(r'const $$SearchResult();'));
   });
 
   test('each member gets a redirecting factory and a @ZorphyValue variant', () {
-    final emitter = GraphqlUnionEmitter(typeMapper: TypeMapper());
-    final code = emitter.emit(union).accept(DartEmitter()).toString();
+    final code = emit(union);
 
     expect(
       code,
@@ -42,35 +50,51 @@ void main() {
         r'abstract class $SearchResult$Product implements $$SearchResult',
       ),
     );
-    expect(code, contains(r'final $Product product;'));
-    expect(code, contains(r'final $Order order;'));
+    expect(code, contains(r'$Product get product;'));
+    expect(code, contains(r'$Order get order;'));
   });
 
-  test('fromJson dispatches on __typename and rejects unknown variants', () {
-    final emitter = GraphqlUnionEmitter(typeMapper: TypeMapper());
-    final code = emitter.emit(union).accept(DartEmitter()).toString();
+  test('fromGraphqlWire dispatches on __typename through fromWire', () {
+    final code = emit(union);
 
     expect(
       code,
-      contains(r'factory $$SearchResult.fromJson(Map<String, dynamic> json)'),
+      contains(
+        r'static ZorphyBoundaryResult<$$SearchResult> fromGraphqlWire('
+        'Map<String, Object?> wire)',
+      ),
     );
-    expect(code, contains('if (typename == null) {'));
-    expect(code, contains(r'const $SearchResult$Product(this.product);'));
-    expect(code, contains(r'const $SearchResult$Order(this.order);'));
+    expect(code, contains("final typename = wire['__typename'];"));
     expect(code, contains("case 'Product':"));
+    expect(code, contains(r'$Product.fromWire(wire)'));
+    expect(code, contains(r'BoundaryOk<$$SearchResult>('));
+    expect(code, contains(r'BoundaryErr<$$SearchResult>('));
+    expect(code, contains('FieldViolation('));
+    expect(code, isNot(contains('fromJson')));
+    expect(code, isNot(contains('json_annotation')));
+  });
+
+  test('an interface emits the same hierarchy rooted at \$\$<Type>', () {
+    final code = GraphqlUnionEmitter(typeMapper: TypeMapper())
+        .emitInterface(
+          const GraphQLInterfaceType(
+            name: 'Node',
+            fields: [],
+            possibleTypes: ['Product'],
+          ),
+          partName: 'node.zorphy.dart',
+        )
+        .accept(DartEmitter())
+        .toString();
+
+    expect(code, contains(r'abstract class $$Node'));
     expect(
       code,
-      contains(r'return $$SearchResult.product($Product.fromJson(json));'),
+      contains(r'factory $$Node.product($Product product) = $Node$Product;'),
     );
-    expect(code, contains("case 'Order':"));
-    expect(
-      code,
-      contains(r'return $$SearchResult.order($Order.fromJson(json));'),
-    );
-    expect(
-      code,
-      contains(r"throw ArgumentError('Missing __typename in union JSON');"),
-    );
-    expect(code, contains('Unknown __typename'));
+  });
+
+  test('output is deterministic', () {
+    expect(emit(union), emit(union));
   });
 }

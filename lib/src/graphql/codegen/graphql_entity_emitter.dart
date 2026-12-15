@@ -6,8 +6,9 @@ import '../types/graphql_type.dart';
 
 /// Emits v8 Zorphy contracts from GraphQL OBJECT and INPUT_OBJECT types.
 ///
-/// A GraphQL `OBJECT` with an `id` field becomes an `@ZophyEntity(principalKey:
-/// #id)` abstract contract named `$<Type>`; an object without one, and every
+/// A GraphQL `OBJECT` with an `id` field becomes an
+/// `@ZorphyEntity(principalKey: #id)` abstract contract named `$<Type>`; an
+/// object without one, and every
 /// `INPUT_OBJECT`, becomes an `@ZorphyValue` DTO. Deprecated fields are
 /// skipped. Output is 100% `package:code_builder`: the spec declares fields as
 /// abstract getters and names the `<library>.zorphy.dart` part, so zorphy's
