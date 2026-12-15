@@ -230,14 +230,15 @@ final class ZuraffaPackageEmitter {
   /// because the curated barrel re-exports the `@ZorphyEntity` / `@ZorphyState`
   /// / `@ZorphyIntent` archetype annotations, which live there, not in core
   /// (ZFA-002 / issue #116). The `test` dev-dependency lets the emitted package
-  /// run its own `dart test` (`zfa self-host verify` acceptance, issue #128).
+  /// run its own `dart test` (`zfa self-host verify` acceptance, issue #128),
+  /// and `lints` backs the facade's `analysis_options.yaml` include (#770).
   String _pubspec(Manifest manifest, Iterable<String> emittedSources) {
     final imported = _importedPackages(emittedSources);
     final deps = <String, String>{
       for (final entry in manifest.runtimeDependencies.entries)
         if (imported.contains(entry.key)) entry.key: entry.value,
       if (imported.contains('zorphy_annotation'))
-        'zorphy_annotation': manifest.zorphyAnnotationConstraint,
+        'zorphy_annotation': _zorphyAnnotationConstraint(manifest),
       // A compatible range, never a bare exact pin (#553): the facade is
       // EMITTED from one core version, but ecosystem libraries depend on
       // `zuraffa_core: ^8.0.0-dev.N`, and an exact `8.0.0-dev.N` pin makes
@@ -267,7 +268,14 @@ final class ZuraffaPackageEmitter {
     for (final name in deps.keys.toList()..sort()) {
       lines.add('  $name: ${deps[name]}');
     }
-    lines.addAll(<String>['dev_dependencies:', '  test: ^1.25.0']);
+    lines.addAll(<String>[
+      'dev_dependencies:',
+      // The facade's hand-written `analysis_options.yaml` includes
+      // `package:lints/recommended.yaml`, which cannot resolve while the
+      // emitter owns the pubspec and declares no `lints` (issue #770).
+      '  lints: ^6.1.0',
+      '  test: ^1.25.0',
+    ]);
     return '${lines.join('\n')}\n';
   }
 
@@ -891,8 +899,27 @@ ZfaTask<Object?, Object?> _retryTask({
   /// The `zorphy_annotation` constraint the emitted facade pubspec pins
   /// (ZFA-002 / issue #116): the curated barrel re-exports the archetype
   /// annotations, which live in `zorphy_annotation`, so the facade depends on
-  /// it. Kept on the same prerelease line the generator itself targets
-  /// (AGENTS.md version policy).
+  /// it.
+  ///
+  /// The manifest carries the pin `zuraffa_core` itself declares, so the facade
+  /// can never sit below its kernel. This package's own line is a floor on top
+  /// of it: a facade that re-exports the archetype annotations the generator
+  /// emitted must not resolve an annotation below the one that emitted them,
+  /// and the kernel's pin can trail this generator's line for a release window
+  /// (arrrrny/zuraffa_core#342). The intersection decides: when it is exactly
+  /// this package's line, that line is emitted with its caret text; otherwise
+  /// the kernel's pin is kept verbatim, because it is the stricter or
+  /// unsatisfiable side and the facade must never contradict its own kernel
+  /// (issue #770).
+  String _zorphyAnnotationConstraint(Manifest manifest) {
+    final declared = VersionConstraint.parse(
+      manifest.zorphyAnnotationConstraint,
+    );
+    final floor = VersionConstraint.parse(packageZorphyAnnotationConstraint);
+    return declared.intersect(floor) == floor
+        ? packageZorphyAnnotationConstraint
+        : manifest.zorphyAnnotationConstraint;
+  }
 }
 
 /// The `package:` scheme an emitted directive URI starts with.

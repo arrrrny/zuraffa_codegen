@@ -8,6 +8,7 @@ import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 import '../support/file_matchers.dart';
 
@@ -109,9 +110,19 @@ void main() {
               as YamlMap;
       expect(stableDeps['zuraffa_core'], '>=8.0.0 <9.0.0');
       expect(
+        deps['zorphy_annotation'],
+        packageZorphyAnnotationConstraint,
+        reason:
+            'the facade re-exports the archetype annotations, so it can never '
+            'declare an annotation line below the one this generator emits '
+            'against (issue #770)',
+      );
+      expect(
         (doc['dev_dependencies'] as YamlMap).keys,
-        contains('test'),
-        reason: 'the package needs the test dev-dependency to run dart test',
+        containsAll(<String>['lints', 'test']),
+        reason:
+            'test runs the emitted smoke test and lints backs the facade '
+            'analysis_options include (issue #770)',
       );
 
       const toolTime = [
@@ -138,6 +149,33 @@ void main() {
       // `repository` is declared, so the emitter owns this line
       // (issue #267 / zuraffa#2332).
       expect(doc['repository'], 'https://github.com/arrrrny/zuraffa');
+    });
+
+    test('the zorphy_annotation pin is floored at this package line', () {
+      String pinFor(String constraint) {
+        final files = emitMap(
+          Manifest(
+            coreVersion: manifest.coreVersion,
+            publicSurface: manifest.publicSurface,
+            capabilities: manifest.capabilities,
+            bridges: manifest.bridges,
+            zorphyAnnotationConstraint: constraint,
+          ),
+        );
+        final doc = loadYaml(files['pubspec.yaml']!) as YamlMap;
+        return (doc['dependencies'] as YamlMap)['zorphy_annotation'] as String;
+      }
+
+      // The kernel's pin may trail this generator's line for a release window
+      // (the bump is tracked in arrrrny/zuraffa_core#342): the facade must
+      // still declare the line it was emitted against.
+      expect(pinFor('^3.9.0'), packageZorphyAnnotationConstraint);
+      expect(pinFor('^3.8.0'), packageZorphyAnnotationConstraint);
+      // A kernel pin the floor cannot satisfy, or one stricter than it, is
+      // kept verbatim: the facade never contradicts its own kernel.
+      expect(pinFor('^4.0.0'), '^4.0.0');
+      expect(pinFor('^3.9.2'), '^3.9.2');
+      expect(pinFor('^2.0.0'), '^2.0.0');
     });
 
     test('every emitted Dart file carries the proof.v2 provenance header', () {
