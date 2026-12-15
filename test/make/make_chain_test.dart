@@ -42,12 +42,79 @@ steps:
     test('an empty chain is a usage error', () {
       expect(
         () => parseChainYaml('steps: []'),
-        throwsA(isA<FormatException>()),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'chain.yaml declares no steps',
+          ),
+        ),
       );
     });
 
-    test('a file with no steps key is a usage error', () {
-      expect(() => parseChainYaml('other: 1'), throwsA(isA<FormatException>()));
+    test('a non-map document names the expected shape', () {
+      expect(
+        () => parseChainYaml('- 1'),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'chain.yaml must be a mapping with a steps list',
+          ),
+        ),
+      );
+    });
+
+    test('a non-map spec names the expected shape', () {
+      expect(
+        () => parseChainYaml('steps:\n  - step: entity:Product\n    spec: 5\n'),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'a chain step `spec` must be a mapping',
+          ),
+        ),
+      );
+    });
+
+    test('a file with no steps key names the expected shape', () {
+      expect(
+        () => parseChainYaml('other: 1'),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'chain.yaml has no steps list (expected `steps:\\n  - entity:Workout`)',
+          ),
+        ),
+      );
+    });
+
+    test('a spec step without a step key names the expected shape', () {
+      expect(
+        () => parseChainYaml('steps:\n  - spec:\n      fields: {}\n'),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'a chain step with a spec must name it as `- step: plugin:Target`',
+          ),
+        ),
+      );
+    });
+
+    test('a malformed step names the expected shapes', () {
+      expect(
+        () => parseChainYaml('steps:\n  - 42\n'),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'malformed chain step (expected `plugin:Target` or `- step: plugin:Target`)',
+          ),
+        ),
+      );
     });
   });
 
