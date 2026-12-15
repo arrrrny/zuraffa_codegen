@@ -121,8 +121,8 @@ void main() {
         (doc['dev_dependencies'] as YamlMap).keys,
         containsAll(<String>['lints', 'test']),
         reason:
-            'test runs the emitted smoke test and lints backs the facade '
-            'analysis_options include (issue #770)',
+            'test runs the emitted smoke test and lints unblocks the '
+            "facade's intended analysis_options include (issue #770)",
       );
 
       const toolTime = [
@@ -171,6 +171,9 @@ void main() {
       // still declare the line it was emitted against.
       expect(pinFor('^3.9.0'), packageZorphyAnnotationConstraint);
       expect(pinFor('^3.8.0'), packageZorphyAnnotationConstraint);
+      // A kernel pin that only partially overlaps the floor emits the
+      // intersection: never below the floor, never contradicting the kernel.
+      expect(pinFor('>=3.9.0 <3.9.5'), '>=3.9.1 <3.9.5');
       // A kernel pin the floor cannot satisfy, or one stricter than it, is
       // kept verbatim: the facade never contradicts its own kernel.
       expect(pinFor('^4.0.0'), '^4.0.0');

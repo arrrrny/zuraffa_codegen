@@ -24,8 +24,9 @@
 /// On top of those it emits a curated `lib/zuraffa.dart` barrel (the core +
 /// annotation allowlist plus every emitted module), a `pubspec.yaml` whose
 /// dependency set is exactly what the emitted files import (plus the `test`
-/// dev-dependency), and a `test/smoke_test.dart` so the package passes its own
-/// `dart test` (`zfa self-host verify` acceptance, issue #128). Emission is 100%
+/// and `lints` dev-dependencies), and a `test/smoke_test.dart` so the package
+/// passes its own `dart test` (`zfa self-host verify` acceptance, issue #128).
+/// Emission is 100%
 /// `package:code_builder` for the Dart it generates (zero `StringBuffer`) and
 /// byte-deterministic: the same manifest always yields the same bytes, which is
 /// what the self-host verifier's SHA-256 gate pins.
@@ -231,7 +232,8 @@ final class ZuraffaPackageEmitter {
   /// / `@ZorphyIntent` archetype annotations, which live there, not in core
   /// (ZFA-002 / issue #116). The `test` dev-dependency lets the emitted package
   /// run its own `dart test` (`zfa self-host verify` acceptance, issue #128),
-  /// and `lints` backs the facade's `analysis_options.yaml` include (#770).
+  /// and `lints` unblocks the facade's intended
+  /// `package:lints/recommended.yaml` include (#770).
   String _pubspec(Manifest manifest, Iterable<String> emittedSources) {
     final imported = _importedPackages(emittedSources);
     final deps = <String, String>{
@@ -270,9 +272,10 @@ final class ZuraffaPackageEmitter {
     }
     lines.addAll(<String>[
       'dev_dependencies:',
-      // The facade's hand-written `analysis_options.yaml` includes
-      // `package:lints/recommended.yaml`, which cannot resolve while the
-      // emitter owns the pubspec and declares no `lints` (issue #770).
+      // Declaring `lints` unblocks the facade's intended
+      // `package:lints/recommended.yaml` include: its hand-written
+      // `analysis_options.yaml` stays self-contained while the emitter owns
+      // the pubspec and declares no `lints` (issue #770).
       '  lints: ^6.1.0',
       '  test: ^1.25.0',
     ]);
@@ -907,18 +910,24 @@ ZfaTask<Object?, Object?> _retryTask({
   /// emitted must not resolve an annotation below the one that emitted them,
   /// and the kernel's pin can trail this generator's line for a release window
   /// (arrrrny/zuraffa_core#342). The intersection decides: when it is exactly
-  /// this package's line, that line is emitted with its caret text; otherwise
-  /// the kernel's pin is kept verbatim, because it is the stricter or
-  /// unsatisfiable side and the facade must never contradict its own kernel
-  /// (issue #770).
+  /// this package's line, that line is emitted with its caret text; when it is
+  /// exactly the kernel's pin, that pin is kept verbatim; a partial overlap
+  /// emits the intersection itself, so the facade is never below the floor and
+  /// never contradicts its kernel. An unsatisfiable pin is kept verbatim: no
+  /// emitted constraint can satisfy both, and the facade must not contradict
+  /// its own kernel (issue #770).
   String _zorphyAnnotationConstraint(Manifest manifest) {
     final declared = VersionConstraint.parse(
       manifest.zorphyAnnotationConstraint,
     );
     final floor = VersionConstraint.parse(packageZorphyAnnotationConstraint);
-    return declared.intersect(floor) == floor
-        ? packageZorphyAnnotationConstraint
-        : manifest.zorphyAnnotationConstraint;
+    final intersection = declared.intersect(floor);
+    if (intersection == floor) return packageZorphyAnnotationConstraint;
+    if (intersection == declared || intersection.isEmpty) {
+      return manifest.zorphyAnnotationConstraint;
+    }
+    // Quoted: an unquoted `>=…` is a YAML folded scalar, not a string.
+    return "'$intersection'";
   }
 }
 
