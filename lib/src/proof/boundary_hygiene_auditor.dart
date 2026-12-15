@@ -70,6 +70,7 @@ import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 import 'proof_diagnostic.dart';
 import 'identity_determinism.dart';
@@ -295,6 +296,8 @@ final class BoundaryHygieneAuditor {
     bool strict = true,
   }) async {
     final root = this.root ?? directory.path;
+    final selfHost = _isSelfHostTree(root);
+    final flutterPlugin = _isFlutterTree(root);
     final violations = <BoundaryViolation>[];
     if (await directory.exists()) {
       final files = <File>[];
@@ -306,7 +309,14 @@ final class BoundaryHygieneAuditor {
       }
       files.sort((a, b) => a.path.compareTo(b.path));
       for (final file in files) {
-        violations.addAll(await auditFile(file, root: root));
+        violations.addAll(
+          await auditFile(
+            file,
+            root: root,
+            selfHost: selfHost,
+            flutterPlugin: flutterPlugin,
+          ),
+        );
       }
     }
     final diagnostics = violations
@@ -319,14 +329,23 @@ final class BoundaryHygieneAuditor {
   /// Audits a single Dart [file] and answers with typed violations.
   ///
   /// Paths are reported relative to [root] when one is known, so a tree audit
-  /// and a single-file audit attribute findings identically.
-  Future<List<BoundaryViolation>> auditFile(File file, {String? root}) async {
+  /// and a single-file audit attribute findings identically. [selfHost] and
+  /// [flutterPlugin] carry the tree context [auditDirectory] resolves once for
+  /// every file it walks; a direct caller keeps the strict defaults.
+  Future<List<BoundaryViolation>> auditFile(
+    File file, {
+    String? root,
+    bool selfHost = false,
+    bool flutterPlugin = false,
+  }) async {
     if (!await file.exists()) return const <BoundaryViolation>[];
     final source = await file.readAsString();
     final base = root ?? this.root;
     return auditSource(
       source: source,
       filePath: base == null ? file.path : p.relative(file.path, from: base),
+      selfHost: selfHost,
+      flutterPlugin: flutterPlugin,
     );
   }
 
@@ -480,14 +499,17 @@ final class BoundaryHygieneAuditor {
     //
     // A Flutter plugin's presentation layer is Flutter widget code by design
     // (#756): on a tree whose pubspec pins `sdk: flutter` the flutter import
-    // is sanctioned there. Domain stays pure on every tree, and the
-    // data-layer import rule is unchanged.
+    // is sanctioned there. The Flutter *test* SDK is test-only, so it stays
+    // graded even there (#759 review). Domain stays pure on every tree, and
+    // the data-layer import rule is unchanged.
     final flutterUiLayer = inPresentation && !inDomain && flutterPlugin;
     for (final directive in unit.directives) {
       if (directive is! ImportDirective) continue;
       final uri = directive.uri.stringValue ?? '';
       if (inDomain || inPresentation) {
-        if (uri.contains('package:flutter') && !flutterUiLayer) {
+        final exemptFlutterImport =
+            flutterUiLayer && !_isFlutterTestImport(uri);
+        if (uri.contains('package:flutter') && !exemptFlutterImport) {
           out.add(
             BoundaryViolation(
               rule: BoundaryRule.purity,
@@ -646,12 +668,12 @@ final class BoundaryHygieneAuditor {
     }
   }
 
-  /// Whether [root] is the generator's own self-host tree (pubspec name
-  /// `zuraffa_codegen`). On that tree ZFA011/ZFA012 are scoped to audited
-  /// project sources and exempt entirely (issue #143 scoping ruling,
+  /// Whether [at] (default: [root]) is the generator's own self-host tree
+  /// (pubspec name `zuraffa_codegen`). On that tree ZFA011/ZFA012 are scoped to
+  /// audited project sources and exempt entirely (issue #143 scoping ruling,
   /// candidate 1 — a self-host exemption).
-  bool _isSelfHostTree() {
-    final root = this.root;
+  bool _isSelfHostTree([String? at]) {
+    final root = at ?? this.root;
     if (root == null) return false;
     final pubspec = File(p.join(root, 'pubspec.yaml'));
     if (!pubspec.existsSync()) return false;
@@ -662,23 +684,38 @@ final class BoundaryHygieneAuditor {
     return match != null;
   }
 
-  /// Whether [root] is a Flutter package tree (its pubspec pins
-  /// `sdk: flutter`).
+  /// Whether [at] (default: [root]) is a Flutter package tree: its
+  /// `dependencies:` section declares `flutter` with `sdk: flutter`.
   ///
   /// A Flutter plugin's presentation layer is Flutter widget code by design,
   /// so ZFA004's flutter-import half does not grade it there (#756); the
-  /// domain layer stays pure on every tree. A source-only auditor has no
-  /// root, so it keeps the strict rule.
-  bool _isFlutterTree() {
-    final root = this.root;
+  /// domain layer stays pure on every tree. Reading the `flutter` dependency
+  /// entry rather than any `sdk: flutter` line keeps a pure-Dart package with
+  /// a `flutter_test` dev dependency on the strict rule. A source-only auditor
+  /// has no root, so it keeps the strict rule.
+  bool _isFlutterTree([String? at]) {
+    final root = at ?? this.root;
     if (root == null) return false;
     final pubspec = File(p.join(root, 'pubspec.yaml'));
     if (!pubspec.existsSync()) return false;
-    return RegExp(
-      r'^\s*sdk:\s*flutter\s*$',
-      multiLine: true,
-    ).hasMatch(pubspec.readAsStringSync());
+    try {
+      final document = loadYaml(pubspec.readAsStringSync());
+      if (document is! YamlMap) return false;
+      final dependencies = document['dependencies'];
+      if (dependencies is! YamlMap) return false;
+      final flutter = dependencies['flutter'];
+      return flutter is YamlMap && flutter['sdk'] == 'flutter';
+    } on YamlException {
+      return false;
+    }
   }
+
+  /// Whether [uri] imports the Flutter test SDK rather than the framework.
+  ///
+  /// The presentation exemption is for Flutter widget code (#756); the test
+  /// SDK is test-only, so it is never exempt (#759 review).
+  bool _isFlutterTestImport(String uri) =>
+      uri == 'package:flutter_test' || uri.startsWith('package:flutter_test/');
 
   /// `ZFA009`: ensures `ZfaTask.extractIdentity` never captures ephemeral
   /// runtime context (`context.traceId`, `context.spanId`, `context.deadline`,

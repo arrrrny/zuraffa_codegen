@@ -503,6 +503,54 @@ void main() {
       final violations = audit().where((v) => v.code == 'ZFA004').toList();
       expect(violations, hasLength(1));
     });
+
+    test('auditDirectory agrees with audit on a Flutter plugin tree', () async {
+      // Both tree surfaces must apply the same #756 scoping: the async one
+      // used to grade presentation flutter imports the sync one exempted.
+      writeFlutterPubspec();
+      write(
+        'lib/src/presentation/webview/webview_widget.dart',
+        "import 'package:flutter/widgets.dart';\n"
+            'class WebViewSurface {}\n',
+      );
+
+      expect(audit().where((v) => v.code == 'ZFA004'), isEmpty);
+      final diagnostics = await BoundaryHygieneAuditor(root: root.path)
+          .auditDirectory(Directory('${root.path}/lib'));
+      expect(diagnostics.where((d) => d.code == 'ZFA004'), isEmpty);
+    });
+
+    test('a flutter_test dev dependency is not a Flutter tree', () {
+      // `flutter_test` pins `sdk: flutter` too; only a `dependencies:` entry
+      // makes the package itself a Flutter package.
+      write(
+        'pubspec.yaml',
+        'name: pure_dart\n'
+            'dev_dependencies:\n'
+            '  flutter_test:\n'
+            '    sdk: flutter\n',
+      );
+      write(
+        'lib/src/presentation/webview/webview_widget.dart',
+        "import 'package:flutter/widgets.dart';\n"
+            'class WebViewSurface {}\n',
+      );
+
+      expect(audit().where((v) => v.code == 'ZFA004'), hasLength(1));
+    });
+
+    test('still grades the Flutter test SDK in a plugin presentation', () {
+      // The exemption is for Flutter widget code; `flutter_test` is test-only
+      // and stays graded even on a Flutter plugin tree.
+      writeFlutterPubspec();
+      write(
+        'lib/src/presentation/webview/webview_test_helper.dart',
+        "import 'package:flutter_test/flutter_test.dart';\n"
+            'class WebViewTestHelper {}\n',
+      );
+
+      expect(audit().where((v) => v.code == 'ZFA004'), hasLength(1));
+    });
   });
 
   group('determinism', () {
