@@ -1,4 +1,5 @@
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/cli/scaffold.dart';
 
 /// Unit tests for the greenfield scaffold templates (issue #62).
@@ -95,6 +96,25 @@ void main() {
         (f) => f.path == 'test/widget_test.dart',
       );
       expect(widgetTest.content, contains('testWidgets'));
+    });
+
+    test('the pubspec keeps zorphy out of the runtime dependencies', () {
+      final pubspec = scaffoldFiles('demo_app')
+          .firstWhere((file) => file.path == 'pubspec.yaml')
+          .content;
+      final doc = loadYaml(pubspec) as YamlMap;
+      final dependencies = doc['dependencies'] as YamlMap;
+      final devDependencies = doc['dev_dependencies'] as YamlMap;
+
+      expect(
+        dependencies.containsKey('zorphy'),
+        isFalse,
+        reason:
+            'zorphy is the dev-time builder; an app that ships it pulls the '
+            'compiler graph into its runtime dependencies (issue #733)',
+      );
+      expect(dependencies['zorphy_annotation'], scaffoldZorphyConstraint);
+      expect(devDependencies['zorphy'], scaffoldZorphyConstraint);
     });
 
     test('every file carries non-empty content', () {

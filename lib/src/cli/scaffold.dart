@@ -152,12 +152,12 @@ steps:
   - repository:$seedEntity
 ''';
 
-/// The zorphy line a scaffolded app declares.
+/// The zorphy builder line a scaffolded app declares as a dev dependency.
 ///
-/// Both packages move together, and the generator reads one of them
-/// (`zorphy_annotation`) as its input contract, so a scaffold that pinned an
-/// older line emitted parts its own resolved annotation could not read.
-const String scaffoldZorphyConstraint = '^3.3.3';
+/// The generator reads `zorphy_annotation` as its input contract, so a
+/// scaffold that pinned an older line emitted parts its own resolved
+/// annotation could not read.
+const String scaffoldZorphyConstraint = packageZorphyConstraint;
 
 String _pubspec(String appName, {required bool withFlutter}) {
   final flutterDep = withFlutter
@@ -175,9 +175,9 @@ environment:
 dependencies:
 $flutterDep  zuraffa: ^$layerLine
   zuraffa_core: ^$layerLine
-  zorphy: $scaffoldZorphyConstraint
-  zorphy_annotation: $scaffoldZorphyConstraint
+  zorphy_annotation: $packageZorphyAnnotationConstraint
 dev_dependencies:
+  zorphy: $scaffoldZorphyConstraint
   build_runner: ^2.17.1
   lints: ^6.1.0
   test: ^1.32.0

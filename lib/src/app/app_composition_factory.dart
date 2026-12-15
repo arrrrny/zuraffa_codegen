@@ -202,9 +202,9 @@ dependencies:
   zuraffa: ^$layerLine
   zuraffa_core: ^$coreVersion
   sqlite3: ^3.0.0
-  zorphy: $scaffoldZorphyConstraint
-  zorphy_annotation: $scaffoldZorphyConstraint
+  zorphy_annotation: $packageZorphyAnnotationConstraint
 dev_dependencies:
+  zorphy: $scaffoldZorphyConstraint
   build_runner: ^2.17.1
   lints: ^6.1.0
   test: ^1.32.0

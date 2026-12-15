@@ -198,13 +198,21 @@ dependencies:
   zuraffa:
     path: ../facade/zuraffa
   zuraffa_core: $ZURAUFA_CORE
-  zorphy: $ZORPHY
   zorphy_annotation: $ZORPHY_ANNOTATION
 dev_dependencies:
+  zorphy: $ZORPHY
   build_runner: $BUILD_RUNNER
   lints: $LINTS
   test: $TEST_PACKAGE
 EOF
+
+  # zorphy is the dev-time builder (issue #733): a consumer that ships it in
+  # its runtime graph would prove the wrong shape. Assert on the written file,
+  # not on the heredoc above.
+  if awk '/^dependencies:/{runtime=1; next} /^dev_dependencies:/{runtime=0} runtime && /^  zorphy:/{found=1} END{exit found ? 0 : 1}' "$consumer/pubspec.yaml"; then
+    echo "$fixture: zorphy must not be a runtime dependency" >&2
+    exit 1
+  fi
 
   step "make: $fixture (full feature/module/state/UI slices)"
   # --only: the fixture chain declares its whole slice explicitly; capability
