@@ -1,5 +1,5 @@
-lib/src/core/builder/factories/di_bootstrap_factory.dart	2324
-lib/src/core/builder/factories/durable_storage_factory.dart	1775
+lib/src/core/builder/factories/di_bootstrap_factory.dart	2307
+lib/src/core/builder/factories/durable_storage_factory.dart	1786
 lib/src/core/builder/factories/route_factory.dart	660
 lib/src/core/builder/factories/store_binding_factory.dart	809
 lib/src/make/plugin_from_step.dart	1711
