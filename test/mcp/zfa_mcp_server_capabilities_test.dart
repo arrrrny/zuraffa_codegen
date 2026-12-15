@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/mcp/capabilities/arch_capability.dart';
+import 'package:zuraffa_codegen/src/mcp/mcp_transports.dart';
 import 'package:zuraffa_codegen/src/mcp/zfa_mcp_server.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_bridge/xray_bridge_handlers.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_bridge/xray_diff.dart';
