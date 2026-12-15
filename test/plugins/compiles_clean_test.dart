@@ -8,6 +8,7 @@ import 'package:zuraffa_codegen/src/plugins/controller/controller_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/state/state_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/view/view_plugin.dart';
 
+import '../core/builder/factories/locked_zorphy_annotation.dart';
 import '../support/compiles_clean_gate.dart';
 import '../support/emitted_facade_gate.dart';
 import '../support/fake_zfa_process_manager.dart';
@@ -502,6 +503,10 @@ CompilesCleanFixture _combinedUnit(
       name: 'zcg_compiles_clean',
       emitted: emitted,
       coreRoot: coreRoot,
+      // The state and controller parts import the zorphy annotations
+      // directly (the kernel barrel does not re-export them), so the merged
+      // unit's consumer declares it (zuraffa_codegen#775).
+      extraDependencies: {'zorphy_annotation': lockedZorphyAnnotation()},
     ),
     // The state parts are colocated under the feature directory, and their
     // entity import is relative to it (arrrrny/zuraffa_codegen#509): analyzing
@@ -565,6 +570,22 @@ String _fixtureSource() {
       line.contains('.zorphy.dart') ||
       line.contains('domain/usecases/get_product_use_case.dart');
   imports.removeWhere(mergedAway);
+
+  // One file, several parts: when the set carries the Layer-3 umbrella (the
+  // view part's import), the narrower Layer-1 imports it re-exports read as
+  // `unnecessary_import` under `--fatal-infos` even though each part's own
+  // library needs exactly its own list. The merged unit cannot prove a
+  // per-part import list anyway; each part's compiles-clean gate
+  // (`test/plugins/<plugin>/<plugin>_compiles_clean_test.dart`) proves that
+  // (zuraffa_codegen#775).
+  const umbrella = "import 'package:zuraffa/zuraffa.dart';";
+  if (imports.contains(umbrella)) {
+    imports.removeWhere(
+      (line) =>
+          line == "import 'package:zuraffa_core/zuraffa_core.dart';" ||
+          line == "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+    );
+  }
 
   return [...imports, '', ...body, _stubs].join('\n');
 }

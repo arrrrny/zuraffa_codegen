@@ -62,6 +62,33 @@ void main() {
       expect(source, isNot(contains('runner:')));
     });
 
+    test(
+      'imports the Layer-1 kernel and zorphy, never the Layer-3 umbrella',
+      () {
+        final source = ControllerPlugin().emitController(feature);
+
+        // The emitted controller names only Layer-1 symbols (`ZfaController`,
+        // `ZfaSignal`, `ZfaContext`, `AsyncSlice`, `Result`, `AppFailure`) plus
+        // zorphy's `ZorphyIntentBase`, so importing the Layer-3 `zuraffa`
+        // umbrella would force a pure-kernel consumer to take it as a runtime
+        // dependency (arrrrny/zuraffa_codegen#775).
+        expect(
+          source,
+          contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+        );
+        expect(
+          source,
+          contains(
+            "import 'package:zorphy_annotation/zorphy_annotation.dart';",
+          ),
+        );
+        expect(
+          source,
+          isNot(contains("import 'package:zuraffa/zuraffa.dart';")),
+        );
+      },
+    );
+
     test('dispatches every @ZorphyIntent through its UseCase', () {
       final source = ControllerPlugin().emitController(feature);
 

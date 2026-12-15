@@ -54,19 +54,22 @@ void main() {
       expect(source, contains('AsyncSlice<Product>? sliceFor(String id)'));
       expect(source, contains('return featureState.get(id);'));
       expect(unit.declarations.whereType<ClassDeclaration>(), isNotEmpty);
-      expect(source, contains("import 'package:zuraffa/zuraffa.dart';"));
+      expect(
+        source,
+        contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+      );
       // The entity's own library (arrrrny/zuraffa_codegen#509): the state
       // part names Product, so it must import it.
       expect(
         source,
         contains("import '../../domain/entities/product/product.dart';"),
       );
-      // The facade re-exports the zorphy surface, so an explicit
-      // zorphy_annotation import beside it is an unnecessary_import under
-      // dart analyze --fatal-infos over the emitted pair (#546).
+      // `@ZorphyState` and `ZorphyPatch` are zorphy_annotation symbols, and
+      // the kernel barrel does not re-export them: the annotations library is
+      // imported explicitly (arrrrny/zuraffa_codegen#775).
       expect(
         source,
-        isNot(contains('package:zorphy_annotation/zorphy_annotation.dart')),
+        contains("import 'package:zorphy_annotation/zorphy_annotation.dart';"),
       );
     });
 
@@ -239,12 +242,14 @@ void main() {
   });
 
   group('StatePlugin — emitted imports', () {
-    test('imports the facade and the entity library, nothing redundant', () {
+    test('imports the Layer-1 kernel, zorphy and the entity library', () {
       // Exact list, not contains: a duplicate URI is an analyze info the
-      // consumer sees. `zorphy_annotation` is deliberately absent -- the facade
-      // re-exports the zorphy surface, so importing it beside `zuraffa` makes
-      // the emitted pair fail `dart analyze --fatal-infos` with
-      // `unnecessary_import`. That is measured by
+      // consumer sees. The Layer-3 `zuraffa` umbrella is deliberately absent:
+      // the emitted pair names only Layer-1 symbols plus the zorphy
+      // annotations, so a pure-kernel consumer must not be forced onto the
+      // umbrella (arrrrny/zuraffa_codegen#775). `zorphy_annotation` is
+      // imported explicitly because `zuraffa_core` does not re-export the
+      // zorphy surface (`@ZorphyState`, `ZorphyPatch`). That is measured by
       // `test/plugins/state/state_compiles_clean_test.dart`, not assumed
       // (arrrrny/zuraffa_codegen#546).
       final sources = <String, String>{
@@ -260,7 +265,8 @@ void main() {
           multiLine: true,
         ).allMatches(source).map((match) => match.group(1)!).toList();
         expect(imports, [
-          'package:zuraffa/zuraffa.dart',
+          'package:zorphy_annotation/zorphy_annotation.dart',
+          'package:zuraffa_core/zuraffa_core.dart',
           '../../domain/entities/product/product.dart',
         ]);
         // The part directive IS required: without it the concrete state class
