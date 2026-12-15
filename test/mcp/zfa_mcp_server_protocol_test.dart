@@ -31,6 +31,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_interface.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/plugin_registry.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
+import 'package:zuraffa_codegen/src/mcp/mcp_transports.dart';
 import 'package:zuraffa_codegen/src/mcp/zfa_mcp_server.dart';
 
 void main() {

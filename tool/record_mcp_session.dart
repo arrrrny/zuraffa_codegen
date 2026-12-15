@@ -23,6 +23,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:zuraffa_codegen/src/mcp/mcp_transports.dart';
 import 'package:zuraffa_codegen/src/mcp/zfa_mcp_server.dart';
 
 Future<void> main(List<String> args) async {
