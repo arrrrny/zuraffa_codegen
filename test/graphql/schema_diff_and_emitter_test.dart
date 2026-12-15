@@ -198,21 +198,28 @@ void main() {
     final schema = SchemaParser.parse(envelope());
     final emitter = GraphqlEntityEmitter(typeMapper: TypeMapper());
     final code = emitter
-        .emitObject(schema.getType('Product')! as GraphQLObjectType)
+        .emitObject(
+          schema.getType('Product')! as GraphQLObjectType,
+          partName: 'product.zorphy.dart',
+        )
         .accept(DartEmitter())
         .toString();
 
     expect(code, contains('@ZorphyEntity(principalKey: #id)'));
     expect(code, contains(r'abstract class $Product'));
-    expect(code, contains(r'final String title;'));
-    expect(code, contains(r'final List<$Review?>? reviews;'));
+    expect(code, contains(r"part 'product.zorphy.dart';"));
+    expect(code, contains('String get title;'));
+    expect(code, contains(r'List<$Review?>? get reviews;'));
   });
 
   test('the parsed UNION emits an @ZorphyUnion sealed hierarchy', () {
     final schema = SchemaParser.parse(envelope());
     final emitter = GraphqlUnionEmitter(typeMapper: TypeMapper());
     final code = emitter
-        .emit(schema.getType('RenameProductResult')! as GraphQLUnionType)
+        .emit(
+          schema.getType('RenameProductResult')! as GraphQLUnionType,
+          partName: 'rename_product_result.zorphy.dart',
+        )
         .accept(DartEmitter())
         .toString();
 
