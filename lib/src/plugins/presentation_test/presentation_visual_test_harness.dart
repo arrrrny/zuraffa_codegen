@@ -1,10 +1,17 @@
 /// The support half of the visual verification suite emitted by
 /// [PresentationVisualTestEmitter]: the recording controller, the map patch,
 /// the path and contract-id helpers and the widget pumps every scenario uses.
+///
+/// Split in two so a suite that needs only part of it stays lint-clean: the
+/// matrix suite renders documents and reads their text
+/// ([visualTestHarnessCore]), while the visual suite also drives the socket
+/// transport and walks nodes ([visualTestHarnessExtras]). Splicing the whole
+/// thing into the matrix left four declarations unreferenced, which is
+/// `unused_element` under the consumer lint set (issue #794).
 library;
 
-/// The emitted test's support code, spliced ahead of its scenario groups.
-const String visualTestHarness = r'''
+/// The declarations both emitted suites use.
+const String visualTestHarnessCore = r'''
 /// A controller that records every dispatched intent and never mutates state.
 final class _RecordingController
     extends ZfaController<Object, ZorphyIntentBase, Object> {
@@ -29,6 +36,86 @@ final class _RecordingController
   void dispose() {}
 }
 
+/// Resolves a package-relative path from wherever the test runner started:
+/// the checkout root is the first ancestor that holds the file.
+String _resolvePath(String relative) {
+  var dir = Directory.current.absolute;
+  while (true) {
+    final candidate = File('${dir.path}/$relative');
+    if (candidate.existsSync()) return candidate.path;
+    final parent = dir.parent;
+    if (parent.path == dir.path) return relative;
+    dir = parent;
+  }
+}
+
+/// Every committed text node's contractId mapped to its text.
+Map<String, String> _textByContractId(
+  Object? node, [
+  Map<String, String>? into,
+]) {
+  final texts = into ?? <String, String>{};
+  if (node is Map<Object?, Object?>) {
+    final contractId = node['contractId'];
+    final text = node['text'];
+    if (node['nodeType'] == 'zfa_text_node' &&
+        contractId is String &&
+        text is String) {
+      texts[contractId] = text;
+    }
+    for (final value in node.values) {
+      if (value is List<Object?>) {
+        for (final item in value) {
+          _textByContractId(item, texts);
+        }
+      } else {
+        _textByContractId(value, texts);
+      }
+    }
+  } else if (node is List<Object?>) {
+    for (final item in node) {
+      _textByContractId(item, texts);
+    }
+  }
+  return texts;
+}
+
+/// A deterministic view so the whole workspace lays out.
+///
+/// [size] defaults to phone-width but tall; the matrix harness passes each
+/// viewport's real logical size.
+void _sizeView(WidgetTester tester, [Size size = const Size(480, 4000)]) {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+Future<void> _pumpWorkspace(
+  WidgetTester tester,
+  UiScreenDocument screen, {
+  TextDirection textDirection = TextDirection.ltr,
+  double textScale = 1,
+  Brightness brightness = Brightness.light,
+  bool disableAnimations = false,
+}) async {
+  await tester.pumpUiScreen(
+    screen,
+    controller: _RecordingController(),
+    store: ZfaStore(registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[])),
+    textDirection: textDirection,
+    mediaQuery: MediaQueryData(
+      textScaler: TextScaler.linear(textScale),
+      platformBrightness: brightness,
+      disableAnimations: disableAnimations,
+    ),
+  );
+  await tester.pump();
+}
+''';
+
+/// The declarations only the visual (socket and golden) suite uses.
+const String visualTestHarnessExtras = r'''
 /// A minimal patch carrying a wire map, so the socket transport is exercised
 /// through its real contract without an app entity.
 final class _MapPatch implements ZorphyPatch<Object> {
@@ -64,19 +151,6 @@ final class _MapPatch implements ZorphyPatch<Object> {
 
 ZorphyPatch<Object> _decodePatch(Map<String, Object?> wire) => _MapPatch(wire);
 
-/// Resolves a package-relative path from wherever the test runner started:
-/// the checkout root is the first ancestor that holds the file.
-String _resolvePath(String relative) {
-  var dir = Directory.current.absolute;
-  while (true) {
-    final candidate = File('${dir.path}/$relative');
-    if (candidate.existsSync()) return candidate.path;
-    final parent = dir.parent;
-    if (parent.path == dir.path) return relative;
-    dir = parent;
-  }
-}
-
 /// Every committed contractId, in document order, duplicates preserved.
 List<String> _contractIds(Object? node, [List<String>? into]) {
   final ids = into ?? <String>[];
@@ -98,37 +172,6 @@ List<String> _contractIds(Object? node, [List<String>? into]) {
     }
   }
   return ids;
-}
-
-/// Every committed text node's contractId mapped to its text.
-Map<String, String> _textByContractId(
-  Object? node, [
-  Map<String, String>? into,
-]) {
-  final texts = into ?? <String, String>{};
-  if (node is Map<Object?, Object?>) {
-    final contractId = node['contractId'];
-    final text = node['text'];
-    if (node['nodeType'] == 'zfa_text_node' &&
-        contractId is String &&
-        text is String) {
-      texts[contractId] = text;
-    }
-    for (final value in node.values) {
-      if (value is List<Object?>) {
-        for (final item in value) {
-          _textByContractId(item, texts);
-        }
-      } else {
-        _textByContractId(value, texts);
-      }
-    }
-  } else if (node is List<Object?>) {
-    for (final item in node) {
-      _textByContractId(item, texts);
-    }
-  }
-  return texts;
 }
 
 /// Every node of [node]'s subtree, slots included.
@@ -166,39 +209,6 @@ Iterable<UiNode> _nodes(UiNode node) sync* {
   }
 }
 
-/// A deterministic view so the whole workspace lays out.
-///
-/// [size] defaults to phone-width but tall; the matrix harness passes each
-/// viewport's real logical size.
-void _sizeView(WidgetTester tester, [Size size = const Size(480, 4000)]) {
-  tester.view.physicalSize = size;
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.resetPhysicalSize);
-  addTearDown(tester.view.resetDevicePixelRatio);
-}
-
-Future<void> _pumpWorkspace(
-  WidgetTester tester,
-  UiScreenDocument screen, {
-  TextDirection textDirection = TextDirection.ltr,
-  double textScale = 1,
-  Brightness brightness = Brightness.light,
-  bool disableAnimations = false,
-}) async {
-  await tester.pumpUiScreen(
-    screen,
-    controller: _RecordingController(),
-    store: ZfaStore(registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[])),
-    textDirection: textDirection,
-    mediaQuery: MediaQueryData(
-      textScaler: TextScaler.linear(textScale),
-      platformBrightness: brightness,
-      disableAnimations: disableAnimations,
-    ),
-  );
-  await tester.pump();
-}
-
 Future<void> _pumpWire(
   WidgetTester tester,
   Map<String, Object?> payload,
@@ -229,5 +239,8 @@ Future<void> _pumpWire(
   );
   await tester.pump();
 }
-
 ''';
+
+/// Both halves in one string: what the visual suite splices.
+const String visualTestHarness =
+    '$visualTestHarnessCore$visualTestHarnessExtras';

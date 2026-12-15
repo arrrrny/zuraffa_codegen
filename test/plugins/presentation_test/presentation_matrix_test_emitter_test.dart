@@ -117,7 +117,9 @@ void main() {
       expect(RegExp(r'\n  _MatrixCell\(').allMatches(source).length, 1);
       expect(source, contains("'fr-FR'"));
       expect(source, contains("'watch'"));
-      expect(source, contains('const Size(200.0, 200.0)'));
+      // The cell list is `const`, so a `const` on each entry is
+      // `unnecessary_const` under the consumer lint set (#794).
+      expect(source, contains('Size(200.0, 200.0)'));
       expect(source, contains('Brightness.light'));
     });
 
