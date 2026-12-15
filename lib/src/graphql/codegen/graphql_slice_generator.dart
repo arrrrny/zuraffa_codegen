@@ -94,7 +94,7 @@ final class GraphqlSliceGenerator {
       final partName = _partName(path);
       final imports = {
         for (final reference in _referencedNames(type))
-          if (_isGenerated(reference))
+          if (_isGenerated(reference) && reference != name)
             reference: _relative(path, _typePath(reference)),
       };
       final Library? library = switch (type) {

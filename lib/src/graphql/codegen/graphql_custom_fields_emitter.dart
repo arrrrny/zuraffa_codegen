@@ -59,11 +59,11 @@ class GraphqlCustomFieldsEmitter {
 
     return Library(
       (b) => b
-        ..directives.add(Directive.part(partName))
         ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
         ..directives.addAll([
           for (final uri in imports.values.toSet()) Directive.import(uri),
         ])
+        ..directives.add(Directive.part(partName))
         ..body.addAll([
           Class(
             (c) => c
@@ -91,14 +91,14 @@ class GraphqlCustomFieldsEmitter {
                   (m) => m
                     ..name = 'typedCustomFields'
                     ..type = MethodType.getter
-                    ..returns = refer('$customFieldsClass?')
+                    ..returns = refer('${customFieldsClass.substring(1)}?')
                     ..body = Block.of([
                       declareFinal('raw')
                           .assign(refer('customFields'))
                           .statement,
                       Code(
                         'if (raw is! Map<String, Object?>) return null;\n'
-                        'return $customFieldsClass.fromWire(raw).valueOrNull;',
+                        'return ${customFieldsClass.substring(1)}.fromWire(raw).valueOrNull;',
                       ),
                     ]),
                 ),
@@ -109,7 +109,6 @@ class GraphqlCustomFieldsEmitter {
               ..name = fragmentField
               ..modifier = FieldModifier.constant
               ..type = refer('String')
-              ..docs.add('The `customFields` selection for $fragmentName.')
               ..assignment = literalString(
                 'fragment $fragmentName on ${type.name} { customFields }',
               ).code,

@@ -5,7 +5,13 @@ class GraphqlGetCountriesDataSource implements GetCountriesRepository {const Gra
 final GraphqlPort _port;
 
 @override Future<Result<GetCountriesData, AppFailure>> call(ZfaContext context) async {final result = await _port.execute(getCountriesOperation, context: context);
-return result.map((envelope) => envelope.data);}
+return result.flatMap((envelope) {
+final data = envelope.data;
+if (data == null) {
+  return Err(AppFailure.unexpected(message: 'GraphQL response carried no data'));
+}
+return Ok(data);
+});}
 }
 class FakeGetCountriesDataSource implements GetCountriesRepository {FakeGetCountriesDataSource({Result<GetCountriesData, AppFailure>? result}) : _result = result;
 

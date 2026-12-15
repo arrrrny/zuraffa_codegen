@@ -25,50 +25,51 @@ void main() {
       contains("import 'package:zorphy_annotation/zorphy_annotation.dart'"),
     );
     expect(code, contains('@ZorphyUnion()'));
-    expect(code, contains(r'abstract class $$SearchResult'));
+    expect(code, contains(r'abstract class $SearchResult'));
+    expect(
+      code.indexOf('import '),
+      lessThan(code.indexOf('part ')),
+      reason: 'imports must precede the part directive',
+    );
   });
 
-  test('each member gets a redirecting factory and a @ZorphyValue variant', () {
+  test('each member gets a @ZorphyValue wrapper variant', () {
     final code = emit(union);
 
-    expect(
-      code,
-      contains(
-        r'factory $$SearchResult.product($Product product) = $SearchResult$Product;',
-      ),
-    );
-    expect(
-      code,
-      contains(
-        r'factory $$SearchResult.order($Order order) = $SearchResult$Order;',
-      ),
-    );
     expect(code, contains('@ZorphyValue()'));
     expect(
       code,
       contains(
-        r'abstract class $SearchResult$Product implements $$SearchResult',
+        r'abstract class $SearchResult$Product implements $SearchResult',
       ),
     );
     expect(code, contains(r'$Product get product;'));
     expect(code, contains(r'$Order get order;'));
+    expect(
+      code,
+      isNot(contains('factory')),
+      reason: 'a redirecting factory to a variant spec does not analyze clean',
+    );
   });
 
-  test('fromGraphqlWire dispatches on __typename through fromWire', () {
+  test('the decoder dispatches on __typename through fromWire', () {
     final code = emit(union);
 
     expect(
       code,
       contains(
-        r'static ZorphyBoundaryResult<$$SearchResult> fromGraphqlWire('
-        'Map<String, Object?> wire)',
+        'ZorphyBoundaryResult<SearchResult> '
+        'decodeSearchResultFromGraphqlWire(Map<String, Object?> wire)',
       ),
     );
     expect(code, contains("final typename = wire['__typename'];"));
     expect(code, contains("case 'Product':"));
-    expect(code, contains(r'$Product.fromWire(wire)'));
-    expect(code, contains(r'BoundaryOk<$$SearchResult>('));
-    expect(code, contains(r'BoundaryErr<$$SearchResult>('));
+    expect(code, contains('Product.fromWire(wire)'));
+    expect(
+      code,
+      contains('BoundaryOk<SearchResult>(SearchResultProduct.fromTrusted('),
+    );
+    expect(code, contains('BoundaryErr<SearchResult>('));
     expect(code, contains('FieldViolation('));
     expect(code, isNot(contains('fromJson')));
     expect(code, isNot(contains('json_annotation')));

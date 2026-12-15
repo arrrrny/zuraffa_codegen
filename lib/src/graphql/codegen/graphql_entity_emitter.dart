@@ -91,11 +91,11 @@ class GraphqlEntityEmitter {
     final className = '\$${TypeMapper.className(typeName)}';
     return Library(
       (b) => b
-        ..directives.add(Directive.part(partName))
         ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
         ..directives.addAll([
           for (final uri in imports.values.toSet()) Directive.import(uri),
         ])
+        ..directives.add(Directive.part(partName))
         ..body.add(
           Class(
             (c) => c
@@ -135,7 +135,7 @@ class GraphqlEntityEmitter {
       GraphQLObjectType() ||
       GraphQLInputObjectType() ||
       GraphQLInterfaceType() => '\$${TypeMapper.className(type.name)}',
-      GraphQLUnionType() => '\$\$${TypeMapper.className(type.name)}',
+      GraphQLUnionType() => '\$${TypeMapper.className(type.name)}',
       GraphQLEnumType() => TypeMapper.className(type.name),
       _ => typeMapper.mapType(GraphQLNonNullType(ofType: type)),
     };

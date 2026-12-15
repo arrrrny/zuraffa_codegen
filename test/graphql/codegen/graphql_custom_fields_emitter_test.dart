@@ -47,12 +47,12 @@ void main() {
     final code = emit(product);
 
     expect(code, contains(r'extension $ProductCustomFieldsX on $Product'));
-    expect(code, contains(r'$ProductCustomFields? get typedCustomFields'));
+    expect(code, contains(r'ProductCustomFields? get typedCustomFields'));
     expect(code, contains('final raw = customFields;'));
     expect(code, contains('if (raw is! Map<String, Object?>) return null;'));
     expect(
       code,
-      contains(r'return $ProductCustomFields.fromWire(raw).valueOrNull;'),
+      contains(r'return ProductCustomFields.fromWire(raw).valueOrNull;'),
     );
   });
 

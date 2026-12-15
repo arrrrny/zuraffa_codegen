@@ -174,7 +174,7 @@ void main() {
     expect(code, contains(r'$ProductFilter? get filter;'));
   });
 
-  test('union-typed fields reference the generated \$\$Union base', () {
+  test('union-typed fields reference the generated \$Union spec', () {
     final emitter = GraphqlEntityEmitter(typeMapper: TypeMapper());
     final code = emit(
       emitter.emitObject(
@@ -190,7 +190,7 @@ void main() {
         partName: 'order.zorphy.dart',
       ),
     );
-    expect(code, contains(r'$$OrderResult? get result;'));
+    expect(code, contains(r'$OrderResult? get result;'));
   });
 
   test('enum-typed fields reference the generated enum class', () {

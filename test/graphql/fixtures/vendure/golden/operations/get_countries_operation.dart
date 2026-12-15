@@ -1,4 +1,4 @@
-part 'get_countries_operation.zorphy.dart';import 'package:zorphy_annotation/zorphy_annotation.dart';import 'package:zuraffa_graphql/zuraffa_graphql.dart';@ZorphyValue() abstract class $GetCountriesData {List<$GetCountriesDataAvailableCountries> get availableCountries;
+import 'package:zorphy_annotation/zorphy_annotation.dart';import 'package:zuraffa_graphql/zuraffa_graphql.dart';part 'get_countries_operation.zorphy.dart';@ZorphyValue() abstract class $GetCountriesData {List<$GetCountriesDataAvailableCountries> get availableCountries;
 }
 @ZorphyValue() abstract class $GetCountriesDataAvailableCountries {String get id;
 String get code;

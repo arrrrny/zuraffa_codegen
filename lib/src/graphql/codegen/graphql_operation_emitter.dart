@@ -73,12 +73,12 @@ class GraphqlOperationEmitter {
 
     return Library(
       (b) => b
-        ..directives.add(Directive.part(partName))
         ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
         ..directives.add(Directive.import(SpecUrls.zuraffaGraphql))
         ..directives.addAll([
           for (final uri in imports.values.toSet()) Directive.import(uri),
         ])
+        ..directives.add(Directive.part(partName))
         ..body.addAll([
           ...classes,
           Field(

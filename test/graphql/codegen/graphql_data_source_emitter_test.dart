@@ -51,7 +51,9 @@ void main() {
         'variables: variables, context: context);',
       ),
     );
-    expect(code, contains('return result.map((envelope) => envelope.data);'));
+    expect(code, contains('return result.flatMap((envelope) {'));
+    expect(code, contains('return Ok(data);'));
+    expect(code, contains("GraphQL response carried no data"));
   });
 
   test('emits a canned-result fake and the repository factory', () {

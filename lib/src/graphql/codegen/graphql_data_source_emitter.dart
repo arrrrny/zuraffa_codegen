@@ -192,16 +192,27 @@ class GraphqlDataSourceEmitter {
     required bool hasVariables,
   }) {
     final variables = hasVariables ? ', variables: variables' : '';
+    const decode =
+        'final data = envelope.data;\n'
+        'if (data == null) {\n'
+        "  return Err(AppFailure.unexpected(message: 'GraphQL response carried "
+        "no data'));\n"
+        '}\n'
+        'return Ok(data);';
     if (subscription) {
       return Code(
         'return _port.subscribe($operationConstant$variables, '
-        'context: context).map((result) => result.map((envelope) => envelope.data));',
+        'context: context).map((result) => result.flatMap((envelope) {\n'
+        '$decode\n'
+        '}));',
       );
     }
     return Code(
       'final result = await _port.execute($operationConstant$variables, '
       'context: context);\n'
-      'return result.map((envelope) => envelope.data);',
+      'return result.flatMap((envelope) {\n'
+      '$decode\n'
+      '});',
     );
   }
 
