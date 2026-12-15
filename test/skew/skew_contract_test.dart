@@ -7,26 +7,30 @@ import 'package:zuraffa_codegen/src/skew/skew_contract.dart';
 /// `SkewContract` — the Three-Layer major/surface compatibility gate
 /// (ZCG-013 / issue #47).
 ///
-/// The contract resolves `zuraffa_core` (Layer 1) and `zuraffa` /
-/// `zuraffa_flutter` (Layer 3) from a `.dart_tool/package_config.json`,
-/// verifies each resolved package's major version matches the expected `8.x`
-/// line, and checks each layer against its declared surface floor
-/// (`coreApiFloors`). A major mismatch or a below-floor surface is a refusal
-/// carrying an actionable `--> fix:` line. These tests build synthetic
-/// package_config trees so the gate is exercised without the real monorepo.
+/// The contract resolves `zorphy` / `zorphy_annotation` (Layer 0),
+/// `zuraffa_core` (Layer 1) and `zuraffa` / `zuraffa_flutter` (Layer 3) from a
+/// `.dart_tool/package_config.json`, verifies each resolved package's major
+/// version matches its layer's line, and checks each layer against its
+/// declared surface floor (`coreApiFloors`). A major mismatch, a Layer 0
+/// lockstep break or a below-floor surface is a refusal carrying an actionable
+/// `--> fix:` line. These tests build synthetic package_config trees so the
+/// gate is exercised without the real monorepo.
 void main() {
   late Directory root;
 
   final List<Map<String, Object?>> packages = <Map<String, Object?>>[];
 
-  setUp(() {
-    root = Directory.systemTemp.createTempSync('zfa_skew_test_');
-    packages.clear();
-  });
-
   tearDown(() {
     if (root.existsSync()) root.deleteSync(recursive: true);
   });
+
+  void writeConfig() {
+    final config = <String, Object?>{'configVersion': 2, 'packages': packages};
+    File('${root.path}/.dart_tool/package_config.json').parent
+        .createSync(recursive: true);
+    File('${root.path}/.dart_tool/package_config.json')
+        .writeAsStringSync(jsonEncode(config));
+  }
 
   /// Writes a package at [name] with [version] and a package_config that
   /// resolves it from a `file://` root under the temp tree.
@@ -40,17 +44,22 @@ void main() {
     File('${pkgDir.path}/lib/$name.dart').parent.createSync(recursive: true);
     File('${pkgDir.path}/lib/$name.dart').writeAsStringSync('library;\n');
 
+    // Replace, never duplicate: package_config is a map keyed by name, and a
+    // test overrides a default Layer 0 entry by writing it again.
+    packages.removeWhere((entry) => entry['name'] == name);
     packages.add({
       'name': name,
       'rootUri': 'file://${pkgDir.path}',
       'packageUri': 'lib/',
       'languageVersion': '3.11',
     });
-    final config = <String, Object?>{'configVersion': 2, 'packages': packages};
-    File('${root.path}/.dart_tool/package_config.json').parent
-        .createSync(recursive: true);
-    File('${root.path}/.dart_tool/package_config.json')
-        .writeAsStringSync(jsonEncode(config));
+    writeConfig();
+  }
+
+  /// Drops [name] from the synthetic package_config (a missing layer).
+  void removePackage(String name) {
+    packages.removeWhere((entry) => entry['name'] == name);
+    writeConfig();
   }
 
   /// Writes a package at [name] with a raw [pubspecBody] (the full pubspec
@@ -76,6 +85,18 @@ void main() {
   }
 
   SkewResult run() => SkewContract(root: root.path).run();
+
+  // The file's only setUp, registered after the helpers it calls (a local
+  // function cannot be referenced before its declaration): each test gets one
+  // fresh tree with Layer 0 resolved, as every real package config has it
+  // (zorphy resolves because this package depends on it). A test overrides a
+  // default by writing the package again: `writePackage` replaces an entry.
+  setUp(() {
+    root = Directory.systemTemp.createTempSync('zfa_skew_test_');
+    packages.clear();
+    writePackage('zorphy', '3.9.1');
+    writePackage('zorphy_annotation', '3.9.1');
+  });
 
   test('matching majors at or above the floor pass', () {
     writePackage('zuraffa_core', '8.0.0-dev.1', surfaceFloor: '8.0.0-dev.0');
@@ -242,6 +263,57 @@ void main() {
     expect(result.ok, isFalse);
     expect(result.report, contains('zuraffa_core'));
     expect(result.report, contains('not resolved'));
+  });
+
+  group('Layer 0 (zorphy / zorphy_annotation)', () {
+    test('is checked on its own 3.x line, not the Layer 1/3 line', () {
+      writePackage('zuraffa_core', '8.0.0-dev.1');
+      writePackage('zuraffa', '8.0.0-dev.1');
+      writePackage('zuraffa_flutter', '8.0.0-dev.1');
+
+      final result = run();
+
+      expect(result.ok, isTrue, reason: result.report);
+      expect(result.report, contains('OK'));
+    });
+
+    test('a Layer 0 major mismatch is a refusal', () {
+      writePackage('zorphy', '2.5.2');
+      writePackage('zorphy_annotation', '2.5.2');
+      writePackage('zuraffa_core', '8.0.0-dev.1');
+
+      final result = run();
+
+      expect(result.ok, isFalse);
+      expect(result.report, contains('zorphy'));
+      expect(result.report, contains('3.x'));
+      expect(result.report, contains('--> fix:'));
+    });
+
+    test('zorphy and zorphy_annotation must stay in lockstep', () {
+      // They release together: a mixed pair is the cross-layer skew the
+      // contract exists to catch.
+      writePackage('zorphy', '3.9.1');
+      writePackage('zorphy_annotation', '3.8.2');
+      writePackage('zuraffa_core', '8.0.0-dev.1');
+
+      final result = run();
+
+      expect(result.ok, isFalse);
+      expect(result.report, contains('lockstep'));
+      expect(result.report, contains('zorphy_annotation'));
+    });
+
+    test('a missing required Layer 0 package is a refusal', () {
+      removePackage('zorphy_annotation');
+      writePackage('zuraffa_core', '8.0.0-dev.1');
+
+      final result = run();
+
+      expect(result.ok, isFalse);
+      expect(result.report, contains('zorphy_annotation'));
+      expect(result.report, contains('not resolved'));
+    });
   });
 
   test('two runs produce a byte-identical report (determinism)', () {

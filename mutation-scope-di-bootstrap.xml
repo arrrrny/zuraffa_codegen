@@ -26,7 +26,10 @@
 <mutations version="1.2">
   <files>
     <file>lib/src/self_host/barrel_factory.dart</file>
+    <file>lib/src/self_host/capability_clock_identity_members.dart</file>
+    <file>lib/src/self_host/capability_emit_support.dart</file>
     <file>lib/src/self_host/capability_factory.dart</file>
+    <file>lib/src/self_host/capability_session_store_members.dart</file>
     <file>lib/src/self_host/flutter_bridges.dart</file>
     <file>lib/src/self_host/link_factory.dart</file>
     <file>lib/src/self_host/manifest_reader.dart</file>

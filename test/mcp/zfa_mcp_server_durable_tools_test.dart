@@ -200,12 +200,18 @@ void main() {
 
         final writtenPath = content['writtenPath']! as String;
         expect(await File(writtenPath).exists(), isTrue);
+        // writtenPath is the server's canonical (symlink-resolved) answer by
+        // design, and on macOS /var is a symlink to /private/var: compare the
+        // two paths after resolution so the assertion is about the location,
+        // not the spelling of the temp root.
         expect(
-          writtenPath,
-          p.join(
-            sandbox.path,
-            'lib/domain/usecases/order_checkout_usecase.g.dart',
-          ),
+          File(writtenPath).resolveSymbolicLinksSync(),
+          File(
+            p.join(
+              sandbox.path,
+              'lib/domain/usecases/order_checkout_usecase.g.dart',
+            ),
+          ).resolveSymbolicLinksSync(),
         );
 
         final code = content['code']! as String;

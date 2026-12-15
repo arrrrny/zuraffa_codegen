@@ -132,6 +132,12 @@ void main() {
       expect(contextWith('just a scalar\n').pubspec, isNull);
     });
 
+    test('a pubspec with malformed YAML is null', () {
+      // loadYaml throws on an unclosed flow sequence; the session document is
+      // absent rather than a throw.
+      expect(contextWith('a: [unclosed\n').pubspec, isNull);
+    });
+
     test('packageNameOf reads a string name and nothing else', () {
       expect(
         GenerationContext.packageNameOf(contextWith('name: app\n').pubspec),

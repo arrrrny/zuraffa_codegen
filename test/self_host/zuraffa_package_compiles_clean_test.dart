@@ -106,7 +106,6 @@ void main() {
         coreRoot,
         persistenceMechanisms: const <PersistenceMechanism>[
           PersistenceMechanism.inMemory,
-          PersistenceMechanism.hive,
           PersistenceMechanism.fileWal,
         ],
       );

@@ -1,0 +1,447 @@
+/// Localization, session and key-value-store members of the Layer 3
+/// capability providers (split out of `CapabilityFactory`).
+library;
+
+import 'package:code_builder/code_builder.dart';
+
+import 'package:zuraffa_codegen/src/self_host/capability_emit_support.dart';
+
+extension CapabilitySessionStoreMembers on ClassBuilder {
+  /// Configures the members of CapabilityProvider.mapI18n.
+  void configureMapI18n() {
+    final b = this;
+    b
+      ..fields.add(
+        Field(
+          (f) => f
+            ..name = '_messages'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Map<String, String>'),
+        ),
+      )
+      ..constructors.add(
+        Constructor(
+          (c) => c
+            ..constant = true
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'messages'
+                  ..type = refer('Map<String, String>'),
+              ),
+            )
+            ..initializers.add(
+              refer('_messages').assign(refer('messages')).code,
+            ),
+        ),
+      )
+      ..methods.addAll([
+        capabilityMethod(
+          'activeLocale',
+          'return \'en\';',
+          returnType: 'String',
+          getter: true,
+        ),
+        capabilityMethod(
+          't',
+          'return _messages[key] ?? key;',
+          returnType: 'String',
+          params: [(name: 'key', type: 'String')],
+          optionalParams: [(name: 'params', type: 'Map<String, Object?>?')],
+        ),
+      ]);
+  }
+
+  /// Configures the members of CapabilityProvider.inMemorySession.
+  void configureInMemorySession() {
+    final b = this;
+    b
+      ..fields.add(
+        Field(
+          (f) => f
+            ..name = '_tokens'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Map<String, Object?>'),
+        ),
+      )
+      ..constructors.add(
+        Constructor(
+          (c) => c
+            ..initializers.add(
+              refer('_tokens').assign(literalMap(<String, Object?>{})).code,
+            ),
+        ),
+      )
+      ..methods.addAll(capabilitySessionMethods());
+  }
+
+  /// Configures the members of CapabilityProvider.persistedSession.
+  void configurePersistedSession() {
+    final b = this;
+    b
+      ..fields.addAll([
+        Field(
+          (f) => f
+            ..name = '_tokens'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Map<String, Object?>'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_store'
+            ..modifier = FieldModifier.final$
+            ..type = refer('KeyValueStore?'),
+        ),
+      ])
+      ..constructors.add(
+        Constructor(
+          (c) => c
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'tokens'
+                  ..type = refer('Map<String, Object?>'),
+              ),
+            )
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'store'
+                  ..named = true
+                  ..type = refer('KeyValueStore?'),
+              ),
+            )
+            ..initializers.add(Code('_tokens = <String, Object?>{...tokens}'))
+            ..initializers.add(refer('_store').assign(refer('store')).code),
+        ),
+      )
+      ..methods.addAll([
+        ...capabilitySessionMethods(persist: true),
+        capabilityMethod(
+          '_persist',
+          'final result = await store.write(key, value);\n'
+              'if (result.isOk) {\n'
+              '  _tokens[key] = value;\n'
+              '}',
+          returnType: 'Future<void>',
+          params: [
+            (name: 'store', type: 'KeyValueStore'),
+            (name: 'key', type: 'String'),
+            (name: 'value', type: 'Object?'),
+          ],
+          override: false,
+          modifier: MethodModifier.async,
+          docs: [
+            '/// Persists [key] first, then publishes it to the snapshot.',
+            '///',
+            '/// A rejected durable write leaves [read] at the previous',
+            '/// value, so a failed persist is never mistaken for a',
+            '/// successful one.',
+          ],
+        ),
+        capabilityMethod(
+          '_clearStore',
+          'for (final key in keys) {\n'
+              '  await store.write(key, null);\n'
+              '}',
+          returnType: 'Future<void>',
+          params: [
+            (name: 'store', type: 'KeyValueStore'),
+            (name: 'keys', type: 'List<String>'),
+          ],
+          override: false,
+          modifier: MethodModifier.async,
+          docs: [
+            '/// Retires [keys] from [store] with a `null` tombstone.',
+            '///',
+            '/// [KeyValueStore] has no delete, so a `null` write is the',
+            '/// tombstone [hydrate] reads as absent. The writes are',
+            '/// sequenced, never dropped: each is awaited before the next.',
+          ],
+        ),
+        capabilityMethod(
+          'hydrate',
+          'final store = _store;\n'
+              'if (store == null) {\n'
+              '  return;\n'
+              '}\n'
+              'for (final key in _tokens.keys.toList()) {\n'
+              '  final result = await store.read(key);\n'
+              '  if (result.isErr) {\n'
+              '    continue;\n'
+              '  }\n'
+              '  final value = result.valueOrNull;\n'
+              '  if (value == null) {\n'
+              '    _tokens.remove(key);\n'
+              '  } else {\n'
+              '    _tokens[key] = value;\n'
+              '  }\n'
+              '}',
+          returnType: 'Future<void>',
+          modifier: MethodModifier.async,
+          override: false,
+          docs: [
+            '/// Reloads every key the snapshot knows from [store].',
+            '///',
+            '/// [KeyValueStore] cannot list keys, so a persisted key',
+            '/// absent from the seed (and never written since) cannot be',
+            '/// discovered here. `Ok(null)` is a tombstone, not a value:',
+            '/// it removes the key instead of overwriting a seed with',
+            '/// `null`.',
+          ],
+        ),
+      ]);
+  }
+
+  /// Configures the members of CapabilityProvider.inMemoryKeyValueStore.
+  void configureInMemoryKeyValueStore() {
+    final b = this;
+    b
+      ..fields.addAll([
+        Field(
+          (f) => f
+            ..name = '_values'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Map<String, Object?>')
+            ..assignment = literalMap(<String, Object?>{}).code,
+        ),
+        Field(
+          (f) => f
+            ..name = '_watchers'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Map<String, ZfaSignal<Object?>>')
+            ..assignment = literalMap(<String, Object?>{}).code,
+        ),
+      ])
+      ..methods.addAll([
+        capabilityMethod(
+          'read',
+          'return Result<Object?, AppFailure>.ok(_values[key]);',
+          returnType: 'Future<Result<Object?, AppFailure>>',
+          params: [(name: 'key', type: 'String')],
+          modifier: MethodModifier.async,
+        ),
+        capabilityMethod(
+          'write',
+          '_values[key] = value;\n'
+              '_watchers[key]?.value = value;\n'
+              'return Result<void, AppFailure>.ok(null);',
+          returnType: 'Future<Result<void, AppFailure>>',
+          params: [
+            (name: 'key', type: 'String'),
+            (name: 'value', type: 'Object?'),
+          ],
+          modifier: MethodModifier.async,
+        ),
+        capabilityMethod(
+          'watch',
+          'return _watchers.putIfAbsent(\n'
+              '  key,\n'
+              '  () => ZfaSignal<Object?>(this, _values[key]),\n'
+              ');',
+          returnType: 'ZfaSignal<Object?>',
+          params: [(name: 'key', type: 'String')],
+        ),
+      ]);
+  }
+
+  /// Configures the members of CapabilityProvider.fileKeyValueStore.
+  void configureFileKeyValueStore() {
+    final b = this;
+    b
+      ..fields.addAll([
+        Field(
+          (f) => f
+            ..name = 'rows'
+            ..modifier = FieldModifier.final$
+            ..type = refer('FileRowsReader'),
+        ),
+        Field(
+          (f) => f
+            ..name = 'put'
+            ..modifier = FieldModifier.final$
+            ..type = refer('FileRowsWriter'),
+        ),
+        Field(
+          (f) => f
+            ..name = 'collection'
+            ..modifier = FieldModifier.final$
+            ..type = refer('String'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_watchers'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Map<String, ZfaSignal<Object?>>')
+            ..assignment = literalMap(<String, Object?>{}).code,
+        ),
+        Field(
+          (f) => f
+            ..name = '_writes'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Map<String, int>')
+            ..assignment = literalMap(<String, Object?>{}).code,
+        ),
+        Field(
+          (f) => f
+            ..name = '_cache'
+            ..type = refer('Map<String, Object?>?'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_revision'
+            ..type = refer('int')
+            ..assignment = Code('0'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_maxWatchers'
+            ..docs.add(
+              '/// The watcher bound: beyond it the least-recently-watched\n'
+              '/// key is evicted and its signal freezes at its last value.',
+            )
+            ..modifier = FieldModifier.constant
+            ..static = true
+            ..type = refer('int')
+            ..assignment = Code('64'),
+        ),
+      ])
+      ..constructors.add(
+        Constructor(
+          (c) => c
+            ..optionalParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'rows'
+                  ..named = true
+                  ..required = true
+                  ..toThis = true,
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'put'
+                  ..named = true
+                  ..required = true
+                  ..toThis = true,
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'collection'
+                  ..named = true
+                  ..toThis = true
+                  ..defaultTo = literalString('key_value_store').code,
+              ),
+            ]),
+        ),
+      )
+      ..methods.addAll([
+        capabilityMethod(
+          'read',
+          'final seen = _writes[key] ?? 0;\n'
+              'try {\n'
+              '  final values = await _values();\n'
+              '  final value = values[key];\n'
+              '  if ((_writes[key] ?? 0) == seen) {\n'
+              '    _watchers[key]?.value = value;\n'
+              '  }\n'
+              '  return Result<Object?, AppFailure>.ok(value);\n'
+              '} on Object catch (error, stackTrace) {\n'
+              '  return Result<Object?, AppFailure>.err(\n'
+              '    AppFailure.storage(\n'
+              "      message: 'key_value_store read failed: ' +\n"
+              '          AppFailure.from(error, stackTrace).message,\n'
+              "      code: 'key_value_store.read.failed',\n"
+              '    ),\n'
+              '  );\n'
+              '}',
+          returnType: 'Future<Result<Object?, AppFailure>>',
+          params: [(name: 'key', type: 'String')],
+          modifier: MethodModifier.async,
+        ),
+        capabilityMethod(
+          'write',
+          'try {\n'
+              '  await put(collection, key, <String, Object?>{\n'
+              "    'key': key,\n"
+              "    'value': value,\n"
+              '  });\n'
+              '  _writes[key] = (_writes[key] ?? 0) + 1;\n'
+              '  _revision++;\n'
+              '  _cache = null;\n'
+              '  _watchers[key]?.value = value;\n'
+              '  return Result<void, AppFailure>.ok(null);\n'
+              '} on Object catch (error, stackTrace) {\n'
+              '  return Result<void, AppFailure>.err(\n'
+              '    AppFailure.storage(\n'
+              "      message: 'key_value_store write failed: ' +\n"
+              '          AppFailure.from(error, stackTrace).message,\n'
+              "      code: 'key_value_store.write.failed',\n"
+              '    ),\n'
+              '  );\n'
+              '}',
+          returnType: 'Future<Result<void, AppFailure>>',
+          params: [
+            (name: 'key', type: 'String'),
+            (name: 'value', type: 'Object?'),
+          ],
+          modifier: MethodModifier.async,
+        ),
+        capabilityMethod(
+          'watch',
+          'final signal =\n'
+              '    _watchers.remove(key) ?? ZfaSignal<Object?>(this, null);\n'
+              'while (_watchers.length >= _maxWatchers) {\n'
+              '  _watchers.remove(_watchers.keys.first);\n'
+              '}\n'
+              '_watchers[key] = signal;\n'
+              'unawaited(_hydrate(key));\n'
+              'return signal;',
+          returnType: 'ZfaSignal<Object?>',
+          params: [(name: 'key', type: 'String')],
+        ),
+        capabilityMethod(
+          'refresh',
+          '_revision++;\n'
+              '_cache = null;',
+          returnType: 'void',
+          override: false,
+          docs: [
+            '/// Drops the cached rows so the next read replays the collection.',
+            '///',
+            '/// Call it when another provider instance or process may have',
+            '/// appended to the same collection.',
+          ],
+        ),
+        capabilityMethod(
+          '_values',
+          'final cached = _cache;\n'
+              'if (cached != null) {\n'
+              '  return cached;\n'
+              '}\n'
+              'final revision = _revision;\n'
+              'final values = <String, Object?>{};\n'
+              'for (final row in await rows(collection)) {\n'
+              "  final rowKey = row['key'];\n"
+              '  if (rowKey is String) {\n'
+              "    values[rowKey] = row['value'];\n"
+              '  }\n'
+              '}\n'
+              'if (_revision == revision) {\n'
+              '  _cache = values;\n'
+              '}\n'
+              'return values;',
+          returnType: 'Future<Map<String, Object?>>',
+          override: false,
+          modifier: MethodModifier.async,
+        ),
+        capabilityMethod(
+          '_hydrate',
+          'await read(key);',
+          returnType: 'Future<void>',
+          params: [(name: 'key', type: 'String')],
+          override: false,
+          modifier: MethodModifier.async,
+        ),
+      ]);
+  }
+}

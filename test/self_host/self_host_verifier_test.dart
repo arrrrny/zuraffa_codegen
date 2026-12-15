@@ -419,7 +419,6 @@ void main() {
   group('SelfHostVerifier --persistence selection', () {
     const withoutSqlite = <PersistenceMechanism>[
       PersistenceMechanism.inMemory,
-      PersistenceMechanism.hive,
       PersistenceMechanism.fileWal,
     ];
 

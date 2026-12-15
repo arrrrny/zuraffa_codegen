@@ -609,8 +609,16 @@ final class SyncFactory {
               '// return in its own Result, so returning a Result here would\n'
               '// double-wrap and fail to compile.\n'
               'final pooled = await _pool.withResource(() async {\n'
+              '  // The outbox is read around the tick: a mixed drain retires\n'
+              '  // the clean keys it pushed, and the kernel answers that case\n'
+              '  // with the conflict Err alone, so the key delta is the only\n'
+              '  // delivered count available.\n'
+              '  final before =\n'
+              '      (await registration.outbox.pendingKeys).toSet();\n'
               '  final result = await registration.worker.tick();\n'
-              '  return _fold(name, result);\n'
+              '  final after =\n'
+              '      (await registration.outbox.pendingKeys).toSet();\n'
+              '  return _fold(name, result, before.difference(after).length);\n'
               '});\n'
               'final report = switch (pooled) {\n'
               '  Ok<ZfaSyncEntityReport, AppFailure>(:final value) => value,\n'
@@ -643,6 +651,11 @@ final class SyncFactory {
                   ..name = 'result'
                   ..type = refer(_tickResult),
               ),
+              Parameter(
+                (p) => p
+                  ..name = 'retired'
+                  ..type = refer('int'),
+              ),
             ])
             ..body = Code(
               'switch (result) {\n'
@@ -655,7 +668,7 @@ final class SyncFactory {
               '      return ZfaSyncEntityReport(\n'
               '        name,\n'
               '        ZfaSyncOutcome.conflicted,\n'
-              '        delivered: value.pushed.length,\n'
+              '        delivered: retired,\n'
               '      );\n'
               '    }\n'
               '    return ZfaSyncEntityReport(\n'
@@ -669,6 +682,7 @@ final class SyncFactory {
               '    return ZfaSyncEntityReport(\n'
               '      name,\n'
               '      ZfaSyncOutcome.deferred,\n'
+              '      delivered: retired,\n'
               '      failure: failure,\n'
               '    );\n'
               '}\n',
@@ -948,13 +962,48 @@ final class SyncFactory {
   Library _httpJsonLibrary() => Library(
     (b) => b
       ..directives.addAll([
+        Directive.import('dart:async'),
         Directive.import('dart:convert'),
         Directive.import('package:http/http.dart', as: 'http'),
         _durableImport(),
         _runtimeImport(),
         _annotationImport(),
       ])
-      ..body.add(_httpJsonClass()),
+      ..body.addAll([
+        _httpJsonClass(),
+        // The default clock: the transport always reads time through
+        // ClockService, so a test injects a virtual clock instead.
+        Class(
+          (b) => b
+            ..name = '_SystemClock'
+            ..modifier = ClassModifier.final$
+            ..implements.add(refer('ClockService'))
+            ..constructors.add(Constructor((c) => c..constant = true))
+            ..methods.addAll([
+              Method(
+                (m) => m
+                  ..name = 'now'
+                  ..returns = refer('DateTime')
+                  ..annotations.add(refer('override'))
+                  ..body = const Code('return DateTime.now();'),
+              ),
+              Method(
+                (m) => m
+                  ..name = 'sleep'
+                  ..returns = refer('Future<void>')
+                  ..annotations.add(refer('override'))
+                  ..requiredParameters.add(
+                    Parameter(
+                      (p) => p
+                        ..name = 'duration'
+                        ..type = refer('Duration'),
+                    ),
+                  )
+                  ..body = const Code('return Future<void>.delayed(duration);'),
+              ),
+            ]),
+        ),
+      ]),
   );
 
   /// `HttpJsonSyncTransport<T, K>` — REST sync against a JSON endpoint.
@@ -1016,6 +1065,32 @@ final class SyncFactory {
               ),
               Parameter(
                 (p) => p
+                  ..name = 'headers'
+                  ..named = true
+                  ..type = refer('Map<String, String>')
+                  ..defaultTo = const Code('const <String, String>{}'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'timeout'
+                  ..named = true
+                  ..type = refer('Duration')
+                  ..defaultTo = const Code('const Duration(seconds: 30)'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'clock'
+                  ..named = true
+                  ..type = refer('ClockService?'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'authorize'
+                  ..named = true
+                  ..type = refer('Future<String?> Function()?'),
+              ),
+              Parameter(
+                (p) => p
                   ..name = 'encodeKey'
                   ..named = true
                   ..required = true
@@ -1040,6 +1115,10 @@ final class SyncFactory {
               Code('_endpoint = baseUri.resolve(resource)'),
               Code('_ownsClient = client == null'),
               Code('_client = client ?? http.Client()'),
+              Code('_headers = Map<String, String>.unmodifiable(headers)'),
+              Code('_timeout = timeout'),
+              Code('_clock = clock ?? const _SystemClock()'),
+              Code('_authorize = authorize'),
               Code('_encodeKey = encodeKey'),
               Code('_encodePatch = encodePatch'),
               Code('_decodePatch = decodePatch'),
@@ -1064,6 +1143,30 @@ final class SyncFactory {
             ..name = '_ownsClient'
             ..modifier = FieldModifier.final$
             ..type = refer('bool'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_headers'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Map<String, String>'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_timeout'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Duration'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_clock'
+            ..modifier = FieldModifier.final$
+            ..type = refer('ClockService'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_authorize'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Future<String?> Function()?'),
         ),
         Field(
           (f) => f
@@ -1110,7 +1213,15 @@ final class SyncFactory {
               '      );\n'
               'final http.Response response;\n'
               'try {\n'
-              '  response = await _client.get(target);\n'
+              '  response = await _send(\n'
+              '    (headers) => _client.get(target, headers: headers),\n'
+              '  );\n'
+              '} on TimeoutException {\n'
+              '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
+              '    AppFailure.timeout(\n'
+              '      message: \'sync pull timed out after \${_timeout.inSeconds}s\',\n'
+              '    ),\n'
+              '  );\n'
               '} on Object catch (error, stackTrace) {\n'
               '  return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
               '    AppFailure.from(error, stackTrace),\n'
@@ -1232,13 +1343,22 @@ final class SyncFactory {
               '];\n'
               'final http.Response response;\n'
               'try {\n'
-              '  response = await _client.post(\n'
-              '    _endpoint,\n'
-              '    headers: <String, String>{\n'
-              '      \'content-type\': \'application/json\',\n'
-              '      \'idempotency-key\': idempotencyKey,\n'
-              '    },\n'
-              '    body: jsonEncode(body),\n'
+              '  response = await _send(\n'
+              '    (headers) => _client.post(\n'
+              '      _endpoint,\n'
+              '      headers: <String, String>{\n'
+              '        ...headers,\n'
+              '        \'content-type\': \'application/json\',\n'
+              '        \'idempotency-key\': idempotencyKey,\n'
+              '      },\n'
+              '      body: jsonEncode(body),\n'
+              '    ),\n'
+              '  );\n'
+              '} on TimeoutException {\n'
+              '  return Err<void, AppFailure>(\n'
+              '    AppFailure.timeout(\n'
+              '      message: \'sync push timed out after \${_timeout.inSeconds}s\',\n'
+              '    ),\n'
               '  );\n'
               '} on Object catch (error, stackTrace) {\n'
               '  return Err<void, AppFailure>(AppFailure.from(error, stackTrace));\n'
@@ -1246,6 +1366,64 @@ final class SyncFactory {
               'final failure = _statusFailure(response);\n'
               'if (failure != null) return Err<void, AppFailure>(failure);\n'
               'return const Ok<void, AppFailure>(null);',
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = '_headersFor'
+            ..returns = refer('Future<Map<String, String>>')
+            ..modifier = MethodModifier.async
+            ..docs.addAll([
+              '/// The request headers: the caller\'s static set, plus the',
+              '/// bearer [authorize] resolves when it is configured.',
+              '///',
+              '/// [authorize] is called per request, so a token it refreshes',
+              '/// is used by the next request without rebuilding the transport.',
+            ])
+            ..body = Code(
+              'final headers = <String, String>{..._headers};\n'
+              'final authorize = _authorize;\n'
+              'if (authorize != null) {\n'
+              '  final token = await authorize();\n'
+              '  if (token != null && token.isNotEmpty) {\n'
+              '    headers[\'authorization\'] = \'Bearer \$token\';\n'
+              '  }\n'
+              '}\n'
+              'return headers;',
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = '_send'
+            ..returns = refer('Future<http.Response>')
+            ..modifier = MethodModifier.async
+            ..docs.addAll([
+              '/// Runs [request] with the current headers under [_timeout].',
+              '///',
+              '/// Header resolution happens INSIDE the timed future, so a',
+              '/// hanging token refresh is bounded by the same timeout as the',
+              '/// request itself.',
+              '///',
+              '/// A `401` is retried ONCE after re-resolving the headers, which',
+              '/// is where a refreshed token is picked up; a second `401` is',
+              '/// returned for the status mapping.',
+            ])
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'request'
+                  ..type = refer(
+                    'Future<http.Response> Function(Map<String, String> headers)',
+                  ),
+              ),
+            )
+            ..body = Code(
+              'Future<http.Response> attempt() async => request(await _headersFor());\n'
+              'var response = await attempt().timeout(_timeout);\n'
+              'if (response.statusCode == 401 && _authorize != null) {\n'
+              '  response = await attempt().timeout(_timeout);\n'
+              '}\n'
+              'return response;',
             ),
         ),
         Method(
@@ -1316,7 +1494,7 @@ final class SyncFactory {
               '}\n'
               'final date = _parseHttpDate(value);\n'
               'if (date == null) return null;\n'
-              'final wait = date.difference(DateTime.now().toUtc());\n'
+              'final wait = date.difference(_clock.now().toUtc());\n'
               'return wait.isNegative ? Duration.zero : wait;',
             ),
         ),
@@ -1504,6 +1682,18 @@ final class SyncFactory {
                   ..required = true
                   ..type = refer('ZorphyPatch<T> Function(Object? json)'),
               ),
+              Parameter(
+                (p) => p
+                  ..name = 'encodeKey'
+                  ..named = true
+                  ..type = refer('Object? Function(K key)?'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'decodeKey'
+                  ..named = true
+                  ..type = refer('K? Function(Object? json)?'),
+              ),
             ])
             ..initializers.addAll([
               Code('_execute = execute'),
@@ -1511,6 +1701,8 @@ final class SyncFactory {
               Code('_pushDocument = pushDocument'),
               Code('_encodePatch = encodePatch'),
               Code('_decodePatch = decodePatch'),
+              Code('_encodeKey = encodeKey'),
+              Code('_decodeKey = decodeKey'),
             ]),
         ),
       )
@@ -1532,6 +1724,18 @@ final class SyncFactory {
             ..name = '_pushDocument'
             ..modifier = FieldModifier.final$
             ..type = refer('String'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_encodeKey'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Object? Function(K key)?'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_decodeKey'
+            ..modifier = FieldModifier.final$
+            ..type = refer('K? Function(Object? json)?'),
         ),
         Field(
           (f) => f
@@ -1625,8 +1829,23 @@ final class SyncFactory {
               '    );\n'
               '  }\n'
               '  final entry = Map<String, Object?>.from(element);\n'
-              '  final key = entry[\'key\'];\n'
-              '  if (key is! K) {\n'
+              '  final decodedKey = entry[\'key\'];\n'
+              '  final decodeKey = _decodeKey;\n'
+              '  final K? key;\n'
+              '  try {\n'
+              '    key = decodeKey == null\n'
+              '        ? (decodedKey is K ? decodedKey : null)\n'
+              '        : decodeKey(decodedKey);\n'
+              '  } on Object catch (error) {\n'
+              '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
+              '      AppFailure.boundaryViolation(\n'
+              '        message: \'syncPull key did not decode: \$error\',\n'
+              '        violations: const <FieldViolation>[],\n'
+              '        code: \'sync.graphql.key\',\n'
+              '      ),\n'
+              '    );\n'
+              '  }\n'
+              '  if (key == null) {\n'
               '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
               '      AppFailure.boundaryViolation(\n'
               '        message: \'syncPull key did not decode to \$K\',\n'
@@ -1677,13 +1896,28 @@ final class SyncFactory {
               ),
             )
             ..body = Code(
-              'final batch = <Map<String, Object?>>[\n'
-              '  for (final entry in patches.entries)\n'
-              '    <String, Object?>{\n'
-              '      \'key\': entry.key,\n'
-              '      \'patch\': _encodePatch(entry.value),\n'
-              '    },\n'
-              '];\n'
+              'final encodeKey = _encodeKey;\n'
+              'final batch = <Map<String, Object?>>[];\n'
+              'for (final entry in patches.entries) {\n'
+              '  final Object? encodedKey;\n'
+              '  try {\n'
+              '    encodedKey = encodeKey == null\n'
+              '        ? entry.key\n'
+              '        : encodeKey(entry.key);\n'
+              '  } on Object catch (error) {\n'
+              '    return Err<void, AppFailure>(\n'
+              '      AppFailure.boundaryViolation(\n'
+              '        message: \'syncPush key could not be encoded: \$error\',\n'
+              '        violations: const <FieldViolation>[],\n'
+              '        code: \'sync.graphql.key\',\n'
+              '      ),\n'
+              '    );\n'
+              '  }\n'
+              '  batch.add(<String, Object?>{\n'
+              '    \'key\': encodedKey,\n'
+              '    \'patch\': _encodePatch(entry.value),\n'
+              '  });\n'
+              '}\n'
               'try {\n'
               '  final data = await _execute(_pushDocument, <String, Object?>{\n'
               '    \'batch\': batch,\n'

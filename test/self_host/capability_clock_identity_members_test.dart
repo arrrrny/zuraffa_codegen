@@ -1,0 +1,100 @@
+/// Pairs with `lib/src/self_host/capability_clock_identity_members.dart`.
+library;
+
+import 'package:code_builder/code_builder.dart';
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/self_host/capability_clock_identity_members.dart';
+
+/// Emits a probe class after [configure] runs on it.
+String emit(void Function(ClassBuilder) configure) {
+  final builder = ClassBuilder()..name = 'Probe';
+  configure(builder);
+  return builder.build().accept(DartEmitter()).toString();
+}
+
+void main() {
+  group('CapabilityClockIdentityMembers', () {
+    test('systemClock emits a const constructor and now/sleep', () {
+      final source = emit((b) => b.configureSystemClock());
+      expect(source, contains('const Probe();'));
+      expect(source, contains('DateTime now()'));
+      expect(source, contains('return DateTime.now();'));
+      expect(source, contains('Future<void> sleep(Duration duration)'));
+    });
+
+    test('virtualClock pins a duration-free now from _nowMs', () {
+      final source = emit((b) => b.configureVirtualClock());
+      expect(source, contains('final int _nowMs;'));
+      expect(source, contains('const Probe(int nowMs)'));
+      expect(source, contains('_nowMs = nowMs'));
+      expect(source, contains('DateTime.fromMillisecondsSinceEpoch(_nowMs)'));
+      expect(source, contains('Future<void>.value()'));
+    });
+
+    test('uuidRandomId and seededRandomId differ in their id source', () {
+      final uuid = emit((b) => b.configureUuidRandomId());
+      expect(uuid, contains('const Uuid().v4()'));
+      expect(uuid, contains('String nextId()'));
+
+      final seeded = emit((b) => b.configureSeededRandomId());
+      expect(seeded, contains('final Random _random;'));
+      expect(seeded, contains('Probe(int seed)'));
+      expect(seeded, contains('_random = Random(seed)'));
+      expect(seeded, contains('_random.nextInt(1 << 32)'));
+    });
+
+    test('sha256CryptoHash takes the bytes and returns the hex digest', () {
+      final source = emit((b) => b.configureSha256CryptoHash());
+      expect(source, contains('String sha256(List<int> bytes)'));
+      expect(source, contains('crypto.sha256.convert(bytes).toString()'));
+      expect(source, contains('const Probe();'));
+    });
+
+    test(
+      'processIdempotencyOwner derives a boot id with a static fallback',
+      () {
+        final source = emit((b) => b.configureProcessIdempotencyOwner());
+        expect(source, contains('final String ownerId;'));
+        expect(source, contains('static final String _fallbackBootId'));
+        expect(source, contains('Probe({String? ownerId})'));
+        expect(source, contains('static String _bootId()'));
+        expect(source, contains('/proc/sys/kernel/random/boot_id'));
+        expect(source, contains('return _fallbackBootId;'));
+      },
+    );
+
+    test('clockScheduler schedules against the injected ClockService', () {
+      final source = emit((b) => b.configureClockScheduler());
+      expect(source, contains('final ClockService _clock;'));
+      expect(source, contains('Probe(this._clock)'));
+      expect(source, contains('ZfaCancellation schedule('));
+      expect(source, contains('CancellationToken()'));
+      expect(source, contains('Stream<DateTime> tick(Duration period)'));
+      expect(source, contains('async*'));
+      expect(source, contains('await Future.any<void>(<Future<void>>['));
+      expect(source, contains('_clock.sleep(delay)'));
+      expect(source, contains('cancellation.onCancel'));
+    });
+
+    test('every family member adds at least one member', () {
+      final configure = <void Function(ClassBuilder)>[
+        (b) => b.configureSystemClock(),
+        (b) => b.configureVirtualClock(),
+        (b) => b.configureUuidRandomId(),
+        (b) => b.configureSeededRandomId(),
+        (b) => b.configureSha256CryptoHash(),
+        (b) => b.configureProcessIdempotencyOwner(),
+        (b) => b.configureClockScheduler(),
+      ];
+      for (final entry in configure) {
+        final builder = ClassBuilder()..name = 'Probe';
+        entry(builder);
+        final probe = builder.build();
+        expect(
+          probe.constructors.length + probe.methods.length,
+          greaterThan(0),
+        );
+      }
+    });
+  });
+}

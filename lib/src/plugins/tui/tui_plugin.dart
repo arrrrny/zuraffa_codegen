@@ -10,9 +10,12 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import '../../core/builder/code_builder_factory.dart';
+import '../../core/builder/shared/naming.dart';
 import '../../core/builder/shared/spec_library.dart';
+import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
+import '../../core/transaction/file_operation.dart';
 
 /// One TUI screen the plugin emits.
 class TuiScreen {
@@ -48,6 +51,15 @@ class TuiPlugin extends ZuraffaCodegenPlugin {
 
   @override
   Set<Capability> get dependsOn => const {};
+
+  /// The colocated file the plan writes.
+  String get screenPath => 'lib/src/tui/${snakeCase(screen.name)}_screen.dart';
+
+  @override
+  Future<GenerationPlan> plan(GenerationContext context) async =>
+      GenerationPlan(
+        operations: [FileOperation.create(path: screenPath, content: emit())],
+      );
 
   /// The `const widgets` list the screen composes.
   Method widgetsMethod() => Method(

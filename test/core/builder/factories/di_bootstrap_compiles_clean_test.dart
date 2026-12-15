@@ -853,11 +853,18 @@ Future<void> main() async {
     exitCode = 1;
     return;
   }
-  final lock = File('\${file.path}.lock');
-  if (lock.existsSync()) {
-    stderr.writeln('the single-owner lock was not released');
-    exitCode = 1;
-    return;
+  // The lock is an OS advisory lock on an open handle, not the lock file's
+  // existence: a second open must not answer storage.lock_held. It still
+  // fails on the corrupt record, which is the expected replay error.
+  try {
+    final reopened = await JsonlDurableStorage.open(file);
+    await reopened.close();
+  } on AppFailure catch (error) {
+    if (error.code == 'storage.lock_held') {
+      stderr.writeln('the single-owner lock was not released');
+      exitCode = 1;
+      return;
+    }
   }
   directory.deleteSync(recursive: true);
   stdout.writeln('CORRUPT_WAL_OK');
