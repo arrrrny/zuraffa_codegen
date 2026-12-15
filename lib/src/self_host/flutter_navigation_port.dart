@@ -137,6 +137,11 @@ List<Method> navigationPortMethods() {
         '    );\n'
         '  }\n'
         '  final location = match.pattern.expand(pathParameters);\n'
+        '  if (location == null) {\n'
+        '    return Result<void, AppFailure>.err(\n'
+        "      NotFoundFailure(message: 'missing path parameter for route: \$name'),\n"
+        '    );\n'
+        '  }\n'
         '  final query = queryParameters.isEmpty\n'
         "      ? ''\n"
         "      : '?\${Uri(queryParameters: queryParameters).query}';\n"
@@ -146,6 +151,9 @@ List<Method> navigationPortMethods() {
         '    _currentTab = match.tabIndex ?? 0;\n'
         '    final existing = _stack.indexWhere((state) => _shellOf(state) == shell);\n'
         '    if (existing >= 0) {\n'
+        '      if (mode == _NavigationMode.go) {\n'
+        '        _stack.removeRange(existing + 1, _stack.length);\n'
+        '      }\n'
         '      _stack[existing] = redirected;\n'
         '      _notify();\n'
         '      return Result<void, AppFailure>.ok(null);\n'
@@ -366,7 +374,7 @@ List<Method> navigationPortMethods() {
         '_stack[_stack.length - 1] = _withMatch(\n'
         '  tab.path,\n'
         '  tab.path,\n'
-        '  const <String, String>{},\n'
+        '  currentState.pathParameters,\n'
         ');\n'
         '_notify();',
       ),

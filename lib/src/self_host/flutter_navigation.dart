@@ -176,6 +176,10 @@ group('ZfaRoutePattern', () {
       '/products/42',
     );
     expect(ZfaRoutePattern('/').expand(const <String, String>{}), '/');
+    expect(
+      ZfaRoutePattern('/products/:id').expand(const <String, String>{}),
+      isNull,
+    );
   });
 });
 
@@ -384,6 +388,91 @@ group('ZfaRouterDelegate', () {
         .select(0);
     await tester.pump();
     expect(find.text('profile:1'), findsOneWidget);
+  });
+
+  testWidgets('pushing the same route twice keeps both pages', (tester) async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      destinations: <ZfaDestination>[home(), detail()],
+    );
+    addTearDown(delegate.dispose);
+    final router = ZfaAppRouter(
+      routerDelegate: delegate,
+      routeInformationParser: const ZfaRouteInformationParser(),
+      navigationPort: delegate,
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Router.withConfig(config: router.routerConfig),
+      ),
+    );
+    final context = ZfaContext.root();
+    for (var index = 0; index < 2; index++) {
+      final pushed = await delegate.pushNamed(
+        'detail',
+        pathParameters: <String, String>{'id': '7'},
+        context: context,
+      );
+      expect(pushed.isOk, isTrue, reason: '\${pushed.errorOrNull}');
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
+    expect(find.text('product 7'), findsNWidgets(2));
+  });
+
+  test('go onto a mounted shell rebuilds the stack above it', () async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      initialLocation: '/settings/profile',
+      destinations: <ZfaDestination>[
+        home(),
+        detail(),
+        ZfaDestination(
+          name: 'settings',
+          path: '/settings',
+          tabs: <ZfaTabDestination>[
+            ZfaTabDestination(
+              name: 'profile',
+              path: '/settings/profile',
+              builder: (state) => const Text('profile'),
+            ),
+            ZfaTabDestination(
+              name: 'billing',
+              path: '/settings/billing',
+              builder: (state) => const Text('billing'),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(delegate.dispose);
+    final context = ZfaContext.root();
+    final pushed = await delegate.pushNamed(
+      'detail',
+      pathParameters: <String, String>{'id': '1'},
+      context: context,
+    );
+    expect(pushed.isOk, isTrue, reason: '\${pushed.errorOrNull}');
+    expect(delegate.currentState.location, '/products/1');
+
+    final go = await delegate.goNamed('billing', context: context);
+    expect(go.isOk, isTrue, reason: '\${go.errorOrNull}');
+    expect(delegate.currentState.location, '/settings/billing');
+  });
+
+  test('a missing path parameter answers a typed failure', () async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      destinations: <ZfaDestination>[home(), detail()],
+    );
+    addTearDown(delegate.dispose);
+    final result = await delegate.goNamed(
+      'detail',
+      context: ZfaContext.root(),
+    );
+    expect(result.isOk, isFalse);
+    expect(delegate.currentState.location, '/');
   });
 
   test('the port stream is broadcast and disposal is idempotent', () async {

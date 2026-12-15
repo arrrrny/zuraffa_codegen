@@ -33,9 +33,20 @@ void main() {
 
     test('the pattern expands parameters and the buffer parks deep links', () {
       final source = emit();
-      expect(source, contains('String expand('));
+      expect(source, contains('String? expand('));
       expect(source, contains('String park('));
       expect(source, contains('String? take('));
+    });
+
+    test('a missing path parameter expands to null, never to ":name"', () {
+      final source = emit();
+      expect(
+        source,
+        contains('final value = parameters[segment.substring(1)];'),
+      );
+      expect(source, contains('if (value == null) {'));
+      expect(source, contains('return null;'));
+      expect(source, isNot(contains('?? segment')));
     });
 
     test('the parser round-trips the kernel route state', () {

@@ -29,7 +29,7 @@ final class MethodChannelSharePlatform implements SharePlatform, SharePort {
 
   final ShareDesktopLifecycle _desktop;
 
-  final StreamController<ShareLifecycleState> _lifecycle =
+  StreamController<ShareLifecycleState> _lifecycle =
       StreamController<ShareLifecycleState>.broadcast();
 
   bool _registered = false;
@@ -51,12 +51,25 @@ final class MethodChannelSharePlatform implements SharePlatform, SharePort {
     if (_registered) {
       return;
     }
-    _registered = true;
+    if (_lifecycle.isClosed) {
+      _lifecycle = StreamController<ShareLifecycleState>.broadcast();
+    }
     _channel.setMethodCallHandler(_onMethodCall);
     WidgetsFlutterBinding.ensureInitialized();
     _appLifecycle = AppLifecycleListener(onStateChange: _onHostLifecycle);
-    await _channel.invokeMethod<void>('register');
-    _lifecycle.add(await _desktop.currentState());
+    try {
+      await _channel.invokeMethod<void>('register');
+      final current = await _desktop.currentState();
+      if (!_lifecycle.isClosed) {
+        _lifecycle.add(current);
+      }
+    } catch (_) {
+      _channel.setMethodCallHandler(null);
+      _appLifecycle?.dispose();
+      _appLifecycle = null;
+      rethrow;
+    }
+    _registered = true;
   }
 
   void _onHostLifecycle(AppLifecycleState state) {
@@ -81,12 +94,14 @@ final class MethodChannelSharePlatform implements SharePlatform, SharePort {
             : arguments is String
             ? arguments
             : null;
-        _lifecycle.add(
-          ShareLifecycleState.values.firstWhere(
-            (value) => value.name == name,
-            orElse: () => ShareLifecycleState.detached,
-          ),
-        );
+        if (!_lifecycle.isClosed) {
+          _lifecycle.add(
+            ShareLifecycleState.values.firstWhere(
+              (value) => value.name == name,
+              orElse: () => ShareLifecycleState.detached,
+            ),
+          );
+        }
         return null;
       case 'exit':
         return _desktop.requestExit();
@@ -102,14 +117,13 @@ final class MethodChannelSharePlatform implements SharePlatform, SharePort {
 
   @override
   Future<void> dispose() async {
-    if (!_registered) {
-      return;
-    }
     _registered = false;
     _channel.setMethodCallHandler(null);
     _appLifecycle?.dispose();
     _appLifecycle = null;
-    await _lifecycle.close();
+    if (!_lifecycle.isClosed) {
+      await _lifecycle.close();
+    }
   }
 }
 ''';

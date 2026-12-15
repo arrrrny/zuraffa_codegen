@@ -38,6 +38,24 @@ void main() {
       }
     });
 
+    test('the page key is unique per stack entry', () {
+      final source = emit();
+      expect(
+        source,
+        contains('for (var index = 0; index < _stack.length; index++)'),
+      );
+      expect(
+        source,
+        contains('ValueKey<String>(_pageKey(index, _stack[index]))'),
+      );
+      expect(
+        source,
+        contains(
+          "return '\$index:\${_shellOf(state)?.path ?? state.location}';",
+        ),
+      );
+    });
+
     test('parses clean', () {
       expect(
         parseString(content: emit(), throwIfDiagnostics: false).errors,

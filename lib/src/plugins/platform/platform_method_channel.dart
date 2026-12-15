@@ -55,7 +55,6 @@ Library methodChannelPlatformLibrary({
           Field(
             (f) => f
               ..name = '_lifecycle'
-              ..modifier = FieldModifier.final$
               ..type = refer('StreamController<$lifecycleType>')
               ..assignment = Code(
                 'StreamController<$lifecycleType>.broadcast()',
@@ -136,14 +135,27 @@ Library methodChannelPlatformLibrary({
                 'if (_registered) {\n'
                 '  return;\n'
                 '}\n'
-                '_registered = true;\n'
+                'if (_lifecycle.isClosed) {\n'
+                '  _lifecycle = StreamController<$lifecycleType>.broadcast();\n'
+                '}\n'
                 '_channel.setMethodCallHandler(_onMethodCall);\n'
                 'WidgetsFlutterBinding.ensureInitialized();\n'
                 '_appLifecycle = AppLifecycleListener(\n'
                 '  onStateChange: _onHostLifecycle,\n'
                 ');\n'
-                "await _channel.invokeMethod<void>('register');\n"
-                '_lifecycle.add(await _desktop.currentState());',
+                'try {\n'
+                "  await _channel.invokeMethod<void>('register');\n"
+                '  final current = await _desktop.currentState();\n'
+                '  if (!_lifecycle.isClosed) {\n'
+                '    _lifecycle.add(current);\n'
+                '  }\n'
+                '} catch (_) {\n'
+                '  _channel.setMethodCallHandler(null);\n'
+                '  _appLifecycle?.dispose();\n'
+                '  _appLifecycle = null;\n'
+                '  rethrow;\n'
+                '}\n'
+                '_registered = true;',
               ),
           ),
           Method(
@@ -191,12 +203,14 @@ Library methodChannelPlatformLibrary({
                 '        : arguments is String\n'
                 '        ? arguments\n'
                 '        : null;\n'
-                '    _lifecycle.add(\n'
-                '      $lifecycleType.values.firstWhere(\n'
-                '        (value) => value.name == name,\n'
-                '        orElse: () => $lifecycleType.detached,\n'
-                '      ),\n'
-                '    );\n'
+                '    if (!_lifecycle.isClosed) {\n'
+                '      _lifecycle.add(\n'
+                '        $lifecycleType.values.firstWhere(\n'
+                '          (value) => value.name == name,\n'
+                '          orElse: () => $lifecycleType.detached,\n'
+                '        ),\n'
+                '      );\n'
+                '    }\n'
                 '    return null;\n'
                 "  case 'exit':\n"
                 '    return _desktop.requestExit();\n'
@@ -241,14 +255,13 @@ Library methodChannelPlatformLibrary({
               ..returns = refer('Future<void>')
               ..modifier = MethodModifier.async
               ..body = Code(
-                'if (!_registered) {\n'
-                '  return;\n'
-                '}\n'
                 '_registered = false;\n'
                 '_channel.setMethodCallHandler(null);\n'
                 '_appLifecycle?.dispose();\n'
                 '_appLifecycle = null;\n'
-                'await _lifecycle.close();',
+                'if (!_lifecycle.isClosed) {\n'
+                '  await _lifecycle.close();\n'
+                '}',
               ),
           ),
         ]),

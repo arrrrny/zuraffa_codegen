@@ -47,6 +47,30 @@ void main() {
       );
     });
 
+    test('go onto a mounted shell rebuilds the stack above it', () {
+      final source = emit();
+      expect(source, contains('if (mode == _NavigationMode.go) {'));
+      expect(
+        source,
+        contains('_stack.removeRange(existing + 1, _stack.length);'),
+      );
+    });
+
+    test('a missing path parameter answers a typed failure', () {
+      final source = emit();
+      expect(source, contains('if (location == null) {'));
+      expect(
+        source,
+        contains(
+          "NotFoundFailure(message: 'missing path parameter for route: \$name')",
+        ),
+      );
+    });
+
+    test('selecting a tab keeps the current path parameters', () {
+      expect(emit(), contains('currentState.pathParameters,'));
+    });
+
     test('parses clean in a delegate-shaped class', () {
       expect(
         parseString(content: emit(), throwIfDiagnostics: false).errors,

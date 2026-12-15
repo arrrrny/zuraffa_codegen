@@ -48,18 +48,23 @@ final class ZfaRoutePattern {
   }
 
   /// This pattern with every `:name` segment replaced from
-  /// [parameters].
+  /// [parameters], or `null` when a parameter is missing.
   ///
-  /// A missing parameter leaves the segment as declared, so a
-  /// malformed named navigation cannot silently collapse the path.
-  String expand(Map<String, String> parameters) {
-    final parts = <String>[
-      for (final segment in _segments)
-        if (!segment.startsWith(':'))
-          segment
-        else
-          Uri.encodeComponent(parameters[segment.substring(1)] ?? segment),
-    ];
+  /// A missing parameter is a typed failure, never a literal
+  /// `:name` segment the view would then consume as an id.
+  String? expand(Map<String, String> parameters) {
+    final parts = <String>[];
+    for (final segment in _segments) {
+      if (!segment.startsWith(':')) {
+        parts.add(segment);
+        continue;
+      }
+      final value = parameters[segment.substring(1)];
+      if (value == null) {
+        return null;
+      }
+      parts.add(Uri.encodeComponent(value));
+    }
     return '/${parts.join('/')}';
   }
 }
@@ -440,6 +445,11 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
         );
       }
       final location = match.pattern.expand(pathParameters);
+      if (location == null) {
+        return Result<void, AppFailure>.err(
+          NotFoundFailure(message: 'missing path parameter for route: $name'),
+        );
+      }
       final query = queryParameters.isEmpty
           ? ''
           : '?${Uri(queryParameters: queryParameters).query}';
@@ -449,6 +459,9 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
         _currentTab = match.tabIndex ?? 0;
         final existing = _stack.indexWhere((state) => _shellOf(state) == shell);
         if (existing >= 0) {
+          if (mode == _NavigationMode.go) {
+            _stack.removeRange(existing + 1, _stack.length);
+          }
           _stack[existing] = redirected;
           _notify();
           return Result<void, AppFailure>.ok(null);
@@ -626,7 +639,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     _stack[_stack.length - 1] = _withMatch(
       tab.path,
       tab.path,
-      const <String, String>{},
+      currentState.pathParameters,
     );
     _notify();
   }
@@ -647,10 +660,10 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
       key: navigatorKey,
       observers: observers,
       pages: <Page<Object?>>[
-        for (final state in _stack)
+        for (var index = 0; index < _stack.length; index++)
           ZfaPage<void>(
-            key: ValueKey<String>(_pageKey(state)),
-            child: _buildEntry(state),
+            key: ValueKey<String>(_pageKey(index, _stack[index])),
+            child: _buildEntry(_stack[index]),
           ),
       ],
       onDidRemovePage: (page) {
@@ -662,8 +675,11 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     );
   }
 
-  String _pageKey(ZfaRouteState state) {
-    return _shellOf(state)?.path ?? state.location;
+  /// A page key unique per stack entry: the index separates two
+  /// entries whose location is the same (a route pushed twice, a
+  /// deep link onto a mounted shell).
+  String _pageKey(int index, ZfaRouteState state) {
+    return '$index:${_shellOf(state)?.path ?? state.location}';
   }
 
   Widget _buildEntry(ZfaRouteState state) {

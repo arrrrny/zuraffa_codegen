@@ -169,10 +169,10 @@ Class _routerDelegateClass() {
             '  key: navigatorKey,\n'
             '  observers: observers,\n'
             '  pages: <Page<Object?>>[\n'
-            '    for (final state in _stack)\n'
+            '    for (var index = 0; index < _stack.length; index++)\n'
             '      ZfaPage<void>(\n'
-            '        key: ValueKey<String>(_pageKey(state)),\n'
-            '        child: _buildEntry(state),\n'
+            '        key: ValueKey<String>(_pageKey(index, _stack[index])),\n'
+            '        child: _buildEntry(_stack[index]),\n'
             '      ),\n'
             '  ],\n'
             '  onDidRemovePage: (page) {\n'
@@ -187,8 +187,18 @@ Class _routerDelegateClass() {
         navMethod(
           '_pageKey',
           returns: refer('String'),
-          required: [navParam('state', refer('ZfaRouteState'))],
-          body: const Code('return _shellOf(state)?.path ?? state.location;'),
+          required: [
+            navParam('index', refer('int')),
+            navParam('state', refer('ZfaRouteState')),
+          ],
+          docs: [
+            '/// A page key unique per stack entry: the index separates two',
+            '/// entries whose location is the same (a route pushed twice, a',
+            '/// deep link onto a mounted shell).',
+          ],
+          body: const Code(
+            "return '\$index:\${_shellOf(state)?.path ?? state.location}';",
+          ),
         ),
         navMethod(
           '_buildEntry',

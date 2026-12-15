@@ -94,7 +94,7 @@ Class _routePatternClass() => Class(
       ),
       navMethod(
         'expand',
-        returns: refer('String'),
+        returns: navNullable(refer('String')),
         required: [
           navParam(
             'parameters',
@@ -103,20 +103,24 @@ Class _routePatternClass() => Class(
         ],
         docs: [
           '/// This pattern with every `:name` segment replaced from',
-          '/// [parameters].',
+          '/// [parameters], or `null` when a parameter is missing.',
           '///',
-          '/// A missing parameter leaves the segment as declared, so a',
-          '/// malformed named navigation cannot silently collapse the path.',
+          '/// A missing parameter is a typed failure, never a literal',
+          '/// `:name` segment the view would then consume as an id.',
         ],
         body: const Code(
-          'final parts = <String>[\n'
-          '  for (final segment in _segments)\n'
-          "    if (!segment.startsWith(':'))\n"
-          '      segment\n'
-          '    else\n'
-          '      Uri.encodeComponent('
-          'parameters[segment.substring(1)] ?? segment),\n'
-          '];\n'
+          'final parts = <String>[];\n'
+          'for (final segment in _segments) {\n'
+          "  if (!segment.startsWith(':')) {\n"
+          '    parts.add(segment);\n'
+          '    continue;\n'
+          '  }\n'
+          '  final value = parameters[segment.substring(1)];\n'
+          '  if (value == null) {\n'
+          '    return null;\n'
+          '  }\n'
+          '  parts.add(Uri.encodeComponent(value));\n'
+          '}\n'
           "return '/\${parts.join('/')}';",
         ),
       ),
