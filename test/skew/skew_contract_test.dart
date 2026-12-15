@@ -20,11 +20,6 @@ void main() {
 
   final List<Map<String, Object?>> packages = <Map<String, Object?>>[];
 
-  setUp(() {
-    root = Directory.systemTemp.createTempSync('zfa_skew_test_');
-    packages.clear();
-  });
-
   tearDown(() {
     if (root.existsSync()) root.deleteSync(recursive: true);
   });
@@ -91,10 +86,10 @@ void main() {
 
   SkewResult run() => SkewContract(root: root.path).run();
 
-  // Registered after the helpers it calls (a local function cannot be
-  // referenced before its declaration) and before every test: each test gets
-  // a fresh tree with Layer 0 resolved, as every real package config has it
-  // (zorphy is a transitive dependency of zuraffa_core). A test overrides a
+  // The file's only setUp, registered after the helpers it calls (a local
+  // function cannot be referenced before its declaration): each test gets one
+  // fresh tree with Layer 0 resolved, as every real package config has it
+  // (zorphy resolves because this package depends on it). A test overrides a
   // default by writing the package again: `writePackage` replaces an entry.
   setUp(() {
     root = Directory.systemTemp.createTempSync('zfa_skew_test_');

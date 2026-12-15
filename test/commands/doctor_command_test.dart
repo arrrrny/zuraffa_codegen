@@ -53,6 +53,14 @@ void main() {
         .writeAsStringSync(jsonEncode(config));
   }
 
+  // Registered after writePackage: a local function cannot be referenced
+  // before its declaration. Layer 0 is required by the skew contract and every
+  // real package config resolves it, so seed it for every test.
+  setUp(() {
+    writePackage('zorphy', '3.9.1');
+    writePackage('zorphy_annotation', '3.9.1');
+  });
+
   Future<int> runDoctor(List<String> args) {
     final out = StringBuffer();
     final err = StringBuffer();

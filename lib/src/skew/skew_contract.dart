@@ -217,8 +217,9 @@ final class SkewContract {
       ok: true,
       outcome: SkewOutcome.clean,
       report:
-          'skew: OK (Layer 0 on 3.x, Layers 1 & 3 on major $expectedMajor, '
-          'floors clear)',
+          'skew: OK (Layer 0 on '
+          '${SkewLayer.zorphy.expectedMajorFor(expectedMajor)}.x, '
+          'Layers 1 & 3 on major $expectedMajor, floors clear)',
     );
   }
 
