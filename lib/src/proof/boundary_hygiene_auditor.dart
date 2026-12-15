@@ -42,7 +42,7 @@
 ///  * `ZFA014` — no `// ignore:` / `// ignore_for_file:` lint suppression
 ///    comments: a suppressed warning is an unproven claim.
 ///
-/// The consumer-application family (`ZFA015`–`ZFA018`) is carried by
+/// The consumer-application family (`ZFA015`–`ZFA018`, `ZFA020`) is carried by
 /// `AppHygieneAuditor` (`zfa proof check --app <path>`) — it proves a consumer
 /// app consumes the generated framework completely, so its rules are declared
 /// here (one `BoundaryRule` enum is the single source of truth for the wire
@@ -139,7 +139,10 @@ enum BoundaryRule {
   v7Cancellation('ZFA017'),
 
   /// A durable phase body reads the wall clock or a random source (`ZFA018`).
-  phaseWallClock('ZFA018');
+  phaseWallClock('ZFA018'),
+
+  /// The generated X-Ray seam is not release-safe (`ZFA020`).
+  xrayReleaseGuard('ZFA020');
 
   /// Creates a rule with its wire [code].
   const BoundaryRule(this.code);
@@ -205,6 +208,10 @@ enum BoundaryRule {
     phaseWallClock =>
       'take time from ZfaContext.clock / ZfaPhaseRuntime and ids from '
           'RandomIdService',
+    xrayReleaseGuard =>
+      'keep every ext.zuraffa.* registration and every diagnostic field inside '
+          'the assert / kDebugMode guard of the generated zfa_xray.dart, and '
+          'reach the seam only through its generated probes',
   };
 }
 

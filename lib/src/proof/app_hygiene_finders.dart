@@ -44,6 +44,131 @@ final class CancelTokenFinder extends RecursiveAstVisitor<void> {
   }
 }
 
+/// One `registerExtension` call in a unit, with the guard enclosing it.
+final class XrayRegistrationFinding {
+  /// Creates a finding for the call at [offset] naming [method].
+  const XrayRegistrationFinding({
+    required this.offset,
+    required this.method,
+    required this.guarded,
+  });
+
+  /// The offset of the `registerExtension` method name.
+  final int offset;
+
+  /// The literal method name, when the first argument is a string literal.
+  final String? method;
+
+  /// Whether an `assert` or a `kDebugMode` branch encloses the call.
+  final bool guarded;
+}
+
+/// Collects the X-Ray registrations and diagnostic-state writes of a unit.
+///
+/// A write is "guarded" when an `assert` statement or a `kDebugMode` branch
+/// encloses it: asserts are compiled out of release builds and `kDebugMode` is
+/// `const false` there, so a registration or an assignment that lives only
+/// inside one disappears with the branch. That is the release contract
+/// `ZFA020` grades.
+final class XrayReleaseGuardFinder extends RecursiveAstVisitor<void> {
+  /// Creates a finder over the top-level mutable variables named by
+  /// [mutableTopLevelNames].
+  XrayReleaseGuardFinder({required this.mutableTopLevelNames});
+
+  /// The names of the unit's non-const, non-final top-level variables.
+  final Set<String> mutableTopLevelNames;
+
+  /// Every `registerExtension` call seen.
+  final List<XrayRegistrationFinding> registrations =
+      <XrayRegistrationFinding>[];
+
+  /// The offsets of writes to a top-level mutable variable outside an assert.
+  final List<int> unguardedStateWrites = <int>[];
+
+  int _assertDepth = 0;
+  int _debugModeDepth = 0;
+
+  bool get _guarded => _assertDepth > 0 || _debugModeDepth > 0;
+
+  /// Whether [expression] tests `kDebugMode` (bare or prefixed), the
+  /// `const false` in a release build whose branch is tree-shaken.
+  static bool _mentionsKDebugMode(Expression expression) {
+    if (expression is SimpleIdentifier) return expression.name == 'kDebugMode';
+    if (expression is PrefixedIdentifier) {
+      return expression.identifier.name == 'kDebugMode';
+    }
+    if (expression is ParenthesizedExpression) {
+      return _mentionsKDebugMode(expression.expression);
+    }
+    if (expression is PrefixExpression) {
+      return _mentionsKDebugMode(expression.operand);
+    }
+    if (expression is BinaryExpression) {
+      return _mentionsKDebugMode(expression.leftOperand) ||
+          _mentionsKDebugMode(expression.rightOperand);
+    }
+    return false;
+  }
+
+  /// Walks [unit].
+  void collect(CompilationUnit unit) => unit.accept(this);
+
+  @override
+  void visitAssertStatement(AssertStatement node) {
+    _assertDepth++;
+    super.visitAssertStatement(node);
+    _assertDepth--;
+  }
+
+  @override
+  void visitIfStatement(IfStatement node) {
+    final debugMode = _mentionsKDebugMode(node.expression);
+    node.expression.accept(this);
+    if (debugMode) _debugModeDepth++;
+    node.thenStatement.accept(this);
+    if (debugMode) _debugModeDepth--;
+    node.elseStatement?.accept(this);
+  }
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    if (node.methodName.name == 'registerExtension') {
+      final arguments = node.argumentList.arguments;
+      final first = arguments.isEmpty ? null : arguments.first;
+      registrations.add(
+        XrayRegistrationFinding(
+          offset: node.methodName.offset,
+          method: first is SimpleStringLiteral ? first.value : null,
+          guarded: _guarded,
+        ),
+      );
+    }
+    super.visitMethodInvocation(node);
+  }
+
+  @override
+  void visitAssignmentExpression(AssignmentExpression node) {
+    final left = node.leftHandSide;
+    if (left is SimpleIdentifier &&
+        mutableTopLevelNames.contains(left.name) &&
+        !_guarded) {
+      unguardedStateWrites.add(node.offset);
+    }
+    super.visitAssignmentExpression(node);
+  }
+
+  @override
+  void visitPostfixExpression(PostfixExpression node) {
+    final operand = node.operand;
+    if (operand is SimpleIdentifier &&
+        mutableTopLevelNames.contains(operand.name) &&
+        !_guarded) {
+      unguardedStateWrites.add(node.offset);
+    }
+    super.visitPostfixExpression(node);
+  }
+}
+
 /// Collects the phase-body closures of one durable task class.
 final class PhaseBodyFinder extends RecursiveAstVisitor<void> {
   final List<FunctionBody> bodies = <FunctionBody>[];
