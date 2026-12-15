@@ -1,0 +1,290 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/plugins/federated/federated_plugin_spec.dart';
+import 'package:zuraffa_codegen/src/plugins/federated/federated_workspace_emitter.dart';
+
+const _flavor = FederatedPluginSpec(
+  name: 'share',
+  org: 'com.example',
+  platforms: [
+    FederatedPlatform.android,
+    FederatedPlatform.ios,
+    FederatedPlatform.web,
+  ],
+);
+
+void main() {
+  group('FederatedWorkspaceEmitter', () {
+    final plan = const FederatedWorkspaceEmitter(spec: _flavor).plan();
+    final byPath = {for (final operation in plan) operation.path: operation};
+
+    test('emits every workspace file exactly once', () {
+      expect(byPath.length, plan.length, reason: 'a path was emitted twice');
+      expect(
+        byPath.keys,
+        containsAll(<String>[
+          'pubspec.yaml',
+          'scripts.yaml',
+          'hooks/pre_commit.dart',
+          'hooks/pre_push.dart',
+          '.github/workflows/ci.yml',
+          'mutation-scope.xml',
+          'packages/share/pubspec.yaml',
+          'packages/share/lib/share.dart',
+          'packages/share/lib/src/share_module.dart',
+          'packages/share/api.txt',
+          'packages/share_platform_interface/pubspec.yaml',
+          'packages/share_platform_interface/lib/share_platform_interface.dart',
+          'packages/share_platform_interface/lib/src/share_platform.dart',
+          'packages/share_platform_interface/lib/testing.dart',
+          'packages/share_android/pubspec.yaml',
+          'packages/share_ios/pubspec.yaml',
+          'packages/share_web/pubspec.yaml',
+        ]),
+      );
+      expect(plan, hasLength(29));
+    });
+
+    test('is deterministic: the same spec emits byte-identical files', () {
+      final again = const FederatedWorkspaceEmitter(spec: _flavor).plan();
+      expect(
+        again.map((operation) => '${operation.path}\n${operation.content}'),
+        plan.map((operation) => '${operation.path}\n${operation.content}'),
+      );
+    });
+
+    test('the root pubspec is private and lists every member', () {
+      final content = byPath['pubspec.yaml']!.content!;
+      expect(content, contains('publish_to: none'));
+      for (final directory in _flavor.memberDirectories) {
+        expect(content, contains('  - $directory'));
+      }
+    });
+
+    test('every workspace member declares the same lockstep version', () {
+      final pubspecs = byPath.entries.where(
+        (entry) => entry.key.endsWith('pubspec.yaml'),
+      );
+      expect(pubspecs, isNotEmpty);
+      for (final entry in pubspecs) {
+        expect(
+          entry.value.content,
+          contains('version: ${_flavor.version}'),
+          reason: entry.key,
+        );
+      }
+    });
+
+    test('no pubspec commits dependency_overrides or a v7 constraint', () {
+      for (final entry in byPath.entries) {
+        if (!entry.key.endsWith('pubspec.yaml')) continue;
+        final content = entry.value.content!;
+        expect(
+          content,
+          isNot(contains('dependency_overrides')),
+          reason: entry.key,
+        );
+        expect(
+          content,
+          isNot(matches(r'zuraffa\w*:\s*\^7\.')),
+          reason: entry.key,
+        );
+        expect(
+          content,
+          isNot(matches(r'zorphy\w*:\s*\^2\.')),
+          reason: entry.key,
+        );
+      }
+    });
+
+    test('the app-facing package endorses every platform implementation', () {
+      final content = byPath['packages/share/pubspec.yaml']!.content!;
+      expect(content, contains('flutter:'));
+      expect(content, contains('platforms:'));
+      for (final platform in _flavor.platforms) {
+        expect(
+          content,
+          contains('default_package: ${_flavor.platformPackage(platform)}'),
+          reason: platform.wireName,
+        );
+      }
+    });
+
+    test('every platform package implements the app-facing plugin', () {
+      for (final platform in _flavor.platforms) {
+        final package = _flavor.platformPackage(platform);
+        final content = byPath['packages/$package/pubspec.yaml']!.content!;
+        expect(content, contains('implements: share'), reason: package);
+        expect(
+          content,
+          contains('pluginClass: ${_flavor.platformClassFor(platform)}'),
+          reason: package,
+        );
+      }
+    });
+
+    test('the module disposes the platform contract in stop()', () {
+      final content =
+          byPath['packages/share/lib/src/share_module.dart']!.content!;
+      expect(content, contains('extends ZfaModule'));
+      expect(content, contains('Future<void> stop()'));
+      expect(content, contains('SharePlatform.instance.dispose()'));
+      expect(content, contains('const ShareModule()'));
+    });
+
+    test('the platform interface verifies its token', () {
+      final content =
+          byPath['packages/share_platform_interface/lib/src/share_platform.dart']!
+              .content!;
+      expect(content, contains('extends PlatformInterface'));
+      expect(content, contains('super(token: _token)'));
+      expect(
+        content,
+        contains('PlatformInterface.verifyToken(instance, _token)'),
+      );
+      expect(content, contains('SharePlatformFailureMapper'));
+    });
+
+    test('the testing library ships a fake and the conformance checks', () {
+      final content =
+          byPath['packages/share_platform_interface/lib/testing.dart']!
+              .content!;
+      expect(content, contains('FakeSharePlatform extends SharePlatform'));
+      expect(content, contains('runSharePlatformConformance'));
+    });
+
+    test('each platform implementation binds itself in registerWith', () {
+      for (final platform in _flavor.platforms) {
+        final package = _flavor.platformPackage(platform);
+        final content =
+            byPath['packages/$package/lib/src/${package}_platform.dart']!
+                .content!;
+        expect(
+          content,
+          contains('static void registerWith()'),
+          reason: package,
+        );
+        expect(
+          content,
+          contains(
+            'SharePlatform.instance = ${_flavor.platformClassFor(platform)}()',
+          ),
+          reason: package,
+        );
+      }
+    });
+
+    test('the launch CI declares least privilege and SHA-pinned Actions', () {
+      final content = byPath['.github/workflows/ci.yml']!.content!;
+      expect(content, contains('permissions:'));
+      expect(content, contains('contents: read'));
+      expect(
+        content,
+        contains('actions/checkout@11d5960a326750d5838078e36cf38b85af677262'),
+      );
+      expect(
+        content,
+        contains(
+          'dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b',
+        ),
+      );
+      expect(content, contains('dart format --set-exit-if-changed'));
+      expect(content, contains('dart analyze --fatal-infos'));
+      expect(content, contains('dart test -j 2'));
+      expect(content, contains('zci manifest-check'));
+      expect(content, contains('zci coverage'));
+      expect(content, contains('mutation_test --run mutation-scope.xml'));
+      expect(content, isNot(contains(':latest')));
+    });
+
+    test('scripts.yaml and hooksman hooks are emitted', () {
+      final scripts = byPath['scripts.yaml']!.content!;
+      for (final task in ['format', 'analyze', 'test', 'verify', 'mutation']) {
+        expect(scripts, contains(task), reason: task);
+      }
+      expect(
+        byPath['hooks/pre_commit.dart']!.content,
+        contains('PreCommitHook'),
+      );
+      expect(byPath['hooks/pre_push.dart']!.content, contains('PrePushHook'));
+    });
+
+    test('every Dart artifact carries the generated header', () {
+      for (final entry in byPath.entries) {
+        if (!entry.key.endsWith('.dart')) continue;
+        expect(
+          entry.value.content,
+          startsWith('// GENERATED BY zuraffa_codegen'),
+          reason: entry.key,
+        );
+        expect(
+          entry.value.content,
+          isNot(contains('\u0000')),
+          reason: entry.key,
+        );
+      }
+    });
+
+    test('the mutation scope names a real emitted file', () {
+      final content = byPath['mutation-scope.xml']!.content!;
+      expect(
+        content,
+        contains(
+          '<file>packages/share_platform_interface/lib/src/share_platform.dart</file>',
+        ),
+      );
+      expect(content, contains('dart test -j 2 packages'));
+    });
+
+    group('pure-Dart workspace', () {
+      const dartSpec = FederatedPluginSpec(
+        name: 'ffi_bridge',
+        flutter: false,
+        platforms: [FederatedPlatform.linux, FederatedPlatform.web],
+      );
+      final dartPlan = const FederatedWorkspaceEmitter(spec: dartSpec).plan();
+      final dartPaths = dartPlan.map((operation) => operation.path).toSet();
+
+      test('emits the runtime platform selection instead of endorsed deps', () {
+        expect(
+          dartPaths,
+          containsAll(<String>[
+            'packages/ffi_bridge/lib/src/ffi_bridge_platform_selection.dart',
+            'packages/ffi_bridge/lib/src/ffi_bridge_platform_selection_io.dart',
+            'packages/ffi_bridge/lib/src/ffi_bridge_platform_selection_web.dart',
+            'packages/ffi_bridge/lib/src/ffi_bridge_platform_selection_stub.dart',
+          ]),
+        );
+        final pubspec = dartPlan
+            .firstWhere(
+              (operation) =>
+                  operation.path == 'packages/ffi_bridge/pubspec.yaml',
+            )
+            .content!;
+        expect(pubspec, isNot(contains('flutter:')));
+        expect(pubspec, contains('ffi_bridge_linux:'));
+        expect(pubspec, contains('ffi_bridge_web:'));
+      });
+
+      test('the module registers the selected platform at start', () {
+        final module = dartPlan
+            .firstWhere(
+              (operation) =>
+                  operation.path ==
+                  'packages/ffi_bridge/lib/src/ffi_bridge_module.dart',
+            )
+            .content!;
+        expect(module, contains('registerFfiBridgePlatform();'));
+      });
+
+      test('the io selection registers the host platform', () {
+        final io = dartPlan
+            .firstWhere(
+              (operation) => operation.path == 'packages/ffi_bridge/lib/src/ffi_bridge_platform_selection_io.dart',
+            )
+            .content!;
+        expect(io, contains('Platform.isLinux'));
+        expect(io, contains('FfiBridgeLinux.registerWith();'));
+      });
+    });
+  });
+}

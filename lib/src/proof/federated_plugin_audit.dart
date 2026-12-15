@@ -1,0 +1,409 @@
+/// The `ZFA019` federated-plugin workspace audit (zuraffa_codegen#751).
+///
+/// `BoundaryHygieneAuditor` proves one file at a time; a federated plugin is
+/// proved across a whole workspace, where the defects are disagreements
+/// *between* files: an unendorsed platform package, a platform interface that
+/// forgot its token, a member version that drifted, a committed override, a
+/// `ZfaModule` whose `stop()` leaks the platform, or a launch CI that is not
+/// hardened. This audit owns that tree-level reading and reports one
+/// [FederatedPluginFinding] per disagreement.
+///
+/// A tree that is not a federated plugin workspace finds nothing: the audit
+/// keys on a `<name>_platform_interface` member, so every ordinary package and
+/// app repository stays silent.
+library;
+
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
+
+/// One `ZFA019` finding: the repo-relative [path] it is attributed to and the
+/// [message] naming the disagreement.
+typedef FederatedPluginFinding = ({String path, String message});
+
+/// Audits [root] as a federated plugin workspace.
+final class FederatedPluginAudit {
+  /// Creates the audit over [root].
+  const FederatedPluginAudit({required this.root});
+
+  /// The workspace root to audit.
+  final String root;
+
+  /// The workspace findings, sorted by `(path, message)`; empty when [root] is
+  /// not a federated plugin workspace or it is clean.
+  List<FederatedPluginFinding> findings() {
+    final workspace = _Workspace.discover(root);
+    if (workspace == null) return const [];
+    final out = <FederatedPluginFinding>[];
+    _auditInterface(workspace, out);
+    _auditEndorsement(workspace, out);
+    _auditLockstep(workspace, out);
+    _auditDependencies(workspace, out);
+    _auditModule(workspace, out);
+    _auditLaunchCi(workspace, out);
+    out.sort((a, b) {
+      final byPath = a.path.compareTo(b.path);
+      return byPath != 0 ? byPath : a.message.compareTo(b.message);
+    });
+    return List.unmodifiable(out);
+  }
+
+  void _auditInterface(_Workspace workspace, List<FederatedPluginFinding> out) {
+    final expected = '${workspace.pluginName}_platform_interface';
+    if (!workspace.members.containsKey(expected)) {
+      final found =
+          workspace.members.keys
+              .where((name) => name.contains('platform'))
+              .toList()
+            ..sort();
+      out.add((
+        path: 'pubspec.yaml',
+        message:
+            'the platform interface package must be named "$expected", '
+            'found ${found.isEmpty ? 'none' : found.join(', ')}',
+      ));
+      return;
+    }
+    final directory = workspace.members[expected]!;
+    final sources = _dartSources(p.join(directory, 'lib'));
+    final declaresToken = sources.any(
+      (source) =>
+          source.contains('verifyToken') || source.contains('ZfaPlatformPort'),
+    );
+    if (!declaresToken) {
+      out.add((
+        path: _relative(workspace.root, p.join(directory, 'lib')),
+        message:
+            'the platform interface declares no verifyToken (or '
+            'ZfaPlatformPort): every implementation could replace the '
+            'contract without proving it extends it',
+      ));
+    }
+  }
+
+  void _auditEndorsement(
+    _Workspace workspace,
+    List<FederatedPluginFinding> out,
+  ) {
+    final appPubspec = workspace.pubspecs[workspace.pluginName];
+    final appPath = p.join(
+      workspace.members[workspace.pluginName] ?? workspace.root,
+      'pubspec.yaml',
+    );
+    if (appPubspec == null) {
+      out.add((
+        path: _relative(workspace.root, appPath),
+        message:
+            'the workspace has no app-facing package named '
+            '"${workspace.pluginName}"',
+      ));
+      return;
+    }
+    final dependencies = appPubspec['dependencies'];
+    final isFlutter =
+        dependencies is YamlMap && dependencies.containsKey('flutter');
+    final flutter = appPubspec['flutter'];
+    final plugin = flutter is YamlMap ? flutter['plugin'] : null;
+    final platforms = plugin is YamlMap ? plugin['platforms'] : null;
+    final implementations = workspace.members.keys.where(
+      (name) => _platformOf(workspace.pluginName, name) != null,
+    );
+    if (isFlutter && platforms is! YamlMap) {
+      out.add((
+        path: _relative(workspace.root, appPath),
+        message:
+            'the app-facing package is a Flutter plugin but declares no '
+            'flutter.plugin.platforms block to endorse its implementations',
+      ));
+      return;
+    }
+    if (platforms is! YamlMap) return;
+    for (final implementation in implementations) {
+      final platform = _platformOf(workspace.pluginName, implementation)!;
+      final entry = platforms[platform];
+      final endorsed = entry is YamlMap ? entry['default_package'] : null;
+      if (endorsed != implementation) {
+        out.add((
+          path: _relative(workspace.root, appPath),
+          message:
+              'the "$platform" platform endorses '
+              '"${endorsed ?? 'nothing'}" instead of "$implementation"',
+        ));
+      }
+    }
+  }
+
+  void _auditLockstep(_Workspace workspace, List<FederatedPluginFinding> out) {
+    final versions = <String, Object?>{
+      for (final entry in workspace.pubspecs.entries)
+        entry.key: entry.value['version'],
+    };
+    final declared = versions.values.whereType<Object>().toSet();
+    if (declared.length == 1 && !versions.values.contains(null)) return;
+    out.add((
+      path: 'pubspec.yaml',
+      message:
+          'workspace members are not in lockstep: '
+          '${(versions.entries.toList()..sort((a, b) => a.key.compareTo(b.key))).map((entry) => '${entry.key}=${entry.value ?? '<none>'}').join(', ')}',
+    ));
+  }
+
+  void _auditDependencies(
+    _Workspace workspace,
+    List<FederatedPluginFinding> out,
+  ) {
+    for (final entry in workspace.pubspecs.entries) {
+      final path = _relative(
+        workspace.root,
+        p.join(workspace.members[entry.key]!, 'pubspec.yaml'),
+      );
+      final overrides = entry.value['dependency_overrides'];
+      if (overrides is YamlMap && overrides.isNotEmpty) {
+        out.add((
+          path: path,
+          message:
+              'commits dependency_overrides '
+              '(${overrides.keys.join(', ')}): a workspace resolves its '
+              'members by path, an override pins them to one machine',
+        ));
+      }
+      for (final section in const [
+        'dependencies',
+        'dev_dependencies',
+        'dependency_overrides',
+      ]) {
+        final dependencies = entry.value[section];
+        if (dependencies is! YamlMap) continue;
+        for (final dependency in dependencies.entries) {
+          final name = '${dependency.key}';
+          final constraint = '${dependency.value}';
+          final v7 = name.startsWith('zuraffa') && _pinsMajor(constraint, 7);
+          final v2 =
+              (name == 'zorphy' || name == 'zorphy_annotation') &&
+              _pinsMajor(constraint, 2);
+          if (v7 || v2) {
+            out.add((
+              path: path,
+              message:
+                  'declares "$name: $constraint" — a v7/v2 constraint on the '
+                  'v8 line',
+            ));
+          }
+        }
+      }
+    }
+  }
+
+  void _auditModule(_Workspace workspace, List<FederatedPluginFinding> out) {
+    final directory = workspace.members[workspace.pluginName];
+    if (directory == null) return;
+    final sources = _dartSources(p.join(directory, 'lib'));
+    final modules = sources
+        .where((source) => source.contains('extends ZfaModule'))
+        .toList();
+    if (modules.isEmpty) {
+      out.add((
+        path: _relative(workspace.root, p.join(directory, 'lib')),
+        message:
+            'the app-facing package declares no ZfaModule (extends ZfaModule) '
+            'to own the plugin lifecycle',
+      ));
+      return;
+    }
+    for (final source in modules) {
+      if (!RegExp(r'Future<void>\s+stop\s*\(').hasMatch(source)) {
+        out.add((
+          path: _relative(workspace.root, p.join(directory, 'lib')),
+          message: 'the ZfaModule does not override stop()',
+        ));
+      } else if (!source.contains('dispose(')) {
+        out.add((
+          path: _relative(workspace.root, p.join(directory, 'lib')),
+          message:
+              'the ZfaModule.stop() does not dispose the platform contract',
+        ));
+      }
+    }
+  }
+
+  void _auditLaunchCi(_Workspace workspace, List<FederatedPluginFinding> out) {
+    final file = File(p.join(workspace.root, '.github', 'workflows', 'ci.yml'));
+    final path = _relative(workspace.root, file.path);
+    if (!file.existsSync()) {
+      out.add((
+        path: path,
+        message:
+            'no hardened launch CI: .github/workflows/ci.yml is missing '
+            '(format, analyze, test, zci gates and a mutation sweep)',
+      ));
+      return;
+    }
+    final text = file.readAsStringSync();
+    final missing = <String>[
+      if (!text.contains('permissions:')) 'a least-privilege permissions block',
+      if (!text.contains('contents: read')) 'contents: read',
+      if (!text.contains('dart format --set-exit-if-changed'))
+        'dart format --set-exit-if-changed',
+      if (!text.contains('dart analyze')) 'dart analyze',
+      if (!RegExp(r'dart test|flutter test').hasMatch(text)) 'a test command',
+      if (!text.contains('zci ')) 'the zci gates',
+      if (!text.contains('mutation')) 'a mutation sweep',
+    ];
+    final unpinned = RegExp(r'uses:\s*([^\s#]+)')
+        .allMatches(text)
+        .map((m) => m.group(1)!)
+        .where((action) => !RegExp(r'@[0-9a-f]{40}$').hasMatch(action))
+        .toList();
+    if (unpinned.isNotEmpty) {
+      missing.add('SHA-pinned Actions (unpinned: ${unpinned.join(', ')})');
+    }
+    if (missing.isNotEmpty) {
+      out.add((
+        path: path,
+        message: 'the launch CI is not hardened: missing ${missing.join('; ')}',
+      ));
+    }
+  }
+
+  /// Whether [constraint] pins major version [major].
+  static bool _pinsMajor(String constraint, int major) {
+    final normalized = constraint.trim().replaceAll(RegExp(r'^[\^>=<\s]+'), '');
+    return normalized.startsWith('$major.');
+  }
+
+  /// The platform token in [member] (`share_android` → `android`), or `null`
+  /// when [member] is not an implementation of [plugin].
+  static String? _platformOf(String plugin, String member) {
+    final prefix = '${plugin}_';
+    if (!member.startsWith(prefix)) return null;
+    final suffix = member.substring(prefix.length);
+    if (suffix == 'platform_interface' ||
+        suffix == 'platform' ||
+        suffix.isEmpty) {
+      return null;
+    }
+    return suffix;
+  }
+
+  /// Every Dart source under [directory], sorted, as raw text. Bounded to the
+  /// package's own `lib/` tree.
+  static List<String> _dartSources(String directory) {
+    final dir = Directory(directory);
+    if (!dir.existsSync()) return const [];
+    final files =
+        dir
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((file) => file.path.endsWith('.dart'))
+            .toList()
+          ..sort((a, b) => a.path.compareTo(b.path));
+    return [for (final file in files) file.readAsStringSync()];
+  }
+
+  static String _relative(String root, String path) =>
+      p.relative(path, from: root).replaceAll(r'\', '/');
+}
+
+/// The federated workspace discovered at a root.
+final class _Workspace {
+  const _Workspace({
+    required this.root,
+    required this.pluginName,
+    required this.members,
+    required this.pubspecs,
+  });
+
+  final String root;
+  final String pluginName;
+
+  /// Package name → absolute directory.
+  final Map<String, String> members;
+
+  /// Package name → parsed pubspec.
+  final Map<String, YamlMap> pubspecs;
+
+  static _Workspace? discover(String root) {
+    final declared = _workspaceMembers(root);
+    final members = declared.isNotEmpty ? declared : _directoryMembers(root);
+    if (members.isEmpty) return null;
+    final interfaces =
+        members.keys
+            .where((name) => name.endsWith('_platform_interface'))
+            .toList()
+          ..sort();
+    // A workspace whose interface package is misnamed (`_platform` instead of
+    // `_platform_interface`) is still recognized, so the naming disagreement is
+    // reportable instead of silently read as "not a federated workspace".
+    final misnamed = interfaces.isEmpty
+        ? (members.keys.where((name) => name.endsWith('_platform')).toList()
+            ..sort())
+        : const <String>[];
+    final candidates = interfaces.isEmpty ? misnamed : interfaces;
+    if (candidates.isEmpty) return null;
+    final suffix = interfaces.isEmpty ? '_platform' : '_platform_interface';
+    final pluginName = candidates.first.substring(
+      0,
+      candidates.first.length - suffix.length,
+    );
+    final pubspecs = <String, YamlMap>{};
+    for (final entry in members.entries) {
+      final pubspec = _readPubspec(p.join(entry.value, 'pubspec.yaml'));
+      if (pubspec != null) pubspecs[entry.key] = pubspec;
+    }
+    if (!pubspecs.containsKey(pluginName)) return null;
+    return _Workspace(
+      root: root,
+      pluginName: pluginName,
+      members: members,
+      pubspecs: pubspecs,
+    );
+  }
+
+  /// Members declared by the root pubspec's `workspace:`.
+  static Map<String, String> _workspaceMembers(String root) {
+    final pubspec = _readPubspec(p.join(root, 'pubspec.yaml'));
+    final workspace = pubspec?['workspace'];
+    if (workspace is! YamlList) return const {};
+    final members = <String, String>{};
+    for (final entry in workspace) {
+      if (entry is! String) continue;
+      final directory = p.join(root, entry);
+      final memberPubspec = _readPubspec(p.join(directory, 'pubspec.yaml'));
+      final name = memberPubspec?['name'];
+      if (name is String && memberPubspec != null) {
+        members[name] = directory;
+      }
+    }
+    return members;
+  }
+
+  /// Members found by layout, for a workspace root that does not declare
+  /// `workspace:` (an older plugin repository).
+  static Map<String, String> _directoryMembers(String root) {
+    for (final base in [p.join(root, 'packages'), root]) {
+      final directory = Directory(base);
+      if (!directory.existsSync()) continue;
+      final members = <String, String>{};
+      for (final entity in directory.listSync()) {
+        if (entity is! Directory) continue;
+        final pubspec = _readPubspec(p.join(entity.path, 'pubspec.yaml'));
+        final name = pubspec?['name'];
+        if (name is String && pubspec != null) members[name] = entity.path;
+      }
+      if (members.isNotEmpty) return members;
+    }
+    return const {};
+  }
+
+  static YamlMap? _readPubspec(String path) {
+    final file = File(path);
+    if (!file.existsSync()) return null;
+    try {
+      final parsed = loadYaml(file.readAsStringSync());
+      return parsed is YamlMap ? parsed : null;
+    } on YamlException {
+      return null;
+    }
+  }
+}
