@@ -259,19 +259,25 @@ final class AppHygieneAuditor {
     )..collect(unit);
     for (final registration in xrayGuard.registrations) {
       final method = registration.method;
-      if (method == null || !method.startsWith('ext.zuraffa.')) continue;
+      if (method != null && !method.startsWith('ext.zuraffa.')) continue;
+      // A non-literal first argument cannot be proven to name another
+      // package's extension, so it is graded where the X-Ray contract
+      // applies instead of being skipped.
+      final named = method == null
+          ? 'an extension whose name is not a literal'
+          : '"$method"';
       if (!isXraySeam) {
         report(
           BoundaryRule.xrayReleaseGuard,
           registration.offset,
-          'registers "$method" outside the generated zfa_xray.dart seam — '
+          'registers $named outside the generated zfa_xray.dart seam — '
           'the MCP X-Ray bridge reaches the app only through that seam',
         );
       } else if (!registration.guarded) {
         report(
           BoundaryRule.xrayReleaseGuard,
           registration.offset,
-          'registers "$method" without a debug/profile guard — a release '
+          'registers $named without a debug/profile guard — a release '
           'build would expose the X-Ray API',
         );
       }

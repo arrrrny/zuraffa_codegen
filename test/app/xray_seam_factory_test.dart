@@ -178,5 +178,59 @@ void main() {
         expect(source, contains('Future<Map<String, Object?>> $method('));
       }
     });
+
+    test('the probe set names every probe and the transport takes futures', () {
+      final source = files()[XraySeamFactory.testClientPath]!;
+      for (final probe in const <String>[
+        'describe',
+        'queryStore',
+        'dispatchIntent',
+        'navigate',
+        'openStream',
+        'pollStream',
+        'cancelStream',
+        'tree',
+        'diff',
+      ]) {
+        expect(
+          source,
+          contains('static const String $probe = '),
+          reason: '$probe is wireable by name',
+        );
+      }
+      expect(
+        source,
+        contains('Map<String, FutureOr<String> Function(String requestJson)>'),
+        reason: 'the async navigate probe must be wireable headless',
+      );
+      expect(source, contains('return function(requestJson);'));
+    });
+
+    test('the seam normalizes wire inputs and buffers async failures', () {
+      final source = seam();
+      expect(
+        source,
+        contains('path is Map<String, Object?>'),
+        reason: 'jsonDecode never answers Map<String, String>',
+      );
+      expect(source, contains('query is Map<String, Object?>'));
+      expect(source, contains("MapEntry(key, '\$value')"));
+      expect(
+        source,
+        contains('descriptor.toWire(record)[field.name]'),
+        reason: 'predicates compare in one wire vocabulary',
+      );
+      expect(
+        source,
+        contains('state.lastDispatchFailure'),
+        reason: 'a fire-and-forget dispatch error is drained, not unhandled',
+      );
+    });
+
+    test('an open stream owns its subscription after construction', () {
+      final source = seam();
+      expect(source, contains('subscription = source.listen('));
+      expect(source, isNot(contains('late final _ZfaXrayStream stream;')));
+    });
   });
 }

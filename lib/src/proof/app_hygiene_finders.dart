@@ -59,16 +59,17 @@ final class XrayRegistrationFinding {
   /// The literal method name, when the first argument is a string literal.
   final String? method;
 
-  /// Whether an `assert` statement encloses the call.
+  /// Whether an `assert` or a `kDebugMode` branch encloses the call.
   final bool guarded;
 }
 
 /// Collects the X-Ray registrations and diagnostic-state writes of a unit.
 ///
-/// A write is "guarded" when an `assert` statement encloses it: asserts are
-/// compiled out of release builds, so a registration or an assignment that
-/// lives only inside one disappears with the closure. That is the release
-/// contract `ZFA020` grades.
+/// A write is "guarded" when an `assert` statement or a `kDebugMode` branch
+/// encloses it: asserts are compiled out of release builds and `kDebugMode` is
+/// `const false` there, so a registration or an assignment that lives only
+/// inside one disappears with the branch. That is the release contract
+/// `ZFA020` grades.
 final class XrayReleaseGuardFinder extends RecursiveAstVisitor<void> {
   /// Creates a finder over the top-level mutable variables named by
   /// [mutableTopLevelNames].
@@ -85,6 +86,29 @@ final class XrayReleaseGuardFinder extends RecursiveAstVisitor<void> {
   final List<int> unguardedStateWrites = <int>[];
 
   int _assertDepth = 0;
+  int _debugModeDepth = 0;
+
+  bool get _guarded => _assertDepth > 0 || _debugModeDepth > 0;
+
+  /// Whether [expression] tests `kDebugMode` (bare or prefixed), the
+  /// `const false` in a release build whose branch is tree-shaken.
+  static bool _mentionsKDebugMode(Expression expression) {
+    if (expression is SimpleIdentifier) return expression.name == 'kDebugMode';
+    if (expression is PrefixedIdentifier) {
+      return expression.identifier.name == 'kDebugMode';
+    }
+    if (expression is ParenthesizedExpression) {
+      return _mentionsKDebugMode(expression.expression);
+    }
+    if (expression is PrefixExpression) {
+      return _mentionsKDebugMode(expression.operand);
+    }
+    if (expression is BinaryExpression) {
+      return _mentionsKDebugMode(expression.leftOperand) ||
+          _mentionsKDebugMode(expression.rightOperand);
+    }
+    return false;
+  }
 
   /// Walks [unit].
   void collect(CompilationUnit unit) => unit.accept(this);
@@ -97,6 +121,16 @@ final class XrayReleaseGuardFinder extends RecursiveAstVisitor<void> {
   }
 
   @override
+  void visitIfStatement(IfStatement node) {
+    final debugMode = _mentionsKDebugMode(node.expression);
+    node.expression.accept(this);
+    if (debugMode) _debugModeDepth++;
+    node.thenStatement.accept(this);
+    if (debugMode) _debugModeDepth--;
+    node.elseStatement?.accept(this);
+  }
+
+  @override
   void visitMethodInvocation(MethodInvocation node) {
     if (node.methodName.name == 'registerExtension') {
       final arguments = node.argumentList.arguments;
@@ -105,7 +139,7 @@ final class XrayReleaseGuardFinder extends RecursiveAstVisitor<void> {
         XrayRegistrationFinding(
           offset: node.methodName.offset,
           method: first is SimpleStringLiteral ? first.value : null,
-          guarded: _assertDepth > 0,
+          guarded: _guarded,
         ),
       );
     }
@@ -117,7 +151,7 @@ final class XrayReleaseGuardFinder extends RecursiveAstVisitor<void> {
     final left = node.leftHandSide;
     if (left is SimpleIdentifier &&
         mutableTopLevelNames.contains(left.name) &&
-        _assertDepth == 0) {
+        !_guarded) {
       unguardedStateWrites.add(node.offset);
     }
     super.visitAssignmentExpression(node);
@@ -128,7 +162,7 @@ final class XrayReleaseGuardFinder extends RecursiveAstVisitor<void> {
     final operand = node.operand;
     if (operand is SimpleIdentifier &&
         mutableTopLevelNames.contains(operand.name) &&
-        _assertDepth == 0) {
+        !_guarded) {
       unguardedStateWrites.add(node.offset);
     }
     super.visitPostfixExpression(node);

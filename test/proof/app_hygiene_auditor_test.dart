@@ -995,6 +995,67 @@ void main() {
       });
       expect(audit(), isEmpty);
     });
+
+    test('a kDebugMode-guarded seam is clean', () {
+      appWith({
+        seamPath: '''
+import 'dart:developer' as developer;
+
+_ZfaXrayState? _state;
+
+void zfaXrayInstall() {
+  if (kDebugMode) {
+    _state = _ZfaXrayState();
+    developer.registerExtension('ext.zuraffa.describe', (m, p) async {
+      return developer.ServiceExtensionResponse.result('{}');
+    });
+  }
+}
+''',
+      });
+      expect(audit(), isEmpty);
+    });
+
+    test('the release branch of kDebugMode is not a guard', () {
+      appWith({
+        seamPath: '''
+import 'dart:developer' as developer;
+
+void leak() {
+  if (kDebugMode) {
+    return;
+  } else {
+    developer.registerExtension('ext.zuraffa.query', (m, p) async {
+      return developer.ServiceExtensionResponse.result('{}');
+    });
+  }
+}
+''',
+      });
+      final finding = only(BoundaryRule.xrayReleaseGuard.code);
+      expect(finding.message, contains('without a debug/profile guard'));
+    });
+
+    test('a non-literal registration outside the seam is a bypass', () {
+      appWith({
+        'lib/src/app/main.dart': '''
+import 'dart:developer' as developer;
+
+void main(String prefix) {
+  developer.registerExtension(prefix + 'query', (m, p) async {
+    return developer.ServiceExtensionResponse.result('{}');
+  });
+}
+''',
+      });
+      final finding = only(BoundaryRule.xrayReleaseGuard.code);
+      expect(finding.filePath, 'lib/src/app/main.dart');
+      expect(finding.message, contains('not a literal'));
+      expect(
+        finding.message,
+        contains('outside the generated zfa_xray.dart seam'),
+      );
+    });
   });
 
   test('findings are ordered by (filePath, line, column, code)', () {

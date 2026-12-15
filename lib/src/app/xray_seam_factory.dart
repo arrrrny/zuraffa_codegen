@@ -283,6 +283,7 @@ final class XraySeamFactory {
         Field(
           (f) => f
             ..name = 'subscription'
+            ..late = true
             ..modifier = FieldModifier.final$
             ..type = refer('StreamSubscription<Map<String, Object?>>'),
         ),
@@ -307,13 +308,28 @@ final class XraySeamFactory {
       ])
       ..constructors.add(
         Constructor((ctor) {
-          ctor.requiredParameters.add(
-            Parameter(
-              (p) => p
-                ..name = 'subscription'
-                ..toThis = true,
-            ),
-          );
+          ctor
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'source'
+                  ..type = refer('Stream<Map<String, Object?>>'),
+              ),
+            )
+            ..body = Code(
+              'subscription = source.listen(\n'
+              '  events.add,\n'
+              '  onError: (Object error) {\n'
+              '    failure = error is AppFailure\n'
+              '        ? error\n'
+              '        : AppFailure.unexpected(\n'
+              "            message: '\$error',\n"
+              "            code: 'xray.stream.error',\n"
+              '          );\n'
+              '  },\n'
+              '  onDone: () => done = true,\n'
+              ');',
+            );
         }),
       );
   });
@@ -366,6 +382,15 @@ final class XraySeamFactory {
           (f) => f
             ..name = 'lastTree'
             ..type = refer('Map<String, Object?>?'),
+        ),
+        Field(
+          (f) => f
+            ..name = 'lastDispatchFailure'
+            ..type = refer('String?')
+            ..docs.add(
+              '/// The last asynchronous intent failure a fire-and-forget\n'
+              '/// dispatch reported, surfaced by the describe probe.',
+            ),
         ),
         Field(
           (f) => f
@@ -608,6 +633,7 @@ final class XraySeamFactory {
         "    'intents': intentNames,\n"
         "    'streams': streamNames,\n"
         "    'ui': state.ui != null,\n"
+        "    'lastDispatchFailure': state.lastDispatchFailure,\n"
         '  };\n'
         '});',
       );
@@ -763,9 +789,12 @@ final class XraySeamFactory {
       ..docs.add(
         '/// Whether [record] satisfies one wire predicate.\n'
         '///\n'
-        '/// The descriptor exposes [Field] (its typed read accessor), not the\n'
-        '/// `ZorphyField` the typed filter builders take, so the wire predicate\n'
-        '/// is evaluated through `Field.getValue` here. An unknown pointer or\n'
+        '/// Both sides of a predicate speak the wire vocabulary: the expected\n'
+        '/// value is the raw JSON the request carried, so the actual value is\n'
+        '/// read from the record\'s `toWire` map by [Field.name] (an ISO-8601\n'
+        '/// string orders and compares like any other string) rather than from\n'
+        '/// the runtime [Field.getValue], which answers DateTime, enum and\n'
+        '/// entity instances the wire never matches. An unknown pointer or\n'
         '/// op is a loud boundary failure, never a predicate matching nothing.',
       )
       ..body = Code(
@@ -813,7 +842,7 @@ final class XraySeamFactory {
         "    code: 'xray.request.where',\n"
         '  );\n'
         '}\n'
-        'final actual = field.getValue?.call(record);\n'
+        'final actual = descriptor.toWire(record)[field.name];\n'
         "final expected = predicate['value'];\n"
         'return switch (op) {\n'
         "  'eq' => actual == expected,\n"
@@ -1006,7 +1035,14 @@ final class XraySeamFactory {
         '  }\n'
         '  final outcome = binding.dispatch(intent);\n'
         '  if (outcome is Future<Object?>) {\n'
-        '    unawaited(outcome);\n'
+        '    unawaited(\n'
+        '      outcome.then<void>(\n'
+        '        (_) {},\n'
+        '        onError: (Object error, StackTrace stack) {\n'
+        '          state.lastDispatchFailure = \'\$error\';\n'
+        '        },\n'
+        '      ),\n'
+        '    );\n'
         '    return <String, Object?>{\n'
         "      'intent': name,\n"
         "      'accepted': true,\n"
@@ -1129,21 +1165,7 @@ final class XraySeamFactory {
         '  final source = binding.open(\n'
         '    payload is Map<String, Object?> ? payload : const <String, Object?>{}'
         '  );\n'
-        '  late final _ZfaXrayStream stream;\n'
-        '  stream = _ZfaXrayStream(\n'
-        '    source.listen(\n'
-        '      (event) => stream.events.add(event),\n'
-        '      onError: (Object error) {\n'
-        '        stream.failure = error is AppFailure\n'
-        '            ? error\n'
-        '            : AppFailure.unexpected(\n'
-        "                message: '\$error',\n"
-        "                code: 'xray.stream.error',\n"
-        '              );\n'
-        '      },\n'
-        '      onDone: () => stream.done = true,\n'
-        '    ),\n'
-        '  );\n'
+        '  final stream = _ZfaXrayStream(source);\n'
         '  final id = state.nextStreamId.toString();\n'
         '  state.nextStreamId += 1;\n'
         '  state.openStreams[id] = stream;\n'
@@ -1250,11 +1272,15 @@ final class XraySeamFactory {
         "  final query = request['queryParameters'];\n"
         '  final result = await state.navigation.goNamed(\n'
         '    name,\n'
-        '    pathParameters: path is Map<String, String>\n'
-        '        ? path\n'
+        '    pathParameters: path is Map<String, Object?>\n'
+        '        ? path.map<String, String>(\n'
+        "            (key, value) => MapEntry(key, '\$value'),\n"
+        '          )\n'
         '        : const <String, String>{},\n'
-        '    queryParameters: query is Map<String, String>\n'
-        '        ? query\n'
+        '    queryParameters: query is Map<String, Object?>\n'
+        '        ? query.map<String, String>(\n'
+        "            (key, value) => MapEntry(key, '\$value'),\n"
+        '          )\n'
         '        : const <String, String>{},\n'
         '    context: ZfaContext.root(),\n'
         '  );\n'
@@ -1446,6 +1472,7 @@ final class XraySeamFactory {
     Library((lib) {
       lib
         ..directives.addAll([
+          Directive.import('dart:async'),
           Directive.import('dart:convert'),
           Directive.import('package:zuraffa/zuraffa.dart'),
         ])
@@ -1509,7 +1536,9 @@ final class XraySeamFactory {
           (f) => f
             ..name = 'probes'
             ..modifier = FieldModifier.final$
-            ..type = refer('Map<String, String Function(String requestJson)>'),
+            ..type = refer(
+              'Map<String, FutureOr<String> Function(String requestJson)>',
+            ),
         ),
       )
       ..constructors.add(
@@ -1527,6 +1556,7 @@ final class XraySeamFactory {
         Method(
           (m) => m
             ..name = 'evaluate'
+            ..modifier = MethodModifier.async
             ..returns = refer('Future<String>')
             ..annotations.add(refer('override'))
             ..requiredParameters.addAll([
@@ -1546,7 +1576,7 @@ final class XraySeamFactory {
               'if (function == null) {\n'
               "  throw ArgumentError.value(probe, 'probe', 'is not wired');\n"
               '}\n'
-              'return Future<String>.value(function(requestJson));',
+              'return function(requestJson);',
             ),
         ),
       );
@@ -1565,6 +1595,10 @@ final class XraySeamFactory {
           'describe': 'zfaXrayDescribeJson',
           'queryStore': 'zfaXrayQueryStoreJson',
           'dispatchIntent': 'zfaXrayDispatchIntentJson',
+          'navigate': 'zfaXrayNavigateJson',
+          'openStream': 'zfaXrayOpenStreamJson',
+          'pollStream': 'zfaXrayPollStreamJson',
+          'cancelStream': 'zfaXrayCancelStreamJson',
           'tree': 'zfaXrayTreeJson',
           'diff': 'zfaXrayDiffJson',
         }.entries)
@@ -1786,6 +1820,7 @@ final class XraySeamFactory {
     Library((lib) {
       lib
         ..directives.addAll([
+          Directive.import('dart:async'),
           Directive.import('dart:convert'),
           Directive.import('package:test/test.dart'),
           Directive.import('package:zuraffa/zuraffa.dart'),
@@ -2167,10 +2202,14 @@ final class XraySeamFactory {
         navigation: _FakeNavigation(),
       );
       final client = XrayTestClient(
-        XrayInProcessTransport(<String, String Function(String)>{
+        XrayInProcessTransport(<String, FutureOr<String> Function(String)>{
           XrayProbeSet.describe: (request) => zfaXrayDescribeJson(),
           XrayProbeSet.queryStore: zfaXrayQueryStoreJson,
           XrayProbeSet.dispatchIntent: zfaXrayDispatchIntentJson,
+          XrayProbeSet.navigate: zfaXrayNavigateJson,
+          XrayProbeSet.openStream: zfaXrayOpenStreamJson,
+          XrayProbeSet.pollStream: zfaXrayPollStreamJson,
+          XrayProbeSet.cancelStream: zfaXrayCancelStreamJson,
           XrayProbeSet.tree: zfaXrayTreeJson,
           XrayProbeSet.diff: zfaXrayDiffJson,
         }),
