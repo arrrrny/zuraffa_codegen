@@ -3,7 +3,8 @@ part of 'zfa_plugin_contract.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class GeneratedFileSpec implements ZorphyValueBase {
+final class GeneratedFileSpec
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -216,7 +217,8 @@ class GeneratedFileSpecMockData {
   }
 }
 
-final class ZfaPluginContract implements ZorphyValueBase {
+final class ZfaPluginContract
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -485,10 +487,17 @@ class ZfaPluginContractMockData {
   ZfaPluginContractMockData._();
 
   static ZfaPluginContract single({int seed = 0, int depth = 0}) {
+    if (depth > 8) {
+      throw UnsupportedError(
+        'ZfaPluginContractMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
     return ZfaPluginContract.fromTrusted(
       pluginId: 'pluginid-${seed}',
       version: 'version-${seed}',
-      generatedFiles: [],
+      generatedFiles: [
+        ?GeneratedFileSpecMockData.maybeSingle(seed: seed, depth: depth + 1),
+      ],
     );
   }
 

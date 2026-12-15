@@ -3,7 +3,8 @@ part of 'manifest_reader.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class CapabilityDescriptor implements ZorphyValueBase {
+final class CapabilityDescriptor
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -194,7 +195,8 @@ class CapabilityDescriptorMockData {
   }
 }
 
-final class WidgetBridgeDescriptor implements ZorphyValueBase {
+final class WidgetBridgeDescriptor
+    implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -391,7 +393,7 @@ class WidgetBridgeDescriptorMockData {
   }
 }
 
-final class Manifest implements ZorphyValueBase {
+final class Manifest implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
   /// where a constant is required — an annotation, a `const` default.
   ///
@@ -834,11 +836,23 @@ class ManifestMockData {
   ManifestMockData._();
 
   static Manifest single({int seed = 0, int depth = 0}) {
+    if (depth > 8) {
+      throw UnsupportedError(
+        'ManifestMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
     return Manifest.fromTrusted(
       coreVersion: 'coreversion-${seed}',
       publicSurface: ['publicsurface-${seed}'],
-      capabilities: [],
-      bridges: [],
+      capabilities: [
+        ?CapabilityDescriptorMockData.maybeSingle(seed: seed, depth: depth + 1),
+      ],
+      bridges: [
+        ?WidgetBridgeDescriptorMockData.maybeSingle(
+          seed: seed,
+          depth: depth + 1,
+        ),
+      ],
       zorphyAnnotationConstraint: 'zorphyannotationconstraint-${seed}',
       runtimeDependencies: {
         'runtimedependencies-${seed}': 'runtimedependencies-${seed}',

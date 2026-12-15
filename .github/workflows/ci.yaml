@@ -100,6 +100,28 @@ jobs:
       - name: Verify compiled-consumer fixtures
         run: ./scripts/verify_consumer_fixtures.sh
 
+  zorphy-parts:
+    # The committed `.zorphy.dart` parts are generator output: `zorphy build`
+    # is their only author (AGENTS.md rule 12). A part generated under an
+    # older locked zorphy still compiles, so no other job sees it, but it
+    # carries a stale wire codec, `copyWith` and boundary guard. This job
+    # regenerates every part with the locked zorphy and fails on any diff
+    # (zuraffa_codegen#761).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Configuring Dart environment
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        with:
+          sdk: ${{ env.dart_sdk_version }}
+
+      - name: Get dependencies
+        run: dart pub get --enforce-lockfile --no-example
+
+      - name: Committed zorphy parts are byte-clean
+        run: ./scripts/check_zorphy_parts.sh
+
   snippets:
     # README code-sample drift gate (issue #162). Every fenced `dart` block that
     # carries an `@example <path>#<region>` info string is extracted from the

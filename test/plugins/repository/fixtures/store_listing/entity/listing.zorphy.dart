@@ -5,7 +5,8 @@ part of 'listing.dart';
 // ignore_for_file: type=lint
 typedef ListingKey = ({String sellerId, String sku});
 
-final class Listing implements ZorphyEntityBase<ListingKey> {
+final class Listing
+    implements ZorphyEntityBase<ListingKey>, ZorphyBoundedWireEncodable {
   const Listing.fromTrusted({
     required this.sellerId,
     required this.sku,

@@ -3,7 +3,8 @@ part of 'user.dart';
 
 // ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
-final class User implements ZorphyEntityBase<String> {
+final class User
+    implements ZorphyEntityBase<String>, ZorphyBoundedWireEncodable {
   const User.fromTrusted({required this.id, required this.name});
 
   final String id;

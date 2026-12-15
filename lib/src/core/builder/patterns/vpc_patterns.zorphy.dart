@@ -828,9 +828,14 @@ class RouterSpecMockData {
   RouterSpecMockData._();
 
   static RouterSpec single({int seed = 0, int depth = 0}) {
+    if (depth > 8) {
+      throw UnsupportedError(
+        'RouterSpecMockData cannot seed a cyclic contract graph: the nested chain is deeper than 8 levels',
+      );
+    }
     return RouterSpec.fromTrusted(
       functionName: 'functionname-${seed}',
-      routes: [],
+      routes: [?RouteSpecMockData.maybeSingle(seed: seed, depth: depth + 1)],
       notFoundRoute: 'notfoundroute-${seed}',
     );
   }
