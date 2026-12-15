@@ -5,7 +5,7 @@ import '../mapping/dart_type_namer.dart';
 import '../mapping/type_mapper.dart';
 import '../types/graphql_type.dart';
 
-/// Emits v8 Zorphy sealed hierarchies from GraphQL UNION and INTERFACE types.
+/// Emits v8 Zorphy sealed hierarchies from GraphQL UNION types.
 ///
 /// A GraphQL `UNION` becomes an `@ZorphyUnion` abstract root named
 /// `$$<Union>` with one `@ZorphyValue` wrapper variant per member, wired
@@ -15,9 +15,7 @@ import '../types/graphql_type.dart';
 /// generated `fromWire` boundary codec, folding each outcome into a
 /// `ZorphyBoundaryResult<$$Union>`.
 ///
-/// A GraphQL `INTERFACE` is the same hierarchy (its implementers are the
-/// variants), because an interface position on the wire is exactly a
-/// polymorphic decode. Output is 100% `package:code_builder`.
+/// Output is 100% `package:code_builder`.
 class GraphqlUnionEmitter {
   GraphqlUnionEmitter({required this.typeMapper});
 
@@ -32,18 +30,6 @@ class GraphqlUnionEmitter {
   }) => _emit(
     rootName: union.name,
     memberNames: union.possibleTypes,
-    partName: partName,
-    imports: imports,
-  );
-
-  /// Emits the `@ZorphyUnion` hierarchy for an interface type.
-  Library emitInterface(
-    GraphQLInterfaceType type, {
-    required String partName,
-    Map<String, String> imports = const {},
-  }) => _emit(
-    rootName: type.name,
-    memberNames: type.possibleTypes,
     partName: partName,
     imports: imports,
   );

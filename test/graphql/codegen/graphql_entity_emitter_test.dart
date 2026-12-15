@@ -18,7 +18,10 @@ GraphQLObjectType productType() => const GraphQLObjectType(
       name: 'title',
       type: GraphQLNonNullType(ofType: GraphQLScalarType(name: 'String')),
     ),
-    GraphQLField(name: 'rating', type: GraphQLScalarType(name: 'Float')),
+    GraphQLField(
+      name: 'rating',
+      type: GraphQLScalarType(name: 'Float'),
+    ),
     GraphQLField(
       name: 'tags',
       type: GraphQLListType(
@@ -41,10 +44,7 @@ void main() {
       emitter.emitObject(productType(), partName: 'product.zorphy.dart'),
     );
 
-    expect(
-      code,
-      contains("part 'product.zorphy.dart';"),
-    );
+    expect(code, contains("part 'product.zorphy.dart';"));
     expect(
       code,
       contains("import 'package:zorphy_annotation/zorphy_annotation.dart'"),
@@ -97,7 +97,9 @@ void main() {
         ),
       ],
     );
-    final code = emit(emitter.emitObject(type, partName: 'product.zorphy.dart'));
+    final code = emit(
+      emitter.emitObject(type, partName: 'product.zorphy.dart'),
+    );
     expect(code, contains('String get id;'));
     expect(code, isNot(contains('legacy')));
   });
@@ -131,7 +133,7 @@ void main() {
     expect(code, contains('String? get sort;'));
   });
 
-  test('interface-typed fields reference the generated \$\$<Type> root', () {
+  test('interface-typed fields reference the generated \$<Type> spec', () {
     final emitter = GraphqlEntityEmitter(typeMapper: TypeMapper());
     final code = emit(
       emitter.emitObject(
@@ -147,7 +149,7 @@ void main() {
         partName: 'order.zorphy.dart',
       ),
     );
-    expect(code, contains(r'$$Node? get node;'));
+    expect(code, contains(r'$Node? get node;'));
   });
 
   test('input-object-typed fields reference the generated \$<Type> DTO', () {

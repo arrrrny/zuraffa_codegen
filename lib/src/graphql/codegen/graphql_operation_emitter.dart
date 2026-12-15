@@ -130,6 +130,46 @@ class GraphqlOperationEmitter {
     );
   }
 
+  /// The generated type names [operation]'s library references, and so must
+  /// import: variable types (input objects and enums) and every selected enum
+  /// leaf. Nested selection classes live in the same library, and a union
+  /// field is carried as a raw map, so neither adds an import.
+  ///
+  /// Throws the same errors as [emit] for an unknown field or fragment.
+  Set<String> referencedTypes(
+    GraphqlOperationNode operation, {
+    required Map<String, GraphqlFragmentNode> fragments,
+  }) {
+    final names = <String>{};
+    void collectNamed(GraphQLType type) {
+      if (type is GraphQLNonNullType) return collectNamed(type.ofType);
+      if (type is GraphQLListType) return collectNamed(type.ofType);
+      if (type is! GraphQLScalarType) names.add(type.name);
+    }
+
+    for (final variable in operation.variables) {
+      collectNamed(_parseTypeReference(variable.type));
+    }
+
+    void walk(GraphQLType type, GraphqlSelectionSet selection) {
+      for (final field in _flattenFields(type, selection, fragments)) {
+        if (field.responseKey == '__typename') continue;
+        final inner = _fieldOf(type, field.name).type.innerType;
+        final nested = field.selection;
+        if (nested == null) {
+          if (inner is GraphQLEnumType) names.add(inner.name);
+          continue;
+        }
+        if (inner is GraphQLObjectType || inner is GraphQLInterfaceType) {
+          walk(inner, nested);
+        }
+      }
+    }
+
+    walk(_rootType(operation.kind), operation.selection);
+    return names;
+  }
+
   GraphQLType _rootType(GraphqlDocumentKind kind) {
     final root = switch (kind) {
       GraphqlDocumentKind.query => schema.getQueryType(),

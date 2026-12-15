@@ -74,26 +74,6 @@ void main() {
     expect(code, isNot(contains('json_annotation')));
   });
 
-  test('an interface emits the same hierarchy rooted at \$\$<Type>', () {
-    final code = GraphqlUnionEmitter(typeMapper: TypeMapper())
-        .emitInterface(
-          const GraphQLInterfaceType(
-            name: 'Node',
-            fields: [],
-            possibleTypes: ['Product'],
-          ),
-          partName: 'node.zorphy.dart',
-        )
-        .accept(DartEmitter())
-        .toString();
-
-    expect(code, contains(r'abstract class $$Node'));
-    expect(
-      code,
-      contains(r'factory $$Node.product($Product product) = $Node$Product;'),
-    );
-  });
-
   test('output is deterministic', () {
     expect(emit(union), emit(union));
   });

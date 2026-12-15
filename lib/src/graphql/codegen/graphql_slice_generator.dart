@@ -1,0 +1,279 @@
+import 'package:code_builder/code_builder.dart';
+import 'package:path/path.dart' as p;
+
+import '../../core/builder/shared/naming.dart';
+import '../document/graphql_document.dart';
+import '../mapping/dart_type_namer.dart';
+import '../mapping/type_mapper.dart';
+import '../types/graphql_type.dart';
+import 'graphql_custom_fields_emitter.dart';
+import 'graphql_data_source_emitter.dart';
+import 'graphql_entity_emitter.dart';
+import 'graphql_enum_emitter.dart';
+import 'graphql_operation_emitter.dart';
+import 'graphql_union_emitter.dart';
+
+/// What one GraphQL slice run generates.
+final class GraphqlSliceConfig {
+  const GraphqlSliceConfig({
+    this.typeNames,
+    this.documents = const [],
+    this.customFields = const {},
+    this.emitDataSources = true,
+  });
+
+  /// Restricts the generated schema types to these names plus their
+  /// reference closure; `null` generates every non-root type.
+  final Set<String>? typeNames;
+
+  /// Executable documents whose operations are emitted.
+  final List<GraphqlDocument> documents;
+
+  /// Typed custom-field declarations, entity name → (field → Dart type).
+  final Map<String, Map<String, String>> customFields;
+
+  /// Whether each operation also gets its datasource/repository/fake file.
+  final bool emitDataSources;
+}
+
+/// One generated file: its path relative to the output root, and its bytes.
+final class GraphqlGeneratedFile {
+  const GraphqlGeneratedFile(this.path, this.content);
+
+  /// Path relative to the output root (`types/product.dart`).
+  final String path;
+
+  /// The Dart source.
+  final String content;
+}
+
+/// Composes the GraphQL emitters into the file set of one slice.
+///
+/// Every schema type the slice names is emitted exactly once, with its
+/// siblings imported by relative URI, so the result is a self-contained
+/// library set: the golden gate pins its bytes and the compiles-clean gate
+/// resolves and analyzes it.
+final class GraphqlSliceGenerator {
+  GraphqlSliceGenerator({required this.schema, TypeMapper? typeMapper})
+    : typeMapper = typeMapper ?? TypeMapper();
+
+  /// The schema the slice is generated from.
+  final GraphQLSchema schema;
+
+  /// The scalar/composite mapping shared by every emitter.
+  final TypeMapper typeMapper;
+
+  /// Generates the slice described by [config].
+  List<GraphqlGeneratedFile> generate(GraphqlSliceConfig config) {
+    final operationEmitter = GraphqlOperationEmitter(
+      schema: schema,
+      typeMapper: typeMapper,
+    );
+    // operation + referenced type names, computed before types are emitted so
+    // the closure contains everything the operation libraries import.
+    final operations = <(GraphqlOperationNode, GraphqlDocument, Set<String>)>[];
+    for (final document in config.documents) {
+      for (final operation in document.operations) {
+        operations.add((
+          operation,
+          document,
+          operationEmitter.referencedTypes(
+            operation,
+            fragments: document.fragments,
+          ),
+        ));
+      }
+    }
+
+    final included = _closure(config, operations);
+    final files = <GraphqlGeneratedFile>[];
+
+    for (final name in included) {
+      final type = schema.getType(name)!;
+      final path = _typePath(name);
+      final partName = _partName(path);
+      final imports = {
+        for (final reference in _referencedNames(type))
+          if (_isGenerated(reference))
+            reference: _relative(path, _typePath(reference)),
+      };
+      final Library? library = switch (type) {
+        GraphQLObjectType() => GraphqlEntityEmitter(
+          typeMapper: typeMapper,
+        ).emitObject(type, partName: partName, imports: imports),
+        GraphQLInputObjectType() => GraphqlEntityEmitter(
+          typeMapper: typeMapper,
+        ).emitInput(type, partName: partName, imports: imports),
+        GraphQLEnumType() => const GraphqlEnumEmitter().emit(type),
+        GraphQLUnionType() => GraphqlUnionEmitter(
+          typeMapper: typeMapper,
+        ).emit(type, partName: partName, imports: imports),
+        GraphQLInterfaceType() => GraphqlEntityEmitter(
+          typeMapper: typeMapper,
+        ).emitObject(type, partName: partName, imports: imports),
+        _ => null,
+      };
+      if (library != null) {
+        files.add(GraphqlGeneratedFile(path, _render(library)));
+      }
+    }
+
+    for (final entry in config.customFields.entries) {
+      final type = schema.getType(entry.key);
+      if (type is! GraphQLObjectType) {
+        throw ArgumentError(
+          "customFields declared for '${entry.key}', which the schema does "
+          'not declare as an object type.',
+        );
+      }
+      final path = _customFieldsPath(entry.key);
+      files.add(
+        GraphqlGeneratedFile(
+          path,
+          _render(
+            const GraphqlCustomFieldsEmitter().emit(
+              type,
+              entry.value,
+              partName: _partName(path),
+              imports: {entry.key: _relative(path, _typePath(entry.key))},
+            ),
+          ),
+        ),
+      );
+    }
+
+    for (final (operation, document, referenced) in operations) {
+      final operationPath = _operationPath(operation.name);
+      files.add(
+        GraphqlGeneratedFile(
+          operationPath,
+          _render(
+            operationEmitter.emit(
+              operation,
+              fragments: document.fragments,
+              partName: _partName(operationPath),
+              imports: {
+                for (final name in referenced)
+                  if (_isGenerated(name))
+                    name: _relative(operationPath, _typePath(name)),
+              },
+            ),
+          ),
+        ),
+      );
+      if (config.emitDataSources) {
+        final dataSourcePath = _dataSourcePath(operation.name);
+        files.add(
+          GraphqlGeneratedFile(
+            dataSourcePath,
+            _render(
+              const GraphqlDataSourceEmitter().emit(
+                operationName: operation.name,
+                operationImport: _relative(dataSourcePath, operationPath),
+                operationConstant: '${_fieldBase(operation.name)}Operation',
+                hasVariables: operation.variables.isNotEmpty,
+                subscription:
+                    operation.kind == GraphqlDocumentKind.subscription,
+              ),
+            ),
+          ),
+        );
+      }
+    }
+
+    return files;
+  }
+
+  /// The seeds plus every type they reference, in schema order.
+  Set<String> _closure(
+    GraphqlSliceConfig config,
+    List<(GraphqlOperationNode, GraphqlDocument, Set<String>)> operations,
+  ) {
+    final included = <String>{};
+    if (config.typeNames == null &&
+        config.documents.isEmpty &&
+        config.customFields.isEmpty) {
+      for (final name in schema.types.keys) {
+        if (_isGenerated(name)) included.add(name);
+      }
+      return included;
+    }
+    final queue = <String>[
+      ...?config.typeNames,
+      ...config.customFields.keys,
+      for (final (_, _, referenced) in operations) ...referenced,
+    ];
+    while (queue.isNotEmpty) {
+      final name = queue.removeLast();
+      final type = schema.getType(name);
+      if (type == null || !included.add(name)) continue;
+      queue.addAll(_referencedNames(type));
+    }
+    return {
+      for (final name in schema.types.keys)
+        if (included.contains(name)) name,
+    };
+  }
+
+  /// The generated type names [type] names in its members.
+  Iterable<String> _referencedNames(GraphQLType type) sync* {
+    Iterable<String> ofFields(Iterable<GraphQLField> fields) sync* {
+      for (final field in fields) {
+        yield field.type.innerType.name;
+        for (final arg in field.args) {
+          yield arg.type.innerType.name;
+        }
+      }
+    }
+
+    switch (type) {
+      case GraphQLObjectType():
+        yield* ofFields(type.fields);
+      case GraphQLInterfaceType():
+        yield* ofFields(type.fields);
+      case GraphQLInputObjectType():
+        for (final field in type.inputFields) {
+          yield field.type.innerType.name;
+        }
+      case GraphQLUnionType():
+        yield* type.possibleTypes;
+      case GraphQLEnumType() || GraphQLScalarType():
+        break;
+    }
+  }
+
+  bool _isGenerated(String name) {
+    if (!schema.types.containsKey(name)) return false;
+    if (name.startsWith('__')) return false;
+    if (name == schema.queryTypeName ||
+        name == schema.mutationTypeName ||
+        name == schema.subscriptionTypeName) {
+      return false;
+    }
+    return schema.getType(name) is! GraphQLScalarType;
+  }
+
+  static String _typePath(String name) => 'types/${snakeCase(name)}.dart';
+
+  static String _customFieldsPath(String name) =>
+      'custom_fields/${snakeCase(name)}_custom_fields.dart';
+
+  static String _operationPath(String name) =>
+      'operations/${snakeCase(name)}_operation.dart';
+
+  static String _dataSourcePath(String name) =>
+      'datasources/${snakeCase(name)}_data_source.dart';
+
+  static String _fieldBase(String name) => DartTypeNamer.fieldName(name);
+
+  static String _partName(String path) =>
+      '${p.url.basenameWithoutExtension(path)}.zorphy.dart';
+
+  static String _relative(String from, String to) {
+    final relative = p.url.relative(to, from: p.url.dirname(from));
+    return relative.startsWith('.') ? relative : './$relative';
+  }
+
+  static String _render(Library library) =>
+      library.accept(DartEmitter()).toString();
+}

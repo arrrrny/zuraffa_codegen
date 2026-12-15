@@ -27,11 +27,20 @@ class GraphqlEntityEmitter {
   /// keyed by URI. A referenced type that is not imported is a compile error
   /// in the generated package, so the orchestrator passes the whole closure.
   Library emitObject(
-    GraphQLObjectType type, {
+    GraphQLType type, {
     required String partName,
     Map<String, String> imports = const {},
   }) {
-    final hasId = type.fields.any((field) => field.name == 'id');
+    final fields = switch (type) {
+      GraphQLObjectType() => type.fields,
+      GraphQLInterfaceType() => type.fields,
+      _ => throw ArgumentError.value(
+        type,
+        'type',
+        'only an object or interface type has fields',
+      ),
+    };
+    final hasId = fields.any((field) => field.name == 'id');
     return _library(
       typeName: type.name,
       partName: partName,
@@ -43,7 +52,7 @@ class GraphqlEntityEmitter {
             ).call([], {'principalKey': refer('#id')})
           : refer('ZorphyValue', SpecUrls.zorphyAnnotation).call([]),
       members: [
-        for (final field in type.fields)
+        for (final field in fields)
           if (!field.isDeprecated)
             _Member(
               name: TypeMapper.fieldName(field.name),
@@ -124,8 +133,8 @@ class GraphqlEntityEmitter {
   String _named(GraphQLType type) {
     return switch (type) {
       GraphQLObjectType() ||
-      GraphQLInputObjectType() => '\$${TypeMapper.className(type.name)}',
-      GraphQLInterfaceType() ||
+      GraphQLInputObjectType() ||
+      GraphQLInterfaceType() => '\$${TypeMapper.className(type.name)}',
       GraphQLUnionType() => '\$\$${TypeMapper.className(type.name)}',
       GraphQLEnumType() => TypeMapper.className(type.name),
       _ => typeMapper.mapType(GraphQLNonNullType(ofType: type)),
