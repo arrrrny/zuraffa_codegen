@@ -43,7 +43,15 @@ void main() {
         'DateTime?',
       );
       expect(mapper.mapType(const GraphQLScalarType(name: 'ID')), 'String?');
-      expect(mapper.mapType(const GraphQLScalarType(name: 'Money')), 'String?');
+      expect(
+        mapper.mapType(const GraphQLScalarType(name: 'Money')),
+        'ZfaMoney?',
+      );
+      expect(mapper.mapType(const GraphQLScalarType(name: 'JSON')), 'Object?');
+      expect(
+        mapper.mapType(const GraphQLScalarType(name: 'Upload')),
+        'Object?',
+      );
     });
 
     test('lists preserve element and list nullability', () {
@@ -155,7 +163,22 @@ void main() {
         mapper.mapType(
           const GraphQLNonNullType(ofType: GraphQLScalarType(name: 'Money')),
         ),
-        'String',
+        'ZfaMoney',
+      );
+    });
+
+    test('Money maps to the kernel money type unless overridden', () {
+      expect(
+        TypeMapper().mapType(
+          const GraphQLNonNullType(ofType: GraphQLScalarType(name: 'Money')),
+        ),
+        'ZfaMoney',
+      );
+      expect(
+        TypeMapper(customScalars: {'Money': 'int'}).mapType(
+          const GraphQLNonNullType(ofType: GraphQLScalarType(name: 'Money')),
+        ),
+        'int',
       );
     });
 

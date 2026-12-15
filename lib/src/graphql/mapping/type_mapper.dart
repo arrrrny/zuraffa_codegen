@@ -87,6 +87,11 @@ class TypeMapper {
       'Float' => 'double',
       'Boolean' => 'bool',
       'DateTime' => 'DateTime',
+      // Exact money, never a double: the kernel's minor-unit type (zuraffa_core
+      // #347). `Object` for the two opaque scalars keeps `--fatal-infos` clean
+      // (`Object?` would render as `Object??` once nullable).
+      'Money' => 'ZfaMoney',
+      'JSON' || 'Upload' => 'Object',
       _ => 'String',
     };
   }
