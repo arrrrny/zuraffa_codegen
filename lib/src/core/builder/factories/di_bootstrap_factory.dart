@@ -470,6 +470,9 @@ final class DiBootstrapFactory {
     add('package:zuraffa_core/runtime.dart');
     if (spec.emitsJsonlStorage) add(spec.jsonlStorageImport);
     if (spec.emitsSqliteStorage) add(spec.sqliteStorageImport);
+    // The host's ONE connection is passed through as a `Database`, so the
+    // bootstrap names the driver type the storage already imports (#782).
+    if (spec.emitsSqliteStorage) add('package:sqlite3/sqlite3.dart');
     for (final useCase in spec.durableUseCases) {
       add(useCase.importUri);
     }
@@ -1010,6 +1013,19 @@ final class DiBootstrapFactory {
         ..named = true
         ..type = refer('void Function(ZfaSupervisor supervisor)?');
     }),
+    // The host's durable-task registration runs INSIDE `run`, once the
+    // container, registry and runner exist and BEFORE WAL recovery and the
+    // resume sweep: an interrupted durable task is resumed by recovery only
+    // when its hydrator was registered first (zuraffa_codegen#782).
+    Parameter((p) {
+      p
+        ..name = 'registerTasks'
+        ..named = true
+        ..type = refer(
+          'void Function(ZfaContainer container, ZfaTaskRegistry registry, '
+          'ZfaTaskRunner runner)?',
+        );
+    }),
     if (spec.emitsSqliteStorage)
       Parameter((p) {
         p
@@ -1017,6 +1033,16 @@ final class DiBootstrapFactory {
           ..named = true
           ..type = refer('String')
           ..defaultTo = literalString('zuraffa_durable.db').code;
+      }),
+    // The host's ONE SQLite connection: it also serves the host's rows store,
+    // so the durable runtime and the rows never contend as two handles over
+    // one file (zuraffa_codegen#782).
+    if (spec.emitsSqliteStorage)
+      Parameter((p) {
+        p
+          ..name = 'sqliteDatabase'
+          ..named = true
+          ..type = refer('Database?');
       }),
     // One process identity for both lease-holding seams (#347): the host
     // supplies it when a crashed process's successor must resume inside the
@@ -1159,7 +1185,10 @@ final class DiBootstrapFactory {
       '    case SqlitePersistenceDescriptor():',
       if (spec.emitsSqliteStorage) ...<String>[
         '      final dbFile = File(sqliteDatabasePath);',
-        '      final sqliteStorage = await SqliteDurableStorage.open(dbFile);',
+        '      final sqliteStorage = await SqliteDurableStorage.open(',
+        '        dbFile,',
+        '        database: sqliteDatabase,',
+        '      );',
         '      taskStorage = sqliteStorage;',
         '      idempotencyStorage = sqliteStorage;',
         '      journalStorage = sqliteStorage;',
@@ -1272,6 +1301,11 @@ final class DiBootstrapFactory {
       '      return Err<${spec.className}, AppFailure>(failure);',
       '    }',
       '  }',
+      // The host registers its durable task hydrators HERE: the container is
+      // live, the registry and runner exist, and recovery has not run yet, so
+      // a crashed task resumes in THIS boot instead of after run returns
+      // (zuraffa_codegen#782).
+      '  registerTasks?.call(container, taskRegistry, taskRunner);',
       '  switch (recovery) {',
       '    case RecoverOnStartupPolicy():',
       '      final walRecovery = await supervisor.recover(effectiveContext);',

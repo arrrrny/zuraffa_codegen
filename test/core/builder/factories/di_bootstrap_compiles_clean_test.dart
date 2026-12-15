@@ -781,6 +781,155 @@ Future<void> main() async {
 ''', marker: 'CLEAN_WAL_OK');
   });
 
+  test('a crashed durable task is resumed by recovery only after '
+      'registerTasks registered its hydrator (#782)', () async {
+    final temp = await analyzeEmitted(<String, String>{
+      ...emittedPackageFiles(),
+      // A bootstrap that knows NOTHING about the durable use case: only the
+      // host's registerTasks hook can put its hydrator on the registry. The
+      // use case itself is still emitted beside it.
+      'lib/bootstrap_hook.g.dart': const DiBootstrapFactory().emitBootstrap(
+        const DiBootstrapSpec(),
+      ),
+    });
+
+    await runDriver(temp, '''
+import 'dart:io';
+
+import 'package:zcg_di_compiles_fixture/bootstrap_hook.g.dart';
+import 'package:zcg_di_compiles_fixture/checkout_usecase.g.dart';
+import 'package:zcg_di_compiles_fixture/jsonl_durable_storage.dart';
+import 'package:zcg_di_compiles_fixture/support.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+Future<String> seedCrashedTask(Directory directory, String name) async {
+  final file = File('\${directory.path}/\$name.jsonl');
+  final storage = await JsonlDurableStorage.open(file);
+  final input = CheckoutInput(orderId: 'ord-9', cents: 100);
+  await storage.upsertTask(
+    ZfaTaskRecord.fromTrusted(
+      taskId:
+          'OrderCheckout@v1#' +
+          zfaCanonicalJson(<String, Object?>{'orderId': 'ord-9'}),
+      taskName: 'OrderCheckout',
+      taskVersion: 1,
+      status: ZfaTaskStatus.running,
+      initialWireInput: input.toWire(),
+      ownerId: '',
+      leaseExpiresAtMillis: 0,
+      attemptCount: 0,
+      createdAtMillis: 0,
+      updatedAtMillis: 0,
+    ),
+  );
+  await storage.close();
+  return file.path;
+}
+
+Future<void> main() async {
+  final directory = Directory.systemTemp.createTempSync('zcg_register_hook_');
+  await seedCrashedTask(directory, 'without_hook');
+  await seedCrashedTask(directory, 'with_hook');
+
+  // Control: no hook, so the hydrator is absent when recovery runs and the
+  // crashed task cannot be resumed.
+  final controlDir = Directory('\${directory.path}/without_hook')..createSync();
+  File('\${directory.path}/without_hook.jsonl')
+      .copySync('\${controlDir.path}/zuraffa_durable.jsonl');
+  final controlInventory = RecordingInventoryService();
+  final control = await ZuraffaBootstrap.run(
+    descriptors: const <ZorphyEntityDescriptor>[],
+    persistence: ZfaPersistenceDescriptor.fileWal(
+      directoryPath: controlDir.path,
+    ),
+  );
+  if (control.isErr) {
+    stderr.writeln('control run failed: \${control.errorOrNull}');
+    exitCode = 1;
+    return;
+  }
+  final controlBootstrap = control.valueOrNull!;
+  if (controlBootstrap.startupReport.recoveredTasks != 0) {
+    stderr.writeln('an unregistered task must not be resumed');
+    exitCode = 1;
+    await controlBootstrap.dispose();
+    return;
+  }
+  if (controlBootstrap.startupReport.failedRecoveries.isEmpty) {
+    stderr.writeln('the unregistered task must surface as a failed recovery');
+    exitCode = 1;
+    await controlBootstrap.dispose();
+    return;
+  }
+  if (controlInventory.reserved.isNotEmpty) {
+    stderr.writeln('the unregistered task ran its phase anyway');
+    exitCode = 1;
+    await controlBootstrap.dispose();
+    return;
+  }
+  await controlBootstrap.dispose();
+
+  // The hook: registered INSIDE run, before recovery, so the same crashed
+  // record resumes in this boot.
+  final hookDir = Directory('\${directory.path}/with_hook')..createSync();
+  File('\${directory.path}/with_hook.jsonl')
+      .copySync('\${hookDir.path}/zuraffa_durable.jsonl');
+  final inventory = RecordingInventoryService();
+  final events = <String>[];
+  final hooked = await ZuraffaBootstrap.run(
+    descriptors: const <ZorphyEntityDescriptor>[],
+    persistence: ZfaPersistenceDescriptor.fileWal(directoryPath: hookDir.path),
+    registerTasks: (container, registry, runner) {
+      events.add('registered');
+      registerOrderCheckoutDurableTask(
+        registry,
+        OrderCheckoutUseCase(runner, inventoryService: inventory),
+      );
+    },
+  );
+  if (hooked.isErr) {
+    stderr.writeln('hooked run failed: \${hooked.errorOrNull}');
+    exitCode = 1;
+    return;
+  }
+  final bootstrap = hooked.valueOrNull!;
+  if (events.length != 1) {
+    stderr.writeln('the hook ran \${events.length} time(s), not once');
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
+  if (bootstrap.startupReport.recoveredTasks != 1) {
+    stderr.writeln(
+      'recoveredTasks was \${bootstrap.startupReport.recoveredTasks}, not 1',
+    );
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
+  if (bootstrap.startupReport.failedRecoveries.isNotEmpty) {
+    stderr.writeln('unexpected failed recoveries');
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
+  if (inventory.reserved.length != 1) {
+    stderr.writeln(
+      'the resumed task ran \${inventory.reserved.length} phase(s), not 1',
+    );
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
+  await bootstrap.dispose();
+  directory.deleteSync(recursive: true);
+  stdout.writeln('REGISTER_BEFORE_RECOVERY_OK');
+}
+''', marker: 'REGISTER_BEFORE_RECOVERY_OK');
+  });
+
   test('a file WAL with one corrupt record boots Err(AppFailure.storage) '
       'naming it, releases the lock and produces no report', () async {
     final temp = await analyzeEmitted(emittedPackageFiles());

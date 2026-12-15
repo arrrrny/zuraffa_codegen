@@ -320,6 +320,30 @@ void main() {
       expect(sqlite, contains('storage.schema_newer'));
     });
 
+    test('SQLite accepts a caller-owned connection and exposes the one it '
+        'uses (#782)', () {
+      final sqlite = const DurableStorageFactory().emitSqliteDurableStorage();
+
+      // The host opens ONE Database for its rows store and its durable runtime;
+      // the storage accepts it instead of opening a second handle over the
+      // same file, and a write on either side can then never answer
+      // SQLITE_BUSY to the other.
+      expect(sqlite, contains('Database? database'));
+      expect(sqlite, contains('Database get database'));
+      expect(sqlite, contains('return _db;'));
+      expect(sqlite, contains('db = database ?? sqlite3.open(file.path);'));
+      expect(sqlite, contains('storage._ownsDatabase = ownsDatabase;'));
+      // The busy timeout is set on the connection whichever way it arrived.
+      final busyTimeout = sqlite.indexOf('PRAGMA busy_timeout = 5000;');
+      final injected = sqlite.indexOf('db = database ?? sqlite3.open');
+      expect(injected, isNonNegative);
+      expect(busyTimeout, greaterThan(injected));
+      // Ownership is explicit: only a connection this storage opened is
+      // closed by it, on the failure path and on close().
+      expect(sqlite, contains('if (ownsDatabase) {'));
+      expect(sqlite, contains('if (_ownsDatabase) {'));
+    });
+
     test('a mutation updates RAM only after its durable record is written', () {
       final jsonl = const DurableStorageFactory().emitJsonlDurableStorage();
 
@@ -1599,5 +1623,71 @@ void main() {
       );
     });
   }
+
+  group('shared SQLite connection (#782)', () {
+    test('an injected connection is the one used, carries the busy policy, '
+        'and interleaved host writes never surface SQLITE_BUSY', () async {
+      final dir = await _freshDir('zfa_shared_conn_');
+      final file = File('${dir.path}/shared.db');
+      final db = native_sqlite.sqlite3.open(file.path);
+      var dbClosed = false;
+      addTearDown(() {
+        if (!dbClosed) db.close();
+      });
+      db.execute(
+        'CREATE TABLE host_rows (id TEXT PRIMARY KEY, payload TEXT);',
+      );
+
+      final storage = await SqliteDurableStorage.open(file, database: db);
+      var storageClosed = false;
+      addTearDown(() async {
+        if (!storageClosed) await storage.close();
+      });
+
+      // ONE connection is shared, never a second handle over the same file.
+      expect(identical(storage.database, db), isTrue);
+      // The busy policy belongs to the store: set on the injected connection
+      // too, not only on one the storage opened itself.
+      expect(db.select('PRAGMA busy_timeout;').first.values.first, 5000);
+
+      // The host holds a write transaction while the durable runtime writes.
+      // On one connection that is the SAME transaction, so the write cannot
+      // wait on a lock this process already holds: it completes at once. A
+      // second handle would sit here for the whole busy timeout and then
+      // throw SQLITE_BUSY.
+      db.execute('BEGIN IMMEDIATE;');
+      db.execute("INSERT INTO host_rows (id, payload) VALUES ('r1', 'host');");
+      final started = DateTime.now();
+      final record = ZfaTaskRecord.fromTrusted(
+        taskId: 'SharedConn#1',
+        taskName: 'SharedConn',
+        taskVersion: 1,
+        status: ZfaTaskStatus.running,
+        initialWireInput: const <String, Object?>{},
+        ownerId: 'owner',
+        leaseExpiresAtMillis: 1 << 40,
+        attemptCount: 0,
+        createdAtMillis: 0,
+        updatedAtMillis: 0,
+      );
+      expect(await storage.tryAcquire(record, nowMillis: 0), isTrue);
+      db.execute("INSERT INTO host_rows (id, payload) VALUES ('r2', 'host');");
+      db.execute('COMMIT;');
+      expect(
+        DateTime.now().difference(started).inSeconds,
+        lessThan(5),
+        reason: 'the write waited on the busy timeout: two connections',
+      );
+      expect(db.select('SELECT COUNT(*) AS n FROM host_rows;').first['n'], 2);
+
+      // The storage closes only the connection IT opened: the caller's
+      // handle is still live after close().
+      await storage.close();
+      storageClosed = true;
+      expect(db.select('SELECT 1 AS ok;').first['ok'], 1);
+      db.close();
+      dbClosed = true;
+    });
+  });
 }
 ''';

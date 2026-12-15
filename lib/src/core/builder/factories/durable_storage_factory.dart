@@ -138,6 +138,7 @@ final class DurableStorageFactory {
           ..constructors.add(_privateConstructor())
           ..methods.addAll([
             _openMethod(className, backend),
+            if (backend == DurableStorageBackend.sqlite) _databaseGetter(),
             _closeMethod(backend),
             ..._taskMethods(),
             _tryAcquireMethod(),
@@ -183,6 +184,10 @@ final class DurableStorageFactory {
     _lateFinalField('_lockHandle', 'RandomAccessFile'),
     if (backend == DurableStorageBackend.sqlite)
       _lateFinalField('_db', 'Database'),
+    // Whether `_db` was opened here (closed by [close]) or injected by the
+    // host (the host owns its lifetime, zuraffa_codegen#782).
+    if (backend == DurableStorageBackend.sqlite)
+      _lateFinalField('_ownsDatabase', 'bool'),
     if (backend == DurableStorageBackend.sqlite)
       Field(
         (f) => f
@@ -247,6 +252,20 @@ final class DurableStorageFactory {
               ..type = refer('File'),
           ),
         )
+        ..optionalParameters.addAll([
+          // A host that also keeps rows in the same file passes its ONE
+          // connection here instead of opening a second handle: SQLite's write
+          // lock is per connection, so two handles over one file is exactly
+          // how a durable write answers SQLITE_BUSY while the rows handle
+          // holds a write (zuraffa_codegen#782).
+          if (backend == DurableStorageBackend.sqlite)
+            Parameter(
+              (p) => p
+                ..name = 'database'
+                ..named = true
+                ..type = refer('Database?'),
+            ),
+        ])
         ..body = Code('''
 if (!await file.exists()) {
   await file.create(recursive: true);
@@ -312,29 +331,56 @@ return storage;''';
   String _sqliteOpenTail(String className) =>
       '''
 Database? db;
+final ownsDatabase = database == null;
 try {
-  db = sqlite3.open(file.path);
+  db = database ?? sqlite3.open(file.path);
   db.execute('PRAGMA journal_mode = WAL;');
   db.execute('PRAGMA synchronous = FULL;');
   // A second connection waits for a busy database instead of failing a
-  // write at once, and foreign keys are enforced for every table.
+  // write at once, and foreign keys are enforced for every table. Set on
+  // the injected connection too: the wait policy belongs to the store.
   db.execute('PRAGMA busy_timeout = 5000;');
   db.execute('PRAGMA foreign_keys = ON;');
   final storage = $className._();
   storage._lockFile = lockFile;
   storage._lockHandle = lockHandle;
   storage._db = db;
+  storage._ownsDatabase = ownsDatabase;
   storage._migrate();
   await storage._replay();
   return storage;
 } on Object {
-  // A refused open must not leak the lock or the database handle: both were
-  // acquired above, and the caller has no object to close.
+  // A refused open must not leak the lock or a database handle IT opened:
+  // the caller's injected connection stays the caller's, and it has no
+  // storage object to close it with.
   _lockedPaths.remove(lockKey);
-  db?.close();
+  if (ownsDatabase) {
+    db?.close();
+  }
   await lockHandle.close();
   rethrow;
 }''';
+
+  /// The live SQLite connection, so a host keeping rows in the same file
+  /// reuses it instead of opening a second handle (#782).
+  Method _databaseGetter() => Method(
+    (m) => m
+      ..name = 'database'
+      ..type = MethodType.getter
+      ..returns = refer('Database')
+      ..docs.add(
+        '/// The live connection backing this storage.\n'
+        '///\n'
+        '/// A host that also keeps rows in the same file reads this instead '
+        'of\n'
+        '/// opening a second handle: one connection means a write on either '
+        'side\n'
+        '/// can never answer `SQLITE_BUSY` to the other. A connection the '
+        'host\n'
+        '/// injected is still the host\'s to close.',
+      )
+      ..body = const Code('return _db;'),
+  );
 
   Method _closeMethod(DurableStorageBackend backend) => Method(
     (m) => m
@@ -345,7 +391,7 @@ try {
 if (_closed) return;
 _closed = true;
 try {
-${backend == DurableStorageBackend.sqlite ? '  _db.close();\n' : ''}  await _lockHandle.flush();
+${backend == DurableStorageBackend.sqlite ? '  // A connection the host injected outlives this storage: the host\n  // opened it for its rows store too (zuraffa_codegen#782).\n  if (_ownsDatabase) {\n    _db.close();\n  }\n' : ''}  await _lockHandle.flush();
 } finally {
   // The lock handle is released even when the flush throws, so a failed
   // close can never orphan the single-owner lock.
