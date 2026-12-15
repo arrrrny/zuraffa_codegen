@@ -32,13 +32,13 @@ void main() {
     expect(code, contains(r"_$try('try')"));
   });
 
-  test('members that collide after camel-casing are disambiguated', () {
+  test('members that collide after sanitizing are disambiguated', () {
     final code = emit(
-      const GraphQLEnumType(name: 'Odd', values: ['SOME_VALUE', 'SomeValue']),
+      const GraphQLEnumType(name: 'Odd', values: ['foo-bar', 'foo.bar']),
     );
 
-    expect(code, contains("someValue('SOME_VALUE')"));
-    expect(code, contains("someValue\$2('SomeValue')"));
+    expect(code, contains("fooBar('foo-bar')"));
+    expect(code, contains("fooBar\$2('foo.bar')"));
   });
 
   test('decodes from the wire through a strict fromWire', () {
