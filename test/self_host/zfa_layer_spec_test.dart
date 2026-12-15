@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart';
 
+import '../support/zorphy_annotation_gate.dart';
 import '../support/zuraffa_core_gate.dart';
 
 /// The `*Descriptor` names that are runtime INPUT rather than compiler-only
@@ -136,6 +137,41 @@ void main() {
         expect(hidden, isNot(contains(symbol)));
       }
     });
+
+    test(
+      'every shown symbol is public API of the resolved zorphy_annotation',
+      () async {
+        // The allowlist is audited against the package's pinned surface
+        // (`api.txt`, arrrrny/zorphy#1113), never trusted by hand: a stale or
+        // misspelled entry makes the emitted facade uncompilable while every
+        // string assertion here stays green.
+        final root = zorphyAnnotationPackageRoot();
+        if (root == null) {
+          markTestSkipped(
+            'zorphy_annotation package root not resolvable from '
+            'package_config.json',
+          );
+          return;
+        }
+        final surface = await zorphyAnnotationSurface(root);
+        expect(surface.symbols, isNotEmpty, reason: surface.source);
+        final shown =
+            const ZfaLayerSpec.fromTrusted().publicExports[SpecUrls
+                .zorphyAnnotation] ??
+            const <String>[];
+        expect(shown, isNotEmpty);
+        expect(
+          auditZorphyAnnotationAllowlist(
+            allowlist: shown,
+            surface: surface.symbols,
+          ),
+          isEmpty,
+          reason:
+              'the show allowlist names symbols the ${surface.source} of '
+              'zorphy_annotation does not export',
+        );
+      },
+    );
 
     test('names the archetype annotations in the show allowlist', () {
       expect(

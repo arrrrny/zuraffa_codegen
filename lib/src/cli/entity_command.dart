@@ -6,6 +6,18 @@
 /// [buildUpcasterLibrary]: it parses and validates the grammar, then writes the
 /// deterministic library to `lib/migrations/<entity>_migrate.dart` under the
 /// effective working directory.
+///
+/// **The archetype boundary (#734).** `zfa entity` does not scaffold an
+/// archetype, and `zorphy create` does not migrate one:
+///
+/// - `zorphy create --archetype <entity|value|union|state|intent> --name <Name>`
+///   is Layer 0's scaffolder: it writes the `$<Name>` spec and its
+///   `<name>.zorphy.dart` part, then `zorphy build` emits the part.
+/// - `EntityPlugin` emits that archetype contract (and its paired test) from
+///   the descriptors during `zfa make`, so a generated application never
+///   hand-writes a `$<Name>` archetype.
+/// - `zfa entity migrate` owns the one thing neither does: the versioned
+///   upcaster chain for an entity whose wire shape already changed.
 library;
 
 import 'package:args/args.dart';
@@ -24,7 +36,10 @@ import 'exit_protocol.dart';
 /// Builds the `entity` command group.
 CliCommand entityCommand() => CliCommand(
   name: 'entity',
-  usage: 'entity subcommands: migrate <Entity> --from <n> --to <m>',
+  usage:
+      'entity subcommands: migrate <Entity> --from <n> --to <m>\n'
+      '  (a new archetype is scaffolded by `zorphy create` and emitted by '
+      '`zfa make`; `zfa entity` owns migration)',
   execute: (results, context) async {
     context.stdout.writeln(
       'usage: zfa entity migrate <Entity> --from <n> --to <m>',
