@@ -112,10 +112,12 @@ void main() {
       );
       final source = FormPlugin(spec: custom).emitFormSlice();
       expect(source, contains('const Duration(milliseconds: 500)'));
-      // The debounce window is a NAMED optional parameter (`{this.debounce …}`),
-      // not a positional one — a positional `[this.debounce …]` would change the
-      // emitted signature without breaking any other substring assertion.
-      expect(source, contains('{this.debounce'));
+      // The debounce window is a NAMED optional parameter, not a positional
+      // one. The emitted parameter list wraps once the class name grows, so
+      // match the braces loosely instead of pinning `{this.debounce` on one
+      // line.
+      expect(RegExp(r'\{\s*this\.debounce').hasMatch(source), isTrue);
+      expect(source, isNot(contains('[this.debounce')));
     });
 
     test('marks a field touched and dirty on touch', () {
