@@ -48,6 +48,8 @@
     <file>lib/src/core/builder/factories/usecase_emission_spec.dart</file>
     <file>lib/src/core/builder/factories/store_binding_factory.dart</file>
     <file>lib/src/core/builder/factories/route_factory.dart</file>
+    <file>lib/src/core/builder/factories/route_deep_link_buffer.dart</file>
+    <file>lib/src/core/builder/factories/route_navigation_adapter.dart</file>
     <file>lib/src/core/builder/factories/service_factory.dart</file>
     <file>lib/src/core/builder/factories/usecase_factory.dart</file>
     <file>lib/src/core/builder/factories/vpc_factory.dart</file>
@@ -101,6 +103,7 @@
     <file>lib/src/plugins/i18n/i18n_plugin.dart</file>
     <file>lib/src/plugins/migrate/upcaster_emitter.dart</file>
     <file>lib/src/plugins/migrate/v7_to_v8_codemod.dart</file>
+    <file>lib/src/plugins/migrate/v7_to_v8_models.dart</file>
     <file>lib/src/plugins/migrate/v7_to_v8_rewrites.dart</file>
     <file>lib/src/plugins/presentation_test/presentation_matrix_spec.dart</file>
     <file>lib/src/plugins/presentation_test/presentation_matrix_test_emitter.dart</file>
