@@ -50,6 +50,16 @@ const String packageZorphyAnnotationConstraint = '^3.9.1';
 /// (issue #733).
 const String emittedSdkConstraint = packageSdkConstraint;
 
+/// The `environment: flutter` floor every emitted Flutter pubspec declares.
+///
+/// Flutter ships a bundled Dart SDK, so the floor must never admit a Flutter
+/// whose Dart is older than [emittedSdkConstraint]: Flutter 3.47.0 ships Dart
+/// 3.13.0, and Flutter 3.50.0 ships Dart 3.14.0. It is also at or above the
+/// floor `zuraffa_flutter`'s `verification/` harness and
+/// `tools/flutter_smoke_gate.sh` declare (3.47.0), so the emitted facade never
+/// undercuts the harness that proves it (issue #773).
+const String emittedFlutterConstraint = '>=3.50.0';
+
 /// The hosted Layer 3 line this generator was verified against.
 ///
 /// An emitted app pins `zuraffa` and `zuraffa_core` to this line, never to
