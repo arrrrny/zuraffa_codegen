@@ -18,10 +18,7 @@ GraphQLObjectType productType() => const GraphQLObjectType(
       name: 'title',
       type: GraphQLNonNullType(ofType: GraphQLScalarType(name: 'String')),
     ),
-    GraphQLField(
-      name: 'rating',
-      type: GraphQLScalarType(name: 'Float'),
-    ),
+    GraphQLField(name: 'rating', type: GraphQLScalarType(name: 'Float')),
     GraphQLField(
       name: 'tags',
       type: GraphQLListType(
@@ -40,24 +37,48 @@ String emit(Library library) => library.accept(DartEmitter()).toString();
 void main() {
   test('OBJECT types emit an @ZorphyEntity contract named \$<Type>', () {
     final emitter = GraphqlEntityEmitter(typeMapper: TypeMapper());
-    final code = emit(emitter.emitObject(productType()));
+    final code = emit(
+      emitter.emitObject(productType(), partName: 'product.zorphy.dart'),
+    );
 
-    expect(code, contains('@ZorphyEntity(principalKey: #id)'));
-    expect(code, contains(r'abstract class $Product'));
     expect(
       code,
-      contains(r'const $Product({'),
-      reason: 'contract parameters are named, not positional',
+      contains("part 'product.zorphy.dart';"),
     );
-    expect(code, contains(r'final String id;'));
-    expect(code, contains(r'final String title;'));
-    expect(code, contains(r'final double? rating;'));
-    expect(code, contains(r'final List<String>? tags;'));
-    expect(code, contains(r'final $Category? category;'));
-    expect(code, contains('required this.id'));
-    expect(code, contains('required this.title'));
-    expect(code, isNot(contains('required this.rating')));
+    expect(
+      code,
+      contains("import 'package:zorphy_annotation/zorphy_annotation.dart'"),
+    );
+    expect(code, contains('@ZorphyEntity(principalKey: #id)'));
+    expect(code, contains(r'abstract class $Product'));
+    expect(code, contains('String get id;'));
+    expect(code, contains('String get title;'));
+    expect(code, contains('double? get rating;'));
+    expect(code, contains('List<String>? get tags;'));
+    expect(code, contains(r'$Category? get category;'));
+    expect(code, isNot(contains('const \$Product(')));
     expect(code, isNot(contains(r'@Zorphy(')));
+  });
+
+  test('an object without an id is a @ZorphyValue, not an entity', () {
+    final emitter = GraphqlEntityEmitter(typeMapper: TypeMapper());
+    final code = emit(
+      emitter.emitObject(
+        const GraphQLObjectType(
+          name: 'Money',
+          fields: [
+            GraphQLField(
+              name: 'amount',
+              type: GraphQLNonNullType(ofType: GraphQLScalarType(name: 'Int')),
+            ),
+          ],
+        ),
+        partName: 'money.zorphy.dart',
+      ),
+    );
+
+    expect(code, contains('@ZorphyValue()'));
+    expect(code, isNot(contains('@ZorphyEntity')));
   });
 
   test('deprecated GraphQL fields are not emitted', () {
@@ -76,8 +97,8 @@ void main() {
         ),
       ],
     );
-    final code = emit(emitter.emitObject(type));
-    expect(code, contains(r'final String id;'));
+    final code = emit(emitter.emitObject(type, partName: 'product.zorphy.dart'));
+    expect(code, contains('String get id;'));
     expect(code, isNot(contains('legacy')));
   });
 
@@ -99,20 +120,18 @@ void main() {
             ),
           ],
         ),
+        partName: 'product_options.zorphy.dart',
       ),
     );
 
     expect(code, contains('@ZorphyValue'));
     expect(code, isNot(contains('@ZorphyEntity')));
     expect(code, contains(r'abstract class $ProductOptions'));
-    expect(code, contains(r'final int limit;'));
-    expect(code, contains(r'final String? sort;'));
-    expect(code, contains('required this.limit'));
+    expect(code, contains('int get limit;'));
+    expect(code, contains('String? get sort;'));
   });
 
-  test('interface-typed fields reference the generated \$<Type> contract', () {
-    // Object, input and interface references are three separate arms of the
-    // upgrade; each one has to carry its own `$`.
+  test('interface-typed fields reference the generated \$\$<Type> root', () {
     final emitter = GraphqlEntityEmitter(typeMapper: TypeMapper());
     final code = emit(
       emitter.emitObject(
@@ -125,9 +144,10 @@ void main() {
             ),
           ],
         ),
+        partName: 'order.zorphy.dart',
       ),
     );
-    expect(code, contains(r'final $Node? node;'));
+    expect(code, contains(r'$$Node? get node;'));
   });
 
   test('input-object-typed fields reference the generated \$<Type> DTO', () {
@@ -146,9 +166,10 @@ void main() {
             ),
           ],
         ),
+        partName: 'product_options.zorphy.dart',
       ),
     );
-    expect(code, contains(r'final $ProductFilter? filter;'));
+    expect(code, contains(r'$ProductFilter? get filter;'));
   });
 
   test('union-typed fields reference the generated \$\$Union base', () {
@@ -164,8 +185,78 @@ void main() {
             ),
           ],
         ),
+        partName: 'order.zorphy.dart',
       ),
     );
-    expect(code, contains(r'final $$OrderResult? result;'));
+    expect(code, contains(r'$$OrderResult? get result;'));
+  });
+
+  test('enum-typed fields reference the generated enum class', () {
+    final emitter = GraphqlEntityEmitter(typeMapper: TypeMapper());
+    final code = emit(
+      emitter.emitObject(
+        const GraphQLObjectType(
+          name: 'Order',
+          fields: [
+            GraphQLField(
+              name: 'currencyCode',
+              type: GraphQLEnumType(name: 'CurrencyCode', values: ['USD']),
+            ),
+          ],
+        ),
+        partName: 'order.zorphy.dart',
+      ),
+    );
+    expect(code, contains('CurrencyCode? get currencyCode;'));
+  });
+
+  test('Money fields map to the kernel ZfaMoney type', () {
+    final emitter = GraphqlEntityEmitter(typeMapper: TypeMapper());
+    final code = emit(
+      emitter.emitObject(
+        const GraphQLObjectType(
+          name: 'Order',
+          fields: [
+            GraphQLField(
+              name: 'totalWithTax',
+              type: GraphQLNonNullType(
+                ofType: GraphQLScalarType(name: 'Money'),
+              ),
+            ),
+          ],
+        ),
+        partName: 'order.zorphy.dart',
+      ),
+    );
+    expect(code, contains('ZfaMoney get totalWithTax;'));
+  });
+
+  test('sibling generated imports are emitted once each', () {
+    final emitter = GraphqlEntityEmitter(typeMapper: TypeMapper());
+    final code = emit(
+      emitter.emitObject(
+        const GraphQLObjectType(
+          name: 'Order',
+          fields: [
+            GraphQLField(
+              name: 'line',
+              type: GraphQLObjectType(name: 'OrderLine', fields: []),
+            ),
+          ],
+        ),
+        partName: 'order.zorphy.dart',
+        imports: const {
+          'OrderLine': 'package:app/order_line.dart',
+          'Money': 'package:app/money.dart',
+        },
+      ),
+    );
+    expect(code, contains("import 'package:app/order_line.dart';"));
+    expect(code, contains("import 'package:app/money.dart';"));
+    expect(
+      'package:app/order_line.dart'.allMatches(code).length,
+      1,
+      reason: 'each sibling library is imported once',
+    );
   });
 }

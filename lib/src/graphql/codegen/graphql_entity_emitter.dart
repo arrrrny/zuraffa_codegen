@@ -6,120 +6,136 @@ import '../types/graphql_type.dart';
 
 /// Emits v8 Zorphy contracts from GraphQL OBJECT and INPUT_OBJECT types.
 ///
-/// A GraphQL `OBJECT` becomes an `@ZorphyEntity(principalKey: #id)` abstract
-/// contract named `$<Type>`; a GraphQL `INPUT_OBJECT` becomes an `@ZorphyValue`
-/// DTO named `$<Type>`. Deprecated fields are skipped. Output is 100%
-/// `package:code_builder` — zorphy's own builder generates the concrete
-/// classes, `fromJson`/`toJson` and identity from these annotations.
+/// A GraphQL `OBJECT` with an `id` field becomes an `@ZophyEntity(principalKey:
+/// #id)` abstract contract named `$<Type>`; an object without one, and every
+/// `INPUT_OBJECT`, becomes an `@ZorphyValue` DTO. Deprecated fields are
+/// skipped. Output is 100% `package:code_builder`: the spec declares fields as
+/// abstract getters and names the `<library>.zorphy.dart` part, so zorphy's
+/// own builder generates the concrete classes, the boundary wire codec
+/// (`fromWire` / `toWire`) and identity from these annotations.
 class GraphqlEntityEmitter {
   GraphqlEntityEmitter({required this.typeMapper});
 
   /// Maps GraphQL types to the Dart type strings the fields declare.
   final TypeMapper typeMapper;
 
-  /// Emits the `@ZorphyEntity` contract for an object type.
-  Library emitObject(GraphQLObjectType type) => _library(
-    className: '\$${TypeMapper.className(type.name)}',
-    annotation: refer(
-      'ZorphyEntity',
-      SpecUrls.zorphyAnnotation,
-    ).call([], {'principalKey': refer('#id')}),
-    members: [
-      for (final field in type.fields)
-        if (!field.isDeprecated)
-          _Member(
-            name: TypeMapper.fieldName(field.name),
-            dartType: _zorphyType(
-              typeMapper.mapType(field.type),
-              field.type.innerType,
+  /// Emits the `@ZorphyEntity` / `@ZorphyValue` contract for an object type.
+  ///
+  /// [partName] is the generated part's file name (`<type>.zorphy.dart`);
+  /// [imports] are the sibling generated libraries this contract references,
+  /// keyed by URI. A referenced type that is not imported is a compile error
+  /// in the generated package, so the orchestrator passes the whole closure.
+  Library emitObject(
+    GraphQLObjectType type, {
+    required String partName,
+    Map<String, String> imports = const {},
+  }) {
+    final hasId = type.fields.any((field) => field.name == 'id');
+    return _library(
+      typeName: type.name,
+      partName: partName,
+      imports: imports,
+      annotation: hasId
+          ? refer(
+              'ZorphyEntity',
+              SpecUrls.zorphyAnnotation,
+            ).call([], {'principalKey': refer('#id')})
+          : refer('ZorphyValue', SpecUrls.zorphyAnnotation).call([]),
+      members: [
+        for (final field in type.fields)
+          if (!field.isDeprecated)
+            _Member(
+              name: TypeMapper.fieldName(field.name),
+              dartType: _dartType(field.type),
             ),
-            required: field.type.isNonNull,
-          ),
-    ],
-  );
+      ],
+    );
+  }
 
   /// Emits the `@ZorphyValue` DTO for an input object type.
-  Library emitInput(GraphQLInputObjectType type) => _library(
-    className: '\$${TypeMapper.className(type.name)}',
+  Library emitInput(
+    GraphQLInputObjectType type, {
+    required String partName,
+    Map<String, String> imports = const {},
+  }) => _library(
+    typeName: type.name,
+    partName: partName,
+    imports: imports,
     annotation: refer('ZorphyValue', SpecUrls.zorphyAnnotation).call([]),
     members: [
       for (final field in type.inputFields)
         _Member(
           name: TypeMapper.fieldName(field.name),
-          dartType: _zorphyType(
-            typeMapper.mapType(field.type),
-            field.type.innerType,
-          ),
-          required: field.type.isNonNull,
+          dartType: _dartType(field.type),
         ),
     ],
   );
 
   Library _library({
-    required String className,
+    required String typeName,
+    required String partName,
+    required Map<String, String> imports,
     required Expression annotation,
     required List<_Member> members,
-  }) => Library(
-    (b) => b.body.add(
-      Class(
-        (c) => c
-          ..name = className
-          ..abstract = true
-          ..annotations.add(annotation)
-          ..constructors.add(
-            Constructor(
-              (ctor) => ctor
-                ..constant = true
-                ..optionalParameters.addAll([
-                  for (final member in members)
-                    Parameter(
-                      (p) => p
-                        ..name = member.name
-                        ..named = true
-                        ..required = member.required
-                        ..toThis = true,
-                    ),
-                ]),
-            ),
-          )
-          ..fields.addAll([
-            for (final member in members)
-              Field(
-                (f) => f
-                  ..name = member.name
-                  ..modifier = FieldModifier.final$
-                  ..type = refer(member.dartType),
-              ),
-          ]),
-      ),
-    ),
-  );
+  }) {
+    final className = '\$${TypeMapper.className(typeName)}';
+    return Library(
+      (b) => b
+        ..directives.add(Directive.part(partName))
+        ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
+        ..directives.addAll([
+          for (final uri in imports.values.toSet()) Directive.import(uri),
+        ])
+        ..body.add(
+          Class(
+            (c) => c
+              ..name = className
+              ..abstract = true
+              ..annotations.add(annotation)
+              ..methods.addAll([
+                for (final member in members)
+                  Method(
+                    (m) => m
+                      ..name = member.name
+                      ..type = MethodType.getter
+                      ..returns = refer(member.dartType),
+                  ),
+              ]),
+          ),
+        ),
+    );
+  }
 
-  /// Upgrades object/input references to the generated `$<Type>` classes and
-  /// union references to the generated `$$<Union>` roots, keeping scalars,
-  /// enums, lists and nullability intact.
-  static String _zorphyType(String mapped, GraphQLType inner) {
-    if (inner is GraphQLObjectType ||
-        inner is GraphQLInputObjectType ||
-        inner is GraphQLInterfaceType) {
-      return mapped.replaceAll(inner.name, '\$${inner.name}');
-    }
-    if (inner is GraphQLUnionType) {
-      return mapped.replaceAll(inner.name, '\$\$${inner.name}');
-    }
-    return mapped;
+  /// The Dart type of a GraphQL type position: scalars through [typeMapper],
+  /// named composites upgraded to their generated Zorphy sigils.
+  String _dartType(GraphQLType type) {
+    if (type is GraphQLNonNullType) return _nonNull(type.ofType);
+    if (type is GraphQLListType) return 'List<${_dartType(type.ofType)}>?';
+    return '${_named(type)}?';
+  }
+
+  String _nonNull(GraphQLType type) {
+    if (type is GraphQLNonNullType) return _nonNull(type.ofType);
+    if (type is GraphQLListType) return 'List<${_dartType(type.ofType)}>';
+    return _named(type);
+  }
+
+  String _named(GraphQLType type) {
+    return switch (type) {
+      GraphQLObjectType() ||
+      GraphQLInputObjectType() => '\$${TypeMapper.className(type.name)}',
+      GraphQLInterfaceType() ||
+      GraphQLUnionType() => '\$\$${TypeMapper.className(type.name)}',
+      GraphQLEnumType() => TypeMapper.className(type.name),
+      _ => typeMapper.mapType(GraphQLNonNullType(ofType: type)),
+    };
   }
 }
 
-/// One emitted contract member: its Dart name, Dart type and requiredness.
+/// One emitted contract member: its Dart name and Dart type.
 class _Member {
-  const _Member({
-    required this.name,
-    required this.dartType,
-    required this.required,
-  });
+  const _Member({required this.name, required this.dartType});
 
   final String name;
   final String dartType;
-  final bool required;
 }
