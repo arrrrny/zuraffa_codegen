@@ -160,7 +160,7 @@ void main() {
         'analysis_options.yaml',
         'analyzer:\n'
             '  exclude:\n'
-            '    - "**/*.zorphy.dart"\n',
+            '    - "**/models/**"\n',
       );
       _write(
         consumer,
@@ -182,6 +182,72 @@ void main() {
       expect(resolution.ambiguous, isEmpty);
     },
   );
+
+  test('a type declared in a part excluded from analysis still resolves to '
+      'its owning library', () async {
+    // Generated parts are routinely excluded from analysis
+    // (`**/*.zorphy.dart`), and a part is not a library: the analyzer then
+    // has no context for the part itself, but its owning library still
+    // resolves it as a fragment. The part belongs to that library
+    // (zuraffa_codegen#750).
+    _write(
+      consumer,
+      'analysis_options.yaml',
+      'analyzer:\n'
+          '  exclude:\n'
+          '    - "**/*.zorphy.dart"\n',
+    );
+    _write(
+      consumer,
+      'lib/src/domain/models/pool_task.dart',
+      "part 'pool_task.zorphy.dart';\n"
+          'abstract class \$PoolTask {}\n',
+    );
+    _write(
+      consumer,
+      'lib/src/domain/models/pool_task.zorphy.dart',
+      "part of 'pool_task.dart';\n"
+          'final class PoolTask {}\n'
+          'final class UpdatePoolTask {}\n',
+    );
+
+    final resolution = await resolve(['PoolTask', 'UpdatePoolTask']);
+
+    expect(resolution.imports, {
+      'PoolTask': 'package:shop_app/src/domain/models/pool_task.dart',
+      'UpdatePoolTask': 'package:shop_app/src/domain/models/pool_task.dart',
+    });
+    expect(resolution.unresolved, isEmpty);
+    expect(resolution.ambiguous, isEmpty);
+  });
+
+  test('a part of a package-URI library resolves to that library', () async {
+    _write(
+      consumer,
+      'analysis_options.yaml',
+      'analyzer:\n  exclude:\n'
+          '    - "**/*.zorphy.dart"\n',
+    );
+    _write(
+      consumer,
+      'lib/src/domain/models/pool_task.dart',
+      "part 'pool_task.zorphy.dart';\n"
+          'abstract class \$PoolTask {}\n',
+    );
+    _write(
+      consumer,
+      'lib/src/domain/models/pool_task.zorphy.dart',
+      "part of 'package:shop_app/src/domain/models/pool_task.dart';\n"
+          'final class PoolTask {}\n',
+    );
+
+    final resolution = await resolve(['PoolTask']);
+
+    expect(resolution.imports, {
+      'PoolTask': 'package:shop_app/src/domain/models/pool_task.dart',
+    });
+    expect(resolution.unresolved, isEmpty);
+  });
 
   test('a project whose root package cannot be named fails closed', () async {
     final bare = Directory.systemTemp.createTempSync('zfa_type_resolver_bare_');
