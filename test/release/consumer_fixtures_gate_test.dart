@@ -52,8 +52,8 @@ void main() {
     });
 
     test('every constraint the gate reads comes from this checkout', () {
-      final source =
-          file('scripts/verify_consumer_fixtures.sh').readAsStringSync();
+      final source = file('scripts/verify_consumer_fixtures.sh')
+          .readAsStringSync();
       final pubspec =
           loadYaml(file('pubspec.yaml').readAsStringSync()) as YamlMap;
       final dependencies = pubspec['dependencies'] as YamlMap?;
