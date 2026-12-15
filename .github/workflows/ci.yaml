@@ -66,8 +66,17 @@ jobs:
       - name: Analyze
         run: dart analyze lib bin test --fatal-infos
 
-      - name: Test
-        run: dart test -j 2
+      - name: Test + line-coverage floor
+        # One suite run, two verdicts. `zci coverage` drives this package's own
+        # `dart test -j 2` suite and exits 3 when the suite is red — coverage of
+        # a red suite is not a verdict — so folding the test step into the gate
+        # costs no extra suite and weakens nothing. The gate is `zuraffa_ci`'s
+        # `zci coverage` (one published implementation); this repository carries
+        # only the one-line adapter, `scripts/check_coverage.sh`, and the floor,
+        # `coverage-floor.txt`, which only ever rises toward 100:
+        # `test/release/coverage_floor_ratchet_test.dart` fails on a lowered
+        # one, exactly as `mutationBacklogBudget` does for the mutation backlog.
+        run: bash scripts/check_coverage.sh --min "$(cat coverage-floor.txt)"
 
   consumer-fixtures:
     # The mandatory compiled-consumer gate (zuraffa_codegen#700, Oracle
