@@ -29,8 +29,9 @@ void main() {
         // The locked builder is the only author of a part (AGENTS.md rule 12):
         // `dart run` resolves it from pubspec.lock, never a global latest.
         'dart run zorphy:zorphy_cli build',
-        // The verdict is the working-tree diff of the committed parts.
-        "git status --porcelain -- '*.zorphy.dart'",
+        // The verdict is the working-tree diff of every surface the build
+        // writes: the colocated parts AND the generated contract tests.
+        "git status --porcelain -- '*.zorphy.dart' 'test/contracts/**/*.dart'",
       ]) {
         expect(
           source,
@@ -40,7 +41,7 @@ void main() {
       }
     });
 
-    test('the gate is merge-blocking', () {
+    test('the gate is wired into ci.yaml', () {
       final runs = _runSteps(file('.github/workflows/ci.yaml'))
           .where((run) => run.contains('check_zorphy_parts.sh'));
       expect(

@@ -30,18 +30,23 @@ fi
 # Writes the parts in place (build_to: source); the diff below is the verdict.
 dart run zorphy:zorphy_cli build
 
-changed="$(git status --porcelain -- '*.zorphy.dart')"
+# The same build writes both generated surfaces: the colocated
+# `*.zorphy.dart` parts and the `zorphy:zorphy_contract_test` suite under
+# `test/contracts/` (build.yaml). Diff both, or a zorphy upgrade that rewrites
+# the contract-test template leaves those files stale while this gate stays
+# green.
+changed="$(git status --porcelain -- '*.zorphy.dart' 'test/contracts/**/*.dart')"
 if [ -n "$changed" ]; then
   echo "$changed"
   cat >&2 <<'MESSAGE'
-check_zorphy_parts: committed `.zorphy.dart` parts are stale.
+check_zorphy_parts: committed zorphy build output is stale.
 
-Regenerate them with the locked zorphy and commit the output:
+Regenerate it with the locked zorphy and commit the output:
 
   dart run zorphy:zorphy_cli build
-  git add -- '*.zorphy.dart'
+  git add -- '*.zorphy.dart' 'test/contracts/**/*.dart'
 MESSAGE
   exit 1
 fi
 
-echo "check_zorphy_parts: every committed .zorphy.dart part is byte-identical to zorphy build output"
+echo "check_zorphy_parts: every committed zorphy build output (.zorphy.dart parts and test/contracts contract tests) is byte-identical to zorphy build output"
