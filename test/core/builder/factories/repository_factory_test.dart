@@ -8,20 +8,17 @@ String emit(Spec spec) => CodeBuilderFactory.emit(spec);
 
 void main() {
   group('RepositoryFactory — persistence axis (Repository -> DataSource)', () {
-    test(
-      'repositoryInterface is an abstract interface with the seven CRUD methods',
-      () {
-        final out = emit(RepositoryFactory.repositoryInterface('User'));
-        expect(out, contains('abstract interface class UserRepository'));
-        expect(out, contains('getById('));
-        expect(out, contains('query('));
-        expect(out, contains('watch('));
-        expect(out, contains('save('));
-        expect(out, contains('patch('));
-        expect(out, contains('compareAndSet('));
-        expect(out, contains('delete('));
-      },
-    );
+    test('repositoryInterface is an abstract interface with the seven CRUD methods', () {
+      final out = emit(RepositoryFactory.repositoryInterface('User'));
+      expect(out, contains('abstract interface class UserRepository'));
+      expect(out, contains('getById('));
+      expect(out, contains('query('));
+      expect(out, contains('watch('));
+      expect(out, contains('save('));
+      expect(out, contains('patch('));
+      expect(out, contains('compareAndSet('));
+      expect(out, contains('delete('));
+    });
 
     for (final mechanism in ['Remote', 'Local', 'InMemory']) {
       test('$mechanism dataSource is a final class implementing the repository', () {
