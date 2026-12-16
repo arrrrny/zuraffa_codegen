@@ -739,23 +739,31 @@ void main() {
       rows: rows,
     );
     addTearDown(adapter.dispose);
+    addTearDown(() {
+      if (!rows.releasePatchWrite.isCompleted) rows.releasePatchWrite.complete();
+    });
     final original = widgetEntity(0);
     await adapter.upsert(original);
     rows.failOnPatchWrite = true;
     final patching = adapter.patch('w0', widgetPatch(original));
     await rows.patchWriteStarted.future;
+    rows.signalLaterWrites = true;
     final newer = Widget(id: 'w0', name: 'newer');
     final upserting = adapter.upsert(newer);
-    // Give the concurrent upsert every chance to land before the durable
-    // patch write fails: on the unfixed adapter it completes here, on the
-    // serialized one it waits for the patch.
-    await Future.any<void>(<Future<void>>[
-      upserting.then((_) {}),
-      Future<void>.delayed(const Duration(milliseconds: 100)),
-    ]);
+    // Drain the event queue: the concurrent upsert reaches its own durable
+    // write only if the patch does not hold the key. No clock is raced.
+    await pumpEventQueue();
+    final raced = rows.laterWriteStarted.isCompleted;
     rows.releasePatchWrite.complete();
     final patched = await patching;
     await upserting;
+    expect(
+      raced,
+      isFalse,
+      reason:
+          'the upsert must wait for the in-flight patch of the same key '
+          'instead of writing beside it',
+    );
     expect(patched, isA<Err<Widget, AppFailure>>());
     final read = await adapter.read('w0');
     expect(
@@ -764,6 +772,88 @@ void main() {
       reason:
           'the failed patch must leave the in-memory value untouched, never '
           'restore the pre-patch entity over a newer successful upsert',
+    );
+  });
+
+  test('a mutation after dispose is refused, not written', () async {
+    final dir = Directory.systemTemp.createTempSync('zfa_disposed_');
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    final rows = FileWalRows(directoryPath: dir.path);
+    final adapter = FileWalStoreDataSource<Widget>(
+      freshStore(),
+      descriptor,
+      rows: rows,
+    );
+    await adapter.upsert(widgetEntity(0));
+    await adapter.dispose();
+    final refused = await adapter.upsert(Widget(id: 'w0', name: 'late'));
+    expect(
+      refused,
+      isA<Err<Widget, AppFailure>>(),
+      reason: 'a disposed adapter must refuse a mutation, not write it',
+    );
+    final cold = FileWalStoreDataSource<Widget>(
+      freshStore(),
+      descriptor,
+      rows: rows,
+    );
+    addTearDown(cold.dispose);
+    final hydrated = await cold.load();
+    expect(
+      hydrated.valueOrNull?.map((w) => w.name).toList(),
+      <String>['name-0'],
+      reason: 'the refused mutation must never reach the rows backend',
+    );
+  });
+
+  test('a held patch orders compare-and-set and delete of its key', () async {
+    final dir = Directory.systemTemp.createTempSync('zfa_patch_orders_');
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    final rows = FailingRows(FileWalRows(directoryPath: dir.path));
+    final adapter = FileWalStoreDataSource<Widget>(
+      freshStore(),
+      descriptor,
+      rows: rows,
+    );
+    addTearDown(adapter.dispose);
+    addTearDown(() {
+      if (!rows.releasePatchWrite.isCompleted) rows.releasePatchWrite.complete();
+    });
+    final original = widgetEntity(0);
+    await adapter.upsert(original);
+    rows.failOnPatchWrite = true;
+    final patching = adapter.patch('w0', widgetPatch(original));
+    await rows.patchWriteStarted.future;
+    rows.signalLaterWrites = true;
+    final swapping = adapter.compareAndSet(
+      'w0',
+      (current) => current != null,
+      (current) => Widget(id: 'w0', name: 'cas'),
+    );
+    final deleting = adapter.delete('w0');
+    await pumpEventQueue();
+    final raced = rows.laterWriteStarted.isCompleted;
+    rows.releasePatchWrite.complete();
+    final patched = await patching;
+    await swapping;
+    await deleting;
+    expect(
+      raced,
+      isFalse,
+      reason:
+          'compare-and-set and delete must wait for the in-flight patch of '
+          'the same key instead of writing beside it',
+    );
+    expect(patched, isA<Err<Widget, AppFailure>>());
+    final read = await adapter.read('w0');
+    expect(
+      read.valueOrNull,
+      isNull,
+      reason: 'the chained delete runs last, after the swap',
     );
   });
 }
@@ -836,21 +926,32 @@ final class BrokenStoreAdapter implements ZfaStoreAdapter<Widget> {
   Future<void> dispose() => _inner.dispose();
 }
 
-/// A rows driver that holds one chosen write open, then fails it.
+/// A rows driver that holds one chosen write open, then fails it, and can
+/// signal every later write.
 ///
-/// The barrier lets a test start a concurrent mutation exactly while a durable
-/// write is suspended, the window the patch rollback used to clobber.
+/// The barrier lets a test start concurrent mutations exactly while a durable
+/// write is suspended, the window the old patch rollback used to clobber; the
+/// later-write signal makes the interleaving observable without racing a wall
+/// clock.
 final class FailingRows implements PersistentStoreRows {
   FailingRows(this._inner);
 
   final PersistentStoreRows _inner;
   final Completer<void> patchWriteStarted = Completer<void>();
   final Completer<void> releasePatchWrite = Completer<void>();
+  final Completer<void> laterWriteStarted = Completer<void>();
   bool failOnPatchWrite = false;
+  bool signalLaterWrites = false;
 
   @override
   Future<List<Map<String, Object?>>> rows(String collection) =>
       _inner.rows(collection);
+
+  void _signalLater() {
+    if (signalLaterWrites && !laterWriteStarted.isCompleted) {
+      laterWriteStarted.complete();
+    }
+  }
 
   @override
   Future<void> put(
@@ -864,11 +965,14 @@ final class FailingRows implements PersistentStoreRows {
       await releasePatchWrite.future;
       throw StateError('disk full');
     }
+    _signalLater();
     await _inner.put(collection, key, row);
   }
 
   @override
-  Future<bool> erase(String collection, Object key) =>
-      _inner.erase(collection, key);
+  Future<bool> erase(String collection, Object key) async {
+    _signalLater();
+    return _inner.erase(collection, key);
+  }
 }
 ''';

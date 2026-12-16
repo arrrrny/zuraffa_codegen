@@ -11,7 +11,7 @@ void main() {
     expect(factory.watchMethod().name, 'watch');
     expect(factory.watchQueryMethod().name, 'watchQuery');
     expect(factory.notifyMethod().name, '_notify');
-    expect(factory.disposeMethod().name, 'dispose');
+    expect(factory.disposeMethod(PersistenceMechanism.fileWal).name, 'dispose');
     expect(factory.loadMethod(PersistenceMechanism.fileWal).name, 'load');
     expect(factory.decodeAllMethod().name, '_decodeAll');
     expect(

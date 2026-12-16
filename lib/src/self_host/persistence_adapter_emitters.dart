@@ -96,6 +96,20 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
                     ..type = refer('Map<String, Future<void>>')
                     ..assignment = Code('<String, Future<void>>{}'),
                 ),
+              if (persistent)
+                Field(
+                  (f) => f
+                    ..name = '_barrier'
+                    ..type = refer('Future<void>')
+                    ..assignment = Code('Future<void>.value()'),
+                ),
+              if (persistent)
+                Field(
+                  (f) => f
+                    ..name = '_disposed'
+                    ..type = refer('bool')
+                    ..assignment = Code('false'),
+                ),
             ])
             ..constructors.add(
               Constructor(
@@ -146,9 +160,11 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
               snapshotMethod(),
               watchMethod(),
               watchQueryMethod(),
-              disposeMethod(),
+              disposeMethod(mechanism),
               notifyMethod(),
               if (persistent) serializedMethod(),
+              if (persistent) serializedAllMethod(),
+              if (persistent) reconcileMethod(),
               loadMethod(mechanism),
               if (persistent) ...[
                 decodeAllMethod(),
@@ -398,6 +414,9 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
               '    try {\n'
               '      published = _store.patch<T>(_descriptor, key, patch);\n'
               '    } on Object catch (error, stackTrace) {\n'
+              '      // The durable row is already committed: reconcile it to the\n'
+              '      // mirror instead of leaving disk ahead of RAM.\n'
+              '      await _reconcilePatch(key, next);\n'
               '      return Result<T, AppFailure>.err(\n'
               '        AppFailure.storage(\n'
               '          message: \'patch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
@@ -405,8 +424,26 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
               '        ),\n'
               '      );\n'
               '    }\n'
+              '    if (published == null) {\n'
+              '      // The mirror no longer holds the entity: drop the row this\n'
+              '      // patch just wrote rather than leave an entity on disk that\n'
+              '      // the mirror lost.\n'
+              '      await _reconcilePatch(key, next);\n'
+              '      return Result<T, AppFailure>.err(\n'
+              '        AppFailure.notFound(\n'
+              '          message: \'No \${_descriptor.typeName} is stored under "\$key"\',\n'
+              '          code: \'store.missing\',\n'
+              '        ),\n'
+              '      );\n'
+              '    }\n'
+              '    if (published != next) {\n'
+              '      // The mirror moved under the durable write (a bulk mutation\n'
+              '      // landed): make the row agree with what was published, never\n'
+              '      // report [next] as a success.\n'
+              '      await _persist(published);\n'
+              '    }\n'
               '    _notify();\n'
-              '    return Result<T, AppFailure>.ok(published ?? next);\n'
+              '    return Result<T, AppFailure>.ok(published);\n'
               '  });\n'
               '} on Object catch (error, stackTrace) {\n'
               '  return Result<T, AppFailure>.err(\n'
@@ -422,13 +459,16 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   /// The `compareAndSet` arm of [emitAdapter] — the kernel's atomic
   /// conditional write (`ZfaStoreAdapter.compareAndSet`, zuraffa_core#374).
   ///
-  /// The read, the predicate, the builder and the in-memory write run with no
-  /// suspension point between them, so no other task on this isolate can
-  /// slip between the value the predicate accepted and the write of the
-  /// replacement. A durable mechanism then mirrors the replacement through
-  /// its rows driver, and a refused mirror restores the pre-image: RAM must
-  /// never hold a change the durable write refused (the same rule `patch`
-  /// follows).
+  /// The in-memory adapter runs the read, the predicate, the builder and the
+  /// write with no suspension point between them, so no other task on this
+  /// isolate can slip between the value the predicate accepted and the write
+  /// of the replacement.
+  ///
+  /// A mechanism-backed adapter runs the same section inside the per-key
+  /// mutation chain ([serializedMethod]), so no other mutation of the key can
+  /// interleave, and mirrors the replacement durably BEFORE publishing it: a
+  /// refused durable write leaves the mirror untouched, so there is no
+  /// pre-image to restore over a newer value (the same rule `patch` follows).
   ///
   /// A replacement keyed elsewhere is refused before any write, the kernel's
   /// own `store.cas.key` contract: the row is addressed by the digest of
@@ -467,87 +507,171 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
         ),
       ])
       ..body = Code(
-        'final T? current;\n'
-        'final String keyDigest;\n'
-        'try {\n'
-        '  keyDigest = zfaPrincipalKeyDigest(_descriptor, key);\n'
-        '  current = zfaUntracked(() => _store.read<T>(_descriptor, key));\n'
-        '} on Object catch (error, stackTrace) {\n'
-        '  return Result<T?, AppFailure>.err(\n'
-        '    AppFailure.storage(\n'
-        '      message: '
-        "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
-        "      code: 'store.cas.unsupported',\n"
-        '    ),\n'
-        '  );\n'
-        '}\n'
-        'final T replacement;\n'
-        'try {\n'
-        '  if (!predicate(current)) {\n'
-        '    return Result<T?, AppFailure>.ok(null);\n'
-        '  }\n'
-        '  replacement = next(current);\n'
-        '  if (keyDigest !=\n'
-        '      zfaPrincipalKeyDigest(\n'
-        '        _descriptor,\n'
-        '        _descriptor.zfaPrincipalKeyOf(replacement),\n'
-        '      )) {\n'
-        '    return Result<T?, AppFailure>.err(\n'
-        '      AppFailure.storage(\n'
-        '        message: '
-        "'compareAndSet under \"\$key\" built a \${_descriptor.typeName} keyed elsewhere',\n"
-        "        code: 'store.cas.key',\n"
-        '      ),\n'
-        '    );\n'
-        '  }\n'
-        '} on Object catch (error, stackTrace) {\n'
-        '  return Result<T?, AppFailure>.err(\n'
-        '    AppFailure.storage(\n'
-        '      message: '
-        "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
-        "      code: 'store.cas.invalid',\n"
-        '    ),\n'
-        '  );\n'
-        '}\n'
-        'try {\n'
-        '  _store.upsert<T>(_descriptor, replacement);\n'
-        '${mechanism == PersistenceMechanism.inMemory ? '' : '  await _persist(replacement);\n'}'
-        '  _notify();\n'
-        '  return Result<T?, AppFailure>.ok(replacement);\n'
-        '} on Object catch (error, stackTrace) {\n'
-        '  // Restore the pre-image: RAM must never hold a change the\n'
-        '  // durable write refused.\n'
-        '  if (current == null) {\n'
-        '    _store.delete<T>(_descriptor, key);\n'
-        '  } else {\n'
-        '    _store.upsert<T>(_descriptor, current);\n'
-        '  }\n'
-        '  return Result<T?, AppFailure>.err(\n'
-        '    AppFailure.storage(\n'
-        '      message: '
-        "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
-        "      code: 'store.cas.failed',\n"
-        '    ),\n'
-        '  );\n'
-        '}',
+        mechanism == PersistenceMechanism.inMemory
+            ? _inMemoryCasBody
+            : _persistentCasBody,
       ),
   );
 
-  /// The per-key mutation chain the mechanism-backed `upsert` and `patch`
-  /// run their writes through.
+  /// The `compareAndSet` body of the in-memory adapter: one synchronous
+  /// section, and a pre-image restore that cannot race because nothing can
+  /// interleave with it.
+  static const String _inMemoryCasBody =
+      'final T? current;\n'
+      'final String keyDigest;\n'
+      'try {\n'
+      '  keyDigest = zfaPrincipalKeyDigest(_descriptor, key);\n'
+      '  current = zfaUntracked(() => _store.read<T>(_descriptor, key));\n'
+      '} on Object catch (error, stackTrace) {\n'
+      '  return Result<T?, AppFailure>.err(\n'
+      '    AppFailure.storage(\n'
+      '      message: '
+      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
+      "      code: 'store.cas.unsupported',\n"
+      '    ),\n'
+      '  );\n'
+      '}\n'
+      'final T replacement;\n'
+      'try {\n'
+      '  if (!predicate(current)) {\n'
+      '    return Result<T?, AppFailure>.ok(null);\n'
+      '  }\n'
+      '  replacement = next(current);\n'
+      '  if (keyDigest !=\n'
+      '      zfaPrincipalKeyDigest(\n'
+      '        _descriptor,\n'
+      '        _descriptor.zfaPrincipalKeyOf(replacement),\n'
+      '      )) {\n'
+      '    return Result<T?, AppFailure>.err(\n'
+      '      AppFailure.storage(\n'
+      '        message: '
+      "'compareAndSet under \"\$key\" built a \${_descriptor.typeName} keyed elsewhere',\n"
+      "        code: 'store.cas.key',\n"
+      '      ),\n'
+      '    );\n'
+      '  }\n'
+      '} on Object catch (error, stackTrace) {\n'
+      '  return Result<T?, AppFailure>.err(\n'
+      '    AppFailure.storage(\n'
+      '      message: '
+      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
+      "      code: 'store.cas.invalid',\n"
+      '    ),\n'
+      '  );\n'
+      '}\n'
+      'try {\n'
+      '  _store.upsert<T>(_descriptor, replacement);\n'
+      '  _notify();\n'
+      '  return Result<T?, AppFailure>.ok(replacement);\n'
+      '} on Object catch (error, stackTrace) {\n'
+      '  // Restore the pre-image: RAM must never hold a change the write\n'
+      '  // refused. Nothing can interleave here, so the pre-image is exact.\n'
+      '  if (current == null) {\n'
+      '    _store.delete<T>(_descriptor, key);\n'
+      '  } else {\n'
+      '    _store.upsert<T>(_descriptor, current);\n'
+      '  }\n'
+      '  return Result<T?, AppFailure>.err(\n'
+      '    AppFailure.storage(\n'
+      '      message: '
+      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
+      "      code: 'store.cas.failed',\n"
+      '    ),\n'
+      '  );\n'
+      '}';
+
+  /// The `compareAndSet` body of a mechanism-backed adapter: the whole
+  /// read-check-write runs as one chained mutation, and the durable write is
+  /// ordered before the publish so a refused write has nothing to restore.
+  static const String _persistentCasBody =
+      'try {\n'
+      '  return await _serialized(key, () async {\n'
+      '    final T? current;\n'
+      '    final String keyDigest;\n'
+      '    try {\n'
+      '      keyDigest = zfaPrincipalKeyDigest(_descriptor, key);\n'
+      '      current = zfaUntracked(() => _store.read<T>(_descriptor, key));\n'
+      '    } on Object catch (error, stackTrace) {\n'
+      '      return Result<T?, AppFailure>.err(\n'
+      '        AppFailure.storage(\n'
+      '          message: '
+      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
+      "          code: 'store.cas.unsupported',\n"
+      '        ),\n'
+      '      );\n'
+      '    }\n'
+      '    final T replacement;\n'
+      '    try {\n'
+      '      if (!predicate(current)) {\n'
+      '        return Result<T?, AppFailure>.ok(null);\n'
+      '      }\n'
+      '      replacement = next(current);\n'
+      '      if (keyDigest !=\n'
+      '          zfaPrincipalKeyDigest(\n'
+      '            _descriptor,\n'
+      '            _descriptor.zfaPrincipalKeyOf(replacement),\n'
+      '          )) {\n'
+      '        return Result<T?, AppFailure>.err(\n'
+      '          AppFailure.storage(\n'
+      '            message: '
+      "'compareAndSet under \"\$key\" built a \${_descriptor.typeName} keyed elsewhere',\n"
+      "            code: 'store.cas.key',\n"
+      '          ),\n'
+      '        );\n'
+      '      }\n'
+      '    } on Object catch (error, stackTrace) {\n'
+      '      return Result<T?, AppFailure>.err(\n'
+      '        AppFailure.storage(\n'
+      '          message: '
+      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
+      "          code: 'store.cas.invalid',\n"
+      '        ),\n'
+      '      );\n'
+      '    }\n'
+      '    try {\n'
+      '      // Durable first: a refused write leaves the mirror untouched,\n'
+      '      // so there is no pre-image to restore over a newer value.\n'
+      '      await _persist(replacement);\n'
+      '    } on Object catch (error, stackTrace) {\n'
+      '      return Result<T?, AppFailure>.err(\n'
+      '        AppFailure.storage(\n'
+      '          message: '
+      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
+      "          code: 'store.cas.failed',\n"
+      '        ),\n'
+      '      );\n'
+      '    }\n'
+      '    _store.upsert<T>(_descriptor, replacement);\n'
+      '    _notify();\n'
+      '    return Result<T?, AppFailure>.ok(replacement);\n'
+      '  });\n'
+      '} on Object catch (error, stackTrace) {\n'
+      '  return Result<T?, AppFailure>.err(\n'
+      '    AppFailure.storage(\n'
+      '      message: '
+      "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
+      "      code: 'store.cas.failed',\n"
+      '    ),\n'
+      '  );\n'
+      '}';
+
+  /// The per-key mutation chain every mechanism-backed mutator of a key
+  /// (`upsert`, `patch`, `compareAndSet`, `delete`) runs through.
   ///
   /// A durable write suspends, and a mutation that suspends can be overtaken
   /// by a newer one for the same key: the older write then publishes over the
-  /// newer value. Chaining per principal key keeps each key's upserts and
-  /// patches in issue order without serializing unrelated keys.
+  /// newer value. Chaining per principal key keeps each key's mutations in
+  /// issue order without serializing unrelated keys; a bulk mutation is
+  /// ordered through [_serializedAll] instead.
   Method serializedMethod() => Method(
     (m) => m
       ..name = '_serialized'
       ..returns = refer('Future<R>')
       ..types.add(refer('R'))
       ..docs.add(
-        '/// Runs [body] after every upsert and patch already issued for [key]\n'
-        '/// settled.\n',
+        '/// Runs [body] after every mutation already issued for [key] (and\n'
+        '/// every bulk mutation) settled. A mutation issued on a disposed\n'
+        '/// adapter is refused.\n',
       )
       ..requiredParameters.addAll([
         Parameter(
@@ -562,6 +686,9 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
         ),
       ])
       ..body = Code(
+        'if (_disposed) {\n'
+        '  throw StateError(\'the adapter is disposed\');\n'
+        '}\n'
         'final String identity;\n'
         'try {\n'
         '  identity = zfaPrincipalKeyDigest(_descriptor, key);\n'
@@ -570,7 +697,10 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
         '  // mutation of it can ever be durable, so there is nothing to order.\n'
         '  return body();\n'
         '}\n'
-        'final previous = _mutations[identity] ?? Future<void>.value();\n'
+        'final previous = Future.wait<void>(<Future<void>>[\n'
+        '  _mutations[identity] ?? Future<void>.value(),\n'
+        '  _barrier,\n'
+        ']);\n'
         'final result = previous.then((_) => body());\n'
         'final tail = result.then<void>((_) {}, onError: (Object _) {});\n'
         '_mutations[identity] = tail;\n'
@@ -580,6 +710,89 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
         '  }\n'
         '}));\n'
         'return result;',
+      ),
+  );
+
+  /// The bulk mutation chain `batch` and `load` run through.
+  ///
+  /// They touch an arbitrary set of keys (a batch) or the whole mirror (a
+  /// load), so a per-key chain cannot order them: they wait for every
+  /// mutation already issued, and every later mutation waits for them.
+  Method serializedAllMethod() => Method(
+    (m) => m
+      ..name = '_serializedAll'
+      ..returns = refer('Future<R>')
+      ..types.add(refer('R'))
+      ..docs.add(
+        '/// Runs [body] after every mutation already issued settled, and\n'
+        '/// holds later mutations until it does.\n',
+      )
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'body'
+            ..type = refer('Future<R> Function()'),
+        ),
+      )
+      ..body = Code(
+        'if (_disposed) {\n'
+        '  throw StateError(\'the adapter is disposed\');\n'
+        '}\n'
+        'final previous = Future.wait<void>(<Future<void>>[\n'
+        '  _barrier,\n'
+        '  ..._mutations.values,\n'
+        ']);\n'
+        'final result = previous.then((_) => body());\n'
+        'final tail = result.then<void>((_) {}, onError: (Object _) {});\n'
+        '_barrier = tail;\n'
+        'unawaited(tail.whenComplete(() {\n'
+        '  if (identical(_barrier, tail)) {\n'
+        '    _barrier = Future<void>.value();\n'
+        '  }\n'
+        '}));\n'
+        'return result;',
+      ),
+  );
+
+  /// The reconciliation a mechanism-backed `patch` runs when the store did
+  /// not publish the row the durable write committed.
+  ///
+  /// The mirror is the authority: the row written for [written] is dropped,
+  /// and the entity the mirror holds under [key] (when there is one) is
+  /// written back. Best effort by design — the caller answers the failure it
+  /// already saw.
+  Method reconcileMethod() => Method(
+    (m) => m
+      ..name = '_reconcilePatch'
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..requiredParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'key'
+            ..type = refer('Object'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'written'
+            ..type = refer('T'),
+        ),
+      ])
+      ..docs.add(
+        '/// Makes the durable row agree with the mirror after a patch whose\n'
+        '/// publication did not match the row it wrote.\n',
+      )
+      ..body = Code(
+        'try {\n'
+        '  await _rows.erase(\n'
+        '    _descriptor.typeName,\n'
+        '    _descriptor.zfaPrincipalKeyOf(written),\n'
+        '  );\n'
+        '  final T? mirror = _store.read<T>(_descriptor, key);\n'
+        '  if (mirror != null) await _persist(mirror);\n'
+        '} on Object catch (_) {\n'
+        '  // Best effort: the caller answers the patch failure it saw.\n'
+        '}',
       ),
   );
 
