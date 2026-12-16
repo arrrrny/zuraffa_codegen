@@ -213,7 +213,7 @@ void main() {
   group('static name mappings', () {
     test('fieldName delegates to DartTypeNamer', () {
       expect(TypeMapper.fieldName('order_items'), 'orderItems');
-      expect(TypeMapper.fieldName('class'), r'_$class');
+      expect(TypeMapper.fieldName('class'), r'class$');
     });
 
     test('className delegates to DartTypeNamer', () {

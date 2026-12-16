@@ -6,8 +6,11 @@
 ///
 /// Reserved-word handling (documented escapes):
 /// - A field name that collides with a Dart keyword or built-in type
-///   identifier is prefixed with `_$` (e.g. `class` → `_$class`) — valid Dart
-///   that cannot collide with language constructs.
+///   identifier is suffixed with `$` (e.g. `class` → `class$`) — a PUBLIC
+///   identifier that cannot collide with language constructs, and cannot
+///   collide with another field name either: `$` is not a GraphQL name
+///   character. A `_$` prefix would be private, and zorphy cannot express a
+///   private field as a public constructor parameter (#818).
 /// - A class name that collides with a built-in Dart type name (in its
 ///   PascalCase rendering) is suffixed with `$` (e.g. `int` → `Int$`).
 library;
@@ -116,10 +119,10 @@ class DartTypeNamer {
   static bool isReserved(String word) => _reservedFieldWords.contains(word);
 
   /// Converts a GraphQL field name to a Dart field name (camelCase,
-  /// reserved words escaped with the documented `_$` prefix).
+  /// reserved words escaped with the documented `$` suffix).
   static String fieldName(String graphQLName) {
     final camel = _toCamelCase(graphQLName);
-    if (_reservedFieldWords.contains(camel)) return '_\$$camel';
+    if (_reservedFieldWords.contains(camel)) return '$camel\$';
     return camel;
   }
 

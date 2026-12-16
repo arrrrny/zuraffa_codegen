@@ -11,11 +11,16 @@ void main() {
       expect(DartTypeNamer.fieldName('name'), 'name');
     });
 
-    test('escapes Dart keywords and built-in type identifiers', () {
-      expect(DartTypeNamer.fieldName('class'), r'_$class');
-      expect(DartTypeNamer.fieldName('int'), r'_$int');
-      expect(DartTypeNamer.fieldName('void'), r'_$void');
-      expect(DartTypeNamer.fieldName('list'), r'_$list');
+    test('escapes Dart keywords and built-in type identifiers publicly', () {
+      expect(DartTypeNamer.fieldName('class'), r'class$');
+      expect(DartTypeNamer.fieldName('int'), r'int$');
+      expect(DartTypeNamer.fieldName('void'), r'void$');
+      expect(DartTypeNamer.fieldName('list'), r'list$');
+      // A reserved word never escapes into a private member: zorphy cannot
+      // express a private field as a public constructor parameter (#818).
+      for (final word in const ['in', 'required', 'is', 'get']) {
+        expect(DartTypeNamer.fieldName(word), isNot(startsWith('_')));
+      }
     });
   });
 
