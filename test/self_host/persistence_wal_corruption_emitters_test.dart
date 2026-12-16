@@ -1,0 +1,28 @@
+import 'package:test/test.dart';
+
+import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/persistence_wal_corruption_emitters.dart';
+
+/// Pairing test for [PersistenceWalCorruptionEmitters] (AGENTS.md rule 11).
+void main() {
+  const factory = PersistenceFactory();
+
+  test('the failure is a final exception type', () {
+    final corruption = factory.walCorruption();
+    expect(corruption.name, 'WalCorruption');
+    expect(corruption.implements.map((t) => t.symbol), contains('Exception'));
+  });
+
+  test('the failure is part of the emitted rows module', () {
+    expect(
+      factory
+          .emit(
+            coreVersion: '9.9.9',
+            mechanisms: [PersistenceMechanism.fileWal],
+          )
+          .singleWhere((op) => op.path == rowsModule)
+          .content,
+      contains('WalCorruption'),
+    );
+  });
+}

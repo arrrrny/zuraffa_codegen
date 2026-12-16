@@ -48,11 +48,24 @@
     <file>lib/src/self_host/flutter_navigation_support.dart</file>
     <file>lib/src/self_host/link_factory.dart</file>
     <file>lib/src/self_host/manifest_reader.dart</file>
+    <file>lib/src/self_host/persistence_adapter_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_mutation_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_stream_emitters.dart</file>
     <file>lib/src/self_host/persistence_factory.dart</file>
+    <file>lib/src/self_host/persistence_file_wal_rows_emitters.dart</file>
+    <file>lib/src/self_host/persistence_rows_seam_emitters.dart</file>
+    <file>lib/src/self_host/persistence_wal_corruption_emitters.dart</file>
     <file>lib/src/self_host/runtime_factory.dart</file>
     <file>lib/src/self_host/runtime_provider_emitters.dart</file>
     <file>lib/src/self_host/self_host_axes.dart</file>
     <file>lib/src/self_host/self_host_verifier.dart</file>
+    <file>lib/src/self_host/sync_coordinator_emitters.dart</file>
+    <file>lib/src/self_host/sync_emit_support.dart</file>
+    <file>lib/src/self_host/sync_graphql_emitters.dart</file>
+    <file>lib/src/self_host/sync_http_json_emitters.dart</file>
+    <file>lib/src/self_host/sync_http_json_support_emitters.dart</file>
+    <file>lib/src/self_host/sync_in_memory_emitters.dart</file>
+    <file>lib/src/self_host/sync_report_emitters.dart</file>
     <file>lib/src/self_host/sync_factory.dart</file>
     <file>lib/src/self_host/testing_factory.dart</file>
     <file>lib/src/self_host/zfa_layer_spec.dart</file>
