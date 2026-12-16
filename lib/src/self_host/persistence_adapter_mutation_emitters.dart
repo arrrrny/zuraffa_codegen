@@ -40,10 +40,12 @@ extension PersistenceAdapterMutationEmitters on PersistenceFactory {
               '}',
         PersistenceMechanism.sqlite || PersistenceMechanism.fileWal =>
           'try {\n'
-              '  await _rows.erase(_descriptor.typeName, key);\n'
-              '  final removed = _store.delete<T>(_descriptor, key);\n'
-              '  _notify();\n'
-              '  return Result<bool, AppFailure>.ok(removed);\n'
+              '  return await _serialized(key, () async {\n'
+              '    await _rows.erase(_descriptor.typeName, key);\n'
+              '    final removed = _store.delete<T>(_descriptor, key);\n'
+              '    _notify();\n'
+              '    return Result<bool, AppFailure>.ok(removed);\n'
+              '  });\n'
               '} on Object catch (error, stackTrace) {\n'
               '  return Result<bool, AppFailure>.err(\n'
               '    AppFailure.storage(\n'
@@ -63,8 +65,10 @@ extension PersistenceAdapterMutationEmitters on PersistenceFactory {
   /// every rejected operation — so an `Err` here means nothing was applied,
   /// and the caller never re-derives what the commit applied.
   /// A mechanism-backed adapter then flushes exactly the entries the commit
-  /// reports ([flushMethod]), which is why the answer is the commit's own
-  /// report and not a second read of the store.
+  /// reports, with the commit and the flush ordered as one bulk mutation
+  /// ([serializedAllMethod]): a batch touches an arbitrary set of keys, so it
+  /// cannot ride the per-key chain, and a patch of one of those keys landing
+  /// between the commit and the flush would leave disk and RAM disagreeing.
   ///
   /// Both throws fold into a typed `Result.err`: a callback that throws before
   /// committing (the store discards its staging and rethrows what it caught)
@@ -91,36 +95,42 @@ extension PersistenceAdapterMutationEmitters on PersistenceFactory {
         ),
       )
       ..body = Code(
-        'final Result<ZfaStoreMutation, AppFailure> applied;\n'
-        'try {\n'
-        '  applied = _store.batchResult(mutations);\n'
-        '} on Object catch (error, stackTrace) {\n'
-        '  return Result<ZfaStoreMutation, AppFailure>.err(\n'
-        '    AppFailure.storage(\n'
-        '      message: \'batch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
-        '      code: \'store.batch.failed\',\n'
-        '    ),\n'
-        '  );\n'
-        '}\n'
-        'switch (applied) {\n'
-        '  case Err(: final failure):\n'
-        '    return Result<ZfaStoreMutation, AppFailure>.err(failure);\n'
-        '  case Ok(: final value):\n'
-        '${mechanism == PersistenceMechanism.inMemory ? '' : _flushBatchBlock}'
-        '    _notify();\n'
-        '    return Result<ZfaStoreMutation, AppFailure>.ok(value);\n'
-        '}',
+        mechanism == PersistenceMechanism.inMemory
+            ? _inMemoryBatchBody
+            : _persistentBatchBody,
       ),
   );
 
-  /// The durable-write half of `batch`: the entries the commit reports, written
-  /// through the rows driver in the order the batch applied them.
-  ///
-  /// Kept as a named seam so the emitted `Ok` arm wraps the write once, in the
-  /// same `try`/`catch` shape `upsert` and `patch` use.
-  static const String _flushBatchBlock =
+  /// The `batch` body of the in-memory adapter: the store commit is the whole
+  /// operation, and it is already atomic.
+  static const String _inMemoryBatchBody =
+      'final Result<ZfaStoreMutation, AppFailure> applied;\n'
+      'try {\n'
+      '  applied = _store.batchResult(mutations);\n'
+      '} on Object catch (error, stackTrace) {\n'
+      '  return Result<ZfaStoreMutation, AppFailure>.err(\n'
+      '    AppFailure.storage(\n'
+      '      message: \'batch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+      '      code: \'store.batch.failed\',\n'
+      '    ),\n'
+      '  );\n'
+      '}\n'
+      'switch (applied) {\n'
+      '  case Err(: final failure):\n'
+      '    return Result<ZfaStoreMutation, AppFailure>.err(failure);\n'
+      '  case Ok(: final value):\n'
+      '    _notify();\n'
+      '    return Result<ZfaStoreMutation, AppFailure>.ok(value);\n'
+      '}';
+
+  /// The `batch` body of a mechanism-backed adapter: the commit and the
+  /// durable flush of exactly what it applied, as one bulk mutation.
+  static const String _persistentBatchBody =
+      'try {\n'
+      '  return await _serializedAll(() async {\n'
+      '    final Result<ZfaStoreMutation, AppFailure> applied;\n'
       '    try {\n'
-      '      await _flush(value);\n'
+      '      applied = _store.batchResult(mutations);\n'
       '    } on Object catch (error, stackTrace) {\n'
       '      return Result<ZfaStoreMutation, AppFailure>.err(\n'
       '        AppFailure.storage(\n'
@@ -128,7 +138,33 @@ extension PersistenceAdapterMutationEmitters on PersistenceFactory {
       '          code: \'store.batch.failed\',\n'
       '        ),\n'
       '      );\n'
-      '    }\n';
+      '    }\n'
+      '    switch (applied) {\n'
+      '      case Err(: final failure):\n'
+      '        return Result<ZfaStoreMutation, AppFailure>.err(failure);\n'
+      '      case Ok(: final value):\n'
+      '        try {\n'
+      '          await _flush(value);\n'
+      '        } on Object catch (error, stackTrace) {\n'
+      '          return Result<ZfaStoreMutation, AppFailure>.err(\n'
+      '            AppFailure.storage(\n'
+      '              message: \'batch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+      '              code: \'store.batch.failed\',\n'
+      '            ),\n'
+      '          );\n'
+      '        }\n'
+      '        _notify();\n'
+      '        return Result<ZfaStoreMutation, AppFailure>.ok(value);\n'
+      '    }\n'
+      '  });\n'
+      '} on Object catch (error, stackTrace) {\n'
+      '  return Result<ZfaStoreMutation, AppFailure>.err(\n'
+      '    AppFailure.storage(\n'
+      '      message: \'batch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+      '      code: \'store.batch.failed\',\n'
+      '    ),\n'
+      '  );\n'
+      '}';
 
   /// The flush a mechanism-backed `batch` runs after the commit: one rows write
   /// per applied entry, resolved through the store's own registry so a batch
