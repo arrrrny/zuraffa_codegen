@@ -22,7 +22,10 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
           (f) => f
             ..name = '_overlayUpdates'
             ..modifier = FieldModifier.final$
-            ..type = refer('StreamController<Map<String, String>>'),
+            ..type = refer('StreamController<Map<String, String>>')
+            ..assignment = Code(
+              'StreamController<Map<String, String>>.broadcast()',
+            ),
         ),
       ])
       ..constructors.add(
@@ -35,27 +38,21 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
                   ..type = refer('Map<String, String>'),
               ),
             )
-            ..initializers.addAll([
-              refer('_messages').assign(refer('messages')).code,
-              refer('_overlayUpdates')
-                  .assign(
-                    refer('StreamController<Map<String, String>>.broadcast')
-                        .call([]),
-                  )
-                  .code,
-            ]),
+            ..initializers.add(
+              Code('_messages = <String, String>{...messages}'),
+            ),
         ),
       )
       ..methods.addAll([
         capabilityMethod(
           'activeLocale',
-          'return \'en\';',
+          "return 'en';",
           returnType: 'String',
           getter: true,
         ),
         capabilityMethod(
           'defaultLocale',
-          'return \'en\';',
+          "return 'en';",
           returnType: 'String',
           getter: true,
           override: false,
@@ -99,23 +96,36 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
           override: false,
         ),
         capabilityMethod(
+          'overlayUpdates',
+          r'return _overlayUpdates.stream;',
+          returnType: 'Stream<Map<String, String>>',
+          getter: true,
+        ),
+        capabilityMethod(
           't',
-          'return _messages[key] ?? key;',
+          r'return _interpolate(_messages[key] ?? key, params);',
           returnType: 'String',
           params: [(name: 'key', type: 'String')],
           optionalParams: [(name: 'params', type: 'Map<String, Object?>?')],
         ),
         capabilityMethod(
           'resolve',
-          'return _messages[key];',
+          r'return _messages[key];',
           returnType: 'String?',
           params: [(name: 'key', type: 'String')],
           override: false,
         ),
         capabilityMethod(
           'plural',
-          'return t(count == 1 ? \'\$key.one\' : \'\$key.other\', '
-              '<String, Object?>{...?params, \'count\': count});',
+          r'''final category = _pluralCategory(count);
+final template = _messages['$key.$category'] ??
+    _messages['$key.other'] ??
+    _messages[key] ??
+    key;
+return _interpolate(
+  template,
+  <String, Object?>{...?params, 'count': count},
+);''',
           returnType: 'String',
           params: [(name: 'key', type: 'String'), (name: 'count', type: 'num')],
           optionalParams: [(name: 'params', type: 'Map<String, Object?>?')],
@@ -123,18 +133,33 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
         ),
         capabilityMethod(
           'applyOverlay',
-          '_messages.addAll(messages);\n'
-              '_overlayUpdates.add(Map<String, String>.unmodifiable(messages));',
+          r'''_messages.addAll(messages);
+_overlayUpdates.add(Map<String, String>.unmodifiable(messages));''',
           returnType: 'Future<void>',
           params: [(name: 'messages', type: 'Map<String, String>')],
           modifier: MethodModifier.async,
           override: false,
         ),
         capabilityMethod(
-          'overlayUpdates',
-          'return _overlayUpdates.stream;',
-          returnType: 'Stream<Map<String, String>>',
-          getter: true,
+          '_interpolate',
+          r'''var result = template;
+for (final entry in (params ?? const <String, Object?>{}).entries) {
+  result = result.replaceAll('{${entry.key}}', '${entry.value}');
+}
+return result;''',
+          returnType: 'String',
+          params: [
+            (name: 'template', type: 'String'),
+            (name: 'params', type: 'Map<String, Object?>?'),
+          ],
+          override: false,
+        ),
+        capabilityMethod(
+          '_pluralCategory',
+          r'''if (count == 1) return 'one';
+return 'other';''',
+          returnType: 'String',
+          params: [(name: 'count', type: 'num')],
           override: false,
         ),
       ]);

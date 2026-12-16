@@ -210,22 +210,20 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 
 /// Layer 3 `MapI18nProvider` capability provider (ZCG-011).
 ///
-/// [t] accepts [params] for interface parity but does not
-/// interpolate it; this minimal map double returns the raw
-/// template (or [key] when unmapped).
-///
-/// [plural] reads a `<key>.one` / `<key>.other` entry (the two
-/// CLDR categories `en` and `tr` use) and falls back to `other`.
-/// [applyOverlay] merges an OTA catalog into the messages and
-/// publishes it on [overlayUpdates].
+/// [messages] seeds the base catalog and is copied, never held
+/// by reference. [t] interpolates `{name}` placeholders from
+/// [params]; [plural] selects the CLDR category template
+/// `<key>.<category>` (falling back to `<key>.other`, then
+/// [key]); [applyOverlay] merges an OTA patch into the catalog
+/// and publishes it on [overlayUpdates].
 final class MapI18nProvider implements I18nService {
   MapI18nProvider(Map<String, String> messages)
-    : _messages = messages,
-      _overlayUpdates = StreamController<Map<String, String>>.broadcast();
+    : _messages = <String, String>{...messages};
 
   final Map<String, String> _messages;
 
-  final StreamController<Map<String, String>> _overlayUpdates;
+  final StreamController<Map<String, String>> _overlayUpdates =
+      StreamController<Map<String, String>>.broadcast();
 
   @override
   String get activeLocale {
@@ -269,8 +267,13 @@ final class MapI18nProvider implements I18nService {
   }
 
   @override
+  Stream<Map<String, String>> get overlayUpdates {
+    return _overlayUpdates.stream;
+  }
+
+  @override
   String t(String key, [Map<String, Object?>? params]) {
-    return _messages[key] ?? key;
+    return _interpolate(_messages[key] ?? key, params);
   }
 
   String? resolve(String key) {
@@ -278,7 +281,13 @@ final class MapI18nProvider implements I18nService {
   }
 
   String plural(String key, num count, [Map<String, Object?>? params]) {
-    return t(count == 1 ? '$key.one' : '$key.other', <String, Object?>{
+    final category = _pluralCategory(count);
+    final template =
+        _messages['$key.$category'] ??
+        _messages['$key.other'] ??
+        _messages[key] ??
+        key;
+    return _interpolate(template, <String, Object?>{
       ...?params,
       'count': count,
     });
@@ -289,8 +298,17 @@ final class MapI18nProvider implements I18nService {
     _overlayUpdates.add(Map<String, String>.unmodifiable(messages));
   }
 
-  Stream<Map<String, String>> get overlayUpdates {
-    return _overlayUpdates.stream;
+  String _interpolate(String template, Map<String, Object?>? params) {
+    var result = template;
+    for (final entry in (params ?? const <String, Object?>{}).entries) {
+      result = result.replaceAll('{${entry.key}}', '${entry.value}');
+    }
+    return result;
+  }
+
+  String _pluralCategory(num count) {
+    if (count == 1) return 'one';
+    return 'other';
   }
 }
 ''',

@@ -49,6 +49,7 @@ import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.
 import 'package:zuraffa_codegen/src/self_host/link_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/runtime_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
@@ -132,6 +133,9 @@ final class ZuraffaPackageEmitter {
     }
     if (axes.contains(SelfHostAxis.sync)) {
       _addAll(files, const SyncFactory().emit(coreVersion: coreVersion));
+    }
+    if (axes.contains(SelfHostAxis.runtime)) {
+      _addAll(files, const RuntimeFactory().emit(coreVersion: coreVersion));
     }
 
     files['lib/src/version.dart'] = _version(manifest);

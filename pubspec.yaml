@@ -34,7 +34,7 @@ dependencies:
   # compile against.
   # The floor is still dev.18 — that is what first carried the seams the
   # emitted code names — but the pin tracks the fleet's published line.
-  zuraffa_core: ^8.0.0-dev.40
+  zuraffa_core: ^8.0.0-dev.41
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0
@@ -80,6 +80,9 @@ dev_dependencies:
   # the real `zuraffa` API, so the Layer 3 runtime is a test-time fixture only —
   # never a `dependencies` entry (test/no_zuraffa_import_test.dart holds that
   # line). Hosted, because a git source cannot be published.
+  # Held at 8.0.0-dev.40: zuraffa 8.0.0-dev.41 is not published yet while
+  # zuraffa_core 8.0.0-dev.41 is; _heldFacadeVersions in
+  # test/release/facade_lock_line_test.dart records the deliberate hold.
   zuraffa: ^8.0.0-dev.40
   # The GraphQL runtime the generated operations/datasources target, resolved
   # by the GraphQL compiles-clean gate. Test-time only, like `zuraffa`.

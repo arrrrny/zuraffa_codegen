@@ -296,14 +296,12 @@ final class CapabilityFactory {
     CapabilityProvider.mapI18n =>
       '\n'
           '///\n'
-          '/// [t] accepts [params] for interface parity but does not\n'
-          '/// interpolate it; this minimal map double returns the raw\n'
-          '/// template (or [key] when unmapped).\n'
-          '///\n'
-          '/// [plural] reads a `<key>.one` / `<key>.other` entry (the two\n'
-          '/// CLDR categories `en` and `tr` use) and falls back to `other`.\n'
-          '/// [applyOverlay] merges an OTA catalog into the messages and\n'
-          '/// publishes it on [overlayUpdates].',
+          '/// [messages] seeds the base catalog and is copied, never held\n'
+          '/// by reference. [t] interpolates `{name}` placeholders from\n'
+          '/// [params]; [plural] selects the CLDR category template\n'
+          '/// `<key>.<category>` (falling back to `<key>.other`, then\n'
+          '/// [key]); [applyOverlay] merges an OTA patch into the catalog\n'
+          '/// and publishes it on [overlayUpdates].',
     CapabilityProvider.persistedSession =>
       '\n'
           '///\n'
