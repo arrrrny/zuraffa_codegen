@@ -37,6 +37,7 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 
 import 'package:zuraffa_codegen/src/self_host/capability_clock_identity_members.dart';
+import 'package:zuraffa_codegen/src/self_host/capability_key_value_store_members.dart';
 import 'package:zuraffa_codegen/src/self_host/capability_session_store_members.dart';
 
 /// The twelve capability providers Layer 3 emits.
