@@ -6,6 +6,7 @@ lib/src/make/plugin_from_step.dart	1711
 lib/src/plugins/agent_tools/agent_tools_plugin.dart	822
 lib/src/plugins/browser_rpc/browser_rpc_plugin.dart	2072
 lib/src/proof/boundary_hygiene_auditor.dart	1558
+lib/src/self_host/persistence_adapter_emitters.dart	808
 lib/src/self_host/testing_factory.dart	2049
 lib/src/self_host/zuraffa_package_emitter.dart	938
 lib/tdd_verify.dart	960

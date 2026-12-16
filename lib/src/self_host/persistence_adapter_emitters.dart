@@ -687,7 +687,10 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
       ])
       ..body = Code(
         'if (_disposed) {\n'
-        '  throw StateError(\'the adapter is disposed\');\n'
+        '  throw ZfaMisuseError(\n'
+        "    'the adapter is disposed',\n"
+        "    fixHint: 'dispose the adapter after its last mutation, then open a new one',\n"
+        '  );\n'
         '}\n'
         'final String identity;\n'
         'try {\n'
@@ -736,7 +739,10 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
       )
       ..body = Code(
         'if (_disposed) {\n'
-        '  throw StateError(\'the adapter is disposed\');\n'
+        '  throw ZfaMisuseError(\n'
+        "    'the adapter is disposed',\n"
+        "    fixHint: 'dispose the adapter after its last mutation, then open a new one',\n"
+        '  );\n'
         '}\n'
         'final previous = Future.wait<void>(<Future<void>>[\n'
         '  _barrier,\n'
