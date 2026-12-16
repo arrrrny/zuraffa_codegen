@@ -90,7 +90,14 @@ void main() {
           reason: path,
         );
       }
-      expect(out.toString(), contains('wrote 9 files'));
+      // Derive the count from the plan the command printed: a hardcoded
+      // number goes stale every time the composition gains a file (#821).
+      final planned = out
+          .toString()
+          .split('\n')
+          .where((line) => line.startsWith('  '))
+          .length;
+      expect(out.toString(), contains('wrote $planned files'));
     });
 
     test('refuses to overwrite existing files without --force', () async {

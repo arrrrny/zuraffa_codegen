@@ -10,6 +10,7 @@ import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/plugins/di/di_plugin.dart';
 
+import '../support/emitted_facade_gate.dart';
 import '../support/zuraffa_core_gate.dart';
 
 /// Compiles-clean gate for the application composition emitter (AGENTS.md
@@ -59,23 +60,6 @@ void main() {
       target.writeAsStringSync(operation.content!);
     }
     await _writeDiComposition(project);
-
-    // Resolve the emitted `zuraffa` / `zuraffa_core` constraints against the
-    // line this generator resolved, never the registry: a release commit bumps
-    // the package version before the line is hosted, and this gate must still
-    // measure the emitted code (issue #405).
-    final roots = resolvedLayerLineRoots();
-    if (roots == null) {
-      fail(
-        'zuraffa / zuraffa_core not resolvable from package_config.json — the '
-        'compiles-clean gate must actually run, not skip',
-      );
-    }
-    overrideLayerLine(
-      project,
-      zuraffaRoot: roots.zuraffa,
-      zuraffaCoreRoot: roots.zuraffaCore,
-    );
 
     _expectClean(
       project,
@@ -468,6 +452,11 @@ void _expectClean(
   // resolve floats to the newest hosted prerelease while the emission above is
   // stamped for the kernel in this checkout. Two kernels, one emitted tree, and
   // the analyzer reports the difference as undefined types (issue #405).
+  //
+  // The facade is emitted from THIS checkout rather than taken from pub: the
+  // hosted facade may trail the kernel line it is resolved beside (a held
+  // facade, zuraffa#2468), and a compiles-clean gate measures the generator,
+  // not the last release (AGENTS.md rule 15).
   final roots = resolvedLayerLineRoots();
   if (roots == null) {
     fail(
@@ -475,9 +464,20 @@ void _expectClean(
       'compiles-clean gate must actually run, not skip',
     );
   }
+  final facadeWorkspace = Directory.systemTemp.createTempSync(
+    'zcg_app_facade_',
+  );
+  addTearDown(() {
+    if (facadeWorkspace.existsSync())
+      facadeWorkspace.deleteSync(recursive: true);
+  });
+  final emitted = emitFacade(
+    workspace: facadeWorkspace,
+    coreRoot: roots.zuraffaCore,
+  );
   overrideLayerLine(
     project,
-    zuraffaRoot: roots.zuraffa,
+    zuraffaRoot: emitted.facade,
     zuraffaCoreRoot: roots.zuraffaCore,
   );
 
