@@ -88,13 +88,17 @@ Parameter navNamedDefault(String name, Reference type, Code value) =>
     });
 
 /// A named parameter [name] of [type] with an inline default [value].
-Parameter navNamedValue(String name, Reference type, Code value) => Parameter(
-  (p) => p
-    ..name = name
-    ..named = true
-    ..type = type
-    ..defaultTo = value,
-);
+///
+/// A nullable parameter whose default is `null` passes no [value]: the default
+/// is already null, and writing it emits `String? tabId = null`, which
+/// `dart analyze` reports as `avoid_init_to_null` in generated output.
+Parameter navNamedValue(String name, Reference type, [Code? value]) =>
+    Parameter((p) {
+      p.name = name;
+      p.named = true;
+      p.type = type;
+      if (value != null) p.defaultTo = value;
+    });
 
 /// A field named [name] of [type].
 Field navField(

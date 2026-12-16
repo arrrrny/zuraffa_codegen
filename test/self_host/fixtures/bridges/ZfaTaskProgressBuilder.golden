@@ -47,7 +47,7 @@ final class ZfaTaskProgressBuilder extends StatefulWidget {
     super.key,
     required this.storage,
     required this.builder,
-    Duration this.interval = const Duration(seconds: 2),
+    this.interval = const Duration(seconds: 2),
   });
 
   final ZfaTaskStorage storage;

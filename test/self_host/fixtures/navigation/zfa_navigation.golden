@@ -496,8 +496,8 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
   Future<Result<void, AppFailure>> goNamedScoped(
     String name, {
     String windowId = 'main',
-    String? tabId = null,
-    String? profileId = null,
+    String? tabId,
+    String? profileId,
     Map<String, String> pathParameters = const <String, String>{},
     Map<String, String> queryParameters = const <String, String>{},
     required ZfaContext context,

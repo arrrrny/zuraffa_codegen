@@ -43,6 +43,12 @@ void main() {
       );
     });
 
+    test('the poll interval is an untyped initializing formal', () {
+      final source = emit('ZfaTaskProgressBuilder');
+      expect(source, isNot(contains('Duration this.interval')));
+      expect(source, contains('this.interval = const Duration(seconds: 2)'));
+    });
+
     test('the reaction listener dispatches its intents', () {
       final source = emit('ZfaReactionListener');
       expect(
