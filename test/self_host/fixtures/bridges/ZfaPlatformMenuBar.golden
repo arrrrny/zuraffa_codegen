@@ -6,7 +6,7 @@ final class ZfaMenuEntry {
     required this.label,
     this.shortcut,
     this.onSelected,
-    List<ZfaMenuEntry> this.items = const <ZfaMenuEntry>[],
+    this.items = const <ZfaMenuEntry>[],
   });
 
   final String label;
