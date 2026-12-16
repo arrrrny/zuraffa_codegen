@@ -261,8 +261,8 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
       _notify();
       return Result<T?, AppFailure>.ok(replacement);
     } on Object catch (error, stackTrace) {
-      // Restore the pre-image: RAM must never hold a change the
-      // durable write refused.
+      // Restore the pre-image: RAM must never hold a change the write
+      // refused. Nothing can interleave here, so the pre-image is exact.
       if (current == null) {
         _store.delete<T>(_descriptor, key);
       } else {
@@ -596,6 +596,18 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         );
         expect(
           content,
+          matches(
+            RegExp(
+              r'_serialized\(key, \(\) async \{\s*'
+              r'await _rows\.erase\(_descriptor\.typeName, key\);',
+            ),
+          ),
+          reason:
+              '${op.path} must order a delete with the mutations of the same '
+              'key (issue #826)',
+        );
+        expect(
+          content,
           contains('await _persist(next);'),
           reason: '${op.path} must persist the patched entity',
         );
@@ -605,6 +617,27 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
           reason:
               '${op.path} must serialize the patch against other mutations of '
               'the same key (issue #826)',
+        );
+        expect(
+          content,
+          isNot(contains('published ?? next')),
+          reason:
+              '${op.path} must not report [next] as published when the store '
+              'published something else (or nothing)',
+        );
+        expect(
+          content,
+          contains('if (published == null)'),
+          reason:
+              '${op.path} must answer notFound when the mirror lost the entity '
+              'under the durable write',
+        );
+        expect(
+          content,
+          contains('_reconcilePatch(key, next);'),
+          reason:
+              '${op.path} must reconcile the committed row to the mirror when '
+              'the patch did not publish what it wrote',
         );
         expect(
           content,
@@ -625,6 +658,20 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
           content,
           contains('Future<void> dispose()'),
           reason: '${op.path} must expose the one method a container needs',
+        );
+        expect(
+          content,
+          contains('_mutations.clear();'),
+          reason:
+              '${op.path} dispose must release the mutation chain it settled, '
+              'or a settled entry pins its future forever',
+        );
+        expect(
+          content,
+          contains('_disposed = true;'),
+          reason:
+              '${op.path} dispose must refuse later mutations instead of '
+              'writing to a disposed adapter',
         );
       }
     });
@@ -677,6 +724,13 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         );
         expect(
           op.content,
+          contains('_serializedAll(() async {'),
+          reason:
+              '${op.path} must order the batch commit and its flush as one '
+              'bulk mutation, so no key mutation interleaves between them',
+        );
+        expect(
+          op.content,
           contains('_store.registry.require(entry.typeName).toWire(entity),'),
           reason:
               '${op.path} must encode each entry through the descriptor its '
@@ -712,6 +766,44 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
               '${op.path} must implement ZfaStoreAdapter.compareAndSet — the '
               'kernel member a claim mutation needs',
         );
+        expect(
+          content,
+          contains('if (!predicate(current)) {'),
+          reason: '${op.path} must consult the predicate before building',
+        );
+        expect(
+          content,
+          contains("code: 'store.cas.key'"),
+          reason:
+              '${op.path} must refuse a replacement keyed elsewhere, the '
+              'kernel contract',
+        );
+        if (_isPersistentAdapter(op.path)) {
+          expect(
+            content,
+            contains('_serialized(key, () async {'),
+            reason:
+                '${op.path} must order the compare-and-set with every other '
+                'mutation of the same key',
+          );
+          expect(
+            content.indexOf('await _persist(replacement);'),
+            lessThan(
+              content.indexOf('_store.upsert<T>(_descriptor, replacement);'),
+            ),
+            reason:
+                '${op.path} must mirror the replacement durably BEFORE '
+                'publishing it, so a refused write has nothing to restore',
+          );
+          expect(
+            content,
+            isNot(contains('_store.upsert<T>(_descriptor, current);')),
+            reason:
+                '${op.path} must never restore an unconditional pre-image '
+                'over a newer write',
+          );
+          continue;
+        }
         // The atomic section: the read, the predicate, the builder and the
         // in-memory write carry no await between them, or two racing claims
         // could both observe the same current value.
@@ -725,33 +817,6 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
           reason:
               '${op.path} must not suspend between the read, the check and '
               'the write',
-        );
-        expect(
-          content,
-          contains('if (!predicate(current)) {'),
-          reason: '${op.path} must consult the predicate before building',
-        );
-        expect(
-          content,
-          contains("code: 'store.cas.key'"),
-          reason:
-              '${op.path} must refuse a replacement keyed elsewhere, the '
-              'kernel contract',
-        );
-      }
-      for (final op in ops) {
-        if (!_isPersistentAdapter(op.path)) continue;
-        expect(
-          op.content,
-          contains('await _persist(replacement);'),
-          reason: '${op.path} must persist the replacement it applied',
-        );
-        expect(
-          op.content,
-          contains('_store.upsert<T>(_descriptor, current);'),
-          reason:
-              '${op.path} must restore the pre-image when the durable write '
-              'fails',
         );
       }
     });
