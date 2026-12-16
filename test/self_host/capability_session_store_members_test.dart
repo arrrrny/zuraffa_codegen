@@ -51,9 +51,17 @@ void main() {
       expect(source, contains('_tokens = <String, Object?>{...tokens}'));
       expect(source, contains('_store = store'));
       expect(source, contains('Object? read(String key)'));
-      expect(source, contains('Future<void> hydrate() async'));
+      expect(source, contains('Future<void> hydrate() {'));
       expect(source, contains('Future<void> _persist('));
       expect(source, contains('Future<void> _clearStore('));
+      // One serialized chain orders write, clear and hydrate; a clear folds
+      // in pending writes and retained tombstones; rejections are recorded.
+      expect(source, contains('Future<void> _queue = Future<void>.value();'));
+      expect(source, contains('Future<void> _enqueue('));
+      expect(source, contains('.._pendingWrites,'));
+      expect(source, contains('.._failedTombstones,'));
+      expect(source, contains('AppFailure? takeFailure()'));
+      expect(source, contains('Future<void> get settled'));
     });
 
     test('inMemoryKeyValueStore answers Results and exposes signals', () {

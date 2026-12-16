@@ -205,6 +205,60 @@ return 'other';''',
             ..modifier = FieldModifier.final$
             ..type = refer('KeyValueStore?'),
         ),
+        Field(
+          (f) => f
+            ..name = '_queue'
+            ..type = refer('Future<void>')
+            ..assignment = Code('Future<void>.value()')
+            ..docs.addAll([
+              '/// The tail of the serialized store chain: [write], [clear]',
+              '/// and [hydrate] append to it and settle in call order, so an',
+              '/// earlier operation can never publish or tombstone after a',
+              '/// later one.',
+            ]),
+        ),
+        Field(
+          (f) => f
+            ..name = '_pendingWrites'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Set<String>')
+            ..assignment = Code('<String>{}')
+            ..docs.addAll([
+              '/// Keys with a queued write that has not settled: [clear]',
+              '/// tombstones them too, since the snapshot no longer holds',
+              '/// them.',
+            ]),
+        ),
+        Field(
+          (f) => f
+            ..name = '_failedTombstones'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Set<String>')
+            ..assignment = Code('<String>{}')
+            ..docs.addAll([
+              '/// Tombstones the store rejected, kept independently of the',
+              '/// snapshot: the next [clear] retries them and they cannot',
+              '/// hydrate back.',
+            ]),
+        ),
+        Field(
+          (f) => f
+            ..name = '_generation'
+            ..type = refer('int')
+            ..assignment = Code('0')
+            ..docs.addAll([
+              '/// Bumped by every [clear]: a write issued before it must',
+              '/// not publish into the cleared snapshot when it settles.',
+            ]),
+        ),
+        Field(
+          (f) => f
+            ..name = '_failure'
+            ..type = refer('AppFailure?')
+            ..docs.add(
+              '/// The first store rejection since it was last taken.',
+            ),
+        ),
       ])
       ..constructors.add(
         Constructor(
@@ -231,16 +285,134 @@ return 'other';''',
       ..methods.addAll([
         ...capabilitySessionMethods(persist: true),
         capabilityMethod(
+          'takeFailure',
+          'final failure = _failure;\n'
+              '_failure = null;\n'
+              'return failure;',
+          returnType: 'AppFailure?',
+          override: false,
+          docs: [
+            '/// The first store rejection since it was last taken, or',
+            '/// `null`.',
+            '///',
+            '/// [write] and [clear] answer `void` by contract, so a',
+            '/// rejected durable mutation has no return channel of its',
+            '/// own: it is recorded here instead of being dropped. The',
+            '/// queue keeps running past a rejection, so taking one never',
+            '/// unblocks the next mutation.',
+          ],
+        ),
+        capabilityMethod(
+          'settled',
+          'return _queue;',
+          returnType: 'Future<void>',
+          getter: true,
+          override: false,
+          docs: [
+            '/// Completes when every mutation queued so far has settled.',
+            '///',
+            '/// The chain never fails: a rejected mutation is recorded',
+            '/// for [takeFailure] and the next queued one still runs.',
+          ],
+        ),
+        capabilityMethod(
+          'hydrate',
+          'final store = _store;\n'
+              'if (store == null) {\n'
+              '  return Future<void>.value();\n'
+              '}\n'
+              'return _enqueue(() => _hydrate(store));',
+          returnType: 'Future<void>',
+          override: false,
+          docs: [
+            '/// Reloads every key the snapshot knows from [store].',
+            '///',
+            '/// Queued behind the mutations that preceded it, so a',
+            '/// concurrent [clear] cannot be undone by a stale read.',
+            '/// [KeyValueStore] cannot list keys, so a persisted key',
+            '/// absent from the seed (and never written since) cannot be',
+            '/// discovered here. `Ok(null)` is a tombstone, not a value:',
+            '/// it removes the key instead of overwriting a seed with',
+            '/// `null`.',
+          ],
+        ),
+        capabilityMethod(
+          '_hydrate',
+          'for (final key in _tokens.keys.toList()) {\n'
+              '  final result = await store.read(key);\n'
+              '  final failure = result.errorOrNull;\n'
+              '  if (failure != null) {\n'
+              '    _record(failure, StackTrace.current);\n'
+              '    continue;\n'
+              '  }\n'
+              '  final value = result.valueOrNull;\n'
+              '  if (value == null) {\n'
+              '    _tokens.remove(key);\n'
+              '  } else {\n'
+              '    _tokens[key] = value;\n'
+              '  }\n'
+              '}',
+          returnType: 'Future<void>',
+          params: [(name: 'store', type: 'KeyValueStore')],
+          override: false,
+          modifier: MethodModifier.async,
+        ),
+        capabilityMethod(
+          '_enqueue',
+          'final next = _queue.then((_) => operation());\n'
+              '_queue = next.catchError((Object error, StackTrace stackTrace) {\n'
+              '  _record(error, stackTrace);\n'
+              '});\n'
+              'return next;',
+          returnType: 'Future<void>',
+          params: [(name: 'operation', type: 'Future<void> Function()')],
+          override: false,
+          docs: [
+            '/// Appends [operation] to the serialized chain.',
+            '///',
+            "/// The returned future is the operation's own, so [hydrate]",
+            '/// can await it; the chain keeps a handled copy, so a',
+            '/// rejection is recorded instead of becoming an unhandled',
+            '/// async error.',
+          ],
+        ),
+        capabilityMethod(
+          '_record',
+          '_failure ??= error is AppFailure\n'
+              '    ? error\n'
+              '    : AppFailure.from(error, stackTrace);',
+          returnType: 'void',
+          params: [
+            (name: 'error', type: 'Object'),
+            (name: 'stackTrace', type: 'StackTrace'),
+          ],
+          override: false,
+          docs: [
+            '/// Records the first rejection of the chain.',
+            '///',
+            '/// A raw exception crossing the store seam is normalized',
+            '/// through [AppFailure.from], the same as a typed rejection.',
+          ],
+        ),
+        capabilityMethod(
           '_persist',
-          'final result = await store.write(key, value);\n'
-              'if (result.isOk) {\n'
-              '  _tokens[key] = value;\n'
+          'try {\n'
+              '  final result = await store.write(key, value);\n'
+              '  final failure = result.errorOrNull;\n'
+              '  if (failure != null) {\n'
+              '    _record(failure, StackTrace.current);\n'
+              '  } else if (generation == _generation) {\n'
+              '    _tokens[key] = value;\n'
+              '  }\n'
+              '} finally {\n'
+              '  _pendingWrites.remove(key);\n'
               '}',
           returnType: 'Future<void>',
           params: [
             (name: 'store', type: 'KeyValueStore'),
             (name: 'key', type: 'String'),
             (name: 'value', type: 'Object?'),
+            (name: 'generation', type: 'int'),
           ],
           override: false,
           modifier: MethodModifier.async,
@@ -249,13 +421,28 @@ return 'other';''',
             '///',
             '/// A rejected durable write leaves [read] at the previous',
             '/// value, so a failed persist is never mistaken for a',
-            '/// successful one.',
+            '/// successful one; the rejection is recorded for',
+            '/// [takeFailure]. A write a [clear] superseded does not',
+            '/// publish, so a cleared value cannot come back in memory.',
+            '/// The key leaves [_pendingWrites] either way.',
           ],
         ),
         capabilityMethod(
           '_clearStore',
           'for (final key in keys) {\n'
-              '  await store.write(key, null);\n'
+              '  try {\n'
+              '    final result = await store.write(key, null);\n'
+              '    final failure = result.errorOrNull;\n'
+              '    if (failure == null) {\n'
+              '      _failedTombstones.remove(key);\n'
+              '    } else {\n'
+              '      _failedTombstones.add(key);\n'
+              '      _record(failure, StackTrace.current);\n'
+              '    }\n'
+              '  } on Object catch (error, stackTrace) {\n'
+              '    _failedTombstones.add(key);\n'
+              '    _record(error, stackTrace);\n'
+              '  }\n'
               '}',
           returnType: 'Future<void>',
           params: [
@@ -268,39 +455,11 @@ return 'other';''',
             '/// Retires [keys] from [store] with a `null` tombstone.',
             '///',
             '/// [KeyValueStore] has no delete, so a `null` write is the',
-            '/// tombstone [hydrate] reads as absent. The writes are',
-            '/// sequenced, never dropped: each is awaited before the next.',
-          ],
-        ),
-        capabilityMethod(
-          'hydrate',
-          'final store = _store;\n'
-              'if (store == null) {\n'
-              '  return;\n'
-              '}\n'
-              'for (final key in _tokens.keys.toList()) {\n'
-              '  final result = await store.read(key);\n'
-              '  if (result.isErr) {\n'
-              '    continue;\n'
-              '  }\n'
-              '  final value = result.valueOrNull;\n'
-              '  if (value == null) {\n'
-              '    _tokens.remove(key);\n'
-              '  } else {\n'
-              '    _tokens[key] = value;\n'
-              '  }\n'
-              '}',
-          returnType: 'Future<void>',
-          modifier: MethodModifier.async,
-          override: false,
-          docs: [
-            '/// Reloads every key the snapshot knows from [store].',
-            '///',
-            '/// [KeyValueStore] cannot list keys, so a persisted key',
-            '/// absent from the seed (and never written since) cannot be',
-            '/// discovered here. `Ok(null)` is a tombstone, not a value:',
-            '/// it removes the key instead of overwriting a seed with',
-            '/// `null`.',
+            '/// tombstone [hydrate] reads as absent. A rejected tombstone',
+            '/// is retained in [_failedTombstones], independently of the',
+            '/// snapshot that produced it, so the next [clear] retries it',
+            '/// and a new provider cannot hydrate the value back; the',
+            '/// failure is recorded for [takeFailure].',
           ],
         ),
       ]);

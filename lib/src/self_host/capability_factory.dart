@@ -306,11 +306,12 @@ final class CapabilityFactory {
       '\n'
           '///\n'
           '/// [tokens] seeds the session and is copied, never held by\n'
-          '/// reference. [store] is the durable backing seam: a [write] is\n'
-          '/// persisted through it before the snapshot observes it, and\n'
-          '/// [hydrate] reloads the seeded keys. [KeyValueStore] has no\n'
-          '/// delete, so a `null` write is a tombstone and [hydrate] reads\n'
-          '/// `Ok(null)` as absent.',
+          '/// reference. [store] is the durable backing seam: [write],\n'
+          '/// [clear] and [hydrate] are serialized through one queue, so\n'
+          '/// they settle in call order. [KeyValueStore] has no delete,\n'
+          '/// so a `null` write is a tombstone and [hydrate] reads\n'
+          '/// `Ok(null)` as absent. [settled] waits for the queue and\n'
+          '/// [takeFailure] reports the first rejected mutation.',
     CapabilityProvider.processIdempotencyOwner =>
       '\n'
           '///\n'
@@ -384,7 +385,6 @@ final class CapabilityFactory {
         provider == CapabilityProvider.virtualClock ||
         provider == CapabilityProvider.clockScheduler ||
         provider == CapabilityProvider.mapI18n ||
-        provider == CapabilityProvider.persistedSession ||
         provider == CapabilityProvider.fileKeyValueStore)
       Directive.import('dart:async'),
     if (provider == CapabilityProvider.processIdempotencyOwner)
