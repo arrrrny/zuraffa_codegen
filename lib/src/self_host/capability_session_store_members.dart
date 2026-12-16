@@ -58,13 +58,45 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
           'return \'en\';',
           returnType: 'String',
           getter: true,
+          override: false,
         ),
         capabilityMethod(
           'fallbackChain',
-          'return I18nService.fallbackChainFor('
-              'activeLocale, defaultLocale: defaultLocale);',
+          // I18nService.fallbackChainFor's derivation, written out: that static
+          // landed in zuraffa_core 8.0.0-dev.41, and this source still has to
+          // compile on the 8.0.0-dev.40 line the repo locks.
+          'final subtags = activeLocale.split(\'-\');\n'
+              'final language = subtags.first;\n'
+              'String? script;\n'
+              'String? region;\n'
+              'for (final subtag in subtags.skip(1)) {\n'
+              '  if (script == null && subtag.length == 4) {\n'
+              '    script = subtag;\n'
+              '  } else if (region == null &&\n'
+              '      (subtag.length == 2 || subtag.length == 3)) {\n'
+              '    region = subtag;\n'
+              '  } else {\n'
+              '    break;\n'
+              '  }\n'
+              '}\n'
+              'final chain = <String>[];\n'
+              'void add(String tag) {\n'
+              '  if (tag.isNotEmpty && !chain.contains(tag)) chain.add(tag);\n'
+              '}\n'
+              'if (script != null && region != null) {\n'
+              '  add(\'\$language-\$script-\$region\');\n'
+              '  add(\'\$language-\$region\');\n'
+              '} else if (script != null) {\n'
+              '  add(\'\$language-\$script\');\n'
+              '} else if (region != null) {\n'
+              '  add(\'\$language-\$region\');\n'
+              '}\n'
+              'add(language);\n'
+              'add(defaultLocale);\n'
+              'return chain;',
           returnType: 'List<String>',
           getter: true,
+          override: false,
         ),
         capabilityMethod(
           't',
@@ -78,6 +110,7 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
           'return _messages[key];',
           returnType: 'String?',
           params: [(name: 'key', type: 'String')],
+          override: false,
         ),
         capabilityMethod(
           'plural',
@@ -86,6 +119,7 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
           returnType: 'String',
           params: [(name: 'key', type: 'String'), (name: 'count', type: 'num')],
           optionalParams: [(name: 'params', type: 'Map<String, Object?>?')],
+          override: false,
         ),
         capabilityMethod(
           'applyOverlay',
@@ -94,12 +128,14 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
           returnType: 'Future<void>',
           params: [(name: 'messages', type: 'Map<String, String>')],
           modifier: MethodModifier.async,
+          override: false,
         ),
         capabilityMethod(
           'overlayUpdates',
           'return _overlayUpdates.stream;',
           returnType: 'Stream<Map<String, String>>',
           getter: true,
+          override: false,
         ),
       ]);
   }

@@ -232,17 +232,40 @@ final class MapI18nProvider implements I18nService {
     return 'en';
   }
 
-  @override
   String get defaultLocale {
     return 'en';
   }
 
-  @override
   List<String> get fallbackChain {
-    return I18nService.fallbackChainFor(
-      activeLocale,
-      defaultLocale: defaultLocale,
-    );
+    final subtags = activeLocale.split('-');
+    final language = subtags.first;
+    String? script;
+    String? region;
+    for (final subtag in subtags.skip(1)) {
+      if (script == null && subtag.length == 4) {
+        script = subtag;
+      } else if (region == null && (subtag.length == 2 || subtag.length == 3)) {
+        region = subtag;
+      } else {
+        break;
+      }
+    }
+    final chain = <String>[];
+    void add(String tag) {
+      if (tag.isNotEmpty && !chain.contains(tag)) chain.add(tag);
+    }
+
+    if (script != null && region != null) {
+      add('$language-$script-$region');
+      add('$language-$region');
+    } else if (script != null) {
+      add('$language-$script');
+    } else if (region != null) {
+      add('$language-$region');
+    }
+    add(language);
+    add(defaultLocale);
+    return chain;
   }
 
   @override
@@ -250,12 +273,10 @@ final class MapI18nProvider implements I18nService {
     return _messages[key] ?? key;
   }
 
-  @override
   String? resolve(String key) {
     return _messages[key];
   }
 
-  @override
   String plural(String key, num count, [Map<String, Object?>? params]) {
     return t(count == 1 ? '$key.one' : '$key.other', <String, Object?>{
       ...?params,
@@ -263,13 +284,11 @@ final class MapI18nProvider implements I18nService {
     });
   }
 
-  @override
   Future<void> applyOverlay(Map<String, String> messages) async {
     _messages.addAll(messages);
     _overlayUpdates.add(Map<String, String>.unmodifiable(messages));
   }
 
-  @override
   Stream<Map<String, String>> get overlayUpdates {
     return _overlayUpdates.stream;
   }
