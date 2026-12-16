@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/app/app_composition_factory.dart';
@@ -45,12 +46,17 @@ void main() {
           'layerLine must be the zuraffa version this package resolves: a '
           'stale line emits a constraint the gate cannot resolve (#405).',
     );
+    // The kernel can publish ahead of the facade: the facade lock then holds
+    // at the last hosted release (recorded and justified in
+    // facade_lock_line_test.dart). What the emitted app needs is that
+    // `^layerLine` still ADMITS the kernel this package resolves.
     expect(
-      layerLine,
-      resolved('zuraffa_core'),
+      VersionConstraint.parse('^$layerLine')
+          .allows(Version.parse(resolved('zuraffa_core'))),
+      isTrue,
       reason:
-          'layerLine must be the zuraffa_core version this package resolves: '
-          'a stale line emits a constraint the gate cannot resolve (#405).',
+          'an emitted app pins zuraffa_core to ^$layerLine, which must admit '
+          'the kernel this package resolves (${resolved('zuraffa_core')}).',
     );
   });
 

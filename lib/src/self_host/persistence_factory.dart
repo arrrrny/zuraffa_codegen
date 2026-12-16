@@ -232,11 +232,13 @@ final class PersistenceFactory {
               _decodeMethod(),
               _upsertMethod(mechanism),
               _patchMethod(mechanism),
+              _compareAndSetMethod(mechanism),
               _deleteMethod(mechanism),
               _batchMethod(mechanism),
               _queryMethod(),
               _snapshotMethod(),
               _watchMethod(),
+              _watchQueryMethod(),
               _disposeMethod(),
               _notifyMethod(),
               _loadMethod(mechanism),
@@ -301,7 +303,10 @@ final class PersistenceFactory {
       ..docs.add(
         '/// Decodes a persisted wire row through the schema-migration seam '
         'and the strict boundary: a key the entity does not declare is a '
-        'boundary violation, not an ignored extra.',
+        'boundary violation, not an ignored extra.\n'
+        '///\n'
+        '/// [computePool] is the optional offload hook: when given, the same '
+        'pure decode runs through its [ZfaComputePool.run].',
       )
       ..requiredParameters.add(
         Parameter(
@@ -310,9 +315,36 @@ final class PersistenceFactory {
             ..type = refer('Map<String, Object?>'),
         ),
       )
+      ..optionalParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'computePool'
+            ..named = true
+            ..type = refer('ZfaComputePool?', _zuraffaCoreUrl),
+        ),
+      )
       ..body = Code(
-        'return _store.decode<T>('
-        '_descriptor, raw, mode: ZorphyWireMode.strict);',
+        'final pool = computePool;\n'
+        'if (pool == null) {\n'
+        '  return _store.decode<T>(\n'
+        '    _descriptor,\n'
+        '    raw,\n'
+        '    mode: ZorphyWireMode.strict,\n'
+        '  );\n'
+        '}\n'
+        'final outcome = await pool\n'
+        '    .run<Map<String, Object?>, Result<T, AppFailure>>(\n'
+        '  raw,\n'
+        '  (input) => _store.decode<T>(\n'
+        '    _descriptor,\n'
+        '    input,\n'
+        '    mode: ZorphyWireMode.strict,\n'
+        '  ),\n'
+        ');\n'
+        'return outcome.fold(\n'
+        '  (decoded) => decoded,\n'
+        '  (failure) => Result<T, AppFailure>.err(failure),\n'
+        ');',
       ),
   );
 
@@ -395,6 +427,120 @@ final class PersistenceFactory {
         '${mechanism == PersistenceMechanism.inMemory ? '' : _persistPatchBlock}'
         '_notify();\n'
         'return Result<T, AppFailure>.ok(next);',
+      ),
+  );
+
+  /// The `compareAndSet` arm of [_emitAdapter] — the kernel's atomic
+  /// conditional write (`ZfaStoreAdapter.compareAndSet`, zuraffa_core#374).
+  ///
+  /// The read, the predicate, the builder and the in-memory write run with no
+  /// suspension point between them, so no other task on this isolate can
+  /// slip between the value the predicate accepted and the write of the
+  /// replacement. A durable mechanism then mirrors the replacement through
+  /// its rows driver, and a refused mirror restores the pre-image: RAM must
+  /// never hold a change the durable write refused (the same rule `patch`
+  /// follows).
+  ///
+  /// A replacement keyed elsewhere is refused before any write, the kernel's
+  /// own `store.cas.key` contract: the row is addressed by the digest of
+  /// [key], and a builder that moved the principal key would otherwise insert
+  /// a second row instead of replacing this one.
+  Method _compareAndSetMethod(PersistenceMechanism mechanism) => Method(
+    (m) => m
+      ..name = 'compareAndSet'
+      ..returns = refer('Future<Result<T?, AppFailure>>', _zuraffaCoreUrl)
+      ..annotations.add(refer('override'))
+      ..modifier = MethodModifier.async
+      ..docs.add(
+        '/// Compares and swaps one entity: [predicate] sees the row stored '
+        'under [key] and [next] builds its replacement, with no suspension '
+        'point between the read, the check and the write.\n'
+        '///\n'
+        '/// Answers the stored replacement when the swap happened, `null` '
+        'when [predicate] refused, and the typed failure when the key cannot '
+        'be addressed or a callback throws.',
+      )
+      ..requiredParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'key'
+            ..type = refer('Object'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'predicate'
+            ..type = refer('bool Function(T? current)'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'next'
+            ..type = refer('T Function(T? current)'),
+        ),
+      ])
+      ..body = Code(
+        'final T? current;\n'
+        'final String keyDigest;\n'
+        'try {\n'
+        '  keyDigest = zfaPrincipalKeyDigest(_descriptor, key);\n'
+        '  current = _store.read<T>(_descriptor, key);\n'
+        '} on Object catch (error, stackTrace) {\n'
+        '  return Result<T?, AppFailure>.err(\n'
+        '    AppFailure.storage(\n'
+        '      message: '
+        "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
+        "      code: 'store.cas.unsupported',\n"
+        '    ),\n'
+        '  );\n'
+        '}\n'
+        'final T replacement;\n'
+        'try {\n'
+        '  if (!predicate(current)) {\n'
+        '    return Result<T?, AppFailure>.ok(null);\n'
+        '  }\n'
+        '  replacement = next(current);\n'
+        '} on Object catch (error, stackTrace) {\n'
+        '  return Result<T?, AppFailure>.err(\n'
+        '    AppFailure.storage(\n'
+        '      message: '
+        "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
+        "      code: 'store.cas.invalid',\n"
+        '    ),\n'
+        '  );\n'
+        '}\n'
+        'if (keyDigest !=\n'
+        '    zfaPrincipalKeyDigest(\n'
+        '      _descriptor,\n'
+        '      _descriptor.zfaPrincipalKeyOf(replacement),\n'
+        '    )) {\n'
+        '  return Result<T?, AppFailure>.err(\n'
+        '    AppFailure.storage(\n'
+        '      message: '
+        "'compareAndSet under \"\$key\" built a \${_descriptor.typeName} keyed elsewhere',\n"
+        "      code: 'store.cas.key',\n"
+        '    ),\n'
+        '  );\n'
+        '}\n'
+        'try {\n'
+        '  _store.upsert<T>(_descriptor, replacement);\n'
+        '${mechanism == PersistenceMechanism.inMemory ? '' : '  await _persist(replacement);\n'}'
+        '  _notify();\n'
+        '  return Result<T?, AppFailure>.ok(replacement);\n'
+        '} on Object catch (error, stackTrace) {\n'
+        '  // Restore the pre-image: RAM must never hold a change the\n'
+        '  // durable write refused.\n'
+        '  if (current == null) {\n'
+        '    _store.delete<T>(_descriptor, key);\n'
+        '  } else {\n'
+        '    _store.upsert<T>(_descriptor, current);\n'
+        '  }\n'
+        '  return Result<T?, AppFailure>.err(\n'
+        '    AppFailure.storage(\n'
+        '      message: '
+        "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
+        "      code: 'store.cas.failed',\n"
+        '    ),\n'
+        '  );\n'
+        '}',
       ),
   );
 
@@ -681,6 +827,121 @@ final class PersistenceFactory {
         '  controller.add(_snapshot(where));\n'
         '};\n'
         'controller.onCancel = () => subscription.cancel();\n'
+        'return controller.stream;',
+      ),
+  );
+
+  /// The `watchQuery` arm of [_emitAdapter] (kernel #345): the reactive query
+  /// stream the kernel interface declares.
+  ///
+  /// It mirrors the kernel's own `InMemoryZfaStore.watchQuery`:
+  ///
+  ///  * the initial window is emitted on listen;
+  ///  * a paused subscription buffers one pending flag, flushed once on resume,
+  ///    never one list per change;
+  ///  * [debounce] restarts a timer per change, so a burst emits once;
+  ///  * a re-evaluation deep-equal to the last emission is dropped.
+  ///
+  /// The window is read from `ZfaStore.watchQuery`, so the watch subscribes to
+  /// the query's index/type scopes and a mutation outside them never
+  /// re-evaluates it. A disposed adapter (`_changes` closed) completes a new
+  /// watchQuery at once, as the kernel's conformance suite requires.
+  Method _watchQueryMethod() => Method(
+    (m) => m
+      ..name = 'watchQuery'
+      ..returns = refer('Stream<List<T>>')
+      ..annotations.add(refer('override'))
+      ..docs.add(
+        '/// Emits [query]\'s window on listen and again whenever a mutation '
+        'can change it.\n'
+        '///\n'
+        '/// A paused subscription coalesces to one pending re-evaluation, '
+        '[debounce] folds a burst into one emission, and an unchanged window '
+        'is not re-emitted.',
+      )
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'query'
+            ..type = refer('ZfaQuery<T>', _zuraffaCoreUrl),
+        ),
+      )
+      ..optionalParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'debounce'
+            ..named = true
+            ..type = refer('Duration')
+            ..defaultTo = const Code('Duration.zero'),
+        ),
+      )
+      ..body = Code(
+        'late final StreamController<List<T>> controller;\n'
+        'ZfaWatch<List<T>>? watch;\n'
+        'void Function()? stop;\n'
+        'Timer? timer;\n'
+        'List<T>? last;\n'
+        'var pending = false;\n'
+        '\n'
+        'bool sameAsLast(List<T> next) {\n'
+        '  final previous = last;\n'
+        '  if (previous == null || previous.length != next.length) {\n'
+        '    return false;\n'
+        '  }\n'
+        '  for (var index = 0; index < next.length; index++) {\n'
+        '    if (previous[index] != next[index]) return false;\n'
+        '  }\n'
+        '  return true;\n'
+        '}\n'
+        '\n'
+        'void emit() {\n'
+        '  timer?.cancel();\n'
+        '  timer = null;\n'
+        '  if (controller.isClosed) return;\n'
+        '  if (controller.isPaused) {\n'
+        '    pending = true;\n'
+        '    return;\n'
+        '  }\n'
+        '  pending = false;\n'
+        '  final next = watch!.value;\n'
+        '  if (sameAsLast(next)) return;\n'
+        '  last = next;\n'
+        '  controller.add(next);\n'
+        '}\n'
+        '\n'
+        'void schedule() {\n'
+        '  if (debounce == Duration.zero) {\n'
+        '    emit();\n'
+        '    return;\n'
+        '  }\n'
+        '  timer?.cancel();\n'
+        '  timer = Timer(debounce, emit);\n'
+        '}\n'
+        '\n'
+        'void detach() {\n'
+        '  timer?.cancel();\n'
+        '  timer = null;\n'
+        '  stop?.call();\n'
+        '  stop = null;\n'
+        '  watch?.dispose();\n'
+        '  watch = null;\n'
+        '}\n'
+        '\n'
+        'controller = StreamController<List<T>>(\n'
+        '  onListen: () {\n'
+        '    if (_changes.isClosed) {\n'
+        '      controller.close();\n'
+        '      return;\n'
+        '    }\n'
+        '    watch = _store.watchQuery(query);\n'
+        '    stop = _store.onChange(schedule);\n'
+        '    emit();\n'
+        '  },\n'
+        '  onResume: () {\n'
+        '    if (pending) emit();\n'
+        '  },\n'
+        '  onCancel: detach,\n'
+        ');\n'
         'return controller.stream;',
       ),
   );

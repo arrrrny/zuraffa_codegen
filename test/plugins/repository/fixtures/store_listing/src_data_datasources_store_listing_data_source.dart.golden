@@ -101,6 +101,25 @@ final class StoreListingDataSource implements ListingRepository {
   }
 
   @override
+  Future<Result<Listing?, AppFailure>> compareAndSet(
+    ListingKey id,
+    bool Function(Listing? current) predicate,
+    Listing Function(Listing? current) next,
+    ZfaContext ctx,
+  ) async {
+    final result = await adapter.compareAndSet(_storeKey(id), predicate, next);
+    switch (result) {
+      case Ok(:final value):
+        if (value != null) {
+          _notify();
+        }
+        return Result<Listing?, AppFailure>.ok(value);
+      case Err(:final failure):
+        return Result<Listing?, AppFailure>.err(failure);
+    }
+  }
+
+  @override
   Future<Result<void, AppFailure>> delete(ListingKey id, ZfaContext ctx) async {
     final result = await adapter.delete(_storeKey(id));
     switch (result) {

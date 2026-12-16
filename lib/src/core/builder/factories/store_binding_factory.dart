@@ -13,11 +13,11 @@
 ///  * the data source takes `ZfaStoreAdapter<T>` — never a concrete datasource,
 ///    so `ZFA005` stays satisfied and the app chooses the mechanism;
 ///  * `ZfaStoreAdapter<T>` carries `read` / `readAll` / `decode` / `upsert` /
-///    `patch` / `delete` only (`zuraffa_core` 8.0.0-dev.14/15). `query` /
-///    `watch` / `load` are the *generated adapter's* extras
-///    (`SqliteStoreDataSource`, `FileWalStoreDataSource`), so the registration
-///    unit calls `load()` on the concrete adapter it constructs while the data
-///    source answers `query` from the store-bound `ZfaQuery` it is handed;
+///    `patch` / `compareAndSet` / `delete`. `query` / `watch` / `load` are the
+///    *generated adapter's* extras (`SqliteStoreDataSource`,
+///    `FileWalStoreDataSource`), so the registration unit calls `load()` on
+///    the concrete adapter it constructs while the data source answers `query`
+///    from the store-bound `ZfaQuery` it is handed;
 ///  * every write reports through `Result`, and a missing row is
 ///    `AppFailure.notFound(code: 'store.missing')` — never a throw.
 library;
@@ -134,6 +134,7 @@ abstract final class StoreBindingFactory {
           watch(entityType),
           save(entityType, patchType, sync: sync, key: key),
           patch(entityType, sync: sync, key: key),
+          compareAndSet(entityType, key: key),
           _delete(entityType, key: key),
           if (key.composite) _storeKey(key),
           _snapshot(entityType),
@@ -695,6 +696,65 @@ abstract final class StoreBindingFactory {
           '    return Result<$entityType, AppFailure>.ok(value);\n'
           '  case Err(:final failure):\n'
           '    return Result<$entityType, AppFailure>.err(failure);\n'
+          '}',
+        ),
+    );
+  }
+
+  /// The `compareAndSet` method: the adapter's one atomic conditional write.
+  ///
+  /// The predicate and the builder run inside the adapter's atomic section, so
+  /// two processes or isolates racing on one key can never both win. Only a
+  /// written replacement wakes the watchers: a refused swap answers `Ok(null)`
+  /// and changed nothing.
+  ///
+  /// The write is not mirrored through the outbox: the pre-image the sync axis
+  /// would diff against is only observable inside the adapter's atomic
+  /// section, so a claim is a local atomic mutation, not a synced one.
+  static Method compareAndSet(
+    String entityType, {
+    EntityKey key = const EntityKey.scalar(),
+  }) {
+    final argument = key.composite ? '_storeKey(id)' : 'id';
+    return Method(
+      (b) => b
+        ..name = 'compareAndSet'
+        ..returns = ZfaReferences.future(ZfaReferences.result('$entityType?'))
+        ..modifier = MethodModifier.async
+        ..annotations.add(refer('override'))
+        ..requiredParameters.addAll([
+          Parameter(
+            (p) => p
+              ..name = 'id'
+              ..type = refer(key.type),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'predicate'
+              ..type = refer('bool Function($entityType? current)'),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'next'
+              ..type = refer('$entityType Function($entityType? current)'),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'ctx'
+              ..type = ZfaReferences.zfaContext(),
+          ),
+        ])
+        ..body = Code(
+          'final result = await adapter.compareAndSet('
+          '$argument, predicate, next);\n'
+          'switch (result) {\n'
+          '  case Ok(:final value):\n'
+          '    if (value != null) {\n'
+          '      _notify();\n'
+          '    }\n'
+          '    return Result<$entityType?, AppFailure>.ok(value);\n'
+          '  case Err(:final failure):\n'
+          '    return Result<$entityType?, AppFailure>.err(failure);\n'
           '}',
         ),
     );

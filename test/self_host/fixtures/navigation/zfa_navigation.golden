@@ -312,6 +312,12 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     return _states.stream;
   }
 
+  /// A single-window host answers the one state it is on.
+  @override
+  List<ZfaRouteState> get windowStates {
+    return List<ZfaRouteState>.unmodifiable(<ZfaRouteState>[currentState]);
+  }
+
   /// The tab index the current shell shows.
   int get currentTab {
     return _currentTab;
@@ -397,6 +403,46 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
       queryParameters,
       _NavigationMode.replace,
     );
+  }
+
+  @override
+  Future<Result<void, AppFailure>> goNamedScoped(
+    String name, {
+    String windowId = 'main',
+    String? tabId = null,
+    String? profileId = null,
+    Map<String, String> pathParameters = const <String, String>{},
+    Map<String, String> queryParameters = const <String, String>{},
+    required ZfaContext context,
+  }) {
+    return _navigate(
+      context,
+      name,
+      pathParameters,
+      queryParameters,
+      _NavigationMode.go,
+    );
+  }
+
+  @override
+  Future<Result<void, AppFailure>> openDeepLink(
+    Uri uri, {
+    required ZfaContext context,
+  }) async {
+    if (_disposed) {
+      return _disposedFailure();
+    }
+    try {
+      context.throwIfCancelled();
+      final location = uri.path.isEmpty ? '/' : uri.path;
+      final query = uri.hasQuery ? '?${uri.query}' : '';
+      _commit(await _redirect(_resolve('$location$query')));
+      return Result<void, AppFailure>.ok(null);
+    } on ZfaContextAbortedException catch (aborted) {
+      return Result<void, AppFailure>.err(aborted.failure);
+    } catch (error, stackTrace) {
+      return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));
+    }
   }
 
   @override

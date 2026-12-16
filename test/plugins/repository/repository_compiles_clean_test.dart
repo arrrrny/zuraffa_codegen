@@ -167,6 +167,7 @@ void main() {
       'adapter.readAll()',
       'adapter.upsert(entity)',
       'adapter.patch(key, ProductPatch.diff(entity, entity))',
+      'adapter.compareAndSet(',
       'adapter.delete(key)',
       'adapter.query(where: where)',
       'adapter.watch(where: where)',
@@ -241,6 +242,7 @@ Future<void> probeAdapter(
   await adapter.readAll();
   await adapter.upsert(entity);
   await adapter.patch(key, ProductPatch.diff(entity, entity));
+  await adapter.compareAndSet(key, (current) => true, (current) => entity);
   await adapter.delete(key);
 }
 
@@ -255,6 +257,7 @@ Future<void> probeCompositeKey(
   const after = Listing.fromTrusted(sellerId: 'acme', sku: 'A1', title: 'b');
   await repository.getByKey(key, ctx);
   await repository.patch(key, ListingPatch.diff(before, after), ctx);
+  await repository.compareAndSet(key, (current) => true, (current) => after, ctx);
   await repository.delete(key, ctx);
 }
 
@@ -275,7 +278,14 @@ Future<void> probeGeneratedAdapter(
   adapter.query(where: where).all();
   await adapter.watch(where: where).first;
   await adapter.load();
-  await StoreProductDataSource(adapter).dispose();
+  final repository = StoreProductDataSource(adapter);
+  await repository.compareAndSet(
+    entity.id,
+    (current) => current == null,
+    (current) => entity,
+    ZfaContext.root(traceId: 'probe'),
+  );
+  await repository.dispose();
 }
 
 /// The registration unit itself, called with the shape the emitter emits: it
@@ -406,6 +416,34 @@ Future<void> main() async {
     'a failed patch enqueue reverts the delta',
   );
 
+  // The claim mutation is ONE atomic conditional write: the predicate sees the
+  // stored row, the builder replaces it, and a refused predicate writes
+  // nothing and answers Ok(null).
+  final claim = await repository.compareAndSet(
+    'p1',
+    (current) => current?.price == 3,
+    (current) => current!.copyWith(price: 5),
+    ctx,
+  );
+  _require(claim.isOk, 'a claim CAS is Ok');
+  _require(claim.valueOrNull?.price == 5, 'a claim CAS returns the replacement');
+  _require(
+    (await adapter.read('p1')).valueOrNull?.price == 5,
+    'a claim CAS wrote the replacement',
+  );
+  final refused = await repository.compareAndSet(
+    'p1',
+    (current) => current == null,
+    (current) => original,
+    ctx,
+  );
+  _require(refused.isOk, 'a refused CAS is Ok');
+  _require(refused.valueOrNull == null, 'a refused CAS carries null');
+  _require(
+    (await adapter.read('p1')).valueOrNull?.price == 5,
+    'a refused CAS wrote nothing',
+  );
+
   final faulty = core.FaultInjectingStoreAdapter<Product>(adapter);
   final composited = StoreProductDataSource(faulty, outbox: failingOutbox);
   faulty.inject(
@@ -458,6 +496,20 @@ Future<void> main() async {
     ctx,
   );
   _require(absent.isErr, 'an absent composite key answers Err');
+
+  // The composite row is addressed by its components map, so the conditional
+  // write reaches the same row a written composite key addresses.
+  final listingClaim = await listingRepository.compareAndSet(
+    (sellerId: 'acme', sku: 'A1'),
+    (current) => current?.title == 'Widget',
+    (current) => current!.copyWith(title: 'Claimed'),
+    ctx,
+  );
+  _require(listingClaim.isOk, 'a composite CAS is Ok');
+  _require(
+    listingClaim.valueOrNull?.title == 'Claimed',
+    'a composite CAS wrote the replacement',
+  );
 }
 
 void _require(bool condition, String what) {

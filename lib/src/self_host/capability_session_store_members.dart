@@ -11,18 +11,26 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
   void configureMapI18n() {
     final b = this;
     b
-      ..fields.add(
+      ..fields.addAll([
         Field(
           (f) => f
             ..name = '_messages'
             ..modifier = FieldModifier.final$
             ..type = refer('Map<String, String>'),
         ),
-      )
+        Field(
+          (f) => f
+            ..name = '_overlayUpdates'
+            ..modifier = FieldModifier.final$
+            ..type = refer('StreamController<Map<String, String>>')
+            ..assignment = const Code(
+              'StreamController<Map<String, String>>.broadcast()',
+            ),
+        ),
+      ])
       ..constructors.add(
         Constructor(
           (c) => c
-            ..constant = true
             ..requiredParameters.add(
               Parameter(
                 (p) => p
@@ -30,24 +38,83 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
                   ..type = refer('Map<String, String>'),
               ),
             )
+            // A mutable copy: [applyOverlay] extends this catalog, and a
+            // const-constructed caller map must never be mutated.
             ..initializers.add(
-              refer('_messages').assign(refer('messages')).code,
+              refer('_messages')
+                  .assign(
+                    CodeExpression(const Code('<String, String>{...messages}')),
+                  )
+                  .code,
             ),
         ),
       )
       ..methods.addAll([
         capabilityMethod(
           'activeLocale',
-          'return \'en\';',
+          "return 'en';",
+          returnType: 'String',
+          getter: true,
+        ),
+        capabilityMethod(
+          'defaultLocale',
+          "return 'en';",
           returnType: 'String',
           getter: true,
         ),
         capabilityMethod(
           't',
-          'return _messages[key] ?? key;',
+          'var message = _messages[key] ?? key;\n'
+              'if (params != null) {\n'
+              '  for (final entry in params.entries) {\n'
+              "    message = message.replaceAll('{\${entry.key}}', "
+              "'\${entry.value}');\n"
+              '  }\n'
+              '}\n'
+              'return message;',
           returnType: 'String',
           params: [(name: 'key', type: 'String')],
           optionalParams: [(name: 'params', type: 'Map<String, Object?>?')],
+        ),
+        capabilityMethod(
+          'fallbackChain',
+          'return I18nService.fallbackChainFor(\n'
+              '  activeLocale,\n'
+              '  defaultLocale: defaultLocale,\n'
+              ');',
+          returnType: 'List<String>',
+          getter: true,
+        ),
+        capabilityMethod(
+          'resolve',
+          'return _messages[key];',
+          returnType: 'String?',
+          params: [(name: 'key', type: 'String')],
+        ),
+        capabilityMethod(
+          'plural',
+          "final category = count == 1 ? 'one' : 'other';\n"
+              'final merged = <String, Object?>{...?params, \'count\': count};\n'
+              "final keyed = '\${key}_\$category';\n"
+              'final known = _messages.containsKey(keyed);\n'
+              "return t(known ? keyed : '\${key}_other', merged);",
+          returnType: 'String',
+          params: [(name: 'key', type: 'String'), (name: 'count', type: 'num')],
+          optionalParams: [(name: 'params', type: 'Map<String, Object?>?')],
+        ),
+        capabilityMethod(
+          'applyOverlay',
+          '_messages.addAll(messages);\n'
+              '_overlayUpdates.add(Map<String, String>.unmodifiable(messages));',
+          returnType: 'Future<void>',
+          params: [(name: 'messages', type: 'Map<String, String>')],
+          modifier: MethodModifier.async,
+        ),
+        capabilityMethod(
+          'overlayUpdates',
+          'return _overlayUpdates.stream;',
+          returnType: 'Stream<Map<String, String>>',
+          getter: true,
         ),
       ]);
   }

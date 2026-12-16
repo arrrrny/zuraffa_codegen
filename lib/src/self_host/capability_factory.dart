@@ -296,9 +296,12 @@ final class CapabilityFactory {
     CapabilityProvider.mapI18n =>
       '\n'
           '///\n'
-          '/// [t] accepts [params] for interface parity but does not\n'
-          '/// interpolate it; this minimal map double returns the raw\n'
-          '/// template (or [key] when unmapped).',
+          '/// [messages] is copied, never held by reference: [applyOverlay]\n'
+          '/// extends the private catalog and publishes the applied overlay\n'
+          '/// on [overlayUpdates]. [t] interpolates `{name}` placeholders\n'
+          '/// from [params]; [plural] selects the English CLDR category\n'
+          '/// (`one`/`other`) and resolves `<key>_<category>`, falling back\n'
+          '/// to `<key>_other`.',
     CapabilityProvider.persistedSession =>
       '\n'
           '///\n'
@@ -381,6 +384,7 @@ final class CapabilityFactory {
         provider == CapabilityProvider.virtualClock ||
         provider == CapabilityProvider.clockScheduler ||
         provider == CapabilityProvider.persistedSession ||
+        provider == CapabilityProvider.mapI18n ||
         provider == CapabilityProvider.fileKeyValueStore)
       Directive.import('dart:async'),
     if (provider == CapabilityProvider.processIdempotencyOwner)

@@ -671,8 +671,10 @@ final class BrokenStoreAdapter implements ZfaStoreAdapter<Widget> {
   Future<Result<List<Widget>, AppFailure>> readAll() => _inner.readAll();
 
   @override
-  Future<Result<Widget, AppFailure>> decode(Map<String, Object?> raw) =>
-      _inner.decode(raw);
+  Future<Result<Widget, AppFailure>> decode(
+    Map<String, Object?> raw, {
+    ZfaComputePool? computePool,
+  }) => _inner.decode(raw, computePool: computePool);
 
   @override
   Future<Result<Widget, AppFailure>> upsert(Widget entity) async =>
@@ -683,6 +685,13 @@ final class BrokenStoreAdapter implements ZfaStoreAdapter<Widget> {
     Object key,
     ZorphyPatch<Widget> patch,
   ) => _inner.patch(key, patch);
+
+  @override
+  Future<Result<Widget?, AppFailure>> compareAndSet(
+    Object key,
+    bool Function(Widget? current) predicate,
+    Widget Function(Widget? current) next,
+  ) => _inner.compareAndSet(key, predicate, next);
 
   @override
   Future<Result<bool, AppFailure>> delete(Object key) => _inner.delete(key);
@@ -699,6 +708,12 @@ final class BrokenStoreAdapter implements ZfaStoreAdapter<Widget> {
   @override
   Stream<List<Widget>> watch({ZorphyFilter<Widget>? where}) =>
       _inner.watch(where: where);
+
+  @override
+  Stream<List<Widget>> watchQuery(
+    ZfaQuery<Widget> query, {
+    Duration debounce = Duration.zero,
+  }) => _inner.watchQuery(query, debounce: debounce);
 
   @override
   Future<Result<List<Widget>, AppFailure>> load() => _inner.load();

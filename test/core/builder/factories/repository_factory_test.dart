@@ -36,6 +36,22 @@ void main() {
       });
     }
 
+    test('repositoryInterface carries the atomic conditional write', () {
+      final out = emit(RepositoryFactory.repositoryInterface('User'));
+
+      expect(out, contains('compareAndSet('));
+      expect(out, contains('bool Function(User? current) predicate'));
+      expect(out, contains('User Function(User? current) next'));
+      // A repository method takes its coordination context last (ZFA006).
+      expect(out, contains('ZfaContext ctx'));
+    });
+
+    test('dataSource forwards the conditional write to its backend', () {
+      final out = emit(RepositoryFactory.dataSource('User', 'Remote'));
+
+      expect(out, contains('await backend.compareAndSet(id, predicate, next)'));
+    });
+
     test('dataSource decodes at the ingress boundary with fromWire', () {
       final out = emit(RepositoryFactory.dataSource('User', 'Remote'));
       expect(out, contains('User.fromWire(raw)'));

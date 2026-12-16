@@ -75,7 +75,7 @@ void main() {
       },
     );
 
-    test('crudMethods returns all six methods in order', () {
+    test('crudMethods returns all seven methods in order', () {
       final methods = RepositoryPatterns.crudMethods('User');
       expect(methods.map((m) => m.name), [
         'getById',
@@ -83,6 +83,7 @@ void main() {
         'watch',
         'save',
         'patch',
+        'compareAndSet',
         'delete',
       ]);
     });

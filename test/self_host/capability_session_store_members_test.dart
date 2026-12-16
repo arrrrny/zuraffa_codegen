@@ -14,14 +14,21 @@ String emit(void Function(ClassBuilder) configure) {
 
 void main() {
   group('CapabilitySessionStoreMembers', () {
-    test('mapI18n reads a const message table through t()', () {
+    test('mapI18n copies the message table and implements the full service', () {
       final source = emit((b) => b.configureMapI18n());
       expect(source, contains('final Map<String, String> _messages;'));
-      expect(source, contains('const Probe(Map<String, String> messages)'));
-      expect(source, contains('_messages = messages'));
+      expect(source, contains('Probe(Map<String, String> messages)'));
+      // A mutable copy: an applied overlay must never mutate the caller's map.
+      expect(source, contains('_messages = <String, String>{...messages}'));
       expect(source, contains('get activeLocale'));
+      expect(source, contains('get defaultLocale'));
       expect(source, contains('String t(String key'));
       expect(source, contains('_messages[key] ?? key'));
+      expect(source, contains('get fallbackChain'));
+      expect(source, contains('String? resolve(String key)'));
+      expect(source, contains('String plural('));
+      expect(source, contains('Future<void> applyOverlay('));
+      expect(source, contains('get overlayUpdates'));
     });
 
     test('inMemorySession starts empty and carries the session methods', () {
