@@ -221,6 +221,12 @@ void main() {
       expect(content, isNot(contains('dart analyze')));
     });
 
+    test('the Flutter workspace also gates the app package with Flutter', () {
+      final content = byPath['.github/workflows/ci.yml']!.content!;
+      expect(content, contains('reusable-flutter.yml@'));
+      expect(content, contains('working-directory: packages/share'));
+    });
+
     test('the mutation caller runs the shared gate in diff mode', () {
       final content = byPath['.github/workflows/mutation.yml']!.content!;
       expect(content, contains('permissions:'));
@@ -310,6 +316,15 @@ void main() {
         expect(pubspec, isNot(contains('flutter:')));
         expect(pubspec, contains('ffi_bridge_linux:'));
         expect(pubspec, contains('ffi_bridge_web:'));
+      });
+
+      test('the pure-Dart workspace calls no Flutter gate', () {
+        final content = dartPlan
+            .firstWhere(
+              (operation) => operation.path == '.github/workflows/ci.yml',
+            )
+            .content!;
+        expect(content, isNot(contains('reusable-flutter.yml')));
       });
 
       test('the module registers the selected platform at start', () {

@@ -1,4 +1,8 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/ci/ci_scaffold.dart';
 
 /// Unit tests for the Day-1 CI scaffold (zuraffa_codegen#760).
@@ -179,6 +183,77 @@ void main() {
         expect(prePush, contains('stacked-PR integrity'));
         expect(prePush, contains('exec sh scripts/local_ci.sh'));
       }
+    });
+  });
+
+  group('emitted files are well formed', () {
+    test('every emitted YAML parses', () {
+      for (final profile in CiProfile.values) {
+        for (final file in ciScaffoldFiles(profile)) {
+          if (!file.path.endsWith('.yml')) continue;
+          expect(
+            () => loadYaml(file.content),
+            returnsNormally,
+            reason: '${profile.wireName}: ${file.path} is not valid YAML',
+          );
+        }
+      }
+    });
+
+    test('every emitted script passes its shell syntax check', () {
+      final temp = Directory.systemTemp.createTempSync('zcg_ci_scripts_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+      for (final profile in CiProfile.values) {
+        for (final file in ciScaffoldFiles(profile)) {
+          if (!file.path.endsWith('.sh')) continue;
+          final path = p.join(temp.path, profile.wireName, file.path);
+          File(path)
+            ..parent.createSync(recursive: true)
+            ..writeAsStringSync(file.content);
+          final shell = file.content.startsWith('#!/usr/bin/env bash')
+              ? 'bash'
+              : 'sh';
+          final result = Process.runSync(shell, ['-n', path]);
+          expect(
+            result.exitCode,
+            0,
+            reason:
+                '${profile.wireName}: ${file.path} does not parse:\n'
+                '${result.stderr}',
+          );
+        }
+      }
+    });
+  });
+
+  group('federatedCiWorkflow', () {
+    test('a Flutter workspace adds the Flutter gate on the app package', () {
+      final content = federatedCiWorkflow(
+        flutter: true,
+        appFacingPackage: 'share',
+      );
+      expect(
+        content,
+        contains(
+          'uses: arrrrny/zuraffa_ci/.github/workflows/'
+          'reusable-flutter.yml@$zuraffaCiWorkflowRef',
+        ),
+      );
+      expect(content, contains('working-directory: packages/share'));
+      final jobs = (loadYaml(content) as Map)['jobs'] as Map;
+      expect(jobs.keys, containsAll(<String>['ci', 'flutter']));
+    });
+
+    test('a pure-Dart workspace emits only the federated caller', () {
+      final content = federatedCiWorkflow(
+        flutter: false,
+        appFacingPackage: 'ffi_bridge',
+      );
+      expect(content, isNot(contains('reusable-flutter.yml')));
+      final jobs = (loadYaml(content) as Map)['jobs'] as Map;
+      expect(jobs.keys, <String>['ci']);
     });
   });
 

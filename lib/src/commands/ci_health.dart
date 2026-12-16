@@ -16,6 +16,7 @@ library;
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 /// One CI health diagnostic: where it was found and what is wrong.
 class CiHealthFinding {
@@ -133,11 +134,9 @@ class CiHealth {
 
     final pubspec = _read('pubspec.yaml');
     if (pubspec != null) {
+      final declared = _devDependencyNames(pubspec);
       for (final package in <String>['zuraffa_ci', 'zuraffa_mutation_gate']) {
-        if (!RegExp(
-          '^\\s+$package:\\s*\\S',
-          multiLine: true,
-        ).hasMatch(pubspec)) {
+        if (!declared.contains(package)) {
           findings.add(
             CiHealthFinding(
               'pubspec.yaml',
@@ -149,6 +148,24 @@ class CiHealth {
     }
 
     return findings;
+  }
+
+  /// The names declared under `dev_dependencies:` in [pubspec].
+  ///
+  /// The section is read as YAML, not as an indented `name:` anywhere: a
+  /// `dependency_overrides:` entry satisfies a bare regex but is not a declared
+  /// development dependency. An unparseable pubspec declares none.
+  static Set<String> _devDependencyNames(String pubspec) {
+    final Object? document;
+    try {
+      document = loadYaml(pubspec);
+    } on YamlException {
+      return const <String>{};
+    }
+    if (document is! Map) return const <String>{};
+    final devDependencies = document['dev_dependencies'];
+    if (devDependencies is! Map) return const <String>{};
+    return <String>{for (final name in devDependencies.keys) '$name'};
   }
 
   /// The pin and privilege rules every workflow file must satisfy.
@@ -170,12 +187,14 @@ class CiHealth {
         );
       }
     }
-    if (!RegExp(r'^permissions:', multiLine: true).hasMatch(text)) {
+    // `permissions:` is valid at workflow level and per job, so any indentation
+    // counts; only its absence or `write-all` is a finding.
+    if (!RegExp(r'^[ \t]*permissions:', multiLine: true).hasMatch(text)) {
       findings.add(
         CiHealthFinding(path, 'missing a least-privilege `permissions:` block'),
       );
     } else if (RegExp(
-      r'^permissions:\s*write-all',
+      r'^[ \t]*permissions:\s*write-all',
       multiLine: true,
     ).hasMatch(text)) {
       findings.add(

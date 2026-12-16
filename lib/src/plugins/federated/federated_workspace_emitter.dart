@@ -18,9 +18,9 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 
+import '../../ci/ci_scaffold.dart';
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/transaction/file_operation.dart';
-import '../../ci/ci_scaffold.dart';
 import '../emitter_support.dart';
 import 'federated_app_emitter.dart';
 import 'federated_platform_emitter.dart';
@@ -255,8 +255,15 @@ golden.writeAsStringSync('${expected.join('\n')}\n');
   // ---------------------------------------------------------------------------
 
   /// `.github/workflows/ci.yml` - the thin, SHA-pinned caller of the shared
-  /// federated-plugin gate (issue #760).
-  FileOperation ciWorkflow() => _ciFile('.github/workflows/ci.yml');
+  /// federated-plugin gate, plus the Flutter gate when the workspace is
+  /// Flutter (issue #760).
+  FileOperation ciWorkflow() => _text(
+    '.github/workflows/ci.yml',
+    federatedCiWorkflow(
+      flutter: spec.flutter,
+      appFacingPackage: spec.packageName,
+    ),
+  );
 
   /// `.github/workflows/mutation.yml` - the shared mutation gate in diff mode.
   FileOperation mutationWorkflow() => _ciFile('.github/workflows/mutation.yml');

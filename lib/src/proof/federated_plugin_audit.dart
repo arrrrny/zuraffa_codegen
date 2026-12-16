@@ -240,31 +240,8 @@ final class FederatedPluginAudit {
             'no hardened launch CI: .github/workflows/ci.yml is missing '
             '(a SHA-pinned caller of zuraffa_ci and the mutation gate)',
       ));
-      return;
-    }
-    final text = ci.readAsStringSync();
-    final missing = <String>[
-      if (!text.contains('permissions:')) 'a least-privilege permissions block',
-      if (!text.contains('contents: read')) 'contents: read',
-      if (!text.contains(
-        'arrrrny/zuraffa_ci/.github/workflows/'
-        'reusable-federated-plugin.yml@',
-      ))
-        'the zuraffa_ci reusable workflow caller',
-    ];
-    final unpinned = RegExp(r'uses:\s*([^\s#]+)')
-        .allMatches(text)
-        .map((m) => m.group(1)!)
-        .where((action) => !RegExp(r'@[0-9a-f]{40}$').hasMatch(action))
-        .toList();
-    if (unpinned.isNotEmpty) {
-      missing.add('SHA-pinned Actions (unpinned: ${unpinned.join(', ')})');
-    }
-    if (missing.isNotEmpty) {
-      out.add((
-        path: path,
-        message: 'the launch CI is not hardened: missing ${missing.join('; ')}',
-      ));
+    } else {
+      _auditCiFile(path, ci.readAsStringSync(), out);
     }
 
     final mutation = File(p.join(workflows, 'mutation.yml'));
@@ -302,6 +279,37 @@ final class FederatedPluginAudit {
       out.add((
         path: _relative(workspace.root, localCi.path),
         message: 'no local gate: scripts/local_ci.sh is missing',
+      ));
+    }
+  }
+
+  /// The pin, privilege and caller rules one `ci.yml` must satisfy.
+  void _auditCiFile(
+    String path,
+    String text,
+    List<FederatedPluginFinding> out,
+  ) {
+    final missing = <String>[
+      if (!text.contains('permissions:')) 'a least-privilege permissions block',
+      if (!text.contains('contents: read')) 'contents: read',
+      if (!text.contains(
+        'arrrrny/zuraffa_ci/.github/workflows/'
+        'reusable-federated-plugin.yml@',
+      ))
+        'the zuraffa_ci reusable workflow caller',
+    ];
+    final unpinned = RegExp(r'uses:\s*([^\s#]+)')
+        .allMatches(text)
+        .map((m) => m.group(1)!)
+        .where((action) => !RegExp(r'@[0-9a-f]{40}$').hasMatch(action))
+        .toList();
+    if (unpinned.isNotEmpty) {
+      missing.add('SHA-pinned Actions (unpinned: ${unpinned.join(', ')})');
+    }
+    if (missing.isNotEmpty) {
+      out.add((
+        path: path,
+        message: 'the launch CI is not hardened: missing ${missing.join('; ')}',
       ));
     }
   }

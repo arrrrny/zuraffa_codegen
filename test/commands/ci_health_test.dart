@@ -161,6 +161,24 @@ void main() {
       );
     });
 
+    test('a job-level permissions block is accepted', () {
+      writeWiring();
+      write(
+        '.github/workflows/ci.yml',
+        'name: CI\n'
+            'on:\n'
+            '  pull_request:\n'
+            'jobs:\n'
+            '  ci:\n'
+            '    permissions:\n'
+            '      contents: read\n'
+            '    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml'
+            '${pinnedRef()}\n',
+      );
+
+      expect(findings(), isEmpty);
+    });
+
     test('a ci.yml that does not call zuraffa_ci is reported', () {
       writeWiring();
       write(
@@ -203,6 +221,25 @@ void main() {
     test('a pubspec without the gate packages is reported', () {
       writeWiring();
       write('pubspec.yaml', 'name: demo_app\n');
+
+      final joined = findings().join('\n');
+
+      expect(joined, contains('dev_dependencies does not declare zuraffa_ci'));
+      expect(
+        joined,
+        contains('dev_dependencies does not declare zuraffa_mutation_gate'),
+      );
+    });
+
+    test('a dependency_overrides entry does not satisfy dev_dependencies', () {
+      writeWiring();
+      write(
+        'pubspec.yaml',
+        'name: demo_app\n'
+            'dependency_overrides:\n'
+            '  zuraffa_ci: ^1.0.0\n'
+            '  zuraffa_mutation_gate: ^0.11.1\n',
+      );
 
       final joined = findings().join('\n');
 
