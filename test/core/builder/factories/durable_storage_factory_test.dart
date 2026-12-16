@@ -145,6 +145,21 @@ void main() {
       }
     });
 
+    test('the legacy copy stays gated on the first open', () {
+      // The copy is one-time by the `current == 0` gate, not by the version
+      // check alone: when a store stamped by an older build is brought
+      // forward, the legacy rows must not be re-imported over durable rows
+      // the user has since deleted (#817). Reaching that gate behaviorally
+      // needs a second schema version to exist, so the emitted shape is what
+      // pins it here.
+      expect(
+        RegExp(r'if \(current == 0\) \{\s*_migrateLegacyTables\(\);')
+            .hasMatch(sqliteSource),
+        isTrue,
+        reason: 'legacy rows are copied only on a first open',
+      );
+    });
+
     // The regression gate for issue #419: the class was named `Sqlite` while
     // being a text-section file rewriter over `dart:io`, with the swap TODO
     // still in the emitted code.
@@ -495,6 +510,7 @@ Future<void> _materializeSandbox(Directory tempRoot) async {
 /// `ZfaSupervisor.dispatch(intentName, wirePayload, context)`,
 /// `ZorphyBoundaryResult.getOrThrow()`, `BoundaryErr` + `FieldViolation`.
 String _buildRuntimeGateHarnessSource() => r'''
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:sqlite3/sqlite3.dart' as native_sqlite;
@@ -1792,6 +1808,145 @@ void main() {
             'storage.database_path_mismatch',
           ),
         ),
+      );
+    });
+  });
+
+  group('legacy durable schema migration', () {
+    ZfaTaskRecord legacyTaskRecord(String taskId) => ZfaTaskRecord.fromTrusted(
+      taskId: taskId,
+      taskName: 'LegacyCheckout',
+      taskVersion: 1,
+      status: ZfaTaskStatus.running,
+      initialWireInput: const <String, Object?>{},
+      ownerId: 'legacy-owner',
+      leaseExpiresAtMillis: 1 << 40,
+      attemptCount: 0,
+      createdAtMillis: 0,
+      updatedAtMillis: 0,
+    );
+
+    test(
+      'a pre-namespace durable database is carried forward, never stamped '
+      'away and replayed empty',
+      () async {
+        final dir = await _freshDir('zfa_legacy_migrate_');
+        final file = File('${dir.path}/durable.db');
+        final inFlight = legacyTaskRecord('LegacyTask#1');
+
+        // The database the PREVIOUS build left behind: unprefixed tables with
+        // committed rows, the stamp in `PRAGMA user_version`, and no
+        // `durable_meta` at all.
+        final legacy = native_sqlite.sqlite3.open(file.path);
+        legacy.execute(
+          'CREATE TABLE tasks ('
+          'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
+        );
+        legacy.execute(
+          'CREATE TABLE checkpoints ('
+          'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
+        );
+        legacy.execute(
+          'CREATE TABLE idempotency ('
+          'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
+        );
+        legacy.execute(
+          'CREATE TABLE journal ('
+          'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
+        );
+        legacy.execute(
+          'CREATE TABLE outbox (id TEXT PRIMARY KEY NOT NULL, '
+          'wire TEXT NOT NULL, delivered INTEGER NOT NULL DEFAULT 0)',
+        );
+        legacy.execute(
+          'CREATE TABLE cursor ('
+          'id TEXT PRIMARY KEY NOT NULL, wire TEXT NOT NULL)',
+        );
+        legacy.execute('INSERT INTO tasks (id, wire) VALUES (?, ?)', <
+          Object?
+        >[inFlight.taskId, jsonEncode(inFlight.toWire())]);
+        legacy.execute('INSERT INTO cursor (id, wire) VALUES (?, ?)', <
+          Object?
+        >[
+          'pull',
+          jsonEncode(<String, Object?>{'cursor': 'legacy-base'}),
+        ]);
+        legacy.execute('PRAGMA user_version = 1;');
+        legacy.close();
+
+        final storage = await SqliteDurableStorage.open(file);
+        var closed = false;
+        addTearDown(() async {
+          if (!closed) await storage.close();
+        });
+
+        final recovered = await storage.loadTask(inFlight.taskId);
+        expect(
+          recovered,
+          isNotNull,
+          reason:
+              'an existing durable database must not replay empty: the '
+              'schema stamp advanced without the rows (#814)',
+        );
+        expect(recovered!.status, ZfaTaskStatus.running);
+        expect(
+          (await storage.listIncompleteTasks()).map((t) => t.taskId),
+          contains(inFlight.taskId),
+        );
+        expect(await storage.loadCursor(), 'legacy-base');
+
+        // The copy is one-time: a later open must not re-import the legacy
+        // row over the durable row the user has since deleted.
+        await storage.clearCursor();
+        await storage.close();
+        closed = true;
+
+        final reopened = await SqliteDurableStorage.open(file);
+        addTearDown(reopened.close);
+        expect(
+          await reopened.loadCursor(),
+          isNull,
+          reason: 'the legacy rows are copied only on the first open (#817)',
+        );
+      },
+    );
+
+    test('a same-named host table is never adopted as the legacy store', () async {
+      final dir = await _freshDir('zfa_legacy_host_');
+      final file = File('${dir.path}/host.db');
+      final host = native_sqlite.sqlite3.open(file.path);
+      host.execute('CREATE TABLE tasks (id TEXT PRIMARY KEY, payload TEXT)');
+      host.execute(
+        "INSERT INTO tasks (id, payload) VALUES ('host-1', 'not ours')",
+      );
+      host.close();
+
+      final storage = await SqliteDurableStorage.open(file);
+      var closed = false;
+      addTearDown(() async {
+        if (!closed) await storage.close();
+      });
+      expect(
+        await storage.loadTask('host-1'),
+        isNull,
+        reason: 'a host tasks table is not the durable store',
+      );
+      await storage.close();
+      closed = true;
+
+      final check = native_sqlite.sqlite3.open(file.path);
+      addTearDown(check.close);
+      expect(
+        check
+            .select('SELECT payload FROM tasks WHERE id = ?', <Object?>[
+              'host-1',
+            ])
+            .first['payload'],
+        'not ours',
+      );
+      expect(
+        check.select('SELECT COUNT(*) AS n FROM durable_tasks').first['n'],
+        0,
       );
     });
   });

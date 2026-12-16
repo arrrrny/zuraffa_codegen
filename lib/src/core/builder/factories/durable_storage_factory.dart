@@ -174,6 +174,9 @@ final class DurableStorageFactory {
       '/// `durable_outbox` and `durable_cursor`) plus `durable_meta` for the',
       '/// schema stamp: the store can share a host database without adopting',
       '/// (or being refused by) the host\'s own tables or `user_version`.',
+      '/// A database written by the pre-namespace build is carried forward on',
+      '/// first open: its rows move into the `durable_` tables before the stamp',
+      '/// advances, so an existing store never replays empty.',
       '/// Every mutation is a committed SQL statement, so a crash leaves the',
       '/// database at its last committed transaction.',
     ],
@@ -1179,6 +1182,8 @@ _cursor = null;
     _rewriteMethod(backend),
     if (backend == DurableStorageBackend.sqlite) _createTablesMethod(),
     if (backend == DurableStorageBackend.sqlite) _migrateMethod(),
+    if (backend == DurableStorageBackend.sqlite) _migrateLegacyTablesMethod(),
+    if (backend == DurableStorageBackend.sqlite) _hasLegacyShapeMethod(),
     if (backend == DurableStorageBackend.sqlite) _requireAutocommitMethod(),
     if (backend == DurableStorageBackend.sqlite) _decodeWireMethod(),
     if (backend == DurableStorageBackend.jsonl) _readLinesMethod(),
@@ -1227,6 +1232,12 @@ if (!_db.autocommit) {
   /// durable schema written by a newer build is still refused (a downgrade
   /// would drop columns a newer reader depends on), and an older one is
   /// brought up by the idempotent table creation before the stamp advances.
+  ///
+  /// A database written by the pre-namespace build carries no `durable_meta`
+  /// stamp, so it reads as version 0 even though its rows are all there under
+  /// the legacy names: the legacy rows are copied forward BEFORE the stamp,
+  /// in the same savepoint, so a crash can never stamp as migrated a store
+  /// that still replays empty (#814).
   Method _migrateMethod() => Method(
     (m) => m
       ..name = '_migrate'
@@ -1253,11 +1264,111 @@ if (current > _schemaVersion) {
 }
 if (current < _schemaVersion) {
   _createTables();
+  // The copy and the stamp are ONE unit: a crash between them would leave
+  // the store stamped as migrated while rows still lived only in the legacy
+  // tables, and every later open would skip them forever.
+  _db.execute('SAVEPOINT durable_migrate');
+  try {
+    if (current == 0) {
+      _migrateLegacyTables();
+    }
+    _db.execute(
+      "INSERT OR REPLACE INTO durable_meta (key, value) VALUES ('schema_version', ?)",
+      <Object?>[_schemaVersion.toString()],
+    );
+    _db.execute('RELEASE durable_migrate');
+  } on Object {
+    try {
+      _db.execute('ROLLBACK TO durable_migrate');
+      _db.execute('RELEASE durable_migrate');
+    } on Object {
+      // SQLite already released the savepoint with the failed transaction
+      // (SQLITE_FULL rolls the whole transaction back); the original
+      // failure below is the one worth reporting.
+    }
+    rethrow;
+  }
+}
+'''),
+  );
+
+  /// Carries a database written by the pre-namespace build forward: its rows
+  /// live in `tasks`, `checkpoints`, `idempotency`, `journal`, `outbox` and
+  /// `cursor`, and its stamp in `PRAGMA user_version`, which this build never
+  /// reads. Without the copy the new stamp would declare migrated a store
+  /// that then replays empty (#814).
+  ///
+  /// A legacy table is copied only when its shape is exactly the one this
+  /// store wrote. The `durable_` prefix exists so a host's own `tasks` table
+  /// is never adopted, and a name alone cannot tell the two apart: copying a
+  /// host table with other columns would fail the open, and one that happens
+  /// to carry a `wire` column would import foreign rows. `INSERT OR REPLACE`
+  /// makes the copy idempotent, so a re-run after a crash is harmless.
+  Method _migrateLegacyTablesMethod() => Method(
+    (m) => m
+      ..name = '_migrateLegacyTables'
+      ..returns = refer('void')
+      ..body = Code(r'''
+if (_hasLegacyShape('tasks', const <String>['id', 'wire'])) {
   _db.execute(
-    "INSERT OR REPLACE INTO durable_meta (key, value) VALUES ('schema_version', ?)",
-    <Object?>[_schemaVersion.toString()],
+    'INSERT OR REPLACE INTO durable_tasks (id, wire) '
+    'SELECT id, wire FROM tasks',
   );
 }
+if (_hasLegacyShape('checkpoints', const <String>['id', 'wire'])) {
+  _db.execute(
+    'INSERT OR REPLACE INTO durable_checkpoints (id, wire) '
+    'SELECT id, wire FROM checkpoints',
+  );
+}
+if (_hasLegacyShape('idempotency', const <String>['id', 'wire'])) {
+  _db.execute(
+    'INSERT OR REPLACE INTO durable_idempotency (id, wire) '
+    'SELECT id, wire FROM idempotency',
+  );
+}
+if (_hasLegacyShape('journal', const <String>['id', 'wire'])) {
+  _db.execute(
+    'INSERT OR REPLACE INTO durable_journal (id, wire) '
+    'SELECT id, wire FROM journal',
+  );
+}
+if (_hasLegacyShape('outbox', const <String>['id', 'wire', 'delivered'])) {
+  _db.execute(
+    'INSERT OR REPLACE INTO durable_outbox (id, wire, delivered) '
+    'SELECT id, wire, delivered FROM outbox',
+  );
+}
+if (_hasLegacyShape('cursor', const <String>['id', 'wire'])) {
+  _db.execute(
+    'INSERT OR REPLACE INTO durable_cursor (id, wire) '
+    'SELECT id, wire FROM cursor',
+  );
+}
+'''),
+  );
+
+  /// Whether [table] carries exactly [columns], in order: the shape the
+  /// pre-namespace durable store wrote, and the only thing that distinguishes
+  /// it from a host's same-named table.
+  Method _hasLegacyShapeMethod() => Method(
+    (m) => m
+      ..name = '_hasLegacyShape'
+      ..returns = refer('bool')
+      ..requiredParameters.addAll([
+        _param('table', 'String'),
+        _param('columns', 'List<String>'),
+      ])
+      ..body = Code(r'''
+final info = _db.select(
+  'SELECT name FROM pragma_table_info(?)',
+  <Object?>[table],
+);
+if (info.length != columns.length) return false;
+for (var index = 0; index < columns.length; index++) {
+  if (info[index]['name'] != columns[index]) return false;
+}
+return true;
 '''),
   );
 
@@ -1266,7 +1377,8 @@ if (current < _schemaVersion) {
   /// carries the delivered flag the in-memory model keeps in a separate set,
   /// so a delivered entry survives a reopen without a second table. The
   /// prefix keeps the store a guest in a host database: a host `tasks` table
-  /// is neither adopted by `CREATE TABLE IF NOT EXISTS` nor overwritten.
+  /// is neither adopted by `CREATE TABLE IF NOT EXISTS`, copied by the legacy
+  /// migration, nor overwritten.
   Method _createTablesMethod() => Method(
     (m) => m
       ..name = '_createTables'
