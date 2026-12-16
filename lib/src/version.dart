@@ -5,7 +5,7 @@
 library;
 
 /// The package version of `zuraffa_codegen` (prerelease line `8.0.0-dev.N`).
-const String packageVersion = '8.0.0-dev.42';
+const String packageVersion = '8.0.0-dev.43';
 
 /// The version the `zfa` tool reports for its generator backend.
 ///
@@ -71,4 +71,4 @@ const String emittedFlutterConstraint = '>=3.50.0';
 /// `test/release/layer_line_test.dart` pins it to the `zuraffa` /
 /// `zuraffa_core` versions this package resolves, so a stale value is red
 /// instead of silently emitted.
-const String layerLine = '8.0.0-dev.38';
+const String layerLine = '8.0.0-dev.40';
