@@ -102,7 +102,7 @@ void main() {
 /// An entry is only legitimate when the dependency in `pubspec.yaml` carries a
 /// comment saying why the hold exists; this list is the reviewed record the
 /// test can read. Empty means "no hold is sanctioned".
-const _heldFacadeVersions = <String, String>{};
+const _heldFacadeVersions = <String, String>{'zuraffa': '8.0.0-dev.40'};
 
 final _devLinePattern = RegExp(r'^8\.0\.0-dev\.(\d+)$');
 

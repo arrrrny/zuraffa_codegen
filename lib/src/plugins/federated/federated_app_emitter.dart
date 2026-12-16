@@ -44,13 +44,13 @@ final class FederatedAppEmitter {
       'environment:',
       '  sdk: ^3.14.0',
       if (spec.flutter) '  flutter: ">=3.35.0"',
+      'resolution: workspace',
       'dependencies:',
       if (spec.flutter) ...['  flutter:', '    sdk: flutter'],
       '  ${spec.interfacePackage}: ^${spec.version}',
       '  zuraffa_core: ${spec.coreVersion}',
-      if (!spec.flutter)
-        for (final platform in spec.platforms)
-          '  ${spec.platformPackage(platform)}: ^${spec.version}',
+      for (final platform in spec.platforms)
+        '  ${spec.platformPackage(platform)}: ^${spec.version}',
       'dev_dependencies:',
       '  test: ^1.25.0',
       if (spec.flutter) ...['  flutter_test:', '    sdk: flutter'],

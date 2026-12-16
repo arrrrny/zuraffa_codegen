@@ -42,6 +42,7 @@ final class FederatedPlatformEmitter {
         'environment:',
         '  sdk: ^3.14.0',
         if (spec.flutter) '  flutter: ">=3.35.0"',
+        'resolution: workspace',
         'dependencies:',
         if (spec.flutter) ...['  flutter:', '    sdk: flutter'],
         '  ${spec.interfacePackage}: ^${spec.version}',

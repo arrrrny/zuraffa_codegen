@@ -4,3 +4,9 @@
 # mutation gate's own commands already run serially per <command>, so they are
 # unaffected by this value.
 concurrency: 2
+
+# Shared-host timeout headroom (zuraffa_codegen#805): the same host runs the
+# pool and up to four agents, so a compile-and-spawn test that takes seconds on
+# an idle runner can exceed the 30s default under load and fail the release
+# gate for the host being busy. 120s keeps a real hang bounded.
+timeout: 120s

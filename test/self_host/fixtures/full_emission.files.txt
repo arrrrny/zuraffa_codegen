@@ -17,6 +17,12 @@ lib/src/persistence/file_wal_store_datasource.dart
 lib/src/persistence/in_memory_store_datasource.dart
 lib/src/persistence/persistent_rows.dart
 lib/src/persistence/sqlite_store_datasource.dart
+lib/src/runtime/zfa_app_version_gate_provider.dart
+lib/src/runtime/zfa_compute_pool_provider.dart
+lib/src/runtime/zfa_connectivity_provider.dart
+lib/src/runtime/zfa_feature_flag_provider.dart
+lib/src/runtime/zfa_flight_recorder_provider.dart
+lib/src/runtime/zfa_market_context_provider.dart
 lib/src/sync/graphql_sync_transport.dart
 lib/src/sync/http_json_sync_transport.dart
 lib/src/sync/in_memory_sync_transport.dart

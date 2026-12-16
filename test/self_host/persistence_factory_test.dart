@@ -137,9 +137,30 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
   }
 
   /// Decodes a persisted wire row through the schema-migration seam and the strict boundary: a key the entity does not declare is a boundary violation, not an ignored extra.
+  ///
+  /// [computePool] is the optional offload hook the kernel contract
+  /// added in 8.0.0-dev.41: when given, the decode runs through it
+  /// instead of inline. The work closure captures this adapter's
+  /// store and descriptor, so an isolate-backed pool needs both to
+  /// be sendable; the synchronous InlineComputePool always works.
   @override
-  Future<Result<T, AppFailure>> decode(Map<String, Object?> raw) async {
-    return _store.decode<T>(_descriptor, raw, mode: ZorphyWireMode.strict);
+  Future<Result<T, AppFailure>> decode(
+    Map<String, Object?> raw, {
+    ZfaComputePool? computePool,
+  }) async {
+    final pool = computePool;
+    if (pool == null) {
+      return _store.decode<T>(_descriptor, raw, mode: ZorphyWireMode.strict);
+    }
+    final result = await pool.run<Map<String, Object?>, Result<T, AppFailure>>(
+      raw,
+      (input) =>
+          _store.decode<T>(_descriptor, input, mode: ZorphyWireMode.strict),
+    );
+    return result.fold(
+      (decoded) => decoded,
+      (failure) => Result<T, AppFailure>.err(failure),
+    );
   }
 
   @override
@@ -254,6 +275,135 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
     };
     controller.onCancel = () => subscription.cancel();
     return controller.stream;
+  }
+
+  /// Emits [query]'s window on listen and again after every mutation
+  /// that may change it.
+  ///
+  /// A paused subscription collapses changes into one pending
+  /// re-evaluation (delivered on resume), [debounce] folds a burst,
+  /// and an unchanged window is not re-emitted.
+  @override
+  Stream<List<T>> watchQuery(
+    ZfaQuery<T> query, {
+    Duration debounce = Duration.zero,
+  }) {
+    final controller = StreamController<List<T>>();
+    late final StreamSubscription<Object?> subscription;
+    Timer? timer;
+    var pending = false;
+    List<T>? last;
+    void emit() {
+      if (controller.isClosed) return;
+      try {
+        final next = query.all();
+        if (controller.isPaused) {
+          pending = true;
+          return;
+        }
+        if (last != null && _sameList(last!, next)) return;
+        last = next;
+        controller.add(next);
+      } on Object catch (error, stackTrace) {
+        controller.addError(error, stackTrace);
+      }
+    }
+
+    void schedule() {
+      if (debounce == Duration.zero) {
+        emit();
+        return;
+      }
+      timer?.cancel();
+      timer = Timer(debounce, emit);
+    }
+
+    controller.onListen = () {
+      subscription = _changes.stream.listen(
+        (_) => schedule(),
+        onDone: () {
+          timer?.cancel();
+          controller.close();
+        },
+      );
+      emit();
+    };
+    controller.onPause = () {
+      pending = true;
+    };
+    controller.onResume = () {
+      if (!pending) return;
+      pending = false;
+      emit();
+    };
+    controller.onCancel = () {
+      timer?.cancel();
+      return subscription.cancel();
+    };
+    return controller.stream;
+  }
+
+  bool _sameList(List<T> a, List<T> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  /// Replaces the value under [key] when [predicate] accepts it.
+  ///
+  /// Answers the stored replacement, `null` on a refusal, or a typed
+  /// `Err` (`store.cas.unsupported` for an unaddressable key,
+  /// `store.cas.key` for a replacement keyed elsewhere,
+  /// `store.cas.invalid` for a throwing callback).
+  @override
+  Future<Result<T?, AppFailure>> compareAndSet(
+    Object key,
+    bool Function(T? current) predicate,
+    T Function(T? current) next,
+  ) async {
+    final T? current;
+    try {
+      current = _store.read<T>(_descriptor, key);
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        AppFailure.storage(
+          message:
+              'compareAndSet failed: ${AppFailure.from(error, stackTrace).message}',
+          code: 'store.cas.unsupported',
+        ),
+      );
+    }
+    try {
+      if (!predicate(current)) {
+        return Result<T?, AppFailure>.ok(null);
+      }
+      final replacement = next(current);
+      if (zfaPrincipalKeyDigest(_descriptor, key) !=
+          zfaPrincipalKeyDigest(
+            _descriptor,
+            _descriptor.zfaPrincipalKeyOf(replacement),
+          )) {
+        return Result<T?, AppFailure>.err(
+          AppFailure.storage(
+            message: 'compareAndSet built a keyed-elsewhere value',
+            code: 'store.cas.key',
+          ),
+        );
+      }
+      _store.upsert<T>(_descriptor, replacement);
+      _notify();
+      return Result<T?, AppFailure>.ok(replacement);
+    } on Object catch (error, stackTrace) {
+      return Result<T?, AppFailure>.err(
+        AppFailure.storage(
+          message:
+              'compareAndSet failed: ${AppFailure.from(error, stackTrace).message}',
+          code: 'store.cas.invalid',
+        ),
+      );
+    }
   }
 
   /// Closes the mutation stream; a disposed adapter serves no watchers.

@@ -63,7 +63,6 @@ Library _navigationTestLibrary() => Library(
     ..directives.addAll([
       Directive.import('package:flutter/widgets.dart'),
       Directive.import('package:flutter_test/flutter_test.dart'),
-      Directive.import('package:zuraffa/zuraffa.dart'),
       Directive.import('package:zuraffa_flutter/zuraffa_flutter.dart'),
     ])
     ..body.addAll([
