@@ -245,17 +245,22 @@ bootId: bootId,
 failure: failure,
 );
 directory.createSync(recursive: true);
-final file = File(
-'${directory.path}/zfa-${bundle.createdAt.millisecondsSinceEpoch}.zfa.trace.json',
-);
+final stamp = bundle.createdAt.millisecondsSinceEpoch;
+var file = File('${directory.path}/zfa-$stamp.zfa.trace.json');
+var suffix = 1;
+while (file.existsSync()) {
+file = File('${directory.path}/zfa-$stamp-$suffix.zfa.trace.json');
+suffix++;
+}
 file.writeAsStringSync(bundle.toTraceJson());
 return file;'''),
           docs: [
             '/// Freezes the ring into a bundle and writes it beside the',
             '/// archive.',
             '///',
-            '/// Returns the artifact file, whose name carries the export',
-            '/// instant so two exports never overwrite each other.',
+            '/// Returns the artifact file. Its name carries the export',
+            '/// instant, and an occupied name gains a numeric suffix, so two',
+            '/// exports never overwrite each other.',
           ],
         ),
       ],
@@ -304,6 +309,7 @@ Library _computePoolLibrary() => _library(
         ),
         _method(
           'run',
+          async: true,
           returns: _type('Future', [
             _zfa('Result', [refer('O'), _zfa('AppFailure')]),
           ]),
@@ -317,9 +323,16 @@ Library _computePoolLibrary() => _library(
           body: Code(r'''
 final failure = context?.abortFailure;
 if (failure != null) {
-return Future<Result<O, AppFailure>>.value(Err<O, AppFailure>(failure));
+return Err<O, AppFailure>(failure);
 }
-return _pool.withResource<O>(() => Isolate.run(() => work(input)));'''),
+final result = await _pool.withResource<O>(
+() => Isolate.run(() => work(input)),
+);
+final aborted = context?.abortFailure;
+if (aborted != null) {
+return Err<O, AppFailure>(aborted);
+}
+return result;'''),
         ),
       ],
     ),

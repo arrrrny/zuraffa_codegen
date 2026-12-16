@@ -43,12 +43,19 @@ void main() {
       expect(source, contains('exportBundle'));
     });
 
-    test('the compute pool reuses isolates and honors cancellation', () {
+    test('two flight-recorder exports never overwrite each other', () {
+      final source = emitted()[RuntimeFactory.flightRecorderPath]!;
+      expect(source, contains('while (file.existsSync())'));
+      expect(source, contains('zfa-\$stamp-\$suffix.zfa.trace.json'));
+    });
+
+    test('the compute pool bounds concurrency and observes cancellation', () {
       final source = emitted()[RuntimeFactory.computePoolPath]!;
       expect(source, contains('class IsolateComputePool'));
       expect(source, contains('implements ZfaComputePool'));
       expect(source, contains('Isolate.run'));
       expect(source, contains('abortFailure'));
+      expect(source, contains('final aborted = context?.abortFailure;'));
     });
 
     test('every emitted part of the axis parses', () {

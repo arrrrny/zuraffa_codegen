@@ -1,0 +1,354 @@
+/// The market, connectivity and feature-flag bridges of
+/// [flutterBridgeLibrary] (issue #789), kept in a part of the same library
+/// so every bridge shares the one set of code_builder helpers.
+part of 'flutter_bridges.dart';
+
+/// `ZfaMarketScope`: scopes a `ZfaMarketContext` for the subtree.
+Library _marketScope() {
+  const widget = 'ZfaMarketScope';
+
+  return _library(
+    [_flutterImport, _zuraffaImport],
+    [
+      _class(
+        widget,
+        modifier: ClassModifier.final$,
+        extend: _flutter('InheritedWidget'),
+        docs: [
+          '/// `$widget` bridge widget (Layer 3).',
+          '///',
+          '/// Scopes a [ZfaMarketContext] for the subtree: [of] returns it and',
+          '/// rebuilds dependents when the market changes, [maybeOf] returns it',
+          '/// without throwing when no scope is mounted.',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _key(),
+              _namedToThis('market'),
+              _superNamed('child'),
+            ]);
+          }),
+        ],
+        fields: [_field('market', _zfa('ZfaMarketContext'))],
+        methods: [
+          _method(
+            'of',
+            static: true,
+            returns: _zfa('ZfaMarketContext'),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code('''
+final scope = context.dependOnInheritedWidgetOfExactType<$widget>();
+if (scope == null) {
+  throw FlutterError('$widget.of called outside a $widget subtree');
+}
+return scope.market;
+'''),
+          ),
+          _method(
+            'maybeOf',
+            static: true,
+            returns: _nullable(_zfa('ZfaMarketContext')),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code(
+              'return context\n'
+              '    .dependOnInheritedWidgetOfExactType<$widget>()\n'
+              '    ?.market;',
+            ),
+          ),
+          _method(
+            'updateShouldNotify',
+            override: true,
+            returns: refer('bool'),
+            required: [_param('oldWidget', _type(widget))],
+            body: Code('return oldWidget.market != market;'),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// `ZfaConnectivityBanner`: shows an offline banner while the link is down.
+Library _connectivityBanner() {
+  const widget = 'ZfaConnectivityBanner';
+  const state = '_ZfaConnectivityBannerState';
+
+  return _library(
+    [_flutterImport, _zuraffaImport],
+    [
+      _class(
+        widget,
+        modifier: ClassModifier.final$,
+        extend: _flutter('StatefulWidget'),
+        docs: [
+          '/// `$widget` bridge widget (Layer 3).',
+          '///',
+          '/// Watches [service] and renders an offline banner while the link',
+          '/// is down; [builder] overrides the default banner and receives the',
+          '/// current [ZfaConnectivityState].',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _key(),
+              _namedToThis('service'),
+              _namedToThis('builder', required: false),
+            ]);
+          }),
+        ],
+        fields: [
+          _field('service', _zfa('ZfaConnectivityService')),
+          _field(
+            'builder',
+            _nullable(
+              _function(_flutter('Widget'), [
+                _flutter('BuildContext'),
+                _zfa('ZfaConnectivityState'),
+              ]),
+            ),
+          ),
+        ],
+        methods: [
+          _method(
+            'createState',
+            returns: _type('State', [_type(widget)]),
+            override: true,
+            body: Code('return $state();'),
+          ),
+        ],
+      ),
+      _class(
+        state,
+        modifier: ClassModifier.final$,
+        extend: _type('State', [_type(widget)]),
+        fields: [
+          _field('_effect', _nullable(_zfa('ZfaEffect')), finalField: false),
+          _field(
+            '_started',
+            refer('bool'),
+            assignment: Code('false'),
+            finalField: false,
+          ),
+        ],
+        methods: [
+          _method(
+            'initState',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+super.initState();
+_effect = ZfaEffect(this, _onChanged);
+'''),
+          ),
+          _method(
+            'didUpdateWidget',
+            returns: refer('void'),
+            override: true,
+            required: [_param('oldWidget', _type(widget))],
+            body: Code('''
+super.didUpdateWidget(oldWidget);
+if (identical(oldWidget.service, widget.service)) {
+  return;
+}
+_effect?.dispose();
+_started = false;
+_effect = ZfaEffect(this, _onChanged);
+'''),
+          ),
+          _method(
+            'dispose',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+_effect?.dispose();
+_effect = null;
+super.dispose();
+'''),
+          ),
+          _method(
+            '_onChanged',
+            returns: refer('void'),
+            body: Code('''
+widget.service.state.value;
+if (!mounted) {
+  return;
+}
+if (_started) {
+  setState(() {});
+}
+_started = true;
+'''),
+          ),
+          _method(
+            'build',
+            override: true,
+            returns: _flutter('Widget'),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code('''
+final state = widget.service.current;
+if (state.isOnline) {
+  return const SizedBox.shrink();
+}
+final builder = widget.builder;
+if (builder != null) {
+  return builder(context, state);
+}
+return ColoredBox(
+  color: const Color(0xFFFFC107),
+  child: Padding(
+    padding: const EdgeInsets.all(8),
+    child: Text(
+      state == ZfaConnectivityState.captivePortal
+          ? 'Waiting for network sign-in'
+          : 'Offline',
+    ),
+  ),
+);
+'''),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// `ZfaFeatureFlagBuilder`: rebuilds on the typed value of one feature flag.
+Library _featureFlagBuilder() {
+  const widget = 'ZfaFeatureFlagBuilder';
+  const state = '_ZfaFeatureFlagBuilderState';
+
+  return _library(
+    [_flutterImport, _zuraffaImport],
+    [
+      _class(
+        widget,
+        modifier: ClassModifier.final$,
+        extend: _flutter('StatefulWidget'),
+        docs: [
+          '/// `$widget` bridge widget (Layer 3).',
+          '///',
+          '/// Watches [flag] through [service] and rebuilds [builder] with its',
+          '/// typed value; [orElse] is the value a missing flag answers.',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _key(),
+              _namedToThis('service'),
+              _namedToThis('flag'),
+              _namedToThis('builder'),
+              _namedToThis('orElse', required: false),
+            ]);
+          }),
+        ],
+        fields: [
+          _field('service', _zfa('FeatureFlagService')),
+          _field('flag', refer('String')),
+          _field('orElse', refer('Object?')),
+          _field(
+            'builder',
+            _function(_flutter('Widget'), [
+              _flutter('BuildContext'),
+              refer('Object?'),
+            ]),
+          ),
+        ],
+        methods: [
+          _method(
+            'createState',
+            returns: _type('State', [_type(widget)]),
+            override: true,
+            body: Code('return $state();'),
+          ),
+        ],
+      ),
+      _class(
+        state,
+        modifier: ClassModifier.final$,
+        extend: _type('State', [_type(widget)]),
+        fields: [
+          _field('_effect', _nullable(_zfa('ZfaEffect')), finalField: false),
+          _field(
+            '_value',
+            refer('Object?'),
+            assignment: Code('null'),
+            finalField: false,
+          ),
+          _field(
+            '_started',
+            refer('bool'),
+            assignment: Code('false'),
+            finalField: false,
+          ),
+        ],
+        methods: [
+          _method(
+            'initState',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+super.initState();
+_effect = ZfaEffect(this, _onChanged);
+'''),
+          ),
+          _method(
+            'didUpdateWidget',
+            returns: refer('void'),
+            override: true,
+            required: [_param('oldWidget', _type(widget))],
+            body: Code('''
+super.didUpdateWidget(oldWidget);
+if (identical(oldWidget.service, widget.service) &&
+    oldWidget.flag == widget.flag &&
+    oldWidget.orElse == widget.orElse) {
+  return;
+}
+_effect?.dispose();
+_started = false;
+_effect = ZfaEffect(this, _onChanged);
+'''),
+          ),
+          _method(
+            'dispose',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+_effect?.dispose();
+_effect = null;
+super.dispose();
+'''),
+          ),
+          _method(
+            '_onChanged',
+            returns: refer('void'),
+            body: Code('''
+final next = widget.service
+    .watchFlag(widget.flag, orElse: widget.orElse)
+    .value;
+if (!mounted) {
+  return;
+}
+if (_started) {
+  setState(() => _value = next);
+} else {
+  _value = next;
+}
+_started = true;
+'''),
+          ),
+          _method(
+            'build',
+            override: true,
+            returns: _flutter('Widget'),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code('return widget.builder(context, _value);'),
+          ),
+        ],
+      ),
+    ],
+  );
+}

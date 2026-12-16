@@ -47,8 +47,10 @@ final class _ZfaComputeBuilderState<I, O>
   @override
   void didUpdateWidget(ZfaComputeBuilder<I, O> oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // input carries value equality; pool, work and zfaContext are compared by
+    // identity: a new closure means a new computation.
     if (identical(oldWidget.pool, widget.pool) &&
-        identical(oldWidget.input, widget.input) &&
+        oldWidget.input == widget.input &&
         identical(oldWidget.work, widget.work) &&
         identical(oldWidget.zfaContext, widget.zfaContext)) {
       return;

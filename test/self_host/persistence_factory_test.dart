@@ -294,6 +294,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
     var pending = false;
     List<T>? last;
     void emit() {
+      if (controller.isClosed) return;
       try {
         final next = query.all();
         if (controller.isPaused) {
@@ -320,7 +321,10 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
     controller.onListen = () {
       subscription = _changes.stream.listen(
         (_) => schedule(),
-        onDone: () => controller.close(),
+        onDone: () {
+          timer?.cancel();
+          controller.close();
+        },
       );
       emit();
     };
