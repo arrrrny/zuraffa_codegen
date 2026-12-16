@@ -173,11 +173,11 @@ void main() {
       expect(pinFor('^3.8.0'), packageZorphyAnnotationConstraint);
       // A kernel pin that only partially overlaps the floor emits the
       // intersection: never below the floor, never contradicting the kernel.
-      expect(pinFor('>=3.9.0 <3.9.5'), '>=3.9.4 <3.9.5');
+      expect(pinFor('>=3.9.0 <3.10.0'), '>=3.9.5 <3.10.0');
       // A kernel pin the floor cannot satisfy, or one stricter than it, is
       // kept verbatim: the facade never contradicts its own kernel.
       expect(pinFor('^4.0.0'), '^4.0.0');
-      expect(pinFor('^3.9.4'), '^3.9.4');
+      expect(pinFor('^3.9.4'), packageZorphyAnnotationConstraint);
       expect(pinFor('^2.0.0'), '^2.0.0');
       // A kernel pin below the floor is lifted to it: the facade must never
       // resolve an annotation below the one that emitted it (issue #770).
