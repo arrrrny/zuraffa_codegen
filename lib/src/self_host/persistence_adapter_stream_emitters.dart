@@ -195,7 +195,12 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
   /// listener awaiting the next window would otherwise wait forever on an
   /// adapter that is gone. A paused subscription defers its done event, so the
   /// closes are bounded instead of awaited one by one.
-  Method disposeMethod() => Method(
+  ///
+  /// A mechanism-backed adapter then settles the mutations already in flight
+  /// (bounded) and releases the chain: an entry left behind would pin its
+  /// future forever, and a mutation issued after this point is refused by
+  /// [_serialized] instead of writing to a disposed adapter.
+  Method disposeMethod(PersistenceMechanism mechanism) => Method(
     (m) => m
       ..name = 'dispose'
       ..docs.add(
@@ -205,6 +210,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
       ..body = Code(
+        '${mechanism == PersistenceMechanism.inMemory ? '' : '_disposed = true;\n'}'
         'final watches = <StreamController<List<T>>>[..._watches.keys];\n'
         'for (final controller in watches) {\n'
         '  _watches.remove(controller)?.call();\n'
@@ -212,9 +218,18 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
         'await Future.wait<void>(<Future<void>>[\n'
         '  for (final controller in watches) controller.close(),\n'
         ']).timeout(const Duration(seconds: 1), onTimeout: () => const <void>[]);\n'
+        '${mechanism == PersistenceMechanism.inMemory ? '' : _settleChainBlock}'
         'await _changes.close();',
       ),
   );
+
+  /// The chain release `dispose` runs on a mechanism-backed adapter.
+  static const String _settleChainBlock =
+      'await Future.wait<void>(<Future<void>>[\n'
+      '  _barrier,\n'
+      '  ..._mutations.values,\n'
+      ']).timeout(const Duration(seconds: 1), onTimeout: () => const <void>[]);\n'
+      '_mutations.clear();\n';
 
   /// The real hydration path (issue #192): the rows the mechanism's driver
   /// persisted, decoded through the strict boundary by [decodeAllMethod],
@@ -243,9 +258,34 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
       })
       ..body = Code(switch (mechanism) {
         PersistenceMechanism.sqlite || PersistenceMechanism.fileWal =>
-          'final List<Map<String, Object?>> rows;\n'
-              'try {\n'
-              '  rows = await _rows.rows(_descriptor.typeName);\n'
+          'try {\n'
+              '  return await _serializedAll(() async {\n'
+              '    final List<Map<String, Object?>> rows;\n'
+              '    try {\n'
+              '      rows = await _rows.rows(_descriptor.typeName);\n'
+              '    } on Object catch (error, stackTrace) {\n'
+              '      return Result<List<T>, AppFailure>.err(\n'
+              '        AppFailure.storage(\n'
+              '          message: \'load failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+              '          code: \'store.load.failed\',\n'
+              '        ),\n'
+              '      );\n'
+              '    }\n'
+              '    final decoded = await _decodeAll(rows);\n'
+              '    if (decoded case Ok(: final value)) {\n'
+              '      for (final stale in _store.readAll<T>(_descriptor)) {\n'
+              '        _store.delete<T>(\n'
+              '          _descriptor,\n'
+              '          _descriptor.zfaPrincipalKeyOf(stale),\n'
+              '        );\n'
+              '      }\n'
+              '      for (final entity in value) {\n'
+              '        _store.upsert<T>(_descriptor, entity);\n'
+              '      }\n'
+              '      _notify();\n'
+              '    }\n'
+              '    return decoded;\n'
+              '  });\n'
               '} on Object catch (error, stackTrace) {\n'
               '  return Result<List<T>, AppFailure>.err(\n'
               '    AppFailure.storage(\n'
@@ -253,21 +293,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
               '      code: \'store.load.failed\',\n'
               '    ),\n'
               '  );\n'
-              '}\n'
-              'final decoded = await _decodeAll(rows);\n'
-              'if (decoded case Ok(: final value)) {\n'
-              '  for (final stale in _store.readAll<T>(_descriptor)) {\n'
-              '    _store.delete<T>(\n'
-              '      _descriptor,\n'
-              '      _descriptor.zfaPrincipalKeyOf(stale),\n'
-              '    );\n'
-              '  }\n'
-              '  for (final entity in value) {\n'
-              '    _store.upsert<T>(_descriptor, entity);\n'
-              '  }\n'
-              '  _notify();\n'
-              '}\n'
-              'return decoded;',
+              '}',
         PersistenceMechanism.inMemory => 'return readAll();',
       }),
   );
