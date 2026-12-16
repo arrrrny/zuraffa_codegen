@@ -414,16 +414,18 @@ Parameter _namedParam(String name, Reference type) => Parameter(
 );
 
 /// A named parameter [name] forwarded to the field of the same name, with a
-/// default [value] (an initializing formal carrying both a type and a default).
-Parameter _namedToThisWithDefault(String name, Reference type, Code value) =>
-    Parameter(
-      (p) => p
-        ..name = name
-        ..named = true
-        ..toThis = true
-        ..type = type
-        ..defaultTo = value,
-    );
+/// default [value].
+///
+/// An initializing formal takes its type from the field it initializes, so the
+/// parameter carries no annotation: writing one emits `int this.maxBytes`,
+/// which `dart analyze` reports as `type_init_formals` in generated output.
+Parameter _namedToThisWithDefault(String name, Code value) => Parameter(
+  (p) => p
+    ..name = name
+    ..named = true
+    ..toThis = true
+    ..defaultTo = value,
+);
 
 /// A named parameter [name] of [type] with a default [value].
 Parameter _namedWithDefault(String name, Reference type, Code value) =>

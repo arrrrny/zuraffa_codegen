@@ -102,13 +102,7 @@ void main() {
 /// An entry is only legitimate when the dependency in `pubspec.yaml` carries a
 /// comment saying why the hold exists; this list is the reviewed record the
 /// test can read. Empty means "no hold is sanctioned".
-const _heldFacadeVersions = <String, String>{
-  // zuraffa_core 8.0.0-dev.41 is published (the kernel line this generator
-  // now emits against); the zuraffa facade 8.0.0-dev.41 is not yet hosted, so
-  // the facade lock holds at the last published release. Recorded here and
-  // justified on the dependency in pubspec.yaml, as this gate requires.
-  'zuraffa': '8.0.0-dev.40',
-};
+const _heldFacadeVersions = <String, String>{};
 
 final _devLinePattern = RegExp(r'^8\.0\.0-dev\.(\d+)$');
 

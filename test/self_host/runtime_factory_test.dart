@@ -10,7 +10,7 @@ import 'package:zuraffa_codegen/src/self_host/runtime_factory.dart';
 /// recorder and compute pool.
 void main() {
   group('RuntimeFactory', () {
-    const coreVersion = '8.0.0-dev.41';
+    const coreVersion = '8.0.0-dev.44';
 
     test('emits the six runtime providers in sorted path order', () {
       final ops = const RuntimeFactory().emit(coreVersion: coreVersion);

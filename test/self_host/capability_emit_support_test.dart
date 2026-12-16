@@ -119,8 +119,13 @@ void main() {
       final sources = capabilitySessionMethods(persist: true)
           .map(emit)
           .toList();
-      expect(sources[1], contains('unawaited(_persist(store, key, value))'));
-      expect(sources[2], contains('unawaited(_clearStore(store, keys))'));
+      expect(sources[1], contains('_pendingWrites.update(key, (n) => n + 1'));
+      expect(sources[1], contains('final generation = _generation;'));
+      expect(
+        sources[1],
+        contains('_enqueue(() => _persist(store, key, value, generation));'),
+      );
+      expect(sources[2], contains('_enqueue(() => _clearStore(store, keys));'));
     });
   });
 }
