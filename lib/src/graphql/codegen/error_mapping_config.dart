@@ -45,7 +45,7 @@ class ErrorMappingConfig {
   final Map<String, Map<String, String>> perOperationMappings;
 
   /// Parses `.zfa.json` (any JSON with a `graphql.errorMapping` section).
-  factory ErrorMappingConfig.fromJson(Map<String, dynamic> json) {
+  factory ErrorMappingConfig.fromJson(Map<String, Object?> json) {
     final graphql = json['graphql'];
     if (graphql != null && graphql is! Map) {
       throw const FormatException(
@@ -53,12 +53,12 @@ class ErrorMappingConfig {
       );
     }
     final errorMapping = graphql is Map
-        ? Map<String, dynamic>.from(graphql)
-        : <String, dynamic>{};
+        ? Map<String, Object?>.from(graphql)
+        : <String, Object?>{};
     final errorMappingRaw = errorMapping['errorMapping'];
     final errorMappingMap = errorMappingRaw is Map
-        ? Map<String, dynamic>.from(errorMappingRaw)
-        : <String, dynamic>{};
+        ? Map<String, Object?>.from(errorMappingRaw)
+        : <String, Object?>{};
 
     final globalRaw = errorMappingMap['global'];
     final global = globalRaw is Map

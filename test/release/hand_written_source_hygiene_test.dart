@@ -1,0 +1,79 @@
+/// Locks the #838 hygiene cleanup: this package's hand-written sources hold no
+/// `dynamic` type annotation and no bare `catch` clause.
+///
+/// `ZFA011` already forbids `dynamic` in audited project sources, but it is
+/// exempt on the generator's own self-host tree (issue #143 scoping ruling), so
+/// nothing stopped the exemption from growing into permanent debt. The
+/// exemption is a migration window, not a verdict: this gate keeps the tree at
+/// zero so lifting the exemption later needs no second cleanup.
+///
+/// Generated parts (`*.g.dart`, `*.zfa.dart`, `*.zorphy.dart`) are builder
+/// output and exempt, exactly as they are from the boundary audit.
+library;
+
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
+import 'package:analyzer/source/line_info.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+final RegExp _generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
+
+final class _HygieneVisitor extends RecursiveAstVisitor<void> {
+  _HygieneVisitor({
+    required this.path,
+    required this.lineInfo,
+    required this.findings,
+  });
+
+  final String path;
+  final LineInfo lineInfo;
+  final List<String> findings;
+
+  int _line(int offset) => lineInfo.getLocation(offset).lineNumber;
+
+  @override
+  void visitNamedType(NamedType node) {
+    if (node.name.lexeme == 'dynamic') {
+      findings.add('$path:${_line(node.offset)}: dynamic type annotation');
+    }
+    super.visitNamedType(node);
+  }
+
+  @override
+  void visitCatchClause(CatchClause node) {
+    if (node.exceptionType == null) {
+      findings.add('$path:${_line(node.offset)}: bare catch clause');
+    }
+    super.visitCatchClause(node);
+  }
+}
+
+void main() {
+  test(
+    'no dynamic annotations or bare catches in hand-written lib sources',
+    () {
+      final findings = <String>[];
+      for (final entity in Directory('lib').listSync(recursive: true)) {
+        if (entity is! File || !entity.path.endsWith('.dart')) continue;
+        if (_generatedPart.hasMatch(entity.path)) continue;
+        final parsed = parseString(
+          content: entity.readAsStringSync(),
+          path: entity.path,
+          throwIfDiagnostics: false,
+        );
+        parsed.unit.accept(
+          _HygieneVisitor(
+            path: p.posix.joinAll(p.split(p.relative(entity.path))),
+            lineInfo: parsed.lineInfo,
+            findings: findings,
+          ),
+        );
+      }
+      expect(findings, isEmpty, reason: findings.join('\n'));
+    },
+  );
+}

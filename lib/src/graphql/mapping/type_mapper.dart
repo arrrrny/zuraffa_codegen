@@ -29,7 +29,7 @@ class TypeMapper {
   ///
   /// Malformed entries throw [FormatException] with a clear message — never
   /// a silent fallback.
-  factory TypeMapper.fromZfaConfig(Map<String, dynamic> zfaJson) {
+  factory TypeMapper.fromZfaConfig(Map<String, Object?> zfaJson) {
     final graphql = zfaJson['graphql'];
     if (graphql == null) return TypeMapper();
     if (graphql is! Map) {

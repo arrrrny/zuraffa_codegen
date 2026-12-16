@@ -1,0 +1,310 @@
+/// `ContractSkewAudit` — the tree-level `ZFA008` UI/store contract audit.
+///
+/// A dynamic-UI screen is a contract spread over the screen JSON, the codec
+/// registry beside it, and the `@ZorphyEntity` / `@ZorphyState` models its
+/// binding URIs address. These tests pin each disagreement against a temp
+/// tree, so the RED phase fails on the missing audit and the GREEN phase
+/// proves every axis.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
+import 'package:zuraffa_codegen/src/proof/contract_skew_audit.dart';
+
+void main() {
+  late Directory root;
+
+  setUp(() {
+    root = Directory.systemTemp.createTempSync('zfa_contract_skew_test_');
+  });
+
+  tearDown(() {
+    if (root.existsSync()) root.deleteSync(recursive: true);
+  });
+
+  void write(String relPath, String content) {
+    final file = File(p.join(root.path, relPath));
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(content);
+  }
+
+  List<ContractSkewFinding> findings() =>
+      ContractSkewAudit(root: root.path).findings();
+
+  /// The `$User` entity spec: id/name/address fields.
+  const user = '''
+@ZorphyEntity(principalKey: #id)
+abstract class \$User {
+  String get id;
+  String get name;
+  String get address;
+}
+''';
+
+  /// The `$OrderState` state spec: orders/query fields.
+  const orderState = '''
+@ZorphyState()
+abstract class \$OrderState {
+  List<String> get orders;
+  String get query;
+}
+''';
+
+  /// One screen document with [bindings] attached to a text node.
+  String screen({
+    List<String> bindings = const [],
+    Map<String, Object?> localParams = const {'query': ''},
+    String contractId = 'home.root',
+  }) => jsonEncode({
+    'screenId': 'home',
+    'title': 'Home',
+    'schemaVersion': 8,
+    'initialLocalParams': localParams,
+    'root': {
+      'nodeType': 'zfa_column_node',
+      'contractId': contractId,
+      'children': [
+        for (final binding in bindings)
+          {
+            'nodeType': 'zfa_text_node',
+            'contractId': 'home.root.$binding',
+            'bind': binding,
+          },
+      ],
+    },
+  });
+
+  String registry(Set<String> contractIds) =>
+      '''
+final class HomeUiCodecRegistry {
+  const HomeUiCodecRegistry._();
+  static const Map<String, String> codecs = {
+${[for (final id in contractIds) "    '$id': 'node',"].join('\n')}
+  };
+}
+''';
+
+  group('clean tree', () {
+    test('accepts binding URIs the models and local params declare', () {
+      write('lib/src/domain/user.dart', user);
+      write('lib/src/domain/order_state.dart', orderState);
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(
+          bindings: [
+            'store:User/42/name',
+            'store:User/42/address',
+            'store-query:User?where=name',
+            'domain:/orders',
+            'ui:/query',
+          ],
+        ),
+      );
+
+      expect(findings(), isEmpty);
+    });
+
+    test('accepts a tree with no screen document at all', () {
+      write('lib/src/domain/user.dart', user);
+
+      expect(findings(), isEmpty);
+    });
+  });
+
+  group('binding skew', () {
+    setUp(() {
+      write('lib/src/domain/user.dart', user);
+      write('lib/src/domain/order_state.dart', orderState);
+    });
+
+    test('rejects a store binding to an undeclared entity', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(bindings: ['store:Product/1/name']),
+      );
+
+      final found = findings();
+      expect(found, hasLength(1));
+      expect(found.single.message, contains('"Product"'));
+      expect(found.single.path, 'lib/src/presentation/home_screen.json');
+    });
+
+    test('rejects a store binding to a field the entity does not declare', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(bindings: ['store:User/42/price']),
+      );
+
+      final found = findings();
+      expect(found, hasLength(1));
+      expect(found.single.message, contains('User.price'));
+    });
+
+    test('rejects a store binding without a principal key', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(bindings: ['store:User']),
+      );
+
+      expect(findings().single.message, contains('has no principal key'));
+    });
+
+    test('rejects a domain binding to an undeclared state field', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(bindings: ['domain:/checkout']),
+      );
+
+      expect(findings().single.message, contains('"checkout"'));
+    });
+
+    test('rejects a ui binding to an undeclared local param', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(bindings: ['ui:/email']),
+      );
+
+      expect(findings().single.message, contains('"email"'));
+    });
+
+    test('rejects an unknown binding scheme', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(bindings: ['session:/user']),
+      );
+
+      expect(findings().single.message, contains('unknown scheme "session"'));
+    });
+
+    test('rejects a binding with no scheme', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(bindings: ['User/42/name']),
+      );
+
+      expect(findings().single.message, contains('has no scheme'));
+    });
+
+    test('checks only the pointer root segment', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(bindings: ['store:User/42/address/city']),
+      );
+
+      expect(findings(), isEmpty);
+    });
+  });
+
+  group('contractId skew', () {
+    test('rejects a duplicated contractId', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        jsonEncode({
+          'screenId': 'home',
+          'root': {
+            'nodeType': 'zfa_column_node',
+            'contractId': 'home.root',
+            'children': [
+              {'nodeType': 'zfa_text_node', 'contractId': 'home.root'},
+            ],
+          },
+        }),
+      );
+
+      expect(
+        findings().map((finding) => finding.message),
+        contains('contractId "home.root" is declared more than once'),
+      );
+    });
+
+    test('rejects a node without a contractId', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        jsonEncode({
+          'screenId': 'home',
+          'root': {'nodeType': 'zfa_column_node'},
+        }),
+      );
+
+      expect(findings().single.message, contains('no non-empty contractId'));
+    });
+  });
+
+  group('codec registry skew', () {
+    test('rejects a registry entry the document never renders', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(contractId: 'home.root'),
+      );
+      write(
+        'lib/src/presentation/home_ui_codec_registry.dart',
+        registry({'home.root', 'home.ghost'}),
+      );
+
+      final found = findings();
+      expect(found, hasLength(1));
+      expect(found.single.message, contains('"home.ghost"'));
+    });
+
+    test('rejects a rendered contractId the registry omits', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(contractId: 'home.root'),
+      );
+      write('lib/src/presentation/home_ui_codec_registry.dart', registry({}));
+
+      final found = findings();
+      expect(found, hasLength(1));
+      expect(found.single.message, contains('"home.root"'));
+    });
+
+    test('accepts a registry that agrees with the document', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(contractId: 'home.root'),
+      );
+      write(
+        'lib/src/presentation/home_ui_codec_registry.dart',
+        registry({'home.root'}),
+      );
+
+      expect(findings(), isEmpty);
+    });
+  });
+
+  group('malformed documents', () {
+    test('rejects invalid JSON', () {
+      write('lib/src/presentation/home_screen.json', '{not json');
+
+      expect(findings().single.message, contains('not valid JSON'));
+    });
+
+    test('rejects a non-object document', () {
+      write('lib/src/presentation/home_screen.json', '[]');
+
+      expect(findings().single.message, contains('not a JSON object'));
+    });
+  });
+
+  group('BoundaryHygieneAuditor wiring', () {
+    test('raises ZFA008 for a skewed screen document', () {
+      write('lib/src/domain/user.dart', user);
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(bindings: ['store:Product/1/name']),
+      );
+
+      final violations = BoundaryHygieneAuditor(root: root.path)
+          .audit()
+          .where((violation) => violation.code == 'ZFA008')
+          .toList();
+
+      expect(violations, hasLength(1));
+      expect(violations.single.path, contains('home_screen.json'));
+    });
+  });
+}
