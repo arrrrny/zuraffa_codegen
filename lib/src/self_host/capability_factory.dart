@@ -296,12 +296,12 @@ final class CapabilityFactory {
     CapabilityProvider.mapI18n =>
       '\n'
           '///\n'
-          '/// [messages] is copied, never held by reference: [applyOverlay]\n'
-          '/// extends the private catalog and publishes the applied overlay\n'
-          '/// on [overlayUpdates]. [t] interpolates `{name}` placeholders\n'
-          '/// from [params]; [plural] selects the English CLDR category\n'
-          '/// (`one`/`other`) and resolves `<key>_<category>`, falling back\n'
-          '/// to `<key>_other`.',
+          '/// [messages] seeds the base catalog and is copied, never held\n'
+          '/// by reference. [t] interpolates `{name}` placeholders from\n'
+          '/// [params]; [plural] selects the CLDR category template\n'
+          '/// `<key>.<category>` (falling back to `<key>.other`, then\n'
+          '/// [key]); [applyOverlay] merges an OTA patch into the catalog\n'
+          '/// and publishes it on [overlayUpdates].',
     CapabilityProvider.persistedSession =>
       '\n'
           '///\n'
@@ -383,8 +383,8 @@ final class CapabilityFactory {
     if (provider == CapabilityProvider.systemClock ||
         provider == CapabilityProvider.virtualClock ||
         provider == CapabilityProvider.clockScheduler ||
-        provider == CapabilityProvider.persistedSession ||
         provider == CapabilityProvider.mapI18n ||
+        provider == CapabilityProvider.persistedSession ||
         provider == CapabilityProvider.fileKeyValueStore)
       Directive.import('dart:async'),
     if (provider == CapabilityProvider.processIdempotencyOwner)

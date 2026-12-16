@@ -110,6 +110,41 @@ void main() {
           'windowId',
           'profileId',
         ],
+        'ZfaMarketScope': [
+          'InheritedWidget',
+          'ZfaMarketContext',
+          'maybeOf',
+          'updateShouldNotify',
+        ],
+        'ZfaConnectivityBanner': [
+          'ZfaConnectivityService',
+          'ZfaConnectivityState',
+          'ZfaEffect',
+          'isOnline',
+        ],
+        'ZfaFeatureFlagBuilder': [
+          'FeatureFlagService',
+          'watchFlag',
+          'ZfaEffect',
+        ],
+        'ZfaAppVersionGate': [
+          'AppVersionGateService',
+          'watchStatus',
+          'blocksApp',
+          'messageKeyFor',
+        ],
+        'ZfaFlightRecorderTrigger': [
+          'ZfaFlightRecorder',
+          'FlutterError.onError',
+          'recordFailure',
+          'traceId',
+        ],
+        'ZfaComputeBuilder': [
+          'ZfaComputePool',
+          'FutureBuilder',
+          'AsyncSnapshot',
+          'ZfaContext',
+        ],
       };
       expect(
         expected.keys.toSet(),

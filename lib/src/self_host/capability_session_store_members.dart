@@ -23,7 +23,7 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
             ..name = '_overlayUpdates'
             ..modifier = FieldModifier.final$
             ..type = refer('StreamController<Map<String, String>>')
-            ..assignment = const Code(
+            ..assignment = Code(
               'StreamController<Map<String, String>>.broadcast()',
             ),
         ),
@@ -38,14 +38,8 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
                   ..type = refer('Map<String, String>'),
               ),
             )
-            // A mutable copy: [applyOverlay] extends this catalog, and a
-            // const-constructed caller map must never be mutated.
             ..initializers.add(
-              refer('_messages')
-                  .assign(
-                    CodeExpression(const Code('<String, String>{...messages}')),
-                  )
-                  .code,
+              Code('_messages = <String, String>{...messages}'),
             ),
         ),
       )
@@ -61,60 +55,112 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
           "return 'en';",
           returnType: 'String',
           getter: true,
-        ),
-        capabilityMethod(
-          't',
-          'var message = _messages[key] ?? key;\n'
-              'if (params != null) {\n'
-              '  for (final entry in params.entries) {\n'
-              "    message = message.replaceAll('{\${entry.key}}', "
-              "'\${entry.value}');\n"
-              '  }\n'
-              '}\n'
-              'return message;',
-          returnType: 'String',
-          params: [(name: 'key', type: 'String')],
-          optionalParams: [(name: 'params', type: 'Map<String, Object?>?')],
+          override: false,
         ),
         capabilityMethod(
           'fallbackChain',
-          'return I18nService.fallbackChainFor(\n'
-              '  activeLocale,\n'
-              '  defaultLocale: defaultLocale,\n'
-              ');',
+          // I18nService.fallbackChainFor's derivation, written out: that static
+          // landed in zuraffa_core 8.0.0-dev.41, and this source still has to
+          // compile on the 8.0.0-dev.40 line the repo locks.
+          'final subtags = activeLocale.split(\'-\');\n'
+              'final language = subtags.first;\n'
+              'String? script;\n'
+              'String? region;\n'
+              'for (final subtag in subtags.skip(1)) {\n'
+              '  if (script == null && subtag.length == 4) {\n'
+              '    script = subtag;\n'
+              '  } else if (region == null &&\n'
+              '      (subtag.length == 2 || subtag.length == 3)) {\n'
+              '    region = subtag;\n'
+              '  } else {\n'
+              '    break;\n'
+              '  }\n'
+              '}\n'
+              'final chain = <String>[];\n'
+              'void add(String tag) {\n'
+              '  if (tag.isNotEmpty && !chain.contains(tag)) chain.add(tag);\n'
+              '}\n'
+              'if (script != null && region != null) {\n'
+              '  add(\'\$language-\$script-\$region\');\n'
+              '  add(\'\$language-\$region\');\n'
+              '} else if (script != null) {\n'
+              '  add(\'\$language-\$script\');\n'
+              '} else if (region != null) {\n'
+              '  add(\'\$language-\$region\');\n'
+              '}\n'
+              'add(language);\n'
+              'add(defaultLocale);\n'
+              'return chain;',
           returnType: 'List<String>',
           getter: true,
-        ),
-        capabilityMethod(
-          'resolve',
-          'return _messages[key];',
-          returnType: 'String?',
-          params: [(name: 'key', type: 'String')],
-        ),
-        capabilityMethod(
-          'plural',
-          "final category = count == 1 ? 'one' : 'other';\n"
-              'final merged = <String, Object?>{...?params, \'count\': count};\n'
-              "final keyed = '\${key}_\$category';\n"
-              'final known = _messages.containsKey(keyed);\n'
-              "return t(known ? keyed : '\${key}_other', merged);",
-          returnType: 'String',
-          params: [(name: 'key', type: 'String'), (name: 'count', type: 'num')],
-          optionalParams: [(name: 'params', type: 'Map<String, Object?>?')],
-        ),
-        capabilityMethod(
-          'applyOverlay',
-          '_messages.addAll(messages);\n'
-              '_overlayUpdates.add(Map<String, String>.unmodifiable(messages));',
-          returnType: 'Future<void>',
-          params: [(name: 'messages', type: 'Map<String, String>')],
-          modifier: MethodModifier.async,
+          override: false,
         ),
         capabilityMethod(
           'overlayUpdates',
-          'return _overlayUpdates.stream;',
+          r'return _overlayUpdates.stream;',
           returnType: 'Stream<Map<String, String>>',
           getter: true,
+        ),
+        capabilityMethod(
+          't',
+          r'return _interpolate(_messages[key] ?? key, params);',
+          returnType: 'String',
+          params: [(name: 'key', type: 'String')],
+          optionalParams: [(name: 'params', type: 'Map<String, Object?>?')],
+        ),
+        capabilityMethod(
+          'resolve',
+          r'return _messages[key];',
+          returnType: 'String?',
+          params: [(name: 'key', type: 'String')],
+          override: false,
+        ),
+        capabilityMethod(
+          'plural',
+          r'''final category = _pluralCategory(count);
+final template = _messages['$key.$category'] ??
+    _messages['$key.other'] ??
+    _messages[key] ??
+    key;
+return _interpolate(
+  template,
+  <String, Object?>{...?params, 'count': count},
+);''',
+          returnType: 'String',
+          params: [(name: 'key', type: 'String'), (name: 'count', type: 'num')],
+          optionalParams: [(name: 'params', type: 'Map<String, Object?>?')],
+          override: false,
+        ),
+        capabilityMethod(
+          'applyOverlay',
+          r'''_messages.addAll(messages);
+_overlayUpdates.add(Map<String, String>.unmodifiable(messages));''',
+          returnType: 'Future<void>',
+          params: [(name: 'messages', type: 'Map<String, String>')],
+          modifier: MethodModifier.async,
+          override: false,
+        ),
+        capabilityMethod(
+          '_interpolate',
+          r'''var result = template;
+for (final entry in (params ?? const <String, Object?>{}).entries) {
+  result = result.replaceAll('{${entry.key}}', '${entry.value}');
+}
+return result;''',
+          returnType: 'String',
+          params: [
+            (name: 'template', type: 'String'),
+            (name: 'params', type: 'Map<String, Object?>?'),
+          ],
+          override: false,
+        ),
+        capabilityMethod(
+          '_pluralCategory',
+          r'''if (count == 1) return 'one';
+return 'other';''',
+          returnType: 'String',
+          params: [(name: 'count', type: 'num')],
+          override: false,
         ),
       ]);
   }

@@ -210,12 +210,12 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 
 /// Layer 3 `MapI18nProvider` capability provider (ZCG-011).
 ///
-/// [messages] is copied, never held by reference: [applyOverlay]
-/// extends the private catalog and publishes the applied overlay
-/// on [overlayUpdates]. [t] interpolates `{name}` placeholders
-/// from [params]; [plural] selects the English CLDR category
-/// (`one`/`other`) and resolves `<key>_<category>`, falling back
-/// to `<key>_other`.
+/// [messages] seeds the base catalog and is copied, never held
+/// by reference. [t] interpolates `{name}` placeholders from
+/// [params]; [plural] selects the CLDR category template
+/// `<key>.<category>` (falling back to `<key>.other`, then
+/// [key]); [applyOverlay] merges an OTA patch into the catalog
+/// and publishes it on [overlayUpdates].
 final class MapI18nProvider implements I18nService {
   MapI18nProvider(Map<String, String> messages)
     : _messages = <String, String>{...messages};
@@ -230,53 +230,85 @@ final class MapI18nProvider implements I18nService {
     return 'en';
   }
 
-  @override
   String get defaultLocale {
     return 'en';
   }
 
-  @override
-  String t(String key, [Map<String, Object?>? params]) {
-    var message = _messages[key] ?? key;
-    if (params != null) {
-      for (final entry in params.entries) {
-        message = message.replaceAll('{${entry.key}}', '${entry.value}');
+  List<String> get fallbackChain {
+    final subtags = activeLocale.split('-');
+    final language = subtags.first;
+    String? script;
+    String? region;
+    for (final subtag in subtags.skip(1)) {
+      if (script == null && subtag.length == 4) {
+        script = subtag;
+      } else if (region == null && (subtag.length == 2 || subtag.length == 3)) {
+        region = subtag;
+      } else {
+        break;
       }
     }
-    return message;
-  }
+    final chain = <String>[];
+    void add(String tag) {
+      if (tag.isNotEmpty && !chain.contains(tag)) chain.add(tag);
+    }
 
-  @override
-  List<String> get fallbackChain {
-    return I18nService.fallbackChainFor(
-      activeLocale,
-      defaultLocale: defaultLocale,
-    );
-  }
-
-  @override
-  String? resolve(String key) {
-    return _messages[key];
-  }
-
-  @override
-  String plural(String key, num count, [Map<String, Object?>? params]) {
-    final category = count == 1 ? 'one' : 'other';
-    final merged = <String, Object?>{...?params, 'count': count};
-    final keyed = '${key}_$category';
-    final known = _messages.containsKey(keyed);
-    return t(known ? keyed : '${key}_other', merged);
-  }
-
-  @override
-  Future<void> applyOverlay(Map<String, String> messages) async {
-    _messages.addAll(messages);
-    _overlayUpdates.add(Map<String, String>.unmodifiable(messages));
+    if (script != null && region != null) {
+      add('$language-$script-$region');
+      add('$language-$region');
+    } else if (script != null) {
+      add('$language-$script');
+    } else if (region != null) {
+      add('$language-$region');
+    }
+    add(language);
+    add(defaultLocale);
+    return chain;
   }
 
   @override
   Stream<Map<String, String>> get overlayUpdates {
     return _overlayUpdates.stream;
+  }
+
+  @override
+  String t(String key, [Map<String, Object?>? params]) {
+    return _interpolate(_messages[key] ?? key, params);
+  }
+
+  String? resolve(String key) {
+    return _messages[key];
+  }
+
+  String plural(String key, num count, [Map<String, Object?>? params]) {
+    final category = _pluralCategory(count);
+    final template =
+        _messages['$key.$category'] ??
+        _messages['$key.other'] ??
+        _messages[key] ??
+        key;
+    return _interpolate(template, <String, Object?>{
+      ...?params,
+      'count': count,
+    });
+  }
+
+  Future<void> applyOverlay(Map<String, String> messages) async {
+    _messages.addAll(messages);
+    _overlayUpdates.add(Map<String, String>.unmodifiable(messages));
+  }
+
+  String _interpolate(String template, Map<String, Object?>? params) {
+    var result = template;
+    for (final entry in (params ?? const <String, Object?>{}).entries) {
+      result = result.replaceAll('{${entry.key}}', '${entry.value}');
+    }
+    return result;
+  }
+
+  String _pluralCategory(num count) {
+    if (count == 1) return 'one';
+    return 'other';
   }
 }
 ''',

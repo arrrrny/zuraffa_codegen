@@ -532,6 +532,48 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     }
   }
 
+  @override
+  List<ZfaRouteState> get windowStates {
+    return <ZfaRouteState>[currentState];
+  }
+
+  @override
+  Future<Result<void, AppFailure>> goNamedScoped(
+    String name, {
+    String windowId = 'main',
+    String? tabId = null,
+    String? profileId = null,
+    Map<String, String> pathParameters = const <String, String>{},
+    Map<String, String> queryParameters = const <String, String>{},
+    required ZfaContext context,
+  }) {
+    return goNamed(
+      name,
+      pathParameters: pathParameters,
+      queryParameters: queryParameters,
+      context: context,
+    );
+  }
+
+  @override
+  Future<Result<void, AppFailure>> openDeepLink(
+    Uri uri, {
+    required ZfaContext context,
+  }) async {
+    if (_disposed) {
+      return _disposedFailure();
+    }
+    try {
+      context.throwIfCancelled();
+      _commit(await _redirect(_resolve(uri.toString())));
+      return Result<void, AppFailure>.ok(null);
+    } on ZfaContextAbortedException catch (aborted) {
+      return Result<void, AppFailure>.err(aborted.failure);
+    } catch (error, stackTrace) {
+      return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));
+    }
+  }
+
   Result<void, AppFailure> _disposedFailure() {
     return Result<void, AppFailure>.err(
       AppFailure.unexpected(message: 'the navigation port is disposed'),
