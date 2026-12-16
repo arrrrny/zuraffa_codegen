@@ -79,13 +79,15 @@ that is the "recorded reason it stays" the acceptance allows.
 
 ## Risks & Considerations
 
-- The repo's own `pubspec.yaml` still says `^0.11.1` (PR #849 is open), so the
-  local dependency resolution is 0.11.1 while the scaffold emits `^0.12.0`;
-  this chore does not touch that (out of scope, owned by #849).
+- The repo's own `pubspec.yaml` said `^0.11.1` while this chore was scoped (PR
+  #849 was still open), so the local dependency resolution trailed the scaffold's
+  `^0.12.0`. #849 has since merged, so the repo resolves `^0.12.0` too and the
+  two lines agree.
 - Constraint and workflow ref drifting apart again is the real risk; the pin
   assertion documents the intended pair.
-- The federated emitter keeps its own `^0.11.1` literal; it is out of the
-  issue's blast radius and is reported, not changed.
+- The federated emitter kept its own `^0.11.1` literal, out of the issue's
+  blast radius at assessment time; the review-fixes follow-up on this PR folds
+  it into `zuraffaMutationGateConstraint` and pins the emitted line.
 
 ## Open Questions
 
