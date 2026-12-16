@@ -53,7 +53,7 @@ while [ $# -gt 0 ]; do
             args+=(--config "$2"); have_scope=1; shift 2 ;;
         --lib-path)
             args+=(--lib-path "$2"); have_lib=1; shift 2 ;;
-        --require-report|--require-cover|--strict|--json|--list-scope)
+        --require-report|--require-cover|--strict|--json|--list-scope|--allow-dirty)
             args+=("$1"); shift ;;
         --include-generated)
             args+=(--include-generated); shift ;;

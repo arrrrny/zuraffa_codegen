@@ -167,6 +167,89 @@ printf '<testsuite><testcase name="mutant"><system-out>ok</system-out></testcase
     );
   });
 
+  test('re-measures the promoted tree with --allow-dirty, so the promotion is '
+      'not reverted by the working-tree guard', () {
+    seedFixture();
+    // The re-measure only runs when a weights table already exists.
+    write('mutation-weights.txt', '# weights\nlib/a.dart 5\nlib/c.dart 5\n');
+    // The census runs on a clean tree; the re-measure runs after the
+    // promotion dirtied mutation-scope.xml, and the gate refuses a dirty
+    // tree unless --allow-dirty is passed. Mirror that guard here: the
+    // re-measure (no --scope) fails without the waiver, exactly as the real
+    // adapter does.
+    write('scripts/mutation_gate.sh', r'''#!/usr/bin/env bash
+set -euo pipefail
+weights=''
+scope=0
+allow_dirty=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --measure-weights) weights="$2"; shift 2 ;;
+        --scope) scope=1; shift 2 ;;
+        --allow-dirty) allow_dirty=1; shift ;;
+        *) shift ;;
+    esac
+done
+[ -n "$weights" ] || exit 0
+if [ "$scope" -eq 0 ] && [ "$allow_dirty" -eq 0 ]; then
+    echo 'mutation_gate: refusing to sweep a dirty working tree' >&2
+    exit 2
+fi
+printf 'lib/a.dart 5\nlib/b.dart 1\nlib/c.dart 5\n' > "$weights"
+''');
+    chmod('scripts/mutation_gate.sh');
+
+    final r = runRatchet();
+    expect(
+      r.exitCode,
+      0,
+      reason: 'the re-measure must pass --allow-dirty:\n${combined(r)}',
+    );
+    expect(
+      read('mutation-weights.txt'),
+      contains('lib/b.dart'),
+      reason: 'the re-measured table must describe the promoted scope',
+    );
+  });
+
+  test('forwards --allow-dirty through the gate adapter', () {
+    File('${root.path}/scripts/mutation_gate.sh')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(
+        File('${Directory.current.path}/scripts/mutation_gate.sh')
+            .readAsBytesSync(),
+      );
+    write('bin/dart', r'''#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$@" > "$(dirname "$0")/../captured-args.txt"
+''');
+    chmod('bin/dart');
+
+    final r = Process.runSync(
+      'bash',
+      [
+        'scripts/mutation_gate.sh',
+        '--allow-dirty',
+        '--measure-weights',
+        'w.txt',
+        '--out',
+        'count-out',
+      ],
+      workingDirectory: root.path,
+      environment: {'PATH': '${root.path}/bin:${Platform.environment['PATH']}'},
+    );
+    expect(
+      r.exitCode,
+      0,
+      reason: 'the adapter must accept --allow-dirty:\n${combined(r)}',
+    );
+    expect(
+      read('captured-args.txt'),
+      contains('--allow-dirty'),
+      reason: 'the waiver must reach the shared gate',
+    );
+  });
+
   test('a malformed <files> line is a named error, not a traceback', () {
     seedFixture(extraFilesLine: '\n    not-a-file-entry');
     final r = runRatchet();
