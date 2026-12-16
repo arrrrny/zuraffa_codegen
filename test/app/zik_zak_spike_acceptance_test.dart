@@ -7,12 +7,15 @@ import 'package:zuraffa_codegen/src/app/app_composition_factory.dart';
 import 'package:zuraffa_codegen/src/app/app_manifest.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/commands/proof_command.dart';
+import 'package:zuraffa_codegen/src/core/ast/entity_field_resolver.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/store_binding_factory.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
+import 'package:zuraffa_codegen/src/plugins/di/di_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/entity_descriptor.dart';
 
 import '../support/zuraffa_core_gate.dart';
 
@@ -223,6 +226,10 @@ Future<void> buildSpike(String root) async {
       ),
     );
   }
+  // The X-Ray seam `zfa app` emits is installed over `AppComposition`, the
+  // composition root the DI plugin owns: a spike without it is an app whose
+  // seam cannot resolve its own install-site type.
+  await runDiStep(root);
   const manifest = AppManifest(
     name: 'zik_zak_spike',
     persistence: StorePersistence.sqlite,
@@ -235,6 +242,29 @@ Future<void> buildSpike(String root) async {
   );
   for (final operation
       in const AppCompositionFactory().emit(manifest).operations) {
+    writeFile(root, operation.path, operation.content!);
+  }
+}
+
+/// Writes the DI composition root over every spike entity.
+///
+/// A one-shot `di` step binds one entity per invocation, while a real
+/// `zfa make` run hands the plugin every entity it generated: the composition
+/// the X-Ray seam installs over must be the whole one.
+Future<void> runDiStep(String root) async {
+  final plan = await DiPlugin(
+    entities: [
+      for (final entity in spikeEntities)
+        EntityDescriptor(
+          name: entity,
+          principalKey: 'id',
+          fields: const [
+            ResolvedField(name: 'id', valueType: 'String', pointer: '/id'),
+          ],
+        ),
+    ],
+  ).plan(GenerationContext.create(fileSystem: FileSystem.create(root: root)));
+  for (final FileOperation operation in plan.operations) {
     writeFile(root, operation.path, operation.content!);
   }
 }

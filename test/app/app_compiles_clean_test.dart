@@ -6,6 +6,9 @@ import 'package:zuraffa_codegen/src/app/app_composition_factory.dart';
 import 'package:zuraffa_codegen/src/app/app_manifest.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/store_binding_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/kernel_barrels.dart';
+import 'package:zuraffa_codegen/src/core/context/file_system.dart';
+import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
+import 'package:zuraffa_codegen/src/plugins/di/di_plugin.dart';
 
 import '../support/zuraffa_core_gate.dart';
 
@@ -29,7 +32,7 @@ void main() {
     if (project.existsSync()) project.deleteSync(recursive: true);
   });
 
-  test('the emitted app analyzes clean and its smoke test passes', () {
+  test('the emitted app analyzes clean and its smoke test passes', () async {
     // Every wiring the barrel owns is exercised here at once: a durable
     // persistence mechanism, a sync transport kind, a cache policy, two
     // routes and two plugins. The smoke test boots with in-memory
@@ -55,6 +58,7 @@ void main() {
       target.parent.createSync(recursive: true);
       target.writeAsStringSync(operation.content!);
     }
+    await _writeDiComposition(project);
 
     // Resolve the emitted `zuraffa` / `zuraffa_core` constraints against the
     // line this generator resolved, never the registry: a release commit bumps
@@ -82,7 +86,7 @@ void main() {
     );
   });
 
-  test('the emitted app analyzes clean against the dev.34 kernel surface', () {
+  test('the emitted app analyzes clean against the dev.34 kernel surface', () async {
     // The hosted line this generator emits pins `zuraffa`, whose own pubspec
     // pins `zuraffa_core` to an exact version, so a plain resolve of the
     // emitted pubspec never reaches the kernel that moved the proof machinery
@@ -116,6 +120,7 @@ void main() {
       target.parent.createSync(recursive: true);
       target.writeAsStringSync(operation.content!);
     }
+    await _writeDiComposition(project);
 
     // The emitted pubspec pins `zuraffa`, whose own pubspec pins
     // `zuraffa_core` to an exact version, so reaching the dev.34 kernel needs
@@ -168,7 +173,7 @@ void main() {
     }
   });
 
-  test('a declared reaction compiles and its chain is bounded at runtime', () {
+  test('a declared reaction compiles and its chain is bounded at runtime', () async {
     const manifest = AppManifest(
       name: 'zcg_app_reaction',
       persistence: StorePersistence.inMemory,
@@ -211,6 +216,7 @@ void main() {
       target.parent.createSync(recursive: true);
       target.writeAsStringSync(operation.content!);
     }
+    await _writeDiComposition(project);
     File(p.join(project.path, 'lib', 'reactions.dart'))
       ..parent.createSync(recursive: true)
       ..writeAsStringSync(_reactionFixture);
@@ -228,7 +234,7 @@ void main() {
   });
 
   test('a generated registration taking the kernel ZfaContainer accepts '
-      'bootstrap.container (arrrrny/zuraffa#2437)', () {
+      'bootstrap.container (arrrrny/zuraffa#2437)', () async {
     const manifest = AppManifest(
       name: 'zcg_app_registration',
       persistence: StorePersistence.inMemory,
@@ -251,6 +257,7 @@ void main() {
       target.parent.createSync(recursive: true);
       target.writeAsStringSync(operation.content!);
     }
+    await _writeDiComposition(project);
     File(
         p.join(
           project.path,
@@ -425,6 +432,23 @@ void main() {
   });
 }
 ''';
+
+/// Writes the DI composition `zfa make` plans beside the app.
+///
+/// The X-Ray seam is installed over `AppComposition`, so the `zfa app` output
+/// alone is an intermediate tree: the composition root is the DI plugin's
+/// artifact and only exists once the app is fully generated. The gate
+/// materializes it exactly as the plugin emits it instead of hand-writing a
+/// stand-in.
+Future<void> _writeDiComposition(Directory project) async {
+  final context = GenerationContext.create(fileSystem: InMemoryFileSystem());
+  final plan = await DiPlugin(entities: []).plan(context);
+  for (final operation in plan.operations) {
+    final target = File(p.join(project.path, operation.path));
+    target.parent.createSync(recursive: true);
+    target.writeAsStringSync(operation.content!);
+  }
+}
 
 /// Runs the emitted package's gates in order: resolve, analyze, smoke test.
 ///
