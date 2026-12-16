@@ -161,7 +161,8 @@ final class DurableStorageFactory {
       '/// reconstructs exactly; compaction rewrites the log atomically',
       '/// (temp file + rename). The four runtime durability interfaces share',
       '/// one file and one single-owner lock (`<file>.lock`): a second',
-      '/// [open] while the lock is held is refused, never silently shared.',
+      '/// [open] while the lock is held is refused, never silently shared,',
+      '/// in any isolate of this process or any other process.',
     ],
     DurableStorageBackend.sqlite => [
       '/// A single-owner, crash-safe durable runtime store backed by the',
@@ -207,19 +208,14 @@ final class DurableStorageFactory {
           ..assignment = literalNum(1).code,
       ),
     _mutableField('_closed', 'bool', 'false'),
+    // The process-wide owner arbiter (#823): the bound loopback socket that
+    // outlives the OS record lock, which POSIX scopes per process.
+    _lateFinalField('_ownerSocket', 'ServerSocket'),
     // Mutations that passed the guard but have not finished their awaited
     // file I/O: [close] drains them before it releases the single-owner lock,
     // so no write or rename lands behind the next owner's replay (#825).
     if (backend == DurableStorageBackend.jsonl)
       _mutableField('_inFlight', 'int', '0'),
-    Field(
-      (f) => f
-        ..name = '_lockedPaths'
-        ..static = true
-        ..modifier = FieldModifier.final$
-        ..type = refer('Set<String>')
-        ..assignment = const Code('<String>{}'),
-    ),
     _finalMapField('_tasks', 'String', 'ZfaTaskRecord'),
     _finalMapField('_checkpoints', 'String', 'ZfaTaskCheckpoint'),
     _finalMapField('_idempotency', 'String', 'ZfaIdempotencyRecord'),
@@ -248,11 +244,7 @@ final class DurableStorageFactory {
   Constructor _privateConstructor() => Constructor((c) => c..name = '_');
 
   Method _openMethod(String className, DurableStorageBackend backend) {
-    final lockMessage =
-        "'$className.open refused: the single-owner lock is already held for "
-        "'\n"
-        "        '\$file --> fix: close the current handle before '\n"
-        "        'opening another.'";
+    final lockMessage = _lockMessage(className);
     final openDocs = <String>[
       '/// Opens the single-owner durable store on [file].',
       if (backend == DurableStorageBackend.sqlite) ...<String>[
@@ -297,22 +289,17 @@ if (!await file.exists()) {
   await file.create(recursive: true);
 }
 final lockFile = File('\${file.path}.lock');
-// Key on the resolved path so two spellings of the same file share one entry,
-// and reserve it BEFORE the first await: POSIX record locks do not exclude two
-// handles within one process, so this guard is what makes "single owner" true
-// inside the isolate.
-final lockKey = lockFile.absolute.path;
-if (!_lockedPaths.add(lockKey)) {
-  throw AppFailure.storage(
-    message: $lockMessage,
-    code: 'storage.lock_held',
-  );
-}
+// The OS record lock alone is NOT the single-owner fence: on POSIX it is a
+// per-process fcntl lock (a second isolate of this process passes it), and
+// closing ANY handle to the file drops it for the whole process. The
+// process-wide arbiter is acquired first, and it is the only thing that may
+// open a lock handle:
+final ownerSocket = await _acquireOwner(file);
 final RandomAccessFile lockHandle;
 try {
   lockHandle = await lockFile.open(mode: FileMode.writeOnly);
 } on Object {
-  _lockedPaths.remove(lockKey);
+  await _releaseOwner(lockFile, ownerSocket);
   rethrow;
 }
 try {
@@ -320,21 +307,30 @@ try {
   // it with its process, so no pid probe (and no TOCTOU race) is needed.
   await lockHandle.lock();
 } on Object {
-  _lockedPaths.remove(lockKey);
-  await lockHandle.close();
+  // Each close is guarded so a throwing one can neither skip the next nor
+  // orphan the arbiter: the process-wide fence outlives this refusal, and a
+  // leaked socket would answer storage.lock_held to every later open.
+  try {
+    await lockHandle.close();
+  } finally {
+    await _releaseOwner(lockFile, ownerSocket);
+  }
   throw AppFailure.storage(
     message: $lockMessage,
     code: 'storage.lock_held',
   );
 }
-await lockHandle.setPosition(0);
-await lockHandle.truncate(0);
-await lockHandle.writeString('\$pid');
-await lockHandle.flush();
 ${backend == DurableStorageBackend.sqlite ? _sqliteOpenTail(className) : _jsonlOpenTail(className)}
 '''),
     );
   }
+
+  /// The `AppFailure` message both the arbiter and the OS-lock refusal share.
+  String _lockMessage(String className) =>
+      "'$className.open refused: the single-owner lock is already held for "
+      "'\n"
+      "        '\$file --> fix: close the current handle before '\n"
+      "        'opening another.'";
 
   String _jsonlOpenTail(String className) =>
       '''
@@ -342,14 +338,18 @@ final storage = $className._();
 storage._file = file;
 storage._lockFile = lockFile;
 storage._lockHandle = lockHandle;
+storage._ownerSocket = ownerSocket;
 try {
   await storage._replay();
 } on Object {
-  // A refused open must not leak the single-owner lock: replay is the only
-  // step after acquisition that can fail, and a caller that receives the
-  // failure has no handle to close.
-  _lockedPaths.remove(lockKey);
-  await lockHandle.close();
+  // A refused open must not leak the single-owner lock: every step after
+  // acquisition runs under this ONE cleanup, so a caller that receives the
+  // failure can never be told `storage.lock_held` by its own retry.
+  try {
+    await lockHandle.close();
+  } finally {
+    await _releaseOwner(lockFile, ownerSocket);
+  }
   rethrow;
 }
 return storage;''';
@@ -401,6 +401,7 @@ try {
   final storage = $className._();
   storage._lockFile = lockFile;
   storage._lockHandle = lockHandle;
+  storage._ownerSocket = ownerSocket;
   storage._db = db;
   storage._ownsDatabase = ownsDatabase;
   storage._requireAutocommit();
@@ -410,12 +411,19 @@ try {
 } on Object {
   // A refused open must not leak the lock or a database handle IT opened:
   // the caller's injected connection stays the caller's, and it has no
-  // storage object to close it with.
-  _lockedPaths.remove(lockKey);
-  if (ownsDatabase) {
-    db?.close();
+  // storage object to close it with. Each close is guarded so a throwing one
+  // can neither skip the next nor orphan the arbiter.
+  try {
+    if (ownsDatabase) {
+      db?.close();
+    }
+  } finally {
+    try {
+      await lockHandle.close();
+    } finally {
+      await _releaseOwner(lockFile, ownerSocket);
+    }
   }
-  await lockHandle.close();
   rethrow;
 }''';
 
@@ -455,27 +463,63 @@ try {
       ..body = Code('''
 if (_closed) return;
 _closed = true;
+${backend == DurableStorageBackend.sqlite ? _sqliteCloseBody() : _jsonlCloseBody()}
+'''),
+  );
+
+  /// The JSONL close: the OS handle goes before the arbiter.
+  ///
+  /// Closing the handle drops this process's record lock, and a new owner
+  /// must never be able to claim the arbiter while a stale handle of ours
+  /// could still be closed under it (closing ANY handle releases the
+  /// process's fcntl lock).
+  String _jsonlCloseBody() => '''
+// An in-flight write or rewrite drains BEFORE the lock is released: its
+// awaited file I/O must never land behind the replay of the next owner, and a
+// late rename must never clobber records that owner already wrote (#825).
+while (_inFlight > 0) {
+  await Future<void>.delayed(Duration.zero);
+}
 try {
-${backend == DurableStorageBackend.jsonl ? '''  // An in-flight write or rewrite drains BEFORE the lock is released: its
-  // awaited file I/O must never land behind the next owner\\'s replay, and a
-  // late rename must never clobber records that owner already wrote (#825).
-  while (_inFlight > 0) {
-    await Future<void>.delayed(Duration.zero);
-  }
-''' : ''}${backend == DurableStorageBackend.sqlite ? '  // A connection the host injected outlives this storage: the host\n  // opened it for its rows store too (zuraffa_codegen#782).\n  if (_ownsDatabase) {\n    _db.close();\n  }\n' : ''}  await _lockHandle.flush();
+  await _lockHandle.unlock();
+} on FileSystemException {
+  // Closing the handle releases the lock even when unlock fails.
 } finally {
-  // The lock handle is released even when the flush throws, so a failed
-  // close can never orphan the single-owner lock.
+  // The arbiter is released even when a close throws: _closed is already
+  // true, so an orphaned socket would answer storage.lock_held to every
+  // later open of this store for the rest of the process.
+  try {
+    await _lockHandle.close();
+  } finally {
+    await _releaseOwner(_lockFile, _ownerSocket);
+  }
+}
+''';
+
+  /// The SQLite close, under the same ordering: database, handle, arbiter.
+  String _sqliteCloseBody() => '''
+try {
+  // A connection the host injected outlives this storage: the host
+  // opened it for its rows store too (zuraffa_codegen#782).
+  if (_ownsDatabase) {
+    _db.close();
+  }
+} finally {
+  // The lock handle is released even when closing the database throws, so
+  // a failed close can never orphan the single-owner lock.
   try {
     await _lockHandle.unlock();
   } on FileSystemException {
     // Closing the handle releases the lock even when unlock fails.
+  } finally {
+    try {
+      await _lockHandle.close();
+    } finally {
+      await _releaseOwner(_lockFile, _ownerSocket);
+    }
   }
-  await _lockHandle.close();
-  _lockedPaths.remove(_lockFile.absolute.path);
 }
-'''),
-  );
+''';
 
   // ---------------------------------------------------------------------------
   // ZfaTaskStorage
@@ -1212,6 +1256,9 @@ _cursor = null;
     _noteTerminalMethod(),
     _journalOrderedMethod(),
     _checkpointKeyMethod(),
+    _acquireOwnerMethod(className(backend)),
+    _ownerAnswersMethod(),
+    _releaseOwnerMethod(),
   ];
 
   /// Refuses a mutation while the shared connection carries an open
@@ -2058,6 +2105,168 @@ return records;
       ])
       ..body = Code("return '\$taskId|\$phaseIndex';"),
   );
+
+  // ---------------------------------------------------------------------------
+  // Process-wide single-owner arbiter
+  // ---------------------------------------------------------------------------
+
+  /// The process-wide single-owner arbiter for [file]'s lock file.
+  ///
+  /// The OS record lock alone is not a single-owner fence. On POSIX it is an
+  /// advisory `fcntl` lock: per-PROCESS, so every isolate of this process
+  /// passes it, and closing ANY handle to the file drops it for the whole
+  /// process. A bound loopback socket is exclusive even inside one process,
+  /// is released by the OS when the process dies (no stale-lock cleanup), and
+  /// its port is an identity every isolate can probe.
+  ///
+  /// The claim is a token file named `<lock>.owner.<port>` beside the
+  /// persistent lock file: the lock file stays, so different processes still
+  /// contend on the same inode. A token whose port no longer answers is a
+  /// crashed holder's and is reclaimed by the exact name that was probed, so
+  /// a live claimant can never be mistaken for a dead one.
+  Method _acquireOwnerMethod(String className) => Method(
+    (m) => m
+      ..name = '_acquireOwner'
+      ..static = true
+      ..returns = refer('Future<ServerSocket>')
+      ..modifier = MethodModifier.async
+      ..requiredParameters.add(_param('file', 'File'))
+      ..docs.addAll([
+        '/// Claims the process-wide single-owner fence for [file] and',
+        '/// returns the socket that holds it.',
+        '///',
+        '/// Refused with `storage.lock_held` when another isolate or',
+        '/// process owns the store; the token of a crashed holder is',
+        '/// reclaimed instead.',
+      ])
+      ..body = Code('''
+final lockFile = File('\${file.path}.lock');
+// The identity of the lock is the file, not the spelling of its path:
+// File.absolute does not normalize, so './store.db' and 'store.db' would
+// mint two different token prefixes. One canonical spelling keeps every
+// claimant, probe and release on the same token.
+final lockPath = lockFile.absolute.uri.normalizePath().toFilePath();
+final tokenPrefix = '\$lockPath.owner.';
+for (var attempt = 0; attempt < 8; attempt++) {
+  final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  // The owner must answer probes: a full backlog would refuse a connect and
+  // make a live claim look dead. The answer carries the lock path, so a probe
+  // can tell a claimant from an unrelated listener that reused the port of a
+  // crashed holder: a bare connect proves a listener, not a claimant.
+  socket.listen((client) {
+    client.write(lockPath);
+    client.close();
+  });
+  final token = File('\$tokenPrefix\${socket.port}');
+  try {
+    await token.create(exclusive: true);
+  } on FileSystemException {
+    // A leftover token already holds this exact port: take another one.
+    await socket.close();
+    continue;
+  }
+  var refused = false;
+  await for (final entity in File(lockPath).parent.list()) {
+    if (entity is! File) continue;
+    final path = entity.path;
+    if (!path.startsWith(tokenPrefix)) continue;
+    final port = int.tryParse(path.substring(tokenPrefix.length));
+    if (port == null || port == socket.port) continue;
+    if (!await _ownerAnswers(port, lockPath)) {
+      try {
+        await entity.delete();
+      } on FileSystemException {
+        // Another isolate reclaimed it first; the listing is the truth.
+      }
+      continue;
+    }
+    // A live rival. The OLDEST claim wins, so a simultaneous claim resolves
+    // to exactly one owner instead of every claimant backing off at once.
+    final rivalCreated = (await entity.stat()).modified;
+    final claimCreated = (await token.stat()).modified;
+    if (!rivalCreated.isAfter(claimCreated)) {
+      refused = true;
+      break;
+    }
+  }
+  if (!refused) return socket;
+  try {
+    await token.delete();
+  } on FileSystemException {
+    // Already gone: nothing to release.
+  }
+  await socket.close();
+  break;
+}
+throw AppFailure.storage(
+  message: ${_lockMessage(className)},
+  code: 'storage.lock_held',
+);
+'''),
+  );
+
+  /// Whether the claimant that bound [port] is still alive: it answers a
+  /// probe with [identity], the lock path it owns.
+  ///
+  /// A bare connect proves a listener, not a claimant: after a crash the
+  /// token stays behind, and any unrelated process can later reuse its
+  /// ephemeral port. That listener cannot answer with [identity], so its
+  /// token is stale and reclaimable. Only connection-refused proves nobody
+  /// listens; any other socket error (fd exhaustion, permissions) says
+  /// nothing about the claimant and must never make a live token reclaimable.
+  Method _ownerAnswersMethod() => Method(
+    (m) => m
+      ..name = '_ownerAnswers'
+      ..static = true
+      ..returns = refer('Future<bool>')
+      ..modifier = MethodModifier.async
+      ..requiredParameters.addAll([
+        _param('port', 'int'),
+        _param('identity', 'String'),
+      ])
+      ..body = Code(r'''
+try {
+  final probe = await Socket.connect(InternetAddress.loopbackIPv4, port);
+  try {
+    final answer = await utf8
+        .decodeStream(probe)
+        .timeout(const Duration(seconds: 2), onTimeout: () => '');
+    return answer == identity;
+  } finally {
+    probe.destroy();
+  }
+} on SocketException catch (error) {
+  final code = error.osError?.errorCode;
+  // Connection refused is the only failure that proves nobody listens on the
+  // port (111 on Linux, 61 on macOS, 10061 on Windows). Any other failure is
+  // local and transient while the owner may still be alive.
+  return code != 111 && code != 61 && code != 10061;
+}
+'''),
+  );
+
+  /// Releases the arbiter [socket] and its token.
+  Method _releaseOwnerMethod() => Method(
+    (m) => m
+      ..name = '_releaseOwner'
+      ..static = true
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..requiredParameters.addAll([
+        _param('lockFile', 'File'),
+        _param('socket', 'ServerSocket'),
+      ])
+      ..body = Code(r'''
+final lockPath = lockFile.absolute.uri.normalizePath().toFilePath();
+try {
+  await File('$lockPath.owner.${socket.port}').delete();
+} on FileSystemException {
+  // Already reclaimed: a dead port let the next owner in after a crash.
+}
+await socket.close();
+'''),
+  );
+
   // ---------------------------------------------------------------------------
   // Shared builders
   // ---------------------------------------------------------------------------
