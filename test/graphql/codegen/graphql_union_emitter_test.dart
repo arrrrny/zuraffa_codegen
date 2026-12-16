@@ -9,68 +9,73 @@ const union = GraphQLUnionType(
   possibleTypes: ['Product', 'Order'],
 );
 
+String emit(GraphQLUnionType type) =>
+    GraphqlUnionEmitter(typeMapper: TypeMapper())
+        .emit(type, partName: 'search_result.zorphy.dart')
+        .accept(DartEmitter())
+        .toString();
+
 void main() {
   test('the union root is an @ZorphyUnion abstract class', () {
-    final emitter = GraphqlUnionEmitter(typeMapper: TypeMapper());
-    final code = emitter.emit(union).accept(DartEmitter()).toString();
+    final code = emit(union);
 
+    expect(code, contains("part 'search_result.zorphy.dart';"));
+    expect(
+      code,
+      contains("import 'package:zorphy_annotation/zorphy_annotation.dart'"),
+    );
     expect(code, contains('@ZorphyUnion()'));
-    expect(code, contains(r'abstract class $$SearchResult'));
-    expect(code, contains(r'const $$SearchResult();'));
+    expect(code, contains(r'abstract class $SearchResult'));
+    expect(
+      code.indexOf('import '),
+      lessThan(code.indexOf('part ')),
+      reason: 'imports must precede the part directive',
+    );
   });
 
-  test('each member gets a redirecting factory and a @ZorphyValue variant', () {
-    final emitter = GraphqlUnionEmitter(typeMapper: TypeMapper());
-    final code = emitter.emit(union).accept(DartEmitter()).toString();
+  test('each member gets a @ZorphyValue wrapper variant', () {
+    final code = emit(union);
 
-    expect(
-      code,
-      contains(
-        r'factory $$SearchResult.product($Product product) = $SearchResult$Product;',
-      ),
-    );
-    expect(
-      code,
-      contains(
-        r'factory $$SearchResult.order($Order order) = $SearchResult$Order;',
-      ),
-    );
     expect(code, contains('@ZorphyValue()'));
     expect(
       code,
       contains(
-        r'abstract class $SearchResult$Product implements $$SearchResult',
+        r'abstract class $SearchResult$Product implements $SearchResult',
       ),
     );
-    expect(code, contains(r'final $Product product;'));
-    expect(code, contains(r'final $Order order;'));
+    expect(code, contains(r'$Product get product;'));
+    expect(code, contains(r'$Order get order;'));
+    expect(
+      code,
+      isNot(contains('factory')),
+      reason: 'a redirecting factory to a variant spec does not analyze clean',
+    );
   });
 
-  test('fromJson dispatches on __typename and rejects unknown variants', () {
-    final emitter = GraphqlUnionEmitter(typeMapper: TypeMapper());
-    final code = emitter.emit(union).accept(DartEmitter()).toString();
+  test('the decoder dispatches on __typename through fromWire', () {
+    final code = emit(union);
 
     expect(
       code,
-      contains(r'factory $$SearchResult.fromJson(Map<String, dynamic> json)'),
+      contains(
+        'ZorphyBoundaryResult<SearchResult> '
+        'decodeSearchResultFromGraphqlWire(Map<String, Object?> wire)',
+      ),
     );
-    expect(code, contains('if (typename == null) {'));
-    expect(code, contains(r'const $SearchResult$Product(this.product);'));
-    expect(code, contains(r'const $SearchResult$Order(this.order);'));
+    expect(code, contains("final typename = wire['__typename'];"));
     expect(code, contains("case 'Product':"));
+    expect(code, contains('Product.fromWire(wire)'));
     expect(
       code,
-      contains(r'return $$SearchResult.product($Product.fromJson(json));'),
+      contains('BoundaryOk<SearchResult>(SearchResultProduct.fromTrusted('),
     );
-    expect(code, contains("case 'Order':"));
-    expect(
-      code,
-      contains(r'return $$SearchResult.order($Order.fromJson(json));'),
-    );
-    expect(
-      code,
-      contains(r"throw ArgumentError('Missing __typename in union JSON');"),
-    );
-    expect(code, contains('Unknown __typename'));
+    expect(code, contains('BoundaryErr<SearchResult>('));
+    expect(code, contains('FieldViolation('));
+    expect(code, isNot(contains('fromJson')));
+    expect(code, isNot(contains('json_annotation')));
+  });
+
+  test('output is deterministic', () {
+    expect(emit(union), emit(union));
   });
 }

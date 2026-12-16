@@ -8,103 +8,110 @@ import '../types/graphql_type.dart';
 /// Emits v8 Zorphy sealed hierarchies from GraphQL UNION types.
 ///
 /// A GraphQL `UNION` becomes an `@ZorphyUnion` abstract root named
-/// `$$<Union>` with one `@ZorphyValue` wrapper variant per member, wired
-/// together with redirecting factories (`factory $$Result.member($Member m)
-/// = $Result$Member;`) and a `fromJson` factory that dispatches on
-/// `__typename`. Output is 100% `package:code_builder`.
+/// `$<Union>` with one `@ZorphyValue` wrapper variant per member
+/// (`$<Union>$<Member>` carrying the member entity), so zorphy generates the
+/// concrete sealed hierarchy. Beside the archetypes the library carries the
+/// GraphQL decoder `decode<Union>FromGraphqlWire`, which dispatches on
+/// GraphQL's `__typename` and decodes the member through its generated
+/// `fromWire` boundary codec, folding each outcome into a
+/// `ZorphyBoundaryResult<<Union>>`.
+///
+/// The decoder is a plain function rather than a static on the root: a static
+/// body inside the spec is rewritten inconsistently by zorphy (the variant
+/// reference keeps a `$` the generated class does not have), and a
+/// redirecting factory to a variant spec does not analyze clean. Keeping the
+/// spec minimal is what makes the emitted library `--fatal-infos` clean.
+///
+/// Output is 100% `package:code_builder`.
 class GraphqlUnionEmitter {
   GraphqlUnionEmitter({required this.typeMapper});
 
   /// Maps member types to the Dart type strings the wrappers declare.
   final TypeMapper typeMapper;
 
-  /// Emits the `@ZorphyUnion` hierarchy for a union type.
-  Library emit(GraphQLUnionType union) {
-    final rootName = '\$\$${TypeMapper.className(union.name)}';
-    final classes = <Class>[
-      Class(
-        (c) => c
-          ..name = rootName
-          ..abstract = true
-          ..annotations.add(
-            refer('ZorphyUnion', SpecUrls.zorphyAnnotation).call([]),
-          )
-          ..constructors.addAll([
-            Constructor((ctor) => ctor.constant = true),
-            _fromJsonConstructor(rootName, union),
-            for (final member in union.possibleTypes)
-              _redirectingFactory(rootName, member),
-          ]),
-      ),
-      for (final member in union.possibleTypes) _variantClass(rootName, member),
-    ];
-    return Library((b) => b.body.addAll(classes));
+  /// Emits the `@ZorphyUnion` hierarchy and its GraphQL decoder for [union].
+  Library emit(
+    GraphQLUnionType union, {
+    required String partName,
+    Map<String, String> imports = const {},
+  }) {
+    final root = '\$${TypeMapper.className(union.name)}';
+    final rootName = TypeMapper.className(union.name);
+    return Library(
+      (b) => b
+        ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
+        ..directives.addAll([
+          for (final uri in imports.values.toSet()) Directive.import(uri),
+        ])
+        ..directives.add(Directive.part(partName))
+        ..body.addAll([
+          Class(
+            (c) => c
+              ..name = root
+              ..abstract = true
+              ..annotations.add(
+                refer('ZorphyUnion', SpecUrls.zorphyAnnotation).call([]),
+              ),
+          ),
+          for (final member in union.possibleTypes) _variantClass(root, member),
+          _decoder(rootName, union.possibleTypes),
+        ]),
+    );
   }
 
-  /// `factory $$X.fromJson(Map<String, dynamic> json) { … }` dispatching on
-  /// `__typename`.
-  static Constructor _fromJsonConstructor(
-    String rootName,
-    GraphQLUnionType union,
-  ) => Constructor(
-    (ctor) => ctor
-      ..name = 'fromJson'
-      ..factory = true
-      ..requiredParameters.add(
-        Parameter(
-          (p) => p
-            ..name = 'json'
-            ..type = refer('Map<String, dynamic>'),
-        ),
-      )
-      ..body = Block(
-        (b) => b.statements.addAll([
-          Code("final typename = json['__typename'] as String?;"),
-          Code('if (typename == null) {'),
-          Code(r"  throw ArgumentError('Missing __typename in union JSON');"),
-          Code('}'),
-          Code('switch (typename) {'),
-          for (final member in union.possibleTypes) ...[
-            Code("  case '$member':"),
-            Code(
-              '    return $rootName.${DartTypeNamer.fieldName(member)}'
-              '(\$$member.fromJson(json));',
-            ),
-          ],
-          Code('  default:'),
-          Code(r"    throw ArgumentError('Unknown __typename: $typename');"),
-          Code('}'),
-        ]),
-      ),
-  );
-
-  /// `factory $$X.member($Member member) = $X$Member;`
-  static Constructor _redirectingFactory(String rootName, String member) {
-    final fieldName = DartTypeNamer.fieldName(member);
-    // Variant naming: `$<Union>$<Member>` — one generated-symbol `$` under
-    // the union's `$$<Union>` root.
-    final variantName =
-        '${rootName.substring(1)}\$${DartTypeNamer.className(member)}';
-    final parameter = Parameter(
-      (p) => p
-        ..name = fieldName
-        ..type = refer('\$$member'),
-    );
-    return Constructor(
-      (ctor) => ctor
-        ..name = fieldName
-        ..factory = true
-        ..redirect = refer(variantName)
-        ..requiredParameters.add(parameter),
+  /// `decode<X>FromGraphqlWire(Map<String, Object?> wire)`
+  ///
+  /// The body switches on `__typename`: a known member decodes through its
+  /// `fromWire` and folds into the generated variant; a missing or unknown
+  /// typename is a `BoundaryErr` naming the offending pointer.
+  static Method _decoder(String rootName, List<String> memberNames) {
+    final concreteRoot = rootName;
+    final lines = <String>[
+      "final typename = wire['__typename'];",
+      'switch (typename) {',
+      for (final member in memberNames) ...[
+        "  case '$member':",
+        '    return ${TypeMapper.className(member)}.fromWire(wire).fold(',
+        '      (value) => BoundaryOk<$concreteRoot>('
+            '$concreteRoot${TypeMapper.className(member)}.fromTrusted('
+            '${DartTypeNamer.fieldName(member)}: value)),',
+        '      (error) => BoundaryErr<$concreteRoot>(',
+        "        targetType: '$concreteRoot',",
+        '        violations: error.violations,',
+        '      ),',
+        '    );',
+      ],
+      '  default:',
+      '    return BoundaryErr<$concreteRoot>(',
+      "      targetType: '$concreteRoot',",
+      '      violations: <FieldViolation>[',
+      '        FieldViolation(',
+      "          path: '/__typename',",
+      "          expected: 'a known member of $concreteRoot',",
+      "          actual: typename == null ? 'null' : '\$typename',",
+      '        ),',
+      '      ],',
+      '    );',
+      '}',
+    ];
+    return Method(
+      (m) => m
+        ..name = 'decode${rootName}FromGraphqlWire'
+        ..returns = refer('ZorphyBoundaryResult<$concreteRoot>')
+        ..requiredParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'wire'
+              ..type = refer('Map<String, Object?>'),
+          ),
+        )
+        ..body = Code(lines.join('\n')),
     );
   }
 
   /// The `@ZorphyValue` wrapper variant carrying the member entity.
-  static Class _variantClass(String rootName, String member) {
-    final className =
-        '${rootName.substring(1)}\$${DartTypeNamer.className(member)}';
-    final fieldName = DartTypeNamer.fieldName(member);
-    final memberType = refer('\$$member');
+  static Class _variantClass(String root, String member) {
+    final className = '$root\$${DartTypeNamer.className(member)}';
     return Class(
       (c) => c
         ..name = className
@@ -112,26 +119,13 @@ class GraphqlUnionEmitter {
         ..annotations.add(
           refer('ZorphyValue', SpecUrls.zorphyAnnotation).call([]),
         )
-        ..implements.add(refer(rootName))
-        ..constructors.add(
-          Constructor(
-            (ctor) => ctor
-              ..constant = true
-              ..requiredParameters.add(
-                Parameter(
-                  (p) => p
-                    ..name = fieldName
-                    ..toThis = true,
-                ),
-              ),
-          ),
-        )
-        ..fields.add(
-          Field(
-            (f) => f
-              ..name = fieldName
-              ..modifier = FieldModifier.final$
-              ..type = memberType,
+        ..implements.add(refer(root))
+        ..methods.add(
+          Method(
+            (m) => m
+              ..name = DartTypeNamer.fieldName(member)
+              ..type = MethodType.getter
+              ..returns = refer('\$$member'),
           ),
         ),
     );

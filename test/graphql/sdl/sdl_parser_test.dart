@@ -1,0 +1,221 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/graphql/sdl/sdl_parser.dart';
+import 'package:zuraffa_codegen/src/graphql/types/graphql_type.dart';
+
+const String _minimal = r'''
+"""The schema header."""
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+scalar DateTime
+scalar JSON
+scalar Money
+
+"A product."
+type Product implements Node & Timestamped {
+  id: ID!
+  title: String!
+  price: Money
+  tags: [String!]!
+  variants(options: VariantOptions = {take: 10}): [ProductVariant!]
+}
+
+interface Node {
+  id: ID!
+}
+
+interface Timestamped {
+  updatedAt: DateTime!
+}
+
+union SearchResult = Product | NotFoundError
+
+enum SortOrder {
+  ASC
+  DESC
+}
+
+input VariantOptions {
+  take: Int = 10
+  active: Boolean
+}
+
+type Query {
+  product(id: ID!): Product
+}
+
+type Mutation {
+  addItem(variantId: ID!, quantity: Int!): AddItemResult!
+}
+
+union AddItemResult = Product | NotFoundError
+
+type ProductVariant {
+  id: ID!
+}
+
+type NotFoundError {
+  message: String!
+}
+''';
+
+void main() {
+  group('SdlParser', () {
+    test('reads the schema header and root types', () {
+      final schema = SdlParser.parse(_minimal);
+
+      expect(schema.queryTypeName, 'Query');
+      expect(schema.mutationTypeName, 'Mutation');
+      expect(schema.subscriptionTypeName, isNull);
+      expect(schema.getQueryType()?.name, 'Query');
+    });
+
+    test('parses objects, interfaces, unions, enums, inputs and scalars', () {
+      final schema = SdlParser.parse(_minimal);
+
+      expect(schema.getType('Product'), isA<GraphQLObjectType>());
+      expect(schema.getType('Node'), isA<GraphQLInterfaceType>());
+      expect(schema.getType('SearchResult'), isA<GraphQLUnionType>());
+      expect(schema.getType('SortOrder'), isA<GraphQLEnumType>());
+      expect(schema.getType('VariantOptions'), isA<GraphQLInputObjectType>());
+      expect(schema.getType('DateTime'), isA<GraphQLScalarType>());
+      expect(schema.getType('JSON'), isA<GraphQLScalarType>());
+      expect((schema.getType('SortOrder')! as GraphQLEnumType).values, [
+        'ASC',
+        'DESC',
+      ]);
+      expect(
+        (schema.getType('SearchResult')! as GraphQLUnionType).possibleTypes,
+        ['Product', 'NotFoundError'],
+      );
+    });
+
+    test('resolves field types, wrappers and nullability', () {
+      final schema = SdlParser.parse(_minimal);
+      final product = schema.getType('Product')! as GraphQLObjectType;
+
+      GraphQLType field(String name) =>
+          product.fields.firstWhere((f) => f.name == name).type;
+
+      expect(field('id'), isA<GraphQLNonNullType>());
+      expect(field('id').isNonNull, isTrue);
+      expect(field('price').isNonNull, isFalse);
+      expect(field('tags').isList, isTrue);
+      expect(field('tags').isNonNull, isTrue);
+      expect(field('variants').isList, isTrue);
+      expect(field('variants').innerType.name, 'ProductVariant');
+    });
+
+    test('parses field arguments and input defaults', () {
+      final schema = SdlParser.parse(_minimal);
+      final product = schema.getType('Product')! as GraphQLObjectType;
+      final variants = product.fields.firstWhere((f) => f.name == 'variants');
+
+      expect(variants.args.single.name, 'options');
+      expect(variants.args.single.type.name, 'VariantOptions');
+
+      final options =
+          schema.getType('VariantOptions')! as GraphQLInputObjectType;
+      final take = options.inputFields.firstWhere((f) => f.name == 'take');
+      expect(take.defaultValue, 10);
+      final active = options.inputFields.firstWhere((f) => f.name == 'active');
+      expect(active.defaultValue, isNull);
+    });
+
+    test('parses the real Vendure Shop API SDL fixture', () {
+      final sdl = File('test/graphql/fixtures/vendure/vendure-shop-api.graphql')
+          .readAsStringSync();
+      final schema = SdlParser.parse(sdl);
+
+      expect(schema.queryTypeName, 'Query');
+      expect(schema.mutationTypeName, 'Mutation');
+      expect(schema.getType('Product'), isA<GraphQLObjectType>());
+      expect(schema.getType('Order'), isA<GraphQLObjectType>());
+      expect(schema.getType('Money'), isA<GraphQLScalarType>());
+      expect(schema.getType('JSON'), isA<GraphQLScalarType>());
+      expect(
+        schema.getType('AddPaymentToOrderResult'),
+        isA<GraphQLUnionType>(),
+      );
+      final addPayment =
+          schema.getType('AddPaymentToOrderResult')! as GraphQLUnionType;
+      expect(addPayment.possibleTypes, contains('Order'));
+      expect(schema.getType('CurrencyCode'), isA<GraphQLEnumType>());
+
+      final order = schema.getType('Order')! as GraphQLObjectType;
+      final total = order.fields.firstWhere((f) => f.name == 'totalWithTax');
+      expect(total.type.innerType.name, 'Money');
+    });
+
+    test('a reference declared before its target resolves complete', () {
+      // Query is declared first, Product references ProductVariant declared
+      // last: a single resolution pass would capture empty stubs transitively.
+      final schema = SdlParser.parse('''
+type Query { product: Product }
+type Product { id: ID! variant: ProductVariant }
+type ProductVariant { sku: String! }
+''');
+      final query = schema.getQueryType()!;
+      final product = query.fields.single.type.innerType as GraphQLObjectType;
+      expect(product.fields.map((f) => f.name), contains('id'));
+      final variant =
+          product.fields.firstWhere((f) => f.name == 'variant').type.innerType
+              as GraphQLObjectType;
+      expect(variant.fields.map((f) => f.name), contains('sku'));
+    });
+
+    test('rejects a reference to a type the document never declares', () {
+      expect(
+        () => SdlParser.parse('type Query { ghost: Missing }'),
+        throwsA(
+          isA<SchemaParseError>().having(
+            (e) => e.message,
+            'message',
+            contains('Missing'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects an unknown top-level construct with its line', () {
+      expect(
+        () => SdlParser.parse('type Query { ok: String }\nfrobnicate Query'),
+        throwsA(
+          isA<SchemaParseError>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains('frobnicate'), contains('line 2')),
+          ),
+        ),
+      );
+    });
+
+    test('accepts a leading ampersand in implements', () {
+      final schema = SdlParser.parse('''
+interface A { id: ID }
+interface B { name: String }
+type X implements & A & B { id: ID, name: String }
+''');
+
+      final x = schema.getType('X')! as GraphQLObjectType;
+      expect(x.interfaces, ['A', 'B']);
+    });
+
+    test('ignores directives and descriptions on members', () {
+      final schema = SdlParser.parse('''
+"query root"
+type Query {
+  "a field"
+  old: String @deprecated(reason: "gone")
+}
+''');
+      final query = schema.getQueryType()!;
+      expect(query.fields.single.name, 'old');
+      expect(query.fields.single.isDeprecated, isTrue);
+    });
+  });
+}

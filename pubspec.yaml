@@ -81,6 +81,9 @@ dev_dependencies:
   # never a `dependencies` entry (test/no_zuraffa_import_test.dart holds that
   # line). Hosted, because a git source cannot be published.
   zuraffa: ^8.0.0-dev.40
+  # The GraphQL runtime the generated operations/datasources target, resolved
+  # by the GraphQL compiles-clean gate. Test-time only, like `zuraffa`.
+  zuraffa_graphql: ^8.0.0-dev.33
   test: ^1.32.0
   build_runner: ^2.16.1
   build_test: ^3.0.0

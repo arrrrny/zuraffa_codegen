@@ -40,4 +40,10 @@ void main() {
       expect(DartTypeNamer.className('function'), r'Function$');
     });
   });
+
+  test('isReserved names the words the namer escapes', () {
+    expect(DartTypeNamer.isReserved('class'), isTrue);
+    expect(DartTypeNamer.isReserved('try'), isTrue);
+    expect(DartTypeNamer.isReserved('USD'), isFalse);
+  });
 }

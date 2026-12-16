@@ -18,11 +18,19 @@
   <files>
     <file>lib/src/graphql/cache/schema_cache.dart</file>
     <file>lib/src/graphql/codegen/error_mapping_config.dart</file>
+    <file>lib/src/graphql/codegen/graphql_custom_fields_emitter.dart</file>
+    <file>lib/src/graphql/codegen/graphql_data_source_emitter.dart</file>
+    <file>lib/src/graphql/codegen/graphql_enum_emitter.dart</file>
+    <file>lib/src/graphql/codegen/graphql_operation_emitter.dart</file>
+    <file>lib/src/graphql/codegen/graphql_slice_generator.dart</file>
+    <file>lib/src/graphql/document/graphql_document.dart</file>
+    <file>lib/src/graphql/document/graphql_document_printer.dart</file>
     <file>lib/src/graphql/diff/schema_diff.dart</file>
     <file>lib/src/graphql/introspection/introspection_client.dart</file>
     <file>lib/src/graphql/mapping/dart_type_namer.dart</file>
     <file>lib/src/graphql/mapping/type_mapper.dart</file>
     <file>lib/src/graphql/schema/schema_parser.dart</file>
+    <file>lib/src/graphql/sdl/sdl_parser.dart</file>
     <file>lib/src/graphql/sdl/sdl_printer.dart</file>
   </files>
   <commands>
