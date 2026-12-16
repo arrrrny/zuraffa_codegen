@@ -232,6 +232,13 @@ void main() {
             'compiler graph into its runtime dependencies (issue #733)',
       );
       expect(dependencies['zorphy_annotation'], isNotNull);
+      expect(
+        dependencies['vm_service'],
+        isNotNull,
+        reason:
+            'the emitted X-Ray test client connects to a live VM service, so '
+            'the transport package is a runtime dependency of the app',
+      );
       expect(devDependencies['zorphy'], isNotNull);
     });
 

@@ -91,6 +91,7 @@ final class XraySeamFactory {
           Directive.import('dart:convert'),
           Directive.import('dart:developer', as: 'developer'),
           Directive.import('package:zuraffa/zuraffa.dart'),
+          Directive.import('../di/app_composition.dart'),
         ])
         ..body.addAll([
           _uiHookClass(),
@@ -454,10 +455,15 @@ final class XraySeamFactory {
       ..optionalParameters.addAll([
         Parameter(
           (p) => p
+            ..name = 'composition'
+            ..named = true
+            ..type = refer('AppComposition?'),
+        ),
+        Parameter(
+          (p) => p
             ..name = 'store'
             ..named = true
-            ..required = true
-            ..type = refer('ZfaStore'),
+            ..type = refer('ZfaStore?'),
         ),
         Parameter(
           (p) => p
@@ -485,12 +491,17 @@ final class XraySeamFactory {
         '/// Installs the X-Ray seam over the running app\'s generated\n'
         '/// composition.\n'
         '///\n'
+        '/// The composition is the install site\'s source of the store\n'
+        '/// (`composition.bootstrap.container.requireStore()`); a harness\n'
+        '/// may pass [store] instead when it has no booted bootstrap. One of\n'
+        '/// the two is required.\n'
+        '///\n'
         '/// The call site is the app entrypoint, where the composition is\n'
         '/// already built:\n'
         '///\n'
         '/// ```dart\n'
         '/// zfaXrayInstall(\n'
-        '///   store: composition.bootstrap.container.requireStore(),\n'
+        '///   composition: composition,\n'
         '///   navigation: router.navigationPort,\n'
         '///   intents: {\n'
         '///     AddToCart.name: ZfaXrayIntentBinding(\n'
@@ -514,8 +525,17 @@ final class XraySeamFactory {
       ..body = Code(
         'assert(() {\n'
         '  if (_state != null) return true;\n'
+        '  final resolvedStore = store ??\n'
+        '      composition?.bootstrap.container.requireStore();\n'
+        '  if (resolvedStore == null) {\n'
+        '    throw const ZfaMisuseError(\n'
+        "      'zfaXrayInstall needs a store or a composition',\n"
+        "      fixHint: 'Pass composition: composition at the app entrypoint, '\n"
+        "          'or store: in a test harness.',\n"
+        '    );\n'
+        '  }\n'
         '  _state = _ZfaXrayState(\n'
-        '    store,\n'
+        '    resolvedStore,\n'
         '    navigation,\n'
         '    intents: intents,\n'
         '    streams: streams,\n'
@@ -1474,11 +1494,13 @@ final class XraySeamFactory {
         ..directives.addAll([
           Directive.import('dart:async'),
           Directive.import('dart:convert'),
+          Directive.import('package:vm_service/vm_service.dart'),
           Directive.import('package:zuraffa/zuraffa.dart'),
         ])
         ..body.addAll([
           _transportInterface(),
           _inProcessTransport(),
+          _vmServiceTransport(),
           _probeSetClass(),
           _clientClass(),
           _decodeAnswer(),
@@ -1582,6 +1604,95 @@ final class XraySeamFactory {
       );
   });
 
+  Class _vmServiceTransport() => Class((c) {
+    c
+      ..name = 'XrayVmServiceTransport'
+      ..modifier = ClassModifier.final$
+      ..implements.add(refer('XrayProbeTransport'))
+      ..docs.add(
+        '/// The live transport: calls the generated `ext.zuraffa.*`\n'
+        '/// VM-service extensions on a running app.\n'
+        '///\n'
+        '/// Connect it with `vmServiceConnectUri` (the WebSocket URI\n'
+        '/// `flutter run` prints), then drive the same probes the headless\n'
+        '/// transport does.\n',
+      )
+      ..fields.addAll([
+        Field(
+          (f) => f
+            ..name = 'service'
+            ..modifier = FieldModifier.final$
+            ..type = refer('VmService'),
+        ),
+        Field(
+          (f) => f
+            ..name = 'isolateId'
+            ..modifier = FieldModifier.final$
+            ..type = refer('String?'),
+        ),
+      ])
+      ..constructors.add(
+        Constructor((ctor) {
+          ctor
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'service'
+                  ..toThis = true,
+              ),
+            )
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'isolateId'
+                  ..named = true
+                  ..toThis = true,
+              ),
+            );
+        }),
+      )
+      ..methods.add(
+        Method((m) {
+          m
+            ..name = 'evaluate'
+            ..modifier = MethodModifier.async
+            ..returns = refer('Future<String>')
+            ..annotations.add(refer('override'))
+            ..requiredParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'probe'
+                  ..type = refer('String'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'requestJson'
+                  ..type = refer('String'),
+              ),
+            ])
+            ..docs.add(
+              '/// Calls the extension exposing [probe] and answers its JSON.',
+            )
+            ..body = Code(
+              'final extension = XrayProbeSet.extensionOf(probe);\n'
+              'if (extension == null) {\n'
+              "  throw ArgumentError.value(probe, 'probe', 'is not a generated probe');\n"
+              '}\n'
+              'final response = await service.callServiceExtension(\n'
+              '  extension,\n'
+              '  isolateId: isolateId,\n'
+              "  args: <String, String>{'request': requestJson},\n"
+              ');\n'
+              "final result = response.json?['result'];\n"
+              'if (result == null) {\n'
+              "  throw StateError('The VM service answered no result for \$extension');\n"
+              '}\n'
+              'return result is String ? result : jsonEncode(result);',
+            );
+        }),
+      );
+  });
+
   Class _probeSetClass() => Class((c) {
     c
       ..name = 'XrayProbeSet'
@@ -1610,7 +1721,51 @@ final class XraySeamFactory {
               ..type = refer('String')
               ..assignment = literalString(entry.value).code,
           ),
-      ]);
+      ])
+      ..fields.add(
+        Field(
+          (f) => f
+            ..modifier = FieldModifier.constant
+            ..static = true
+            ..name = 'extensions'
+            ..type = refer('Map<String, String>')
+            ..docs.add(
+              '/// The `ext.zuraffa.*` extension each probe function is\n'
+              '/// registered as, so a live transport names the same API the\n'
+              '/// VM service exposes.',
+            )
+            ..assignment = Code(
+              '<String, String>{\n'
+              "  describe: 'ext.zuraffa.describe',\n"
+              "  queryStore: 'ext.zuraffa.query',\n"
+              "  dispatchIntent: 'ext.zuraffa.dispatch',\n"
+              "  navigate: 'ext.zuraffa.navigate',\n"
+              "  openStream: 'ext.zuraffa.stream.open',\n"
+              "  pollStream: 'ext.zuraffa.stream.poll',\n"
+              "  cancelStream: 'ext.zuraffa.stream.cancel',\n"
+              "  tree: 'ext.zuraffa.tree',\n"
+              "  diff: 'ext.zuraffa.diff',\n"
+              '}',
+            ),
+        ),
+      )
+      ..methods.add(
+        Method(
+          (m) => m
+            ..name = 'extensionOf'
+            ..static = true
+            ..returns = refer('String?')
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'probe'
+                  ..type = refer('String'),
+              ),
+            )
+            ..docs.add('/// The extension exposing [probe], or `null`.')
+            ..body = const Code('return extensions[probe];'),
+        ),
+      );
   });
 
   Class _clientClass() => Class((c) {
@@ -1822,7 +1977,9 @@ final class XraySeamFactory {
         ..directives.addAll([
           Directive.import('dart:async'),
           Directive.import('dart:convert'),
+          Directive.import('dart:io'),
           Directive.import('package:test/test.dart'),
+          Directive.import('package:vm_service/vm_service_io.dart'),
           Directive.import('package:zuraffa/zuraffa.dart'),
           Directive.import('package:$appName/src/xray/zfa_xray.dart'),
           Directive.import('package:$appName/src/xray/xray_test_client.dart'),
@@ -1834,7 +1991,9 @@ final class XraySeamFactory {
             (m) => m
               ..name = 'main'
               ..returns = refer('void')
-              ..body = Code(_testSuiteBody),
+              ..body = Code(
+                _testSuiteBody.replaceAll(_appNamePlaceholder, appName),
+              ),
           ),
         ]);
     }),
@@ -2047,9 +2206,35 @@ final class XraySeamFactory {
       ]);
   });
 
+  /// Replaced with the app's package name in the emitted suite: the raw
+  /// suite keeps every Dart `$` literal, so the name travels as a token.
+  static const String _appNamePlaceholder = '__APP_NAME__';
+
   static const String _testSuiteBody = r'''
   group('zfa_xray', () {
     tearDown(zfaXrayUninstall);
+
+    Future<void> installSeam({
+      ZfaNavigationPort? navigation,
+      Map<String, ZfaXrayIntentBinding> intents =
+          const <String, ZfaXrayIntentBinding>{},
+      Map<String, ZfaXrayStreamBinding> streams =
+          const <String, ZfaXrayStreamBinding>{},
+    }) async {
+      zfaXrayInstall(
+        store: ZfaStore(registry: ZfaTypeRegistry()),
+        navigation: navigation ?? _FakeNavigation(),
+        intents: intents,
+        streams: streams,
+      );
+    }
+
+    test('an install without a store or a composition is refused', () {
+      expect(
+        () => zfaXrayInstall(navigation: _FakeNavigation()),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
 
     test('every probe is a top-level String function', () {
       expect(zfaXrayQueryStoreJson, isA<String Function(String)>());
@@ -2078,11 +2263,8 @@ final class XraySeamFactory {
       expect(failure['code'], 'xray.request.invalid');
     });
 
-    test('describe reports the bound app surface', () {
-      zfaXrayInstall(
-        store: ZfaStore(registry: ZfaTypeRegistry()),
-        navigation: _FakeNavigation(),
-      );
+    test('describe reports the bound app surface', () async {
+      await installSeam();
       final decoded =
           jsonDecode(zfaXrayDescribeJson()) as Map<String, Object?>;
       expect(decoded['route'], '/');
@@ -2090,11 +2272,8 @@ final class XraySeamFactory {
       expect(decoded['ui'], isFalse);
     });
 
-    test('an unknown store is a structured not-found', () {
-      zfaXrayInstall(
-        store: ZfaStore(registry: ZfaTypeRegistry()),
-        navigation: _FakeNavigation(),
-      );
+    test('an unknown store is a structured not-found', () async {
+      await installSeam();
       final decoded =
           jsonDecode(zfaXrayQueryStoreJson('{"store":"Product"}'))
               as Map<String, Object?>;
@@ -2102,11 +2281,8 @@ final class XraySeamFactory {
       expect(failure['code'], 'xray.store.unknown');
     });
 
-    test('an unknown intent is a structured not-found', () {
-      zfaXrayInstall(
-        store: ZfaStore(registry: ZfaTypeRegistry()),
-        navigation: _FakeNavigation(),
-      );
+    test('an unknown intent is a structured not-found', () async {
+      await installSeam();
       final decoded =
           jsonDecode(zfaXrayDispatchIntentJson('{"intent":"AddToCart"}'))
               as Map<String, Object?>;
@@ -2114,10 +2290,8 @@ final class XraySeamFactory {
       expect(failure['code'], 'xray.intent.unknown');
     });
 
-    test('a fromWire rejection is the app verdict, not a seam failure', () {
-      zfaXrayInstall(
-        store: ZfaStore(registry: ZfaTypeRegistry()),
-        navigation: _FakeNavigation(),
+    test('a fromWire rejection is the app verdict, not a seam failure', () async {
+      await installSeam(
         intents: <String, ZfaXrayIntentBinding>{
           'AddToCart': ZfaXrayIntentBinding(
             decode: (wire) => throw AppFailure.boundaryViolation(
@@ -2136,11 +2310,8 @@ final class XraySeamFactory {
       expect(decoded['rejection'], 'quantity must be positive');
     });
 
-    test('tree and diff answer the attached UiNode hook', () {
-      zfaXrayInstall(
-        store: ZfaStore(registry: ZfaTypeRegistry()),
-        navigation: _FakeNavigation(),
-      );
+    test('tree and diff answer the attached UiNode hook', () async {
+      await installSeam();
       final tree = jsonDecode(zfaXrayTreeJson('{}')) as Map<String, Object?>;
       expect(
         (tree['failure'] as Map<String, Object?>)['code'],
@@ -2157,9 +2328,7 @@ final class XraySeamFactory {
     });
 
     test('stream open and cancel round-trip', () async {
-      zfaXrayInstall(
-        store: ZfaStore(registry: ZfaTypeRegistry()),
-        navigation: _FakeNavigation(),
+      await installSeam(
         streams: <String, ZfaXrayStreamBinding>{
           'ticks': ZfaXrayStreamBinding(
             open: (payload) => Stream<Map<String, Object?>>.fromIterable(
@@ -2188,20 +2357,14 @@ final class XraySeamFactory {
 
     test('navigate answers the port verdict and moves the route', () async {
       final navigation = _FakeNavigation();
-      zfaXrayInstall(
-        store: ZfaStore(registry: ZfaTypeRegistry()),
-        navigation: navigation,
-      );
+      await installSeam(navigation: navigation);
       final answer = await zfaXrayNavigateJson('{"name":"Item"}');
       expect(jsonDecode(answer), <String, Object?>{'ok': true});
       expect(navigation.currentState.path, 'Item');
     });
 
     test('XrayTestClient drives the same probes headless', () async {
-      zfaXrayInstall(
-        store: ZfaStore(registry: ZfaTypeRegistry()),
-        navigation: _FakeNavigation(),
-      );
+      await installSeam();
       final client = XrayTestClient(
         XrayInProcessTransport(<String, FutureOr<String> Function(String)>{
           XrayProbeSet.describe: (request) => zfaXrayDescribeJson(),
@@ -2221,6 +2384,81 @@ final class XraySeamFactory {
         throwsA(isA<AppFailure>()),
       );
       await expectLater(client.tree(), throwsA(isA<AppFailure>()));
+    });
+
+    test('the live VM-service transport drives the same probes', () async {
+      final uri = Platform.environment['ZFA_XRAY_VM_SERVICE_URI'];
+      if (uri == null || uri.isEmpty) {
+        markTestSkipped(
+          'set ZFA_XRAY_VM_SERVICE_URI to the ws:// URI of a running app',
+        );
+        return;
+      }
+      final service = await vmServiceConnectUri(uri);
+      addTearDown(service.dispose);
+      final client = XrayTestClient(XrayVmServiceTransport(service));
+      expect(await client.describe(), isNotEmpty);
+    });
+
+    test('a release AOT binary tree-shakes the extension bridge', () async {
+      final directory = Directory.systemTemp.createTempSync(
+        'zfa_xray_release_',
+      );
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final entrypoint = File('${directory.path}/release_probe.dart')
+        ..writeAsStringSync(
+          "import 'package:__APP_NAME__/src/xray/zfa_xray.dart';\n"
+          '\n'
+          'void main() {\n'
+          "  print('zfa-xray-release-probe');\n"
+          '  zfaXrayInstall(\n'
+          "    composition: throw StateError('release probe'),\n"
+          "    navigation: throw StateError('release probe'),\n"
+          '  );\n'
+          '}\n',
+        );
+      final binary = '${directory.path}/release_probe';
+      final compiled = await Process.run(
+        Platform.resolvedExecutable,
+        <String>[
+          'compile',
+          'exe',
+          '--packages=${Directory.current.path}/.dart_tool/package_config.json',
+          '--output=$binary',
+          entrypoint.path,
+        ],
+      );
+      expect(
+        compiled.exitCode,
+        0,
+        reason: '${compiled.stdout}\n${compiled.stderr}',
+      );
+      final bytes = File(binary).readAsBytesSync();
+      bool carries(String needle) {
+        final pattern = utf8.encode(needle);
+        for (var start = 0; start + pattern.length <= bytes.length; start++) {
+          var matches = true;
+          for (var index = 0; index < pattern.length; index++) {
+            if (bytes[start + index] != pattern[index]) {
+              matches = false;
+              break;
+            }
+          }
+          if (matches) return true;
+        }
+        return false;
+      }
+
+      expect(
+        carries('zfa-xray-release-probe'),
+        isTrue,
+        reason: 'the scan reads a string the release binary retains',
+      );
+      expect(
+        carries('ext.zuraffa.'),
+        isFalse,
+        reason: 'release must tree-shake every extension registration',
+      );
     });
   });
 ''';

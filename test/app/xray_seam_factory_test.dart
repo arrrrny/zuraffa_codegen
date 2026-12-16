@@ -156,6 +156,65 @@ void main() {
       expect(source, contains('state.navigation.goNamed'));
     });
 
+    test('the seam binds the generated AppComposition at its install site', () {
+      final source = seam();
+      expect(
+        source,
+        contains("import '../di/app_composition.dart';"),
+        reason: 'the seam is installed over the app composition, not beside it',
+      );
+      expect(source, contains('AppComposition? composition,'));
+      expect(
+        source,
+        contains('composition?.bootstrap.container.requireStore()'),
+        reason: 'the composition is the install-site source of the store',
+      );
+      expect(source, contains('required ZfaNavigationPort navigation,'));
+      expect(
+        source,
+        isNot(contains('required ZfaStore store,')),
+        reason: 'the store is derived from the composition, not required',
+      );
+    });
+
+    test('the test client emits the live VM-service transport', () {
+      final source = files()[XraySeamFactory.testClientPath]!;
+      expect(
+        source,
+        contains("import 'package:vm_service/vm_service.dart';"),
+        reason: 'the live transport speaks the VM service protocol',
+      );
+      expect(source, contains('final class XrayVmServiceTransport'));
+      expect(source, contains('implements XrayProbeTransport'));
+      expect(
+        source,
+        contains('service.callServiceExtension('),
+        reason: 'the live transport drives the generated ext.zuraffa.* API',
+      );
+      expect(source, contains("'ext.zuraffa.query'"));
+      expect(source, contains('static String? extensionOf(String probe)'));
+    });
+
+    test(
+      'the emitted suite measures release tree-shaking on an AOT binary',
+      () {
+        final source = files()[XraySeamFactory.testPath]!;
+        expect(source, contains("'compile',"));
+        expect(source, contains("'exe',"));
+        expect(
+          source,
+          contains('--packages='),
+          reason: 'the probe compiles outside the package with its config',
+        );
+        expect(source, contains("carries('zfa-xray-release-probe')"));
+        expect(source, contains("carries('ext.zuraffa.')"));
+        expect(
+          source,
+          contains('release must tree-shake every extension registration'),
+        );
+      },
+    );
+
     test('the UI hook is the narrow zuraffa_ui seam', () {
       final source = seam();
       expect(source, contains('abstract interface class ZfaXrayUiHook'));
