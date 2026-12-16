@@ -32,6 +32,9 @@ import 'package:code_builder/code_builder.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 
+part 'flutter_bridge_resilience.dart';
+part 'flutter_bridge_runtime.dart';
+
 /// The Flutter widgets runtime every bridge is built on.
 const String _flutterWidgets = 'package:flutter/widgets.dart';
 
@@ -63,6 +66,12 @@ Library flutterBridgeLibrary(WidgetBridgeDescriptor bridge) =>
       'ZfaPlatformMenuBar' => _platformMenuBar(),
       'ZfaIntentShortcuts' => _intentShortcuts(),
       'ZfaWindowScope' => _windowScope(),
+      'ZfaMarketScope' => _marketScope(),
+      'ZfaConnectivityBanner' => _connectivityBanner(),
+      'ZfaFeatureFlagBuilder' => _featureFlagBuilder(),
+      'ZfaAppVersionGate' => _appVersionGate(),
+      'ZfaFlightRecorderTrigger' => _flightRecorderTrigger(),
+      'ZfaComputeBuilder' => _computeBuilder(),
       _ => _passThrough(bridge),
     };
 
@@ -2497,6 +2506,8 @@ bool _bridgeTestUsesWidgets(String widget) => const {
   'ZfaScope',
   'ZfaFormField',
   'ZuraffaAppRunner',
+  'ZfaMarketScope',
+  'ZfaConnectivityBanner',
 }.contains(widget);
 
 /// The mount test for [widget], or an empty string when it has none.
@@ -2616,6 +2627,48 @@ testWidgets('ZuraffaAppRunner renders loading while boot is pending', (
     ),
   );
   expect(find.text('booting'), findsOneWidget);
+});
+''',
+  'ZfaMarketScope' =>
+    '''
+testWidgets('ZfaMarketScope exposes its market to the subtree', (tester) async {
+  const market = ZfaMarketContext(
+    languageTag: 'en',
+    countryCode: 'US',
+    currencyCode: 'USD',
+    timeZoneId: 'UTC',
+    isRtl: false,
+  );
+  await tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: ZfaMarketScope(
+        market: market,
+        child: Builder(
+          builder: (context) => Text(ZfaMarketScope.of(context).countryCode),
+        ),
+      ),
+    ),
+  );
+  expect(find.text('US'), findsOneWidget);
+});
+''',
+  'ZfaConnectivityBanner' =>
+    '''
+testWidgets('ZfaConnectivityBanner follows the link state', (tester) async {
+  final service = ZfaConnectivityService(
+    initial: ZfaConnectivityState.offline,
+  );
+  await tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: ZfaConnectivityBanner(service: service),
+    ),
+  );
+  expect(find.text('Offline'), findsOneWidget);
+  service.update(ZfaConnectivityState.wifi);
+  await tester.pump();
+  expect(find.text('Offline'), findsNothing);
 });
 ''',
   _ => '',

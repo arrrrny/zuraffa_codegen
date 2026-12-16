@@ -1,11 +1,11 @@
 /// Builds the persistence-axis specs: the `<Entity>Repository` contract and the
 /// concrete `<Mechanism><Entity>DataSource` implementations of it.
 ///
-/// The contract is a pure `abstract interface class` of the six context-last
-/// CRUD & reactive-query methods. Each data source is a `final class` (zero
-/// `*Impl` suffix) that decodes with `<Entity>.fromWire(raw)` at the ingress
-/// boundary and funnels every SDK error onto the `Result.err` channel as an
-/// `AppFailure`.
+/// The contract is a pure `abstract interface class` of the context-last CRUD,
+/// atomic-conditional-write & reactive-query methods. Each data source is a
+/// `final class` (zero `*Impl` suffix) that decodes with `<Entity>.fromWire(raw)`
+/// at the ingress boundary and funnels every SDK error onto the `Result.err`
+/// channel as an `AppFailure`.
 library;
 
 import 'package:code_builder/code_builder.dart';
@@ -73,6 +73,17 @@ abstract final class RepositoryFactory {
         RepositoryPatterns.patch(entityType, key: key),
         'final raw = await backend.patch(id, delta);\n'
         'return Result.ok($entityType.fromWire(raw));',
+      ),
+      // The conditional write is the backend's to make atomic: this data
+      // source forwards the predicate and the builder untouched, so a backend
+      // that implements it as one conditional statement keeps the guarantee
+      // and one that cannot answers Err instead of faking a swap.
+      _override(
+        RepositoryPatterns.compareAndSet(entityType, key: key),
+        'final raw = await backend.compareAndSet(id, predicate, next);\n'
+        'return Result<$entityType?, AppFailure>.ok(\n'
+        '  raw == null ? null : $entityType.fromWire(raw),\n'
+        ');',
       ),
       _override(
         RepositoryPatterns.delete(entityType, key: key),

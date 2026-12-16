@@ -21,5 +21,11 @@ abstract interface class ListingRepository {
     ZorphyPatch<Listing> delta,
     ZfaContext ctx,
   );
+  Future<Result<Listing?, AppFailure>> compareAndSet(
+    ListingKey id,
+    bool Function(Listing? current) predicate,
+    Listing Function(Listing? current) next,
+    ZfaContext ctx,
+  );
   Future<Result<void, AppFailure>> delete(ListingKey id, ZfaContext ctx);
 }

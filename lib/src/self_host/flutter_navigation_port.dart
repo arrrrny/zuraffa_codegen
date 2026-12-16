@@ -179,6 +179,66 @@ List<Method> navigationPortMethods() {
       ),
     ),
     navMethod(
+      'goNamedScoped',
+      returns: futureResult,
+      required: [navParam('name', refer('String'))],
+      named: [
+        navNamedValue('windowId', refer('String'), const Code("'main'")),
+        navNamedValue(
+          'tabId',
+          navNullable(refer('String')),
+          const Code('null'),
+        ),
+        navNamedValue(
+          'profileId',
+          navNullable(refer('String')),
+          const Code('null'),
+        ),
+        navNamedValue(
+          'pathParameters',
+          pathParameters,
+          const Code('const <String, String>{}'),
+        ),
+        navNamedValue(
+          'queryParameters',
+          pathParameters,
+          const Code('const <String, String>{}'),
+        ),
+        navNamed('context', refer('ZfaContext')),
+      ],
+      override: true,
+      body: const Code(
+        'return goNamed(\n'
+        '  name,\n'
+        '  pathParameters: pathParameters,\n'
+        '  queryParameters: queryParameters,\n'
+        '  context: context,\n'
+        ');',
+      ),
+    ),
+    navMethod(
+      'openDeepLink',
+      returns: futureResult,
+      required: [navParam('uri', refer('Uri'))],
+      named: [navNamed('context', refer('ZfaContext'))],
+      override: true,
+      async: true,
+      body: const Code(
+        'if (_disposed) {\n'
+        '  return _disposedFailure();\n'
+        '}\n'
+        'try {\n'
+        '  context.throwIfCancelled();\n'
+        '  _commit(await _redirect(_resolve(uri.toString())));\n'
+        '  return Result<void, AppFailure>.ok(null);\n'
+        '} on ZfaContextAbortedException catch (aborted) {\n'
+        '  return Result<void, AppFailure>.err(aborted.failure);\n'
+        '} catch (error, stackTrace) {\n'
+        '  return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));\n'
+        '}',
+      ),
+    ),
+    navMethod(
       '_disposedFailure',
       returns: result,
       body: const Code(

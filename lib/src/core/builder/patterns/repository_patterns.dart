@@ -1,10 +1,10 @@
 /// Reusable `code_builder` method fragments for the persistence axis.
 ///
-/// Every `<Entity>Repository` contract repeats the same six context-last CRUD
-/// & reactive-query methods. They are built once here — each returning a
-/// `Result` (or a `Stream` of `Result`) over the kernel's `AppFailure`, with
-/// the `ZfaContext` always the trailing parameter — so no plugin hand-rolls a
-/// signature and drifts.
+/// Every `<Entity>Repository` contract repeats the same context-last CRUD,
+/// atomic-conditional-write & reactive-query methods. They are built once here
+/// — each returning a `Result` (or a `Stream` of `Result`) over the kernel's
+/// `AppFailure`, with the `ZfaContext` always the trailing parameter — so no
+/// plugin hand-rolls a signature and drifts.
 ///
 /// The three methods that address one row (the point read, `patch`, `delete`)
 /// take the entity's principal key, not a `String`: a composite identity is a
@@ -125,6 +125,39 @@ abstract final class RepositoryPatterns {
     ],
   );
 
+  /// `compareAndSet` an entity by its principal key: the one atomic
+  /// conditional write, returning the stored replacement or `null` when the
+  /// predicate refused.
+  static Method compareAndSet(
+    String entityType, {
+    EntityKey key = const EntityKey.scalar(),
+  }) => CodeBuilderFactory.buildMethod(
+    name: 'compareAndSet',
+    returns: ZfaReferences.future(ZfaReferences.result('$entityType?')),
+    parameters: [
+      Parameter(
+        (b) => b
+          ..name = 'id'
+          ..type = refer(key.type),
+      ),
+      Parameter(
+        (b) => b
+          ..name = 'predicate'
+          ..type = refer('bool Function($entityType? current)'),
+      ),
+      Parameter(
+        (b) => b
+          ..name = 'next'
+          ..type = refer('$entityType Function($entityType? current)'),
+      ),
+      Parameter(
+        (b) => b
+          ..name = 'ctx'
+          ..type = ZfaReferences.zfaContext(),
+      ),
+    ],
+  );
+
   /// `Future<Result<void, AppFailure>> delete(<Key> id, ZfaContext ctx)`.
   static Method delete(
     String entityType, {
@@ -156,6 +189,7 @@ abstract final class RepositoryPatterns {
     watch(entityType),
     save(entityType),
     patch(entityType, key: key),
+    compareAndSet(entityType, key: key),
     delete(entityType, key: key),
   ];
 }

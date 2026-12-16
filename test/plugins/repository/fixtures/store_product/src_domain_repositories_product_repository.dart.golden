@@ -21,5 +21,11 @@ abstract interface class ProductRepository {
     ZorphyPatch<Product> delta,
     ZfaContext ctx,
   );
+  Future<Result<Product?, AppFailure>> compareAndSet(
+    String id,
+    bool Function(Product? current) predicate,
+    Product Function(Product? current) next,
+    ZfaContext ctx,
+  );
   Future<Result<void, AppFailure>> delete(String id, ZfaContext ctx);
 }

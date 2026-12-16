@@ -63,7 +63,19 @@ enum SelfHostAxis {
   /// and belongs here rather than in `zfa make` (issue #375 owns the per-entity
   /// `<Entity>OutboxCodec`). Appended last so every pre-existing `--axes`
   /// selection keeps its meaning and only the all-axes default grows.
-  sync('sync');
+  sync('sync'),
+
+  /// The global & resilience runtime providers (`lib/src/runtime/**`, issue
+  /// #789): the market-context fan-out, the connectivity service and its
+  /// waits, the feature-flag and version-gate sources with their cold-start
+  /// caches, the disk-backed flight-recorder archive and the isolate compute
+  /// pool.
+  ///
+  /// The kernel owns each service and its seams; this axis owns the concrete
+  /// Layer 3 implementations the kernel's docs assign to the runtime. Appended
+  /// last for the same reason as [sync]: a pre-existing selection keeps its
+  /// meaning and only the all-axes default grows.
+  runtime('runtime');
 
   const SelfHostAxis(this.wireName);
 
@@ -78,6 +90,7 @@ enum SelfHostAxis {
     SelfHostAxis.di,
     SelfHostAxis.testing,
     SelfHostAxis.sync,
+    SelfHostAxis.runtime,
   ];
 
   /// Every axis — what an absent `--axes` means.
@@ -88,6 +101,7 @@ enum SelfHostAxis {
     SelfHostAxis.di,
     SelfHostAxis.testing,
     SelfHostAxis.sync,
+    SelfHostAxis.runtime,
   };
 
   /// Resolves a wire [name] to its axis, or `null` when [name] is no axis.

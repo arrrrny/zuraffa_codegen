@@ -581,6 +581,30 @@ void main() {
     );
   }
 
+  test('watchQuery survives disposal mid-debounce', () async {
+    final adapter = InMemoryStoreDataSource<Widget>(freshStore(), descriptor);
+    final windows = <List<Widget>>[];
+    final subscription = adapter
+        .watchQuery(adapter.query(), debounce: const Duration(milliseconds: 50))
+        .listen(windows.add);
+    await Future<void>.delayed(Duration.zero);
+    // A paused consumer keeps the done event (and the onCancel that would
+    // cancel the pending debounce timer) withheld: the timer fires into the
+    // closed controller on resume unless emit() refuses a closed controller.
+    subscription.pause();
+    await adapter.upsert(widgetEntity(1));
+    await adapter.dispose();
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    subscription.resume();
+    await Future<void>.delayed(Duration.zero);
+    await subscription.cancel();
+    expect(
+      windows,
+      isNotEmpty,
+      reason: 'the initial window is emitted on listen',
+    );
+  });
+
   test('a stub adapter that answers Ok without writing fails the suite', () async {
     final failures = <({String description, Object error})>[];
     final pending = <Future<void>>[];
@@ -671,12 +695,21 @@ final class BrokenStoreAdapter implements ZfaStoreAdapter<Widget> {
   Future<Result<List<Widget>, AppFailure>> readAll() => _inner.readAll();
 
   @override
-  Future<Result<Widget, AppFailure>> decode(Map<String, Object?> raw) =>
-      _inner.decode(raw);
+  Future<Result<Widget, AppFailure>> decode(
+    Map<String, Object?> raw, {
+    ZfaComputePool? computePool,
+  }) => _inner.decode(raw, computePool: computePool);
 
   @override
   Future<Result<Widget, AppFailure>> upsert(Widget entity) async =>
       Result<Widget, AppFailure>.ok(entity);
+
+  @override
+  Future<Result<Widget?, AppFailure>> compareAndSet(
+    Object key,
+    bool Function(Widget? current) predicate,
+    Widget Function(Widget? current) next,
+  ) => _inner.compareAndSet(key, predicate, next);
 
   @override
   Future<Result<Widget, AppFailure>> patch(
@@ -699,6 +732,12 @@ final class BrokenStoreAdapter implements ZfaStoreAdapter<Widget> {
   @override
   Stream<List<Widget>> watch({ZorphyFilter<Widget>? where}) =>
       _inner.watch(where: where);
+
+  @override
+  Stream<List<Widget>> watchQuery(
+    ZfaQuery<Widget> query, {
+    Duration debounce = Duration.zero,
+  }) => _inner.watchQuery(query, debounce: debounce);
 
   @override
   Future<Result<List<Widget>, AppFailure>> load() => _inner.load();

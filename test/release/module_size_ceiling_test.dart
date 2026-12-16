@@ -36,7 +36,7 @@ const int moduleSizeCeiling = 600;
 /// The ratchet: it only moves DOWN. A decomposition that lowers a file's size
 /// lowers this constant in the same change; a new or grown entry cannot land
 /// without raising it here, which a reviewer sees in the diff.
-const int moduleSizeBacklogBudget = 15507;
+const int moduleSizeBacklogBudget = 15934;
 
 /// The recorded backlog: `<path><TAB><lines>` per line, sorted by path.
 const String _baselinePath = 'test/release/module_size_baseline.txt';
