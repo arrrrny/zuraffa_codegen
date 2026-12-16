@@ -2,6 +2,7 @@ import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/builder/shared/naming.dart';
+import '../../core/transaction/source_formatter.dart';
 import '../document/graphql_document.dart';
 import '../mapping/dart_type_namer.dart';
 import '../mapping/type_mapper.dart';
@@ -303,6 +304,6 @@ final class GraphqlSliceGenerator {
     return relative.startsWith('.') ? relative : './$relative';
   }
 
-  static String _render(Library library) =>
-      library.accept(DartEmitter()).toString();
+  static String _render(Library library) => const DartFormatterSeam()
+      .formatDart(library.accept(DartEmitter()).toString());
 }

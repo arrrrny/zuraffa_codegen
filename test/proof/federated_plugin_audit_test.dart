@@ -76,6 +76,33 @@ void main() {
       _expectFinding(root, 'endorses "nothing" instead of "share_android"');
     });
 
+    test('a missing app-facing package is reported', () {
+      final root = _materialize();
+      File(p.join(root.path, 'packages', 'share', 'pubspec.yaml')).deleteSync();
+
+      _expectFinding(root, 'has no app-facing package named "share"');
+    });
+
+    test('an auxiliary member is not audited as a platform implementation', () {
+      final root = _materialize();
+      final auxiliary = Directory(
+        p.join(root.path, 'packages', 'share_example'),
+      )..createSync(recursive: true);
+      File(p.join(auxiliary.path, 'pubspec.yaml'))
+        ..createSync()
+        ..writeAsStringSync('name: share_example\nversion: 0.1.0\n');
+      _edit(
+        root,
+        'pubspec.yaml',
+        (source) => source.replaceFirst(
+          '  - packages/share_web\n',
+          '  - packages/share_web\n  - packages/share_example\n',
+        ),
+      );
+
+      expect(_findings(root), isEmpty);
+    });
+
     test('a misnamed platform interface is reported', () {
       final root = _materialize();
       final interface = Directory(

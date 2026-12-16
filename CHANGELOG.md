@@ -1,3 +1,22 @@
+## [8.0.0-dev.44] - 2026-12-16
+
+### Added
+
+- **The GraphQL generator slice** (zuraffa_codegen#742, #796). SDL parsing
+  builds the schema model (`Money` → `ZfaMoney`, opaque scalars → `Object`),
+  and the emitters write Dart enums with strict wire decoding, v8 Zorphy
+  entity specs with parts and sigil references, unions and interfaces with a
+  boundary decoder, typed custom-fields DTOs, decoders and fragments, typed
+  `GraphqlOperation` libraries with APQ hashes, and `GraphqlPort` datasources
+  with repository seams and fakes. The emitters compose into a Vendure slice
+  pinned by goldens and compiled against the v8 runtime.
+
+### Fixed
+
+- **Review findings on #792** (zuraffa_codegen#797): the federated workspace,
+  app, platform and platform-interface emitters and the `ZFA019` audit were
+  corrected, with their compile-clean and proof tests updated.
+
 ## [8.0.0-dev.43] - 2026-12-15
 
 ### Changed

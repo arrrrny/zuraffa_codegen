@@ -55,6 +55,7 @@ final class FederatedWorkspaceEmitter {
     gitignore(),
     mutationScope(),
     ciWorkflow(),
+    apiSummaryTool(),
   ];
 
   // ---------------------------------------------------------------------------
@@ -75,6 +76,7 @@ final class FederatedWorkspaceEmitter {
       for (final directory in spec.memberDirectories) '  - $directory',
       'dev_dependencies:',
       '  hooksman: ^3.3.0',
+      '  mutation_test: ^1.8.1',
       '  sip_cli: ^0.20.0',
       '  zuraffa_ci: ^1.0.0',
       '  zuraffa_mutation_gate: ^0.11.1',
@@ -190,6 +192,61 @@ final class FederatedWorkspaceEmitter {
     ]),
   );
 
+  /// `tool/api_summary.dart` — checks (or refreshes) the app-facing package's
+  /// `api.txt` golden from its barrel's export directives.
+  FileOperation apiSummaryTool() => generatedFile(
+    path: 'tool/api_summary.dart',
+    spec: Library(
+      (b) => b
+        ..directives.add(Directive.import('dart:io'))
+        ..body.add(
+          Method(
+            (m) => m
+              ..name = 'main'
+              ..returns = refer('void')
+              ..requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = 'arguments'
+                    ..type = refer('List<String>'),
+                ),
+              )
+              ..body = Code(
+                "const packageName = '${spec.packageName}';\n"
+                r'''final barrel = File('packages/$packageName/lib/$packageName.dart');
+final golden = File('packages/$packageName/api.txt');
+if (!barrel.existsSync()) {
+  stderr.writeln('missing barrel: ${barrel.path}');
+  exitCode = 1;
+  return;
+}
+final expected = <String>[
+  '# Public API surface of package:$packageName. One export per line.',
+  for (final line in barrel.readAsLinesSync())
+    if (line.startsWith("export '") && line.endsWith("';"))
+      line.substring("export '".length, line.length - 2),
+];
+if (arguments.contains('--check')) {
+  final actual = golden.existsSync()
+      ? golden.readAsLinesSync().where((line) => line.isNotEmpty).toList()
+      : const <String>[];
+  if (actual.join('\n') != expected.join('\n')) {
+    stderr.writeln(
+      'api.txt is out of date for package:$packageName; '
+      'run: dart run tool/api_summary.dart',
+    );
+    exitCode = 1;
+  }
+  return;
+}
+golden.writeAsStringSync('${expected.join('\n')}\n');
+''',
+              ),
+          ),
+        ),
+    ),
+  );
+
   // ---------------------------------------------------------------------------
   // Launch CI
   // ---------------------------------------------------------------------------
@@ -257,25 +314,30 @@ final class FederatedWorkspaceEmitter {
     '        run: flutter test --concurrency=2 packages',
   ];
 
-  List<String> _nativeCiJob() => [
-    '  native:',
-    '    name: Native \${{ matrix.os }}',
-    '    strategy:',
-    '      fail-fast: false',
-    '      matrix:',
-    '        os: [${[for (final platform in spec.platforms)
-      if (_nativeRunner(platform) != null) "'${_nativeRunner(platform)}'"].join(', ')}]',
-    '    runs-on: \${{ matrix.os }}',
-    '    steps:',
-    '      - uses: actions/checkout@$_checkoutSha # v4',
-    '      - uses: subosito/flutter-action@$_flutterActionSha # v2',
-    '        with:',
-    '          channel: stable',
-    '      - name: Resolve',
-    '        run: flutter pub get',
-    '      - name: Test on the host platform',
-    '        run: flutter test --concurrency=2 packages',
-  ];
+  List<String> _nativeCiJob() {
+    final runners = [
+      for (final platform in spec.platforms) _nativeRunner(platform),
+    ].whereType<String>().toList();
+    if (runners.isEmpty) return const [];
+    return [
+      '  native:',
+      '    name: Native \${{ matrix.os }}',
+      '    strategy:',
+      '      fail-fast: false',
+      '      matrix:',
+      '        os: [${runners.map((runner) => "'$runner'").join(', ')}]',
+      '    runs-on: \${{ matrix.os }}',
+      '    steps:',
+      '      - uses: actions/checkout@$_checkoutSha # v4',
+      '      - uses: subosito/flutter-action@$_flutterActionSha # v2',
+      '        with:',
+      '          channel: stable',
+      '      - name: Resolve',
+      '        run: flutter pub get',
+      '      - name: Test on the host platform',
+      '        run: flutter test --concurrency=2 packages',
+    ];
+  }
 
   /// The GitHub runner image for [platform], or `null` when the platform has
   /// no hosted runner (iOS and macOS share `macos-latest`).
