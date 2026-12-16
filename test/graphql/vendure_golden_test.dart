@@ -82,6 +82,10 @@ void main() {
                 .replaceAll(r'\', '/'),
           )
           .where((path) => path.endsWith('.dart'))
+          // A `*.zorphy.dart` part is `zorphy build` output, not a golden this
+          // generator produces: it sits beside the golden it belongs to and is
+          // pinned by `scripts/check_zorphy_parts.sh` instead.
+          .where((path) => !path.endsWith('.zorphy.dart'))
           .toSet();
       expect(
         pinned.difference(generated),
