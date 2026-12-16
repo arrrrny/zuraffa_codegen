@@ -230,27 +230,73 @@ final class FederatedPluginAudit {
   }
 
   void _auditLaunchCi(_Workspace workspace, List<FederatedPluginFinding> out) {
-    final file = File(p.join(workspace.root, '.github', 'workflows', 'ci.yml'));
-    final path = _relative(workspace.root, file.path);
-    if (!file.existsSync()) {
+    final workflows = p.join(workspace.root, '.github', 'workflows');
+    final ci = File(p.join(workflows, 'ci.yml'));
+    final path = _relative(workspace.root, ci.path);
+    if (!ci.existsSync()) {
       out.add((
         path: path,
         message:
             'no hardened launch CI: .github/workflows/ci.yml is missing '
-            '(format, analyze, test, zci gates and a mutation sweep)',
+            '(a SHA-pinned caller of zuraffa_ci and the mutation gate)',
       ));
-      return;
+    } else {
+      _auditCiFile(path, ci.readAsStringSync(), out);
     }
-    final text = file.readAsStringSync();
+
+    final mutation = File(p.join(workflows, 'mutation.yml'));
+    final mutationPath = _relative(workspace.root, mutation.path);
+    final mutationExists = mutation.existsSync();
+    final mutationText = mutationExists ? mutation.readAsStringSync() : '';
+    final mutationMissing = <String>[
+      if (!mutationExists) '.github/workflows/mutation.yml',
+      if (mutationExists &&
+          !mutationText.contains(
+            'arrrrny/zuraffa_mutation_gate/.github/workflows/'
+            'reusable-mutation.yml@',
+          ))
+        'the reusable mutation caller',
+      if (mutationExists && !mutationText.contains('mode: diff')) 'mode: diff',
+      if (mutationExists &&
+          !RegExp(
+            r'arrrrny/zuraffa_mutation_gate/\.github/workflows/'
+            r'reusable-mutation\.yml@[0-9a-f]{40}$',
+            multiLine: true,
+          ).hasMatch(mutationText))
+        'a SHA-pinned mutation caller',
+    ];
+    if (mutationMissing.isNotEmpty) {
+      out.add((
+        path: mutationPath,
+        message:
+            'the mutation gate is not wired: missing '
+            '${mutationMissing.join('; ')}',
+      ));
+    }
+
+    final localCi = File(p.join(workspace.root, 'scripts', 'local_ci.sh'));
+    if (!localCi.existsSync()) {
+      out.add((
+        path: _relative(workspace.root, localCi.path),
+        message: 'no local gate: scripts/local_ci.sh is missing',
+      ));
+    }
+  }
+
+  /// The pin, privilege and caller rules one `ci.yml` must satisfy.
+  void _auditCiFile(
+    String path,
+    String text,
+    List<FederatedPluginFinding> out,
+  ) {
     final missing = <String>[
       if (!text.contains('permissions:')) 'a least-privilege permissions block',
       if (!text.contains('contents: read')) 'contents: read',
-      if (!text.contains('dart format --set-exit-if-changed'))
-        'dart format --set-exit-if-changed',
-      if (!text.contains('dart analyze')) 'dart analyze',
-      if (!RegExp(r'dart test|flutter test').hasMatch(text)) 'a test command',
-      if (!text.contains('zci ')) 'the zci gates',
-      if (!text.contains('mutation')) 'a mutation sweep',
+      if (!text.contains(
+        'arrrrny/zuraffa_ci/.github/workflows/'
+        'reusable-federated-plugin.yml@',
+      ))
+        'the zuraffa_ci reusable workflow caller',
     ];
     final unpinned = RegExp(r'uses:\s*([^\s#]+)')
         .allMatches(text)

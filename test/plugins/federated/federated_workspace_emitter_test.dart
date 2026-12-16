@@ -27,6 +27,8 @@ void main() {
           'hooks/pre_commit.dart',
           'hooks/pre_push.dart',
           '.github/workflows/ci.yml',
+          '.github/workflows/mutation.yml',
+          'scripts/local_ci.sh',
           'mutation-scope.xml',
           'packages/share/pubspec.yaml',
           'packages/share/lib/share.dart',
@@ -42,7 +44,7 @@ void main() {
           'tool/api_summary.dart',
         ]),
       );
-      expect(plan, hasLength(30));
+      expect(plan, hasLength(32));
     });
 
     test('is deterministic: the same spec emits byte-identical files', () {
@@ -201,40 +203,50 @@ void main() {
       }
     });
 
-    test('the launch CI declares least privilege and SHA-pinned Actions', () {
+    test('the launch CI is one pinned caller of the shared gates', () {
       final content = byPath['.github/workflows/ci.yml']!.content!;
       expect(content, contains('permissions:'));
       expect(content, contains('contents: read'));
       expect(
         content,
-        contains('actions/checkout@11d5960a326750d5838078e36cf38b85af677262'),
+        contains(
+          'uses: arrrrny/zuraffa_ci/.github/workflows/'
+          'reusable-federated-plugin.yml@',
+        ),
       );
+      expect(content, contains('test-concurrency: 2'));
+      expect(content, isNot(contains(':latest')));
+      expect(content, isNot(contains('@master')));
+      expect(content, isNot(contains('dart test')));
+      expect(content, isNot(contains('dart analyze')));
+    });
+
+    test('the Flutter workspace also gates the app package with Flutter', () {
+      final content = byPath['.github/workflows/ci.yml']!.content!;
+      expect(content, contains('reusable-flutter.yml@'));
+      expect(content, contains('working-directory: packages/share'));
+    });
+
+    test('the mutation caller runs the shared gate in diff mode', () {
+      final content = byPath['.github/workflows/mutation.yml']!.content!;
+      expect(content, contains('permissions:'));
+      expect(content, contains('contents: read'));
       expect(
         content,
         contains(
-          'dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b',
+          'uses: arrrrny/zuraffa_mutation_gate/.github/workflows/'
+          'reusable-mutation.yml@',
         ),
       );
-      expect(content, contains('dart format --set-exit-if-changed'));
-      expect(content, contains('dart analyze --fatal-infos'));
-      expect(content, contains('dart test -j 2'));
-      expect(content, contains('zci manifest-check'));
-      expect(content, contains('zci coverage'));
-      expect(content, contains('mutation_test --run mutation-scope.xml'));
-      expect(content, isNot(contains(':latest')));
+      expect(content, contains('mode: diff'));
+      expect(content, contains('auto-scope: true'));
+      expect(content, contains('auto-workspace: true'));
+      expect(content, isNot(contains('@master')));
     });
 
-    test('a web-only spec omits the native CI job', () {
-      const webOnly = FederatedPluginSpec(
-        name: 'share',
-        platforms: [FederatedPlatform.web],
-      );
-      final ci = const FederatedWorkspaceEmitter(spec: webOnly)
-          .ciWorkflow()
-          .content!;
-      expect(ci, isNot(contains('  native:')));
-      expect(ci, isNot(contains('os: []')));
-      expect(ci, contains('  flutter:'));
+    test('the local gate adapter execs zci', () {
+      final content = byPath['scripts/local_ci.sh']!.content!;
+      expect(content, contains('exec dart run zuraffa_ci:local_ci "\$@"'));
     });
 
     test('scripts.yaml and hooksman hooks are emitted', () {
@@ -304,6 +316,15 @@ void main() {
         expect(pubspec, isNot(contains('flutter:')));
         expect(pubspec, contains('ffi_bridge_linux:'));
         expect(pubspec, contains('ffi_bridge_web:'));
+      });
+
+      test('the pure-Dart workspace calls no Flutter gate', () {
+        final content = dartPlan
+            .firstWhere(
+              (operation) => operation.path == '.github/workflows/ci.yml',
+            )
+            .content!;
+        expect(content, isNot(contains('reusable-flutter.yml')));
       });
 
       test('the module registers the selected platform at start', () {

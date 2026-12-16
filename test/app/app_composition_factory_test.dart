@@ -2,6 +2,7 @@ import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/app/app_composition_factory.dart';
 import 'package:zuraffa_codegen/src/app/app_manifest.dart';
+import 'package:zuraffa_codegen/src/ci/ci_scaffold.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/store_binding_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 
@@ -413,6 +414,60 @@ void main() {
         expect(operation.content, isNotNull);
         expect(operation.content, isNotEmpty);
       }
+    });
+  });
+
+  group('Day-1 CI wiring (issue #760)', () {
+    test('the composition writes the app-profile caller set', () {
+      final files = _files(_manifest());
+
+      for (final path in [
+        '.github/workflows/ci.yml',
+        '.github/workflows/mutation.yml',
+        'scripts/local_ci.sh',
+        'scripts/install_hooks.sh',
+        'hooks/pre_commit.sh',
+        'hooks/pre_push.sh',
+      ]) {
+        expect(files, contains(path), reason: path);
+      }
+
+      final ci = files['.github/workflows/ci.yml']!;
+      expect(
+        ci,
+        contains(
+          'arrrrny/zuraffa_ci/.github/workflows/reusable-zuraffa-app.yml@',
+        ),
+      );
+      expect(ci, isNot(contains('manifest-profile')));
+      expect(ci, contains('permissions:'));
+      expect(ci, isNot(contains('@master')));
+
+      final mutation = files['.github/workflows/mutation.yml']!;
+      expect(
+        mutation,
+        contains(
+          'arrrrny/zuraffa_mutation_gate/.github/workflows/'
+          'reusable-mutation.yml@',
+        ),
+      );
+      expect(mutation, contains('mode: diff'));
+      expect(mutation, contains('auto-workspace: true'));
+
+      final hook = files['hooks/pre_commit.sh']!;
+      expect(hook, contains('manifest-check --profile app'));
+    });
+
+    test('the pubspec declares the CI and mutation packages', () {
+      final doc = loadYaml(_files(_manifest())['pubspec.yaml']!) as YamlMap;
+      final devDependencies = doc['dev_dependencies'] as YamlMap;
+
+      expect(devDependencies['zuraffa_ci'], zuraffaCiConstraint);
+      expect(
+        devDependencies['zuraffa_mutation_gate'],
+        zuraffaMutationGateConstraint,
+      );
+      expect(devDependencies['mutation_test'], mutationTestConstraint);
     });
   });
 }

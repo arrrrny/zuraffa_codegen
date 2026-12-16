@@ -10,6 +10,7 @@
 /// emitted parts.
 library;
 
+import '../ci/ci_scaffold.dart';
 import '../core/dart_reserved_words.dart';
 import '../version.dart';
 
@@ -57,6 +58,12 @@ List<ScaffoldFile> scaffoldFiles(String appName, {bool withFlutter = false}) {
     ScaffoldFile('chain.yaml', seedChainYaml),
     ScaffoldFile('.gitignore', _gitignore),
     ScaffoldFile('README.md', _readme(appName)),
+    // Day-1 automation (issue #760): the thin zci caller set, so a scaffolded
+    // app is gated by the same shared workflows as every fleet repository.
+    for (final file in ciScaffoldFiles(
+      withFlutter ? CiProfile.ecosystemFlutter : CiProfile.ecosystemDart,
+    ))
+      ScaffoldFile(file.path, file.content),
   ];
   if (withFlutter) {
     files.add(ScaffoldFile('lib/main.dart', _flutterMain(appName)));
@@ -102,6 +109,10 @@ String _pubspec(String appName, {required bool withFlutter}) {
     sdk: flutter
 '''
       : '';
+  final ciDevDeps = [
+    for (final entry in ciDevDependencies.entries)
+      '  ${entry.key}: ${entry.value}',
+  ].join('\n');
   return '''name: $appName
 description: A Zuraffa v8 starter app scaffolded by `zfa init`.
 publish_to: none
@@ -117,6 +128,7 @@ dev_dependencies:
   build_runner: ^2.17.1
 $flutterDevDep  lints: ^6.1.0
   test: ^1.32.0
+$ciDevDeps
 ''';
 }
 

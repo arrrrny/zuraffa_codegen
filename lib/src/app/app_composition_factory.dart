@@ -19,6 +19,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 import 'package:dart_style/dart_style.dart';
 
+import '../ci/ci_scaffold.dart';
 import '../cli/scaffold.dart' show scaffoldZorphyConstraint;
 import '../core/transaction/file_operation.dart';
 import '../core/builder/factories/di_bootstrap_factory.dart';
@@ -75,6 +76,9 @@ final class AppCompositionFactory {
       'lib/src/app/${manifest.name}.dart': _barrel(manifest),
       'pubspec.yaml': _pubspec(manifest, target),
       'test/app_smoke_test.dart': _smokeTest(manifest, target),
+      // Day-1 automation (issue #760): the app-profile zci caller set.
+      for (final file in ciScaffoldFiles(CiProfile.app))
+        file.path: file.content,
       for (final operation in const XraySeamFactory().emit(
         appName: manifest.name,
         coreVersion: target,
@@ -384,8 +388,12 @@ final class AppCompositionFactory {
     return "'$escaped'";
   }
 
-  String _pubspec(AppManifest manifest, String coreVersion) =>
-      '''name: ${manifest.name}
+  String _pubspec(AppManifest manifest, String coreVersion) {
+    final ciDevDeps = [
+      for (final entry in ciDevDependencies.entries)
+        '  ${entry.key}: ${entry.value}',
+    ].join('\n');
+    return '''name: ${manifest.name}
 description: A Zuraffa v8 application composed by `zfa app`.
 publish_to: none
 version: 0.1.0
@@ -404,7 +412,9 @@ dev_dependencies:
   build_runner: ^2.17.1
   lints: ^6.1.0
   test: ^1.32.0
+$ciDevDeps
 ''';
+  }
 
   /// The smoke test: boot under a virtual clock and in-memory persistence,
   /// then run one durable task end-to-end.

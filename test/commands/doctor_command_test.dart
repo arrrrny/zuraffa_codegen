@@ -244,6 +244,91 @@ void main() {
       expect(code, ExitProtocol.drift);
     });
   });
+
+  group('CI health diagnostics (issue #760)', () {
+    Future<(int, String)> runCaptured(List<String> args) async {
+      final out = StringBuffer();
+      final code =
+          await doctorCommand(
+            shadow: PathShadow(environment: const {'PATH': ''}),
+          ).run(
+            args,
+            CliRunContext(stdout: out, stderr: StringBuffer(), cwd: root.path),
+          );
+      return (code, out.toString());
+    }
+
+    /// The complete Day-1 wiring a scaffold writes.
+    void writeWiring() {
+      final workflows = Directory('${root.path}/.github/workflows')
+        ..createSync(recursive: true);
+      File('${workflows.path}/ci.yml').writeAsStringSync(
+        'name: CI\n'
+        'permissions:\n'
+        '  contents: read\n'
+        'jobs:\n'
+        '  ci:\n'
+        '    uses: arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml'
+        '@${'a' * 40}\n',
+      );
+      File('${workflows.path}/mutation.yml').writeAsStringSync(
+        'name: mutation\n'
+        'permissions:\n'
+        '  contents: read\n'
+        'jobs:\n'
+        '  mutation:\n'
+        '    uses: arrrrny/zuraffa_mutation_gate/.github/workflows/'
+        'reusable-mutation.yml@${'b' * 40}\n'
+        '    with:\n'
+        '      mode: diff\n',
+      );
+      File('${root.path}/scripts/local_ci.sh')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('#!/usr/bin/env sh\n');
+      for (final hook in ['pre_commit', 'pre_push']) {
+        File('${root.path}/hooks/$hook.sh')
+          ..parent.createSync(recursive: true)
+          ..writeAsStringSync('#!/usr/bin/env bash\n');
+      }
+    }
+
+    test('CI findings are diagnostics by default', () async {
+      writePackage('zuraffa_core', '8.0.0-dev.1');
+      writePackage('zuraffa', '8.0.0-dev.1');
+      writePackage('zuraffa_flutter', '8.0.0-dev.1');
+
+      final (code, out) = await runCaptured([]);
+
+      // The temp tree has no workflows: doctor reports that and still passes.
+      expect(code, ExitProtocol.success);
+      expect(out, contains('CI health findings:'));
+      expect(out, contains('no GitHub workflows'));
+      expect(out, contains('doctor: OK'));
+    });
+
+    test('--strict escalates CI findings to drift', () async {
+      writePackage('zuraffa_core', '8.0.0-dev.1');
+      writePackage('zuraffa', '8.0.0-dev.1');
+      writePackage('zuraffa_flutter', '8.0.0-dev.1');
+
+      final (code, _) = await runCaptured(['--strict']);
+
+      expect(code, ExitProtocol.drift);
+    });
+
+    test('--strict passes on a fully wired tree', () async {
+      writePackage('zuraffa_core', '8.0.0-dev.1');
+      writePackage('zuraffa', '8.0.0-dev.1');
+      writePackage('zuraffa_flutter', '8.0.0-dev.1');
+      writeWiring();
+
+      final (code, out) = await runCaptured(['--strict']);
+
+      expect(code, ExitProtocol.success);
+      expect(out, isNot(contains('CI health findings:')));
+      expect(out, contains('doctor: OK'));
+    });
+  });
 }
 
 class _QuietStaleness extends BinaryStaleness {

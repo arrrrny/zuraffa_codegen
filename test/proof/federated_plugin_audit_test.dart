@@ -203,20 +203,47 @@ void main() {
       _expectFinding(root, 'no hardened launch CI');
     });
 
-    test('unpinned Actions in the launch CI are reported', () {
+    test(
+      'a missing launch CI still reports the mutation and local-gate gaps',
+      () {
+        final root = _materialize();
+        File(p.join(root.path, '.github', 'workflows', 'ci.yml')).deleteSync();
+        File(p.join(root.path, '.github', 'workflows', 'mutation.yml'))
+            .deleteSync();
+        File(p.join(root.path, 'scripts', 'local_ci.sh')).deleteSync();
+
+        final joined = _findings(root).join('\n');
+        expect(joined, contains('no hardened launch CI'));
+        expect(joined, contains('the mutation gate is not wired'));
+        expect(
+          joined,
+          contains('no local gate: scripts/local_ci.sh is missing'),
+        );
+      },
+    );
+
+    test('an unpinned reusable workflow in the launch CI is reported', () {
       final root = _materialize();
       _edit(
         root,
         '.github/workflows/ci.yml',
         (source) => source.replaceFirst(
-          'actions/checkout@11d5960a326750d5838078e36cf38b85af677262',
-          'actions/checkout@v4',
+          RegExp(r'@[0-9a-f]{40}$', multiLine: true),
+          '@master',
         ),
       );
 
+      _expectFinding(root, 'SHA-pinned Actions (unpinned: arrrrny/zuraffa_ci');
+    });
+
+    test('a missing mutation caller is reported', () {
+      final root = _materialize();
+      File(p.join(root.path, '.github', 'workflows', 'mutation.yml'))
+          .deleteSync();
+
       _expectFinding(
         root,
-        'SHA-pinned Actions (unpinned: actions/checkout@v4)',
+        'the mutation gate is not wired: missing .github/workflows/mutation.yml',
       );
     });
 
