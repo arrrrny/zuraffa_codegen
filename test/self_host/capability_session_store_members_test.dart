@@ -14,15 +14,31 @@ String emit(void Function(ClassBuilder) configure) {
 
 void main() {
   group('CapabilitySessionStoreMembers', () {
-    test('mapI18n reads a const message table through t()', () {
-      final source = emit((b) => b.configureMapI18n());
-      expect(source, contains('final Map<String, String> _messages;'));
-      expect(source, contains('const Probe(Map<String, String> messages)'));
-      expect(source, contains('_messages = messages'));
-      expect(source, contains('get activeLocale'));
-      expect(source, contains('String t(String key'));
-      expect(source, contains('_messages[key] ?? key'));
-    });
+    test(
+      'mapI18n reads a message table and implements the localization port',
+      () {
+        final source = emit((b) => b.configureMapI18n());
+        expect(source, contains('final Map<String, String> _messages;'));
+        expect(source, contains('Probe(Map<String, String> messages)'));
+        expect(source, isNot(contains('const Probe')));
+        expect(source, contains('_messages = messages'));
+        expect(source, contains('get activeLocale'));
+        expect(source, contains('get defaultLocale'));
+        expect(source, contains('get fallbackChain'));
+        expect(source, contains('String t(String key'));
+        expect(source, contains('_messages[key] ?? key'));
+        expect(source, contains('String? resolve(String key)'));
+        expect(source, contains('String plural(String key, num count'));
+        expect(
+          source,
+          contains('Future<void> applyOverlay(Map<String, String> messages)'),
+        );
+        expect(
+          source,
+          contains('Stream<Map<String, String>> get overlayUpdates'),
+        );
+      },
+    );
 
     test('inMemorySession starts empty and carries the session methods', () {
       final source = emit((b) => b.configureInMemorySession());
