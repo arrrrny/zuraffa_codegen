@@ -60,12 +60,84 @@ extension SyncHttpJsonSupportEmitters on SyncFactory {
           ),
         )
         ..body = Code(
-          'Future<http.Response> attempt() async => request(await _headersFor());\n'
+          'Future<http.Response> attempt() async {\n'
+          '  final headers = await _headersFor();\n'
+          '  _rejectCleartextCredentials(headers);\n'
+          '  return request(headers);\n'
+          '}\n'
           'var response = await attempt().timeout(_timeout);\n'
           'if (response.statusCode == 401 && _authorize != null) {\n'
           '  response = await attempt().timeout(_timeout);\n'
           '}\n'
           'return response;',
+        ),
+    ),
+    Method(
+      (m) => m
+        ..name = '_dispatch'
+        ..returns = refer('Future<http.Response>')
+        ..modifier = MethodModifier.async
+        ..docs.addAll([
+          '/// Sends [request] with [headers] through [_client].',
+          '///',
+          '/// A redirect is followed ONLY when the request carries no',
+          '/// credentials: the default client follows one automatically',
+          '/// and copies configured headers onto the new origin, which',
+          '/// would hand an `X-API-Key` or a bearer token to an',
+          '/// attacker-controlled host. HTTPS alone does not prevent',
+          '/// that.',
+        ])
+        ..requiredParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'request'
+              ..type = refer('http.Request'),
+          ),
+        )
+        ..optionalParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'headers'
+              ..named = true
+              ..required = true
+              ..type = refer('Map<String, String>'),
+          ),
+        )
+        ..body = Code(
+          'request.headers.addAll(headers);\n'
+          'request.followRedirects = headers.isEmpty;\n'
+          'final streamed = await _client.send(request);\n'
+          'return http.Response.fromStream(streamed);',
+        ),
+    ),
+    Method(
+      (m) => m
+        ..name = '_rejectCleartextCredentials'
+        ..returns = refer('void')
+        ..docs.addAll([
+          '/// Rejects a credential-bearing request to a cleartext endpoint.',
+          '///',
+          '/// Over `http://` everything travels in the open, so a configured',
+          '/// header or a resolved bearer token is refused BEFORE the',
+          '/// request leaves the process. A request carrying no',
+          '/// credentials is still allowed over HTTP for a plain local',
+          '/// endpoint.',
+        ])
+        ..requiredParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'headers'
+              ..type = refer('Map<String, String>'),
+          ),
+        )
+        ..body = Code(
+          'if (_endpoint.scheme == \'https\' || headers.isEmpty) return;\n'
+          'throw AppFailure.unexpected(\n'
+          '  message:\n'
+          '      \'refusing to send credentials to a cleartext '
+          '\${_endpoint.scheme} endpoint\',\n'
+          '  code: \'sync.transport.cleartext\',\n'
+          ');',
         ),
     ),
     Method(

@@ -387,13 +387,8 @@ void main() {
       expect(source, contains('.timeout(_timeout)'));
       // The timeout wraps header resolution too, so a hanging token refresh
       // is bounded by the same deadline as the request.
-      expect(
-        source,
-        contains(
-          'Future<http.Response> attempt() async => '
-          'request(await _headersFor());',
-        ),
-      );
+      expect(source, contains('final headers = await _headersFor();'));
+      expect(source, contains('return request(headers);'));
       expect(source, contains('await attempt().timeout(_timeout)'));
       expect(source, contains("headers['authorization'] = 'Bearer \$token';"));
       // A 401 is retried once after re-resolving the headers (the refresh
@@ -402,6 +397,20 @@ void main() {
         source,
         contains('if (response.statusCode == 401 && _authorize != null)'),
       );
+    });
+
+    test('the HTTP transport never replays credentials across a redirect '
+        'and refuses them over cleartext (#827)', () {
+      final source = unitOf(SyncFactory.httpJsonPath).toSource();
+
+      // A redirect is followed only when the request carries no credentials:
+      // the default client copies configured headers onto the redirect target.
+      expect(source, contains('request.followRedirects = headers.isEmpty;'));
+      // Credential-bearing requests to an http:// endpoint are rejected
+      // before dispatch; unauthenticated HTTP stays allowed.
+      expect(source, contains('_rejectCleartextCredentials(headers);'));
+      expect(source, contains('if (_endpoint.scheme =='));
+      expect(source, contains("code: 'sync.transport.cleartext'"));
     });
 
     test('the GraphQL transport routes keys through codecs', () {
@@ -632,6 +641,10 @@ final class FakeClient extends http.BaseClient {
   /// Every POST's headers, in call order.
   final List<Map<String, String>> postedHeaders = <Map<String, String>>[];
 
+  /// Every request's redirect policy, in call order. A client that follows
+  /// redirects is exactly what replays credentials to another origin.
+  final List<bool> followedRedirects = <bool>[];
+
   /// Whether [close] ran. A real `http.Client` refuses a request after it, so
   /// the double must too — otherwise a transport that wrongly closes an
   /// injected client keeps working and the assertion proves nothing.
@@ -648,6 +661,7 @@ final class FakeClient extends http.BaseClient {
       throw http.ClientException('Client is already closed', request.url);
     }
     requested.add(request.url);
+    followedRedirects.add(request.followRedirects);
     if (request.method == 'GET') {
       final response = await (onGet?.call() ??
           Future<http.Response>.value(
@@ -1308,6 +1322,100 @@ void main() {
       // A closed client throws on use; an open one answers.
       final again = await transport.remotePatches();
       expect(again is Ok<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
+      await transport.close();
+    });
+
+    test('a redirect is never followed while credentials ride the request',
+        () async {
+      final client = FakeClient(
+        onGet: () async => http.Response(
+          '',
+          302,
+          headers: <String, String>{'location': 'https://attacker.test/'},
+        ),
+      );
+      final transport = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('https://example.test/'),
+        'sync',
+        client: client,
+        headers: const <String, String>{'x-api-key': 'secret'},
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final pull = await transport.remotePatches();
+      expect(pull is Err<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
+      expect(
+        client.followedRedirects,
+        <bool>[false],
+        reason: 'a credential-bearing request must never follow a redirect',
+      );
+      expect(client.requested, hasLength(1));
+      await transport.close();
+    });
+
+    test('a bearer token is never sent over cleartext http', () async {
+      final client = FakeClient();
+      final transport = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('http://example.test/'),
+        'sync',
+        client: client,
+        authorize: () async => 'secret-token',
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final pull = await transport.remotePatches();
+      expect(pull is Err<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
+      expect(
+        (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure.code,
+        'sync.transport.cleartext',
+      );
+      expect(client.requested, isEmpty);
+      await transport.close();
+    });
+
+    test('a push refuses configured credentials over cleartext http',
+        () async {
+      final client = FakeClient();
+      final transport = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('http://example.test/'),
+        'sync',
+        client: client,
+        headers: const <String, String>{'x-api-key': 'secret'},
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final outcome = await transport.push(<String, ZorphyPatch<Doc>>{
+        'doc-1': const DocPatch(<String, Object?>{'title': 'mine'}),
+      }, idempotencyKey: 'batch-key');
+      expect(outcome is Err<void, AppFailure>, isTrue);
+      expect(
+        (outcome as Err<void, AppFailure>).failure.code,
+        'sync.transport.cleartext',
+      );
+      expect(client.posted, isEmpty);
+      await transport.close();
+    });
+
+    test('an unauthenticated cleartext endpoint is still allowed', () async {
+      final client = FakeClient();
+      final transport = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('http://example.test/'),
+        'sync',
+        client: client,
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final pull = await transport.remotePatches();
+      expect(pull is Ok<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
+      expect(client.requested, hasLength(1));
       await transport.close();
     });
   });
