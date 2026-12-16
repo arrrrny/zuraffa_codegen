@@ -207,6 +207,9 @@ final class DurableStorageFactory {
           ..assignment = literalNum(1).code,
       ),
     _mutableField('_closed', 'bool', 'false'),
+    // The write queue: every mutation (and every compaction rewrite) runs to
+    // completion before the next one starts (zuraffa_codegen#824).
+    _mutableField('_writeTail', 'Future<void>', 'Future<void>.value()'),
     Field(
       (f) => f
         ..name = '_lockedPaths'
@@ -470,10 +473,9 @@ ${backend == DurableStorageBackend.sqlite ? '  // A connection the host injected
       (m) => m
         ..name = 'upsertTask'
         ..returns = refer('Future<void>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('record', 'ZfaTaskRecord'))
-        ..body = Code('''
+        ..body = _serializedBody('''
 await _append('task', 'upsert', record.taskId, record.toWire());
 _tasks[record.taskId] = record;
 _noteTerminal(record);
@@ -492,14 +494,13 @@ _noteTerminal(record);
       (m) => m
         ..name = 'updateTaskStatus'
         ..returns = refer('Future<bool>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.addAll([
           _param('taskId', 'String'),
           _param('status', 'ZfaTaskStatus'),
         ])
         ..optionalParameters.add(_requiredNamed('ownerId', 'String'))
-        ..body = Code('''
+        ..body = _serializedBody('''
 final existing = _tasks[taskId];
 if (existing == null || existing.ownerId != ownerId) return false;
 final updated = existing.copyWith(status: status);
@@ -513,14 +514,13 @@ return true;
       (m) => m
         ..name = 'renewLease'
         ..returns = refer('Future<bool>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..optionalParameters.addAll([
           _requiredNamed('taskId', 'String'),
           _requiredNamed('ownerId', 'String'),
           _requiredNamed('newLeaseExpiresAtMillis', 'int'),
         ])
-        ..body = Code('''
+        ..body = _serializedBody('''
 final existing = _tasks[taskId];
 if (existing == null ||
     _isTerminal(existing.status) ||
@@ -587,7 +587,6 @@ return List<ZfaTaskRecord>.unmodifiable(due);
       (m) => m
         ..name = 'recordAttempt'
         ..returns = refer('Future<bool>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..optionalParameters.addAll([
           _requiredNamed('taskId', 'String'),
@@ -597,7 +596,7 @@ return List<ZfaTaskRecord>.unmodifiable(due);
           _requiredNamed('lastFailure', 'Map<String, Object?>'),
           _requiredNamed('updatedAtMillis', 'int'),
         ])
-        ..body = Code('''
+        ..body = _serializedBody('''
 final existing = _tasks[taskId];
 if (existing == null || existing.ownerId != ownerId) return false;
 final parked = nextAttemptAtMillis != null;
@@ -618,11 +617,10 @@ return true;
       (m) => m
         ..name = 'saveCheckpoint'
         ..returns = refer('Future<bool>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('checkpoint', 'ZfaTaskCheckpoint'))
         ..optionalParameters.add(_requiredNamed('ownerId', 'String'))
-        ..body = Code('''
+        ..body = _serializedBody('''
 final task = _tasks[checkpoint.taskId];
 if (task == null || task.ownerId != ownerId) return false;
 final key = _checkpointKey(checkpoint.taskId, checkpoint.phaseIndex);
@@ -635,10 +633,9 @@ return true;
       (m) => m
         ..name = 'compactCompletedBefore'
         ..returns = refer('Future<void>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('maxRetainedCompleted', 'int'))
-        ..body = Code('''
+        ..body = _serializedBody('''
 final keepCount = maxRetainedCompleted < 0 ? 0 : maxRetainedCompleted;
 if (_terminalOrder.length <= keepCount) return;
 final evictCount = _terminalOrder.length - keepCount;
@@ -668,11 +665,10 @@ _terminalOrder.removeRange(0, evictCount);
     (m) => m
       ..name = 'tryAcquire'
       ..returns = refer('Future<bool>')
-      ..modifier = MethodModifier.async
       ..annotations.add(refer('override'))
       ..requiredParameters.add(_param('record', 'Object'))
       ..optionalParameters.add(_requiredNamed('nowMillis', 'int'))
-      ..body = Code('''
+      ..body = _serializedBody('''
 if (record is ZfaTaskRecord) {
   final existing = _tasks[record.taskId];
   if (existing == null) {
@@ -740,14 +736,13 @@ return false;
       (m) => m
         ..name = 'renew'
         ..returns = refer('Future<bool>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..optionalParameters.addAll([
           _requiredNamed('requestId', 'String'),
           _requiredNamed('ownerId', 'String'),
           _requiredNamed('newLeaseExpiresAtMillis', 'int'),
         ])
-        ..body = Code('''
+        ..body = _serializedBody('''
 final existing = _idempotency[requestId];
 if (existing == null ||
     existing.status != ZfaIdempotencyStatus.inFlight ||
@@ -764,10 +759,9 @@ return true;
       (m) => m
         ..name = 'commit'
         ..returns = refer('Future<void>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('record', 'ZfaIdempotencyRecord'))
-        ..body = Code('''
+        ..body = _serializedBody('''
 await _append('idem', 'upsert', record.requestId, record.toWire());
 _idempotency[record.requestId] = record;
 '''),
@@ -776,11 +770,10 @@ _idempotency[record.requestId] = record;
       (m) => m
         ..name = 'release'
         ..returns = refer('Future<void>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('requestId', 'String'))
         ..optionalParameters.add(_requiredNamed('ownerId', 'String'))
-        ..body = Code('''
+        ..body = _serializedBody('''
 final existing = _idempotency[requestId];
 if (existing == null ||
     existing.status != ZfaIdempotencyStatus.inFlight ||
@@ -795,10 +788,9 @@ _idempotency.remove(requestId);
       (m) => m
         ..name = 'compactExpired'
         ..returns = refer('Future<int>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..optionalParameters.add(_requiredNamed('beforeMillis', 'int'))
-        ..body = Code('''
+        ..body = _serializedBody('''
 final doomed = <String>[];
 for (final entry in _idempotency.entries) {
   final record = entry.value;
@@ -826,10 +818,9 @@ return doomed.length;
       (m) => m
         ..name = 'append'
         ..returns = refer('Future<void>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('record', 'ZfaWalRecord'))
-        ..body = Code('''
+        ..body = _serializedBody('''
 await _append('wal', 'upsert', record.recordId, record.toWire());
 if (record.sequence > _walMaxSequence) {
   _walMaxSequence = record.sequence;
@@ -841,7 +832,6 @@ _journal[record.recordId] = record;
       (m) => m
         ..name = 'markCommitted'
         ..returns = refer('Future<void>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('recordId', 'String'))
         ..optionalParameters.add(
@@ -852,7 +842,7 @@ _journal[record.recordId] = record;
               ..type = refer('Map<String, Object?>?'),
           ),
         )
-        ..body = Code('''
+        ..body = _serializedBody('''
 final existing = _journal[recordId];
 if (existing == null) return;
 final committed = existing.copyWith(status: ZfaWalStatus.committed);
@@ -886,10 +876,9 @@ _journal[recordId] = committed;
       (m) => m
         ..name = 'compactThrough'
         ..returns = refer('Future<void>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('sequenceNumber', 'int'))
-        ..body = Code('''
+        ..body = _serializedBody('''
 final doomed = _journal.values
     .where((r) => r.sequence <= sequenceNumber)
     .map((r) => r.recordId)
@@ -939,10 +928,9 @@ try {
       (m) => m
         ..name = 'upsert'
         ..returns = refer('Future<void>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('entry', 'ZfaOutboxEntry'))
-        ..body = Code('''
+        ..body = _serializedBody('''
 await _append('out', 'upsert', entry.entryId, entry.toWire());
 final previous = _outbox[entry.entryId];
 if (previous != null) {
@@ -1023,10 +1011,9 @@ return List<ZfaOutboxEntry>.unmodifiable(
       (m) => m
         ..name = 'markDelivered'
         ..returns = refer('Future<void>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('entryId', 'String'))
-        ..body = Code('''
+        ..body = _serializedBody('''
 final entry = _outbox[entryId];
 if (entry == null || _delivered.contains(entryId)) return;
 await _append('out', 'deliver', entryId, const <String, Object?>{});
@@ -1038,7 +1025,6 @@ _dropOutboxKey(entry);
       (m) => m
         ..name = 'stampAttempt'
         ..returns = refer('Future<void>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('entryIds', 'Iterable<String>'))
         ..optionalParameters.addAll([
@@ -1064,7 +1050,7 @@ _dropOutboxKey(entry);
               ..type = refer('String'),
           ),
         ])
-        ..body = Code('''
+        ..body = _serializedBody('''
 for (final entryId in entryIds) {
   final entry = _outbox[entryId];
   if (entry == null || _delivered.contains(entryId)) continue;
@@ -1082,9 +1068,8 @@ for (final entryId in entryIds) {
       (m) => m
         ..name = 'compactDelivered'
         ..returns = refer('Future<void>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
-        ..body = Code('''
+        ..body = _serializedBody('''
 final removed = <String, ZfaOutboxEntry>{
   for (final id in _delivered) id: ?_outbox[id],
 };
@@ -1138,14 +1123,13 @@ try {
       (m) => m
         ..name = 'saveCursor'
         ..returns = refer('Future<void>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..requiredParameters.add(_param('cursor', 'String'))
         ..docs.add(
           '/// Commits [cursor] as the base the next pull advances from, ahead '
           'of the call returning.',
         )
-        ..body = Code('''
+        ..body = _serializedBody('''
 await _append(
   'cursor',
   'save',
@@ -1159,13 +1143,12 @@ _cursor = cursor;
       (m) => m
         ..name = 'clearCursor'
         ..returns = refer('Future<void>')
-        ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
         ..docs.add(
           '/// Clears the stored cursor, so the next pull asks for the whole '
           'remote state.',
         )
-        ..body = Code('''
+        ..body = _serializedBody('''
 await _append('cursor', 'clear', _cursorRecordId, const <String, Object?>{});
 _cursor = null;
 '''),
@@ -1177,6 +1160,7 @@ _cursor = null;
   // ---------------------------------------------------------------------------
 
   List<Method> _engineMethods(DurableStorageBackend backend) => [
+    _serializedMethod(),
     _appendMethod(backend),
     _replayMethod(backend),
     _rewriteMethod(backend),
@@ -1582,6 +1566,44 @@ return status == ZfaTaskStatus.completed ||
     status == ZfaTaskStatus.aborted;
 '''),
   );
+
+  /// The one write queue every mutation and every compaction rewrite runs on.
+  ///
+  /// Dart runs one isolate, but an `async` body yields at every `await`:
+  /// without a queue two callers read the same in-memory eligibility state,
+  /// both await their durable write, and both win the lease; and a rewrite
+  /// that snapshots the maps while an append is between its write and its
+  /// cache update replaces the acknowledged record with a stale snapshot.
+  /// Serializing the WHOLE check-write-update unit closes every such window,
+  /// on both backends, without changing a public signature.
+  Method _serializedMethod() => Method(
+    (m) => m
+      ..name = '_serialized'
+      ..types.add(refer('T'))
+      ..returns = refer('Future<T>')
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'action'
+            ..type = refer('Future<T> Function()'),
+        ),
+      )
+      ..body = Code('''
+final result = _writeTail.then((_) => action());
+// A failed mutation reaches its own caller, but never wedges the queue:
+// the next queued action still runs.
+_writeTail = result.then<void>((_) {}, onError: (Object _) {});
+return result;
+'''),
+  );
+
+  /// Runs [body] as one queued mutation, so no other mutation or compaction
+  /// interleaves with its eligibility check, durable write and cache update.
+  Code _serializedBody(String body) => Code('''
+return _serialized(() async {
+$body
+});
+''');
 
   Method _appendMethod(DurableStorageBackend backend) => Method(
     (m) => m

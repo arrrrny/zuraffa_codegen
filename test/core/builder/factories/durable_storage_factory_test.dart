@@ -1673,6 +1673,151 @@ void main() {
           await backend.closeStorage(storage3);
         },
       );
+
+      // 7. Mutation atomicity (#824): an eligibility check, its durable write
+      //    and the cache update recording it are ONE serialized unit, so two
+      //    callers can never both win the same lease, and a compaction can
+      //    never rewrite away a record an append already acknowledged.
+      group('mutation atomicity (#824)', () {
+        test('concurrent tryAcquire never double-wins a lease', () async {
+          final dir = await _freshDir('zfa_acquire_race_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final storage = await backend.openStorage(backingFile);
+
+          final tasks = storage as ZfaTaskStorage;
+          ZfaTaskRecord task(String ownerId) => ZfaTaskRecord.fromTrusted(
+            taskId: 'race-task',
+            taskName: 'CheckoutOrder',
+            taskVersion: 1,
+            status: ZfaTaskStatus.running,
+            initialWireInput: const <String, Object?>{},
+            ownerId: ownerId,
+            leaseExpiresAtMillis: 1000,
+          );
+          final taskWins = await Future.wait(<Future<bool>>[
+            tasks.tryAcquire(task('owner-a'), nowMillis: 0),
+            tasks.tryAcquire(task('owner-b'), nowMillis: 0),
+          ]);
+          expect(
+            taskWins.where((won) => won).length,
+            1,
+            reason:
+                'both callers observed the same absent task lease and won it',
+          );
+
+          final idempotency = storage as ZfaIdempotencyStorage;
+          ZfaIdempotencyRecord request(String ownerId) =>
+              ZfaIdempotencyRecord.fromTrusted(
+                requestId: 'race-request',
+                ownerId: ownerId,
+                leaseExpiresAtMillis: 1000,
+                status: ZfaIdempotencyStatus.inFlight,
+                replayPolicy: ZfaReplayPolicy.safe,
+              );
+          final requestWins = await Future.wait(<Future<bool>>[
+            idempotency.tryAcquire(request('owner-a'), nowMillis: 0),
+            idempotency.tryAcquire(request('owner-b'), nowMillis: 0),
+          ]);
+          expect(
+            requestWins.where((won) => won).length,
+            1,
+            reason:
+                'both callers observed the same absent idempotency lease '
+                'and won it',
+          );
+          await backend.closeStorage(storage);
+        });
+
+        test('compaction never replaces an acknowledged append', () async {
+          final dir = await _freshDir('zfa_compact_race_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final first = await backend.openStorage(backingFile);
+          final journal = first as ZfaJournalStorage;
+          final blob = 'x' * 1024;
+          for (var sequence = 1; sequence <= 200; sequence++) {
+            await journal.append(
+              ZfaWalRecord.fromTrusted(
+                sequence: sequence,
+                intentName: 'Seed',
+                intentDigest: 'seed-$sequence',
+                wirePayload: <String, Object?>{'blob': blob},
+                status: ZfaWalStatus.committed,
+              ),
+            );
+          }
+
+          // Start the append, then compact while its write is still in
+          // flight: the rewrite snapshots the maps before the append's cache
+          // update lands.
+          final acknowledged = journal.append(
+            ZfaWalRecord.fromTrusted(
+              sequence: 500,
+              intentName: 'Late',
+              intentDigest: 'late-500',
+              wirePayload: <String, Object?>{'blob': blob},
+              status: ZfaWalStatus.committed,
+            ),
+          );
+          final compacted = journal.compactThrough(0);
+          await Future.wait(<Future<void>>[acknowledged, compacted]);
+          await backend.closeStorage(first);
+
+          final second = await backend.openStorage(backingFile);
+          final sequences = (await (second as ZfaJournalStorage).readAll())
+              .map((record) => record.sequence)
+              .toList();
+          await backend.closeStorage(second);
+          expect(
+            sequences,
+            contains(500),
+            reason:
+                'the acknowledged append was replaced by the compaction '
+                'snapshot',
+          );
+        });
+
+        test(
+          'a stamped attempt never resurrects a delivered outbox entry',
+          () async {
+            final dir = await _freshDir('zfa_outbox_race_${backend.name}_');
+            final backingFile = await backend.createBackingFile(dir);
+            final first = await backend.openStorage(backingFile);
+            final outbox = first as ZfaOutboxStorage;
+            await outbox.upsert(
+              ZfaOutboxEntry.fromTrusted(
+                entryId: 'race-entry',
+                entityType: 'Order',
+                entityKeyWire: const <String, Object?>{'id': '1'},
+                requestId: 'PayOrder:race-entry',
+                patchWire: const <String, Object?>{'status': 'paid'},
+                createdAtMillis: 0,
+              ),
+            );
+
+            // Delivery and the attempt stamp race: the stamp reads
+            // `_delivered` before the delivery's cache update lands and then
+            // rewrites the row as undelivered.
+            final delivered = outbox.markDelivered('race-entry');
+            final stamped = outbox.stampAttempt(
+              <String>['race-entry'],
+              attemptDelta: 1,
+              nextRetryAtMillis: 10,
+              lastError: 'boom',
+            );
+            await Future.wait(<Future<void>>[delivered, stamped]);
+            await backend.closeStorage(first);
+
+            final second = await backend.openStorage(backingFile);
+            final pending = await (second as ZfaOutboxStorage).readPending();
+            await backend.closeStorage(second);
+            expect(
+              pending,
+              isEmpty,
+              reason: 'the acknowledged delivery was rewritten as pending',
+            );
+          },
+        );
+      });
     });
   }
 
