@@ -37,6 +37,7 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 
 import 'package:zuraffa_codegen/src/self_host/capability_clock_identity_members.dart';
+import 'package:zuraffa_codegen/src/self_host/capability_key_value_store_members.dart';
 import 'package:zuraffa_codegen/src/self_host/capability_session_store_members.dart';
 
 /// The twelve capability providers Layer 3 emits.
@@ -306,11 +307,12 @@ final class CapabilityFactory {
       '\n'
           '///\n'
           '/// [tokens] seeds the session and is copied, never held by\n'
-          '/// reference. [store] is the durable backing seam: a [write] is\n'
-          '/// persisted through it before the snapshot observes it, and\n'
-          '/// [hydrate] reloads the seeded keys. [KeyValueStore] has no\n'
-          '/// delete, so a `null` write is a tombstone and [hydrate] reads\n'
-          '/// `Ok(null)` as absent.',
+          '/// reference. [store] is the durable backing seam: [write],\n'
+          '/// [clear] and [hydrate] are serialized through one queue, so\n'
+          '/// they settle in call order. [KeyValueStore] has no delete,\n'
+          '/// so a `null` write is a tombstone and [hydrate] reads\n'
+          '/// `Ok(null)` as absent. [settled] waits for the queue and\n'
+          '/// [takeFailure] reports the first rejected mutation.',
     CapabilityProvider.processIdempotencyOwner =>
       '\n'
           '///\n'
@@ -384,7 +386,6 @@ final class CapabilityFactory {
         provider == CapabilityProvider.virtualClock ||
         provider == CapabilityProvider.clockScheduler ||
         provider == CapabilityProvider.mapI18n ||
-        provider == CapabilityProvider.persistedSession ||
         provider == CapabilityProvider.fileKeyValueStore)
       Directive.import('dart:async'),
     if (provider == CapabilityProvider.processIdempotencyOwner)

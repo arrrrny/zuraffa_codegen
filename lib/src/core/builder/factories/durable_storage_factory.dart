@@ -210,6 +210,14 @@ final class DurableStorageFactory {
     // The write queue: every mutation (and every compaction rewrite) runs to
     // completion before the next one starts (zuraffa_codegen#824).
     _mutableField('_writeTail', 'Future<void>', 'Future<void>.value()'),
+    // Mutations that passed the guard but have not finished their awaited
+    // file I/O: [close] drains them before it releases the single-owner lock,
+    // so no write or rename lands behind the next owner's replay (#825).
+    // It complements the queue rather than repeating it: the queue orders
+    // admitted work, this counts writes still inside their awaits, which is
+    // what [close] must observe before the lock can change hands.
+    if (backend == DurableStorageBackend.jsonl)
+      _mutableField('_inFlight', 'int', '0'),
     Field(
       (f) => f
         ..name = '_lockedPaths'
@@ -374,21 +382,26 @@ try {
       (row) => row['name'] == 'main',
     );
     final actual = main['file']! as String;
-    // The identity of the store is the file, not the spelling of its path:
-    // `PRAGMA database_list` answers the resolved path, and macOS reaches the
-    // temp directory through `/private`, so comparing the raw strings refused
-    // a connection that backed the file it was opened for.
-    final actualPath = File(actual).resolveSymbolicLinksSync();
-    final expectedPath = file.absolute.existsSync()
-        ? file.absolute.resolveSymbolicLinksSync()
-        : file.absolute.path;
-    if (actual.isNotEmpty && actualPath != expectedPath) {
-      throw AppFailure.storage(
-        message:
-            '$className.open refused: the injected connection backs '
-            '\$actual, not \${file.path} --> fix: pass the matching path.',
-        code: 'storage.database_path_mismatch',
-      );
+    // An in-memory connection answers an EMPTY `file`: there is no path to
+    // compare, and resolving `''` throws an untyped FileSystemException, so
+    // the identity check is skipped instead.
+    if (actual.isNotEmpty) {
+      // The identity of the store is the file, not the spelling of its path:
+      // `PRAGMA database_list` answers the resolved path, and macOS reaches
+      // the temp directory through `/private`, so comparing the raw strings
+      // refused a connection that backed the file it was opened for.
+      final actualPath = File(actual).resolveSymbolicLinksSync();
+      final expectedPath = file.absolute.existsSync()
+          ? file.absolute.resolveSymbolicLinksSync()
+          : file.absolute.path;
+      if (actualPath != expectedPath) {
+        throw AppFailure.storage(
+          message:
+              '$className.open refused: the injected connection backs '
+              '\$actual, not \${file.path} --> fix: pass the matching path.',
+          code: 'storage.database_path_mismatch',
+        );
+      }
     }
   }
   final storage = $className._();
@@ -453,7 +466,13 @@ _closed = true;
 // first stops a new mutation from joining the tail being drained.
 await _writeTail;
 try {
-${backend == DurableStorageBackend.sqlite ? '  // A connection the host injected outlives this storage: the host\n  // opened it for its rows store too (zuraffa_codegen#782).\n  if (_ownsDatabase) {\n    _db.close();\n  }\n' : ''}  await _lockHandle.flush();
+${backend == DurableStorageBackend.jsonl ? '''  // An in-flight write or rewrite drains BEFORE the lock is released: its
+  // awaited file I/O must never land behind the next owner\\'s replay, and a
+  // late rename must never clobber records that owner already wrote (#825).
+  while (_inFlight > 0) {
+    await Future<void>.delayed(Duration.zero);
+  }
+''' : ''}${backend == DurableStorageBackend.sqlite ? '  // A connection the host injected outlives this storage: the host\n  // opened it for its rows store too (zuraffa_codegen#782).\n  if (_ownsDatabase) {\n    _db.close();\n  }\n' : ''}  await _lockHandle.flush();
 } finally {
   // The lock handle is released even when the flush throws, so a failed
   // close can never orphan the single-owner lock.
@@ -1165,6 +1184,7 @@ _cursor = null;
 
   List<Method> _engineMethods(DurableStorageBackend backend) => [
     _serializedMethod(),
+    _requireOpenMethod(),
     _appendMethod(backend),
     _replayMethod(backend),
     _rewriteMethod(backend),
@@ -1206,6 +1226,41 @@ if (!_db.autocommit) {
         'transaction --> fix: commit or roll back before using the durable '
         'runtime.',
     code: 'storage.host_transaction',
+  );
+}
+'''),
+  );
+
+  /// Refuses a mutation on a wrapper whose [close] already released the
+  /// single-owner lock.
+  ///
+  /// A retained reference outlives close(): without this guard its next write
+  /// lands behind the lock's new owner, whose replay already ran and can never
+  /// see the record (zuraffa_codegen#825).
+  /// Refuses a mutation the wrapper can no longer make durable.
+  ///
+  /// A retained reference outlives close(): without this guard its next write
+  /// lands behind the lock's new owner, whose replay already ran and can never
+  /// see the record (zuraffa_codegen#825).
+  ///
+  /// The predicate is ownership of the single-owner lock, not the bare
+  /// `_closed` flag, because the two mechanisms have to agree on the seam:
+  /// `_closed` stops NEW work from joining the write queue (zuraffa_codegen#824),
+  /// while a mutation admitted before that still drains under this owner's
+  /// lock. Refusing on `_closed` would abort the very write `close` is
+  /// waiting to finish; refusing on the released lock keeps #825's guarantee
+  /// and #824's drain guarantee true at the same time.
+  Method _requireOpenMethod() => Method(
+    (m) => m
+      ..name = '_requireOpen'
+      ..returns = refer('void')
+      ..body = Code(r'''
+if (!_lockedPaths.contains(_lockFile.absolute.path)) {
+  throw AppFailure.storage(
+    message:
+        'durable storage refused: the storage is closed --> fix: open a new '
+        'storage instead of reusing a closed one.',
+    code: 'storage.closed',
   );
 }
 '''),
@@ -1585,8 +1640,10 @@ return status == ZfaTaskStatus.completed ||
   /// queue deadlocks with no error (the lease simply expires). Compose such
   /// work inside one body instead.
   ///
-  /// After [close] the queue refuses new work with a [StateError]; the
-  /// actions already queued before it are drained by `close` itself.
+  /// After [close] the queue refuses new work with the same typed
+  /// [AppFailure] (`storage.closed`) the write paths raise, so a closed
+  /// wrapper answers one contract however the caller reaches it; the actions
+  /// already queued before it are drained by `close` itself.
   Method _serializedMethod() => Method(
     (m) => m
       ..name = '_serialized'
@@ -1601,7 +1658,14 @@ return status == ZfaTaskStatus.completed ||
       )
       ..body = Code('''
 if (_closed) {
-  return Future<T>.error(StateError('durable storage is closed'));
+  return Future<T>.error(
+    AppFailure.storage(
+      message:
+          'durable storage refused: the storage is closed --> fix: open a new '
+          'storage instead of reusing a closed one.',
+      code: 'storage.closed',
+    ),
+  );
 }
 final result = _writeTail.then((_) => action());
 // A failed mutation reaches its own caller, but never wedges the queue:
@@ -1633,13 +1697,19 @@ $body
       ..body = Code(
         backend == DurableStorageBackend.jsonl
             ? '''
-final envelope = <String, Object?>{
-  'kind': kind,
-  'op': op,
-  'id': id,
-  'wire': wire,
-};
-await _file.writeAsString('\${jsonEncode(envelope)}\\n', mode: FileMode.writeOnlyAppend, flush: true);
+_requireOpen();
+_inFlight++;
+try {
+  final envelope = <String, Object?>{
+    'kind': kind,
+    'op': op,
+    'id': id,
+    'wire': wire,
+  };
+  await _file.writeAsString('\${jsonEncode(envelope)}\\n', mode: FileMode.writeOnlyAppend, flush: true);
+} finally {
+  _inFlight--;
+}
 '''
             : _sqliteAppendBody(),
       ),
@@ -1648,6 +1718,7 @@ await _file.writeAsString('\${jsonEncode(envelope)}\\n', mode: FileMode.writeOnl
   /// One committed SQL statement per mutation: an upsert into the interface's
   /// table, a delete for a tombstone, a delivered flag for the outbox.
   String _sqliteAppendBody() => r'''
+_requireOpen();
 _requireAutocommit();
 final encoded = jsonEncode(wire);
 switch (kind) {
@@ -1918,37 +1989,43 @@ _walMaxSequence = _journal.values.fold<int>(
   );
 
   String _jsonlRewriteBody() => '''
-final lines = <String>[];
-for (final e in _tasks.entries) {
-  lines.add(_encodeEnvelope('task', 'upsert', e.key, e.value.toWire()));
-}
-for (final e in _checkpoints.entries) {
-  lines.add(_encodeEnvelope('cp', 'upsert', e.key, e.value.toWire()));
-}
-for (final e in _idempotency.entries) {
-  lines.add(_encodeEnvelope('idem', 'upsert', e.key, e.value.toWire()));
-}
-for (final e in _journal.entries) {
-  lines.add(_encodeEnvelope('wal', 'upsert', e.key, e.value.toWire()));
-}
-for (final e in _outbox.entries) {
-  lines.add(_encodeEnvelope('out', 'upsert', e.key, e.value.toWire()));
-  if (_delivered.contains(e.key)) {
-    lines.add(_encodeEnvelope('out', 'deliver', e.key, const <String, Object?>{}));
+_requireOpen();
+_inFlight++;
+try {
+  final lines = <String>[];
+  for (final e in _tasks.entries) {
+    lines.add(_encodeEnvelope('task', 'upsert', e.key, e.value.toWire()));
   }
+  for (final e in _checkpoints.entries) {
+    lines.add(_encodeEnvelope('cp', 'upsert', e.key, e.value.toWire()));
+  }
+  for (final e in _idempotency.entries) {
+    lines.add(_encodeEnvelope('idem', 'upsert', e.key, e.value.toWire()));
+  }
+  for (final e in _journal.entries) {
+    lines.add(_encodeEnvelope('wal', 'upsert', e.key, e.value.toWire()));
+  }
+  for (final e in _outbox.entries) {
+    lines.add(_encodeEnvelope('out', 'upsert', e.key, e.value.toWire()));
+    if (_delivered.contains(e.key)) {
+      lines.add(_encodeEnvelope('out', 'deliver', e.key, const <String, Object?>{}));
+    }
+  }
+  final cursor = _cursor;
+  if (cursor != null) {
+    lines.add(_encodeEnvelope(
+      'cursor',
+      'save',
+      _cursorRecordId,
+      <String, Object?>{'cursor': cursor},
+    ));
+  }
+  final tmp = File('\${_file.path}.tmp');
+  await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);
+  await tmp.rename(_file.path);
+} finally {
+  _inFlight--;
 }
-final cursor = _cursor;
-if (cursor != null) {
-  lines.add(_encodeEnvelope(
-    'cursor',
-    'save',
-    _cursorRecordId,
-    <String, Object?>{'cursor': cursor},
-  ));
-}
-final tmp = File('\${_file.path}.tmp');
-await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);
-await tmp.rename(_file.path);
 ''';
 
   /// Rebuilds every table from the in-memory model inside one atomic unit:
@@ -1960,6 +2037,7 @@ await tmp.rename(_file.path);
   /// transaction`). The caller-transaction precondition itself is enforced by
   /// [_requireAutocommit] at every mutation.
   String _sqliteRewriteBody() => r'''
+_requireOpen();
 _requireAutocommit();
 _db.execute('SAVEPOINT durable_rewrite');
 try {
