@@ -32,6 +32,7 @@
     <file>lib/src/graphql/schema/schema_parser.dart</file>
     <file>lib/src/graphql/sdl/sdl_parser.dart</file>
     <file>lib/src/graphql/sdl/sdl_printer.dart</file>
+    <file>lib/src/graphql/sdl/sdl_tokenizer.dart</file>
   </files>
   <commands>
     <command group="test" expected-return="0" working-directory="." timeout="120">dart test -j 2 test/graphql/</command>
