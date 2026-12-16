@@ -407,6 +407,110 @@ void main() {
       expect(idemRam, greaterThan(idemAppend));
     });
   });
+  group('#825 a closed wrapper refuses writes', () {
+    // The invariant is "the guard is the first thing each write path does",
+    // not "the guard appears exactly twice in the text": a future third
+    // guarded entry point is strictly safer, and indexOf cannot prove the
+    // guard precedes the first side effect. Assert on the parsed AST.
+    void expectGuardFirst(String source) {
+      final unit = parseString(content: source).unit;
+      final storage = unit.declarations.whereType<ClassDeclaration>().single;
+      for (final name in <String>['_append', '_rewrite']) {
+        final method = storage.body.members
+            .whereType<MethodDeclaration>()
+            .singleWhere((member) => member.name.lexeme == name);
+        final body = method.body;
+        expect(body, isA<BlockFunctionBody>(), reason: '$name has a block body');
+        final first = (body as BlockFunctionBody).block.statements.first;
+        expect(
+          first,
+          isA<ExpressionStatement>(),
+          reason: '$name must start with the guard statement',
+        );
+        final expression = (first as ExpressionStatement).expression;
+        expect(
+          expression,
+          isA<MethodInvocation>(),
+          reason: '$name must start with a call',
+        );
+        final invocation = expression as MethodInvocation;
+        expect(
+          invocation.methodName.name,
+          '_requireOpen',
+          reason: '$name must guard on close before any side effect',
+        );
+        expect(invocation.argumentList.arguments, isEmpty);
+      }
+    }
+
+    test('both write paths guard on close before their first side effect', () {
+      const factory = DurableStorageFactory();
+      final jsonlSource = factory.emitJsonlDurableStorage();
+      final sqliteSource = factory.emitSqliteDurableStorage();
+      for (final source in <String>[jsonlSource, sqliteSource]) {
+        expect(source, contains('void _requireOpen()'));
+        expect(source, contains('storage.closed'));
+        expectGuardFirst(source);
+      }
+
+      // A closed database is reported as closed, never as a host
+      // transaction: the autocommit probe on a closed handle is not a
+      // verdict about the caller's transaction.
+      final sqlite = sqliteSource;
+      final append = sqlite.indexOf('Future<void> _append(');
+      final rewrite = sqlite.indexOf('Future<void> _rewrite(');
+      expect(
+        sqlite.indexOf('_requireOpen();', append),
+        lessThan(sqlite.indexOf('_requireAutocommit();', append)),
+      );
+      expect(
+        sqlite.indexOf('_requireOpen();', rewrite),
+        lessThan(sqlite.indexOf('_requireAutocommit();', rewrite)),
+      );
+    });
+
+    test('an in-flight JSONL mutation drains before close() releases the '
+        'lock', () {
+      final jsonl = const DurableStorageFactory().emitJsonlDurableStorage();
+      final unit = parseString(content: jsonl).unit;
+      final storage = unit.declarations.whereType<ClassDeclaration>().single;
+
+      // Every JSONL write path counts itself in after the guard and out in a
+      // finally after its awaits, so close() can wait for it.
+      for (final name in <String>['_append', '_rewrite']) {
+        final method = storage.body.members
+            .whereType<MethodDeclaration>()
+            .singleWhere((member) => member.name.lexeme == name);
+        final methodSource = method.toSource();
+        final begin = methodSource.indexOf('_inFlight++');
+        final end = methodSource.indexOf('_inFlight--');
+        expect(begin, isNonNegative, reason: '$name must count itself in');
+        expect(end, greaterThan(begin), reason: '$name must count itself out');
+        expect(
+          begin,
+          lessThan(methodSource.indexOf('await ')),
+          reason: '$name must count in before its first await',
+        );
+        expect(
+          end,
+          greaterThan(methodSource.lastIndexOf('await ')),
+          reason: '$name must count out after its last await',
+        );
+      }
+
+      // close() drains before it flushes and releases the lock.
+      final close = jsonl.indexOf('Future<void> close(');
+      final drain = jsonl.indexOf('while (_inFlight > 0)', close);
+      final unlock = jsonl.indexOf('_lockHandle.unlock()', close);
+      expect(drain, greaterThan(close));
+      expect(unlock, greaterThan(drain));
+
+      // The SQLite engine has no awaits between guard and commit, so it
+      // carries no drain.
+      final sqlite = const DurableStorageFactory().emitSqliteDurableStorage();
+      expect(sqlite, isNot(contains('_inFlight')));
+    });
+  });
 }
 
 /// Resolves [packageName]'s root directory from this package's resolved
@@ -889,6 +993,42 @@ void main() {
 
           final secondHandle = await backend.openStorage(backingFile);
           await backend.closeStorage(secondHandle);
+        },
+      );
+
+      // 2a. A retained reference to a CLOSED wrapper refuses every mutation:
+      //     close() released the single-owner lock, so a late append or
+      //     rewrite would land a record the NEXT owner's replay never saw (a
+      //     stale cursor written through an injected connection was the
+      //     reported shape, zuraffa_codegen#825).
+      test(
+        'a closed wrapper refuses appends and rewrites instead of writing '
+        'behind the next owner',
+        () async {
+          final dir = await _freshDir('zfa_closed_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final storage = await backend.openStorage(backingFile);
+          await backend.closeStorage(storage);
+
+          final closed = throwsA(
+            isA<AppFailure>().having(
+              (failure) => failure.code,
+              'code',
+              'storage.closed',
+            ),
+          );
+          // `dynamic`: the cursor members are the backend's own and the
+          // rewrite is reached through compaction, exactly as the worker
+          // calls them.
+          final outbox = storage as dynamic;
+          await expectLater(outbox.saveCursor('after-close'), closed);
+          await expectLater(outbox.compactDelivered(), closed);
+
+          // close() released the lock: the next owner opens cleanly and
+          // replays nothing the closed wrapper wrote.
+          final reopened = await backend.openStorage(backingFile);
+          addTearDown(() => backend.closeStorage(reopened));
+          expect(await (reopened as dynamic).loadCursor(), isNull);
         },
       );
 
@@ -1730,6 +1870,25 @@ void main() {
       await storage.close();
       storageClosed = true;
       expect(db.select('SELECT 1 AS ok;').first['ok'], 1);
+
+      // A retained reference to the closed wrapper can no longer write
+      // through the host's connection: close() released the lock, and the
+      // next wrapper over the same database must not replay a record this
+      // one wrote after close (zuraffa_codegen#825).
+      await expectLater(
+        storage.saveCursor('stale-after-close'),
+        throwsA(
+          isA<AppFailure>().having(
+            (failure) => failure.code,
+            'code',
+            'storage.closed',
+          ),
+        ),
+      );
+      final reopened = await SqliteDurableStorage.open(file, database: db);
+      addTearDown(reopened.close);
+      expect(await reopened.loadCursor(), isNull);
+
       db.close();
       dbClosed = true;
     });
