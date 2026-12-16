@@ -1278,8 +1278,14 @@ if (current < _schemaVersion) {
     );
     _db.execute('RELEASE durable_migrate');
   } on Object {
-    _db.execute('ROLLBACK TO durable_migrate');
-    _db.execute('RELEASE durable_migrate');
+    try {
+      _db.execute('ROLLBACK TO durable_migrate');
+      _db.execute('RELEASE durable_migrate');
+    } on Object {
+      // SQLite already released the savepoint with the failed transaction
+      // (SQLITE_FULL rolls the whole transaction back); the original
+      // failure below is the one worth reporting.
+    }
     rethrow;
   }
 }

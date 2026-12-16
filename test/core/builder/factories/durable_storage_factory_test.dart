@@ -145,6 +145,21 @@ void main() {
       }
     });
 
+    test('the legacy copy stays gated on the first open', () {
+      // The copy is one-time by the `current == 0` gate, not by the version
+      // check alone: when a store stamped by an older build is brought
+      // forward, the legacy rows must not be re-imported over durable rows
+      // the user has since deleted (#817). Reaching that gate behaviorally
+      // needs a second schema version to exist, so the emitted shape is what
+      // pins it here.
+      expect(
+        RegExp(r'if \(current == 0\) \{\s*_migrateLegacyTables\(\);')
+            .hasMatch(sqliteSource),
+        isTrue,
+        reason: 'legacy rows are copied only on a first open',
+      );
+    });
+
     // The regression gate for issue #419: the class was named `Sqlite` while
     // being a text-section file rewriter over `dart:io`, with the swap TODO
     // still in the emitted code.
@@ -1879,6 +1894,20 @@ void main() {
           contains(inFlight.taskId),
         );
         expect(await storage.loadCursor(), 'legacy-base');
+
+        // The copy is one-time: a later open must not re-import the legacy
+        // row over the durable row the user has since deleted.
+        await storage.clearCursor();
+        await storage.close();
+        closed = true;
+
+        final reopened = await SqliteDurableStorage.open(file);
+        addTearDown(reopened.close);
+        expect(
+          await reopened.loadCursor(),
+          isNull,
+          reason: 'the legacy rows are copied only on the first open (#817)',
+        );
       },
     );
 
