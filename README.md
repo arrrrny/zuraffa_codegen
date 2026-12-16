@@ -119,7 +119,7 @@ suites (`test/cli/init_command_test.dart`, `test/cli/verify_command_test.dart`,
 | `self-host [emit\|verify] [--all] [--axes <list>] [--persistence <backends>]` | Emit or verify the Layer 3 `zuraffa` + `zuraffa_flutter` packages; `--all` emits, strictly verifies and lockstep-checks both against the pinned `zuraffa_core`. `--axes` narrows the emitted axis set and `--persistence` selects the persistence backends (`in_memory`, `sqlite`, `file_wal`; default all) — dropping `sqlite` omits both its store adapter and `SqliteDurableStorage`, for a facade whose sqlite backend moved to `zuraffa_sqlite`. |
 | `verify` | Gate a project: `dart pub get` + `analyze` + `test`. |
 
-Migrating from v7? [`docs/capability-ports.md`](docs/capability-ports.md)
+Migrating from v7? [`doc/capability-ports.md`](doc/capability-ports.md)
 documents the v8 capability-port shape (`*Service` + trailing `ZfaContext` +
 `Result<T, AppFailure>`) and the `ZfaStreamUseCase` progress-streaming pattern
 for transport libraries; `zfa migrate` lists the removed symbols and their
