@@ -68,7 +68,8 @@ enum CiProfile {
 const String zuraffaCiWorkflowRef = '5f934294b1b84426e102887a5ddad921f7cb7c99';
 
 /// The `arrrrny/zuraffa_mutation_gate` commit every generated mutation caller
-/// pins (same tag gap as [zuraffaCiWorkflowRef]).
+/// pins: the `v0.12.0` tag commit, matching [zuraffaMutationGateConstraint]
+/// (move the pair together).
 const String zuraffaMutationGateWorkflowRef =
     '7ee8a21633d8bd3e3d60712544f66ba1a48d5f5c';
 
@@ -76,7 +77,10 @@ const String zuraffaMutationGateWorkflowRef =
 const String zuraffaCiConstraint = '^1.0.0';
 
 /// The `zuraffa_mutation_gate` line a generated pubspec declares.
-const String zuraffaMutationGateConstraint = '^0.11.1';
+///
+/// Move this and [zuraffaMutationGateWorkflowRef] together: the declared line
+/// and the pinned workflow commit are one decision.
+const String zuraffaMutationGateConstraint = '^0.12.0';
 
 /// The `mutation_test` line the reusable mutation gate sweeps with.
 ///

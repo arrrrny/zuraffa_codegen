@@ -1,4 +1,5 @@
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/ci/ci_scaffold.dart';
 import 'package:zuraffa_codegen/src/plugins/federated/federated_plugin_spec.dart';
 import 'package:zuraffa_codegen/src/plugins/federated/federated_workspace_emitter.dart';
 
@@ -58,6 +59,10 @@ void main() {
     test('the root pubspec is private and lists every member', () {
       final content = byPath['pubspec.yaml']!.content!;
       expect(content, contains('publish_to: none'));
+      expect(
+        content,
+        contains('  zuraffa_mutation_gate: $zuraffaMutationGateConstraint'),
+      );
       for (final directory in _flavor.memberDirectories) {
         expect(content, contains('  - $directory'));
       }

@@ -272,5 +272,12 @@ void main() {
         expect(constraint, startsWith('^'));
       }
     });
+
+    test('the mutation gate line is the released 0.12.0 line', () {
+      // The constraint and the pinned workflow commit are one deliberate
+      // decision (zuraffa_codegen#854): `zuraffaMutationGateWorkflowRef` is
+      // the `v0.12.0` tag commit, so the declared line must be `^0.12.0`.
+      expect(zuraffaMutationGateConstraint, '^0.12.0');
+    });
   });
 }
