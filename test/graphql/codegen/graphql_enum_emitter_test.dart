@@ -28,8 +28,8 @@ void main() {
       const GraphQLEnumType(name: 'OrderType', values: ['class', 'try']),
     );
 
-    expect(code, contains(r"_$class('class')"));
-    expect(code, contains(r"_$try('try')"));
+    expect(code, contains(r"class$('class')"));
+    expect(code, contains(r"try$('try')"));
   });
 
   test('members that collide after sanitizing are disambiguated', () {
