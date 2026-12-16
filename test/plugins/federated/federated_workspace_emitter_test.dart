@@ -39,9 +39,10 @@ void main() {
           'packages/share_android/pubspec.yaml',
           'packages/share_ios/pubspec.yaml',
           'packages/share_web/pubspec.yaml',
+          'tool/api_summary.dart',
         ]),
       );
-      expect(plan, hasLength(29));
+      expect(plan, hasLength(30));
     });
 
     test('is deterministic: the same spec emits byte-identical files', () {
@@ -72,6 +73,33 @@ void main() {
           reason: entry.key,
         );
       }
+    });
+
+    test('every workspace member opts into the workspace resolution', () {
+      final members = byPath.entries.where(
+        (entry) =>
+            entry.key.endsWith('pubspec.yaml') && entry.key != 'pubspec.yaml',
+      );
+      expect(members, isNotEmpty);
+      for (final entry in members) {
+        expect(
+          entry.value.content,
+          contains('resolution: workspace'),
+          reason: entry.key,
+        );
+      }
+    });
+
+    test('the automation tasks have an executable to run', () {
+      final scripts = byPath['scripts.yaml']!.content!;
+      expect(scripts, contains('mutation_test --run mutation-scope.xml'));
+      expect(scripts, contains('api: dart run tool/api_summary.dart --check'));
+      final root = byPath['pubspec.yaml']!.content!;
+      expect(root, contains('  mutation_test: '));
+      final tool = byPath['tool/api_summary.dart']!.content!;
+      expect(tool, contains("const packageName = 'share';"));
+      expect(tool, contains('api.txt'));
+      expect(tool, contains("arguments.contains('--check')"));
     });
 
     test('no pubspec commits dependency_overrides or a v7 constraint', () {
@@ -194,6 +222,19 @@ void main() {
       expect(content, contains('zci coverage'));
       expect(content, contains('mutation_test --run mutation-scope.xml'));
       expect(content, isNot(contains(':latest')));
+    });
+
+    test('a web-only spec omits the native CI job', () {
+      const webOnly = FederatedPluginSpec(
+        name: 'share',
+        platforms: [FederatedPlatform.web],
+      );
+      final ci = const FederatedWorkspaceEmitter(spec: webOnly)
+          .ciWorkflow()
+          .content!;
+      expect(ci, isNot(contains('  native:')));
+      expect(ci, isNot(contains('os: []')));
+      expect(ci, contains('  flutter:'));
     });
 
     test('scripts.yaml and hooksman hooks are emitted', () {
