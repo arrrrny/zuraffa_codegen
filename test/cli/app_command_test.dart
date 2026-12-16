@@ -74,6 +74,10 @@ void main() {
 
       expect(await run([]), ExitProtocol.success);
       for (final path in [
+        '.github/workflows/ci.yml',
+        '.github/workflows/mutation.yml',
+        'hooks/pre_commit.sh',
+        'hooks/pre_push.sh',
         'lib/src/app/demo_app_bootstrap.dart',
         'lib/src/app/demo_app.dart',
         'lib/src/app/jsonl_durable_storage.dart',
@@ -81,6 +85,8 @@ void main() {
         'lib/src/xray/xray_test_client.dart',
         'lib/src/xray/zfa_xray.dart',
         'pubspec.yaml',
+        'scripts/install_hooks.sh',
+        'scripts/local_ci.sh',
         'test/app_smoke_test.dart',
         'test/xray/zfa_xray_test.dart',
       ]) {
@@ -90,7 +96,7 @@ void main() {
           reason: path,
         );
       }
-      expect(out.toString(), contains('wrote 9 files'));
+      expect(out.toString(), contains('wrote 15 files'));
     });
 
     test('refuses to overwrite existing files without --force', () async {
