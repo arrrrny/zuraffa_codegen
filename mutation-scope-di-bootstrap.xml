@@ -29,6 +29,7 @@
     <file>lib/src/self_host/capability_clock_identity_members.dart</file>
     <file>lib/src/self_host/capability_emit_support.dart</file>
     <file>lib/src/self_host/capability_factory.dart</file>
+    <file>lib/src/self_host/capability_key_value_store_members.dart</file>
     <file>lib/src/self_host/capability_session_store_members.dart</file>
     <file>lib/src/self_host/flutter_bridge_data.dart</file>
     <file>lib/src/self_host/flutter_bridge_forms.dart</file>
