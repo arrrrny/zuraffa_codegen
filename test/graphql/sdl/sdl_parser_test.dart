@@ -194,6 +194,17 @@ type ProductVariant { sku: String! }
       );
     });
 
+    test('accepts a leading ampersand in implements', () {
+      final schema = SdlParser.parse('''
+interface A { id: ID }
+interface B { name: String }
+type X implements & A & B { id: ID, name: String }
+''');
+
+      final x = schema.getType('X')! as GraphQLObjectType;
+      expect(x.interfaces, ['A', 'B']);
+    });
+
     test('ignores directives and descriptions on members', () {
       final schema = SdlParser.parse('''
 "query root"

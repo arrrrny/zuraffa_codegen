@@ -14,6 +14,13 @@ analyzer:
     # exist in that temp workspace. The gate that materializes them is what
     # proves them.
     - scripts/consumer_fixtures/**
+    # Vendure golden files (test/graphql/fixtures/vendure/golden/**) are
+    # zorphy generator OUTPUT: each names `part '….zorphy.dart'` targets and
+    # concrete classes that only exist after codegen, which the compiles-clean
+    # gate (`vendure_compiles_clean_test.dart`) materializes in a temp package.
+    # Analyzed in place they turn the repo-wide gate red on the fixture rather
+    # than on the code. The gate that builds them is what proves them.
+    - test/graphql/fixtures/vendure/golden/**
   errors:
     unused_import: error
     unused_local_variable: error

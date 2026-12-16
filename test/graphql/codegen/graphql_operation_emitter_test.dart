@@ -58,8 +58,10 @@ input ProductListOptions {
 }
 ''';
 
-String emit(String source) {
-  final schema = SdlParser.parse(_sdl);
+String emit(String source) => emitForSchema(_sdl, source);
+
+String emitForSchema(String sdl, String source) {
+  final schema = SdlParser.parse(sdl);
   final document = GraphqlDocumentParser.parse(source);
   final operation = document.operation();
   return GraphqlOperationEmitter(schema: schema, typeMapper: TypeMapper())
@@ -245,5 +247,28 @@ query ListProducts($ids: [ID!]!, $filter: ProductListOptions) {
   test('output is deterministic', () {
     const source = 'query Q { activeOrder { id } }';
     expect(emit(source), emit(source));
+  });
+
+  test('applies inline fragments on an interface selection', () {
+    final code = emitForSchema(r'''
+type Query { node: Node }
+interface Node { id: ID! }
+type Product implements Node { id: ID!, title: String! }
+''', r'query Q { node { id ... on Product { title } } }');
+
+    expect(code, contains(r'abstract class $QDataNode'));
+    expect(code, contains('String get id;'));
+    expect(code, contains('String get title;'));
+  });
+
+  test('merges duplicate response keys instead of keeping the first', () {
+    final code = emitForSchema(r'''
+type Query { product: Product }
+type Product { id: ID!, title: String! }
+''', r'query Q { product { id } product { title } }');
+
+    expect(code, contains(r'abstract class $QDataProduct'));
+    expect(code, contains('String get id;'));
+    expect(code, contains('String get title;'));
   });
 }

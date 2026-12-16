@@ -194,7 +194,7 @@ abstract final class GraphqlDocumentParser {
   }
 }
 
-enum _TokenKind { name, punctuation, string, number, eof }
+enum _TokenKind { name, punctuation, string, blockString, number, eof }
 
 final class _Token {
   const _Token(this.kind, this.value, this.line);
@@ -405,6 +405,11 @@ final class _DocumentReader {
     final token = _peek;
     switch (token.kind) {
       case _TokenKind.string:
+        // The tokenizer keeps escapes verbatim, so the value is already the
+        // document's own text: wrap it, never re-escape it.
+        _advance();
+        return '"${token.value}"';
+      case _TokenKind.blockString:
         _advance();
         return _quote(token.value);
       case _TokenKind.number:
@@ -532,7 +537,7 @@ List<_Token> _tokenize(String source) {
       }
       final raw = source.substring(index + 3, end);
       line += '\n'.allMatches(raw).length;
-      add(_TokenKind.string, raw.trim(), line);
+      add(_TokenKind.blockString, raw.trim(), line);
       index = end + 3;
       continue;
     }
@@ -541,7 +546,9 @@ List<_Token> _tokenize(String source) {
       final value = <String>[];
       while (cursor < source.length && source[cursor] != '"') {
         if (source[cursor] == r'\' && cursor + 1 < source.length) {
-          cursor += 1;
+          value.add(source.substring(cursor, cursor + 2));
+          cursor += 2;
+          continue;
         }
         value.add(source[cursor]);
         cursor += 1;

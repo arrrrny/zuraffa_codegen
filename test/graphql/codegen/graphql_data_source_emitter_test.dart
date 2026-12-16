@@ -53,7 +53,7 @@ void main() {
     );
     expect(code, contains('return result.flatMap((envelope) {'));
     expect(code, contains('return Ok(data);'));
-    expect(code, contains("GraphQL response carried no data"));
+    expect(code, contains('GraphQL response carried no data'));
   });
 
   test('emits a canned-result fake and the repository factory', () {

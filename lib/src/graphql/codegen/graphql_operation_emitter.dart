@@ -260,7 +260,7 @@ class GraphqlOperationEmitter {
   }
 
   /// Flattens fragment spreads and inline fragments into the field list that
-  /// applies to [type], de-duplicated by response key (first wins).
+  /// applies to [type], merged by response key.
   static List<GraphqlFieldNode> _flattenFields(
     GraphQLType type,
     GraphqlSelectionSet selection,
@@ -271,7 +271,23 @@ class GraphqlOperationEmitter {
       for (final node in set.selections) {
         switch (node) {
           case GraphqlFieldNode():
-            byKey.putIfAbsent(node.responseKey, () => node);
+            final prior = byKey[node.responseKey];
+            if (prior == null) {
+              byKey[node.responseKey] = node;
+            } else if (prior.selection != null && node.selection != null) {
+              // GraphQL merges duplicate response keys: `{ p { id } p { name } }`
+              // selects both fields of `p`, not only the first selection set.
+              byKey[node.responseKey] = GraphqlFieldNode(
+                name: prior.name,
+                alias: prior.alias,
+                arguments: prior.arguments,
+                directives: prior.directives,
+                selection: GraphqlSelectionSet([
+                  ...prior.selection!.selections,
+                  ...node.selection!.selections,
+                ]),
+              );
+            }
           case GraphqlFragmentSpreadNode():
             final fragment = fragments[node.name];
             if (fragment == null) {
@@ -299,27 +315,44 @@ class GraphqlOperationEmitter {
   static bool _appliesTo(GraphQLType type, String onType) {
     if (type.name == onType) return true;
     if (type is GraphQLObjectType) return type.interfaces.contains(onType);
+    if (type is GraphQLInterfaceType) {
+      return type.possibleTypes.contains(onType);
+    }
     return false;
   }
 
-  static GraphQLField _fieldOf(GraphQLType type, String name) {
-    return switch (type) {
-      GraphQLObjectType() => type.fields.firstWhere(
-        (field) => field.name == name,
-        orElse: () => throw ArgumentError(
-          "The schema has no field '$name' on ${type.name}.",
-        ),
-      ),
-      GraphQLInterfaceType() => type.fields.firstWhere(
-        (field) => field.name == name,
-        orElse: () => throw ArgumentError(
-          "The schema has no field '$name' on ${type.name}.",
-        ),
-      ),
-      _ => throw ArgumentError(
+  GraphQLField _fieldOf(GraphQLType type, String name) {
+    GraphQLField? declaredOn(GraphQLType on) {
+      final fields = switch (on) {
+        GraphQLObjectType() => on.fields,
+        GraphQLInterfaceType() => on.fields,
+        _ => null,
+      };
+      if (fields == null) return null;
+      for (final field in fields) {
+        if (field.name == name) return field;
+      }
+      return null;
+    }
+
+    if (type is! GraphQLObjectType && type is! GraphQLInterfaceType) {
+      throw ArgumentError(
         "Cannot select '$name' on ${type.name}: it is not a composite type.",
-      ),
-    };
+      );
+    }
+    final declared = declaredOn(type);
+    if (declared != null) return declared;
+    if (type is GraphQLInterfaceType) {
+      // An inline fragment on a possible type may select a field only the
+      // concrete type declares (`... on Product { title }`).
+      for (final possible in type.possibleTypes) {
+        final member = schema.getType(possible);
+        if (member == null) continue;
+        final field = declaredOn(member);
+        if (field != null) return field;
+      }
+    }
+    throw ArgumentError("The schema has no field '$name' on ${type.name}.");
   }
 
   /// Parses a variable's GraphQL type reference text (`[ID!]!`) against the

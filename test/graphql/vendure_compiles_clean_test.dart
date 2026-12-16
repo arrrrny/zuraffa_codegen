@@ -56,11 +56,9 @@ void main() {
         File('${graphqlRoot.path}/lib/src/operation/graphql_operation.dart')
             .existsSync();
 
-    final overrides =
-        {...roots, if (graphqlRoot != null) 'zuraffa_graphql': graphqlRoot}
-            .entries
-            .map((entry) => '  ${entry.key}:\n    path: ${entry.value!.path}\n')
-            .join();
+    final overrides = {...roots, 'zuraffa_graphql': ?graphqlRoot}.entries
+        .map((entry) => '  ${entry.key}:\n    path: ${entry.value!.path}\n')
+        .join();
     File('${project.path}/pubspec.yaml').writeAsStringSync(
       'name: zcg_graphql_compiles\n'
       'publish_to: none\n'

@@ -93,7 +93,7 @@ final class GraphqlSliceGenerator {
       final path = _typePath(name);
       final partName = _partName(path);
       final imports = {
-        for (final reference in _referencedNames(type))
+        for (final reference in _memberNames(type))
           if (_isGenerated(reference) && reference != name)
             reference: _relative(path, _typePath(reference)),
       };
@@ -223,6 +223,35 @@ final class GraphqlSliceGenerator {
         for (final arg in field.args) {
           yield arg.type.innerType.name;
         }
+      }
+    }
+
+    switch (type) {
+      case GraphQLObjectType():
+        yield* ofFields(type.fields);
+      case GraphQLInterfaceType():
+        yield* ofFields(type.fields);
+      case GraphQLInputObjectType():
+        for (final field in type.inputFields) {
+          yield field.type.innerType.name;
+        }
+      case GraphQLUnionType():
+        yield* type.possibleTypes;
+      case GraphQLEnumType() || GraphQLScalarType():
+        break;
+    }
+  }
+
+  /// The generated type names [type]'s emitted members actually reference.
+  ///
+  /// Distinct from [_referencedNames], which keeps the generation closure
+  /// whole: a field ARGUMENT type must be generated but is never named by the
+  /// emitted contract, so importing it would be an unused import.
+  Iterable<String> _memberNames(GraphQLType type) sync* {
+    Iterable<String> ofFields(Iterable<GraphQLField> fields) sync* {
+      for (final field in fields) {
+        if (field.isDeprecated) continue;
+        yield field.type.innerType.name;
       }
     }
 

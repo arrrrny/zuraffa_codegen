@@ -171,7 +171,7 @@ final class _SdlReader {
     final def = _RawDef(kind, _expectName());
     if (_checkName('implements')) {
       _advance();
-      _checkPunctuation('&');
+      if (_checkPunctuation('&')) _advance();
       def.interfaces.add(_expectName());
       while (_checkPunctuation('&')) {
         _advance();
@@ -600,7 +600,9 @@ List<_Token> _tokenize(String source) {
       final value = <String>[];
       while (cursor < source.length && source[cursor] != '"') {
         if (source[cursor] == '\\' && cursor + 1 < source.length) {
-          cursor += 1;
+          value.add(source.substring(cursor, cursor + 2));
+          cursor += 2;
+          continue;
         }
         value.add(source[cursor]);
         cursor += 1;

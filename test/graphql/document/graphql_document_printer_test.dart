@@ -109,4 +109,11 @@ query Q { result { ... on Order { id } ... { __typename } } }
     const source = 'query Q { product { id name } }';
     expect(print(source), print(source));
   });
+
+  test('keeps string escapes when re-printing a value', () {
+    final printed = print(r'query Q { f(a: "x\ny", b: "say \"hi\"") }');
+
+    expect(printed, contains(r'"x\ny"'));
+    expect(printed, contains(r'"say \"hi\""'));
+  });
 }
