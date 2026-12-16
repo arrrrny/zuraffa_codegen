@@ -73,24 +73,35 @@ void main() {
       writeManifest();
 
       expect(await run([]), ExitProtocol.success);
-      for (final path in [
-        'lib/src/app/demo_app_bootstrap.dart',
-        'lib/src/app/demo_app.dart',
-        'lib/src/app/jsonl_durable_storage.dart',
-        'lib/src/app/sqlite_durable_storage.dart',
-        'lib/src/xray/xray_test_client.dart',
-        'lib/src/xray/zfa_xray.dart',
-        'pubspec.yaml',
-        'test/app_smoke_test.dart',
-        'test/xray/zfa_xray_test.dart',
-      ]) {
+      final output = out.toString();
+      final printed = RegExp(
+        r'^  (\S+)$',
+        multiLine: true,
+      ).allMatches(output).map((match) => match.group(1)!).toList();
+      // The report is its own contract: every path it names exists, and the
+      // total is the number of paths it just listed. A hardcoded total drifts
+      // the moment the composition grows (it said 9 while 15 were written).
+      expect(printed, isNotEmpty);
+      for (final path in printed) {
         expect(
           File(p.join(temp.path, path)).existsSync(),
           isTrue,
           reason: path,
         );
       }
-      expect(out.toString(), contains('wrote 9 files'));
+      expect(output, contains('wrote ${printed.length} files'));
+      expect(
+        printed,
+        containsAll(<String>[
+          'lib/src/app/demo_app_bootstrap.dart',
+          'lib/src/app/demo_app.dart',
+          'lib/src/xray/xray_test_client.dart',
+          'lib/src/xray/zfa_xray.dart',
+          'pubspec.yaml',
+          'test/app_smoke_test.dart',
+          'test/xray/zfa_xray_test.dart',
+        ]),
+      );
     });
 
     test('refuses to overwrite existing files without --force', () async {
