@@ -324,14 +324,20 @@ void main() {
           source,
           contains('ServerSocket.bind(InternetAddress.loopbackIPv4, 0)'),
         );
+        // The token prefix derives from the NORMALIZED lock path: File.absolute
+        // does not normalize, so './store.db' and 'store.db' would mint two
+        // different prefixes and each claimant would see no rival.
         expect(
           source,
-          contains("final tokenPrefix = '\${lockFile.absolute.path}.owner.';"),
+          contains(
+            'final lockPath = lockFile.absolute.uri.normalizePath().toFilePath();',
+          ),
         );
+        expect(source, contains("final tokenPrefix = '\$lockPath.owner.';"));
         expect(source, contains('await token.create(exclusive: true);'));
-        // A token is reclaimed only when its port no longer answers, and a
-        // live rival is resolved by claim age (oldest wins).
-        expect(source, contains('await _ownerAnswers(port)'));
+        // A token is reclaimed only when its port cannot prove it is the
+        // claimant, and a live rival is resolved by claim age (oldest wins).
+        expect(source, contains('await _ownerAnswers(port, lockPath)'));
         expect(source, contains('(await entity.stat()).modified'));
         expect(source, contains('!rivalCreated.isAfter(claimCreated)'));
         // The arbiter is the ONLY thing that opens a lock handle: a second
@@ -1053,6 +1059,74 @@ void main() {
             await staleToken.exists(),
             isFalse,
             reason: 'a dead holder\'s token is reclaimed on open',
+          );
+          await backend.closeStorage(handle);
+        },
+      );
+
+      // 2b3. The arbiter's identity is the FILE, not the spelling of its path:
+      //      'x' and './x' are one store, so a second isolate reaching it
+      //      through another spelling must contend with the first owner.
+      test(
+        'refuses a second owner that spells the same path differently',
+        () async {
+          final dir = await _freshDir('zfa_spelling_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final isJsonl = backend.name == 'JsonlDurableStorage';
+          final altPath = '${dir.path}/./${backingFile.uri.pathSegments.last}';
+
+          // The FIRST owner holds the './'-spelled path: its token is minted
+          // from an un-normalized prefix, which is exactly the spelling a
+          // second isolate reaching the store plainly must still recognize.
+          final firstHandle = await backend.openStorage(File(altPath));
+          var closedFirst = false;
+          addTearDown(() async {
+            if (!closedFirst) await backend.closeStorage(firstHandle);
+          });
+
+          expect(
+            await _openInFreshIsolate(backingFile.path, isJsonl),
+            'refused:storage.lock_held',
+            reason:
+                'the token prefix is keyed by the normalized lock path: the '
+                'same store spelled with a ./ segment is the same owner',
+          );
+
+          await backend.closeStorage(firstHandle);
+          closedFirst = true;
+          expect(await _openInFreshIsolate(backingFile.path, isJsonl), 'opened');
+        },
+      );
+
+      // 2b4. A token is stale when its port answers as a NON-claimant: after a
+      //      crash any unrelated listener can reuse the port, and a bare
+      //      connect would read it as the oldest live claim and refuse every
+      //      later open forever. The probe proves identity, not a listener.
+      test(
+        'reclaims a stale owner token whose port was reused by a stranger',
+        () async {
+          final dir = await _freshDir('zfa_port_reuse_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final lockFile = File('${backingFile.path}.lock');
+          final stranger = await ServerSocket.bind(
+            InternetAddress.loopbackIPv4,
+            0,
+          );
+          addTearDown(() => stranger.close());
+          // Answers nothing, like most servers on a bare connect.
+          stranger.listen((client) => client.destroy());
+          final staleToken = File(
+            '${lockFile.absolute.path}.owner.${stranger.port}',
+          );
+          await staleToken.create();
+
+          final handle = await backend.openStorage(backingFile);
+          expect(
+            await staleToken.exists(),
+            isFalse,
+            reason:
+                'a listening port that does not answer with the lock path is '
+                'not a claimant: its token must be reclaimed, not trusted',
           );
           await backend.closeStorage(handle);
         },

@@ -300,8 +300,14 @@ try {
   // it with its process, so no pid probe (and no TOCTOU race) is needed.
   await lockHandle.lock();
 } on Object {
-  await lockHandle.close();
-  await _releaseOwner(lockFile, ownerSocket);
+  // Each close is guarded so a throwing one can neither skip the next nor
+  // orphan the arbiter: the process-wide fence outlives this refusal, and a
+  // leaked socket would answer storage.lock_held to every later open.
+  try {
+    await lockHandle.close();
+  } finally {
+    await _releaseOwner(lockFile, ownerSocket);
+  }
   throw AppFailure.storage(
     message: $lockMessage,
     code: 'storage.lock_held',
@@ -332,8 +338,11 @@ try {
   // A refused open must not leak the single-owner lock: every step after
   // acquisition runs under this ONE cleanup, so a caller that receives the
   // failure can never be told `storage.lock_held` by its own retry.
-  await lockHandle.close();
-  await _releaseOwner(lockFile, ownerSocket);
+  try {
+    await lockHandle.close();
+  } finally {
+    await _releaseOwner(lockFile, ownerSocket);
+  }
   rethrow;
 }
 return storage;''';
@@ -390,12 +399,19 @@ try {
 } on Object {
   // A refused open must not leak the lock or a database handle IT opened:
   // the caller's injected connection stays the caller's, and it has no
-  // storage object to close it with.
-  if (ownsDatabase) {
-    db?.close();
+  // storage object to close it with. Each close is guarded so a throwing one
+  // can neither skip the next nor orphan the arbiter.
+  try {
+    if (ownsDatabase) {
+      db?.close();
+    }
+  } finally {
+    try {
+      await lockHandle.close();
+    } finally {
+      await _releaseOwner(lockFile, ownerSocket);
+    }
   }
-  await lockHandle.close();
-  await _releaseOwner(lockFile, ownerSocket);
   rethrow;
 }''';
 
@@ -450,9 +466,16 @@ try {
   await _lockHandle.unlock();
 } on FileSystemException {
   // Closing the handle releases the lock even when unlock fails.
+} finally {
+  // The arbiter is released even when a close throws: _closed is already
+  // true, so an orphaned socket would answer storage.lock_held to every
+  // later open of this store for the rest of the process.
+  try {
+    await _lockHandle.close();
+  } finally {
+    await _releaseOwner(_lockFile, _ownerSocket);
+  }
 }
-await _lockHandle.close();
-await _releaseOwner(_lockFile, _ownerSocket);
 ''';
 
   /// The SQLite close, under the same ordering: database, handle, arbiter.
@@ -470,9 +493,13 @@ try {
     await _lockHandle.unlock();
   } on FileSystemException {
     // Closing the handle releases the lock even when unlock fails.
+  } finally {
+    try {
+      await _lockHandle.close();
+    } finally {
+      await _releaseOwner(_lockFile, _ownerSocket);
+    }
   }
-  await _lockHandle.close();
-  await _releaseOwner(_lockFile, _ownerSocket);
 }
 ''';
 
@@ -2059,12 +2086,22 @@ return records;
       ])
       ..body = Code('''
 final lockFile = File('\${file.path}.lock');
-final tokenPrefix = '\${lockFile.absolute.path}.owner.';
+// The identity of the lock is the file, not the spelling of its path:
+// File.absolute does not normalize, so './store.db' and 'store.db' would
+// mint two different token prefixes. One canonical spelling keeps every
+// claimant, probe and release on the same token.
+final lockPath = lockFile.absolute.uri.normalizePath().toFilePath();
+final tokenPrefix = '\$lockPath.owner.';
 for (var attempt = 0; attempt < 8; attempt++) {
   final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
   // The owner must answer probes: a full backlog would refuse a connect and
-  // make a live claim look dead.
-  socket.listen((client) => client.destroy());
+  // make a live claim look dead. The answer carries the lock path, so a probe
+  // can tell a claimant from an unrelated listener that reused the port of a
+  // crashed holder: a bare connect proves a listener, not a claimant.
+  socket.listen((client) {
+    client.write(lockPath);
+    client.close();
+  });
   final token = File('\$tokenPrefix\${socket.port}');
   try {
     await token.create(exclusive: true);
@@ -2074,13 +2111,13 @@ for (var attempt = 0; attempt < 8; attempt++) {
     continue;
   }
   var refused = false;
-  await for (final entity in lockFile.absolute.parent.list()) {
+  await for (final entity in File(lockPath).parent.list()) {
     if (entity is! File) continue;
     final path = entity.path;
     if (!path.startsWith(tokenPrefix)) continue;
     final port = int.tryParse(path.substring(tokenPrefix.length));
     if (port == null || port == socket.port) continue;
-    if (!await _ownerAnswers(port)) {
+    if (!await _ownerAnswers(port, lockPath)) {
       try {
         await entity.delete();
       } on FileSystemException {
@@ -2113,23 +2150,42 @@ throw AppFailure.storage(
 '''),
   );
 
-  /// Whether the claimant that bound [port] is still alive: its socket
-  /// answers a connect. A dead claimant's port is refused, which is what makes
-  /// its token reclaimable without a pid probe.
+  /// Whether the claimant that bound [port] is still alive: it answers a
+  /// probe with [identity], the lock path it owns.
+  ///
+  /// A bare connect proves a listener, not a claimant: after a crash the
+  /// token stays behind, and any unrelated process can later reuse its
+  /// ephemeral port. That listener cannot answer with [identity], so its
+  /// token is stale and reclaimable. Only connection-refused proves nobody
+  /// listens; any other socket error (fd exhaustion, permissions) says
+  /// nothing about the claimant and must never make a live token reclaimable.
   Method _ownerAnswersMethod() => Method(
     (m) => m
       ..name = '_ownerAnswers'
       ..static = true
       ..returns = refer('Future<bool>')
       ..modifier = MethodModifier.async
-      ..requiredParameters.add(_param('port', 'int'))
+      ..requiredParameters.addAll([
+        _param('port', 'int'),
+        _param('identity', 'String'),
+      ])
       ..body = Code(r'''
 try {
   final probe = await Socket.connect(InternetAddress.loopbackIPv4, port);
-  probe.destroy();
-  return true;
-} on SocketException {
-  return false;
+  try {
+    final answer = await utf8
+        .decodeStream(probe)
+        .timeout(const Duration(seconds: 2), onTimeout: () => '');
+    return answer == identity;
+  } finally {
+    probe.destroy();
+  }
+} on SocketException catch (error) {
+  final code = error.osError?.errorCode;
+  // Connection refused is the only failure that proves nobody listens on the
+  // port (111 on Linux, 61 on macOS, 10061 on Windows). Any other failure is
+  // local and transient while the owner may still be alive.
+  return code != 111 && code != 61 && code != 10061;
 }
 '''),
   );
@@ -2146,8 +2202,9 @@ try {
         _param('socket', 'ServerSocket'),
       ])
       ..body = Code(r'''
+final lockPath = lockFile.absolute.uri.normalizePath().toFilePath();
 try {
-  await File('${lockFile.absolute.path}.owner.${socket.port}').delete();
+  await File('$lockPath.owner.${socket.port}').delete();
 } on FileSystemException {
   // Already reclaimed: a dead port let the next owner in after a crash.
 }
