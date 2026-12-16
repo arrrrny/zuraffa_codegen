@@ -41,6 +41,17 @@
   asserted the older `unawaited(_persist(...))` shape, so `test/self_host` was
   red on master.
 
+- **Review findings on #842** (zuraffa_codegen#842): the mechanism-backed
+  persistence adapters now order every mutator of a principal key through the
+  mutation chain (`compareAndSet`, `delete`, alongside `upsert` and `patch`),
+  order `batch` and `load` through a bulk barrier, mirror `compareAndSet`
+  durably before publishing it (no unconditional pre-image restore), reconcile
+  a `patch` whose publication does not match the row it wrote instead of
+  folding it into a success, and release the chain on `dispose` (a mutation
+  after it answers a typed refusal instead of writing). The conformance test
+  signals from the rows driver instead of racing a wall clock and covers the
+  patch-vs-CAS and patch-vs-delete orderings.
+
 ## [8.0.0-dev.43] - 2026-12-15
 
 ### Changed

@@ -83,7 +83,7 @@ void main() {
         'lib/src/plugins/entity/entity_plugin.dart',
         'bin/zfa.dart',
         'tool/mutation_gate.dart',
-        'docs/codegen-mandate.md',
+        'doc/codegen-mandate.md',
         'example/bin/zuraffa_codegen_example.dart',
         'pubspec.yaml',
       ]) {
@@ -131,10 +131,10 @@ void main() {
     });
   });
 
-  group('docs/codegen-mandate.md documents the policy', () {
+  group('doc/codegen-mandate.md documents the policy', () {
     late String doc;
     setUp(() {
-      doc = File('docs/codegen-mandate.md').readAsStringSync();
+      doc = File('doc/codegen-mandate.md').readAsStringSync();
     });
 
     test('it states the exemption and names the policy API', () {

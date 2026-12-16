@@ -82,7 +82,7 @@ final class FederatedWorkspaceEmitter {
       '  mutation_test: ^1.8.1',
       '  sip_cli: ^0.20.0',
       '  zuraffa_ci: ^1.0.0',
-      '  zuraffa_mutation_gate: ^0.11.1',
+      '  zuraffa_mutation_gate: ^0.12.0',
     ]),
   );
 
