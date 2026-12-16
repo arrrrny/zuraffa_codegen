@@ -19,9 +19,21 @@
 
 ### Fixed
 
+- **An initializing formal no longer carries a type annotation.** The runtime
+  axis emitted `int this.maxBytes = 4 * 1024 * 1024` for the flight-recorder
+  archive, which the consumer lint set reports as `type_init_formals` — so the
+  emitted facade was not analyze-clean. `_namedToThisWithDefault` drops the
+  redundant type, and
+  `test/self_host/runtime_provider_emitters_test.dart` fails on any emitted
+  initializing formal that carries one.
 - **Review findings on #792** (zuraffa_codegen#797): the federated workspace,
   app, platform and platform-interface emitters and the `ZFA019` audit were
   corrected, with their compile-clean and proof tests updated.
+- **The capability-session contract test matches the emitter again.**
+  `capabilitySessionMethods(persist: true)` routes a write through
+  `_pendingWrites`, a captured `_generation` and `_enqueue`, but the test still
+  asserted the older `unawaited(_persist(...))` shape, so `test/self_host` was
+  red on master.
 
 ## [8.0.0-dev.43] - 2026-12-15
 

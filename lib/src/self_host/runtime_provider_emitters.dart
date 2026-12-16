@@ -125,11 +125,7 @@ Library _flightRecorderLibrary() => _library(
         Constructor((c) {
           c.optionalParameters.addAll([
             _namedToThis('file'),
-            _namedToThisWithDefault(
-              'maxBytes',
-              refer('int'),
-              Code('4 * 1024 * 1024'),
-            ),
+            _namedToThisWithDefault('maxBytes', Code('4 * 1024 * 1024')),
           ]);
         }),
       ],

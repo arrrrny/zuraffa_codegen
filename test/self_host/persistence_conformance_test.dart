@@ -143,6 +143,7 @@ const String _probeSupportSource = r'''
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:sqlite3/open.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -182,7 +183,7 @@ Widget _setId(Widget widget, Object? value) =>
 
 /// The descriptor the emitted adapters receive — the generated
 /// `<Entity>descriptor` seam, minimal but real.
-final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
+class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
   const WidgetDescriptor({this.schemaVersion = 1, this.migrateWire});
 
   @override
@@ -313,6 +314,20 @@ final class WidgetDescriptor implements ZorphyEntityDescriptor<Widget> {
   ) => a.compose(b);
 }
 
+/// A descriptor whose principal key is raw bytes.
+///
+/// `zfaCanonicalKeyText` has no canonical form for a `Uint8List`, so the store
+/// refuses every write keyed by it. The adapters must refuse it BEFORE the row
+/// reaches the backing driver.
+final class BytesKeyDescriptor extends WidgetDescriptor {
+  const BytesKeyDescriptor();
+
+  @override
+  Map<String, Object?> encodeKey(Widget entity) => <String, Object?>{
+    principalKeyField.name: Uint8List.fromList(entity.id.codeUnits),
+  };
+}
+
 /// The `id` field descriptor the conformance suite's filter is built from.
 const ZorphyField<Widget, Object?> widgetIdField = ZorphyField<Widget, Object?>(
   name: 'id',
@@ -428,6 +443,7 @@ final class SqliteRows implements PersistentStoreRows {
 /// The sandbox test that wires the kernel conformance suite to the emitted
 /// adapters, one group per mechanism, plus the broken-adapter proof.
 const String _conformanceTestSource = r'''
+import 'dart:async';
 import 'dart:io';
 
 import 'package:test/test.dart';
@@ -676,6 +692,80 @@ void main() {
           '${failures.map((f) => '${f.description}: ${f.error.runtimeType}').toList()}',
     );
   });
+  test(
+    'a refused principal key never reaches the rows backend',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('zfa_key_refusal_');
+      addTearDown(() {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+      });
+      final rows = FileWalRows(directoryPath: dir.path);
+      const bytesDescriptor = BytesKeyDescriptor();
+      final adapter = FileWalStoreDataSource<Widget>(
+        ZfaStore(
+          registry: ZfaTypeRegistry(<ZorphyEntityDescriptor>[bytesDescriptor]),
+        ),
+        bytesDescriptor,
+        rows: rows,
+      );
+      addTearDown(adapter.dispose);
+      final refused = await adapter.upsert(
+        Widget(id: 'w0', name: 'bytes'),
+      );
+      expect(
+        refused,
+        isA<Err<Widget, AppFailure>>(),
+        reason: 'a key with no canonical form must be refused',
+      );
+      expect(
+        await rows.rows('Widget'),
+        isEmpty,
+        reason:
+            'the store rejects the key during canonicalization, so a row '
+            'persisted before that rejection can never be read back',
+      );
+    },
+  );
+
+  test('a failed patch never restores over a newer upsert', () async {
+    final dir = Directory.systemTemp.createTempSync('zfa_patch_rollback_');
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    final rows = FailingRows(FileWalRows(directoryPath: dir.path));
+    final adapter = FileWalStoreDataSource<Widget>(
+      freshStore(),
+      descriptor,
+      rows: rows,
+    );
+    addTearDown(adapter.dispose);
+    final original = widgetEntity(0);
+    await adapter.upsert(original);
+    rows.failOnPatchWrite = true;
+    final patching = adapter.patch('w0', widgetPatch(original));
+    await rows.patchWriteStarted.future;
+    final newer = Widget(id: 'w0', name: 'newer');
+    final upserting = adapter.upsert(newer);
+    // Give the concurrent upsert every chance to land before the durable
+    // patch write fails: on the unfixed adapter it completes here, on the
+    // serialized one it waits for the patch.
+    await Future.any<void>(<Future<void>>[
+      upserting.then((_) {}),
+      Future<void>.delayed(const Duration(milliseconds: 100)),
+    ]);
+    rows.releasePatchWrite.complete();
+    final patched = await patching;
+    await upserting;
+    expect(patched, isA<Err<Widget, AppFailure>>());
+    final read = await adapter.read('w0');
+    expect(
+      read.valueOrNull?.name,
+      'newer',
+      reason:
+          'the failed patch must leave the in-memory value untouched, never '
+          'restore the pre-patch entity over a newer successful upsert',
+    );
+  });
 }
 
 /// An adapter that answers `Ok` from `upsert` without writing anything: the
@@ -744,5 +834,41 @@ final class BrokenStoreAdapter implements ZfaStoreAdapter<Widget> {
 
   @override
   Future<void> dispose() => _inner.dispose();
+}
+
+/// A rows driver that holds one chosen write open, then fails it.
+///
+/// The barrier lets a test start a concurrent mutation exactly while a durable
+/// write is suspended, the window the patch rollback used to clobber.
+final class FailingRows implements PersistentStoreRows {
+  FailingRows(this._inner);
+
+  final PersistentStoreRows _inner;
+  final Completer<void> patchWriteStarted = Completer<void>();
+  final Completer<void> releasePatchWrite = Completer<void>();
+  bool failOnPatchWrite = false;
+
+  @override
+  Future<List<Map<String, Object?>>> rows(String collection) =>
+      _inner.rows(collection);
+
+  @override
+  Future<void> put(
+    String collection,
+    Object key,
+    Map<String, Object?> row,
+  ) async {
+    if (failOnPatchWrite) {
+      failOnPatchWrite = false;
+      patchWriteStarted.complete();
+      await releasePatchWrite.future;
+      throw StateError('disk full');
+    }
+    await _inner.put(collection, key, row);
+  }
+
+  @override
+  Future<bool> erase(String collection, Object key) =>
+      _inner.erase(collection, key);
 }
 ''';

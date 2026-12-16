@@ -17,6 +17,8 @@ void main() {
       <String>[
         '_headersFor',
         '_send',
+        '_dispatch',
+        '_rejectCleartextCredentials',
         '_statusFailure',
         '_retryAfter',
         '_parseHttpDate',

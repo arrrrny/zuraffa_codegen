@@ -10,7 +10,7 @@ import 'package:zuraffa_codegen/src/self_host/runtime_factory.dart';
 /// declares.
 void main() {
   group('runtime provider emitters', () {
-    const coreVersion = '8.0.0-dev.41';
+    const coreVersion = '8.0.0-dev.44';
 
     Map<String, String> emitted() => {
       for (final op in const RuntimeFactory().emit(coreVersion: coreVersion))
@@ -66,6 +66,24 @@ void main() {
         );
         expect(result.errors, isEmpty, reason: entry.key);
       }
+    });
+
+    test('an initializing formal never carries a type annotation', () {
+      final annotated = RegExp(
+        r'^\s*(?!required )(?!covariant )\w+ this\.',
+        multiLine: true,
+      );
+      for (final entry in emitted().entries) {
+        expect(
+          annotated.hasMatch(entry.value),
+          isFalse,
+          reason: '${entry.key} annotates an initializing formal',
+        );
+      }
+      expect(
+        emitted()[RuntimeFactory.flightRecorderPath],
+        contains('this.maxBytes = 4 * 1024 * 1024,'),
+      );
     });
   });
 }
