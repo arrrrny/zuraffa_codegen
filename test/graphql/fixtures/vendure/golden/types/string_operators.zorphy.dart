@@ -48,7 +48,7 @@ final class StringOperators
 
   static const String eqPointer = '/eq';
 
-  static const String in$Pointer = '/in\$';
+  static const String in$Pointer = '/in';
 
   static const String isNullPointer = '/isNull';
 
@@ -141,7 +141,7 @@ final class StringOperators
         if (!<String>{
           'contains',
           'eq',
-          'in\$',
+          'in',
           'isNull',
           'notContains',
           'notEq',
@@ -173,7 +173,7 @@ final class StringOperators
     if (raw_eq != null) {
       _eq = _boundaryAs<String>(raw_eq, eqPointer, violations);
     }
-    final Object? raw_in$ = rawMap['in\$'];
+    final Object? raw_in$ = rawMap['in'];
     List<String>? _in$;
     if (raw_in$ != null) {
       final list_in$ = _boundaryList(raw_in$, in$Pointer, violations);
@@ -274,7 +274,7 @@ final class StringOperators
     }
     final _in$ = this.in$;
     if (_in$ != null) {
-      map['in\$'] = _in$;
+      map['in'] = _in$;
     }
     final _isNull = this.isNull;
     if (_isNull != null) {
@@ -620,8 +620,9 @@ abstract final class StringOperatorsFields {
   static const ZorphyField<StringOperators, List<String>?> in$ =
       ZorphyField<StringOperators, List<String>?>(
         name: 'in\$',
-        jsonKey: 'in\$',
+        jsonKey: 'in',
         pointer: StringOperators.in$Pointer,
+        wireName: 'in',
         get: _getIn$,
         set: _setIn$,
       );

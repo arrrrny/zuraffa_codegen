@@ -221,6 +221,13 @@ void main() {
       expect(TypeMapper.className('string'), r'String$');
     });
 
+    test('wireName names the GraphQL key a rewritten Dart name escaped', () {
+      expect(TypeMapper.wireName('in'), 'in');
+      expect(TypeMapper.wireName('order_items'), 'order_items');
+      expect(TypeMapper.wireName('productId'), isNull);
+      expect(TypeMapper.wireName('name'), isNull);
+    });
+
     test('enumValue lowercases SCREAMING_SNAKE_CASE to camelCase', () {
       expect(TypeMapper.enumValue('USD'), 'usd');
       expect(TypeMapper.enumValue('SHIPPING_DELAY'), 'shippingDelay');

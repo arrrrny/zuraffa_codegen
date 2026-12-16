@@ -16,6 +16,10 @@ void main() {
       expect(DartTypeNamer.fieldName('int'), r'int$');
       expect(DartTypeNamer.fieldName('void'), r'void$');
       expect(DartTypeNamer.fieldName('list'), r'list$');
+      expect(DartTypeNamer.fieldName('in'), r'in$');
+      expect(DartTypeNamer.fieldName('required'), r'required$');
+      expect(DartTypeNamer.fieldName('is'), r'is$');
+      expect(DartTypeNamer.fieldName('get'), r'get$');
       // A reserved word never escapes into a private member: zorphy cannot
       // express a private field as a public constructor parameter (#818).
       for (final word in const ['in', 'required', 'is', 'get']) {

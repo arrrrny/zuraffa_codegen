@@ -7,10 +7,17 @@
 /// Reserved-word handling (documented escapes):
 /// - A field name that collides with a Dart keyword or built-in type
 ///   identifier is suffixed with `$` (e.g. `class` → `class$`) — a PUBLIC
-///   identifier that cannot collide with language constructs, and cannot
-///   collide with another field name either: `$` is not a GraphQL name
-///   character. A `_$` prefix would be private, and zorphy cannot express a
-///   private field as a public constructor parameter (#818).
+///   identifier that cannot collide with language constructs, and whose `$`
+///   is not a GraphQL name character, so it never collides with another
+///   field's GraphQL name. Two fields can still collide AFTER normalization
+///   (`in`, `IN` and `in_` all camelCase to `in$`), so one type carrying two
+///   of them remains a duplicate-identifier risk. A `_$` prefix would be
+///   private, and zorphy cannot express a private field as a public
+///   constructor parameter (#818).
+/// - The rewritten name is a Dart identifier, never the wire key: an emitter
+///   feeding a zorphy archetype must declare the original name as
+///   `@ZorphyField(wireName: <original>)`, because zorphy derives the wire
+///   key from the getter name (`wireKey => wireName ?? name`).
 /// - A class name that collides with a built-in Dart type name (in its
 ///   PascalCase rendering) is suffixed with `$` (e.g. `int` → `Int$`).
 library;

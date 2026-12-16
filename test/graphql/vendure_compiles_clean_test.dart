@@ -119,9 +119,17 @@ void main() {
       ..parent.createSync(recursive: true)
       ..writeAsStringSync('''
 import 'package:zcg_graphql_compiles/graphql/types/refresh_customer_verification_result.dart';
+import 'package:zcg_graphql_compiles/graphql/types/string_operators.dart';
 ${supportsV8Runtime ? "import 'package:zcg_graphql_compiles/graphql/operations/get_countries_operation.dart';" : ''}
 
 void main() {
+  // The escaped Dart name must not become the zorphy wire key (#828).
+  if (StringOperatorsFields.in\$.jsonKey != 'in') {
+    throw StateError(
+      'the escaped getter became the wire key: '
+      '\${StringOperatorsFields.in\$.jsonKey}',
+    );
+  }
 ${supportsV8Runtime ? '''
   final data = GetCountriesData.fromWire(<String, Object?>{
     'availableCountries': <Object?>[

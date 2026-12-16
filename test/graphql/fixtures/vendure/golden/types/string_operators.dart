@@ -5,6 +5,7 @@ part 'string_operators.zorphy.dart';
 abstract class $StringOperators {
   String? get contains;
   String? get eq;
+  @ZorphyField(wireName: 'in')
   List<String>? get in$;
   bool? get isNull;
   String? get notContains;

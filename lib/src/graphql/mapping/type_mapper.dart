@@ -101,6 +101,15 @@ class TypeMapper {
   static String fieldName(String graphQLName) =>
       DartTypeNamer.fieldName(graphQLName);
 
+  /// The GraphQL name [graphQLName] must keep on the wire when [fieldName]
+  /// rewrites it, or null when the Dart name already matches.
+  ///
+  /// Zorphy derives a field's wire key from its getter name
+  /// (`wireKey => wireName ?? name`), so an emitter must declare this name as
+  /// `@ZorphyField(wireName: …)` whenever it is non-null.
+  static String? wireName(String graphQLName) =>
+      fieldName(graphQLName) == graphQLName ? null : graphQLName;
+
   /// Maps a GraphQL type name to a Dart class name (PascalCase, built-in
   /// type collisions escaped).
   static String className(String graphQLName) =>

@@ -112,6 +112,12 @@ void main() {
       byPath['types/string_operators.dart'],
       contains(r'List<String>? get in$;'),
     );
+    // The escaped Dart name is not the wire key: zorphy derives that from the
+    // getter name unless the field declares it (#828).
+    expect(
+      byPath['types/string_operators.dart'],
+      contains(r"@ZorphyField(wireName: 'in')"),
+    );
     expect(byPath, contains('operations/get_countries_operation.dart'));
     expect(byPath, contains('datasources/get_countries_data_source.dart'));
     expect(
