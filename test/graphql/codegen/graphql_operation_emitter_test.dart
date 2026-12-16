@@ -114,6 +114,23 @@ query GetProduct($id: ID!, $options: ProductListOptions) {
     expect(code, contains('String get sku;'));
   });
 
+  test('an operation naming no kernel type imports no kernel package', () {
+    final code = emit(r'''
+query GetOrder {
+  activeOrder {
+    id
+    code
+  }
+}
+''');
+
+    expect(
+      code,
+      isNot(contains('package:zuraffa_core')),
+      reason: 'a library that names no kernel type imports no kernel package',
+    );
+  });
+
   test('emits the document, its APQ hash and the typed operation constant', () {
     final code = emit(r'''
 query GetProduct($id: ID!) {

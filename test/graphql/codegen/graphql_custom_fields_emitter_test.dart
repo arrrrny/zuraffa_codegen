@@ -1,6 +1,7 @@
 import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/graphql/codegen/graphql_custom_fields_emitter.dart';
+import 'package:zuraffa_codegen/src/graphql/mapping/type_mapper.dart';
 import 'package:zuraffa_codegen/src/graphql/types/graphql_type.dart';
 
 const product = GraphQLObjectType(
@@ -23,7 +24,7 @@ String emit(
     'giftWrapping': 'bool',
     'engraving': 'String',
   },
-}) => GraphqlCustomFieldsEmitter()
+}) => GraphqlCustomFieldsEmitter(typeMapper: TypeMapper())
     .emit(type, fields, partName: 'product_custom_fields.zorphy.dart')
     .accept(DartEmitter())
     .toString();
@@ -66,6 +67,21 @@ void main() {
         r"'fragment ProductCustomFields on Product { customFields }';",
       ),
     );
+  });
+
+  test('a Money custom field imports the kernel package that owns it', () {
+    final code = emit(product, fields: const {'surcharge': 'ZfaMoney'});
+
+    expect(code, contains('ZfaMoney? get surcharge;'));
+    expect(
+      code,
+      contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+      reason: 'ZfaMoney is owned by zuraffa_core: the emitter owns the import',
+    );
+  });
+
+  test('a Money-free declaration imports no kernel package', () {
+    expect(emit(product), isNot(contains('package:zuraffa_core')));
   });
 
   test('refuses a type that carries no customFields field', () {

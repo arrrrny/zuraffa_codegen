@@ -81,6 +81,8 @@ class TypeMapper {
   String _mapScalarName(String name) {
     final custom = customScalars[name];
     if (custom != null) return custom;
+    final kernel = _kernelTypes[name];
+    if (kernel != null) return kernel.$1;
     return switch (name) {
       'String' => 'String',
       'ID' => 'String',
@@ -88,10 +90,8 @@ class TypeMapper {
       'Float' => 'double',
       'Boolean' => 'bool',
       'DateTime' => 'DateTime',
-      // Exact money, never a double: the kernel's minor-unit type (zuraffa_core
-      // #347). `Object` for the two opaque scalars keeps `--fatal-infos` clean
+      // `Object` for the two opaque scalars keeps `--fatal-infos` clean
       // (`Object?` would render as `Object??` once nullable).
-      'Money' => 'ZfaMoney',
       'JSON' || 'Upload' => 'Object',
       _ => 'String',
     };
@@ -118,9 +118,20 @@ class TypeMapper {
 
   static final RegExp _identifier = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
 
+  /// The GraphQL scalars whose emitted Dart type another package owns, keyed
+  /// by scalar name: the Dart type and the URI that owns it.
+  ///
+  /// One table feeds both [_mapScalarName] and [_typeOwners], so a kernel type
+  /// cannot be mapped without its import owner being declared with it.
+  static const Map<String, (String, String)> _kernelTypes = {
+    // Exact money, never a double: the kernel's minor-unit type (zuraffa_core
+    // #347).
+    'Money': ('ZfaMoney', SpecUrls.zuraffaCore),
+  };
+
   /// The Dart types this generator emits that another package owns.
-  static const Map<String, String> _typeOwners = {
-    'ZfaMoney': SpecUrls.zuraffaCore,
+  static final Map<String, String> _typeOwners = {
+    for (final (dartType, owner) in _kernelTypes.values) dartType: owner,
   };
 
   /// Maps a GraphQL field name to a Dart field name (camelCase, reserved

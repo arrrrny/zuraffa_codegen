@@ -210,6 +210,52 @@ void main() {
     });
   });
 
+  group('packageImportsFor', () {
+    test('scans named types through wrappers', () {
+      expect(TypeMapper().packageImportsFor(['List<ZfaMoney>?']), [
+        'package:zuraffa_core/zuraffa_core.dart',
+      ]);
+    });
+
+    test('dedupes repeated names into one URI per owner', () {
+      expect(
+        TypeMapper().packageImportsFor([
+          'ZfaMoney',
+          'ZfaMoney?',
+          'List<ZfaMoney>',
+        ]),
+        ['package:zuraffa_core/zuraffa_core.dart'],
+      );
+    });
+
+    test('ignores types no package owns', () {
+      expect(
+        TypeMapper().packageImportsFor(['String', 'List<int>?', r'$Foo']),
+        isEmpty,
+      );
+    });
+
+    test('empty input yields no imports', () {
+      expect(TypeMapper().packageImportsFor(const []), isEmpty);
+    });
+
+    test('every kernel scalar mapping carries its import owner', () {
+      final mapper = TypeMapper();
+      for (final scalar in ['Money']) {
+        final dartType = mapper.mapType(
+          GraphQLNonNullType(ofType: GraphQLScalarType(name: scalar)),
+        );
+        expect(
+          mapper.packageImportsFor([dartType]),
+          isNotEmpty,
+          reason:
+              '$scalar maps to $dartType, so that Dart type must declare an '
+              'import owner',
+        );
+      }
+    });
+  });
+
   group('static name mappings', () {
     test('fieldName delegates to DartTypeNamer', () {
       expect(TypeMapper.fieldName('order_items'), 'orderItems');
