@@ -232,10 +232,9 @@ extension PersistenceAdapterMutationEmitters on PersistenceFactory {
       ])
       ..body = Code(
         'if (_disposed) {\n'
-        '  throw AppFailure.storage(\n'
-        '    message: \'the adapter is disposed --> fix: open a new store '
-        'instead of reusing a disposed one\',\n'
-        '    code: \'store.disposed\',\n'
+        '  throw ZfaMisuseError(\n'
+        "    'the adapter is disposed',\n"
+        "    fixHint: 'dispose the adapter after its last mutation, then open a new one',\n"
         '  );\n'
         '}\n'
         'final String identity;\n'
@@ -285,10 +284,9 @@ extension PersistenceAdapterMutationEmitters on PersistenceFactory {
       )
       ..body = Code(
         'if (_disposed) {\n'
-        '  throw AppFailure.storage(\n'
-        '    message: \'the adapter is disposed --> fix: open a new store '
-        'instead of reusing a disposed one\',\n'
-        '    code: \'store.disposed\',\n'
+        '  throw ZfaMisuseError(\n'
+        "    'the adapter is disposed',\n"
+        "    fixHint: 'dispose the adapter after its last mutation, then open a new one',\n"
         '  );\n'
         '}\n'
         'final previous = Future.wait<void>(<Future<void>>[\n'
