@@ -5,6 +5,7 @@ lib/src/app/app_composition_factory.dart 55
 lib/src/app/app_manifest.dart 110
 lib/src/app/pubspec_merge.dart 67
 lib/src/app/zfa_json.dart 48
+lib/src/ci/ci_scaffold.dart 137
 lib/src/cli/app_command.dart 55
 lib/src/cli/catalog_command.dart 6
 lib/src/cli/exit_protocol.dart 3
@@ -15,6 +16,7 @@ lib/src/cli/proof_header_skew.dart 21
 lib/src/cli/zfa_cli.dart 0
 lib/src/cli/zfa_command.dart 35
 lib/src/cli/zfa_runner.dart 31
+lib/src/commands/ci_health.dart 88
 lib/src/commands/migrate_command.dart 10
 lib/src/commands/test_command.dart 15
 lib/src/core/ast/append_executor.dart 0
