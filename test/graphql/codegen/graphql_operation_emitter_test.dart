@@ -283,6 +283,17 @@ type Product implements Node { id: ID!, title: String! }
     expect(code, contains('String get title;'));
   });
 
+  test('a rewritten getter keeps its GraphQL name on the wire', () {
+    final code = emitForSchema(r'''
+type Query { product: Product }
+type Product { in: String, title: String }
+''', r'query Q($in: String) { product { in title } }');
+
+    expect(code, contains(r"@ZorphyField(wireName: 'in')"));
+    expect(code, contains(r'String? get in$;'));
+    expect(code, isNot(contains("ZorphyField(wireName: 'title')")));
+  });
+
   test('merges duplicate response keys instead of keeping the first', () {
     final code = emitForSchema(r'''
 type Query { product: Product }

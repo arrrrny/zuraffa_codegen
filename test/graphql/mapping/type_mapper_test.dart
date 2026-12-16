@@ -259,12 +259,19 @@ void main() {
   group('static name mappings', () {
     test('fieldName delegates to DartTypeNamer', () {
       expect(TypeMapper.fieldName('order_items'), 'orderItems');
-      expect(TypeMapper.fieldName('class'), r'_$class');
+      expect(TypeMapper.fieldName('class'), r'class$');
     });
 
     test('className delegates to DartTypeNamer', () {
       expect(TypeMapper.className('product'), 'Product');
       expect(TypeMapper.className('string'), r'String$');
+    });
+
+    test('wireName names the GraphQL key a rewritten Dart name escaped', () {
+      expect(TypeMapper.wireName('in'), 'in');
+      expect(TypeMapper.wireName('order_items'), 'order_items');
+      expect(TypeMapper.wireName('productId'), isNull);
+      expect(TypeMapper.wireName('name'), isNull);
     });
 
     test('enumValue lowercases SCREAMING_SNAKE_CASE to camelCase', () {

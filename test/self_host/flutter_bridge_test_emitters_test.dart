@@ -1,0 +1,63 @@
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
+import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+
+/// The bridge test-library emitters, asserted through the library
+/// `flutter_bridge_test_emitters.dart` is a part of: a part is not importable
+/// on its own.
+void main() {
+  String emit(String widgetClass) => CodeBuilderFactory.emit(
+    flutterBridgeTestLibrary(WidgetBridgeDescriptor(widgetClass: widgetClass)),
+  );
+
+  group('bridge test emitters', () {
+    test('every bridge gets its barrel contract test', () {
+      final source = emit('ZfaPlatformMenuBar');
+      expect(
+        source,
+        contains(
+          "test('ZfaPlatformMenuBar is exported from the zuraffa_flutter barrel'",
+        ),
+      );
+      expect(source, contains('const Type bridge = ZfaPlatformMenuBar;'));
+      expect(
+        source,
+        contains("import 'package:flutter_test/flutter_test.dart';"),
+      );
+    });
+
+    test('a widgets bridge imports the widgets library', () {
+      expect(
+        emit('ZfaSignalBuilder'),
+        contains("import 'package:flutter/widgets.dart';"),
+      );
+    });
+
+    test('a non-widgets bridge does not import the widgets library', () {
+      expect(
+        emit('ZfaPlatformMenuBar'),
+        isNot(contains("import 'package:flutter/widgets.dart';")),
+      );
+    });
+
+    test('only the bridges with a Flutter constructor get a mount test', () {
+      expect(
+        emit('ZfaSignalBuilder'),
+        contains(
+          "testWidgets('ZfaSignalBuilder rebuilds when its signal changes'",
+        ),
+      );
+      expect(emit('ZfaPlatformMenuBar'), isNot(contains('testWidgets(')));
+    });
+
+    test('the app runner imports dart:async for its boot Completer', () {
+      final source = emit('ZuraffaAppRunner');
+      expect(source, contains("import 'dart:async';"));
+      expect(
+        source,
+        contains('Completer<Result<ZuraffaBootstrap, AppFailure>>'),
+      );
+    });
+  });
+}

@@ -56,6 +56,7 @@ class GraphqlEntityEmitter {
           if (!field.isDeprecated)
             _Member(
               name: TypeMapper.fieldName(field.name),
+              wireName: TypeMapper.wireName(field.name),
               dartType: _dartType(field.type),
             ),
       ],
@@ -76,6 +77,7 @@ class GraphqlEntityEmitter {
       for (final field in type.inputFields)
         _Member(
           name: TypeMapper.fieldName(field.name),
+          wireName: TypeMapper.wireName(field.name),
           dartType: _dartType(field.type),
         ),
     ],
@@ -114,7 +116,13 @@ class GraphqlEntityEmitter {
                     (m) => m
                       ..name = member.name
                       ..type = MethodType.getter
-                      ..returns = refer(member.dartType),
+                      ..returns = refer(member.dartType)
+                      ..annotations.addAll([
+                        if (member.wireName case final String wireName)
+                          SpecLibrary.zorphyField().call([], {
+                            'wireName': literalString(wireName),
+                          }),
+                      ]),
                   ),
               ]),
           ),
@@ -148,10 +156,12 @@ class GraphqlEntityEmitter {
   }
 }
 
-/// One emitted contract member: its Dart name and Dart type.
+/// One emitted contract member: its Dart name, Dart type and, when the Dart
+/// name was rewritten, the GraphQL wire name it must keep.
 class _Member {
-  const _Member({required this.name, required this.dartType});
+  const _Member({required this.name, required this.dartType, this.wireName});
 
   final String name;
   final String dartType;
+  final String? wireName;
 }
