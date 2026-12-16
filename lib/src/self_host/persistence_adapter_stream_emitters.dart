@@ -1,12 +1,78 @@
-/// The adapter stream emitters: watch, notify, dispose, load, decode-all and persist (split out of `PersistenceFactory`).
+/// The adapter read and stream emitters: `query`, `_snapshot`, `watch`,
+/// `watchQuery`, `_notify`, `dispose`, `load` and `_decodeAll`, plus the
+/// `_persist` entrypoint the mutators order (split out of `PersistenceFactory`).
+///
+/// The `_persist` body — including its store-key preflight — lives beside the
+/// serialized chain that calls it, in
+/// `persistence_adapter_mutation_emitters.dart`.
 library;
 
 import 'package:code_builder/code_builder.dart';
 
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_emitters.dart';
+import 'package:zuraffa_codegen/src/self_host/persistence_adapter_mutation_emitters.dart';
 
 extension PersistenceAdapterStreamEmitters on PersistenceFactory {
+  /// The `ZfaQuery` translation surface (issue #192): the adapter exposes the
+  /// store's typed query, so a consumer translates its predicate through the
+  /// same generated `<Entity>Fields` descriptors instead of hand-filtering.
+  Method queryMethod() => Method(
+    (m) => m
+      ..name = 'query'
+      ..docs.add(
+        '/// A typed query over this adapter\'s entity type. The optional [where] '
+        'predicate is translated into the store\'s `ZfaQuery`, so filtering and '
+        'ordering run through the generated field descriptors.',
+      )
+      ..returns = refer('ZfaQuery<T>', zuraffaCoreUrl)
+      ..optionalParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'where'
+            ..named = true
+            ..type = refer('ZorphyFilter<T>?', zorphyAnnotationUrl),
+        ),
+      )
+      ..body = Code(
+        'final base = _store.query<T>(_descriptor);\n'
+        'return where == null ? base : base.where(where);',
+      ),
+  );
+
+  /// The current snapshot [watch] emits — the same translation [query] gives.
+  Method snapshotMethod() => Method(
+    (m) => m
+      ..name = '_snapshot'
+      ..returns = refer('List<T>')
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'where'
+            ..type = refer('ZorphyFilter<T>?', zorphyAnnotationUrl),
+        ),
+      )
+      ..body = Code('return query(where: where).all();'),
+  );
+
+  /// The reactive `watch` surface (issue #192): the current snapshot on listen,
+  /// then a fresh one after every mutation this adapter performs.
+  ///
+  /// The snapshot is emitted from [StreamController.onListen] of a per-listen
+  /// controller, never from an `async*` body: an `async*` body suspends at its
+  /// `yield` with no subscriber on [_changes], and a broadcast controller
+  /// discards an `add()` nobody is listening for — so a mutation landing
+  /// between the first snapshot and the subscription was silently dropped
+  /// (review #193). `onListen` runs before the consumer receives anything, so
+  /// no mutation can fall in that gap.
+  ///
+  /// [_changes] is a *synchronous* broadcast controller: the snapshot is taken
+  /// when the mutation notifies, not when the async delivery runs later. With
+  /// async delivery an `upsert` followed by a `delete` before the event loop
+  /// drained re-read the post-delete store for both events, so the watcher
+  /// never saw the upserted entity (issue #401, kernel conformance suite).
+  ///
+  /// The synchronous notify means a listener runs inside the mutation call,
   /// so its snapshot is isolated: a throwing caller-supplied filter (or a
   /// failing store read) surfaces on the watcher's own stream via
   /// `addError`, never as the mutation's `Result.err` or an unhandled throw
@@ -330,43 +396,11 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
       ),
   );
 
-  /// The real write path (issue #192): the entity is serialized through the
-  /// descriptor's wire codec and handed to the mechanism's rows driver, so an
-  /// `upsert` that reported success survives the process.
+  /// The `_persist` entrypoint every mechanism-backed mutator calls.
   ///
-  /// The key is preflighted through the store's own canonicalization
-  /// (`zfaPrincipalKeyDigest`) before it is handed to the driver: the store
-  /// buckets a row by that digest and refuses a kind with no canonical form,
-  /// so a row written first would survive the refusal, unreadable forever.
-  Method persistMethod(PersistenceMechanism mechanism) => Method(
-    (m) => m
-      ..name = '_persist'
-      ..returns = refer('Future<void>')
-      ..modifier = MethodModifier.async
-      ..requiredParameters.add(
-        Parameter(
-          (p) => p
-            ..name = 'entity'
-            ..type = refer('T'),
-        ),
-      )
-      ..docs.add('/// Persists [entity] through the mechanism\'s rows driver.')
-      ..body = Code(switch (mechanism) {
-        PersistenceMechanism.sqlite || PersistenceMechanism.fileWal =>
-          'final key = _descriptor.zfaPrincipalKeyOf(entity);\n'
-              '// The store buckets by this digest and refuses a key kind it has\n'
-              '// no canonical form for, so refuse it before the row is written:\n'
-              '// a persisted row under such a key can never be read back.\n'
-              'zfaPrincipalKeyDigest(_descriptor, key);\n'
-              'await _rows.put(\n'
-              '  _descriptor.typeName,\n'
-              '  key,\n'
-              '  _descriptor.toWire(entity),\n'
-              ');',
-        PersistenceMechanism.inMemory => 'await Future<void>.value();',
-      }),
-  );
-
-  /// Emits `lib/src/persistence/persistent_rows.dart` (issue #192): the
-  /// mechanism-neutral rows seam the three persistent adapters write through,
+  /// The rows write and its store-key preflight are
+  /// [PersistenceAdapterMutationEmitters.persistWriteMethod], beside the
+  /// chain that orders them; this keeps the write path one import.
+  Method persistMethod(PersistenceMechanism mechanism) =>
+      persistWriteMethod(mechanism);
 }

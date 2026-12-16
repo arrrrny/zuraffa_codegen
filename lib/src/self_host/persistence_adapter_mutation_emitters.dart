@@ -1,4 +1,13 @@
-/// The adapter mutation emitters: delete, batch, flush, query and snapshot (split out of `PersistenceFactory`).
+/// The adapter mutation emitters: the serialized write chain — `upsert`,
+/// `patch`, the rows write with its store-key preflight, the per-key and bulk
+/// chains those ride, and the `delete` / `batch` / `flush` arms (split out of
+/// `PersistenceFactory`).
+///
+/// The adapter class and its read surface stay in
+/// `persistence_adapter_emitters.dart`. Every durable write here is ordered
+/// through [_serialized] or [_serializedAll]; `_flush` is the one member that
+/// does not ride a chain of its own, because a `batch` runs it inside that
+/// section.
 library;
 
 import 'package:code_builder/code_builder.dart';
@@ -7,6 +16,329 @@ import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_emitters.dart';
 
 extension PersistenceAdapterMutationEmitters on PersistenceFactory {
+  Method upsertWriteMethod(PersistenceMechanism mechanism) => Method(
+    (m) => m
+      ..name = 'upsert'
+      ..returns = refer('Future<Result<T, AppFailure>>', zuraffaCoreUrl)
+      ..annotations.add(refer('override'))
+      ..modifier = MethodModifier.async
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'entity'
+            ..type = refer('T'),
+        ),
+      )
+      ..body = Code(
+        'try {\n'
+        '${mechanism == PersistenceMechanism.inMemory ? _inMemoryUpsertBlock : _persistentUpsertBlock}'
+        '} on Object catch (error, stackTrace) {\n'
+        '  return Result<T, AppFailure>.err(\n'
+        '    AppFailure.storage(\n'
+        '      message: \'upsert failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+        '      code: \'store.upsert.unsupported\',\n'
+        '    ),\n'
+        '  );\n'
+        '}',
+      ),
+  );
+
+  /// The `upsert` write of the in-memory adapter: no durable write to order
+  /// against, so the store mutation is the whole body.
+  static const String _inMemoryUpsertBlock =
+      '  _store.upsert<T>(_descriptor, entity);\n'
+      '  _notify();\n'
+      '  return Result<T, AppFailure>.ok(entity);\n';
+
+  /// The `upsert` write of a mechanism-backed adapter: persist first, then
+  /// publish, with the whole section serialized per principal key so a newer
+  /// mutation of the same key cannot land between the two.
+  static const String _persistentUpsertBlock =
+      '  return await _serialized(\n'
+      '    _descriptor.zfaPrincipalKeyOf(entity),\n'
+      '    () async {\n'
+      '      await _persist(entity);\n'
+      '      _store.upsert<T>(_descriptor, entity);\n'
+      '      _notify();\n'
+      '      return Result<T, AppFailure>.ok(entity);\n'
+      '    },\n'
+      '  );\n';
+
+  /// The `patch` arm of [emitAdapter].
+  ///
+  /// A mechanism-backed adapter never publishes a patch before its durable
+  /// write succeeds: the patched entity is computed from the pre-image, the
+  /// row is persisted, and only then does the store apply the patch and
+  /// notify. A refused durable write therefore leaves the in-memory value
+  /// exactly as a newer successful mutation left it, with no stale pre-image
+  /// to restore over it. The read-persist-publish section is serialized per
+  /// principal key ([serializedMethod]), so a concurrent mutation of the
+  /// same key cannot land in the middle of it.
+  ///
+  /// Every arm answers a typed `Result`, never an unhandled throw out of a
+  /// method declared `Future<Result<T, AppFailure>>`.
+  Method patchWriteMethod(PersistenceMechanism mechanism) => Method(
+    (m) => m
+      ..name = 'patch'
+      ..returns = refer('Future<Result<T, AppFailure>>', zuraffaCoreUrl)
+      ..annotations.add(refer('override'))
+      ..modifier = MethodModifier.async
+      ..requiredParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'key'
+            ..type = refer('Object'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'patch'
+            ..type = refer('ZorphyPatch<T>', zorphyAnnotationUrl),
+        ),
+      ])
+      ..body = Code(switch (mechanism) {
+        PersistenceMechanism.inMemory =>
+          'final T? next;\n'
+              'try {\n'
+              '  next = _store.patch<T>(_descriptor, key, patch);\n'
+              '} on Object catch (error, stackTrace) {\n'
+              '  return Result<T, AppFailure>.err(\n'
+              '    AppFailure.storage(\n'
+              '      message: \'patch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+              '      code: \'store.patch.invalid\',\n'
+              '    ),\n'
+              '  );\n'
+              '}\n'
+              'if (next == null) {\n'
+              '  return Result<T, AppFailure>.err(\n'
+              '    AppFailure.notFound(\n'
+              '      message: \'No \${_descriptor.typeName} is stored under "\$key"\',\n'
+              '      code: \'store.missing\',\n'
+              '    ),\n'
+              '  );\n'
+              '}\n'
+              '_notify();\n'
+              'return Result<T, AppFailure>.ok(next);',
+        PersistenceMechanism.sqlite || PersistenceMechanism.fileWal =>
+          'try {\n'
+              '  return await _serialized(key, () async {\n'
+              '    final T? previous = _store.read<T>(_descriptor, key);\n'
+              '    if (previous == null) {\n'
+              '      return Result<T, AppFailure>.err(\n'
+              '        AppFailure.notFound(\n'
+              '          message: \'No \${_descriptor.typeName} is stored under "\$key"\',\n'
+              '          code: \'store.missing\',\n'
+              '        ),\n'
+              '      );\n'
+              '    }\n'
+              '    final T next;\n'
+              '    try {\n'
+              '      next = _descriptor.applyPatch(previous, patch);\n'
+              '    } on Object catch (error, stackTrace) {\n'
+              '      return Result<T, AppFailure>.err(\n'
+              '        AppFailure.storage(\n'
+              '          message: \'patch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+              '          code: \'store.patch.invalid\',\n'
+              '        ),\n'
+              '      );\n'
+              '    }\n'
+              '    try {\n'
+              '      await _persist(next);\n'
+              '    } on Object catch (error, stackTrace) {\n'
+              '      // Nothing was published: the store still holds whatever the\n'
+              '      // last successful mutation left, so there is no pre-image to\n'
+              '      // restore over a newer write.\n'
+              '      return Result<T, AppFailure>.err(\n'
+              '        AppFailure.storage(\n'
+              '          message: \'patch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+              '          code: \'store.patch.failed\',\n'
+              '        ),\n'
+              '      );\n'
+              '    }\n'
+              '    final T? published;\n'
+              '    try {\n'
+              '      published = _store.patch<T>(_descriptor, key, patch);\n'
+              '    } on Object catch (error, stackTrace) {\n'
+              '      // The durable row is already committed: reconcile it to the\n'
+              '      // mirror instead of leaving disk ahead of RAM.\n'
+              '      await _reconcilePatch(key, next);\n'
+              '      return Result<T, AppFailure>.err(\n'
+              '        AppFailure.storage(\n'
+              '          message: \'patch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+              '          code: \'store.patch.invalid\',\n'
+              '        ),\n'
+              '      );\n'
+              '    }\n'
+              '    if (published == null) {\n'
+              '      // The mirror no longer holds the entity: drop the row this\n'
+              '      // patch just wrote rather than leave an entity on disk that\n'
+              '      // the mirror lost.\n'
+              '      await _reconcilePatch(key, next);\n'
+              '      return Result<T, AppFailure>.err(\n'
+              '        AppFailure.notFound(\n'
+              '          message: \'No \${_descriptor.typeName} is stored under "\$key"\',\n'
+              '          code: \'store.missing\',\n'
+              '        ),\n'
+              '      );\n'
+              '    }\n'
+              '    if (published != next) {\n'
+              '      // The mirror moved under the durable write (a bulk mutation\n'
+              '      // landed): make the row agree with what was published, never\n'
+              '      // report [next] as a success.\n'
+              '      await _persist(published);\n'
+              '    }\n'
+              '    _notify();\n'
+              '    return Result<T, AppFailure>.ok(published);\n'
+              '  });\n'
+              '} on Object catch (error, stackTrace) {\n'
+              '  return Result<T, AppFailure>.err(\n'
+              '    AppFailure.storage(\n'
+              '      message: \'patch failed: \${AppFailure.from(error, stackTrace).message}\',\n'
+              '      code: \'store.patch.invalid\',\n'
+              '    ),\n'
+              '  );\n'
+              '}',
+      }),
+  );
+
+  /// The per-key mutation chain every mechanism-backed mutator of a key
+  /// (`upsert`, `patch`, `compareAndSet`, `delete`) runs through.
+  ///
+  /// A durable write suspends, and a mutation that suspends can be overtaken
+  /// by a newer one for the same key: the older write then publishes over the
+  /// newer value. Chaining per principal key keeps each key's mutations in
+  /// issue order without serializing unrelated keys; a bulk mutation is
+  /// ordered through [_serializedAll] instead.
+  Method serializedMethod() => Method(
+    (m) => m
+      ..name = '_serialized'
+      ..returns = refer('Future<R>')
+      ..types.add(refer('R'))
+      ..docs.add(
+        '/// Runs [body] after every mutation already issued for [key] (and\n'
+        '/// every bulk mutation) settled. A mutation issued on a disposed\n'
+        '/// adapter is refused.\n',
+      )
+      ..requiredParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'key'
+            ..type = refer('Object'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'body'
+            ..type = refer('Future<R> Function()'),
+        ),
+      ])
+      ..body = Code(
+        'if (_disposed) {\n'
+        '  throw StateError(\'the adapter is disposed\');\n'
+        '}\n'
+        'final String identity;\n'
+        'try {\n'
+        '  identity = zfaPrincipalKeyDigest(_descriptor, key);\n'
+        '} on Object {\n'
+        '  // An unaddressable key: [body] refuses it exactly as before, and no\n'
+        '  // mutation of it can ever be durable, so there is nothing to order.\n'
+        '  return body();\n'
+        '}\n'
+        'final previous = Future.wait<void>(<Future<void>>[\n'
+        '  _mutations[identity] ?? Future<void>.value(),\n'
+        '  _barrier,\n'
+        ']);\n'
+        'final result = previous.then((_) => body());\n'
+        'final tail = result.then<void>((_) {}, onError: (Object _) {});\n'
+        '_mutations[identity] = tail;\n'
+        'unawaited(tail.whenComplete(() {\n'
+        '  if (identical(_mutations[identity], tail)) {\n'
+        '    _mutations.remove(identity);\n'
+        '  }\n'
+        '}));\n'
+        'return result;',
+      ),
+  );
+
+  /// The bulk mutation chain `batch` and `load` run through.
+  ///
+  /// They touch an arbitrary set of keys (a batch) or the whole mirror (a
+  /// load), so a per-key chain cannot order them: they wait for every
+  /// mutation already issued, and every later mutation waits for them.
+  Method serializedAllMethod() => Method(
+    (m) => m
+      ..name = '_serializedAll'
+      ..returns = refer('Future<R>')
+      ..types.add(refer('R'))
+      ..docs.add(
+        '/// Runs [body] after every mutation already issued settled, and\n'
+        '/// holds later mutations until it does.\n',
+      )
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'body'
+            ..type = refer('Future<R> Function()'),
+        ),
+      )
+      ..body = Code(
+        'if (_disposed) {\n'
+        '  throw StateError(\'the adapter is disposed\');\n'
+        '}\n'
+        'final previous = Future.wait<void>(<Future<void>>[\n'
+        '  _barrier,\n'
+        '  ..._mutations.values,\n'
+        ']);\n'
+        'final result = previous.then((_) => body());\n'
+        'final tail = result.then<void>((_) {}, onError: (Object _) {});\n'
+        '_barrier = tail;\n'
+        'unawaited(tail.whenComplete(() {\n'
+        '  if (identical(_barrier, tail)) {\n'
+        '    _barrier = Future<void>.value();\n'
+        '  }\n'
+        '}));\n'
+        'return result;',
+      ),
+  );
+
+  /// The real write path (issue #192): the entity is serialized through the
+  /// descriptor's wire codec and handed to the mechanism's rows driver, so an
+  /// `upsert` that reported success survives the process.
+  ///
+  /// The key is preflighted through the store's own canonicalization
+  /// (`zfaPrincipalKeyDigest`) before it is handed to the driver: the store
+  /// buckets a row by that digest and refuses a kind with no canonical form,
+  /// so a row written first would survive the refusal, unreadable forever.
+  Method persistWriteMethod(PersistenceMechanism mechanism) => Method(
+    (m) => m
+      ..name = '_persist'
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'entity'
+            ..type = refer('T'),
+        ),
+      )
+      ..docs.add('/// Persists [entity] through the mechanism\'s rows driver.')
+      ..body = Code(switch (mechanism) {
+        PersistenceMechanism.sqlite || PersistenceMechanism.fileWal =>
+          'final key = _descriptor.zfaPrincipalKeyOf(entity);\n'
+              '// The store buckets by this digest and refuses a key kind it has\n'
+              '// no canonical form for, so refuse it before the row is written:\n'
+              '// a persisted row under such a key can never be read back.\n'
+              'zfaPrincipalKeyDigest(_descriptor, key);\n'
+              'await _rows.put(\n'
+              '  _descriptor.typeName,\n'
+              '  key,\n'
+              '  _descriptor.toWire(entity),\n'
+              ');',
+        PersistenceMechanism.inMemory => 'await Future<void>.value();',
+      }),
+  );
+
+  /// The `delete` arm of [emitAdapter].
+  ///
+  /// The in-memory arm notifies *after* the removal and wraps it, like the
   /// mechanism-backed arm below (review #193): a watcher woken before the
   /// removal re-reads the pre-delete state and emits the entity that is about
   /// to disappear, and an unwrapped `_store.delete` escape is an unhandled
@@ -203,64 +535,4 @@ extension PersistenceAdapterMutationEmitters on PersistenceFactory {
         '}',
       ),
   );
-
-  /// The `ZfaQuery` translation surface (issue #192): the adapter exposes the
-  /// store's typed query, so a consumer translates its predicate through the
-  /// same generated `<Entity>Fields` descriptors instead of hand-filtering.
-  Method queryMethod() => Method(
-    (m) => m
-      ..name = 'query'
-      ..docs.add(
-        '/// A typed query over this adapter\'s entity type. The optional [where] '
-        'predicate is translated into the store\'s `ZfaQuery`, so filtering and '
-        'ordering run through the generated field descriptors.',
-      )
-      ..returns = refer('ZfaQuery<T>', zuraffaCoreUrl)
-      ..optionalParameters.add(
-        Parameter(
-          (p) => p
-            ..name = 'where'
-            ..named = true
-            ..type = refer('ZorphyFilter<T>?', zorphyAnnotationUrl),
-        ),
-      )
-      ..body = Code(
-        'final base = _store.query<T>(_descriptor);\n'
-        'return where == null ? base : base.where(where);',
-      ),
-  );
-
-  /// The current snapshot [watch] emits — the same translation [query] gives.
-  Method snapshotMethod() => Method(
-    (m) => m
-      ..name = '_snapshot'
-      ..returns = refer('List<T>')
-      ..requiredParameters.add(
-        Parameter(
-          (p) => p
-            ..name = 'where'
-            ..type = refer('ZorphyFilter<T>?', zorphyAnnotationUrl),
-        ),
-      )
-      ..body = Code('return query(where: where).all();'),
-  );
-
-  /// The reactive `watch` surface (issue #192): the current snapshot on listen,
-  /// then a fresh one after every mutation this adapter performs.
-  ///
-  /// The snapshot is emitted from [StreamController.onListen] of a per-listen
-  /// controller, never from an `async*` body: an `async*` body suspends at its
-  /// `yield` with no subscriber on [_changes], and a broadcast controller
-  /// discards an `add()` nobody is listening for — so a mutation landing
-  /// between the first snapshot and the subscription was silently dropped
-  /// (review #193). `onListen` runs before the consumer receives anything, so
-  /// no mutation can fall in that gap.
-  ///
-  /// [_changes] is a *synchronous* broadcast controller: the snapshot is taken
-  /// when the mutation notifies, not when the async delivery runs later. With
-  /// async delivery an `upsert` followed by a `delete` before the event loop
-  /// drained re-read the post-delete store for both events, so the watcher
-  /// never saw the upserted entity (issue #401, kernel conformance suite).
-  ///
-  /// The synchronous notify means a listener runs inside the mutation call,
 }
