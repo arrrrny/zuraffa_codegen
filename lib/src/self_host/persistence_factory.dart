@@ -189,6 +189,17 @@ final class PersistenceFactory {
                     'StreamController<Object?>.broadcast(sync: true)',
                   ),
               ),
+              Field(
+                (f) => f
+                  ..name = '_watches'
+                  ..modifier = FieldModifier.final$
+                  ..type = refer(
+                    'Map<StreamController<List<T>>, void Function()?>',
+                  )
+                  ..assignment = Code(
+                    '<StreamController<List<T>>, void Function()?>{}',
+                  ),
+              ),
             ])
             ..constructors.add(
               Constructor(
@@ -482,7 +493,7 @@ final class PersistenceFactory {
         'final String keyDigest;\n'
         'try {\n'
         '  keyDigest = zfaPrincipalKeyDigest(_descriptor, key);\n'
-        '  current = _store.read<T>(_descriptor, key);\n'
+        '  current = zfaUntracked(() => _store.read<T>(_descriptor, key));\n'
         '} on Object catch (error, stackTrace) {\n'
         '  return Result<T?, AppFailure>.err(\n'
         '    AppFailure.storage(\n'
@@ -498,25 +509,25 @@ final class PersistenceFactory {
         '    return Result<T?, AppFailure>.ok(null);\n'
         '  }\n'
         '  replacement = next(current);\n'
+        '  if (keyDigest !=\n'
+        '      zfaPrincipalKeyDigest(\n'
+        '        _descriptor,\n'
+        '        _descriptor.zfaPrincipalKeyOf(replacement),\n'
+        '      )) {\n'
+        '    return Result<T?, AppFailure>.err(\n'
+        '      AppFailure.storage(\n'
+        '        message: '
+        "'compareAndSet under \"\$key\" built a \${_descriptor.typeName} keyed elsewhere',\n"
+        "        code: 'store.cas.key',\n"
+        '      ),\n'
+        '    );\n'
+        '  }\n'
         '} on Object catch (error, stackTrace) {\n'
         '  return Result<T?, AppFailure>.err(\n'
         '    AppFailure.storage(\n'
         '      message: '
         "'compareAndSet failed: \${AppFailure.from(error, stackTrace).message}',\n"
         "      code: 'store.cas.invalid',\n"
-        '    ),\n'
-        '  );\n'
-        '}\n'
-        'if (keyDigest !=\n'
-        '    zfaPrincipalKeyDigest(\n'
-        '      _descriptor,\n'
-        '      _descriptor.zfaPrincipalKeyOf(replacement),\n'
-        '    )) {\n'
-        '  return Result<T?, AppFailure>.err(\n'
-        '    AppFailure.storage(\n'
-        '      message: '
-        "'compareAndSet under \"\$key\" built a \${_descriptor.typeName} keyed elsewhere',\n"
-        "      code: 'store.cas.key',\n"
         '    ),\n'
         '  );\n'
         '}\n'
@@ -930,18 +941,27 @@ final class PersistenceFactory {
         'controller = StreamController<List<T>>(\n'
         '  onListen: () {\n'
         '    if (_changes.isClosed) {\n'
-        '      controller.close();\n'
+        '      unawaited(controller.close());\n'
         '      return;\n'
         '    }\n'
         '    watch = _store.watchQuery(query);\n'
         '    stop = _store.onChange(schedule);\n'
+        '    _watches[controller] = detach;\n'
         '    emit();\n'
         '  },\n'
         '  onResume: () {\n'
         '    if (pending) emit();\n'
         '  },\n'
-        '  onCancel: detach,\n'
+        '  onCancel: () {\n'
+        '    _watches.remove(controller);\n'
+        '    detach();\n'
+        '  },\n'
         ');\n'
+        'if (_changes.isClosed) {\n'
+        '  unawaited(controller.close());\n'
+        '} else {\n'
+        '  _watches[controller] = null;\n'
+        '}\n'
         'return controller.stream;',
       ),
   );
@@ -963,14 +983,31 @@ final class PersistenceFactory {
   /// The one method a container needs to release an adapter's mutation stream
   /// (review #193): without it a scoped adapter keeps the feeding half of every
   /// watcher it ever served reachable for as long as the adapter lives.
+  ///
+  /// Every live `watchQuery` controller is completed too, and its store
+  /// listener released (closing a controller does not invoke `onCancel`): a
+  /// listener awaiting the next window would otherwise wait forever on an
+  /// adapter that is gone. A paused subscription defers its done event, so the
+  /// closes are bounded instead of awaited one by one.
   Method _disposeMethod() => Method(
     (m) => m
       ..name = 'dispose'
       ..docs.add(
-        '/// Closes the mutation stream; a disposed adapter serves no watchers.',
+        '/// Closes the mutation stream and completes every live watchQuery\n'
+        '/// stream; a disposed adapter serves no watchers.',
       )
       ..returns = refer('Future<void>')
-      ..body = Code('return _changes.close();'),
+      ..modifier = MethodModifier.async
+      ..body = Code(
+        'final watches = <StreamController<List<T>>>[..._watches.keys];\n'
+        'for (final controller in watches) {\n'
+        '  _watches.remove(controller)?.call();\n'
+        '}\n'
+        'await Future.wait<void>(<Future<void>>[\n'
+        '  for (final controller in watches) controller.close(),\n'
+        ']).timeout(const Duration(seconds: 1), onTimeout: () => const <void>[]);\n'
+        'await _changes.close();',
+      ),
   );
 
   /// The real hydration path (issue #192): the rows the mechanism's driver

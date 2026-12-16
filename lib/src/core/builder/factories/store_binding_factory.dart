@@ -703,8 +703,12 @@ abstract final class StoreBindingFactory {
 
   /// The `compareAndSet` method: the adapter's one atomic conditional write.
   ///
-  /// The predicate and the builder run inside the adapter's atomic section, so
-  /// two processes or isolates racing on one key can never both win. Only a
+  /// The predicate and the builder run inside the adapter's atomic section,
+  /// which is atomic per isolate: racing calls in one process serialize on the
+  /// event loop and never both win. The durable adapters mirror the write
+  /// after the swap (an in-process read/check/upsert, then a persist), so the
+  /// kernel's cross-process guarantee is NOT yet delivered there
+  /// (zuraffa_storage#18) and the emitted doc must not promise it. Only a
   /// written replacement wakes the watchers: a refused swap answers `Ok(null)`
   /// and changed nothing.
   ///
@@ -722,6 +726,15 @@ abstract final class StoreBindingFactory {
         ..returns = ZfaReferences.future(ZfaReferences.result('$entityType?'))
         ..modifier = MethodModifier.async
         ..annotations.add(refer('override'))
+        ..docs.add(
+          '/// Atomically swaps the row under [id] when [predicate] accepts it.\n'
+          '///\n'
+          '/// A local mutation: the swap is NOT enqueued on the sync outbox\n'
+          '/// (the pre-image is only observable inside the adapter\'s atomic\n'
+          '/// section), so it does not propagate to a remote. Durable\n'
+          '/// adapters are atomic per process, not across processes\n'
+          '/// (zuraffa_storage#18).',
+        )
         ..requiredParameters.addAll([
           Parameter(
             (p) => p

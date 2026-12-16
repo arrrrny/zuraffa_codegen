@@ -119,6 +119,9 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
   final StreamController<Object?> _changes =
       StreamController<Object?>.broadcast(sync: true);
 
+  final Map<StreamController<List<T>>, void Function()?> _watches =
+      <StreamController<List<T>>, void Function()?>{};
+
   @override
   ZorphyEntityDescriptor<T> get descriptor {
     return _descriptor;
@@ -215,7 +218,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
     final String keyDigest;
     try {
       keyDigest = zfaPrincipalKeyDigest(_descriptor, key);
-      current = _store.read<T>(_descriptor, key);
+      current = zfaUntracked(() => _store.read<T>(_descriptor, key));
     } on Object catch (error, stackTrace) {
       return Result<T?, AppFailure>.err(
         AppFailure.storage(
@@ -231,25 +234,25 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         return Result<T?, AppFailure>.ok(null);
       }
       replacement = next(current);
+      if (keyDigest !=
+          zfaPrincipalKeyDigest(
+            _descriptor,
+            _descriptor.zfaPrincipalKeyOf(replacement),
+          )) {
+        return Result<T?, AppFailure>.err(
+          AppFailure.storage(
+            message:
+                'compareAndSet under "$key" built a ${_descriptor.typeName} keyed elsewhere',
+            code: 'store.cas.key',
+          ),
+        );
+      }
     } on Object catch (error, stackTrace) {
       return Result<T?, AppFailure>.err(
         AppFailure.storage(
           message:
               'compareAndSet failed: ${AppFailure.from(error, stackTrace).message}',
           code: 'store.cas.invalid',
-        ),
-      );
-    }
-    if (keyDigest !=
-        zfaPrincipalKeyDigest(
-          _descriptor,
-          _descriptor.zfaPrincipalKeyOf(replacement),
-        )) {
-      return Result<T?, AppFailure>.err(
-        AppFailure.storage(
-          message:
-              'compareAndSet under "$key" built a ${_descriptor.typeName} keyed elsewhere',
-          code: 'store.cas.key',
         ),
       );
     }
@@ -408,24 +411,41 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
     controller = StreamController<List<T>>(
       onListen: () {
         if (_changes.isClosed) {
-          controller.close();
+          unawaited(controller.close());
           return;
         }
         watch = _store.watchQuery(query);
         stop = _store.onChange(schedule);
+        _watches[controller] = detach;
         emit();
       },
       onResume: () {
         if (pending) emit();
       },
-      onCancel: detach,
+      onCancel: () {
+        _watches.remove(controller);
+        detach();
+      },
     );
+    if (_changes.isClosed) {
+      unawaited(controller.close());
+    } else {
+      _watches[controller] = null;
+    }
     return controller.stream;
   }
 
-  /// Closes the mutation stream; a disposed adapter serves no watchers.
-  Future<void> dispose() {
-    return _changes.close();
+  /// Closes the mutation stream and completes every live watchQuery
+  /// stream; a disposed adapter serves no watchers.
+  Future<void> dispose() async {
+    final watches = <StreamController<List<T>>>[..._watches.keys];
+    for (final controller in watches) {
+      _watches.remove(controller)?.call();
+    }
+    await Future.wait<void>(<Future<void>>[
+      for (final controller in watches) controller.close(),
+    ]).timeout(const Duration(seconds: 1), onTimeout: () => const <void>[]);
+    await _changes.close();
   }
 
   void _notify() {

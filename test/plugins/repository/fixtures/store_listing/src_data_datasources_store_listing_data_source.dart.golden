@@ -100,6 +100,13 @@ final class StoreListingDataSource implements ListingRepository {
     }
   }
 
+  /// Atomically swaps the row under [id] when [predicate] accepts it.
+  ///
+  /// A local mutation: the swap is NOT enqueued on the sync outbox
+  /// (the pre-image is only observable inside the adapter's atomic
+  /// section), so it does not propagate to a remote. Durable
+  /// adapters are atomic per process, not across processes
+  /// (zuraffa_storage#18).
   @override
   Future<Result<Listing?, AppFailure>> compareAndSet(
     ListingKey id,
