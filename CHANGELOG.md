@@ -11,6 +11,12 @@
   with repository seams and fakes. The emitters compose into a Vendure slice
   pinned by goldens and compiled against the v8 runtime.
 
+### Changed
+
+- **Adopted the `zorphy` 3.9.3 line.** `zorphy` and `zorphy_annotation` are
+  declared and locked at `^3.9.3`, so the emitted facade pubspec pins
+  `zorphy_annotation: ^3.9.3` instead of `^3.9.1` (zuraffa_codegen#770).
+
 ### Fixed
 
 - **Review findings on #792** (zuraffa_codegen#797): the federated workspace,
