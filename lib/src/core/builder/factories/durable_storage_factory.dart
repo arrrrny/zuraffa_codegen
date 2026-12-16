@@ -371,21 +371,26 @@ try {
       (row) => row['name'] == 'main',
     );
     final actual = main['file']! as String;
-    // The identity of the store is the file, not the spelling of its path:
-    // `PRAGMA database_list` answers the resolved path, and macOS reaches the
-    // temp directory through `/private`, so comparing the raw strings refused
-    // a connection that backed the file it was opened for.
-    final actualPath = File(actual).resolveSymbolicLinksSync();
-    final expectedPath = file.absolute.existsSync()
-        ? file.absolute.resolveSymbolicLinksSync()
-        : file.absolute.path;
-    if (actual.isNotEmpty && actualPath != expectedPath) {
-      throw AppFailure.storage(
-        message:
-            '$className.open refused: the injected connection backs '
-            '\$actual, not \${file.path} --> fix: pass the matching path.',
-        code: 'storage.database_path_mismatch',
-      );
+    // An in-memory connection answers an EMPTY `file`: there is no path to
+    // compare, and resolving `''` throws an untyped FileSystemException, so
+    // the identity check is skipped instead.
+    if (actual.isNotEmpty) {
+      // The identity of the store is the file, not the spelling of its path:
+      // `PRAGMA database_list` answers the resolved path, and macOS reaches
+      // the temp directory through `/private`, so comparing the raw strings
+      // refused a connection that backed the file it was opened for.
+      final actualPath = File(actual).resolveSymbolicLinksSync();
+      final expectedPath = file.absolute.existsSync()
+          ? file.absolute.resolveSymbolicLinksSync()
+          : file.absolute.path;
+      if (actualPath != expectedPath) {
+        throw AppFailure.storage(
+          message:
+              '$className.open refused: the injected connection backs '
+              '\$actual, not \${file.path} --> fix: pass the matching path.',
+          code: 'storage.database_path_mismatch',
+        );
+      }
     }
   }
   final storage = $className._();
