@@ -24,10 +24,11 @@ String emit(
     'giftWrapping': 'bool',
     'engraving': 'String',
   },
-}) => GraphqlCustomFieldsEmitter(typeMapper: TypeMapper())
-    .emit(type, fields, partName: 'product_custom_fields.zorphy.dart')
-    .accept(DartEmitter())
-    .toString();
+}) =>
+    GraphqlCustomFieldsEmitter(typeMapper: TypeMapper())
+        .emit(type, fields, partName: 'product_custom_fields.zorphy.dart')
+        .accept(DartEmitter())
+        .toString();
 
 void main() {
   test('emits a typed @ZorphyValue from the declared custom fields', () {
