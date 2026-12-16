@@ -567,12 +567,26 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         final content = op.content!;
         expect(
           content,
-          contains('_descriptor.zfaPrincipalKeyOf(entity),'),
+          contains('final key = _descriptor.zfaPrincipalKeyOf(entity);'),
           reason: '${op.path} must key the persisted row by the principal key',
         );
         expect(
           content,
-          contains('_descriptor.toWire(entity),'),
+          contains('zfaPrincipalKeyDigest(_descriptor, key);'),
+          reason:
+              '${op.path} must preflight the key through the store\'s own '
+              'canonicalization before the row is written (issue #826)',
+        );
+        expect(
+          content.indexOf('zfaPrincipalKeyDigest(_descriptor, key);'),
+          lessThan(content.indexOf('_rows.put(')),
+          reason:
+              '${op.path} must refuse an unaddressable key BEFORE persisting '
+              'it (issue #826)',
+        );
+        expect(
+          content,
+          contains('_descriptor.toWire(entity)'),
           reason: '${op.path} must serialize the entity through toWire',
         );
         expect(
@@ -584,6 +598,21 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
           content,
           contains('await _persist(next);'),
           reason: '${op.path} must persist the patched entity',
+        );
+        expect(
+          content,
+          contains('_serialized(key, () async {'),
+          reason:
+              '${op.path} must serialize the patch against other mutations of '
+              'the same key (issue #826)',
+        );
+        expect(
+          content,
+          isNot(contains('_store.upsert<T>(_descriptor, previous);')),
+          reason:
+              '${op.path} must never restore a pre-image over a newer write: '
+              'the patch is staged until the durable write succeeds '
+              '(issue #826)',
         );
         expect(
           content,
