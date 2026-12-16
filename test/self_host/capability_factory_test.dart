@@ -376,10 +376,11 @@ final class PersistedSessionProvider implements SessionService {
   /// later one.
   Future<void> _queue = Future<void>.value();
 
-  /// Keys with a queued write that has not settled: [clear]
-  /// tombstones them too, since the snapshot no longer holds
-  /// them.
-  final Set<String> _pendingWrites = <String>{};
+  /// Keys with queued writes that have not settled, and how
+  /// many writes each holds: [clear] tombstones them too,
+  /// since the snapshot no longer holds them. A key leaves
+  /// only when its last queued write settles.
+  final Map<String, int> _pendingWrites = <String, int>{};
 
   /// Tombstones the store rejected, kept independently of the
   /// snapshot: the next [clear] retries them and they cannot
@@ -405,7 +406,7 @@ final class PersistedSessionProvider implements SessionService {
       _tokens[key] = value;
       return;
     }
-    _pendingWrites.add(key);
+    _pendingWrites.update(key, (n) => n + 1, ifAbsent: () => 1);
     final generation = _generation;
     _enqueue(() => _persist(store, key, value, generation));
   }
@@ -415,7 +416,7 @@ final class PersistedSessionProvider implements SessionService {
     final store = _store;
     final keys = <String>{
       ..._tokens.keys,
-      ..._pendingWrites,
+      ..._pendingWrites.keys,
       ..._failedTombstones,
     }.toList();
     _tokens.clear();
@@ -513,7 +514,8 @@ final class PersistedSessionProvider implements SessionService {
   /// successful one; the rejection is recorded for
   /// [takeFailure]. A write a [clear] superseded does not
   /// publish, so a cleared value cannot come back in memory.
-  /// The key leaves [_pendingWrites] either way.
+  /// The write releases its pending count either way, and the
+  /// key stays tracked while a later write for it is queued.
   Future<void> _persist(
     KeyValueStore store,
     String key,
@@ -529,7 +531,12 @@ final class PersistedSessionProvider implements SessionService {
         _tokens[key] = value;
       }
     } finally {
-      _pendingWrites.remove(key);
+      final remaining = (_pendingWrites[key] ?? 1) - 1;
+      if (remaining <= 0) {
+        _pendingWrites.remove(key);
+      } else {
+        _pendingWrites[key] = remaining;
+      }
     }
   }
 
@@ -538,9 +545,9 @@ final class PersistedSessionProvider implements SessionService {
   /// [KeyValueStore] has no delete, so a `null` write is the
   /// tombstone [hydrate] reads as absent. A rejected tombstone
   /// is retained in [_failedTombstones], independently of the
-  /// snapshot that produced it, so the next [clear] retries it
-  /// and a new provider cannot hydrate the value back; the
-  /// failure is recorded for [takeFailure].
+  /// snapshot that produced it, so the next [clear] on this
+  /// provider retries it; the failure is recorded for
+  /// [takeFailure].
   Future<void> _clearStore(KeyValueStore store, List<String> keys) async {
     for (final key in keys) {
       try {

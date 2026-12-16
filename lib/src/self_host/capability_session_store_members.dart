@@ -221,12 +221,13 @@ return 'other';''',
           (f) => f
             ..name = '_pendingWrites'
             ..modifier = FieldModifier.final$
-            ..type = refer('Set<String>')
-            ..assignment = Code('<String>{}')
+            ..type = refer('Map<String, int>')
+            ..assignment = Code('<String, int>{}')
             ..docs.addAll([
-              '/// Keys with a queued write that has not settled: [clear]',
-              '/// tombstones them too, since the snapshot no longer holds',
-              '/// them.',
+              '/// Keys with queued writes that have not settled, and how',
+              '/// many writes each holds: [clear] tombstones them too,',
+              '/// since the snapshot no longer holds them. A key leaves',
+              '/// only when its last queued write settles.',
             ]),
         ),
         Field(
@@ -405,7 +406,12 @@ return 'other';''',
               '    _tokens[key] = value;\n'
               '  }\n'
               '} finally {\n'
-              '  _pendingWrites.remove(key);\n'
+              '  final remaining = (_pendingWrites[key] ?? 1) - 1;\n'
+              '  if (remaining <= 0) {\n'
+              '    _pendingWrites.remove(key);\n'
+              '  } else {\n'
+              '    _pendingWrites[key] = remaining;\n'
+              '  }\n'
               '}',
           returnType: 'Future<void>',
           params: [
@@ -424,7 +430,8 @@ return 'other';''',
             '/// successful one; the rejection is recorded for',
             '/// [takeFailure]. A write a [clear] superseded does not',
             '/// publish, so a cleared value cannot come back in memory.',
-            '/// The key leaves [_pendingWrites] either way.',
+            '/// The write releases its pending count either way, and the',
+            '/// key stays tracked while a later write for it is queued.',
           ],
         ),
         capabilityMethod(
@@ -457,9 +464,9 @@ return 'other';''',
             '/// [KeyValueStore] has no delete, so a `null` write is the',
             '/// tombstone [hydrate] reads as absent. A rejected tombstone',
             '/// is retained in [_failedTombstones], independently of the',
-            '/// snapshot that produced it, so the next [clear] retries it',
-            '/// and a new provider cannot hydrate the value back; the',
-            '/// failure is recorded for [takeFailure].',
+            '/// snapshot that produced it, so the next [clear] on this',
+            '/// provider retries it; the failure is recorded for',
+            '/// [takeFailure].',
           ],
         ),
       ]);

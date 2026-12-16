@@ -292,6 +292,34 @@ Future<void> _failedTombstoneIsRetried() async {
   );
 }
 
+/// A rejected write must not untrack a later queued write of the same key:
+/// clear() still tombstones it, so the cleared value cannot land afterwards.
+Future<void> _rejectedWriteKeepsTheQueuedWriteTracked() async {
+  final store = _ControlledStore()..rejectNextWrite = true;
+  final session = PersistedSessionProvider(<String, Object?>{}, store: store);
+  session.write('token', 'first');
+  session.write('token', 'second');
+  await _turn();
+  session.clear();
+  await _turn();
+  _check(
+    store.writes.length == 1 && store.writes[0].value == 'second',
+    'the queued write did not reach the store after the rejected one',
+  );
+  store.complete(0);
+  await _turn();
+  _check(
+    store.writes.length == 2 && store.writes[1].value == null,
+    'clear() missed a still-queued write: no tombstone was queued for it',
+  );
+  store.complete(1);
+  await _settled(session);
+  _check(
+    store.values['token'] == null,
+    'clear() missed a still-queued write: the store kept the cleared value',
+  );
+}
+
 /// An exception thrown across the store seam is recorded, never left as an
 /// unhandled async error.
 Future<void> _storeExceptionIsRecorded() async {
@@ -335,6 +363,7 @@ Future<void> main() async {
   await _clearCoversPendingWrites();
   await _clearThenWriteKeepsTheNewerWrite();
   await _failedTombstoneIsRetried();
+  await _rejectedWriteKeepsTheQueuedWriteTracked();
   await _storeExceptionIsRecorded();
   await _hydrateWaitsForTheQueue();
   print('SESSION_PROOF_OK');

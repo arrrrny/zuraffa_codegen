@@ -58,8 +58,9 @@ void main() {
       // in pending writes and retained tombstones; rejections are recorded.
       expect(source, contains('Future<void> _queue = Future<void>.value();'));
       expect(source, contains('Future<void> _enqueue('));
-      expect(source, contains('.._pendingWrites,'));
-      expect(source, contains('.._failedTombstones,'));
+      expect(source, contains('final Map<String, int> _pendingWrites'));
+      expect(source, contains('..._pendingWrites.keys,'));
+      expect(source, contains('..._failedTombstones,'));
       expect(source, contains('AppFailure? takeFailure()'));
       expect(source, contains('Future<void> get settled'));
     });

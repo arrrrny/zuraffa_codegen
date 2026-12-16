@@ -20,7 +20,7 @@ List<Method> capabilitySessionMethods({bool persist = false}) => [
               '  _tokens[key] = value;\n'
               '  return;\n'
               '}\n'
-              '_pendingWrites.add(key);\n'
+              '_pendingWrites.update(key, (n) => n + 1, ifAbsent: () => 1);\n'
               'final generation = _generation;\n'
               '_enqueue(() => _persist(store, key, value, generation));'
         : '_tokens[key] = value;',
@@ -33,7 +33,7 @@ List<Method> capabilitySessionMethods({bool persist = false}) => [
         ? 'final store = _store;\n'
               'final keys = <String>{\n'
               '  ..._tokens.keys,\n'
-              '  ..._pendingWrites,\n'
+              '  ..._pendingWrites.keys,\n'
               '  ..._failedTombstones,\n'
               '}.toList();\n'
               '_tokens.clear();\n'
