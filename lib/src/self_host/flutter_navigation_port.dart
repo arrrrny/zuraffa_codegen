@@ -81,76 +81,6 @@ List<Method> navigationPortMethods() {
           ');',
         ),
       ),
-    // The scoped navigation of a multi-window host (zuraffa_core#346). This
-    // bridge is single-window: the window/tab/profile ids are accepted for
-    // interface parity and the focused window is the only target.
-    navMethod(
-      'goNamedScoped',
-      returns: futureResult,
-      required: [navParam('name', refer('String'))],
-      named: [
-        navNamedValue('windowId', refer('String'), const Code("'main'")),
-        navNamedValue(
-          'tabId',
-          navNullable(refer('String')),
-          const Code('null'),
-        ),
-        navNamedValue(
-          'profileId',
-          navNullable(refer('String')),
-          const Code('null'),
-        ),
-        navNamedValue(
-          'pathParameters',
-          pathParameters,
-          const Code('const <String, String>{}'),
-        ),
-        navNamedValue(
-          'queryParameters',
-          pathParameters,
-          const Code('const <String, String>{}'),
-        ),
-        navNamed('context', refer('ZfaContext')),
-      ],
-      override: true,
-      body: const Code(
-        'return _navigate(\n'
-        '  context,\n'
-        '  name,\n'
-        '  pathParameters,\n'
-        '  queryParameters,\n'
-        '  _NavigationMode.go,\n'
-        ');',
-      ),
-    ),
-    // The OS deep-link ingress (zuraffa_core#346): resolve the URI to a named
-    // location, redirect it like any other route, and commit the result.
-    navMethod(
-      'openDeepLink',
-      returns: futureResult,
-      required: [navParam('uri', refer('Uri'))],
-      named: [navNamed('context', refer('ZfaContext'))],
-      override: true,
-      async: true,
-      body: const Code(
-        'if (_disposed) {\n'
-        '  return _disposedFailure();\n'
-        '}\n'
-        'try {\n'
-        '  context.throwIfCancelled();\n'
-        "  final location = uri.path.isEmpty ? '/' : uri.path;\n"
-        '  final query = uri.hasQuery\n'
-        "      ? '?\${uri.query}'\n"
-        "      : '';\n"
-        '  _commit(await _redirect(_resolve(\'\$location\$query\')));\n'
-        '  return Result<void, AppFailure>.ok(null);\n'
-        '} on ZfaContextAbortedException catch (aborted) {\n'
-        '  return Result<void, AppFailure>.err(aborted.failure);\n'
-        '} catch (error, stackTrace) {\n'
-        '  return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));\n'
-        '}',
-      ),
-    ),
     navMethod(
       'pop',
       returns: futureResult,
@@ -247,12 +177,6 @@ List<Method> navigationPortMethods() {
         '  return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));\n'
         '}',
       ),
-    ),
-    navGetter(
-      'windowStates',
-      navType('List', [refer('ZfaRouteState')]),
-      const Code('return <ZfaRouteState>[currentState];'),
-      override: true,
     ),
     navMethod(
       'goNamedScoped',

@@ -406,46 +406,6 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
   }
 
   @override
-  Future<Result<void, AppFailure>> goNamedScoped(
-    String name, {
-    String windowId = 'main',
-    String? tabId = null,
-    String? profileId = null,
-    Map<String, String> pathParameters = const <String, String>{},
-    Map<String, String> queryParameters = const <String, String>{},
-    required ZfaContext context,
-  }) {
-    return _navigate(
-      context,
-      name,
-      pathParameters,
-      queryParameters,
-      _NavigationMode.go,
-    );
-  }
-
-  @override
-  Future<Result<void, AppFailure>> openDeepLink(
-    Uri uri, {
-    required ZfaContext context,
-  }) async {
-    if (_disposed) {
-      return _disposedFailure();
-    }
-    try {
-      context.throwIfCancelled();
-      final location = uri.path.isEmpty ? '/' : uri.path;
-      final query = uri.hasQuery ? '?${uri.query}' : '';
-      _commit(await _redirect(_resolve('$location$query')));
-      return Result<void, AppFailure>.ok(null);
-    } on ZfaContextAbortedException catch (aborted) {
-      return Result<void, AppFailure>.err(aborted.failure);
-    } catch (error, stackTrace) {
-      return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));
-    }
-  }
-
-  @override
   Future<Result<void, AppFailure>> pop(ZfaContext context) async {
     if (_disposed) {
       return _disposedFailure();
@@ -530,11 +490,6 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     } catch (error, stackTrace) {
       return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));
     }
-  }
-
-  @override
-  List<ZfaRouteState> get windowStates {
-    return <ZfaRouteState>[currentState];
   }
 
   @override

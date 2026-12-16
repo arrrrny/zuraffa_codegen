@@ -718,13 +718,6 @@ final class BrokenStoreAdapter implements ZfaStoreAdapter<Widget> {
   ) => _inner.patch(key, patch);
 
   @override
-  Future<Result<Widget?, AppFailure>> compareAndSet(
-    Object key,
-    bool Function(Widget? current) predicate,
-    Widget Function(Widget? current) next,
-  ) => _inner.compareAndSet(key, predicate, next);
-
-  @override
   Future<Result<bool, AppFailure>> delete(Object key) => _inner.delete(key);
 
   @override
