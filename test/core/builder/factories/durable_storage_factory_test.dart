@@ -528,13 +528,18 @@ final class _BackendHarness {
   });
 }
 
-final class _CheckoutIntent implements ZorphyIntentBase, ZorphyIntentDigestible {
+final class _CheckoutIntent
+    implements ZfaReplayDeclaringIntent, ZorphyIntentDigestible {
   final String tenantId;
   final String orderId;
   final int amountCents;
 
-  /// The intent's own replay decision (ZFC-D1): the supervisor reads this
-  /// structurally, so no call-site flag can overrule it.
+  /// The intent's own replay decision (ZFC-D1). The supervisor reads it
+  /// NOMINALLY since zuraffa_core 8.0.0-dev.41 — `replaySafeOf` is an `is`
+  /// check, not a structural probe — so the fixture has to implement the
+  /// interface: a bare `replaySafe` getter is no contract the kernel can read,
+  /// and recovery would fence every journaled record as unsafe.
+  @override
   bool get replaySafe => true;
 
   const _CheckoutIntent({
