@@ -141,6 +141,16 @@ Class _routerDelegateClass() {
           override: true,
         ),
         navGetter(
+          'windowStates',
+          navType('List', [refer('ZfaRouteState')]),
+          const Code(
+            'return List<ZfaRouteState>.unmodifiable('
+            '<ZfaRouteState>[currentState]);',
+          ),
+          override: true,
+          docs: ['/// A single-window host answers the one state it is on.'],
+        ),
+        navGetter(
           'currentTab',
           refer('int'),
           const Code('return _currentTab;'),

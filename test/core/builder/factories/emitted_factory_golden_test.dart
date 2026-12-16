@@ -302,6 +302,12 @@ final class RemoteBackend {
 
   Future<Object?> patch(String id, ZorphyPatch<User> delta) async => null;
 
+  Future<Object?> compareAndSet(
+    String id,
+    bool Function(User? current) predicate,
+    User Function(User? current) next,
+  ) async => null;
+
   Future<void> delete(String id) async {}
 }
 ''');

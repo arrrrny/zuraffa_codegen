@@ -74,6 +74,39 @@ void main() {
       expect(source, contains('void _notify()'));
     });
 
+    test('compare-and-set is the adapter atomic conditional write', () {
+      final source = emit(StoreBindingFactory.dataSource('Product'));
+
+      expect(
+        source,
+        contains('Future<Result<Product?, AppFailure>> compareAndSet('),
+      );
+      expect(
+        source,
+        contains('await adapter.compareAndSet(id, predicate, next)'),
+      );
+      // A refused swap answers Ok(null) and writes nothing, so only a written
+      // replacement may wake the watchers.
+      expect(
+        source,
+        contains('if (value != null) {\n          _notify();\n        }'),
+      );
+    });
+
+    test('compare-and-set addresses a composite row by its components', () {
+      final source = emit(
+        StoreBindingFactory.dataSource(
+          'Listing',
+          key: EntityKey(type: 'ListingKey', components: ['sellerId', 'sku']),
+        ),
+      );
+
+      expect(
+        source,
+        contains('await adapter.compareAndSet(_storeKey(id), predicate, next)'),
+      );
+    });
+
     test('--sync wraps writes through the outbox by trace id', () {
       final source = emit(
         StoreBindingFactory.dataSource('Product', sync: true),

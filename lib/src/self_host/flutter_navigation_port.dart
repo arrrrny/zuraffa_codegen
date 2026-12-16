@@ -178,12 +178,6 @@ List<Method> navigationPortMethods() {
         '}',
       ),
     ),
-    navGetter(
-      'windowStates',
-      navType('List', [refer('ZfaRouteState')]),
-      const Code('return <ZfaRouteState>[currentState];'),
-      override: true,
-    ),
     navMethod(
       'goNamedScoped',
       returns: futureResult,

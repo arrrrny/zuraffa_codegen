@@ -15,7 +15,7 @@ import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 ///    The data source's own field is `ZfaStoreAdapter<T>`, the interface, never
 ///    `SqliteStoreDataSource<T>`.
 ///  * `ZFA006` — a repository method that does not return `Result` with
-///    `ZfaContext` last. Every one of the six keeps the contract's signature.
+///    `ZfaContext` last. Every one of the seven keeps the contract's signature.
 ///  * `ZFA007` — a lifecycle boolean parameter. There is none.
 ///
 /// `ZFA001` is asserted too, and it is why the concrete class is
