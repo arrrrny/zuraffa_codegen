@@ -156,24 +156,24 @@ void main() {
       expect(source, contains('state.navigation.goNamed'));
     });
 
-    test('the seam binds the generated AppComposition at its install site', () {
+    test('the seam binds the composition container at its install site', () {
       final source = seam();
       expect(
         source,
-        contains("import '../di/app_composition.dart';"),
-        reason: 'the seam is installed over the app composition, not beside it',
+        isNot(contains('app_composition.dart')),
+        reason: 'the seam may only import what `zfa app` itself emits',
       );
-      expect(source, contains('AppComposition? composition,'));
+      expect(source, contains('ZfaContainer? container,'));
       expect(
         source,
-        contains('composition?.bootstrap.container.requireStore()'),
-        reason: 'the composition is the install-site source of the store',
+        contains('container?.requireStore()'),
+        reason: 'the container is the install-site source of the store',
       );
       expect(source, contains('required ZfaNavigationPort navigation,'));
       expect(
         source,
         isNot(contains('required ZfaStore store,')),
-        reason: 'the store is derived from the composition, not required',
+        reason: 'the store is derived from the container, not required',
       );
     });
 
@@ -190,6 +190,16 @@ void main() {
         source,
         contains('service.callServiceExtension('),
         reason: 'the live transport drives the generated ext.zuraffa.* API',
+      );
+      expect(
+        source,
+        contains('isolateId: isolateId ?? (await service.getVM())'),
+        reason: 'extension methods are isolate-scoped',
+      );
+      expect(
+        source,
+        contains('final result = response.json;'),
+        reason: 'the VM inlines the handler answer as the JSON-RPC result',
       );
       expect(source, contains("'ext.zuraffa.query'"));
       expect(source, contains('static String? extensionOf(String probe)'));

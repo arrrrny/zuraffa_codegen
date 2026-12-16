@@ -263,7 +263,7 @@ Future<void> runDiStep(String root) async {
           ],
         ),
     ],
-  ).plan(GenerationContext.create(fileSystem: InMemoryFileSystem()));
+  ).plan(GenerationContext.create(fileSystem: FileSystem.create(root: root)));
   for (final FileOperation operation in plan.operations) {
     writeFile(root, operation.path, operation.content!);
   }

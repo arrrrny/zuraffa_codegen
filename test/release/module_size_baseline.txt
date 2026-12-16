@@ -1,4 +1,4 @@
-lib/src/app/xray_seam_factory.dart	2465
+lib/src/app/xray_seam_factory.dart	2650
 lib/src/core/builder/factories/di_bootstrap_factory.dart	2341
 lib/src/core/builder/factories/durable_storage_factory.dart	1952
 lib/src/core/builder/factories/store_binding_factory.dart	809
