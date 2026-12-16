@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/app/app_composition_factory.dart';
@@ -45,26 +46,18 @@ void main() {
           'layerLine must be the zuraffa version this package resolves: a '
           'stale line emits a constraint the gate cannot resolve (#405).',
     );
-    final kernel = resolved('zuraffa_core');
-    final held = _heldLayerLines['zuraffa_core'];
-    if (held == kernel) {
-      // The kernel is ahead of the facade: layerLine stays on the newest line
-      // BOTH resolve, so an emitted app still resolves end to end.
-      expect(
-        _devLine(kernel),
-        greaterThan(_devLine(layerLine)),
-        reason: 'a hold is only for a kernel AHEAD of the emitted line',
-      );
-    } else {
-      expect(
-        layerLine,
-        kernel,
-        reason:
-            'layerLine must be the zuraffa_core version this package '
-            'resolves: a stale line emits a constraint the gate cannot '
-            'resolve (#405).',
-      );
-    }
+    // The kernel can publish ahead of the facade: the facade lock then holds
+    // at the last hosted release (recorded and justified in
+    // facade_lock_line_test.dart). What the emitted app needs is that
+    // `^layerLine` still ADMITS the kernel this package resolves.
+    expect(
+      VersionConstraint.parse('^$layerLine')
+          .allows(Version.parse(resolved('zuraffa_core'))),
+      isTrue,
+      reason:
+          'an emitted app pins zuraffa_core to ^$layerLine, which must admit '
+          'the kernel this package resolves (${resolved('zuraffa_core')}).',
+    );
   });
 
   test('an emitted application pins zuraffa and zuraffa_core to layerLine', () {
@@ -106,27 +99,4 @@ void main() {
       );
     }
   });
-}
-
-/// Deliberate holds, keyed by package and valued by the exact held version.
-///
-/// [layerLine] is emitted into a generated app's pubspec, so it can only move
-/// to a version BOTH `zuraffa` and `zuraffa_core` published. While the kernel
-/// is ahead (`zuraffa_core` published, the facade still on the previous dev
-/// release), the kernel's lock is held here and the emitted line stays on the
-/// newest version both resolve. The `zuraffa` dependency comment in
-/// `pubspec.yaml` records the same hold.
-const _heldLayerLines = <String, String>{'zuraffa_core': '8.0.0-dev.41'};
-
-/// The `N` of an `8.0.0-dev.N` version.
-int _devLine(String version) {
-  final match = RegExp(r'^8\.0\.0-dev\.(\d+)$').firstMatch(version);
-  if (match == null) {
-    throw ArgumentError.value(
-      version,
-      'version',
-      'not on the 8.0.0-dev.N line',
-    );
-  }
-  return int.parse(match.group(1)!);
 }

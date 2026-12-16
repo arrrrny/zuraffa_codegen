@@ -177,6 +177,32 @@ final class StoreProductDataSource implements ProductRepository {
     }
   }
 
+  /// Atomically swaps the row under [id] when [predicate] accepts it.
+  ///
+  /// A local mutation: the swap is NOT enqueued on the sync outbox
+  /// (the pre-image is only observable inside the adapter's atomic
+  /// section), so it does not propagate to a remote. Durable
+  /// adapters are atomic per process, not across processes
+  /// (zuraffa_storage#18).
+  @override
+  Future<Result<Product?, AppFailure>> compareAndSet(
+    String id,
+    bool Function(Product? current) predicate,
+    Product Function(Product? current) next,
+    ZfaContext ctx,
+  ) async {
+    final result = await adapter.compareAndSet(id, predicate, next);
+    switch (result) {
+      case Ok(:final value):
+        if (value != null) {
+          _notify();
+        }
+        return Result<Product?, AppFailure>.ok(value);
+      case Err(:final failure):
+        return Result<Product?, AppFailure>.err(failure);
+    }
+  }
+
   @override
   Future<Result<void, AppFailure>> delete(String id, ZfaContext ctx) async {
     final result = await adapter.delete(id);

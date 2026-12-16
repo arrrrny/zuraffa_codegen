@@ -384,8 +384,7 @@ final class ZuraffaPackageEmitter {
             'expect(const Sha256CryptoHashProvider().sha256(<int>[1, 2, 3]), '
             'isA<String>());',
         CapabilityProvider.mapI18n:
-            "expect(MapI18nProvider(<String, String>{'k': 'v'}).t('k'), "
-            "'v');",
+            "expect(MapI18nProvider(<String, String>{'k': 'v'}).t('k'), 'v');",
         CapabilityProvider.inMemorySession:
             "expect(InMemorySessionProvider().read('k'), isNull);",
         CapabilityProvider.processIdempotencyOwner:

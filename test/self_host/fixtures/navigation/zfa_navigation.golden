@@ -312,6 +312,12 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     return _states.stream;
   }
 
+  /// A single-window host answers the one state it is on.
+  @override
+  List<ZfaRouteState> get windowStates {
+    return List<ZfaRouteState>.unmodifiable(<ZfaRouteState>[currentState]);
+  }
+
   /// The tab index the current shell shows.
   int get currentTab {
     return _currentTab;
@@ -484,11 +490,6 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     } catch (error, stackTrace) {
       return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));
     }
-  }
-
-  @override
-  List<ZfaRouteState> get windowStates {
-    return <ZfaRouteState>[currentState];
   }
 
   @override
