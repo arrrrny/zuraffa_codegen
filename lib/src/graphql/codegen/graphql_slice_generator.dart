@@ -1,6 +1,7 @@
 import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/shared/naming.dart';
 import '../document/graphql_document.dart';
 import '../mapping/dart_type_namer.dart';
@@ -303,6 +304,10 @@ final class GraphqlSliceGenerator {
     return relative.startsWith('.') ? relative : './$relative';
   }
 
-  static String _render(Library library) =>
-      library.accept(DartEmitter()).toString();
+  /// Renders [library] the way every other emitter in this package does:
+  /// through [CodeBuilderFactory], which formats the emitted source at the
+  /// emitter's language version. A bare `DartEmitter()` string is unformatted —
+  /// it fails the fleet's `dart format --set-exit-if-changed` over the emitted
+  /// tree, and it disagrees with the committed goldens.
+  static String _render(Library library) => CodeBuilderFactory.emit(library);
 }

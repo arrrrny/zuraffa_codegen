@@ -1,4 +1,5 @@
 import '../types/graphql_type.dart';
+import 'sdl_tokenizer.dart';
 
 /// Parses GraphQL SDL text into a [GraphQLSchema].
 ///
@@ -84,20 +85,10 @@ final class _RawTypeRef {
   }
 }
 
-enum _TokenKind { name, punctuation, string, number, eof }
-
-final class _Token {
-  const _Token(this.kind, this.value, this.line);
-
-  final _TokenKind kind;
-  final String value;
-  final int line;
-}
-
 final class _SdlReader {
-  _SdlReader(String source) : _tokens = _tokenize(source), _index = 0;
+  _SdlReader(String source) : _tokens = tokenizeSdl(source), _index = 0;
 
-  final List<_Token> _tokens;
+  final List<SdlToken> _tokens;
   int _index;
   int _line = 1;
 
@@ -109,7 +100,7 @@ final class _SdlReader {
       if (_atEnd) break;
       final token = _peek;
       _line = token.line;
-      if (token.kind != _TokenKind.name) {
+      if (token.kind != SdlTokenKind.name) {
         _fail("Expected a definition, got '${token.value}'");
       }
       switch (token.value) {
@@ -288,13 +279,13 @@ final class _SdlReader {
   Object? _parseValue() {
     final token = _peek;
     switch (token.kind) {
-      case _TokenKind.string:
+      case SdlTokenKind.string:
         _advance();
         return token.value;
-      case _TokenKind.number:
+      case SdlTokenKind.number:
         _advance();
         return int.tryParse(token.value) ?? double.parse(token.value);
-      case _TokenKind.name:
+      case SdlTokenKind.name:
         _advance();
         return switch (token.value) {
           'true' => true,
@@ -302,7 +293,7 @@ final class _SdlReader {
           'null' => null,
           _ => token.value,
         };
-      case _TokenKind.punctuation when token.value == '[':
+      case SdlTokenKind.punctuation when token.value == '[':
         _advance();
         final values = <Object?>[];
         while (!_checkPunctuation(']')) {
@@ -310,7 +301,7 @@ final class _SdlReader {
         }
         _expectPunctuation(']');
         return values;
-      case _TokenKind.punctuation when token.value == '{':
+      case SdlTokenKind.punctuation when token.value == '{':
         _advance();
         final values = <String, Object?>{};
         while (!_checkPunctuation('}')) {
@@ -473,21 +464,21 @@ final class _SdlReader {
 
   // --------------------------------------------------------------- tokens
 
-  bool get _atEnd => _peek.kind == _TokenKind.eof;
+  bool get _atEnd => _peek.kind == SdlTokenKind.eof;
 
-  _Token get _peek => _tokens[_index];
+  SdlToken get _peek => _tokens[_index];
 
-  _Token _advance() => _tokens[_index++];
+  SdlToken _advance() => _tokens[_index++];
 
   bool _checkPunctuation(String value) =>
-      _peek.kind == _TokenKind.punctuation && _peek.value == value;
+      _peek.kind == SdlTokenKind.punctuation && _peek.value == value;
 
   bool _checkName(String value) =>
-      _peek.kind == _TokenKind.name && _peek.value == value;
+      _peek.kind == SdlTokenKind.name && _peek.value == value;
 
   String _expectName() {
     final token = _peek;
-    if (token.kind != _TokenKind.name) {
+    if (token.kind != SdlTokenKind.name) {
       _fail("Expected a name, got '${token.value}'");
     }
     _advance();
@@ -503,7 +494,7 @@ final class _SdlReader {
 
   /// Skips a leading description string, if one is present.
   void _skipDescription() {
-    if (_peek.kind == _TokenKind.string) _advance();
+    if (_peek.kind == SdlTokenKind.string) _advance();
   }
 
   void _skipDirectives() => _readDirectives();
@@ -556,96 +547,4 @@ final class _SdlReader {
   Never _fail(String message) {
     throw SchemaParseError('$message (line $_line)');
   }
-}
-
-/// Splits [source] into tokens, dropping whitespace, commas and comments.
-List<_Token> _tokenize(String source) {
-  final tokens = <_Token>[];
-  var index = 0;
-  var line = 1;
-
-  void add(_TokenKind kind, String value, int atLine) =>
-      tokens.add(_Token(kind, value, atLine));
-
-  while (index < source.length) {
-    final char = source[index];
-    if (char == '\n') {
-      line += 1;
-      index += 1;
-      continue;
-    }
-    if (char == ' ' || char == '\t' || char == '\r' || char == ',') {
-      index += 1;
-      continue;
-    }
-    if (char == '#') {
-      while (index < source.length && source[index] != '\n') {
-        index += 1;
-      }
-      continue;
-    }
-    if (source.startsWith('"""', index)) {
-      final end = source.indexOf('"""', index + 3);
-      if (end < 0) {
-        throw SchemaParseError('Unterminated block string (line $line)');
-      }
-      final raw = source.substring(index + 3, end);
-      line += '\n'.allMatches(raw).length;
-      add(_TokenKind.string, raw.trim(), line);
-      index = end + 3;
-      continue;
-    }
-    if (char == '"') {
-      var cursor = index + 1;
-      final value = <String>[];
-      while (cursor < source.length && source[cursor] != '"') {
-        if (source[cursor] == '\\' && cursor + 1 < source.length) {
-          value.add(source.substring(cursor, cursor + 2));
-          cursor += 2;
-          continue;
-        }
-        value.add(source[cursor]);
-        cursor += 1;
-      }
-      if (cursor >= source.length) {
-        throw SchemaParseError('Unterminated string (line $line)');
-      }
-      add(_TokenKind.string, value.join(), line);
-      index = cursor + 1;
-      continue;
-    }
-    if (RegExp(r'[0-9-]').hasMatch(char)) {
-      var cursor = index + 1;
-      while (cursor < source.length &&
-          RegExp(r'[0-9.eE+-]').hasMatch(source[cursor])) {
-        cursor += 1;
-      }
-      add(_TokenKind.number, source.substring(index, cursor), line);
-      index = cursor;
-      continue;
-    }
-    if (RegExp(r'[_A-Za-z]').hasMatch(char)) {
-      var cursor = index + 1;
-      while (cursor < source.length &&
-          RegExp(r'[_0-9A-Za-z]').hasMatch(source[cursor])) {
-        cursor += 1;
-      }
-      add(_TokenKind.name, source.substring(index, cursor), line);
-      index = cursor;
-      continue;
-    }
-    if (source.startsWith('...', index)) {
-      add(_TokenKind.punctuation, '...', line);
-      index += 3;
-      continue;
-    }
-    if ('!\$&():=@[]{|}'.contains(char)) {
-      add(_TokenKind.punctuation, char, line);
-      index += 1;
-      continue;
-    }
-    throw SchemaParseError("Unexpected character '$char' (line $line)");
-  }
-  tokens.add(_Token(_TokenKind.eof, '', line));
-  return tokens;
 }
