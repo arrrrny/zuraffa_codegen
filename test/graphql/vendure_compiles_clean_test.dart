@@ -1,19 +1,25 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/graphql/codegen/graphql_slice_generator.dart';
+import 'package:zuraffa_codegen/src/graphql/sdl/sdl_parser.dart';
 
 import '../support/zuraffa_core_gate.dart';
-import 'vendure_golden_test.dart' show generateSlice;
+import 'vendure_golden_test.dart' show generateSlice, vendureFixtureRoot;
 
 /// Compiles-clean gate for the GraphQL slice (AGENTS.md rules 4 and 15).
 ///
-/// The golden suite asserts what the emitters *say*. This gate copies those
-/// same golden bytes into a throwaway package that resolves the real
-/// `zuraffa_core`, `zuraffa_graphql` and `zorphy`, runs zorphy's own code
-/// generation over the archetypes, and analyzes the result with
-/// `--fatal-infos`. It then RUNS a small check: a wire map decodes through the
-/// generated `fromWire` boundary codec, so the gate proves semantics the
-/// textual tests cannot.
+/// The golden suite asserts what the emitters *say*. These gates copy emitted
+/// bytes into a throwaway package that resolves the real `zuraffa_core`,
+/// `zuraffa_graphql` and `zorphy`, runs zorphy's own code generation over the
+/// archetypes, and analyzes the result with `--fatal-infos`.
+///
+/// The first gate pins the golden slice and then RUNS a small check: a wire
+/// map decodes through the generated `fromWire` boundary codec, so it proves
+/// semantics the textual tests cannot. The second gate covers the FULL Vendure
+/// SDL slice (every non-root type), which is the acceptance item tracked in
+/// #818/#837: the curated set is a golden-pinning choice, not a claim that the
+/// rest of the schema analyzes clean.
 ///
 /// The operation and datasource files target the v8 `GraphqlOperation` /
 /// `GraphqlPort` runtime, which is merged on `zuraffa_graphql` master but not
@@ -33,20 +39,8 @@ void main() {
   });
 
   test('the Vendure slice generates, compiles and decodes', () async {
-    final roots = {
-      for (final name in const ['zuraffa_core', 'zorphy', 'zorphy_annotation'])
-        name: resolvedPackageRoot(name),
-    };
-    final missing = roots.entries
-        .where((entry) => entry.value == null)
-        .map((entry) => entry.key)
-        .toList();
-    if (missing.isNotEmpty) {
-      markTestSkipped(
-        'not resolvable from package_config.json: ${missing.join(', ')}',
-      );
-      return;
-    }
+    final roots = _resolvedRoots();
+    if (roots == null) return;
 
     final graphqlRoot = Platform.environment['ZURAFFA_GRAPHQL_ROOT'] is String
         ? Directory(Platform.environment['ZURAFFA_GRAPHQL_ROOT']!)
@@ -56,35 +50,7 @@ void main() {
         File('${graphqlRoot.path}/lib/src/operation/graphql_operation.dart')
             .existsSync();
 
-    final overrides = {...roots, 'zuraffa_graphql': ?graphqlRoot}.entries
-        .map((entry) => '  ${entry.key}:\n    path: ${entry.value!.path}\n')
-        .join();
-    File('${project.path}/pubspec.yaml').writeAsStringSync(
-      'name: zcg_graphql_compiles\n'
-      'publish_to: none\n'
-      'environment:\n'
-      '  sdk: ^3.9.0\n'
-      'dependencies:\n'
-      '  zorphy: ^3.9.1\n'
-      '  zorphy_annotation: ^3.9.1\n'
-      '  zuraffa_core: ^8.0.0-dev.38\n'
-      '  zuraffa_graphql: ^8.0.0-dev.33\n'
-      'dev_dependencies:\n'
-      '  build_runner: ^2.16.1\n'
-      'dependency_overrides:\n'
-      '$overrides',
-    );
-    File('${project.path}/build.yaml').writeAsStringSync(
-      'targets:\n'
-      '  \$default:\n'
-      '    builders:\n'
-      '      zorphy:zorphy:\n'
-      '        enabled: true\n'
-      '        generate_for:\n'
-      '          - lib/**\n'
-      '      source_gen|combining_builder:\n'
-      '        enabled: false\n',
-    );
+    _writeProject(project, roots, graphqlRoot: graphqlRoot);
 
     var skipped = 0;
     for (final file in generateSlice()) {
@@ -94,9 +60,7 @@ void main() {
         skipped += 1;
         continue;
       }
-      final target = File('${project.path}/lib/graphql/${file.path}');
-      target.parent.createSync(recursive: true);
-      target.writeAsStringSync(file.content);
+      _writeFile(project, file);
     }
     if (!supportsV8Runtime) {
       expect(
@@ -106,14 +70,7 @@ void main() {
       );
     }
 
-    _run(project, <String>['pub', 'get', '--offline']);
-    _run(project, <String>[
-      'run',
-      'build_runner',
-      'build',
-      '--delete-conflicting-outputs',
-    ]);
-    _run(project, <String>['analyze', '--fatal-infos']);
+    _buildAndAnalyze(project);
 
     File('${project.path}/bin/check.dart')
       ..parent.createSync(recursive: true)
@@ -156,6 +113,121 @@ ${supportsV8Runtime ? '''
 ''');
     _run(project, <String>['run', 'bin/check.dart']);
   }, timeout: const Timeout(Duration(minutes: 12)));
+
+  test(
+    'the full Vendure SDL slice generates, zorphy-builds and analyzes clean',
+    () async {
+      final roots = _resolvedRoots();
+      if (roots == null) return;
+
+      _writeProject(project, roots);
+
+      final schema = SdlParser.parse(
+        File('$vendureFixtureRoot/vendure-shop-api.graphql').readAsStringSync(),
+      );
+      final files = GraphqlSliceGenerator(schema: schema)
+          .generate(const GraphqlSliceConfig());
+      expect(
+        files.length,
+        greaterThan(200),
+        reason:
+            'no typeNames restricts the slice: every non-root Vendure type '
+            'is emitted',
+      );
+      final paths = {for (final file in files) file.path};
+      expect(
+        paths,
+        containsAll(<String>[
+          'types/history_entry.dart',
+          'types/payment_input.dart',
+        ]),
+        reason: 'the promoted JSON! copyWith carriers the 3.9.5 bump fixes',
+      );
+      for (final file in files) {
+        _writeFile(project, file);
+      }
+
+      _buildAndAnalyze(project);
+    },
+    timeout: const Timeout(Duration(minutes: 15)),
+  );
+}
+
+/// Resolves the local package roots the throwaway package overrides.
+///
+/// Returns `null` after marking the test skipped when one is not resolvable.
+Map<String, Directory>? _resolvedRoots() {
+  final roots = {
+    for (final name in const ['zuraffa_core', 'zorphy', 'zorphy_annotation'])
+      name: resolvedPackageRoot(name),
+  };
+  final missing = roots.entries
+      .where((entry) => entry.value == null)
+      .map((entry) => entry.key)
+      .toList();
+  if (missing.isNotEmpty) {
+    markTestSkipped(
+      'not resolvable from package_config.json: ${missing.join(', ')}',
+    );
+    return null;
+  }
+  return {for (final entry in roots.entries) entry.key: entry.value!};
+}
+
+/// Writes the throwaway package's pubspec and zorphy build configuration.
+void _writeProject(
+  Directory project,
+  Map<String, Directory> roots, {
+  Directory? graphqlRoot,
+}) {
+  final overrides = {...roots, 'zuraffa_graphql': ?graphqlRoot}.entries
+      .map((entry) => '  ${entry.key}:\n    path: ${entry.value.path}\n')
+      .join();
+  File('${project.path}/pubspec.yaml').writeAsStringSync(
+    'name: zcg_graphql_compiles\n'
+    'publish_to: none\n'
+    'environment:\n'
+    '  sdk: ^3.9.0\n'
+    'dependencies:\n'
+    '  zorphy: ^3.9.1\n'
+    '  zorphy_annotation: ^3.9.1\n'
+    '  zuraffa_core: ^8.0.0-dev.38\n'
+    '  zuraffa_graphql: ^8.0.0-dev.33\n'
+    'dev_dependencies:\n'
+    '  build_runner: ^2.16.1\n'
+    'dependency_overrides:\n'
+    '$overrides',
+  );
+  File('${project.path}/build.yaml').writeAsStringSync(
+    'targets:\n'
+    '  \$default:\n'
+    '    builders:\n'
+    '      zorphy:zorphy:\n'
+    '        enabled: true\n'
+    '        generate_for:\n'
+    '          - lib/**\n'
+    '      source_gen|combining_builder:\n'
+    '        enabled: false\n',
+  );
+}
+
+/// Writes one generated file under the throwaway package's `lib/graphql`.
+void _writeFile(Directory project, GraphqlGeneratedFile file) {
+  final target = File('${project.path}/lib/graphql/${file.path}');
+  target.parent.createSync(recursive: true);
+  target.writeAsStringSync(file.content);
+}
+
+/// Resolves, zorphy-builds and analyzes the throwaway package.
+void _buildAndAnalyze(Directory project) {
+  _run(project, <String>['pub', 'get', '--offline']);
+  _run(project, <String>[
+    'run',
+    'build_runner',
+    'build',
+    '--delete-conflicting-outputs',
+  ]);
+  _run(project, <String>['analyze', '--fatal-infos']);
 }
 
 /// Runs [arguments] in [project], asserting exit 0 and quoting its output.

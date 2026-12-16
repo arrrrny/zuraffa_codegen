@@ -89,7 +89,10 @@ void main() {
     // `ZorphyBoundedWireEncodable` (zorphy#1056) that the emitters inherit, so
     // it is the line this release emits against.
     const constraint = {'zorphy': '3.9.4', 'zorphy_annotation': '3.9.4'};
-    const locked = {'zorphy': '3.9.4', 'zorphy_annotation': '3.9.4'};
+    // The lock leads the declared floor: 3.9.5 skips the no-op `Object` cast
+    // in a promoted field's `copyWith` carrier, which the full Vendure slice
+    // needs to analyze clean (zuraffa_codegen#837).
+    const locked = {'zorphy': '3.9.5', 'zorphy_annotation': '3.9.5'};
     final doc = _pubspec(File('pubspec.yaml'));
     final deps = doc['dependencies'] as YamlMap;
     for (final entry in constraint.entries) {

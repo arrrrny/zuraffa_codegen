@@ -10,8 +10,8 @@ import 'package:zuraffa_codegen/src/graphql/sdl/sdl_parser.dart';
 /// the two gates pin one set of bytes.
 ///
 /// Regenerate with `UPDATE_GOLDENS=1 dart test test/graphql/vendure_golden_test.dart`.
-const String _fixtureRoot = 'test/graphql/fixtures/vendure';
-const String _goldenRoot = '$_fixtureRoot/golden';
+const String vendureFixtureRoot = 'test/graphql/fixtures/vendure';
+const String _goldenRoot = '$vendureFixtureRoot/golden';
 
 const String _document = r'''
 query GetCountries {
@@ -25,7 +25,7 @@ query GetCountries {
 
 List<GraphqlGeneratedFile> generateSlice() {
   final schema = SdlParser.parse(
-    File('$_fixtureRoot/vendure-shop-api.graphql').readAsStringSync(),
+    File('$vendureFixtureRoot/vendure-shop-api.graphql').readAsStringSync(),
   );
   final document = GraphqlDocumentParser.parse(_document);
   return GraphqlSliceGenerator(schema: schema).generate(
