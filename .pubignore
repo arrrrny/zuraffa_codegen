@@ -17,3 +17,4 @@ build/
 mutation-ratchet-survivors.md
 
 mutation-test-report/
+.zread/

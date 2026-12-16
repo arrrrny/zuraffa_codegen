@@ -26,7 +26,9 @@
 ///    `ZfaStreamUseCase`'s declared helpers are never graded either: the
 ///    overridden `execute` is its entry point and the stream's item type
 ///    carries per-item outcomes, typed failures and identity included (#858).
-///  * `ZFA008` — UI & store contract skew (documented on [BoundaryRule]).
+///  * `ZFA008` — UI & store contract skew: a screen document's binding URIs
+///    and `contractId` selectors must agree with the tree's zorphy models and
+///    its codec registry (tree-scoped, [ContractSkewAudit]).
 ///  * `ZFA009` — deterministic durable task identity.
 ///  * `ZFA010` — wire/persistence types are zorphy archetypes: a concrete
 ///    class must not declare a `toWire()` / `fromWire()` codec in a library
@@ -77,6 +79,7 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import 'federated_plugin_audit.dart';
+import 'contract_skew_audit.dart';
 import 'proof_diagnostic.dart';
 import 'identity_determinism.dart';
 import 'receipt_verifier.dart';
@@ -341,6 +344,7 @@ final class BoundaryHygieneAuditor {
       }
     }
     violations.addAll(_federatedViolations(root));
+    violations.addAll(_contractSkewViolations(root));
     final diagnostics = violations
         .map((v) => v.toDiagnostic(strict: strict))
         .toList();
@@ -483,6 +487,7 @@ final class BoundaryHygieneAuditor {
       );
     }
     violations.addAll(_federatedViolations(root));
+    violations.addAll(_contractSkewViolations(root));
     violations.sort((a, b) {
       final byPath = a.path.compareTo(b.path);
       if (byPath != 0) return byPath;
@@ -492,6 +497,20 @@ final class BoundaryHygieneAuditor {
     });
     return List.unmodifiable(violations);
   }
+
+  /// The `ZFA008` findings of the UI/store contract audit at [root], mapped
+  /// onto the one boundary rule.
+  ///
+  /// Tree-scoped: a source-only audit ([auditSource]) has no root and never
+  /// raises it, the same way the consumer-app family needs an app layout.
+  List<BoundaryViolation> _contractSkewViolations(String root) => [
+    for (final finding in ContractSkewAudit(root: root).findings())
+      BoundaryViolation(
+        rule: BoundaryRule.contractSkew,
+        path: finding.path,
+        message: finding.message,
+      ),
+  ];
 
   /// The `ZFA019` findings of the federated workspace at [root], mapped onto
   /// the one boundary rule.
