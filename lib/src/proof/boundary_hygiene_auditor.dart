@@ -20,8 +20,12 @@
 ///    / `*Service` interfaces, never `*DataSource` / `*Provider`.
 ///  * `ZFA006` — trusted boundary & context-last: `Repository`/`Service`/
 ///    `UseCase` methods take `ZfaContext` last and return `Result`. A
-///    `*Controller` is graded only when it extends a Zuraffa base type, and an
-///    `@override` of a framework base member is never graded (#756).
+///    `*Controller` is graded only when it extends a Zuraffa base type, an
+///    `@override` of a framework base member is never graded (#756), a private
+///    helper is an implementation detail and never graded (#858), and a
+///    `ZfaStreamUseCase`'s declared helpers are never graded either: the
+///    overridden `execute` is its entry point and the stream's item type
+///    carries per-item outcomes, typed failures and identity included (#858).
 ///  * `ZFA008` — UI & store contract skew: a screen document's binding URIs
 ///    and `contractId` selectors must agree with the tree's zorphy models and
 ///    its codec registry (tree-scoped, [ContractSkewAudit]).
@@ -989,6 +993,7 @@ final class BoundaryHygieneAuditor {
         (name.endsWith('Controller') && extendsZuraffaBase);
     final isStateModel = _isStateModel(node);
     final extendsDurableUseCase = _extendsDurableUseCase(node);
+    final extendsStreamUseCase = _extendsStreamUseCase(node);
 
     // ZFA005 — dependency inversion on UseCase / Controller fields.
     if (isUseCase) {
@@ -1016,6 +1021,9 @@ final class BoundaryHygieneAuditor {
       // zuraffa_core, so grading it as ZFA006 is a false positive (#756).
       if (extendsZuraffaBase && _isOverride(member)) continue;
       final methodName = member.name.lexeme;
+      // A private member is an implementation detail, never a boundary the
+      // author chose to expose: it is not a trusted-boundary contract (#858).
+      final isPrivateHelper = methodName.startsWith('_');
       final params = member.parameters;
       final paramList = params?.parameters ?? const <FormalParameter>[];
       final returnType = _typeString(member.returnType);
@@ -1031,8 +1039,18 @@ final class BoundaryHygieneAuditor {
         // trusted-boundary shape only on a genuine durable use case.
         final isDurableBuildTask =
             extendsDurableUseCase && methodName == 'buildTask';
+        // On a `ZfaStreamUseCase` the overridden `execute` is the framework
+        // entry point (already exempt above as a framework override); every
+        // other declared member is the author's helper, and the stream's item
+        // type O carries the per-item outcome. A typed failure variant keeps
+        // the item's identity, which `Stream<Result<O, AppFailure>>` would
+        // lose, so the Result shape is not required there (#858).
+        final isStreamHelper = extendsStreamUseCase;
         final breaksContract =
-            !isDurableBuildTask && (!hasContextLast || !returnsResult);
+            !isDurableBuildTask &&
+            !isPrivateHelper &&
+            !isStreamHelper &&
+            (!hasContextLast || !returnsResult);
         if (breaksContract) {
           out.add(
             BoundaryViolation(
@@ -1133,6 +1151,13 @@ final class BoundaryHygieneAuditor {
     final superclass = node.extendsClause?.superclass;
     if (superclass == null) return false;
     return superclass.name.lexeme == 'ZfaDurableUseCase';
+  }
+
+  /// Whether [node] extends `ZfaStreamUseCase`.
+  bool _extendsStreamUseCase(ClassDeclaration node) {
+    final superclass = node.extendsClause?.superclass;
+    if (superclass == null) return false;
+    return superclass.name.lexeme == 'ZfaStreamUseCase';
   }
 
   /// Whether [node] extends a Zuraffa framework base type (`ZfaUseCase`,

@@ -307,6 +307,49 @@ void main() {
       expect(audit(), isEmpty);
     });
 
+    test('exempts a private helper from the trusted-boundary contract', () {
+      // A private member is an implementation detail, not a boundary the
+      // author chose to expose (#858).
+      write(
+        'lib/src/domain/usecases/get_product_usecase.dart',
+        'class GetProductUseCase {\n'
+            '  Future<Product> _load(String id) async {}\n'
+            '}\n',
+      );
+
+      expect(audit().where((v) => v.code == 'ZFA006'), isEmpty);
+    });
+
+    test('exempts a ZfaStreamUseCase helper: the item type carries the outcome', () {
+      // The stream contract is `Stream<O> execute(intent, ctx)`: a per-item
+      // failure is a variant of the item type (carrying its own identity),
+      // which a `Stream<Result<O, AppFailure>>` cannot preserve (#858).
+      write(
+        'lib/src/domain/usecases/compare_offers.dart',
+        'sealed class OfferQuote {\n'
+            '  const OfferQuote();\n'
+            '}\n'
+            'final class CompareOffersUseCase\n'
+            '    extends ZfaStreamUseCase<CompareOffersIntent, OfferQuote> {\n'
+            '  @override\n'
+            '  Stream<OfferQuote> execute(\n'
+            '    CompareOffersIntent intent,\n'
+            '    ZfaContext ctx,\n'
+            '  ) async* {}\n'
+            '  Stream<OfferQuote> compare(\n'
+            '    CompareOffersIntent intent,\n'
+            '    ZfaContext ctx,\n'
+            '  ) async* {}\n'
+            '  Future<OfferQuote> _firstWithin(\n'
+            '    List<Future<OfferQuote>> futures,\n'
+            '  ) async {}\n'
+            '  Future<OfferQuote> _quote(String seller) async {}\n'
+            '}\n',
+      );
+
+      expect(audit().where((v) => v.code == 'ZFA006'), isEmpty);
+    });
+
     test(
       'still rejects a buildTask method on a plain (non-durable) UseCase',
       () {
