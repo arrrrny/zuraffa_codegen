@@ -404,6 +404,9 @@ dependencies:
   zuraffa_core: ^$coreVersion
   sqlite3: ^3.0.0
   zorphy_annotation: $packageZorphyAnnotationConstraint
+  # The emitted X-Ray test client's live transport speaks the VM service
+  # protocol (XrayVmServiceTransport), so the client library needs it.
+  vm_service: ^15.4.0
 dev_dependencies:
   zorphy: $scaffoldZorphyConstraint
   build_runner: ^2.17.1
