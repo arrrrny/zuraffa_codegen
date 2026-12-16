@@ -16,6 +16,12 @@
 - **Adopted the `zorphy` 3.9.3 line.** `zorphy` and `zorphy_annotation` are
   declared and locked at `^3.9.3`, so the emitted facade pubspec pins
   `zorphy_annotation: ^3.9.3` instead of `^3.9.1` (zuraffa_codegen#770).
+- **Adopted the `zorphy` 3.9.4 line.** `zorphy` and `zorphy_annotation` are
+  declared and locked at `^3.9.4`. 3.9.3 emitted a no-op `value as Object?`
+  cast for `Object?` fields, which `dart analyze --fatal-infos` reports as
+  `unnecessary_cast` and which turned the Vendure compiles-clean gate red on
+  `master`; 3.9.4 skips the cast. The committed `.zorphy.dart` parts were
+  regenerated with the locked builder.
 
 ### Fixed
 
