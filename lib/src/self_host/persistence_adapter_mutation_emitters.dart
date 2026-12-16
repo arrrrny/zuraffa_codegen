@@ -232,7 +232,11 @@ extension PersistenceAdapterMutationEmitters on PersistenceFactory {
       ])
       ..body = Code(
         'if (_disposed) {\n'
-        '  throw StateError(\'the adapter is disposed\');\n'
+        '  throw AppFailure.storage(\n'
+        '    message: \'the adapter is disposed --> fix: open a new store '
+        'instead of reusing a disposed one\',\n'
+        '    code: \'store.disposed\',\n'
+        '  );\n'
         '}\n'
         'final String identity;\n'
         'try {\n'
@@ -281,7 +285,11 @@ extension PersistenceAdapterMutationEmitters on PersistenceFactory {
       )
       ..body = Code(
         'if (_disposed) {\n'
-        '  throw StateError(\'the adapter is disposed\');\n'
+        '  throw AppFailure.storage(\n'
+        '    message: \'the adapter is disposed --> fix: open a new store '
+        'instead of reusing a disposed one\',\n'
+        '    code: \'store.disposed\',\n'
+        '  );\n'
         '}\n'
         'final previous = Future.wait<void>(<Future<void>>[\n'
         '  _barrier,\n'
