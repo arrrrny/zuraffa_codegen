@@ -396,7 +396,7 @@ final class Country
       customFieldsPointer => ZorphyLens<Country, Object?>(
         path: customFieldsPointer,
         get: (root) => root.customFields,
-        set: (root, value) => root.copyWith(customFields: value as Object?),
+        set: (root, value) => root.copyWith(customFields: value),
       ),
       enabledPointer => ZorphyLens<Country, Object?>(
         path: enabledPointer,
@@ -493,7 +493,7 @@ final class _CountryCopyWith implements CountryCopyWith {
       createdAt: createdAt == null ? _value.createdAt : createdAt as DateTime,
       customFields: _zorphyCopyWithIdentical(customFields, _sentinel)
           ? _value.customFields
-          : customFields as Object?,
+          : customFields,
       enabled: enabled == null ? _value.enabled : enabled as bool,
       id: id == null ? _value.id : id as String,
       languageCode: languageCode == null
@@ -2052,7 +2052,7 @@ final class _CountryDescriptor implements ZorphySingleKeyDescriptor<Country> {
       Field<Country, Object?>(
         'customFields',
         (entity) => entity.customFields,
-        (entity, value) => entity.copyWith(customFields: value as Object?),
+        (entity, value) => entity.copyWith(customFields: value),
       ),
       Field<Country, Object?>(
         'enabled',
