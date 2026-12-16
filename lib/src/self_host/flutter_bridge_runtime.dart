@@ -272,12 +272,7 @@ Library _featureFlagBuilder() {
         extend: _type('State', [_type(widget)]),
         fields: [
           _field('_effect', _nullable(_zfa('ZfaEffect')), finalField: false),
-          _field(
-            '_value',
-            refer('Object?'),
-            assignment: Code('null'),
-            finalField: false,
-          ),
+          _field('_value', refer('Object?'), finalField: false),
           _field(
             '_started',
             refer('bool'),

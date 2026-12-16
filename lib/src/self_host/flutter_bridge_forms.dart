@@ -67,11 +67,7 @@ Library _syncStatusBuilder() {
               _namedToThis('outbox'),
               _namedToThis('worker', required: false),
               _namedToThis('builder'),
-              _namedDefault(
-                'interval',
-                _type('Duration'),
-                Code('const Duration(seconds: 1)'),
-              ),
+              _namedDefault('interval', Code('const Duration(seconds: 1)')),
             ]);
           }),
         ],
@@ -379,11 +375,7 @@ Library _platformMenuBar() {
               _namedToThis('label'),
               _namedToThis('shortcut', required: false),
               _namedToThis('onSelected', required: false),
-              _namedDefault(
-                'items',
-                _type('List', [entryRef]),
-                Code('const <$entry>[]'),
-              ),
+              _namedDefault('items', Code('const <$entry>[]')),
             ]);
           }),
         ],

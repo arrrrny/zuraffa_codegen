@@ -26,6 +26,7 @@ Library flutterBridgeTestLibrary(WidgetBridgeDescriptor bridge) {
     [
       Method((m) {
         m.name = 'main';
+        m.returns = refer('void');
         m.body = Code('''
 test('$widget is exported from the zuraffa_flutter barrel', () {
   const Type bridge = $widget;

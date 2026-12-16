@@ -67,6 +67,14 @@ void main() {
       );
     });
 
+    test('a nullable named parameter carries no redundant null default', () {
+      final source = emit();
+      expect(source, isNot(contains('String? tabId = null')));
+      expect(source, isNot(contains('String? profileId = null')));
+      expect(source, contains('String? tabId'));
+      expect(source, contains('String? profileId'));
+    });
+
     test('selecting a tab keeps the current path parameters', () {
       expect(emit(), contains('currentState.pathParameters,'));
     });

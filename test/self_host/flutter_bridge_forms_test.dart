@@ -32,6 +32,15 @@ void main() {
       expect(source, contains('FieldViolation'));
     });
 
+    test('an initializing formal carries no redundant type annotation', () {
+      final menu = emit('ZfaPlatformMenuBar');
+      expect(menu, isNot(contains('List<ZfaMenuEntry> this.items')));
+      expect(menu, contains('this.items = const <ZfaMenuEntry>[]'));
+      final sync = emit('ZfaSyncStatusBuilder');
+      expect(sync, isNot(contains('Duration this.interval')));
+      expect(sync, contains('this.interval = const Duration(seconds: 1)'));
+    });
+
     test('the menu bar and shortcuts emit their platform widgets', () {
       final menu = emit('ZfaPlatformMenuBar');
       expect(menu, contains('final class ZfaMenuEntry {'));

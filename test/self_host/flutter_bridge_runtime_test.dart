@@ -43,6 +43,12 @@ void main() {
       expect(source, contains('dispose'));
     });
 
+    test('the nullable value field is not initialized to null', () {
+      final source = emit('ZfaFeatureFlagBuilder');
+      expect(source, isNot(contains('_value = null')));
+      expect(source, contains('Object? _value;'));
+    });
+
     test('every runtime bridge emits a parseable library', () {
       for (final name in ManifestReader.kBridges.where(
         (name) =>
