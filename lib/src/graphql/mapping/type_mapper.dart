@@ -1,3 +1,4 @@
+import '../../core/builder/shared/spec_library.dart';
 import '../types/graphql_type.dart';
 import 'dart_type_namer.dart';
 
@@ -95,6 +96,32 @@ class TypeMapper {
       _ => 'String',
     };
   }
+
+  /// The package URIs the Dart type names in [dartTypes] reference.
+  ///
+  /// The emitter owns member-type imports: a member that resolves to a Dart
+  /// type owned by another package (`ZfaMoney` from `zuraffa_core`) must carry
+  /// that package's import, and a library that never names the type must not
+  /// import it (an unconditional import is an `unnecessary_import`).
+  /// [dartTypes] are the emitted member type strings, so wrappers
+  /// (`List<ZfaMoney>?`) are scanned for named types, not parsed.
+  List<String> packageImportsFor(Iterable<String> dartTypes) {
+    final named = <String>{};
+    for (final dartType in dartTypes) {
+      for (final match in _identifier.allMatches(dartType)) {
+        named.add(match.group(0)!);
+      }
+    }
+    return <String>{for (final name in named) ?_typeOwners[name]}.toList()
+      ..sort();
+  }
+
+  static final RegExp _identifier = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
+
+  /// The Dart types this generator emits that another package owns.
+  static const Map<String, String> _typeOwners = {
+    'ZfaMoney': SpecUrls.zuraffaCore,
+  };
 
   /// Maps a GraphQL field name to a Dart field name (camelCase, reserved
   /// words escaped).

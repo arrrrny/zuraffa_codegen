@@ -34,6 +34,10 @@ List<GraphqlGeneratedFile> generateSlice() {
         'Country',
         'CurrencyCode',
         'RefreshCustomerVerificationResult',
+        // Money-bearing (zuraffa_codegen#812): `Surcharge.price` and
+        // `priceWithTax` map to `ZfaMoney`, so the compiles-clean gate sees
+        // the kernel import, and `TaxLine` is its referenced sibling.
+        'Surcharge',
       },
       documents: [document],
       customFields: const {

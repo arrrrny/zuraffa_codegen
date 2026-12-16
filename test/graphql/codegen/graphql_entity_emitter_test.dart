@@ -56,6 +56,11 @@ void main() {
     expect(code, contains('double? get rating;'));
     expect(code, contains('List<String>? get tags;'));
     expect(code, contains(r'$Category? get category;'));
+    expect(
+      code,
+      isNot(contains('package:zuraffa_core')),
+      reason: 'a library that names no kernel type imports no kernel package',
+    );
     expect(code, isNot(contains('const \$Product(')));
     expect(code, isNot(contains(r'@Zorphy(')));
   });
@@ -231,6 +236,11 @@ void main() {
       ),
     );
     expect(code, contains('ZfaMoney get totalWithTax;'));
+    expect(
+      code,
+      contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+      reason: 'ZfaMoney is owned by zuraffa_core: the emitter owns the import',
+    );
   });
 
   test('sibling generated imports are emitted once each', () {

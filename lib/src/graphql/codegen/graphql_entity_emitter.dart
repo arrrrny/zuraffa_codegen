@@ -93,6 +93,12 @@ class GraphqlEntityEmitter {
       (b) => b
         ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
         ..directives.addAll([
+          for (final uri in typeMapper.packageImportsFor(
+            members.map((member) => member.dartType),
+          ))
+            Directive.import(uri),
+        ])
+        ..directives.addAll([
           for (final uri in imports.values.toSet()) Directive.import(uri),
         ])
         ..directives.add(Directive.part(partName))
