@@ -63,7 +63,7 @@ void main() {
       'name: demo_app\n'
           'dev_dependencies:\n'
           '  zuraffa_ci: ^1.0.0\n'
-          '  zuraffa_mutation_gate: ^0.11.1\n',
+          '  zuraffa_mutation_gate: ^0.12.0\n',
     );
   }
 
@@ -238,7 +238,7 @@ void main() {
         'name: demo_app\n'
             'dependency_overrides:\n'
             '  zuraffa_ci: ^1.0.0\n'
-            '  zuraffa_mutation_gate: ^0.11.1\n',
+            '  zuraffa_mutation_gate: ^0.12.0\n',
       );
 
       final joined = findings().join('\n');
