@@ -109,7 +109,8 @@ class GenerationContext {
     try {
       final decoded = loadYaml(files.readSync('pubspec.yaml'));
       return decoded is YamlMap ? decoded : null;
-    } on Object catch (_) {
+    } on Exception {
+      // An unreadable file or malformed YAML reads as "no pubspec".
       return null;
     }
   }

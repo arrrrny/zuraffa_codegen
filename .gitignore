@@ -30,3 +30,5 @@ mutation-out/lib/
 # directory is ignored here: a sweep's report is evidence for the run that wrote
 # it, never a claim this repository commits.
 mutation-test-report/
+
+.zread/
