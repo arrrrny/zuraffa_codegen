@@ -1,0 +1,489 @@
+/// The uncaught-error, scope, app-lifecycle and window bridges of
+/// [flutterBridgeLibrary], kept in a part of the same library so
+/// every bridge shares the one set of code_builder helpers.
+part of 'flutter_bridges.dart';
+
+/// `FlutterUncaughtErrorBridge`: routes uncaught errors into `AppFailure`.
+Library _uncaughtErrorBridge() {
+  const widget = 'FlutterUncaughtErrorBridge';
+  const state = '_FlutterUncaughtErrorBridgeState';
+  final failureCallback = _function(refer('void'), [_zfa('AppFailure')]);
+
+  return _library(
+    [_flutterImport, _dartUiImport, _zuraffaImport],
+    [
+      _class(
+        widget,
+        modifier: ClassModifier.final$,
+        extend: _flutter('StatefulWidget'),
+        docs: [
+          '/// `$widget` bridge widget (Layer 3).',
+          '///',
+          '/// Hooks [FlutterError.onError] and [PlatformDispatcher.onError] into',
+          '/// [AppFailure] while mounted and restores both handlers on teardown.',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _key(),
+              _namedToThis('child'),
+              _namedToThis('onFailure', required: false),
+            ]);
+          }),
+        ],
+        fields: [
+          _field('child', _flutter('Widget')),
+          _field('onFailure', _nullable(failureCallback)),
+        ],
+        methods: [
+          _method(
+            'createState',
+            returns: _type('State', [_type(widget)]),
+            override: true,
+            body: Code('return _FlutterUncaughtErrorBridgeState();'),
+          ),
+        ],
+      ),
+      _class(
+        state,
+        modifier: ClassModifier.final$,
+        extend: _type('State', [_type(widget)]),
+        fields: [
+          _field(
+            '_previousFlutterOnError',
+            _nullable(
+              _function(refer('void'), [_flutter('FlutterErrorDetails')]),
+            ),
+            finalField: false,
+          ),
+          _field(
+            '_previousPlatformOnError',
+            _nullable(
+              _function(refer('bool'), [
+                refer('Object'),
+                _flutter('StackTrace'),
+              ]),
+            ),
+            finalField: false,
+          ),
+          _field(
+            '_installedFlutterOnError',
+            _nullable(
+              _function(refer('void'), [_flutter('FlutterErrorDetails')]),
+            ),
+            finalField: false,
+          ),
+          _field(
+            '_installedPlatformOnError',
+            _nullable(
+              _function(refer('bool'), [
+                refer('Object'),
+                _flutter('StackTrace'),
+              ]),
+            ),
+            finalField: false,
+          ),
+        ],
+        methods: [
+          _method(
+            'initState',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+super.initState();
+_previousFlutterOnError = FlutterError.onError;
+_previousPlatformOnError = PlatformDispatcher.instance.onError;
+_installedFlutterOnError = _onFlutterError;
+_installedPlatformOnError = _onPlatformError;
+FlutterError.onError = _installedFlutterOnError;
+PlatformDispatcher.instance.onError = _installedPlatformOnError;
+'''),
+          ),
+          _method(
+            'dispose',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+final flutterOnError = _installedFlutterOnError;
+if (flutterOnError != null &&
+    identical(FlutterError.onError, flutterOnError)) {
+  FlutterError.onError = _previousFlutterOnError;
+}
+final platformOnError = _installedPlatformOnError;
+if (platformOnError != null &&
+    identical(PlatformDispatcher.instance.onError, platformOnError)) {
+  PlatformDispatcher.instance.onError = _previousPlatformOnError;
+}
+super.dispose();
+'''),
+          ),
+          _method(
+            'build',
+            override: true,
+            returns: _flutter('Widget'),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code('return widget.child;'),
+          ),
+          _method(
+            '_onFlutterError',
+            returns: refer('void'),
+            required: [_param('details', _flutter('FlutterErrorDetails'))],
+            body: Code('''
+widget.onFailure?.call(
+  AppFailure.from(details.exception, details.stack),
+);
+final previous = _previousFlutterOnError;
+if (previous != null) {
+  previous(details);
+} else {
+  FlutterError.presentError(details);
+}
+'''),
+          ),
+          _method(
+            '_onPlatformError',
+            returns: refer('bool'),
+            required: [
+              _param('error', refer('Object')),
+              _param('stack', _flutter('StackTrace')),
+            ],
+            body: Code('''
+widget.onFailure?.call(AppFailure.from(error, stack));
+final previous = _previousPlatformOnError;
+if (previous != null) {
+  return previous(error, stack);
+}
+return widget.onFailure != null;
+'''),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// `ZfaScope<T>`: a minimal typed `InheritedWidget` scope.
+///
+/// This is the sixth bridge (issue #554): the smallest typed scope a view can
+/// read, with no `package:provider` and no `package:get_it` behind it.
+Library _zfaScope() {
+  const widget = 'ZfaScope';
+
+  return _library(
+    [_flutterImport],
+    [
+      _class(
+        widget,
+        modifier: ClassModifier.final$,
+        extend: _flutter('InheritedWidget'),
+        types: [_typeParam('T', bound: refer('Object'))],
+        docs: [
+          '/// `$widget` bridge widget (Layer 3).',
+          '///',
+          '/// A minimal typed [InheritedWidget]: it exposes one [value] to the',
+          '/// subtree through [of] and [maybeOf], with no `package:provider` or',
+          '/// `package:get_it` dependency.',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _key(),
+              _namedToThis('value'),
+              _superNamed('child'),
+            ]);
+          }),
+        ],
+        fields: [_field('value', refer('T'))],
+        methods: [
+          _method(
+            'of',
+            static: true,
+            types: [_typeParam('S', bound: refer('Object'))],
+            returns: refer('S'),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code('''
+final scope = context.dependOnInheritedWidgetOfExactType<$widget<S>>();
+if (scope == null) {
+  throw FlutterError(
+    '$widget.of<\$S>() called outside a $widget<\$S> subtree',
+  );
+}
+return scope.value;
+'''),
+            docs: [
+              '/// The value scoped by the nearest [$widget] of type `S`.',
+            ],
+          ),
+          _method(
+            'maybeOf',
+            static: true,
+            types: [_typeParam('S', bound: refer('Object'))],
+            returns: _nullable(_type('S')),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code(
+              'return context'
+              '.dependOnInheritedWidgetOfExactType<$widget<S>>()?.value;',
+            ),
+            docs: ['/// The value scoped by the nearest [$widget], if any.'],
+          ),
+          _method(
+            'updateShouldNotify',
+            override: true,
+            returns: refer('bool'),
+            required: [
+              _param('oldWidget', _type(widget, [refer('T')])),
+            ],
+            body: Code('return oldWidget.value != value;'),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// `ZfaAppLifecycleBridge`: flushes on pause and disposes on macOS quit.
+///
+/// Binds Flutter's own `AppLifecycleListener` (issue #740): the WAL is durable
+/// on every append, so a pause asks the host to drain its outbox through
+/// [onPause], and a desktop exit request awaits [onExitRequested] before
+/// closing the durable storages through `ZuraffaBootstrap.dispose`.
+Library _appLifecycleBridge() {
+  const widget = 'ZfaAppLifecycleBridge';
+  const state = '_ZfaAppLifecycleBridgeState';
+  final futureVoid = _type('Future', [refer('void')]);
+
+  return _library(
+    [_flutterImport, _dartAsyncImport, _appExitImport, _zuraffaImport],
+    [
+      _class(
+        widget,
+        modifier: ClassModifier.final$,
+        extend: _flutter('StatefulWidget'),
+        docs: [
+          '/// `$widget` bridge widget (Layer 3).',
+          '///',
+          '/// Owns an [AppLifecycleListener] for the application: a mobile',
+          '/// pause runs [onPause] (the host drains its WAL/outbox there), and a',
+          '/// desktop exit request runs [onExitRequested] before disposing the',
+          '/// [ZuraffaBootstrap] and letting the process quit.',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _key(),
+              _namedToThis('bootstrap'),
+              _namedToThis('child'),
+              _namedToThis('onPause', required: false),
+              _namedToThis('onExitRequested', required: false),
+            ]);
+          }),
+        ],
+        fields: [
+          _field('bootstrap', _zfa('ZuraffaBootstrap')),
+          _field('child', _flutter('Widget')),
+          _field('onPause', _nullable(_function(futureVoid, const []))),
+          _field(
+            'onExitRequested',
+            _nullable(_function(_type('Future', [refer('bool')]), const [])),
+          ),
+        ],
+        methods: [
+          _method(
+            'createState',
+            returns: _type('State', [_type(widget)]),
+            override: true,
+            body: Code('return $state();'),
+          ),
+        ],
+      ),
+      _class(
+        state,
+        modifier: ClassModifier.final$,
+        extend: _type('State', [_type(widget)]),
+        fields: [
+          _field(
+            '_listener',
+            _nullable(_flutter('AppLifecycleListener')),
+            finalField: false,
+          ),
+        ],
+        methods: [
+          _method(
+            'initState',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+super.initState();
+_listener = AppLifecycleListener(
+  onStateChange: _onStateChange,
+  onExitRequested: _onExitRequested,
+);
+'''),
+          ),
+          _method(
+            'dispose',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+_listener?.dispose();
+_listener = null;
+super.dispose();
+'''),
+          ),
+          _method(
+            '_onStateChange',
+            returns: refer('void'),
+            required: [_param('state', _flutter('AppLifecycleState'))],
+            body: Code('''
+if (state == AppLifecycleState.paused ||
+    state == AppLifecycleState.detached) {
+  unawaited(_flush());
+}
+'''),
+          ),
+          _method(
+            '_flush',
+            returns: futureVoid,
+            async: true,
+            body: Code('''
+final onPause = widget.onPause;
+if (onPause == null) {
+  return;
+}
+try {
+  await onPause();
+} on Object catch (error, stack) {
+  FlutterError.reportError(
+    FlutterErrorDetails(
+      exception: error,
+      stack: stack,
+      library: 'zuraffa_flutter',
+    ),
+  );
+}
+'''),
+          ),
+          _method(
+            '_onExitRequested',
+            returns: _type('Future', [_flutter('AppExitResponse')]),
+            async: true,
+            body: Code('''
+try {
+  final onExitRequested = widget.onExitRequested;
+  final allowed = onExitRequested == null ? true : await onExitRequested();
+  if (!allowed) {
+    return AppExitResponse.cancel;
+  }
+  await widget.bootstrap.dispose();
+  return AppExitResponse.exit;
+} on Object catch (error, stack) {
+  FlutterError.reportError(
+    FlutterErrorDetails(
+      exception: error,
+      stack: stack,
+      library: 'zuraffa_flutter',
+    ),
+  );
+  return AppExitResponse.cancel;
+}
+'''),
+          ),
+          _method(
+            'build',
+            override: true,
+            returns: _flutter('Widget'),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code('return widget.child;'),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// `ZfaWindowScope`: the multi-window / multi-profile sharing scope.
+///
+/// Binds no kernel type of its own (issue #740): it is the concrete named
+/// scope a desktop host mounts once per window, carrying the window id, the
+/// optional profile id and the `ZfaContainer` that every window of the same
+/// profile shares. `ZfaScope` stays the generic typed scope; this is the
+/// desktop identity on top of it.
+Library _windowScope() {
+  const widget = 'ZfaWindowScope';
+
+  return _library(
+    [_flutterImport, _zuraffaImport],
+    [
+      _class(
+        widget,
+        modifier: ClassModifier.final$,
+        extend: _flutter('InheritedWidget'),
+        docs: [
+          '/// `$widget` bridge widget (Layer 3).',
+          '///',
+          '/// The identity of one desktop window: its [windowId], the optional',
+          '/// [profileId] it belongs to, and the [container] shared by every',
+          '/// window of that profile.',
+        ],
+        constructors: [
+          Constructor((c) {
+            c.constant = true;
+            c.optionalParameters.addAll([
+              _key(),
+              _namedToThis('windowId'),
+              _namedToThis('container'),
+              _namedToThis('profileId', required: false),
+              _superNamed('child'),
+            ]);
+          }),
+        ],
+        fields: [
+          _field('windowId', refer('String')),
+          _field('profileId', _nullable(refer('String'))),
+          _field('container', _zfa('ZfaContainer')),
+        ],
+        methods: [
+          _method(
+            'of',
+            static: true,
+            returns: _type(widget),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code('''
+final scope =
+    context.dependOnInheritedWidgetOfExactType<$widget>();
+if (scope == null) {
+  throw FlutterError(
+    '$widget.of called outside a $widget subtree',
+  );
+}
+return scope;
+'''),
+          ),
+          _method(
+            'maybeOf',
+            static: true,
+            returns: _nullable(_type(widget)),
+            required: [_param('context', _flutter('BuildContext'))],
+            body: Code(
+              'return context.dependOnInheritedWidgetOfExactType<$widget>();',
+            ),
+          ),
+          _method(
+            'updateShouldNotify',
+            override: true,
+            returns: refer('bool'),
+            required: [_param('oldWidget', _type(widget))],
+            body: Code('''
+return oldWidget.windowId != windowId ||
+    oldWidget.profileId != profileId ||
+    !identical(oldWidget.container, container);
+'''),
+          ),
+        ],
+      ),
+    ],
+  );
+}
