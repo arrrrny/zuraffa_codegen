@@ -17,6 +17,7 @@ import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
 import 'package:zuraffa_codegen/src/plugins/di/di_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/entity_descriptor.dart';
 
+import '../support/emitted_facade_gate.dart';
 import '../support/zuraffa_core_gate.dart';
 
 /// Consumer acceptance for epic #234 (zuraffa_codegen#376): the v8 spike
@@ -105,7 +106,10 @@ void main() {
       );
       // Measure against the layer line this checkout resolved, never the
       // registry (issue #405): a release commit bumps the package version
-      // before that line is hosted.
+      // before that line is hosted. The facade is emitted from THIS checkout:
+      // the hosted facade may trail the kernel it is resolved beside (a held
+      // facade, zuraffa#2468), and the spike is generator output measured
+      // against the generator's own facade (AGENTS.md rule 15).
       final layer = resolvedLayerLineRoots();
       if (layer == null) {
         fail(
@@ -113,9 +117,21 @@ void main() {
           'the spike must build against the line this generator resolved',
         );
       }
+      final facadeWorkspace = Directory.systemTemp.createTempSync(
+        'zfa_zik_zak_facade_',
+      );
+      addTearDown(() {
+        if (facadeWorkspace.existsSync()) {
+          facadeWorkspace.deleteSync(recursive: true);
+        }
+      });
+      final emitted = emitFacade(
+        workspace: facadeWorkspace,
+        coreRoot: layer.zuraffaCore,
+      );
       overrideLayerLine(
         root,
-        zuraffaRoot: layer.zuraffa,
+        zuraffaRoot: emitted.facade,
         zuraffaCoreRoot: layer.zuraffaCore,
       );
 
