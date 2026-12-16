@@ -56,13 +56,16 @@ class GraphqlOperationEmitter {
     final fieldBase = DartTypeNamer.fieldName(operation.name);
     final dataClass = '${classBase}Data';
 
+    final memberTypes = <String>{};
     final classes = <Class>[
-      if (operation.variables.isNotEmpty) _variablesClass(classBase, operation),
+      if (operation.variables.isNotEmpty)
+        _variablesClass(classBase, operation, memberTypes),
       ..._dataClasses(
         operation: operation,
         fragments: fragments,
         root: root,
         classBase: classBase,
+        memberTypes: memberTypes,
       ),
     ];
 
@@ -74,6 +77,10 @@ class GraphqlOperationEmitter {
     return Library(
       (b) => b
         ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
+        ..directives.addAll([
+          for (final uri in typeMapper.packageImportsFor(memberTypes))
+            Directive.import(uri),
+        ])
         ..directives.add(Directive.import(SpecUrls.zuraffaGraphql))
         ..directives.addAll([
           for (final uri in imports.values.toSet()) Directive.import(uri),
@@ -184,7 +191,11 @@ class GraphqlOperationEmitter {
     return root;
   }
 
-  Class _variablesClass(String classBase, GraphqlOperationNode operation) {
+  Class _variablesClass(
+    String classBase,
+    GraphqlOperationNode operation,
+    Set<String> memberTypes,
+  ) {
     return _valueClass('\$${classBase}Variables', [
       for (final variable in operation.variables)
         _Getter(
@@ -192,7 +203,7 @@ class GraphqlOperationEmitter {
           _dartType(_parseTypeReference(variable.type)),
           wireName: TypeMapper.wireName(variable.name),
         ),
-    ]);
+    ], memberTypes);
   }
 
   /// The root data class and one nested class per selected object path.
@@ -201,6 +212,7 @@ class GraphqlOperationEmitter {
     required Map<String, GraphqlFragmentNode> fragments,
     required GraphQLType root,
     required String classBase,
+    required Set<String> memberTypes,
   }) {
     final classes = <Class>[];
     void walk(
@@ -268,7 +280,7 @@ class GraphqlOperationEmitter {
           'selection set.',
         );
       }
-      classes.add(_valueClass(className, getters));
+      classes.add(_valueClass(className, getters, memberTypes));
       for (final entry in nested) {
         walk(entry.$2, entry.$3, entry.$1);
       }
@@ -455,7 +467,12 @@ class GraphqlOperationEmitter {
     return named;
   }
 
-  static Class _valueClass(String name, List<_Getter> getters) {
+  static Class _valueClass(
+    String name,
+    List<_Getter> getters,
+    Set<String> memberTypes,
+  ) {
+    memberTypes.addAll(getters.map((getter) => getter.dartType));
     return Class(
       (c) => c
         ..name = name

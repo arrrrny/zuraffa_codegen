@@ -37,6 +37,10 @@ List<GraphqlGeneratedFile> generateSlice() {
         // The reserved-word input field: `StringOperators.in` must escape to
         // a PUBLIC identifier zorphy can generate (#818).
         'StringOperators',
+        // Money-bearing (zuraffa_codegen#812): `Surcharge.price` and
+        // `priceWithTax` map to `ZfaMoney`, so the compiles-clean gate sees
+        // the kernel import, and `TaxLine` is its referenced sibling.
+        'Surcharge',
       },
       documents: [document],
       customFields: const {
