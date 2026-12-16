@@ -1,7 +1,6 @@
 // dart format width=80
 part of 'form_patterns.dart';
 
-// ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
 final class FormSpec implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   /// Mirrors the spec constructor, so a caller can build this value
@@ -114,7 +113,7 @@ final class FormSpec implements ZorphyValueBase, ZorphyBoundedWireEncodable {
     final Object? raw_debounce = rawMap['debounce'];
     Duration? _debounce;
     if (rawMap.containsKey('debounce')) {
-      _debounce = _boundaryAs<Duration>(
+      _debounce = ZorphyPatchWire.asDuration(
         raw_debounce,
         debouncePointer,
         violations,
@@ -144,7 +143,7 @@ final class FormSpec implements ZorphyValueBase, ZorphyBoundedWireEncodable {
     }
     final map = <String, Object?>{};
     map['entity'] = this.entity;
-    map['debounce'] = this.debounce;
+    map['debounce'] = this.debounce.inMicroseconds;
     return map;
   }
 
@@ -226,14 +225,18 @@ class FormSpecMockData {
 }
 
 String _boundaryDescribe(Object? value) {
-  if (value == null) return 'null';
+  if (value == null) {
+    return 'null';
+  }
   final text = value.toString();
   final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
   return '${value.runtimeType} ("$clipped")';
 }
 
 T? _boundaryAs<T>(Object? value, String path, List<FieldViolation> violations) {
-  if (value is T) return value;
+  if (value is T) {
+    return value;
+  }
   violations.add(
     FieldViolation(
       path: path,
