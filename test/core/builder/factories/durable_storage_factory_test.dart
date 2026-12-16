@@ -1950,6 +1950,32 @@ void main() {
         ),
       );
     });
+
+    test('an injected in-memory connection skips the path identity check',
+        () async {
+      final dir = await _freshDir('zfa_shared_memory_');
+      final file = File('${dir.path}/declared.db');
+      final db = native_sqlite.sqlite3.openInMemory();
+      var dbClosed = false;
+      addTearDown(() {
+        if (!dbClosed) db.close();
+      });
+
+      // `PRAGMA database_list` answers an empty file for an in-memory
+      // connection: resolving '' would throw an untyped FileSystemException
+      // out of open() instead of skipping the identity comparison.
+      final storage = await SqliteDurableStorage.open(file, database: db);
+      var storageClosed = false;
+      addTearDown(() async {
+        if (!storageClosed) await storage.close();
+      });
+      expect(identical(storage.database, db), isTrue);
+
+      await storage.close();
+      storageClosed = true;
+      db.close();
+      dbClosed = true;
+    });
   });
 
   group('legacy durable schema migration', () {

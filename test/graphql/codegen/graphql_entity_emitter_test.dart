@@ -133,6 +133,32 @@ void main() {
     expect(code, contains('String? get sort;'));
   });
 
+  test('a rewritten field name keeps its GraphQL name on the wire', () {
+    final emitter = GraphqlEntityEmitter(typeMapper: TypeMapper());
+    final code = emit(
+      emitter.emitInput(
+        const GraphQLInputObjectType(
+          name: 'StringOperators',
+          inputFields: [
+            GraphQLInputField(
+              name: 'in',
+              type: GraphQLListType(ofType: GraphQLScalarType(name: 'String')),
+            ),
+            GraphQLInputField(
+              name: 'contains',
+              type: GraphQLScalarType(name: 'String'),
+            ),
+          ],
+        ),
+        partName: 'string_operators.zorphy.dart',
+      ),
+    );
+
+    expect(code, contains(r"@ZorphyField(wireName: 'in')"));
+    expect(code, contains(r'List<String?>? get in$;'));
+    expect(code, isNot(contains(r"@ZorphyField(wireName: 'contains')")));
+  });
+
   test('interface-typed fields reference the generated \$<Type> spec', () {
     final emitter = GraphqlEntityEmitter(typeMapper: TypeMapper());
     final code = emit(

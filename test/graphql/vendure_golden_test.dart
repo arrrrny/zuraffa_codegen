@@ -34,6 +34,9 @@ List<GraphqlGeneratedFile> generateSlice() {
         'Country',
         'CurrencyCode',
         'RefreshCustomerVerificationResult',
+        // The reserved-word input field: `StringOperators.in` must escape to
+        // a PUBLIC identifier zorphy can generate (#818).
+        'StringOperators',
       },
       documents: [document],
       customFields: const {
@@ -103,6 +106,18 @@ void main() {
     expect(byPath, contains('types/currency_code.dart'));
     expect(byPath, contains('types/refresh_customer_verification_result.dart'));
     expect(byPath, contains('custom_fields/country_custom_fields.dart'));
+    // A reserved-word field escapes to a PUBLIC identifier (#818): zorphy
+    // cannot express a private field as a public constructor parameter.
+    expect(
+      byPath['types/string_operators.dart'],
+      contains(r'List<String>? get in$;'),
+    );
+    // The escaped Dart name is not the wire key: zorphy derives that from the
+    // getter name unless the field declares it (#828).
+    expect(
+      byPath['types/string_operators.dart'],
+      contains(r"@ZorphyField(wireName: 'in')"),
+    );
     expect(byPath, contains('operations/get_countries_operation.dart'));
     expect(byPath, contains('datasources/get_countries_data_source.dart'));
     expect(
