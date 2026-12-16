@@ -81,6 +81,7 @@ lib/src/dda/plugins/route/route_dda_plugin.dart 2
 lib/src/graphql/codegen/graphql_entity_emitter.dart 8
 lib/src/graphql/codegen/graphql_union_emitter.dart 4
 lib/src/graphql/document/document_builder.dart 10
+lib/src/graphql/sdl/sdl_tokenizer.dart 61
 lib/src/graphql/types/graphql_type.dart 9
 lib/src/make/make_step.dart 8
 lib/src/make/type_library_resolver.dart 123

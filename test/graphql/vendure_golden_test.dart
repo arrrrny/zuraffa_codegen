@@ -81,7 +81,12 @@ void main() {
                 .substring(_goldenRoot.length + 1)
                 .replaceAll(r'\', '/'),
           )
-          .where((path) => path.endsWith('.dart'))
+          // `*.zorphy.dart` is `zorphy`'s own build output — committed in
+          // place so `check_zorphy_parts.sh` sees a fresh tree, never produced
+          // by this slice — so it is not part of the generated set.
+          .where(
+            (path) => path.endsWith('.dart') && !path.endsWith('.zorphy.dart'),
+          )
           .toSet();
       expect(
         pinned.difference(generated),
