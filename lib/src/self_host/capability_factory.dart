@@ -298,7 +298,12 @@ final class CapabilityFactory {
           '///\n'
           '/// [t] accepts [params] for interface parity but does not\n'
           '/// interpolate it; this minimal map double returns the raw\n'
-          '/// template (or [key] when unmapped).',
+          '/// template (or [key] when unmapped).\n'
+          '///\n'
+          '/// [plural] reads a `<key>.one` / `<key>.other` entry (the two\n'
+          '/// CLDR categories `en` and `tr` use) and falls back to `other`.\n'
+          '/// [applyOverlay] merges an OTA catalog into the messages and\n'
+          '/// publishes it on [overlayUpdates].',
     CapabilityProvider.persistedSession =>
       '\n'
           '///\n'
@@ -380,6 +385,7 @@ final class CapabilityFactory {
     if (provider == CapabilityProvider.systemClock ||
         provider == CapabilityProvider.virtualClock ||
         provider == CapabilityProvider.clockScheduler ||
+        provider == CapabilityProvider.mapI18n ||
         provider == CapabilityProvider.persistedSession ||
         provider == CapabilityProvider.fileKeyValueStore)
       Directive.import('dart:async'),

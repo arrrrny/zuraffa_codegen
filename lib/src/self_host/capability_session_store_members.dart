@@ -11,18 +11,23 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
   void configureMapI18n() {
     final b = this;
     b
-      ..fields.add(
+      ..fields.addAll([
         Field(
           (f) => f
             ..name = '_messages'
             ..modifier = FieldModifier.final$
             ..type = refer('Map<String, String>'),
         ),
-      )
+        Field(
+          (f) => f
+            ..name = '_overlayUpdates'
+            ..modifier = FieldModifier.final$
+            ..type = refer('StreamController<Map<String, String>>'),
+        ),
+      ])
       ..constructors.add(
         Constructor(
           (c) => c
-            ..constant = true
             ..requiredParameters.add(
               Parameter(
                 (p) => p
@@ -30,9 +35,15 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
                   ..type = refer('Map<String, String>'),
               ),
             )
-            ..initializers.add(
+            ..initializers.addAll([
               refer('_messages').assign(refer('messages')).code,
-            ),
+              refer('_overlayUpdates')
+                  .assign(
+                    refer('StreamController<Map<String, String>>.broadcast')
+                        .call([]),
+                  )
+                  .code,
+            ]),
         ),
       )
       ..methods.addAll([
@@ -43,11 +54,52 @@ extension CapabilitySessionStoreMembers on ClassBuilder {
           getter: true,
         ),
         capabilityMethod(
+          'defaultLocale',
+          'return \'en\';',
+          returnType: 'String',
+          getter: true,
+        ),
+        capabilityMethod(
+          'fallbackChain',
+          'return I18nService.fallbackChainFor('
+              'activeLocale, defaultLocale: defaultLocale);',
+          returnType: 'List<String>',
+          getter: true,
+        ),
+        capabilityMethod(
           't',
           'return _messages[key] ?? key;',
           returnType: 'String',
           params: [(name: 'key', type: 'String')],
           optionalParams: [(name: 'params', type: 'Map<String, Object?>?')],
+        ),
+        capabilityMethod(
+          'resolve',
+          'return _messages[key];',
+          returnType: 'String?',
+          params: [(name: 'key', type: 'String')],
+        ),
+        capabilityMethod(
+          'plural',
+          'return t(count == 1 ? \'\$key.one\' : \'\$key.other\', '
+              '<String, Object?>{...?params, \'count\': count});',
+          returnType: 'String',
+          params: [(name: 'key', type: 'String'), (name: 'count', type: 'num')],
+          optionalParams: [(name: 'params', type: 'Map<String, Object?>?')],
+        ),
+        capabilityMethod(
+          'applyOverlay',
+          '_messages.addAll(messages);\n'
+              '_overlayUpdates.add(Map<String, String>.unmodifiable(messages));',
+          returnType: 'Future<void>',
+          params: [(name: 'messages', type: 'Map<String, String>')],
+          modifier: MethodModifier.async,
+        ),
+        capabilityMethod(
+          'overlayUpdates',
+          'return _overlayUpdates.stream;',
+          returnType: 'Stream<Map<String, String>>',
+          getter: true,
         ),
       ]);
   }
