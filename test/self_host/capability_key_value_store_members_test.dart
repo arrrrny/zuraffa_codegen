@@ -1,0 +1,67 @@
+/// Pairs with `lib/src/self_host/capability_key_value_store_members.dart`.
+library;
+
+import 'package:code_builder/code_builder.dart';
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/self_host/capability_key_value_store_members.dart';
+import 'package:zuraffa_codegen/src/self_host/capability_session_store_members.dart';
+
+/// Emits a probe class after [configure] runs on it.
+String emit(void Function(ClassBuilder) configure) {
+  final builder = ClassBuilder()..name = 'Probe';
+  configure(builder);
+  return builder.build().accept(DartEmitter()).toString();
+}
+
+void main() {
+  group('CapabilityKeyValueStoreMembers', () {
+    test('inMemoryKeyValueStore answers Results and exposes signals', () {
+      final source = emit((b) => b.configureInMemoryKeyValueStore());
+      expect(source, contains('final Map<String, Object?> _values'));
+      expect(source, contains('Map<String, ZfaSignal<Object?>> _watchers'));
+      expect(
+        source,
+        contains('Future<Result<Object?, AppFailure>> read(String key)'),
+      );
+      expect(source, contains('Future<Result<void, AppFailure>> write('));
+      expect(source, contains('ZfaSignal<Object?> watch(String key)'));
+      expect(source, contains('putIfAbsent('));
+    });
+
+    test('fileKeyValueStore is a persisted, watcher-bounded store', () {
+      final source = emit((b) => b.configureFileKeyValueStore());
+      expect(source, contains('final FileRowsReader rows;'));
+      expect(source, contains('final FileRowsWriter put;'));
+      expect(source, contains('final String collection;'));
+      expect(source, contains('static const int _maxWatchers = 64'));
+      expect(source, contains('required this.rows'));
+      expect(source, contains('required this.put'));
+      expect(source, contains("this.collection = 'key_value_store'"));
+      expect(source, contains('Future<Result<Object?, AppFailure>> read('));
+      expect(source, contains('Future<void> _hydrate(String key) async'));
+      expect(source, contains('unawaited(_hydrate(key))'));
+      expect(source, contains('/// Drops the cached rows'));
+    });
+
+    test('every family member adds at least one member', () {
+      final configure = <void Function(ClassBuilder)>[
+        (b) => b.configureMapI18n(),
+        (b) => b.configureInMemorySession(),
+        (b) => b.configurePersistedSession(),
+        (b) => b.configureInMemoryKeyValueStore(),
+        (b) => b.configureFileKeyValueStore(),
+      ];
+      for (final entry in configure) {
+        final builder = ClassBuilder()..name = 'Probe';
+        entry(builder);
+        final probe = builder.build();
+        expect(
+          probe.fields.length +
+              probe.constructors.length +
+              probe.methods.length,
+          greaterThan(0),
+        );
+      }
+    });
+  });
+}

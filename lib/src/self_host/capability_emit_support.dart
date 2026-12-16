@@ -20,7 +20,9 @@ List<Method> capabilitySessionMethods({bool persist = false}) => [
               '  _tokens[key] = value;\n'
               '  return;\n'
               '}\n'
-              'unawaited(_persist(store, key, value));'
+              '_pendingWrites.update(key, (n) => n + 1, ifAbsent: () => 1);\n'
+              'final generation = _generation;\n'
+              '_enqueue(() => _persist(store, key, value, generation));'
         : '_tokens[key] = value;',
     returnType: 'void',
     params: [(name: 'key', type: 'String'), (name: 'value', type: 'Object?')],
@@ -29,10 +31,16 @@ List<Method> capabilitySessionMethods({bool persist = false}) => [
     'clear',
     persist
         ? 'final store = _store;\n'
-              'final keys = _tokens.keys.toList();\n'
+              'final keys = <String>{\n'
+              '  ..._tokens.keys,\n'
+              '  ..._pendingWrites.keys,\n'
+              '  ..._failedTombstones,\n'
+              '}.toList();\n'
               '_tokens.clear();\n'
+              '_generation++;\n'
               'if (store != null) {\n'
-              '  unawaited(_clearStore(store, keys));\n'
+              '  _failedTombstones.clear();\n'
+              '  _enqueue(() => _clearStore(store, keys));\n'
               '}'
         : '_tokens.clear();',
     returnType: 'void',
