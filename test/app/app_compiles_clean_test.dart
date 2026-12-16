@@ -468,8 +468,9 @@ void _expectClean(
     'zcg_app_facade_',
   );
   addTearDown(() {
-    if (facadeWorkspace.existsSync())
+    if (facadeWorkspace.existsSync()) {
       facadeWorkspace.deleteSync(recursive: true);
+    }
   });
   final emitted = emitFacade(
     workspace: facadeWorkspace,

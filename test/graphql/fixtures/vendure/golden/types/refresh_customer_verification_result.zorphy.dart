@@ -1,7 +1,6 @@
 // dart format width=80
 part of 'refresh_customer_verification_result.dart';
 
-// ignore_for_file: UNNECESSARY_CAST
 // ignore_for_file: type=lint
 sealed class RefreshCustomerVerificationResult
     implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
@@ -302,9 +301,8 @@ final class RefreshCustomerVerificationResultNativeAuthStrategyError
             >(
               path: nativeAuthStrategyErrorPointer,
               get: (root) => root.nativeAuthStrategyError,
-              set: (root, value) => root.copyWith(
-                nativeAuthStrategyError: value as NativeAuthStrategyError,
-              ),
+              set: (root, value) =>
+                  root.copyWith(nativeAuthStrategyError: value),
             )
             .then(nested);
       }
@@ -516,7 +514,7 @@ final class RefreshCustomerVerificationResultSuccess
         return ZorphyLens<RefreshCustomerVerificationResultSuccess, Success>(
           path: successPointer,
           get: (root) => root.success,
-          set: (root, value) => root.copyWith(success: value as Success),
+          set: (root, value) => root.copyWith(success: value),
         ).then(nested);
       }
     }
@@ -668,7 +666,9 @@ class RefreshCustomerVerificationResultSuccessMockData {
 }
 
 String _boundaryDescribe(Object? value) {
-  if (value == null) return 'null';
+  if (value == null) {
+    return 'null';
+  }
   final text = value.toString();
   final clipped = text.length > 60 ? '${text.substring(0, 60)}…' : text;
   return '${value.runtimeType} ("$clipped")';
@@ -695,7 +695,9 @@ Map<String, Object?>? _boundaryObject(
   String path,
   List<FieldViolation> violations,
 ) {
-  if (value is Map<String, Object?>) return value;
+  if (value is Map<String, Object?>) {
+    return value;
+  }
   violations.add(
     FieldViolation(
       path: path,

@@ -187,9 +187,10 @@ class GraphqlOperationEmitter {
   Class _variablesClass(String classBase, GraphqlOperationNode operation) {
     return _valueClass('\$${classBase}Variables', [
       for (final variable in operation.variables)
-        (
+        _Getter(
           TypeMapper.fieldName(variable.name),
           _dartType(_parseTypeReference(variable.type)),
+          wireName: TypeMapper.wireName(variable.name),
         ),
     ]);
   }
@@ -208,11 +209,11 @@ class GraphqlOperationEmitter {
       String className,
     ) {
       final fields = _flattenFields(type, selection, fragments);
-      final getters = <(String, String)>[];
+      final getters = <_Getter>[];
       final nested = <(String, GraphQLType, GraphqlSelectionSet)>[];
       for (final field in fields) {
         if (field.responseKey == '__typename') {
-          getters.add(('__typename', 'String'));
+          getters.add(const _Getter('__typename', 'String'));
           continue;
         }
         final declared = _fieldOf(type, field.name);
@@ -229,18 +230,36 @@ class GraphqlOperationEmitter {
               'a selection set.',
             );
           }
-          getters.add((dartName, _dartType(fieldType)));
+          getters.add(
+            _Getter(
+              dartName,
+              _dartType(fieldType),
+              wireName: TypeMapper.wireName(field.responseKey),
+            ),
+          );
           continue;
         }
         if (inner is GraphQLUnionType) {
           // The union root's `fromGraphqlWire` owns this decode.
-          getters.add((dartName, _wrap(fieldType, 'Object')));
+          getters.add(
+            _Getter(
+              dartName,
+              _wrap(fieldType, 'Object'),
+              wireName: TypeMapper.wireName(field.responseKey),
+            ),
+          );
           continue;
         }
         if (inner is GraphQLObjectType || inner is GraphQLInterfaceType) {
           final nestedName =
               '$className${TypeMapper.className(field.responseKey)}';
-          getters.add((dartName, _wrap(fieldType, nestedName)));
+          getters.add(
+            _Getter(
+              dartName,
+              _wrap(fieldType, nestedName),
+              wireName: TypeMapper.wireName(field.responseKey),
+            ),
+          );
           nested.add((nestedName, inner, selectionSet));
           continue;
         }
@@ -436,7 +455,7 @@ class GraphqlOperationEmitter {
     return named;
   }
 
-  static Class _valueClass(String name, List<(String, String)> getters) {
+  static Class _valueClass(String name, List<_Getter> getters) {
     return Class(
       (c) => c
         ..name = name
@@ -448,11 +467,27 @@ class GraphqlOperationEmitter {
           for (final getter in getters)
             Method(
               (m) => m
-                ..name = getter.$1
+                ..name = getter.name
                 ..type = MethodType.getter
-                ..returns = refer(getter.$2),
+                ..returns = refer(getter.dartType)
+                ..annotations.addAll([
+                  if (getter.wireName case final String wireName)
+                    SpecLibrary.zorphyField().call([], {
+                      'wireName': literalString(wireName),
+                    }),
+                ]),
             ),
         ]),
     );
   }
+}
+
+/// One emitted DTO getter: its Dart name, Dart type and, when the Dart name
+/// was rewritten, the GraphQL wire name it must keep.
+class _Getter {
+  const _Getter(this.name, this.dartType, {this.wireName});
+
+  final String name;
+  final String dartType;
+  final String? wireName;
 }
