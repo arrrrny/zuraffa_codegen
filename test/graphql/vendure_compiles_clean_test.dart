@@ -5,7 +5,7 @@ import 'package:zuraffa_codegen/src/graphql/codegen/graphql_slice_generator.dart
 import 'package:zuraffa_codegen/src/graphql/sdl/sdl_parser.dart';
 
 import '../support/zuraffa_core_gate.dart';
-import 'vendure_golden_test.dart' show generateSlice;
+import 'vendure_golden_test.dart' show generateSlice, vendureFixtureRoot;
 
 /// Compiles-clean gate for the GraphQL slice (AGENTS.md rules 4 and 15).
 ///
@@ -123,8 +123,7 @@ ${supportsV8Runtime ? '''
       _writeProject(project, roots);
 
       final schema = SdlParser.parse(
-        File('test/graphql/fixtures/vendure/vendure-shop-api.graphql')
-            .readAsStringSync(),
+        File('$vendureFixtureRoot/vendure-shop-api.graphql').readAsStringSync(),
       );
       final files = GraphqlSliceGenerator(schema: schema)
           .generate(const GraphqlSliceConfig());
@@ -134,6 +133,15 @@ ${supportsV8Runtime ? '''
         reason:
             'no typeNames restricts the slice: every non-root Vendure type '
             'is emitted',
+      );
+      final paths = {for (final file in files) file.path};
+      expect(
+        paths,
+        containsAll(<String>[
+          'types/history_entry.dart',
+          'types/payment_input.dart',
+        ]),
+        reason: 'the promoted JSON! copyWith carriers the 3.9.5 bump fixes',
       );
       for (final file in files) {
         _writeFile(project, file);
