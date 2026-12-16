@@ -408,6 +408,41 @@ void main() {
     });
   });
   group('#825 a closed wrapper refuses writes', () {
+    // The invariant is "the guard is the first thing each write path does",
+    // not "the guard appears exactly twice in the text": a future third
+    // guarded entry point is strictly safer, and indexOf cannot prove the
+    // guard precedes the first side effect. Assert on the parsed AST.
+    void expectGuardFirst(String source) {
+      final unit = parseString(content: source).unit;
+      final storage = unit.declarations.whereType<ClassDeclaration>().single;
+      for (final name in <String>['_append', '_rewrite']) {
+        final method = storage.body.members
+            .whereType<MethodDeclaration>()
+            .singleWhere((member) => member.name.lexeme == name);
+        final body = method.body;
+        expect(body, isA<BlockFunctionBody>(), reason: '$name has a block body');
+        final first = (body as BlockFunctionBody).block.statements.first;
+        expect(
+          first,
+          isA<ExpressionStatement>(),
+          reason: '$name must start with the guard statement',
+        );
+        final expression = (first as ExpressionStatement).expression;
+        expect(
+          expression,
+          isA<MethodInvocation>(),
+          reason: '$name must start with a call',
+        );
+        final invocation = expression as MethodInvocation;
+        expect(
+          invocation.methodName.name,
+          '_requireOpen',
+          reason: '$name must guard on close before any side effect',
+        );
+        expect(invocation.argumentList.arguments, isEmpty);
+      }
+    }
+
     test('both write paths guard on close before their first side effect', () {
       const factory = DurableStorageFactory();
       final jsonlSource = factory.emitJsonlDurableStorage();
@@ -415,26 +450,7 @@ void main() {
       for (final source in <String>[jsonlSource, sqliteSource]) {
         expect(source, contains('void _requireOpen()'));
         expect(source, contains('storage.closed'));
-        // Exactly one call in each of `_append` and `_rewrite`: the two
-        // methods every mutation funnels through.
-        expect(RegExp(r'_requireOpen\(\);').allMatches(source).length, 2);
-
-        final append = source.indexOf('Future<void> _append(');
-        final rewrite = source.indexOf('Future<void> _rewrite(');
-        expect(append, isNonNegative);
-        expect(rewrite, isNonNegative);
-        final appendGuard = source.indexOf('_requireOpen();', append);
-        expect(
-          appendGuard,
-          inInclusiveRange(append, rewrite),
-          reason: 'the append path must guard before it writes',
-        );
-        final rewriteGuard = source.indexOf('_requireOpen();', rewrite);
-        expect(
-          rewriteGuard,
-          greaterThan(rewrite),
-          reason: 'the rewrite path must guard before it rewrites',
-        );
+        expectGuardFirst(source);
       }
 
       // A closed database is reported as closed, never as a host
@@ -451,6 +467,48 @@ void main() {
         sqlite.indexOf('_requireOpen();', rewrite),
         lessThan(sqlite.indexOf('_requireAutocommit();', rewrite)),
       );
+    });
+
+    test('an in-flight JSONL mutation drains before close() releases the '
+        'lock', () {
+      final jsonl = const DurableStorageFactory().emitJsonlDurableStorage();
+      final unit = parseString(content: jsonl).unit;
+      final storage = unit.declarations.whereType<ClassDeclaration>().single;
+
+      // Every JSONL write path counts itself in after the guard and out in a
+      // finally after its awaits, so close() can wait for it.
+      for (final name in <String>['_append', '_rewrite']) {
+        final method = storage.body.members
+            .whereType<MethodDeclaration>()
+            .singleWhere((member) => member.name.lexeme == name);
+        final methodSource = method.toSource();
+        final begin = methodSource.indexOf('_inFlight++');
+        final end = methodSource.indexOf('_inFlight--');
+        expect(begin, isNonNegative, reason: '$name must count itself in');
+        expect(end, greaterThan(begin), reason: '$name must count itself out');
+        expect(
+          begin,
+          lessThan(methodSource.indexOf('await ')),
+          reason: '$name must count in before its first await',
+        );
+        expect(
+          end,
+          greaterThan(methodSource.lastIndexOf('await ')),
+          reason: '$name must count out after its last await',
+        );
+      }
+
+      // close() drains before it flushes and releases the lock.
+      final close = jsonl.indexOf('Future<void> close(');
+      final drain = jsonl.indexOf('while (_inFlight > 0)', close);
+      final unlock = jsonl.indexOf('_lockHandle.unlock()', close);
+      expect(drain, greaterThan(close));
+      expect(unlock, greaterThan(drain));
+
+      // The SQLite engine has no awaits between guard and commit, so it
+      // carries no drain.
+      final sqlite = const DurableStorageFactory().emitSqliteDurableStorage();
+      expect(sqlite, isNot(contains('_inFlight')));
     });
   });
 }

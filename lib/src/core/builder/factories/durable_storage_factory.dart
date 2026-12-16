@@ -207,6 +207,11 @@ final class DurableStorageFactory {
           ..assignment = literalNum(1).code,
       ),
     _mutableField('_closed', 'bool', 'false'),
+    // Mutations that passed the guard but have not finished their awaited
+    // file I/O: [close] drains them before it releases the single-owner lock,
+    // so no write or rename lands behind the next owner's replay (#825).
+    if (backend == DurableStorageBackend.jsonl)
+      _mutableField('_inFlight', 'int', '0'),
     Field(
       (f) => f
         ..name = '_lockedPaths'
@@ -451,7 +456,13 @@ try {
 if (_closed) return;
 _closed = true;
 try {
-${backend == DurableStorageBackend.sqlite ? '  // A connection the host injected outlives this storage: the host\n  // opened it for its rows store too (zuraffa_codegen#782).\n  if (_ownsDatabase) {\n    _db.close();\n  }\n' : ''}  await _lockHandle.flush();
+${backend == DurableStorageBackend.jsonl ? '''  // An in-flight write or rewrite drains BEFORE the lock is released: its
+  // awaited file I/O must never land behind the next owner\\'s replay, and a
+  // late rename must never clobber records that owner already wrote (#825).
+  while (_inFlight > 0) {
+    await Future<void>.delayed(Duration.zero);
+  }
+''' : ''}${backend == DurableStorageBackend.sqlite ? '  // A connection the host injected outlives this storage: the host\n  // opened it for its rows store too (zuraffa_codegen#782).\n  if (_ownsDatabase) {\n    _db.close();\n  }\n' : ''}  await _lockHandle.flush();
 } finally {
   // The lock handle is released even when the flush throws, so a failed
   // close can never orphan the single-owner lock.
@@ -1626,13 +1637,18 @@ return status == ZfaTaskStatus.completed ||
         backend == DurableStorageBackend.jsonl
             ? '''
 _requireOpen();
-final envelope = <String, Object?>{
-  'kind': kind,
-  'op': op,
-  'id': id,
-  'wire': wire,
-};
-await _file.writeAsString('\${jsonEncode(envelope)}\\n', mode: FileMode.writeOnlyAppend, flush: true);
+_inFlight++;
+try {
+  final envelope = <String, Object?>{
+    'kind': kind,
+    'op': op,
+    'id': id,
+    'wire': wire,
+  };
+  await _file.writeAsString('\${jsonEncode(envelope)}\\n', mode: FileMode.writeOnlyAppend, flush: true);
+} finally {
+  _inFlight--;
+}
 '''
             : _sqliteAppendBody(),
       ),
@@ -1913,37 +1929,42 @@ _walMaxSequence = _journal.values.fold<int>(
 
   String _jsonlRewriteBody() => '''
 _requireOpen();
-final lines = <String>[];
-for (final e in _tasks.entries) {
-  lines.add(_encodeEnvelope('task', 'upsert', e.key, e.value.toWire()));
-}
-for (final e in _checkpoints.entries) {
-  lines.add(_encodeEnvelope('cp', 'upsert', e.key, e.value.toWire()));
-}
-for (final e in _idempotency.entries) {
-  lines.add(_encodeEnvelope('idem', 'upsert', e.key, e.value.toWire()));
-}
-for (final e in _journal.entries) {
-  lines.add(_encodeEnvelope('wal', 'upsert', e.key, e.value.toWire()));
-}
-for (final e in _outbox.entries) {
-  lines.add(_encodeEnvelope('out', 'upsert', e.key, e.value.toWire()));
-  if (_delivered.contains(e.key)) {
-    lines.add(_encodeEnvelope('out', 'deliver', e.key, const <String, Object?>{}));
+_inFlight++;
+try {
+  final lines = <String>[];
+  for (final e in _tasks.entries) {
+    lines.add(_encodeEnvelope('task', 'upsert', e.key, e.value.toWire()));
   }
+  for (final e in _checkpoints.entries) {
+    lines.add(_encodeEnvelope('cp', 'upsert', e.key, e.value.toWire()));
+  }
+  for (final e in _idempotency.entries) {
+    lines.add(_encodeEnvelope('idem', 'upsert', e.key, e.value.toWire()));
+  }
+  for (final e in _journal.entries) {
+    lines.add(_encodeEnvelope('wal', 'upsert', e.key, e.value.toWire()));
+  }
+  for (final e in _outbox.entries) {
+    lines.add(_encodeEnvelope('out', 'upsert', e.key, e.value.toWire()));
+    if (_delivered.contains(e.key)) {
+      lines.add(_encodeEnvelope('out', 'deliver', e.key, const <String, Object?>{}));
+    }
+  }
+  final cursor = _cursor;
+  if (cursor != null) {
+    lines.add(_encodeEnvelope(
+      'cursor',
+      'save',
+      _cursorRecordId,
+      <String, Object?>{'cursor': cursor},
+    ));
+  }
+  final tmp = File('\${_file.path}.tmp');
+  await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);
+  await tmp.rename(_file.path);
+} finally {
+  _inFlight--;
 }
-final cursor = _cursor;
-if (cursor != null) {
-  lines.add(_encodeEnvelope(
-    'cursor',
-    'save',
-    _cursorRecordId,
-    <String, Object?>{'cursor': cursor},
-  ));
-}
-final tmp = File('\${_file.path}.tmp');
-await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);
-await tmp.rename(_file.path);
 ''';
 
   /// Rebuilds every table from the in-memory model inside one atomic unit:
