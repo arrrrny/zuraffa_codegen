@@ -669,7 +669,7 @@ final class XraySeamFactory {
         '  if (descriptor == null) {\n'
         '    return _failure(\n'
         '      AppFailure.notFound(\n'
-        "        message: 'No entity descriptor is registered for \\\"\$storeName\\\"',\n"
+        "        message: 'No entity descriptor is registered for \"\$storeName\"',\n"
         "        code: 'xray.store.unknown',\n"
         '      ),\n'
         '    );\n'
@@ -680,7 +680,7 @@ final class XraySeamFactory {
         '    if (where is! List) {\n'
         '      return _failure(\n'
         '        AppFailure.boundaryViolation(\n'
-        "          message: '\\\"where\\\" must be a list of predicate wires',\n"
+        "          message: '\"where\" must be a list of predicate wires',\n"
         '          violations: const <FieldViolation>[],\n'
         "          code: 'xray.request.where',\n"
         '        ),\n'
@@ -690,7 +690,7 @@ final class XraySeamFactory {
         '      if (entry is! Map<String, Object?>) {\n'
         '        return _failure(\n'
         '          AppFailure.boundaryViolation(\n'
-        "            message: 'every \\\"where\\\" entry must be a predicate object',\n"
+        "            message: 'every \"where\" entry must be a predicate object',\n"
         '            violations: const <FieldViolation>[],\n'
         "            code: 'xray.request.where',\n"
         '          ),\n'
@@ -705,7 +705,7 @@ final class XraySeamFactory {
         '    if (orderBy is! List) {\n'
         '      return _failure(\n'
         '        AppFailure.boundaryViolation(\n'
-        "          message: '\\\"orderBy\\\" must be a list of sort objects',\n"
+        "          message: '\"orderBy\" must be a list of sort objects',\n"
         '          violations: const <FieldViolation>[],\n'
         "          code: 'xray.request.orderBy',\n"
         '        ),\n'
@@ -715,7 +715,7 @@ final class XraySeamFactory {
         '      if (entry is! Map<String, Object?>) {\n'
         '        return _failure(\n'
         '          AppFailure.boundaryViolation(\n'
-        "            message: 'every \\\"orderBy\\\" entry must be a sort object',\n"
+        "            message: 'every \"orderBy\" entry must be a sort object',\n"
         '            violations: const <FieldViolation>[],\n'
         "            code: 'xray.request.orderBy',\n"
         '          ),\n'
@@ -724,8 +724,8 @@ final class XraySeamFactory {
         '      sorts.add(entry);\n'
         '    }\n'
         '  }\n'
-        '  var records = List<ZorphyEntityBase>.of(\n'
-        '    state.store.readAll<ZorphyEntityBase>(descriptor),\n'
+        '  var records = List<ZorphyEntityBase<Object?>>.of(\n'
+        '    state.store.readAll<ZorphyEntityBase<Object?>>(descriptor),\n'
         '  );\n'
         '  if (predicates.isNotEmpty) {\n'
         '    records = records\n'
@@ -748,7 +748,7 @@ final class XraySeamFactory {
         '      ? (start + limit > records.length ? records.length : start + limit)\n'
         '      : records.length;\n'
         '  final window = start >= records.length\n'
-        '      ? const <ZorphyEntityBase>[]\n'
+        '      ? const <ZorphyEntityBase<Object?>>[]\n'
         '      : records.sublist(start, end);\n'
         '  return <String, Object?>{\n'
         "    'store': storeName,\n"
@@ -773,12 +773,12 @@ final class XraySeamFactory {
         Parameter(
           (p) => p
             ..name = 'descriptor'
-            ..type = refer('ZorphyEntityDescriptor<ZorphyEntityBase>'),
+            ..type = refer('ZorphyEntityDescriptor<ZorphyEntityBase<Object?>>'),
         ),
         Parameter(
           (p) => p
             ..name = 'record'
-            ..type = refer('ZorphyEntityBase'),
+            ..type = refer('ZorphyEntityBase<Object?>'),
         ),
         Parameter(
           (p) => p
@@ -803,7 +803,7 @@ final class XraySeamFactory {
         "  final filters = predicate['filters'];\n"
         '  if (filters is! List) {\n'
         '    throw AppFailure.boundaryViolation(\n'
-        "      message: '\\\"\$op\\\" needs a \\\"filters\\\" list',\n"
+        "      message: '\"\$op\" needs a \"filters\" list',\n"
         '      violations: const <FieldViolation>[],\n'
         "      code: 'xray.request.where',\n"
         '    );\n'
@@ -819,7 +819,7 @@ final class XraySeamFactory {
         "  final filter = predicate['filter'];\n"
         '  if (filter is! Map<String, Object?>) {\n'
         '    throw AppFailure.boundaryViolation(\n'
-        "      message: '\\\"not\\\" needs a \\\"filter\\\" object',\n"
+        "      message: '\"not\" needs a \"filter\" object',\n"
         '      violations: const <FieldViolation>[],\n'
         "      code: 'xray.request.where',\n"
         '    );\n'
@@ -837,7 +837,7 @@ final class XraySeamFactory {
         'final field = descriptor.fieldByPath(pointer);\n'
         'if (field == null) {\n'
         '  throw AppFailure.boundaryViolation(\n'
-        "    message: 'Unknown field pointer \\\"\$pointer\\\"',\n"
+        "    message: 'Unknown field pointer \"\$pointer\"',\n"
         '    violations: const <FieldViolation>[],\n'
         "    code: 'xray.request.where',\n"
         '  );\n'
@@ -859,7 +859,7 @@ final class XraySeamFactory {
         "  'startsWith' =>\n"
         '      actual is String && expected is String && actual.startsWith(expected),\n'
         '  _ => throw AppFailure.boundaryViolation(\n'
-        "    message: 'Unsupported predicate op \\\"\$op\\\"',\n"
+        "    message: 'Unsupported predicate op \"\$op\"',\n"
         '    violations: const <FieldViolation>[],\n'
         "    code: 'xray.request.where',\n"
         '  ),\n'
@@ -875,17 +875,17 @@ final class XraySeamFactory {
         Parameter(
           (p) => p
             ..name = 'descriptor'
-            ..type = refer('ZorphyEntityDescriptor<ZorphyEntityBase>'),
+            ..type = refer('ZorphyEntityDescriptor<ZorphyEntityBase<Object?>>'),
         ),
         Parameter(
           (p) => p
             ..name = 'a'
-            ..type = refer('ZorphyEntityBase'),
+            ..type = refer('ZorphyEntityBase<Object?>'),
         ),
         Parameter(
           (p) => p
             ..name = 'b'
-            ..type = refer('ZorphyEntityBase'),
+            ..type = refer('ZorphyEntityBase<Object?>'),
         ),
         Parameter(
           (p) => p
@@ -1008,7 +1008,7 @@ final class XraySeamFactory {
         '  if (binding == null) {\n'
         '    return _failure(\n'
         '      AppFailure.notFound(\n'
-        "        message: 'No intent binding is registered for \\\"\$name\\\"',\n"
+        "        message: 'No intent binding is registered for \"\$name\"',\n"
         "        code: 'xray.intent.unknown',\n"
         '      ),\n'
         '    );\n'
@@ -1156,7 +1156,7 @@ final class XraySeamFactory {
         '  if (binding == null) {\n'
         '    return _failure(\n'
         '      AppFailure.notFound(\n'
-        "        message: 'No stream binding is registered for \\\"\$name\\\"',\n"
+        "        message: 'No stream binding is registered for \"\$name\"',\n"
         "        code: 'xray.stream.unknown',\n"
         '      ),\n'
         '    );\n'
@@ -1197,7 +1197,7 @@ final class XraySeamFactory {
         '  if (stream == null) {\n'
         '    return _failure(\n'
         '      AppFailure.notFound(\n'
-        "        message: 'No open stream carries id \\\"\$id\\\"',\n"
+        "        message: 'No open stream carries id \"\$id\"',\n"
         "        code: 'xray.stream.unknown',\n"
         '      ),\n'
         '    );\n'
@@ -1236,7 +1236,7 @@ final class XraySeamFactory {
         '  if (stream == null) {\n'
         '    return _failure(\n'
         '      AppFailure.notFound(\n'
-        "        message: 'No open stream carries id \\\"\$id\\\"',\n"
+        "        message: 'No open stream carries id \"\$id\"',\n"
         "        code: 'xray.stream.unknown',\n"
         '      ),\n'
         '    );\n'
@@ -1673,8 +1673,8 @@ final class XraySeamFactory {
               "    'store': store,\n"
               "    if (where.isNotEmpty) 'where': where,\n"
               "    if (orderBy.isNotEmpty) 'orderBy': orderBy,\n"
-              "    if (limit != null) 'limit': limit,\n"
-              "    if (offset != null) 'offset': offset,\n"
+              "    'limit': ?limit,\n"
+              "    'offset': ?offset,\n"
               '  }',
         ),
         _clientMethod(
@@ -1800,7 +1800,7 @@ final class XraySeamFactory {
       ..body = Code(
         'final decoded = jsonDecode(answer);\n'
         'if (decoded is! Map<String, Object?>) {\n'
-        "  throw FormatException('The X-Ray probe answered no JSON object');\n"
+        "  throw const FormatException('The X-Ray probe answered no JSON object');\n"
         '}\n'
         "final failure = decoded['failure'];\n"
         'if (failure is Map<String, Object?>) {\n'
@@ -1833,6 +1833,7 @@ final class XraySeamFactory {
           Method(
             (m) => m
               ..name = 'main'
+              ..returns = refer('void')
               ..body = Code(_testSuiteBody),
           ),
         ]);
@@ -1919,7 +1920,7 @@ final class XraySeamFactory {
               '  queryParameters: queryParameters,\n'
               ');\n'
               'return Future<Result<void, AppFailure>>.value(\n'
-              '  Result<void, AppFailure>.ok(null),\n'
+              '  const Result<void, AppFailure>.ok(null),\n'
               ');',
             ),
         ),
@@ -1982,7 +1983,7 @@ final class XraySeamFactory {
             )
             ..body = const Code(
               'return Future<Result<void, AppFailure>>.value(\n'
-              '  Result<void, AppFailure>.ok(null),\n'
+              '  const Result<void, AppFailure>.ok(null),\n'
               ');',
             ),
         ),

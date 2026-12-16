@@ -72,6 +72,7 @@ import 'package:analyzer/source/line_info.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
+import 'federated_plugin_audit.dart';
 import 'proof_diagnostic.dart';
 import 'identity_determinism.dart';
 import 'receipt_verifier.dart';
@@ -141,6 +142,9 @@ enum BoundaryRule {
   /// A durable phase body reads the wall clock or a random source (`ZFA018`).
   phaseWallClock('ZFA018'),
 
+  /// A federated plugin workspace is not cohesive (`ZFA019`).
+  federatedPluginHygiene('ZFA019'),
+
   /// The generated X-Ray seam is not release-safe (`ZFA020`).
   xrayReleaseGuard('ZFA020');
 
@@ -208,6 +212,12 @@ enum BoundaryRule {
     phaseWallClock =>
       'take time from ZfaContext.clock / ZfaPhaseRuntime and ids from '
           'RandomIdService',
+    federatedPluginHygiene =>
+      'endorse every platform implementation with flutter.plugin.platforms.'
+          '<os>.default_package, name the interface <name>_platform_interface '
+          'with a verified token, keep every member version in lockstep, drop '
+          'dependency_overrides and v7 constraints, dispose the platform in '
+          'ZfaModule.stop(), and commit hardened launch CI',
     xrayReleaseGuard =>
       'keep every ext.zuraffa.* registration and every diagnostic field inside '
           'the assert / kDebugMode guard of the generated zfa_xray.dart, and '
@@ -326,6 +336,7 @@ final class BoundaryHygieneAuditor {
         );
       }
     }
+    violations.addAll(_federatedViolations(root));
     final diagnostics = violations
         .map((v) => v.toDiagnostic(strict: strict))
         .toList();
@@ -446,10 +457,12 @@ final class BoundaryHygieneAuditor {
     }
     final violations = <BoundaryViolation>[];
     final libDir = Directory(p.join(root, 'lib'));
-    if (!libDir.existsSync()) return const [];
     final selfHost = _isSelfHostTree();
     final flutterPlugin = _isFlutterTree();
-    for (final entity in libDir.listSync(recursive: true)) {
+    for (final entity
+        in libDir.existsSync()
+            ? libDir.listSync(recursive: true)
+            : const <FileSystemEntity>[]) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       if (entity.path.endsWith(ReceiptWriter.generatedArtifactSuffix) ||
           entity.path.endsWith('.zorphy.dart')) {
@@ -465,6 +478,7 @@ final class BoundaryHygieneAuditor {
         ),
       );
     }
+    violations.addAll(_federatedViolations(root));
     violations.sort((a, b) {
       final byPath = a.path.compareTo(b.path);
       if (byPath != 0) return byPath;
@@ -474,6 +488,20 @@ final class BoundaryHygieneAuditor {
     });
     return List.unmodifiable(violations);
   }
+
+  /// The `ZFA019` findings of the federated workspace at [root], mapped onto
+  /// the one boundary rule.
+  ///
+  /// Tree-scoped: a source-only audit ([auditSource]) has no root and never
+  /// raises it, the same way the consumer-app family needs an app layout.
+  List<BoundaryViolation> _federatedViolations(String root) => [
+    for (final finding in FederatedPluginAudit(root: root).findings())
+      BoundaryViolation(
+        rule: BoundaryRule.federatedPluginHygiene,
+        path: finding.path,
+        message: finding.message,
+      ),
+  ];
 
   void _auditFile(
     String relPath,

@@ -40,10 +40,6 @@ void main() {
       );
     });
 
-    test('the navigation runtime is declared once', () {
-      expect(SpecUrls.goRouter, 'package:go_router/go_router.dart');
-    });
-
     test('the TUI runtime is declared once', () {
       expect(SpecUrls.zuraffaTui, 'package:zuraffa_tui/zuraffa_tui.dart');
     });
@@ -56,7 +52,6 @@ void main() {
         SpecUrls.zuraffaGraphql,
         SpecUrls.zuraffa,
         SpecUrls.zuraffaFlutter,
-        SpecUrls.goRouter,
       ]) {
         expect(uri, startsWith('package:'));
         expect(uri, endsWith('.dart'));
@@ -71,8 +66,7 @@ void main() {
         SpecUrls.zuraffaGraphql,
         SpecUrls.zuraffa,
         SpecUrls.zuraffaFlutter,
-        SpecUrls.goRouter,
-      }, hasLength(7));
+      }, hasLength(6));
     });
   });
 

@@ -37,9 +37,6 @@ abstract final class SpecUrls {
   /// The TUI runtime the generated screen binds to (`zuraffa_tui`).
   static const String zuraffaTui = 'package:zuraffa_tui/zuraffa_tui.dart';
 
-  /// The navigation runtime the generated router is built on.
-  static const String goRouter = 'package:go_router/go_router.dart';
-
   /// The Flutter widgets library the generated router names for
   /// `NavigatorObserver`, `GlobalKey<NavigatorState>` and `NavigatorState`.
   static const String flutterWidgets = 'package:flutter/widgets.dart';

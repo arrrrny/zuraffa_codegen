@@ -9,15 +9,15 @@ import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
 import 'package:zuraffa_codegen/src/plugins/route/route_plugin.dart';
 
 /// `RoutePlugin` + `RouteFactory` — typed `@ZfaRoute` / `RouteParams` /
-/// `GoRouter` emission (ZCG-006 / issue #40).
+/// `ZfaAppRouter` emission (ZCG-006 / issue #40).
 ///
 /// The contract under test:
 ///
 ///  * a `RouteParams` subclass per route with one typed field per path /
 ///    query parameter and a `fromState` factory;
 ///  * a `@ZfaRoute`-annotated definition carrying the path and guard hooks;
-///  * a `GoRouter` configuration whose `routes` list registers every typed
-///    route — all through `package:code_builder`.
+///  * a `ZfaAppRouter` configuration whose destination table registers every
+///    typed route — all through `package:code_builder`.
 void main() {
   const route = RouteSpec(
     className: 'ProductDetailView',
@@ -159,22 +159,21 @@ void main() {
     });
   });
 
-  group('RoutePlugin — GoRouter configuration', () {
-    test('emits a GoRouter with every route registered', () {
+  group('RoutePlugin — ZfaAppRouter configuration', () {
+    test('emits a ZfaAppRouter with every route registered', () {
       final source = RoutePlugin().emitRouter(
         const RouterSpec(functionName: 'createAppRouter', routes: [route]),
       );
 
-      expect(source, contains('GoRouter createAppRouter('));
-      expect(source, contains('GoRoute('));
+      expect(source, contains('ZfaAppRouter createAppRouter('));
+      expect(source, contains('ZfaDestination('));
       // The router reads the path off the typed route definition — no literal
       // path string is repeated at the router layer.
       expect(source, contains('path: ProductDetailViewRoute.path'));
-      expect(
-        source,
-        contains('ProductDetailViewRoute.paramsFrom(_zfaRouteState(state))'),
-      );
+      expect(source, contains('ProductDetailViewRoute.paramsFrom(state)'));
       expect(source, contains('redirect:'));
+      expect(source, isNot(contains('go_router')));
+      expect(source, isNot(contains('GoRoute(')));
     });
 
     test('parses as valid Dart', () {

@@ -62,7 +62,8 @@ void main() {
       );
       expect(emitted, contains('JsonlDurableStorage.open(jsonlFile)'));
       expect(emitted, contains('case SqlitePersistenceDescriptor():'));
-      expect(emitted, contains('SqliteDurableStorage.open(dbFile)'));
+      expect(emitted, contains('SqliteDurableStorage.open('));
+      expect(emitted, contains('database: sqliteDatabase,'));
       expect(emitted, contains('case InMemoryPersistenceDescriptor():'));
       expect(
         emitted,
@@ -256,6 +257,67 @@ void main() {
       );
       expect(emitted, contains('waitingTasks: waitingTasks'));
       expect(emitted, contains('final int waitingTasks;'));
+    });
+
+    test('run accepts a registerTasks hook invoked after the container exists '
+        'and before recovery', () {
+      // arrrrny/zuraffa_codegen#782 (2): a host registers its durable task
+      // hydrators INSIDE run, before WAL recovery and the resume sweep, so an
+      // interrupted durable task is resumed by recovery instead of waiting
+      // for a registration that only happens after run returns.
+      final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
+
+      expect(parseString(content: emitted).errors, isEmpty);
+      // The hook's contract: the container, the registry and the runner, as
+      // an OPTIONAL named parameter a host that has nothing to register omits.
+      final runStart = emitted.indexOf(
+        'static Future<Result<ZuraffaBootstrap, AppFailure>> run(',
+      );
+      expect(runStart, isNonNegative);
+      // The formatter reflows a long function type, so collapse its line
+      // breaks the way the formatter itself would before matching.
+      final runParameters = emitted
+          .substring(runStart, emitted.indexOf('async {', runStart))
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .replaceAll(RegExp(r'\(\s+'), '(')
+          .replaceAll(RegExp(r',\s+\)'), ')')
+          .replaceAll(RegExp(r'\s+\)'), ')');
+      expect(
+        runParameters,
+        contains(
+          'void Function(ZfaContainer container, ZfaTaskRegistry registry, '
+          'ZfaTaskRunner runner)? registerTasks',
+        ),
+      );
+      expect(runParameters, isNot(contains('required void Function')));
+      expect(
+        emitted,
+        contains('registerTasks?.call(container, taskRegistry, taskRunner);'),
+      );
+      final container = emitted.indexOf('final container = ZfaContainer(');
+      final hookCall = emitted.indexOf(
+        'registerTasks?.call(container, taskRegistry, taskRunner);',
+      );
+      final recovery = emitted.indexOf('switch (recovery)');
+      expect(container, isNonNegative);
+      expect(hookCall, greaterThan(container));
+      expect(recovery, greaterThan(hookCall));
+    });
+
+    test('run threads an optional caller-owned SQLite connection into the '
+        'durable storage (#782)', () {
+      final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
+
+      expect(parseString(content: emitted).errors, isEmpty);
+      // One connection for the host's rows store and the durable runtime:
+      // the host opens it, hands it in, and both write through it.
+      expect(emitted, contains('Database? sqliteDatabase'));
+      // The formatter wraps the call, so match the argument, not the line.
+      expect(emitted, contains('SqliteDurableStorage.open('));
+      expect(emitted, contains('database: sqliteDatabase,'));
+      // The type is named in the bootstrap library, so sqlite3 is imported
+      // from the same package the durable storage itself imports.
+      expect(emitted, contains("import 'package:sqlite3/sqlite3.dart';"));
     });
 
     test(

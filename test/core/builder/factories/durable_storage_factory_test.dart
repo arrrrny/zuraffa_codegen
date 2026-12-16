@@ -156,14 +156,14 @@ void main() {
       expect(sqliteSource, isNot(contains('TODO(#104)')));
       expect(sqliteSource, isNot(contains('#section:')));
       for (final table in <String>[
-        'tasks',
-        'checkpoints',
-        'idempotency',
-        'journal',
-        'outbox',
+        'durable_tasks',
+        'durable_checkpoints',
+        'durable_idempotency',
+        'durable_journal',
+        'durable_outbox',
         // The sync cursor's committed base (kernel `ZfaOutboxStorage.
         // loadCursor`), persisted as an engine row instead of a field.
-        'cursor',
+        'durable_cursor',
       ]) {
         expect(
           sqliteSource,
@@ -171,6 +171,9 @@ void main() {
           reason: 'one real table per durability interface: $table',
         );
       }
+      // The schema stamp is the store's own table: `PRAGMA user_version` is
+      // database-global and belongs to the host when the connection is shared.
+      expect(sqliteSource, contains('CREATE TABLE IF NOT EXISTS durable_meta'));
       // The JSONL backend stays the append-only file log it is named for.
       expect(jsonlSource, isNot(contains('package:sqlite3')));
     });
@@ -218,7 +221,7 @@ void main() {
       }
       expect(
         sqliteSource,
-        contains('CREATE TABLE IF NOT EXISTS cursor'),
+        contains('CREATE TABLE IF NOT EXISTS durable_cursor'),
         reason: 'the SQLite backend needs a table for the committed base',
       );
       for (final source in <String>[jsonlSource, sqliteSource]) {
@@ -310,14 +313,65 @@ void main() {
     });
 
     test('SQLite waits for a busy database, enforces FKs and migrates '
-        'forward only', () {
+        'forward only on its own schema stamp', () {
       final sqlite = const DurableStorageFactory().emitSqliteDurableStorage();
 
       expect(sqlite, contains('PRAGMA busy_timeout = 5000;'));
       expect(sqlite, contains('PRAGMA foreign_keys = ON;'));
       expect(sqlite, contains('void _migrate()'));
-      expect(sqlite, contains('PRAGMA user_version;'));
+      expect(sqlite, contains("WHERE key = 'schema_version'"));
+      // Never the database-global `user_version`: on a shared connection it
+      // is the host's stamp, and reading or writing it refuses, skips or
+      // clobbers the host's own migration state.
+      expect(sqlite, isNot(contains('PRAGMA user_version')));
       expect(sqlite, contains('storage.schema_newer'));
+    });
+
+    test('a mutation under a host transaction is refused instead of '
+        'desyncing the in-memory model', () {
+      final sqlite = const DurableStorageFactory().emitSqliteDurableStorage();
+
+      expect(sqlite, contains('void _requireAutocommit()'));
+      expect(sqlite, contains('if (!_db.autocommit) {'));
+      expect(sqlite, contains('storage.host_transaction'));
+      // The rewrite is a SAVEPOINT, which nests in a caller transaction,
+      // not a BEGIN that throws `cannot start a transaction within a
+      // transaction`.
+      expect(sqlite, contains('SAVEPOINT durable_rewrite'));
+      expect(sqlite, contains('RELEASE durable_rewrite'));
+      expect(sqlite, contains('ROLLBACK TO durable_rewrite'));
+      expect(sqlite, isNot(contains('BEGIN IMMEDIATE')));
+    });
+
+    test('an injected connection must back the opened file', () {
+      final sqlite = const DurableStorageFactory().emitSqliteDurableStorage();
+
+      expect(sqlite, contains('PRAGMA database_list;'));
+      expect(sqlite, contains('storage.database_path_mismatch'));
+    });
+
+    test('SQLite accepts a caller-owned connection and exposes the one it '
+        'uses (#782)', () {
+      final sqlite = const DurableStorageFactory().emitSqliteDurableStorage();
+
+      // The host opens ONE Database for its rows store and its durable runtime;
+      // the storage accepts it instead of opening a second handle over the
+      // same file, and a write on either side can then never answer
+      // SQLITE_BUSY to the other.
+      expect(sqlite, contains('Database? database'));
+      expect(sqlite, contains('Database get database'));
+      expect(sqlite, contains('return _db;'));
+      expect(sqlite, contains('db = database ?? sqlite3.open(file.path);'));
+      expect(sqlite, contains('storage._ownsDatabase = ownsDatabase;'));
+      // The busy timeout is set on the connection whichever way it arrived.
+      final busyTimeout = sqlite.indexOf('PRAGMA busy_timeout = 5000;');
+      final injected = sqlite.indexOf('db = database ?? sqlite3.open');
+      expect(injected, isNonNegative);
+      expect(busyTimeout, greaterThan(injected));
+      // Ownership is explicit: only a connection this storage opened is
+      // closed by it, on the failure path and on close().
+      expect(sqlite, contains('if (ownsDatabase) {'));
+      expect(sqlite, contains('if (_ownsDatabase) {'));
     });
 
     test('a mutation updates RAM only after its durable record is written', () {
@@ -995,7 +1049,8 @@ void main() {
 
             final db = native_sqlite.sqlite3.open(backingFile.path);
             db.execute(
-              "INSERT INTO journal (id, wire) VALUES ('corrupt-1', 'not-json')",
+              "INSERT INTO durable_journal (id, wire) "
+              "VALUES ('corrupt-1', 'not-json')",
             );
             db.close();
 
@@ -1599,5 +1654,141 @@ void main() {
       );
     });
   }
+
+  group('shared SQLite connection (#782)', () {
+    ZfaTaskRecord taskRecord(String taskId) => ZfaTaskRecord.fromTrusted(
+      taskId: taskId,
+      taskName: 'SharedConn',
+      taskVersion: 1,
+      status: ZfaTaskStatus.running,
+      initialWireInput: const <String, Object?>{},
+      ownerId: 'owner',
+      leaseExpiresAtMillis: 1 << 40,
+      attemptCount: 0,
+      createdAtMillis: 0,
+      updatedAtMillis: 0,
+    );
+
+    test('an injected connection is the one used and carries the busy '
+        'policy', () async {
+      final dir = await _freshDir('zfa_shared_conn_');
+      final file = File('${dir.path}/shared.db');
+      final db = native_sqlite.sqlite3.open(file.path);
+      var dbClosed = false;
+      addTearDown(() {
+        if (!dbClosed) db.close();
+      });
+      db.execute(
+        'CREATE TABLE host_rows (id TEXT PRIMARY KEY, payload TEXT);',
+      );
+
+      final storage = await SqliteDurableStorage.open(file, database: db);
+      var storageClosed = false;
+      addTearDown(() async {
+        if (!storageClosed) await storage.close();
+      });
+
+      // ONE connection is shared, never a second handle over the same file.
+      expect(identical(storage.database, db), isTrue);
+      // The busy policy belongs to the store: set on the injected connection
+      // too, not only on one the storage opened itself.
+      expect(db.select('PRAGMA busy_timeout;').first.values.first, 5000);
+
+      // Interleaved host and storage writes on that one connection complete
+      // at once: neither side waits on a lock the other holds.
+      expect(
+        await storage.tryAcquire(taskRecord('SharedConn#1'), nowMillis: 0),
+        isTrue,
+      );
+      db.execute("INSERT INTO host_rows (id, payload) VALUES ('r1', 'host');");
+      expect(await storage.loadTask('SharedConn#1'), isNotNull);
+      expect(db.select('SELECT COUNT(*) AS n FROM host_rows;').first['n'], 1);
+
+      // The storage closes only the connection IT opened: the caller's
+      // handle is still live after close().
+      await storage.close();
+      storageClosed = true;
+      expect(db.select('SELECT 1 AS ok;').first['ok'], 1);
+      db.close();
+      dbClosed = true;
+    });
+
+    test('a host transaction held across a storage call is refused, and a '
+        'host rollback leaves the storage matching the file', () async {
+      final dir = await _freshDir('zfa_shared_txn_');
+      final file = File('${dir.path}/shared.db');
+      final db = native_sqlite.sqlite3.open(file.path);
+      var dbClosed = false;
+      addTearDown(() {
+        if (!dbClosed) db.close();
+      });
+      final storage = await SqliteDurableStorage.open(file, database: db);
+      var storageClosed = false;
+      addTearDown(() async {
+        if (!storageClosed) await storage.close();
+      });
+
+      db.execute(
+        'CREATE TABLE host_rows (id TEXT PRIMARY KEY, payload TEXT);',
+      );
+      db.execute('BEGIN IMMEDIATE;');
+      db.execute("INSERT INTO host_rows (id, payload) VALUES ('r1', 'host');");
+      // The storage keeps its model in memory and cannot observe a host
+      // rollback, so a write inside the host's transaction is refused
+      // instead of being applied to RAM and later discarded from the file.
+      final hostTransaction = throwsA(
+        isA<AppFailure>().having(
+          (failure) => failure.code,
+          'code',
+          'storage.host_transaction',
+        ),
+      );
+      await expectLater(
+        storage.tryAcquire(taskRecord('SharedConn#2'), nowMillis: 0),
+        hostTransaction,
+      );
+      // Compaction (the rewrite path) is refused under the same transaction
+      // and restores its in-memory entries.
+      await expectLater(storage.compactDelivered(), hostTransaction);
+      db.execute('ROLLBACK;');
+
+      // Nothing from the refused calls survives: RAM and the file agree.
+      expect(await storage.loadTask('SharedConn#2'), isNull);
+      expect(
+        db.select('SELECT COUNT(*) AS n FROM durable_tasks;').first['n'],
+        0,
+      );
+      // The storage is usable again once the host's transaction is gone.
+      expect(
+        await storage.tryAcquire(taskRecord('SharedConn#2'), nowMillis: 0),
+        isTrue,
+      );
+      expect(await storage.loadTask('SharedConn#2'), isNotNull);
+
+      await storage.close();
+      storageClosed = true;
+      db.close();
+      dbClosed = true;
+    });
+
+    test('an injected connection backing another file is refused', () async {
+      final dir = await _freshDir('zfa_shared_path_');
+      final declared = File('${dir.path}/declared.db');
+      final actual = File('${dir.path}/actual.db');
+      final db = native_sqlite.sqlite3.open(actual.path);
+      addTearDown(db.close);
+
+      await expectLater(
+        SqliteDurableStorage.open(declared, database: db),
+        throwsA(
+          isA<AppFailure>().having(
+            (failure) => failure.code,
+            'code',
+            'storage.database_path_mismatch',
+          ),
+        ),
+      );
+    });
+  });
 }
 ''';

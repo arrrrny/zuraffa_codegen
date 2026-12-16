@@ -32,7 +32,6 @@ final class PresentationMatrixTestEmitter {
             Directive.import('dart:convert'),
             Directive.import('dart:io'),
             if (spec.goldens) Directive.import('dart:ui', as: 'ui'),
-            Directive.import('package:flutter/rendering.dart'),
             Directive.import('package:flutter/widgets.dart'),
             Directive.import('package:flutter_test/flutter_test.dart'),
             Directive.import(
@@ -72,7 +71,7 @@ final class PresentationMatrixTestEmitter {
               'TextDirection.${locale.direction.name}, '
               '${_double(locale.textScale)}, '
               "'${_literal(viewport.name)}', "
-              'const Size(${_double(viewport.width)}, '
+              'Size(${_double(viewport.width)}, '
               '${_double(viewport.height)}), '
               'Brightness.${brightness.name}, '
               '$animations),',
@@ -167,7 +166,7 @@ final class PresentationMatrixTestEmitter {
 
   static const String _template =
       '''
-$visualTestHarness
+$visualTestHarnessCore
 /// One axis-cross of the QA matrix.
 final class _MatrixCell {
   const _MatrixCell(

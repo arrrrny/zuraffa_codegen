@@ -10,6 +10,7 @@ import 'dart:io';
 
 import 'package:zuraffa_codegen/src/mcp/vm_service_xray_connection.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
+import 'package:zuraffa_codegen/src/mcp/mcp_transports.dart';
 import 'package:zuraffa_codegen/src/mcp/zfa_mcp_server.dart';
 
 import 'cli_runner.dart';

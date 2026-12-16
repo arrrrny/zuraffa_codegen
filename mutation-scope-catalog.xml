@@ -26,6 +26,12 @@
     <file>lib/src/mcp/xray_bridge/xray_diff.dart</file>
     <file>lib/src/mcp/xray_vm_bridge.dart</file>
     <file>lib/src/mcp/xray_store_query.dart</file>
+    <file>lib/src/mcp/mcp_durable_tools.dart</file>
+    <file>lib/src/mcp/mcp_output_writer.dart</file>
+    <file>lib/src/mcp/mcp_spec_parsers.dart</file>
+    <file>lib/src/mcp/mcp_tool_descriptors.dart</file>
+    <file>lib/src/mcp/mcp_tool_support.dart</file>
+    <file>lib/src/mcp/mcp_transports.dart</file>
     <file>lib/src/mcp/zfa_mcp_server.dart</file>
   </files>
   <commands>

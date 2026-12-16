@@ -151,7 +151,7 @@ void main() {
         );
         expect(source, contains('case SqlitePersistenceDescriptor():'));
         expect(source, contains('File(sqliteDatabasePath)'));
-        expect(source, contains('await SqliteDurableStorage.open(dbFile);'));
+        expect(source, contains('database: sqliteDatabase,'));
         expect(
           source,
           contains("String sqliteDatabasePath = 'zuraffa_durable.db'"),
@@ -638,6 +638,7 @@ final class ZfaContainer {
 import 'dart:async';
 import 'dart:io';
 
+import 'package:sqlite3/sqlite3.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
@@ -737,7 +738,14 @@ final class ZuraffaBootstrap {
     List<ZfaStoreAdapter> storeAdapters = const <ZfaStoreAdapter>[],
     ZfaStore? store,
     void Function(ZfaSupervisor supervisor)? registerUseCases,
+    void Function(
+      ZfaContainer container,
+      ZfaTaskRegistry registry,
+      ZfaTaskRunner runner,
+    )?
+    registerTasks,
     String sqliteDatabasePath = 'zuraffa_durable.db',
+    Database? sqliteDatabase,
     String? ownerId,
     Duration idempotencyTtl = const Duration(milliseconds: 86400000),
   }) async {
@@ -772,7 +780,10 @@ final class ZuraffaBootstrap {
           closeStorage = jsonlStorage.close;
         case SqlitePersistenceDescriptor():
           final dbFile = File(sqliteDatabasePath);
-          final sqliteStorage = await SqliteDurableStorage.open(dbFile);
+          final sqliteStorage = await SqliteDurableStorage.open(
+            dbFile,
+            database: sqliteDatabase,
+          );
           taskStorage = sqliteStorage;
           idempotencyStorage = sqliteStorage;
           journalStorage = sqliteStorage;
@@ -856,6 +867,7 @@ final class ZuraffaBootstrap {
           return Err<ZuraffaBootstrap, AppFailure>(failure);
         }
       }
+      registerTasks?.call(container, taskRegistry, taskRunner);
       switch (recovery) {
         case RecoverOnStartupPolicy():
           final walRecovery = await supervisor.recover(effectiveContext);

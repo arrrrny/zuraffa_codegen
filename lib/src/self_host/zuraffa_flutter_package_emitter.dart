@@ -18,6 +18,7 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/shared/spec_library.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
+import 'package:zuraffa_codegen/src/self_host/flutter_navigation.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 
 /// Emits the `zuraffa_flutter` Layer 3 package from a [Manifest].
@@ -50,6 +51,18 @@ final class ZuraffaFlutterPackageEmitter {
       files['test/bridges/${bridge.moduleStem}_test.dart'] = _bridgeTest(
         manifest,
         bridge,
+      );
+    }
+    // The zero-`go_router` Navigator 2.0 engine (issue #769): the runtime and
+    // its root suite, emitted beside the bridge widgets.
+    for (final navigation in flutterNavigationFiles()) {
+      files[navigation.path] = _withHeader(
+        manifest,
+        CodeBuilderFactory.emit(navigation.library),
+      );
+      files[navigation.testPath] = _withHeader(
+        manifest,
+        CodeBuilderFactory.emit(navigation.test),
       );
     }
     final paths = files.keys.toList()..sort();
@@ -107,6 +120,8 @@ final class ZuraffaFlutterPackageEmitter {
         Directive.export(SpecUrls.zuraffa),
         for (final bridge in manifest.bridges)
           Directive.export('src/bridges/${bridge.moduleStem}.dart'),
+        for (final navigation in flutterNavigationFiles())
+          Directive.export(navigation.path.replaceFirst('lib/', '')),
       ],
     );
     return _withHeader(manifest, CodeBuilderFactory.emit(library));
