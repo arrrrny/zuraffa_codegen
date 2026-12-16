@@ -95,6 +95,17 @@ void main() {
       file.writeAsStringSync(op.content!);
     }
 
+    // The consumer's analysis_options enables these rules (zuraffa_flutter
+    // #856): a plain `dart analyze` never reports them, so the gate would stay
+    // green while the emitted tree reds `flutter analyze --fatal-infos`.
+    File('${app.path}/analysis_options.yaml').writeAsStringSync(
+      'linter:\n'
+      '  rules:\n'
+      '    - avoid_init_to_null\n'
+      '    - strict_top_level_inference\n'
+      '    - type_init_formals\n',
+    );
+
     final pubCache = Platform.environment['PUB_CACHE'];
     final get = await Process.run(
       Platform.resolvedExecutable,
@@ -113,6 +124,7 @@ void main() {
 
     final analyze = await Process.run(Platform.resolvedExecutable, const [
       'analyze',
+      '--fatal-infos',
     ], workingDirectory: app.path);
     expect(
       analyze.exitCode,

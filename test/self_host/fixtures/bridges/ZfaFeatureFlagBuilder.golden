@@ -31,7 +31,7 @@ final class ZfaFeatureFlagBuilder extends StatefulWidget {
 final class _ZfaFeatureFlagBuilderState extends State<ZfaFeatureFlagBuilder> {
   ZfaEffect? _effect;
 
-  Object? _value = null;
+  Object? _value;
 
   bool _started = false;
 

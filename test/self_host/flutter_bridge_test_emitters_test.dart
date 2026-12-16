@@ -27,6 +27,12 @@ void main() {
       );
     });
 
+    test('the emitted test suite declares void main', () {
+      final source = emit('ZfaPlatformMenuBar');
+      expect(source, contains('void main() {'));
+      expect(source, isNot(contains('\nmain() {')));
+    });
+
     test('a widgets bridge imports the widgets library', () {
       expect(
         emit('ZfaSignalBuilder'),

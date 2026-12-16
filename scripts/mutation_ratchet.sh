@@ -268,8 +268,13 @@ if [ -f mutation-weights.txt ]; then
     # Through the adapter, like the census above: `--measure-weights` with no
     # `--scope` measures the committed `mutation-scope.xml`, which is the scope we
     # just widened.
-    if scripts/mutation_gate.sh --measure-weights "$WORK/rewoven.txt" \
-            --out "$WORK/reweigh" >/dev/null 2>&1; then
+    # --allow-dirty: the promotion just rewrote the manifest and the registry,
+    # so the tree is dirty by design here. The census above runs before any
+    # rewrite and needs no waiver; this re-measure does, or the gate's
+    # working-tree guard refuses it and the whole batch is reverted.
+    if scripts/mutation_gate.sh --allow-dirty \
+            --measure-weights "$WORK/rewoven.txt" --out "$WORK/reweigh" \
+            >/dev/null 2>&1; then
         cp "$WORK/rewoven.txt" mutation-weights.txt
     else
         cp "$WORK/registry.bak" "$REGISTRY"

@@ -34,6 +34,10 @@ void main() {
       }
     });
 
+    test('the root test suite declares void main', () {
+      expect(emitTest(), contains('void main() {'));
+    });
+
     test('emission is byte-deterministic', () {
       expect(emitEngine(), emitEngine());
       expect(emitTest(), emitTest());

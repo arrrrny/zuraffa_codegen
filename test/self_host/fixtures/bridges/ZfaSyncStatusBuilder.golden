@@ -27,7 +27,7 @@ final class ZfaSyncStatusBuilder<T extends ZorphyEntityBase<K>, K>
     required this.outbox,
     this.worker,
     required this.builder,
-    Duration this.interval = const Duration(seconds: 1),
+    this.interval = const Duration(seconds: 1),
   });
 
   final ZfaSyncOutbox<T, K> outbox;

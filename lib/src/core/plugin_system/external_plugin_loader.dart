@@ -327,22 +327,16 @@ class _StdioPluginTransport implements PluginTransport {
     final process = _process;
     if (process == null) return;
     _process = null;
-    try {
-      await process.closeStdin();
-    } on Object catch (_) {
-      // The process may already be gone; nothing to close.
-    }
+    // The process may already be gone; the outcome of closing its stdin is
+    // deliberately dropped, and the bounded exit wait below is the teardown.
+    process.closeStdin().ignore();
     // Bounded wait: a plugin that ignores stdin EOF must not hang the finally.
-    try {
-      await process.exitCode.timeout(
-        const Duration(seconds: 5),
-        onTimeout: () {
-          process.kill();
-          return process.exitCode;
-        },
-      );
-    } on Object catch (_) {
-      // Best-effort teardown; never let close() throw.
-    }
+    await process.exitCode.timeout(
+      const Duration(seconds: 5),
+      onTimeout: () {
+        process.kill();
+        return process.exitCode;
+      },
+    );
   }
 }

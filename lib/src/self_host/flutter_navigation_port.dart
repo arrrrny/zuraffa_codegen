@@ -184,16 +184,8 @@ List<Method> navigationPortMethods() {
       required: [navParam('name', refer('String'))],
       named: [
         navNamedValue('windowId', refer('String'), const Code("'main'")),
-        navNamedValue(
-          'tabId',
-          navNullable(refer('String')),
-          const Code('null'),
-        ),
-        navNamedValue(
-          'profileId',
-          navNullable(refer('String')),
-          const Code('null'),
-        ),
+        navNamedValue('tabId', navNullable(refer('String'))),
+        navNamedValue('profileId', navNullable(refer('String'))),
         navNamedValue(
           'pathParameters',
           pathParameters,

@@ -235,11 +235,7 @@ Library _taskProgressBuilder() {
               _key(),
               _namedToThis('storage'),
               _namedToThis('builder'),
-              _namedDefault(
-                'interval',
-                _type('Duration'),
-                Code('const Duration(seconds: 2)'),
-              ),
+              _namedDefault('interval', Code('const Duration(seconds: 2)')),
             ]);
           }),
         ],

@@ -72,6 +72,7 @@ Library _navigationTestLibrary() => Library(
       Method(
         (m) => m
           ..name = 'main'
+          ..returns = refer('void')
           ..body = const Code(_navigationTestBody),
       ),
       Class(

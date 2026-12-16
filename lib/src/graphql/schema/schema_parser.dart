@@ -22,11 +22,11 @@ class SchemaParser {
 
   /// Parses the full response envelope (`{'data': {'__schema': …}}`) or the
   /// bare `__schema`-bearing data map.
-  static GraphQLSchema parse(Map<String, dynamic> introspectionJson) {
+  static GraphQLSchema parse(Map<String, Object?> introspectionJson) {
     final data = introspectionJson['data'];
-    final schemaData = data is Map<String, dynamic>
-        ? (data['__schema'] as Map<String, dynamic>?)
-        : introspectionJson['__schema'] as Map<String, dynamic>?;
+    final schemaData = data is Map<String, Object?>
+        ? (data['__schema'] as Map<String, Object?>?)
+        : introspectionJson['__schema'] as Map<String, Object?>?;
     if (schemaData == null) {
       throw SchemaParseError('Invalid introspection JSON: missing __schema');
     }
@@ -41,7 +41,7 @@ class SchemaParser {
     final types = <String, GraphQLType>{};
 
     for (final entry in typesList) {
-      if (entry is! Map<String, dynamic>) {
+      if (entry is! Map<String, Object?>) {
         throw SchemaParseError('Type entry is not a JSON object: $entry');
       }
       final kind = entry['kind'] as String?;
@@ -61,13 +61,13 @@ class SchemaParser {
     }
 
     for (final entry in typesList) {
-      if (entry is! Map<String, dynamic>) continue;
+      if (entry is! Map<String, Object?>) continue;
       _resolveType(entry, types);
     }
 
     String? rootName(String key) {
       final root = schemaData[key];
-      if (root is Map<String, dynamic>) return root['name'] as String?;
+      if (root is Map<String, Object?>) return root['name'] as String?;
       return null;
     }
 
@@ -81,7 +81,7 @@ class SchemaParser {
 
   /// First pass: build every named type without resolving references.
   /// Returns `null` for wrapper kinds, which only appear inside references.
-  static GraphQLType? _parseTypeStub(Map<String, dynamic> data) {
+  static GraphQLType? _parseTypeStub(Map<String, Object?> data) {
     final kind = data['kind'] as String;
     final name = data['name'] as String?;
     switch (kind) {
@@ -104,7 +104,7 @@ class SchemaParser {
 
   /// Second pass: fill in fields, members and wrappers by name.
   static void _resolveType(
-    Map<String, dynamic> data,
+    Map<String, Object?> data,
     Map<String, GraphQLType> types,
   ) {
     final kind = data['kind'] as String;
@@ -130,7 +130,7 @@ class SchemaParser {
           name: name,
           possibleTypes: [
             for (final member in data['possibleTypes'] as List? ?? const [])
-              if (member is Map<String, dynamic>)
+              if (member is Map<String, Object?>)
                 _requireType(member['name'] as String?, types),
           ],
         );
@@ -149,13 +149,13 @@ class SchemaParser {
   }
 
   static List<GraphQLField> _parseFields(
-    dynamic fields,
+    Object? fields,
     Map<String, GraphQLType> types,
   ) {
     if (fields is! List) return const [];
     return [
       for (final raw in fields)
-        if (raw is Map<String, dynamic>)
+        if (raw is Map<String, Object?>)
           GraphQLField(
             name: raw['name'] as String,
             type: _resolveTypeRef(raw['type'], types),
@@ -169,13 +169,13 @@ class SchemaParser {
   }
 
   static List<GraphQLInputField> _parseInputFields(
-    dynamic fields,
+    Object? fields,
     Map<String, GraphQLType> types,
   ) {
     if (fields is! List) return const [];
     return [
       for (final raw in fields)
-        if (raw is Map<String, dynamic>)
+        if (raw is Map<String, Object?>)
           GraphQLInputField(
             name: raw['name'] as String,
             type: _resolveTypeRef(raw['type'], types),
@@ -197,11 +197,11 @@ class SchemaParser {
   }
 
   /// Parses a `[{'name': …}]` list into its bare names.
-  static List<String> _parseNameList(dynamic value) {
+  static List<String> _parseNameList(Object? value) {
     if (value is! List) return const [];
     return [
       for (final item in value)
-        if (item is Map<String, dynamic> && item['name'] is String)
+        if (item is Map<String, Object?> && item['name'] is String)
           item['name'] as String,
     ];
   }
@@ -211,10 +211,10 @@ class SchemaParser {
   /// against [types]; a reference to a type the document never declared is
   /// an error, never a silent empty stub.
   static GraphQLType _resolveTypeRef(
-    dynamic ref,
+    Object? ref,
     Map<String, GraphQLType> types,
   ) {
-    if (ref is! Map<String, dynamic>) {
+    if (ref is! Map<String, Object?>) {
       throw SchemaParseError('Type reference is missing');
     }
     final kind = ref['kind'] as String?;

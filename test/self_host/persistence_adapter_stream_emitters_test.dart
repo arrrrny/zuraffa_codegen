@@ -8,6 +8,8 @@ void main() {
   const factory = PersistenceFactory();
 
   test('each stream member names its kernel port method', () {
+    expect(factory.queryMethod().name, 'query');
+    expect(factory.snapshotMethod().name, '_snapshot');
     expect(factory.watchMethod().name, 'watch');
     expect(factory.watchQueryMethod().name, 'watchQuery');
     expect(factory.notifyMethod().name, '_notify');

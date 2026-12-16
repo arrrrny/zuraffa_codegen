@@ -241,14 +241,18 @@ Parameter _namedToThis(String name, {bool required = true}) => Parameter(
     ..toThis = true,
 );
 
-/// A named parameter [name] of [type] with an inline default [value],
-/// forwarded to the field of the same name.
-Parameter _namedDefault(String name, Reference type, Code value) => Parameter(
+/// A named parameter [name] with an inline default [value], forwarded to the
+/// field of the same name.
+///
+/// An initializing formal takes its type from the field it initializes, so the
+/// parameter carries no annotation: writing one emits
+/// `Duration this.interval = …`, which `dart analyze` reports as
+/// `type_init_formals` in generated output.
+Parameter _namedDefault(String name, Code value) => Parameter(
   (p) => p
     ..name = name
     ..named = true
     ..toThis = true
-    ..type = type
     ..defaultTo = value,
 );
 
