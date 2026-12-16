@@ -20,6 +20,7 @@ import 'package:code_builder/code_builder.dart';
 
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/transaction/file_operation.dart';
+import '../../ci/ci_scaffold.dart';
 import '../emitter_support.dart';
 import 'federated_app_emitter.dart';
 import 'federated_platform_emitter.dart';
@@ -55,6 +56,8 @@ final class FederatedWorkspaceEmitter {
     gitignore(),
     mutationScope(),
     ciWorkflow(),
+    mutationWorkflow(),
+    localCiScript(),
     apiSummaryTool(),
   ];
 
@@ -251,103 +254,23 @@ golden.writeAsStringSync('${expected.join('\n')}\n');
   // Launch CI
   // ---------------------------------------------------------------------------
 
-  /// `.github/workflows/ci.yml` — least privilege, SHA-pinned Actions, and one
-  /// job per gate the blueprint names.
-  FileOperation ciWorkflow() => _text(
-    '.github/workflows/ci.yml',
-    _yaml([
-      'name: CI',
-      'on:',
-      '  push:',
-      '    branches: [master, main]',
-      '  pull_request:',
-      'permissions:',
-      '  contents: read',
-      'concurrency:',
-      r'  group: ${{ github.workflow }}-${{ github.ref }}',
-      '  cancel-in-progress: true',
-      'jobs:',
-      '  workspace:',
-      '    name: Workspace gate',
-      '    runs-on: ubuntu-latest',
-      '    steps:',
-      '      - uses: actions/checkout@$_checkoutSha # v4',
-      '      - uses: dart-lang/setup-dart@$_setupDartSha # v1',
-      '        with:',
-      '          sdk: stable',
-      '      - name: Resolve',
-      '        run: dart pub get',
-      '      - name: Format',
-      '        run: dart format --set-exit-if-changed .',
-      '      - name: Analyze',
-      '        run: dart analyze --fatal-infos',
-      '      - name: Test',
-      '        run: dart test -j 2 packages',
-      '      - name: Manifest',
-      '        run: dart run zuraffa_ci:zci manifest-check '
-          '--profile ecosystem-dart',
-      '      - name: Coverage',
-      '        run: dart run zuraffa_ci:zci coverage',
-      '      - name: Mutation gate',
-      '        run: dart run mutation_test --run mutation-scope.xml',
-      '      - name: API golden',
-      '        run: dart run tool/api_summary.dart --check',
-      if (spec.flutter) ..._flutterCiJobs(),
-      ..._nativeCiJob(),
-    ]),
-  );
+  /// `.github/workflows/ci.yml` - the thin, SHA-pinned caller of the shared
+  /// federated-plugin gate (issue #760).
+  FileOperation ciWorkflow() => _ciFile('.github/workflows/ci.yml');
 
-  List<String> _flutterCiJobs() => [
-    '  flutter:',
-    '    name: Flutter gate',
-    '    runs-on: ubuntu-latest',
-    '    steps:',
-    '      - uses: actions/checkout@$_checkoutSha # v4',
-    '      - uses: subosito/flutter-action@$_flutterActionSha # v2',
-    '        with:',
-    '          channel: stable',
-    '      - name: Resolve',
-    '        run: flutter pub get',
-    '      - name: Analyze',
-    '        run: flutter analyze',
-    '      - name: Test',
-    '        run: flutter test --concurrency=2 packages',
-  ];
+  /// `.github/workflows/mutation.yml` - the shared mutation gate in diff mode.
+  FileOperation mutationWorkflow() => _ciFile('.github/workflows/mutation.yml');
 
-  List<String> _nativeCiJob() {
-    final runners = [
-      for (final platform in spec.platforms) _nativeRunner(platform),
-    ].whereType<String>().toList();
-    if (runners.isEmpty) return const [];
-    return [
-      '  native:',
-      '    name: Native \${{ matrix.os }}',
-      '    strategy:',
-      '      fail-fast: false',
-      '      matrix:',
-      '        os: [${runners.map((runner) => "'$runner'").join(', ')}]',
-      '    runs-on: \${{ matrix.os }}',
-      '    steps:',
-      '      - uses: actions/checkout@$_checkoutSha # v4',
-      '      - uses: subosito/flutter-action@$_flutterActionSha # v2',
-      '        with:',
-      '          channel: stable',
-      '      - name: Resolve',
-      '        run: flutter pub get',
-      '      - name: Test on the host platform',
-      '        run: flutter test --concurrency=2 packages',
-    ];
+  /// `scripts/local_ci.sh` - the local adapter over `zuraffa_ci:local_ci`.
+  FileOperation localCiScript() => _ciFile('scripts/local_ci.sh');
+
+  /// One file of the shared zci caller set, so this workspace and the other
+  /// scaffolds emit byte-identical automation.
+  FileOperation _ciFile(String path) {
+    final file = ciScaffoldFiles(CiProfile.federatedPlugin)
+        .firstWhere((file) => file.path == path);
+    return _text(file.path, file.content);
   }
-
-  /// The GitHub runner image for [platform], or `null` when the platform has
-  /// no hosted runner (iOS and macOS share `macos-latest`).
-  static String? _nativeRunner(FederatedPlatform platform) =>
-      switch (platform) {
-        FederatedPlatform.android || FederatedPlatform.linux => 'ubuntu-latest',
-        FederatedPlatform.windows => 'windows-latest',
-        FederatedPlatform.ios || FederatedPlatform.macos => 'macos-latest',
-        FederatedPlatform.web => null,
-      };
 
   // Helpers
   // ---------------------------------------------------------------------------
@@ -358,11 +281,4 @@ golden.writeAsStringSync('${expected.join('\n')}\n');
 
   /// YAML lines with a trailing newline.
   static String _yaml(List<String> lines) => '${lines.join('\n')}\n';
-
-  /// The pinned Actions SHAs (resolved from their release tags).
-  static const String _checkoutSha = '11d5960a326750d5838078e36cf38b85af677262';
-  static const String _setupDartSha =
-      '2286a0c042b44434fe26d292bbce8d34f7ec662b';
-  static const String _flutterActionSha =
-      '65e5822761c45b7f5db6a348c78e39e77e3ff2dc';
 }

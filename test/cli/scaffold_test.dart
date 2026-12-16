@@ -1,5 +1,6 @@
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
+import 'package:zuraffa_codegen/src/ci/ci_scaffold.dart';
 import 'package:zuraffa_codegen/src/cli/scaffold.dart';
 import 'package:zuraffa_codegen/src/version.dart'
     show packageZorphyAnnotationConstraint;
@@ -157,6 +158,74 @@ void main() {
         expect(first[i].path, second[i].path);
         expect(first[i].content, second[i].content);
       }
+    });
+  });
+
+  group('Day-1 CI wiring (issue #760)', () {
+    test('a pure-Dart scaffold writes the zci caller set', () {
+      final byPath = {
+        for (final file in scaffoldFiles('demo_app')) file.path: file.content,
+      };
+
+      for (final path in [
+        '.github/workflows/ci.yml',
+        '.github/workflows/mutation.yml',
+        'scripts/local_ci.sh',
+        'scripts/install_hooks.sh',
+        'hooks/pre_commit.sh',
+        'hooks/pre_push.sh',
+      ]) {
+        expect(byPath, contains(path), reason: path);
+      }
+
+      final ci = byPath['.github/workflows/ci.yml']!;
+      expect(
+        ci,
+        contains('arrrrny/zuraffa_ci/.github/workflows/reusable-dart.yml@'),
+      );
+      expect(ci, contains('manifest-profile: ecosystem-dart'));
+      expect(ci, contains('permissions:'));
+      expect(ci, isNot(contains('@master')));
+
+      final flutterCi = scaffoldFiles(
+        'demo_app',
+        withFlutter: true,
+      ).firstWhere((file) => file.path == '.github/workflows/ci.yml').content;
+      expect(
+        flutterCi,
+        contains('arrrrny/zuraffa_ci/.github/workflows/reusable-flutter.yml@'),
+      );
+      expect(flutterCi, contains('manifest-profile: ecosystem-flutter'));
+
+      final mutation = byPath['.github/workflows/mutation.yml']!;
+      expect(
+        mutation,
+        contains(
+          'arrrrny/zuraffa_mutation_gate/.github/workflows/'
+          'reusable-mutation.yml@',
+        ),
+      );
+      expect(mutation, contains('mode: diff'));
+      expect(mutation, contains('auto-scope: true'));
+      expect(mutation, contains('auto-workspace: true'));
+
+      final hook = byPath['hooks/pre_commit.sh']!;
+      expect(hook, contains('manifest-check --profile ecosystem-dart'));
+    });
+
+    test('the pubspec declares the CI and mutation packages', () {
+      final pubspec = scaffoldFiles('demo_app')
+          .firstWhere((file) => file.path == 'pubspec.yaml')
+          .content;
+      final doc = loadYaml(pubspec) as YamlMap;
+      final devDependencies = doc['dev_dependencies'] as YamlMap;
+
+      expect(devDependencies['zuraffa_ci'], zuraffaCiConstraint);
+      expect(
+        devDependencies['zuraffa_mutation_gate'],
+        zuraffaMutationGateConstraint,
+      );
+      expect(devDependencies['mutation_test'], mutationTestConstraint);
     });
   });
 }

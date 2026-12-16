@@ -2,7 +2,10 @@
 ///
 /// `zfa doctor` is the operator's one-shot health check: it runs the
 /// [ProofChainRunner] (boundary + receipts) and the [SkewContract] (three-layer
-/// major/surface compatibility) and prints a combined verdict. It exits `0` only
+/// major/surface compatibility) and prints a combined verdict. It also reports
+/// the Day-1 CI wiring - SHA-pinned workflows, least privilege and the
+/// zci / mutation-gate setup (issue #760) - as diagnostics, exactly like the
+/// v7 migration findings. It exits `0` only
 /// when every check is clean, `1` on a boundary/receipt failure, `2` (usage)
 /// when a **required** layer cannot be resolved and `3` (the repo's drift code)
 /// on a **resolved-but-skewed** layer — the same codes the underlying gates use,
@@ -15,6 +18,7 @@ library;
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/cli/path_shadow.dart';
+import 'package:zuraffa_codegen/src/commands/ci_health.dart';
 import 'package:zuraffa_codegen/src/migration/v7_symbol_migration.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 import 'package:zuraffa_codegen/src/skew/skew_contract.dart';
@@ -67,6 +71,19 @@ CliCommand doctorCommand({PathShadow? shadow}) => CliCommand(
       );
     }
 
+    // Day-1 CI health (issue #760): SHA-pinned workflows, least privilege and
+    // the zci / mutation-gate wiring. Like the migration findings it is a
+    // warning by default, so a half-migrated tree is not turned red;
+    // --strict makes it part of the verdict.
+    final ciFindings = CiHealth(root: base).findings();
+    if (ciFindings.isNotEmpty) {
+      context.stdout.writeln('CI health findings:');
+      for (final finding in ciFindings) {
+        context.stdout.writeln('  $finding');
+      }
+      context.stdout.writeln(CiHealth.fixLine());
+    }
+
     if (!proof.ok) return ExitProtocol.failure;
     if (shadowFinding != null && strict) return ExitProtocol.drift;
     switch (skew.outcome) {
@@ -76,7 +93,9 @@ CliCommand doctorCommand({PathShadow? shadow}) => CliCommand(
         return ExitProtocol.usage;
       case SkewOutcome.skipped:
       case SkewOutcome.clean:
-        if (strict && migrationFindings.isNotEmpty) return ExitProtocol.drift;
+        if (strict && (migrationFindings.isNotEmpty || ciFindings.isNotEmpty)) {
+          return ExitProtocol.drift;
+        }
         context.stdout.writeln('doctor: OK');
         return ExitProtocol.success;
     }
