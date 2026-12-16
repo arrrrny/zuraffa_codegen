@@ -1,0 +1,64 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/self_host/runtime_factory.dart';
+
+/// The provider-emitter half of the runtime axis (issue #789).
+///
+/// The part is not importable on its own, so its contract is asserted through
+/// the library it belongs to: [RuntimeFactory] must emit the market context,
+/// app version gate, flight recorder and compute pool providers this part
+/// declares.
+void main() {
+  group('runtime provider emitters', () {
+    const coreVersion = '8.0.0-dev.41';
+
+    Map<String, String> emitted() => {
+      for (final op in const RuntimeFactory().emit(coreVersion: coreVersion))
+        op.path: op.content!,
+    };
+
+    test('the market provider owns one signal and one fan-out', () {
+      final source = emitted()[RuntimeFactory.marketContextPath]!;
+      expect(source, contains('class ZfaMarketContextProvider'));
+      expect(source, contains('ZfaSignal<ZfaMarketContext> _market'));
+      expect(source, contains('void update(ZfaMarketContext next)'));
+      expect(source, contains('featureFlags?.market = next;'));
+      expect(source, contains('versionGate?.market = next;'));
+      expect(source, contains('flightRecorder?.recordMarketContext(next);'));
+    });
+
+    test('the version gate backs the service with a source and a cache', () {
+      final source = emitted()[RuntimeFactory.appVersionGatePath]!;
+      expect(source, contains('class AppVersionGateProvider'));
+      expect(source, contains('implements AppVersionPolicySource'));
+      expect(source, contains('ZfaAppVersionPolicy'));
+      expect(source, contains('return fetchPolicy();'));
+    });
+
+    test('the flight recorder archives JSONL on disk', () {
+      final source = emitted()[RuntimeFactory.flightRecorderPath]!;
+      expect(source, contains('class FileFlightRecorderArchive'));
+      expect(source, contains('implements ZfaFlightRecorderArchive'));
+      expect(source, contains('class ZfaFlightRecorderProvider'));
+      expect(source, contains('exportBundle'));
+    });
+
+    test('the compute pool reuses isolates and honors cancellation', () {
+      final source = emitted()[RuntimeFactory.computePoolPath]!;
+      expect(source, contains('class IsolateComputePool'));
+      expect(source, contains('implements ZfaComputePool'));
+      expect(source, contains('Isolate.run'));
+      expect(source, contains('abortFailure'));
+    });
+
+    test('every emitted part of the axis parses', () {
+      for (final entry in emitted().entries) {
+        final result = parseString(
+          content: entry.value,
+          throwIfDiagnostics: false,
+        );
+        expect(result.errors, isEmpty, reason: entry.key);
+      }
+    });
+  });
+}

@@ -14,14 +14,25 @@ String emit(void Function(ClassBuilder) configure) {
 
 void main() {
   group('CapabilitySessionStoreMembers', () {
-    test('mapI18n reads a const message table through t()', () {
+    test('mapI18n implements the full I18nService contract', () {
       final source = emit((b) => b.configureMapI18n());
       expect(source, contains('final Map<String, String> _messages;'));
-      expect(source, contains('const Probe(Map<String, String> messages)'));
-      expect(source, contains('_messages = messages'));
+      expect(
+        source,
+        contains(
+          'final StreamController<Map<String, String>> _overlayUpdates =',
+        ),
+      );
+      expect(source, contains('Probe(Map<String, String> messages)'));
+      expect(source, contains('_messages = <String, String>{...messages}'));
       expect(source, contains('get activeLocale'));
+      expect(source, contains('get defaultLocale'));
+      expect(source, contains('get fallbackChain'));
+      expect(source, contains('get overlayUpdates'));
       expect(source, contains('String t(String key'));
-      expect(source, contains('_messages[key] ?? key'));
+      expect(source, contains('String? resolve(String key)'));
+      expect(source, contains('String plural(String key, num count'));
+      expect(source, contains('Future<void> applyOverlay('));
     });
 
     test('inMemorySession starts empty and carries the session methods', () {

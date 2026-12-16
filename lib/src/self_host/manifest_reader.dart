@@ -284,6 +284,12 @@ final class ManifestReader {
     'ZfaPlatformMenuBar',
     'ZfaIntentShortcuts',
     'ZfaWindowScope',
+    'ZfaMarketScope',
+    'ZfaConnectivityBanner',
+    'ZfaFeatureFlagBuilder',
+    'ZfaAppVersionGate',
+    'ZfaFlightRecorderTrigger',
+    'ZfaComputeBuilder',
   ];
 
   /// The single owner of the Layer 3 runtime dependency boundary

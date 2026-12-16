@@ -40,6 +40,8 @@
     <file>lib/src/self_host/link_factory.dart</file>
     <file>lib/src/self_host/manifest_reader.dart</file>
     <file>lib/src/self_host/persistence_factory.dart</file>
+    <file>lib/src/self_host/runtime_factory.dart</file>
+    <file>lib/src/self_host/runtime_provider_emitters.dart</file>
     <file>lib/src/self_host/self_host_axes.dart</file>
     <file>lib/src/self_host/self_host_verifier.dart</file>
     <file>lib/src/self_host/sync_factory.dart</file>
