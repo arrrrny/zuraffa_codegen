@@ -1769,10 +1769,13 @@ void main() {
           await backend.closeStorage(second);
           expect(
             sequences,
-            contains(500),
+            unorderedEquals(<int>[
+              for (var sequence = 1; sequence <= 200; sequence++) sequence,
+              500,
+            ]),
             reason:
                 'the acknowledged append was replaced by the compaction '
-                'snapshot',
+                'snapshot, or the rewrite dropped seeded records',
           );
         });
 
@@ -1817,6 +1820,44 @@ void main() {
             );
           },
         );
+
+        test('close drains a queued mutation, then refuses new work', () async {
+          final dir = await _freshDir('zfa_close_drain_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final storage = await backend.openStorage(backingFile);
+          final journal = storage as ZfaJournalStorage;
+
+          // A mutation queued just before close still owns the lock: close
+          // must drain it before releasing the lock. SQLite closes its
+          // connection in close, so an undrained append dies on a closed
+          // database here.
+          final queued = journal.append(
+            ZfaWalRecord.fromTrusted(
+              sequence: 1,
+              intentName: 'Drain',
+              intentDigest: 'drain-1',
+              wirePayload: const <String, Object?>{},
+              status: ZfaWalStatus.committed,
+            ),
+          );
+          final closing = backend.closeStorage(storage);
+          await Future.wait(<Future<void>>[queued, closing]);
+
+          // Once closed, a new mutation is refused instead of writing after
+          // the lock is gone.
+          await expectLater(
+            journal.append(
+              ZfaWalRecord.fromTrusted(
+                sequence: 2,
+                intentName: 'Late',
+                intentDigest: 'late-2',
+                wirePayload: const <String, Object?>{},
+                status: ZfaWalStatus.committed,
+              ),
+            ),
+            throwsA(isA<StateError>()),
+          );
+        });
       });
     });
   }

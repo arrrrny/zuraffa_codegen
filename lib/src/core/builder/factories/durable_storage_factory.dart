@@ -448,6 +448,10 @@ try {
       ..body = Code('''
 if (_closed) return;
 _closed = true;
+// Drain the queue before the lock is released: a mutation queued just
+// before close still writes under this owner's lock. Setting `_closed`
+// first stops a new mutation from joining the tail being drained.
+await _writeTail;
 try {
 ${backend == DurableStorageBackend.sqlite ? '  // A connection the host injected outlives this storage: the host\n  // opened it for its rows store too (zuraffa_codegen#782).\n  if (_ownsDatabase) {\n    _db.close();\n  }\n' : ''}  await _lockHandle.flush();
 } finally {
@@ -1576,6 +1580,13 @@ return status == ZfaTaskStatus.completed ||
   /// cache update replaces the acknowledged record with a stale snapshot.
   /// Serializing the WHOLE check-write-update unit closes every such window,
   /// on both backends, without changing a public signature.
+  /// A serialized body must never await another serialized method on the
+  /// same instance: the inner action queues behind the outer one, so the
+  /// queue deadlocks with no error (the lease simply expires). Compose such
+  /// work inside one body instead.
+  ///
+  /// After [close] the queue refuses new work with a [StateError]; the
+  /// actions already queued before it are drained by `close` itself.
   Method _serializedMethod() => Method(
     (m) => m
       ..name = '_serialized'
@@ -1589,6 +1600,9 @@ return status == ZfaTaskStatus.completed ||
         ),
       )
       ..body = Code('''
+if (_closed) {
+  return Future<T>.error(StateError('durable storage is closed'));
+}
 final result = _writeTail.then((_) => action());
 // A failed mutation reaches its own caller, but never wedges the queue:
 // the next queued action still runs.
