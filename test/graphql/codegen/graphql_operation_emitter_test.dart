@@ -100,6 +100,11 @@ query GetProduct($id: ID!, $options: ProductListOptions) {
     expect(code, contains(r'$GetProductDataProduct? get product;'));
     expect(code, contains(r'abstract class $GetProductDataProduct'));
     expect(code, contains('ZfaMoney get price;'));
+    expect(
+      code,
+      contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+      reason: 'ZfaMoney is owned by zuraffa_core: the emitter owns the import',
+    );
     expect(code, contains('CurrencyCode get currencyCode;'));
     expect(
       code,
@@ -107,6 +112,23 @@ query GetProduct($id: ID!, $options: ProductListOptions) {
     );
     expect(code, contains(r'abstract class $GetProductDataProductVariants'));
     expect(code, contains('String get sku;'));
+  });
+
+  test('an operation naming no kernel type imports no kernel package', () {
+    final code = emit(r'''
+query GetOrder {
+  activeOrder {
+    id
+    code
+  }
+}
+''');
+
+    expect(
+      code,
+      isNot(contains('package:zuraffa_core')),
+      reason: 'a library that names no kernel type imports no kernel package',
+    );
   });
 
   test('emits the document, its APQ hash and the typed operation constant', () {

@@ -132,7 +132,7 @@ final class GraphqlSliceGenerator {
         GraphqlGeneratedFile(
           path,
           _render(
-            const GraphqlCustomFieldsEmitter().emit(
+            GraphqlCustomFieldsEmitter(typeMapper: typeMapper).emit(
               type,
               entry.value,
               partName: _partName(path),

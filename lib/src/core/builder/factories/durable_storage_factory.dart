@@ -208,7 +208,14 @@ final class DurableStorageFactory {
           ..assignment = literalNum(1).code,
       ),
     _mutableField('_closed', 'bool', 'false'),
+    // The process-wide owner arbiter (#823): the bound loopback socket that
+    // outlives the OS record lock, which POSIX scopes per process.
     _lateFinalField('_ownerSocket', 'ServerSocket'),
+    // Mutations that passed the guard but have not finished their awaited
+    // file I/O: [close] drains them before it releases the single-owner lock,
+    // so no write or rename lands behind the next owner's replay (#825).
+    if (backend == DurableStorageBackend.jsonl)
+      _mutableField('_inFlight', 'int', '0'),
     _finalMapField('_tasks', 'String', 'ZfaTaskRecord'),
     _finalMapField('_checkpoints', 'String', 'ZfaTaskCheckpoint'),
     _finalMapField('_idempotency', 'String', 'ZfaIdempotencyRecord'),
@@ -467,6 +474,12 @@ ${backend == DurableStorageBackend.sqlite ? _sqliteCloseBody() : _jsonlCloseBody
   /// could still be closed under it (closing ANY handle releases the
   /// process's fcntl lock).
   String _jsonlCloseBody() => '''
+// An in-flight write or rewrite drains BEFORE the lock is released: its
+// awaited file I/O must never land behind the replay of the next owner, and a
+// late rename must never clobber records that owner already wrote (#825).
+while (_inFlight > 0) {
+  await Future<void>.delayed(Duration.zero);
+}
 try {
   await _lockHandle.unlock();
 } on FileSystemException {
@@ -1224,6 +1237,7 @@ _cursor = null;
   // ---------------------------------------------------------------------------
 
   List<Method> _engineMethods(DurableStorageBackend backend) => [
+    _requireOpenMethod(),
     _appendMethod(backend),
     _replayMethod(backend),
     _rewriteMethod(backend),
@@ -1268,6 +1282,28 @@ if (!_db.autocommit) {
         'transaction --> fix: commit or roll back before using the durable '
         'runtime.',
     code: 'storage.host_transaction',
+  );
+}
+'''),
+  );
+
+  /// Refuses a mutation on a wrapper whose [close] already released the
+  /// single-owner lock.
+  ///
+  /// A retained reference outlives close(): without this guard its next write
+  /// lands behind the lock's new owner, whose replay already ran and can never
+  /// see the record (zuraffa_codegen#825).
+  Method _requireOpenMethod() => Method(
+    (m) => m
+      ..name = '_requireOpen'
+      ..returns = refer('void')
+      ..body = Code(r'''
+if (_closed) {
+  throw AppFailure.storage(
+    message:
+        'durable storage refused: the storage is closed --> fix: open a new '
+        'storage instead of reusing a closed one.',
+    code: 'storage.closed',
   );
 }
 '''),
@@ -1647,13 +1683,19 @@ return status == ZfaTaskStatus.completed ||
       ..body = Code(
         backend == DurableStorageBackend.jsonl
             ? '''
-final envelope = <String, Object?>{
-  'kind': kind,
-  'op': op,
-  'id': id,
-  'wire': wire,
-};
-await _file.writeAsString('\${jsonEncode(envelope)}\\n', mode: FileMode.writeOnlyAppend, flush: true);
+_requireOpen();
+_inFlight++;
+try {
+  final envelope = <String, Object?>{
+    'kind': kind,
+    'op': op,
+    'id': id,
+    'wire': wire,
+  };
+  await _file.writeAsString('\${jsonEncode(envelope)}\\n', mode: FileMode.writeOnlyAppend, flush: true);
+} finally {
+  _inFlight--;
+}
 '''
             : _sqliteAppendBody(),
       ),
@@ -1662,6 +1704,7 @@ await _file.writeAsString('\${jsonEncode(envelope)}\\n', mode: FileMode.writeOnl
   /// One committed SQL statement per mutation: an upsert into the interface's
   /// table, a delete for a tombstone, a delivered flag for the outbox.
   String _sqliteAppendBody() => r'''
+_requireOpen();
 _requireAutocommit();
 final encoded = jsonEncode(wire);
 switch (kind) {
@@ -1932,37 +1975,43 @@ _walMaxSequence = _journal.values.fold<int>(
   );
 
   String _jsonlRewriteBody() => '''
-final lines = <String>[];
-for (final e in _tasks.entries) {
-  lines.add(_encodeEnvelope('task', 'upsert', e.key, e.value.toWire()));
-}
-for (final e in _checkpoints.entries) {
-  lines.add(_encodeEnvelope('cp', 'upsert', e.key, e.value.toWire()));
-}
-for (final e in _idempotency.entries) {
-  lines.add(_encodeEnvelope('idem', 'upsert', e.key, e.value.toWire()));
-}
-for (final e in _journal.entries) {
-  lines.add(_encodeEnvelope('wal', 'upsert', e.key, e.value.toWire()));
-}
-for (final e in _outbox.entries) {
-  lines.add(_encodeEnvelope('out', 'upsert', e.key, e.value.toWire()));
-  if (_delivered.contains(e.key)) {
-    lines.add(_encodeEnvelope('out', 'deliver', e.key, const <String, Object?>{}));
+_requireOpen();
+_inFlight++;
+try {
+  final lines = <String>[];
+  for (final e in _tasks.entries) {
+    lines.add(_encodeEnvelope('task', 'upsert', e.key, e.value.toWire()));
   }
+  for (final e in _checkpoints.entries) {
+    lines.add(_encodeEnvelope('cp', 'upsert', e.key, e.value.toWire()));
+  }
+  for (final e in _idempotency.entries) {
+    lines.add(_encodeEnvelope('idem', 'upsert', e.key, e.value.toWire()));
+  }
+  for (final e in _journal.entries) {
+    lines.add(_encodeEnvelope('wal', 'upsert', e.key, e.value.toWire()));
+  }
+  for (final e in _outbox.entries) {
+    lines.add(_encodeEnvelope('out', 'upsert', e.key, e.value.toWire()));
+    if (_delivered.contains(e.key)) {
+      lines.add(_encodeEnvelope('out', 'deliver', e.key, const <String, Object?>{}));
+    }
+  }
+  final cursor = _cursor;
+  if (cursor != null) {
+    lines.add(_encodeEnvelope(
+      'cursor',
+      'save',
+      _cursorRecordId,
+      <String, Object?>{'cursor': cursor},
+    ));
+  }
+  final tmp = File('\${_file.path}.tmp');
+  await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);
+  await tmp.rename(_file.path);
+} finally {
+  _inFlight--;
 }
-final cursor = _cursor;
-if (cursor != null) {
-  lines.add(_encodeEnvelope(
-    'cursor',
-    'save',
-    _cursorRecordId,
-    <String, Object?>{'cursor': cursor},
-  ));
-}
-final tmp = File('\${_file.path}.tmp');
-await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);
-await tmp.rename(_file.path);
 ''';
 
   /// Rebuilds every table from the in-memory model inside one atomic unit:
@@ -1974,6 +2023,7 @@ await tmp.rename(_file.path);
   /// transaction`). The caller-transaction precondition itself is enforced by
   /// [_requireAutocommit] at every mutation.
   String _sqliteRewriteBody() => r'''
+_requireOpen();
 _requireAutocommit();
 _db.execute('SAVEPOINT durable_rewrite');
 try {
