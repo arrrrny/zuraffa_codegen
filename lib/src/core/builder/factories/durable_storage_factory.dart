@@ -368,7 +368,15 @@ try {
       (row) => row['name'] == 'main',
     );
     final actual = main['file']! as String;
-    if (actual.isNotEmpty && File(actual).absolute.path != file.absolute.path) {
+    // The identity of the store is the file, not the spelling of its path:
+    // `PRAGMA database_list` answers the resolved path, and macOS reaches the
+    // temp directory through `/private`, so comparing the raw strings refused
+    // a connection that backed the file it was opened for.
+    final actualPath = File(actual).resolveSymbolicLinksSync();
+    final expectedPath = file.absolute.existsSync()
+        ? file.absolute.resolveSymbolicLinksSync()
+        : file.absolute.path;
+    if (actual.isNotEmpty && actualPath != expectedPath) {
       throw AppFailure.storage(
         message:
             '$className.open refused: the injected connection backs '

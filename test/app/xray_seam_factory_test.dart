@@ -147,7 +147,12 @@ void main() {
       expect(source, isNot(contains('get_it')));
       expect(source, isNot(contains('go_router')));
       expect(source, contains('descriptor.fieldByPath'));
-      expect(source, contains('state.store.readAll<ZorphyEntityBase>'));
+      // `ZorphyEntityBase` is generic, so the emitted read names its type
+      // argument: a raw type is `strict_raw_type` under the consumer lint set.
+      expect(
+        source,
+        contains('state.store.readAll<ZorphyEntityBase<Object?>>'),
+      );
       expect(source, contains('state.navigation.goNamed'));
     });
 

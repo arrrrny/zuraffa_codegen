@@ -1,3 +1,57 @@
+## [8.0.0-dev.43] - 2026-12-15
+
+### Changed
+
+- **Moved onto the hosted `8.0.0-dev.40` line.** `zuraffa` and `zuraffa_core` are
+  published at 8.0.0-dev.40, so the floors (`^8.0.0-dev.40`), the committed lock
+  and the emitted `layerLine` all move with them — the three-layer line is
+  realigned, and `facade_lock_line_test.dart` plus `layer_line_test.dart` read
+  the same number again.
+- **`zfa plugin` emits a federated plugin workspace** (zuraffa_codegen#751).
+  `FederatedPluginSpec` describes a plugin family — the root package, its
+  platform interface, and one adapter per platform — and the emitters write the
+  whole workspace in one pass: root barrel, `*_platform_interface` seam,
+  per-platform adapters, pubspecs with the family's path dependencies. A
+  concrete `*Repository` / `*Service` implementation outside its layer is now
+  `ZFA019`, and `FederatedPluginAudit` is what raises it.
+- **The MCP server is no longer one monolith** (zuraffa_codegen#737). Tools,
+  transports, output-path confinement, capability plumbing and the durable tool
+  handlers live in their own modules, and `serve` moved to
+  `mcp_transports.dart` — the recorder in `tool/record_mcp_session.dart`
+  follows it.
+- **The generated router is zero-`go_router`** (zuraffa_codegen#769). The route
+  plugin emits a `Navigator 2.0` engine — `ZfaAppRouter`, `ZfaRouteInformationParser`,
+  the navigation port, shell and support seams — instead of a `GoRouter`
+  wrapper, and the platform plugin's method channel and lifecycle are typed
+  rather than string-keyed.
+- **Durable tasks register before recovery** (zuraffa_codegen#782). A restart
+  recovers a task the registry knows about even when the failure happened
+  before `start` completed, and every durable backend shares one SQLite
+  connection instead of opening one per seam.
+
+### Fixed
+
+- **The emitted X-Ray seam analyzes clean under the consumer lint set.** Raw
+  `ZorphyEntityBase`, redundant string escapes, `if (x != null)` map entries,
+  a non-const `FormatException`, a `Result.ok(null)` without `const` and an
+  untyped `main` each tripped a strict rule (`strict_raw_types`,
+  `unnecessary_string_escapes`, `use_null_aware_elements`,
+  `prefer_const_constructors`, `inference_failure_on_function_return_type`), and
+  three `*_compiles_clean` gates were red for it. The fixes are in the emitted
+  bytes: same operations, same files.
+- **The presentation matrix suite splices only the harness half it uses**
+  (issue #794). A plain app's matrix test carried `_MapPatch`, `_decodePatch`,
+  `_contractIds`, `_nodes` and `_pumpWire` unreferenced, plus an unnecessary
+  `flutter/rendering` import and a redundant `const` per cell, so
+  `flutter analyze --fatal-infos` refused the file. The harness is now
+  `visualTestHarnessCore` + `visualTestHarnessExtras`, and the matrix template
+  takes the core.
+- **`mutation-weights.txt` describes the scope again.** The decomposed files
+  from #749 were registered in `mutation-scope.xml` with no weights row (they
+  swept with mass 0), and the two test gates that compared the two files were
+  red on master; the three rows are censused from a no-op `--measure-weights`
+  pass.
+
 ## [8.0.0-dev.42] - 2026-12-14
 
 ### Changed
