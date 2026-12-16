@@ -49,10 +49,10 @@ void main() {
       );
       expect(
         core,
-        '^8.0.0-dev.44',
+        '^8.0.0-dev.45',
         reason:
             'zuraffa_core must be pinned to the currently published '
-            '8.0.0-dev.44 hosted release',
+            '8.0.0-dev.45 hosted release',
       );
     },
   );
@@ -72,9 +72,9 @@ void main() {
     expect(description['url'], 'https://pub.dev');
     expect(
       core['version'],
-      '8.0.0-dev.44',
+      '8.0.0-dev.45',
       reason:
-          'lock must pin the currently published zuraffa_core 8.0.0-dev.44 '
+          'lock must pin the currently published zuraffa_core 8.0.0-dev.45 '
           'hosted release',
     );
   });
@@ -88,10 +88,7 @@ void main() {
     // (zorphy#1039) and the memberless archetype bases plus
     // `ZorphyBoundedWireEncodable` (zorphy#1056) that the emitters inherit, so
     // it is the line this release emits against.
-    const constraint = {'zorphy': '3.9.4', 'zorphy_annotation': '3.9.4'};
-    // The lock leads the declared floor: 3.9.5 skips the no-op `Object` cast
-    // in a promoted field's `copyWith` carrier, which the full Vendure slice
-    // needs to analyze clean (zuraffa_codegen#837).
+    const constraint = {'zorphy': '3.9.5', 'zorphy_annotation': '3.9.5'};
     const locked = {'zorphy': '3.9.5', 'zorphy_annotation': '3.9.5'};
     final doc = _pubspec(File('pubspec.yaml'));
     final deps = doc['dependencies'] as YamlMap;

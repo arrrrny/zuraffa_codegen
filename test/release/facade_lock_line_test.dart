@@ -102,7 +102,12 @@ void main() {
 /// An entry is only legitimate when the dependency in `pubspec.yaml` carries a
 /// comment saying why the hold exists; this list is the reviewed record the
 /// test can read. Empty means "no hold is sanctioned".
-const _heldFacadeVersions = <String, String>{};
+const _heldFacadeVersions = <String, String>{
+  // The facade 8.0.0-dev.45 publishes after this generator in the release
+  // train (../zuraffa/docs/release-train.md), so the lock keeps the last
+  // published facade until `dart pub upgrade zuraffa` can move it.
+  'zuraffa': '8.0.0-dev.44',
+};
 
 final _devLinePattern = RegExp(r'^8\.0\.0-dev\.(\d+)$');
 
