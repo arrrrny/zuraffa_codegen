@@ -469,18 +469,18 @@ packages:
     dependency: transitive
     description:
       name: zorphy
-      sha256: f72432e15927f147c63b5c49c094eca43a245027cbe15491986b82dbbd300a6a
+      sha256: "06c4d4f171d2536fc903f399b5dc8ddab14247b1e7db3bb55c16e3c1dbaa6252"
       url: "https://pub.dev"
     source: hosted
-    version: "3.9.3"
+    version: "3.9.4"
   zorphy_annotation:
     dependency: transitive
     description:
       name: zorphy_annotation
-      sha256: "3a4901c03ed73446e7f13afc3fef18a839cb699fc01bea08ef7a74d0b0381d88"
+      sha256: b29f4fb0e17ca19eb9ecc943928fe4af732d3e943c5c9be5f9225223404126bd
       url: "https://pub.dev"
     source: hosted
-    version: "3.9.3"
+    version: "3.9.4"
   zuraffa_codegen:
     dependency: "direct main"
     description:

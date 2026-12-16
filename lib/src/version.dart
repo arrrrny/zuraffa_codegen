@@ -26,7 +26,7 @@ const String packageSdkConstraint = '^3.14.0';
 /// `test/release/package_metadata_test.dart`. A scaffolded app builds its
 /// parts with the same builder this generator runs, so it declares the same
 /// line instead of a frozen copy of it.
-const String packageZorphyConstraint = '^3.9.3';
+const String packageZorphyConstraint = '^3.9.4';
 
 /// The `zorphy_annotation` line this package itself resolves.
 ///
@@ -34,7 +34,7 @@ const String packageZorphyConstraint = '^3.9.3';
 /// `test/release/package_metadata_test.dart`. The annotation package is the
 /// runtime half: generated parts reference its annotations, so emitted apps
 /// keep it in `dependencies:` while `zorphy` (the builder) stays dev-only.
-const String packageZorphyAnnotationConstraint = '^3.9.3';
+const String packageZorphyAnnotationConstraint = '^3.9.4';
 
 /// The `environment: sdk` lower bound every emitted pubspec declares.
 ///
