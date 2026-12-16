@@ -1,3 +1,4 @@
+import '../../core/builder/shared/spec_library.dart';
 import '../types/graphql_type.dart';
 import 'dart_type_namer.dart';
 
@@ -80,6 +81,8 @@ class TypeMapper {
   String _mapScalarName(String name) {
     final custom = customScalars[name];
     if (custom != null) return custom;
+    final kernel = _kernelTypes[name];
+    if (kernel != null) return kernel.$1;
     return switch (name) {
       'String' => 'String',
       'ID' => 'String',
@@ -87,14 +90,49 @@ class TypeMapper {
       'Float' => 'double',
       'Boolean' => 'bool',
       'DateTime' => 'DateTime',
-      // Exact money, never a double: the kernel's minor-unit type (zuraffa_core
-      // #347). `Object` for the two opaque scalars keeps `--fatal-infos` clean
+      // `Object` for the two opaque scalars keeps `--fatal-infos` clean
       // (`Object?` would render as `Object??` once nullable).
-      'Money' => 'ZfaMoney',
       'JSON' || 'Upload' => 'Object',
       _ => 'String',
     };
   }
+
+  /// The package URIs the Dart type names in [dartTypes] reference.
+  ///
+  /// The emitter owns member-type imports: a member that resolves to a Dart
+  /// type owned by another package (`ZfaMoney` from `zuraffa_core`) must carry
+  /// that package's import, and a library that never names the type must not
+  /// import it (an unconditional import is an `unnecessary_import`).
+  /// [dartTypes] are the emitted member type strings, so wrappers
+  /// (`List<ZfaMoney>?`) are scanned for named types, not parsed.
+  List<String> packageImportsFor(Iterable<String> dartTypes) {
+    final named = <String>{};
+    for (final dartType in dartTypes) {
+      for (final match in _identifier.allMatches(dartType)) {
+        named.add(match.group(0)!);
+      }
+    }
+    return <String>{for (final name in named) ?_typeOwners[name]}.toList()
+      ..sort();
+  }
+
+  static final RegExp _identifier = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
+
+  /// The GraphQL scalars whose emitted Dart type another package owns, keyed
+  /// by scalar name: the Dart type and the URI that owns it.
+  ///
+  /// One table feeds both [_mapScalarName] and [_typeOwners], so a kernel type
+  /// cannot be mapped without its import owner being declared with it.
+  static const Map<String, (String, String)> _kernelTypes = {
+    // Exact money, never a double: the kernel's minor-unit type (zuraffa_core
+    // #347).
+    'Money': ('ZfaMoney', SpecUrls.zuraffaCore),
+  };
+
+  /// The Dart types this generator emits that another package owns.
+  static final Map<String, String> _typeOwners = {
+    for (final (dartType, owner) in _kernelTypes.values) dartType: owner,
+  };
 
   /// Maps a GraphQL field name to a Dart field name (camelCase, reserved
   /// words escaped).
