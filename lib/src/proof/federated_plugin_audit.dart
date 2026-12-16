@@ -18,6 +18,8 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
+import '../plugins/federated/federated_plugin_spec.dart';
+
 /// One `ZFA019` finding: the repo-relative [path] it is attributed to and the
 /// [message] naming the disagreement.
 typedef FederatedPluginFinding = ({String path, String message});
@@ -278,12 +280,11 @@ final class FederatedPluginAudit {
     final prefix = '${plugin}_';
     if (!member.startsWith(prefix)) return null;
     final suffix = member.substring(prefix.length);
-    if (suffix == 'platform_interface' ||
-        suffix == 'platform' ||
-        suffix.isEmpty) {
-      return null;
-    }
-    return suffix;
+    return FederatedPlatform.values.any(
+          (platform) => platform.wireName == suffix,
+        )
+        ? suffix
+        : null;
   }
 
   /// Every Dart source under [directory], sorted, as raw text. Bounded to the
@@ -351,7 +352,6 @@ final class _Workspace {
       final pubspec = _readPubspec(p.join(entry.value, 'pubspec.yaml'));
       if (pubspec != null) pubspecs[entry.key] = pubspec;
     }
-    if (!pubspecs.containsKey(pluginName)) return null;
     return _Workspace(
       root: root,
       pluginName: pluginName,

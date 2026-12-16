@@ -55,6 +55,8 @@ void main() {
 
       expect(pubspec, contains('default_package: share_android'));
       expect(pubspec, contains('default_package: share_web'));
+      expect(pubspec, contains('  share_android: ^0.1.0'));
+      expect(pubspec, contains('  share_web: ^0.1.0'));
       expect(pubspec, contains('flutter:'));
       expect(pubspec, contains('    sdk: flutter'));
     });

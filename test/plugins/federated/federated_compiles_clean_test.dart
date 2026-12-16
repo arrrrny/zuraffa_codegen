@@ -8,9 +8,9 @@ import 'package:zuraffa_codegen/src/plugins/federated/federated_workspace_emitte
 ///
 /// The per-emitter suite asserts what the emitter *says*; this gate proves a
 /// consumer can resolve and analyze what it *emits*. It materializes a
-/// pure-Dart federated workspace, rewrites the hosted version constraints to
-/// path dependencies, and runs `dart pub get` + `dart analyze --fatal-infos`
-/// over the platform interface, the app-facing module and one OS package.
+/// pure-Dart federated workspace in full and runs `dart pub get` at the
+/// workspace root, then `dart analyze --fatal-infos` over the platform
+/// interface, the app-facing module and one OS package.
 ///
 /// **Scope.** The Flutter artifacts are excluded: `flutter` and
 /// `flutter_test` cannot resolve in this pure-Dart package, the same exclusion
@@ -32,72 +32,35 @@ void main() {
     final plan = const FederatedWorkspaceEmitter(spec: spec).plan();
     final root = temp.path;
 
-    void materialize(String packageDir) {
-      for (final operation in plan) {
-        if (!operation.path.startsWith('packages/$packageDir/')) continue;
-        final relative = operation.path.substring(
-          'packages/$packageDir/'.length,
-        );
-        final file = File('$root/$packageDir/$relative');
-        file.parent.createSync(recursive: true);
-        file.writeAsStringSync(operation.content!);
-      }
+    // The whole workspace is materialized: the root pubspec declares every
+    // member, and a member's `resolution: workspace` is only valid under it.
+    for (final operation in plan) {
+      final file = File('$root/${operation.path}');
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(operation.content!);
     }
 
-    for (final platform in spec.platforms) {
-      materialize(spec.platformPackage(platform));
-    }
-    materialize(spec.interfacePackage);
-    materialize(spec.packageName);
-
-    // Rewrite the hosted member constraints of the emitted pubspecs to path
-    // dependencies: `^0.1.0` names packages that only exist in this workspace.
-    void rewritePubspec(String packageDir, List<String> overrides) {
-      final file = File('$root/$packageDir/pubspec.yaml');
-      final member = RegExp(r'^\s+ffi_bridge\w*: \^0\.1\.0$');
-      final lines = file.readAsLinesSync().where(
-        (line) => !member.hasMatch(line),
-      );
-      file.writeAsStringSync(
-        '${lines.join('\n')}\n'
-        '${overrides.isEmpty ? '' : 'dependency_overrides:\n${overrides.join('\n')}\n'}',
-      );
-    }
-
-    final interface = '../${spec.interfacePackage}';
-    rewritePubspec(spec.interfacePackage, const []);
-    rewritePubspec(spec.packageName, [
-      '  ${spec.interfacePackage}:',
-      '    path: $interface',
-      for (final platform in spec.platforms) ...[
-        '  ${spec.platformPackage(platform)}:',
-        '    path: ../${spec.platformPackage(platform)}',
-      ],
-    ]);
-    rewritePubspec(spec.platformPackage(FederatedPlatform.linux), [
-      '  ${spec.interfacePackage}:',
-      '    path: $interface',
-    ]);
+    final get = Process.runSync(Platform.resolvedExecutable, [
+      'pub',
+      'get',
+    ], workingDirectory: root);
+    expect(
+      get.exitCode,
+      0,
+      reason:
+          'dart pub get failed at the workspace root:\n'
+          '${get.stdout}${get.stderr}',
+    );
 
     for (final packageDir in [
       spec.interfacePackage,
       spec.platformPackage(FederatedPlatform.linux),
       spec.packageName,
     ]) {
-      final get = Process.runSync(Platform.resolvedExecutable, [
-        'pub',
-        'get',
-      ], workingDirectory: '$root/$packageDir');
-      expect(
-        get.exitCode,
-        0,
-        reason: 'dart pub get failed in $packageDir:\n${get.stderr}',
-      );
-
       final analyze = Process.runSync(Platform.resolvedExecutable, [
         'analyze',
         '--fatal-infos',
-      ], workingDirectory: '$root/$packageDir');
+      ], workingDirectory: '$root/packages/$packageDir');
       expect(
         analyze.exitCode,
         0,
@@ -106,5 +69,18 @@ void main() {
             '${analyze.stdout}${analyze.stderr}',
       );
     }
+
+    final api = Process.runSync(Platform.resolvedExecutable, [
+      'run',
+      'tool/api_summary.dart',
+      '--check',
+    ], workingDirectory: root);
+    expect(
+      api.exitCode,
+      0,
+      reason:
+          'the emitted api.txt golden does not check:\n'
+          '${api.stdout}${api.stderr}',
+    );
   }, timeout: const Timeout(Duration(minutes: 4)));
 }

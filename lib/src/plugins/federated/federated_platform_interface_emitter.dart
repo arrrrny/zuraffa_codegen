@@ -37,6 +37,7 @@ final class FederatedPlatformInterfaceEmitter {
       'version: ${spec.version}',
       'environment:',
       '  sdk: ^3.14.0',
+      'resolution: workspace',
       'dependencies:',
       '  plugin_platform_interface: ^2.1.8',
       '  zuraffa_core: ${spec.coreVersion}',
