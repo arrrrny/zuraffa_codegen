@@ -1,3 +1,8 @@
+## [8.0.0-dev.45] - 2026-12-17
+
+### Changed
+- **The zorphy floor moves to `^3.9.5` and the kernel floor to `^8.0.0-dev.45`.** zorphy 3.9.5 fixes the promoted-field `copyWith` carrier cast (#1160), so generated parts stay `--fatal-infos` clean; `zuraffa_core` 8.0.0-dev.45 carries the same zorphy floor. The committed `.zorphy.dart` parts are re-emitted with the 3.9.5 CLI.
+
 ## [8.0.0-dev.44] - 2026-12-16
 
 ### Added
