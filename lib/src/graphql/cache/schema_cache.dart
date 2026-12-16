@@ -21,7 +21,7 @@ class CachedSchema {
   final String name;
 
   /// The introspection `data` object (contains `__schema`).
-  final Map<String, dynamic> data;
+  final Map<String, Object?> data;
 
   /// The parsed schema model.
   final GraphQLSchema schema;
@@ -85,7 +85,7 @@ class SchemaCache {
 
   /// Persists an already-fetched introspection result (envelope with
   /// `data.__schema`, or the bare data object) without any network access.
-  Future<CachedSchema> write(String name, Map<String, dynamic> json) =>
+  Future<CachedSchema> write(String name, Map<String, Object?> json) =>
       _persist(name, json);
 
   /// Reads the current cached schema for [name].
@@ -139,10 +139,10 @@ class SchemaCache {
   }
 
   Future<CachedSchema> _loadFrom(File file, String name) async {
-    final Map<String, dynamic> envelope;
+    final Map<String, Object?> envelope;
     try {
       final decoded = jsonDecode(await file.readAsString());
-      if (decoded is! Map<String, dynamic>) {
+      if (decoded is! Map<String, Object?>) {
         throw FormatException('root is not a JSON object');
       }
       envelope = decoded;
@@ -170,9 +170,9 @@ class SchemaCache {
   ///
   /// [json] may be the full response envelope (`{'data': {...}}`) or the
   /// bare data map; the artifact is always written in envelope form.
-  Future<CachedSchema> _persist(String name, Map<String, dynamic> json) async {
+  Future<CachedSchema> _persist(String name, Map<String, Object?> json) async {
     final envelope = _normalizeEnvelope(json);
-    final Map<String, dynamic> data;
+    final Map<String, Object?> data;
     final GraphQLSchema schema;
     try {
       data = _extractData(envelope);
@@ -213,16 +213,16 @@ class SchemaCache {
 
   /// Normalizes a raw argument to the full envelope form `{'data': {...}}`
   /// (accepts either the envelope or the bare data map).
-  Map<String, dynamic> _normalizeEnvelope(Map<String, dynamic> json) {
+  Map<String, Object?> _normalizeEnvelope(Map<String, Object?> json) {
     if (json.containsKey('__schema')) return {'data': json};
     return json;
   }
 
   /// Accepts either `{'data': {...}}` or the bare data map; returns the
   /// data map with `__schema`.
-  Map<String, dynamic> _extractData(Map<String, dynamic> envelope) {
+  Map<String, Object?> _extractData(Map<String, Object?> envelope) {
     final data = envelope['data'];
-    if (data is Map<String, dynamic> && data.containsKey('__schema')) {
+    if (data is Map<String, Object?> && data.containsKey('__schema')) {
       return data;
     }
     if (envelope.containsKey('__schema')) return envelope;

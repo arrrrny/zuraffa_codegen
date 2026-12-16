@@ -10,7 +10,7 @@ typedef VoidCallback = void Function();
 
 /// A typed key/value store with per-key change listeners.
 class ContextStore {
-  final Map<String, dynamic> _data = {};
+  final Map<String, Object?> _data = {};
   final Map<String, Set<VoidCallback>> _listeners = {};
 
   /// The value under [key], or [defaultValue] when absent.
@@ -71,5 +71,5 @@ class ContextStore {
   }
 
   /// A read-only snapshot, for reports and receipts.
-  Map<String, dynamic> toJson() => Map.unmodifiable(_data);
+  Map<String, Object?> toJson() => Map.unmodifiable(_data);
 }

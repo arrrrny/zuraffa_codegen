@@ -154,6 +154,9 @@
     <file>lib/src/proof/app_hygiene_auditor.dart</file>
     <file>lib/src/proof/app_hygiene_finders.dart</file>
     <file>lib/src/proof/federated_plugin_audit.dart</file>
+    <!-- The tree-level UI/store contract audit (#70/#737/#838). Graded by
+         `test/proof`, which the command below runs. -->
+    <file>lib/src/proof/contract_skew_audit.dart</file>
     <file>lib/src/proof/proof_diagnostic.dart</file>
     <file>lib/src/proof/proof_chain_visitors.dart</file>
     <file>lib/src/self_host/self_host_lockstep.dart</file>
