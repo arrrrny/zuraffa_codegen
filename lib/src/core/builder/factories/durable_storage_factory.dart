@@ -1182,6 +1182,7 @@ _cursor = null;
   // ---------------------------------------------------------------------------
 
   List<Method> _engineMethods(DurableStorageBackend backend) => [
+    _requireOpenMethod(),
     _appendMethod(backend),
     _replayMethod(backend),
     _rewriteMethod(backend),
@@ -1223,6 +1224,28 @@ if (!_db.autocommit) {
         'transaction --> fix: commit or roll back before using the durable '
         'runtime.',
     code: 'storage.host_transaction',
+  );
+}
+'''),
+  );
+
+  /// Refuses a mutation on a wrapper whose [close] already released the
+  /// single-owner lock.
+  ///
+  /// A retained reference outlives close(): without this guard its next write
+  /// lands behind the lock's new owner, whose replay already ran and can never
+  /// see the record (zuraffa_codegen#825).
+  Method _requireOpenMethod() => Method(
+    (m) => m
+      ..name = '_requireOpen'
+      ..returns = refer('void')
+      ..body = Code(r'''
+if (_closed) {
+  throw AppFailure.storage(
+    message:
+        'durable storage refused: the storage is closed --> fix: open a new '
+        'storage instead of reusing a closed one.',
+    code: 'storage.closed',
   );
 }
 '''),
@@ -1602,6 +1625,7 @@ return status == ZfaTaskStatus.completed ||
       ..body = Code(
         backend == DurableStorageBackend.jsonl
             ? '''
+_requireOpen();
 final envelope = <String, Object?>{
   'kind': kind,
   'op': op,
@@ -1617,6 +1641,7 @@ await _file.writeAsString('\${jsonEncode(envelope)}\\n', mode: FileMode.writeOnl
   /// One committed SQL statement per mutation: an upsert into the interface's
   /// table, a delete for a tombstone, a delivered flag for the outbox.
   String _sqliteAppendBody() => r'''
+_requireOpen();
 _requireAutocommit();
 final encoded = jsonEncode(wire);
 switch (kind) {
@@ -1887,6 +1912,7 @@ _walMaxSequence = _journal.values.fold<int>(
   );
 
   String _jsonlRewriteBody() => '''
+_requireOpen();
 final lines = <String>[];
 for (final e in _tasks.entries) {
   lines.add(_encodeEnvelope('task', 'upsert', e.key, e.value.toWire()));
@@ -1929,6 +1955,7 @@ await tmp.rename(_file.path);
   /// transaction`). The caller-transaction precondition itself is enforced by
   /// [_requireAutocommit] at every mutation.
   String _sqliteRewriteBody() => r'''
+_requireOpen();
 _requireAutocommit();
 _db.execute('SAVEPOINT durable_rewrite');
 try {
