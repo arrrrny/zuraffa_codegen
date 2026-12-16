@@ -11,7 +11,7 @@
 /// entity` and `zfa make usecase` emit their paired tests. The exemption
 /// covers the suites no emitter can state portably yet: an E2E suite driving a
 /// scripted driver through the real use-case layer, and a static-scan audit
-/// with positive controls. The written policy is `docs/codegen-mandate.md`;
+/// with positive controls. The written policy is `doc/codegen-mandate.md`;
 /// this library is its machine-checkable half.
 library;
 
