@@ -103,7 +103,9 @@ void main() {
       expect(source, contains('TextDirection.rtl'));
       expect(source, contains('1.2'));
       expect(source, contains("'watch'"));
-      expect(source, contains('const Size(200.0, 200.0)'));
+      // The cell list is `const`, so a `const` on the entry is
+      // `unnecessary_const` under the consumer lint set (#794).
+      expect(source, contains('Size(200.0, 200.0)'));
       expect(source, contains('Brightness.dark'));
       expect(source, contains('matches its golden'));
     });

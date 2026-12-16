@@ -1,6 +1,6 @@
-lib/src/app/xray_seam_factory.dart	2226
+lib/src/app/xray_seam_factory.dart	2227
 lib/src/core/builder/factories/di_bootstrap_factory.dart	2341
-lib/src/core/builder/factories/durable_storage_factory.dart	1832
+lib/src/core/builder/factories/durable_storage_factory.dart	1952
 lib/src/core/builder/factories/store_binding_factory.dart	809
 lib/src/make/plugin_from_step.dart	1711
 lib/src/plugins/agent_tools/agent_tools_plugin.dart	822
