@@ -13,9 +13,13 @@
 
 ### Changed
 
-- **Adopted the `zorphy` 3.9.3 line.** `zorphy` and `zorphy_annotation` are
-  declared and locked at `^3.9.3`, so the emitted facade pubspec pins
-  `zorphy_annotation: ^3.9.3` instead of `^3.9.1` (zuraffa_codegen#770).
+- **Adopted the `zorphy` 3.9.4 line.** `zorphy` and `zorphy_annotation` are
+  declared and locked at `^3.9.4`, so the emitted facade pubspec pins
+  `zorphy_annotation: ^3.9.4` instead of `^3.9.1` (zuraffa_codegen#770). 3.9.4
+  is what skips the no-op `Object?` field cast, which is why the GraphQL
+  compiles-clean gate is green again: zorphy emitted
+  `customFields as Object?` in `country.zorphy.dart`, and the consumer's
+  `--fatal-infos` gate reports `unnecessary_cast` (zorphy#1152).
 
 ### Fixed
 

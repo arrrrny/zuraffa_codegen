@@ -468,7 +468,11 @@ void main() {
             .whereType<MethodDeclaration>()
             .singleWhere((member) => member.name.lexeme == name);
         final body = method.body;
-        expect(body, isA<BlockFunctionBody>(), reason: '$name has a block body');
+        expect(
+          body,
+          isA<BlockFunctionBody>(),
+          reason: '$name has a block body',
+        );
         final first = (body as BlockFunctionBody).block.statements.first;
         expect(
           first,
