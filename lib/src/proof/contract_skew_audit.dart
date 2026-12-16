@@ -53,9 +53,11 @@ final class ContractSkewAudit {
 
   /// Every skew finding in the tree, sorted by `(path, message)`.
   List<ContractSkewFinding> findings() {
+    final screens = _screenFiles();
+    if (screens.isEmpty) return const [];
     final models = _ModelIndex.scan(root);
     final out = <ContractSkewFinding>[];
-    for (final screen in _screenFiles()) {
+    for (final screen in screens) {
       _auditScreen(screen, models, out);
     }
     out.sort((a, b) {
@@ -190,7 +192,14 @@ final class ContractSkewAudit {
         final pointer = segments.skip(2).where((s) => s.isNotEmpty);
         if (pointer.isEmpty) return;
         final field = _decode(pointer.first);
-        if (field == null || !fields.contains(field)) {
+        if (field == null) {
+          out.add((
+            path: path,
+            message:
+                'binding "$binding" has a pointer segment that is not '
+                'valid percent-encoded text',
+          ));
+        } else if (!fields.contains(field)) {
           out.add((
             path: path,
             message:
@@ -321,10 +330,16 @@ final class ContractSkewAudit {
   }
 
   /// Percent-decodes [segment], or `null` when it is not valid encoding.
+  ///
+  /// [Uri.decodeComponent] reports invalid escapes as `ArgumentError` and
+  /// invalid UTF-8 byte sequences (`%FF`, `%C3`) as `FormatException`; both
+  /// mean the same thing here, and neither may escape `findings()`.
   static String? _decode(String segment) {
     try {
       return Uri.decodeComponent(segment);
     } on ArgumentError {
+      return null;
+    } on FormatException {
       return null;
     }
   }

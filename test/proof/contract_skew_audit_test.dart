@@ -57,6 +57,7 @@ abstract class \$OrderState {
   /// One screen document with [bindings] attached to a text node.
   String screen({
     List<String> bindings = const [],
+    List<String> compareAtBindings = const [],
     Map<String, Object?> localParams = const {'query': ''},
     String contractId = 'home.root',
   }) => jsonEncode({
@@ -73,6 +74,12 @@ abstract class \$OrderState {
             'nodeType': 'zfa_text_node',
             'contractId': 'home.root.$binding',
             'bind': binding,
+          },
+        for (final binding in compareAtBindings)
+          {
+            'nodeType': 'zfa_text_node',
+            'contractId': 'home.compare.$binding',
+            'compareAtBind': binding,
           },
       ],
     },
@@ -197,6 +204,28 @@ ${[for (final id in contractIds) "    '$id': 'node',"].join('\n')}
 
       expect(findings(), isEmpty);
     });
+
+    test('checks compareAtBind like bind', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(compareAtBindings: ['store:User/42/price']),
+      );
+
+      final found = findings();
+      expect(found, hasLength(1));
+      expect(found.single.message, contains('User.price'));
+    });
+
+    test('rejects a pointer segment that is not valid percent-encoding', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(bindings: ['store:User/1/na%FFme']),
+      );
+
+      final found = findings();
+      expect(found, hasLength(1));
+      expect(found.single.message, contains('not valid percent-encoded text'));
+    });
   });
 
   group('contractId skew', () {
@@ -274,6 +303,21 @@ ${[for (final id in contractIds) "    '$id': 'node',"].join('\n')}
 
       expect(findings(), isEmpty);
     });
+
+    test('rejects a registry that declares no literal codecs map', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(contractId: 'home.root'),
+      );
+      write(
+        'lib/src/presentation/home_ui_codec_registry.dart',
+        'final class HomeUiCodecRegistry {\n'
+            '  const HomeUiCodecRegistry._();\n'
+            '}\n',
+      );
+
+      expect(findings().single.message, contains('no literal "codecs" map'));
+    });
   });
 
   group('malformed documents', () {
@@ -305,6 +349,18 @@ ${[for (final id in contractIds) "    '$id': 'node',"].join('\n')}
 
       expect(violations, hasLength(1));
       expect(violations.single.path, contains('home_screen.json'));
+    });
+
+    test('a source-only audit never raises ZFA008', () {
+      write(
+        'lib/src/presentation/home_screen.json',
+        screen(bindings: ['store:Product/1/name']),
+      );
+
+      final violations = BoundaryHygieneAuditor(root: root.path)
+          .auditSource(source: 'class A {}', filePath: 'lib/src/a.dart');
+
+      expect(violations.where((v) => v.code == 'ZFA008'), isEmpty);
     });
   });
 }

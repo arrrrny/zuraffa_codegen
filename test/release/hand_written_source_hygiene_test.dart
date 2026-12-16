@@ -1,6 +1,12 @@
 /// Locks the #838 hygiene cleanup: this package's hand-written sources hold no
 /// `dynamic` type annotation and no bare `catch` clause.
 ///
+/// `on Object catch` is deliberately not flagged: unlike a bare `catch`, it
+/// names what it catches, so every remaining clause is an explicit decision at
+/// a protocol boundary (MCP transports, CLI exit paths, generation
+/// transactions), not an implicit catch-all. Tightening the gate to
+/// `on Object` would first need a recorded exemption list for those sites.
+///
 /// `ZFA011` already forbids `dynamic` in audited project sources, but it is
 /// exempt on the generator's own self-host tree (issue #143 scoping ruling), so
 /// nothing stopped the exemption from growing into permanent debt. The
