@@ -59,3 +59,6 @@ lib/src/skew/package_config_reader.dart	widening backlog: 17 measured mutants, u
 lib/src/skew/skew_contract.dart	widening backlog: 40 measured mutants, unswept until they are killed (#184)
 lib/src/tdd/mutation_gate/tdd_pairing_auditor.dart	widening backlog: 24 measured mutants, unswept until they are killed (#184)
 lib/tdd_verify.dart	widening backlog: 289 measured mutants, unswept until they are killed (#184)
+lib/tdd_verify_audit.dart	widening backlog: part of lib/tdd_verify.dart (289 measured mutants), unswept until they are killed (#184)
+lib/tdd_verify_branch.dart	widening backlog: part of lib/tdd_verify.dart (289 measured mutants), unswept until they are killed (#184)
+lib/tdd_verify_models.dart	widening backlog: part of lib/tdd_verify.dart (289 measured mutants), unswept until they are killed (#184)
