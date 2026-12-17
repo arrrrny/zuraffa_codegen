@@ -280,6 +280,49 @@ void main() {
       expect(audit.files.single.evidence, BranchEvidence.testFirst);
     });
 
+    test('a monorepo package audits its own lib/, not only the repo-root '
+        'lib/', () {
+      _write(repo, 'packages/zik_zak_v8/pubspec.yaml', 'name: zik_zak_v8\n');
+      _commit(repo, 'chore: package scaffold');
+      _write(
+        repo,
+        'packages/zik_zak_v8/test/foo_test.dart',
+        'void main() { expect(1, 1); }\n',
+      );
+      final testSha = _commit(repo, 'test: pin foo');
+      _write(repo, 'packages/zik_zak_v8/lib/foo.dart', 'int foo() => 1;\n');
+      final libSha = _commit(repo, 'feat: foo');
+
+      final audit = runBranchAudit(
+        repoRoot: p.join(repo.path, 'packages/zik_zak_v8'),
+        base: 'HEAD~2',
+      );
+
+      expect(audit.files, hasLength(1));
+      final file = audit.files.single;
+      expect(file.source, 'packages/zik_zak_v8/lib/foo.dart');
+      expect(file.test, 'packages/zik_zak_v8/test/foo_test.dart');
+      expect(file.evidence, BranchEvidence.testFirst);
+      expect(file.testCommit, testSha);
+      expect(file.sourceCommit, libSha);
+    });
+
+    test('a monorepo package ignores a sibling package lib/ change', () {
+      _write(repo, 'packages/a/pubspec.yaml', 'name: a\n');
+      _write(repo, 'packages/b/pubspec.yaml', 'name: b\n');
+      _commit(repo, 'chore: packages');
+      _write(repo, 'packages/b/lib/foo.dart', 'int foo() => 1;\n');
+      _commit(repo, 'feat: b foo');
+
+      final audit = runBranchAudit(
+        repoRoot: p.join(repo.path, 'packages/a'),
+        base: 'HEAD~1',
+      );
+
+      expect(audit.files, isEmpty);
+      expect(audit.passed, isTrue);
+    });
+
     test('a directory that is not a git repository is a misuse error, never '
         'an empty pass', () {
       final plain = Directory.systemTemp.createTempSync('zfa-not-a-repo-');

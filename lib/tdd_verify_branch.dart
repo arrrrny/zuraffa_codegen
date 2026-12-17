@@ -17,6 +17,7 @@ BranchAudit runBranchAudit({
     );
   }
   final resolvedBase = _resolveBranchBase(root, base, processes);
+  final packagePrefix = _packagePrefix(repoRoot, processes);
   final head = _shortSha(root, processes);
   final log = _git(root, [
     'log',
@@ -50,11 +51,14 @@ BranchAudit runBranchAudit({
   final files = <BranchFileAudit>[];
   for (final entry in firstTouch.entries) {
     final source = entry.key;
-    if (!source.startsWith('lib/') || !source.endsWith('.dart')) continue;
+    if (!source.startsWith('${packagePrefix}lib/') ||
+        !source.endsWith('.dart')) {
+      continue;
+    }
     if (RegExp(r'\.(g|zfa|zorphy)\.dart$').hasMatch(source)) continue;
     // A deleted source has nothing left to grade.
     if (!File(p.join(root, source)).existsSync()) continue;
-    final test = _pairedTestPath(source);
+    final test = _pairedTestPath(source, packagePrefix);
     final sourceTouch = entry.value;
     final testTouch = firstTouch[test];
     final BranchEvidence evidence;
@@ -83,13 +87,40 @@ BranchAudit runBranchAudit({
   return BranchAudit(base: resolvedBase, head: head, files: files);
 }
 
-/// `lib/[src/]<path>.dart` -> `test/<path>_test.dart`. It follows the same
-/// `lib/[src/]...` convention `tool/mutation_gate.dart --check-tdd-pairing`
-/// uses for `lib/src/**`, but this audit pairs all of `lib/`.
-String _pairedTestPath(String source) {
-  var rel = source.substring('lib/'.length);
+/// The repo-relative directory of the Dart package the audit runs in, as a
+/// prefix ending in `/` (the empty string at the repository root).
+///
+/// [start] may be any directory inside the checkout, and a monorepo package's
+/// sources are `packages/<pkg>/lib/…` from the git toplevel. The nearest
+/// `pubspec.yaml` at or above [start] names the package. `git rev-parse
+/// --show-prefix` resolves [start] against the toplevel, so a symlinked
+/// checkout (macOS `/tmp` -> `/private/tmp`) still compares correctly.
+String _packagePrefix(String start, ZfaProcessManager processes) {
+  final prefix = _git(start, ['rev-parse', '--show-prefix'], processes).trim();
+  final segments = prefix.isEmpty
+      ? <String>[]
+      : prefix.substring(0, prefix.length - 1).split('/');
+  var dir = Directory(p.absolute(start));
+  while (true) {
+    if (File(p.join(dir.path, 'pubspec.yaml')).existsSync()) {
+      return segments.isEmpty ? '' : '${segments.join('/')}/';
+    }
+    if (segments.isEmpty) return '';
+    segments.removeLast();
+    final parent = dir.parent;
+    if (parent.path == dir.path) return '';
+    dir = parent;
+  }
+}
+
+/// `[<package>/]lib/[src/]<path>.dart` -> `[<package>/]test/<path>_test.dart`.
+/// It follows the same `lib/[src/]...` convention `tool/mutation_gate.dart
+/// --check-tdd-pairing` uses for `lib/src/**`, but this audit pairs all of the
+/// package's `lib/`.
+String _pairedTestPath(String source, String packagePrefix) {
+  var rel = source.substring(packagePrefix.length + 'lib/'.length);
   if (rel.startsWith('src/')) rel = rel.substring('src/'.length);
-  return 'test/${rel.substring(0, rel.length - '.dart'.length)}_test.dart';
+  return '${packagePrefix}test/${rel.substring(0, rel.length - '.dart'.length)}_test.dart';
 }
 
 String _resolveBranchBase(
