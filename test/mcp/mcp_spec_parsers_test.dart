@@ -61,7 +61,15 @@ void main() {
           'outputType': 'OrderReceipt',
           'phases': 'nope',
         }),
-        throwsA(isA<ArgumentError>()),
+        throwsA(
+          isA<ArgumentError>()
+              .having((error) => error.name, 'name', 'phases')
+              .having(
+                (error) => error.message,
+                'message',
+                '"phases" must be an array of phase objects',
+              ),
+        ),
       );
     });
   });
