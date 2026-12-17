@@ -1,0 +1,374 @@
+part of 'di_bootstrap_factory.dart';
+
+extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
+  /// `verifyTaskRegistryCompleteness`: fails startup when a declared durable
+  /// use case was never registered, naming what is missing and how to fix it.
+  Method _verifyTaskRegistryCompletenessMethod(DiBootstrapSpec spec) =>
+      Method((m) {
+        m
+          ..name = 'verifyTaskRegistryCompleteness'
+          ..static = true
+          ..returns = refer('void')
+          ..requiredParameters.add(
+            Parameter((p) {
+              p
+                ..name = 'registeredTaskNames'
+                ..type = refer('Set<String>');
+            }),
+          )
+          ..body = Code(_verifyBody(spec).join('\n'));
+      });
+
+  List<String> _verifyBody(DiBootstrapSpec spec) => <String>[
+    'final missing = expectedDurableTaskNames',
+    '    .where((name) => !registeredTaskNames.contains(name))',
+    '    .toList(growable: false);',
+    'if (missing.isNotEmpty) {',
+    '  throw AppFailure.policyDenied(',
+    "    message: 'Incomplete ZfaTaskRegistry registration; missing durable "
+        "task hydrators: \${missing.join(', ')}"
+        ' --> fix: invoke register<Name>DurableTask(taskRegistry, '
+        'useCase) for every declared durable use case (bootstrap: '
+        "${spec.className}).',",
+    "    code: 'bootstrap.task_registry_incomplete',",
+    '  );',
+    '}',
+  ];
+
+  /// `dispose` releases the single-owner storage lock at most once.
+  ///
+  /// Oracle Guardrail 3: `ZuraffaAppRunner` may call it before a retry and
+  /// `State.dispose()` calls it again, so the second call must be a clean
+  /// no-op rather than a double close.
+  /// `dispose` unwinds the started modules in reverse order and releases the
+  /// single-owner storage lock.
+  ///
+  /// Strictly idempotent: a second call is a clean no-op, so a runner may call
+  /// it before a retry and again from `State.dispose()` without double-stopping
+  /// a module or double-closing storage.
+  Method _disposeMethod() => Method((m) {
+    m
+      ..name = 'dispose'
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..body = const Code(
+        'if (_disposed) {\n'
+        '  return;\n'
+        '}\n'
+        '_disposed = true;\n'
+        'for (final module in _startedModules.reversed) {\n'
+        '  try {\n'
+        '    await module.stop();\n'
+        '  } on Object {\n'
+        '    // Isolated: one failing stop must not skip the rest.\n'
+        '  }\n'
+        '}\n'
+        'final closeSyncTransport = _closeSyncTransport;\n'
+        'if (closeSyncTransport != null) {\n'
+        '  try {\n'
+        '    await closeSyncTransport();\n'
+        '  } on Object {\n'
+        '    // Isolated: a transport that fails to close must not skip\n'
+        '    // the container adapters or the storage lock.\n'
+        '  }\n'
+        '}\n'
+        'for (final adapter in _storeAdapters) {\n'
+        '  try {\n'
+        '    await adapter.dispose();\n'
+        '  } on Object {\n'
+        '    // Isolated: one failing adapter must not skip the rest.\n'
+        '  }\n'
+        '}\n'
+        'await _closeStorage();',
+      );
+  });
+
+  /// Orders the declared modules topologically by `id` / `dependsOn`.
+  Method _sortModulesMethod() => Method((m) {
+    m
+      ..docs.add(
+        '/// Orders [modules] so every dependency starts before its dependents.\n'
+        '///\n'
+        '/// A duplicate id, a `dependsOn` naming no declared module, or a\n'
+        '/// dependency cycle is a typed [AppFailure], never a raw throw.',
+      )
+      ..name = '_sortModules'
+      ..static = true
+      ..returns = refer('Result<List<ZfaModule>, AppFailure>')
+      ..requiredParameters.add(_param('modules', 'List<ZfaModule>'))
+      ..body = const Code(
+        'final byId = <String, ZfaModule>{};\n'
+        'for (final module in modules) {\n'
+        '  if (byId.containsKey(module.id)) {\n'
+        '    return Err<List<ZfaModule>, AppFailure>(\n'
+        '      _moduleFailure(\n'
+        '        \'Duplicate ZfaModule id "\${module.id}"\',\n'
+        '        \'bootstrap.module_duplicate_id\',\n'
+        '      ),\n'
+        '    );\n'
+        '  }\n'
+        '  byId[module.id] = module;\n'
+        '}\n'
+        'for (final module in modules) {\n'
+        '  for (final dependency in module.dependsOn) {\n'
+        '    if (!byId.containsKey(dependency)) {\n'
+        '      return Err<List<ZfaModule>, AppFailure>(\n'
+        '        _moduleFailure(\n'
+        '          \'ZfaModule "\${module.id}" depends on missing module "\$dependency"\',\n'
+        '          \'bootstrap.module_missing_dependency\',\n'
+        '        ),\n'
+        '      );\n'
+        '    }\n'
+        '  }\n'
+        '}\n'
+        'final sorted = <ZfaModule>[];\n'
+        'final visited = <String>{};\n'
+        'final visiting = <String>{};\n'
+        'Result<void, AppFailure> visit(ZfaModule module) {\n'
+        '  if (visited.contains(module.id)) {\n'
+        '    return const Ok<void, AppFailure>(null);\n'
+        '  }\n'
+        '  if (!visiting.add(module.id)) {\n'
+        '    return Err<void, AppFailure>(\n'
+        '      _moduleFailure(\n'
+        '        \'ZfaModule dependency cycle through "\${module.id}"\',\n'
+        '        \'bootstrap.module_cycle\',\n'
+        '      ),\n'
+        '    );\n'
+        '  }\n'
+        '  for (final dependency in module.dependsOn) {\n'
+        '    final failure = visit(byId[dependency]!).errorOrNull;\n'
+        '    if (failure != null) {\n'
+        '      return Err<void, AppFailure>(failure);\n'
+        '    }\n'
+        '  }\n'
+        '  visiting.remove(module.id);\n'
+        '  visited.add(module.id);\n'
+        '  sorted.add(module);\n'
+        '  return const Ok<void, AppFailure>(null);\n'
+        '}\n'
+        'for (final module in modules) {\n'
+        '  final failure = visit(module).errorOrNull;\n'
+        '  if (failure != null) {\n'
+        '    return Err<List<ZfaModule>, AppFailure>(failure);\n'
+        '  }\n'
+        '}\n'
+        'return Ok<List<ZfaModule>, AppFailure>(\n'
+        '  List<ZfaModule>.unmodifiable(sorted),\n'
+        ');',
+      );
+  });
+
+  /// The typed failure a module-graph defect answers.
+  Method _moduleFailureMethod() => Method((m) {
+    m
+      ..name = '_moduleFailure'
+      ..static = true
+      ..returns = refer('AppFailure')
+      ..requiredParameters.addAll(<Parameter>[
+        _param('message', 'String'),
+        _param('code', 'String'),
+      ])
+      ..body = const Code(
+        'return AppFailure.policyDenied(\n'
+        '  message: \'\$message --> fix: give every ZfaModule a unique id \'\n'
+        '      \'and declare only existing ids in dependsOn.\',\n'
+        '  code: code,\n'
+        ');',
+      );
+  });
+
+  /// Stops every module in [startedModules] in reverse start order, then
+  /// releases the single-owner storage lock.
+  ///
+  /// ONE helper for both failure paths (a module start failure and a later
+  /// wiring failure): the teardown cannot drift between the two catches, and
+  /// the module whose `start()` failed is in the list, so its partial
+  /// resources are released too (issue #597).
+  Method _teardownModulesMethod() => Method((m) {
+    m
+      ..docs.add(
+        '/// Stops every started module in reverse order, isolating a failing\n'
+        '/// stop, then releases the single-owner storage lock.',
+      )
+      ..name = '_teardownModules'
+      ..static = true
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..requiredParameters.add(_param('startedModules', 'List<ZfaModule>'))
+      ..requiredParameters.add(
+        _param('closeStorage', 'Future<void> Function()'),
+      )
+      ..body = const Code(
+        'for (final startedModule in startedModules.reversed) {\n'
+        '  try {\n'
+        '    await startedModule.stop();\n'
+        '  } on Object {\n'
+        '    // Isolated: one failing stop must not skip the rest.\n'
+        '  }\n'
+        '}\n'
+        'await closeStorage();',
+      );
+  });
+
+  /// The `container` getter.
+  Method _containerGetter() => Method(
+    (m) => m
+      ..name = 'container'
+      ..type = MethodType.getter
+      ..returns = refer('ZfaContainer')
+      ..body = const Code('return _container;'),
+  );
+
+  /// The `supervise` method — drives the store under the typed
+  /// [ZfaMisuseError] contract. The empty-registry diagnostic runs *before*
+  /// `requireStore` (which throws on the same condition) so the
+  /// supervise-specific message can actually be emitted.
+  Method _superviseMethod() => Method(
+    (m) => m
+      ..name = 'supervise'
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..body = Code(_superviseBody().join('\n')),
+  );
+
+  List<String> _superviseBody() => [
+    'if (_registry.typeNames.isEmpty) {',
+    '  throw const ZfaMisuseError(',
+    "    'ZuraffaBootstrap supervised a host with no registered descriptors',",
+    "    fixHint: 'Pass at least one ZorphyEntityDescriptor to run',",
+    '  );',
+    '}',
+    '_container.requireStore();',
+  ];
+
+  /// The `registerUseCase` passthrough (Q25): the host binds a supervised use
+  /// case by intent name through the bootstrap, so dispatch and recovery share
+  /// one decoder set. Generic in `<I, O>` exactly like
+  /// `ZfaSupervisor.registerUseCase`.
+  Method _registerUseCaseMethod() => Method(
+    (m) => m
+      ..name = 'registerUseCase'
+      ..returns = refer('void')
+      ..types.add(
+        TypeReference(
+          (t) => t
+            ..symbol = 'I'
+            ..bound = refer('ZorphyIntentBase'),
+        ),
+      )
+      ..types.add(refer('O'))
+      ..optionalParameters.addAll(<Parameter>[
+        _namedParam('intentName', 'String'),
+        Parameter(
+          (p) => p
+            ..name = 'decodeIntent'
+            ..named = true
+            ..required = true
+            ..type = refer('I Function(Map<String, Object?> wire)'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'useCase'
+            ..named = true
+            ..required = true
+            ..type = refer('ZfaUseCase<I, O>'),
+        ),
+      ])
+      ..body = Code(_registerUseCaseBody().join('\n')),
+  );
+
+  List<String> _registerUseCaseBody() => [
+    'supervisor.registerUseCase<I, O>(',
+    '  intentName: intentName,',
+    '  decodeIntent: decodeIntent,',
+    '  useCase: useCase,',
+    ');',
+  ];
+
+  /// The cache pipeline (ZFC-009): the bootstrap's [CachePolicy] as the
+  /// outermost [ZfaStoreCacheMiddleware], over the caller's own layers.
+  ///
+  /// A bootstrap without a cache policy answers the pipeline unchanged, so a
+  /// host opts into caching by passing one to `run`.
+  Method _cachePipelineMethod() => Method(
+    (m) => m
+      ..name = 'cachePipeline'
+      ..types.add(refer('I'))
+      ..types.add(refer('O'))
+      ..returns = refer('ZfaPipeline<I, O>')
+      ..requiredParameters.add(_param('decode', 'ZfaCacheDecoder<I>'))
+      // Required rather than defaulted: a default value naming `I`/`O`
+      // crashes the analyzer's manifest encoder (a type parameter inside a
+      // const default), and an inferred `const []` would name them anyway.
+      ..optionalParameters.add(
+        _namedParam('middlewares', 'List<ZfaMiddleware<I, O>>'),
+      )
+      ..body = Code(_cachePipelineBody().join('\n')),
+  );
+
+  List<String> _cachePipelineBody() => [
+    'final policy = cachePolicy;',
+    'return ZfaPipeline<I, O>(',
+    '  middlewares: <ZfaMiddleware<I, O>>[',
+    '    if (policy != null)',
+    '      ZfaStoreCacheMiddleware<I, O>(policy: policy, decode: decode),',
+    '    ...middlewares,',
+    '  ],',
+    ');',
+  ];
+
+  /// The sync-worker seam (ZFC-013): one [ZfaSyncWorker] per outbox over the
+  /// transport `run` was given.
+  ///
+  /// The transport is a raw [ZfaSyncTransport] on the bootstrap because the
+  /// entity types are the host's; the type test here is what makes a mismatched
+  /// transport a typed [AppFailure] instead of a cast error.
+  Method _startSyncWorkerMethod() => Method(
+    (m) => m
+      ..name = 'startSyncWorker'
+      ..types.add(
+        TypeReference(
+          (t) => t
+            ..symbol = 'T'
+            ..bound = refer('ZorphyEntityBase<K>'),
+        ),
+      )
+      ..types.add(refer('K'))
+      ..returns = refer('Result<ZfaSyncWorker<T, K>, AppFailure>')
+      ..requiredParameters.addAll(<Parameter>[
+        _param('outbox', 'ZfaSyncOutbox<T, K>'),
+        _param('clock', 'ClockService'),
+      ])
+      ..optionalParameters.add(
+        Parameter((p) {
+          p
+            ..name = 'policy'
+            ..named = true
+            ..type = refer('ZfaSyncDrainPolicy')
+            ..defaultTo = Code('const ZfaSyncDrainPolicy.manual()');
+        }),
+      )
+      ..body = Code(_startSyncWorkerBody().join('\n')),
+  );
+
+  List<String> _startSyncWorkerBody() => [
+    'final transport = syncTransport;',
+    'if (transport is! ZfaSyncTransport<T, K>) {',
+    '  return Err<ZfaSyncWorker<T, K>, AppFailure>(',
+    '    AppFailure.policyDenied(',
+    "      message: 'No ZfaSyncTransport<T, K> configured for this outbox',",
+    "      code: 'sync.transport_missing',",
+    '    ),',
+    '  );',
+    '}',
+    'return Ok<ZfaSyncWorker<T, K>, AppFailure>(',
+    '  ZfaSyncWorker<T, K>(',
+    '    outbox: outbox,',
+    '    clock: clock,',
+    '    transport: transport,',
+    '    policy: policy,',
+    '  ),',
+    ');',
+  ];
+}
