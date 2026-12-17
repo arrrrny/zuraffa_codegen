@@ -19,6 +19,11 @@
   600-line module-size ceiling and each with its own paired suite. The
   emitted X-Ray seam, test client and E2E suite are byte-identical.
 
+## [8.0.0-dev.47] - 2026-12-17
+
+### Changed
+- **The zorphy floor moves to `^3.9.6` and the kernel floor to `^8.0.0-dev.47`.** zorphy 3.9.6 splits the descriptor surface into `ZorphyTypeDescriptor` (shared wire half) and the identity-free `ZorphyValueDescriptor` family seam (#1167); `zuraffa_core` 8.0.0-dev.47 carries the same floor.
+
 ## [8.0.0-dev.46] - 2026-12-17
 
 ### Changed
