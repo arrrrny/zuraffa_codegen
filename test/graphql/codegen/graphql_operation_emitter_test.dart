@@ -1,3 +1,5 @@
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/graphql/codegen/graphql_operation_emitter.dart';
@@ -141,7 +143,7 @@ query GetProduct($id: ID!) {
 ''');
 
     expect(code, contains('const String getProductDocument ='));
-    expect(code, contains('query GetProduct(\$id: ID!) {'));
+    expect(code, contains(r'query GetProduct(\$id: ID!) {'));
     expect(code, contains('const String getProductApqHash ='));
     expect(code, matches(RegExp("getProductApqHash = '[0-9a-f]{64}'")));
     expect(
@@ -157,6 +159,42 @@ query GetProduct($id: ID!) {
     expect(code, contains('decodeData: GetProductData.fromWire'));
     expect(code, contains('Map<String, Object?> _encodeGetProductVariables('));
     expect(code, contains('variables.toWire()'));
+  });
+
+  test('the document constant round-trips the printed document', () {
+    final code = emit(r'''
+query GetProduct($id: ID!) {
+  product(id: $id) {
+    id
+  }
+}
+''');
+
+    final unit = parseString(content: code).unit;
+    final declaration = unit.declarations
+        .whereType<TopLevelVariableDeclaration>()
+        .singleWhere(
+          (decl) =>
+              decl.variables.variables.single.name.lexeme ==
+              'getProductDocument',
+        );
+    final initializer = declaration.variables.variables.single.initializer;
+    expect(
+      initializer,
+      isA<SimpleStringLiteral>(),
+      reason:
+          'a `\$name` in the GraphQL text must not become a Dart '
+          'interpolation',
+    );
+    expect(
+      (initializer! as SimpleStringLiteral).value,
+      r'''query GetProduct($id: ID!) {
+  product(id: $id) {
+    id
+  }
+}
+''',
+    );
   });
 
   test('a mutation carries its kind and a union field stays a raw map', () {
