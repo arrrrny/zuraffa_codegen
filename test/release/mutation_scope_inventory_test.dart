@@ -113,7 +113,14 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// `test/commands/audit_command_test.dart` and delegates to the doctor checks.
 /// Sweeping these mutants would re-run those gates per mutant, so they stay
 /// unswept until a cheaper grading command exists.
-const int mutationBacklogBudget = 51;
+///
+/// Then to 77 by the monolith decomposition (zuraffa_codegen#749): a monolith
+/// already declared unswept became several unswept parts, so the ENTRY count
+/// grows (43 -> 77 across both changes) while the unswept LINE count does not
+/// (19,969 -> 20,092, the delta being part-directive and import boilerplate).
+/// No new unswept logic was added; sweeping the parts is the same survivor
+/// backlog the parents carried, so it stays a ratchet job.
+const int mutationBacklogBudget = 77;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///

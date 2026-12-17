@@ -29,14 +29,14 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 /// The maximum line count a hand-written source under `lib/` may reach.
-const int moduleSizeCeiling = 600;
+const int moduleSizeCeiling = 500;
 
 /// The summed excess over [moduleSizeCeiling] the recorded backlog may hold.
 ///
 /// The ratchet: it only moves DOWN. A decomposition that lowers a file's size
 /// lowers this constant in the same change; a new or grown entry cannot land
 /// without raising it here, which a reviewer sees in the diff.
-const int moduleSizeBacklogBudget = 9770;
+const int moduleSizeBacklogBudget = 0;
 
 /// The recorded backlog: `<path><TAB><lines>` per line, sorted by path.
 const String _baselinePath = 'test/release/module_size_baseline.txt';
