@@ -344,4 +344,20 @@ type Product { id: ID!, title: String! }
     expect(code, contains('String get id;'));
     expect(code, contains('String get title;'));
   });
+
+  test('a selected __typename is not a data-class field', () {
+    final code = emitForSchema(r'''
+type Query { node: Node }
+interface Node { id: ID! }
+type Product implements Node { id: ID!, title: String! }
+''', r'query Q { node { __typename id ... on Product { title } } }');
+
+    // `__typename` is not a schema field of the typed class: zorphy derives a
+    // private `_$__typename` named parameter from a getter named `__typename`,
+    // which no constructor can declare. The wire map still carries it for the
+    // union discriminator.
+    expect(code, isNot(contains('get __typename')));
+    expect(code, contains('String get id;'));
+    expect(code, contains('String get title;'));
+  });
 }
