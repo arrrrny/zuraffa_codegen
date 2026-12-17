@@ -49,7 +49,11 @@
     <file>lib/src/core/builder/factories/usecase_ast_emitter.dart</file>
     <file>lib/src/core/builder/factories/usecase_ast_validator.dart</file>
     <file>lib/src/core/builder/factories/usecase_emission_spec.dart</file>
+    <file>lib/src/core/builder/factories/store_binding_data_source_emitter.dart</file>
     <file>lib/src/core/builder/factories/store_binding_factory.dart</file>
+    <file>lib/src/core/builder/factories/store_binding_read_emitters.dart</file>
+    <file>lib/src/core/builder/factories/store_binding_registration_emitters.dart</file>
+    <file>lib/src/core/builder/factories/store_binding_write_emitters.dart</file>
     <file>lib/src/core/builder/factories/route_factory.dart</file>
     <file>lib/src/core/builder/factories/route_deep_link_buffer.dart</file>
     <file>lib/src/core/builder/factories/route_navigation_adapter.dart</file>
