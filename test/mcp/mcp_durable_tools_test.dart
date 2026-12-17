@@ -54,6 +54,11 @@ void main() {
         final response = await tools.generateUseCase(1, {'name': 'Order'});
         final payload = structured(response) as Map<String, Object?>;
         expect(payload['code'], 'invalid_arguments');
+        expect(
+          payload['fixHint'],
+          '--> fix: pass a PascalCase name, an inputType and an '
+          'outputType; dependencies name interfaces, never `*Impl`.',
+        );
       },
     );
 
