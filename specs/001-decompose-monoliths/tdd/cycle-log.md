@@ -157,3 +157,12 @@ then the move, then the baseline banking.
   parent's manifest.
 - Refactor: **ceiling lowered 600 → 500** with an **empty** baseline and a
   **zero** backlog budget.
+
+## Merge + final validation
+
+- Merged `origin/master` (5 commits, #871/#868) onto the branch: the X-Ray
+  monolith had been split upstream too; the upstream split was adopted and
+  this branch's duplicate dropped (see U11).
+- `dart analyze --fatal-infos` clean; `--check-tdd-pairing --all` green;
+  `dart test test/release` green; full suite `dart test -j 2` green:
+  **4,110 passed, 1 skipped** (16:29) at `cff3e60`.

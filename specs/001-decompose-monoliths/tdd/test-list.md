@@ -4,7 +4,7 @@ loop: inside-out
 profile: .specify/memory/tdd-profile.md
 spec_criteria: 4
 planned_at: d1f250a
-updated_at: 5809c51
+updated_at: cff3e60
 suite_baseline: green
 ---
 
@@ -21,8 +21,8 @@ file at the 500-line ceiling.
   baseline and a zero backlog budget.
 - [x] **A2** every split source is paired with an asserting test and registered
   in a mutation manifest.
-- [ ] **A3** the analyzer and the full suite are green.
-- [ ] **A4** issue #749's decompose line is ticked with evidence.
+- [x] **A3** the analyzer and the full suite are green.
+- [x] **A4** issue #749's decompose line is ticked with evidence.
 
 ## Unit behaviors
 
