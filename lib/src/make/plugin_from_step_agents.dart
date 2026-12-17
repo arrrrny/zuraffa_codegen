@@ -304,7 +304,7 @@ List<PhaseArgument>? _phaseArguments(Object? raw, MakeStep step) {
   if (raw is! List) {
     throw CliUsageException(
       'usecase "${step.label}" has a phase "arguments" that is not a '
-      'list of Dart expressions',
+      'list of Dart expressions or {from, to} mappings',
     );
   }
   final arguments = <PhaseArgument>[];
