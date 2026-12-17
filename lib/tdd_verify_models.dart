@@ -190,7 +190,9 @@ class BranchAudit {
 ///
 /// [repoRoot] may be any directory inside the checkout: the git toplevel is
 /// resolved first, so the `lib/` existence checks never join against a
-/// subdirectory.
+/// subdirectory. The nearest `pubspec.yaml` at or above [repoRoot] scopes the
+/// audit to that package's `lib/`, so a monorepo package audits
+/// `packages/<pkg>/lib/…` instead of only the repository-root `lib/`.
 ///
 /// [base] defaults to `origin/HEAD`, then `origin/master`, `origin/main`,
 /// `master`, `main`. An explicit [base] that does not resolve, and a fallback
