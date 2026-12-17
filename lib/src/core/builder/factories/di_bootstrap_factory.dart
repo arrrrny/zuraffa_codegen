@@ -480,7 +480,10 @@ final class DiBootstrapFactory {
     }
 
     add('dart:async');
-    add('dart:io');
+    // `dart:io` is read only by the file-backed storage wiring (`File(...)`),
+    // so an in-memory-only emission must not import it: `dart analyze
+    // --fatal-infos` reports an unused import otherwise.
+    if (spec.emitsJsonlStorage || spec.emitsSqliteStorage) add('dart:io');
     add('package:zorphy_annotation/zorphy_annotation.dart');
     add('package:zuraffa_core/durable.dart');
     add('package:zuraffa_core/runtime.dart');

@@ -846,11 +846,11 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 /// across processes; pass [ownerId] to override it in tests.
 ///
 /// The boot id is resolved by ONE ladder (procfs, the macOS boot
-/// session UUID, then a single process-wide fallback) shared with
-/// every other consumer of this capability, so two derivations
-/// cannot disagree on a host without procfs. [resolveBootId] is
-/// that ladder with its platform inputs injectable, so a test
-/// exercises every branch on any host.
+/// session UUID, then a single per-isolate fallback) shared with
+/// every other consumer of this capability in the same isolate,
+/// so two derivations cannot disagree on a host without procfs.
+/// [resolveBootId] is that ladder with its platform inputs
+/// injectable, so a test exercises every branch on any host.
 ///
 /// VM-only: reads `dart:io` ([Platform], [pid], [File]), so a web
 /// build cannot compile this provider; keep it out of a web
@@ -862,12 +862,15 @@ final class ProcessIdempotencyOwnerProvider implements IdempotencyOwnerService {
   @override
   final String ownerId;
 
-  /// The ONE process-wide identity for a host whose kernel boot
+  /// The ONE per-isolate identity for a host whose kernel boot
   /// id is unreadable.
   ///
-  /// Wall-clock derived, so it is a single static final: two
-  /// resolutions in one process must agree, or a lease taken
-  /// under the first is never recognized under the second.
+  /// Wall-clock derived, so it is a single static final: static
+  /// state is per-isolate, so two resolutions in one isolate
+  /// must agree, or a lease taken under the first is never
+  /// recognized under the second. Two isolates of one process
+  /// may derive different fallbacks; a durable lease is scoped
+  /// to the isolate that takes it.
   static final String _fallbackBootId = DateTime.now().microsecondsSinceEpoch
       .toRadixString(16);
 
@@ -882,7 +885,7 @@ final class ProcessIdempotencyOwnerProvider implements IdempotencyOwnerService {
   }
 
   /// The boot identity ladder: procfs, the macOS boot session UUID,
-  /// then the one process-wide [_fallbackBootId].
+  /// then the one per-isolate [_fallbackBootId].
   ///
   /// [isLinux], [isMacOS], [procBootId] and [sysctl] are the
   /// testable seam: production passes the real platform and kernel

@@ -154,12 +154,15 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
             ..static = true
             ..type = refer('String')
             ..docs.addAll([
-              '/// The ONE process-wide identity for a host whose kernel boot',
+              '/// The ONE per-isolate identity for a host whose kernel boot',
               '/// id is unreadable.',
               '///',
-              '/// Wall-clock derived, so it is a single static final: two',
-              '/// resolutions in one process must agree, or a lease taken',
-              '/// under the first is never recognized under the second.',
+              '/// Wall-clock derived, so it is a single static final: static',
+              '/// state is per-isolate, so two resolutions in one isolate',
+              '/// must agree, or a lease taken under the first is never',
+              '/// recognized under the second. Two isolates of one process',
+              '/// may derive different fallbacks; a durable lease is scoped',
+              '/// to the isolate that takes it.',
             ])
             ..assignment = Code(
               'DateTime.now().microsecondsSinceEpoch.toRadixString(16)',
@@ -233,8 +236,7 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
           params: [
             (
               name: 'sysctl',
-              type:
-                  'String? Function(String executable, List<String> arguments)?',
+              type: 'String? Function(String executable, List<String> arguments)?',
             ),
           ],
         ),
@@ -265,7 +267,7 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
       ..returns = refer('String')
       ..docs.addAll([
         '/// The boot identity ladder: procfs, the macOS boot session UUID,',
-        '/// then the one process-wide [_fallbackBootId].',
+        '/// then the one per-isolate [_fallbackBootId].',
         '///',
         '/// [isLinux], [isMacOS], [procBootId] and [sysctl] are the',
         '/// testable seam: production passes the real platform and kernel',
