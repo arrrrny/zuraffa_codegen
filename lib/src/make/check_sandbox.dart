@@ -93,21 +93,6 @@ Future<CheckOutcome> runCheckSandbox({
             'first',
       );
     }
-    final sandboxConfig = File(
-      p.join(sandbox.path, '.dart_tool', 'package_config.json'),
-    )..parent.createSync(recursive: true);
-    // `rootUri`s are often relative to the ORIGINAL `.dart_tool`, so a verbatim
-    // copy points them at the sandbox's own ancestors instead. Rewrite each to
-    // an absolute file URI, keeping the project's own entry pointed at the
-    // sandbox so `lib/…` is the materialized copy, not the live tree.
-    sandboxConfig.writeAsStringSync(
-      _rewrittenPackageConfig(
-        packageConfig,
-        projectRoot: root,
-        sandboxRoot: sandbox.path,
-      ),
-    );
-
     final processes = processManager ?? kLocalZfaProcessManager;
 
     // A planned library carrying `part '*.zorphy.dart'` / `part '*.zfa.dart'`
@@ -116,13 +101,45 @@ Future<CheckOutcome> runCheckSandbox({
     // reported every such plan as a missing-part failure.
     final buildYaml = File(p.join(root, 'build.yaml'));
     final pubspec = File(p.join(root, 'pubspec.yaml'));
-    if (buildYaml.existsSync() &&
+    final buildRunner =
+        buildYaml.existsSync() &&
         pubspec.existsSync() &&
-        _declaresBuildRunner(pubspec.readAsStringSync())) {
+        _declaresBuildRunner(pubspec.readAsStringSync());
+    if (buildRunner) {
       File(p.join(sandbox.path, 'build.yaml'))
           .writeAsStringSync(buildYaml.readAsStringSync());
-      File(p.join(sandbox.path, 'pubspec.yaml'))
-          .writeAsStringSync(pubspec.readAsStringSync());
+      // The sandbox is not the project: a relative `path:` dependency would
+      // resolve against the sandbox's own ancestors. Copy the manifests that
+      // shaped the project's resolution with every path made absolute, so a
+      // `pub` run inside the sandbox solves the same local packages
+      // (zuraffa_codegen#944).
+      for (final manifest in const [
+        'pubspec.yaml',
+        'pubspec_overrides.yaml',
+        'pubspec.lock',
+      ]) {
+        _copyManifest(root, sandbox, manifest);
+      }
+    }
+
+    final sandboxConfig = File(
+      p.join(sandbox.path, '.dart_tool', 'package_config.json'),
+    )..parent.createSync(recursive: true);
+    // `rootUri`s are often relative to the ORIGINAL `.dart_tool`, so a verbatim
+    // copy points them at the sandbox's own ancestors instead. Rewrite each to
+    // an absolute file URI, keeping the project's own entry pointed at the
+    // sandbox so `lib/…` is the materialized copy, not the live tree. Written
+    // after the manifests so the inherited config is newer than the pubspec a
+    // `dart run` compares it against.
+    sandboxConfig.writeAsStringSync(
+      _rewrittenPackageConfig(
+        packageConfig,
+        projectRoot: root,
+        sandboxRoot: sandbox.path,
+      ),
+    );
+
+    if (buildRunner) {
       final build = await processes.run(resolveDartExecutable(), [
         'run',
         'build_runner',
@@ -186,6 +203,43 @@ void _seedProjectLibrary(String root, Directory sandbox) {
 /// Whether [pubspec] declares the `build_runner` dev dependency.
 bool _declaresBuildRunner(String pubspec) =>
     RegExp(r'^\s*build_runner\s*:', multiLine: true).hasMatch(pubspec);
+
+/// Copies the project's [name] manifest into [sandbox] when it exists.
+///
+/// A `path:` dependency or override is rewritten to an absolute path: read
+/// verbatim from the sandbox, `../` points inside `.dart_tool/`, and pub
+/// answers `No pubspec.yaml found for package …` instead of resolving the
+/// package the project resolved (zuraffa_codegen#944). A lockfile carries no
+/// paths and is copied as-is, so the sandbox solves the versions the project
+/// already chose.
+File? _copyManifest(String root, Directory sandbox, String name) {
+  final source = File(p.join(root, name));
+  if (!source.existsSync()) return null;
+  final content = name == 'pubspec.lock'
+      ? source.readAsStringSync()
+      : _absolutePathDependencies(source.readAsStringSync(), root);
+  return File(p.join(sandbox.path, name))..writeAsStringSync(content);
+}
+
+/// [manifest]'s text with every relative `path:` dependency resolved against
+/// [projectRoot].
+String _absolutePathDependencies(String manifest, String projectRoot) {
+  final pattern = RegExp(
+    r'''^(\s*path:\s*)(["']?)([^"'\s#]+)(["']?)(\s*#.*)?$''',
+  );
+  return manifest
+      .split('\n')
+      .map((line) {
+        final match = pattern.firstMatch(line);
+        if (match == null) return line;
+        final raw = match.group(3)!;
+        if (raw.startsWith('file:') || p.isAbsolute(raw)) return line;
+        final resolved = p.normalize(p.join(projectRoot, raw));
+        return '${match.group(1)}${match.group(2)}$resolved'
+            '${match.group(4)}${match.group(5) ?? ''}';
+      })
+      .join('\n');
+}
 
 /// [config]'s contents with every `rootUri` resolved to an absolute directory
 /// URI.

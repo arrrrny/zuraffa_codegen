@@ -8,11 +8,15 @@
 /// walks the consumer package's `lib/` through the analyzer and answers, for
 /// every requested name, the one library URI an import must carry.
 ///
-/// The search is element-based, never a string match (AGENTS.md rule 1): a
-/// file is only a candidate if its parsed AST declares the name top-level, and
-/// the declaration is confirmed on the resolved [LibraryElement] before it is
-/// reported. A name declared by no library is reported unresolved, and one
-/// declared by two is reported ambiguous with both URIs.
+/// The search walks the app's package graph (zuraffa_codegen#944): the app's
+/// own package first, then every local package `package_config.json` lists
+/// outside the pub cache and the SDK, so a type hosted by a path dependency
+/// resolves to that package's URI. It is element-based, never a string match
+/// (AGENTS.md rule 1): a file is only a candidate if its parsed AST declares
+/// the name top-level, and the declaration is confirmed on the resolved
+/// [LibraryElement] before it is reported. A name declared by no library is
+/// reported unresolved, and one declared by two is reported ambiguous with
+/// both URIs.
 ///
 /// A `part` file is not a library, so a candidate that is a part is resolved
 /// through its owning library (followed from the `part of` directive): the
@@ -156,7 +160,16 @@ final class TypeLibraryResolver {
     'WeakReference',
   };
 
-  /// Resolves [typeNames] to the libraries declaring them under `<root>/lib`.
+  /// Resolves [typeNames] through the app's package graph.
+  ///
+  /// The app's own package is searched first: a name it declares is the one
+  /// its generated code imports, and it never competes with a dependency's
+  /// copy (searching the graph for it would turn every kernel name an app
+  /// shadows into a false ambiguity). Names the app does not declare are then
+  /// searched in the graph's LOCAL packages — every `package_config.json`
+  /// entry outside the installed pub cache and the SDK/Flutter checkouts — so
+  /// an entity hosted by a path dependency resolves to that package's URI
+  /// (zuraffa_codegen#944).
   ///
   /// Never throws for an unresolvable name: it is a verdict in the returned
   /// resolution. It throws [ZfaMisuseError] only when the project itself cannot
@@ -175,70 +188,34 @@ final class TypeLibraryResolver {
     if (requested.isEmpty) return TypeImportResolution.empty;
 
     final projectRoot = p.normalize(p.absolute(root));
-    final libDir = Directory(p.join(projectRoot, 'lib'));
-    if (!libDir.existsSync()) {
-      return TypeImportResolution(
-        imports: const <String, String>{},
-        unresolved: requested,
-      );
-    }
-
-    // A file can only declare a requested name if its parsed AST does, so the
-    // analyzer resolves the few candidates instead of the whole tree. The
-    // parsed unit is kept: a candidate that is a `part` needs its `part of`
-    // directive to find the owning library.
-    final candidates = <({String path, CompilationUnit unit})>[];
-    for (final entity in libDir.listSync(recursive: true)) {
-      if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      final unit = FileParser.parseString(entity.readAsStringSync());
-      if (_topLevelTypeNames(unit).any(requested.contains)) {
-        candidates.add((path: p.normalize(entity.path), unit: unit));
-      }
-    }
-    candidates.sort((a, b) => a.path.compareTo(b.path));
-
     final declaredBy = <String, List<String>>{};
-    if (candidates.isNotEmpty) {
-      final collection = AnalysisContextCollection(
-        includedPaths: [p.normalize(libDir.absolute.path)],
-        sdkPath: _resolveSdkPath(),
+
+    final libDir = Directory(p.join(projectRoot, 'lib'));
+    if (libDir.existsSync()) {
+      await _collect(
+        libDir: libDir.path,
+        packageName: null,
+        projectRoot: projectRoot,
+        requested: requested.toSet(),
+        declaredBy: declaredBy,
       );
-      try {
-        for (final candidate in candidates) {
-          // A part is resolved through its owning library: the part itself
-          // may have no analysis context (generated parts are routinely
-          // excluded), while the owning library still carries its
-          // declarations as fragments (zuraffa_codegen#750).
-          final libraryPath = _owningLibraryPath(
-            candidate.path,
-            candidate.unit,
-            projectRoot,
-          );
-          final LibraryElement library;
-          final String importUri;
-          try {
-            final context = collection.contextFor(libraryPath);
-            final result = await context.currentSession.getResolvedUnit(
-              libraryPath,
-            );
-            if (result is! ResolvedUnitResult) continue;
-            library = result.libraryElement;
-            importUri = _importUriOf(library, libDir.path, projectRoot);
-          } on StateError {
-            // A candidate the consumer's analysis_options excludes has no
-            // analysis context in the collection (zuraffa_codegen#503), so it
-            // cannot declare anything the analyzer can resolve: skip it and
-            // let the name be reported unresolved.
-            continue;
-          }
-          for (final name in requested) {
-            if (_declares(library, name)) {
-              (declaredBy[name] ??= <String>[]).add(importUri);
-            }
-          }
-        }
-      } finally {
-        await collection.dispose();
+    }
+
+    // Only the names the app's own package does not declare need the graph,
+    // and the graph is scanned only when there are any: the common case (a
+    // type in the app's lib/) never pays for a dependency walk.
+    final remaining = requested
+        .where((name) => !declaredBy.containsKey(name))
+        .toSet();
+    if (remaining.isNotEmpty) {
+      for (final package in _localPackages(projectRoot)) {
+        await _collect(
+          libDir: package.libDir,
+          packageName: package.name,
+          projectRoot: projectRoot,
+          requested: remaining,
+          declaredBy: declaredBy,
+        );
       }
     }
 
@@ -263,20 +240,190 @@ final class TypeLibraryResolver {
     );
   }
 
+  /// Resolves every candidate under [libDir] that declares a requested name,
+  /// appending each verdict's import URI to [declaredBy].
+  ///
+  /// [packageName] is the owning package's name when it is known from the
+  /// package graph; the app's own package resolves it from its pubspec.
+  Future<void> _collect({
+    required String libDir,
+    required String? packageName,
+    required String projectRoot,
+    required Set<String> requested,
+    required Map<String, List<String>> declaredBy,
+  }) async {
+    final candidates = _candidatesIn(libDir, requested);
+    if (candidates.isEmpty) return;
+    final collection = AnalysisContextCollection(
+      includedPaths: [p.normalize(p.absolute(libDir))],
+      sdkPath: _resolveSdkPath(),
+    );
+    try {
+      for (final candidate in candidates) {
+        // A part is resolved through its owning library: the part itself
+        // may have no analysis context (generated parts are routinely
+        // excluded), while the owning library still carries its
+        // declarations as fragments (zuraffa_codegen#750).
+        final libraryPath = _owningLibraryPath(
+          candidate.path,
+          candidate.unit,
+          projectRoot,
+        );
+        final LibraryElement library;
+        final String importUri;
+        try {
+          final context = collection.contextFor(libraryPath);
+          final result = await context.currentSession.getResolvedUnit(
+            libraryPath,
+          );
+          if (result is! ResolvedUnitResult) continue;
+          library = result.libraryElement;
+          importUri = _importUriOf(
+            library,
+            libDir,
+            projectRoot,
+            packageName: packageName,
+          );
+        } on StateError {
+          // A candidate the consumer's analysis_options excludes has no
+          // analysis context in the collection (zuraffa_codegen#503), so it
+          // cannot declare anything the analyzer can resolve: skip it and
+          // let the name be reported unresolved.
+          continue;
+        }
+        for (final name in requested) {
+          if (_declares(library, name)) {
+            (declaredBy[name] ??= <String>[]).add(importUri);
+          }
+        }
+      }
+    } finally {
+      await collection.dispose();
+    }
+  }
+
+  /// The files under [libDir] whose parsed AST declares a requested name.
+  ///
+  /// The parsed unit is kept: a candidate that is a `part` needs its
+  /// `part of` directive to find the owning library. A file is parsed only
+  /// when its text spells a requested name — parsing is the expensive step,
+  /// and a declaration the AST can see is always spelled in the file, so the
+  /// text check can only skip files that declare nothing.
+  List<({String path, CompilationUnit unit})> _candidatesIn(
+    String libDir,
+    Set<String> requested,
+  ) {
+    final candidates = <({String path, CompilationUnit unit})>[];
+    for (final entity in Directory(libDir).listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      final content = entity.readAsStringSync();
+      if (!requested.any(content.contains)) continue;
+      final unit = FileParser.parseString(content);
+      if (_topLevelTypeNames(unit).any(requested.contains)) {
+        candidates.add((path: p.normalize(entity.path), unit: unit));
+      }
+    }
+    candidates.sort((a, b) => a.path.compareTo(b.path));
+    return candidates;
+  }
+
+  /// The app package graph's local entries, in `package_config.json` order.
+  ///
+  /// The pub cache and the SDK/Flutter checkouts are the toolchain's own
+  /// installed surface, not app code: searching them would cost a full cache
+  /// read on every unresolved name and could only turn kernel names into false
+  /// ambiguities. A path dependency, a workspace member and a dependency
+  /// override all live outside the cache, so the entity-hosting package the
+  /// issue describes is found.
+  List<({String name, String libDir})> _localPackages(String projectRoot) {
+    final config = File(
+      p.join(projectRoot, '.dart_tool', 'package_config.json'),
+    );
+    if (!config.existsSync()) return const [];
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(config.readAsStringSync());
+    } on FormatException {
+      return const [];
+    }
+    if (decoded is! Map || decoded['packages'] is! List) return const [];
+    final configDir = p.dirname(config.path);
+    final cache = _pubCacheRoot();
+    final sdk = _resolveSdkPath();
+    final flutterRoot = _flutterRoot(sdk);
+    final packages = <({String name, String libDir})>[];
+    for (final entry in decoded['packages'] as List) {
+      if (entry is! Map) continue;
+      final name = entry['name'];
+      final rootUri = entry['rootUri'];
+      if (name is! String || rootUri is! String) continue;
+      final packageRoot = _resolveRootUri(rootUri, configDir);
+      if (p.equals(packageRoot, projectRoot)) continue;
+      if (_under(cache, packageRoot)) continue;
+      if (_under(sdk, packageRoot)) continue;
+      if (_under(flutterRoot, packageRoot)) continue;
+      final packageUri = entry['packageUri'];
+      final libDir = p.normalize(
+        p.join(packageRoot, packageUri is String ? packageUri : 'lib'),
+      );
+      if (!Directory(libDir).existsSync()) continue;
+      packages.add((name: name, libDir: libDir));
+    }
+    return packages;
+  }
+
+  /// Whether [path] is [parent] or lies under it; a null parent contains
+  /// nothing.
+  static bool _under(String? parent, String path) =>
+      parent != null && (p.equals(parent, path) || p.isWithin(parent, path));
+
+  /// The pub cache root pub itself would use, or `null` when no home
+  /// directory is known.
+  static String? _pubCacheRoot() {
+    final configured = Platform.environment['PUB_CACHE'];
+    if (configured != null && configured.isNotEmpty) {
+      return p.normalize(p.absolute(configured));
+    }
+    final home =
+        Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
+    if (home == null || home.isEmpty) return null;
+    return p.normalize(
+      Platform.isWindows
+          ? p.join(home, 'AppData', 'Local', 'Pub', 'Cache')
+          : p.join(home, '.pub-cache'),
+    );
+  }
+
+  /// The Flutter checkout root, when this host has one: `FLUTTER_ROOT`, else
+  /// the checkout the Dart SDK is installed in (`<flutter>/bin/cache/dart-sdk`).
+  static String? _flutterRoot(String? sdkPath) {
+    final configured = Platform.environment['FLUTTER_ROOT'];
+    if (configured != null && configured.isNotEmpty) {
+      return p.normalize(p.absolute(configured));
+    }
+    if (sdkPath == null) return null;
+    final candidate = p.normalize(p.join(sdkPath, '..', '..', '..'));
+    return File(p.join(candidate, 'packages', 'flutter', 'pubspec.yaml'))
+            .existsSync()
+        ? candidate
+        : null;
+  }
+
   /// The import URI for [library]: its own package URI when the analyzer has
   /// one, else the package-relative path reconstructed from its file.
   String _importUriOf(
     LibraryElement library,
     String libRoot,
-    String projectRoot,
-  ) {
+    String projectRoot, {
+    String? packageName,
+  }) {
     final uri = library.uri;
     if (uri.scheme == 'package') return uri.toString();
     final ownerPath = uri.scheme == 'file'
         ? uri.toFilePath()
         : library.firstFragment.source.fullName;
-    final packageName = _packageName(projectRoot);
-    if (packageName == null) {
+    final ownerPackage = packageName ?? _packageName(projectRoot);
+    if (ownerPackage == null) {
       throw ZfaMisuseError(
         'cannot import the type declared in '
         '${p.relative(ownerPath, from: projectRoot)}: the package has no name',
@@ -288,7 +435,7 @@ final class TypeLibraryResolver {
     final relative = p.posix.joinAll(
       p.split(p.relative(ownerPath, from: libRoot)),
     );
-    return 'package:$packageName/$relative';
+    return 'package:$ownerPackage/$relative';
   }
 
   /// The package's own name, from the root `package_config.json` entry or
