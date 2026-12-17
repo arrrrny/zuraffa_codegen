@@ -93,7 +93,7 @@ class GraphqlOperationEmitter {
               ..name = '${fieldBase}Document'
               ..modifier = FieldModifier.constant
               ..type = refer('String')
-              ..assignment = literalString(document).code,
+              ..assignment = literalString(document, raw: true).code,
           ),
           Field(
             (f) => f
