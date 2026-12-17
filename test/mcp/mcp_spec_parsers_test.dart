@@ -72,6 +72,26 @@ void main() {
         ),
       );
     });
+
+    test('rejects a mistyped dependencies argument, naming it', () {
+      expect(
+        () => McpSpecParsers.useCaseSpec({
+          'name': 'OrderCheckout',
+          'inputType': 'OrderInput',
+          'outputType': 'OrderReceipt',
+          'dependencies': 'nope',
+        }),
+        throwsA(
+          isA<ArgumentError>()
+              .having((error) => error.name, 'name', 'dependencies')
+              .having(
+                (error) => error.message,
+                'message',
+                '"dependencies" must be an array of dependency objects',
+              ),
+        ),
+      );
+    });
   });
 
   group('McpSpecParsers.catalogInput', () {
