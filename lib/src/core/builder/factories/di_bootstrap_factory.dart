@@ -184,6 +184,7 @@ final class DiBootstrapSpec {
     this.recoveryPolicy = const ZfaRecoveryPolicy.recoverOnStartup(),
     this.includeContainer = true,
     this.containerImport = 'zfa_container.dart',
+    this.processOwnerImport = 'package:zuraffa/zuraffa.dart',
     this.durableBackends = DurableStorageBackend.all,
   });
 
@@ -261,6 +262,15 @@ final class DiBootstrapSpec {
   /// type a generated registration takes (arrrrny/zuraffa#2437).
   final String containerImport;
 
+  /// The import declaring `ProcessIdempotencyOwnerProvider`.
+  ///
+  /// The bootstrap leases durable work under this generated capability's
+  /// identity (#877), so the import is part of the emission: a consumer
+  /// application names the facade barrel it already depends on, and the
+  /// package emitter names the sibling artifact it writes into the same
+  /// package.
+  final String processOwnerImport;
+
   /// This spec with the named fields replaced.
   ///
   /// It is the spec's ONE field-propagation site: every derived spec goes
@@ -280,6 +290,7 @@ final class DiBootstrapSpec {
     ZfaRecoveryPolicy? recoveryPolicy,
     bool? includeContainer,
     String? containerImport,
+    String? processOwnerImport,
     Set<DurableStorageBackend>? durableBackends,
   }) => DiBootstrapSpec(
     className: className ?? this.className,
@@ -296,6 +307,7 @@ final class DiBootstrapSpec {
     recoveryPolicy: recoveryPolicy ?? this.recoveryPolicy,
     includeContainer: includeContainer ?? this.includeContainer,
     containerImport: containerImport ?? this.containerImport,
+    processOwnerImport: processOwnerImport ?? this.processOwnerImport,
   );
 
   /// This spec with its policy defaults taken from a self-host contract.
@@ -347,10 +359,6 @@ final class DiBootstrapFactory {
       if (!kernelShipsModuleContract(coreVersion)) _moduleClass(),
       if (spec.includeContainer) _containerClass(),
       _processOwnerClass(),
-      _processOwnerIdFunction(),
-      _cachedBootIdField(),
-      _bootIdFunction(),
-      _readBootIdFunction(),
       _startupReportClass(),
     ]);
   });
@@ -384,6 +392,8 @@ final class DiBootstrapFactory {
   }) {
     final bootstrapSpec = const DiBootstrapSpec(
       includeContainer: false,
+      processOwnerImport:
+          '../capabilities/process_idempotency_owner_provider.dart',
       jsonlStorageImport:
           '../infrastructure/durable/jsonl_durable_storage.dart',
       sqliteStorageImport:
@@ -460,7 +470,13 @@ final class DiBootstrapFactory {
   List<Directive> _imports(DiBootstrapSpec spec) {
     final shows = <String, List<String>?>{};
     void add(String uri, {List<String>? show}) {
-      shows[uri] = show ?? shows[uri];
+      if (show == null) {
+        shows.putIfAbsent(uri, () => null);
+        return;
+      }
+      // ONE import per URI: a later `show` unions with the earlier one instead
+      // of shadowing it, so two types from the same library both stay in scope.
+      shows[uri] = <String>{...?shows[uri], ...show}.toList();
     }
 
     add('dart:async');
@@ -468,6 +484,10 @@ final class DiBootstrapFactory {
     add('package:zorphy_annotation/zorphy_annotation.dart');
     add('package:zuraffa_core/durable.dart');
     add('package:zuraffa_core/runtime.dart');
+    add(
+      spec.processOwnerImport,
+      show: <String>['ProcessIdempotencyOwnerProvider'],
+    );
     if (spec.emitsJsonlStorage) add(spec.jsonlStorageImport);
     if (spec.emitsSqliteStorage) add(spec.sqliteStorageImport);
     // The host's ONE connection is passed through as a `Database`, so the
@@ -725,7 +745,9 @@ final class DiBootstrapFactory {
   ///
   /// One kernel port, one instance, one [ownerId] read by the task runner and
   /// the idempotency store together. The host supplies the identity through
-  /// `run(ownerId:)`; without one the process identity stands in (#493).
+  /// `run(ownerId:)`; without one the generated process-owner capability
+  /// stands in (#493, #877), so this bootstrap and every other consumer of
+  /// that capability lease under ONE identity on every host.
   Class _processOwnerClass() => Class((c) {
     c
       ..docs.add('/// The identity this process leases durable work under.')
@@ -753,90 +775,6 @@ final class DiBootstrapFactory {
             ..modifier = FieldModifier.final$
             ..type = refer('String');
         }),
-      );
-  });
-
-  /// The default owner identity: `<host>-<pid>-<bootId>`.
-  ///
-  /// The same shape `ProcessIdempotencyOwnerProvider` exposes in the runtime,
-  /// derived here instead of imported: a self-hosted emission IS the facade, so
-  /// importing its own barrel would be a circular self-dependency the emitted
-  /// pubspec cannot declare. A bare pid collides across hosts (and containers
-  /// sharing a pid) and is reused after a reboot; the boot id makes the
-  /// identity distinct per boot, so a successor can only resume inside the old
-  /// lease when it really is the same process.
-  Method _processOwnerIdFunction() => Method((m) {
-    m
-      ..name = '_processOwnerId'
-      ..returns = refer('String')
-      ..body = const Code(
-        "return '\${Platform.localHostname}-\$pid-\${_bootId()}';",
-      );
-  });
-
-  /// The memo of [_bootIdFunction]'s resolved identity.
-  ///
-  /// The last-resort identity is wall-clock derived, so without the memo two
-  /// calls in ONE process would disagree and no lease taken by the first could
-  /// be recognized by the second (#739).
-  Field _cachedBootIdField() => Field((f) {
-    f
-      ..name = '_cachedBootId'
-      ..type = refer('String?');
-  });
-
-  /// The boot identity, resolved once per process.
-  Method _bootIdFunction() => Method((m) {
-    m
-      ..name = '_bootId'
-      ..returns = refer('String')
-      ..body = const Code(
-        'final cached = _cachedBootId;\n'
-        'if (cached != null) {\n'
-        '  return cached;\n'
-        '}\n'
-        'return _cachedBootId = _readBootId();',
-      );
-  });
-
-  /// The boot identity read from the platform: procfs on Linux/Android, the
-  /// boot session UUID on macOS, and a wall-clock fallback where neither
-  /// exists (or is masked).
-  Method _readBootIdFunction() => Method((m) {
-    m
-      ..name = '_readBootId'
-      ..returns = refer('String')
-      ..body = const Code(
-        'if (Platform.isLinux || Platform.isAndroid) {\n'
-        "  final boot = File('/proc/sys/kernel/random/boot_id');\n"
-        '  if (boot.existsSync()) {\n'
-        '    try {\n'
-        '      final id = boot.readAsStringSync().trim();\n'
-        '      if (id.isNotEmpty) {\n'
-        '        return id;\n'
-        '      }\n'
-        '    } on FileSystemException {\n'
-        '      // procfs masked/unreadable: use the boot-unique fallback below.\n'
-        '    }\n'
-        '  }\n'
-        '}\n'
-        'if (Platform.isMacOS) {\n'
-        '  try {\n'
-        "    final result = Process.runSync('sysctl', <String>[\n"
-        "      '-n',\n"
-        "      'kern.bootsessionuuid',\n"
-        '    ]);\n'
-        '    if (result.exitCode == 0) {\n'
-        '      final id = (result.stdout as String).trim();\n'
-        '      if (id.isNotEmpty) {\n'
-        '        return id;\n'
-        '      }\n'
-        '    }\n'
-        '  } on ProcessException {\n'
-        '    // sysctl unavailable/sandboxed: use the fallback below.\n'
-        '  }\n'
-        '}\n'
-        'return DateTime.now().microsecondsSinceEpoch.toRadixString(16);',
       );
   });
 
@@ -1046,7 +984,7 @@ final class DiBootstrapFactory {
       }),
     // One process identity for both lease-holding seams (#347): the host
     // supplies it when a crashed process's successor must resume inside the
-    // old lease; it defaults to this process's pid.
+    // old lease; it defaults to the generated process-owner capability's id.
     Parameter((p) {
       p
         ..name = 'ownerId'
@@ -1485,11 +1423,13 @@ final class DiBootstrapFactory {
   /// ONE owner identity for the process (#347): both lease-holding seams read
   /// `IdempotencyOwnerService.ownerId` from the same [_processOwnerClass]
   /// instance, so a host-supplied `ownerId` reaches them together and a
-  /// diagnostic can correlate the two leases. Without one the owner derives
-  /// `<host>-<pid>-<bootId>` (#493), so two processes never collide on a bare
-  /// pid.
+  /// diagnostic can correlate the two leases. Without one the generated
+  /// process-owner capability supplies the identity (#877), so two processes
+  /// never collide on a bare pid and no host without procfs derives a
+  /// different id than that capability.
   List<String> _runtimeWiringStatements() => <String>[
-    '  final owner = _ProcessOwner(ownerId ?? _processOwnerId());',
+    '  final owner = '
+        '_ProcessOwner(ownerId ?? ProcessIdempotencyOwnerProvider().ownerId);',
     '  final taskRegistry = ZfaTaskRegistry();',
     '  final taskRunner = ZfaTaskRunner(',
     '    storage: taskStorage,',

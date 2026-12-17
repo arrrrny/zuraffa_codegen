@@ -44,7 +44,9 @@ enum SelfHostAxis {
   link('link'),
 
   /// The container, the bootstrap and the durable storage seams
-  /// (`lib/src/di/**`, `lib/src/infrastructure/durable/**`).
+  /// (`lib/src/di/**`, `lib/src/infrastructure/durable/**`), plus the
+  /// process-owner capability provider the bootstrap leases under
+  /// (`lib/src/capabilities/process_idempotency_owner_provider.dart`, #877).
   di('di'),
 
   /// The proof harness and world differential gate (`lib/src/testing/**` plus

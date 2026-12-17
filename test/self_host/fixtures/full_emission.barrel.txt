@@ -32,6 +32,7 @@ export 'package:zuraffa_core/runtime.dart'
 export 'src/capabilities/in_memory_session_provider.dart';
 export 'src/capabilities/map_i18n_provider.dart';
 export 'src/capabilities/persisted_session_provider.dart';
+export 'src/capabilities/process_idempotency_owner_provider.dart';
 export 'src/capabilities/seeded_random_id_provider.dart';
 export 'src/capabilities/sha256_crypto_hash_provider.dart';
 export 'src/capabilities/system_clock_provider.dart';

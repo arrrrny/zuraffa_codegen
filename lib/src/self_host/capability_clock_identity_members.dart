@@ -153,6 +153,14 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
             ..modifier = FieldModifier.final$
             ..static = true
             ..type = refer('String')
+            ..docs.addAll([
+              '/// The ONE process-wide identity for a host whose kernel boot',
+              '/// id is unreadable.',
+              '///',
+              '/// Wall-clock derived, so it is a single static final: two',
+              '/// resolutions in one process must agree, or a lease taken',
+              '/// under the first is never recognized under the second.',
+            ])
             ..assignment = Code(
               'DateTime.now().microsecondsSinceEpoch.toRadixString(16)',
             ),
@@ -176,20 +184,137 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
             ),
         ),
       )
-      ..methods.add(
+      ..methods.addAll([
         capabilityMethod(
           '_bootId',
-          "final procBootId = File('/proc/sys/kernel/random/boot_id');\n"
-              'if (procBootId.existsSync()) {\n'
-              '  return procBootId.readAsStringSync().trim();\n'
-              '}\n'
-              'return _fallbackBootId;',
+          'final isLinux = Platform.isLinux || Platform.isAndroid;\n'
+              'final isMacOS = Platform.isMacOS;\n'
+              'return resolveBootId(\n'
+              '  isLinux: isLinux,\n'
+              '  isMacOS: isMacOS,\n'
+              '  procBootId: isLinux ? _readProcBootId() : null,\n'
+              ');',
           returnType: 'String',
           override: false,
           static: true,
         ),
-      );
+        _resolveBootIdMethod(),
+        capabilityMethod(
+          '_readProcBootId',
+          "final procBootId = File('/proc/sys/kernel/random/boot_id');\n"
+              'if (!procBootId.existsSync()) {\n'
+              '  return null;\n'
+              '}\n'
+              'try {\n'
+              '  final id = procBootId.readAsStringSync().trim();\n'
+              '  return id.isEmpty ? null : id;\n'
+              '} on FileSystemException {\n'
+              '  return null;\n'
+              '}',
+          returnType: 'String?',
+          override: false,
+          static: true,
+        ),
+        capabilityMethod(
+          '_macOsBootId',
+          'try {\n'
+              '  final raw = (sysctl ?? _runSysctl)(\n'
+              "    'sysctl',\n"
+              "    <String>['-n', 'kern.bootsessionuuid'],\n"
+              '  );\n'
+              "  final id = raw?.trim() ?? '';\n"
+              '  return id.isEmpty ? null : id;\n'
+              '} on ProcessException {\n'
+              '  return null;\n'
+              '}',
+          returnType: 'String?',
+          override: false,
+          static: true,
+          params: [
+            (
+              name: 'sysctl',
+              type:
+                  'String? Function(String executable, List<String> arguments)?',
+            ),
+          ],
+        ),
+        capabilityMethod(
+          '_runSysctl',
+          'final result = Process.runSync(executable, arguments);\n'
+              'return result.exitCode == 0 ? result.stdout as String : null;',
+          returnType: 'String?',
+          override: false,
+          static: true,
+          params: [
+            (name: 'executable', type: 'String'),
+            (name: 'arguments', type: 'List<String>'),
+          ],
+        ),
+      ]);
   }
+
+  /// The boot identity ladder, pure over its platform inputs.
+  ///
+  /// [isLinux], [isMacOS], [procBootId] and [sysctl] are the testable seam:
+  /// production passes the real platform and kernel reads, and a test drives
+  /// every branch (including the macOS `sysctl` probe) on any host.
+  Method _resolveBootIdMethod() => Method((m) {
+    m
+      ..name = 'resolveBootId'
+      ..static = true
+      ..returns = refer('String')
+      ..docs.addAll([
+        '/// The boot identity ladder: procfs, the macOS boot session UUID,',
+        '/// then the one process-wide [_fallbackBootId].',
+        '///',
+        '/// [isLinux], [isMacOS], [procBootId] and [sysctl] are the',
+        '/// testable seam: production passes the real platform and kernel',
+        '/// reads, and a test drives every branch (including the macOS',
+        '/// `sysctl` probe) on any host.',
+      ])
+      ..body = const Code(
+        'if (isLinux && procBootId != null && procBootId.isNotEmpty) {\n'
+        '  return procBootId;\n'
+        '}\n'
+        'if (isMacOS) {\n'
+        '  final macOSBootId = _macOsBootId(sysctl);\n'
+        '  if (macOSBootId != null) {\n'
+        '    return macOSBootId;\n'
+        '  }\n'
+        '}\n'
+        'return _fallbackBootId;',
+      )
+      ..optionalParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'isLinux'
+            ..named = true
+            ..required = true
+            ..type = refer('bool'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'isMacOS'
+            ..named = true
+            ..required = true
+            ..type = refer('bool'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'procBootId'
+            ..named = true
+            ..type = refer('String?'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'sysctl'
+            ..named = true
+            ..type = refer(
+              'String? Function(String executable, List<String> arguments)?',
+            ),
+        ),
+      ]);
+  });
 
   /// Configures the members of CapabilityProvider.clockScheduler.
   void configureClockScheduler() {

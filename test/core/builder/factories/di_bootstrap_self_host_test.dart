@@ -9,6 +9,7 @@ import 'locked_zorphy_annotation.dart';
 
 import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/durable_storage_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
 
 /// The DI & bootstrap-axis factory (ZCG-011 / issue #106).
 ///
@@ -336,7 +337,11 @@ void main() {
         expect(owners[0], contains('ownerId'));
 
         // The identity comes from the kernel's owner port.
-        expect(source, contains('_ProcessOwner(ownerId ?? _processOwnerId())'));
+        expect(source, contains('_ProcessOwner('));
+        expect(
+          source,
+          contains('ownerId ?? ProcessIdempotencyOwnerProvider().ownerId,'),
+        );
         expect(source, contains('implements IdempotencyOwnerService'));
       });
 
@@ -643,6 +648,8 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
 
+import '../capabilities/process_idempotency_owner_provider.dart'
+    show ProcessIdempotencyOwnerProvider;
 import '../infrastructure/durable/jsonl_durable_storage.dart';
 import '../infrastructure/durable/sqlite_durable_storage.dart';
 import 'zfa_container.dart' show ZfaContainer;
@@ -809,7 +816,9 @@ final class ZuraffaBootstrap {
     }
     final startedModules = <ZfaModule>[];
     try {
-      final owner = _ProcessOwner(ownerId ?? _processOwnerId());
+      final owner = _ProcessOwner(
+        ownerId ?? ProcessIdempotencyOwnerProvider().ownerId,
+      );
       final taskRegistry = ZfaTaskRegistry();
       final taskRunner = ZfaTaskRunner(
         storage: taskStorage,
@@ -1256,52 +1265,6 @@ final class _ProcessOwner implements IdempotencyOwnerService {
   final String ownerId;
 }
 
-String _processOwnerId() {
-  return '${Platform.localHostname}-$pid-${_bootId()}';
-}
-
-String? _cachedBootId;
-String _bootId() {
-  final cached = _cachedBootId;
-  if (cached != null) {
-    return cached;
-  }
-  return _cachedBootId = _readBootId();
-}
-
-String _readBootId() {
-  if (Platform.isLinux || Platform.isAndroid) {
-    final boot = File('/proc/sys/kernel/random/boot_id');
-    if (boot.existsSync()) {
-      try {
-        final id = boot.readAsStringSync().trim();
-        if (id.isNotEmpty) {
-          return id;
-        }
-      } on FileSystemException {
-        // procfs masked/unreadable: use the boot-unique fallback below.
-      }
-    }
-  }
-  if (Platform.isMacOS) {
-    try {
-      final result = Process.runSync('sysctl', <String>[
-        '-n',
-        'kern.bootsessionuuid',
-      ]);
-      if (result.exitCode == 0) {
-        final id = (result.stdout as String).trim();
-        if (id.isNotEmpty) {
-          return id;
-        }
-      }
-    } on ProcessException {
-      // sysctl unavailable/sandboxed: use the fallback below.
-    }
-  }
-  return DateTime.now().microsecondsSinceEpoch.toRadixString(16);
-}
-
 /// What one [ZuraffaBootstrap.run] recovered, in typed rows.
 final class ZfaStartupReport {
   const ZfaStartupReport({
@@ -1362,6 +1325,18 @@ final class ZfaStartupReport {
           await file.parent.create(recursive: true);
           await file.writeAsString(op.content!);
         }
+
+        // The bootstrap leases under the process-owner capability's identity
+        // (#877), so the provider it imports is part of this tree.
+        final provider = const CapabilityFactory()
+            .emit(coreVersion: resolvedCoreVersion())
+            .firstWhere(
+              (op) =>
+                  op.path.endsWith('process_idempotency_owner_provider.dart'),
+            );
+        final providerFile = File('${temp.path}/${provider.path}');
+        await providerFile.parent.create(recursive: true);
+        await providerFile.writeAsString(provider.content!);
 
         // An event-driven run over the EMITTED composition root: it boots the
         // JSONL backend in a scratch directory, registers a supervised use case

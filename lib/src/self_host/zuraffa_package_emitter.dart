@@ -116,6 +116,21 @@ final class ZuraffaPackageEmitter {
       _addAll(files, const LinkFactory().emit(coreVersion: coreVersion));
     }
     if (axes.contains(SelfHostAxis.di)) {
+      // The composition root leases under the process-owner capability's
+      // identity (#877), so the provider is part of the DI tree even when the
+      // capability axis is unselected or the manifest's capability list omits
+      // it: the bootstrap's import is a hard dependency, never a dangling
+      // one. When the capability axis already emitted it the bytes are
+      // identical, so the map entry is unchanged.
+      _addAll(
+        files,
+        const CapabilityFactory().emit(
+          coreVersion: coreVersion,
+          providers: const <CapabilityProvider>[
+            CapabilityProvider.processIdempotencyOwner,
+          ],
+        ),
+      );
       _addAll(
         files,
         const DiBootstrapFactory().emit(
@@ -388,7 +403,19 @@ final class ZuraffaPackageEmitter {
         CapabilityProvider.inMemorySession:
             "expect(InMemorySessionProvider().read('k'), isNull);",
         CapabilityProvider.processIdempotencyOwner:
-            'expect(ProcessIdempotencyOwnerProvider().ownerId, isNotEmpty);',
+            'expect(ProcessIdempotencyOwnerProvider().ownerId, isNotEmpty);\n'
+            'expect(\n'
+            '  ProcessIdempotencyOwnerProvider.resolveBootId(\n'
+            '    isLinux: false,\n'
+            '    isMacOS: true,\n'
+            '    sysctl: (executable, arguments) {\n'
+            "      expect(executable, 'sysctl');\n"
+            "      expect(arguments, <String>['-n', 'kern.bootsessionuuid']);\n"
+            "      return 'mac-boot';\n"
+            '    },\n'
+            '  ),\n'
+            "  'mac-boot',\n"
+            ');',
         CapabilityProvider.inMemoryKeyValueStore:
             "expect(InMemoryKeyValueStoreProvider().watch('k'), "
             'isA<ZfaSignal<Object?>>());',
