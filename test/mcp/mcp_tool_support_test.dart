@@ -60,6 +60,22 @@ void main() {
       );
     });
 
+    test('stringList names the key and the message on a non-list value', () {
+      expect(
+        () => McpToolArguments.stringList({'x': 'nope'}, 'x'),
+        throwsA(
+          isA<ArgumentError>()
+              .having((error) => error.name, 'name', 'x')
+              .having(
+                (error) => error.message,
+                'message',
+                '"x" must be an array of strings',
+              )
+              .having((error) => error.invalidValue, 'invalidValue', 'nope'),
+        ),
+      );
+    });
+
     test('listOf and mapOf narrow and default', () {
       expect(McpToolArguments.listOf([1, 2]), [1, 2]);
       expect(McpToolArguments.listOf('nope'), isEmpty);

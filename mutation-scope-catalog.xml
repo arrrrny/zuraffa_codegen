@@ -33,6 +33,7 @@
     <file>lib/src/mcp/mcp_tool_support.dart</file>
     <file>lib/src/mcp/mcp_transports.dart</file>
     <file>lib/src/mcp/zfa_mcp_server.dart</file>
+    <file>lib/src/mcp/zfa_mcp_server_catalog.dart</file>
   </files>
   <commands>
     <command group="test" timeout="900">dart test -j 2 test/core/catalog test/mcp test/cli/catalog_command_test.dart</command>

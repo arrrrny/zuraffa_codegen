@@ -348,6 +348,15 @@ extension XrayWireHelpers on XraySeamFactory {
         '}',
       );
   });
+
+  String _header(String appName, String coreVersion) =>
+      '${XraySeamFactory.generatedHeader}\n'
+      '// proof.v2 | package:$appName | layer:3 | '
+      'source:zuraffa_core@$coreVersion';
+
+  String _emit(String appName, String coreVersion, Library spec) =>
+      '${_header(appName, coreVersion)}\n\n'
+      '${CodeBuilderFactory.emit(spec)}';
 }
 
 /// The expression answering [probe]'s registered extension.

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/proof/app_hygiene_auditor.dart';
@@ -16,6 +17,17 @@ void main() {
   setUp(() {
     agents = File('AGENTS.md').readAsStringSync();
   });
+
+  /// The full source of the library at [path]: the parent file plus every
+  /// `part` it declares, so a raise site moved into a part is still seen.
+  String librarySource(String path) {
+    final source = File(path).readAsStringSync();
+    final dir = p.dirname(path);
+    final parts = RegExp(r"^part '([^']+)';", multiLine: true)
+        .allMatches(source)
+        .map((match) => File(p.join(dir, match.group(1)!)).readAsStringSync());
+    return [source, ...parts].join('\n');
+  }
 
   /// The cells of the single table row that starts with `| `code` |`.
   List<String> cellsOf(String code) {
@@ -82,8 +94,9 @@ void main() {
       // Whether the auditor raises a rule is a property of the source, not of
       // the doc: read it, so a raise site landing for contractSkew fails this
       // test until the doc row (and this assertion) are updated together.
-      final auditor = File('lib/src/proof/boundary_hygiene_auditor.dart')
-          .readAsStringSync();
+      final auditor = librarySource(
+        'lib/src/proof/boundary_hygiene_auditor.dart',
+      );
       final raiseSites = RegExp(r'rule:\s*BoundaryRule\.contractSkew')
           .allMatches(auditor)
           .length;
@@ -129,8 +142,7 @@ void main() {
     });
 
     test('the app auditor detects exactly the four documented app rules', () {
-      final auditor = File('lib/src/proof/app_hygiene_auditor.dart')
-          .readAsStringSync();
+      final auditor = librarySource('lib/src/proof/app_hygiene_auditor.dart');
       final appRules = BoundaryRule.values.where(
         (rule) =>
             rule.code.compareTo('ZFA015') >= 0 &&

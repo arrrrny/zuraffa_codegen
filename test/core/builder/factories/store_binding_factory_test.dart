@@ -31,7 +31,7 @@ void main() {
 
   group('store-bound data source', () {
     test('implements the entity repository over a store adapter', () {
-      final source = emit(StoreBindingFactory.dataSource('Product'));
+      final source = emit(const StoreBindingFactory().dataSource('Product'));
 
       expect(
         source,
@@ -47,7 +47,7 @@ void main() {
     });
 
     test('folds a missing read onto store.missing instead of throwing', () {
-      final source = emit(StoreBindingFactory.dataSource('Product'));
+      final source = emit(const StoreBindingFactory().dataSource('Product'));
 
       expect(source, contains('final result = await adapter.read(id);'));
       expect(source, contains('AppFailure.notFound('));
@@ -55,7 +55,7 @@ void main() {
     });
 
     test('answers query and watch through the adapter snapshot', () {
-      final source = emit(StoreBindingFactory.dataSource('Product'));
+      final source = emit(const StoreBindingFactory().dataSource('Product'));
 
       expect(source, contains('Result<List<Product>, AppFailure>> query('));
       expect(
@@ -66,7 +66,7 @@ void main() {
     });
 
     test('writes go through the adapter and notify watchers', () {
-      final source = emit(StoreBindingFactory.dataSource('Product'));
+      final source = emit(const StoreBindingFactory().dataSource('Product'));
 
       expect(source, contains('await adapter.upsert(entity)'));
       expect(source, contains('await adapter.patch(id, delta)'));
@@ -75,7 +75,7 @@ void main() {
     });
 
     test('compare-and-set is the adapter atomic conditional write', () {
-      final source = emit(StoreBindingFactory.dataSource('Product'));
+      final source = emit(const StoreBindingFactory().dataSource('Product'));
 
       expect(
         source,
@@ -95,7 +95,7 @@ void main() {
 
     test('compare-and-set addresses a composite row by its components', () {
       final source = emit(
-        StoreBindingFactory.dataSource(
+        const StoreBindingFactory().dataSource(
           'Listing',
           key: EntityKey(type: 'ListingKey', components: ['sellerId', 'sku']),
         ),
@@ -109,7 +109,7 @@ void main() {
 
     test('--sync wraps writes through the outbox by trace id', () {
       final source = emit(
-        StoreBindingFactory.dataSource('Product', sync: true),
+        const StoreBindingFactory().dataSource('Product', sync: true),
       );
 
       expect(source, contains('ZfaSyncOutbox<Product, String>? outbox'));
@@ -119,7 +119,7 @@ void main() {
 
     test('--sync takes the outbox as an initializing formal', () {
       final source = emit(
-        StoreBindingFactory.dataSource('Product', sync: true),
+        const StoreBindingFactory().dataSource('Product', sync: true),
       );
 
       // A named parameter cannot be private in Dart, so `this._outbox` is not
@@ -133,7 +133,7 @@ void main() {
 
     test('--sync keys the outbox by the principal-key type it is given', () {
       final source = emit(
-        StoreBindingFactory.dataSource(
+        const StoreBindingFactory().dataSource(
           'Product',
           sync: true,
           key: const EntityKey.scalar('int'),
@@ -149,7 +149,7 @@ void main() {
       '--sync keys a patch by the row it patched, not the patched value',
       () {
         final source = emit(
-          StoreBindingFactory.dataSource('Product', sync: true),
+          const StoreBindingFactory().dataSource('Product', sync: true),
         );
         final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
 
@@ -164,7 +164,7 @@ void main() {
 
     test('a failed pre-read returns before the write, never create', () {
       final source = emit(
-        StoreBindingFactory.dataSource('Product', sync: true),
+        const StoreBindingFactory().dataSource('Product', sync: true),
       );
       final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
 
@@ -182,7 +182,7 @@ void main() {
 
     test('an outbox failure is folded into Result after notifying', () {
       final source = emit(
-        StoreBindingFactory.dataSource('Product', sync: true),
+        const StoreBindingFactory().dataSource('Product', sync: true),
       );
       final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
 
@@ -200,7 +200,7 @@ void main() {
 
     test('a create enqueues its full wire as an upsert patch', () {
       final source = emit(
-        StoreBindingFactory.dataSource('Product', sync: true),
+        const StoreBindingFactory().dataSource('Product', sync: true),
       );
       final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
 
@@ -223,7 +223,7 @@ void main() {
 
     test('an unchanged save enqueues nothing', () {
       final source = emit(
-        StoreBindingFactory.dataSource('Product', sync: true),
+        const StoreBindingFactory().dataSource('Product', sync: true),
       );
 
       expect(source, contains('if (patch.isNotEmpty) {'));
@@ -231,7 +231,7 @@ void main() {
 
     test('a failed enqueue rolls the save write back', () {
       final source = emit(
-        StoreBindingFactory.dataSource('Product', sync: true),
+        const StoreBindingFactory().dataSource('Product', sync: true),
       );
       final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
 
@@ -248,7 +248,7 @@ void main() {
 
     test('a failed rollback is folded into a composite abort', () {
       final source = emit(
-        StoreBindingFactory.dataSource('Product', sync: true),
+        const StoreBindingFactory().dataSource('Product', sync: true),
       );
       final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
 
@@ -269,7 +269,7 @@ void main() {
 
     test('a patch reads the prior row and reverts the delta surgically', () {
       final source = emit(
-        StoreBindingFactory.dataSource('Product', sync: true),
+        const StoreBindingFactory().dataSource('Product', sync: true),
       );
       final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
 
@@ -296,14 +296,14 @@ void main() {
 
     test('an empty patch delta enqueues nothing', () {
       final source = emit(
-        StoreBindingFactory.dataSource('Product', sync: true),
+        const StoreBindingFactory().dataSource('Product', sync: true),
       );
 
       expect(source, contains('if (outbox != null && delta.isNotEmpty) {'));
     });
 
     test('a watch completes when the data source is disposed', () {
-      final source = emit(StoreBindingFactory.dataSource('Product'));
+      final source = emit(const StoreBindingFactory().dataSource('Product'));
 
       expect(
         source.replaceAll(RegExp(r'\s+'), ' '),
@@ -312,16 +312,18 @@ void main() {
     });
 
     test('without --sync the emission carries no outbox at all', () {
-      final source = emit(StoreBindingFactory.dataSource('Product'));
+      final source = emit(const StoreBindingFactory().dataSource('Product'));
 
       expect(source, isNot(contains('ZfaSyncOutbox')));
       expect(source, isNot(contains('ProductPatch')));
     });
 
     test('is byte-deterministic', () {
-      final first = emit(StoreBindingFactory.dataSource('Product', sync: true));
+      final first = emit(
+        const StoreBindingFactory().dataSource('Product', sync: true),
+      );
       final second = emit(
-        StoreBindingFactory.dataSource('Product', sync: true),
+        const StoreBindingFactory().dataSource('Product', sync: true),
       );
 
       expect(second, first);
@@ -331,7 +333,10 @@ void main() {
   group('persistence registration', () {
     test('sqlite binds the descriptor and hydrates the generated adapter', () {
       final source = emit(
-        StoreBindingFactory.registration('Product', StorePersistence.sqlite),
+        const StoreBindingFactory().registration(
+          'Product',
+          StorePersistence.sqlite,
+        ),
       );
 
       expect(
@@ -347,7 +352,10 @@ void main() {
 
     test('fileWal resolves the file-WAL adapter', () {
       final source = emit(
-        StoreBindingFactory.registration('Product', StorePersistence.fileWal),
+        const StoreBindingFactory().registration(
+          'Product',
+          StorePersistence.fileWal,
+        ),
       );
 
       expect(source, contains('FileWalStoreDataSource<Product>('));
@@ -356,7 +364,10 @@ void main() {
 
     test('inMemory needs no rows driver and no hydration', () {
       final source = emit(
-        StoreBindingFactory.registration('Product', StorePersistence.inMemory),
+        const StoreBindingFactory().registration(
+          'Product',
+          StorePersistence.inMemory,
+        ),
       );
 
       expect(source, contains('InMemoryStoreDataSource<Product>('));
@@ -366,7 +377,10 @@ void main() {
 
     test('the registration keeps the adapter on the container', () {
       final source = emit(
-        StoreBindingFactory.registration('Product', StorePersistence.sqlite),
+        const StoreBindingFactory().registration(
+          'Product',
+          StorePersistence.sqlite,
+        ),
       );
 
       expect(
@@ -379,7 +393,10 @@ void main() {
 
     test('an adapter the container already holds is reused, not rebuilt', () {
       final source = emit(
-        StoreBindingFactory.registration('Product', StorePersistence.sqlite),
+        const StoreBindingFactory().registration(
+          'Product',
+          StorePersistence.sqlite,
+        ),
       );
 
       expect(
@@ -392,7 +409,7 @@ void main() {
 
     test('--sync threads the outbox through the registration', () {
       final source = emit(
-        StoreBindingFactory.registration(
+        const StoreBindingFactory().registration(
           'Product',
           StorePersistence.sqlite,
           sync: true,
@@ -410,7 +427,7 @@ void main() {
 
     test('--sync builds the outbox from the codec when none is supplied', () {
       final source = emit(
-        StoreBindingFactory.registration(
+        const StoreBindingFactory().registration(
           'Product',
           StorePersistence.sqlite,
           sync: true,
@@ -430,7 +447,10 @@ void main() {
 
     test('a failed hydration is folded through Result, never thrown', () {
       final source = emit(
-        StoreBindingFactory.registration('Product', StorePersistence.sqlite),
+        const StoreBindingFactory().registration(
+          'Product',
+          StorePersistence.sqlite,
+        ),
       );
 
       expect(source, contains('return Result<void, AppFailure>.err(failure);'));
@@ -440,7 +460,10 @@ void main() {
 
     test('without --sync the registration takes no outbox', () {
       final source = emit(
-        StoreBindingFactory.registration('Product', StorePersistence.sqlite),
+        const StoreBindingFactory().registration(
+          'Product',
+          StorePersistence.sqlite,
+        ),
       );
 
       expect(source, isNot(contains('ZfaSyncOutbox')));
@@ -451,7 +474,10 @@ void main() {
   group('outbox codec', () {
     test('binds the descriptor key codec and the generated patch codec', () {
       final source = emit(
-        StoreBindingFactory.outboxCodec('Product', const EntityKey.scalar()),
+        const StoreBindingFactory().outboxCodec(
+          'Product',
+          const EntityKey.scalar(),
+        ),
       ).replaceAll(RegExp(r'\s+'), ' ');
 
       expect(
@@ -469,7 +495,10 @@ void main() {
 
     test('delegates every ZfaOutboxCodec member', () {
       final source = emit(
-        StoreBindingFactory.outboxCodec('Product', const EntityKey.scalar()),
+        const StoreBindingFactory().outboxCodec(
+          'Product',
+          const EntityKey.scalar(),
+        ),
       ).replaceAll(RegExp(r'\s+'), ' ');
 
       for (final signature in <String>[
@@ -484,10 +513,16 @@ void main() {
 
     test('is byte-deterministic', () {
       final first = emit(
-        StoreBindingFactory.outboxCodec('Product', const EntityKey.scalar()),
+        const StoreBindingFactory().outboxCodec(
+          'Product',
+          const EntityKey.scalar(),
+        ),
       );
       final second = emit(
-        StoreBindingFactory.outboxCodec('Product', const EntityKey.scalar()),
+        const StoreBindingFactory().outboxCodec(
+          'Product',
+          const EntityKey.scalar(),
+        ),
       );
 
       expect(second, first);
