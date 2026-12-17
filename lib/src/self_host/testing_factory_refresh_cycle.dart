@@ -251,10 +251,22 @@ extension _TestingFactoryRefreshCycle on TestingFactory {
                   ..type = refer('int'),
               ),
             ])
-            ..body = Code(
-              '_killBefore.putIfAbsent(seller, () => <String>{}).add(phase);\n'
-              'return this;',
-            ),
+            ..body = Block.of([
+              refer('_killBefore')
+                  .property('putIfAbsent')
+                  .call([
+                    refer('seller'),
+                    Method(
+                      (m) => m
+                        ..lambda = true
+                        ..body = literalSet({}, refer('String')).code,
+                    ).closure,
+                  ])
+                  .property('add')
+                  .call([refer('phase')])
+                  .statement,
+              refer('this').returned.statement,
+            ]),
         ),
         Method(
           (m) => m
@@ -264,7 +276,10 @@ extension _TestingFactoryRefreshCycle on TestingFactory {
               '/// Re-runs the cycle after the kill over the same memo and '
               'idempotency sets. One restart per run is supported.',
             )
-            ..body = Code('_restart = true;\nreturn this;'),
+            ..body = Block.of([
+              refer('_restart').assign(literalTrue).statement,
+              refer('this').returned.statement,
+            ]),
         ),
         Method(
           (m) => m

@@ -208,9 +208,14 @@ final class LinkFactory {
             ..type = refer('ZorphyPatch<T>'),
         ),
       )
-      ..body = Code(
-        '_context.throwIfCancelled();\nawait _delegate.send(patch);',
-      ),
+      ..body = Block.of([
+        refer('_context').property('throwIfCancelled').call([]).statement,
+        refer('_delegate')
+            .property('send')
+            .call([refer('patch')])
+            .awaited
+            .statement,
+      ]),
   );
 
   /// The `close` method — tears the delegate down.

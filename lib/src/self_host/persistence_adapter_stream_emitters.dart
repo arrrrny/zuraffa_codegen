@@ -34,10 +34,25 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
             ..type = refer('ZorphyFilter<T>?', zorphyAnnotationUrl),
         ),
       )
-      ..body = Code(
-        'final base = _store.query<T>(_descriptor);\n'
-        'return where == null ? base : base.where(where);',
-      ),
+      ..body = Block.of([
+        declareFinal('base')
+            .assign(
+              refer('_store').property('query').call(
+                [refer('_descriptor')],
+                {},
+                [refer('T')],
+              ),
+            )
+            .statement,
+        refer('where')
+            .equalTo(literalNull)
+            .conditional(
+              refer('base'),
+              refer('base').property('where').call([refer('where')]),
+            )
+            .returned
+            .statement,
+      ]),
   );
 
   /// The current snapshot [watch] emits — the same translation [query] gives.

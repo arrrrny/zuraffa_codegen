@@ -400,10 +400,13 @@ List<Method> navigationPortMethods() {
       '_commit',
       returns: refer('void'),
       required: [navParam('state', refer('ZfaRouteState'))],
-      body: const Code(
-        '_stack[_stack.length - 1] = state;\n'
-        '_notify();',
-      ),
+      body: Block.of([
+        refer('_stack')
+            .index(refer('_stack').property('length').operatorSubtract(literal(1)))
+            .assign(refer('state'))
+            .statement,
+        refer('_notify').call([]).statement,
+      ]),
     ),
     navMethod(
       '_selectTab',
