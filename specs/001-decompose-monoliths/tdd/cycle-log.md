@@ -69,3 +69,14 @@ then the move, then the baseline banking.
 - Paired tests: 5 new files, 28 assertions, all green.
 - Refactor: baseline entry removed, budget 9,616. Five parts join the
   exemption registry beside the parent, `mutationBacklogBudget` 46 → 51.
+
+## U6 · plugin_from_step.dart (test-first)
+
+- Pin: `dart test test/make` green before the move (181 passed).
+- RED (driver): 1,711 lines at a 500 ceiling.
+- GREEN: six parts (wiring 299, specs 196, ui_specs 465, entities 158,
+  agents 342, dependencies 197); parent 1,711 → 73. Make suite 202 green.
+- Paired tests: 6 new files. One expectation corrected against measured
+  behavior (an absent phase `call` stays null at parse time).
+- Refactor: baseline entry removed, budget 9,616 → 8,505. Six parts join the
+  exemption registry, `mutationBacklogBudget` 51 → 57.

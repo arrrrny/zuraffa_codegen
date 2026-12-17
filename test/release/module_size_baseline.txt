@@ -1,6 +1,5 @@
 lib/src/app/xray_seam_factory.dart	2650
 lib/src/core/builder/factories/di_bootstrap_factory.dart	2341
 lib/src/core/builder/factories/durable_storage_factory.dart	2393
-lib/src/make/plugin_from_step.dart	1711
 lib/src/plugins/browser_rpc/browser_rpc_plugin.dart	2072
 lib/src/self_host/testing_factory.dart	2049

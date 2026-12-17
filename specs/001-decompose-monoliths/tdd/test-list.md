@@ -33,7 +33,7 @@ file at the 500-line ceiling.
 | U3 | `zuraffa_package_emitter.dart` 938 → ≤500 | `test/self_host/zuraffa_package_*` | DONE (test-after) |
 | U4 | `tdd_verify.dart` 960 → ≤500 | `test/tdd_verify_test.dart` | DONE |
 | U5 | `boundary_hygiene_auditor.dart` 1602 → ≤500 | `test/proof/boundary_*` | DONE |
-| U6 | `plugin_from_step.dart` 1711 → ≤500 | `test/make/*` | TODO |
+| U6 | `plugin_from_step.dart` 1711 → ≤500 | `test/make/plugin_from_step_*` | DONE |
 | U7 | `testing_factory.dart` 2049 → ≤500 | `test/self_host/testing_*` | TODO |
 | U8 | `browser_rpc_plugin.dart` 2072 → ≤500 | `test/plugins/browser_rpc/*` | TODO |
 | U9 | `di_bootstrap_factory.dart` 2341 → ≤500 | `test/core/builder/factories/di_bootstrap*` | TODO |
