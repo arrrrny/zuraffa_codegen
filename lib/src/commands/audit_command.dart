@@ -25,20 +25,15 @@ import 'package:zuraffa_codegen/src/proof/proof_diagnostic.dart';
 CliCommand auditCommand({PathShadow? shadow}) => CliCommand(
   name: 'audit',
   usage: 'run the doctor health checks plus architecture/codegen hygiene',
-  configure: (parser) => parser
-    ..addFlag(
-      'strict',
-      negatable: false,
-      help:
-          'treat an unresolved optional Layer 3 package as a failure '
-          'instead of reporting it as skipped',
-    )
-    ..addOption(
+  configure: (parser) {
+    configureDoctorFlags(parser);
+    parser.addOption(
       'app',
       help:
           'also audit the consumer application at <path> for hand-written '
           'v7 glue (ZFA015-ZFA018, ZFA020)',
-    ),
+    );
+  },
   execute: (results, context) async {
     final strict = results['strict'] as bool;
     final app = results['app'] as String?;

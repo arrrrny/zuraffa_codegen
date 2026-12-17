@@ -147,4 +147,16 @@ void main() {
       throwsA(isA<CliUsageException>()),
     );
   });
+
+  test('--strict escalates a migration finding to drift', () async {
+    writePackage('zuraffa_core', '8.0.0-dev.1');
+    writePackage('zuraffa', '8.0.0-dev.1');
+    writePackage('zuraffa_flutter', '8.0.0-dev.1');
+    File('${root.path}/lib/legacy.dart')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('final QueryParams params = QueryParams();\n');
+
+    expect(await runAudit([]), ExitProtocol.success);
+    expect(await runAudit(['--strict']), ExitProtocol.drift);
+  });
 }

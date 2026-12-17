@@ -32,7 +32,7 @@ import 'package:zuraffa_codegen/src/skew/skew_contract.dart';
 CliCommand doctorCommand({PathShadow? shadow}) => CliCommand(
   name: 'doctor',
   usage: 'run the proof chain + three-layer skew health check',
-  configure: _configureDoctor,
+  configure: configureDoctorFlags,
   execute: (results, context) => runDoctorChecks(
     context,
     strict: results['strict'] as bool,
@@ -41,7 +41,7 @@ CliCommand doctorCommand({PathShadow? shadow}) => CliCommand(
 );
 
 /// Declares doctor's flags, shared by `doctor` and its `audit` alias.
-void _configureDoctor(ArgParser parser) => parser.addFlag(
+void configureDoctorFlags(ArgParser parser) => parser.addFlag(
   'strict',
   negatable: false,
   help:
