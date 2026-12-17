@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/zfa_command.dart';
 import 'package:zuraffa_codegen/src/core/context/file_system.dart';
@@ -218,4 +222,133 @@ void main() {
       );
     });
   });
+
+  group('entity hosted by a dependency package (zuraffa_codegen#944)', () {
+    late Directory app;
+    late Directory commerce;
+
+    setUp(() {
+      app = Directory.systemTemp.createTempSync('zfa_repo_app_');
+      commerce = Directory.systemTemp.createTempSync('zfa_repo_commerce_');
+      _write(app, 'pubspec.yaml', 'name: shop_app\n');
+      _write(
+        app,
+        '.dart_tool/package_config.json',
+        const JsonEncoder.withIndent('  ').convert({
+          'configVersion': 2,
+          'packages': [
+            {'name': 'shop_app', 'rootUri': '../', 'packageUri': 'lib/'},
+            {
+              'name': 'commerce',
+              'rootUri': p.toUri(commerce.path).toString(),
+              'packageUri': 'lib/',
+            },
+          ],
+        }),
+      );
+      _write(
+        commerce,
+        'lib/src/domain/entities/store_product/store_product.dart',
+        'final class StoreProduct {}\n'
+            'final class StoreProductPatch {}\n',
+      );
+      _write(
+        commerce,
+        'lib/src/domain/models/zfa_money.dart',
+        'final class ZfaMoney {}\n',
+      );
+    });
+
+    tearDown(() {
+      if (app.existsSync()) app.deleteSync(recursive: true);
+      if (commerce.existsSync()) commerce.deleteSync(recursive: true);
+    });
+
+    test('the emitted slice imports the owning package, not a local path', () async {
+      final step = MakeStep(
+        plugin: 'repository',
+        target: 'StoreProduct',
+        spec: const <String, Object?>{
+          'fields': <String, Object?>{'id': 'ZfaMoney'},
+          'store': true,
+        },
+      );
+
+      final plan = await pluginFromStep(
+        step,
+        root: app.path,
+      ).plan(GenerationContext.create(root: app.path));
+
+      const entityUri =
+          "import 'package:commerce/src/domain/entities/store_product/"
+          "store_product.dart';";
+      const moneyUri =
+          "import 'package:commerce/src/domain/models/zfa_money.dart';";
+      final contract = plan.operations
+          .firstWhere((op) => op.path.contains('repositories'))
+          .content!;
+      expect(contract, contains(entityUri));
+      expect(contract, contains(moneyUri));
+      expect(
+        contract,
+        isNot(
+          contains("import '../entities/store_product/store_product.dart';"),
+        ),
+      );
+
+      final dataSource = plan.operations
+          .firstWhere((op) => op.path.contains('datasources'))
+          .content!;
+      expect(dataSource, contains(entityUri));
+      expect(dataSource, contains(moneyUri));
+      expect(
+        dataSource,
+        isNot(
+          contains(
+            "import '../../domain/entities/store_product/store_product.dart';",
+          ),
+        ),
+      );
+    });
+
+    test('an app the pubspec cannot name still imports the resolved URI', () async {
+      // `rootPackage` is read from the root pubspec while the entity URI comes
+      // from the package graph: with no pubspec name the resolved dependency
+      // URI is the only import that can resolve (zuraffa_codegen#944 review).
+      File('${app.path}/pubspec.yaml').deleteSync();
+      final step = MakeStep(
+        plugin: 'repository',
+        target: 'StoreProduct',
+        spec: const <String, Object?>{
+          'fields': <String, Object?>{'id': 'ZfaMoney'},
+        },
+      );
+
+      final plan = await pluginFromStep(
+        step,
+        root: app.path,
+      ).plan(GenerationContext.create(root: app.path));
+
+      final contract = plan.operations.first.content!;
+      expect(
+        contract,
+        contains(
+          "import 'package:commerce/src/domain/entities/store_product/"
+          "store_product.dart';",
+        ),
+      );
+      expect(
+        contract,
+        isNot(
+          contains("import '../entities/store_product/store_product.dart';"),
+        ),
+      );
+    });
+  });
+}
+
+void _write(Directory root, String path, String content) {
+  final file = File(p.join(root.path, path));
+  file.parent.createSync(recursive: true);
+  file.writeAsStringSync(content);
 }

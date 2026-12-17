@@ -249,6 +249,207 @@ void main() {
     expect(resolution.unresolved, isEmpty);
   });
 
+  test('resolves a type declared by a local dependency package', () async {
+    // The entity lives in a path dependency, so its owning library is the
+    // dependency's, and the import must be that package's URI
+    // (zuraffa_codegen#944).
+    final dependency = Directory.systemTemp.createTempSync(
+      'zfa_type_resolver_dep_',
+    );
+    addTearDown(() => dependency.deleteSync(recursive: true));
+    _write(
+      dependency,
+      'lib/src/domain/entities/store_product/store_product.dart',
+      'final class StoreProduct {}\n',
+    );
+    _write(
+      consumer,
+      '.dart_tool/package_config.json',
+      const JsonEncoder.withIndent('  ').convert({
+        'configVersion': 2,
+        'packages': [
+          {'name': 'shop_app', 'rootUri': '../', 'packageUri': 'lib/'},
+          {
+            'name': 'commerce',
+            'rootUri': p.toUri(dependency.path).toString(),
+            'packageUri': 'lib/',
+          },
+        ],
+      }),
+    );
+
+    final resolution = await resolve(['StoreProduct']);
+
+    expect(resolution.imports, {
+      'StoreProduct': 'package:commerce/src/domain/entities/store_product/store_product.dart',
+    });
+    expect(resolution.unresolved, isEmpty);
+    expect(resolution.ambiguous, isEmpty);
+  });
+
+  test('a type declared in a part of a dependency resolves there', () async {
+    final dependency = Directory.systemTemp.createTempSync(
+      'zfa_type_resolver_dep_part_',
+    );
+    addTearDown(() => dependency.deleteSync(recursive: true));
+    _write(
+      dependency,
+      'lib/src/domain/entities/store_product/store_product.dart',
+      "part 'store_product.zorphy.dart';\n"
+          'abstract class \$StoreProduct {}\n',
+    );
+    _write(
+      dependency,
+      'lib/src/domain/entities/store_product/store_product.zorphy.dart',
+      "part of 'store_product.dart';\n"
+          'final class StoreProduct {}\n',
+    );
+    _write(
+      consumer,
+      '.dart_tool/package_config.json',
+      const JsonEncoder.withIndent('  ').convert({
+        'configVersion': 2,
+        'packages': [
+          {'name': 'shop_app', 'rootUri': '../', 'packageUri': 'lib/'},
+          {
+            'name': 'commerce',
+            'rootUri': p.toUri(dependency.path).toString(),
+            'packageUri': 'lib/',
+          },
+        ],
+      }),
+    );
+
+    final resolution = await resolve(['StoreProduct']);
+
+    expect(resolution.imports, {
+      'StoreProduct': 'package:commerce/src/domain/entities/store_product/store_product.dart',
+    });
+  });
+
+  test(
+    'a name two dependency packages declare is ambiguous with both',
+    () async {
+      final first = Directory.systemTemp.createTempSync('zfa_type_resolver_a_');
+      final second = Directory.systemTemp.createTempSync(
+        'zfa_type_resolver_b_',
+      );
+      addTearDown(() => first.deleteSync(recursive: true));
+      addTearDown(() => second.deleteSync(recursive: true));
+      _write(first, 'lib/product.dart', 'final class Product {}\n');
+      _write(second, 'lib/product.dart', 'final class Product {}\n');
+      _write(
+        consumer,
+        '.dart_tool/package_config.json',
+        const JsonEncoder.withIndent('  ').convert({
+          'configVersion': 2,
+          'packages': [
+            {'name': 'shop_app', 'rootUri': '../', 'packageUri': 'lib/'},
+            {
+              'name': 'commerce_a',
+              'rootUri': p.toUri(first.path).toString(),
+              'packageUri': 'lib/',
+            },
+            {
+              'name': 'commerce_b',
+              'rootUri': p.toUri(second.path).toString(),
+              'packageUri': 'lib/',
+            },
+          ],
+        }),
+      );
+
+      final resolution = await resolve(['Product']);
+
+      expect(resolution.imports, isEmpty);
+      expect(resolution.ambiguous['Product'], [
+        'package:commerce_a/product.dart',
+        'package:commerce_b/product.dart',
+      ]);
+    },
+  );
+
+  test('the app package wins over a dependency declaring the same name', () async {
+    // A name the app's own package declares never reaches the dependency scan:
+    // the app's declaration is the one its generated code must import, and
+    // searching the graph anyway would turn every kernel name the app shadows
+    // into an ambiguity error (zuraffa_codegen#944).
+    final dependency = Directory.systemTemp.createTempSync(
+      'zfa_type_resolver_shadow_',
+    );
+    addTearDown(() => dependency.deleteSync(recursive: true));
+    _write(dependency, 'lib/product.dart', 'final class Product {}\n');
+    _write(consumer, 'lib/src/product.dart', 'final class Product {}\n');
+    _write(
+      consumer,
+      '.dart_tool/package_config.json',
+      const JsonEncoder.withIndent('  ').convert({
+        'configVersion': 2,
+        'packages': [
+          {'name': 'shop_app', 'rootUri': '../', 'packageUri': 'lib/'},
+          {
+            'name': 'commerce',
+            'rootUri': p.toUri(dependency.path).toString(),
+            'packageUri': 'lib/',
+          },
+        ],
+      }),
+    );
+
+    final resolution = await resolve(['Product']);
+
+    expect(resolution.imports, {
+      'Product': 'package:shop_app/src/product.dart',
+    });
+    expect(resolution.ambiguous, isEmpty);
+  });
+
+  test('a package rooted in the pub cache is not searched', () async {
+    // The pub cache is the toolchain's installed surface, not app code: an
+    // entry under it must not resolve a name (it would turn a kernel name into
+    // a false ambiguity). The probe lives in the same cache root the resolver
+    // reads, so the exclusion is what keeps it out (zuraffa_codegen#944).
+    final home = Platform.environment['HOME'];
+    final configured = Platform.environment['PUB_CACHE'];
+    final cache = configured != null && configured.isNotEmpty
+        ? p.normalize(p.absolute(configured))
+        : home == null || home.isEmpty
+        ? null
+        : p.normalize(p.absolute(p.join(home, '.pub-cache')));
+    if (cache == null) return;
+    final probe = Directory(
+      p.join(
+        cache,
+        'zfa_resolver_probe_${pid}_${DateTime.now().microsecondsSinceEpoch}',
+      ),
+    )..createSync(recursive: true);
+    addTearDown(() {
+      if (probe.existsSync()) probe.deleteSync(recursive: true);
+    });
+    _write(probe, 'lib/product.dart', 'final class Product {}\n');
+    _write(
+      consumer,
+      '.dart_tool/package_config.json',
+      const JsonEncoder.withIndent('  ').convert({
+        'configVersion': 2,
+        'packages': [
+          {'name': 'shop_app', 'rootUri': '../', 'packageUri': 'lib/'},
+          {
+            'name': 'cached',
+            'rootUri': p.toUri(probe.path).toString(),
+            'packageUri': 'lib/',
+          },
+        ],
+      }),
+    );
+
+    final resolution = await resolve(['Product']);
+
+    expect(resolution.imports, isEmpty);
+    expect(resolution.ambiguous, isEmpty);
+    expect(resolution.unresolved, ['Product']);
+  });
+
   test('a project whose root package cannot be named fails closed', () async {
     final bare = Directory.systemTemp.createTempSync('zfa_type_resolver_bare_');
     addTearDown(() => bare.deleteSync(recursive: true));

@@ -17,6 +17,7 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
         persistence: _persistenceFlag(step),
         sync: sync,
         key: key,
+        root: root,
       );
     case 'usecase':
       return UseCasePlugin(usecases: [_useCaseSpec(step)], root: root);
