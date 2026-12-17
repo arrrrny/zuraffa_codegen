@@ -139,11 +139,21 @@ Class _routeInformationProviderClass() => Class(
             ),
           )
           ..initializers.add(
-            const Code(
-              '_value = ValueNotifier<RouteInformation>(\n'
-              '  RouteInformation(uri: Uri.parse(initialLocation)),\n'
-              ')',
-            ),
+            refer('_value')
+                .assign(
+                  refer('ValueNotifier').newInstance(
+                    [
+                      refer('RouteInformation').newInstance([], {
+                        'uri': refer('Uri').property('parse').call([
+                          refer('initialLocation'),
+                        ]),
+                      }),
+                    ],
+                    {},
+                    [refer('RouteInformation')],
+                  ),
+                )
+                .code,
           )
           ..docs.addAll([
             '/// Creates the provider, booting on [initialLocation].',
