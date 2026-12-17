@@ -320,7 +320,12 @@ final class _EntityImports {
   /// The entity import for a library that would otherwise write [local].
   String entityDirective(String local, {required String? rootPackage}) {
     final uri = imports[entity];
-    if (uri == null || rootPackage == null) return local;
+    // A resolved URI is always a valid package import, so it is the right
+    // answer even when the app's own package cannot be named: only an
+    // unresolved entity falls back to the package-local relative path
+    // (zuraffa_codegen#944 review).
+    if (uri == null) return local;
+    if (rootPackage == null) return uri;
     return uri.startsWith('package:$rootPackage/') ? local : uri;
   }
 

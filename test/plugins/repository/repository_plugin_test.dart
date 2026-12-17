@@ -310,6 +310,40 @@ void main() {
         ),
       );
     });
+
+    test('an app the pubspec cannot name still imports the resolved URI', () async {
+      // `rootPackage` is read from the root pubspec while the entity URI comes
+      // from the package graph: with no pubspec name the resolved dependency
+      // URI is the only import that can resolve (zuraffa_codegen#944 review).
+      File('${app.path}/pubspec.yaml').deleteSync();
+      final step = MakeStep(
+        plugin: 'repository',
+        target: 'StoreProduct',
+        spec: const <String, Object?>{
+          'fields': <String, Object?>{'id': 'ZfaMoney'},
+        },
+      );
+
+      final plan = await pluginFromStep(
+        step,
+        root: app.path,
+      ).plan(GenerationContext.create(root: app.path));
+
+      final contract = plan.operations.first.content!;
+      expect(
+        contract,
+        contains(
+          "import 'package:commerce/src/domain/entities/store_product/"
+          "store_product.dart';",
+        ),
+      );
+      expect(
+        contract,
+        isNot(
+          contains("import '../entities/store_product/store_product.dart';"),
+        ),
+      );
+    });
   });
 }
 

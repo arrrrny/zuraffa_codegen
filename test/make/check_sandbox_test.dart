@@ -205,6 +205,7 @@ void main() {
     File('${root.path}/pubspec.yaml').writeAsStringSync(
       'name: demo\n'
       'dependencies:\n'
+      '  path: ^1.9.0\n'
       '  commerce:\n'
       '    path: ../commerce\n'
       'dev_dependencies:\n'
@@ -242,6 +243,11 @@ void main() {
     final commerce = p.normalize(p.join(root.path, '..', 'commerce'));
     expect(sandboxPubspec, contains('path: $commerce'));
     expect(sandboxOverrides, contains('path: $commerce'));
+    // `path: ^1.9.0` is a version constraint on the `path` package, not a
+    // dependency source: rewriting it as a filesystem path made pub reject
+    // the sandbox pubspec with `Invalid version constraint`.
+    expect(sandboxPubspec, contains('path: ^1.9.0'));
+    expect(sandboxPubspec, isNot(contains('${root.path}/^1.9.0')));
   });
 
   test('a failed build_runner fails the check with its output', () async {

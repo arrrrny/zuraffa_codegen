@@ -404,6 +404,52 @@ void main() {
     expect(resolution.ambiguous, isEmpty);
   });
 
+  test('a package rooted in the pub cache is not searched', () async {
+    // The pub cache is the toolchain's installed surface, not app code: an
+    // entry under it must not resolve a name (it would turn a kernel name into
+    // a false ambiguity). The probe lives in the same cache root the resolver
+    // reads, so the exclusion is what keeps it out (zuraffa_codegen#944).
+    final home = Platform.environment['HOME'];
+    final configured = Platform.environment['PUB_CACHE'];
+    final cache = configured != null && configured.isNotEmpty
+        ? p.normalize(p.absolute(configured))
+        : home == null || home.isEmpty
+        ? null
+        : p.normalize(p.absolute(p.join(home, '.pub-cache')));
+    if (cache == null) return;
+    final probe = Directory(
+      p.join(
+        cache,
+        'zfa_resolver_probe_${pid}_${DateTime.now().microsecondsSinceEpoch}',
+      ),
+    )..createSync(recursive: true);
+    addTearDown(() {
+      if (probe.existsSync()) probe.deleteSync(recursive: true);
+    });
+    _write(probe, 'lib/product.dart', 'final class Product {}\n');
+    _write(
+      consumer,
+      '.dart_tool/package_config.json',
+      const JsonEncoder.withIndent('  ').convert({
+        'configVersion': 2,
+        'packages': [
+          {'name': 'shop_app', 'rootUri': '../', 'packageUri': 'lib/'},
+          {
+            'name': 'cached',
+            'rootUri': p.toUri(probe.path).toString(),
+            'packageUri': 'lib/',
+          },
+        ],
+      }),
+    );
+
+    final resolution = await resolve(['Product']);
+
+    expect(resolution.imports, isEmpty);
+    expect(resolution.ambiguous, isEmpty);
+    expect(resolution.unresolved, ['Product']);
+  });
+
   test('a project whose root package cannot be named fails closed', () async {
     final bare = Directory.systemTemp.createTempSync('zfa_type_resolver_bare_');
     addTearDown(() => bare.deleteSync(recursive: true));
