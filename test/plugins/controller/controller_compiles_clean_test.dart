@@ -262,6 +262,7 @@ import 'dart:io';
 
 import 'package:zuraffa/zuraffa.dart';
 
+import 'package:zcg_controller_compiles/src/domain/intents/product_intents.dart';
 import 'package:zcg_controller_compiles/src/domain/usecases/get_product_use_case.dart';
 import 'package:zcg_controller_compiles/src/domain/usecases/reset_product_use_case.dart';
 import 'package:zcg_controller_compiles/src/presentation/product/product_controller.zfa.dart';
@@ -296,6 +297,42 @@ void subscribeAndForget(
   detector.watch(effect);
 }
 
+/// Drives dispatch across dispose: the signal is dead afterwards, so the
+/// in-flight call must settle without a raw `StateError`, and a call issued
+/// after dispose must answer the kernel's typed `controller.disposed` failure.
+Future<void> proveDisposedDispatchGuard() async {
+  final controller = ProductController(
+    const ProductUiState(),
+    GetProductUseCase(),
+    ResetProductUseCase(),
+  );
+  final ctx = ZfaContext.root();
+  final inFlight = controller.dispatch(const LoadProductIntent(), ctx);
+  controller.dispose();
+  try {
+    await inFlight;
+  } on Object catch (error) {
+    stdout.writeln('in-flight dispatch threw after dispose: $error');
+    exitCode = 1;
+    return;
+  }
+  final afterDispose = await controller.dispatch(
+    const LoadProductIntent(),
+    ctx,
+  );
+  final code = afterDispose.errorOrNull?.code;
+  if (code != 'controller.disposed') {
+    stdout.writeln(
+      'post-dispose dispatch answered '
+      '${afterDispose.isOk ? 'Ok' : 'Err($code)'} - '
+      'expected Err(controller.disposed)',
+    );
+    exitCode = 1;
+    return;
+  }
+  stdout.writeln('disposed: in-flight settled, post-dispose typed');
+}
+
 Future<void> main() async {
   final controller = ProductController(
     const ProductUiState(),
@@ -309,7 +346,7 @@ Future<void> main() async {
   var certified = false;
   for (var attempt = 0; attempt < 3 && !certified; attempt++) {
     final report = await detector.verify(() async {
-      collected = await forceGc();
+      collected = collected || await forceGc();
     });
     certified = report.certified;
   }
@@ -331,5 +368,6 @@ Future<void> main() async {
     return;
   }
   stdout.writeln('released: 1 watched, 0 retained');
+  await proveDisposedDispatchGuard();
 }
 ''';

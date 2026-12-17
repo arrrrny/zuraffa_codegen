@@ -89,6 +89,16 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
               ..modifier = FieldModifier.final$
               ..late = true,
           ),
+          // The disposed flag: `dispose()` kills `_state`, so every later
+          // touch of it throws `StateError`. Dispatch answers the kernel's
+          // typed failure instead, and patchUiState skips the fold an
+          // in-flight dispatch resumes into after a dispose.
+          Field(
+            (f) => f
+              ..name = '_disposed'
+              ..type = refer('bool')
+              ..assignment = const Code('false'),
+          ),
           for (final intent in feature.intents)
             Field(
               (f) => f
@@ -198,6 +208,19 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
         ),
       ])
       ..body = Code(
+        // A disposed controller owns a dead signal: answer the kernel's typed
+        // failure (the reference ZfaDefaultController's shape) instead of
+        // letting the handler's first patch throw a raw StateError.
+        'if (_disposed) {\n'
+        '  return Future.value(\n'
+        '    Result<Object?, AppFailure>.err(\n'
+        '      AppFailure.policyDenied(\n'
+        "        message: 'The controller has been disposed',\n"
+        "        code: 'controller.disposed',\n"
+        '      ),\n'
+        '    ),\n'
+        '  );\n'
+        '}\n'
         'return switch (intent) {\n'
         // Bind the typed instance: a bare `${i.name}Intent()` pattern narrows
         // nothing, so the handler would receive `ZorphyIntentBase` and the
@@ -227,10 +250,16 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
             ),
         ),
       )
-      ..body = const Code('_state.value = patch(_state.value);'),
+      // An in-flight dispatch can resume here after dispose: writing to the
+      // disposed signal would throw, and the catch's own patch would throw
+      // again uncaught. Skipping the write keeps the outcome a typed Result.
+      ..body = const Code(
+        'if (_disposed) return;\n'
+        '_state.value = patch(_state.value);',
+      ),
   );
 
-  /// Releases the state signal the controller owns.
+  /// Marks the controller spent, then releases the state signal it owns.
   ///
   /// `ZfaSignal` is owner-keyed: the signal registers itself in the owner's
   /// bookkeeping and keeps its subscriber set, so an empty dispose leaves the
@@ -240,12 +269,15 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
   /// so a retried dispose is harmless. The kernel gained it in
   /// `zuraffa_core` 8.0.0-dev.47 (arrrrny/zuraffa_core#390), the floor this
   /// package declares.
+  ///
+  /// The flag is set first: once the signal is disposed, any dispatch or
+  /// in-flight fold that still runs must see it and stay off the dead signal.
   Method _disposeMethod() => Method(
     (m) => m
       ..name = 'dispose'
       ..annotations.add(refer('override'))
       ..returns = refer('void')
-      ..body = const Code('_state.dispose();'),
+      ..body = const Code('_disposed = true;\n_state.dispose();'),
   );
 
   Method _intentHandler(VpcIntent intent) => Method(
