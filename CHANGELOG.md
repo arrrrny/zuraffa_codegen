@@ -1,3 +1,24 @@
+## Unreleased
+
+### Added
+
+- **`zfa audit`** (zuraffa_codegen#868): the canonical app gate. It runs the
+  `zfa doctor` checks (proof chain, three-layer skew, v7 migration scan, CI
+  health) and, with `--app <path>`, the consumer-application
+  architecture/codegen hygiene pass (`ZFA015`–`ZFA018`, `ZFA020`). Exit codes
+  are doctor's, so an agent parses one protocol.
+
+### Changed
+
+- **The app-side X-Ray emitter is decomposed** (zuraffa_codegen#868):
+  `lib/src/app/xray_seam_factory.dart` (2,650 lines) is split into focused
+  emitters (`xray_probe_emitter.dart`,
+  `xray_extension_registrar_emitter.dart`, `xray_state_emitter.dart`,
+  `xray_test_client_emitter.dart`, `xray_test_suite_emitter.dart`,
+  `xray_test_fixtures.dart`, `xray_wire_helpers.dart`), each under the
+  600-line module-size ceiling and each with its own paired suite. The
+  emitted X-Ray seam, test client and E2E suite are byte-identical.
+
 ## [8.0.0-dev.45] - 2026-12-17
 
 ### Changed

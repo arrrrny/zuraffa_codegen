@@ -1,6 +1,10 @@
 part of 'xray_seam_factory.dart';
 
-extension _XraySeamTestClientEmitters on XraySeamFactory {
+extension XrayTestClientEmitter on XraySeamFactory {
+  // ---------------------------------------------------------------------------
+  // lib/src/xray/xray_test_client.dart
+  // ---------------------------------------------------------------------------
+
   String _testClient(String appName, String coreVersion) => _emit(
     appName,
     coreVersion,
@@ -461,8 +465,4 @@ extension _XraySeamTestClientEmitters on XraySeamFactory {
         'return decoded;',
       );
   });
-
-  // ---------------------------------------------------------------------------
-  // test/xray/zfa_xray_test.dart
-  // ---------------------------------------------------------------------------
 }

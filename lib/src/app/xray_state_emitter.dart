@@ -1,65 +1,6 @@
 part of 'xray_seam_factory.dart';
 
-extension _XraySeamModelEmitters on XraySeamFactory {
-  String _header(String appName, String coreVersion) =>
-      '${XraySeamFactory.generatedHeader}\n'
-      '// proof.v2 | package:$appName | layer:3 | '
-      'source:zuraffa_core@$coreVersion';
-
-  String _emit(String appName, String coreVersion, Library spec) =>
-      '${_header(appName, coreVersion)}\n\n'
-      '${CodeBuilderFactory.emit(spec)}';
-
-  // ---------------------------------------------------------------------------
-  // lib/src/xray/zfa_xray.dart
-  // ---------------------------------------------------------------------------
-
-  String _seam(String appName, String coreVersion) => _emit(
-    appName,
-    coreVersion,
-    Library((lib) {
-      lib
-        ..directives.addAll([
-          Directive.import('dart:async'),
-          Directive.import('dart:convert'),
-          Directive.import('dart:developer', as: 'developer'),
-          Directive.import('package:zuraffa/zuraffa.dart'),
-        ])
-        ..body.addAll([
-          _uiHookClass(),
-          _intentBindingClass(),
-          _streamBindingClass(),
-          _prefixConstant(),
-          _streamStateClass(),
-          _stateClass(),
-          _stateField(),
-          _extensionsRegisteredField(),
-          _install(),
-          _uninstall(),
-          _registerHook(),
-          _clearHook(),
-          _describeProbe(),
-          _queryProbe(),
-          _matchesHelper(),
-          _orderedHelper(),
-          _compareRecordsHelper(),
-          _compareValuesHelper(),
-          _dispatchProbe(),
-          _treeProbe(),
-          _diffProbe(),
-          _openStreamProbe(),
-          _pollStreamProbe(),
-          _cancelStreamProbe(),
-          _navigateProbe(),
-          _requireState(),
-          _decodeRequest(),
-          _stringField(),
-          _failureHelper(),
-          _guardHelper(),
-        ]);
-    }),
-  );
-
+extension XrayStateEmitter on XraySeamFactory {
   Class _uiHookClass() => Class((c) {
     c
       ..name = 'ZfaXrayUiHook'

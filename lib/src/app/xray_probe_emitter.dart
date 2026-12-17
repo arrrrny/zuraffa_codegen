@@ -1,6 +1,159 @@
 part of 'xray_seam_factory.dart';
 
-extension _XraySeamProbeEmitters on XraySeamFactory {
+extension XrayProbeEmitter on XraySeamFactory {
+  Method _describeProbe() => Method((m) {
+    m
+      ..name = 'zfaXrayDescribeJson'
+      ..returns = refer('String')
+      ..docs.add(
+        '/// What the running app exposes right now: registered store types,\n'
+        '/// intent names, streams, the current route and whether a UI hook is\n'
+        '/// attached.',
+      )
+      ..body = Code(
+        'return _guard(() {\n'
+        '  final state = _requireState();\n'
+        '  final intentNames = state.intents.keys.toList()..sort();\n'
+        '  final streamNames = state.streams.keys.toList()..sort();\n'
+        '  return <String, Object?>{\n'
+        "    'route': state.navigation.currentState.location,\n"
+        "    'path': state.navigation.currentState.path,\n"
+        "    'storeTypes': state.store.registry.typeNames,\n"
+        "    'intents': intentNames,\n"
+        "    'streams': streamNames,\n"
+        "    'ui': state.ui != null,\n"
+        "    'lastDispatchFailure': state.lastDispatchFailure,\n"
+        '  };\n'
+        '});',
+      );
+  });
+
+  Method _queryProbe() => Method((m) {
+    m
+      ..name = 'zfaXrayQueryStoreJson'
+      ..returns = refer('String')
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'requestJson'
+            ..type = refer('String'),
+        ),
+      )
+      ..docs.add(
+        '/// The LIVE store records a typed wire query selects.\n'
+        '///\n'
+        '/// The request is the kernel\'s own wire vocabulary\n'
+        '/// (`{"store":"Product","where":[{"field":"/price","op":"lt",'
+        '"value":100}],"orderBy":[{"field":"/price","descending":true}],'
+        '"limit":10,"offset":0}`); the answer is\n'
+        '/// `{"store":…,"total":…,"records":[{"key":…,"value":{…}}]}`, each\n'
+        '/// record value being the descriptor\'s `toWire`.',
+      )
+      ..body = Code(
+        'return _guard(() {\n'
+        '  final request = _decodeRequest(requestJson);\n'
+        '  final state = _requireState();\n'
+        "  final storeName = _stringField(request, 'store');\n"
+        '  final descriptor = state.store.registry.find(storeName);\n'
+        '  if (descriptor == null) {\n'
+        '    return _failure(\n'
+        '      AppFailure.notFound(\n'
+        "        message: 'No entity descriptor is registered for \"\$storeName\"',\n"
+        "        code: 'xray.store.unknown',\n"
+        '      ),\n'
+        '    );\n'
+        '  }\n'
+        '  final predicates = <Map<String, Object?>>[];\n'
+        "  final where = request['where'];\n"
+        '  if (where != null) {\n'
+        '    if (where is! List) {\n'
+        '      return _failure(\n'
+        '        AppFailure.boundaryViolation(\n'
+        "          message: '\"where\" must be a list of predicate wires',\n"
+        '          violations: const <FieldViolation>[],\n'
+        "          code: 'xray.request.where',\n"
+        '        ),\n'
+        '      );\n'
+        '    }\n'
+        '    for (final entry in where) {\n'
+        '      if (entry is! Map<String, Object?>) {\n'
+        '        return _failure(\n'
+        '          AppFailure.boundaryViolation(\n'
+        "            message: 'every \"where\" entry must be a predicate object',\n"
+        '            violations: const <FieldViolation>[],\n'
+        "            code: 'xray.request.where',\n"
+        '          ),\n'
+        '        );\n'
+        '      }\n'
+        '      predicates.add(entry);\n'
+        '    }\n'
+        '  }\n'
+        '  final sorts = <Map<String, Object?>>[];\n'
+        "  final orderBy = request['orderBy'];\n"
+        '  if (orderBy != null) {\n'
+        '    if (orderBy is! List) {\n'
+        '      return _failure(\n'
+        '        AppFailure.boundaryViolation(\n'
+        "          message: '\"orderBy\" must be a list of sort objects',\n"
+        '          violations: const <FieldViolation>[],\n'
+        "          code: 'xray.request.orderBy',\n"
+        '        ),\n'
+        '      );\n'
+        '    }\n'
+        '    for (final entry in orderBy) {\n'
+        '      if (entry is! Map<String, Object?>) {\n'
+        '        return _failure(\n'
+        '          AppFailure.boundaryViolation(\n'
+        "            message: 'every \"orderBy\" entry must be a sort object',\n"
+        '            violations: const <FieldViolation>[],\n'
+        "            code: 'xray.request.orderBy',\n"
+        '          ),\n'
+        '        );\n'
+        '      }\n'
+        '      sorts.add(entry);\n'
+        '    }\n'
+        '  }\n'
+        '  var records = List<ZorphyEntityBase<Object?>>.of(\n'
+        '    state.store.readAll<ZorphyEntityBase<Object?>>(descriptor),\n'
+        '  );\n'
+        '  if (predicates.isNotEmpty) {\n'
+        '    records = records\n'
+        '        .where(\n'
+        '          (record) => predicates.every(\n'
+        '            (predicate) => _matches(descriptor, record, predicate),\n'
+        '          ),\n'
+        '        )\n'
+        '        .toList();\n'
+        '  }\n'
+        '  if (sorts.isNotEmpty) {\n'
+        '    records.sort(\n'
+        '      (a, b) => _compareRecords(descriptor, a, b, sorts),\n'
+        '    );\n'
+        '  }\n'
+        "  final offset = request['offset'];\n"
+        "  final limit = request['limit'];\n"
+        '  final start = offset is int && offset > 0 ? offset : 0;\n'
+        '  final end = limit is int && limit >= 0\n'
+        '      ? (start + limit > records.length ? records.length : start + limit)\n'
+        '      : records.length;\n'
+        '  final window = start >= records.length\n'
+        '      ? const <ZorphyEntityBase<Object?>>[]\n'
+        '      : records.sublist(start, end);\n'
+        '  return <String, Object?>{\n'
+        "    'store': storeName,\n"
+        "    'total': records.length,\n"
+        "    'records': <Map<String, Object?>>[\n"
+        '      for (final record in window)\n'
+        '        <String, Object?>{\n'
+        "          'key': descriptor.zfaPrincipalKeyOf(record),\n"
+        "          'value': descriptor.toWire(record),\n"
+        '        },\n'
+        '    ],\n'
+        '  };\n'
+        '});',
+      );
+  });
+
   Method _dispatchProbe() => Method((m) {
     m
       ..name = 'zfaXrayDispatchIntentJson'
@@ -336,142 +489,4 @@ extension _XraySeamProbeEmitters on XraySeamFactory {
         '}',
       );
   });
-
-  Method _requireState() => Method((m) {
-    m
-      ..name = '_requireState'
-      ..returns = refer('_ZfaXrayState')
-      ..docs.add(
-        '/// The installed state, or the structured failure saying why.',
-      )
-      ..body = Code(
-        'final state = _state;\n'
-        'if (state == null) {\n'
-        '  throw AppFailure.policyDenied(\n'
-        "    message: 'The X-Ray seam is not installed in this app',\n"
-        "    code: 'xray.not-installed',\n"
-        '  );\n'
-        '}\n'
-        'return state;',
-      );
-  });
-
-  Method _decodeRequest() => Method((m) {
-    m
-      ..name = '_decodeRequest'
-      ..returns = refer('Map<String, Object?>')
-      ..requiredParameters.add(
-        Parameter(
-          (p) => p
-            ..name = 'requestJson'
-            ..type = refer('String'),
-        ),
-      )
-      ..docs.add(
-        '/// The request object, with a loud rejection for anything else.',
-      )
-      ..body = Code(
-        'final Object? decoded;\n'
-        'try {\n'
-        '  decoded = jsonDecode(requestJson);\n'
-        '} on FormatException catch (error) {\n'
-        '  throw AppFailure.boundaryViolation(\n'
-        "    message: 'The X-Ray request is not JSON: \${error.message}',\n"
-        '    violations: const <FieldViolation>[],\n'
-        "    code: 'xray.request.invalid',\n"
-        '  );\n'
-        '}\n'
-        'if (decoded is! Map<String, Object?>) {\n'
-        '  throw AppFailure.boundaryViolation(\n'
-        "    message: 'The X-Ray request must be a JSON object',\n"
-        '    violations: const <FieldViolation>[],\n'
-        "    code: 'xray.request.invalid',\n"
-        '  );\n'
-        '}\n'
-        'return decoded;',
-      );
-  });
-
-  Method _stringField() => Method((m) {
-    m
-      ..name = '_stringField'
-      ..returns = refer('String')
-      ..requiredParameters.addAll([
-        Parameter(
-          (p) => p
-            ..name = 'request'
-            ..type = refer('Map<String, Object?>'),
-        ),
-        Parameter(
-          (p) => p
-            ..name = 'key'
-            ..type = refer('String'),
-        ),
-      ])
-      ..docs.add('/// The non-empty string [key] of [request].')
-      ..body = Code(
-        'final value = request[key];\n'
-        'if (value is! String || value.trim().isEmpty) {\n'
-        '  throw AppFailure.boundaryViolation(\n'
-        "    message: 'The X-Ray request needs a string \"\$key\"',\n"
-        '    violations: const <FieldViolation>[],\n'
-        "    code: 'xray.request.field',\n"
-        '  );\n'
-        '}\n'
-        'return value.trim();',
-      );
-  });
-
-  Method _failureHelper() => Method((m) {
-    m
-      ..name = '_failure'
-      ..returns = refer('Map<String, Object?>')
-      ..requiredParameters.add(
-        Parameter(
-          (p) => p
-            ..name = 'failure'
-            ..type = refer('AppFailure'),
-        ),
-      )
-      ..docs.add('/// The structured payload every failure answers with.')
-      ..body = Code("return <String, Object?>{'failure': failure.toWire()};");
-  });
-
-  Method _guardHelper() => Method((m) {
-    m
-      ..name = '_guard'
-      ..returns = refer('String')
-      ..requiredParameters.add(
-        Parameter(
-          (p) => p
-            ..name = 'body'
-            ..type = refer('Map<String, Object?> Function()'),
-        ),
-      )
-      ..docs.add(
-        '/// Runs [body] and answers JSON: its object, or the structured\n'
-        '/// failure it raised. Every escape is rendered here, so a probe never\n'
-        '/// throws across the VM-service boundary.',
-      )
-      ..body = Code(
-        'try {\n'
-        '  return jsonEncode(body());\n'
-        '} on AppFailure catch (failure) {\n'
-        '  return jsonEncode(_failure(failure));\n'
-        '} on Object catch (error) {\n'
-        '  return jsonEncode(\n'
-        '    _failure(\n'
-        '      AppFailure.unexpected(\n'
-        "        message: '\$error',\n"
-        "        code: 'xray.internal',\n"
-        '      ),\n'
-        '    ),\n'
-        '  );\n'
-        '}',
-      );
-  });
-
-  // ---------------------------------------------------------------------------
-  // lib/src/xray/xray_test_client.dart
-  // ---------------------------------------------------------------------------
 }

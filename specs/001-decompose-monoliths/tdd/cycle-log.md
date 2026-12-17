@@ -80,3 +80,80 @@ then the move, then the baseline banking.
   behavior (an absent phase `call` stays null at parse time).
 - Refactor: baseline entry removed, budget 9,616 → 8,505. Six parts join the
   exemption registry, `mutationBacklogBudget` 51 → 57.
+
+## U7 · testing_factory.dart (test-first)
+
+- Pin: `test/self_host/testing_factory_test.dart` green before the move (10
+  passed).
+- RED (driver): 2,049 lines at a 500 ceiling.
+- GREEN: five extension parts (`emit` 193 public, world 276, faults 426,
+  faulted 262, refresh cycle 462); parent 2,049 → 455. Suite 16 green with the
+  five new paired tests.
+- Refactor: baseline entry removed, budget 8,505 → 7,056; parts join
+  `mutation-scope-di-bootstrap.xml` beside the parent.
+
+## U8 · browser_rpc_plugin.dart (test-first)
+
+- Pin: `test/plugins/browser_rpc` green before the move (17 passed).
+- RED (driver): 2,072 lines at a 500 ceiling.
+- GREEN: five parts (client 374, contract 245, catalog 278, runtime 344,
+  contract suite 414); parent 2,072 → 438. Suite 22 green with five new paired
+  tests.
+- Refactor: baseline entry removed, budget 7,056 → 5,584; parts join
+  `mutation-scope.xml`.
+
+## U9 · di_bootstrap_factory.dart (test-first)
+
+- Pin: four DI/bootstrap suites green before the move (69 passed).
+- RED (driver): 2,341 lines at a 500 ceiling.
+- GREEN: five parts (core 404, lifecycle 378, run 466, runtime 374, container
+  394); parent 2,341 → 347. The `zorphy` part stays generated. Suite 69 green.
+- Refactor: baseline entry removed, budget 5,584 → 3,843; parts join
+  `mutation-scope-di-bootstrap.xml` beside the parent.
+
+## U10 · durable_storage_factory.dart (test-first)
+
+- Pin: `durable_storage_factory_test` + `durable_emitters_compiles_clean_test`
+  green before the move (21 passed).
+- RED (driver): 2,393 lines at a 500 ceiling.
+- GREEN: six parts (class 425, task 348, journal 349, engine 494, rewrite 425,
+  container 244); parent 2,393 → 132. Public statics (`importUris`,
+  `importUrisFor`) stay on the class. Suite 21 green.
+- Refactor: baseline entry removed, budget 3,843 → 2,050; parts join
+  `mutation-scope-di-bootstrap.xml`.
+
+## U11 · xray_seam_factory.dart (test-first)
+
+- Pin: `test/app/xray_seam_factory_test.dart` green before the move (16
+  passed).
+- RED (driver): 2,650 lines at a 500 ceiling.
+- GREEN: first split into six parts (model, install, query, probe, test client,
+  test suite); parent 2,650 → 451.
+- Merge resolution: `origin/master` had split the same monolith itself
+  (zuraffa_codegen#868: eight parts, parent 504). The upstream split is
+  authoritative and was adopted; this branch's duplicate parts and their tests
+  were dropped. The merged parent was 504 lines at the 500 ceiling, so
+  `_header` / `_emit` moved into `xray_wire_helpers.dart`
+  (`XraySeamFactory.generatedHeader` qualified — a static member of the
+  extended type does not resolve unqualified from an extension): parent
+  **504 → 495**, part 358 → 367. X-Ray suites 38 green.
+- Refactor: baseline entry removed, budget 2,050 → 0 (baseline empty); the
+  exemption registry keeps master's eight X-Ray entries (43 → 77 entries
+  across both changes), `mutationBacklogBudget` 46 → 77 (51 on master, +26
+  parts of already-exempt monoliths from this branch; only exempt parents add
+  entries, the manifest-backed parts do not).
+
+## U12 · the nineteen modules between 501 and 597 lines (test-first)
+
+- RED (driver): each file over 500 while the ceiling was still 600.
+- GREEN: one part per file, every parent ≤ 498: graphql document/reader, SDL
+  parser/raw defs, operation emitter/dart types, MCP server/catalog, app hygiene
+  auditor/support, runtime factory/spec helpers, proof chain runner/models, the
+  bootstrap AST emitter and durable use-case factory tails, route and entity
+  plugin helpers, app manifest parsing, Flutter shortcut bridges, durable DDA
+  readers, file WAL rows methods, persistence adapter CAS and write emitters,
+  the v7→v8 codemod runner, and the app composition smoke emitter.
+- Paired test per part (19 new files), all green; the parts join their
+  parent's manifest.
+- Refactor: **ceiling lowered 600 → 500** with an **empty** baseline and a
+  **zero** backlog budget.

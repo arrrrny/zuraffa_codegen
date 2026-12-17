@@ -28,12 +28,13 @@ library;
 import 'package:code_builder/code_builder.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
-part 'xray_seam_model_emitters.dart';
-part 'xray_seam_install_emitters.dart';
-part 'xray_seam_query_emitters.dart';
-part 'xray_seam_probe_emitters.dart';
-part 'xray_seam_test_client_emitters.dart';
-part 'xray_seam_test_suite_emitters.dart';
+part 'xray_wire_helpers.dart';
+part 'xray_probe_emitter.dart';
+part 'xray_extension_registrar_emitter.dart';
+part 'xray_state_emitter.dart';
+part 'xray_test_client_emitter.dart';
+part 'xray_test_suite_emitter.dart';
+part 'xray_test_fixtures.dart';
 
 /// One generated X-Ray probe and everything derived from it.
 typedef _Probe = ({
@@ -82,6 +83,56 @@ final class XraySeamFactory {
         FileOperation.create(path: path, content: files[path]!),
     ];
   }
+
+  // ---------------------------------------------------------------------------
+  // lib/src/xray/zfa_xray.dart
+  // ---------------------------------------------------------------------------
+
+  String _seam(String appName, String coreVersion) => _emit(
+    appName,
+    coreVersion,
+    Library((lib) {
+      lib
+        ..directives.addAll([
+          Directive.import('dart:async'),
+          Directive.import('dart:convert'),
+          Directive.import('dart:developer', as: 'developer'),
+          Directive.import('package:zuraffa/zuraffa.dart'),
+        ])
+        ..body.addAll([
+          _uiHookClass(),
+          _intentBindingClass(),
+          _streamBindingClass(),
+          _prefixConstant(),
+          _streamStateClass(),
+          _stateClass(),
+          _stateField(),
+          _extensionsRegisteredField(),
+          _install(),
+          _uninstall(),
+          _registerHook(),
+          _clearHook(),
+          _describeProbe(),
+          _queryProbe(),
+          _matchesHelper(),
+          _orderedHelper(),
+          _compareRecordsHelper(),
+          _compareValuesHelper(),
+          _dispatchProbe(),
+          _treeProbe(),
+          _diffProbe(),
+          _openStreamProbe(),
+          _pollStreamProbe(),
+          _cancelStreamProbe(),
+          _navigateProbe(),
+          _requireState(),
+          _decodeRequest(),
+          _stringField(),
+          _failureHelper(),
+          _guardHelper(),
+        ]);
+    }),
+  );
 
   /// Every generated probe, ONCE: the `XrayProbeSet` constant naming it, the
   /// `ext.zuraffa.*` extension exposing it, the seam function answering it,
@@ -160,13 +211,6 @@ final class XraySeamFactory {
   static List<(String, String)> get _extensions => [
     for (final probe in _probes) (probe.extension, _answer(probe)),
   ];
-
-  /// The expression answering [probe]'s registered extension.
-  static String _answer(_Probe probe) {
-    final request = probe.request ? "parameters['request'] ?? '{}'" : '';
-    final awaited = probe.awaited ? 'await ' : '';
-    return '$awaited${probe.function}($request)';
-  }
 
   /// Replaced with the app's package name in the emitted suite: the raw
   /// suite keeps every Dart `$` literal, so the name travels as a token.

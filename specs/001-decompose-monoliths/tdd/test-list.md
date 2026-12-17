@@ -4,7 +4,7 @@ loop: inside-out
 profile: .specify/memory/tdd-profile.md
 spec_criteria: 4
 planned_at: d1f250a
-updated_at: d1f250a
+updated_at: 5809c51
 suite_baseline: green
 ---
 
@@ -17,9 +17,9 @@ file at the 500-line ceiling.
 
 ## Acceptance behaviors
 
-- [ ] **A1** the module-size gate enforces a 500-line ceiling with an empty
+- [x] **A1** the module-size gate enforces a 500-line ceiling with an empty
   baseline and a zero backlog budget.
-- [ ] **A2** every split source is paired with an asserting test and registered
+- [x] **A2** every split source is paired with an asserting test and registered
   in a mutation manifest.
 - [ ] **A3** the analyzer and the full suite are green.
 - [ ] **A4** issue #749's decompose line is ticked with evidence.
@@ -34,12 +34,12 @@ file at the 500-line ceiling.
 | U4 | `tdd_verify.dart` 960 → ≤500 | `test/tdd_verify_test.dart` | DONE |
 | U5 | `boundary_hygiene_auditor.dart` 1602 → ≤500 | `test/proof/boundary_*` | DONE |
 | U6 | `plugin_from_step.dart` 1711 → ≤500 | `test/make/plugin_from_step_*` | DONE |
-| U7 | `testing_factory.dart` 2049 → ≤500 | `test/self_host/testing_*` | TODO |
-| U8 | `browser_rpc_plugin.dart` 2072 → ≤500 | `test/plugins/browser_rpc/*` | TODO |
-| U9 | `di_bootstrap_factory.dart` 2341 → ≤500 | `test/core/builder/factories/di_bootstrap*` | TODO |
-| U10 | `durable_storage_factory.dart` 2393 → ≤500 | `test/core/builder/factories/durable*` | TODO |
-| U11 | `xray_seam_factory.dart` 2650 → ≤500 | `test/app/xray_seam_factory_test.dart` | TODO |
-| U12 | the nineteen modules between 501 and 597 lines | their paired tests | TODO |
+| U7 | `testing_factory.dart` 2049 → 455 | `test/self_host/testing_factory_*` | DONE |
+| U8 | `browser_rpc_plugin.dart` 2072 → 438 | `test/plugins/browser_rpc/browser_rpc_*_emitters_test.dart` | DONE |
+| U9 | `di_bootstrap_factory.dart` 2341 → 347 | `test/core/builder/factories/di_bootstrap_*_emitters_test.dart` | DONE |
+| U10 | `durable_storage_factory.dart` 2393 → 132 | `test/core/builder/factories/durable_storage_*_emitters_test.dart` | DONE |
+| U11 | `xray_seam_factory.dart` 2650 → 495 (upstream #868 split adopted at merge; trimmed 504 → 495) | `test/app/xray_*_test.dart` | DONE |
+| U12 | the nineteen modules between 501 and 597 lines | their paired tests | DONE (19 parts, every parent ≤498) |
 
 ## Notes
 

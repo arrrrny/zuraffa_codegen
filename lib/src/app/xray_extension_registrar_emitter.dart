@@ -1,6 +1,21 @@
 part of 'xray_seam_factory.dart';
 
-extension _XraySeamInstallEmitters on XraySeamFactory {
+extension XrayExtensionRegistrarEmitter on XraySeamFactory {
+  Field _extensionsRegisteredField() => Field((f) {
+    f
+      ..name = '_extensionsRegistered'
+      ..type = refer('bool')
+      ..assignment = literalFalse.code
+      ..docs.add(
+        '/// Whether this isolate already holds the extension handlers.\n'
+        '///\n'
+        '/// The VM keeps one handler per extension for the process lifetime\n'
+        '/// (a second registration throws `ArgumentError`), so a reinstall\n'
+        '/// after `zfaXrayUninstall` must not register again. Like `_state`\n'
+        '/// it is written only inside an `assert` closure.',
+      );
+  });
+
   Method _install() => Method((m) {
     m
       ..name = 'zfaXrayInstall'
@@ -107,21 +122,6 @@ extension _XraySeamInstallEmitters on XraySeamFactory {
       );
   });
 
-  Field _extensionsRegisteredField() => Field((f) {
-    f
-      ..name = '_extensionsRegistered'
-      ..type = refer('bool')
-      ..assignment = literalFalse.code
-      ..docs.add(
-        '/// Whether this isolate already holds the extension handlers.\n'
-        '///\n'
-        '/// The VM keeps one handler per extension for the process lifetime\n'
-        '/// (a second registration throws `ArgumentError`), so a reinstall\n'
-        '/// after `zfaXrayUninstall` must not register again. Like `_state`\n'
-        '/// it is written only inside an `assert` closure.',
-      );
-  });
-
   Method _uninstall() => Method((m) {
     m
       ..name = 'zfaXrayUninstall'
@@ -181,33 +181,6 @@ extension _XraySeamInstallEmitters on XraySeamFactory {
         '  _state?.ui = null;\n'
         '  return true;\n'
         '}());',
-      );
-  });
-
-  Method _describeProbe() => Method((m) {
-    m
-      ..name = 'zfaXrayDescribeJson'
-      ..returns = refer('String')
-      ..docs.add(
-        '/// What the running app exposes right now: registered store types,\n'
-        '/// intent names, streams, the current route and whether a UI hook is\n'
-        '/// attached.',
-      )
-      ..body = Code(
-        'return _guard(() {\n'
-        '  final state = _requireState();\n'
-        '  final intentNames = state.intents.keys.toList()..sort();\n'
-        '  final streamNames = state.streams.keys.toList()..sort();\n'
-        '  return <String, Object?>{\n'
-        "    'route': state.navigation.currentState.location,\n"
-        "    'path': state.navigation.currentState.path,\n"
-        "    'storeTypes': state.store.registry.typeNames,\n"
-        "    'intents': intentNames,\n"
-        "    'streams': streamNames,\n"
-        "    'ui': state.ui != null,\n"
-        "    'lastDispatchFailure': state.lastDispatchFailure,\n"
-        '  };\n'
-        '});',
       );
   });
 }
