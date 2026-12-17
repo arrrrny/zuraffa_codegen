@@ -29,7 +29,7 @@ import '../core/builder/factories/durable_storage_factory.dart';
 import '../version.dart';
 import 'app_manifest.dart';
 import 'xray_seam_factory.dart';
-part 'app_composition_smoke_test.dart';
+part 'app_composition_smoke_emitter.dart';
 
 /// What one `zfa app` run plans.
 final class AppComposition {

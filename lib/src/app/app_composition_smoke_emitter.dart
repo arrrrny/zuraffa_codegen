@@ -29,7 +29,8 @@ extension _AppCompositionSmokeTest on AppCompositionFactory {
       StorePersistence.fileWal => 'FileWalPersistenceDescriptor',
       StorePersistence.inMemory => 'InMemoryPersistenceDescriptor',
     };
-    final cacheType = AppCompositionFactory._cachePolicy(manifest.cachePolicy).type;
+    final cacheType = AppCompositionFactory._cachePolicy(manifest.cachePolicy)
+        .type;
     final facts = [
       "  test('the composition root carries every manifest fact', () {",
       '    expect(appName, ${AppCompositionFactory._dartString(manifest.name)});',
