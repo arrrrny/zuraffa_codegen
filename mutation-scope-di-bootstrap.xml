@@ -33,6 +33,7 @@
     <file>lib/src/self_host/capability_session_store_members.dart</file>
     <file>lib/src/self_host/flutter_bridge_data.dart</file>
     <file>lib/src/self_host/flutter_bridge_forms.dart</file>
+    <file>lib/src/self_host/flutter_bridge_shortcuts.dart</file>
     <file>lib/src/self_host/flutter_bridge_platform.dart</file>
     <file>lib/src/self_host/flutter_bridge_resilience.dart</file>
     <file>lib/src/self_host/flutter_bridge_runtime.dart</file>

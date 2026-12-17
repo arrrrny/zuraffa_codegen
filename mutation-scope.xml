@@ -27,6 +27,7 @@
   <files>
     <file>lib/src/app/app_composition_factory.dart</file>
     <file>lib/src/app/app_manifest.dart</file>
+    <file>lib/src/app/app_manifest_parsing.dart</file>
     <file>lib/src/app/pubspec_merge.dart</file>
     <file>lib/src/app/zfa_json.dart</file>
     <file>lib/src/ci/ci_scaffold.dart</file>
