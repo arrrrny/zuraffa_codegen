@@ -11,8 +11,11 @@ void main() {
       );
 
       expect(source, contains('class _ProcessOwner'));
-      expect(source, contains('_readBootId'));
-      expect(source, contains('_cachedBootId'));
+      expect(
+        source,
+        contains('ownerId ?? ProcessIdempotencyOwnerProvider().ownerId'),
+      );
+      expect(source, isNot(contains('_cachedBootId')));
     });
   });
 }
