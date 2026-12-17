@@ -55,3 +55,17 @@ then the move, then the baseline banking.
   `mutation-scope-exempt.txt` beside the parent (same unswept code, now four
   files), so `mutationBacklogBudget` moves 43 → 46 with the PR's stated reason:
   entry count is a proxy, and the unswept line count fell by 785.
+
+## U5 · boundary_hygiene_auditor.dart (test-first)
+
+- Pin: `dart test test/proof` green before the move (354 passed).
+- RED (driver): 1,602 lines at a 500 ceiling.
+- First run after the move: `proof_rules_doc_test` failed because it scanned
+  only the parent file for `BoundaryRule.contractSkew` raise sites. Fixed the
+  test, not the code: it now reads the parent plus every declared `part`.
+- GREEN: parts `boundary_rules.dart` (212), `boundary_audit_entry_points.dart`
+  (265), `boundary_tree_audit.dart` (314), `boundary_class_audit.dart` (314),
+  `boundary_visitors.dart` (400); parent 1,602 → 113. Proof suite 354 green.
+- Paired tests: 5 new files, 28 assertions, all green.
+- Refactor: baseline entry removed, budget 9,616. Five parts join the
+  exemption registry beside the parent, `mutationBacklogBudget` 46 → 51.

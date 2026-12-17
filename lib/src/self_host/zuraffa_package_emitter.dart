@@ -56,7 +56,7 @@ import 'package:zuraffa_codegen/src/self_host/testing_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/zfa_layer_spec.dart' as codegen;
 
 part 'zuraffa_package_pubspec.dart';
-part 'zuraffa_package_smoke_test.dart';
+part 'zuraffa_package_smoke_emitter.dart';
 
 /// Emits the `zuraffa` Layer 3 package from a [Manifest].
 final class ZuraffaPackageEmitter {
