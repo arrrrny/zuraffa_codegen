@@ -155,6 +155,8 @@ void main() {
         expect(response['id'], isNull);
         final error = response['error'] as Map<String, Object?>;
         expect(error['code'], -32600);
+        // Pinned verbatim: the message names the revision that removed
+        // batching, so a mutant of that token (`2025+06-18`) must not pass.
         expect(
           error['message'],
           'invalid request: this server does not accept a JSON-RPC batch '
