@@ -68,6 +68,11 @@
     <file>lib/src/self_host/sync_report_emitters.dart</file>
     <file>lib/src/self_host/sync_factory.dart</file>
     <file>lib/src/self_host/testing_factory.dart</file>
+    <file>lib/src/self_host/testing_factory_emit.dart</file>
+    <file>lib/src/self_host/testing_factory_faulted.dart</file>
+    <file>lib/src/self_host/testing_factory_faults.dart</file>
+    <file>lib/src/self_host/testing_factory_refresh_cycle.dart</file>
+    <file>lib/src/self_host/testing_factory_world.dart</file>
     <file>lib/src/self_host/zfa_layer_spec.dart</file>
     <file>lib/src/self_host/zuraffa_flutter_package_emitter.dart</file>
     <file>lib/src/self_host/zuraffa_package_emitter.dart</file>
