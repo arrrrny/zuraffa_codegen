@@ -16,7 +16,14 @@
 # artifact). Removing a line means adding that file to the manifest that owns
 # its tree, and then killing every survivor it brings in.
 #
-lib/src/app/xray_seam_factory.dart	widening backlog: emitted X-Ray seam pinned by test/app/xray_seam_factory_test.dart and the app compiles-clean gate, unswept until its mutants are measured (#757)
+lib/src/app/xray_extension_registrar_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_extension_registrar_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
+lib/src/app/xray_probe_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_probe_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
+lib/src/app/xray_seam_factory.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_seam_factory_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
+lib/src/app/xray_state_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_state_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
+lib/src/app/xray_test_client_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_test_client_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
+lib/src/app/xray_test_fixtures.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_test_fixtures_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
+lib/src/app/xray_test_suite_emitter.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_test_suite_emitter_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
+lib/src/app/xray_wire_helpers.dart	widening backlog: the X-Ray seam emitters are pinned by test/app/xray_wire_helpers_test.dart and the app compiles-clean gate, unswept until a cheaper grading command exists (#757, split by #868)
 lib/src/cli/binary_staleness.dart	widening backlog: 38 measured mutants, unswept until they are killed (#184)
 lib/src/cli/cli_runner.dart	widening backlog: 64 measured mutants, unswept until they are killed (#184)
 lib/src/cli/entity_command.dart	widening backlog: 72 measured mutants, unswept until they are killed (#184)
@@ -28,6 +35,7 @@ lib/src/cli/tdd_command.dart	widening backlog: 58 measured mutants, unswept unti
 lib/src/cli/verify_command.dart	widening backlog: 39 measured mutants, unswept until they are killed (#184)
 lib/src/cli/version_command.dart	widening backlog: 52 measured mutants, unswept until they are killed (#184)
 lib/src/cli/zfa_executable.dart	widening backlog: 73 measured mutants, unswept until they are killed (#184)
+lib/src/commands/audit_command.dart	widening backlog: the audit command is pinned by test/commands/audit_command_test.dart and delegates to the doctor checks, unswept until its mutants are measured (#868)
 lib/src/commands/doctor_command.dart	widening backlog: 25 measured mutants, unswept until they are killed (#184)
 lib/src/commands/proof_command.dart	widening backlog: 35 measured mutants, unswept until they are killed (#184)
 lib/src/commands/self_host_command.dart	widening backlog: 116 measured mutants, unswept until they are killed (#184)
