@@ -178,13 +178,54 @@ void main() {
               outputType: 'NavigationState',
               serviceField: '_webViewPlatformPort',
               executeMethod: 'readNavigationState',
-              arguments: ['stepInput.url'],
+              arguments: [PhaseArgument('stepInput.url')],
             ),
           ],
         ),
       );
       expect(out, contains('intent.url'));
       expect(out, isNot(contains('stepInput')));
+    });
+
+    test('mapped phase arguments wire a repository by parameter name', () {
+      // zuraffa_codegen#947: `{from, to}` names the callee's parameter, so the
+      // generated contract's own parameter order decides the positional call.
+      final out = emit(
+        UseCaseFactory.useCase(
+          name: 'GetStoreProduct',
+          outputType: 'StoreProduct',
+          intentType: 'GetStoreProductIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['StoreProductRepository'],
+          phases: const [
+            DurablePhase(
+              name: 'get',
+              inputType: 'GetStoreProductIntent',
+              outputType: 'StoreProduct',
+              serviceField: '_storeProductRepository',
+              executeMethod: 'patch',
+              arguments: [
+                PhaseArgument.mapped(
+                  expression: 'stepInput.delta',
+                  parameter: 'delta',
+                ),
+                PhaseArgument.mapped(
+                  expression: 'stepInput.id',
+                  parameter: 'id',
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      expect(
+        out,
+        matches(
+          RegExp(
+            r'_storeProductRepository\.patch\(\s*intent\.id,\s*intent\.delta,',
+          ),
+        ),
+      );
     });
 
     test('a multi-phase ephemeral use case fails with a typed diagnostic', () {
@@ -409,13 +450,56 @@ void main() {
               outputType: 'PoolTask',
               serviceField: 'repository',
               executeMethod: 'getById',
-              arguments: ['stepInput.ownerId'],
+              arguments: [PhaseArgument('stepInput.ownerId')],
             ),
           ],
         ),
       );
       expect(out, contains('repository.getById('));
       expect(out, contains('stepInput.ownerId,'));
+      expect(out, contains('runtime.context,'));
+    });
+
+    test('mapped phase arguments order a repository call by its contract', () {
+      // zuraffa_codegen#947: the operator names parameters, the contract
+      // orders them.
+      final out = emit(
+        UseCaseFactory.durableUseCase(
+          name: 'AdjustStock',
+          inputType: 'AdjustStockIntent',
+          outputType: 'Stock',
+          version: 1,
+          identityFields: const ['id'],
+          dependencies: const ['InventoryRepository'],
+          phases: const [
+            DurablePhase(
+              name: 'adjust',
+              inputType: 'AdjustStockIntent',
+              outputType: 'Stock',
+              serviceField: 'inventoryRepository',
+              executeMethod: 'patch',
+              arguments: [
+                PhaseArgument.mapped(
+                  expression: 'stepInput.delta',
+                  parameter: 'delta',
+                ),
+                PhaseArgument.mapped(
+                  expression: 'stepInput.sku',
+                  parameter: 'id',
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      expect(
+        out,
+        matches(
+          RegExp(
+            r'inventoryRepository\.patch\(\s*stepInput\.sku,\s*stepInput\.delta,',
+          ),
+        ),
+      );
       expect(out, contains('runtime.context,'));
     });
 
