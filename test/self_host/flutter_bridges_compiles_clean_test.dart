@@ -95,15 +95,15 @@ void main() {
       file.writeAsStringSync(op.content!);
     }
 
-    // The consumer's analysis_options enables these rules (zuraffa_flutter
-    // #856): a plain `dart analyze` never reports them, so the gate would stay
-    // green while the emitted tree reds `flutter analyze --fatal-infos`.
+    // The consumer's OWN analysis_options, verbatim from
+    // arrrrny/zuraffa_flutter (issue #871): its lint rule set is what
+    // `flutter analyze --fatal-infos` grades the facade with, and this
+    // package's own options never enable most of those rules. Without it the
+    // gate proves the emitted tree compiles, never that it is lint-clean under
+    // the rules the consumer actually runs.
     File('${app.path}/analysis_options.yaml').writeAsStringSync(
-      'linter:\n'
-      '  rules:\n'
-      '    - avoid_init_to_null\n'
-      '    - strict_top_level_inference\n'
-      '    - type_init_formals\n',
+      File('test/self_host/fixtures/zuraffa_flutter_analysis_options.yaml')
+          .readAsStringSync(),
     );
 
     final pubCache = Platform.environment['PUB_CACHE'];
