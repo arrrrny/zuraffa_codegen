@@ -49,6 +49,7 @@ bool _bridgeTestUsesWidgets(String widget) => const {
   'ZuraffaAppRunner',
   'ZfaMarketScope',
   'ZfaConnectivityBanner',
+  'ZfaComputeBuilder',
 }.contains(widget);
 
 /// The mount test for [widget], or an empty string when it has none.
@@ -192,6 +193,73 @@ testWidgets('ZfaMarketScope exposes its market to the subtree', (tester) async {
     ),
   );
   expect(find.text('US'), findsOneWidget);
+});
+''',
+  'ZfaComputeBuilder' =>
+    '''
+testWidgets('ZfaComputeBuilder reruns when its input changes', (tester) async {
+  Widget app(int input, int Function(int) work) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: ZfaComputeBuilder<int, int>(
+      pool: const InlineComputePool(),
+      input: input,
+      work: work,
+      builder: (context, snapshot) =>
+          Text('\${snapshot.data?.valueOrNull ?? 'pending'}'),
+    ),
+  );
+  int Function(int) work = (value) => value * 2;
+  await tester.pumpWidget(app(1, work));
+  await tester.pumpAndSettle();
+  expect(find.text('2'), findsOneWidget);
+  await tester.pumpWidget(app(2, work));
+  await tester.pumpAndSettle();
+  expect(find.text('4'), findsOneWidget);
+});
+
+testWidgets('ZfaComputeBuilder reruns when its work closure changes', (
+  tester,
+) async {
+  Widget app(int Function(int) work) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: ZfaComputeBuilder<int, int>(
+      pool: const InlineComputePool(),
+      input: 1,
+      work: work,
+      builder: (context, snapshot) =>
+          Text('\${snapshot.data?.valueOrNull ?? 'pending'}'),
+    ),
+  );
+  await tester.pumpWidget(app((value) => value * 2));
+  await tester.pumpAndSettle();
+  expect(find.text('2'), findsOneWidget);
+  await tester.pumpWidget(app((value) => value * 3));
+  await tester.pumpAndSettle();
+  expect(find.text('3'), findsOneWidget);
+});
+
+testWidgets('ZfaComputeBuilder does not rerun identical work', (tester) async {
+  var runs = 0;
+  int Function(int) work = (value) {
+    runs++;
+    return value * 2;
+  };
+  Widget app() => Directionality(
+    textDirection: TextDirection.ltr,
+    child: ZfaComputeBuilder<int, int>(
+      pool: const InlineComputePool(),
+      input: 1,
+      work: work,
+      builder: (context, snapshot) =>
+          Text('\${snapshot.data?.valueOrNull ?? 'pending'}'),
+    ),
+  );
+  await tester.pumpWidget(app());
+  await tester.pumpAndSettle();
+  expect(runs, 1);
+  await tester.pumpWidget(app());
+  await tester.pumpAndSettle();
+  expect(runs, 1);
 });
 ''',
   'ZfaConnectivityBanner' =>

@@ -1,0 +1,244 @@
+part of 'durable_storage_factory.dart';
+
+extension _DurableStorageContainerEmitters on DurableStorageFactory {
+  Method _journalOrderedMethod() => Method(
+    (m) => m
+      ..name = '_journalOrdered'
+      ..returns = refer('List<ZfaWalRecord>')
+      ..body = Code('''
+final records = _journal.values.toList()
+  ..sort((a, b) => a.sequence.compareTo(b.sequence));
+return records;
+'''),
+  );
+
+  Method _checkpointKeyMethod() => Method(
+    (m) => m
+      ..name = '_checkpointKey'
+      ..returns = refer('String')
+      ..static = true
+      ..requiredParameters.addAll([
+        _param('taskId', 'String'),
+        _param('phaseIndex', 'int'),
+      ])
+      ..body = Code("return '\$taskId|\$phaseIndex';"),
+  );
+
+  // ---------------------------------------------------------------------------
+  // Process-wide single-owner arbiter
+  // ---------------------------------------------------------------------------
+
+  /// The process-wide single-owner arbiter for [file]'s lock file.
+  ///
+  /// The OS record lock alone is not a single-owner fence. On POSIX it is an
+  /// advisory `fcntl` lock: per-PROCESS, so every isolate of this process
+  /// passes it, and closing ANY handle to the file drops it for the whole
+  /// process. A bound loopback socket is exclusive even inside one process,
+  /// is released by the OS when the process dies (no stale-lock cleanup), and
+  /// its port is an identity every isolate can probe.
+  ///
+  /// The claim is a token file named `<lock>.owner.<port>` beside the
+  /// persistent lock file: the lock file stays, so different processes still
+  /// contend on the same inode. A token whose port no longer answers is a
+  /// crashed holder's and is reclaimed by the exact name that was probed, so
+  /// a live claimant can never be mistaken for a dead one.
+  Method _acquireOwnerMethod(String className) => Method(
+    (m) => m
+      ..name = '_acquireOwner'
+      ..static = true
+      ..returns = refer('Future<ServerSocket>')
+      ..modifier = MethodModifier.async
+      ..requiredParameters.add(_param('file', 'File'))
+      ..docs.addAll([
+        '/// Claims the process-wide single-owner fence for [file] and',
+        '/// returns the socket that holds it.',
+        '///',
+        '/// Refused with `storage.lock_held` when another isolate or',
+        '/// process owns the store; the token of a crashed holder is',
+        '/// reclaimed instead.',
+      ])
+      ..body = Code('''
+final lockFile = File('\${file.path}.lock');
+// The identity of the lock is the file, not the spelling of its path:
+// File.absolute does not normalize, so './store.db' and 'store.db' would
+// mint two different token prefixes. One canonical spelling keeps every
+// claimant, probe and release on the same token.
+final lockPath = lockFile.absolute.uri.normalizePath().toFilePath();
+final tokenPrefix = '\$lockPath.owner.';
+for (var attempt = 0; attempt < 8; attempt++) {
+  final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  // The owner must answer probes: a full backlog would refuse a connect and
+  // make a live claim look dead. The answer carries the lock path, so a probe
+  // can tell a claimant from an unrelated listener that reused the port of a
+  // crashed holder: a bare connect proves a listener, not a claimant.
+  socket.listen((client) {
+    client.write(lockPath);
+    client.close();
+  });
+  final token = File('\$tokenPrefix\${socket.port}');
+  try {
+    await token.create(exclusive: true);
+  } on FileSystemException {
+    // A leftover token already holds this exact port: take another one.
+    await socket.close();
+    continue;
+  }
+  var refused = false;
+  await for (final entity in File(lockPath).parent.list()) {
+    if (entity is! File) continue;
+    final path = entity.path;
+    if (!path.startsWith(tokenPrefix)) continue;
+    final port = int.tryParse(path.substring(tokenPrefix.length));
+    if (port == null || port == socket.port) continue;
+    if (!await _ownerAnswers(port, lockPath)) {
+      try {
+        await entity.delete();
+      } on FileSystemException {
+        // Another isolate reclaimed it first; the listing is the truth.
+      }
+      continue;
+    }
+    // A live rival. The OLDEST claim wins, so a simultaneous claim resolves
+    // to exactly one owner instead of every claimant backing off at once.
+    final rivalCreated = (await entity.stat()).modified;
+    final claimCreated = (await token.stat()).modified;
+    if (!rivalCreated.isAfter(claimCreated)) {
+      refused = true;
+      break;
+    }
+  }
+  if (!refused) return socket;
+  try {
+    await token.delete();
+  } on FileSystemException {
+    // Already gone: nothing to release.
+  }
+  await socket.close();
+  break;
+}
+throw AppFailure.storage(
+  message: ${_lockMessage(className)},
+  code: 'storage.lock_held',
+);
+'''),
+  );
+
+  /// Whether the claimant that bound [port] is still alive: it answers a
+  /// probe with [identity], the lock path it owns.
+  ///
+  /// A bare connect proves a listener, not a claimant: after a crash the
+  /// token stays behind, and any unrelated process can later reuse its
+  /// ephemeral port. That listener cannot answer with [identity], so its
+  /// token is stale and reclaimable. Only connection-refused proves nobody
+  /// listens; any other socket error (fd exhaustion, permissions) says
+  /// nothing about the claimant and must never make a live token reclaimable.
+  Method _ownerAnswersMethod() => Method(
+    (m) => m
+      ..name = '_ownerAnswers'
+      ..static = true
+      ..returns = refer('Future<bool>')
+      ..modifier = MethodModifier.async
+      ..requiredParameters.addAll([
+        _param('port', 'int'),
+        _param('identity', 'String'),
+      ])
+      ..body = Code(r'''
+try {
+  final probe = await Socket.connect(InternetAddress.loopbackIPv4, port);
+  try {
+    final answer = await utf8
+        .decodeStream(probe)
+        .timeout(const Duration(seconds: 2), onTimeout: () => '');
+    return answer == identity;
+  } finally {
+    probe.destroy();
+  }
+} on SocketException catch (error) {
+  final code = error.osError?.errorCode;
+  // Connection refused is the only failure that proves nobody listens on the
+  // port (111 on Linux, 61 on macOS, 10061 on Windows). Any other failure is
+  // local and transient while the owner may still be alive.
+  return code != 111 && code != 61 && code != 10061;
+}
+'''),
+  );
+
+  /// Releases the arbiter [socket] and its token.
+  Method _releaseOwnerMethod() => Method(
+    (m) => m
+      ..name = '_releaseOwner'
+      ..static = true
+      ..returns = refer('Future<void>')
+      ..modifier = MethodModifier.async
+      ..requiredParameters.addAll([
+        _param('lockFile', 'File'),
+        _param('socket', 'ServerSocket'),
+      ])
+      ..body = Code(r'''
+final lockPath = lockFile.absolute.uri.normalizePath().toFilePath();
+try {
+  await File('$lockPath.owner.${socket.port}').delete();
+} on FileSystemException {
+  // Already reclaimed: a dead port let the next owner in after a crash.
+}
+await socket.close();
+'''),
+  );
+
+  // ---------------------------------------------------------------------------
+  // Shared builders
+  // ---------------------------------------------------------------------------
+
+  Field _finalField(String name, String type, [String? initial]) => Field(
+    (f) => f
+      ..name = name
+      ..modifier = FieldModifier.final$
+      ..type = refer(type)
+      ..assignment = initial == null ? null : Code(initial),
+  );
+
+  Field _lateFinalField(String name, String type) => Field(
+    (f) => f
+      ..name = name
+      ..modifier = FieldModifier.final$
+      ..late = true
+      ..type = refer(type),
+  );
+
+  /// A non-final field; [initial] is omitted when null, so a nullable field
+  /// is not written as the `= null` the analyzer flags (`avoid_init_to_null`).
+  Field _mutableField(String name, String type, String? initial) => Field(
+    (f) => f
+      ..name = name
+      ..type = refer(type)
+      ..assignment = initial == null ? null : Code(initial),
+  );
+
+  Field _finalMapField(String name, String keyType, String valueType) => Field(
+    (f) => f
+      ..name = name
+      ..modifier = FieldModifier.final$
+      ..type = refer('Map<$keyType, $valueType>')
+      ..assignment = Code('<$keyType, $valueType>{}'),
+  );
+
+  Parameter _param(String name, String type) => Parameter(
+    (p) => p
+      ..name = name
+      ..type = refer(type),
+  );
+
+  Parameter _requiredNamed(String name, String type) => Parameter(
+    (p) => p
+      ..name = name
+      ..named = true
+      ..required = true
+      ..type = refer(type),
+  );
+
+  String _header(DurableStorageBackend backend, String coreVersion) =>
+      '// GENERATED BY zuraffa_codegen — DO NOT EDIT\n'
+      '// proof.v2 | package:host | layer:runtime | '
+      'backend:${moduleStem(backend)} | '
+      'source:zuraffa_core@$coreVersion';
+}

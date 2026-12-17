@@ -1,0 +1,71 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
+
+/// Pairing test for the auditor entry points (AGENTS.md rule 11): the
+/// source-only seam, the tree walk and their agreement.
+void main() {
+  test('a missing directory is an empty audit, never an error', () async {
+    final missing = Directory.systemTemp.createTempSync('zfa_missing_')
+      ..deleteSync();
+    final auditor = BoundaryHygieneAuditor(root: missing.path);
+    expect(await auditor.auditDirectory(missing), isEmpty);
+  });
+
+  test('a parse error is reported as ZFA000 with the parser diagnostic', () {
+    final violations = BoundaryHygieneAuditor().auditSource(
+      source: 'class {',
+      filePath: 'lib/src/broken.dart',
+    );
+    expect(violations.map((violation) => violation.code), contains('ZFA000'));
+    expect(
+      violations.firstWhere((violation) => violation.code == 'ZFA000').message,
+      isNotEmpty,
+    );
+  });
+
+  test('a clean source has no violations', () {
+    final violations = BoundaryHygieneAuditor().auditSource(
+      source: 'class Greeting {\n  final String name = "x";\n}\n',
+      filePath: 'lib/src/greeting.dart',
+    );
+    expect(violations, isEmpty);
+  });
+
+  test('a tree audit attributes paths relative to the root', () async {
+    final root = Directory.systemTemp.createTempSync('zfa_tree_');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final impl = File('${root.path}/lib/src/foo_impl.dart');
+    impl.createSync(recursive: true);
+    impl.writeAsStringSync('class FooImpl {}\n');
+
+    final diagnostics = await BoundaryHygieneAuditor(root: root.path)
+        .auditDirectory(root);
+
+    expect(diagnostics.map((d) => d.code), contains('ZFA003'));
+    expect(
+      diagnostics.firstWhere((d) => d.code == 'ZFA003').filePath,
+      'lib/src/foo_impl.dart',
+    );
+    // `audit()` is the synchronous tree walk: both surfaces agree.
+    expect(
+      BoundaryHygieneAuditor(root: root.path).audit().map((v) => v.path),
+      contains('lib/src/foo_impl.dart'),
+    );
+  });
+
+  test('a single file audit agrees with the tree audit', () async {
+    final root = Directory.systemTemp.createTempSync('zfa_file_');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final file = File('${root.path}/lib/src/foo_impl.dart')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('class FooImpl {}\n');
+
+    final single = await BoundaryHygieneAuditor(root: root.path)
+        .auditFile(file, root: root.path);
+    expect(single.map((violation) => violation.code), contains('ZFA003'));
+    expect(single.first.path, 'lib/src/foo_impl.dart');
+  });
+}

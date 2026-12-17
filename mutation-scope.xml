@@ -26,7 +26,9 @@
 <mutations version="1.2">
   <files>
     <file>lib/src/app/app_composition_factory.dart</file>
+    <file>lib/src/app/app_composition_smoke_emitter.dart</file>
     <file>lib/src/app/app_manifest.dart</file>
+    <file>lib/src/app/app_manifest_parsing.dart</file>
     <file>lib/src/app/pubspec_merge.dart</file>
     <file>lib/src/app/zfa_json.dart</file>
     <file>lib/src/ci/ci_scaffold.dart</file>
@@ -41,15 +43,21 @@
     <file>lib/src/core/ast/strategies/method_append_strategy.dart</file>
     <file>lib/src/core/dart_reserved_words.dart</file>
     <file>lib/src/core/builder/factories/bootstrap_ast_emitter.dart</file>
+    <file>lib/src/core/builder/factories/bootstrap_ast_lifecycle_emitters.dart</file>
     <file>lib/src/core/builder/factories/bootstrap_specs.dart</file>
     <file>lib/src/core/builder/factories/durable_specs.dart</file>
     <file>lib/src/core/builder/factories/durable_usecase_factory.dart</file>
+    <file>lib/src/core/builder/factories/durable_usecase_helpers.dart</file>
     <file>lib/src/core/builder/factories/identity_expression_inspector.dart</file>
     <file>lib/src/core/builder/factories/repository_factory.dart</file>
     <file>lib/src/core/builder/factories/usecase_ast_emitter.dart</file>
     <file>lib/src/core/builder/factories/usecase_ast_validator.dart</file>
     <file>lib/src/core/builder/factories/usecase_emission_spec.dart</file>
+    <file>lib/src/core/builder/factories/store_binding_data_source_emitter.dart</file>
     <file>lib/src/core/builder/factories/store_binding_factory.dart</file>
+    <file>lib/src/core/builder/factories/store_binding_read_emitters.dart</file>
+    <file>lib/src/core/builder/factories/store_binding_registration_emitters.dart</file>
+    <file>lib/src/core/builder/factories/store_binding_write_emitters.dart</file>
     <file>lib/src/core/builder/factories/route_factory.dart</file>
     <file>lib/src/core/builder/factories/route_deep_link_buffer.dart</file>
     <file>lib/src/core/builder/factories/route_navigation_adapter.dart</file>
@@ -78,6 +86,7 @@
     <file>lib/src/dda/compiler/plugin_discovery.dart</file>
     <file>lib/src/dda/models/decorator_ast.dart</file>
     <file>lib/src/dda/plugins/durable/durable_dda_plugin.dart</file>
+    <file>lib/src/dda/plugins/durable/durable_dda_plugin_readers.dart</file>
     <file>lib/src/dda/plugins/durable/durable_type_syntax.dart</file>
     <file>lib/src/dda/plugins/di/di_dda_plugin.dart</file>
     <file>lib/src/dda/plugins/middleware/middleware_dda_plugin.dart</file>
@@ -90,8 +99,17 @@
     <file>lib/src/make/type_library_resolver.dart</file>
     <file>lib/src/migration/v7_symbol_migration.dart</file>
     <file>lib/src/mutation/mutation_gate.dart</file>
+    <file>lib/src/plugins/agent_tools/agent_tool_command_emitters.dart</file>
+    <file>lib/src/plugins/agent_tools/agent_tool_emitter_support.dart</file>
+    <file>lib/src/plugins/agent_tools/agent_tool_test_emitters.dart</file>
     <file>lib/src/plugins/agent_tools/agent_tools_plugin.dart</file>
+    <file>lib/src/plugins/agent_tools/agent_tools_specs.dart</file>
     <file>lib/src/plugins/browser_rpc/browser_rpc_plugin.dart</file>
+    <file>lib/src/plugins/browser_rpc/browser_rpc_catalog_emitters.dart</file>
+    <file>lib/src/plugins/browser_rpc/browser_rpc_client_emitters.dart</file>
+    <file>lib/src/plugins/browser_rpc/browser_rpc_contract_emitters.dart</file>
+    <file>lib/src/plugins/browser_rpc/browser_rpc_contract_test_emitters.dart</file>
+    <file>lib/src/plugins/browser_rpc/browser_rpc_runtime_emitters.dart</file>
     <file>lib/src/plugins/cache/cache_plugin.dart</file>
     <file>lib/src/plugins/controller/controller_plugin.dart</file>
     <file>lib/src/plugins/datasource/datasource_plugin.dart</file>
@@ -100,6 +118,7 @@
     <file>lib/src/plugins/dynamic_ui/dynamic_ui_spec.dart</file>
     <file>lib/src/plugins/emitter_support.dart</file>
     <file>lib/src/plugins/entity/entity_plugin.dart</file>
+    <file>lib/src/plugins/entity/entity_plugin_specs.dart</file>
     <file>lib/src/plugins/entity/entity_specs.dart</file>
     <file>lib/src/plugins/entity/entity_test_emitter.dart</file>
     <file>lib/src/plugins/entity/intent_test_emitter.dart</file>
@@ -114,6 +133,7 @@
     <file>lib/src/plugins/i18n/i18n_plugin.dart</file>
     <file>lib/src/plugins/migrate/upcaster_emitter.dart</file>
     <file>lib/src/plugins/migrate/v7_to_v8_codemod.dart</file>
+    <file>lib/src/plugins/migrate/v7_to_v8_codemod_runner.dart</file>
     <file>lib/src/plugins/migrate/v7_to_v8_models.dart</file>
     <file>lib/src/plugins/migrate/v7_to_v8_rewrites.dart</file>
     <file>lib/src/plugins/presentation_test/presentation_matrix_spec.dart</file>
@@ -132,6 +152,7 @@
     <file>lib/src/plugins/provider/provider_plugin.dart</file>
     <file>lib/src/plugins/repository/repository_plugin.dart</file>
     <file>lib/src/plugins/route/route_plugin.dart</file>
+    <file>lib/src/plugins/route/route_plugin_specs.dart</file>
     <file>lib/src/plugins/service/service_plugin.dart</file>
     <file>lib/src/plugins/skeleton/skeleton_plugin.dart</file>
     <file>lib/src/plugins/skin/pubspec_asset_scanner.dart</file>
@@ -154,6 +175,7 @@
          requires at zero survivors, so it enters the sweep with the tests that
          exercise it instead of joining the backlog. -->
     <file>lib/src/proof/app_hygiene_auditor.dart</file>
+    <file>lib/src/proof/app_hygiene_support.dart</file>
     <file>lib/src/proof/app_hygiene_finders.dart</file>
     <file>lib/src/proof/federated_plugin_audit.dart</file>
     <!-- The tree-level UI/store contract audit (#70/#737/#838). Graded by

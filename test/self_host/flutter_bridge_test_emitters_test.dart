@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
@@ -33,6 +35,25 @@ void main() {
       expect(source, isNot(contains('\nmain() {')));
     });
 
+    test('golden: the emitted probe is pinned byte-for-byte', () {
+      final fixture = File(
+        'test/self_host/fixtures/bridges/CleanView_test.golden',
+      );
+      expect(
+        fixture.existsSync(),
+        isTrue,
+        reason: 'missing golden fixture ${fixture.path}',
+      );
+      expect(
+        emit('CleanView'),
+        fixture.readAsStringSync(),
+        reason:
+            'the emitted probe drifted from its golden fixture — it pins '
+            '`void main()` (strict_top_level_inference, issue #871); '
+            'regenerate it only for an intended contract change',
+      );
+    });
+
     test('a widgets bridge imports the widgets library', () {
       expect(
         emit('ZfaSignalBuilder'),
@@ -55,6 +76,29 @@ void main() {
         ),
       );
       expect(emit('ZfaPlatformMenuBar'), isNot(contains('testWidgets(')));
+    });
+
+    test('the compute builder suite covers input, work and no-op rebuilds', () {
+      final source = emit('ZfaComputeBuilder');
+      expect(source, contains('InlineComputePool'));
+      expect(
+        source,
+        contains(
+          "testWidgets('ZfaComputeBuilder reruns when its input changes'",
+        ),
+      );
+      expect(
+        source,
+        contains(
+          "testWidgets('ZfaComputeBuilder reruns when its work closure changes'",
+        ),
+      );
+      expect(
+        source,
+        contains(
+          "testWidgets('ZfaComputeBuilder does not rerun identical work'",
+        ),
+      );
     });
 
     test('the app runner imports dart:async for its boot Completer', () {

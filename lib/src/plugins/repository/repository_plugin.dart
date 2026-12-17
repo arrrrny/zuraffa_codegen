@@ -106,7 +106,11 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
             ),
           ])
           ..body.add(
-            StoreBindingFactory.dataSource(entity, sync: sync, key: key),
+            const StoreBindingFactory().dataSource(
+              entity,
+              sync: sync,
+              key: key,
+            ),
           ),
       ),
     );
@@ -120,7 +124,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
               Directive.import(SpecUrls.zuraffaCore),
               Directive.import('../domain/entities/$path/$path.dart'),
             ])
-            ..body.add(StoreBindingFactory.outboxCodec(entity, key)),
+            ..body.add(const StoreBindingFactory().outboxCodec(entity, key)),
         ),
       );
     }
@@ -138,7 +142,7 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
             if (sync) Directive.import('../sync/${path}_outbox_codec.dart'),
           ])
           ..body.add(
-            StoreBindingFactory.registration(
+            const StoreBindingFactory().registration(
               entity,
               mechanism,
               sync: sync,

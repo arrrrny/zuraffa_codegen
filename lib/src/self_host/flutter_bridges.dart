@@ -40,6 +40,7 @@ part 'flutter_bridge_platform.dart';
 part 'flutter_bridge_data.dart';
 part 'flutter_bridge_forms.dart';
 part 'flutter_bridge_test_emitters.dart';
+part 'flutter_bridge_shortcuts.dart';
 
 /// The Flutter widgets runtime every bridge is built on.
 const String _flutterWidgets = 'package:flutter/widgets.dart';

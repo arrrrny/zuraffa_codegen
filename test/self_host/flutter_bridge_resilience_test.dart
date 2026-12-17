@@ -42,6 +42,19 @@ void main() {
       );
     });
 
+    test('the compute builder setState callback returns void, not a Future', () {
+      final source = emit('ZfaComputeBuilder');
+      expect(source, contains('setState(() {'));
+      expect(source, contains('_future = _run();'));
+      expect(
+        source,
+        isNot(contains('setState(() => _future = _run());')),
+        reason:
+            'the arrow form returns the assigned Future, and setState asserts '
+            'on a Future-returning callback before markNeedsBuild',
+      );
+    });
+
     test('every resilience bridge emits a parseable library', () {
       for (final name in ManifestReader.kBridges.where(
         (name) => const {

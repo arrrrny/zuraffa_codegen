@@ -23,6 +23,11 @@
   — asserts `zuraffa_core`, `zuraffa_codegen` and `zuraffa` report the same
   version and that the `publish_to: none` kernel never appears in the publish
   chain (ZCG-016, #91).
+- **API golden is part of the version bump (HARD RULE)**: `api.txt` pins the
+  public facade (`lib/zuraffa_codegen.dart`) line by line and is graded by
+  `test/release/api_surface_test.dart`. A version bump that changes the
+  emitted surface must rewrite the golden in the SAME change and commit it;
+  a publish that leaves it stale lands the base red.
 
 ## Environments
 

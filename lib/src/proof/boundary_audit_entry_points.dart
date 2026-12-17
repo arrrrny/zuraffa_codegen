@@ -1,0 +1,274 @@
+part of 'boundary_hygiene_auditor.dart';
+
+extension BoundaryAuditEntryPoints on BoundaryHygieneAuditor {
+  /// Audits every `.dart` file recursively under [directory] and answers with
+  /// typed diagnostics ordered by `(filePath, line, column, code)`.
+  ///
+  /// A missing directory is an empty audit, never an error. The traversal is
+  /// the same one [audit] performs, so both surfaces always agree.
+  ///
+  /// [strict] decides how `ZFA009` is graded: a warning unless `true`.
+  Future<List<ProofDiagnostic>> auditDirectory(
+    Directory directory, {
+    bool strict = true,
+  }) async {
+    final root = this.root ?? directory.path;
+    final selfHost = _isSelfHostTree(root);
+    final flutterPlugin = _isFlutterTree(root);
+    final violations = <BoundaryViolation>[];
+    if (await directory.exists()) {
+      final files = <File>[];
+      await for (final entity in directory.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        if (entity is File && entity.path.endsWith('.dart')) files.add(entity);
+      }
+      files.sort((a, b) => a.path.compareTo(b.path));
+      for (final file in files) {
+        violations.addAll(
+          await auditFile(
+            file,
+            root: root,
+            selfHost: selfHost,
+            flutterPlugin: flutterPlugin,
+          ),
+        );
+      }
+    }
+    violations.addAll(_federatedViolations(root));
+    violations.addAll(_contractSkewViolations(root));
+    final diagnostics = violations
+        .map((v) => v.toDiagnostic(strict: strict))
+        .toList();
+    diagnostics.sort(ProofReport.compareDiagnostics);
+    return List<ProofDiagnostic>.unmodifiable(diagnostics);
+  }
+
+  /// Audits a single Dart [file] and answers with typed violations.
+  ///
+  /// Paths are reported relative to [root] when one is known, so a tree audit
+  /// and a single-file audit attribute findings identically. [selfHost] and
+  /// [flutterPlugin] carry the tree context [auditDirectory] resolves once for
+  /// every file it walks; a direct caller keeps the strict defaults.
+  Future<List<BoundaryViolation>> auditFile(
+    File file, {
+    String? root,
+    bool selfHost = false,
+    bool flutterPlugin = false,
+  }) async {
+    if (!await file.exists()) return const <BoundaryViolation>[];
+    final source = await file.readAsString();
+    final base = root ?? this.root;
+    return auditSource(
+      source: source,
+      filePath: base == null ? file.path : p.relative(file.path, from: base),
+      selfHost: selfHost,
+      flutterPlugin: flutterPlugin,
+    );
+  }
+
+  /// Parses [source] and runs every boundary hygiene check over it,
+  /// attributing any findings to [filePath].
+  ///
+  /// Parser diagnostics are reported as `ZFA000` alongside the AST findings:
+  /// the recovered [CompilationUnit] is still audited, so one run surfaces
+  /// every problem rather than stopping at the first unparsable token.
+  List<BoundaryViolation> auditSource({
+    required String source,
+    required String filePath,
+    bool selfHost = false,
+    bool flutterPlugin = false,
+  }) {
+    final parsed = parseString(
+      content: source,
+      path: filePath,
+      throwIfDiagnostics: false,
+    );
+    final violations = <BoundaryViolation>[
+      ...auditSyntaxErrors(parsed, filePath: filePath),
+      ...auditUnit(
+        parsed.unit,
+        filePath,
+        selfHost: selfHost,
+        flutterPlugin: flutterPlugin,
+      ),
+    ];
+    return List<BoundaryViolation>.unmodifiable(violations);
+  }
+
+  /// Reports every parser diagnostic in [parsed] as a `ZFA000` violation.
+  List<BoundaryViolation> auditSyntaxErrors(
+    ParseStringResult parsed, {
+    required String filePath,
+  }) {
+    final normalizedPath = p.normalize(filePath);
+    final violations = <BoundaryViolation>[];
+    for (final error in parsed.errors) {
+      final location = parsed.lineInfo.getLocation(error.offset);
+      violations.add(
+        BoundaryViolation(
+          rule: BoundaryRule.syntaxError,
+          path: normalizedPath,
+          message: 'Dart syntax error: ${error.message}',
+          line: location.lineNumber,
+          column: location.columnNumber,
+        ),
+      );
+    }
+    return List<BoundaryViolation>.unmodifiable(violations);
+  }
+
+  /// Audits a parsed [unit] and returns its violations sorted by source
+  /// offset (`line`, then `column`), then by `(code, message)`.
+  List<BoundaryViolation> auditUnit(
+    CompilationUnit unit,
+    String filePath, {
+    bool selfHost = false,
+    bool flutterPlugin = false,
+  }) {
+    final violations = <BoundaryViolation>[];
+    _auditFile(
+      filePath,
+      unit,
+      violations,
+      selfHost: selfHost,
+      flutterPlugin: flutterPlugin,
+    );
+    violations.sort((a, b) {
+      final byLine = a.line.compareTo(b.line);
+      if (byLine != 0) return byLine;
+      final byColumn = a.column.compareTo(b.column);
+      if (byColumn != 0) return byColumn;
+      final byCode = a.code.compareTo(b.code);
+      if (byCode != 0) return byCode;
+      return a.message.compareTo(b.message);
+    });
+    return List<BoundaryViolation>.unmodifiable(violations);
+  }
+
+  /// Every violation in the tree, sorted by `(path, code, message)`.
+  List<BoundaryViolation> audit() {
+    final root = this.root;
+    if (root == null) {
+      throw StateError(
+        'BoundaryHygieneAuditor.audit() needs a root --> fix: construct it '
+        'with root: <tree>, or call auditSource(source:, filePath:).',
+      );
+    }
+    final violations = <BoundaryViolation>[];
+    final libDir = Directory(p.join(root, 'lib'));
+    final selfHost = _isSelfHostTree();
+    final flutterPlugin = _isFlutterTree();
+    for (final entity
+        in libDir.existsSync()
+            ? libDir.listSync(recursive: true)
+            : const <FileSystemEntity>[]) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      if (entity.path.endsWith(ReceiptWriter.generatedArtifactSuffix) ||
+          entity.path.endsWith('.zorphy.dart')) {
+        continue;
+      }
+      final relPath = p.relative(entity.path, from: root);
+      violations.addAll(
+        auditSource(
+          source: entity.readAsStringSync(),
+          filePath: relPath,
+          selfHost: selfHost,
+          flutterPlugin: flutterPlugin,
+        ),
+      );
+    }
+    violations.addAll(_federatedViolations(root));
+    violations.addAll(_contractSkewViolations(root));
+    violations.sort((a, b) {
+      final byPath = a.path.compareTo(b.path);
+      if (byPath != 0) return byPath;
+      final byCode = a.code.compareTo(b.code);
+      if (byCode != 0) return byCode;
+      return a.message.compareTo(b.message);
+    });
+    return List.unmodifiable(violations);
+  }
+
+  /// The `ZFA008` findings of the UI/store contract audit at [root], mapped
+  /// onto the one boundary rule.
+  ///
+  /// Tree-scoped: a source-only audit ([auditSource]) has no root and never
+  /// raises it, the same way the consumer-app family needs an app layout.
+  List<BoundaryViolation> _contractSkewViolations(String root) => [
+    for (final finding in ContractSkewAudit(root: root).findings())
+      BoundaryViolation(
+        rule: BoundaryRule.contractSkew,
+        path: finding.path,
+        message: finding.message,
+      ),
+  ];
+
+  /// The `ZFA019` findings of the federated workspace at [root], mapped onto
+  /// the one boundary rule.
+  ///
+  /// Tree-scoped: a source-only audit ([auditSource]) has no root and never
+  /// raises it, the same way the consumer-app family needs an app layout.
+  List<BoundaryViolation> _federatedViolations(String root) => [
+    for (final finding in FederatedPluginAudit(root: root).findings())
+      BoundaryViolation(
+        rule: BoundaryRule.federatedPluginHygiene,
+        path: finding.path,
+        message: finding.message,
+      ),
+  ];
+
+  bool _isSelfHostTree([String? at]) {
+    final root = at ?? this.root;
+    if (root == null) return false;
+    final pubspec = File(p.join(root, 'pubspec.yaml'));
+    if (!pubspec.existsSync()) return false;
+    final match = RegExp(
+      r'^name:\s*zuraffa_codegen\s*$',
+      multiLine: true,
+    ).firstMatch(pubspec.readAsStringSync());
+    return match != null;
+  }
+
+  /// Whether [at] (default: [root]) is a Flutter package tree: its
+  /// `dependencies:` section declares `flutter` with `sdk: flutter`.
+  ///
+  /// A Flutter plugin's presentation layer is Flutter widget code by design,
+  /// so ZFA004's flutter-import half does not grade it there (#756); the
+  /// domain layer stays pure on every tree. Reading the `flutter` dependency
+  /// entry rather than any `sdk: flutter` line keeps a pure-Dart package with
+  /// a `flutter_test` dev dependency on the strict rule. A source-only auditor
+  /// has no root, so it keeps the strict rule.
+  bool _isFlutterTree([String? at]) {
+    final root = at ?? this.root;
+    if (root == null) return false;
+    final pubspec = File(p.join(root, 'pubspec.yaml'));
+    if (!pubspec.existsSync()) return false;
+    try {
+      final document = loadYaml(pubspec.readAsStringSync());
+      if (document is! YamlMap) return false;
+      final dependencies = document['dependencies'];
+      if (dependencies is! YamlMap) return false;
+      final flutter = dependencies['flutter'];
+      return flutter is YamlMap && flutter['sdk'] == 'flutter';
+    } on YamlException {
+      return false;
+    }
+  }
+
+  /// Whether [uri] imports the Flutter test SDK rather than the framework.
+  ///
+  /// The presentation exemption is for Flutter widget code (#756); the test
+  /// SDK is test-only, so it is never exempt (#759 review).
+  bool _isFlutterTestImport(String uri) =>
+      uri == 'package:flutter_test' || uri.startsWith('package:flutter_test/');
+
+  /// `ZFA009`: ensures `ZfaTask.extractIdentity` never captures ephemeral
+  /// runtime context (`context.traceId`, `context.spanId`, `context.deadline`,
+  /// `context.clock`, `context.cancellation`, `context.budget`), wall-clock
+  /// reads (`DateTime.now`, `DateTime.timestamp`), or non-deterministic
+  /// generators (`Uuid`, `Random`, `Stopwatch`), while permitting canonical
+  /// domain properties accessed on the intent parameter (`input.deadline`,
+  /// `input.traceId`, `input.uuid`, etc.).
+}

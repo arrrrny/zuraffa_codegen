@@ -1,3 +1,40 @@
+## Unreleased
+
+### Added
+
+- **`zfa audit`** (zuraffa_codegen#868): the canonical app gate. It runs the
+  `zfa doctor` checks (proof chain, three-layer skew, v7 migration scan, CI
+  health) and, with `--app <path>`, the consumer-application
+  architecture/codegen hygiene pass (`ZFA015`–`ZFA018`, `ZFA020`). Exit codes
+  are doctor's, so an agent parses one protocol.
+
+### Changed
+
+- **The app-side X-Ray emitter is decomposed** (zuraffa_codegen#868):
+  `lib/src/app/xray_seam_factory.dart` (2,650 lines) is split into focused
+  emitters (`xray_probe_emitter.dart`,
+  `xray_extension_registrar_emitter.dart`, `xray_state_emitter.dart`,
+  `xray_test_client_emitter.dart`, `xray_test_suite_emitter.dart`,
+  `xray_test_fixtures.dart`, `xray_wire_helpers.dart`), each under the
+  600-line module-size ceiling and each with its own paired suite. The
+  emitted X-Ray seam, test client and E2E suite are byte-identical.
+
+## [8.0.0-dev.47] - 2026-12-17
+
+### Changed
+- **The zorphy floor moves to `^3.9.6` and the kernel floor to `^8.0.0-dev.47`.** zorphy 3.9.6 splits the descriptor surface into `ZorphyTypeDescriptor` (shared wire half) and the identity-free `ZorphyValueDescriptor` family seam (#1167); `zuraffa_core` 8.0.0-dev.47 carries the same floor.
+
+## [8.0.0-dev.46] - 2026-12-17
+
+### Changed
+- **The kernel floor moves to `^8.0.0-dev.46`** in lockstep with `zuraffa_core` on the v8 line (arrrrny/zuraffa#2257).
+- **The X-Ray seam emitter is decomposed, and `zfa audit` lands (#868).** The emitter no longer carries the seam inline, and the new audit command proves a generated tree against it.
+- **The facade is gated against the consumer's own lint set (#871).** The self-host gate now analyzes the emitted facade with the lint set its consumers run.
+
+### Fixed
+- **GraphQL operation emission (#867, #870).** `__typename` is dropped from the emitted operation data classes and `$` is escaped in the emitted operation document constant, so the generated operation library parses cleanly; a golden asserts the parse.
+- **MCP JSON-RPC batch refusals carry a pinned revision message (#875, #876)**, so a client sees a stable refusal contract instead of an incidental string.
+
 ## [8.0.0-dev.45] - 2026-12-17
 
 ### Changed

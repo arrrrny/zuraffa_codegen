@@ -1,0 +1,306 @@
+part of 'boundary_hygiene_auditor.dart';
+
+extension _BoundaryClassAudit on BoundaryHygieneAuditor {
+  void _auditClass(
+    String relPath,
+    ClassDeclaration node, {
+    required bool inDomain,
+    required bool inRepositories,
+    required bool inServices,
+    required bool inDatasources,
+    required bool inProviders,
+    required LineInfo lineInfo,
+    required List<BoundaryViolation> out,
+  }) {
+    final name = node.namePart.typeName.lexeme;
+    _auditTypeName(
+      relPath,
+      name,
+      'class',
+      out,
+      nameToken: node.namePart.typeName,
+      lineInfo: lineInfo,
+    );
+
+    final isAbstract = node.abstractKeyword != null;
+    final extendsZuraffaBase = _extendsZuraffaBase(node);
+    final isRepository = name.endsWith('Repository');
+    final isService = name.endsWith('Service');
+    final isDataSource = name.endsWith('DataSource');
+    final isProvider = name.endsWith('Provider');
+    final implementsClause = node.implementsClause;
+    final implementsNames =
+        implementsClause?.interfaces.map((n) => n.name.lexeme).toList() ??
+        const <String>[];
+    final implementsRepository = implementsNames.any(
+      (n) => n.endsWith('Repository'),
+    );
+    final implementsService = implementsNames.any((n) => n.endsWith('Service'));
+
+    // ZFA001 — CRUD axis.
+    if (inRepositories && isAbstract && !isRepository) {
+      out.add(
+        BoundaryViolation(
+          rule: BoundaryRule.crudAxis,
+          path: relPath,
+          message: 'domain interface "$name" must end with Repository',
+        ),
+      );
+    }
+    if (implementsRepository && !inDatasources) {
+      out.add(
+        BoundaryViolation(
+          rule: BoundaryRule.crudAxis,
+          path: relPath,
+          message: 'concrete "$name" must live in data/datasources',
+        ),
+      );
+    }
+    if (implementsRepository && inDatasources && !isDataSource) {
+      out.add(
+        BoundaryViolation(
+          rule: BoundaryRule.crudAxis,
+          path: relPath,
+          message: 'concrete datasource "$name" must end with DataSource',
+        ),
+      );
+    }
+
+    // ZFA002 — behavioral axis.
+    if (inServices && isAbstract && !isService) {
+      out.add(
+        BoundaryViolation(
+          rule: BoundaryRule.behavioralAxis,
+          path: relPath,
+          message: 'domain interface "$name" must end with Service',
+        ),
+      );
+    }
+    if (implementsService && !inProviders) {
+      out.add(
+        BoundaryViolation(
+          rule: BoundaryRule.behavioralAxis,
+          path: relPath,
+          message: 'concrete "$name" must live in data/providers',
+        ),
+      );
+    }
+    if (implementsService && inProviders && !isProvider) {
+      out.add(
+        BoundaryViolation(
+          rule: BoundaryRule.behavioralAxis,
+          path: relPath,
+          message: 'concrete provider "$name" must end with Provider',
+        ),
+      );
+    }
+
+    // A `*Controller` is graded only when it extends a Zuraffa base type: a
+    // Flutter `ChangeNotifier` controller lives in the same presentation
+    // folder under the same name suffix but is not a Zuraffa controller
+    // (#756).
+    final isUseCase =
+        name.endsWith('UseCase') ||
+        (name.endsWith('Controller') && extendsZuraffaBase);
+    final isStateModel = _isStateModel(node);
+    final extendsDurableUseCase = _extendsDurableUseCase(node);
+    final extendsStreamUseCase = _extendsStreamUseCase(node);
+
+    // ZFA005 — dependency inversion on UseCase / Controller fields.
+    if (isUseCase) {
+      for (final member in node.body.members) {
+        if (member is! FieldDeclaration) continue;
+        final typeName = _typeString(member.fields.type);
+        if (typeName.endsWith('DataSource') || typeName.endsWith('Provider')) {
+          out.add(
+            BoundaryViolation(
+              rule: BoundaryRule.dependencyInversion,
+              path: relPath,
+              message: '$name depends on concrete "$typeName"',
+            ),
+          );
+        }
+      }
+    }
+
+    // ZFA006 / ZFA007 — method contracts.
+    final contractApplies = isRepository || isService || isUseCase;
+    for (final member in node.body.members) {
+      if (member is! MethodDeclaration) continue;
+      // A member overriding a framework base type's own declaration is not
+      // the author's contract to shape: `ZfaUseCase.execute` is defined by
+      // zuraffa_core, so grading it as ZFA006 is a false positive (#756).
+      if (extendsZuraffaBase && _isOverride(member)) continue;
+      final methodName = member.name.lexeme;
+      // A private member is an implementation detail, never a boundary the
+      // author chose to expose: it is not a trusted-boundary contract (#858).
+      final isPrivateHelper = methodName.startsWith('_');
+      final params = member.parameters;
+      final paramList = params?.parameters ?? const <FormalParameter>[];
+      final returnType = _typeString(member.returnType);
+
+      if (contractApplies) {
+        final hasContextLast =
+            paramList.isNotEmpty &&
+            _typeString(paramList.last.type) == 'ZfaContext';
+        final returnsResult = returnType.contains('Result<');
+        // `ZfaDurableUseCase.buildTask(I)` is the declarative phase-graph
+        // factory (#79): it returns a `ZfaTask`, never a `Result`, and takes no
+        // context — the runner supplies it per phase. It is exempt from the
+        // trusted-boundary shape only on a genuine durable use case.
+        final isDurableBuildTask =
+            extendsDurableUseCase && methodName == 'buildTask';
+        // On a `ZfaStreamUseCase` the overridden `execute` is the framework
+        // entry point (already exempt above as a framework override); every
+        // other declared member is the author's helper, and the stream's item
+        // type O carries the per-item outcome. A typed failure variant keeps
+        // the item's identity, which `Stream<Result<O, AppFailure>>` would
+        // lose, so the Result shape is not required there (#858).
+        final isStreamHelper = extendsStreamUseCase;
+        final breaksContract =
+            !isDurableBuildTask &&
+            !isPrivateHelper &&
+            !isStreamHelper &&
+            (!hasContextLast || !returnsResult);
+        if (breaksContract) {
+          out.add(
+            BoundaryViolation(
+              rule: BoundaryRule.trustedBoundary,
+              path: relPath,
+              message:
+                  '$name.$methodName must take ZfaContext last and return '
+                  'Result (found "$returnType")',
+            ),
+          );
+        }
+      }
+
+      if (contractApplies || isStateModel) {
+        for (final param in paramList) {
+          final typeName = _typeString(param.type);
+          if (typeName == 'bool') {
+            out.add(
+              BoundaryViolation(
+                rule: BoundaryRule.noBoolFlags,
+                path: relPath,
+                message:
+                    '$name.$methodName has a boolean parameter '
+                    '"${param.name?.lexeme}"',
+              ),
+            );
+          }
+        }
+      }
+
+      if (isStateModel) {
+        final hasSlice = returnType.contains('AsyncSlice<');
+        if (!hasSlice) {
+          out.add(
+            BoundaryViolation(
+              rule: BoundaryRule.noBoolFlags,
+              path: relPath,
+              message:
+                  '$name.$methodName must return AsyncSlice<T> '
+                  '(found "$returnType")',
+            ),
+          );
+        }
+      }
+    }
+
+    // ZFA007 — lifecycle boolean fields on @ZorphyState models.
+    if (isStateModel) {
+      for (final member in node.body.members) {
+        if (member is! FieldDeclaration) continue;
+        final typeName = _typeString(member.fields.type);
+        final fieldName = member.fields.variables.first.name.lexeme;
+        if (typeName == 'bool' && _isLifecycleBoolean(fieldName)) {
+          out.add(
+            BoundaryViolation(
+              rule: BoundaryRule.noBoolFlags,
+              path: relPath,
+              message: '$name.$fieldName is a lifecycle boolean',
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  void _auditTypeName(
+    String relPath,
+    String name,
+    String kind,
+    List<BoundaryViolation> out, {
+    Token? nameToken,
+    LineInfo? lineInfo,
+  }) {
+    if (_isImplName(name)) {
+      // Located on the name token when the caller has it: a `*Impl` finding on
+      // a declaration is actionable at the identifier, not only at the file.
+      var line = 0;
+      var column = 0;
+      if (nameToken != null && lineInfo != null) {
+        final location = lineInfo.getLocation(nameToken.offset);
+        line = location.lineNumber;
+        column = location.columnNumber;
+      }
+      out.add(
+        BoundaryViolation(
+          rule: BoundaryRule.noImpl,
+          path: relPath,
+          message: '$kind "$name" uses an *Impl name',
+          line: line,
+          column: column,
+        ),
+      );
+    }
+  }
+
+  /// Whether [node] extends `ZfaDurableUseCase`.
+  bool _extendsDurableUseCase(ClassDeclaration node) {
+    final superclass = node.extendsClause?.superclass;
+    if (superclass == null) return false;
+    return superclass.name.lexeme == 'ZfaDurableUseCase';
+  }
+
+  /// Whether [node] extends `ZfaStreamUseCase`.
+  bool _extendsStreamUseCase(ClassDeclaration node) {
+    final superclass = node.extendsClause?.superclass;
+    if (superclass == null) return false;
+    return superclass.name.lexeme == 'ZfaStreamUseCase';
+  }
+
+  /// Whether [node] extends a Zuraffa framework base type (`ZfaUseCase`,
+  /// `ZfaController`, `ZfaDurableUseCase`, …).
+  ///
+  /// The auditor is syntax-only (AGENTS.md rule 1: no resolution), so the
+  /// `Zfa` prefix on the superclass is the framework marker: every kernel base
+  /// a generated class extends carries it.
+  bool _extendsZuraffaBase(ClassDeclaration node) {
+    final superclass = node.extendsClause?.superclass;
+    if (superclass == null) return false;
+    return superclass.name.lexeme.startsWith('Zfa');
+  }
+
+  /// Whether [node] carries an `@override` annotation.
+  bool _isOverride(MethodDeclaration node) =>
+      node.metadata.any((annotation) => annotation.name.name == 'override');
+
+  /// Whether [node] is a `@ZorphyState` model.
+  ///
+  /// The `@ZorphyState` annotation is the primary signal. The `*State` name
+  /// suffix is a *narrow fallback* for sources that predate the annotation,
+  /// and it applies only to a class extending a Zuraffa base type (#756): a
+  /// Flutter `State<T>` subclass or a Zorphy value root like `$NavigationState`
+  /// is matched by the suffix alone but is not a state model, and grading it
+  /// reported framework-canonical code as ZFA007 violations. Annotate new
+  /// models with `@ZorphyState` to have them graded.
+  bool _isStateModel(ClassDeclaration node) {
+    for (final annotation in node.metadata) {
+      if (annotation.name.name == 'ZorphyState') return true;
+    }
+    return node.namePart.typeName.lexeme.endsWith('State') &&
+        _extendsZuraffaBase(node);
+  }
+}
