@@ -170,7 +170,9 @@ query GetProduct($id: ID!) {
 }
 ''');
 
-    final unit = parseString(content: code).unit;
+    final parsed = parseString(content: code);
+    expect(parsed.errors, isEmpty);
+    final unit = parsed.unit;
     final declaration = unit.declarations
         .whereType<TopLevelVariableDeclaration>()
         .singleWhere(
