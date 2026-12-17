@@ -29,7 +29,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 /// The maximum line count a hand-written source under `lib/` may reach.
-const int moduleSizeCeiling = 600;
+const int moduleSizeCeiling = 500;
 
 /// The summed excess over [moduleSizeCeiling] the recorded backlog may hold.
 ///

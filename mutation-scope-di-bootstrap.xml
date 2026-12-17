@@ -50,10 +50,13 @@
     <file>lib/src/self_host/link_factory.dart</file>
     <file>lib/src/self_host/manifest_reader.dart</file>
     <file>lib/src/self_host/persistence_adapter_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_cas_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_mutation_emitters.dart</file>
+    <file>lib/src/self_host/persistence_adapter_write_emitters.dart</file>
     <file>lib/src/self_host/persistence_adapter_stream_emitters.dart</file>
     <file>lib/src/self_host/persistence_factory.dart</file>
     <file>lib/src/self_host/persistence_file_wal_rows_emitters.dart</file>
+    <file>lib/src/self_host/persistence_file_wal_rows_methods.dart</file>
     <file>lib/src/self_host/persistence_rows_seam_emitters.dart</file>
     <file>lib/src/self_host/persistence_wal_corruption_emitters.dart</file>
     <file>lib/src/self_host/runtime_factory.dart</file>
