@@ -23,7 +23,15 @@ void main() {
       ]) {
         expect(
           () => McpToolArguments.requiredString(map, 'name'),
-          throwsA(isA<ArgumentError>()),
+          throwsA(
+            isA<ArgumentError>()
+                .having((error) => error.name, 'name', 'name')
+                .having(
+                  (error) => error.message,
+                  'message',
+                  '"name" must be a non-empty string',
+                ),
+          ),
         );
       }
     });
