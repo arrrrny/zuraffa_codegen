@@ -65,6 +65,7 @@ lib/src/core/plugin_system/plugin_context.dart 0
 lib/src/core/plugin_system/plugin_interface.dart 0
 lib/src/core/plugin_system/plugin_lifecycle.dart 6
 lib/src/core/plugin_system/zfa_plugin_contract.dart 3
+lib/src/core/transaction/conflict_detector.dart 11
 lib/src/core/transaction/file_operation.dart 8
 lib/src/core/transaction/source_formatter.dart 0
 lib/src/core/transaction/transaction_result.dart 0
@@ -84,6 +85,7 @@ lib/src/graphql/codegen/graphql_entity_emitter.dart 8
 lib/src/graphql/codegen/graphql_union_emitter.dart 4
 lib/src/graphql/document/document_builder.dart 10
 lib/src/graphql/types/graphql_type.dart 9
+lib/src/make/make_chain.dart 11
 lib/src/make/make_step.dart 8
 lib/src/make/type_library_resolver.dart 123
 lib/src/migration/v7_symbol_migration.dart 31
@@ -152,6 +154,7 @@ lib/src/proof/contract_skew_audit.dart 50
 lib/src/proof/federated_plugin_audit.dart 162
 lib/src/proof/proof_chain_visitors.dart 77
 lib/src/proof/proof_diagnostic.dart 7
+lib/src/proof/receipt_verifier.dart 8
 lib/src/self_host/self_host_lockstep.dart 79
 lib/src/skew/pubspec_reader.dart 1
 lib/src/version.dart 5

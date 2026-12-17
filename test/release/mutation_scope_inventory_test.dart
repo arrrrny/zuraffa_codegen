@@ -109,7 +109,7 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// runs the emitted tree under `dart analyze --fatal-infos` and executes the
 /// emitted E2E suite. Sweeping its mutants would re-run that whole gate per
 /// mutant, so it is declared unswept until a cheaper grading command exists.
-const int mutationBacklogBudget = 46;
+const int mutationBacklogBudget = 43;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///
