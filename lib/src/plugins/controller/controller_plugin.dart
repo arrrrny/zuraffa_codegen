@@ -230,12 +230,22 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
       ..body = const Code('_state.value = patch(_state.value);'),
   );
 
+  /// Releases the state signal the controller owns.
+  ///
+  /// `ZfaSignal` is owner-keyed: the signal registers itself in the owner's
+  /// bookkeeping and keeps its subscriber set, so an empty dispose leaves the
+  /// whole island reachable for as long as the controller is (a DI singleton,
+  /// a retained route). `ZfaSignal.dispose()` reverse-detaches every
+  /// subscriber, clears the set and detaches from the owner; it is idempotent,
+  /// so a retried dispose is harmless. The kernel gained it in
+  /// `zuraffa_core` 8.0.0-dev.47 (arrrrny/zuraffa_core#390), the floor this
+  /// package declares.
   Method _disposeMethod() => Method(
     (m) => m
       ..name = 'dispose'
       ..annotations.add(refer('override'))
       ..returns = refer('void')
-      ..body = const Code(''),
+      ..body = const Code('_state.dispose();'),
   );
 
   Method _intentHandler(VpcIntent intent) => Method(

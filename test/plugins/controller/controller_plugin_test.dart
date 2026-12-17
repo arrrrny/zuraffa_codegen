@@ -286,6 +286,23 @@ void main() {
       expect(caught, contains('failure: failure'));
     });
 
+    test('dispose releases the owned state signal', () {
+      final source = ControllerPlugin().emitController(feature);
+
+      // An empty dispose leaves the signal, its subscriber set and every
+      // subscription reachable for as long as the controller is (a DI
+      // singleton, a retained route) — the leak arrrrny/zuraffa_codegen#868
+      // tracked and arrrrny/zuraffa_core#390 unblocked.
+      expect(
+        source,
+        matches(
+          RegExp(
+            r'@override\s+void dispose\(\) \{\s*_state\.dispose\(\);\s*\}',
+          ),
+        ),
+      );
+    });
+
     test('is deterministic', () {
       expect(
         ControllerPlugin().emitController(feature),

@@ -118,6 +118,40 @@ void main() {
           'emitted controller is not clean:\n'
           '${analyze.stdout}\n${analyze.stderr}',
     );
+
+    // The analyze verdict is static: it proves `_state.dispose()` resolves,
+    // never that the emitted dispose releases the island. This runtime proof
+    // records a throwaway subscriber with the kernel's
+    // `ZfaSignalLeakDetector`, keeps the controller itself reachable, and then
+    // drops every other strong reference: a dispose that only marks a flag
+    // leaves the subscriber retained through the live signal's subscriber set
+    // (arrrrny/zuraffa_codegen#868).
+    File('${app.path}/bin/leak_proof.dart')
+      ..parent.createSync()
+      ..writeAsStringSync(_leakProofSource);
+
+    final proofRun = Process.runSync(
+      Platform.resolvedExecutable,
+      ['run', 'bin/leak_proof.dart'],
+      workingDirectory: app.path,
+      environment: {
+        if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+      },
+    );
+    expect(
+      proofRun.exitCode,
+      0,
+      reason:
+          'the emitted controller does not release its state signal:\n'
+          '${proofRun.stdout}\n${proofRun.stderr}',
+    );
+    // A GC hiccup is inconclusive, not a pass: the proof says so itself, and
+    // the gate must not read silence as release.
+    expect(
+      proofRun.stdout,
+      contains('released:'),
+      reason: 'the leak proof did not certify a release:\n${proofRun.stdout}',
+    );
   });
 }
 
@@ -211,5 +245,91 @@ class ResetProductUseCase {
     ResetProductIntent intent,
     ZfaContext ctx,
   ) async => Result<void, AppFailure>.ok(null);
+}
+''';
+
+/// The runtime half of the gate: it drives the emitted controller's
+/// `dispose()` against the kernel's real signal graph and watches a subscriber
+/// with `ZfaSignalLeakDetector`.
+///
+/// The controller stays reachable for the whole proof (the leak is only
+/// meaningful while the owner lives); the subscriber's owner and the subscriber
+/// itself are dropped before the collection pass, so the signal's subscriber
+/// set is the only thing that can retain it.
+const _leakProofSource = r'''
+import 'dart:async';
+import 'dart:io';
+
+import 'package:zuraffa/zuraffa.dart';
+
+import 'package:zcg_controller_compiles/src/domain/usecases/get_product_use_case.dart';
+import 'package:zcg_controller_compiles/src/domain/usecases/reset_product_use_case.dart';
+import 'package:zcg_controller_compiles/src/presentation/product/product_controller.zfa.dart';
+import 'package:zcg_controller_compiles/src/presentation/product/product_ui_state.zfa.dart';
+
+/// Real collection pressure: allocate until a probe weak reference clears,
+/// yielding between rounds. Returns whether a collection was observed.
+Future<bool> forceGc() async {
+  final probe = WeakReference<Object>(Object());
+  for (var round = 0; round < 200 && probe.target != null; round++) {
+    final sink = <Object>[];
+    for (var i = 0; i < 2000; i++) {
+      sink.add(Object());
+    }
+    sink.length;
+    await Future<void>.delayed(Duration.zero);
+  }
+  return probe.target == null;
+}
+
+/// Subscribes a throwaway effect to the controller's state signal and returns:
+/// neither the effect's owner nor the effect survives this frame, so only the
+/// signal's subscriber set can retain the effect.
+void subscribeAndForget(
+  ZfaSignalLeakDetector detector,
+  ProductController controller,
+) {
+  final owner = Object();
+  final effect = ZfaEffect(owner, () {
+    controller.state.value;
+  });
+  detector.watch(effect);
+}
+
+Future<void> main() async {
+  final controller = ProductController(
+    const ProductUiState(),
+    GetProductUseCase(),
+    ResetProductUseCase(),
+  );
+  final detector = ZfaSignalLeakDetector();
+  subscribeAndForget(detector, controller);
+  controller.dispose();
+  var collected = false;
+  var certified = false;
+  for (var attempt = 0; attempt < 3 && !certified; attempt++) {
+    final report = await detector.verify(() async {
+      collected = await forceGc();
+    });
+    certified = report.certified;
+  }
+  // The controller is the point of the proof and stays reachable: a dispose
+  // that only marks a flag leaves the recorded subscriber retained through the
+  // live signal.
+  if (!controller.state.isOwnerAlive) {
+    stdout.writeln('the controller owner died - the proof is vacuous');
+    exitCode = 1;
+    return;
+  }
+  if (!collected) {
+    stdout.writeln('inconclusive: no collection was observed');
+    return;
+  }
+  if (!certified) {
+    stdout.writeln('LEAK: a subscriber survived dispose');
+    exitCode = 1;
+    return;
+  }
+  stdout.writeln('released: 1 watched, 0 retained');
 }
 ''';
