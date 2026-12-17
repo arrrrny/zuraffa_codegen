@@ -102,6 +102,12 @@ void main() {
         });
         final payload = structured(response) as Map<String, Object?>;
         expect(payload['code'], 'project_not_found');
+        expect(payload['message'], contains('no directory at'));
+        expect(
+          payload['fixHint'],
+          '--> fix: pass an existing Dart/Flutter project root in '
+          '`projectPath`.',
+        );
       },
     );
 
