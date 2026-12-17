@@ -52,6 +52,25 @@ void main() {
       );
     });
 
+    test(
+      'optionalBool names the key and the message on a non-boolean value',
+      () {
+        expect(
+          () => McpToolArguments.optionalBool({'x': 'true'}, 'x'),
+          throwsA(
+            isA<ArgumentError>()
+                .having((error) => error.name, 'name', 'x')
+                .having(
+                  (error) => error.message,
+                  'message',
+                  '"x" must be a boolean',
+                )
+                .having((error) => error.invalidValue, 'invalidValue', 'true'),
+          ),
+        );
+      },
+    );
+
     test('stringList names the key and the message on a non-list value', () {
       expect(
         () => McpToolArguments.stringList({'x': 'nope'}, 'x'),
