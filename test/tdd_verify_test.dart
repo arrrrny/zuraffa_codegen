@@ -307,6 +307,45 @@ void main() {
       expect(file.sourceCommit, libSha);
     });
 
+    test('a monorepo package audits from a subdirectory by walking up to its '
+        'pubspec', () {
+      _write(repo, 'packages/zik_zak_v8/pubspec.yaml', 'name: zik_zak_v8\n');
+      _write(repo, 'packages/zik_zak_v8/lib/src/.keep', '');
+      _commit(repo, 'chore: package scaffold');
+      _write(
+        repo,
+        'packages/zik_zak_v8/test/foo_test.dart',
+        'void main() { expect(1, 1); }\n',
+      );
+      _commit(repo, 'test: pin foo');
+      _write(repo, 'packages/zik_zak_v8/lib/foo.dart', 'int foo() => 1;\n');
+      _commit(repo, 'feat: foo');
+
+      for (final sub in ['lib', 'lib/src', 'lib/.']) {
+        final audit = runBranchAudit(
+          repoRoot: p.join(repo.path, 'packages/zik_zak_v8', sub),
+          base: 'HEAD~2',
+        );
+
+        expect(audit.files, hasLength(1), reason: sub);
+        expect(
+          audit.files.single.source,
+          'packages/zik_zak_v8/lib/foo.dart',
+          reason: sub,
+        );
+        expect(
+          audit.files.single.test,
+          'packages/zik_zak_v8/test/foo_test.dart',
+          reason: sub,
+        );
+        expect(
+          audit.files.single.evidence,
+          BranchEvidence.testFirst,
+          reason: sub,
+        );
+      }
+    });
+
     test('a monorepo package ignores a sibling package lib/ change', () {
       _write(repo, 'packages/a/pubspec.yaml', 'name: a\n');
       _write(repo, 'packages/b/pubspec.yaml', 'name: b\n');

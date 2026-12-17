@@ -100,7 +100,7 @@ String _packagePrefix(String start, ZfaProcessManager processes) {
   final segments = prefix.isEmpty
       ? <String>[]
       : prefix.substring(0, prefix.length - 1).split('/');
-  var dir = Directory(p.absolute(start));
+  var dir = Directory(p.normalize(p.absolute(start)));
   while (true) {
     if (File(p.join(dir.path, 'pubspec.yaml')).existsSync()) {
       return segments.isEmpty ? '' : '${segments.join('/')}/';
