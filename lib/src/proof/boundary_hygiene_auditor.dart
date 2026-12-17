@@ -55,7 +55,8 @@
 /// codes and their `--> fix:` hints) and detected there.
 ///
 ///  * `ZFA015` — no hand-written architecture glue where a generated artifact
-///    belongs.
+///    belongs (a `*Service` adapter in `data/providers/` is exempt: `ZFA002`
+///    mandates that home, #946).
 ///  * `ZFA016` — no `get_it` / `provider` locator or notifier reactivity
 ///    outside `presentation/`.
 ///  * `ZFA017` — no v7 `CancelToken`, and no `package:zuraffa*` import resolved

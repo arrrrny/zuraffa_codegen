@@ -232,6 +232,42 @@ class PlaceOrderUseCase extends ZfaUseCase<Object, void> {
     });
   });
 
+  group('ZFA002 / ZFA015 agree on hand-written core-Service adapters (#946)', () {
+    // A core service port (`I18nService` from zuraffa_core) has no generator
+    // (`zfa make i18n` emits string catalogs), so its adapter is hand-written.
+    // ZFA002 mandates data/providers for a concrete *Service implementation,
+    // so ZFA015 must not forbid the same location.
+    const servicePath = 'lib/src/domain/services/i18n_service.dart';
+    const providerPath = 'lib/src/data/providers/zik_zak_i18n_provider.dart';
+    const service = 'abstract class I18nService {}\n';
+    const adapter = '''
+class ZikZakI18nProvider implements I18nService {
+  const ZikZakI18nProvider();
+}
+''';
+
+    Set<String> boundaryCodes() =>
+        BoundaryHygieneAuditor(root: app.path)
+            .audit()
+            .map((violation) => violation.code)
+            .toSet();
+
+    test('the adapter in data/providers passes both auditors', () {
+      appWith({servicePath: service, providerPath: adapter});
+      expect(audit(), isEmpty);
+      expect(boundaryCodes(), isEmpty);
+    });
+
+    test('outside data/providers ZFA002 alone rejects the adapter', () {
+      appWith({
+        servicePath: service,
+        'lib/src/localization/zik_zak_i18n_provider.dart': adapter,
+      });
+      expect(audit(), isEmpty);
+      expect(boundaryCodes(), {'ZFA002'});
+    });
+  });
+
   group('ZFA016 — v7 locator & reactivity', () {
     test('a package:get_it import is a finding', () {
       appWith({
