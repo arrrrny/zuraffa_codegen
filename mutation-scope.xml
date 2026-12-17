@@ -41,9 +41,11 @@
     <file>lib/src/core/ast/strategies/method_append_strategy.dart</file>
     <file>lib/src/core/dart_reserved_words.dart</file>
     <file>lib/src/core/builder/factories/bootstrap_ast_emitter.dart</file>
+    <file>lib/src/core/builder/factories/bootstrap_ast_lifecycle_emitters.dart</file>
     <file>lib/src/core/builder/factories/bootstrap_specs.dart</file>
     <file>lib/src/core/builder/factories/durable_specs.dart</file>
     <file>lib/src/core/builder/factories/durable_usecase_factory.dart</file>
+    <file>lib/src/core/builder/factories/durable_usecase_helpers.dart</file>
     <file>lib/src/core/builder/factories/identity_expression_inspector.dart</file>
     <file>lib/src/core/builder/factories/repository_factory.dart</file>
     <file>lib/src/core/builder/factories/usecase_ast_emitter.dart</file>
