@@ -208,7 +208,7 @@ testWidgets('ZfaComputeBuilder reruns when its input changes', (tester) async {
           Text('\${snapshot.data?.valueOrNull ?? 'pending'}'),
     ),
   );
-  int Function(int) work = (value) => value * 2;
+  int work(int value) => value * 2;
   await tester.pumpWidget(app(1, work));
   await tester.pumpAndSettle();
   expect(find.text('2'), findsOneWidget);
@@ -240,10 +240,10 @@ testWidgets('ZfaComputeBuilder reruns when its work closure changes', (
 
 testWidgets('ZfaComputeBuilder does not rerun identical work', (tester) async {
   var runs = 0;
-  int Function(int) work = (value) {
+  int work(int value) {
     runs++;
     return value * 2;
-  };
+  }
   Widget app() => Directionality(
     textDirection: TextDirection.ltr,
     child: ZfaComputeBuilder<int, int>(
