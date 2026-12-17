@@ -234,12 +234,11 @@ class PlaceOrderUseCase extends ZfaUseCase<Object, void> {
 
   group('ZFA002 / ZFA015 agree on hand-written core-Service adapters (#946)', () {
     // A core service port (`I18nService` from zuraffa_core) has no generator
-    // (`zfa make i18n` emits string catalogs), so its adapter is hand-written.
-    // ZFA002 mandates data/providers for a concrete *Service implementation,
-    // so ZFA015 must not forbid the same location.
-    const servicePath = 'lib/src/domain/services/i18n_service.dart';
+    // (`zfa make i18n` emits string catalogs) and is imported, never declared
+    // in the app tree, so its adapter is hand-written. ZFA002 mandates
+    // data/providers for a concrete *Service implementation, so ZFA015 must
+    // not forbid the same location.
     const providerPath = 'lib/src/data/providers/zik_zak_i18n_provider.dart';
-    const service = 'abstract class I18nService {}\n';
     const adapter = '''
 class ZikZakI18nProvider implements I18nService {
   const ZikZakI18nProvider();
@@ -253,18 +252,43 @@ class ZikZakI18nProvider implements I18nService {
             .toSet();
 
     test('the adapter in data/providers passes both auditors', () {
-      appWith({servicePath: service, providerPath: adapter});
+      appWith({providerPath: adapter});
       expect(audit(), isEmpty);
       expect(boundaryCodes(), isEmpty);
     });
 
     test('outside data/providers ZFA002 alone rejects the adapter', () {
-      appWith({
-        servicePath: service,
-        'lib/src/localization/zik_zak_i18n_provider.dart': adapter,
-      });
+      appWith({'lib/src/localization/zik_zak_i18n_provider.dart': adapter});
       expect(audit(), isEmpty);
       expect(boundaryCodes(), {'ZFA002'});
+    });
+
+    test("a hand-written adapter for the app's own *Service is a finding", () {
+      appWith({
+        'lib/src/domain/services/i18n_service.dart':
+            'abstract class I18nService {}\n',
+        providerPath: adapter,
+      });
+      final finding = only(BoundaryRule.handWrittenGlue.code);
+      expect(finding.filePath, providerPath);
+      expect(
+        finding.message,
+        'hand-written class "ZikZakI18nProvider" implements I18nService — '
+        'a generated artifact owns this shape',
+      );
+    });
+
+    test('a *Repository beside the exempt *Service is still a finding', () {
+      appWith({
+        'lib/src/data/providers/order_provider.dart':
+            'class OrderProvider implements OrderService, OrderRepository {}\n',
+      });
+      final finding = only(BoundaryRule.handWrittenGlue.code);
+      expect(
+        finding.message,
+        'hand-written class "OrderProvider" implements OrderRepository — '
+        'a generated artifact owns this shape',
+      );
     });
   });
 
