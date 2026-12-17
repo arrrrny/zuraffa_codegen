@@ -103,13 +103,17 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// count and this constant must be lowered in the same PR. Raising it is a
 /// reviewed decision — `scripts/mutation_ratchet.sh` only ever lowers it.
 ///
-/// Raised 45 -> 46 for `lib/src/app/xray_seam_factory.dart` (zuraffa_codegen#757):
-/// it is a pure `code_builder` emitter whose output is pinned by
-/// `test/app/xray_seam_factory_test.dart` plus the app compiles-clean gate that
-/// runs the emitted tree under `dart analyze --fatal-infos` and executes the
-/// emitted E2E suite. Sweeping its mutants would re-run that whole gate per
-/// mutant, so it is declared unswept until a cheaper grading command exists.
-const int mutationBacklogBudget = 43;
+/// Raised 45 -> 46 for `lib/src/app/xray_seam_factory.dart` (zuraffa_codegen#757),
+/// then to 51 by the X-Ray split plus `zfa audit` (zuraffa_codegen#868): the
+/// seam factory is now eight X-Ray emitter entries, each a pure `code_builder`
+/// emitter pinned by its own `test/app/xray_*_test.dart` plus the app
+/// compiles-clean gate that runs the emitted tree under
+/// `dart analyze --fatal-infos` and executes the emitted E2E suite, and
+/// `lib/src/commands/audit_command.dart` is pinned by
+/// `test/commands/audit_command_test.dart` and delegates to the doctor checks.
+/// Sweeping these mutants would re-run those gates per mutant, so they stay
+/// unswept until a cheaper grading command exists.
+const int mutationBacklogBudget = 51;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///

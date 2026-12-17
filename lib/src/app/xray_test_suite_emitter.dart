@@ -1,0 +1,297 @@
+part of 'xray_seam_factory.dart';
+
+extension XrayTestSuiteEmitter on XraySeamFactory {
+  // ---------------------------------------------------------------------------
+  // test/xray/zfa_xray_test.dart
+  // ---------------------------------------------------------------------------
+
+  String _testSuite(String appName, String coreVersion) => _emit(
+    appName,
+    coreVersion,
+    Library((lib) {
+      lib
+        ..directives.addAll([
+          Directive.import('dart:async'),
+          Directive.import('dart:convert'),
+          Directive.import('dart:io'),
+          Directive.import('package:test/test.dart'),
+          Directive.import('package:vm_service/vm_service_io.dart'),
+          Directive.import('package:zuraffa/zuraffa.dart'),
+          Directive.import('package:$appName/src/app/$appName.dart'),
+          Directive.import('package:$appName/src/xray/zfa_xray.dart'),
+          Directive.import('package:$appName/src/xray/xray_test_client.dart'),
+        ])
+        ..body.addAll([
+          _fakeNavigationClass(),
+          _fakeUiHookClass(),
+          Method(
+            (m) => m
+              ..name = 'main'
+              ..returns = refer('void')
+              ..body = Code(
+                XraySeamFactory._testSuiteBody.replaceAll(
+                  XraySeamFactory._appNamePlaceholder,
+                  appName,
+                ),
+              ),
+          ),
+        ]);
+    }),
+  );
+
+  Class _fakeNavigationClass() => Class((c) {
+    c
+      ..name = '_FakeNavigation'
+      ..modifier = ClassModifier.final$
+      ..implements.add(refer('ZfaNavigationPort'))
+      ..fields.add(
+        Field(
+          (f) => f
+            ..name = '_state'
+            ..type = refer('ZfaRouteState')
+            ..assignment = Code(
+              'const ZfaRouteState(\n'
+              "  location: '/',\n"
+              "  path: '/',\n"
+              "  matchedLocation: '/',\n"
+              ')',
+            ),
+        ),
+      )
+      ..methods.addAll([
+        Method(
+          (m) => m
+            ..name = 'currentState'
+            ..type = MethodType.getter
+            ..returns = refer('ZfaRouteState')
+            ..annotations.add(refer('override'))
+            ..body = const Code('return _state;'),
+        ),
+        Method(
+          (m) => m
+            ..name = 'stateStream'
+            ..type = MethodType.getter
+            ..returns = refer('Stream<ZfaRouteState>')
+            ..annotations.add(refer('override'))
+            ..body = const Code('return const Stream<ZfaRouteState>.empty();'),
+        ),
+        Method(
+          (m) => m
+            ..name = 'windowStates'
+            ..type = MethodType.getter
+            ..returns = refer('List<ZfaRouteState>')
+            ..annotations.add(refer('override'))
+            ..body = const Code('return <ZfaRouteState>[_state];'),
+        ),
+        Method(
+          (m) => m
+            ..name = 'goNamed'
+            ..returns = refer('Future<Result<void, AppFailure>>')
+            ..annotations.add(refer('override'))
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'name'
+                  ..type = refer('String'),
+              ),
+            )
+            ..optionalParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'pathParameters'
+                  ..named = true
+                  ..type = refer('Map<String, String>')
+                  ..defaultTo = const Code('const <String, String>{}'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'queryParameters'
+                  ..named = true
+                  ..type = refer('Map<String, String>')
+                  ..defaultTo = const Code('const <String, String>{}'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'context'
+                  ..named = true
+                  ..required = true
+                  ..type = refer('ZfaContext'),
+              ),
+            ])
+            ..body = Code(
+              '_state = ZfaRouteState(\n'
+              "  location: '/\$name',\n"
+              '  path: name,\n'
+              '  matchedLocation: name,\n'
+              '  pathParameters: pathParameters,\n'
+              '  queryParameters: queryParameters,\n'
+              ');\n'
+              'return Future<Result<void, AppFailure>>.value(\n'
+              '  const Result<void, AppFailure>.ok(null),\n'
+              ');',
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = 'goNamedScoped'
+            ..returns = refer('Future<Result<void, AppFailure>>')
+            ..annotations.add(refer('override'))
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'name'
+                  ..type = refer('String'),
+              ),
+            )
+            ..optionalParameters.addAll([
+              Parameter(
+                (p) => p
+                  ..name = 'windowId'
+                  ..named = true
+                  ..type = refer('String')
+                  ..defaultTo = const Code("'main'"),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'tabId'
+                  ..named = true
+                  ..type = refer('String?'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'profileId'
+                  ..named = true
+                  ..type = refer('String?'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'pathParameters'
+                  ..named = true
+                  ..type = refer('Map<String, String>')
+                  ..defaultTo = const Code('const <String, String>{}'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'queryParameters'
+                  ..named = true
+                  ..type = refer('Map<String, String>')
+                  ..defaultTo = const Code('const <String, String>{}'),
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'context'
+                  ..named = true
+                  ..required = true
+                  ..type = refer('ZfaContext'),
+              ),
+            ])
+            ..body = const Code(
+              'return goNamed(\n'
+              '  name,\n'
+              '  pathParameters: pathParameters,\n'
+              '  queryParameters: queryParameters,\n'
+              '  context: context,\n'
+              ');',
+            ),
+        ),
+        for (final name in const ['pushNamed', 'replaceNamed'])
+          Method(
+            (m) => m
+              ..name = name
+              ..returns = refer('Future<Result<void, AppFailure>>')
+              ..annotations.add(refer('override'))
+              ..requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = 'name'
+                    ..type = refer('String'),
+                ),
+              )
+              ..optionalParameters.addAll([
+                Parameter(
+                  (p) => p
+                    ..name = 'pathParameters'
+                    ..named = true
+                    ..type = refer('Map<String, String>')
+                    ..defaultTo = const Code('const <String, String>{}'),
+                ),
+                Parameter(
+                  (p) => p
+                    ..name = 'queryParameters'
+                    ..named = true
+                    ..type = refer('Map<String, String>')
+                    ..defaultTo = const Code('const <String, String>{}'),
+                ),
+                Parameter(
+                  (p) => p
+                    ..name = 'context'
+                    ..named = true
+                    ..required = true
+                    ..type = refer('ZfaContext'),
+                ),
+              ])
+              ..body = const Code(
+                'return goNamed(\n'
+                '  name,\n'
+                '  pathParameters: pathParameters,\n'
+                '  queryParameters: queryParameters,\n'
+                '  context: context,\n'
+                ');',
+              ),
+          ),
+        Method(
+          (m) => m
+            ..name = 'openDeepLink'
+            ..returns = refer('Future<Result<void, AppFailure>>')
+            ..annotations.add(refer('override'))
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'uri'
+                  ..type = refer('Uri'),
+              ),
+            )
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'context'
+                  ..named = true
+                  ..required = true
+                  ..type = refer('ZfaContext'),
+              ),
+            )
+            ..body = const Code(
+              'return goNamed(\n'
+              '  uri.path,\n'
+              '  context: context,\n'
+              ');',
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = 'pop'
+            ..returns = refer('Future<Result<void, AppFailure>>')
+            ..annotations.add(refer('override'))
+            ..requiredParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'context'
+                  ..type = refer('ZfaContext'),
+              ),
+            )
+            ..body = const Code(
+              'return Future<Result<void, AppFailure>>.value(\n'
+              '  const Result<void, AppFailure>.ok(null),\n'
+              ');',
+            ),
+        ),
+        Method(
+          (m) => m
+            ..name = 'dispose'
+            ..returns = refer('Future<void>')
+            ..annotations.add(refer('override'))
+            ..body = const Code('return Future<void>.value();'),
+        ),
+      ]);
+  });
+}
