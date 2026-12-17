@@ -253,19 +253,21 @@ extension SyncInMemoryEmitters on SyncFactory {
                   .cascade('addAll')
                   .call([refer('patches')])
                   .statement,
-              refer('_history')
-                  .property('add')
-                  .call([
-                    refer('Map').newInstanceNamed('of', [refer('patches')], {}, [
-                      refer('K'),
-                      TypeReference(
-                        (t) => t
-                          ..symbol = 'ZorphyPatch'
-                          ..types.add(refer('T')),
-                      ),
-                    ]),
-                  ])
-                  .statement,
+              refer('_history').property('add').call([
+                refer('Map').newInstanceNamed(
+                  'of',
+                  [refer('patches')],
+                  {},
+                  [
+                    refer('K'),
+                    TypeReference(
+                      (t) => t
+                        ..symbol = 'ZorphyPatch'
+                        ..types.add(refer('T')),
+                    ),
+                  ],
+                ),
+              ]).statement,
               refer('_version').operatorUnaryPostfixIncrement().statement,
             ]),
         ),

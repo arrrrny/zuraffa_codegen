@@ -296,14 +296,10 @@ Constructor _routerDelegateConstructor(
       const Code('_deepLinks = ZfaDeepLinkBuffer(homePath: homePath)'),
     ])
     ..body = Block.of([
-      refer('_stack')
-          .property('add')
-          .call([
-            refer('_resolve').call([
-              refer('initialLocation').ifNullThen(refer('homePath')),
-            ]),
-          ])
-          .statement,
+      refer('_stack').property('add').call([
+        refer('_resolve')
+            .call([refer('initialLocation').ifNullThen(refer('homePath'))]),
+      ]).statement,
       refer('refreshListenable')
           .nullSafeProperty('addListener')
           .call([refer('_replayDeepLinks')])

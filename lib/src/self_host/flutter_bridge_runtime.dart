@@ -142,10 +142,8 @@ Library _connectivityBanner() {
               refer('super').property('initState').call([]).statement,
               refer('_effect')
                   .assign(
-                    refer('ZfaEffect').newInstance([
-                      refer('this'),
-                      refer('_onChanged'),
-                    ]),
+                    refer('ZfaEffect')
+                        .newInstance([refer('this'), refer('_onChanged')]),
                   )
                   .statement,
             ]),
@@ -296,10 +294,8 @@ Library _featureFlagBuilder() {
               refer('super').property('initState').call([]).statement,
               refer('_effect')
                   .assign(
-                    refer('ZfaEffect').newInstance([
-                      refer('this'),
-                      refer('_onChanged'),
-                    ]),
+                    refer('ZfaEffect')
+                        .newInstance([refer('this'), refer('_onChanged')]),
                   )
                   .statement,
             ]),

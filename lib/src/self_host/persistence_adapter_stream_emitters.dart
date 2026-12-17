@@ -37,11 +37,9 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
       ..body = Block.of([
         declareFinal('base')
             .assign(
-              refer('_store').property('query').call(
-                [refer('_descriptor')],
-                {},
-                [refer('T')],
-              ),
+              refer('_store')
+                  .property('query')
+                  .call([refer('_descriptor')], {}, [refer('T')]),
             )
             .statement,
         refer('where')

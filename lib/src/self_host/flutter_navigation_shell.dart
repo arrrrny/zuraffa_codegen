@@ -144,9 +144,9 @@ Class _routeInformationProviderClass() => Class(
                   refer('ValueNotifier').newInstance(
                     [
                       refer('RouteInformation').newInstance([], {
-                        'uri': refer('Uri').property('parse').call([
-                          refer('initialLocation'),
-                        ]),
+                        'uri': refer('Uri')
+                            .property('parse')
+                            .call([refer('initialLocation')]),
                       }),
                     ],
                     {},
