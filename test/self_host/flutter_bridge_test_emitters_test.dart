@@ -78,6 +78,29 @@ void main() {
       expect(emit('ZfaPlatformMenuBar'), isNot(contains('testWidgets(')));
     });
 
+    test('the compute builder suite covers input, work and no-op rebuilds', () {
+      final source = emit('ZfaComputeBuilder');
+      expect(source, contains('InlineComputePool'));
+      expect(
+        source,
+        contains(
+          "testWidgets('ZfaComputeBuilder reruns when its input changes'",
+        ),
+      );
+      expect(
+        source,
+        contains(
+          "testWidgets('ZfaComputeBuilder reruns when its work closure changes'",
+        ),
+      );
+      expect(
+        source,
+        contains(
+          "testWidgets('ZfaComputeBuilder does not rerun identical work'",
+        ),
+      );
+    });
+
     test('the app runner imports dart:async for its boot Completer', () {
       final source = emit('ZuraffaAppRunner');
       expect(source, contains("import 'dart:async';"));

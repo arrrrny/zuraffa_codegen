@@ -55,7 +55,9 @@ final class _ZfaComputeBuilderState<I, O>
         identical(oldWidget.zfaContext, widget.zfaContext)) {
       return;
     }
-    setState(() => _future = _run());
+    setState(() {
+      _future = _run();
+    });
   }
 
   Future<Result<O, AppFailure>> _run() {

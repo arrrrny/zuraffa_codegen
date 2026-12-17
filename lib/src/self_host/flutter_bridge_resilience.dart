@@ -367,7 +367,9 @@ if (identical(oldWidget.pool, widget.pool) &&
     identical(oldWidget.zfaContext, widget.zfaContext)) {
   return;
 }
-setState(() => _future = _run());
+setState(() {
+  _future = _run();
+});
 '''),
           ),
           _method(
