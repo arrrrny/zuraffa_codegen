@@ -1,5 +1,9 @@
 # Analysis options for the emitted zuraffa_flutter facade.
 #
+# Copied verbatim from
+# https://github.com/arrrrny/zuraffa_flutter/blob/master/analysis_options.yaml
+# (refresh: fetch that file, diff, copy on change).
+#
 # The rule set mirrors package:flutter_lints (lints/recommended + the Flutter
 # rules) INLINE instead of `include: package:flutter_lints/flutter.yaml`:
 # the root pubspec is emitter-owned and cannot carry a `dev_dependencies`
