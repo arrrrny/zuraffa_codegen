@@ -33,6 +33,33 @@ void main() {
       expect(handlers.tree(), throwsA(isA<ZfaMisuseError>()));
     });
 
+    test(
+      'tree with a malformed root is a misuse error naming the field',
+      () async {
+        final handlers = XrayBridgeHandlers(
+          bridge: XrayVmBridge(
+            connection: _FakeVm(
+              () => jsonEncode({
+                'root': {'id': '', 'name': 'Scaffold'},
+              }),
+            ),
+          ),
+        );
+
+        expect(
+          handlers.tree(),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (error) => error.message,
+              'message',
+              'the X-Ray tree answer is malformed: '
+                  'X-Ray node needs a non-empty string "id"',
+            ),
+          ),
+        );
+      },
+    );
+
     test('diff computes the structural diff', () async {
       final handlers = XrayBridgeHandlers(
         bridge: XrayVmBridge(
