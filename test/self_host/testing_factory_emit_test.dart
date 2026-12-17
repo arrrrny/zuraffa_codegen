@@ -12,10 +12,7 @@ void main() {
       );
 
       expect(ops, hasLength(11));
-      expect(
-        ops.map((o) => o.path),
-        contains('lib/zuraffa_testing.dart'),
-      );
+      expect(ops.map((o) => o.path), contains('lib/zuraffa_testing.dart'));
     });
 
     test('emit narrows to the requested artifacts', () {

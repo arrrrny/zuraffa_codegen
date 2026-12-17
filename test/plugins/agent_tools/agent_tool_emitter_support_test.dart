@@ -22,9 +22,10 @@ GenerationContext _context({String? packageName}) {
 Future<List<FileOperation>> _operations({
   String? packageName,
   List<AgentToolPackSpec> packs = const [_pack],
-}) async => (await AgentToolsPlugin(
-  packs: packs,
-).plan(_context(packageName: packageName))).operations;
+}) async =>
+    (await AgentToolsPlugin(packs: packs)
+            .plan(_context(packageName: packageName)))
+        .operations;
 
 FileOperation _file(List<FileOperation> operations, String path) =>
     operations.firstWhere((operation) => operation.path == path);
@@ -33,37 +34,46 @@ FileOperation _file(List<FileOperation> operations, String path) =>
 /// test-path derivations are asserted through the plugin's emitted output,
 /// the only surface a part of the library exposes.
 void main() {
-  test('a known package name turns every emitted import into a package URI',
-      () async {
-    final useCase = _file(
-      await _operations(packageName: 'shopper'),
-      'lib/src/domain/usecases/open_use_case.dart',
-    );
-    expect(
-      useCase.content,
-      contains(
-        "import 'package:shopper/src/domain/agent_tools/"
-        "zfa_agent_tool.dart';",
-      ),
-    );
-    expect(
-      useCase.content,
-      contains("import 'package:shopper/src/domain/intents/open_intent.dart';"),
-    );
-  });
+  test(
+    'a known package name turns every emitted import into a package URI',
+    () async {
+      final useCase = _file(
+        await _operations(packageName: 'shopper'),
+        'lib/src/domain/usecases/open_use_case.dart',
+      );
+      expect(
+        useCase.content,
+        contains(
+          "import 'package:shopper/src/domain/agent_tools/"
+          "zfa_agent_tool.dart';",
+        ),
+      );
+      expect(
+        useCase.content,
+        contains(
+          "import 'package:shopper/src/domain/intents/open_intent.dart';",
+        ),
+      );
+    },
+  );
 
-  test('without a package name the imports stay relative to the consumer',
-      () async {
-    final useCase = _file(
-      await _operations(),
-      'lib/src/domain/usecases/open_use_case.dart',
-    );
-    expect(
-      useCase.content,
-      contains("import '../agent_tools/zfa_agent_tool.dart';"),
-    );
-    expect(useCase.content, contains("import '../intents/open_intent.dart';"));
-  });
+  test(
+    'without a package name the imports stay relative to the consumer',
+    () async {
+      final useCase = _file(
+        await _operations(),
+        'lib/src/domain/usecases/open_use_case.dart',
+      );
+      expect(
+        useCase.content,
+        contains("import '../agent_tools/zfa_agent_tool.dart';"),
+      );
+      expect(
+        useCase.content,
+        contains("import '../intents/open_intent.dart';"),
+      );
+    },
+  );
 
   test('the paired test paths mirror the emitted source paths', () async {
     final paths = (await _operations()).map((operation) => operation.path);

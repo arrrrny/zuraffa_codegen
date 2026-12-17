@@ -74,7 +74,9 @@ void main() {
     );
     expect(
       pack.problems,
-      contains('pack "ZuraffaBrowserToolPack" declares tool "dup" more than once'),
+      contains(
+        'pack "ZuraffaBrowserToolPack" declares tool "dup" more than once',
+      ),
     );
   });
 

@@ -23,21 +23,23 @@ void main() {
     ),
   );
 
-  test('the data source takes the store adapter as its only mechanism seam',
-      () {
-    final source = emit(const StoreBindingFactory().dataSource('Product'));
+  test(
+    'the data source takes the store adapter as its only mechanism seam',
+    () {
+      final source = emit(const StoreBindingFactory().dataSource('Product'));
 
-    expect(
-      source,
-      contains(
-        'final class StoreProductDataSource implements ProductRepository',
-      ),
-    );
-    // A concrete datasource field would be ZFA005's drift: the adapter IS the
-    // seam, so the app chooses the mechanism.
-    expect(source, contains('final ZfaStoreAdapter<Product> adapter;'));
-    expect(source, contains('this.adapter'));
-  });
+      expect(
+        source,
+        contains(
+          'final class StoreProductDataSource implements ProductRepository',
+        ),
+      );
+      // A concrete datasource field would be ZFA005's drift: the adapter IS the
+      // seam, so the app chooses the mechanism.
+      expect(source, contains('final ZfaStoreAdapter<Product> adapter;'));
+      expect(source, contains('this.adapter'));
+    },
+  );
 
   test('a composite key data source carries the key destructor', () {
     final source = emit(

@@ -79,30 +79,34 @@ void main() {
     );
   });
 
-  test('--sync builds the outbox from the generated codec when none arrives',
-      () {
-    final source = emit(
-      const StoreBindingFactory().registration(
-        'Product',
-        StorePersistence.sqlite,
-        sync: true,
-      ),
-    );
-    final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
+  test(
+    '--sync builds the outbox from the generated codec when none arrives',
+    () {
+      final source = emit(
+        const StoreBindingFactory().registration(
+          'Product',
+          StorePersistence.sqlite,
+          sync: true,
+        ),
+      );
+      final normalized = source.replaceAll(RegExp(r'\s+'), ' ');
 
-    expect(
-      normalized,
-      contains(
-        'final syncOutbox = outbox ?? ZfaSyncOutbox<Product, String>( '
-        'storage: container.outboxStorage, '
-        'codec: const ProductOutboxCodec(), );',
-      ),
-    );
-    expect(
-      source,
-      contains('container.registerSyncOutbox(Product.descriptor, syncOutbox);'),
-    );
-  });
+      expect(
+        normalized,
+        contains(
+          'final syncOutbox = outbox ?? ZfaSyncOutbox<Product, String>( '
+          'storage: container.outboxStorage, '
+          'codec: const ProductOutboxCodec(), );',
+        ),
+      );
+      expect(
+        source,
+        contains(
+          'container.registerSyncOutbox(Product.descriptor, syncOutbox);',
+        ),
+      );
+    },
+  );
 
   test('a failed hydration is folded through Result, never thrown', () {
     final source = emit(
@@ -117,8 +121,7 @@ void main() {
     expect(source, contains('return Result<void, AppFailure>.ok(null);'));
   });
 
-  test('the outbox codec binds the descriptor key and the generated patch',
-      () {
+  test('the outbox codec binds the descriptor key and the generated patch', () {
     final source = emit(
       const StoreBindingFactory().outboxCodec(
         'Product',

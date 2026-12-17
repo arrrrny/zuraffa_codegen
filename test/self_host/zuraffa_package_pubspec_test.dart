@@ -31,49 +31,53 @@ void main() {
     expect(pubspec(manifest), contains("zuraffa_core: '>=8.0.0-dev.1 <9.0.0'"));
   });
 
-  test('every package: import of the emitted files is a declared dependency',
-      () {
-    final operations = ZuraffaPackageEmitter().emit(manifest);
-    final uri = RegExp(r"""(?:import|export)\s+'package:([^/']+)/""");
-    final imported = <String>{
-      for (final operation in operations)
-        if (operation.path.endsWith('.dart'))
-          for (final match in uri.allMatches(operation.content!))
-            match.group(1)!,
-    };
-    final source = pubspec(manifest);
-    final declared = <String>{
-      for (final line in source.split('\n'))
-        if (line.startsWith('  ') &&
-            !line.startsWith('    ') &&
-            line.contains(': ') &&
-            !line.startsWith('  sdk:'))
-          line.trim().split(':').first,
-    };
+  test(
+    'every package: import of the emitted files is a declared dependency',
+    () {
+      final operations = ZuraffaPackageEmitter().emit(manifest);
+      final uri = RegExp(r"""(?:import|export)\s+'package:([^/']+)/""");
+      final imported = <String>{
+        for (final operation in operations)
+          if (operation.path.endsWith('.dart'))
+            for (final match in uri.allMatches(operation.content!))
+              match.group(1)!,
+      };
+      final source = pubspec(manifest);
+      final declared = <String>{
+        for (final line in source.split('\n'))
+          if (line.startsWith('  ') &&
+              !line.startsWith('    ') &&
+              line.contains(': ') &&
+              !line.startsWith('  sdk:'))
+            line.trim().split(':').first,
+      };
 
-    final missing = imported.difference(declared).difference({'zuraffa'});
-    expect(missing, isEmpty);
-    expect(imported, contains('zuraffa'));
-    expect(source, contains('  test: ^1.25.0'));
-    expect(source, contains('  lints: ^6.1.0'));
-  });
+      final missing = imported.difference(declared).difference({'zuraffa'});
+      expect(missing, isEmpty);
+      expect(imported, contains('zuraffa'));
+      expect(source, contains('  test: ^1.25.0'));
+      expect(source, contains('  lints: ^6.1.0'));
+    },
+  );
 
-  test('the zorphy_annotation constraint is the floor when the kernel trails',
-      () {
-    final source = pubspec(
-      const Manifest(
-        coreVersion: '8.0.0-dev.1',
-        publicSurface: ['Result'],
-        capabilities: [],
-        bridges: [],
-        zorphyAnnotationConstraint: '^3.0.0',
-      ),
-    );
-    expect(
-      source,
-      contains('zorphy_annotation: $packageZorphyAnnotationConstraint'),
-    );
-  });
+  test(
+    'the zorphy_annotation constraint is the floor when the kernel trails',
+    () {
+      final source = pubspec(
+        const Manifest(
+          coreVersion: '8.0.0-dev.1',
+          publicSurface: ['Result'],
+          capabilities: [],
+          bridges: [],
+          zorphyAnnotationConstraint: '^3.0.0',
+        ),
+      );
+      expect(
+        source,
+        contains('zorphy_annotation: $packageZorphyAnnotationConstraint'),
+      );
+    },
+  );
 
   test('a kernel pin above the floor is kept verbatim', () {
     final source = pubspec(

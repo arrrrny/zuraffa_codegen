@@ -21,9 +21,10 @@ const _pack = AgentToolPackSpec(
   ],
 );
 
-Future<List<FileOperation>> _operations() async => (await AgentToolsPlugin(
-  packs: const [_pack],
-).plan(GenerationContext.create(fileSystem: InMemoryFileSystem()))).operations;
+Future<List<FileOperation>> _operations() async =>
+    (await AgentToolsPlugin(packs: const [_pack])
+            .plan(GenerationContext.create(fileSystem: InMemoryFileSystem())))
+        .operations;
 
 FileOperation _file(List<FileOperation> operations, String path) =>
     operations.firstWhere((operation) => operation.path == path);
@@ -32,20 +33,24 @@ FileOperation _file(List<FileOperation> operations, String path) =>
 /// library is asserted here directly, so a drift fails on its emitter instead
 /// of on the plugin's integration test.
 void main() {
-  test('the intent library is a @ZorphyIntent archetype with its part',
-      () async {
-    final intent = _file(
-      await _operations(),
-      'lib/src/domain/intents/browser_open_intent.dart',
-    );
-    expect(intent.content, contains("part 'browser_open_intent.zorphy.dart';"));
-    expect(intent.content, contains('@ZorphyIntent(replaySafe: true)'));
-    expect(intent.content, contains('abstract class \$BrowserOpenIntent {'));
-    expect(intent.content, contains('String get url;'));
-  });
+  test(
+    'the intent library is a @ZorphyIntent archetype with its part',
+    () async {
+      final intent = _file(
+        await _operations(),
+        'lib/src/domain/intents/browser_open_intent.dart',
+      );
+      expect(
+        intent.content,
+        contains("part 'browser_open_intent.zorphy.dart';"),
+      );
+      expect(intent.content, contains('@ZorphyIntent(replaySafe: true)'));
+      expect(intent.content, contains('abstract class \$BrowserOpenIntent {'));
+      expect(intent.content, contains('String get url;'));
+    },
+  );
 
-  test('the use case extends ZfaUseCase and forwards the tool name',
-      () async {
+  test('the use case extends ZfaUseCase and forwards the tool name', () async {
     final useCase = _file(
       await _operations(),
       'lib/src/domain/usecases/browser_open_use_case.dart',

@@ -20,9 +20,10 @@ const _pack = AgentToolPackSpec(
   ],
 );
 
-Future<List<FileOperation>> _operations() async => (await AgentToolsPlugin(
-  packs: const [_pack],
-).plan(GenerationContext.create(fileSystem: InMemoryFileSystem()))).operations;
+Future<List<FileOperation>> _operations() async =>
+    (await AgentToolsPlugin(packs: const [_pack])
+            .plan(GenerationContext.create(fileSystem: InMemoryFileSystem())))
+        .operations;
 
 FileOperation _file(List<FileOperation> operations, String path) =>
     operations.firstWhere((operation) => operation.path == path);

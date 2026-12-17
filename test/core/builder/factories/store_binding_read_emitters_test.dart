@@ -39,17 +39,17 @@ void main() {
       contains('Stream<Result<List<Product>, AppFailure>> watch('),
     );
     expect(source, contains('return _snapshot(query);'));
-    expect(source, contains('Result<List<Product>, AppFailure>.ok(query.all())'));
+    expect(
+      source,
+      contains('Result<List<Product>, AppFailure>.ok(query.all())'),
+    );
   });
 
   test('the snapshot folds a query failure instead of throwing', () {
     final source = emit(const StoreBindingFactory().dataSource('Product'));
 
     expect(source, contains('on Object catch (error, stackTrace)'));
-    expect(
-      source,
-      contains('AppFailure.from(error, stackTrace)'),
-    );
+    expect(source, contains('AppFailure.from(error, stackTrace)'));
   });
 
   test('a watch completes when the data source is disposed', () {

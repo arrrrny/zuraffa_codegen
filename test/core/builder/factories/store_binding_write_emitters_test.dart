@@ -70,7 +70,9 @@ void main() {
 
     expect(
       normalized,
-      contains('_notify(); final failure = AppFailure.from(error, stackTrace);'),
+      contains(
+        '_notify(); final failure = AppFailure.from(error, stackTrace);',
+      ),
     );
     expect(
       normalized,
@@ -92,10 +94,7 @@ void main() {
         'ProductPatch.diff(prior, value);',
       ),
     );
-    expect(
-      normalized,
-      isNot(contains('if (prior != null && outbox != null)')),
-    );
+    expect(normalized, isNot(contains('if (prior != null && outbox != null)')));
   });
 
   test('an unchanged save or an empty delta enqueues nothing', () {

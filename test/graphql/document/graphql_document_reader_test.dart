@@ -3,8 +3,7 @@ import 'package:zuraffa_codegen/src/graphql/document/graphql_document.dart';
 
 void main() {
   group('GraphqlDocumentReader', () {
-    test('tokenizes and parses an operation with variables and a fragment',
-        () {
+    test('tokenizes and parses an operation with variables and a fragment', () {
       final document = GraphqlDocumentParser.parse(r'''
 query GetProduct($id: ID!, $take: Int = 10) {
   aliased: product(id: $id) {

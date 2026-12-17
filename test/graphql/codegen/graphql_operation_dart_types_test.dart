@@ -54,7 +54,10 @@ query GetProduct($id: ID!) {
 ''');
 
       expect(code, contains('String get id;'));
-      expect(code, contains('List<\$GetProductDataProductVariants> get variants;'));
+      expect(
+        code,
+        contains('List<\$GetProductDataProductVariants> get variants;'),
+      );
       expect(code, contains('List<String?>? get tags;'));
     });
   });
