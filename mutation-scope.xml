@@ -100,6 +100,11 @@
     <file>lib/src/plugins/agent_tools/agent_tools_plugin.dart</file>
     <file>lib/src/plugins/agent_tools/agent_tools_specs.dart</file>
     <file>lib/src/plugins/browser_rpc/browser_rpc_plugin.dart</file>
+    <file>lib/src/plugins/browser_rpc/browser_rpc_catalog_emitters.dart</file>
+    <file>lib/src/plugins/browser_rpc/browser_rpc_client_emitters.dart</file>
+    <file>lib/src/plugins/browser_rpc/browser_rpc_contract_emitters.dart</file>
+    <file>lib/src/plugins/browser_rpc/browser_rpc_contract_test_emitters.dart</file>
+    <file>lib/src/plugins/browser_rpc/browser_rpc_runtime_emitters.dart</file>
     <file>lib/src/plugins/cache/cache_plugin.dart</file>
     <file>lib/src/plugins/controller/controller_plugin.dart</file>
     <file>lib/src/plugins/datasource/datasource_plugin.dart</file>
