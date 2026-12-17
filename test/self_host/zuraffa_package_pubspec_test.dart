@@ -102,6 +102,6 @@ void main() {
         zorphyAnnotationConstraint: '>=3.5.0 <3.9.8',
       ),
     );
-    expect(source, contains("zorphy_annotation: '>=3.9.5 <3.9.8'"));
+    expect(source, contains("zorphy_annotation: '>=3.9.6 <3.9.8'"));
   });
 }
