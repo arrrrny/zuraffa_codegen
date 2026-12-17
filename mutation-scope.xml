@@ -167,6 +167,7 @@
          requires at zero survivors, so it enters the sweep with the tests that
          exercise it instead of joining the backlog. -->
     <file>lib/src/proof/app_hygiene_auditor.dart</file>
+    <file>lib/src/proof/app_hygiene_support.dart</file>
     <file>lib/src/proof/app_hygiene_finders.dart</file>
     <file>lib/src/proof/federated_plugin_audit.dart</file>
     <!-- The tree-level UI/store contract audit (#70/#737/#838). Graded by
