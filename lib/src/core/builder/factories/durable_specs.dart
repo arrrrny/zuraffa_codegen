@@ -5,6 +5,7 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import '../../errors/zfa_misuse_error.dart';
+import '../patterns/repository_patterns.dart';
 
 typedef PhaseCall = ({DurablePhaseCall call, List<String> arguments});
 
@@ -25,6 +26,29 @@ enum DurablePhaseCall {
   /// `service.method(input, runtime)` — a declarative task method that
   /// already takes the phase runtime.
   phaseRuntime,
+}
+
+/// One leading argument of a phase's capability call.
+///
+/// A plain expression is passed positionally in declaration order. A
+/// [PhaseArgument.mapped] names the callee's parameter instead, so a generated
+/// repository contract can order the argument by its real parameter list
+/// rather than the operator's list order (zuraffa_codegen#947).
+final class PhaseArgument {
+  /// A positional expression with no declared target parameter.
+  const PhaseArgument(this.expression) : parameter = null;
+
+  /// An expression bound to the callee's named [parameter].
+  const PhaseArgument.mapped({
+    required this.expression,
+    required String parameter,
+  }) : parameter = parameter;
+
+  /// The Dart expression passed, evaluated in the phase scope.
+  final String expression;
+
+  /// The target parameter name, or `null` for a plain positional argument.
+  final String? parameter;
 }
 
 /// The child-task seam of one fan-out phase.
@@ -100,7 +124,12 @@ final class DurablePhase {
   /// task's single identity field (`stepInput.<field>`), every other call
   /// takes `stepInput`. A composite identity is ambiguous and fails closed,
   /// so the spec must name its arguments explicitly.
-  final List<String>? arguments;
+  ///
+  /// Each entry is either a bare expression or a `{from, to}` mapping: the
+  /// mapping names the callee's parameter, and a generated repository
+  /// contract then orders the leading arguments by its own parameter list
+  /// (zuraffa_codegen#947).
+  final List<PhaseArgument>? arguments;
 
   /// How [executeMethod] is invoked; null infers it from the dependency type.
   final DurablePhaseCall? call;
@@ -136,7 +165,17 @@ PhaseCall resolvedPhaseCall(
           ? DurablePhaseCall.context
           : DurablePhaseCall.requestIdContext);
   final explicit = phase.arguments;
-  if (explicit != null) return (call: call, arguments: explicit);
+  if (explicit != null) {
+    return (
+      call: call,
+      arguments: _explicitArguments(
+        phase,
+        explicit,
+        repository: repository,
+        dependency: dependency ?? phase.serviceField,
+      ),
+    );
+  }
   if (repository &&
       (phase.executeMethod == 'getById' || phase.executeMethod == 'getByKey')) {
     if (phase.executeMethod == 'getByKey') {
@@ -161,6 +200,73 @@ PhaseCall resolvedPhaseCall(
     return (call: call, arguments: ['stepInput.${identityFields.single}']);
   }
   return (call: call, arguments: const ['stepInput']);
+}
+
+/// Resolves a phase's explicitly named leading arguments.
+///
+/// Plain expressions keep their declaration order. A `{from, to}` mapping
+/// names the callee's parameter, so for a method of the generated repository
+/// contract the arguments are ordered by that contract and must cover it
+/// exactly; any other callee keeps the declaration order, because its
+/// parameter list is not known here (zuraffa_codegen#947).
+List<String> _explicitArguments(
+  DurablePhase phase,
+  List<PhaseArgument> arguments, {
+  required bool repository,
+  required String dependency,
+}) {
+  final mapped = arguments.any((argument) => argument.parameter != null);
+  final plain = arguments.any((argument) => argument.parameter == null);
+  if (mapped && plain) {
+    throw ZfaMisuseError(
+      'phase "${phase.name}" mixes plain argument expressions with '
+      '{from, to} mappings',
+      fixHint: 'name every leading argument as {from, to}, or none',
+    );
+  }
+  if (!mapped) return [for (final argument in arguments) argument.expression];
+  final order = repository
+      ? RepositoryPatterns.leadingParametersFor(phase.executeMethod)
+      : null;
+  if (order == null) {
+    return [for (final argument in arguments) argument.expression];
+  }
+  final byParameter = <String, String>{};
+  for (final argument in arguments) {
+    final parameter = argument.parameter!;
+    if (byParameter.containsKey(parameter)) {
+      throw ZfaMisuseError(
+        'phase "${phase.name}" maps parameter "$parameter" twice',
+        fixHint: 'map each of ${order.join(', ')} exactly once',
+      );
+    }
+    byParameter[parameter] = argument.expression;
+  }
+  final unknown = [
+    for (final parameter in byParameter.keys)
+      if (!order.contains(parameter)) parameter,
+  ];
+  if (unknown.isNotEmpty) {
+    throw ZfaMisuseError(
+      'phase "${phase.name}" maps parameter '
+      '${unknown.map((parameter) => '"$parameter"').join(', ')}, which '
+      '$dependency.${phase.executeMethod} does not declare',
+      fixHint: 'map the contract parameters in order: ${order.join(', ')}',
+    );
+  }
+  final missing = [
+    for (final parameter in order)
+      if (!byParameter.containsKey(parameter)) parameter,
+  ];
+  if (missing.isNotEmpty) {
+    throw ZfaMisuseError(
+      'phase "${phase.name}" leaves '
+      '${missing.map((parameter) => '"$parameter"').join(', ')} unmapped on '
+      '$dependency.${phase.executeMethod}',
+      fixHint: 'map every contract parameter in order: ${order.join(', ')}',
+    );
+  }
+  return [for (final parameter in order) byParameter[parameter]!];
 }
 
 /// A constructor invocation a durable task declaration carries, re-emitted

@@ -192,4 +192,28 @@ abstract final class RepositoryPatterns {
     compareAndSet(entityType, key: key),
     delete(entityType, key: key),
   ];
+
+  /// The leading (pre-`ctx`) parameter names of [method] in this contract, in
+  /// declaration order, or `null` when the contract declares no method of that
+  /// name.
+  ///
+  /// Both key shapes are swept: the point read is `getById` for a scalar key
+  /// and `getByKey` for a composite one. This order is the authority a mapped
+  /// phase argument is rendered against, so it is derived from the methods
+  /// themselves instead of a re-typed list (zuraffa_codegen#947).
+  static List<String>? leadingParametersFor(String method) {
+    for (final key in <EntityKey>[
+      const EntityKey.scalar(),
+      EntityKey(type: 'EntityKey', components: const ['principalId', 'subId']),
+    ]) {
+      for (final declared in crudMethods('Entity', key: key)) {
+        if (declared.name != method) continue;
+        return [
+          for (final parameter in declared.requiredParameters)
+            if (parameter.name != 'ctx') parameter.name,
+        ];
+      }
+    }
+    return null;
+  }
 }

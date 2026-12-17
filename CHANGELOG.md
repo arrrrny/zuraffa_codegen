@@ -2,6 +2,14 @@
 
 ### Added
 
+- **A use-case phase maps intent fields onto its callee's parameters**
+  (zuraffa_codegen#947): a `phases[]` `arguments` entry may be a
+  `{from: <expression>, to: <parameter>}` mapping beside a bare expression.
+  A generated `*Repository` method orders the mapped arguments by its own
+  contract and refuses an unknown, duplicated or missing parameter, so
+  `{from: intent.id, to: id}` on `getById` emits
+  `repository.getById(intent.id, ctx)`. Any other callee keeps the declared
+  order, since its parameter list is not known to the generator.
 - **`zfa audit`** (zuraffa_codegen#868): the canonical app gate. It runs the
   `zfa doctor` checks (proof chain, three-layer skew, v7 migration scan, CI
   health) and, with `--app <path>`, the consumer-application
