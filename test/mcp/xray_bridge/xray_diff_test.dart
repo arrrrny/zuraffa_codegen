@@ -37,5 +37,18 @@ void main() {
         throwsA(isA<FormatException>()),
       );
     });
+
+    test('fromJson rejects a node without a name, naming the node', () {
+      expect(
+        () => xrayTreeNodeFromJson({'id': 'n1'}),
+        throwsA(
+          isA<FormatException>().having(
+            (FormatException e) => e.message,
+            'message',
+            'X-Ray node "n1" needs a string "name"',
+          ),
+        ),
+      );
+    });
   });
 }
