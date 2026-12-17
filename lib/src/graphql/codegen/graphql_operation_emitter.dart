@@ -224,10 +224,11 @@ class GraphqlOperationEmitter {
       final getters = <_Getter>[];
       final nested = <(String, GraphQLType, GraphqlSelectionSet)>[];
       for (final field in fields) {
-        if (field.responseKey == '__typename') {
-          getters.add(const _Getter('__typename', 'String'));
-          continue;
-        }
+        // `__typename` is not a schema field of the typed class: a getter
+        // named `__typename` makes zorphy derive a private `_$__typename`
+        // named parameter, which no constructor can declare. The wire map
+        // keeps it for the union discriminator, which reads it directly.
+        if (field.responseKey == '__typename') continue;
         final declared = _fieldOf(type, field.name);
         final fieldType = declared.type;
         final selectionSet = field.selection;
