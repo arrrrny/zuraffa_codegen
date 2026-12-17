@@ -35,40 +35,14 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:path/path.dart' as p;
-import 'package:yaml/yaml.dart';
 
 import '../core/ast/file_parser.dart';
 import '../core/errors/zfa_misuse_error.dart';
+import 'dart_toolchain_paths.dart';
+import 'package_config_lookup.dart';
+import 'type_import_resolution.dart';
 
-/// The resolution of every type name one make spec references.
-final class TypeImportResolution {
-  /// Creates a resolution from its verdicts.
-  const TypeImportResolution({
-    required this.imports,
-    this.unresolved = const <String>[],
-    this.ambiguous = const <String, List<String>>{},
-  });
-
-  /// A resolution with nothing requested and nothing to report.
-  static const TypeImportResolution empty = TypeImportResolution(
-    imports: <String, String>{},
-  );
-
-  /// Type name -> the one import URI whose library declares it.
-  final Map<String, String> imports;
-
-  /// Names no library of the consumer package declares, in request order.
-  final List<String> unresolved;
-
-  /// Names more than one library declares: name -> every declaring URI, sorted.
-  final Map<String, List<String>> ambiguous;
-
-  /// Every distinct import URI, sorted, so a caller emits each exactly once.
-  List<String> get importUris => imports.values.toSet().toList()..sort();
-
-  /// Whether every requested name resolved to exactly one library.
-  bool get isComplete => unresolved.isEmpty && ambiguous.isEmpty;
-}
+export 'type_import_resolution.dart';
 
 /// Resolves spec type names through the analyzer against the package at [root].
 final class TypeLibraryResolver {
@@ -76,7 +50,14 @@ final class TypeLibraryResolver {
   ///
   /// [sdkPath] pins the Dart SDK the analyzer reads; when omitted it is derived
   /// from the running executable, `FLUTTER_ROOT`, or `dart` on `PATH`.
-  TypeLibraryResolver({required this.root, this.sdkPath});
+  TypeLibraryResolver({required this.root, this.sdkPath})
+    : _packages = PackageConfigLookup(
+        projectRoot: p.normalize(p.absolute(root)),
+      );
+
+  final DartToolchainPaths _paths = DartToolchainPaths();
+
+  final PackageConfigLookup _packages;
 
   /// The consumer package root (the `zfa make` project directory).
   final String root;
@@ -256,7 +237,7 @@ final class TypeLibraryResolver {
     if (candidates.isEmpty) return;
     final collection = AnalysisContextCollection(
       includedPaths: [p.normalize(p.absolute(libDir))],
-      sdkPath: _resolveSdkPath(),
+      sdkPath: _paths.resolveSdkPath(sdkPath),
     );
     try {
       for (final candidate in candidates) {
@@ -264,11 +245,7 @@ final class TypeLibraryResolver {
         // may have no analysis context (generated parts are routinely
         // excluded), while the owning library still carries its
         // declarations as fragments (zuraffa_codegen#750).
-        final libraryPath = _owningLibraryPath(
-          candidate.path,
-          candidate.unit,
-          projectRoot,
-        );
+        final libraryPath = _owningLibraryPath(candidate.path, candidate.unit);
         final LibraryElement library;
         final String importUri;
         try {
@@ -348,16 +325,19 @@ final class TypeLibraryResolver {
     }
     if (decoded is! Map || decoded['packages'] is! List) return const [];
     final configDir = p.dirname(config.path);
-    final cache = _pubCacheRoot();
-    final sdk = _resolveSdkPath();
-    final flutterRoot = _flutterRoot(sdk);
+    final cache = _paths.pubCacheRoot;
+    final sdk = _paths.resolveSdkPath(sdkPath);
+    final flutterRoot = _paths.flutterRoot(sdk);
     final packages = <({String name, String libDir})>[];
     for (final entry in decoded['packages'] as List) {
       if (entry is! Map) continue;
       final name = entry['name'];
       final rootUri = entry['rootUri'];
       if (name is! String || rootUri is! String) continue;
-      final packageRoot = _resolveRootUri(rootUri, configDir);
+      final packageRoot = PackageConfigLookup.resolveRootUri(
+        rootUri,
+        configDir,
+      );
       if (p.equals(packageRoot, projectRoot)) continue;
       if (_under(cache, packageRoot)) continue;
       if (_under(sdk, packageRoot)) continue;
@@ -377,38 +357,6 @@ final class TypeLibraryResolver {
   static bool _under(String? parent, String path) =>
       parent != null && (p.equals(parent, path) || p.isWithin(parent, path));
 
-  /// The pub cache root pub itself would use, or `null` when no home
-  /// directory is known.
-  static String? _pubCacheRoot() {
-    final configured = Platform.environment['PUB_CACHE'];
-    if (configured != null && configured.isNotEmpty) {
-      return p.normalize(p.absolute(configured));
-    }
-    final home =
-        Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
-    if (home == null || home.isEmpty) return null;
-    return p.normalize(
-      Platform.isWindows
-          ? p.join(home, 'AppData', 'Local', 'Pub', 'Cache')
-          : p.join(home, '.pub-cache'),
-    );
-  }
-
-  /// The Flutter checkout root, when this host has one: `FLUTTER_ROOT`, else
-  /// the checkout the Dart SDK is installed in (`<flutter>/bin/cache/dart-sdk`).
-  static String? _flutterRoot(String? sdkPath) {
-    final configured = Platform.environment['FLUTTER_ROOT'];
-    if (configured != null && configured.isNotEmpty) {
-      return p.normalize(p.absolute(configured));
-    }
-    if (sdkPath == null) return null;
-    final candidate = p.normalize(p.join(sdkPath, '..', '..', '..'));
-    return File(p.join(candidate, 'packages', 'flutter', 'pubspec.yaml'))
-            .existsSync()
-        ? candidate
-        : null;
-  }
-
   /// The import URI for [library]: its own package URI when the analyzer has
   /// one, else the package-relative path reconstructed from its file.
   String _importUriOf(
@@ -422,7 +370,7 @@ final class TypeLibraryResolver {
     final ownerPath = uri.scheme == 'file'
         ? uri.toFilePath()
         : library.firstFragment.source.fullName;
-    final ownerPackage = packageName ?? _packageName(projectRoot);
+    final ownerPackage = packageName ?? _packages.packageName;
     if (ownerPackage == null) {
       throw ZfaMisuseError(
         'cannot import the type declared in '
@@ -436,52 +384,6 @@ final class TypeLibraryResolver {
       p.split(p.relative(ownerPath, from: libRoot)),
     );
     return 'package:$ownerPackage/$relative';
-  }
-
-  /// The package's own name, from the root `package_config.json` entry or
-  /// `pubspec.yaml`.
-  String? _packageName(String projectRoot) {
-    final config = File(
-      p.join(projectRoot, '.dart_tool', 'package_config.json'),
-    );
-    if (config.existsSync()) {
-      try {
-        final decoded = jsonDecode(config.readAsStringSync());
-        if (decoded is Map && decoded['packages'] is List) {
-          final configDir = p.dirname(config.path);
-          for (final entry in decoded['packages'] as List) {
-            if (entry is! Map) continue;
-            final name = entry['name'];
-            final rootUri = entry['rootUri'];
-            if (name is! String || rootUri is! String) continue;
-            if (p.equals(_resolveRootUri(rootUri, configDir), projectRoot)) {
-              return name;
-            }
-          }
-        }
-      } on FormatException {
-        // A corrupt config is not a name source; the pubspec still is.
-      }
-    }
-    final pubspec = File(p.join(projectRoot, 'pubspec.yaml'));
-    if (pubspec.existsSync()) {
-      final yaml = loadYaml(pubspec.readAsStringSync());
-      if (yaml is Map && yaml['name'] is String) return yaml['name'] as String;
-    }
-    return null;
-  }
-
-  static String _resolveRootUri(String rootUri, String configDir) {
-    if (rootUri.startsWith('file:')) {
-      try {
-        return p.normalize(Uri.parse(rootUri).toFilePath());
-      } on UnsupportedError {
-        // Fall through to path joining.
-      }
-    }
-    return p.normalize(
-      p.isAbsolute(rootUri) ? rootUri : p.join(configDir, rootUri),
-    );
   }
 
   /// Whether [library] declares [name] as a top-level type.
@@ -515,18 +417,14 @@ final class TypeLibraryResolver {
   /// cannot be resolved (a missing target, a `dart:` URI, a cycle): the caller
   /// then resolves the file as before and reports the name unresolved if the
   /// analyzer has no context for it.
-  String _owningLibraryPath(
-    String startPath,
-    CompilationUnit unit,
-    String projectRoot,
-  ) {
+  String _owningLibraryPath(String startPath, CompilationUnit unit) {
     var path = startPath;
     var current = unit;
     final seen = <String>{path};
     for (var hop = 0; hop < 16; hop++) {
       final partOf = _partOfUri(current);
       if (partOf == null) return path;
-      final next = _resolvePartUri(partOf, path, projectRoot);
+      final next = _resolvePartUri(partOf, path);
       if (next == null || !seen.add(next)) return path;
       final file = File(next);
       if (!file.existsSync()) return path;
@@ -545,12 +443,12 @@ final class TypeLibraryResolver {
   }
 
   /// Resolves a `part of` [uri] written in the file at [fromPath].
-  String? _resolvePartUri(String uri, String fromPath, String projectRoot) {
+  String? _resolvePartUri(String uri, String fromPath) {
     final parsed = Uri.tryParse(uri);
     if (parsed == null) return null;
     switch (parsed.scheme) {
       case 'package':
-        return _packageUriPath(parsed, projectRoot);
+        return _packages.packageUriPath(parsed);
       case 'file':
         return p.normalize(parsed.toFilePath());
       case '':
@@ -559,78 +457,4 @@ final class TypeLibraryResolver {
         return null;
     }
   }
-
-  /// The file a `package:` [uri] names, via the project's package config.
-  String? _packageUriPath(Uri uri, String projectRoot) {
-    final segments = uri.pathSegments;
-    if (segments.isEmpty) return null;
-    final config = File(
-      p.join(projectRoot, '.dart_tool', 'package_config.json'),
-    );
-    if (!config.existsSync()) return null;
-    try {
-      final decoded = jsonDecode(config.readAsStringSync());
-      if (decoded is! Map || decoded['packages'] is! List) return null;
-      final configDir = p.dirname(config.path);
-      for (final entry in decoded['packages'] as List) {
-        if (entry is! Map || entry['name'] != segments.first) continue;
-        final rootUri = entry['rootUri'];
-        if (rootUri is! String) return null;
-        final root = _resolveRootUri(rootUri, configDir);
-        final packageUri = entry['packageUri'];
-        final packageRoot = packageUri is String
-            ? p.normalize(p.join(root, packageUri))
-            : p.join(root, 'lib');
-        return p.normalize(p.join(packageRoot, segments.skip(1).join('/')));
-      }
-    } on FormatException {
-      return null;
-    }
-    return null;
-  }
-
-  /// The Dart SDK root the analyzer reads, or `null` to let it decide.
-  String? _resolveSdkPath() {
-    final explicit = sdkPath;
-    if (explicit != null && explicit.isNotEmpty) {
-      return p.normalize(p.absolute(explicit));
-    }
-    final executable = _resolvedIfExists(Platform.resolvedExecutable);
-    if (executable != null &&
-        p.basenameWithoutExtension(executable) == 'dart') {
-      final candidate = p.dirname(p.dirname(executable));
-      if (_isDartSdk(candidate)) return candidate;
-    }
-    final flutterRoot = Platform.environment['FLUTTER_ROOT'];
-    if (flutterRoot != null && flutterRoot.isNotEmpty) {
-      final candidate = p.join(flutterRoot, 'bin', 'cache', 'dart-sdk');
-      if (_isDartSdk(candidate)) return candidate;
-    }
-    final pathVariable = Platform.environment['PATH'] ?? '';
-    for (final dir in pathVariable.split(Platform.isWindows ? ';' : ':')) {
-      if (dir.isEmpty) continue;
-      final dart = _resolvedIfExists(
-        p.join(dir, Platform.isWindows ? 'dart.exe' : 'dart'),
-      );
-      if (dart == null) continue;
-      final candidate = p.dirname(p.dirname(dart));
-      if (_isDartSdk(candidate)) return candidate;
-    }
-    return null;
-  }
-
-  static String? _resolvedIfExists(String path) {
-    final file = File(path);
-    if (!file.existsSync()) return null;
-    try {
-      return file.resolveSymbolicLinksSync();
-    } on FileSystemException {
-      return path;
-    }
-  }
-
-  static bool _isDartSdk(String path) =>
-      File(p.join(path, 'lib', 'libraries.json')).existsSync() ||
-      File(p.join(path, 'lib', '_internal', 'allowed_experiments.json'))
-          .existsSync();
 }
