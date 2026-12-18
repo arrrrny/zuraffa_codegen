@@ -29,6 +29,7 @@ lib/src/core/ast/strategies/method_append_strategy.dart 8
 lib/src/core/builder/factories/bootstrap_ast_emitter.dart 53
 lib/src/core/builder/factories/bootstrap_ast_lifecycle_emitters.dart 13
 lib/src/core/builder/factories/bootstrap_specs.dart 13
+lib/src/core/builder/factories/di_bootstrap_specs.dart 0
 lib/src/core/builder/factories/durable_specs.dart 34
 lib/src/core/builder/factories/durable_usecase_factory.dart 35
 lib/src/core/builder/factories/durable_usecase_helpers.dart 32
