@@ -189,6 +189,7 @@ final class DiBootstrapSpec {
     this.recoveryPolicy = const ZfaRecoveryPolicy.recoverOnStartup(),
     this.includeContainer = true,
     this.containerImport = 'zfa_container.dart',
+    this.processOwnerImport = 'package:zuraffa/zuraffa.dart',
     this.durableBackends = DurableStorageBackend.all,
   });
 
@@ -266,6 +267,15 @@ final class DiBootstrapSpec {
   /// type a generated registration takes (arrrrny/zuraffa#2437).
   final String containerImport;
 
+  /// The import declaring `ProcessIdempotencyOwnerProvider`.
+  ///
+  /// The bootstrap leases durable work under this generated capability's
+  /// identity (#877), so the import is part of the emission: a consumer
+  /// application names the facade barrel it already depends on, and the
+  /// package emitter names the sibling artifact it writes into the same
+  /// package.
+  final String processOwnerImport;
+
   /// This spec with the named fields replaced.
   ///
   /// It is the spec's ONE field-propagation site: every derived spec goes
@@ -285,6 +295,7 @@ final class DiBootstrapSpec {
     ZfaRecoveryPolicy? recoveryPolicy,
     bool? includeContainer,
     String? containerImport,
+    String? processOwnerImport,
     Set<DurableStorageBackend>? durableBackends,
   }) => DiBootstrapSpec(
     className: className ?? this.className,
@@ -301,6 +312,7 @@ final class DiBootstrapSpec {
     recoveryPolicy: recoveryPolicy ?? this.recoveryPolicy,
     includeContainer: includeContainer ?? this.includeContainer,
     containerImport: containerImport ?? this.containerImport,
+    processOwnerImport: processOwnerImport ?? this.processOwnerImport,
   );
 
   /// This spec with its policy defaults taken from a self-host contract.

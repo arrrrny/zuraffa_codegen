@@ -22,7 +22,19 @@ const Map<CapabilityProvider, String> _kProviderProbes =
       CapabilityProvider.inMemorySession:
           "expect(InMemorySessionProvider().read('k'), isNull);",
       CapabilityProvider.processIdempotencyOwner:
-          'expect(ProcessIdempotencyOwnerProvider().ownerId, isNotEmpty);',
+          'expect(ProcessIdempotencyOwnerProvider().ownerId, isNotEmpty);\n'
+          'expect(\n'
+          '  ProcessIdempotencyOwnerProvider.resolveBootId(\n'
+          '    isLinux: false,\n'
+          '    isMacOS: true,\n'
+          '    sysctl: (executable, arguments) {\n'
+          "      expect(executable, 'sysctl');\n"
+          "      expect(arguments, <String>['-n', 'kern.bootsessionuuid']);\n"
+          "      return 'mac-boot';\n"
+          '    },\n'
+          '  ),\n'
+          "  'mac-boot',\n"
+          ');',
       CapabilityProvider.inMemoryKeyValueStore:
           "expect(InMemoryKeyValueStoreProvider().watch('k'), "
           'isA<ZfaSignal<Object?>>());',

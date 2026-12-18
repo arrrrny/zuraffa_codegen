@@ -5,7 +5,9 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
   ///
   /// One kernel port, one instance, one [ownerId] read by the task runner and
   /// the idempotency store together. The host supplies the identity through
-  /// `run(ownerId:)`; without one the process identity stands in (#493).
+  /// `run(ownerId:)`; without one the generated process-owner capability
+  /// stands in (#493, #877), so this bootstrap and every other consumer of
+  /// that capability lease under ONE identity on every host.
   Class _processOwnerClass() => Class((c) {
     c
       ..docs.add('/// The identity this process leases durable work under.')
@@ -33,90 +35,6 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
             ..modifier = FieldModifier.final$
             ..type = refer('String');
         }),
-      );
-  });
-
-  /// The default owner identity: `<host>-<pid>-<bootId>`.
-  ///
-  /// The same shape `ProcessIdempotencyOwnerProvider` exposes in the runtime,
-  /// derived here instead of imported: a self-hosted emission IS the facade, so
-  /// importing its own barrel would be a circular self-dependency the emitted
-  /// pubspec cannot declare. A bare pid collides across hosts (and containers
-  /// sharing a pid) and is reused after a reboot; the boot id makes the
-  /// identity distinct per boot, so a successor can only resume inside the old
-  /// lease when it really is the same process.
-  Method _processOwnerIdFunction() => Method((m) {
-    m
-      ..name = '_processOwnerId'
-      ..returns = refer('String')
-      ..body = const Code(
-        "return '\${Platform.localHostname}-\$pid-\${_bootId()}';",
-      );
-  });
-
-  /// The memo of [_bootIdFunction]'s resolved identity.
-  ///
-  /// The last-resort identity is wall-clock derived, so without the memo two
-  /// calls in ONE process would disagree and no lease taken by the first could
-  /// be recognized by the second (#739).
-  Field _cachedBootIdField() => Field((f) {
-    f
-      ..name = '_cachedBootId'
-      ..type = refer('String?');
-  });
-
-  /// The boot identity, resolved once per process.
-  Method _bootIdFunction() => Method((m) {
-    m
-      ..name = '_bootId'
-      ..returns = refer('String')
-      ..body = const Code(
-        'final cached = _cachedBootId;\n'
-        'if (cached != null) {\n'
-        '  return cached;\n'
-        '}\n'
-        'return _cachedBootId = _readBootId();',
-      );
-  });
-
-  /// The boot identity read from the platform: procfs on Linux/Android, the
-  /// boot session UUID on macOS, and a wall-clock fallback where neither
-  /// exists (or is masked).
-  Method _readBootIdFunction() => Method((m) {
-    m
-      ..name = '_readBootId'
-      ..returns = refer('String')
-      ..body = const Code(
-        'if (Platform.isLinux || Platform.isAndroid) {\n'
-        "  final boot = File('/proc/sys/kernel/random/boot_id');\n"
-        '  if (boot.existsSync()) {\n'
-        '    try {\n'
-        '      final id = boot.readAsStringSync().trim();\n'
-        '      if (id.isNotEmpty) {\n'
-        '        return id;\n'
-        '      }\n'
-        '    } on FileSystemException {\n'
-        '      // procfs masked/unreadable: use the boot-unique fallback below.\n'
-        '    }\n'
-        '  }\n'
-        '}\n'
-        'if (Platform.isMacOS) {\n'
-        '  try {\n'
-        "    final result = Process.runSync('sysctl', <String>[\n"
-        "      '-n',\n"
-        "      'kern.bootsessionuuid',\n"
-        '    ]);\n'
-        '    if (result.exitCode == 0) {\n'
-        '      final id = (result.stdout as String).trim();\n'
-        '      if (id.isNotEmpty) {\n'
-        '        return id;\n'
-        '      }\n'
-        '    }\n'
-        '  } on ProcessException {\n'
-        '    // sysctl unavailable/sandboxed: use the fallback below.\n'
-        '  }\n'
-        '}\n'
-        'return DateTime.now().microsecondsSinceEpoch.toRadixString(16);',
       );
   });
 
@@ -326,7 +244,7 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
       }),
     // One process identity for both lease-holding seams (#347): the host
     // supplies it when a crashed process's successor must resume inside the
-    // old lease; it defaults to this process's pid.
+    // old lease; it defaults to the generated process-owner capability's id.
     Parameter((p) {
       p
         ..name = 'ownerId'

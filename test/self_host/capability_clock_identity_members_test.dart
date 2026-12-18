@@ -50,18 +50,26 @@ void main() {
       expect(source, contains('const Probe();'));
     });
 
-    test(
-      'processIdempotencyOwner derives a boot id with a static fallback',
-      () {
-        final source = emit((b) => b.configureProcessIdempotencyOwner());
-        expect(source, contains('final String ownerId;'));
-        expect(source, contains('static final String _fallbackBootId'));
-        expect(source, contains('Probe({String? ownerId})'));
-        expect(source, contains('static String _bootId()'));
-        expect(source, contains('/proc/sys/kernel/random/boot_id'));
-        expect(source, contains('return _fallbackBootId;'));
-      },
-    );
+    test('processIdempotencyOwner derives one boot id ladder with a seam', () {
+      final source = emit((b) => b.configureProcessIdempotencyOwner());
+      expect(source, contains('final String ownerId;'));
+      expect(source, contains('static final String _fallbackBootId'));
+      expect(source, contains('Probe({String? ownerId})'));
+      expect(source, contains('static String _bootId()'));
+      expect(source, contains('/proc/sys/kernel/random/boot_id'));
+      expect(source, contains('return _fallbackBootId;'));
+      // ONE ladder owns every platform branch, and its inputs are the
+      // testable seam: a test on any host drives the macOS `sysctl` path.
+      expect(source, contains('static String resolveBootId({'));
+      expect(source, contains('required bool isLinux,'));
+      expect(source, contains('required bool isMacOS,'));
+      expect(source, contains('String? procBootId,'));
+      expect(source, contains('String? Function(String executable, '));
+      expect(source, contains('List<String> arguments)? sysctl,'));
+      expect(source, contains("'kern.bootsessionuuid'"));
+      expect(source, contains('isLinux: isLinux,'));
+      expect(source, contains('isMacOS: isMacOS,'));
+    });
 
     test('clockScheduler schedules against the injected ClockService', () {
       final source = emit((b) => b.configureClockScheduler());

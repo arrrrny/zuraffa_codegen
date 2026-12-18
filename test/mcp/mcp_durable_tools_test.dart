@@ -54,6 +54,11 @@ void main() {
         final response = await tools.generateUseCase(1, {'name': 'Order'});
         final payload = structured(response) as Map<String, Object?>;
         expect(payload['code'], 'invalid_arguments');
+        expect(
+          payload['fixHint'],
+          '--> fix: pass a PascalCase name, an inputType and an '
+          'outputType; dependencies name interfaces, never `*Impl`.',
+        );
       },
     );
 
@@ -116,6 +121,22 @@ void main() {
       final response = await tools.proofCheck(1, {'projectPath': 7});
       final payload = structured(response) as Map<String, Object?>;
       expect(payload['code'], 'invalid_arguments');
+    });
+
+    test('a failing project names every finding in the failure text', () async {
+      final source = File(p.join(root.path, 'lib', 'src', 'annotated.dart'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('// ignore: unused_element\nvoid annotated() {}\n');
+      final response = await tools.proofCheck(1, {'projectPath': root.path});
+      final result = response['result'] as Map<String, Object?>;
+      expect(result['isError'], isTrue);
+      final content = result['content'] as List<Object?>;
+      final text = (content.single as Map<String, Object?>)['text'] as String;
+      expect(text, startsWith('FAIL (1 finding(s)):\n'));
+      expect(
+        text,
+        contains('[ZFA014] ERROR ${p.relative(source.path, from: root.path)}'),
+      );
     });
   });
 }

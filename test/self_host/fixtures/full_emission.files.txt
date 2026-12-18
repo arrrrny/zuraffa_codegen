@@ -1,6 +1,7 @@
 lib/src/capabilities/in_memory_session_provider.dart
 lib/src/capabilities/map_i18n_provider.dart
 lib/src/capabilities/persisted_session_provider.dart
+lib/src/capabilities/process_idempotency_owner_provider.dart
 lib/src/capabilities/seeded_random_id_provider.dart
 lib/src/capabilities/sha256_crypto_hash_provider.dart
 lib/src/capabilities/system_clock_provider.dart
