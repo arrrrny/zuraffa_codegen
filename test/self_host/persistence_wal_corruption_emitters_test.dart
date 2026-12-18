@@ -13,6 +13,17 @@ void main() {
     expect(corruption.implements.map((t) => t.symbol), contains('Exception'));
   });
 
+  test('the failure documents a torn tail as a half-written record', () {
+    final corruption = factory.walCorruption();
+    expect(
+      corruption.docs.join('\n'),
+      contains(
+        'crash mid-append leaves a half-written record there, which is a '
+        'different story from corruption in the middle of the log.',
+      ),
+    );
+  });
+
   test('the torn-tail note tells a crash apart from mid-log corruption', () {
     expect(
       factory.walCorruption().docs.join('\n'),
