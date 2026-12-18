@@ -259,6 +259,66 @@ void main() {
     );
 
     test(
+      'an evaluate RPCError is a misuse error naming the top-level fix hint',
+      () async {
+        final vm = _scriptedVmService(
+          results: [
+            _vmResult('getVM', {
+              'type': 'VM',
+              'isolates': [
+                {'type': '@Isolate', 'id': 'iso-seam'},
+              ],
+            }),
+            _vmResult('getIsolate', {
+              'type': 'Isolate',
+              'id': 'iso-seam',
+              'libraries': [
+                {
+                  'type': '@Library',
+                  'id': 'libs/2',
+                  'uri': 'package:app/src/zfa_xray.dart',
+                  'name': 'zfa_xray',
+                },
+              ],
+            }),
+          ],
+          errors: {
+            'evaluate': {'code': -32601, 'message': 'method not found'},
+          },
+        );
+        final connection = VmServiceXrayConnection(
+          dartUri: 'http://127.0.0.1:8181/abc=/',
+          service: vm,
+        );
+
+        await expectLater(
+          connection.evaluateString(
+            library: const XrayVmLibrary(
+              id: 'libs/2',
+              uri: 'package:app/src/zfa_xray.dart',
+            ),
+            expression: 'zfaXrayQueryStoreJson()',
+          ),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  contains('refused the X-Ray probe: method not found'),
+                )
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  'expose the probe as a top-level function in the library '
+                      'ending "$kXraySeamLibrarySuffix", then retry',
+                ),
+          ),
+        );
+        await connection.close();
+      },
+    );
+
+    test(
       'drops a disconnected service so it cannot poison the next call',
       () async {
         final responses = StreamController<dynamic>();
@@ -369,6 +429,7 @@ void main() {
 /// future completes; the scripted order is the order the client calls in.
 vm.VmService _scriptedVmService({
   required List<({String method, Map<String, Object?> result})> results,
+  Map<String, Map<String, Object?>> errors = const {},
 }) {
   final responses = StreamController<dynamic>();
   final byMethod = <String, List<Map<String, Object?>>>{};
@@ -379,6 +440,11 @@ vm.VmService _scriptedVmService({
     final request = jsonDecode(message) as Map<String, Object?>;
     final method = request['method'] as String;
     final id = request['id'];
+    final error = errors[method];
+    if (error != null) {
+      responses.add(jsonEncode({'jsonrpc': '2.0', 'id': id, 'error': error}));
+      return;
+    }
     final queue = byMethod[method];
     final result = (queue != null && queue.isNotEmpty)
         ? queue.removeAt(0)
