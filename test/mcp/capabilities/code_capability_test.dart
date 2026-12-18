@@ -1,4 +1,5 @@
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/mcp/capabilities/code_capability.dart';
 
 void main() {
@@ -41,7 +42,22 @@ void main() {
     });
 
     test('zfa_entity_create without a name is a misuse error', () {
-      expect(capability.call('zfa_entity_create', {}), throwsA(isA<Object>()));
+      expect(
+        capability.call('zfa_entity_create', {}),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                '"name" is required and must be a non-empty string',
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                'pass "name" as a non-empty string, e.g. "name": "Product"',
+              ),
+        ),
+      );
     });
 
     test('zfa_service_create plans a service file', () async {
