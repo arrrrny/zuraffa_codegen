@@ -127,10 +127,13 @@ final class FederatedPlatformInterfaceEmitter {
                   ..type = refer(spec.platformClass),
               ),
             )
-            ..body = Code(
-              'PlatformInterface.verifyToken(instance, _token);\n'
-              '_instance = instance;',
-            ),
+            ..body = Block.of([
+              refer('PlatformInterface')
+                  .property('verifyToken')
+                  .call([refer('instance'), refer('_token')])
+                  .statement,
+              refer('_instance').assign(refer('instance')).statement,
+            ]),
         ),
         Method(
           (m) => m
@@ -157,9 +160,10 @@ final class FederatedPlatformInterfaceEmitter {
                   ),
               ),
             )
-            ..body = Code(
-              "throw UnimplementedError('\$method has not been implemented.');",
-            ),
+            ..body = refer('UnimplementedError')
+                .call([literalString(r'$method has not been implemented.')])
+                .thrown
+                .statement,
         ),
         Method(
           (m) => m
@@ -236,10 +240,9 @@ final class FederatedPlatformInterfaceEmitter {
             ..name = 'toString'
             ..annotations.add(refer('override'))
             ..returns = refer('String')
-            ..body = Code(
-              "return '${spec.pascalName}PlatformFailure(\$code): "
-              "\$message';",
-            ),
+            ..body = literalString(
+              '${spec.pascalName}PlatformFailure(\$code): \$message',
+            ).returned.statement,
         ),
       ),
   );
@@ -266,13 +269,14 @@ final class FederatedPlatformInterfaceEmitter {
                   ..type = refer('StackTrace'),
               ),
             ])
-            ..body = Code(
-              'return ${spec.pascalName}PlatformFailure(\n'
-              "  code: 'platform',\n"
-              "  message: '\$error',\n"
-              '  cause: error,\n'
-              ');',
-            ),
+            ..body = refer('${spec.pascalName}PlatformFailure')
+                .newInstance([], {
+                  'code': literalString('platform'),
+                  'message': literalString(r'$error'),
+                  'cause': refer('error'),
+                })
+                .returned
+                .statement,
         ),
       ),
   );
@@ -348,11 +352,15 @@ final class FederatedPlatformInterfaceEmitter {
                     ..type = refer(spec.platformClass),
                 ),
               )
-              ..body = Code(
-                "await platform.invoke('conformance');\n"
-                'await platform.dispose();\n'
-                'await platform.dispose();',
-              ),
+              ..body = Block.of([
+                refer('platform')
+                    .property('invoke')
+                    .call([literalString('conformance')])
+                    .awaited
+                    .statement,
+                refer('platform').property('dispose').call([]).awaited.statement,
+                refer('platform').property('dispose').call([]).awaited.statement,
+              ]),
           ),
         ]),
     ),
