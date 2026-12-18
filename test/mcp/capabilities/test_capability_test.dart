@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
@@ -45,6 +48,31 @@ void main() {
       expect(result['capability'], 'mutation');
       expect(result['pairingOk'], isA<bool>());
       expect(result['survived'], 0);
+    });
+
+    test('zfa_mutation_gate pairs sources under lib/src', () async {
+      final root = Directory.systemTemp.createTempSync('zfa_test_capability_');
+      addTearDown(() {
+        if (root.existsSync()) root.deleteSync(recursive: true);
+      });
+      void write(String relative) {
+        final file = File(p.join(root.path, relative));
+        file.parent.createSync(recursive: true);
+        file.writeAsStringSync('// fixture\n');
+      }
+
+      write('lib/src/a/paired.dart');
+      write('test/a/paired_test.dart');
+      write('lib/src/a/orphan.dart');
+
+      final result = await TestCapability(repoRoot: root.path)
+          .call('zfa_mutation_gate', {});
+
+      // A walk of a path that does not exist reports nothing, which reads as a
+      // clean repo: only a non-empty unpaired list proves the right tree was
+      // walked.
+      expect(result['pairingOk'], isFalse);
+      expect(result['unpaired'], <String>['lib/src/a/orphan.dart']);
     });
 
     test('proofOf fails a plugin that plans no operations', () async {
