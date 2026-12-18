@@ -68,16 +68,25 @@ Class routeNavigationAdapterClass() => Class(
           ..type = MethodType.getter
           ..annotations.add(refer('override'))
           ..returns = refer('ZfaRouteState')
-          ..body = const Code(
-            'final configuration = router.routerDelegate.currentConfiguration;\n'
-            'return ZfaRouteState(\n'
-            '  location: configuration.uri.toString(),\n'
-            '  path: configuration.fullPath,\n'
-            '  matchedLocation: configuration.uri.path,\n'
-            '  pathParameters: configuration.pathParameters,\n'
-            '  queryParameters: configuration.uri.queryParameters,\n'
-            ');',
-          ),
+          ..body = Block.of([
+            declareFinal('configuration')
+                .assign(
+                  refer('router')
+                      .property('routerDelegate')
+                      .property('currentConfiguration'),
+                )
+                .statement,
+            refer('ZfaRouteState')
+                .newInstance([], {
+                  'location': refer('configuration').property('uri').property('toString').call([]),
+                  'path': refer('configuration').property('fullPath'),
+                  'matchedLocation': refer('configuration').property('uri').property('path'),
+                  'pathParameters': refer('configuration').property('pathParameters'),
+                  'queryParameters': refer('configuration').property('uri').property('queryParameters'),
+                })
+                .returned
+                .statement,
+          ]),
       ),
       Method(
         (m) => m
@@ -135,16 +144,26 @@ Class routeNavigationAdapterClass() => Class(
                   ..type = refer('ZfaContext'),
               ),
             ])
-            ..body = Code(
-              'return _navigate(\n'
-              '  context,\n'
-              '  () => router.${entry.call}(\n'
-              '    name,\n'
-              '    pathParameters: pathParameters,\n'
-              '    queryParameters: queryParameters,\n'
-              '  ),\n'
-              ');',
-            ),
+            ..body = refer('_navigate')
+                .call([
+                  refer('context'),
+                  Method(
+                    (m) => m
+                      ..lambda = true
+                      ..body = refer('router')
+                          .property(entry.call)
+                          .call(
+                            [refer('name')],
+                            {
+                              'pathParameters': refer('pathParameters'),
+                              'queryParameters': refer('queryParameters'),
+                            },
+                          )
+                          .code,
+                  ).closure,
+                ])
+                .returned
+                .statement,
         ),
       Method(
         (m) => m
