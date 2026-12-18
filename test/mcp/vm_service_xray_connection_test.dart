@@ -258,6 +258,67 @@ void main() {
       },
     );
 
+    test('evaluateString() names the library and the X-Ray failure on a '
+        'non-String answer', () async {
+      final vm = _scriptedVmService(
+        results: [
+          _vmResult('getVM', {
+            'type': 'VM',
+            'isolates': [
+              {'type': '@Isolate', 'id': 'iso-seam'},
+            ],
+          }),
+          _vmResult('getIsolate', {
+            'type': 'Isolate',
+            'id': 'iso-seam',
+            'libraries': [
+              {
+                'type': '@Library',
+                'id': 'libs/2',
+                'uri': 'package:app/src/zfa_xray.dart',
+                'name': 'zfa_xray',
+              },
+            ],
+          }),
+          _vmResult('evaluate', {
+            'type': '@Instance',
+            'kind': 'Null',
+            'id': 'objects/3',
+            'valueAsString': 'null',
+          }),
+        ],
+      );
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:8181/abc=/',
+        service: vm,
+      );
+
+      await expectLater(
+        connection.evaluateString(
+          library: const XrayVmLibrary(
+            id: 'libs/2',
+            uri: 'package:app/src/zfa_xray.dart',
+          ),
+          expression: 'zfaXrayQueryStoreJson()',
+        ),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                'package:app/src/zfa_xray.dart answered no X-Ray string: '
+                    'the probe returned a Null, not a String',
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                'the probe must return jsonEncode of the documented object',
+              ),
+        ),
+      );
+      await connection.close();
+    });
+
     test(
       'drops a disconnected service so it cannot poison the next call',
       () async {
