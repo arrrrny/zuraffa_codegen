@@ -33,6 +33,9 @@ final class ProofHeaderSkew
 
   static const ProofHeaderSkewLenses lenses = ProofHeaderSkewLenses();
 
+  static const ZorphyValueDescriptor<ProofHeaderSkew> descriptor =
+      _ProofHeaderSkewDescriptor._();
+
   static const String pathPointer = '/path';
 
   static const String headerVersionPointer = '/headerVersion';
@@ -257,6 +260,9 @@ final class ProofHeaderSkewReport
 
   static const ProofHeaderSkewReportLenses lenses =
       ProofHeaderSkewReportLenses();
+
+  static const ZorphyValueDescriptor<ProofHeaderSkewReport> descriptor =
+      _ProofHeaderSkewReportDescriptor._();
 
   static const String generatedPathsPointer = '/generatedPaths';
 
@@ -822,4 +828,103 @@ abstract final class ProofHeaderSkewReportFields {
     ProofHeaderSkewReport root,
     List<ProofHeaderSkew> value,
   ) => root.copyWith(skews: value);
+}
+
+/// The reflection-free value descriptor for [ProofHeaderSkew] (arrrrny/zorphy#1167).
+final class _ProofHeaderSkewDescriptor
+    implements ZorphyValueDescriptor<ProofHeaderSkew> {
+  const _ProofHeaderSkewDescriptor._();
+
+  String get typeName {
+    return 'ProofHeaderSkew';
+  }
+
+  List<Field<ProofHeaderSkew, Object?>> get fields {
+    return [
+      Field<ProofHeaderSkew, Object?>(
+        'path',
+        (entity) => entity.path,
+        (entity, value) => entity.copyWith(path: value as String),
+      ),
+      Field<ProofHeaderSkew, Object?>(
+        'headerVersion',
+        (entity) => entity.headerVersion,
+        (entity, value) => entity.copyWith(headerVersion: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ProofHeaderSkew entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ProofHeaderSkew> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ProofHeaderSkew.fromWire(raw, mode: mode);
+  }
+
+  Field<ProofHeaderSkew, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ProofHeaderSkewReport] (arrrrny/zorphy#1167).
+final class _ProofHeaderSkewReportDescriptor
+    implements ZorphyValueDescriptor<ProofHeaderSkewReport> {
+  const _ProofHeaderSkewReportDescriptor._();
+
+  String get typeName {
+    return 'ProofHeaderSkewReport';
+  }
+
+  List<Field<ProofHeaderSkewReport, Object?>> get fields {
+    return [
+      Field<ProofHeaderSkewReport, Object?>(
+        'generatedPaths',
+        (entity) => entity.generatedPaths,
+        (entity, value) =>
+            entity.copyWith(generatedPaths: value as List<String>),
+      ),
+      Field<ProofHeaderSkewReport, Object?>(
+        'lockedVersion',
+        (entity) => entity.lockedVersion,
+        (entity, value) => entity.copyWith(lockedVersion: value as String?),
+      ),
+      Field<ProofHeaderSkewReport, Object?>(
+        'skews',
+        (entity) => entity.skews,
+        (entity, value) =>
+            entity.copyWith(skews: value as List<ProofHeaderSkew>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ProofHeaderSkewReport entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ProofHeaderSkewReport> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ProofHeaderSkewReport.fromWire(raw, mode: mode);
+  }
+
+  Field<ProofHeaderSkewReport, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

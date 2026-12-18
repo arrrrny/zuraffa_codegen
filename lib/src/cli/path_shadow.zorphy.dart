@@ -36,6 +36,9 @@ final class ShadowFinding
 
   static const ShadowFindingLenses lenses = ShadowFindingLenses();
 
+  static const ZorphyValueDescriptor<ShadowFinding> descriptor =
+      _ShadowFindingDescriptor._();
+
   static const String pathPointer = '/path';
 
   static const String packagePointer = '/package';
@@ -377,4 +380,55 @@ abstract final class ShadowFindingFields {
 
   static ShadowFinding _setVersion(ShadowFinding root, String? value) =>
       root.copyWith(version: value);
+}
+
+/// The reflection-free value descriptor for [ShadowFinding] (arrrrny/zorphy#1167).
+final class _ShadowFindingDescriptor
+    implements ZorphyValueDescriptor<ShadowFinding> {
+  const _ShadowFindingDescriptor._();
+
+  String get typeName {
+    return 'ShadowFinding';
+  }
+
+  List<Field<ShadowFinding, Object?>> get fields {
+    return [
+      Field<ShadowFinding, Object?>(
+        'path',
+        (entity) => entity.path,
+        (entity, value) => entity.copyWith(path: value as String),
+      ),
+      Field<ShadowFinding, Object?>(
+        'package',
+        (entity) => entity.package,
+        (entity, value) => entity.copyWith(package: value as String?),
+      ),
+      Field<ShadowFinding, Object?>(
+        'version',
+        (entity) => entity.version,
+        (entity, value) => entity.copyWith(version: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ShadowFinding entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ShadowFinding> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ShadowFinding.fromWire(raw, mode: mode);
+  }
+
+  Field<ShadowFinding, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

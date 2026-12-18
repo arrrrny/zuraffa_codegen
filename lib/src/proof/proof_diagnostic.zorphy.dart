@@ -47,6 +47,9 @@ final class ProofDiagnostic
 
   static const ProofDiagnosticLenses lenses = ProofDiagnosticLenses();
 
+  static const ZorphyValueDescriptor<ProofDiagnostic> descriptor =
+      _ProofDiagnosticDescriptor._();
+
   static const String codePointer = '/code';
 
   static const String severityPointer = '/severity';
@@ -596,4 +599,75 @@ abstract final class ProofDiagnosticFields {
 
   static ProofDiagnostic _setFixHint(ProofDiagnostic root, String value) =>
       root.copyWith(fixHint: value);
+}
+
+/// The reflection-free value descriptor for [ProofDiagnostic] (arrrrny/zorphy#1167).
+final class _ProofDiagnosticDescriptor
+    implements ZorphyValueDescriptor<ProofDiagnostic> {
+  const _ProofDiagnosticDescriptor._();
+
+  String get typeName {
+    return 'ProofDiagnostic';
+  }
+
+  List<Field<ProofDiagnostic, Object?>> get fields {
+    return [
+      Field<ProofDiagnostic, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => entity.copyWith(code: value as String),
+      ),
+      Field<ProofDiagnostic, Object?>(
+        'severity',
+        (entity) => entity.severity,
+        (entity, value) => entity.copyWith(severity: value as ProofSeverity),
+      ),
+      Field<ProofDiagnostic, Object?>(
+        'filePath',
+        (entity) => entity.filePath,
+        (entity, value) => entity.copyWith(filePath: value as String),
+      ),
+      Field<ProofDiagnostic, Object?>(
+        'line',
+        (entity) => entity.line,
+        (entity, value) => entity.copyWith(line: value as int),
+      ),
+      Field<ProofDiagnostic, Object?>(
+        'column',
+        (entity) => entity.column,
+        (entity, value) => entity.copyWith(column: value as int),
+      ),
+      Field<ProofDiagnostic, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+      Field<ProofDiagnostic, Object?>(
+        'fixHint',
+        (entity) => entity.fixHint,
+        (entity, value) => entity.copyWith(fixHint: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ProofDiagnostic entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ProofDiagnostic> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ProofDiagnostic.fromWire(raw, mode: mode);
+  }
+
+  Field<ProofDiagnostic, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

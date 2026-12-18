@@ -31,6 +31,9 @@ final class ExternalPluginConfig
 
   static const ExternalPluginConfigLenses lenses = ExternalPluginConfigLenses();
 
+  static const ZorphyValueDescriptor<ExternalPluginConfig> descriptor =
+      _ExternalPluginConfigDescriptor._();
+
   static const String idPointer = '/id';
 
   static const String commandPointer = '/command';
@@ -425,4 +428,55 @@ abstract final class ExternalPluginConfigFields {
     ExternalPluginConfig root,
     List<String> value,
   ) => root.copyWith(arguments: value);
+}
+
+/// The reflection-free value descriptor for [ExternalPluginConfig] (arrrrny/zorphy#1167).
+final class _ExternalPluginConfigDescriptor
+    implements ZorphyValueDescriptor<ExternalPluginConfig> {
+  const _ExternalPluginConfigDescriptor._();
+
+  String get typeName {
+    return 'ExternalPluginConfig';
+  }
+
+  List<Field<ExternalPluginConfig, Object?>> get fields {
+    return [
+      Field<ExternalPluginConfig, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      ),
+      Field<ExternalPluginConfig, Object?>(
+        'command',
+        (entity) => entity.command,
+        (entity, value) => entity.copyWith(command: value as String),
+      ),
+      Field<ExternalPluginConfig, Object?>(
+        'arguments',
+        (entity) => entity.arguments,
+        (entity, value) => entity.copyWith(arguments: value as List<String>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ExternalPluginConfig entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ExternalPluginConfig> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ExternalPluginConfig.fromWire(raw, mode: mode);
+  }
+
+  Field<ExternalPluginConfig, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }
