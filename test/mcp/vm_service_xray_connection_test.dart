@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart' as vm;
@@ -383,6 +384,46 @@ void main() {
 
       expect((connection as VmServiceXrayConnection).isAttached, isFalse);
       await responses.close();
+    });
+
+    test('a connect timeout names the printed flag and the listening service '
+        'as the fix', () async {
+      // The server accepts the TCP connection but never answers the
+      // WebSocket handshake, so vmServiceConnectUri stays pending until the
+      // connection's own timeout fires.
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = <Socket>[];
+      final subscription = server.listen(accepted.add);
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:${server.port}/abc=/',
+        connectTimeout: const Duration(seconds: 1),
+      );
+      try {
+        await expectLater(
+          connection.libraries(),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  'timed out after 1s connecting to the VM service at '
+                      'ws://127.0.0.1:${server.port}/abc=/ws',
+                )
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  'check the URI the app printed (--vm-service) and that '
+                      'the VM service is still listening',
+                ),
+          ),
+        );
+      } finally {
+        for (final socket in accepted) {
+          socket.destroy();
+        }
+        await subscription.cancel();
+        await server.close();
+      }
     });
   });
 
