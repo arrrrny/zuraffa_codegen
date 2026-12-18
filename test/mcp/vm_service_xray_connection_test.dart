@@ -296,6 +296,61 @@ void main() {
       },
     );
 
+    test('evaluateString() targets the selected isolate with the chosen '
+        'library id', () async {
+      final requests = <Map<String, Object?>>[];
+      final vm = _scriptedVmService(
+        results: [
+          _vmResult('getVM', {
+            'type': 'VM',
+            'isolates': [
+              {'type': '@Isolate', 'id': 'iso-seam'},
+            ],
+          }),
+          _vmResult('getIsolate', {
+            'type': 'Isolate',
+            'id': 'iso-seam',
+            'libraries': [
+              {
+                'type': '@Library',
+                'id': 'libs/2',
+                'uri': 'package:app/src/zfa_xray.dart',
+                'name': 'zfa_xray',
+              },
+            ],
+          }),
+          _vmResult('evaluate', {
+            'type': '@Instance',
+            'kind': 'String',
+            'id': 'objects/1',
+            'valueAsString': '{"ok":true}',
+          }),
+        ],
+        onRequest: requests.add,
+      );
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:8181/abc=/',
+        service: vm,
+      );
+
+      await connection.evaluateString(
+        library: const XrayVmLibrary(
+          id: 'libs/2',
+          uri: 'package:app/src/zfa_xray.dart',
+        ),
+        expression: 'zfaXrayQueryStoreJson()',
+      );
+
+      final evaluate = requests.singleWhere(
+        (request) => request['method'] == 'evaluate',
+      );
+      final params = evaluate['params'] as Map<String, Object?>;
+      expect(params['isolateId'], 'iso-seam');
+      expect(params['targetId'], 'libs/2');
+      expect(params['expression'], 'zfaXrayQueryStoreJson()');
+      await connection.close();
+    });
+
     test('evaluateString() names the library and the X-Ray failure on a '
         'non-String answer', () async {
       final vm = _scriptedVmService(
@@ -753,6 +808,7 @@ final class _DroppingVmService extends vm.VmService {
 vm.VmService _scriptedVmService({
   required List<({String method, Map<String, Object?> result})> results,
   Map<String, Map<String, Object?>> errors = const {},
+  void Function(Map<String, Object?> request)? onRequest,
 }) {
   final responses = StreamController<dynamic>();
   final byMethod = <String, List<Map<String, Object?>>>{};
@@ -761,6 +817,7 @@ vm.VmService _scriptedVmService({
   }
   return vm.VmService(responses.stream, (String message) {
     final request = jsonDecode(message) as Map<String, Object?>;
+    onRequest?.call(request);
     final method = request['method'] as String;
     final id = request['id'];
     final error = errors[method];
