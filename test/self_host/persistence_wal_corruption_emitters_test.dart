@@ -25,7 +25,10 @@ void main() {
     expect(content, contains('WalCorruption'));
     expect(
       content,
-      contains('a crash mid-append leaves a half-written record there'),
+      contains(
+        'a crash mid-append leaves a half-written record there, which is a '
+        'different story from corruption in the middle of the log.',
+      ),
     );
   });
 }
