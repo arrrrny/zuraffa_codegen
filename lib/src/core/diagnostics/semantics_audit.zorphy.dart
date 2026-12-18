@@ -31,6 +31,9 @@ final class ZfaDiagnostic
 
   static const ZfaDiagnosticLenses lenses = ZfaDiagnosticLenses();
 
+  static const ZorphyValueDescriptor<ZfaDiagnostic> descriptor =
+      _ZfaDiagnosticDescriptor._();
+
   static const String codePointer = '/code';
 
   static const String nodePathPointer = '/nodePath';
@@ -366,4 +369,55 @@ abstract final class ZfaDiagnosticFields {
 
   static ZfaDiagnostic _setMessage(ZfaDiagnostic root, String value) =>
       root.copyWith(message: value);
+}
+
+/// The reflection-free value descriptor for [ZfaDiagnostic] (arrrrny/zorphy#1167).
+final class _ZfaDiagnosticDescriptor
+    implements ZorphyValueDescriptor<ZfaDiagnostic> {
+  const _ZfaDiagnosticDescriptor._();
+
+  String get typeName {
+    return 'ZfaDiagnostic';
+  }
+
+  List<Field<ZfaDiagnostic, Object?>> get fields {
+    return [
+      Field<ZfaDiagnostic, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => entity.copyWith(code: value as ZfaDiagnosticCode),
+      ),
+      Field<ZfaDiagnostic, Object?>(
+        'nodePath',
+        (entity) => entity.nodePath,
+        (entity, value) => entity.copyWith(nodePath: value as String),
+      ),
+      Field<ZfaDiagnostic, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaDiagnostic entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaDiagnostic> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaDiagnostic.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaDiagnostic, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

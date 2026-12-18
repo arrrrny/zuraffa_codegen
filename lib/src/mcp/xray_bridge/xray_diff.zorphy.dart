@@ -31,6 +31,9 @@ final class XrayTreeNode
 
   static const XrayTreeNodeLenses lenses = XrayTreeNodeLenses();
 
+  static const ZorphyValueDescriptor<XrayTreeNode> descriptor =
+      _XrayTreeNodeDescriptor._();
+
   static const String idPointer = '/id';
 
   static const String namePointer = '/name';
@@ -313,6 +316,9 @@ final class XrayNodeChange
 
   static const XrayNodeChangeLenses lenses = XrayNodeChangeLenses();
 
+  static const ZorphyValueDescriptor<XrayNodeChange> descriptor =
+      _XrayNodeChangeDescriptor._();
+
   static const String idPointer = '/id';
 
   static const String beforePointer = '/before';
@@ -544,6 +550,9 @@ final class XrayDiff implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   final List<XrayNodeChange> changed;
 
   static const XrayDiffLenses lenses = XrayDiffLenses();
+
+  static const ZorphyValueDescriptor<XrayDiff> descriptor =
+      _XrayDiffDescriptor._();
 
   static const String addedPointer = '/added';
 
@@ -1197,4 +1206,158 @@ abstract final class XrayDiffFields {
 
   static XrayDiff _setChanged(XrayDiff root, List<XrayNodeChange> value) =>
       root.copyWith(changed: value);
+}
+
+/// The reflection-free value descriptor for [XrayTreeNode] (arrrrny/zorphy#1167).
+final class _XrayTreeNodeDescriptor
+    implements ZorphyValueDescriptor<XrayTreeNode> {
+  const _XrayTreeNodeDescriptor._();
+
+  String get typeName {
+    return 'XrayTreeNode';
+  }
+
+  List<Field<XrayTreeNode, Object?>> get fields {
+    return [
+      Field<XrayTreeNode, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      ),
+      Field<XrayTreeNode, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      ),
+      Field<XrayTreeNode, Object?>(
+        'children',
+        (entity) => entity.children,
+        (entity, value) =>
+            entity.copyWith(children: value as List<XrayTreeNode>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(XrayTreeNode entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<XrayTreeNode> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return XrayTreeNode.fromWire(raw, mode: mode);
+  }
+
+  Field<XrayTreeNode, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [XrayNodeChange] (arrrrny/zorphy#1167).
+final class _XrayNodeChangeDescriptor
+    implements ZorphyValueDescriptor<XrayNodeChange> {
+  const _XrayNodeChangeDescriptor._();
+
+  String get typeName {
+    return 'XrayNodeChange';
+  }
+
+  List<Field<XrayNodeChange, Object?>> get fields {
+    return [
+      Field<XrayNodeChange, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      ),
+      Field<XrayNodeChange, Object?>(
+        'before',
+        (entity) => entity.before,
+        (entity, value) => entity.copyWith(before: value as String),
+      ),
+      Field<XrayNodeChange, Object?>(
+        'after',
+        (entity) => entity.after,
+        (entity, value) => entity.copyWith(after: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(XrayNodeChange entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<XrayNodeChange> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return XrayNodeChange.fromWire(raw, mode: mode);
+  }
+
+  Field<XrayNodeChange, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [XrayDiff] (arrrrny/zorphy#1167).
+final class _XrayDiffDescriptor implements ZorphyValueDescriptor<XrayDiff> {
+  const _XrayDiffDescriptor._();
+
+  String get typeName {
+    return 'XrayDiff';
+  }
+
+  List<Field<XrayDiff, Object?>> get fields {
+    return [
+      Field<XrayDiff, Object?>(
+        'added',
+        (entity) => entity.added,
+        (entity, value) => entity.copyWith(added: value as List<String>),
+      ),
+      Field<XrayDiff, Object?>(
+        'removed',
+        (entity) => entity.removed,
+        (entity, value) => entity.copyWith(removed: value as List<String>),
+      ),
+      Field<XrayDiff, Object?>(
+        'changed',
+        (entity) => entity.changed,
+        (entity, value) =>
+            entity.copyWith(changed: value as List<XrayNodeChange>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(XrayDiff entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<XrayDiff> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return XrayDiff.fromWire(raw, mode: mode);
+  }
+
+  Field<XrayDiff, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

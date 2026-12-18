@@ -94,8 +94,11 @@
     <file>lib/src/graphql/codegen/graphql_union_emitter.dart</file>
     <file>lib/src/graphql/document/document_builder.dart</file>
     <file>lib/src/graphql/types/graphql_type.dart</file>
+    <file>lib/src/make/dart_toolchain_paths.dart</file>
     <file>lib/src/make/make_chain.dart</file>
     <file>lib/src/make/make_step.dart</file>
+    <file>lib/src/make/package_config_lookup.dart</file>
+    <file>lib/src/make/type_import_resolution.dart</file>
     <file>lib/src/make/type_library_resolver.dart</file>
     <file>lib/src/migration/v7_symbol_migration.dart</file>
     <file>lib/src/mutation/mutation_gate.dart</file>

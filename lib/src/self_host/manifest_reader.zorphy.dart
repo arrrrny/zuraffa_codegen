@@ -19,6 +19,9 @@ final class CapabilityDescriptor
 
   static const CapabilityDescriptorLenses lenses = CapabilityDescriptorLenses();
 
+  static const ZorphyValueDescriptor<CapabilityDescriptor> descriptor =
+      _CapabilityDescriptorDescriptor._();
+
   static const String namePointer = '/name';
 
   CapabilityDescriptorCopyWith get copyWith =>
@@ -211,6 +214,9 @@ final class WidgetBridgeDescriptor
 
   static const WidgetBridgeDescriptorLenses lenses =
       WidgetBridgeDescriptorLenses();
+
+  static const ZorphyValueDescriptor<WidgetBridgeDescriptor> descriptor =
+      _WidgetBridgeDescriptorDescriptor._();
 
   static const String widgetClassPointer = '/widgetClass';
 
@@ -439,6 +445,9 @@ final class Manifest implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   final Map<String, String> runtimeDependencies;
 
   static const ManifestLenses lenses = ManifestLenses();
+
+  static const ZorphyValueDescriptor<Manifest> descriptor =
+      _ManifestDescriptor._();
 
   static const String coreVersionPointer = '/coreVersion';
 
@@ -1252,4 +1261,156 @@ abstract final class ManifestFields {
     Manifest root,
     Map<String, String> value,
   ) => root.copyWith(runtimeDependencies: value);
+}
+
+/// The reflection-free value descriptor for [CapabilityDescriptor] (arrrrny/zorphy#1167).
+final class _CapabilityDescriptorDescriptor
+    implements ZorphyValueDescriptor<CapabilityDescriptor> {
+  const _CapabilityDescriptorDescriptor._();
+
+  String get typeName {
+    return 'CapabilityDescriptor';
+  }
+
+  List<Field<CapabilityDescriptor, Object?>> get fields {
+    return [
+      Field<CapabilityDescriptor, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(CapabilityDescriptor entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<CapabilityDescriptor> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return CapabilityDescriptor.fromWire(raw, mode: mode);
+  }
+
+  Field<CapabilityDescriptor, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [WidgetBridgeDescriptor] (arrrrny/zorphy#1167).
+final class _WidgetBridgeDescriptorDescriptor
+    implements ZorphyValueDescriptor<WidgetBridgeDescriptor> {
+  const _WidgetBridgeDescriptorDescriptor._();
+
+  String get typeName {
+    return 'WidgetBridgeDescriptor';
+  }
+
+  List<Field<WidgetBridgeDescriptor, Object?>> get fields {
+    return [
+      Field<WidgetBridgeDescriptor, Object?>(
+        'widgetClass',
+        (entity) => entity.widgetClass,
+        (entity, value) => entity.copyWith(widgetClass: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(WidgetBridgeDescriptor entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<WidgetBridgeDescriptor> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return WidgetBridgeDescriptor.fromWire(raw, mode: mode);
+  }
+
+  Field<WidgetBridgeDescriptor, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [Manifest] (arrrrny/zorphy#1167).
+final class _ManifestDescriptor implements ZorphyValueDescriptor<Manifest> {
+  const _ManifestDescriptor._();
+
+  String get typeName {
+    return 'Manifest';
+  }
+
+  List<Field<Manifest, Object?>> get fields {
+    return [
+      Field<Manifest, Object?>(
+        'coreVersion',
+        (entity) => entity.coreVersion,
+        (entity, value) => entity.copyWith(coreVersion: value as String),
+      ),
+      Field<Manifest, Object?>(
+        'publicSurface',
+        (entity) => entity.publicSurface,
+        (entity, value) =>
+            entity.copyWith(publicSurface: value as List<String>),
+      ),
+      Field<Manifest, Object?>(
+        'capabilities',
+        (entity) => entity.capabilities,
+        (entity, value) =>
+            entity.copyWith(capabilities: value as List<CapabilityDescriptor>),
+      ),
+      Field<Manifest, Object?>(
+        'bridges',
+        (entity) => entity.bridges,
+        (entity, value) =>
+            entity.copyWith(bridges: value as List<WidgetBridgeDescriptor>),
+      ),
+      Field<Manifest, Object?>(
+        'zorphyAnnotationConstraint',
+        (entity) => entity.zorphyAnnotationConstraint,
+        (entity, value) =>
+            entity.copyWith(zorphyAnnotationConstraint: value as String),
+      ),
+      Field<Manifest, Object?>(
+        'runtimeDependencies',
+        (entity) => entity.runtimeDependencies,
+        (entity, value) =>
+            entity.copyWith(runtimeDependencies: value as Map<String, String>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(Manifest entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<Manifest> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return Manifest.fromWire(raw, mode: mode);
+  }
+
+  Field<Manifest, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }
