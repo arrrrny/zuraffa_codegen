@@ -108,4 +108,28 @@ void main() {
       expect(body, contains('_barrier = tail;'));
     },
   );
+
+  test('the patch reconciles the row when the mirror published something '
+      'else than the value it persisted', () {
+    for (final mechanism in [
+      PersistenceMechanism.sqlite,
+      PersistenceMechanism.fileWal,
+    ]) {
+      final patch = factory.patchWriteMethod(mechanism).body.toString();
+      expect(
+        patch,
+        contains('if (published != next) {'),
+        reason:
+            '${mechanism.wireName} must reconcile when a bulk mutation moved '
+            'the mirror under its durable write',
+      );
+      expect(
+        patch.indexOf('await _persist(published);'),
+        greaterThan(patch.indexOf('if (published != next) {')),
+        reason:
+            '${mechanism.wireName} must make the row agree with what the '
+            'store published, never leave [next] on disk',
+      );
+    }
+  });
 }
