@@ -52,6 +52,30 @@ void main() {
       expect(diff.removed, ['gone']);
     });
 
+    test('fromJson parses child node maps into the tree', () {
+      final node = xrayTreeNodeFromJson({
+        'id': 'root',
+        'name': 'Column',
+        'children': [
+          {'id': 'child', 'name': 'Text'},
+        ],
+      });
+      expect(node.children.single.id, 'child');
+      expect(node.children.single.name, 'Text');
+    });
+
+    test('fromJson skips a child entry that is not a map', () {
+      final node = xrayTreeNodeFromJson({
+        'id': 'root',
+        'name': 'Column',
+        'children': [
+          42,
+          {'id': 'child', 'name': 'Text'},
+        ],
+      });
+      expect(node.children.map((child) => child.id).toList(), ['child']);
+    });
+
     test('fromJson rejects a node without an id', () {
       expect(
         () => xrayTreeNodeFromJson({'name': 'X'}),
