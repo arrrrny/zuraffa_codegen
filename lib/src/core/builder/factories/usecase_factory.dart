@@ -22,7 +22,8 @@ export 'durable_specs.dart'
         DurableIdentifier,
         DurableInvocation,
         DurablePhase,
-        DurablePhaseCall;
+        DurablePhaseCall,
+        PhaseArgument;
 export 'usecase_ast_emitter.dart' show UseCaseAstEmitter;
 export 'usecase_emission_spec.dart'
     show

@@ -127,6 +127,12 @@ final class RefreshCustomerVerificationResultNativeAuthStrategyError
   static const RefreshCustomerVerificationResultNativeAuthStrategyErrorLenses
   lenses = RefreshCustomerVerificationResultNativeAuthStrategyErrorLenses();
 
+  static const ZorphyValueDescriptor<
+    RefreshCustomerVerificationResultNativeAuthStrategyError
+  >
+  descriptor =
+      _RefreshCustomerVerificationResultNativeAuthStrategyErrorDescriptor._();
+
   static const String nativeAuthStrategyErrorPointer =
       '/nativeAuthStrategyError';
 
@@ -363,6 +369,9 @@ final class RefreshCustomerVerificationResultSuccess
 
   static const RefreshCustomerVerificationResultSuccessLenses lenses =
       RefreshCustomerVerificationResultSuccessLenses();
+
+  static const ZorphyValueDescriptor<RefreshCustomerVerificationResultSuccess>
+  descriptor = _RefreshCustomerVerificationResultSuccessDescriptor._();
 
   static const String successPointer = '/success';
 
@@ -837,6 +846,103 @@ abstract final class RefreshCustomerVerificationResultSuccessFields {
     RefreshCustomerVerificationResultSuccess root,
     Success value,
   ) => root.copyWith(success: value);
+}
+
+/// The reflection-free value descriptor for [RefreshCustomerVerificationResultNativeAuthStrategyError] (arrrrny/zorphy#1167).
+final class _RefreshCustomerVerificationResultNativeAuthStrategyErrorDescriptor
+    implements
+        ZorphyValueDescriptor<
+          RefreshCustomerVerificationResultNativeAuthStrategyError
+        > {
+  const _RefreshCustomerVerificationResultNativeAuthStrategyErrorDescriptor._();
+
+  String get typeName {
+    return 'RefreshCustomerVerificationResultNativeAuthStrategyError';
+  }
+
+  List<Field<RefreshCustomerVerificationResultNativeAuthStrategyError, Object?>>
+  get fields {
+    return [
+      Field<RefreshCustomerVerificationResultNativeAuthStrategyError, Object?>(
+        'nativeAuthStrategyError',
+        (entity) => entity.nativeAuthStrategyError,
+        (entity, value) => entity.copyWith(
+          nativeAuthStrategyError: value as NativeAuthStrategyError,
+        ),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(
+    RefreshCustomerVerificationResultNativeAuthStrategyError entity,
+  ) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<RefreshCustomerVerificationResultNativeAuthStrategyError>
+  fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return RefreshCustomerVerificationResultNativeAuthStrategyError.fromWire(
+      raw,
+      mode: mode,
+    );
+  }
+
+  Field<RefreshCustomerVerificationResultNativeAuthStrategyError, Object?>?
+  fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [RefreshCustomerVerificationResultSuccess] (arrrrny/zorphy#1167).
+final class _RefreshCustomerVerificationResultSuccessDescriptor
+    implements ZorphyValueDescriptor<RefreshCustomerVerificationResultSuccess> {
+  const _RefreshCustomerVerificationResultSuccessDescriptor._();
+
+  String get typeName {
+    return 'RefreshCustomerVerificationResultSuccess';
+  }
+
+  List<Field<RefreshCustomerVerificationResultSuccess, Object?>> get fields {
+    return [
+      Field<RefreshCustomerVerificationResultSuccess, Object?>(
+        'success',
+        (entity) => entity.success,
+        (entity, value) => entity.copyWith(success: value as Success),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(RefreshCustomerVerificationResultSuccess entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<RefreshCustomerVerificationResultSuccess> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return RefreshCustomerVerificationResultSuccess.fromWire(raw, mode: mode);
+  }
+
+  Field<RefreshCustomerVerificationResultSuccess, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }
 
 extension RefreshCustomerVerificationResultWhenE

@@ -24,6 +24,9 @@ final class ZfaFieldSymbol
 
   static const ZfaFieldSymbolLenses lenses = ZfaFieldSymbolLenses();
 
+  static const ZorphyValueDescriptor<ZfaFieldSymbol> descriptor =
+      _ZfaFieldSymbolDescriptor._();
+
   static const String namePointer = '/name';
 
   static const String valueTypePointer = '/valueType';
@@ -240,6 +243,9 @@ final class ZfaEntitySymbol
   final List<ZfaFieldSymbol> fields;
 
   static const ZfaEntitySymbolLenses lenses = ZfaEntitySymbolLenses();
+
+  static const ZorphyValueDescriptor<ZfaEntitySymbol> descriptor =
+      _ZfaEntitySymbolDescriptor._();
 
   static const String namePointer = '/name';
 
@@ -510,6 +516,9 @@ final class ZfaServiceSymbol
 
   static const ZfaServiceSymbolLenses lenses = ZfaServiceSymbolLenses();
 
+  static const ZorphyValueDescriptor<ZfaServiceSymbol> descriptor =
+      _ZfaServiceSymbolDescriptor._();
+
   static const String capabilityPointer = '/capability';
 
   ZfaServiceSymbolCopyWith get copyWith => _ZfaServiceSymbolCopyWith(this);
@@ -702,6 +711,9 @@ final class ZfaProviderSymbol
   final String capability;
 
   static const ZfaProviderSymbolLenses lenses = ZfaProviderSymbolLenses();
+
+  static const ZorphyValueDescriptor<ZfaProviderSymbol> descriptor =
+      _ZfaProviderSymbolDescriptor._();
 
   static const String driverPointer = '/driver';
 
@@ -916,6 +928,9 @@ final class ZfaRouteSymbol
   final String path;
 
   static const ZfaRouteSymbolLenses lenses = ZfaRouteSymbolLenses();
+
+  static const ZorphyValueDescriptor<ZfaRouteSymbol> descriptor =
+      _ZfaRouteSymbolDescriptor._();
 
   static const String classNamePointer = '/className';
 
@@ -1553,4 +1568,235 @@ abstract final class ZfaRouteSymbolFields {
 
   static ZfaRouteSymbol _setPath(ZfaRouteSymbol root, String value) =>
       root.copyWith(path: value);
+}
+
+/// The reflection-free value descriptor for [ZfaFieldSymbol] (arrrrny/zorphy#1167).
+final class _ZfaFieldSymbolDescriptor
+    implements ZorphyValueDescriptor<ZfaFieldSymbol> {
+  const _ZfaFieldSymbolDescriptor._();
+
+  String get typeName {
+    return 'ZfaFieldSymbol';
+  }
+
+  List<Field<ZfaFieldSymbol, Object?>> get fields {
+    return [
+      Field<ZfaFieldSymbol, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      ),
+      Field<ZfaFieldSymbol, Object?>(
+        'valueType',
+        (entity) => entity.valueType,
+        (entity, value) => entity.copyWith(valueType: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaFieldSymbol entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaFieldSymbol> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaFieldSymbol.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaFieldSymbol, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ZfaEntitySymbol] (arrrrny/zorphy#1167).
+final class _ZfaEntitySymbolDescriptor
+    implements ZorphyValueDescriptor<ZfaEntitySymbol> {
+  const _ZfaEntitySymbolDescriptor._();
+
+  String get typeName {
+    return 'ZfaEntitySymbol';
+  }
+
+  List<Field<ZfaEntitySymbol, Object?>> get fields {
+    return [
+      Field<ZfaEntitySymbol, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      ),
+      Field<ZfaEntitySymbol, Object?>(
+        'principalKey',
+        (entity) => entity.principalKey,
+        (entity, value) => entity.copyWith(principalKey: value as String),
+      ),
+      Field<ZfaEntitySymbol, Object?>(
+        'fields',
+        (entity) => entity.fields,
+        (entity, value) =>
+            entity.copyWith(fields: value as List<ZfaFieldSymbol>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaEntitySymbol entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaEntitySymbol> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaEntitySymbol.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaEntitySymbol, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ZfaServiceSymbol] (arrrrny/zorphy#1167).
+final class _ZfaServiceSymbolDescriptor
+    implements ZorphyValueDescriptor<ZfaServiceSymbol> {
+  const _ZfaServiceSymbolDescriptor._();
+
+  String get typeName {
+    return 'ZfaServiceSymbol';
+  }
+
+  List<Field<ZfaServiceSymbol, Object?>> get fields {
+    return [
+      Field<ZfaServiceSymbol, Object?>(
+        'capability',
+        (entity) => entity.capability,
+        (entity, value) => entity.copyWith(capability: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaServiceSymbol entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaServiceSymbol> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaServiceSymbol.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaServiceSymbol, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ZfaProviderSymbol] (arrrrny/zorphy#1167).
+final class _ZfaProviderSymbolDescriptor
+    implements ZorphyValueDescriptor<ZfaProviderSymbol> {
+  const _ZfaProviderSymbolDescriptor._();
+
+  String get typeName {
+    return 'ZfaProviderSymbol';
+  }
+
+  List<Field<ZfaProviderSymbol, Object?>> get fields {
+    return [
+      Field<ZfaProviderSymbol, Object?>(
+        'driver',
+        (entity) => entity.driver,
+        (entity, value) => entity.copyWith(driver: value as String),
+      ),
+      Field<ZfaProviderSymbol, Object?>(
+        'capability',
+        (entity) => entity.capability,
+        (entity, value) => entity.copyWith(capability: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaProviderSymbol entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaProviderSymbol> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaProviderSymbol.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaProviderSymbol, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ZfaRouteSymbol] (arrrrny/zorphy#1167).
+final class _ZfaRouteSymbolDescriptor
+    implements ZorphyValueDescriptor<ZfaRouteSymbol> {
+  const _ZfaRouteSymbolDescriptor._();
+
+  String get typeName {
+    return 'ZfaRouteSymbol';
+  }
+
+  List<Field<ZfaRouteSymbol, Object?>> get fields {
+    return [
+      Field<ZfaRouteSymbol, Object?>(
+        'className',
+        (entity) => entity.className,
+        (entity, value) => entity.copyWith(className: value as String),
+      ),
+      Field<ZfaRouteSymbol, Object?>(
+        'path',
+        (entity) => entity.path,
+        (entity, value) => entity.copyWith(path: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaRouteSymbol entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaRouteSymbol> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaRouteSymbol.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaRouteSymbol, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

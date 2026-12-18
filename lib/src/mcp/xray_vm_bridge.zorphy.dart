@@ -30,6 +30,9 @@ final class XrayVmLibrary
 
   static const XrayVmLibraryLenses lenses = XrayVmLibraryLenses();
 
+  static const ZorphyValueDescriptor<XrayVmLibrary> descriptor =
+      _XrayVmLibraryDescriptor._();
+
   static const String idPointer = '/id';
 
   static const String uriPointer = '/uri';
@@ -239,6 +242,9 @@ final class XrayIntentOutcome
   final String? rejection;
 
   static const XrayIntentOutcomeLenses lenses = XrayIntentOutcomeLenses();
+
+  static const ZorphyValueDescriptor<XrayIntentOutcome> descriptor =
+      _XrayIntentOutcomeDescriptor._();
 
   static const String intentPointer = '/intent';
 
@@ -772,4 +778,107 @@ abstract final class XrayIntentOutcomeFields {
     XrayIntentOutcome root,
     String? value,
   ) => root.copyWith(rejection: value);
+}
+
+/// The reflection-free value descriptor for [XrayVmLibrary] (arrrrny/zorphy#1167).
+final class _XrayVmLibraryDescriptor
+    implements ZorphyValueDescriptor<XrayVmLibrary> {
+  const _XrayVmLibraryDescriptor._();
+
+  String get typeName {
+    return 'XrayVmLibrary';
+  }
+
+  List<Field<XrayVmLibrary, Object?>> get fields {
+    return [
+      Field<XrayVmLibrary, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      ),
+      Field<XrayVmLibrary, Object?>(
+        'uri',
+        (entity) => entity.uri,
+        (entity, value) => entity.copyWith(uri: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(XrayVmLibrary entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<XrayVmLibrary> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return XrayVmLibrary.fromWire(raw, mode: mode);
+  }
+
+  Field<XrayVmLibrary, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [XrayIntentOutcome] (arrrrny/zorphy#1167).
+final class _XrayIntentOutcomeDescriptor
+    implements ZorphyValueDescriptor<XrayIntentOutcome> {
+  const _XrayIntentOutcomeDescriptor._();
+
+  String get typeName {
+    return 'XrayIntentOutcome';
+  }
+
+  List<Field<XrayIntentOutcome, Object?>> get fields {
+    return [
+      Field<XrayIntentOutcome, Object?>(
+        'intent',
+        (entity) => entity.intent,
+        (entity, value) => entity.copyWith(intent: value as String),
+      ),
+      Field<XrayIntentOutcome, Object?>(
+        'accepted',
+        (entity) => entity.accepted,
+        (entity, value) => entity.copyWith(accepted: value as bool),
+      ),
+      Field<XrayIntentOutcome, Object?>(
+        'data',
+        (entity) => entity.data,
+        (entity, value) =>
+            entity.copyWith(data: value as Map<String, Object?>?),
+      ),
+      Field<XrayIntentOutcome, Object?>(
+        'rejection',
+        (entity) => entity.rejection,
+        (entity, value) => entity.copyWith(rejection: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(XrayIntentOutcome entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<XrayIntentOutcome> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return XrayIntentOutcome.fromWire(raw, mode: mode);
+  }
+
+  Field<XrayIntentOutcome, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }
