@@ -92,6 +92,40 @@ void main() {
       },
     );
 
+    test(
+      'diff with a malformed node is a misuse error carrying the fix hint',
+      () async {
+        final handlers = XrayBridgeHandlers(
+          bridge: XrayVmBridge(
+            connection: _FakeVm(
+              () => jsonEncode({
+                'before': {'id': '', 'name': 'Old'},
+                'after': {'id': 'r', 'name': 'New'},
+              }),
+            ),
+          ),
+        );
+
+        expect(
+          handlers.diff(),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  'the X-Ray diff "before" tree is malformed: '
+                      'X-Ray node needs a non-empty string "id"',
+                )
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  'each node needs a non-empty string "id" and a string "name"',
+                ),
+          ),
+        );
+      },
+    );
+
     test('diff computes the structural diff', () async {
       final handlers = XrayBridgeHandlers(
         bridge: XrayVmBridge(
