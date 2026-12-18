@@ -81,12 +81,20 @@ void main() {
         expect(
           handlers.tree(),
           throwsA(
-            isA<ZfaMisuseError>().having(
-              (error) => error.message,
-              'message',
-              'the X-Ray tree answer is malformed: '
-                  'X-Ray node needs a non-empty string "id"',
-            ),
+            isA<ZfaMisuseError>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  'the X-Ray tree answer is malformed: '
+                      'X-Ray node needs a non-empty string "id"',
+                )
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  'each node needs a non-empty string "id" and a string '
+                      '"name", e.g. '
+                      '{"id":"n1","name":"Scaffold","children":[]}',
+                ),
           ),
         );
       },
