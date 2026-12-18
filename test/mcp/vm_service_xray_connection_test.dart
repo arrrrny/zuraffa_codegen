@@ -116,6 +116,38 @@ void main() {
     });
   });
 
+  group('xrayEvaluateFailure message (#894)', () {
+    test('truncates a long probe error to 200 characters and an ellipsis', () {
+      final response = vm.ErrorRef(
+        kind: 'UnhandledException',
+        id: 'objects/4',
+        message: 'x' * 250,
+      );
+
+      expect(xrayEvaluateFailure(response), 'the probe raised ${'x' * 200}…');
+    });
+
+    test('keeps a probe error at the 200-character boundary intact', () {
+      final response = vm.ErrorRef(
+        kind: 'UnhandledException',
+        id: 'objects/5',
+        message: 'y' * 200,
+      );
+
+      expect(xrayEvaluateFailure(response), 'the probe raised ${'y' * 200}');
+    });
+
+    test('flattens a multi-line probe error onto one trimmed line', () {
+      final response = vm.ErrorRef(
+        kind: 'UnhandledException',
+        id: 'objects/6',
+        message: '  first\nsecond  ',
+      );
+
+      expect(xrayEvaluateFailure(response), 'the probe raised first second');
+    });
+  });
+
   group('VmServiceXrayConnection (#63)', () {
     test('libraries() picks the seam-carrying isolate and caches it', () async {
       final vm = _scriptedVmService(
