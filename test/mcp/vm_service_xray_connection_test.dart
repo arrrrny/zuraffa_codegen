@@ -34,6 +34,13 @@ void main() {
       expect(xrayWebSocketUri(Uri.parse(uri)).toString(), uri);
     });
 
+    test('keeps a printed path that already ends in the /ws segment', () {
+      expect(
+        xrayWebSocketUri(Uri.parse('http://127.0.0.1:8181/abc=/ws')).toString(),
+        'ws://127.0.0.1:8181/abc=/ws',
+      );
+    });
+
     test('appends /ws to a path ending in ws but not the /ws segment', () {
       expect(
         xrayWebSocketUri(Uri.parse('http://host/abcws')).toString(),
