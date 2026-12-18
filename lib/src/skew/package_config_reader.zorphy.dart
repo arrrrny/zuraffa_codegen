@@ -21,6 +21,9 @@ final class ZfaPackageEntry
 
   static const ZfaPackageEntryLenses lenses = ZfaPackageEntryLenses();
 
+  static const ZorphyValueDescriptor<ZfaPackageEntry> descriptor =
+      _ZfaPackageEntryDescriptor._();
+
   static const String namePointer = '/name';
 
   static const String rootPointer = '/root';
@@ -305,4 +308,50 @@ abstract final class ZfaPackageEntryFields {
 
   static ZfaPackageEntry _setRoot(ZfaPackageEntry root, String value) =>
       root.copyWith(root: value);
+}
+
+/// The reflection-free value descriptor for [ZfaPackageEntry] (arrrrny/zorphy#1167).
+final class _ZfaPackageEntryDescriptor
+    implements ZorphyValueDescriptor<ZfaPackageEntry> {
+  const _ZfaPackageEntryDescriptor._();
+
+  String get typeName {
+    return 'ZfaPackageEntry';
+  }
+
+  List<Field<ZfaPackageEntry, Object?>> get fields {
+    return [
+      Field<ZfaPackageEntry, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      ),
+      Field<ZfaPackageEntry, Object?>(
+        'root',
+        (entity) => entity.root,
+        (entity, value) => entity.copyWith(root: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaPackageEntry entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaPackageEntry> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaPackageEntry.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaPackageEntry, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

@@ -63,6 +63,9 @@ final class RouteSpec implements ZorphyValueBase, ZorphyBoundedWireEncodable {
 
   static const RouteSpecLenses lenses = RouteSpecLenses();
 
+  static const ZorphyValueDescriptor<RouteSpec> descriptor =
+      _RouteSpecDescriptor._();
+
   static const String classNamePointer = '/className';
 
   static const String pathPointer = '/path';
@@ -577,6 +580,9 @@ final class RouterSpec implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   final String notFoundRoute;
 
   static const RouterSpecLenses lenses = RouterSpecLenses();
+
+  static const ZorphyValueDescriptor<RouterSpec> descriptor =
+      _RouterSpecDescriptor._();
 
   static const String functionNamePointer = '/functionName';
 
@@ -1282,4 +1288,132 @@ abstract final class RouterSpecFields {
 
   static RouterSpec _setNotFoundRoute(RouterSpec root, String value) =>
       root.copyWith(notFoundRoute: value);
+}
+
+/// The reflection-free value descriptor for [RouteSpec] (arrrrny/zorphy#1167).
+final class _RouteSpecDescriptor implements ZorphyValueDescriptor<RouteSpec> {
+  const _RouteSpecDescriptor._();
+
+  String get typeName {
+    return 'RouteSpec';
+  }
+
+  List<Field<RouteSpec, Object?>> get fields {
+    return [
+      Field<RouteSpec, Object?>(
+        'className',
+        (entity) => entity.className,
+        (entity, value) => entity.copyWith(className: value as String),
+      ),
+      Field<RouteSpec, Object?>(
+        'path',
+        (entity) => entity.path,
+        (entity, value) => entity.copyWith(path: value as String),
+      ),
+      Field<RouteSpec, Object?>(
+        'pathParameters',
+        (entity) => entity.pathParameters,
+        (entity, value) =>
+            entity.copyWith(pathParameters: value as Map<String, String>),
+      ),
+      Field<RouteSpec, Object?>(
+        'queryParameters',
+        (entity) => entity.queryParameters,
+        (entity, value) =>
+            entity.copyWith(queryParameters: value as Map<String, String>),
+      ),
+      Field<RouteSpec, Object?>(
+        'guards',
+        (entity) => entity.guards,
+        (entity, value) => entity.copyWith(guards: value as List<String>),
+      ),
+      Field<RouteSpec, Object?>(
+        'guardImports',
+        (entity) => entity.guardImports,
+        (entity, value) =>
+            entity.copyWith(guardImports: value as Map<String, String>),
+      ),
+      Field<RouteSpec, Object?>(
+        'argsSchema',
+        (entity) => entity.argsSchema,
+        (entity, value) => entity.copyWith(argsSchema: value as String?),
+      ),
+      Field<RouteSpec, Object?>(
+        'tabs',
+        (entity) => entity.tabs,
+        (entity, value) => entity.copyWith(tabs: value as List<RouteSpec>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(RouteSpec entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<RouteSpec> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return RouteSpec.fromWire(raw, mode: mode);
+  }
+
+  Field<RouteSpec, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [RouterSpec] (arrrrny/zorphy#1167).
+final class _RouterSpecDescriptor implements ZorphyValueDescriptor<RouterSpec> {
+  const _RouterSpecDescriptor._();
+
+  String get typeName {
+    return 'RouterSpec';
+  }
+
+  List<Field<RouterSpec, Object?>> get fields {
+    return [
+      Field<RouterSpec, Object?>(
+        'functionName',
+        (entity) => entity.functionName,
+        (entity, value) => entity.copyWith(functionName: value as String),
+      ),
+      Field<RouterSpec, Object?>(
+        'routes',
+        (entity) => entity.routes,
+        (entity, value) => entity.copyWith(routes: value as List<RouteSpec>),
+      ),
+      Field<RouterSpec, Object?>(
+        'notFoundRoute',
+        (entity) => entity.notFoundRoute,
+        (entity, value) => entity.copyWith(notFoundRoute: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(RouterSpec entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<RouterSpec> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return RouterSpec.fromWire(raw, mode: mode);
+  }
+
+  Field<RouterSpec, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

@@ -16,6 +16,9 @@ final class NativeAuthStrategyError
   static const NativeAuthStrategyErrorLenses lenses =
       NativeAuthStrategyErrorLenses();
 
+  static const ZorphyValueDescriptor<NativeAuthStrategyError> descriptor =
+      _NativeAuthStrategyErrorDescriptor._();
+
   static const String errorCodePointer = '/errorCode';
 
   static const String messagePointer = '/message';
@@ -319,4 +322,50 @@ abstract final class NativeAuthStrategyErrorFields {
     NativeAuthStrategyError root,
     String value,
   ) => root.copyWith(message: value);
+}
+
+/// The reflection-free value descriptor for [NativeAuthStrategyError] (arrrrny/zorphy#1167).
+final class _NativeAuthStrategyErrorDescriptor
+    implements ZorphyValueDescriptor<NativeAuthStrategyError> {
+  const _NativeAuthStrategyErrorDescriptor._();
+
+  String get typeName {
+    return 'NativeAuthStrategyError';
+  }
+
+  List<Field<NativeAuthStrategyError, Object?>> get fields {
+    return [
+      Field<NativeAuthStrategyError, Object?>(
+        'errorCode',
+        (entity) => entity.errorCode,
+        (entity, value) => entity.copyWith(errorCode: value as ErrorCode),
+      ),
+      Field<NativeAuthStrategyError, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(NativeAuthStrategyError entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<NativeAuthStrategyError> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return NativeAuthStrategyError.fromWire(raw, mode: mode);
+  }
+
+  Field<NativeAuthStrategyError, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

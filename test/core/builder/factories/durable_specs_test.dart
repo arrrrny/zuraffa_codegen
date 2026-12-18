@@ -96,7 +96,7 @@ void main() {
     DurablePhase phase({
       String serviceField = 'inventoryRepository',
       String executeMethod = 'reserve',
-      List<String>? arguments,
+      List<PhaseArgument>? arguments,
       DurablePhaseCall? call,
     }) => DurablePhase(
       name: 'reserve_stock',
@@ -211,11 +211,201 @@ void main() {
 
     test('explicit arguments are passed through untouched', () {
       final resolved = resolvedPhaseCall(
-        phase(executeMethod: 'getById', arguments: const ['stepInput.key']),
+        phase(
+          executeMethod: 'getById',
+          arguments: const [PhaseArgument('stepInput.key')],
+        ),
         repository,
         const ['orderId'],
       );
       expect(resolved.arguments, ['stepInput.key']);
+    });
+
+    group('mapped arguments', () {
+      // zuraffa_codegen#947: a phase argument can name the callee's parameter
+      // instead of relying on the operator's list order. The generated
+      // repository contract is known here, so its own parameter order is the
+      // authority.
+      DurablePhase mapped({
+        String serviceField = 'inventoryRepository',
+        String executeMethod = 'patch',
+        required List<PhaseArgument> arguments,
+      }) => DurablePhase(
+        name: 'adjust',
+        inputType: 'AdjustStock',
+        outputType: 'Stock',
+        serviceField: serviceField,
+        executeMethod: executeMethod,
+        arguments: arguments,
+      );
+
+      test('are ordered by the repository contract', () {
+        final resolved = resolvedPhaseCall(
+          mapped(
+            arguments: const [
+              PhaseArgument.mapped(
+                expression: 'stepInput.delta',
+                parameter: 'delta',
+              ),
+              PhaseArgument.mapped(
+                expression: 'stepInput.sku',
+                parameter: 'id',
+              ),
+            ],
+          ),
+          repository,
+          const [],
+        );
+        expect(resolved.call, DurablePhaseCall.context);
+        expect(resolved.arguments, ['stepInput.sku', 'stepInput.delta']);
+      });
+
+      test('a parameter the contract does not declare is refused', () {
+        expect(
+          () => resolvedPhaseCall(
+            mapped(
+              arguments: const [
+                PhaseArgument.mapped(
+                  expression: 'stepInput.sku',
+                  parameter: 'sku',
+                ),
+              ],
+            ),
+            repository,
+            const [],
+          ),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (e) => e.message,
+                  'message',
+                  allOf(contains('"sku"'), contains('InventoryRepository')),
+                )
+                .having((e) => e.fixHint, 'fixHint', contains('id, delta')),
+          ),
+        );
+      });
+
+      test('a parameter mapped twice is refused', () {
+        expect(
+          () => resolvedPhaseCall(
+            mapped(
+              arguments: const [
+                PhaseArgument.mapped(
+                  expression: 'stepInput.sku',
+                  parameter: 'id',
+                ),
+                PhaseArgument.mapped(
+                  expression: 'stepInput.otherSku',
+                  parameter: 'id',
+                ),
+              ],
+            ),
+            repository,
+            const [],
+          ),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (e) => e.message,
+              'message',
+              contains('"id" twice'),
+            ),
+          ),
+        );
+      });
+
+      test('a contract parameter left unmapped is refused', () {
+        expect(
+          () => resolvedPhaseCall(
+            mapped(
+              arguments: const [
+                PhaseArgument.mapped(
+                  expression: 'stepInput.sku',
+                  parameter: 'id',
+                ),
+              ],
+            ),
+            repository,
+            const [],
+          ),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (e) => e.message,
+              'message',
+              contains('"delta"'),
+            ),
+          ),
+        );
+      });
+
+      test('mixing mapped and plain arguments is refused', () {
+        expect(
+          () => resolvedPhaseCall(
+            mapped(
+              arguments: const [
+                PhaseArgument('stepInput.sku'),
+                PhaseArgument.mapped(
+                  expression: 'stepInput.delta',
+                  parameter: 'delta',
+                ),
+              ],
+            ),
+            repository,
+            const [],
+          ),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (e) => e.message,
+              'message',
+              contains('mixes'),
+            ),
+          ),
+        );
+      });
+
+      test('a non-repository dependency keeps the declared order', () {
+        final resolved = resolvedPhaseCall(
+          mapped(
+            serviceField: 'pricingService',
+            executeMethod: 'quote',
+            arguments: const [
+              PhaseArgument.mapped(
+                expression: 'stepInput.b',
+                parameter: 'second',
+              ),
+              PhaseArgument.mapped(
+                expression: 'stepInput.a',
+                parameter: 'first',
+              ),
+            ],
+          ),
+          service,
+          const [],
+        );
+        expect(resolved.call, DurablePhaseCall.requestIdContext);
+        expect(resolved.arguments, ['stepInput.b', 'stepInput.a']);
+      });
+
+      test('a repository method outside the contract keeps the order', () {
+        final resolved = resolvedPhaseCall(
+          mapped(
+            executeMethod: 'count',
+            arguments: const [
+              PhaseArgument.mapped(
+                expression: 'stepInput.a',
+                parameter: 'second',
+              ),
+              PhaseArgument.mapped(
+                expression: 'stepInput.b',
+                parameter: 'first',
+              ),
+            ],
+          ),
+          repository,
+          const [],
+        );
+        expect(resolved.arguments, ['stepInput.a', 'stepInput.b']);
+      });
     });
   });
 }

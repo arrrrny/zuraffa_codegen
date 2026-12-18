@@ -31,6 +31,9 @@ final class PairingFinding
 
   static const PairingFindingLenses lenses = PairingFindingLenses();
 
+  static const ZorphyValueDescriptor<PairingFinding> descriptor =
+      _PairingFindingDescriptor._();
+
   static const String sourcePointer = '/source';
 
   static const String severityPointer = '/severity';
@@ -372,4 +375,55 @@ abstract final class PairingFindingFields {
 
   static PairingFinding _setMessage(PairingFinding root, String value) =>
       root.copyWith(message: value);
+}
+
+/// The reflection-free value descriptor for [PairingFinding] (arrrrny/zorphy#1167).
+final class _PairingFindingDescriptor
+    implements ZorphyValueDescriptor<PairingFinding> {
+  const _PairingFindingDescriptor._();
+
+  String get typeName {
+    return 'PairingFinding';
+  }
+
+  List<Field<PairingFinding, Object?>> get fields {
+    return [
+      Field<PairingFinding, Object?>(
+        'source',
+        (entity) => entity.source,
+        (entity, value) => entity.copyWith(source: value as String),
+      ),
+      Field<PairingFinding, Object?>(
+        'severity',
+        (entity) => entity.severity,
+        (entity, value) => entity.copyWith(severity: value as PairingSeverity),
+      ),
+      Field<PairingFinding, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(PairingFinding entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<PairingFinding> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return PairingFinding.fromWire(raw, mode: mode);
+  }
+
+  Field<PairingFinding, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

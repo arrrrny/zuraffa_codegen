@@ -179,7 +179,8 @@ void main() {
       ) as UseCasePlugin;
       final phase = plugin.usecases.single.phases.single;
       expect(phase.call, DurablePhaseCall.context);
-      expect(phase.arguments, ['stepInput.taskId']);
+      expect(phase.arguments!.single.expression, 'stepInput.taskId');
+      expect(phase.arguments!.single.parameter, isNull);
     });
 
     test('an empty phase arguments list means no leading arguments', () {
