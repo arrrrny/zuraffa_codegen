@@ -42,6 +42,11 @@ void main() {
       expect(paths, contains('pubspec.yaml'));
       expect(paths, contains('lib/zuraffa_flutter.dart'));
       expect(paths, contains('lib/src/bridges/clean_view.dart'));
+      expect(
+        paths,
+        contains('test/bridges/clean_view_test.dart'),
+        reason: 'the bridge test ships beside the bridge, under test/bridges/',
+      );
     });
 
     test('the pubspec depends on flutter + zuraffa, no tool-time package', () {
