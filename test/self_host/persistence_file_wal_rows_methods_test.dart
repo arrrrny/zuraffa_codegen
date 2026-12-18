@@ -19,4 +19,18 @@ void main() {
       expect(names, contains('_segment'));
     },
   );
+
+  test('the fold documents its lenient decode of malformed UTF-8', () {
+    final fold = factory.fileWalRows().methods.singleWhere(
+      (method) => method.name == '_fold',
+    );
+
+    expect(
+      fold.docs.join('\n'),
+      contains(
+        'bytes that are not valid UTF-8 reach the same fold as any other '
+        'bad line instead of throwing a decode error past it.',
+      ),
+    );
+  });
 }
