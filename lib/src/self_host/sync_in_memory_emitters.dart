@@ -246,13 +246,29 @@ extension SyncInMemoryEmitters on SyncFactory {
             ..docs.add(
               '/// Replaces the simulated remote state with [patches].',
             )
-            ..body = Code(
-              '_remote\n'
-              '  ..clear()\n'
-              '  ..addAll(patches);\n'
-              '_history.add(Map<K, ZorphyPatch<T>>.of(patches));\n'
-              '_version++;',
-            ),
+            ..body = Block.of([
+              refer('_remote')
+                  .cascade('clear')
+                  .call([])
+                  .cascade('addAll')
+                  .call([refer('patches')])
+                  .statement,
+              refer('_history').property('add').call([
+                TypeReference(
+                  (t) => t
+                    ..symbol = 'Map'
+                    ..types.addAll([
+                      refer('K'),
+                      TypeReference(
+                        (t) => t
+                          ..symbol = 'ZorphyPatch'
+                          ..types.add(refer('T')),
+                      ),
+                    ]),
+                ).newInstanceNamed('of', [refer('patches')]),
+              ]).statement,
+              refer('_version').operatorUnaryPostfixIncrement().statement,
+            ]),
         ),
       ]),
   );

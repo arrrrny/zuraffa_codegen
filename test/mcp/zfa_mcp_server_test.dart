@@ -121,6 +121,45 @@ void main() {
     });
 
     test(
+      'tools/call zuraffa_make carries the --check fix hint on a failed check',
+      () async {
+        final root = Directory.systemTemp.createTempSync('zfa_mcp_make_check_');
+        addTearDown(() => root.deleteSync(recursive: true));
+        final response = (await server.handle({
+          'jsonrpc': '2.0',
+          'id': 22,
+          'method': 'tools/call',
+          'params': {
+            'name': 'zuraffa_make',
+            'arguments': {
+              'root': root.path,
+              'check': true,
+              'steps': [
+                {'plugin': 'entity', 'target': 'Product'},
+              ],
+            },
+          },
+        }))!;
+        final result = response['result'] as Map<String, Object?>;
+        expect(result['isError'], isNot(true));
+        final text =
+            ((result['content'] as List).single as Map)['text'] as String;
+        final payload = jsonDecode(text) as Map<String, Object?>;
+        // The bare temp root has no package config, so the check cannot
+        // compile: the payload must report the check's own failure...
+        expect(payload['success'], isFalse);
+        expect(payload['exitCode'], 1);
+        expect((payload['report'] as List).first, startsWith('make --check:'));
+        // ...and the --check remediation hint, not the plain make one.
+        expect(
+          payload['fix'],
+          'fix the emitter so the emitted slice compiles '
+          '(zuraffa_codegen#121, #122, #123)',
+        );
+      },
+    );
+
+    test(
       'tools/call zuraffa_make reports a bad step as a tool error',
       () async {
         final response = (await server.handle({

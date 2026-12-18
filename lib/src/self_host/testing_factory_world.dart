@@ -73,13 +73,28 @@ extension _TestingFactoryWorld on TestingFactory {
             ..type = refer('Map<String, Object? Function()>'),
         ),
       )
-      ..body = Code(
-        'final outcomes = <String, Object?>{};\n'
-        'for (final entry in bindings.entries) {\n'
-        '  outcomes[entry.key] = ZfaDiffOutcome.of(entry.value).payload;\n'
-        '}\n'
-        'return outcomes;',
-      ),
+      ..body = Block.of([
+        declareFinal('outcomes')
+            .assign(literalMap({}, refer('String'), refer('Object?')))
+            .statement,
+        ForInLoop(
+          (f) => f
+            ..variable = declareFinal('entry')
+            ..object = refer('bindings').property('entries')
+            ..body = Block.of([
+              refer('outcomes')
+                  .index(refer('entry').property('key'))
+                  .assign(
+                    refer('ZfaDiffOutcome')
+                        .property('of')
+                        .call([refer('entry').property('value')])
+                        .property('payload'),
+                  )
+                  .statement,
+            ]),
+        ),
+        refer('outcomes').returned.statement,
+      ]),
   );
 
   /// The `isParity` method: every world landed the same payload.

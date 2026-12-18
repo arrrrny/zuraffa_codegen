@@ -22,15 +22,20 @@ Method _stateForFunction() => Method(
     ..name = '_stateFor'
     ..returns = refer('ZfaRouteState')
     ..requiredParameters.add(navParam('location', refer('String')))
-    ..body = const Code(
-      'final uri = Uri.parse(location);\n'
-      'return ZfaRouteState(\n'
-      '  location: location,\n'
-      '  path: uri.path,\n'
-      '  matchedLocation: uri.path,\n'
-      '  queryParameters: uri.queryParameters,\n'
-      ');',
-    ),
+    ..body = Block.of([
+      declareFinal('uri')
+          .assign(refer('Uri').property('parse').call([refer('location')]))
+          .statement,
+      refer('ZfaRouteState')
+          .newInstance([], {
+            'location': refer('location'),
+            'path': refer('uri').property('path'),
+            'matchedLocation': refer('uri').property('path'),
+            'queryParameters': refer('uri').property('queryParameters'),
+          })
+          .returned
+          .statement,
+    ]),
 );
 
 /// `ZfaRoutePattern`.

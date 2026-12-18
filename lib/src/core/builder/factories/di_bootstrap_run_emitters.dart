@@ -391,11 +391,13 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
   /// ONE owner identity for the process (#347): both lease-holding seams read
   /// `IdempotencyOwnerService.ownerId` from the same [_processOwnerClass]
   /// instance, so a host-supplied `ownerId` reaches them together and a
-  /// diagnostic can correlate the two leases. Without one the owner derives
-  /// `<host>-<pid>-<bootId>` (#493), so two processes never collide on a bare
-  /// pid.
+  /// diagnostic can correlate the two leases. Without one the generated
+  /// process-owner capability supplies the identity (#877), so two processes
+  /// never collide on a bare pid and no host without procfs derives a
+  /// different id than that capability.
   List<String> _runtimeWiringStatements() => <String>[
-    '  final owner = _ProcessOwner(ownerId ?? _processOwnerId());',
+    '  final owner = '
+        '_ProcessOwner(ownerId ?? ProcessIdempotencyOwnerProvider().ownerId);',
     '  final taskRegistry = ZfaTaskRegistry();',
     '  final taskRunner = ZfaTaskRunner(',
     '    storage: taskStorage,',

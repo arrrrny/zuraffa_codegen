@@ -362,10 +362,18 @@ Library _marketContextLibrary() => _library(
             _namedToThis('versionGate', required: false),
             _namedToThis('flightRecorder', required: false),
           ]);
-          c.body = Code(
-            '_market = ZfaSignal<ZfaMarketContext>(this, initial);\n'
-            '_apply(initial);',
-          );
+          c.body = Block.of([
+            refer('_market')
+                .assign(
+                  refer('ZfaSignal').newInstance(
+                    [refer('this'), refer('initial')],
+                    {},
+                    [_zfa('ZfaMarketContext')],
+                  ),
+                )
+                .statement,
+            refer('_apply').call([refer('initial')]).statement,
+          ]);
         }),
       ],
       fields: [
@@ -413,7 +421,10 @@ Library _marketContextLibrary() => _library(
           'update',
           returns: refer('void'),
           required: [_param('next', _zfa('ZfaMarketContext'))],
-          body: Code('_market.value = next;\n_apply(next);'),
+          body: Block.of([
+            refer('_market').property('value').assign(refer('next')).statement,
+            refer('_apply').call([refer('next')]).statement,
+          ]),
           docs: [
             '/// Makes [next] the active market and re-targets every bound',
             '/// service.',
@@ -423,11 +434,20 @@ Library _marketContextLibrary() => _library(
           '_apply',
           returns: refer('void'),
           required: [_param('next', _zfa('ZfaMarketContext'))],
-          body: Code(
-            'featureFlags?.market = next;\n'
-            'versionGate?.market = next;\n'
-            'flightRecorder?.recordMarketContext(next);',
-          ),
+          body: Block.of([
+            refer('featureFlags')
+                .nullSafeProperty('market')
+                .assign(refer('next'))
+                .statement,
+            refer('versionGate')
+                .nullSafeProperty('market')
+                .assign(refer('next'))
+                .statement,
+            refer('flightRecorder')
+                .nullSafeProperty('recordMarketContext')
+                .call([refer('next')])
+                .statement,
+          ]),
         ),
       ],
     ),

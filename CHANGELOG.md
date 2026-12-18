@@ -26,6 +26,15 @@
   `xray_test_fixtures.dart`, `xray_wire_helpers.dart`), each under the
   600-line module-size ceiling and each with its own paired suite. The
   emitted X-Ray seam, test client and E2E suite are byte-identical.
+- **Generated controllers dispose their state signal** (zuraffa_codegen#868):
+  the controller emitter's `dispose()` calls `_state.dispose()` instead of
+  leaving an empty body, so a controller's `ZfaSignal` reverse-detaches its
+  subscribers, clears its subscriber set and leaves its owner's bookkeeping.
+  `ZfaSignal.dispose()` landed in `zuraffa_core` 8.0.0-dev.47
+  (arrrrny/zuraffa_core#390), the floor this package declares. The controller
+  compiles-clean gate proves the release at runtime with
+  `ZfaSignalLeakDetector`, keeping the controller reachable while a
+  throwaway subscriber is dropped.
 
 ## [8.0.0-dev.47] - 2026-12-17
 

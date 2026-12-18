@@ -321,6 +321,13 @@ final class CapabilityFactory {
           '/// so it must be stable for the process\'s whole life and distinct\n'
           '/// across processes; pass [ownerId] to override it in tests.\n'
           '///\n'
+          '/// The boot id is resolved by ONE ladder (procfs, the macOS boot\n'
+          '/// session UUID, then a single per-isolate fallback) shared with\n'
+          '/// every other consumer of this capability in the same isolate,\n'
+          '/// so two derivations cannot disagree on a host without procfs.\n'
+          '/// [resolveBootId] is that ladder with its platform inputs\n'
+          '/// injectable, so a test exercises every branch on any host.\n'
+          '///\n'
           '/// VM-only: reads `dart:io` ([Platform], [pid], [File]), so a web\n'
           '/// build cannot compile this provider; keep it out of a web\n'
           '/// manifest\'s capability list.',

@@ -288,10 +288,10 @@ return scope.container;
             'initState',
             returns: refer('void'),
             override: true,
-            body: Code('''
-super.initState();
-_run();
-'''),
+            body: Block.of([
+              refer('super').property('initState').call([]).statement,
+              refer('_run').call([]).statement,
+            ]),
           ),
           _method(
             '_run',
