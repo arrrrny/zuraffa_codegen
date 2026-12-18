@@ -77,6 +77,31 @@ void main() {
       expect(diff, isA<XrayDiff>());
       expect(diff.changed.single.after, 'New');
     });
+
+    test('diff without a snapshot is a misuse error naming the key', () async {
+      Future<ZfaMisuseError> errorFor(String answer) async {
+        final handlers = XrayBridgeHandlers(
+          bridge: XrayVmBridge(connection: _FakeVm(() => answer)),
+        );
+        try {
+          await handlers.diff();
+        } on ZfaMisuseError catch (error) {
+          return error;
+        }
+        fail('expected a ZfaMisuseError for $answer');
+      }
+
+      expect(
+        (await errorFor('{"after": {"id": "r", "name": "New"}}')).message,
+        'the X-Ray diff answer carries no "before" object: '
+        '{after: {id: r, name: New}}',
+      );
+      expect(
+        (await errorFor('{"before": {"id": "r", "name": "Old"}}')).message,
+        'the X-Ray diff answer carries no "after" object: '
+        '{before: {id: r, name: Old}}',
+      );
+    });
   });
 }
 
