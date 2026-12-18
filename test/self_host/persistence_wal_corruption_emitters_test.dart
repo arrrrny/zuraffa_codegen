@@ -14,15 +14,18 @@ void main() {
   });
 
   test('the failure is part of the emitted rows module', () {
+    final content = factory
+        .emit(
+          coreVersion: '9.9.9',
+          mechanisms: [PersistenceMechanism.fileWal],
+        )
+        .singleWhere((op) => op.path == rowsModule)
+        .content!;
+
+    expect(content, contains('WalCorruption'));
     expect(
-      factory
-          .emit(
-            coreVersion: '9.9.9',
-            mechanisms: [PersistenceMechanism.fileWal],
-          )
-          .singleWhere((op) => op.path == rowsModule)
-          .content,
-      contains('WalCorruption'),
+      content,
+      contains('a crash mid-append leaves a half-written record there'),
     );
   });
 }
