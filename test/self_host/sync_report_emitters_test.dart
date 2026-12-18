@@ -29,5 +29,9 @@ void main() {
     expect(factory.outcomeEnum().name, 'ZfaSyncOutcome');
     expect(factory.entityReportClass().name, 'ZfaSyncEntityReport');
     expect(factory.reportClass().name, 'ZfaSyncReport');
+    expect(
+      body,
+      contains("final detail = failure == null ? '' : ', failure: "),
+    );
   });
 }
