@@ -449,6 +449,17 @@ void main() {
       await responses.close();
     });
 
+    test('the default connect timeout bounds the first RPC at ten seconds', () {
+      // Without this assertion a negative default still builds a connection
+      // and every test that passes its own timeout stays green (#893).
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:8181/abc=/',
+      );
+
+      expect(connection.connectTimeout, const Duration(seconds: 10));
+      expect(connection.connectTimeout, greaterThan(Duration.zero));
+    });
+
     test('a connect timeout names the printed flag and the listening service '
         'as the fix', () async {
       // The server accepts the TCP connection but never answers the
