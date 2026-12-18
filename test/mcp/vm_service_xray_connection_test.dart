@@ -258,6 +258,61 @@ void main() {
       },
     );
 
+    test('evaluateString() reports a refused probe as a misuse error naming the library', () async {
+      final vm = _scriptedVmService(
+        results: [
+          _vmResult('getVM', {
+            'type': 'VM',
+            'isolates': [
+              {'type': '@Isolate', 'id': 'iso-seam'},
+            ],
+          }),
+          _vmResult('getIsolate', {
+            'type': 'Isolate',
+            'id': 'iso-seam',
+            'libraries': [
+              {
+                'type': '@Library',
+                'id': 'libs/2',
+                'uri': 'package:app/src/zfa_xray.dart',
+                'name': 'zfa_xray',
+              },
+            ],
+          }),
+        ],
+        errors: const {'evaluate': 'Expression compilation error'},
+      );
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:8181/abc=/',
+        service: vm,
+      );
+
+      await expectLater(
+        connection.evaluateString(
+          library: const XrayVmLibrary(
+            id: 'libs/2',
+            uri: 'package:app/src/zfa_xray.dart',
+          ),
+          expression: 'zfaXrayQueryStoreJson()',
+        ),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                'package:app/src/zfa_xray.dart refused the X-Ray probe: '
+                    'Expression compilation error',
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('zfa_xray.dart'),
+              ),
+        ),
+      );
+      await connection.close();
+    });
+
     test(
       'drops a disconnected service so it cannot poison the next call',
       () async {
@@ -367,8 +422,11 @@ void main() {
 ///
 /// The request's own `id` is echoed onto the response so the client's
 /// future completes; the scripted order is the order the client calls in.
+/// A [method] named in [errors] answers a JSON-RPC error instead, which the
+/// client surfaces as an [vm.RPCError].
 vm.VmService _scriptedVmService({
   required List<({String method, Map<String, Object?> result})> results,
+  Map<String, String> errors = const {},
 }) {
   final responses = StreamController<dynamic>();
   final byMethod = <String, List<Map<String, Object?>>>{};
@@ -379,6 +437,17 @@ vm.VmService _scriptedVmService({
     final request = jsonDecode(message) as Map<String, Object?>;
     final method = request['method'] as String;
     final id = request['id'];
+    final error = errors[method];
+    if (error != null) {
+      responses.add(
+        jsonEncode({
+          'jsonrpc': '2.0',
+          'id': id,
+          'error': {'code': 113, 'message': error},
+        }),
+      );
+      return;
+    }
     final queue = byMethod[method];
     final result = (queue != null && queue.isNotEmpty)
         ? queue.removeAt(0)
