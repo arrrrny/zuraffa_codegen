@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart' as vm;
@@ -33,6 +34,13 @@ void main() {
     test('passes an already-WebSocket URI through untouched', () {
       const uri = 'ws://127.0.0.1:8181/abc=/ws';
       expect(xrayWebSocketUri(Uri.parse(uri)).toString(), uri);
+    });
+
+    test('keeps a printed path that already ends in the /ws segment', () {
+      expect(
+        xrayWebSocketUri(Uri.parse('http://127.0.0.1:8181/abc=/ws')).toString(),
+        'ws://127.0.0.1:8181/abc=/ws',
+      );
     });
 
     test('appends /ws to a path ending in ws but not the /ws segment', () {
@@ -105,6 +113,36 @@ void main() {
 
       expect(xrayStringOf(response), isNull);
       expect(xrayEvaluateFailure(response), contains('Null'));
+    });
+  });
+
+  group('xrayEvaluateFailure message briefing (#892)', () {
+    test('keeps a one-line message of at most 200 characters whole', () {
+      for (final length in [199, 200]) {
+        final message = 'x' * length;
+        final response = vm.ErrorRef(
+          kind: 'UnhandledException',
+          id: 'objects/$length',
+          message: message,
+        );
+
+        expect(
+          xrayEvaluateFailure(response),
+          'the probe raised $message',
+          reason: 'a $length-character message needs no truncation',
+        );
+      }
+    });
+
+    test('truncates a message past 200 characters with an ellipsis', () {
+      final message = 'y' * 201;
+      final response = vm.ErrorRef(
+        kind: 'UnhandledException',
+        id: 'objects/201',
+        message: message,
+      );
+
+      expect(xrayEvaluateFailure(response), 'the probe raised ${'y' * 200}…');
     });
   });
 
@@ -258,6 +296,67 @@ void main() {
       },
     );
 
+    test('evaluateString() names the library and the X-Ray failure on a '
+        'non-String answer', () async {
+      final vm = _scriptedVmService(
+        results: [
+          _vmResult('getVM', {
+            'type': 'VM',
+            'isolates': [
+              {'type': '@Isolate', 'id': 'iso-seam'},
+            ],
+          }),
+          _vmResult('getIsolate', {
+            'type': 'Isolate',
+            'id': 'iso-seam',
+            'libraries': [
+              {
+                'type': '@Library',
+                'id': 'libs/2',
+                'uri': 'package:app/src/zfa_xray.dart',
+                'name': 'zfa_xray',
+              },
+            ],
+          }),
+          _vmResult('evaluate', {
+            'type': '@Instance',
+            'kind': 'Null',
+            'id': 'objects/3',
+            'valueAsString': 'null',
+          }),
+        ],
+      );
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:8181/abc=/',
+        service: vm,
+      );
+
+      await expectLater(
+        connection.evaluateString(
+          library: const XrayVmLibrary(
+            id: 'libs/2',
+            uri: 'package:app/src/zfa_xray.dart',
+          ),
+          expression: 'zfaXrayQueryStoreJson()',
+        ),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                'package:app/src/zfa_xray.dart answered no X-Ray string: '
+                    'the probe returned a Null, not a String',
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                'the probe must return jsonEncode of the documented object',
+              ),
+        ),
+      );
+      await connection.close();
+    });
+
     test('evaluateString() reports a refused probe as a misuse error naming the library', () async {
       final vm = _scriptedVmService(
         results: [
@@ -280,7 +379,9 @@ void main() {
             ],
           }),
         ],
-        errors: const {'evaluate': 'Expression compilation error'},
+        errors: const {
+          'evaluate': {'code': 113, 'message': 'Expression compilation error'},
+        },
       );
       final connection = VmServiceXrayConnection(
         dartUri: 'http://127.0.0.1:8181/abc=/',
@@ -314,6 +415,66 @@ void main() {
     });
 
     test(
+      'an evaluate RPCError is a misuse error naming the top-level fix hint',
+      () async {
+        final vm = _scriptedVmService(
+          results: [
+            _vmResult('getVM', {
+              'type': 'VM',
+              'isolates': [
+                {'type': '@Isolate', 'id': 'iso-seam'},
+              ],
+            }),
+            _vmResult('getIsolate', {
+              'type': 'Isolate',
+              'id': 'iso-seam',
+              'libraries': [
+                {
+                  'type': '@Library',
+                  'id': 'libs/2',
+                  'uri': 'package:app/src/zfa_xray.dart',
+                  'name': 'zfa_xray',
+                },
+              ],
+            }),
+          ],
+          errors: {
+            'evaluate': {'code': -32601, 'message': 'method not found'},
+          },
+        );
+        final connection = VmServiceXrayConnection(
+          dartUri: 'http://127.0.0.1:8181/abc=/',
+          service: vm,
+        );
+
+        await expectLater(
+          connection.evaluateString(
+            library: const XrayVmLibrary(
+              id: 'libs/2',
+              uri: 'package:app/src/zfa_xray.dart',
+            ),
+            expression: 'zfaXrayQueryStoreJson()',
+          ),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  contains('refused the X-Ray probe: method not found'),
+                )
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  'expose the probe as a top-level function in the library '
+                      'ending "$kXraySeamLibrarySuffix", then retry',
+                ),
+          ),
+        );
+        await connection.close();
+      },
+    );
+
+    test(
       'drops a disconnected service so it cannot poison the next call',
       () async {
         final responses = StreamController<dynamic>();
@@ -331,6 +492,131 @@ void main() {
         await connection.close();
       },
     );
+
+    test(
+      'watches a service it connected itself: a dropped socket is forgotten',
+      () async {
+        // The seeded-service test above only proves the constructor's watch.
+        // A connection opened lazily from dartUri goes through _connect(), and
+        // that path must watch the service it opened too: otherwise a dropped
+        // socket stays attached forever and every later RPC fails on it.
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => server.close(force: true));
+        final opened = Completer<WebSocket>();
+        server.listen((request) async {
+          final socket = await WebSocketTransformer.upgrade(request);
+          opened.complete(socket);
+          socket.listen((message) {
+            final call = jsonDecode(message as String) as Map<String, Object?>;
+            final result = switch (call['method']) {
+              'getVM' => {
+                'type': 'VM',
+                'isolates': [
+                  {'type': '@Isolate', 'id': 'iso-1'},
+                ],
+              },
+              'getIsolate' => {
+                'type': 'Isolate',
+                'id': 'iso-1',
+                'libraries': [
+                  {
+                    'type': '@Library',
+                    'id': 'libs/1',
+                    'uri': 'package:app/main.dart',
+                    'name': 'main',
+                  },
+                ],
+              },
+              _ => <String, Object?>{},
+            };
+            socket.add(
+              jsonEncode({
+                'jsonrpc': '2.0',
+                'id': call['id'],
+                'result': result,
+              }),
+            );
+          });
+        });
+        final connection = VmServiceXrayConnection(
+          dartUri: 'http://127.0.0.1:${server.port}/abc=/',
+        );
+        addTearDown(connection.close);
+
+        final libraries = await connection.libraries();
+
+        expect(libraries.single.id, 'libs/1');
+        expect(connection.isAttached, isTrue);
+
+        // The app goes away: its socket closes under the connection.
+        await (await opened.future).close();
+        await pumpEventQueue();
+
+        expect(connection.isAttached, isFalse);
+      },
+    );
+    test('a dropped connection during the probe is a misuse error, not a crash', () async {
+      final responses = StreamController<dynamic>();
+      final service = _DroppingVmService(responses.stream, (String message) {
+        final request = jsonDecode(message) as Map<String, Object?>;
+        final method = request['method'] as String;
+        final result = switch (method) {
+          'getVM' => {
+            'type': 'VM',
+            'isolates': [
+              {'type': '@Isolate', 'id': 'iso-seam'},
+            ],
+          },
+          'getIsolate' => {
+            'type': 'Isolate',
+            'id': 'iso-seam',
+            'libraries': [
+              {
+                'type': '@Library',
+                'id': 'libs/2',
+                'uri': 'package:app/src/zfa_xray.dart',
+                'name': 'zfa_xray',
+              },
+            ],
+          },
+          _ => <String, Object?>{},
+        };
+        responses.add(
+          jsonEncode({'jsonrpc': '2.0', 'id': request['id'], 'result': result}),
+        );
+      });
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:8181/abc=/',
+        service: service,
+      );
+
+      await expectLater(
+        connection.evaluateString(
+          library: const XrayVmLibrary(
+            id: 'libs/2',
+            uri: 'package:app/src/zfa_xray.dart',
+          ),
+          expression: 'zfaXrayQueryStoreJson()',
+        ),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                'package:app/src/zfa_xray.dart dropped the connection during '
+                    'the X-Ray probe: Bad state: The WebSocket connection was '
+                    'closed',
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('may have restarted'),
+              ),
+        ),
+      );
+      await connection.close();
+      await responses.close();
+    });
 
     test('a refused connect is a misuse error quoting the printed --vm-service URI', () async {
       // Port 1 has no listener, so the WebSocket connect fails immediately
@@ -371,6 +657,57 @@ void main() {
       expect((connection as VmServiceXrayConnection).isAttached, isFalse);
       await responses.close();
     });
+
+    test('the default connect timeout bounds the first RPC at ten seconds', () {
+      // Without this assertion a negative default still builds a connection
+      // and every test that passes its own timeout stays green (#893).
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:8181/abc=/',
+      );
+
+      expect(connection.connectTimeout, const Duration(seconds: 10));
+      expect(connection.connectTimeout, greaterThan(Duration.zero));
+    });
+
+    test('a connect timeout names the printed flag and the listening service '
+        'as the fix', () async {
+      // The server accepts the TCP connection but never answers the
+      // WebSocket handshake, so vmServiceConnectUri stays pending until the
+      // connection's own timeout fires.
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = <Socket>[];
+      final subscription = server.listen(accepted.add);
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:${server.port}/abc=/',
+        connectTimeout: const Duration(seconds: 1),
+      );
+      try {
+        await expectLater(
+          connection.libraries(),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  'timed out after 1s connecting to the VM service at '
+                      'ws://127.0.0.1:${server.port}/abc=/ws',
+                )
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  'check the URI the app printed (--vm-service) and that '
+                      'the VM service is still listening',
+                ),
+          ),
+        );
+      } finally {
+        for (final socket in accepted) {
+          socket.destroy();
+        }
+        await subscription.cancel();
+        await server.close();
+      }
+    });
   });
 
   group('xrayDartUriFromArgs (#63)', () {
@@ -399,6 +736,17 @@ void main() {
       expect(xrayDartUriFromArgs(const ['--other']), isNull);
     });
 
+    test('a trailing --vm-service flag without a value is ignored', () {
+      expect(xrayDartUriFromArgs(const ['--vm-service']), isNull);
+      expect(
+        xrayDartUriFromArgs(
+          const ['--other', '--vm-service'],
+          env: const {'VM_SERVICE_URL': 'http://env/'},
+        ),
+        'http://env/',
+      );
+    });
+
     test('a flag wins over the environment', () {
       expect(
         xrayDartUriFromArgs(
@@ -408,7 +756,44 @@ void main() {
         'http://flag/',
       );
     });
+
+    test(
+      'a trailing --vm-service with no value is never read past the end',
+      () {
+        expect(xrayDartUriFromArgs(const ['--vm-service']), isNull);
+        expect(
+          xrayDartUriFromArgs(
+            const ['--vm-service'],
+            env: const {'VM_SERVICE_URL': 'http://env/'},
+          ),
+          'http://env/',
+        );
+      },
+    );
+
+    test('a non-flag argument never contributes its neighbour as a URI', () {
+      expect(
+        xrayDartUriFromArgs(const ['--other', 'http://not-the-flag/']),
+        isNull,
+      );
+    });
   });
+}
+
+/// A [vm.VmService] whose `evaluate` fails the way a dead socket does: a
+/// plain [StateError], never an [vm.RPCError].
+final class _DroppingVmService extends vm.VmService {
+  _DroppingVmService(super.inStream, super.writeMessage);
+
+  @override
+  Future<vm.Response> evaluate(
+    String isolateId,
+    String targetId,
+    String expression, {
+    Map<String, String>? scope,
+    bool? disableBreakpoints,
+    String? idZoneId,
+  }) => throw StateError('The WebSocket connection was closed');
 }
 
 /// One scripted RPC reply: the [method] and the `result` payload it answers.
@@ -426,7 +811,7 @@ void main() {
 /// client surfaces as an [vm.RPCError].
 vm.VmService _scriptedVmService({
   required List<({String method, Map<String, Object?> result})> results,
-  Map<String, String> errors = const {},
+  Map<String, Map<String, Object?>> errors = const {},
 }) {
   final responses = StreamController<dynamic>();
   final byMethod = <String, List<Map<String, Object?>>>{};
@@ -439,13 +824,7 @@ vm.VmService _scriptedVmService({
     final id = request['id'];
     final error = errors[method];
     if (error != null) {
-      responses.add(
-        jsonEncode({
-          'jsonrpc': '2.0',
-          'id': id,
-          'error': {'code': 113, 'message': error},
-        }),
-      );
+      responses.add(jsonEncode({'jsonrpc': '2.0', 'id': id, 'error': error}));
       return;
     }
     final queue = byMethod[method];

@@ -65,5 +65,6 @@ void main() {
       contains("'decodes the browser_open wire arguments'"),
     );
     expect(scaffold.content, contains("descriptor.name == 'browser_open'"));
+    expect(scaffold.content, contains('tool.decode(const {})'));
   });
 }

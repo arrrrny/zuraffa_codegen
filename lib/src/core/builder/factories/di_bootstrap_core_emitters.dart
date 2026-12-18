@@ -189,24 +189,26 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
   }
 
   /// The `expectedDurableTaskNames` constant: one entry per durable use case.
-  Field _expectedTaskNamesField(DiBootstrapSpec spec) => Field((f) {
-    f
-      ..name = 'expectedDurableTaskNames'
-      ..static = true
-      ..modifier = FieldModifier.constant
-      ..type = refer('List<String>')
-      ..assignment = literalConstList(<Object?>[
-        for (final useCase in spec.durableUseCases) useCase.taskName,
-      ], refer('String')).code;
-  });
+  code_builder.Field _expectedTaskNamesField(DiBootstrapSpec spec) =>
+      code_builder.Field((f) {
+        f
+          ..name = 'expectedDurableTaskNames'
+          ..static = true
+          ..modifier = FieldModifier.constant
+          ..type = refer('List<String>')
+          ..assignment = literalConstList(<Object?>[
+            for (final useCase in spec.durableUseCases) useCase.taskName,
+          ], refer('String')).code;
+      });
 
   /// A final field of [type] named [name].
-  Field _finalField(String name, String type) => Field((f) {
-    f
-      ..name = name
-      ..modifier = FieldModifier.final$
-      ..type = refer(type);
-  });
+  code_builder.Field _finalField(String name, String type) =>
+      code_builder.Field((f) {
+        f
+          ..name = name
+          ..modifier = FieldModifier.final$
+          ..type = refer(type);
+      });
 
   /// A required named `this.` parameter initializing field [name].
   Parameter _namedThis(String name) => Parameter((p) {
@@ -270,7 +272,7 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       // Oracle Guardrail 3: dispose is idempotent, so a retry and a widget's
       // `State.dispose()` can both call it without double-closing storage.
       ..fields.add(
-        Field((f) {
+        code_builder.Field((f) {
           f
             ..name = '_disposed'
             ..type = refer('bool')
@@ -292,7 +294,7 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
         ),
       )
       ..fields.add(_finalField('cachePolicy', 'CachePolicy?'))
-      ..fields.addAll(<Field>[
+      ..fields.addAll(<code_builder.Field>[
         if (kernelShipsModuleContract(coreVersion))
           _finalField('failureClassifier', 'ZfaFailureClassifier<AppFailure>?'),
       ])

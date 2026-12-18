@@ -17,9 +17,10 @@
 /// byte-deterministic, and rejects an `*Impl` name with an [ArgumentError].
 library;
 
-import 'package:code_builder/code_builder.dart';
+import 'package:code_builder/code_builder.dart' hide Field;
+import 'package:code_builder/code_builder.dart' as code_builder show Field;
 import 'package:dart_style/dart_style.dart';
-import 'package:zorphy_annotation/zorphy_annotation.dart' hide Field;
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 import '../../../version.dart';
