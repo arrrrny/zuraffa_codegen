@@ -84,10 +84,10 @@ dev_dependencies:
   # Deliberate hold: this generator releases before the facade in the release
   # train, so the lock stays on the last published facade
   # (_heldFacadeVersions in test/release/facade_lock_line_test.dart records it).
-  zuraffa: ^8.0.0-dev.51
+  zuraffa: ^8.0.0-dev.49
   # The GraphQL runtime the generated operations/datasources target, resolved
   # by the GraphQL compiles-clean gate. Test-time only, like `zuraffa`.
-  zuraffa_graphql: ^8.0.0-dev.51
+  zuraffa_graphql: ^8.0.0-dev.49
   test: ^1.32.0
   build_runner: ^2.16.1
   build_test: ^3.0.0
