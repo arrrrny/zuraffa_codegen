@@ -120,7 +120,7 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// (19,969 -> 20,092, the delta being part-directive and import boilerplate).
 /// No new unswept logic was added; sweeping the parts is the same survivor
 /// backlog the parents carried, so it stays a ratchet job.
-const int mutationBacklogBudget = 77;
+const int mutationBacklogBudget = 74;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///
