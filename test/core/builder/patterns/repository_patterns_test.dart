@@ -94,5 +94,20 @@ void main() {
         expect(last.name, 'ctx', reason: '${method.name} must end with ctx');
       }
     });
+
+    test('leadingParametersFor names each method pre-context parameters', () {
+      expect(RepositoryPatterns.leadingParametersFor('getById'), ['id']);
+      expect(RepositoryPatterns.leadingParametersFor('query'), ['query']);
+      expect(RepositoryPatterns.leadingParametersFor('save'), ['entity']);
+      expect(RepositoryPatterns.leadingParametersFor('patch'), ['id', 'delta']);
+      expect(RepositoryPatterns.leadingParametersFor('compareAndSet'), [
+        'id',
+        'predicate',
+        'next',
+      ]);
+      // The composite point read is only declared under the composite key.
+      expect(RepositoryPatterns.leadingParametersFor('getByKey'), ['id']);
+      expect(RepositoryPatterns.leadingParametersFor('count'), isNull);
+    });
   });
 }
