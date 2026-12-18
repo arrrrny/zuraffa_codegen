@@ -15,6 +15,27 @@ void main() {
       expect(diff.changed.single.after, 'RichText');
     });
 
+    test('changed nodes are sorted by id, not by tree order', () {
+      const before = XrayTreeNode(
+        id: 'root',
+        name: 'Column',
+        children: [
+          XrayTreeNode(id: 'b', name: 'Text'),
+          XrayTreeNode(id: 'a', name: 'Icon'),
+        ],
+      );
+      const after = XrayTreeNode(
+        id: 'root',
+        name: 'Column',
+        children: [
+          XrayTreeNode(id: 'b', name: 'RichText'),
+          XrayTreeNode(id: 'a', name: 'IconButton'),
+        ],
+      );
+      final diff = xrayDiffBetween(before, after);
+      expect(diff.changed.map((change) => change.id).toList(), ['a', 'b']);
+    });
+
     test('added and removed ids are reported', () {
       const before = XrayTreeNode(
         id: 'r',
