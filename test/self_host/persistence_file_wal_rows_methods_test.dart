@@ -30,9 +30,22 @@ void main() {
         RegExp(RegExp.escape(needle)).allMatches(source).length;
 
     expect(source, contains('(a read-only directory, a failed swap)'));
-    expect(source, contains('not valid UTF-8 reach the same fold'));
     // Two folds emit these lines; each occurrence must stay intact.
     expect(occurrences('lineNumber: index + 1,'), 2);
     expect(occurrences('tornTail: index == lines.length - 1,'), 2);
+  });
+
+  test('the fold documents its lenient decode of malformed UTF-8', () {
+    final fold = factory.fileWalRows().methods.singleWhere(
+      (method) => method.name == '_fold',
+    );
+
+    expect(
+      fold.docs.join('\n'),
+      contains(
+        'bytes that are not valid UTF-8 reach the same fold as any other '
+        'bad line instead of throwing a decode error past it.',
+      ),
+    );
   });
 }

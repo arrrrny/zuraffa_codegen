@@ -983,6 +983,43 @@ Future<void> main() async {
   stdout.writeln('CORRUPT=$corruptReported');
   stdout.writeln('CORRUPT_IS_TAIL=$corruptIsTail');
 
+  // A decodable but non-Map record is corruption too, and the torn-tail flag
+  // follows the same rule: the last line is a torn tail, a middle line is not.
+  final nonMapDir = Directory.systemTemp.createTempSync('zcg_rows_nonmap_');
+  final nonMapDriver = FileWalRows(directoryPath: nonMapDir.path);
+  await nonMapDriver.put('Product', 'p1', <String, Object?>{'name': 'one'});
+  await File('${nonMapDir.path}/Product.wal')
+      .writeAsString('null\n', mode: FileMode.append);
+  var nonMapReported = 'none';
+  var nonMapIsTail = false;
+  try {
+    await FileWalRows(directoryPath: nonMapDir.path).rows('Product');
+  } on Object catch (error) {
+    nonMapReported = error.runtimeType.toString();
+    nonMapIsTail = error.toString().contains('torn tail');
+  }
+  stdout.writeln('NON_MAP=$nonMapReported');
+  stdout.writeln('NON_MAP_IS_TAIL=$nonMapIsTail');
+
+  final nonMapMidDir = Directory.systemTemp.createTempSync(
+    'zcg_rows_nonmap_mid_',
+  );
+  final nonMapMidDriver = FileWalRows(directoryPath: nonMapMidDir.path);
+  await nonMapMidDriver.put('Product', 'p1', <String, Object?>{'name': 'one'});
+  await File('${nonMapMidDir.path}/Product.wal')
+      .writeAsString('[1]\n', mode: FileMode.append);
+  await nonMapMidDriver.put('Product', 'p2', <String, Object?>{'name': 'two'});
+  var nonMapMidReported = 'none';
+  var nonMapMidIsTail = true;
+  try {
+    await FileWalRows(directoryPath: nonMapMidDir.path).rows('Product');
+  } on Object catch (error) {
+    nonMapMidReported = error.runtimeType.toString();
+    nonMapMidIsTail = error.toString().contains('torn tail');
+  }
+  stdout.writeln('NON_MAP_MID=$nonMapMidReported');
+  stdout.writeln('NON_MAP_MID_IS_TAIL=$nonMapMidIsTail');
+
   // erase reads the tail only: a prefix that is not even valid UTF-8 cannot be
   // read by the erase of a key written after it, while a full replay chokes.
   final proofDir = Directory.systemTemp.createTempSync('zcg_rows_proof_');
@@ -1064,6 +1101,8 @@ Future<void> main() async {
   typedKeys.deleteSync(recursive: true);
   compactDir.deleteSync(recursive: true);
   corruptDir.deleteSync(recursive: true);
+  nonMapDir.deleteSync(recursive: true);
+  nonMapMidDir.deleteSync(recursive: true);
   proofDir.deleteSync(recursive: true);
   autoDir.deleteSync(recursive: true);
   smallDir.deleteSync(recursive: true);
@@ -1110,6 +1149,10 @@ Future<void> main() async {
           'COMPACTED=one-b',
           'CORRUPT=WalCorruption',
           'CORRUPT_IS_TAIL=false',
+          'NON_MAP=WalCorruption',
+          'NON_MAP_IS_TAIL=true',
+          'NON_MAP_MID=WalCorruption',
+          'NON_MAP_MID_IS_TAIL=false',
           'ERASE_TAIL=true',
           'ERASE_OLDER=true',
           'ERASE_MISSING=false',

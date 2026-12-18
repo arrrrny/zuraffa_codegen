@@ -31,5 +31,21 @@ void main() {
         contains("import 'package:zuraffa_core/runtime.dart';"),
       );
     });
+
+    test('a class modifier reaches the emitted class', () {
+      final operations = const RuntimeFactory().emit(
+        coreVersion: '8.0.0-dev.44',
+      );
+      final flightRecorder = operations.singleWhere(
+        (operation) =>
+            operation.path.endsWith('zfa_flight_recorder_provider.dart'),
+      );
+
+      expect(
+        flightRecorder.content,
+        contains('final class FileFlightRecorderArchive'),
+        reason: 'the shared _class helper must forward its modifier',
+      );
+    });
   });
 }

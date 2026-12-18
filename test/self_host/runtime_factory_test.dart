@@ -95,6 +95,26 @@ void main() {
       );
     });
 
+    /// Survivors filed by the secondary mutation sweep
+    /// (`mutation-scope-di-bootstrap.xml`), pinned by their emitted fragment.
+    test('the connectivity and feature-flag providers pin their guards', () {
+      final ops = {
+        for (final op in const RuntimeFactory().emit(coreVersion: coreVersion))
+          op.path: op.content!,
+      };
+
+      expect(
+        ops[RuntimeFactory.connectivityPath],
+        contains('if (!next.isOnline || completer.isCompleted) return;'),
+      );
+      expect(
+        ops[RuntimeFactory.featureFlagPath],
+        contains(
+          'jsonEncode(<Object?>[for (final flag in flags) flag.toWire()])',
+        ),
+      );
+    });
+
     test('emission is byte-deterministic', () {
       const factory = RuntimeFactory();
       final first = factory.emit(coreVersion: coreVersion);

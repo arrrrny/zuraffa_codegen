@@ -27,5 +27,9 @@ void main() {
     final body = CodeBuilderFactory.emit(factory.inMemoryLibrary());
     expect(body, contains('InMemorySyncTransport'));
     expect(factory.inMemoryClass().name, 'InMemorySyncTransport');
+    expect(
+      body,
+      contains(r"message: 'the in-memory remote no longer holds $cursor',"),
+    );
   });
 }

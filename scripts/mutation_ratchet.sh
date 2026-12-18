@@ -133,7 +133,7 @@ for line in open(weights):
     mass[path] = int(count)
 paths = [l.split('\t')[0].strip() for l in open(registry)
          if l.strip() and not l.lstrip().startswith('#')]
-order = sorted(((mass.get(p, 0), p) for p in paths), key=lambda t: (t[0], t[1]))
+order = sorted(((mass[p], p) for p in paths if p in mass), key=lambda t: (t[0], t[1]))
 batch, total = [], 0
 for count, path in order:
     if len(batch) >= max_files:
@@ -320,12 +320,20 @@ for line in lines:
 PY
     exit 2
 fi
-if ! grep -q '<testcase' "$SWEEP_REPORT"; then
+batch_mass="$(awk -F'\t' '{s+=$1} END {print s+0}' "$WORK/batch.txt")"
+if [ "$batch_mass" -gt 0 ] && ! grep -q '<testcase' "$SWEEP_REPORT"; then
     cp "$WORK/registry.bak" "$REGISTRY"
     cp "$WORK/manifest.bak" "$MANIFEST"
     echo "mutation_ratchet: the report records no mutant at all — the sweep" >&2
     echo "  measured nothing; batch reverted" >&2
     exit 2
+fi
+# A batch the census measured at zero mutants has nothing to grade, so an
+# empty report is its measurement, not evidence of a sweep that died early.
+# The guard above stays for every batch with mass.
+if [ "$batch_mass" -eq 0 ]; then
+    echo "mutation_ratchet: the batch measured 0 mutants — nothing to grade;"
+    echo "  the promotion is bookkeeping, not a coverage claim"
 fi
 
 : > "$REPORT"
@@ -347,7 +355,7 @@ PY
 
 if [ -s "$REPORT" ]; then
     survivors="$(grep -cE '^Mutation:' "$REPORT")"
-    mass="$(awk -F'\t' '{s+=$1} END {print s+0}' "$WORK/batch.txt")"
+    mass="$batch_mass"
     echo "mutation_ratchet: survivors — the batch cannot land yet:"
     grep -E "^File:|^Line:|^Mutation:" "$REPORT" | sed 's/^/    /' || true
 

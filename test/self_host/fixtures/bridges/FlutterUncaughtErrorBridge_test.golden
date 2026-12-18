@@ -1,0 +1,22 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:zuraffa_flutter/zuraffa_flutter.dart';
+
+void main() {
+  test(
+    'FlutterUncaughtErrorBridge is exported from the zuraffa_flutter barrel',
+    () {
+      const Type bridge = FlutterUncaughtErrorBridge;
+      expect(bridge, isNotNull);
+    },
+  );
+  testWidgets('FlutterUncaughtErrorBridge renders its child', (tester) async {
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: FlutterUncaughtErrorBridge(child: const Text('body')),
+      ),
+    );
+    expect(find.text('body'), findsOneWidget);
+  });
+}
