@@ -406,6 +406,68 @@ void main() {
       },
     );
 
+    test(
+      'watches a service it connected itself: a dropped socket is forgotten',
+      () async {
+        // The seeded-service test above only proves the constructor's watch.
+        // A connection opened lazily from dartUri goes through _connect(), and
+        // that path must watch the service it opened too: otherwise a dropped
+        // socket stays attached forever and every later RPC fails on it.
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => server.close(force: true));
+        final opened = Completer<WebSocket>();
+        server.listen((request) async {
+          final socket = await WebSocketTransformer.upgrade(request);
+          opened.complete(socket);
+          socket.listen((message) {
+            final call = jsonDecode(message as String) as Map<String, Object?>;
+            final result = switch (call['method']) {
+              'getVM' => {
+                'type': 'VM',
+                'isolates': [
+                  {'type': '@Isolate', 'id': 'iso-1'},
+                ],
+              },
+              'getIsolate' => {
+                'type': 'Isolate',
+                'id': 'iso-1',
+                'libraries': [
+                  {
+                    'type': '@Library',
+                    'id': 'libs/1',
+                    'uri': 'package:app/main.dart',
+                    'name': 'main',
+                  },
+                ],
+              },
+              _ => <String, Object?>{},
+            };
+            socket.add(
+              jsonEncode({
+                'jsonrpc': '2.0',
+                'id': call['id'],
+                'result': result,
+              }),
+            );
+          });
+        });
+        final connection = VmServiceXrayConnection(
+          dartUri: 'http://127.0.0.1:${server.port}/abc=/',
+        );
+        addTearDown(connection.close);
+
+        final libraries = await connection.libraries();
+
+        expect(libraries.single.id, 'libs/1');
+        expect(connection.isAttached, isTrue);
+
+        // The app goes away: its socket closes under the connection.
+        await (await opened.future).close();
+        await pumpEventQueue();
+
+        expect(connection.isAttached, isFalse);
+      },
+    );
     test('a dropped connection during the probe is a misuse error, not a crash', () async {
       final responses = StreamController<dynamic>();
       final service = _DroppingVmService(responses.stream, (String message) {
