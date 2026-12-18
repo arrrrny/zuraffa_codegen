@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart' as vm;
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/mcp/vm_service_xray_connection.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
 
@@ -275,6 +276,33 @@ void main() {
         await connection.close();
       },
     );
+
+    test('a refused connect is a misuse error quoting the printed --vm-service URI', () async {
+      // Port 1 has no listener, so the WebSocket connect fails immediately
+      // with a refused connection instead of waiting for the timeout.
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:1/token=/',
+        connectTimeout: const Duration(seconds: 5),
+      );
+
+      await expectLater(
+        connection.libraries(),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                contains('cannot connect to the VM service'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('--vm-service http://127.0.0.1:8181/TOKEN=/'),
+              ),
+        ),
+      );
+      await connection.close();
+    });
 
     test('close() is part of the XrayVmConnection contract', () async {
       final responses = StreamController<dynamic>();
