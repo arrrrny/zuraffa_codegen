@@ -102,12 +102,18 @@ void main() {
       expect(source, contains('file.parent.createSync(recursive: true);'));
     });
 
-    test('the flight recorder provider pins its bundle export', () {
+    test('the flight recorder provider pins its constructor defaults', () {
       final source = emitted()[RuntimeFactory.flightRecorderPath]!;
       expect(
         source,
         contains(r"file: File('${directory.path}/zfa_flight_records.jsonl'),"),
       );
+      expect(source, contains('int maxBytes = 1024 * 1024,'));
+      expect(source, contains('int archiveMaxBytes = 4 * 1024 * 1024,'));
+    });
+
+    test('the flight recorder provider pins its bundle export', () {
+      final source = emitted()[RuntimeFactory.flightRecorderPath]!;
       expect(source, contains('directory.createSync(recursive: true);'));
       expect(
         source,
@@ -126,7 +132,6 @@ void main() {
         source,
         contains('/// Freezes the ring into a bundle and writes it beside the'),
       );
-      expect(source, contains('int maxBytes = 1024 * 1024,'));
     });
 
     test('the version gate writes its policy through a temp file', () {
