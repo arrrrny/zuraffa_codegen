@@ -25,12 +25,21 @@ void main() {
       expect(node.name, 'Scaffold');
     });
 
-    test('tree without a root is a misuse error', () async {
+    test('tree without a root is a misuse error naming the answer', () async {
       final handlers = XrayBridgeHandlers(
         bridge: XrayVmBridge(connection: _FakeVm(() => '{}')),
       );
 
-      expect(handlers.tree(), throwsA(isA<ZfaMisuseError>()));
+      expect(
+        handlers.tree(),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            'the X-Ray tree answer carries no "root" object: {}',
+          ),
+        ),
+      );
     });
 
     test('a long tree answer is briefed to 200 characters', () async {
