@@ -119,73 +119,62 @@ extension TestingFactoryEmit on TestingFactory {
     ZfaTestingContract contract,
     TestingArtifact artifact,
   ) {
-    switch (artifact) {
-      case TestingArtifact.barrel:
-        break;
-      case TestingArtifact.zfaProofHarness:
-        b
-          ..constructors.add(
-            Constructor(
-              (c) => c
-                ..constant = true
-                ..optionalParameters.addAll([
-                  _namedDefaulted('injectFakes', contract.injectFakes),
-                  _namedDefaulted(
-                    'deterministicClock',
-                    contract.deterministicClock,
-                  ),
-                ]),
-            ),
-          )
-          ..fields.addAll([
-            _finalBoolField(
-              'injectFakes',
-              'Whether providers are replaced with fakes under test.',
-            ),
-            _finalBoolField(
-              'deterministicClock',
-              'Whether the clock is pinned to a deterministic source.',
-            ),
-          ])
-          ..methods.add(_certifyMethod());
-      case TestingArtifact.worldDifferentialGate:
-        b
-          ..constructors.add(Constructor((c) => c..constant = true))
-          ..fields.add(_worldsField())
-          ..methods.addAll([
-            _runMethod(),
-            _isParityMethod(),
-            _runDurableMethod(),
-            _taskSnapshotMethod(),
-            _outboxSnapshotMethod(),
-            _deepEqualsMethod(),
-          ]);
-      case TestingArtifact.faultInjectingDatasource:
-        b
-          ..constructors.add(Constructor((c) => c..constant = true))
-          ..methods.add(
-            _faultableOpsGetter(
-              'The store operations a fault can be armed for, in '
-              'declaration order.',
-            ),
-          );
-      case TestingArtifact.faultInjectingProvider:
-        b
-          ..constructors.add(Constructor((c) => c..constant = true))
-          ..methods.add(
-            _faultableOpsGetter(
-              'The store operations a provider fault can target, in '
-              'declaration order.',
-            ),
-          );
-      case TestingArtifact.faultInjectingTaskStorage ||
-          TestingArtifact.faultInjectingJournalStorage ||
-          TestingArtifact.faultInjectingOutboxStorage ||
-          TestingArtifact.faultInjectingIdempotencyStorage ||
-          TestingArtifact.leaseStealer ||
-          TestingArtifact.refreshCycleProof:
-        // Emitted as dedicated declarations before this switch is reached.
-        break;
+    if (artifact == TestingArtifact.zfaProofHarness) {
+      b
+        ..constructors.add(
+          Constructor(
+            (c) => c
+              ..constant = true
+              ..optionalParameters.addAll([
+                _namedDefaulted('injectFakes', contract.injectFakes),
+                _namedDefaulted(
+                  'deterministicClock',
+                  contract.deterministicClock,
+                ),
+              ]),
+          ),
+        )
+        ..fields.addAll([
+          _finalBoolField(
+            'injectFakes',
+            'Whether providers are replaced with fakes under test.',
+          ),
+          _finalBoolField(
+            'deterministicClock',
+            'Whether the clock is pinned to a deterministic source.',
+          ),
+        ])
+        ..methods.add(_certifyMethod());
+    } else if (artifact == TestingArtifact.worldDifferentialGate) {
+      b
+        ..constructors.add(Constructor((c) => c..constant = true))
+        ..fields.add(_worldsField())
+        ..methods.addAll([
+          _runMethod(),
+          _isParityMethod(),
+          _runDurableMethod(),
+          _taskSnapshotMethod(),
+          _outboxSnapshotMethod(),
+          _deepEqualsMethod(),
+        ]);
+    } else if (artifact == TestingArtifact.faultInjectingDatasource) {
+      b
+        ..constructors.add(Constructor((c) => c..constant = true))
+        ..methods.add(
+          _faultableOpsGetter(
+            'The store operations a fault can be armed for, in '
+            'declaration order.',
+          ),
+        );
+    } else if (artifact == TestingArtifact.faultInjectingProvider) {
+      b
+        ..constructors.add(Constructor((c) => c..constant = true))
+        ..methods.add(
+          _faultableOpsGetter(
+            'The store operations a provider fault can target, in '
+            'declaration order.',
+          ),
+        );
     }
   }
 

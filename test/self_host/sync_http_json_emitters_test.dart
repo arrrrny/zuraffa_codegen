@@ -27,5 +27,7 @@ void main() {
     final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
     expect(body, contains('HttpJsonSyncTransport'));
     expect(factory.httpJsonClass().name, 'HttpJsonSyncTransport');
+    expect(body, contains('Duration(seconds: 30)'));
+    expect(body, contains("message: 'sync pull answered a non-list entries',"));
   });
 }

@@ -66,8 +66,7 @@ testWidgets('ZfaSignalBuilder rebuilds when its signal changes', (
       child: ZfaSignalBuilder<int>(
         signal: signal,
         builder: (context, value) => Text('value \$value'),
-      ),
-    ),
+      )),
   );
   expect(find.text('value 0'), findsOneWidget);
   signal.value = 1;
@@ -85,8 +84,7 @@ testWidgets('CleanView renders the idle and ready slots', (tester) async {
         slice: const AsyncSliceIdle<int>(),
         ready: (context, data) => Text('ready \$data'),
         empty: (context) => const Text('empty'),
-      ),
-    ),
+      )),
   );
   expect(find.text('empty'), findsOneWidget);
   await tester.pumpWidget(
@@ -95,8 +93,7 @@ testWidgets('CleanView renders the idle and ready slots', (tester) async {
       child: CleanView<int>(
         slice: AsyncSlice.ready(data: 1, isRefreshing: false),
         ready: (context, data) => Text('ready \$data'),
-      ),
-    ),
+      )),
   );
   expect(find.text('ready 1'), findsOneWidget);
 });
@@ -164,10 +161,7 @@ testWidgets('ZuraffaAppRunner renders loading while boot is pending', (
       child: ZuraffaAppRunner(
         bootstrap: () => completer.future,
         loading: (context) => const Text('booting'),
-        builder: (context, bootstrap) => const SizedBox.shrink(),
-      ),
-    ),
-  );
+        builder: (context, bootstrap) => const SizedBox.shrink())));
   expect(find.text('booting'), findsOneWidget);
 });
 ''',

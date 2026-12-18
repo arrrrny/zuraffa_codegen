@@ -1,4 +1,5 @@
 import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
@@ -69,6 +70,33 @@ void main() {
         );
         expect(result.errors, isEmpty, reason: name);
       }
+    });
+
+    test('the version-gate build body keeps its exact source shape', () {
+      final library = flutterBridgeLibrary(
+        WidgetBridgeDescriptor(widgetClass: 'ZfaAppVersionGate'),
+      );
+      final state = library.body.whereType<Class>().singleWhere(
+        (c) => c.name == '_ZfaAppVersionGateState',
+      );
+      final build = state.methods.singleWhere(
+        (method) => method.name == 'build',
+      );
+      final raw = build.body!.accept<StringSink>(DartEmitter()).toString();
+
+      expect(
+        raw,
+        contains(
+          '      gate.messageKeyFor(status) ?? '
+          "'This app version is not supported',\n"
+          '    ),\n'
+          '  ),\n'
+          ');\n',
+        ),
+        reason:
+            'the raw emitted body is the contract: a whitespace-only shuffle '
+            'of the closing parens formats away, so it must be pinned here',
+      );
     });
   });
 }
