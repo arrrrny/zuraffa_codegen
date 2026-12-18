@@ -40,16 +40,21 @@ registry.
 - **staging** — gate + `dart pub publish --dry-run` (the pass that must be green
   before a production publish).
 - **production** — gate + three-Layer parity (when the sibling `zuraffa/`
-  monorepo is present) + real `dart pub publish`, then tags `v<version>` and
-  pushes the tag.
+  monorepo is present) + real `dart pub publish`; the script commits the
+  version bump as the release commit, then tags `v<version>` on that commit
+  and pushes the tag and the release commit's branch (a tag records a
+  committed tree, so tagging before the bump is committed would point it at
+  the previous version's source, #1022; the branch push keeps the commit from
+  living only in the tag once the publish clone dies).
 
 ## Workflow
 
 1. Update `CHANGELOG.md` with the `changelog-manager` skill.
 2. `./scripts/release.sh staging --dry-run` — confirm the plan.
 3. `./scripts/release.sh staging` — the staging pass (dry-run publish).
-4. `./scripts/release.sh production --version <v>` — the live publish, tag and
-   tag push.
+4. `./scripts/release.sh production --version <v>` — the live publish; the
+   version bump is committed as the release commit, the tag names it, and the
+   tag and the release commit's branch are pushed.
 
 ## Notes
 

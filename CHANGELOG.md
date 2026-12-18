@@ -38,6 +38,22 @@
 
 ### Fixed
 
+- **A release tag names the commit that carries the released version**
+  (zuraffa_codegen#1022): `scripts/release.sh` rewrote `pubspec.yaml` and
+  `lib/src/version.dart` in the working tree and then tagged HEAD, so
+  `v8.0.0-dev.49` pointed at a tree still saying `8.0.0-dev.48`. The script now
+  commits the bump as the release commit before publishing, refuses to go on
+  unless HEAD carries the release version, the tracked tree is clean and
+  `v<version>` does not already name another commit, and tags that commit
+  after the publish.
+- **The release commit carries only release files, and it reaches its branch**
+  (zuraffa_codegen#1023): `scripts/release.sh` commits exactly the release
+  paths, so a pre-staged unrelated change is never folded into
+  `chore(release): <v>` (the dirty-tree guard aborts on it instead, before the
+  publish); that guard also refuses untracked, non-ignored files, which
+  `dart pub publish` would ship but the tag would not record; and the release
+  pushes its branch beside the tag, so the tagged commit is still reachable
+  after the publish clone dies.
 - **`zfa test --matrix` and the visual suite import the current testing
   harness** (zuraffa_codegen#980): `zuraffa_ui` retired its `testing.dart` in
   `8.0.0-dev.37`, and the surface the emitted suites call (`pumpUiScreen`,
