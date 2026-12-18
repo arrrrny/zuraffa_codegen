@@ -25,10 +25,7 @@ void main() {
 
   test('the failure is part of the emitted rows module', () {
     final content = factory
-        .emit(
-          coreVersion: '9.9.9',
-          mechanisms: [PersistenceMechanism.fileWal],
-        )
+        .emit(coreVersion: '9.9.9', mechanisms: [PersistenceMechanism.fileWal])
         .singleWhere((op) => op.path == rowsModule)
         .content!;
 
