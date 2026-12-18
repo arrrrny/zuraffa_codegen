@@ -1,0 +1,21 @@
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1072
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1065
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1073
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1066
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1061
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1060
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1058
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1059
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1074
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1062
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1064
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1063
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1068
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1075
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1069
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1067
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1070
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1076
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1071
+Issue: https://github.com/arrrrny/zuraffa_codegen/issues/1077
+Title: mutation survivor: lib/src/self_host/runtime_provider_emitters.dart:89 final temp = File('${file.path}.tmp');
