@@ -1,5 +1,5 @@
 // dart format width=80
-part of 'di_bootstrap_factory.dart';
+part of 'di_bootstrap_specs.dart';
 
 // ignore_for_file: type=lint
 final class _ZorphyCopyWithSentinel {

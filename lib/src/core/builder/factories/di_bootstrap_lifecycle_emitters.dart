@@ -28,7 +28,7 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
         }),
       )
       ..fields.add(
-        code_builder.Field((field) {
+        Field((field) {
           field
             ..name = 'ownerId'
             ..annotations.add(refer('override'))
@@ -46,7 +46,7 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
       )
       ..name = 'ZfaStartupReport'
       ..modifier = ClassModifier.final$
-      ..fields.addAll(<code_builder.Field>[
+      ..fields.addAll(<Field>[
         _finalField('recoveredTasks', 'int'),
         _finalField('failedRecoveries', 'List<ZfaTaskRecoveryOutcome>'),
         _finalField('waitingTasks', 'int'),
