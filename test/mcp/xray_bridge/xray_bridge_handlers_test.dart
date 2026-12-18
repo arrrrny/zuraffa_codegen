@@ -33,6 +33,29 @@ void main() {
       expect(handlers.tree(), throwsA(isA<ZfaMisuseError>()));
     });
 
+    test('a long tree answer is briefed to 200 characters', () async {
+      final encoded = jsonEncode({'root': null, 'noise': 'x' * 300});
+      final answer = jsonDecode(encoded) as Map<String, Object?>;
+      final oneLine = answer.toString().replaceAll('\n', ' ').trim();
+      expect(oneLine.length, greaterThan(200));
+
+      final handlers = XrayBridgeHandlers(
+        bridge: XrayVmBridge(connection: _FakeVm(() => encoded)),
+      );
+
+      expect(
+        handlers.tree(),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            'the X-Ray tree answer carries no "root" object: '
+                '${oneLine.substring(0, 200)}…',
+          ),
+        ),
+      );
+    });
+
     test(
       'tree with a malformed root is a misuse error naming the field',
       () async {
