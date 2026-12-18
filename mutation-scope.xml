@@ -30,6 +30,7 @@
     <file>lib/src/app/app_manifest.dart</file>
     <file>lib/src/app/app_manifest_parsing.dart</file>
     <file>lib/src/app/pubspec_merge.dart</file>
+    <file>lib/src/app/xray_test_fixtures.dart</file>
     <file>lib/src/app/zfa_json.dart</file>
     <file>lib/src/ci/ci_scaffold.dart</file>
     <file>lib/src/cli/app_command.dart</file>
@@ -99,6 +100,7 @@
     <file>lib/src/make/make_chain.dart</file>
     <file>lib/src/make/make_step.dart</file>
     <file>lib/src/make/package_config_lookup.dart</file>
+    <file>lib/src/make/plugin_from_step.dart</file>
     <file>lib/src/make/type_import_resolution.dart</file>
     <file>lib/src/make/type_library_resolver.dart</file>
     <file>lib/src/migration/v7_symbol_migration.dart</file>
@@ -212,6 +214,7 @@
     <file>lib/src/dda/compiler/zorphy_decorator_plugin.dart</file>
     <file>lib/src/dda/plugins/cache/cache_dda_plugin.dart</file>
     <file>lib/src/dda/plugins/route/route_dda_plugin.dart</file>
+    <file>lib/src/proof/boundary_hygiene_auditor.dart</file>
     <file>lib/src/proof/receipt_verifier.dart</file>
     <file>lib/src/skew/pubspec_reader.dart</file>
     <file>lib/src/version.dart</file>
