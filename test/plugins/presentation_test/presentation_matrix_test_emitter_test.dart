@@ -34,7 +34,12 @@ void main() {
         source,
         contains("import 'package:flutter_test/flutter_test.dart';"),
       );
-      expect(source, contains("import 'package:zuraffa_ui/testing.dart';"));
+      expect(
+        source,
+        contains(
+          "import 'package:zuraffa_ui_testing/zuraffa_ui_testing.dart';",
+        ),
+      );
       expect(source, contains("import 'package:zuraffa_ui/zfa.dart';"));
     });
 

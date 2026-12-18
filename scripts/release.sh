@@ -61,8 +61,17 @@ DRY_RUN=false
 VERSION=""
 ROOT=""
 
+# `--skip` (or SKIP_LOCAL_CHECKS=1) bypasses the check steps of the release
+# gate and still publishes and tags. The bump, the sync, the lockfile
+# resolves and the publish itself are never skipped, and every skipped step
+# is printed at its step and again in the summary.
+SKIP=false
+[ "${SKIP_LOCAL_CHECKS:-0}" = "1" ] && SKIP=true
+
 while [ $# -gt 0 ]; do
   case "$1" in
+    --skip)
+      SKIP=true; shift ;;
     --dry-run)
       DRY_RUN=true; shift ;;
     --version)
@@ -191,9 +200,16 @@ if [ "$DRY_RUN" = true ]; then
 else
   ( cd "$ROOT" && run dart pub get --enforce-lockfile --no-example )
   ( cd "$ROOT/example" && run dart pub get --enforce-lockfile )
-  ( cd "$ROOT" && run dart format --set-exit-if-changed lib bin test )
-  ( cd "$ROOT" && run dart analyze lib bin test --fatal-infos )
-  ( cd "$ROOT" && run dart test -j 2 )
+  if [ "$SKIP" = true ]; then
+    echo "  SKIPPED (--skip): ( cd $ROOT && dart format --set-exit-if-changed lib bin test )"
+    echo "  SKIPPED (--skip): ( cd $ROOT && dart analyze lib bin test --fatal-infos )"
+    echo "  SKIPPED (--skip): ( cd $ROOT && dart test -j 2 )"
+    echo "  WARNING (--skip): the local checks did not run; CI still grades every commit"
+  else
+    ( cd "$ROOT" && run dart format --set-exit-if-changed lib bin test )
+    ( cd "$ROOT" && run dart analyze lib bin test --fatal-infos )
+    ( cd "$ROOT" && run dart test -j 2 )
+  fi
 fi
 
 # 3) Publish. development/staging verify with a dry-run publish; production
