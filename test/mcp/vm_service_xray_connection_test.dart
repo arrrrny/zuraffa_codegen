@@ -116,6 +116,36 @@ void main() {
     });
   });
 
+  group('xrayEvaluateFailure message briefing (#892)', () {
+    test('keeps a one-line message of at most 200 characters whole', () {
+      for (final length in [199, 200]) {
+        final message = 'x' * length;
+        final response = vm.ErrorRef(
+          kind: 'UnhandledException',
+          id: 'objects/$length',
+          message: message,
+        );
+
+        expect(
+          xrayEvaluateFailure(response),
+          'the probe raised $message',
+          reason: 'a $length-character message needs no truncation',
+        );
+      }
+    });
+
+    test('truncates a message past 200 characters with an ellipsis', () {
+      final message = 'y' * 201;
+      final response = vm.ErrorRef(
+        kind: 'UnhandledException',
+        id: 'objects/201',
+        message: message,
+      );
+
+      expect(xrayEvaluateFailure(response), 'the probe raised ${'y' * 200}…');
+    });
+  });
+
   group('VmServiceXrayConnection (#63)', () {
     test('libraries() picks the seam-carrying isolate and caches it', () async {
       final vm = _scriptedVmService(
