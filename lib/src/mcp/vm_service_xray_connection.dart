@@ -137,9 +137,20 @@ final class VmServiceXrayConnection implements XrayVmConnection {
   Future<vm.VmService>? _connecting;
 
   @override
-  Future<List<XrayVmLibrary>> libraries() async {
-    final cached = _libraries;
-    if (cached != null) return cached;
+  Future<List<XrayVmLibrary>> libraries() async => (await _inspect()).libraries;
+
+  /// Connects, picks the app isolate and returns it with its libraries.
+  ///
+  /// The isolate id is the selection's return value, never a field the caller
+  /// re-reads after an await: a disconnect can forget the connection between
+  /// the selection and the read, and a re-read would then report no isolate
+  /// for a selection that just succeeded.
+  Future<({List<XrayVmLibrary> libraries, String isolateId})> _inspect() async {
+    final cachedLibraries = _libraries;
+    final cachedIsolateId = _isolateId;
+    if (cachedLibraries != null && cachedIsolateId != null) {
+      return (libraries: cachedLibraries, isolateId: cachedIsolateId);
+    }
     final service = await _attach();
     final vm.VM info;
     try {
@@ -172,8 +183,7 @@ final class VmServiceXrayConnection implements XrayVmConnection {
         fixHint: 'start the app with the VM service enabled, then retry',
       );
     }
-    List<XrayVmLibrary>? best;
-    String? bestIsolate;
+    ({List<XrayVmLibrary> libraries, String isolateId})? best;
     for (final ref in isolates) {
       final isolateId = ref.id;
       if (isolateId == null) continue;
@@ -193,18 +203,15 @@ final class VmServiceXrayConnection implements XrayVmConnection {
       final hasSeam = candidates.any(
         (library) => library.uri.endsWith(kXraySeamLibrarySuffix),
       );
-      if (best == null) {
-        best = candidates;
-        bestIsolate = isolateId;
-      }
+      best ??= (libraries: candidates, isolateId: isolateId);
       if (hasSeam) {
-        best = candidates;
-        bestIsolate = isolateId;
+        best = (libraries: candidates, isolateId: isolateId);
         break;
       }
     }
-    _isolateId = bestIsolate;
-    if (best == null) {
+    final selected = best;
+    if (selected == null) {
+      _isolateId = null;
       throw ZfaMisuseError(
         'the VM at ${_webSocketUri()} exposes no app isolate library to '
         'inspect',
@@ -213,7 +220,9 @@ final class VmServiceXrayConnection implements XrayVmConnection {
             'loaded in a JIT isolate',
       );
     }
-    return _libraries = best;
+    _isolateId = selected.isolateId;
+    _libraries = selected.libraries;
+    return (libraries: selected.libraries, isolateId: selected.isolateId);
   }
 
   @override
@@ -221,14 +230,7 @@ final class VmServiceXrayConnection implements XrayVmConnection {
     required XrayVmLibrary library,
     required String expression,
   }) async {
-    if (_isolateId == null) await libraries();
-    final isolateId = _isolateId;
-    if (isolateId == null) {
-      throw ZfaMisuseError(
-        'no app isolate was selected to evaluate the X-Ray probe in',
-        fixHint: 'retry once the app is up, or check VM_SERVICE_URL',
-      );
-    }
+    final isolateId = _isolateId ?? (await _inspect()).isolateId;
     final service = await _attach();
     final vm.Response response;
     try {
