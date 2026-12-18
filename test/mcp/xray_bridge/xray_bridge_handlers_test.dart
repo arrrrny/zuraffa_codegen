@@ -25,12 +25,44 @@ void main() {
       expect(node.name, 'Scaffold');
     });
 
-    test('tree without a root is a misuse error', () async {
+    test('tree without a root is a misuse error naming the answer', () async {
       final handlers = XrayBridgeHandlers(
         bridge: XrayVmBridge(connection: _FakeVm(() => '{}')),
       );
 
-      expect(handlers.tree(), throwsA(isA<ZfaMisuseError>()));
+      expect(
+        handlers.tree(),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            'the X-Ray tree answer carries no "root" object: {}',
+          ),
+        ),
+      );
+    });
+
+    test('a long tree answer is briefed to 200 characters', () async {
+      final encoded = jsonEncode({'root': null, 'noise': 'x' * 300});
+      final answer = jsonDecode(encoded) as Map<String, Object?>;
+      final oneLine = answer.toString().replaceAll('\n', ' ').trim();
+      expect(oneLine.length, greaterThan(200));
+
+      final handlers = XrayBridgeHandlers(
+        bridge: XrayVmBridge(connection: _FakeVm(() => encoded)),
+      );
+
+      expect(
+        handlers.tree(),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.message,
+            'message',
+            'the X-Ray tree answer carries no "root" object: '
+                '${oneLine.substring(0, 200)}…',
+          ),
+        ),
+      );
     });
 
     test(
@@ -77,6 +109,34 @@ void main() {
       expect(diff, isA<XrayDiff>());
       expect(diff.changed.single.after, 'New');
     });
+
+    test(
+      'diff with a malformed tree is a misuse error naming the tree',
+      () async {
+        final handlers = XrayBridgeHandlers(
+          bridge: XrayVmBridge(
+            connection: _FakeVm(
+              () => jsonEncode({
+                'before': {'id': '', 'name': 'Scaffold'},
+                'after': {'id': 'r', 'name': 'New'},
+              }),
+            ),
+          ),
+        );
+
+        expect(
+          handlers.diff(),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (error) => error.message,
+              'message',
+              'the X-Ray diff "before" tree is malformed: '
+                  'X-Ray node needs a non-empty string "id"',
+            ),
+          ),
+        );
+      },
+    );
 
     test('diff without a snapshot is a misuse error naming the key', () async {
       Future<ZfaMisuseError> errorFor(String answer) async {
