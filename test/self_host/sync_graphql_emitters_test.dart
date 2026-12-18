@@ -27,5 +27,9 @@ void main() {
     final body = CodeBuilderFactory.emit(factory.graphqlLibrary());
     expect(body, contains('GraphQLSyncTransport'));
     expect(factory.graphqlClass().name, 'GraphQLSyncTransport');
+    expect(
+      body,
+      contains("message: 'syncPull answered a non-list entries',"),
+    );
   });
 }
