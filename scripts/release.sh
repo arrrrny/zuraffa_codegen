@@ -25,7 +25,7 @@
 #   4. Publish to pub.dev on the 8.0.0-dev.N line:
 #        development / staging  → `dart pub publish --dry-run` (verify only)
 #        production             → `dart pub publish` then tag v<version> and
-#                                 push the tag (the release commit).
+#                                 push the tag and the release commit's branch.
 #
 # This package publishes to a SINGLE registry (pub.dev): there is no separate
 # staging registry, so staging == a production dry-run — the pass that must be
@@ -231,15 +231,23 @@ if [ "$ENVIRONMENT" = production ]; then
     echo "  [dry-run] git add ${RELEASE_FILES[*]}"
     echo "  [dry-run] git commit -m \"chore(release): $RELEASE_VERSION\""
   else
+    RELEASE_PATHS=()
     for f in "${RELEASE_FILES[@]}"; do
       if [ -e "$ROOT/$f" ]; then
         git -C "$ROOT" add -- "$f"
+        RELEASE_PATHS+=("$f")
       fi
     done
-    if git -C "$ROOT" diff --cached --quiet; then
+    # The commit names the release paths: a bare `git commit` commits the whole
+    # index, which folds a pre-staged, unrelated change into the release commit
+    # (and, when no release file changed, makes that change the release
+    # commit). Anything else left staged is refused by the dirty-tree guard
+    # below, which runs before the publish.
+    if [ "${#RELEASE_PATHS[@]}" -eq 0 ] \
+      || git -C "$ROOT" diff --cached --quiet -- "${RELEASE_PATHS[@]}"; then
       echo "  nothing to commit (the tree already carries $RELEASE_VERSION)"
     else
-      git -C "$ROOT" commit -m "chore(release): $RELEASE_VERSION"
+      git -C "$ROOT" commit -m "chore(release): $RELEASE_VERSION" -- "${RELEASE_PATHS[@]}"
     fi
 
     HEAD_VERSION="$(git -C "$ROOT" show HEAD:pubspec.yaml 2>/dev/null \
@@ -249,11 +257,16 @@ if [ "$ENVIRONMENT" = production ]; then
       echo "       commit the version bump (or pass --version) before tagging" >&2
       exit 1
     fi
-    DIRTY="$(git -C "$ROOT" status --porcelain --untracked-files=no || true)"
+    # No --untracked-files=no: `dart pub publish` archives the package
+    # directory minus .gitignore/.pubignore matches, so an untracked,
+    # non-ignored file ships in the artifact but is absent from the tag this
+    # guard exists to make reproducible. Ignored files stay hidden (status
+    # lists them only with --ignored), so build scratch does not block.
+    DIRTY="$(git -C "$ROOT" status --porcelain || true)"
     if [ -n "$DIRTY" ]; then
       echo "error: refusing to release: the working tree has uncommitted changes:" >&2
       printf '%s\n' "$DIRTY" >&2
-      echo "       commit or revert them first; the tag must name the released tree" >&2
+      echo "       commit, revert or remove them first; the tag must name the released tree" >&2
       exit 1
     fi
     if git -C "$ROOT" rev-parse -q --verify "refs/tags/v$RELEASE_VERSION" >/dev/null; then
@@ -268,7 +281,8 @@ if [ "$ENVIRONMENT" = production ]; then
 fi
 
 # 4) Publish. development/staging verify with a dry-run publish; production
-#    publishes for real, then tags the release commit and pushes the tag.
+#    publishes for real, then tags the release commit and pushes the tag and
+#    the release commit's branch.
 echo "publish:"
 if [ "$ENVIRONMENT" = production ]; then
   # --force skips the interactive "looks good?" confirmation. Keep it for
@@ -284,6 +298,7 @@ if [ "$ENVIRONMENT" = production ]; then
   if [ "$DRY_RUN" = true ]; then
     echo "  [dry-run] git tag v$RELEASE_VERSION"
     echo "  [dry-run] git push origin v$RELEASE_VERSION"
+    echo "  [dry-run] git push origin HEAD:<current branch>"
   else
     # The guard above proved an existing tag names this commit already; a new
     # one is created here, after the publish, so a failed upload leaves no tag.
@@ -291,6 +306,15 @@ if [ "$ENVIRONMENT" = production ]; then
       git -C "$ROOT" tag "v$RELEASE_VERSION"
     fi
     git -C "$ROOT" push origin "v$RELEASE_VERSION"
+    # The tag is not the release commit's only home: push its branch too, or
+    # the commit is reachable only through the tag once this publish clone
+    # dies, and the next release starts from the stale branch version.
+    RELEASE_BRANCH="$(git -C "$ROOT" symbolic-ref --short HEAD 2>/dev/null || true)"
+    if [ -n "$RELEASE_BRANCH" ]; then
+      git -C "$ROOT" push origin "HEAD:$RELEASE_BRANCH"
+    else
+      echo "  warning: detached HEAD; the release commit is reachable only through v$RELEASE_VERSION" >&2
+    fi
   fi
 else
   # development and staging: a single-registry package has no separate staging

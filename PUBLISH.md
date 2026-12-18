@@ -42,8 +42,10 @@ registry.
 - **production** — gate + three-Layer parity (when the sibling `zuraffa/`
   monorepo is present) + real `dart pub publish`; the script commits the
   version bump as the release commit, then tags `v<version>` on that commit
-  and pushes the tag (a tag records a committed tree, so tagging before the
-  bump is committed would point it at the previous version's source, #1022).
+  and pushes the tag and the release commit's branch (a tag records a
+  committed tree, so tagging before the bump is committed would point it at
+  the previous version's source, #1022; the branch push keeps the commit from
+  living only in the tag once the publish clone dies).
 
 ## Workflow
 
@@ -52,7 +54,7 @@ registry.
 3. `./scripts/release.sh staging` — the staging pass (dry-run publish).
 4. `./scripts/release.sh production --version <v>` — the live publish; the
    version bump is committed as the release commit, the tag names it, and the
-   tag is pushed.
+   tag and the release commit's branch are pushed.
 
 ## Notes
 

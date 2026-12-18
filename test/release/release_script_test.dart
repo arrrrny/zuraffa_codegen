@@ -100,14 +100,19 @@ void main() {
   }
 
   /// A `dart` stub placed first on PATH: it records every invocation and never
-  /// touches the network or a registry. Returns the environment to run with.
-  Map<String, String> stubDart() {
+  /// touches the network or a registry. With [failPublish] it exits non-zero on
+  /// any `pub publish` invocation. Returns the environment to run with.
+  Map<String, String> stubDart({bool failPublish = false}) {
     stubBin = Directory.systemTemp.createTempSync('zcg1022_bin');
     final log = File('${stubBin!.path}/dart.log')..createSync();
+    final failLine = failPublish
+        ? 'case "\$*" in *publish*) exit 1;; esac\n'
+        : '';
     final stub = File('${stubBin!.path}/dart')
       ..writeAsStringSync(
         '#!/bin/sh\n'
         'printf "%s\\n" "\$*" >> "\$DART_LOG"\n'
+        '$failLine'
         'exit 0\n',
       );
     Process.runSync('chmod', ['+x', stub.path]);
@@ -318,6 +323,164 @@ void main() {
         '--list',
       ]).stdout.toString();
       expect(remoteTags, contains('v8.0.0-dev.3'));
+      final branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout
+          .toString()
+          .trim();
+      final remoteHead = Process.runSync('git', [
+        '-C',
+        remote!.path,
+        'rev-parse',
+        '--verify',
+        branch,
+      ]).stdout.toString().trim();
+      expect(
+        remoteHead,
+        head,
+        reason: 'the release commit must reach its branch, not only the tag',
+      );
+    });
+
+    test('production never folds a pre-staged unrelated change into the '
+        'release commit', () {
+      seedReleaseFixture('8.0.0-dev.2');
+      File('${root.path}/lib/unrelated.dart')
+          .writeAsStringSync('// unrelated\n');
+      git(['add', 'lib/unrelated.dart']);
+      final env = stubDart();
+      final r = runScript([
+        'production',
+        '--skip',
+        '--version',
+        '8.0.0-dev.3',
+        '--root',
+        root.path,
+      ], env: env);
+      expect(
+        r.exitCode,
+        isNot(0),
+        reason:
+            'a pre-staged unrelated change must abort the release:\n'
+            '${out(r)}',
+      );
+      expect(out(r), contains('unrelated.dart'));
+      expect(
+        dartCalls(env),
+        isNot(contains('publish')),
+        reason: 'the refusal must precede the publish',
+      );
+      expect(git(['tag', '--list']).stdout.toString().trim(), isEmpty);
+      final releaseCommit = git(['show', '--name-only', '--format=', 'HEAD'])
+          .stdout
+          .toString();
+      expect(
+        releaseCommit,
+        isNot(contains('unrelated.dart')),
+        reason:
+            'the release commit must carry only release files:\n'
+            '$releaseCommit',
+      );
+    });
+
+    test('production refuses untracked files the publish would ship', () {
+      seedReleaseFixture('8.0.0-dev.2');
+      File('${root.path}/.gitignore').writeAsStringSync('ignored.txt\n');
+      git(['add', '.gitignore']);
+      git(['commit', '--quiet', '-m', 'ignore scratch']);
+      File('${root.path}/ignored.txt').writeAsStringSync('scratch\n');
+      File('${root.path}/lib/untracked.dart')
+          .writeAsStringSync('// untracked\n');
+      final env = stubDart();
+      final r = runScript([
+        'production',
+        '--skip',
+        '--version',
+        '8.0.0-dev.3',
+        '--root',
+        root.path,
+      ], env: env);
+      expect(
+        r.exitCode,
+        isNot(0),
+        reason:
+            'an untracked non-ignored file must abort the release:\n'
+            '${out(r)}',
+      );
+      expect(out(r), contains('untracked.dart'));
+      expect(
+        out(r),
+        isNot(contains('ignored.txt')),
+        reason: 'ignored files stay hidden from the guard',
+      );
+      expect(
+        dartCalls(env),
+        isNot(contains('publish')),
+        reason: 'the refusal must precede the publish',
+      );
+      expect(git(['tag', '--list']).stdout.toString().trim(), isEmpty);
+    });
+
+    test('production reuses a tag that already names HEAD and pushes it', () {
+      seedReleaseFixture('8.0.0-dev.3');
+      git(['tag', 'v8.0.0-dev.3']);
+      final before = git(['rev-parse', 'HEAD']).stdout.toString().trim();
+      final r = runScript([
+        'production',
+        '--skip',
+        '--root',
+        root.path,
+      ], env: stubDart());
+      expect(r.exitCode, 0, reason: 'release succeeds:\n${out(r)}');
+      expect(out(r), contains('nothing to commit'));
+      expect(
+        git(['rev-parse', 'HEAD']).stdout.toString().trim(),
+        before,
+        reason: 'the idempotent path creates no new commit',
+      );
+      expect(
+        git(['rev-parse', 'v8.0.0-dev.3^{commit}']).stdout.toString().trim(),
+        before,
+        reason: 'the tag still names HEAD',
+      );
+      final remoteTags = Process.runSync('git', [
+        '-C',
+        remote!.path,
+        'tag',
+        '--list',
+      ]).stdout.toString();
+      expect(
+        remoteTags,
+        contains('v8.0.0-dev.3'),
+        reason: 'the existing tag is pushed',
+      );
+    });
+
+    test('a failed publish leaves no tag behind', () {
+      seedReleaseFixture('8.0.0-dev.2');
+      final r = runScript([
+        'production',
+        '--skip',
+        '--version',
+        '8.0.0-dev.3',
+        '--root',
+        root.path,
+      ], env: stubDart(failPublish: true));
+      expect(
+        r.exitCode,
+        isNot(0),
+        reason: 'a failed publish must fail the release:\n${out(r)}',
+      );
+      expect(git(['tag', '--list']).stdout.toString().trim(), isEmpty);
+      final remoteTags = Process.runSync('git', [
+        '-C',
+        remote!.path,
+        'tag',
+        '--list',
+      ]).stdout.toString();
+      expect(
+        remoteTags.trim(),
+        isEmpty,
+        reason: 'no tag may be pushed after a failed publish',
+      );
     });
 
     test('production refuses a dirty tree before publishing or tagging', () {
