@@ -36,6 +36,19 @@
   `ZfaSignalLeakDetector`, keeping the controller reachable while a
   throwaway subscriber is dropped.
 
+### Fixed
+
+- **`zfa test --matrix` and the visual suite import the current testing
+  harness** (zuraffa_codegen#980): `zuraffa_ui` retired its `testing.dart` in
+  `8.0.0-dev.37`, and the surface the emitted suites call (`pumpUiScreen`,
+  `byContractId`, `expectContractVisible`) now lives in `zuraffa_ui_testing`.
+  Both emitters import
+  `package:zuraffa_ui_testing/zuraffa_ui_testing.dart`, and the matrix suite
+  disposes its semantics handle inside the test body, which `flutter_test`'s
+  end-of-test verification requires. The matrix compiles-clean gate now also
+  RUNS a two-cell matrix on a trivial `UiScreenDocument` + codec registry, so a
+  suite that compiles but cannot render fails the gate.
+
 ## [8.0.0-dev.47] - 2026-12-17
 
 ### Changed
