@@ -28,10 +28,6 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       if (!kernelShipsModuleContract(coreVersion)) _moduleClass(),
       if (spec.includeContainer) _containerClass(),
       _processOwnerClass(),
-      _processOwnerIdFunction(),
-      _cachedBootIdField(),
-      _bootIdFunction(),
-      _readBootIdFunction(),
       _startupReportClass(),
     ]);
   });
@@ -65,6 +61,8 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
   }) {
     final bootstrapSpec = const DiBootstrapSpec(
       includeContainer: false,
+      processOwnerImport:
+          '../capabilities/process_idempotency_owner_provider.dart',
       jsonlStorageImport:
           '../infrastructure/durable/jsonl_durable_storage.dart',
       sqliteStorageImport:
@@ -141,14 +139,27 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
   List<Directive> _imports(DiBootstrapSpec spec) {
     final shows = <String, List<String>?>{};
     void add(String uri, {List<String>? show}) {
-      shows[uri] = show ?? shows[uri];
+      if (show == null) {
+        shows.putIfAbsent(uri, () => null);
+        return;
+      }
+      // ONE import per URI: a later `show` unions with the earlier one instead
+      // of shadowing it, so two types from the same library both stay in scope.
+      shows[uri] = <String>{...?shows[uri], ...show}.toList();
     }
 
     add('dart:async');
-    add('dart:io');
+    // `dart:io` is read only by the file-backed storage wiring (`File(...)`),
+    // so an in-memory-only emission must not import it: `dart analyze
+    // --fatal-infos` reports an unused import otherwise.
+    if (spec.emitsJsonlStorage || spec.emitsSqliteStorage) add('dart:io');
     add('package:zorphy_annotation/zorphy_annotation.dart');
     add('package:zuraffa_core/durable.dart');
     add('package:zuraffa_core/runtime.dart');
+    add(
+      spec.processOwnerImport,
+      show: <String>['ProcessIdempotencyOwnerProvider'],
+    );
     if (spec.emitsJsonlStorage) add(spec.jsonlStorageImport);
     if (spec.emitsSqliteStorage) add(spec.sqliteStorageImport);
     // The host's ONE connection is passed through as a `Database`, so the
