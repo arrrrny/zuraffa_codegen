@@ -31,6 +31,9 @@ final class PackageManifest
 
   static const PackageManifestLenses lenses = PackageManifestLenses();
 
+  static const ZorphyValueDescriptor<PackageManifest> descriptor =
+      _PackageManifestDescriptor._();
+
   static const String namePointer = '/name';
 
   static const String modePointer = '/mode';
@@ -413,4 +416,55 @@ abstract final class PackageManifestFields {
     PackageManifest root,
     List<String> value,
   ) => root.copyWith(plugins: value);
+}
+
+/// The reflection-free value descriptor for [PackageManifest] (arrrrny/zorphy#1167).
+final class _PackageManifestDescriptor
+    implements ZorphyValueDescriptor<PackageManifest> {
+  const _PackageManifestDescriptor._();
+
+  String get typeName {
+    return 'PackageManifest';
+  }
+
+  List<Field<PackageManifest, Object?>> get fields {
+    return [
+      Field<PackageManifest, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      ),
+      Field<PackageManifest, Object?>(
+        'mode',
+        (entity) => entity.mode,
+        (entity, value) => entity.copyWith(mode: value as String),
+      ),
+      Field<PackageManifest, Object?>(
+        'plugins',
+        (entity) => entity.plugins,
+        (entity, value) => entity.copyWith(plugins: value as List<String>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(PackageManifest entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<PackageManifest> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return PackageManifest.fromWire(raw, mode: mode);
+  }
+
+  Field<PackageManifest, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

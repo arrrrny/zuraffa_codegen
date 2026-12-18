@@ -15,6 +15,9 @@ final class GetCountriesData
 
   static const GetCountriesDataLenses lenses = GetCountriesDataLenses();
 
+  static const ZorphyValueDescriptor<GetCountriesData> descriptor =
+      _GetCountriesDataDescriptor._();
+
   static const String availableCountriesPointer = '/availableCountries';
 
   GetCountriesDataCopyWith get copyWith => _GetCountriesDataCopyWith(this);
@@ -254,6 +257,9 @@ final class GetCountriesDataAvailableCountries
 
   static const GetCountriesDataAvailableCountriesLenses lenses =
       GetCountriesDataAvailableCountriesLenses();
+
+  static const ZorphyValueDescriptor<GetCountriesDataAvailableCountries>
+  descriptor = _GetCountriesDataAvailableCountriesDescriptor._();
 
   static const String idPointer = '/id';
 
@@ -730,4 +736,100 @@ abstract final class GetCountriesDataAvailableCountriesFields {
     GetCountriesDataAvailableCountries root,
     String value,
   ) => root.copyWith(name: value);
+}
+
+/// The reflection-free value descriptor for [GetCountriesData] (arrrrny/zorphy#1167).
+final class _GetCountriesDataDescriptor
+    implements ZorphyValueDescriptor<GetCountriesData> {
+  const _GetCountriesDataDescriptor._();
+
+  String get typeName {
+    return 'GetCountriesData';
+  }
+
+  List<Field<GetCountriesData, Object?>> get fields {
+    return [
+      Field<GetCountriesData, Object?>(
+        'availableCountries',
+        (entity) => entity.availableCountries,
+        (entity, value) => entity.copyWith(
+          availableCountries: value as List<GetCountriesDataAvailableCountries>,
+        ),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(GetCountriesData entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<GetCountriesData> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return GetCountriesData.fromWire(raw, mode: mode);
+  }
+
+  Field<GetCountriesData, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [GetCountriesDataAvailableCountries] (arrrrny/zorphy#1167).
+final class _GetCountriesDataAvailableCountriesDescriptor
+    implements ZorphyValueDescriptor<GetCountriesDataAvailableCountries> {
+  const _GetCountriesDataAvailableCountriesDescriptor._();
+
+  String get typeName {
+    return 'GetCountriesDataAvailableCountries';
+  }
+
+  List<Field<GetCountriesDataAvailableCountries, Object?>> get fields {
+    return [
+      Field<GetCountriesDataAvailableCountries, Object?>(
+        'id',
+        (entity) => entity.id,
+        (entity, value) => entity.copyWith(id: value as String),
+      ),
+      Field<GetCountriesDataAvailableCountries, Object?>(
+        'code',
+        (entity) => entity.code,
+        (entity, value) => entity.copyWith(code: value as String),
+      ),
+      Field<GetCountriesDataAvailableCountries, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(GetCountriesDataAvailableCountries entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<GetCountriesDataAvailableCountries> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return GetCountriesDataAvailableCountries.fromWire(raw, mode: mode);
+  }
+
+  Field<GetCountriesDataAvailableCountries, Object?>? fieldByPath(
+    String jsonPointer,
+  ) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }
