@@ -62,6 +62,25 @@ void main() {
       );
     });
 
+    test(
+      'optionalString names the key and the message on a non-string value',
+      () {
+        expect(
+          () => McpToolArguments.optionalString({'x': 1}, 'x'),
+          throwsA(
+            isA<ArgumentError>()
+                .having((error) => error.name, 'name', 'x')
+                .having(
+                  (error) => error.message,
+                  'message',
+                  '"x" must be a string',
+                )
+                .having((error) => error.invalidValue, 'invalidValue', 1),
+          ),
+        );
+      },
+    );
+
     test('stringList names the key and the message on a non-list value', () {
       expect(
         () => McpToolArguments.stringList({'x': 'nope'}, 'x'),
