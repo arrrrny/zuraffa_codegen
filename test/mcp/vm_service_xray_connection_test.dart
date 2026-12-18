@@ -277,6 +277,69 @@ void main() {
       },
     );
 
+    test('a dropped connection during the probe is a misuse error, not a crash', () async {
+      final responses = StreamController<dynamic>();
+      final service = _DroppingVmService(responses.stream, (String message) {
+        final request = jsonDecode(message) as Map<String, Object?>;
+        final method = request['method'] as String;
+        final result = switch (method) {
+          'getVM' => {
+            'type': 'VM',
+            'isolates': [
+              {'type': '@Isolate', 'id': 'iso-seam'},
+            ],
+          },
+          'getIsolate' => {
+            'type': 'Isolate',
+            'id': 'iso-seam',
+            'libraries': [
+              {
+                'type': '@Library',
+                'id': 'libs/2',
+                'uri': 'package:app/src/zfa_xray.dart',
+                'name': 'zfa_xray',
+              },
+            ],
+          },
+          _ => <String, Object?>{},
+        };
+        responses.add(
+          jsonEncode({'jsonrpc': '2.0', 'id': request['id'], 'result': result}),
+        );
+      });
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:8181/abc=/',
+        service: service,
+      );
+
+      await expectLater(
+        connection.evaluateString(
+          library: const XrayVmLibrary(
+            id: 'libs/2',
+            uri: 'package:app/src/zfa_xray.dart',
+          ),
+          expression: 'zfaXrayQueryStoreJson()',
+        ),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having(
+                (error) => error.message,
+                'message',
+                'package:app/src/zfa_xray.dart dropped the connection during '
+                    'the X-Ray probe: Bad state: The WebSocket connection was '
+                    'closed',
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('may have restarted'),
+              ),
+        ),
+      );
+      await connection.close();
+      await responses.close();
+    });
+
     test('a refused connect is a misuse error quoting the printed --vm-service URI', () async {
       // Port 1 has no listener, so the WebSocket connect fails immediately
       // with a refused connection instead of waiting for the timeout.
@@ -354,6 +417,22 @@ void main() {
       );
     });
   });
+}
+
+/// A [vm.VmService] whose `evaluate` fails the way a dead socket does: a
+/// plain [StateError], never an [vm.RPCError].
+final class _DroppingVmService extends vm.VmService {
+  _DroppingVmService(super.inStream, super.writeMessage);
+
+  @override
+  Future<vm.Response> evaluate(
+    String isolateId,
+    String targetId,
+    String expression, {
+    Map<String, String>? scope,
+    bool? disableBreakpoints,
+    String? idZoneId,
+  }) => throw StateError('The WebSocket connection was closed');
 }
 
 /// One scripted RPC reply: the [method] and the `result` payload it answers.
