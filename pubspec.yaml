@@ -34,7 +34,7 @@ dependencies:
   # compile against.
   # The floor is still dev.18 — that is what first carried the seams the
   # emitted code names — but the pin tracks the fleet's published line.
-  zuraffa_core: ^8.0.0-dev.48
+  zuraffa_core: ^8.0.0-dev.51
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0
@@ -74,7 +74,7 @@ dev_dependencies:
   # The shared merge gate: `scripts/mutation_gate.sh` is an adapter over it, so
   # zorphy, zuraffa_core and zuraffa_codegen run one model, one engine and one
   # generated-output policy instead of three forks.
-  zuraffa_mutation_gate: ^0.12.0
+  zuraffa_mutation_gate: ^0.12.2
   lints: ^6.1.0
   # The compiles-clean gates (AGENTS.md rule 4) analyze emitted output against
   # the real `zuraffa` API, so the Layer 3 runtime is a test-time fixture only —
@@ -84,10 +84,10 @@ dev_dependencies:
   # Deliberate hold: this generator releases before the facade in the release
   # train, so the lock stays on the last published facade
   # (_heldFacadeVersions in test/release/facade_lock_line_test.dart records it).
-  zuraffa: ^8.0.0-dev.45
+  zuraffa: ^8.0.0-dev.51
   # The GraphQL runtime the generated operations/datasources target, resolved
   # by the GraphQL compiles-clean gate. Test-time only, like `zuraffa`.
-  zuraffa_graphql: ^8.0.0-dev.45
+  zuraffa_graphql: ^8.0.0-dev.51
   test: ^1.32.0
   build_runner: ^2.16.1
   build_test: ^3.0.0
