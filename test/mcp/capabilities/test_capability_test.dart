@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/generation/generation_context.dart';
 import 'package:zuraffa_codegen/src/core/plugin_system/capability.dart';
@@ -90,6 +93,57 @@ void main() {
 
       expect(result['ok'], isFalse);
     });
+  });
+
+  group('zfa_mutation_gate repoRoot resolution (#925)', () {
+    late Directory sandbox;
+    late String requestedRoot;
+    late String fallbackRoot;
+
+    setUp(() {
+      sandbox = Directory.systemTemp.createTempSync('test-capability-');
+      requestedRoot = p.join(sandbox.path, 'requested');
+      fallbackRoot = p.join(sandbox.path, 'fallback');
+      for (final root in [requestedRoot, fallbackRoot]) {
+        Directory(root).createSync(recursive: true);
+      }
+      File(p.join(requestedRoot, 'lib', 'src', 'root_probe.dart'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('// probe');
+    });
+
+    tearDown(() => sandbox.deleteSync(recursive: true));
+
+    test(
+      'a non-empty repoRoot argument overrides the capability root',
+      () async {
+        final capability = TestCapability(repoRoot: fallbackRoot);
+
+        final result = await capability.call('zfa_mutation_gate', {
+          'repoRoot': '  $requestedRoot  ',
+        });
+
+        expect(result['unpaired'], ['lib/src/root_probe.dart']);
+        expect(result['pairingOk'], isFalse);
+      },
+    );
+
+    test(
+      'a blank repoRoot argument falls back to the capability root',
+      () async {
+        File(p.join(fallbackRoot, 'lib', 'src', 'fallback_probe.dart'))
+          ..createSync(recursive: true)
+          ..writeAsStringSync('// probe');
+        final capability = TestCapability(repoRoot: fallbackRoot);
+
+        final result = await capability.call('zfa_mutation_gate', {
+          'repoRoot': '   ',
+        });
+
+        expect(result['unpaired'], ['lib/src/fallback_probe.dart']);
+        expect(result['pairingOk'], isFalse);
+      },
+    );
   });
 }
 
