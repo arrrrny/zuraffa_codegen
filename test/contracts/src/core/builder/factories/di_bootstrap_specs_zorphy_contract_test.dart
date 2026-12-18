@@ -3,7 +3,7 @@
 
 import 'package:test/test.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
-import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_specs.dart';
 
 void main() {
   group('DurableUseCaseBindingSpec generated contract', () {

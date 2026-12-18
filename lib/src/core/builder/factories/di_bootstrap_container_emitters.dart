@@ -16,24 +16,24 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
   /// same entity share one handle instead of opening a second over the rows.
   void _configureContainer(ClassBuilder b) {
     b
-      ..fields.addAll(<code_builder.Field>[
+      ..fields.addAll(<Field>[
         _finalField('parent', 'ZfaContainer?'),
         _finalField('registry', 'ZfaTypeRegistry'),
-        code_builder.Field(
+        Field(
           (f) => f
             ..name = '_store'
             ..type = refer('ZfaStore?'),
         ),
         _finalField('outboxStorage', 'ZfaOutboxStorage'),
         _finalField('reactionBus', 'ZfaReactionBus'),
-        code_builder.Field(
+        Field(
           (f) => f
             ..name = '_services'
             ..modifier = FieldModifier.final$
             ..type = refer('Map<Type, Object>')
             ..assignment = const Code('<Type, Object>{}'),
         ),
-        code_builder.Field(
+        Field(
           (f) => f
             ..name = '_storeAdapters'
             ..modifier = FieldModifier.final$
@@ -44,7 +44,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
               '<String, ZfaStoreAdapter<ZorphyEntityBase<Object?>>>{}',
             ),
         ),
-        code_builder.Field(
+        Field(
           (f) => f
             ..name = '_syncOutboxes'
             ..modifier = FieldModifier.final$
@@ -55,7 +55,7 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
               '<String, ZfaSyncOutbox<ZorphyEntityBase<Object?>, Object?>>{}',
             ),
         ),
-        code_builder.Field(
+        Field(
           (f) => f
             ..name = '_disposed'
             ..type = refer('bool')
