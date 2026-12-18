@@ -117,14 +117,14 @@ void main() {
       expect(emitted, contains('pool.withResource<ZfaTaskResumeOutcome>('));
 
       // The runner's owner identity is host-supplied, defaulting to the
-      // process identity `<host>-<pid>-<bootId>` (#493) — applied ONCE, into
+      // generated process-owner capability (#877) — applied ONCE, into
       // the one owner both lease-holding seams read (#347).
       expect(emitted, contains('String? ownerId,'));
+      expect(emitted, contains('_ProcessOwner('));
       expect(
         emitted,
-        contains('final owner = _ProcessOwner(ownerId ?? _processOwnerId());'),
+        contains('ownerId ?? ProcessIdempotencyOwnerProvider().ownerId,'),
       );
-      expect(emitted, contains("'\${Platform.localHostname}-\$pid-"));
       expect(emitted, isNot(contains('pid.toString()')));
 
       // Recovery durations come from the context clock, so a ZfaVirtualClock
@@ -145,13 +145,11 @@ void main() {
       );
       expect(emitted, isNot(contains('Stopwatch()')));
       expect(emitted, isNot(contains('Timer(')));
-      // A masked/unreadable procfs entry falls back instead of failing the
-      // whole bootstrap out of run's wiring (#493 review).
-      expect(emitted, contains('on FileSystemException'));
-      expect(
-        emitted,
-        contains('DateTime.now().microsecondsSinceEpoch.toRadixString(16)'),
-      );
+      // A masked/unreadable procfs entry and the wall-clock fallback are the
+      // process-owner capability's ladder now (#877): the bootstrap consumes
+      // its identity and derives nothing itself.
+      expect(emitted, isNot(contains('FileSystemException')));
+      expect(emitted, isNot(contains('microsecondsSinceEpoch')));
       // A backward clock step cannot report a negative duration.
       expect(
         emitted,
@@ -373,13 +371,14 @@ void main() {
       final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
 
       expect(emitted, contains('String? ownerId'));
-      // One owner, built from the host value with the process identity as the
-      // fallback; the task runner and the idempotency store then BOTH read
-      // `owner.ownerId`, so a process can never lease under two identities
-      // (#347).
+      // One owner, built from the host value with the generated process-owner
+      // capability as the fallback; the task runner and the idempotency store
+      // then BOTH read `owner.ownerId`, so a process can never lease under two
+      // identities (#347, #877).
+      expect(emitted, contains('_ProcessOwner('));
       expect(
         emitted,
-        contains('final owner = _ProcessOwner(ownerId ?? _processOwnerId());'),
+        contains('ownerId ?? ProcessIdempotencyOwnerProvider().ownerId,'),
       );
       final consumers = RegExp(r'ownerId: ([^,\n]+),')
           .allMatches(emitted)
@@ -440,9 +439,12 @@ void main() {
         ),
       );
 
+      expect(emitted, contains("import 'package:zuraffa/zuraffa.dart'"));
+      // ONE import carries both types: the spec's container URI is also the
+      // process-owner capability's, so the show lists union.
       expect(
         emitted,
-        contains("import 'package:zuraffa/zuraffa.dart' show ZfaContainer;"),
+        contains('show ProcessIdempotencyOwnerProvider, ZfaContainer;'),
       );
     });
 
@@ -517,10 +519,11 @@ void main() {
       expect(owners[0], owners[1]);
       expect(owners[0], contains('ownerId'));
 
-      // The identity comes from the kernel's owner port, derived from the
-      // process identity rather than a per-call invention.
+      // The identity comes from the kernel's owner port, and its default is
+      // the generated capability's own identity rather than a per-call
+      // invention (#877).
       expect(emitted, contains('implements IdempotencyOwnerService'));
-      expect(emitted, contains('_processOwnerId()'));
+      expect(emitted, contains('ProcessIdempotencyOwnerProvider().ownerId'));
     });
   });
 
@@ -567,6 +570,7 @@ void main() {
       recoveryPolicy: ZfaRecoveryPolicy.deferRecovery(),
       includeContainer: false,
       containerImport: 'custom_container.dart',
+      processOwnerImport: 'custom_process_owner.dart',
     );
     const contract = ZfaDiBootstrapDescriptor(
       entrypoint: 'main',
@@ -591,6 +595,7 @@ void main() {
       expect(result.defaultIdempotencyTtl, source.defaultIdempotencyTtl);
       expect(result.includeContainer, source.includeContainer);
       expect(result.containerImport, source.containerImport);
+      expect(result.processOwnerImport, source.processOwnerImport);
       expect(result.singletonPolicy, singletonPolicy);
       expect(result.recoveryPolicy, recoveryPolicy);
     }
@@ -638,20 +643,18 @@ void main() {
       expect(storage, greaterThan(adapters));
     });
 
-    test('the boot identity is platform-aware and resolved ONCE (#739)', () {
+    test('the bootstrap derives no boot identity: the process-owner '
+        'capability is the one source (#877)', () {
       final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
 
       expect(parseString(content: emitted).errors, isEmpty);
-      expect(emitted, contains('String? _cachedBootId;'));
-      expect(emitted, contains('return _cachedBootId = _readBootId();'));
-      expect(emitted, contains("File('/proc/sys/kernel/random/boot_id')"));
-      expect(emitted, contains('Platform.isMacOS'));
-      expect(emitted, contains("'kern.bootsessionuuid'"));
-      // The wall-clock value is a last resort, never the macOS answer.
-      expect(
-        emitted,
-        contains('DateTime.now().microsecondsSinceEpoch.toRadixString(16)'),
-      );
+      expect(emitted, contains('ProcessIdempotencyOwnerProvider().ownerId'));
+      // The provider owns the ladder; a second derivation here is exactly
+      // the disagreement #877 removes.
+      expect(emitted, isNot(contains('_cachedBootId')));
+      expect(emitted, isNot(contains('/proc/sys/kernel/random/boot_id')));
+      expect(emitted, isNot(contains('kern.bootsessionuuid')));
+      expect(emitted, isNot(contains('DateTime.now().microsecondsSinceEpoch')));
     });
 
     test('every emitted container/bootstrap method declares its return type '

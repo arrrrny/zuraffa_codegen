@@ -203,9 +203,9 @@ extension _AgentToolTestEmitters on _AgentToolEmitter {
                                                       (p) => p..name = 'tool',
                                                     ),
                                                   )
-                                                  ..body = const Code(
-                                                    'tool.name',
-                                                  ),
+                                                  ..body = refer('tool')
+                                                      .property('name')
+                                                      .code,
                                               ).closure,
                                             ]),
                                         literalList([
@@ -242,10 +242,17 @@ extension _AgentToolTestEmitters on _AgentToolEmitter {
                                                                   'descriptor',
                                                           ),
                                                         )
-                                                        ..body = Code(
-                                                          'descriptor.name == '
-                                                          "'${tool.name}'",
-                                                        ),
+                                                        ..body =
+                                                            refer('descriptor')
+                                                                .property(
+                                                                  'name',
+                                                                )
+                                                                .equalTo(
+                                                                  literalString(
+                                                                    tool.name,
+                                                                  ),
+                                                                )
+                                                                .code,
                                                     ).closure,
                                                   ]),
                                             )
@@ -276,9 +283,12 @@ extension _AgentToolTestEmitters on _AgentToolEmitter {
                                             Method(
                                               (throws) => throws
                                                 ..lambda = true
-                                                ..body = Code(
-                                                  'tool.decode(const {})',
-                                                ),
+                                                ..body = refer('tool')
+                                                    .property('decode')
+                                                    .call([
+                                                      literalConstMap(const {}),
+                                                    ])
+                                                    .code,
                                             ).closure,
                                             refer('throwsStateError'),
                                           ]).statement,

@@ -119,6 +119,21 @@ final class ZuraffaPackageEmitter {
       _addAll(files, const LinkFactory().emit(coreVersion: coreVersion));
     }
     if (axes.contains(SelfHostAxis.di)) {
+      // The composition root leases under the process-owner capability's
+      // identity (#877), so the provider is part of the DI tree even when the
+      // capability axis is unselected or the manifest's capability list omits
+      // it: the bootstrap's import is a hard dependency, never a dangling
+      // one. When the capability axis already emitted it the bytes are
+      // identical, so the map entry is unchanged.
+      _addAll(
+        files,
+        const CapabilityFactory().emit(
+          coreVersion: coreVersion,
+          providers: const <CapabilityProvider>[
+            CapabilityProvider.processIdempotencyOwner,
+          ],
+        ),
+      );
       _addAll(
         files,
         const DiBootstrapFactory().emit(

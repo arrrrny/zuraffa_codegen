@@ -62,6 +62,46 @@ void main() {
       );
     });
 
+    test(
+      'optionalString names the key and the message on a non-string value',
+      () {
+        expect(
+          () => McpToolArguments.optionalString({'x': 1}, 'x'),
+          throwsA(
+            isA<ArgumentError>()
+                .having((error) => error.name, 'name', 'x')
+                .having(
+                  (error) => error.message,
+                  'message',
+                  '"x" must be a string',
+                )
+                .having((error) => error.invalidValue, 'invalidValue', 1),
+          ),
+        );
+      },
+    );
+
+    // #929: the boolean accessor names the key and the message the same way the
+    // string one does, and reports the offending value.
+    test(
+      'optionalBool names the key and the message on a non-boolean value',
+      () {
+        expect(
+          () => McpToolArguments.optionalBool({'x': 'true'}, 'x'),
+          throwsA(
+            isA<ArgumentError>()
+                .having((error) => error.name, 'name', 'x')
+                .having(
+                  (error) => error.message,
+                  'message',
+                  '"x" must be a boolean',
+                )
+                .having((error) => error.invalidValue, 'invalidValue', 'true'),
+          ),
+        );
+      },
+    );
+
     test('stringList names the key and the message on a non-list value', () {
       expect(
         () => McpToolArguments.stringList({'x': 'nope'}, 'x'),

@@ -105,7 +105,10 @@ void main() {
       // `bootstrap.container` is.
       expect(
         bootstrap,
-        contains("import 'package:zuraffa/zuraffa.dart' show ZfaContainer;"),
+        contains(
+          "import 'package:zuraffa/zuraffa.dart'\n"
+          '    show ProcessIdempotencyOwnerProvider, ZfaContainer;',
+        ),
       );
       expect(bootstrap, isNot(contains('final class ZfaContainer')));
     });
