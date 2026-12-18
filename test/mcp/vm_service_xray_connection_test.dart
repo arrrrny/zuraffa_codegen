@@ -220,7 +220,9 @@ void main() {
     test(
       'evaluateString() lazily selects an isolate then reads the answer',
       () async {
+        final requests = <Map<String, Object?>>[];
         final vm = _scriptedVmService(
+          requests: requests,
           results: [
             _vmResult('getVM', {
               'type': 'VM',
@@ -262,6 +264,15 @@ void main() {
         );
 
         expect(answer, '{"ok":true}');
+        // The evaluate RPC binds the library as its target and the probe as
+        // its expression (#896): a swapped pair must not survive.
+        final evaluate = requests.singleWhere(
+          (request) => request['method'] == 'evaluate',
+        );
+        final params = evaluate['params'] as Map<String, Object?>;
+        expect(params['isolateId'], 'iso-seam');
+        expect(params['targetId'], 'libs/2');
+        expect(params['expression'], 'zfaXrayQueryStoreJson()');
         await connection.close();
       },
     );
@@ -557,6 +568,7 @@ final class _DroppingVmService extends vm.VmService {
 /// future completes; the scripted order is the order the client calls in.
 vm.VmService _scriptedVmService({
   required List<({String method, Map<String, Object?> result})> results,
+  List<Map<String, Object?>>? requests,
 }) {
   final responses = StreamController<dynamic>();
   final byMethod = <String, List<Map<String, Object?>>>{};
@@ -565,6 +577,7 @@ vm.VmService _scriptedVmService({
   }
   return vm.VmService(responses.stream, (String message) {
     final request = jsonDecode(message) as Map<String, Object?>;
+    requests?.add(request);
     final method = request['method'] as String;
     final id = request['id'];
     final queue = byMethod[method];
