@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/plugins/presentation_test/presentation_test_spec.dart';
 import 'package:zuraffa_codegen/src/plugins/presentation_test/presentation_visual_test_emitter.dart';
@@ -16,13 +15,13 @@ import '../../support/zuraffa_core_gate.dart';
 /// real Flutter package that resolves `zuraffa_ui`, `zuraffa_ui_testing`,
 /// `zuraffa_core` and `flutter_test`, and runs `flutter analyze --fatal-infos`
 /// under a strict lint set. It is skipped (recorded, never silently dropped)
-/// on a host without the Flutter SDK or a cached `zuraffa_ui_testing` on the
-/// kernel's major line.
+/// on a host without the Flutter SDK, or when the renderer and its harness
+/// cannot be resolved offline or online.
 ///
 /// The package versions are resolved from this checkout rather than pinned:
 /// `zuraffa_core`, `zorphy_annotation` and `lints` come from
-/// `package_config.json`, and the renderer + its testing harness from the pub
-/// cache on the kernel's major line. A hard-coded dev pin analyzes the emitted
+/// `package_config.json`, and the renderer + its testing harness share the
+/// kernel's version on the v8 line. A hard-coded dev pin analyzes the emitted
 /// test against a line the rest of the suite no longer runs.
 void main() {
   final flutter = Process.runSync('which', [
@@ -56,14 +55,6 @@ void main() {
         isNotNull,
         reason: 'lints package root not resolvable from package_config.json',
       );
-      final uiTestingRoot = _cachedZuraffaUiTestingRoot();
-      if (uiTestingRoot == null) {
-        markTestSkipped(
-          'zuraffa_ui_testing is not in the pub cache on zuraffa_core '
-          '${zuraffaCoreVersion() ?? "?"}\'s major line',
-        );
-        return;
-      }
 
       final temp = Directory.systemTemp.createTempSync('zcg_visual_clean_');
       addTearDown(() {
@@ -76,7 +67,6 @@ void main() {
           coreRoot: coreRoot!,
           zorphyAnnotationRoot: zorphyAnnotationRoot!,
           lintsRoot: lintsRoot!,
-          uiTestingRoot: uiTestingRoot,
         ),
       );
       File('${app.path}/analysis_options.yaml').writeAsStringSync(_strictLints);
@@ -136,46 +126,6 @@ void main() {
   );
 }
 
-/// The newest cached `zuraffa_ui_testing` on the major line
-/// [zuraffaCoreVersion] resolves, or `null` when the pub cache holds none.
-///
-/// This package is pure Dart and cannot declare the Flutter renderer, so
-/// `package_config.json` has no `zuraffa_ui` / `zuraffa_ui_testing` entry: the
-/// pub cache is the one declared location the gate can read them from.
-/// Filtering on the kernel's major keeps the analyzed renderer and kernel on
-/// the same line. `8.0.0-dev.37` retired `zuraffa_ui`'s `testing.dart`; the
-/// harness (`pumpUiScreen` / `byContractId` / `expectContractVisible`) now
-/// lives in `zuraffa_ui_testing`, so that package is what the gate resolves.
-Directory? _cachedZuraffaUiTestingRoot() {
-  final coreVersion = zuraffaCoreVersion();
-  if (coreVersion == null) return null;
-  final major = Version.parse(coreVersion).major;
-  final cache =
-      Platform.environment['PUB_CACHE'] ??
-      p.join(Platform.environment['HOME'] ?? '', '.pub-cache');
-  final hosted = Directory(p.join(cache, 'hosted', 'pub.dev'));
-  if (!hosted.existsSync()) return null;
-
-  Version? best;
-  Directory? bestRoot;
-  for (final entry in hosted.listSync().whereType<Directory>()) {
-    final name = p.basename(entry.path);
-    if (!name.startsWith('zuraffa_ui_testing-')) continue;
-    final Version version;
-    try {
-      version = Version.parse(name.substring('zuraffa_ui_testing-'.length));
-    } on FormatException {
-      continue;
-    }
-    if (version.major != major) continue;
-    if (best == null || version > best) {
-      best = version;
-      bestRoot = entry;
-    }
-  }
-  return bestRoot;
-}
-
 /// The consumer's analysis gate: lints recommended plus the extra rule the
 /// `zuraffa_agent` checkout enables, over strict type checking.
 const _strictLints = '''
@@ -194,15 +144,16 @@ linter:
 
 /// The Flutter host package the emitted test is analyzed in.
 ///
-/// `zuraffa_ui` and `zuraffa_ui_testing` are hosted constraints at the cached
-/// harness version (the fleet releases them in lockstep); the packages this
-/// checkout already resolves are path overrides, so the gate certifies the
-/// line this repository runs instead of a stale pin.
+/// `zuraffa_ui` and `zuraffa_ui_testing` share the kernel's version on the v8
+/// line (`8.0.0-dev.N` releases in lockstep), so the checkout's own
+/// `zuraffa_core` version is the declared source for their constraints: a
+/// hard-coded dev pin would analyze the emitted test against a line the rest
+/// of the suite no longer runs. The packages this checkout already resolves
+/// are path overrides.
 String _pubspec({
   required Directory coreRoot,
   required Directory zorphyAnnotationRoot,
   required Directory lintsRoot,
-  required Directory uiTestingRoot,
 }) =>
     '''
 name: zcg_presentation_visual_test
@@ -215,8 +166,8 @@ dependencies:
     sdk: flutter
   zorphy_annotation: ${_constraintOf(zorphyAnnotationRoot)}
   zuraffa_core: ${_constraintOf(coreRoot)}
-  zuraffa_ui: ${_constraintOf(uiTestingRoot)}
-  zuraffa_ui_testing: ${_constraintOf(uiTestingRoot)}
+  zuraffa_ui: ${_constraintOf(coreRoot)}
+  zuraffa_ui_testing: ${_constraintOf(coreRoot)}
 dev_dependencies:
   flutter_test:
     sdk: flutter
