@@ -38,19 +38,22 @@ void main() {
 
   /// The survivors the secondary mutation sweep filed for this part, each
   /// pinned by its exact emitted fragment.
-  test('the support methods pin their guards, header names and month table', () {
-    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+  test(
+    'the support methods pin their guards, header names and month table',
+    () {
+      final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
 
-    expect(body, contains('if (status == 401 || status == 403) {'));
-    expect(
-      body,
-      contains(
-        "response.headers['retry-after'] ?? "
-        "response.headers['Retry-After'];",
-      ),
-    );
-    expect(body, contains("'Oct': 10,"));
-    expect(body, contains("'Nov': 11,"));
-    expect(body, contains("'Dec': 12,"));
-  });
+      expect(body, contains('if (status == 401 || status == 403) {'));
+      expect(
+        body,
+        contains(
+          "response.headers['retry-after'] ?? "
+          "response.headers['Retry-After'];",
+        ),
+      );
+      expect(body, contains("'Oct': 10,"));
+      expect(body, contains("'Nov': 11,"));
+      expect(body, contains("'Dec': 12,"));
+    },
+  );
 }
