@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:vm_service/vm_service.dart' as vm;
+import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/src/mcp/vm_service_xray_connection.dart';
 import 'package:zuraffa_codegen/src/mcp/xray_vm_bridge.dart';
 
@@ -275,6 +277,30 @@ void main() {
         await connection.close();
       },
     );
+
+    test('a failed connect names the --vm-service flag to pass', () async {
+      // Bind then release a loopback port: nothing listens on it, so _connect()
+      // takes its failure branch instead of the seeded-service seam.
+      final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final port = probe.port;
+      await probe.close();
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:$port/abc=/',
+        connectTimeout: const Duration(seconds: 2),
+      );
+
+      await expectLater(
+        connection.libraries(),
+        throwsA(
+          isA<ZfaMisuseError>().having(
+            (error) => error.fixHint,
+            'fixHint',
+            'pass the --vm-service URI the app printed, e.g. '
+                '--vm-service http://127.0.0.1:8181/TOKEN=/',
+          ),
+        ),
+      );
+    });
 
     test('close() is part of the XrayVmConnection contract', () async {
       final responses = StreamController<dynamic>();
