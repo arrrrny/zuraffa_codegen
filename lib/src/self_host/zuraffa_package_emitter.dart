@@ -157,7 +157,6 @@ final class ZuraffaPackageEmitter {
     }
 
     files['lib/src/version.dart'] = _version(manifest);
-    files['lib/zuraffa.dart'] = _barrel(manifest, files.keys);
     // The smoke test is emitted BEFORE the pubspec: the pubspec's dependency
     // set is derived from every emitted source, so a package the smoke test
     // imports must be seen by that derivation, not arrive by luck of another
@@ -167,6 +166,11 @@ final class ZuraffaPackageEmitter {
       axes,
       capabilityProviders,
     );
+    // And the barrel is emitted AFTER the smoke test: its module filter takes
+    // the whole emitted path set, so the non-`lib/` smoke-test path is a real
+    // input the filter must reject (a filter that admits it exports a test
+    // file from the runtime barrel).
+    files['lib/zuraffa.dart'] = _barrel(manifest, files.keys);
     files['pubspec.yaml'] = _pubspec(manifest, files.values);
     _formatDartFiles(files);
 

@@ -35,23 +35,25 @@ void main() {
       expect(source, isNot(contains('\nmain() {')));
     });
 
-    test('golden: the emitted probe is pinned byte-for-byte', () {
-      final fixture = File(
-        'test/self_host/fixtures/bridges/CleanView_test.golden',
-      );
-      expect(
-        fixture.existsSync(),
-        isTrue,
-        reason: 'missing golden fixture ${fixture.path}',
-      );
-      expect(
-        emit('CleanView'),
-        fixture.readAsStringSync(),
-        reason:
-            'the emitted probe drifted from its golden fixture — it pins '
-            '`void main()` (strict_top_level_inference, issue #871); '
-            'regenerate it only for an intended contract change',
-      );
+    test('golden: every emitted probe is pinned byte-for-byte', () {
+      for (final name in ManifestReader.kBridges) {
+        final fixture = File(
+          'test/self_host/fixtures/bridges/${name}_test.golden',
+        );
+        expect(
+          fixture.existsSync(),
+          isTrue,
+          reason: 'missing golden fixture ${fixture.path}',
+        );
+        expect(
+          emit(name),
+          fixture.readAsStringSync(),
+          reason:
+              '$name test emission drifted from its golden fixture — it pins '
+              '`void main()` (strict_top_level_inference, issue #871); '
+              'regenerate it only for an intended contract change',
+        );
+      }
     });
 
     test('a widgets bridge imports the widgets library', () {

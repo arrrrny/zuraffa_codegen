@@ -85,5 +85,61 @@ void main() {
         contains('this.maxBytes = 4 * 1024 * 1024,'),
       );
     });
+
+    /// Every survivor the secondary mutation sweep filed for this part
+    /// (`mutation-scope-di-bootstrap.xml`) is pinned here by its exact
+    /// emitted fragment: an emitter change that drops or rewrites one of
+    /// these lines is a contract change, not a refactor.
+    test('the flight recorder archive pins its bounded JSONL write', () {
+      final source = emitted()[RuntimeFactory.flightRecorderPath]!;
+      expect(source, contains('final bytes = utf8.encode(line).length + 1;'));
+      expect(
+        source,
+        contains('if (kept.isNotEmpty && total + bytes > maxBytes) break;'),
+      );
+      expect(source, contains('kept.add(line);'));
+      expect(source, contains('total += bytes;'));
+      expect(source, contains('file.parent.createSync(recursive: true);'));
+    });
+
+    test('the flight recorder provider pins its bundle export', () {
+      final source = emitted()[RuntimeFactory.flightRecorderPath]!;
+      expect(
+        source,
+        contains(r"file: File('${directory.path}/zfa_flight_records.jsonl'),"),
+      );
+      expect(source, contains('directory.createSync(recursive: true);'));
+      expect(
+        source,
+        contains(
+          r"var file = File('${directory.path}/zfa-$stamp.zfa.trace.json');",
+        ),
+      );
+      expect(
+        source,
+        contains(
+          r"file = File('${directory.path}/zfa-$stamp-$suffix.zfa.trace.json');",
+        ),
+      );
+      expect(source, contains('file.writeAsStringSync(bundle.toTraceJson());'));
+      expect(
+        source,
+        contains('/// Freezes the ring into a bundle and writes it beside the'),
+      );
+      expect(source, contains('int maxBytes = 1024 * 1024,'));
+    });
+
+    test('the version gate writes its policy through a temp file', () {
+      final source = emitted()[RuntimeFactory.appVersionGatePath]!;
+      expect(
+        source,
+        contains('temp.writeAsStringSync(jsonEncode(policy.toWire()));'),
+      );
+    });
+
+    test('the market provider applies every update to its dependents', () {
+      final source = emitted()[RuntimeFactory.marketContextPath]!;
+      expect(source, contains('_apply(next);'));
+    });
   });
 }

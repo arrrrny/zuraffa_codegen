@@ -1,0 +1,9 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:zuraffa_flutter/zuraffa_flutter.dart';
+
+void main() {
+  test('ControlledWidget is exported from the zuraffa_flutter barrel', () {
+    const Type bridge = ControlledWidget;
+    expect(bridge, isNotNull);
+  });
+}

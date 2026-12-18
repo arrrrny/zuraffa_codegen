@@ -176,6 +176,7 @@ void main() {
       final source = emit('FutureBridge');
       expect(source, contains('class FutureBridge'));
       expect(source, contains('super.key'));
+      expect(source, contains('final WidgetBuilder builder'));
       expect(source, contains('builder(context)'));
     });
 

@@ -24,16 +24,29 @@ void main() {
     );
   });
 
-  test('the failure is part of the emitted rows module', () {
+  test('the torn-tail note tells a crash apart from mid-log corruption', () {
     expect(
-      factory
-          .emit(
-            coreVersion: '9.9.9',
-            mechanisms: [PersistenceMechanism.fileWal],
-          )
-          .singleWhere((op) => op.path == rowsModule)
-          .content,
-      contains('WalCorruption'),
+      factory.walCorruption().docs.join('\n'),
+      contains(
+        'crash mid-append leaves a half-written record there, which is a '
+        'different story from corruption in the middle of the log.',
+      ),
+    );
+  });
+
+  test('the failure is part of the emitted rows module', () {
+    final content = factory
+        .emit(coreVersion: '9.9.9', mechanisms: [PersistenceMechanism.fileWal])
+        .singleWhere((op) => op.path == rowsModule)
+        .content!;
+
+    expect(content, contains('WalCorruption'));
+    expect(
+      content,
+      contains(
+        'a crash mid-append leaves a half-written record there, which is a '
+        'different story from corruption in the middle of the log.',
+      ),
     );
   });
 }
