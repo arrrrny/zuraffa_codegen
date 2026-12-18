@@ -219,11 +219,17 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
       ..returns = refer('Future<Result<List<T>, AppFailure>>', zuraffaCoreUrl)
       ..annotations.add(refer('override'))
       ..modifier = MethodModifier.async
-      ..body = Code(
-        'return Result<List<T>, AppFailure>.ok(\n'
-        '  List<T>.unmodifiable(_store.readAll<T>(_descriptor)),\n'
-        ');',
-      ),
+      ..body = refer('Result<List<T>, AppFailure>')
+          .property('ok')
+          .call([
+            refer('List<T>').property('unmodifiable').call([
+              refer('_store')
+                  .property('readAll')
+                  .call([refer('_descriptor')], {}, [refer('T')]),
+            ]),
+          ])
+          .returned
+          .statement,
   );
 
   Method decodeMethod() => Method(
@@ -255,29 +261,86 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
             ..type = refer('ZfaComputePool?', zuraffaCoreUrl),
         ),
       )
-      ..body = Code(
-        'final pool = computePool;\n'
-        'if (pool == null) {\n'
-        '  return _store.decode<T>(\n'
-        '    _descriptor,\n'
-        '    raw,\n'
-        '    mode: ZorphyWireMode.strict,\n'
-        '  );\n'
-        '}\n'
-        'final outcome = await pool\n'
-        '    .run<Map<String, Object?>, Result<T, AppFailure>>(\n'
-        '  raw,\n'
-        '  (input) => _store.decode<T>(\n'
-        '    _descriptor,\n'
-        '    input,\n'
-        '    mode: ZorphyWireMode.strict,\n'
-        '  ),\n'
-        ');\n'
-        'return outcome.fold(\n'
-        '  (decoded) => decoded,\n'
-        '  (failure) => Result<T, AppFailure>.err(failure),\n'
-        ');',
-      ),
+      ..body = Block.of([
+        declareFinal('pool').assign(refer('computePool')).statement,
+        Conditional(
+          (b) => b
+            ..branches.add(
+              Branch(
+                (br) => br
+                  ..condition = Condition.expression(
+                    refer('pool').equalTo(literalNull),
+                  )
+                  ..body = refer('_store')
+                      .property('decode')
+                      .call(
+                        [refer('_descriptor'), refer('raw')],
+                        {'mode': refer('ZorphyWireMode').property('strict')},
+                        [refer('T')],
+                      )
+                      .returned
+                      .statement,
+              ),
+            ),
+        ),
+        declareFinal('outcome')
+            .assign(
+              refer('pool')
+                  .property('run')
+                  .call(
+                    [
+                      refer('raw'),
+                      Method(
+                        (m) => m
+                          ..requiredParameters.add(
+                            Parameter((p) => p..name = 'input'),
+                          )
+                          ..lambda = true
+                          ..body = refer('_store').property('decode').call(
+                            [refer('_descriptor'), refer('input')],
+                            {
+                              'mode': refer('ZorphyWireMode')
+                                  .property('strict'),
+                            },
+                            [refer('T')],
+                          ).code,
+                      ).closure,
+                    ],
+                    {},
+                    [
+                      refer('Map<String, Object?>'),
+                      refer('Result<T, AppFailure>'),
+                    ],
+                  )
+                  .awaited,
+            )
+            .statement,
+        refer('outcome')
+            .property('fold')
+            .call([
+              Method(
+                (m) => m
+                  ..requiredParameters.add(
+                    Parameter((p) => p..name = 'decoded'),
+                  )
+                  ..lambda = true
+                  ..body = refer('decoded').code,
+              ).closure,
+              Method(
+                (m) => m
+                  ..requiredParameters.add(
+                    Parameter((p) => p..name = 'failure'),
+                  )
+                  ..lambda = true
+                  ..body = refer('Result<T, AppFailure>')
+                      .property('err')
+                      .call([refer('failure')])
+                      .code,
+              ).closure,
+            ])
+            .returned
+            .statement,
+      ]),
   );
 
   /// The `upsert` arm of [emitAdapter].
