@@ -203,9 +203,9 @@ extension _AgentToolTestEmitters on _AgentToolEmitter {
                                                       (p) => p..name = 'tool',
                                                     ),
                                                   )
-                                                  ..body = refer(
-                                                    'tool',
-                                                  ).property('name').code,
+                                                  ..body = refer('tool')
+                                                      .property('name')
+                                                      .code,
                                               ).closure,
                                             ]),
                                         literalList([
@@ -242,16 +242,17 @@ extension _AgentToolTestEmitters on _AgentToolEmitter {
                                                                   'descriptor',
                                                           ),
                                                         )
-                                                        ..body = refer(
-                                                          'descriptor',
-                                                        )
-                                                            .property('name')
-                                                            .equalTo(
-                                                              literalString(
-                                                                tool.name,
-                                                              ),
-                                                            )
-                                                            .code,
+                                                        ..body =
+                                                            refer('descriptor')
+                                                                .property(
+                                                                  'name',
+                                                                )
+                                                                .equalTo(
+                                                                  literalString(
+                                                                    tool.name,
+                                                                  ),
+                                                                )
+                                                                .code,
                                                     ).closure,
                                                   ]),
                                             )

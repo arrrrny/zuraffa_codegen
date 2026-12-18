@@ -358,8 +358,16 @@ final class FederatedPlatformInterfaceEmitter {
                     .call([literalString('conformance')])
                     .awaited
                     .statement,
-                refer('platform').property('dispose').call([]).awaited.statement,
-                refer('platform').property('dispose').call([]).awaited.statement,
+                refer('platform')
+                    .property('dispose')
+                    .call([])
+                    .awaited
+                    .statement,
+                refer('platform')
+                    .property('dispose')
+                    .call([])
+                    .awaited
+                    .statement,
               ]),
           ),
         ]),

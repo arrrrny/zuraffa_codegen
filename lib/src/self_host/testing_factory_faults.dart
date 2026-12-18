@@ -258,7 +258,9 @@ extension _TestingFactoryFaults on TestingFactory {
             ).closure,
           ])
           .property('add')
-          .call([refer('_ArmedFault').property('failure').call([refer('failure')])])
+          .call([
+            refer('_ArmedFault').property('failure').call([refer('failure')]),
+          ])
           .statement,
   );
 
@@ -314,16 +316,14 @@ extension _TestingFactoryFaults on TestingFactory {
         ),
         declareFinal('queue')
             .assign(
-              refer('_faults')
-                  .property('putIfAbsent')
-                  .call([
-                    refer('op'),
-                    Method(
-                      (m) => m
-                        ..lambda = true
-                        ..body = literalList([], refer('_ArmedFault')).code,
-                    ).closure,
-                  ]),
+              refer('_faults').property('putIfAbsent').call([
+                refer('op'),
+                Method(
+                  (m) => m
+                    ..lambda = true
+                    ..body = literalList([], refer('_ArmedFault')).code,
+                ).closure,
+              ]),
             )
             .statement,
         ForLoop(
@@ -331,10 +331,9 @@ extension _TestingFactoryFaults on TestingFactory {
             ..initialize = declareVar('i').assign(literalNum(0))
             ..condition = refer('i').lessThan(refer('times'))
             ..advance = refer('i').operatorUnaryPostfixIncrement()
-            ..body = refer('queue')
-                .property('add')
-                .call([refer('_ArmedFault').property('failure').call([refer('failure')])])
-                .statement,
+            ..body = refer('queue').property('add').call([
+              refer('_ArmedFault').property('failure').call([refer('failure')]),
+            ]).statement,
         ),
       ]),
   );
@@ -368,7 +367,9 @@ extension _TestingFactoryFaults on TestingFactory {
             ).closure,
           ])
           .property('add')
-          .call([refer('_ArmedFault').property('delay').call([refer('by')])])
+          .call([
+            refer('_ArmedFault').property('delay').call([refer('by')]),
+          ])
           .statement,
   );
 
@@ -401,7 +402,9 @@ extension _TestingFactoryFaults on TestingFactory {
             ).closure,
           ])
           .property('add')
-          .call([refer('_ArmedFault').property('hang').call([refer('signal')])])
+          .call([
+            refer('_ArmedFault').property('hang').call([refer('signal')]),
+          ])
           .statement,
   );
 

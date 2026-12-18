@@ -78,11 +78,19 @@ Class routeNavigationAdapterClass() => Class(
                 .statement,
             refer('ZfaRouteState')
                 .newInstance([], {
-                  'location': refer('configuration').property('uri').property('toString').call([]),
+                  'location': refer('configuration')
+                      .property('uri')
+                      .property('toString')
+                      .call([]),
                   'path': refer('configuration').property('fullPath'),
-                  'matchedLocation': refer('configuration').property('uri').property('path'),
-                  'pathParameters': refer('configuration').property('pathParameters'),
-                  'queryParameters': refer('configuration').property('uri').property('queryParameters'),
+                  'matchedLocation': refer('configuration')
+                      .property('uri')
+                      .property('path'),
+                  'pathParameters': refer('configuration')
+                      .property('pathParameters'),
+                  'queryParameters': refer('configuration')
+                      .property('uri')
+                      .property('queryParameters'),
                 })
                 .returned
                 .statement,

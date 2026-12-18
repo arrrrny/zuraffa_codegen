@@ -223,11 +223,9 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
           .property('ok')
           .call([
             refer('List<T>').property('unmodifiable').call([
-              refer('_store').property('readAll').call(
-                [refer('_descriptor')],
-                {},
-                [refer('T')],
-              ),
+              refer('_store')
+                  .property('readAll')
+                  .call([refer('_descriptor')], {}, [refer('T')]),
             ]),
           ])
           .returned
@@ -298,18 +296,14 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
                             Parameter((p) => p..name = 'input'),
                           )
                           ..lambda = true
-                          ..body = refer('_store')
-                              .property('decode')
-                              .call(
-                                [refer('_descriptor'), refer('input')],
-                                {
-                                  'mode': refer(
-                                    'ZorphyWireMode',
-                                  ).property('strict'),
-                                },
-                                [refer('T')],
-                              )
-                              .code,
+                          ..body = refer('_store').property('decode').call(
+                            [refer('_descriptor'), refer('input')],
+                            {
+                              'mode': refer('ZorphyWireMode')
+                                  .property('strict'),
+                            },
+                            [refer('T')],
+                          ).code,
                       ).closure,
                     ],
                     {},
