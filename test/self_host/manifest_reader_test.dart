@@ -92,6 +92,12 @@ void main() {
       final cleanView = manifest.bridges.first;
       expect(cleanView.widgetClass, 'CleanView');
       expect(cleanView.moduleStem, 'clean_view');
+      // 'A' and 'Z' sit exactly on the 0x41/0x5A case boundaries and are
+      // uppercase, so both must gain the separator.
+      expect(
+        WidgetBridgeDescriptor(widgetClass: 'CleanViewAZ').moduleStem,
+        'clean_view_a_z',
+      );
     });
 
     test('owns the Layer 3 runtime dependency boundary (no go_router)', () {
@@ -132,6 +138,36 @@ void main() {
       expect(manifest.coreVersion, isNot(contains('path')));
     });
 
+    test('the default core pin is the prerelease line, not a build', () {
+      expect(
+        ManifestReader.defaultCoreVersion,
+        '8.0.0-dev.6',
+        reason: 'a + build suffix is not the prerelease line the kernel ships',
+      );
+    });
+
+    test('an empty or non-string pin falls back to the default', () {
+      final core = Directory('${root.path}/core3')..createSync(recursive: true);
+      File('${core.path}/pubspec.yaml').writeAsStringSync(
+        'name: zuraffa_core\n'
+        "version: ''\n"
+        'dependencies:\n'
+        '  zorphy_annotation: 3\n',
+      );
+      _write(core, 'lib/zuraffa_core.dart', "export 'src/a.dart';\n");
+      _write(core, 'lib/src/a.dart', 'class Alpha {}\n');
+
+      final manifest = ManifestReader(
+        coreBarrelPath: '${core.path}/lib/zuraffa_core.dart',
+      ).read();
+
+      expect(manifest.coreVersion, ManifestReader.defaultCoreVersion);
+      expect(
+        manifest.zorphyAnnotationConstraint,
+        ManifestReader.defaultZorphyAnnotationConstraint,
+      );
+    });
+
     test(
       'the pins are derived from the core package the barrel belongs to',
       () {
@@ -169,6 +205,40 @@ void main() {
         expect(manifest.publicSurface, contains('Alpha'));
       },
     );
+
+    test('only a non-blank String constraint is derived from the core', () {
+      // The derived pin is `zorphy is String && zorphy.trim().isNotEmpty`:
+      // each row below satisfies exactly one operand, so it distinguishes the
+      // conjunction from a disjunction (issue #1143).
+      const cases = <String, String>{
+        'empty': 'zorphy_annotation: ""\n',
+        'whitespace': 'zorphy_annotation: "   "\n',
+        'non-string': 'zorphy_annotation: 42\n',
+      };
+      for (final entry in cases.entries) {
+        final core = Directory('${root.path}/pin-${entry.key}')
+          ..createSync(recursive: true);
+        File('${core.path}/pubspec.yaml').writeAsStringSync(
+          'name: zuraffa_core\n'
+          'version: 8.0.0-dev.12\n'
+          'dependencies:\n'
+          '  ${entry.value}',
+        );
+        _write(core, 'lib/zuraffa_core.dart', 'class Alpha {}\n');
+
+        final manifest = ManifestReader(
+          coreBarrelPath: '${core.path}/lib/zuraffa_core.dart',
+        ).read();
+
+        expect(
+          manifest.zorphyAnnotationConstraint,
+          ManifestReader.defaultZorphyAnnotationConstraint,
+          reason:
+              'a ${entry.key} constraint is not a usable pin: the facade must '
+              'fall back to the documented default, never declare it',
+        );
+      }
+    });
 
     test('a blank or non-string version pin falls back to the default', () {
       // The guard is `version is String && version.trim().isNotEmpty`: a
