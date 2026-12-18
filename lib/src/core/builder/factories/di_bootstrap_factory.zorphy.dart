@@ -45,6 +45,9 @@ final class DurableUseCaseBindingSpec
   static const DurableUseCaseBindingSpecLenses lenses =
       DurableUseCaseBindingSpecLenses();
 
+  static const ZorphyValueDescriptor<DurableUseCaseBindingSpec> descriptor =
+      _DurableUseCaseBindingSpecDescriptor._();
+
   static const String useCaseNamePointer = '/useCaseName';
 
   static const String fieldNamePointer = '/fieldName';
@@ -373,6 +376,9 @@ final class SupervisedIntentBindingSpec
 
   static const SupervisedIntentBindingSpecLenses lenses =
       SupervisedIntentBindingSpecLenses();
+
+  static const ZorphyValueDescriptor<SupervisedIntentBindingSpec> descriptor =
+      _SupervisedIntentBindingSpecDescriptor._();
 
   static const String intentNamePointer = '/intentName';
 
@@ -752,6 +758,9 @@ final class ReactionBindingSpec
   final String? retryKey;
 
   static const ReactionBindingSpecLenses lenses = ReactionBindingSpecLenses();
+
+  static const ZorphyValueDescriptor<ReactionBindingSpec> descriptor =
+      _ReactionBindingSpecDescriptor._();
 
   static const String inputTypePointer = '/inputType';
 
@@ -1753,4 +1762,198 @@ abstract final class ReactionBindingSpecFields {
     ReactionBindingSpec root,
     String? value,
   ) => root.copyWith(retryKey: value);
+}
+
+/// The reflection-free value descriptor for [DurableUseCaseBindingSpec] (arrrrny/zorphy#1167).
+final class _DurableUseCaseBindingSpecDescriptor
+    implements ZorphyValueDescriptor<DurableUseCaseBindingSpec> {
+  const _DurableUseCaseBindingSpecDescriptor._();
+
+  String get typeName {
+    return 'DurableUseCaseBindingSpec';
+  }
+
+  List<Field<DurableUseCaseBindingSpec, Object?>> get fields {
+    return [
+      Field<DurableUseCaseBindingSpec, Object?>(
+        'useCaseName',
+        (entity) => entity.useCaseName,
+        (entity, value) => entity.copyWith(useCaseName: value as String),
+      ),
+      Field<DurableUseCaseBindingSpec, Object?>(
+        'fieldName',
+        (entity) => entity.fieldName,
+        (entity, value) => entity.copyWith(fieldName: value as String),
+      ),
+      Field<DurableUseCaseBindingSpec, Object?>(
+        'importUri',
+        (entity) => entity.importUri,
+        (entity, value) => entity.copyWith(importUri: value as String),
+      ),
+      Field<DurableUseCaseBindingSpec, Object?>(
+        'constructorArgs',
+        (entity) => entity.constructorArgs,
+        (entity, value) =>
+            entity.copyWith(constructorArgs: value as Map<String, String>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(DurableUseCaseBindingSpec entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<DurableUseCaseBindingSpec> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return DurableUseCaseBindingSpec.fromWire(raw, mode: mode);
+  }
+
+  Field<DurableUseCaseBindingSpec, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [SupervisedIntentBindingSpec] (arrrrny/zorphy#1167).
+final class _SupervisedIntentBindingSpecDescriptor
+    implements ZorphyValueDescriptor<SupervisedIntentBindingSpec> {
+  const _SupervisedIntentBindingSpecDescriptor._();
+
+  String get typeName {
+    return 'SupervisedIntentBindingSpec';
+  }
+
+  List<Field<SupervisedIntentBindingSpec, Object?>> get fields {
+    return [
+      Field<SupervisedIntentBindingSpec, Object?>(
+        'intentName',
+        (entity) => entity.intentName,
+        (entity, value) => entity.copyWith(intentName: value as String),
+      ),
+      Field<SupervisedIntentBindingSpec, Object?>(
+        'intentType',
+        (entity) => entity.intentType,
+        (entity, value) => entity.copyWith(intentType: value as String),
+      ),
+      Field<SupervisedIntentBindingSpec, Object?>(
+        'outputType',
+        (entity) => entity.outputType,
+        (entity, value) => entity.copyWith(outputType: value as String),
+      ),
+      Field<SupervisedIntentBindingSpec, Object?>(
+        'useCaseParamName',
+        (entity) => entity.useCaseParamName,
+        (entity, value) => entity.copyWith(useCaseParamName: value as String),
+      ),
+      Field<SupervisedIntentBindingSpec, Object?>(
+        'useCaseType',
+        (entity) => entity.useCaseType,
+        (entity, value) => entity.copyWith(useCaseType: value as String),
+      ),
+      Field<SupervisedIntentBindingSpec, Object?>(
+        'importUris',
+        (entity) => entity.importUris,
+        (entity, value) => entity.copyWith(importUris: value as List<String>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(SupervisedIntentBindingSpec entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<SupervisedIntentBindingSpec> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return SupervisedIntentBindingSpec.fromWire(raw, mode: mode);
+  }
+
+  Field<SupervisedIntentBindingSpec, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ReactionBindingSpec] (arrrrny/zorphy#1167).
+final class _ReactionBindingSpecDescriptor
+    implements ZorphyValueDescriptor<ReactionBindingSpec> {
+  const _ReactionBindingSpecDescriptor._();
+
+  String get typeName {
+    return 'ReactionBindingSpec';
+  }
+
+  List<Field<ReactionBindingSpec, Object?>> get fields {
+    return [
+      Field<ReactionBindingSpec, Object?>(
+        'inputType',
+        (entity) => entity.inputType,
+        (entity, value) => entity.copyWith(inputType: value as String),
+      ),
+      Field<ReactionBindingSpec, Object?>(
+        'outputType',
+        (entity) => entity.outputType,
+        (entity, value) => entity.copyWith(outputType: value as String),
+      ),
+      Field<ReactionBindingSpec, Object?>(
+        'reactionId',
+        (entity) => entity.reactionId,
+        (entity, value) => entity.copyWith(reactionId: value as String),
+      ),
+      Field<ReactionBindingSpec, Object?>(
+        'toIntent',
+        (entity) => entity.toIntent,
+        (entity, value) => entity.copyWith(toIntent: value as String),
+      ),
+      Field<ReactionBindingSpec, Object?>(
+        'importUri',
+        (entity) => entity.importUri,
+        (entity, value) => entity.copyWith(importUri: value as String),
+      ),
+      Field<ReactionBindingSpec, Object?>(
+        'maxDepth',
+        (entity) => entity.maxDepth,
+        (entity, value) => entity.copyWith(maxDepth: value as int?),
+      ),
+      Field<ReactionBindingSpec, Object?>(
+        'retryKey',
+        (entity) => entity.retryKey,
+        (entity, value) => entity.copyWith(retryKey: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ReactionBindingSpec entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ReactionBindingSpec> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ReactionBindingSpec.fromWire(raw, mode: mode);
+  }
+
+  Field<ReactionBindingSpec, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

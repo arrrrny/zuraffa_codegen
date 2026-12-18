@@ -24,6 +24,9 @@ final class GeneratedFileSpec
 
   static const GeneratedFileSpecLenses lenses = GeneratedFileSpecLenses();
 
+  static const ZorphyValueDescriptor<GeneratedFileSpec> descriptor =
+      _GeneratedFileSpecDescriptor._();
+
   static const String pathPointer = '/path';
 
   static const String contentsPointer = '/contents';
@@ -244,6 +247,9 @@ final class ZfaPluginContract
   final List<GeneratedFileSpec> generatedFiles;
 
   static const ZfaPluginContractLenses lenses = ZfaPluginContractLenses();
+
+  static const ZorphyValueDescriptor<ZfaPluginContract> descriptor =
+      _ZfaPluginContractDescriptor._();
 
   static const String pluginIdPointer = '/pluginId';
 
@@ -772,4 +778,102 @@ abstract final class ZfaPluginContractFields {
     ZfaPluginContract root,
     List<GeneratedFileSpec> value,
   ) => root.copyWith(generatedFiles: value);
+}
+
+/// The reflection-free value descriptor for [GeneratedFileSpec] (arrrrny/zorphy#1167).
+final class _GeneratedFileSpecDescriptor
+    implements ZorphyValueDescriptor<GeneratedFileSpec> {
+  const _GeneratedFileSpecDescriptor._();
+
+  String get typeName {
+    return 'GeneratedFileSpec';
+  }
+
+  List<Field<GeneratedFileSpec, Object?>> get fields {
+    return [
+      Field<GeneratedFileSpec, Object?>(
+        'path',
+        (entity) => entity.path,
+        (entity, value) => entity.copyWith(path: value as String),
+      ),
+      Field<GeneratedFileSpec, Object?>(
+        'contents',
+        (entity) => entity.contents,
+        (entity, value) => entity.copyWith(contents: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(GeneratedFileSpec entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<GeneratedFileSpec> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return GeneratedFileSpec.fromWire(raw, mode: mode);
+  }
+
+  Field<GeneratedFileSpec, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [ZfaPluginContract] (arrrrny/zorphy#1167).
+final class _ZfaPluginContractDescriptor
+    implements ZorphyValueDescriptor<ZfaPluginContract> {
+  const _ZfaPluginContractDescriptor._();
+
+  String get typeName {
+    return 'ZfaPluginContract';
+  }
+
+  List<Field<ZfaPluginContract, Object?>> get fields {
+    return [
+      Field<ZfaPluginContract, Object?>(
+        'pluginId',
+        (entity) => entity.pluginId,
+        (entity, value) => entity.copyWith(pluginId: value as String),
+      ),
+      Field<ZfaPluginContract, Object?>(
+        'version',
+        (entity) => entity.version,
+        (entity, value) => entity.copyWith(version: value as String),
+      ),
+      Field<ZfaPluginContract, Object?>(
+        'generatedFiles',
+        (entity) => entity.generatedFiles,
+        (entity, value) =>
+            entity.copyWith(generatedFiles: value as List<GeneratedFileSpec>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ZfaPluginContract entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ZfaPluginContract> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ZfaPluginContract.fromWire(raw, mode: mode);
+  }
+
+  Field<ZfaPluginContract, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

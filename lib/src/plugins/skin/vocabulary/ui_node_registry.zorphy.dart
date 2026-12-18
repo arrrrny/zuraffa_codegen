@@ -44,6 +44,9 @@ final class UiNodeContract
 
   static const UiNodeContractLenses lenses = UiNodeContractLenses();
 
+  static const ZorphyValueDescriptor<UiNodeContract> descriptor =
+      _UiNodeContractDescriptor._();
+
   static const String contractIdPointer = '/contractId';
 
   static const String kindPointer = '/kind';
@@ -495,4 +498,60 @@ abstract final class UiNodeContractFields {
 
   static UiNodeContract _setVisibleWhen(UiNodeContract root, String? value) =>
       root.copyWith(visibleWhen: value);
+}
+
+/// The reflection-free value descriptor for [UiNodeContract] (arrrrny/zorphy#1167).
+final class _UiNodeContractDescriptor
+    implements ZorphyValueDescriptor<UiNodeContract> {
+  const _UiNodeContractDescriptor._();
+
+  String get typeName {
+    return 'UiNodeContract';
+  }
+
+  List<Field<UiNodeContract, Object?>> get fields {
+    return [
+      Field<UiNodeContract, Object?>(
+        'contractId',
+        (entity) => entity.contractId,
+        (entity, value) => entity.copyWith(contractId: value as String),
+      ),
+      Field<UiNodeContract, Object?>(
+        'kind',
+        (entity) => entity.kind,
+        (entity, value) => entity.copyWith(kind: value as String),
+      ),
+      Field<UiNodeContract, Object?>(
+        'bindings',
+        (entity) => entity.bindings,
+        (entity, value) => entity.copyWith(bindings: value as List<String>),
+      ),
+      Field<UiNodeContract, Object?>(
+        'visibleWhen',
+        (entity) => entity.visibleWhen,
+        (entity, value) => entity.copyWith(visibleWhen: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(UiNodeContract entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<UiNodeContract> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return UiNodeContract.fromWire(raw, mode: mode);
+  }
+
+  Field<UiNodeContract, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }
