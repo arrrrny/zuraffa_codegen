@@ -11,6 +11,9 @@ final class TaxLine implements ZorphyValueBase, ZorphyBoundedWireEncodable {
 
   static const TaxLineLenses lenses = TaxLineLenses();
 
+  static const ZorphyValueDescriptor<TaxLine> descriptor =
+      _TaxLineDescriptor._();
+
   static const String descriptionPointer = '/description';
 
   static const String taxRatePointer = '/taxRate';
@@ -315,4 +318,49 @@ abstract final class TaxLineFields {
 
   static TaxLine _setTaxRate(TaxLine root, double value) =>
       root.copyWith(taxRate: value);
+}
+
+/// The reflection-free value descriptor for [TaxLine] (arrrrny/zorphy#1167).
+final class _TaxLineDescriptor implements ZorphyValueDescriptor<TaxLine> {
+  const _TaxLineDescriptor._();
+
+  String get typeName {
+    return 'TaxLine';
+  }
+
+  List<Field<TaxLine, Object?>> get fields {
+    return [
+      Field<TaxLine, Object?>(
+        'description',
+        (entity) => entity.description,
+        (entity, value) => entity.copyWith(description: value as String),
+      ),
+      Field<TaxLine, Object?>(
+        'taxRate',
+        (entity) => entity.taxRate,
+        (entity, value) => entity.copyWith(taxRate: value as double),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(TaxLine entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<TaxLine> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return TaxLine.fromWire(raw, mode: mode);
+  }
+
+  Field<TaxLine, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

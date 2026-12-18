@@ -43,6 +43,9 @@ final class StringOperators
 
   static const StringOperatorsLenses lenses = StringOperatorsLenses();
 
+  static const ZorphyValueDescriptor<StringOperators> descriptor =
+      _StringOperatorsDescriptor._();
+
   static const String containsPointer = '/contains';
 
   static const String eqPointer = '/eq';
@@ -730,4 +733,80 @@ abstract final class StringOperatorsFields {
 
   static StringOperators _setRegex(StringOperators root, String? value) =>
       root.copyWith(regex: value);
+}
+
+/// The reflection-free value descriptor for [StringOperators] (arrrrny/zorphy#1167).
+final class _StringOperatorsDescriptor
+    implements ZorphyValueDescriptor<StringOperators> {
+  const _StringOperatorsDescriptor._();
+
+  String get typeName {
+    return 'StringOperators';
+  }
+
+  List<Field<StringOperators, Object?>> get fields {
+    return [
+      Field<StringOperators, Object?>(
+        'contains',
+        (entity) => entity.contains,
+        (entity, value) => entity.copyWith(contains: value as String?),
+      ),
+      Field<StringOperators, Object?>(
+        'eq',
+        (entity) => entity.eq,
+        (entity, value) => entity.copyWith(eq: value as String?),
+      ),
+      Field<StringOperators, Object?>(
+        'in\$',
+        (entity) => entity.in$,
+        (entity, value) => entity.copyWith(in$: value as List<String>?),
+      ),
+      Field<StringOperators, Object?>(
+        'isNull',
+        (entity) => entity.isNull,
+        (entity, value) => entity.copyWith(isNull: value as bool?),
+      ),
+      Field<StringOperators, Object?>(
+        'notContains',
+        (entity) => entity.notContains,
+        (entity, value) => entity.copyWith(notContains: value as String?),
+      ),
+      Field<StringOperators, Object?>(
+        'notEq',
+        (entity) => entity.notEq,
+        (entity, value) => entity.copyWith(notEq: value as String?),
+      ),
+      Field<StringOperators, Object?>(
+        'notIn',
+        (entity) => entity.notIn,
+        (entity, value) => entity.copyWith(notIn: value as List<String>?),
+      ),
+      Field<StringOperators, Object?>(
+        'regex',
+        (entity) => entity.regex,
+        (entity, value) => entity.copyWith(regex: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(StringOperators entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<StringOperators> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return StringOperators.fromWire(raw, mode: mode);
+  }
+
+  Field<StringOperators, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

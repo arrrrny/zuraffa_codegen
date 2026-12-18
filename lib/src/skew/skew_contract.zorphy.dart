@@ -30,6 +30,9 @@ final class SkewResult implements ZorphyValueBase, ZorphyBoundedWireEncodable {
 
   static const SkewResultLenses lenses = SkewResultLenses();
 
+  static const ZorphyValueDescriptor<SkewResult> descriptor =
+      _SkewResultDescriptor._();
+
   static const String okPointer = '/ok';
 
   static const String outcomePointer = '/outcome';
@@ -351,4 +354,54 @@ abstract final class SkewResultFields {
 
   static SkewResult _setReport(SkewResult root, String value) =>
       root.copyWith(report: value);
+}
+
+/// The reflection-free value descriptor for [SkewResult] (arrrrny/zorphy#1167).
+final class _SkewResultDescriptor implements ZorphyValueDescriptor<SkewResult> {
+  const _SkewResultDescriptor._();
+
+  String get typeName {
+    return 'SkewResult';
+  }
+
+  List<Field<SkewResult, Object?>> get fields {
+    return [
+      Field<SkewResult, Object?>(
+        'ok',
+        (entity) => entity.ok,
+        (entity, value) => entity.copyWith(ok: value as bool),
+      ),
+      Field<SkewResult, Object?>(
+        'outcome',
+        (entity) => entity.outcome,
+        (entity, value) => entity.copyWith(outcome: value as SkewOutcome),
+      ),
+      Field<SkewResult, Object?>(
+        'report',
+        (entity) => entity.report,
+        (entity, value) => entity.copyWith(report: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(SkewResult entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<SkewResult> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return SkewResult.fromWire(raw, mode: mode);
+  }
+
+  Field<SkewResult, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

@@ -26,6 +26,9 @@ final class FormSpec implements ZorphyValueBase, ZorphyBoundedWireEncodable {
 
   static const FormSpecLenses lenses = FormSpecLenses();
 
+  static const ZorphyValueDescriptor<FormSpec> descriptor =
+      _FormSpecDescriptor._();
+
   static const String entityPointer = '/entity';
 
   static const String debouncePointer = '/debounce';
@@ -318,4 +321,49 @@ abstract final class FormSpecFields {
 
   static FormSpec _setDebounce(FormSpec root, Duration value) =>
       root.copyWith(debounce: value);
+}
+
+/// The reflection-free value descriptor for [FormSpec] (arrrrny/zorphy#1167).
+final class _FormSpecDescriptor implements ZorphyValueDescriptor<FormSpec> {
+  const _FormSpecDescriptor._();
+
+  String get typeName {
+    return 'FormSpec';
+  }
+
+  List<Field<FormSpec, Object?>> get fields {
+    return [
+      Field<FormSpec, Object?>(
+        'entity',
+        (entity) => entity.entity,
+        (entity, value) => entity.copyWith(entity: value as String),
+      ),
+      Field<FormSpec, Object?>(
+        'debounce',
+        (entity) => entity.debounce,
+        (entity, value) => entity.copyWith(debounce: value as Duration),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(FormSpec entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<FormSpec> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return FormSpec.fromWire(raw, mode: mode);
+  }
+
+  Field<FormSpec, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }
