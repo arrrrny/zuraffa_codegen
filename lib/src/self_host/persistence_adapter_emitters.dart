@@ -154,37 +154,43 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
                   ]),
               ),
             )
-            ..methods.addAll([
-              descriptorGetter(),
-              readMethod(),
-              readAllMethod(),
-              decodeMethod(),
-              upsertMethod(mechanism),
-              patchMethod(mechanism),
-              compareAndSetMethod(mechanism),
-              deleteMethod(mechanism),
-              batchMethod(mechanism),
-              queryMethod(),
-              snapshotMethod(),
-              watchMethod(),
-              watchQueryMethod(),
-              disposeMethod(mechanism),
-              notifyMethod(),
-              if (persistent) serializedMethod(),
-              if (persistent) serializedAllMethod(),
-              if (persistent) reconcileMethod(),
-              loadMethod(mechanism),
-              if (persistent) ...[
-                decodeAllMethod(),
-                persistMethod(mechanism),
-                flushMethod(),
-              ],
-            ]);
+            ..methods.addAll(_adapterMethods(mechanism, persistent));
         }),
       );
     });
     return '${header(coreVersion)}\n\n${CodeBuilderFactory.emit(spec)}';
   }
+
+  /// The adapter's members, in emission order.
+  List<Method> _adapterMethods(
+    PersistenceMechanism mechanism,
+    bool persistent,
+  ) => [
+    descriptorGetter(),
+    readMethod(),
+    readAllMethod(),
+    decodeMethod(),
+    upsertMethod(mechanism),
+    patchMethod(mechanism),
+    compareAndSetMethod(mechanism),
+    deleteMethod(mechanism),
+    batchMethod(mechanism),
+    queryMethod(),
+    snapshotMethod(),
+    watchMethod(),
+    watchQueryMethod(),
+    disposeMethod(mechanism),
+    notifyMethod(),
+    if (persistent) serializedMethod(),
+    if (persistent) serializedAllMethod(),
+    if (persistent) reconcileMethod(),
+    loadMethod(mechanism),
+    if (persistent) ...[
+      decodeAllMethod(),
+      persistMethod(mechanism),
+      flushMethod(),
+    ],
+  ];
 
   Method descriptorGetter() => Method(
     (m) => m
