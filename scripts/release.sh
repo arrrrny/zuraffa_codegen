@@ -17,10 +17,15 @@
 #   2. Run the release gate — the SAME steps .github/workflows/release.yml
 #      runs on a clean checkout (the fleet release-gate rule): resolve against
 #      the committed lock, format, analyze --fatal-infos, test.
-#   3. Publish to pub.dev on the 8.0.0-dev.N line:
+#   3. (production only) Commit the version bump as the release commit, then
+#      refuse to go on unless HEAD carries RELEASE_VERSION, the tracked tree
+#      is clean and v<version> does not already name another commit. A tag
+#      records a COMMITTED tree, so tagging before the bump is committed
+#      points the tag at the previous version's source (issue #1022).
+#   4. Publish to pub.dev on the 8.0.0-dev.N line:
 #        development / staging  → `dart pub publish --dry-run` (verify only)
 #        production             → `dart pub publish` then tag v<version> and
-#                                 push the tag.
+#                                 push the tag (the release commit).
 #
 # This package publishes to a SINGLE registry (pub.dev): there is no separate
 # staging registry, so staging == a production dry-run — the pass that must be
@@ -212,8 +217,58 @@ else
   fi
 fi
 
-# 3) Publish. development/staging verify with a dry-run publish; production
-#    publishes for real, then tags and pushes the tag.
+# 3) The release commit. A tag records HEAD's COMMITTED tree, never the
+#    working tree, so the version bump must be committed before the tag can
+#    name it (issue #1022: v8.0.0-dev.49 pointed at a tree still saying
+#    8.0.0-dev.48). The commit carries the two version sources, the example
+#    lock the gate just refreshed, and a prepared CHANGELOG entry. The guards
+#    after it refuse a release whose tag could not reproduce the artifact,
+#    and every one of them runs BEFORE the publish.
+RELEASE_FILES=(pubspec.yaml lib/src/version.dart example/pubspec.lock CHANGELOG.md)
+if [ "$ENVIRONMENT" = production ]; then
+  echo "release commit:"
+  if [ "$DRY_RUN" = true ]; then
+    echo "  [dry-run] git add ${RELEASE_FILES[*]}"
+    echo "  [dry-run] git commit -m \"chore(release): $RELEASE_VERSION\""
+  else
+    for f in "${RELEASE_FILES[@]}"; do
+      if [ -e "$ROOT/$f" ]; then
+        git -C "$ROOT" add -- "$f"
+      fi
+    done
+    if git -C "$ROOT" diff --cached --quiet; then
+      echo "  nothing to commit (the tree already carries $RELEASE_VERSION)"
+    else
+      git -C "$ROOT" commit -m "chore(release): $RELEASE_VERSION"
+    fi
+
+    HEAD_VERSION="$(git -C "$ROOT" show HEAD:pubspec.yaml 2>/dev/null \
+      | sed -n 's/^version:[[:space:]]*//p' | head -n1 | sed 's/[[:space:]]*$//' || true)"
+    if [ "$HEAD_VERSION" != "$RELEASE_VERSION" ]; then
+      echo "error: refusing to release: HEAD's pubspec.yaml carries '${HEAD_VERSION:-<none>}', not '$RELEASE_VERSION'" >&2
+      echo "       commit the version bump (or pass --version) before tagging" >&2
+      exit 1
+    fi
+    DIRTY="$(git -C "$ROOT" status --porcelain --untracked-files=no || true)"
+    if [ -n "$DIRTY" ]; then
+      echo "error: refusing to release: the working tree has uncommitted changes:" >&2
+      printf '%s\n' "$DIRTY" >&2
+      echo "       commit or revert them first; the tag must name the released tree" >&2
+      exit 1
+    fi
+    if git -C "$ROOT" rev-parse -q --verify "refs/tags/v$RELEASE_VERSION" >/dev/null; then
+      EXISTING_TAG="$(git -C "$ROOT" rev-parse "v$RELEASE_VERSION^{commit}")"
+      if [ "$EXISTING_TAG" != "$(git -C "$ROOT" rev-parse HEAD)" ]; then
+        echo "error: refusing to release: tag v$RELEASE_VERSION already names $EXISTING_TAG, not HEAD ($(git -C "$ROOT" rev-parse --short HEAD))" >&2
+        echo "       verify it, then reconcile the stale tag (git tag -f … / git push --force origin …) and re-run" >&2
+        exit 1
+      fi
+    fi
+  fi
+fi
+
+# 4) Publish. development/staging verify with a dry-run publish; production
+#    publishes for real, then tags the release commit and pushes the tag.
 echo "publish:"
 if [ "$ENVIRONMENT" = production ]; then
   # --force skips the interactive "looks good?" confirmation. Keep it for
@@ -230,7 +285,11 @@ if [ "$ENVIRONMENT" = production ]; then
     echo "  [dry-run] git tag v$RELEASE_VERSION"
     echo "  [dry-run] git push origin v$RELEASE_VERSION"
   else
-    git -C "$ROOT" tag "v$RELEASE_VERSION"
+    # The guard above proved an existing tag names this commit already; a new
+    # one is created here, after the publish, so a failed upload leaves no tag.
+    if ! git -C "$ROOT" rev-parse -q --verify "refs/tags/v$RELEASE_VERSION" >/dev/null; then
+      git -C "$ROOT" tag "v$RELEASE_VERSION"
+    fi
     git -C "$ROOT" push origin "v$RELEASE_VERSION"
   fi
 else
