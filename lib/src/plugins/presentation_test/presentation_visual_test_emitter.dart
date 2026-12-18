@@ -44,7 +44,9 @@ class PresentationVisualTestEmitter {
             ),
             Directive.import('package:zuraffa_core/durable.dart'),
             Directive.import('package:zuraffa_core/runtime.dart'),
-            Directive.import('package:zuraffa_ui/testing.dart'),
+            Directive.import(
+              'package:zuraffa_ui_testing/zuraffa_ui_testing.dart',
+            ),
             Directive.import('package:zuraffa_ui/zfa.dart'),
             Directive.import(spec.registryImport(packageName: packageName)),
           ])

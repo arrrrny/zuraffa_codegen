@@ -39,7 +39,9 @@ final class PresentationMatrixTestEmitter {
             ),
             Directive.import('package:zuraffa_core/durable.dart'),
             Directive.import('package:zuraffa_core/runtime.dart'),
-            Directive.import('package:zuraffa_ui/testing.dart'),
+            Directive.import(
+              'package:zuraffa_ui_testing/zuraffa_ui_testing.dart',
+            ),
             Directive.import('package:zuraffa_ui/zfa.dart'),
             Directive.import(
               spec.test.registryImport(packageName: packageName),
@@ -258,38 +260,43 @@ void main() {
 
       testWidgets('exposes its text to the screen reader', (tester) async {
         final semanticsHandle = tester.ensureSemantics();
-        addTearDown(semanticsHandle.dispose);
-        _sizeView(tester, cell.size);
-        await _pumpWorkspace(
-          tester,
-          screen,
-          textDirection: cell.direction,
-          textScale: cell.textScale,
-          brightness: cell.brightness,
-          disableAnimations: cell.disableAnimations,
-        );
-        final texts = _textByContractId(wire['root']);
-        expect(texts, isNotEmpty);
-        for (final entry in texts.entries) {
-          final rendered = find.descendant(
-            of: find.byContractId(entry.key),
-            matching: find.text(entry.value),
+        // flutter_test verifies every handle BEFORE tear-downs run, so a
+        // tearDown-registered dispose still fails the test: dispose here.
+        try {
+          _sizeView(tester, cell.size);
+          await _pumpWorkspace(
+            tester,
+            screen,
+            textDirection: cell.direction,
+            textScale: cell.textScale,
+            brightness: cell.brightness,
+            disableAnimations: cell.disableAnimations,
           );
-          expect(
-            rendered,
-            findsWidgets,
-            reason:
-                '\${entry.key} does not render "\${entry.value}" in '
-                '\${cell.label}',
-          );
-          final semantics = tester.getSemantics(rendered.first);
-          expect(
-            semantics.label,
-            contains(entry.value),
-            reason:
-                '\${entry.key} does not expose "\${entry.value}" in '
-                '\${cell.label}',
-          );
+          final texts = _textByContractId(wire['root']);
+          expect(texts, isNotEmpty);
+          for (final entry in texts.entries) {
+            final rendered = find.descendant(
+              of: find.byContractId(entry.key),
+              matching: find.text(entry.value),
+            );
+            expect(
+              rendered,
+              findsWidgets,
+              reason:
+                  '\${entry.key} does not render "\${entry.value}" in '
+                  '\${cell.label}',
+            );
+            final semantics = tester.getSemantics(rendered.first);
+            expect(
+              semantics.label,
+              contains(entry.value),
+              reason:
+                  '\${entry.key} does not expose "\${entry.value}" in '
+                  '\${cell.label}',
+            );
+          }
+        } finally {
+          semanticsHandle.dispose();
         }
       });
 {{GOLDEN_TEST}}    });

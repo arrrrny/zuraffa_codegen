@@ -9,15 +9,18 @@ import 'package:zuraffa_codegen/src/plugins/presentation_test/presentation_test_
 
 import '../../support/zuraffa_core_gate.dart';
 
-/// Compiles-clean gate for the matrix emitter (AGENTS.md rules 4 and 15 /
-/// arrrrny/zuraffa_codegen#741).
+/// Compiles-clean and run gate for the matrix emitter (AGENTS.md rules 4 and
+/// 15 / arrrrny/zuraffa_codegen#741).
 ///
 /// The unit suite asserts substrings and `parseString(...).errors.isEmpty` —
 /// syntax, never semantics. This gate writes the emitted Flutter test into a
-/// real Flutter package that resolves `zuraffa_ui`, `zuraffa_core` and
-/// `flutter_test`, and runs `flutter analyze --fatal-infos` under a strict lint
-/// set. It is skipped (recorded, never silently dropped) on a host without the
-/// Flutter SDK or a cached `zuraffa_ui` carrying the `testing.dart` surface.
+/// real Flutter package that resolves `zuraffa_ui`, `zuraffa_ui_testing`,
+/// `zuraffa_core` and `flutter_test`, runs `flutter analyze --fatal-infos`
+/// under a strict lint set, and then RUNS the suite on a trivial
+/// `UiScreenDocument` + codec registry: a matrix that compiles but cannot
+/// render is the defect this gate exists for (#980). It is skipped (recorded,
+/// never silently dropped) on a host without the Flutter SDK or a cached
+/// `zuraffa_ui_testing` on the kernel's major line.
 void main() {
   final flutter = Process.runSync('which', [
     'flutter',
@@ -25,8 +28,8 @@ void main() {
   final hasFlutter = flutter.isNotEmpty;
 
   test(
-    'matrix test emits Dart flutter analyze --fatal-infos accepts under '
-    'the consumer lint set',
+    'matrix test emits Dart flutter analyze --fatal-infos accepts and runs '
+    'green under the consumer lint set',
     () {
       final coreRoot = zuraffaCorePackageRoot();
       expect(
@@ -50,10 +53,10 @@ void main() {
         isNotNull,
         reason: 'lints package root not resolvable from package_config.json',
       );
-      final uiRoot = _cachedZuraffaUiRoot();
-      if (uiRoot == null) {
+      final uiTestingRoot = _cachedZuraffaUiTestingRoot();
+      if (uiTestingRoot == null) {
         markTestSkipped(
-          'zuraffa_ui is not in the pub cache on zuraffa_core '
+          'zuraffa_ui_testing is not in the pub cache on zuraffa_core '
           '${zuraffaCoreVersion() ?? "?"}\'s major line',
         );
         return;
@@ -70,7 +73,7 @@ void main() {
           coreRoot: coreRoot!,
           zorphyAnnotationRoot: zorphyAnnotationRoot!,
           lintsRoot: lintsRoot!,
-          uiRoot: uiRoot,
+          uiTestingRoot: uiTestingRoot,
         ),
       );
       File('${app.path}/analysis_options.yaml').writeAsStringSync(_strictLints);
@@ -88,27 +91,48 @@ void main() {
         ..createSync(recursive: true);
       File('${sourceDir.path}/agent_workspace_ui_codec_registry.dart')
           .writeAsStringSync(_registrySource);
+      File('${sourceDir.path}/agent_workspace_screen.json')
+          .writeAsStringSync(_screenSource);
 
       final testFile = File(
         '${app.path}/test/presentation/dynamic_ui/agent_workspace_matrix_test.dart',
       )..createSync(recursive: true);
       testFile.writeAsStringSync(
         const PresentationMatrixTestEmitter().emit(
-          const PresentationMatrixSpec(test: presentation),
+          // Two cells (one LTR, one RTL) keep the run gate fast while still
+          // exercising the direction axis the suite asserts on.
+          const PresentationMatrixSpec(
+            test: presentation,
+            locales: [
+              MatrixLocale('en-US'),
+              MatrixLocale('ar-SA', direction: MatrixTextDirection.rtl),
+            ],
+            viewports: [MatrixViewport('mobile_narrow', 320, 640)],
+            brightnesses: [MatrixBrightness.light],
+            animationModes: [false],
+          ),
           packageName: 'zcg_presentation_matrix_test',
         ),
       );
 
-      // Offline, so a flaky or disconnected host records a skip instead of
-      // failing a unit test on the network.
-      final get = Process.runSync(flutter, [
+      // Offline first, so a flaky or disconnected host records a skip instead
+      // of failing a unit test on the network; a connected CI runner then
+      // resolves the published renderer and harness instead of skipping the
+      // gate entirely.
+      var get = Process.runSync(flutter, [
         'pub',
         'get',
         '--offline',
       ], workingDirectory: app.path);
       if (get.exitCode != 0) {
+        get = Process.runSync(flutter, [
+          'pub',
+          'get',
+        ], workingDirectory: app.path);
+      }
+      if (get.exitCode != 0) {
         markTestSkipped(
-          'flutter pub get could not resolve offline: '
+          'flutter pub get could not resolve: '
           '${get.stderr}',
         );
         return;
@@ -125,16 +149,34 @@ void main() {
             'emitted matrix test is not clean:\n'
             '${analyze.stdout}\n${analyze.stderr}',
       );
+
+      final run = Process.runSync(flutter, [
+        'test',
+        '--concurrency=2',
+        'test/presentation/dynamic_ui/agent_workspace_matrix_test.dart',
+      ], workingDirectory: app.path);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'emitted matrix test does not run green:\n'
+            '${run.stdout}\n${run.stderr}',
+      );
     },
-    timeout: const Timeout(Duration(minutes: 5)),
+    timeout: const Timeout(Duration(minutes: 10)),
     skip: hasFlutter ? null : 'no Flutter SDK on this host',
   );
 }
 
-/// The newest cached `zuraffa_ui` on the major line [zuraffaCoreVersion]
-/// resolves that still carries the `testing.dart` surface the emitted test
-/// imports, or `null` when the pub cache holds none.
-Directory? _cachedZuraffaUiRoot() {
+/// The newest cached `zuraffa_ui_testing` on the major line
+/// [zuraffaCoreVersion] resolves, or `null` when the pub cache holds none.
+///
+/// The testing harness moved out of `zuraffa_ui` (`8.0.0-dev.37` retired
+/// `testing.dart`) into `zuraffa_ui_testing`; the emitted suite imports that
+/// package's barrel. This package is pure Dart and cannot declare the Flutter
+/// renderer, so `package_config.json` has no entry for either: the pub cache
+/// is the one declared location the gate can read them from.
+Directory? _cachedZuraffaUiTestingRoot() {
   final coreVersion = zuraffaCoreVersion();
   if (coreVersion == null) return null;
   final major = Version.parse(coreVersion).major;
@@ -148,15 +190,14 @@ Directory? _cachedZuraffaUiRoot() {
   Directory? bestRoot;
   for (final entry in hosted.listSync().whereType<Directory>()) {
     final name = p.basename(entry.path);
-    if (!name.startsWith('zuraffa_ui-')) continue;
+    if (!name.startsWith('zuraffa_ui_testing-')) continue;
     final Version version;
     try {
-      version = Version.parse(name.substring('zuraffa_ui-'.length));
+      version = Version.parse(name.substring('zuraffa_ui_testing-'.length));
     } on FormatException {
       continue;
     }
     if (version.major != major) continue;
-    if (!File(p.join(entry.path, 'lib', 'testing.dart')).existsSync()) continue;
     if (best == null || version > best) {
       best = version;
       bestRoot = entry;
@@ -181,12 +222,17 @@ linter:
     - avoid_redundant_argument_values
 ''';
 
-/// The Flutter host package the emitted test is analyzed in.
+/// The Flutter host package the emitted test is analyzed and run in.
+///
+/// `zuraffa_ui` and `zuraffa_ui_testing` are hosted constraints at the cached
+/// harness version (the fleet releases them in lockstep); the packages this
+/// checkout already resolves are path overrides, so the gate certifies the
+/// line this repository runs instead of a stale pin.
 String _pubspec({
   required Directory coreRoot,
   required Directory zorphyAnnotationRoot,
   required Directory lintsRoot,
-  required Directory uiRoot,
+  required Directory uiTestingRoot,
 }) =>
     '''
 name: zcg_presentation_matrix_test
@@ -199,8 +245,8 @@ dependencies:
     sdk: flutter
   zorphy_annotation: ${_constraintOf(zorphyAnnotationRoot)}
   zuraffa_core: ${_constraintOf(coreRoot)}
-  zuraffa_ui:
-    path: ${uiRoot.path}
+  zuraffa_ui: ${_constraintOf(uiTestingRoot)}
+  zuraffa_ui_testing: ${_constraintOf(uiTestingRoot)}
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -232,11 +278,30 @@ String _versionOf(Directory root) {
   return 'any';
 }
 
-/// The codec registry the emitted test imports.
+/// The codec registry the emitted test imports: one codec per contract id in
+/// [_screenSource], which the matrix asserts is rendered in every cell.
 const _registrySource = '''
 class AgentWorkspaceUiCodecRegistry {
-  static const String schemaVersion = 'v8';
+  static const String schemaVersion = '8';
   static const String screenId = 'agent_workspace';
-  static const Map<String, String> codecs = <String, String>{};
+  static const Map<String, String> codecs = <String, String>{
+    'agent_workspace.greeting': 'zfa_text_node',
+  };
+}
+''';
+
+/// The trivial `UiScreenDocument` the matrix renders: one text node, so the
+/// gate proves the emitted suite runs without needing a host app's widgets.
+const _screenSource = '''
+{
+  "screenId": "agent_workspace",
+  "title": "Agent Workspace",
+  "schemaVersion": 8,
+  "initialLocalParams": {},
+  "root": {
+    "nodeType": "zfa_text_node",
+    "contractId": "agent_workspace.greeting",
+    "text": "Hello matrix"
+  }
 }
 ''';
