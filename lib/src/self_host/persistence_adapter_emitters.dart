@@ -154,36 +154,43 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
                   ]),
               ),
             )
-            ..methods.addAll([
-              descriptorGetter(),
-              readMethod(),
-              readAllMethod(),
-              decodeMethod(),
-              upsertMethod(mechanism),
-              patchMethod(mechanism),
-              compareAndSetMethod(mechanism),
-              deleteMethod(mechanism),
-              batchMethod(mechanism),
-              queryMethod(),
-              snapshotMethod(),
-              watchMethod(),
-              watchQueryMethod(),
-              disposeMethod(mechanism),
-              notifyMethod(),
-              if (persistent) serializedMethod(),
-              if (persistent) serializedAllMethod(),
-              if (persistent) reconcileMethod(),
-              loadMethod(mechanism),
-              if (persistent) ...[
-                decodeAllMethod(),
-                persistMethod(mechanism),
-                flushMethod(),
-              ],
-            ]);
+            ..methods.addAll(adapterMethods(mechanism));
         }),
       );
     });
     return '${header(coreVersion)}\n\n${CodeBuilderFactory.emit(spec)}';
+  }
+
+  /// The adapter's member set for [mechanism]: the kernel port methods plus
+  /// the persistence-only read/write members.
+  List<Method> adapterMethods(PersistenceMechanism mechanism) {
+    final persistent = mechanism != PersistenceMechanism.inMemory;
+    return [
+      descriptorGetter(),
+      readMethod(),
+      readAllMethod(),
+      decodeMethod(),
+      upsertMethod(mechanism),
+      patchMethod(mechanism),
+      compareAndSetMethod(mechanism),
+      deleteMethod(mechanism),
+      batchMethod(mechanism),
+      queryMethod(),
+      snapshotMethod(),
+      watchMethod(),
+      watchQueryMethod(),
+      disposeMethod(mechanism),
+      notifyMethod(),
+      if (persistent) serializedMethod(),
+      if (persistent) serializedAllMethod(),
+      if (persistent) reconcileMethod(),
+      loadMethod(mechanism),
+      if (persistent) ...[
+        decodeAllMethod(),
+        persistMethod(mechanism),
+        flushMethod(),
+      ],
+    ];
   }
 
   Method descriptorGetter() => Method(

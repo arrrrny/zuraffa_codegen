@@ -42,7 +42,16 @@ void main() {
 
   /// A minimal ratchet fixture: one backlog entry (`lib/b.dart`, one mutant)
   /// that sorts between the two already-scoped files around an XML comment.
-  void seedFixture({String extraFilesLine = ''}) {
+  ///
+  /// [censusWeights] is what the stubbed census measures, [sweepReport] what
+  /// the stubbed sweep writes: both are knobs because the ratchet's verdict
+  /// hangs on the difference between a measured zero and a sweep that graded
+  /// nothing.
+  void seedFixture({
+    String extraFilesLine = '',
+    String censusWeights = 'lib/a.dart 5\nlib/b.dart 1\nlib/c.dart 5\n',
+    String sweepReport = '<testsuite><testcase name="mutant"><system-out>ok</system-out></testcase></testsuite>\n',
+  }) {
     File('${root.path}/scripts/mutation_ratchet.sh')
       ..createSync(recursive: true)
       ..writeAsBytesSync(
@@ -73,6 +82,9 @@ lib/b.dart	one measured mutant (#318)
       'const int mutationBacklogBudget = 1;\n',
     );
 
+    write('census-weights.txt', censusWeights);
+    write('sweep-report.xml', sweepReport);
+
     // The census stub: answer --measure-weights with a mass per backlog file.
     write('scripts/mutation_gate.sh', r'''#!/usr/bin/env bash
 set -euo pipefail
@@ -84,11 +96,11 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ -n "$weights" ] || exit 0
-printf 'lib/a.dart 5\nlib/b.dart 1\nlib/c.dart 5\n' > "$weights"
+cp "$(dirname "$0")/../census-weights.txt" "$weights"
 ''');
 
     // The sweep stub: `dart run mutation_test <batch.xml> -f all -o <dir>`
-    // captures the batch manifest and writes a report with no survivors.
+    // captures the batch manifest and writes the seeded report.
     write('bin/dart', r'''#!/usr/bin/env bash
 set -euo pipefail
 [ "${1:-}" = run ] && [ "${2:-}" = mutation_test ] || exit 0
@@ -104,8 +116,7 @@ while [ $# -gt 0 ]; do
 done
 mkdir -p "$out"
 cp "$batch" "$(dirname "$0")/../captured-batch.xml"
-printf '<testsuite><testcase name="mutant"><system-out>ok</system-out></testcase></testsuite>\n' \
-    > "$out/mutation-test.xunit.xml"
+cp "$(dirname "$0")/../sweep-report.xml" "$out/mutation-test.xunit.xml"
 ''');
 
     chmod('scripts/mutation_gate.sh');
@@ -279,7 +290,7 @@ printf '%s\n' "$@" > "$(dirname "$0")/../captured-args.txt"
   );
 
   test('an entry sharing a line with a comment close is still indexed', () {
-    seedFixture();
+    seedFixture(censusWeights: 'lib/a.dart 5\nlib/c.dart 5\nlib/e.dart 1\n');
     write('mutation-scope.xml', '''<?xml version="1.0" encoding="UTF-8"?>
 <mutations version="1.2">
   <files>
@@ -310,6 +321,75 @@ lib/e.dart	one measured mutant (#318)
       reason:
           'lib/c.dart is an entry, so lib/e.dart lands after it instead of '
           'between the comment and its entry:\n$manifest',
+    );
+  });
+
+  test('a measured zero-mutant batch lands instead of being called '
+      'unmeasured', () {
+    // A file that generates no mutant at all (a library shell whose code lives
+    // in its parts, a part holding only string literals) sweeps to an EMPTY
+    // report. The census already measured that zero, so the emptiness is the
+    // measurement, not evidence of a sweep that died early.
+    seedFixture(
+      censusWeights: 'lib/b.dart 0\n',
+      sweepReport: '<testsuite></testsuite>\n',
+    );
+    final r = runRatchet();
+    expect(
+      r.exitCode,
+      0,
+      reason:
+          'a batch measured at zero mutants has nothing to grade and must '
+          'land:\n${combined(r)}',
+    );
+    expect(combined(r), contains('batch landed cleanly'));
+    expect(
+      read('mutation-scope.xml'),
+      contains('<file>lib/b.dart</file>'),
+      reason: 'the promoted file joins the scope',
+    );
+    expect(
+      read('mutation-scope-exempt.txt'),
+      isNot(contains('lib/b.dart')),
+      reason: 'the promoted file leaves the backlog',
+    );
+    expect(
+      read('test/release/mutation_scope_inventory_test.dart'),
+      contains('const int mutationBacklogBudget = 0;'),
+      reason: 'the budget drops to the new entry count',
+    );
+  });
+
+  test('an empty report is still refused when the batch has mass', () {
+    // The zero-mass waiver above must not weaken the guard: a batch the census
+    // measured at one mutant and the sweep graded none of is unmeasured.
+    seedFixture(sweepReport: '<testsuite></testsuite>\n');
+    final r = runRatchet();
+    expect(r.exitCode, 2, reason: combined(r));
+    expect(combined(r), contains('measured nothing'));
+    expect(
+      read('mutation-scope-exempt.txt'),
+      contains('lib/b.dart'),
+      reason: 'an unmeasured batch is reverted',
+    );
+    expect(
+      read('mutation-scope.xml'),
+      isNot(contains('<file>lib/b.dart</file>')),
+    );
+  });
+
+  test('a file the census did not measure is skipped, not guessed zero', () {
+    // Absence from the census table is a measurement gap: treating it as a
+    // zero would promote the file (and, after the zero-mass waiver, call the
+    // empty sweep clean) on no evidence at all.
+    seedFixture(censusWeights: 'lib/a.dart 5\nlib/c.dart 5\n');
+    final r = runRatchet();
+    expect(r.exitCode, 0, reason: combined(r));
+    expect(combined(r), contains('no promotable batch'));
+    expect(
+      read('mutation-scope-exempt.txt'),
+      contains('lib/b.dart'),
+      reason: 'an unmeasured file stays a declared to-do',
     );
   });
 }
