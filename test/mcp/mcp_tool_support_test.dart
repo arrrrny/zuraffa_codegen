@@ -16,14 +16,24 @@ void main() {
     });
 
     test('requiredString rejects a missing, blank or non-string value', () {
-      for (final map in <Map<String, Object?>>[
-        const {},
-        {'name': '  '},
-        {'name': 7},
-      ]) {
+      for (final (map, key, invalid)
+          in <(Map<String, Object?>, String, Object?)>[
+            (const {}, 'name', null),
+            ({'name': ' '}, 'name', ' '),
+            ({'title': 7}, 'title', 7),
+          ]) {
         expect(
-          () => McpToolArguments.requiredString(map, 'name'),
-          throwsA(isA<ArgumentError>()),
+          () => McpToolArguments.requiredString(map, key),
+          throwsA(
+            isA<ArgumentError>()
+                .having((error) => error.name, 'name', key)
+                .having(
+                  (error) => error.message,
+                  'message',
+                  '"$key" must be a non-empty string',
+                )
+                .having((error) => error.invalidValue, 'invalidValue', invalid),
+          ),
         );
       }
     });
@@ -52,6 +62,27 @@ void main() {
       );
     });
 
+    test(
+      'optionalString names the key and the message on a non-string value',
+      () {
+        expect(
+          () => McpToolArguments.optionalString({'x': 1}, 'x'),
+          throwsA(
+            isA<ArgumentError>()
+                .having((error) => error.name, 'name', 'x')
+                .having(
+                  (error) => error.message,
+                  'message',
+                  '"x" must be a string',
+                )
+                .having((error) => error.invalidValue, 'invalidValue', 1),
+          ),
+        );
+      },
+    );
+
+    // #929: the boolean accessor names the key and the message the same way the
+    // string one does, and reports the offending value.
     test(
       'optionalBool names the key and the message on a non-boolean value',
       () {

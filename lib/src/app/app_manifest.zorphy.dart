@@ -47,6 +47,9 @@ final class AppTaskSpec implements ZorphyValueBase, ZorphyBoundedWireEncodable {
 
   static const AppTaskSpecLenses lenses = AppTaskSpecLenses();
 
+  static const ZorphyValueDescriptor<AppTaskSpec> descriptor =
+      _AppTaskSpecDescriptor._();
+
   static const String namePointer = '/name';
 
   static const String useCasePointer = '/useCase';
@@ -402,6 +405,9 @@ final class AppReactionSpec
   final List<String> retryKey;
 
   static const AppReactionSpecLenses lenses = AppReactionSpecLenses();
+
+  static const ZorphyValueDescriptor<AppReactionSpec> descriptor =
+      _AppReactionSpecDescriptor._();
 
   static const String onPointer = '/on';
 
@@ -812,6 +818,9 @@ final class AppRouteSpec
   final String path;
 
   static const AppRouteSpecLenses lenses = AppRouteSpecLenses();
+
+  static const ZorphyValueDescriptor<AppRouteSpec> descriptor =
+      _AppRouteSpecDescriptor._();
 
   static const String namePointer = '/name';
 
@@ -1539,4 +1548,189 @@ abstract final class AppRouteSpecFields {
 
   static AppRouteSpec _setPath(AppRouteSpec root, String value) =>
       root.copyWith(path: value);
+}
+
+/// The reflection-free value descriptor for [AppTaskSpec] (arrrrny/zorphy#1167).
+final class _AppTaskSpecDescriptor
+    implements ZorphyValueDescriptor<AppTaskSpec> {
+  const _AppTaskSpecDescriptor._();
+
+  String get typeName {
+    return 'AppTaskSpec';
+  }
+
+  List<Field<AppTaskSpec, Object?>> get fields {
+    return [
+      Field<AppTaskSpec, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      ),
+      Field<AppTaskSpec, Object?>(
+        'useCase',
+        (entity) => entity.useCase,
+        (entity, value) => entity.copyWith(useCase: value as String),
+      ),
+      Field<AppTaskSpec, Object?>(
+        'importUri',
+        (entity) => entity.importUri,
+        (entity, value) => entity.copyWith(importUri: value as String),
+      ),
+      Field<AppTaskSpec, Object?>(
+        'fieldName',
+        (entity) => entity.fieldName,
+        (entity, value) => entity.copyWith(fieldName: value as String?),
+      ),
+      Field<AppTaskSpec, Object?>(
+        'constructorArgs',
+        (entity) => entity.constructorArgs,
+        (entity, value) =>
+            entity.copyWith(constructorArgs: value as Map<String, String>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(AppTaskSpec entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<AppTaskSpec> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return AppTaskSpec.fromWire(raw, mode: mode);
+  }
+
+  Field<AppTaskSpec, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [AppReactionSpec] (arrrrny/zorphy#1167).
+final class _AppReactionSpecDescriptor
+    implements ZorphyValueDescriptor<AppReactionSpec> {
+  const _AppReactionSpecDescriptor._();
+
+  String get typeName {
+    return 'AppReactionSpec';
+  }
+
+  List<Field<AppReactionSpec, Object?>> get fields {
+    return [
+      Field<AppReactionSpec, Object?>(
+        'on',
+        (entity) => entity.on,
+        (entity, value) => entity.copyWith(on: value as String),
+      ),
+      Field<AppReactionSpec, Object?>(
+        'output',
+        (entity) => entity.output,
+        (entity, value) => entity.copyWith(output: value as String),
+      ),
+      Field<AppReactionSpec, Object?>(
+        'reactionId',
+        (entity) => entity.reactionId,
+        (entity, value) => entity.copyWith(reactionId: value as String),
+      ),
+      Field<AppReactionSpec, Object?>(
+        'intent',
+        (entity) => entity.intent,
+        (entity, value) => entity.copyWith(intent: value as String),
+      ),
+      Field<AppReactionSpec, Object?>(
+        'importUri',
+        (entity) => entity.importUri,
+        (entity, value) => entity.copyWith(importUri: value as String),
+      ),
+      Field<AppReactionSpec, Object?>(
+        'arguments',
+        (entity) => entity.arguments,
+        (entity, value) =>
+            entity.copyWith(arguments: value as Map<String, String>),
+      ),
+      Field<AppReactionSpec, Object?>(
+        'maxDepth',
+        (entity) => entity.maxDepth,
+        (entity, value) => entity.copyWith(maxDepth: value as int?),
+      ),
+      Field<AppReactionSpec, Object?>(
+        'retryKey',
+        (entity) => entity.retryKey,
+        (entity, value) => entity.copyWith(retryKey: value as List<String>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(AppReactionSpec entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<AppReactionSpec> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return AppReactionSpec.fromWire(raw, mode: mode);
+  }
+
+  Field<AppReactionSpec, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [AppRouteSpec] (arrrrny/zorphy#1167).
+final class _AppRouteSpecDescriptor
+    implements ZorphyValueDescriptor<AppRouteSpec> {
+  const _AppRouteSpecDescriptor._();
+
+  String get typeName {
+    return 'AppRouteSpec';
+  }
+
+  List<Field<AppRouteSpec, Object?>> get fields {
+    return [
+      Field<AppRouteSpec, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      ),
+      Field<AppRouteSpec, Object?>(
+        'path',
+        (entity) => entity.path,
+        (entity, value) => entity.copyWith(path: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(AppRouteSpec entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<AppRouteSpec> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return AppRouteSpec.fromWire(raw, mode: mode);
+  }
+
+  Field<AppRouteSpec, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

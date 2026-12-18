@@ -10,10 +10,12 @@ import '../../core/builder/factories/store_binding_factory.dart';
 import '../../core/builder/shared/entity_key.dart';
 import '../../core/builder/shared/naming.dart';
 import '../../core/builder/shared/spec_library.dart';
+import '../../core/errors/zfa_misuse_error.dart';
 import '../../core/generation/generation_context.dart';
 import '../../core/plugin_system/capability.dart';
 import '../../core/plugin_system/plugin_interface.dart';
 import '../../core/transaction/file_operation.dart';
+import '../../make/type_library_resolver.dart';
 import '../emitter_support.dart';
 
 /// Emits abstract repository contracts and their store bindings.
@@ -26,12 +28,18 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
   /// wraps every write through the outbox. Naming a [persistence] implies
   /// [store]: the registration reuses the adapter the store-bound data source
   /// is built over.
+  ///
+  /// [root] is the project directory whose package graph resolves the
+  /// entity and principal-key imports (zuraffa_codegen#944). Without it the
+  /// emitters keep the package-local relative imports they have always
+  /// written.
   RepositoryPlugin({
     required this.entities,
     this.store = false,
     this.persistence,
     this.sync = false,
     this.key = const EntityKey.scalar(),
+    this.root,
   });
 
   /// The entity type names to emit repositories for.
@@ -54,6 +62,10 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
   /// `<Entity>OutboxCodec` implement `ZfaOutboxCodec<Entity, K>`.
   final EntityKey key;
 
+  /// The project root whose package graph the imports resolve through, or
+  /// `null` when no graph is available.
+  final String? root;
+
   @override
   String get id => 'repository';
 
@@ -70,9 +82,17 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
   Future<GenerationPlan> plan(GenerationContext context) async {
     final mechanism = persistence;
     final storeBound = store || mechanism != null;
+    final rootPackage = GenerationContext.packageNameOf(context.pubspec);
+    final imports = await _importsByEntity();
     final operations = <FileOperation>[
       for (final entity in entities)
-        ..._operations(entity, mechanism, storeBound),
+        ..._operations(
+          entity,
+          mechanism,
+          storeBound,
+          imports[entity] ?? _EntityImports.unresolved(entity),
+          rootPackage,
+        ),
     ];
     return GenerationPlan(operations: operations);
   }
@@ -82,13 +102,23 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
     String entity,
     StorePersistence? mechanism,
     bool storeBound,
+    _EntityImports imports,
+    String? rootPackage,
   ) sync* {
     final path = snakeCase(entity);
     yield generatedFile(
       path: 'lib/src/domain/repositories/${path}_repository.dart',
       spec: Library(
         (b) => b
-          ..directives.add(Directive.import('../entities/$path/$path.dart'))
+          ..directives.addAll([
+            Directive.import(
+              imports.entityDirective(
+                '../entities/$path/$path.dart',
+                rootPackage: rootPackage,
+              ),
+            ),
+            ..._directives(imports.keyTypeDirectives()),
+          ])
           ..body.add(RepositoryFactory.repositoryInterface(entity, key: key)),
       ),
     );
@@ -100,13 +130,23 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
           ..directives.addAll([
             Directive.import('dart:async'),
             Directive.import(SpecUrls.zuraffaCore),
-            Directive.import('../../domain/entities/$path/$path.dart'),
+            Directive.import(
+              imports.entityDirective(
+                '../../domain/entities/$path/$path.dart',
+                rootPackage: rootPackage,
+              ),
+            ),
             Directive.import(
               '../../domain/repositories/${path}_repository.dart',
             ),
+            ..._directives(imports.keyTypeDirectives()),
           ])
           ..body.add(
-            StoreBindingFactory.dataSource(entity, sync: sync, key: key),
+            const StoreBindingFactory().dataSource(
+              entity,
+              sync: sync,
+              key: key,
+            ),
           ),
       ),
     );
@@ -118,9 +158,15 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
             ..directives.addAll([
               Directive.import(SpecUrls.zorphyAnnotation),
               Directive.import(SpecUrls.zuraffaCore),
-              Directive.import('../domain/entities/$path/$path.dart'),
+              Directive.import(
+                imports.entityDirective(
+                  '../domain/entities/$path/$path.dart',
+                  rootPackage: rootPackage,
+                ),
+              ),
+              ..._directives(imports.keyTypeDirectives()),
             ])
-            ..body.add(StoreBindingFactory.outboxCodec(entity, key)),
+            ..body.add(const StoreBindingFactory().outboxCodec(entity, key)),
         ),
       );
     }
@@ -134,11 +180,18 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
               SpecUrls.zuraffa,
               show: ['ZfaContainer', ..._facadeShows(mechanism, sync)],
             ),
-            Directive.import('../domain/entities/$path/$path.dart'),
+            Directive.import(
+              imports.entityDirective(
+                '../domain/entities/$path/$path.dart',
+                rootPackage: rootPackage,
+              ),
+            ),
             if (sync) Directive.import('../sync/${path}_outbox_codec.dart'),
+            // The registration names the key type only on the sync axis.
+            if (sync) ..._directives(imports.keyTypeDirectives()),
           ])
           ..body.add(
-            StoreBindingFactory.registration(
+            const StoreBindingFactory().registration(
               entity,
               mechanism,
               sync: sync,
@@ -147,6 +200,70 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
           ),
       ),
     );
+  }
+
+  /// One import directive per URI, in the given (sorted) order.
+  static Iterable<Directive> _directives(List<String> uris) => [
+    for (final uri in uris) Directive.import(uri),
+  ];
+
+  /// Resolves each entity's referenced names through the app's package graph.
+  ///
+  /// The entity, its generated patch (and key record), and every type the
+  /// principal key names are what the emitted files reference; resolving them
+  /// together means a dependency-hosted entity gets its owning package import
+  /// instead of a path under the app's own `lib/` (zuraffa_codegen#944).
+  Future<Map<String, _EntityImports>> _importsByEntity() async {
+    final projectRoot = root;
+    if (projectRoot == null) {
+      return {
+        for (final entity in entities)
+          entity: _EntityImports.unresolved(entity),
+      };
+    }
+    final keyTypeNames = _typeIdentifiers(key.type);
+    final requested = <String>{
+      for (final entity in entities) ...[
+        entity,
+        '${entity}Patch',
+        if (key.composite) '${entity}Key',
+        ...keyTypeNames,
+      ],
+    };
+    final resolution = await TypeLibraryResolver(root: projectRoot)
+        .resolve(requested);
+    for (final entry in resolution.ambiguous.entries) {
+      throw ZfaMisuseError(
+        '"${entry.key}" is declared by ${entry.value.length} libraries in '
+        'the app package graph: ${entry.value.join(', ')}',
+        fixHint:
+            'keep one declaration of "${entry.key}" reachable from the app, '
+            'or alias the import you mean',
+      );
+    }
+    return {
+      for (final entity in entities)
+        entity: _EntityImports(
+          entity: entity,
+          imports: resolution.imports,
+          keyTypeNames: keyTypeNames,
+        ),
+    };
+  }
+
+  static final RegExp _typeName = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
+
+  /// The type identifiers [type] names (`ZfaMoney?`, `Map<String, Money>`).
+  static Set<String> _typeIdentifiers(String type) => {
+    for (final match in _typeName.allMatches(type))
+      if (_isTypeName(match.group(0)!)) match.group(0)!,
+  };
+
+  /// Whether [name] is a type identifier: Dart type names are capitalized,
+  /// so `int`, `bool` and `dynamic` never enter the resolution request.
+  static bool _isTypeName(String name) {
+    final code = name.codeUnitAt(0);
+    return code >= 0x41 && code <= 0x5A;
   }
 
   /// The `package:zuraffa` symbols the registration reaches besides
@@ -168,4 +285,60 @@ class RepositoryPlugin extends ZuraffaCodegenPlugin {
 
   String _dataSourcePath(String path) =>
       'lib/src/data/datasources/store_${path}_data_source.dart';
+}
+
+/// The import URIs one entity's emitted files need, resolved through the app's
+/// package graph (zuraffa_codegen#944).
+///
+/// A type a dependency package declares resolves to that package's URI. A type
+/// the app's own package declares keeps the package-local relative import the
+/// emitters have always written, so the app's own layout is unchanged.
+final class _EntityImports {
+  /// Creates the imports for [entity] from the graph [imports] and the type
+  /// names its principal key references.
+  const _EntityImports({
+    required this.entity,
+    required this.imports,
+    required this.keyTypeNames,
+  });
+
+  /// The imports when no package graph was available: every directive keeps
+  /// its package-local relative form.
+  const _EntityImports.unresolved(this.entity)
+    : imports = const <String, String>{},
+      keyTypeNames = const <String>{};
+
+  /// The entity type this slice is emitted for.
+  final String entity;
+
+  /// Type name -> the import URI whose library declares it.
+  final Map<String, String> imports;
+
+  /// The type names the principal key's Dart type references.
+  final Set<String> keyTypeNames;
+
+  /// The entity import for a library that would otherwise write [local].
+  String entityDirective(String local, {required String? rootPackage}) {
+    final uri = imports[entity];
+    // A resolved URI is always a valid package import, so it is the right
+    // answer even when the app's own package cannot be named: only an
+    // unresolved entity falls back to the package-local relative path
+    // (zuraffa_codegen#944 review).
+    if (uri == null) return local;
+    if (rootPackage == null) return uri;
+    return uri.startsWith('package:$rootPackage/') ? local : uri;
+  }
+
+  /// The extra imports the principal-key type needs in a library.
+  ///
+  /// The entity's own library already carries `<Entity>Key` and the generated
+  /// patch, so a URI equal to the entity's is skipped.
+  List<String> keyTypeDirectives() {
+    final entityUri = imports[entity];
+    final uris = <String>{
+      for (final name in keyTypeNames)
+        if (imports[name] case final uri? when uri != entityUri) uri,
+    };
+    return uris.toList()..sort();
+  }
 }

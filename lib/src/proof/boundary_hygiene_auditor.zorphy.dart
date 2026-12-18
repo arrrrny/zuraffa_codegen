@@ -39,6 +39,9 @@ final class BoundaryViolation
 
   static const BoundaryViolationLenses lenses = BoundaryViolationLenses();
 
+  static const ZorphyValueDescriptor<BoundaryViolation> descriptor =
+      _BoundaryViolationDescriptor._();
+
   static const String rulePointer = '/rule';
 
   static const String pathPointer = '/path';
@@ -496,4 +499,65 @@ abstract final class BoundaryViolationFields {
 
   static BoundaryViolation _setColumn(BoundaryViolation root, int value) =>
       root.copyWith(column: value);
+}
+
+/// The reflection-free value descriptor for [BoundaryViolation] (arrrrny/zorphy#1167).
+final class _BoundaryViolationDescriptor
+    implements ZorphyValueDescriptor<BoundaryViolation> {
+  const _BoundaryViolationDescriptor._();
+
+  String get typeName {
+    return 'BoundaryViolation';
+  }
+
+  List<Field<BoundaryViolation, Object?>> get fields {
+    return [
+      Field<BoundaryViolation, Object?>(
+        'rule',
+        (entity) => entity.rule,
+        (entity, value) => entity.copyWith(rule: value as BoundaryRule),
+      ),
+      Field<BoundaryViolation, Object?>(
+        'path',
+        (entity) => entity.path,
+        (entity, value) => entity.copyWith(path: value as String),
+      ),
+      Field<BoundaryViolation, Object?>(
+        'message',
+        (entity) => entity.message,
+        (entity, value) => entity.copyWith(message: value as String),
+      ),
+      Field<BoundaryViolation, Object?>(
+        'line',
+        (entity) => entity.line,
+        (entity, value) => entity.copyWith(line: value as int),
+      ),
+      Field<BoundaryViolation, Object?>(
+        'column',
+        (entity) => entity.column,
+        (entity, value) => entity.copyWith(column: value as int),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(BoundaryViolation entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<BoundaryViolation> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return BoundaryViolation.fromWire(raw, mode: mode);
+  }
+
+  Field<BoundaryViolation, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

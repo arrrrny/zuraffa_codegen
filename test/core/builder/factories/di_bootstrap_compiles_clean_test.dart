@@ -477,30 +477,29 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
 
   /// The bootstrap under test: one durable use case with an injected
   /// dependency and one supervised intent.
-  final bootstrap = const DiBootstrapFactory().emitBootstrap(
-    const DiBootstrapSpec(
-      durableUseCases: <DurableUseCaseBindingSpec>[
-        DurableUseCaseBindingSpec(
-          useCaseName: 'OrderCheckout',
-          fieldName: 'orderCheckout',
-          importUri: 'checkout_usecase.g.dart',
-          constructorArgs: <String, String>{'inventoryService': 'inventory'},
-        ),
-      ],
-      supervisedIntents: <SupervisedIntentBindingSpec>[
-        SupervisedIntentBindingSpec(
-          intentName: 'SyncCatalogIntent',
-          intentType: 'SyncCatalogIntent',
-          outputType: 'int',
-          useCaseParamName: 'syncCatalogUseCase',
-          useCaseType: 'ZfaUseCase<SyncCatalogIntent, int>',
-          importUris: <String>['support.dart'],
-        ),
-      ],
-      externalDependencies: <String, String>{'inventory': 'InventoryService'},
-      extraImports: <String>['support.dart'],
-    ),
+  const bootstrapSpec = DiBootstrapSpec(
+    durableUseCases: <DurableUseCaseBindingSpec>[
+      DurableUseCaseBindingSpec(
+        useCaseName: 'OrderCheckout',
+        fieldName: 'orderCheckout',
+        importUri: 'checkout_usecase.g.dart',
+        constructorArgs: <String, String>{'inventoryService': 'inventory'},
+      ),
+    ],
+    supervisedIntents: <SupervisedIntentBindingSpec>[
+      SupervisedIntentBindingSpec(
+        intentName: 'SyncCatalogIntent',
+        intentType: 'SyncCatalogIntent',
+        outputType: 'int',
+        useCaseParamName: 'syncCatalogUseCase',
+        useCaseType: 'ZfaUseCase<SyncCatalogIntent, int>',
+        importUris: <String>['support.dart'],
+      ),
+    ],
+    externalDependencies: <String, String>{'inventory': 'InventoryService'},
+    extraImports: <String>['support.dart'],
   );
+  final bootstrap = const DiBootstrapFactory().emitBootstrap(bootstrapSpec);
 
   /// The emitted artifacts a real application receives beside its bootstrap:
   /// the durable use case and both file-backed storage backends.
@@ -524,6 +523,28 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
     'the emitted bootstrap analyzes clean against real zuraffa_core',
     () async {
       await analyzeEmitted(emittedPackageFiles());
+    },
+  );
+
+  test(
+    'an in-memory-only emission analyzes clean: no unused dart:io',
+    () async {
+      // `durableBackends: {}` is the emission of an in-memory-only selection
+      // (`persistenceMechanisms: [PersistenceMechanism.inMemory]`, or an
+      // in-memory-only `zfa self-host`): no file-backed storage wiring, so the
+      // bootstrap must not import `dart:io` (an unused import fails the
+      // analyzer at --fatal-infos).
+      final source = const DiBootstrapFactory().emitBootstrap(
+        bootstrapSpec.copyWith(
+          durableBackends: const <DurableStorageBackend>{},
+        ),
+      );
+      expect(source, isNot(contains("import 'dart:io'")));
+      await analyzeEmitted(<String, String>{
+        'lib/support.dart': fixtureSupport,
+        'lib/checkout_usecase.g.dart': useCase,
+        'lib/bootstrap.g.dart': source,
+      });
     },
   );
 

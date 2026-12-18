@@ -173,7 +173,7 @@ void main() {
       expect(pinFor('^3.8.0'), packageZorphyAnnotationConstraint);
       // A kernel pin that only partially overlaps the floor emits the
       // intersection: never below the floor, never contradicting the kernel.
-      expect(pinFor('>=3.9.0 <3.10.0'), '>=3.9.5 <3.10.0');
+      expect(pinFor('>=3.9.0 <3.10.0'), '>=3.9.6 <3.10.0');
       // A kernel pin the floor cannot satisfy, or one stricter than it, is
       // kept verbatim: the facade never contradicts its own kernel.
       expect(pinFor('^4.0.0'), '^4.0.0');
@@ -340,7 +340,15 @@ void main() {
 
       List<String> capabilityFiles(Manifest m) =>
           emitMap(m).keys
-              .where((path) => path.contains('/capabilities/'))
+              // The process-owner provider is a DI dependency, not a
+              // capability-list artifact: the bootstrap leases under its
+              // identity (#877), so it is excluded from the manifest-driven
+              // set and asserted separately below.
+              .where(
+                (path) =>
+                    path.contains('/capabilities/') &&
+                    !path.endsWith('process_idempotency_owner_provider.dart'),
+              )
               .toList()
             ..sort();
 
@@ -352,6 +360,15 @@ void main() {
         capabilityFiles(noCapabilities),
         isEmpty,
         reason: 'declaring nothing emits no capability provider at all',
+      );
+      // ...except the process-owner provider the bootstrap imports: it is a
+      // DI dependency, present in every emission (#877).
+      expect(
+        emitMap(noCapabilities).keys,
+        contains(
+          'lib/src/capabilities/process_idempotency_owner_provider.dart',
+        ),
+        reason: 'the bootstrap leases under it, so it is always emitted',
       );
 
       // Surface and bridges stay out of `zuraffa` emission and out of the barrel.
@@ -497,6 +514,12 @@ final class SystemClockProvider implements ClockService {
           anyOf(
             startsWith('lib/src/di/'),
             startsWith('lib/src/infrastructure/durable/'),
+            // The bootstrap leases under this capability's identity, so the
+            // DI axis carries its provider even when the capability axis is
+            // unselected (#877).
+            equals(
+              'lib/src/capabilities/process_idempotency_owner_provider.dart',
+            ),
           ),
         ),
       );
@@ -551,6 +574,28 @@ final class SystemClockProvider implements ClockService {
         );
       },
     );
+
+    test('the boot identity has ONE source: only the process-owner provider '
+        'reads procfs or sysctl', () {
+      final files = emitMap(manifest);
+      final readers = <String>[
+        for (final entry in files.entries)
+          if (entry.key.startsWith('lib/') &&
+              (entry.value.contains('/proc/sys/kernel/random/boot_id') ||
+                  entry.value.contains('kern.bootsessionuuid')))
+            entry.key,
+      ];
+
+      expect(
+        readers,
+        <String>[
+          'lib/src/capabilities/process_idempotency_owner_provider.dart',
+        ],
+        reason:
+            'the bootstrap must lease under the capability\'s identity, '
+            'never re-derive a boot id of its own (#877)',
+      );
+    });
 
     test('golden: the full emission is its exact file set plus the shared files', () {
       // The checked-in golden pins "no `--axes` is byte-identical to the

@@ -286,6 +286,37 @@ void main() {
       expect(caught, contains('failure: failure'));
     });
 
+    test('dispose releases the owned state signal', () {
+      final source = ControllerPlugin().emitController(feature);
+
+      // An empty dispose leaves the signal, its subscriber set and every
+      // subscription reachable for as long as the controller is (a DI
+      // singleton, a retained route) — the leak arrrrny/zuraffa_codegen#868
+      // tracked and arrrrny/zuraffa_core#390 unblocked. The flag is set
+      // before the signal dies so a racing dispatch sees it.
+      expect(
+        source,
+        matches(
+          RegExp(
+            r'@override\s+void dispose\(\) \{\s*_disposed = true;\s*'
+            r'_state\.dispose\(\);\s*\}',
+          ),
+        ),
+      );
+    });
+
+    test('a disposed controller never touches its dead signal', () {
+      final source = ControllerPlugin().emitController(feature);
+
+      // `dispose()` kills `_state`, so a later dispatch must answer the
+      // kernel's typed failure instead of throwing a raw `StateError`, and
+      // the patch an in-flight dispatch resumes into must be skipped.
+      expect(source, contains('bool _disposed = false;'));
+      expect(source, contains('if (_disposed) return;'));
+      expect(source, contains('AppFailure.policyDenied('));
+      expect(source, contains("code: 'controller.disposed'"));
+    });
+
     test('is deterministic', () {
       expect(
         ControllerPlugin().emitController(feature),

@@ -40,6 +40,9 @@ final class CheckOutcome
 
   static const CheckOutcomeLenses lenses = CheckOutcomeLenses();
 
+  static const ZorphyValueDescriptor<CheckOutcome> descriptor =
+      _CheckOutcomeDescriptor._();
+
   static const String okPointer = '/ok';
 
   static const String reportPointer = '/report';
@@ -377,4 +380,55 @@ abstract final class CheckOutcomeFields {
 
   static CheckOutcome _setSandboxPath(CheckOutcome root, String? value) =>
       root.copyWith(sandboxPath: value);
+}
+
+/// The reflection-free value descriptor for [CheckOutcome] (arrrrny/zorphy#1167).
+final class _CheckOutcomeDescriptor
+    implements ZorphyValueDescriptor<CheckOutcome> {
+  const _CheckOutcomeDescriptor._();
+
+  String get typeName {
+    return 'CheckOutcome';
+  }
+
+  List<Field<CheckOutcome, Object?>> get fields {
+    return [
+      Field<CheckOutcome, Object?>(
+        'ok',
+        (entity) => entity.ok,
+        (entity, value) => entity.copyWith(ok: value as bool),
+      ),
+      Field<CheckOutcome, Object?>(
+        'report',
+        (entity) => entity.report,
+        (entity, value) => entity.copyWith(report: value as String),
+      ),
+      Field<CheckOutcome, Object?>(
+        'sandboxPath',
+        (entity) => entity.sandboxPath,
+        (entity, value) => entity.copyWith(sandboxPath: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(CheckOutcome entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<CheckOutcome> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return CheckOutcome.fromWire(raw, mode: mode);
+  }
+
+  Field<CheckOutcome, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

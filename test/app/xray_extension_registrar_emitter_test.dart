@@ -34,6 +34,13 @@ void main() {
         reason: 'no registration may escape the assert closure',
       );
       expect(span, contains('_extensionsRegistered = true;'));
+      expect(
+        span,
+        contains('if (!_extensionsRegistered) {'),
+        reason:
+            'the registration must be guarded: the VM keeps one handler '
+            'per extension and a second registration throws',
+      );
     });
 
     test('uninstall releases the stream subscriptions and the state', () {

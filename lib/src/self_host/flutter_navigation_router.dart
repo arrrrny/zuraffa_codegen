@@ -295,10 +295,16 @@ Constructor _routerDelegateConstructor(
       const Code('_navigatorKey = navigatorKey ?? GlobalKey<NavigatorState>()'),
       const Code('_deepLinks = ZfaDeepLinkBuffer(homePath: homePath)'),
     ])
-    ..body = const Code(
-      '_stack.add(_resolve(initialLocation ?? homePath));\n'
-      'refreshListenable?.addListener(_replayDeepLinks);',
-    )
+    ..body = Block.of([
+      refer('_stack').property('add').call([
+        refer('_resolve')
+            .call([refer('initialLocation').ifNullThen(refer('homePath'))]),
+      ]).statement,
+      refer('refreshListenable')
+          .nullSafeProperty('addListener')
+          .call([refer('_replayDeepLinks')])
+          .statement,
+    ])
     ..docs.addAll(['/// Creates the delegate.']),
 );
 

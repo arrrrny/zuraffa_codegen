@@ -2,6 +2,14 @@
 
 ### Added
 
+- **A use-case phase maps intent fields onto its callee's parameters**
+  (zuraffa_codegen#947): a `phases[]` `arguments` entry may be a
+  `{from: <expression>, to: <parameter>}` mapping beside a bare expression.
+  A generated `*Repository` method orders the mapped arguments by its own
+  contract and refuses an unknown, duplicated or missing parameter, so
+  `{from: intent.id, to: id}` on `getById` emits
+  `repository.getById(intent.id, ctx)`. Any other callee keeps the declared
+  order, since its parameter list is not known to the generator.
 - **`zfa audit`** (zuraffa_codegen#868): the canonical app gate. It runs the
   `zfa doctor` checks (proof chain, three-layer skew, v7 migration scan, CI
   health) and, with `--app <path>`, the consumer-application
@@ -18,6 +26,20 @@
   `xray_test_fixtures.dart`, `xray_wire_helpers.dart`), each under the
   600-line module-size ceiling and each with its own paired suite. The
   emitted X-Ray seam, test client and E2E suite are byte-identical.
+- **Generated controllers dispose their state signal** (zuraffa_codegen#868):
+  the controller emitter's `dispose()` calls `_state.dispose()` instead of
+  leaving an empty body, so a controller's `ZfaSignal` reverse-detaches its
+  subscribers, clears its subscriber set and leaves its owner's bookkeeping.
+  `ZfaSignal.dispose()` landed in `zuraffa_core` 8.0.0-dev.47
+  (arrrrny/zuraffa_core#390), the floor this package declares. The controller
+  compiles-clean gate proves the release at runtime with
+  `ZfaSignalLeakDetector`, keeping the controller reachable while a
+  throwaway subscriber is dropped.
+
+## [8.0.0-dev.47] - 2026-12-17
+
+### Changed
+- **The zorphy floor moves to `^3.9.6` and the kernel floor to `^8.0.0-dev.47`.** zorphy 3.9.6 splits the descriptor surface into `ZorphyTypeDescriptor` (shared wire half) and the identity-free `ZorphyValueDescriptor` family seam (#1167); `zuraffa_core` 8.0.0-dev.47 carries the same floor.
 
 ## [8.0.0-dev.46] - 2026-12-17
 

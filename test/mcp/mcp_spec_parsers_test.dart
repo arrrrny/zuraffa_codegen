@@ -53,6 +53,26 @@ void main() {
       );
     });
 
+    test('rejects a non-integer taskVersion naming the argument', () {
+      expect(
+        () => McpSpecParsers.useCaseSpec({
+          'name': 'OrderCheckout',
+          'inputType': 'OrderInput',
+          'outputType': 'OrderReceipt',
+          'taskVersion': '3',
+        }),
+        throwsA(
+          isA<ArgumentError>()
+              .having((error) => error.name, 'name', 'taskVersion')
+              .having(
+                (error) => error.message,
+                'message',
+                '"taskVersion" must be an integer',
+              ),
+        ),
+      );
+    });
+
     test('rejects a mistyped phases argument', () {
       expect(
         () => McpSpecParsers.useCaseSpec({
@@ -68,6 +88,26 @@ void main() {
                 (error) => error.message,
                 'message',
                 '"phases" must be an array of phase objects',
+              ),
+        ),
+      );
+    });
+
+    test('rejects a mistyped dependencies argument, naming it', () {
+      expect(
+        () => McpSpecParsers.useCaseSpec({
+          'name': 'OrderCheckout',
+          'inputType': 'OrderInput',
+          'outputType': 'OrderReceipt',
+          'dependencies': 'nope',
+        }),
+        throwsA(
+          isA<ArgumentError>()
+              .having((error) => error.name, 'name', 'dependencies')
+              .having(
+                (error) => error.message,
+                'message',
+                '"dependencies" must be an array of dependency objects',
               ),
         ),
       );

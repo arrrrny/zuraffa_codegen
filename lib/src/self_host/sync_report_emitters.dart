@@ -235,13 +235,20 @@ extension SyncReportEmitters on SyncFactory {
             ..type = MethodType.getter
             ..returns = refer('int')
             ..docs.add('/// Total merged patches that reached the remote.')
-            ..body = Code(
-              'var total = 0;\n'
-              'for (final entry in entries.values) {\n'
-              '  total += entry.delivered;\n'
-              '}\n'
-              'return total;',
-            ),
+            ..body = Block.of([
+              declareVar('total').assign(literal(0)).statement,
+              ForInLoop(
+                (f) => f
+                  ..variable = declareFinal('entry')
+                  ..object = refer('entries').property('values')
+                  ..body = Block.of([
+                    refer('total')
+                        .addAssign(refer('entry').property('delivered'))
+                        .statement,
+                  ]),
+              ),
+              refer('total').returned.statement,
+            ]),
         ),
         Method(
           (m) => m

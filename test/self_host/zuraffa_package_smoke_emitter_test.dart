@@ -1,0 +1,64 @@
+import 'package:test/test.dart';
+
+import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
+import 'package:zuraffa_codegen/src/self_host/self_host_axes.dart';
+import 'package:zuraffa_codegen/src/self_host/zuraffa_package_emitter.dart';
+
+/// Pairing test for the emitted smoke test (AGENTS.md rule 11): the probes it
+/// carries are decided by the axis selection and the kernel version, so both
+/// decisions are asserted here.
+void main() {
+  const manifest = Manifest(
+    coreVersion: '8.0.0-dev.45',
+    publicSurface: ['Result'],
+    capabilities: [CapabilityDescriptor(name: 'clock')],
+    bridges: [],
+  );
+
+  String smoke(Manifest m, Set<SelfHostAxis> axes) => ZuraffaPackageEmitter()
+      .emit(m, axes: axes)
+      .firstWhere((operation) => operation.path == 'test/smoke_test.dart')
+      .content!;
+
+  test('the smoke test asserts the curated core surface', () {
+    final source = smoke(manifest, {SelfHostAxis.runtime});
+    expect(
+      source,
+      contains("test('the facade exposes the curated core surface'"),
+    );
+    expect(source, contains('expect(ZfaContext.root(), isA<ZfaContext>());'));
+  });
+
+  test('a capability provider is probed only when its axis is selected', () {
+    expect(
+      smoke(manifest, {SelfHostAxis.capability}),
+      contains('expect(const SystemClockProvider().now(), isA<DateTime>());'),
+    );
+    expect(
+      smoke(manifest, {SelfHostAxis.persistence}),
+      isNot(contains('SystemClockProvider')),
+    );
+  });
+
+  test('the durable acceptance follows the testing axis of a proof-in-testing kernel', () {
+    final withTesting = smoke(manifest, {SelfHostAxis.testing});
+    expect(
+      withTesting,
+      contains('a durable task killed mid-phase resumes from the journal'),
+    );
+    expect(
+      withTesting,
+      contains("import 'package:zuraffa/zuraffa_testing.dart';"),
+    );
+
+    final withoutTesting = smoke(manifest, {SelfHostAxis.runtime});
+    expect(
+      withoutTesting,
+      isNot(contains('a durable task killed mid-phase resumes')),
+    );
+    expect(
+      withoutTesting,
+      isNot(contains("import 'package:zuraffa/zuraffa_testing.dart';")),
+    );
+  });
+}

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/make/check_sandbox.dart';
@@ -193,6 +194,61 @@ void main() {
       expect(sandboxHasBuildYaml, isTrue);
     },
   );
+
+  test('a sandbox build inherits the project resolution: path deps become '
+      'absolute and overrides are copied (zuraffa_codegen#944)', () async {
+    // `zfa make --check` copies the project pubspec into its sandbox, so a
+    // relative `path:` dependency points inside `.dart_tool/` and pub
+    // answers `No pubspec.yaml found for package …`. The sandbox must
+    // resolve those paths against the PROJECT root, and carry the overrides
+    // that made the project's own resolution work.
+    File('${root.path}/pubspec.yaml').writeAsStringSync(
+      'name: demo\n'
+      'dependencies:\n'
+      '  path: ^1.9.0\n'
+      '  commerce:\n'
+      '    path: ../commerce\n'
+      'dev_dependencies:\n'
+      '  build_runner: ^2.17.1\n',
+    );
+    File('${root.path}/pubspec_overrides.yaml').writeAsStringSync(
+      'dependency_overrides:\n'
+      '  commerce:\n'
+      '    path: ../commerce\n',
+    );
+    File('${root.path}/build.yaml').writeAsStringSync('targets:\n');
+    String? sandboxPubspec;
+    String? sandboxOverrides;
+    final manager = FakeZfaProcessManager(
+      onRun: (_, _, workingDirectory) async {
+        final sandbox = workingDirectory!;
+        sandboxPubspec = File('$sandbox/pubspec.yaml').readAsStringSync();
+        final overrides = File('$sandbox/pubspec_overrides.yaml');
+        sandboxOverrides = overrides.existsSync()
+            ? overrides.readAsStringSync()
+            : null;
+        return const ZfaProcessResult(exitCode: 0);
+      },
+    );
+
+    final outcome = await runCheckSandbox(
+      root: root.path,
+      operations: [
+        FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+      ],
+      processManager: manager,
+    );
+
+    expect(outcome.ok, isTrue);
+    final commerce = p.normalize(p.join(root.path, '..', 'commerce'));
+    expect(sandboxPubspec, contains('path: $commerce'));
+    expect(sandboxOverrides, contains('path: $commerce'));
+    // `path: ^1.9.0` is a version constraint on the `path` package, not a
+    // dependency source: rewriting it as a filesystem path made pub reject
+    // the sandbox pubspec with `Invalid version constraint`.
+    expect(sandboxPubspec, contains('path: ^1.9.0'));
+    expect(sandboxPubspec, isNot(contains('${root.path}/^1.9.0')));
+  });
 
   test('a failed build_runner fails the check with its output', () async {
     File('${root.path}/pubspec.yaml').writeAsStringSync(
