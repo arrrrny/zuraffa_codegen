@@ -1,0 +1,12 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:zuraffa_flutter/zuraffa_flutter.dart';
+
+void main() {
+  test(
+    'ZfaFlightRecorderTrigger is exported from the zuraffa_flutter barrel',
+    () {
+      const Type bridge = ZfaFlightRecorderTrigger;
+      expect(bridge, isNotNull);
+    },
+  );
+}
