@@ -247,11 +247,19 @@ extension _TestingFactoryFaults on TestingFactory {
             ..type = refer('AppFailure'),
         ),
       ])
-      ..body = Code(
-        '_faults'
-        '.putIfAbsent(op, () => <_ArmedFault>[])'
-        '.add(_ArmedFault.failure(failure));',
-      ),
+      ..body = refer('_faults')
+          .property('putIfAbsent')
+          .call([
+            refer('op'),
+            Method(
+              (m) => m
+                ..lambda = true
+                ..body = literalList([], refer('_ArmedFault')).code,
+            ).closure,
+          ])
+          .property('add')
+          .call([refer('_ArmedFault').property('failure').call([refer('failure')])])
+          .statement,
   );
 
   /// Arms [times] failures for the next calls of [op].
@@ -283,15 +291,52 @@ extension _TestingFactoryFaults on TestingFactory {
             ..type = refer('AppFailure'),
         ),
       ])
-      ..body = Code(
-        'if (times < 1) {\n'
-        "  throw ArgumentError.value(times, 'times', 'must be positive');\n"
-        '}\n'
-        'final queue = _faults.putIfAbsent(op, () => <_ArmedFault>[]);\n'
-        'for (var i = 0; i < times; i++) {\n'
-        '  queue.add(_ArmedFault.failure(failure));\n'
-        '}',
-      ),
+      ..body = Block.of([
+        Conditional(
+          (b) => b
+            ..branches.add(
+              Branch(
+                (br) => br
+                  ..condition = Condition.expression(
+                    refer('times').lessThan(literalNum(1)),
+                  )
+                  ..body = refer('ArgumentError')
+                      .property('value')
+                      .call([
+                        refer('times'),
+                        literalString('times'),
+                        literalString('must be positive'),
+                      ])
+                      .thrown
+                      .statement,
+              ),
+            ),
+        ),
+        declareFinal('queue')
+            .assign(
+              refer('_faults')
+                  .property('putIfAbsent')
+                  .call([
+                    refer('op'),
+                    Method(
+                      (m) => m
+                        ..lambda = true
+                        ..body = literalList([], refer('_ArmedFault')).code,
+                    ).closure,
+                  ]),
+            )
+            .statement,
+        ForLoop(
+          (f) => f
+            ..initialize = declareVar('i').assign(literalNum(0))
+            ..condition = refer('i').lessThan(refer('times'))
+            ..advance = refer('i').operatorUnaryPostfixIncrement()
+            ..body = refer('queue')
+                .property('add')
+                .call([refer('_ArmedFault').property('failure').call([refer('failure')])])
+                .statement,
+        ),
+      ]),
   );
 
   /// Delays the next call of [op].
@@ -312,11 +357,19 @@ extension _TestingFactoryFaults on TestingFactory {
             ..type = refer('Duration'),
         ),
       ])
-      ..body = Code(
-        '_faults'
-        '.putIfAbsent(op, () => <_ArmedFault>[])'
-        '.add(_ArmedFault.delay(by));',
-      ),
+      ..body = refer('_faults')
+          .property('putIfAbsent')
+          .call([
+            refer('op'),
+            Method(
+              (m) => m
+                ..lambda = true
+                ..body = literalList([], refer('_ArmedFault')).code,
+            ).closure,
+          ])
+          .property('add')
+          .call([refer('_ArmedFault').property('delay').call([refer('by')])])
+          .statement,
   );
 
   /// Hangs the next call of [op] until [signal] completes.
@@ -337,11 +390,19 @@ extension _TestingFactoryFaults on TestingFactory {
             ..type = refer('Future<void>'),
         ),
       ])
-      ..body = Code(
-        '_faults'
-        '.putIfAbsent(op, () => <_ArmedFault>[])'
-        '.add(_ArmedFault.hang(signal));',
-      ),
+      ..body = refer('_faults')
+          .property('putIfAbsent')
+          .call([
+            refer('op'),
+            Method(
+              (m) => m
+                ..lambda = true
+                ..body = literalList([], refer('_ArmedFault')).code,
+            ).closure,
+          ])
+          .property('add')
+          .call([refer('_ArmedFault').property('hang').call([refer('signal')])])
+          .statement,
   );
 
   /// Forwards the next call of [op] and then fails it.
