@@ -2,7 +2,8 @@
 #
 # Copied verbatim from
 # https://github.com/arrrrny/zuraffa_flutter/blob/master/analysis_options.yaml
-# (refresh: fetch that file, diff, copy on change).
+# (refresh: fetch that file, diff, copy on change; this header is local and
+# survives the copy).
 #
 # The rule set mirrors package:flutter_lints (lints/recommended + the Flutter
 # rules) INLINE instead of `include: package:flutter_lints/flutter.yaml`:
