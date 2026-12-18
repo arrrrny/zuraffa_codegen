@@ -138,10 +138,15 @@ Library _connectivityBanner() {
             'initState',
             returns: refer('void'),
             override: true,
-            body: Code('''
-super.initState();
-_effect = ZfaEffect(this, _onChanged);
-'''),
+            body: Block.of([
+              refer('super').property('initState').call([]).statement,
+              refer('_effect')
+                  .assign(
+                    refer('ZfaEffect')
+                        .newInstance([refer('this'), refer('_onChanged')]),
+                  )
+                  .statement,
+            ]),
           ),
           _method(
             'didUpdateWidget',
@@ -285,10 +290,15 @@ Library _featureFlagBuilder() {
             'initState',
             returns: refer('void'),
             override: true,
-            body: Code('''
-super.initState();
-_effect = ZfaEffect(this, _onChanged);
-'''),
+            body: Block.of([
+              refer('super').property('initState').call([]).statement,
+              refer('_effect')
+                  .assign(
+                    refer('ZfaEffect')
+                        .newInstance([refer('this'), refer('_onChanged')]),
+                  )
+                  .statement,
+            ]),
           ),
           _method(
             'didUpdateWidget',

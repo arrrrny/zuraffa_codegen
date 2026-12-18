@@ -44,12 +44,17 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
               ..type = refer('Map<String, Object?>'),
           ),
         ])
-        ..body = Code(
-          'await _append(collection, <String, Object?>{\n'
-          '  \'key\': key,\n'
-          '  \'row\': row,\n'
-          '});',
-        ),
+        ..body = refer('_append')
+            .call([
+              refer('collection'),
+              literalMap(
+                {'key': refer('key'), 'row': refer('row')},
+                refer('String'),
+                refer('Object?'),
+              ),
+            ])
+            .awaited
+            .statement,
     ),
     Method(
       (m) => m

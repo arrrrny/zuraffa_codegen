@@ -315,14 +315,30 @@ List<Method> navigationPortMethods() {
       '_resolve',
       returns: refer('ZfaRouteState'),
       required: [navParam('location', refer('String'))],
-      body: const Code(
-        'final match = _match(location);\n'
-        'return match?.state ??\n'
-        '    _stateFor(location).copyWith(\n'
-        '      path: Uri.parse(location).path,\n'
-        '      matchedLocation: Uri.parse(location).path,\n'
-        '    );',
-      ),
+      body: Block.of([
+        declareFinal('match')
+            .assign(refer('_match').call([refer('location')]))
+            .statement,
+        refer('match')
+            .nullSafeProperty('state')
+            .ifNullThen(
+              refer('_stateFor')
+                  .call([refer('location')])
+                  .property('copyWith')
+                  .call([], {
+                    'path': refer('Uri')
+                        .property('parse')
+                        .call([refer('location')])
+                        .property('path'),
+                    'matchedLocation': refer('Uri')
+                        .property('parse')
+                        .call([refer('location')])
+                        .property('path'),
+                  }),
+            )
+            .returned
+            .statement,
+      ]),
     ),
     navMethod(
       '_redirect',
@@ -385,25 +401,35 @@ List<Method> navigationPortMethods() {
         navParam('path', refer('String')),
         navParam('values', pathParameters),
       ],
-      body: const Code(
-        'final uri = Uri.parse(location);\n'
-        'return ZfaRouteState(\n'
-        '  location: location,\n'
-        '  path: path,\n'
-        '  matchedLocation: uri.path,\n'
-        '  pathParameters: values,\n'
-        '  queryParameters: uri.queryParameters,\n'
-        ');',
-      ),
+      body: Block.of([
+        declareFinal('uri')
+            .assign(refer('Uri').property('parse').call([refer('location')]))
+            .statement,
+        refer('ZfaRouteState')
+            .newInstance([], {
+              'location': refer('location'),
+              'path': refer('path'),
+              'matchedLocation': refer('uri').property('path'),
+              'pathParameters': refer('values'),
+              'queryParameters': refer('uri').property('queryParameters'),
+            })
+            .returned
+            .statement,
+      ]),
     ),
     navMethod(
       '_commit',
       returns: refer('void'),
       required: [navParam('state', refer('ZfaRouteState'))],
-      body: const Code(
-        '_stack[_stack.length - 1] = state;\n'
-        '_notify();',
-      ),
+      body: Block.of([
+        refer('_stack')
+            .index(
+              refer('_stack').property('length').operatorSubtract(literal(1)),
+            )
+            .assign(refer('state'))
+            .statement,
+        refer('_notify').call([]).statement,
+      ]),
     ),
     navMethod(
       '_selectTab',
