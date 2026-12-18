@@ -77,6 +77,34 @@ void main() {
       expect(diff, isA<XrayDiff>());
       expect(diff.changed.single.after, 'New');
     });
+
+    test(
+      'diff with a malformed tree is a misuse error naming the tree',
+      () async {
+        final handlers = XrayBridgeHandlers(
+          bridge: XrayVmBridge(
+            connection: _FakeVm(
+              () => jsonEncode({
+                'before': {'id': '', 'name': 'Scaffold'},
+                'after': {'id': 'r', 'name': 'New'},
+              }),
+            ),
+          ),
+        );
+
+        expect(
+          handlers.diff(),
+          throwsA(
+            isA<ZfaMisuseError>().having(
+              (error) => error.message,
+              'message',
+              'the X-Ray diff "before" tree is malformed: '
+                  'X-Ray node needs a non-empty string "id"',
+            ),
+          ),
+        );
+      },
+    );
   });
 }
 
