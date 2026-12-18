@@ -525,6 +525,27 @@ void main() {
         'http://flag/',
       );
     });
+
+    test(
+      'a trailing --vm-service with no value is never read past the end',
+      () {
+        expect(xrayDartUriFromArgs(const ['--vm-service']), isNull);
+        expect(
+          xrayDartUriFromArgs(
+            const ['--vm-service'],
+            env: const {'VM_SERVICE_URL': 'http://env/'},
+          ),
+          'http://env/',
+        );
+      },
+    );
+
+    test('a non-flag argument never contributes its neighbour as a URI', () {
+      expect(
+        xrayDartUriFromArgs(const ['--other', 'http://not-the-flag/']),
+        isNull,
+      );
+    });
   });
 }
 
