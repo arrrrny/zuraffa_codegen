@@ -55,6 +55,8 @@ final class UiNode implements ZorphyValueBase, ZorphyBoundedWireEncodable {
 
   static const UiNodeLenses lenses = UiNodeLenses();
 
+  static const ZorphyValueDescriptor<UiNode> descriptor = _UiNodeDescriptor._();
+
   static const String namePointer = '/name';
 
   static const String kindPointer = '/kind';
@@ -467,6 +469,9 @@ final class SkinAssetDeclaration
 
   static const SkinAssetDeclarationLenses lenses = SkinAssetDeclarationLenses();
 
+  static const ZorphyValueDescriptor<SkinAssetDeclaration> descriptor =
+      _SkinAssetDeclarationDescriptor._();
+
   static const String pathPointer = '/path';
 
   static const String isDirectoryPointer = '/isDirectory';
@@ -686,6 +691,9 @@ final class SkinAsset implements ZorphyValueBase, ZorphyBoundedWireEncodable {
 
   static const SkinAssetLenses lenses = SkinAssetLenses();
 
+  static const ZorphyValueDescriptor<SkinAsset> descriptor =
+      _SkinAssetDescriptor._();
+
   static const String namePointer = '/name';
 
   static const String pathPointer = '/path';
@@ -896,6 +904,9 @@ final class SkinFont implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   final List<String> assets;
 
   static const SkinFontLenses lenses = SkinFontLenses();
+
+  static const ZorphyValueDescriptor<SkinFont> descriptor =
+      _SkinFontDescriptor._();
 
   static const String namePointer = '/name';
 
@@ -1143,6 +1154,9 @@ final class SkinSpec implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   final List<SkinFont> fonts;
 
   static const SkinSpecLenses lenses = SkinSpecLenses();
+
+  static const ZorphyValueDescriptor<SkinSpec> descriptor =
+      _SkinSpecDescriptor._();
 
   static const String declaredPointer = '/declared';
 
@@ -2089,4 +2103,267 @@ abstract final class SkinSpecFields {
 
   static SkinSpec _setFonts(SkinSpec root, List<SkinFont> value) =>
       root.copyWith(fonts: value);
+}
+
+/// The reflection-free value descriptor for [UiNode] (arrrrny/zorphy#1167).
+final class _UiNodeDescriptor implements ZorphyValueDescriptor<UiNode> {
+  const _UiNodeDescriptor._();
+
+  String get typeName {
+    return 'UiNode';
+  }
+
+  List<Field<UiNode, Object?>> get fields {
+    return [
+      Field<UiNode, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      ),
+      Field<UiNode, Object?>(
+        'kind',
+        (entity) => entity.kind,
+        (entity, value) => entity.copyWith(kind: value as UiNodeKind),
+      ),
+      Field<UiNode, Object?>(
+        'contractId',
+        (entity) => entity.contractId,
+        (entity, value) => entity.copyWith(contractId: value as String?),
+      ),
+      Field<UiNode, Object?>(
+        'semanticsLabel',
+        (entity) => entity.semanticsLabel,
+        (entity, value) => entity.copyWith(semanticsLabel: value as String?),
+      ),
+      Field<UiNode, Object?>(
+        'semanticsRole',
+        (entity) => entity.semanticsRole,
+        (entity, value) =>
+            entity.copyWith(semanticsRole: value as UiSemanticsRole?),
+      ),
+      Field<UiNode, Object?>(
+        'excludeFromSemantics',
+        (entity) => entity.excludeFromSemantics,
+        (entity, value) => entity.copyWith(excludeFromSemantics: value as bool),
+      ),
+      Field<UiNode, Object?>(
+        'children',
+        (entity) => entity.children,
+        (entity, value) => entity.copyWith(children: value as List<UiNode>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(UiNode entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<UiNode> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return UiNode.fromWire(raw, mode: mode);
+  }
+
+  Field<UiNode, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [SkinAssetDeclaration] (arrrrny/zorphy#1167).
+final class _SkinAssetDeclarationDescriptor
+    implements ZorphyValueDescriptor<SkinAssetDeclaration> {
+  const _SkinAssetDeclarationDescriptor._();
+
+  String get typeName {
+    return 'SkinAssetDeclaration';
+  }
+
+  List<Field<SkinAssetDeclaration, Object?>> get fields {
+    return [
+      Field<SkinAssetDeclaration, Object?>(
+        'path',
+        (entity) => entity.path,
+        (entity, value) => entity.copyWith(path: value as String),
+      ),
+      Field<SkinAssetDeclaration, Object?>(
+        'isDirectory',
+        (entity) => entity.isDirectory,
+        (entity, value) => entity.copyWith(isDirectory: value as bool),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(SkinAssetDeclaration entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<SkinAssetDeclaration> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return SkinAssetDeclaration.fromWire(raw, mode: mode);
+  }
+
+  Field<SkinAssetDeclaration, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [SkinAsset] (arrrrny/zorphy#1167).
+final class _SkinAssetDescriptor implements ZorphyValueDescriptor<SkinAsset> {
+  const _SkinAssetDescriptor._();
+
+  String get typeName {
+    return 'SkinAsset';
+  }
+
+  List<Field<SkinAsset, Object?>> get fields {
+    return [
+      Field<SkinAsset, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      ),
+      Field<SkinAsset, Object?>(
+        'path',
+        (entity) => entity.path,
+        (entity, value) => entity.copyWith(path: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(SkinAsset entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<SkinAsset> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return SkinAsset.fromWire(raw, mode: mode);
+  }
+
+  Field<SkinAsset, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [SkinFont] (arrrrny/zorphy#1167).
+final class _SkinFontDescriptor implements ZorphyValueDescriptor<SkinFont> {
+  const _SkinFontDescriptor._();
+
+  String get typeName {
+    return 'SkinFont';
+  }
+
+  List<Field<SkinFont, Object?>> get fields {
+    return [
+      Field<SkinFont, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      ),
+      Field<SkinFont, Object?>(
+        'family',
+        (entity) => entity.family,
+        (entity, value) => entity.copyWith(family: value as String),
+      ),
+      Field<SkinFont, Object?>(
+        'assets',
+        (entity) => entity.assets,
+        (entity, value) => entity.copyWith(assets: value as List<String>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(SkinFont entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<SkinFont> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return SkinFont.fromWire(raw, mode: mode);
+  }
+
+  Field<SkinFont, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [SkinSpec] (arrrrny/zorphy#1167).
+final class _SkinSpecDescriptor implements ZorphyValueDescriptor<SkinSpec> {
+  const _SkinSpecDescriptor._();
+
+  String get typeName {
+    return 'SkinSpec';
+  }
+
+  List<Field<SkinSpec, Object?>> get fields {
+    return [
+      Field<SkinSpec, Object?>(
+        'declared',
+        (entity) => entity.declared,
+        (entity, value) =>
+            entity.copyWith(declared: value as List<SkinAssetDeclaration>),
+      ),
+      Field<SkinSpec, Object?>(
+        'assets',
+        (entity) => entity.assets,
+        (entity, value) => entity.copyWith(assets: value as List<SkinAsset>),
+      ),
+      Field<SkinSpec, Object?>(
+        'fonts',
+        (entity) => entity.fonts,
+        (entity, value) => entity.copyWith(fonts: value as List<SkinFont>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(SkinSpec entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<SkinSpec> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return SkinSpec.fromWire(raw, mode: mode);
+  }
+
+  Field<SkinSpec, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

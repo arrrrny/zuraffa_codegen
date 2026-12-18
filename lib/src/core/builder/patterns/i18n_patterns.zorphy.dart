@@ -28,6 +28,9 @@ final class IcuPlural implements ZorphyValueBase, ZorphyBoundedWireEncodable {
 
   static const IcuPluralLenses lenses = IcuPluralLenses();
 
+  static const ZorphyValueDescriptor<IcuPlural> descriptor =
+      _IcuPluralDescriptor._();
+
   static const String casesPointer = '/cases';
 
   IcuPluralCopyWith get copyWith => _IcuPluralCopyWith(this);
@@ -223,6 +226,9 @@ final class IcuGender implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   final Map<String, String> cases;
 
   static const IcuGenderLenses lenses = IcuGenderLenses();
+
+  static const ZorphyValueDescriptor<IcuGender> descriptor =
+      _IcuGenderDescriptor._();
 
   static const String casesPointer = '/cases';
 
@@ -429,6 +435,9 @@ final class I18nMessage implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   final IcuGender? gender;
 
   static const I18nMessageLenses lenses = I18nMessageLenses();
+
+  static const ZorphyValueDescriptor<I18nMessage> descriptor =
+      _I18nMessageDescriptor._();
 
   static const String keyPointer = '/key';
 
@@ -736,6 +745,9 @@ final class I18nSpec implements ZorphyValueBase, ZorphyBoundedWireEncodable {
   final List<I18nMessage> messages;
 
   static const I18nSpecLenses lenses = I18nSpecLenses();
+
+  static const ZorphyValueDescriptor<I18nSpec> descriptor =
+      _I18nSpecDescriptor._();
 
   static const String classNamePointer = '/className';
 
@@ -1400,4 +1412,191 @@ abstract final class I18nSpecFields {
 
   static I18nSpec _setMessages(I18nSpec root, List<I18nMessage> value) =>
       root.copyWith(messages: value);
+}
+
+/// The reflection-free value descriptor for [IcuPlural] (arrrrny/zorphy#1167).
+final class _IcuPluralDescriptor implements ZorphyValueDescriptor<IcuPlural> {
+  const _IcuPluralDescriptor._();
+
+  String get typeName {
+    return 'IcuPlural';
+  }
+
+  List<Field<IcuPlural, Object?>> get fields {
+    return [
+      Field<IcuPlural, Object?>(
+        'cases',
+        (entity) => entity.cases,
+        (entity, value) => entity.copyWith(cases: value as Map<String, String>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(IcuPlural entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<IcuPlural> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return IcuPlural.fromWire(raw, mode: mode);
+  }
+
+  Field<IcuPlural, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [IcuGender] (arrrrny/zorphy#1167).
+final class _IcuGenderDescriptor implements ZorphyValueDescriptor<IcuGender> {
+  const _IcuGenderDescriptor._();
+
+  String get typeName {
+    return 'IcuGender';
+  }
+
+  List<Field<IcuGender, Object?>> get fields {
+    return [
+      Field<IcuGender, Object?>(
+        'cases',
+        (entity) => entity.cases,
+        (entity, value) => entity.copyWith(cases: value as Map<String, String>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(IcuGender entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<IcuGender> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return IcuGender.fromWire(raw, mode: mode);
+  }
+
+  Field<IcuGender, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [I18nMessage] (arrrrny/zorphy#1167).
+final class _I18nMessageDescriptor
+    implements ZorphyValueDescriptor<I18nMessage> {
+  const _I18nMessageDescriptor._();
+
+  String get typeName {
+    return 'I18nMessage';
+  }
+
+  List<Field<I18nMessage, Object?>> get fields {
+    return [
+      Field<I18nMessage, Object?>(
+        'key',
+        (entity) => entity.key,
+        (entity, value) => entity.copyWith(key: value as String),
+      ),
+      Field<I18nMessage, Object?>(
+        'value',
+        (entity) => entity.value,
+        (entity, value) => entity.copyWith(value: value as String?),
+      ),
+      Field<I18nMessage, Object?>(
+        'plural',
+        (entity) => entity.plural,
+        (entity, value) => entity.copyWith(plural: value as IcuPlural?),
+      ),
+      Field<I18nMessage, Object?>(
+        'gender',
+        (entity) => entity.gender,
+        (entity, value) => entity.copyWith(gender: value as IcuGender?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(I18nMessage entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<I18nMessage> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return I18nMessage.fromWire(raw, mode: mode);
+  }
+
+  Field<I18nMessage, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [I18nSpec] (arrrrny/zorphy#1167).
+final class _I18nSpecDescriptor implements ZorphyValueDescriptor<I18nSpec> {
+  const _I18nSpecDescriptor._();
+
+  String get typeName {
+    return 'I18nSpec';
+  }
+
+  List<Field<I18nSpec, Object?>> get fields {
+    return [
+      Field<I18nSpec, Object?>(
+        'className',
+        (entity) => entity.className,
+        (entity, value) => entity.copyWith(className: value as String),
+      ),
+      Field<I18nSpec, Object?>(
+        'defaultLocale',
+        (entity) => entity.defaultLocale,
+        (entity, value) => entity.copyWith(defaultLocale: value as String),
+      ),
+      Field<I18nSpec, Object?>(
+        'messages',
+        (entity) => entity.messages,
+        (entity, value) =>
+            entity.copyWith(messages: value as List<I18nMessage>),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(I18nSpec entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<I18nSpec> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return I18nSpec.fromWire(raw, mode: mode);
+  }
+
+  Field<I18nSpec, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

@@ -19,6 +19,9 @@ final class CountryCustomFields
 
   static const CountryCustomFieldsLenses lenses = CountryCustomFieldsLenses();
 
+  static const ZorphyValueDescriptor<CountryCustomFields> descriptor =
+      _CountryCustomFieldsDescriptor._();
+
   static const String flagEmojiPointer = '/flagEmoji';
 
   CountryCustomFieldsCopyWith get copyWith =>
@@ -271,4 +274,45 @@ abstract final class CountryCustomFieldsFields {
     CountryCustomFields root,
     String? value,
   ) => root.copyWith(flagEmoji: value);
+}
+
+/// The reflection-free value descriptor for [CountryCustomFields] (arrrrny/zorphy#1167).
+final class _CountryCustomFieldsDescriptor
+    implements ZorphyValueDescriptor<CountryCustomFields> {
+  const _CountryCustomFieldsDescriptor._();
+
+  String get typeName {
+    return 'CountryCustomFields';
+  }
+
+  List<Field<CountryCustomFields, Object?>> get fields {
+    return [
+      Field<CountryCustomFields, Object?>(
+        'flagEmoji',
+        (entity) => entity.flagEmoji,
+        (entity, value) => entity.copyWith(flagEmoji: value as String?),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(CountryCustomFields entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<CountryCustomFields> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return CountryCustomFields.fromWire(raw, mode: mode);
+  }
+
+  Field<CountryCustomFields, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

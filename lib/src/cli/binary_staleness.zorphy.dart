@@ -35,6 +35,9 @@ final class StalenessReport
 
   static const StalenessReportLenses lenses = StalenessReportLenses();
 
+  static const ZorphyValueDescriptor<StalenessReport> descriptor =
+      _StalenessReportDescriptor._();
+
   static const String binaryDirPointer = '/binaryDir';
 
   static const String buildCommitPointer = '/buildCommit';
@@ -438,4 +441,60 @@ abstract final class StalenessReportFields {
 
   static StalenessReport _setCheckoutHead(StalenessReport root, String value) =>
       root.copyWith(checkoutHead: value);
+}
+
+/// The reflection-free value descriptor for [StalenessReport] (arrrrny/zorphy#1167).
+final class _StalenessReportDescriptor
+    implements ZorphyValueDescriptor<StalenessReport> {
+  const _StalenessReportDescriptor._();
+
+  String get typeName {
+    return 'StalenessReport';
+  }
+
+  List<Field<StalenessReport, Object?>> get fields {
+    return [
+      Field<StalenessReport, Object?>(
+        'binaryDir',
+        (entity) => entity.binaryDir,
+        (entity, value) => entity.copyWith(binaryDir: value as String),
+      ),
+      Field<StalenessReport, Object?>(
+        'buildCommit',
+        (entity) => entity.buildCommit,
+        (entity, value) => entity.copyWith(buildCommit: value as String),
+      ),
+      Field<StalenessReport, Object?>(
+        'checkoutRoot',
+        (entity) => entity.checkoutRoot,
+        (entity, value) => entity.copyWith(checkoutRoot: value as String),
+      ),
+      Field<StalenessReport, Object?>(
+        'checkoutHead',
+        (entity) => entity.checkoutHead,
+        (entity, value) => entity.copyWith(checkoutHead: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(StalenessReport entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<StalenessReport> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return StalenessReport.fromWire(raw, mode: mode);
+  }
+
+  Field<StalenessReport, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

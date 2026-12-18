@@ -31,6 +31,9 @@ final class ReceiptCheck
 
   static const ReceiptCheckLenses lenses = ReceiptCheckLenses();
 
+  static const ZorphyValueDescriptor<ReceiptCheck> descriptor =
+      _ReceiptCheckDescriptor._();
+
   static const String artifactPointer = '/artifact';
 
   static const String okPointer = '/ok';
@@ -356,4 +359,55 @@ abstract final class ReceiptCheckFields {
 
   static ReceiptCheck _setReason(ReceiptCheck root, String value) =>
       root.copyWith(reason: value);
+}
+
+/// The reflection-free value descriptor for [ReceiptCheck] (arrrrny/zorphy#1167).
+final class _ReceiptCheckDescriptor
+    implements ZorphyValueDescriptor<ReceiptCheck> {
+  const _ReceiptCheckDescriptor._();
+
+  String get typeName {
+    return 'ReceiptCheck';
+  }
+
+  List<Field<ReceiptCheck, Object?>> get fields {
+    return [
+      Field<ReceiptCheck, Object?>(
+        'artifact',
+        (entity) => entity.artifact,
+        (entity, value) => entity.copyWith(artifact: value as String),
+      ),
+      Field<ReceiptCheck, Object?>(
+        'ok',
+        (entity) => entity.ok,
+        (entity, value) => entity.copyWith(ok: value as bool),
+      ),
+      Field<ReceiptCheck, Object?>(
+        'reason',
+        (entity) => entity.reason,
+        (entity, value) => entity.copyWith(reason: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ReceiptCheck entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ReceiptCheck> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ReceiptCheck.fromWire(raw, mode: mode);
+  }
+
+  Field<ReceiptCheck, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }
