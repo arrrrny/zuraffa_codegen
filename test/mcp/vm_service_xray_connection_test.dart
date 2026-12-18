@@ -516,6 +516,17 @@ void main() {
       expect(xrayDartUriFromArgs(const ['--other']), isNull);
     });
 
+    test('a trailing --vm-service flag without a value is ignored', () {
+      expect(xrayDartUriFromArgs(const ['--vm-service']), isNull);
+      expect(
+        xrayDartUriFromArgs(
+          const ['--other', '--vm-service'],
+          env: const {'VM_SERVICE_URL': 'http://env/'},
+        ),
+        'http://env/',
+      );
+    });
+
     test('a flag wins over the environment', () {
       expect(
         xrayDartUriFromArgs(
