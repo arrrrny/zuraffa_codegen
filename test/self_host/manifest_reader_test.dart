@@ -206,6 +206,40 @@ void main() {
       },
     );
 
+    test('only a non-blank String constraint is derived from the core', () {
+      // The derived pin is `zorphy is String && zorphy.trim().isNotEmpty`:
+      // each row below satisfies exactly one operand, so it distinguishes the
+      // conjunction from a disjunction (issue #1143).
+      const cases = <String, String>{
+        'empty': 'zorphy_annotation: ""\n',
+        'whitespace': 'zorphy_annotation: "   "\n',
+        'non-string': 'zorphy_annotation: 42\n',
+      };
+      for (final entry in cases.entries) {
+        final core = Directory('${root.path}/pin-${entry.key}')
+          ..createSync(recursive: true);
+        File('${core.path}/pubspec.yaml').writeAsStringSync(
+          'name: zuraffa_core\n'
+          'version: 8.0.0-dev.12\n'
+          'dependencies:\n'
+          '  ${entry.value}',
+        );
+        _write(core, 'lib/zuraffa_core.dart', 'class Alpha {}\n');
+
+        final manifest = ManifestReader(
+          coreBarrelPath: '${core.path}/lib/zuraffa_core.dart',
+        ).read();
+
+        expect(
+          manifest.zorphyAnnotationConstraint,
+          ManifestReader.defaultZorphyAnnotationConstraint,
+          reason:
+              'a ${entry.key} constraint is not a usable pin: the facade must '
+              'fall back to the documented default, never declare it',
+        );
+      }
+    });
+
     test('an explicit pin wins over the derived one', () {
       final core = Directory('${root.path}/core2')..createSync(recursive: true);
       File('${core.path}/pubspec.yaml').writeAsStringSync(
