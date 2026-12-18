@@ -16,21 +16,23 @@ void main() {
     });
 
     test('requiredString rejects a missing, blank or non-string value', () {
-      for (final map in <Map<String, Object?>>[
-        const {},
-        {'name': '  '},
-        {'name': 7},
-      ]) {
+      for (final (map, key, invalid)
+          in <(Map<String, Object?>, String, Object?)>[
+            (const {}, 'name', null),
+            ({'name': ' '}, 'name', ' '),
+            ({'title': 7}, 'title', 7),
+          ]) {
         expect(
-          () => McpToolArguments.requiredString(map, 'name'),
+          () => McpToolArguments.requiredString(map, key),
           throwsA(
             isA<ArgumentError>()
-                .having((error) => error.name, 'name', 'name')
+                .having((error) => error.name, 'name', key)
                 .having(
                   (error) => error.message,
                   'message',
-                  '"name" must be a non-empty string',
-                ),
+                  '"$key" must be a non-empty string',
+                )
+                .having((error) => error.invalidValue, 'invalidValue', invalid),
           ),
         );
       }

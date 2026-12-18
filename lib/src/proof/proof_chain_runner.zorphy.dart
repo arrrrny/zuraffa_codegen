@@ -44,6 +44,9 @@ final class ProofReceipt
 
   static const ProofReceiptLenses lenses = ProofReceiptLenses();
 
+  static const ZorphyValueDescriptor<ProofReceipt> descriptor =
+      _ProofReceiptDescriptor._();
+
   static const String artifactPointer = '/artifact';
 
   static const String sha256Pointer = '/sha256';
@@ -444,4 +447,60 @@ abstract final class ProofReceiptFields {
 
   static ProofReceipt _setReceiptPath(ProofReceipt root, String value) =>
       root.copyWith(receiptPath: value);
+}
+
+/// The reflection-free value descriptor for [ProofReceipt] (arrrrny/zorphy#1167).
+final class _ProofReceiptDescriptor
+    implements ZorphyValueDescriptor<ProofReceipt> {
+  const _ProofReceiptDescriptor._();
+
+  String get typeName {
+    return 'ProofReceipt';
+  }
+
+  List<Field<ProofReceipt, Object?>> get fields {
+    return [
+      Field<ProofReceipt, Object?>(
+        'artifact',
+        (entity) => entity.artifact,
+        (entity, value) => entity.copyWith(artifact: value as String),
+      ),
+      Field<ProofReceipt, Object?>(
+        'sha256',
+        (entity) => entity.sha256,
+        (entity, value) => entity.copyWith(sha256: value as String),
+      ),
+      Field<ProofReceipt, Object?>(
+        'version',
+        (entity) => entity.version,
+        (entity, value) => entity.copyWith(version: value as String?),
+      ),
+      Field<ProofReceipt, Object?>(
+        'receiptPath',
+        (entity) => entity.receiptPath,
+        (entity, value) => entity.copyWith(receiptPath: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(ProofReceipt entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<ProofReceipt> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return ProofReceipt.fromWire(raw, mode: mode);
+  }
+
+  Field<ProofReceipt, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

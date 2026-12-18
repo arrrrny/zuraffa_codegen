@@ -34,7 +34,13 @@ void main() {
     test('fromJson rejects a node without an id', () {
       expect(
         () => xrayTreeNodeFromJson({'name': 'X'}),
-        throwsA(isA<FormatException>()),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'X-Ray node needs a non-empty string "id"',
+          ),
+        ),
       );
     });
   });

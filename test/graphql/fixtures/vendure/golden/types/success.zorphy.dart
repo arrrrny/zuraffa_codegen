@@ -9,6 +9,9 @@ final class Success implements ZorphyValueBase, ZorphyBoundedWireEncodable {
 
   static const SuccessLenses lenses = SuccessLenses();
 
+  static const ZorphyValueDescriptor<Success> descriptor =
+      _SuccessDescriptor._();
+
   static const String successPointer = '/success';
 
   SuccessCopyWith get copyWith => _SuccessCopyWith(this);
@@ -239,4 +242,44 @@ abstract final class SuccessFields {
 
   static Success _setSuccess(Success root, bool value) =>
       root.copyWith(success: value);
+}
+
+/// The reflection-free value descriptor for [Success] (arrrrny/zorphy#1167).
+final class _SuccessDescriptor implements ZorphyValueDescriptor<Success> {
+  const _SuccessDescriptor._();
+
+  String get typeName {
+    return 'Success';
+  }
+
+  List<Field<Success, Object?>> get fields {
+    return [
+      Field<Success, Object?>(
+        'success',
+        (entity) => entity.success,
+        (entity, value) => entity.copyWith(success: value as bool),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(Success entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<Success> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return Success.fromWire(raw, mode: mode);
+  }
+
+  Field<Success, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }

@@ -21,6 +21,9 @@ final class DecoratorField
 
   static const DecoratorFieldLenses lenses = DecoratorFieldLenses();
 
+  static const ZorphyValueDescriptor<DecoratorField> descriptor =
+      _DecoratorFieldDescriptor._();
+
   static const String namePointer = '/name';
 
   static const String typePointer = '/type';
@@ -237,6 +240,9 @@ final class DecoratorParameter
   final int position;
 
   static const DecoratorParameterLenses lenses = DecoratorParameterLenses();
+
+  static const ZorphyValueDescriptor<DecoratorParameter> descriptor =
+      _DecoratorParameterDescriptor._();
 
   static const String namePointer = '/name';
 
@@ -642,4 +648,101 @@ abstract final class DecoratorParameterFields {
 
   static DecoratorParameter _setPosition(DecoratorParameter root, int value) =>
       root.copyWith(position: value);
+}
+
+/// The reflection-free value descriptor for [DecoratorField] (arrrrny/zorphy#1167).
+final class _DecoratorFieldDescriptor
+    implements ZorphyValueDescriptor<DecoratorField> {
+  const _DecoratorFieldDescriptor._();
+
+  String get typeName {
+    return 'DecoratorField';
+  }
+
+  List<Field<DecoratorField, Object?>> get fields {
+    return [
+      Field<DecoratorField, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      ),
+      Field<DecoratorField, Object?>(
+        'type',
+        (entity) => entity.type,
+        (entity, value) => entity.copyWith(type: value as String),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(DecoratorField entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<DecoratorField> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return DecoratorField.fromWire(raw, mode: mode);
+  }
+
+  Field<DecoratorField, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
+}
+
+/// The reflection-free value descriptor for [DecoratorParameter] (arrrrny/zorphy#1167).
+final class _DecoratorParameterDescriptor
+    implements ZorphyValueDescriptor<DecoratorParameter> {
+  const _DecoratorParameterDescriptor._();
+
+  String get typeName {
+    return 'DecoratorParameter';
+  }
+
+  List<Field<DecoratorParameter, Object?>> get fields {
+    return [
+      Field<DecoratorParameter, Object?>(
+        'name',
+        (entity) => entity.name,
+        (entity, value) => entity.copyWith(name: value as String),
+      ),
+      Field<DecoratorParameter, Object?>(
+        'type',
+        (entity) => entity.type,
+        (entity, value) => entity.copyWith(type: value as String),
+      ),
+      Field<DecoratorParameter, Object?>(
+        'position',
+        (entity) => entity.position,
+        (entity, value) => entity.copyWith(position: value as int),
+      ),
+    ];
+  }
+
+  Map<String, Object?> toWire(DecoratorParameter entity) {
+    return entity.toWire();
+  }
+
+  ZorphyBoundaryResult<DecoratorParameter> fromWire(
+    Map<String, Object?> raw, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  }) {
+    return DecoratorParameter.fromWire(raw, mode: mode);
+  }
+
+  Field<DecoratorParameter, Object?>? fieldByPath(String jsonPointer) {
+    final name = jsonPointer.startsWith('/')
+        ? jsonPointer.substring(1)
+        : jsonPointer;
+    for (final field in fields) {
+      if (field.name == name) return field;
+    }
+    return null;
+  }
 }
