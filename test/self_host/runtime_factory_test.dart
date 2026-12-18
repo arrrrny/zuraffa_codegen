@@ -95,6 +95,32 @@ void main() {
       );
     });
 
+    test('the feature flag cache writes the snapshot before renaming it', () {
+      final source = {
+        for (final op in const RuntimeFactory().emit(coreVersion: coreVersion))
+          op.path: op.content!,
+      }[RuntimeFactory.featureFlagPath]!;
+
+      final write = source.indexOf('temp.writeAsStringSync(');
+      expect(
+        write,
+        isNot(-1),
+        reason: 'the write method must persist the snapshot to the temp file',
+      );
+      expect(
+        source,
+        contains(
+          'jsonEncode(<Object?>[for (final flag in flags) flag.toWire()])',
+        ),
+        reason: 'the snapshot is the wire form of every flag',
+      );
+      expect(
+        write,
+        lessThan(source.indexOf('temp.renameSync(file.path)')),
+        reason: 'a rename without a write persists nothing',
+      );
+    });
+
     /// Survivors filed by the secondary mutation sweep
     /// (`mutation-scope-di-bootstrap.xml`), pinned by their emitted fragment.
     test('the connectivity and feature-flag providers pin their guards', () {
