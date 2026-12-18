@@ -170,6 +170,32 @@ void main() {
       },
     );
 
+    test('a blank or non-string version pin falls back to the default', () {
+      // The guard is `version is String && version.trim().isNotEmpty`: a
+      // pubspec whose version is empty, whitespace, or not a string at all
+      // must fall back, never pin the facade to a blank version.
+      const cases = [('empty', "''"), ('blank', "'   '"), ('non-string', '42')];
+      for (final (name, literal) in cases) {
+        final core = Directory('${root.path}/core-$name')
+          ..createSync(recursive: true);
+        File('${core.path}/pubspec.yaml').writeAsStringSync(
+          'name: zuraffa_core\n'
+          'version: $literal\n',
+        );
+        _write(core, 'lib/zuraffa_core.dart', 'class Alpha {}\n');
+
+        final manifest = ManifestReader(
+          coreBarrelPath: '${core.path}/lib/zuraffa_core.dart',
+        ).read();
+
+        expect(
+          manifest.coreVersion,
+          ManifestReader.defaultCoreVersion,
+          reason: 'a $name version pin is not a version to pin the facade to',
+        );
+      }
+    });
+
     test('an explicit pin wins over the derived one', () {
       final core = Directory('${root.path}/core2')..createSync(recursive: true);
       File('${core.path}/pubspec.yaml').writeAsStringSync(
