@@ -286,7 +286,7 @@ extension _AgentToolTestEmitters on _AgentToolEmitter {
                                                 ..body = refer('tool')
                                                     .property('decode')
                                                     .call([
-                                                      literalMap(const {}),
+                                                      literalConstMap(const {}),
                                                     ])
                                                     .code,
                                             ).closure,
