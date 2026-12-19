@@ -1169,6 +1169,33 @@ void main() {
       expect(out, isNot(contains('catch (')));
     });
 
+    test('a declared ZfaStore is not injected twice', () {
+      // zuraffa_codegen#1171: the dependencies loop and the storeFreshness
+      // injection both emitted `_zfaStore`, so the class declared the field
+      // (and its constructor parameter) twice and did not compile.
+      final out = emit(
+        UseCaseFactory.useCase(
+          name: 'HydratePrice',
+          outputType: 'Price',
+          intentType: 'HydratePriceIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['PricePort', 'ZfaStore'],
+          storeFreshness: const UseCaseStoreFreshnessSpec(
+            serviceField: '_pricePort',
+            portMethod: 'fetch',
+            keyExpression: 'intent.listingId',
+            freshnessWindow: Duration(minutes: 5),
+          ),
+        ),
+      );
+      expect(
+        RegExp(r'final ZfaStore _zfaStore;').allMatches(out).length,
+        1,
+      );
+      expect(RegExp(r'this\._zfaStore').allMatches(out).length, 1);
+      expect(out, contains('_zfaStore.read<Price>(Price.descriptor, key)'));
+    });
+
     test('a durable guard wraps the phase', () {
       final out = emit(
         UseCaseFactory.durableUseCase(

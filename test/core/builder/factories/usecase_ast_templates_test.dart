@@ -159,5 +159,43 @@ void main() {
         contains('outcome.isOk || !(outcome.errorOrNull?.isRetryable ?? true)'),
       );
     });
+
+    test('journalFirst: false needs no ZfaWalJournal dependency', () {
+      // zuraffa_codegen#1171: the WAL lookup ran before `journalFirst` was
+      // consulted, so a guard that never appends or commits still demanded
+      // the dependency and threw ArgumentError.
+      final out = emitter.emit(
+        UseCaseEmissionSpec(
+          name: 'VerifyReceipt',
+          inputType: 'VerifyReceiptIntent',
+          outputType: 'Receipt',
+          isDurable: true,
+          identityFields: const ['receiptId'],
+          dependencies: const [
+            UseCaseDependencySpec(
+              type: 'ReceiptService',
+              name: '_receiptService',
+            ),
+            UseCaseDependencySpec(
+              type: 'ZfaIdempotencyStore',
+              name: '_idempotency',
+            ),
+          ],
+          phases: const [
+            DurablePhaseSpec(
+              name: 'verify',
+              inputType: 'VerifyReceiptIntent',
+              outputType: 'Receipt',
+              executeExpression: 'Result.ok(Receipt())',
+            ),
+          ],
+          durableGuard: const UseCaseDurableGuardSpec(journalFirst: false),
+        ),
+      );
+
+      expect(out, contains('_idempotency.executeOnce<Receipt>('));
+      expect(out, isNot(contains('appendWire')));
+      expect(out, isNot(contains('markCommitted')));
+    });
   });
 }

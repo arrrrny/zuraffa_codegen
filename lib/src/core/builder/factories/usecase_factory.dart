@@ -75,6 +75,15 @@ abstract final class UseCaseFactory {
     final storeField = storeFreshness == null
         ? null
         : dependencyFieldName('ZfaStore');
+    // A declared `ZfaStore` dependency already emits the field and its
+    // constructor parameter; injecting it again would declare `_zfaStore`
+    // twice and the generated class would not compile
+    // (zuraffa_codegen#1171).
+    final injectStore =
+        storeField != null &&
+        !dependencies.any(
+          (dependency) => dependencyFieldName(dependency) == storeField,
+        );
     final fields = <Field>[
       for (final dependency in dependencies)
         Field(
@@ -83,7 +92,7 @@ abstract final class UseCaseFactory {
             ..modifier = FieldModifier.final$
             ..type = refer(dependency, typeImports[dependency]),
         ),
-      if (storeField != null)
+      if (injectStore)
         Field(
           (f) => f
             ..name = storeField
@@ -100,7 +109,7 @@ abstract final class UseCaseFactory {
                 ..name = dependencyFieldName(dependency)
                 ..toThis = true,
             ),
-          if (storeField != null)
+          if (injectStore)
             Parameter(
               (p) => p
                 ..name = storeField

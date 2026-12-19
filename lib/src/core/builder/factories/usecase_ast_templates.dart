@@ -157,7 +157,13 @@ extension UseCaseAstTemplates on UseCaseAstEmitter {
     UseCaseDurableGuardSpec guard,
     String source,
   ) {
-    final wal = _dependencyOfType(spec, 'ZfaWalJournal', 'durableGuard');
+    // The WAL is only touched when the journal runs first: with
+    // `journalFirst: false` the emitted guard has neither an append nor a
+    // commit, so demanding the dependency would refuse a spec that never uses
+    // it (zuraffa_codegen#1171).
+    final wal = guard.journalFirst
+        ? _dependencyOfType(spec, 'ZfaWalJournal', 'durableGuard').name
+        : '';
     final idempotency = _dependencyOfType(
       spec,
       'ZfaIdempotencyStore',
@@ -169,7 +175,7 @@ extension UseCaseAstTemplates on UseCaseAstEmitter {
         ? 'runtime.idempotencyKey()'
         : template;
     final journal = guard.journalFirst
-        ? '''final journal = await ${wal.name}.appendWire(
+        ? '''final journal = await $wal.appendWire(
             intentName: '${phase.inputType.trim()}',
             wirePayload: phaseInput.toWire(),
             replaySafe: ${guard.replayPolicy == UseCaseReplayPolicy.safe},
@@ -180,7 +186,7 @@ extension UseCaseAstTemplates on UseCaseAstEmitter {
         : 'outcome.isOk';
     final commit = guard.journalFirst
         ? '''if ($commitCondition) {
-            await ${wal.name}.markCommitted(journal.recordId);
+            await $wal.markCommitted(journal.recordId);
           }'''
         : '';
     return '''(phaseInput, runtime) async {

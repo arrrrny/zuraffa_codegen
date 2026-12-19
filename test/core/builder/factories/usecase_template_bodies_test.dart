@@ -53,6 +53,42 @@ void main() {
       expect(body, contains('case Err<OfferComparison, AppFailure>'));
     });
 
+    test('keeps up to poolSize items in flight and yields in source order', () {
+      // zuraffa_codegen#1171: awaiting each withResource before pulling the
+      // next item serialized the fan-out, so poolSize never bound anything.
+      final body = streamingExecuteBody(
+        className: 'CompareOffers',
+        outputType: 'OfferComparison',
+        serviceField: '_offerService',
+        spec: const UseCaseStreamingSpec(
+          serviceField: '_offerService',
+          sourceMethod: 'watchOffers',
+          itemMethod: 'compare',
+          poolSize: 3,
+        ),
+      );
+
+      expect(
+        body,
+        contains(
+          'final pending = '
+          '<Future<Result<OfferComparison, AppFailure>>>[];',
+        ),
+      );
+      expect(
+        body,
+        contains('pending.add(pool.withResource<OfferComparison>('),
+      );
+      expect(body, contains('if (pending.length >= 3) {'));
+      expect(body, contains('yield await settle(pending.removeAt(0));'));
+      expect(body, contains('for (final future in pending) {'));
+      // The window is settled in FIFO order, so results keep source order.
+      expect(
+        body.indexOf('pending.add('),
+        lessThan(body.indexOf('yield await settle(pending.removeAt(0));')),
+      );
+    });
+
     test('a context call passes the context positionally', () {
       final body = streamingExecuteBody(
         className: 'WatchPrices',

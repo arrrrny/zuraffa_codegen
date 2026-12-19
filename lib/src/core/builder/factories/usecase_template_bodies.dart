@@ -11,11 +11,14 @@ import 'usecase_template_specs.dart';
 
 /// The pooled-stream `execute` body.
 ///
-/// One `ZfaPool` bounds the per-item fan-out, the source stream is piped
-/// through the declared `StreamBackpressurePolicy`, and every item runs on a
-/// child context inside a pool slot. A per-item timeout is applied to the item
-/// call: the locked kernel's `ZfaContext.child` takes no `deadline` parameter,
-/// so the deadline is expressed on the future instead.
+/// One `ZfaPool` bounds the per-item fan-out: item calls start as the source
+/// yields and at most [UseCaseStreamingSpec.poolSize] run at once (a FIFO of
+/// in-flight futures, the oldest awaited as the window fills), with results
+/// yielded in source order. The source stream is piped through the declared
+/// `StreamBackpressurePolicy`, and every item runs on a child context inside
+/// a pool slot. A per-item timeout is applied to the item call: the locked
+/// kernel's `ZfaContext.child` takes no `deadline` parameter, so the deadline
+/// is expressed on the future instead.
 String streamingExecuteBody({
   required String className,
   required String outputType,
@@ -40,21 +43,33 @@ String streamingExecuteBody({
     capacity: ${spec.capacity},
   );
   Stream<$outputType> source() async* {
+    Future<$outputType> settle(
+      Future<Result<$outputType, AppFailure>> pending,
+    ) async {
+      final outcome = await pending;
+      switch (outcome) {
+        case Ok<$outputType, AppFailure>(:final value):
+          return value;
+        case Err<$outputType, AppFailure>(:final failure):
+          throw failure;
+      }
+    }
+    final pending = <Future<Result<$outputType, AppFailure>>>[];
     try {
       await for (final item in $source) {
         final child = ctx.child(
           metadata: const <String, Object>{'useCase': '$className'},
         );
-        final outcome = await pool.withResource<$outputType>(() async {
+        pending.add(pool.withResource<$outputType>(() async {
           final result = await $item$timeout;
           return result.fold((value) => value, (failure) => throw failure);
-        });
-        switch (outcome) {
-          case Ok<$outputType, AppFailure>(:final value):
-            yield value;
-          case Err<$outputType, AppFailure>(:final failure):
-            throw failure;
+        }));
+        if (pending.length >= ${spec.poolSize}) {
+          yield await settle(pending.removeAt(0));
         }
+      }
+      for (final future in pending) {
+        yield await settle(future);
       }
     } finally {
       await pool.close();
