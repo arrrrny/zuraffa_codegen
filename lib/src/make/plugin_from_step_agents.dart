@@ -196,20 +196,37 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
   }
   final outputType = _trimmed(spec['outputType']) ?? target;
   final intentType = _trimmed(spec['intentType']) ?? 'Update$target';
+  final resolvedDependencies = dependencies.isEmpty
+      ? ['${target}Repository']
+      : dependencies;
   if (!durable && phases.isNotEmpty) {
     _checkEphemeralPhase(step, phases, kind, intentType, outputType);
   }
+  final streaming = _streamingSpec(
+    step,
+    spec['streaming'],
+    dependencies: resolvedDependencies,
+  );
+  final storeFreshness = _storeFreshnessSpec(
+    step,
+    spec['storeFreshness'],
+    dependencies: resolvedDependencies,
+  );
+  final durableGuard = _durableGuardSpec(step, spec['durableGuard']);
 
   return UseCaseSpec(
     name: _trimmed(spec['name']) ?? target,
     outputType: outputType,
     intentType: intentType,
     kind: kind,
-    dependencies: dependencies.isEmpty ? ['${target}Repository'] : dependencies,
+    dependencies: resolvedDependencies,
     durable: durable,
     version: spec['version'] as int? ?? 1,
     identityFields: identityFields,
     phases: phases,
+    streaming: streaming,
+    durableGuard: durableGuard,
+    storeFreshness: storeFreshness,
   );
 }
 

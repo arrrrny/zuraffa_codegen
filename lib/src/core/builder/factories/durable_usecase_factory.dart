@@ -8,6 +8,7 @@ import '../../errors/zfa_misuse_error.dart';
 import '../shared/naming.dart';
 import '../shared/spec_library.dart';
 import 'durable_specs.dart';
+import 'usecase_template_specs.dart';
 part 'durable_usecase_helpers.dart';
 
 abstract final class DurableUseCaseFactory {
@@ -47,6 +48,7 @@ abstract final class DurableUseCaseFactory {
     required List<DurablePhase> phases,
     DurableInvocation? retryPolicy,
     Map<String, String> typeImports = const <String, String>{},
+    UseCaseDurableGuardSpec? durableGuard,
   }) {
     // Every type the spec names is referenced with the url its library was
     // resolved to (zuraffa_codegen#349), so the emitter's allocator imports
@@ -129,6 +131,15 @@ abstract final class DurableUseCaseFactory {
         );
       }
     }
+    // The durable guard injects the kernel's journal and idempotency store as
+    // ordinary required fields; they are kernel types, so they bypass the
+    // consumer-type resolution the spec dependencies go through.
+    final guardFields = <String, String>{
+      if (durableGuard != null)
+        dependencyFieldName('ZfaIdempotencyStore'): 'ZfaIdempotencyStore',
+      if (durableGuard != null && durableGuard.journalFirst)
+        dependencyFieldName('ZfaWalJournal'): 'ZfaWalJournal',
+    };
     final fields = <Field>[
       for (final entry in injected.entries)
         Field(
@@ -136,6 +147,13 @@ abstract final class DurableUseCaseFactory {
             ..name = entry.key
             ..modifier = FieldModifier.final$
             ..type = typeRef(entry.value),
+        ),
+      for (final entry in guardFields.entries)
+        Field(
+          (f) => f
+            ..name = entry.key
+            ..modifier = FieldModifier.final$
+            ..type = refer(entry.value, SpecUrls.zuraffaCore),
         ),
     ];
     final constructor = Constructor(
@@ -149,6 +167,12 @@ abstract final class DurableUseCaseFactory {
         )
         ..requiredParameters.addAll([
           for (final name in injected.keys)
+            Parameter(
+              (p) => p
+                ..name = name
+                ..toThis = true,
+            ),
+          for (final name in guardFields.keys)
             Parameter(
               (p) => p
                 ..name = name
@@ -170,6 +194,7 @@ abstract final class DurableUseCaseFactory {
       injected: injected,
       lineage: hasFanOut,
       retryPolicy: retryPolicy,
+      durableGuard: durableGuard,
     );
 
     final buildTask = Method(

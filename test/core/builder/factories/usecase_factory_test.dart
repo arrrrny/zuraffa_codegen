@@ -1115,4 +1115,113 @@ void main() {
       expect(out, isNot(contains("taskName: 'UpdateProductUseCase'")));
     });
   });
+  group('UseCaseFactory templates (zuraffa_codegen#1167)', () {
+    test('a pooled stream emits the watch archetype body', () {
+      final out = emit(
+        UseCaseFactory.useCase(
+          name: 'CompareOffers',
+          outputType: 'OfferComparison',
+          intentType: 'CompareOffersIntent',
+          kind: UseCaseKind.watch,
+          dependencies: ['OfferService'],
+          streaming: const UseCaseStreamingSpec(
+            serviceField: '_offerService',
+            sourceMethod: 'watchOffers',
+            itemMethod: 'compare',
+          ),
+        ),
+      );
+      expect(
+        out,
+        contains(
+          'extends ZfaStreamUseCase<CompareOffersIntent, OfferComparison>',
+        ),
+      );
+      expect(out, contains('Stream<OfferComparison> execute('));
+      expect(out, contains('final pool = ZfaPool(4);'));
+      expect(
+        out,
+        contains('StreamBackpressurePolicy.dropOldest(capacity: 16)'),
+      );
+      expect(out, isNot(contains('catch (')));
+    });
+
+    test('a store-freshness use case injects ZfaStore', () {
+      final out = emit(
+        UseCaseFactory.useCase(
+          name: 'HydratePrice',
+          outputType: 'Price',
+          intentType: 'HydratePriceIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['PricePort'],
+          storeFreshness: const UseCaseStoreFreshnessSpec(
+            serviceField: '_pricePort',
+            portMethod: 'fetch',
+            keyExpression: 'intent.listingId',
+            freshnessWindow: Duration(minutes: 5),
+          ),
+        ),
+      );
+      expect(out, contains('this._zfaStore'));
+      expect(out, contains('final ZfaStore _zfaStore;'));
+      expect(out, contains('_zfaStore.read<Price>(Price.descriptor, key)'));
+      expect(out, contains('_pricePort.fetch('));
+      expect(out, isNot(contains('catch (')));
+    });
+
+    test('a durable guard wraps the phase', () {
+      final out = emit(
+        UseCaseFactory.durableUseCase(
+          name: 'VerifyReceipt',
+          inputType: 'VerifyReceiptIntent',
+          outputType: 'Receipt',
+          version: 1,
+          identityFields: ['receiptId'],
+          dependencies: ['ReceiptService'],
+          phases: [
+            DurablePhase(
+              name: 'verify',
+              inputType: 'VerifyReceiptIntent',
+              outputType: 'Receipt',
+              serviceField: '_receiptService',
+              executeMethod: 'verify',
+            ),
+          ],
+          durableGuard: const UseCaseDurableGuardSpec(
+            replayPolicy: UseCaseReplayPolicy.safe,
+          ),
+        ),
+      );
+      expect(out, contains('this._zfaWalJournal'));
+      expect(out, contains('this._zfaIdempotencyStore'));
+      expect(out, contains('_zfaWalJournal.appendWire('));
+      expect(out, contains('_zfaIdempotencyStore.executeOnce<Receipt>('));
+      expect(out, contains('ZfaReplayPolicy.safe'));
+      expect(out, contains('_zfaWalJournal.markCommitted(journal.recordId)'));
+      expect(
+        out,
+        contains('outcome.isOk || !(outcome.errorOrNull?.isRetryable ?? true)'),
+      );
+      // The acceptance criterion: no bare `catch (` in generated output.
+      expect(out, isNot(contains('} catch (')));
+    });
+
+    test('a streaming template on a non-watch kind is refused', () {
+      expect(
+        () => UseCaseFactory.useCase(
+          name: 'Bad',
+          outputType: 'Out',
+          intentType: 'BadIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['Svc'],
+          streaming: const UseCaseStreamingSpec(
+            serviceField: '_svc',
+            sourceMethod: 'watch',
+            itemMethod: 'run',
+          ),
+        ),
+        throwsA(isA<ZfaMisuseError>()),
+      );
+    });
+  });
 }
