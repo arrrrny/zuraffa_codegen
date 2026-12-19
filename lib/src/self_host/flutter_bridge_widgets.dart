@@ -11,7 +11,7 @@ Library _signalBuilder() {
   final widgetType = _type(widget, [t]);
 
   return _library(
-    [_flutterImport, _zuraffaImport],
+    [_flutterImport, _flutterSchedulerImport, _zuraffaImport],
     [
       _class(
         widget,
@@ -180,9 +180,28 @@ if (!mounted) {
   return;
 }
 if (_started) {
-  setState(() {});
+  _rebuild();
 }
 _started = true;
+'''),
+          ),
+          _method(
+            '_rebuild',
+            returns: refer('void'),
+            body: Code('''
+if (SchedulerBinding.instance.schedulerPhase ==
+    SchedulerPhase.persistentCallbacks) {
+  // A signal written while the tree is building must not call setState
+  // synchronously: the framework answers
+  // "setState() or markNeedsBuild() called during build". Defer one frame.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) {
+      setState(() {});
+    }
+  });
+  return;
+}
+setState(() {});
 '''),
           ),
         ],
@@ -201,7 +220,7 @@ Library _controlledWidget() {
   final widgetType = _type(widget, [cRef]);
 
   return _library(
-    [_cleanViewImport, _flutterImport, _zuraffaImport],
+    [_cleanViewImport, _flutterImport, _flutterSchedulerImport, _zuraffaImport],
     [
       _class(
         widget,
@@ -432,9 +451,28 @@ if (!mounted) {
   return;
 }
 if (_started) {
-  setState(() {});
+  _rebuild();
 }
 _started = true;
+'''),
+          ),
+          _method(
+            '_rebuild',
+            returns: refer('void'),
+            body: Code('''
+if (SchedulerBinding.instance.schedulerPhase ==
+    SchedulerPhase.persistentCallbacks) {
+  // A controller signal written while the tree is building must not call
+  // setState synchronously: the framework answers
+  // "setState() or markNeedsBuild() called during build". Defer one frame.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) {
+      setState(() {});
+    }
+  });
+  return;
+}
+setState(() {});
 '''),
           ),
         ],

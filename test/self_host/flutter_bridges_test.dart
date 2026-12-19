@@ -269,7 +269,7 @@ void main() {
       expect(source, contains('_retry'));
       expect(
         source,
-        contains('_pendingDispose = bootstrap.dispose();'),
+        contains('_pendingDispose = _disposeBootstrap(bootstrap);'),
         reason: 'a retry must track the previous bootstrap disposal',
       );
       expect(source, contains('await pending;'));
@@ -343,9 +343,72 @@ void main() {
       );
       expect(
         source,
-        contains('_pendingDispose = bootstrap.dispose();'),
+        contains('_pendingDispose = _disposeBootstrap(bootstrap);'),
         reason: 'dispose() must keep the bootstrap disposal future trackable',
       );
+    });
+
+    test('ZfaComputeBuilder cancels its per-run child context', () {
+      final source = emit('ZfaComputeBuilder');
+      expect(source, contains('ZfaContext? _context;'));
+      expect(
+        source,
+        contains('context?.cancellation.cancel('),
+        reason: 'a superseded or unmounted run must be cancelled',
+      );
+      expect(
+        source,
+        contains('parent.child()'),
+        reason: 'the run derives a child, never the ambient context itself',
+      );
+      expect(
+        source,
+        contains('ZfaContext.root()'),
+        reason: 'a run without an ambient context still needs a token',
+      );
+      expect(source, contains('void dispose()'));
+      expect(source, contains('_cancel();'));
+    });
+
+    test(
+      'ZuraffaAppRunner serializes retries and reports a failing dispose',
+      () {
+        final source = emit('ZuraffaAppRunner');
+        expect(
+          source,
+          contains('if (_retrying) {'),
+          reason: 'overlapping retries must not interleave two bootstraps',
+        );
+        expect(source, contains('_retrying = true;'));
+        expect(source, contains('_retrying = false;'));
+        expect(source, contains('.catchError('));
+        expect(
+          source,
+          contains('FlutterError.reportError('),
+          reason: 'a failing bootstrap disposal is reported, never unhandled',
+        );
+      },
+    );
+
+    test('reactive rebuilds are deferred out of the build phase', () {
+      for (final name in <String>['ZfaSignalBuilder', 'ControlledWidget']) {
+        final source = emit(name);
+        expect(
+          source,
+          contains('package:flutter/scheduler.dart'),
+          reason: '$name names the scheduler phase',
+        );
+        expect(
+          source,
+          contains('SchedulerPhase.persistentCallbacks'),
+          reason: '$name must detect a write during the build phase',
+        );
+        expect(
+          source,
+          contains('WidgetsBinding.instance.addPostFrameCallback'),
+          reason: '$name defers the rebuild instead of calling setState',
+        );
+      }
     });
 
     test('ControlledWidget marks an owned controller created on rebind', () {

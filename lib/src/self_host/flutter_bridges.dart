@@ -118,6 +118,13 @@ Library _passThrough(WidgetBridgeDescriptor bridge) {
 /// The `package:flutter/widgets.dart` import directive.
 final Directive _flutterImport = Directive.import(_flutterWidgets);
 
+/// The scheduler types a bridge names when it must defer a rebuild out of the
+/// build phase (`setState` during `persistentCallbacks` throws).
+final Directive _flutterSchedulerImport = Directive.import(
+  'package:flutter/scheduler.dart',
+  show: ['SchedulerBinding', 'SchedulerPhase'],
+);
+
 /// The `dart:ui` import directive (the uncaught-error bridge names
 /// `PlatformDispatcher`).
 final Directive _dartUiImport = Directive.import(
