@@ -758,7 +758,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
       _currentTab = _tabIndexFor(redirected) ?? index;
       _stack[_stack.length - 1] = redirected;
       _notify();
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       if (!_states.isClosed) {
         _states.addError(error, stackTrace);
       }
