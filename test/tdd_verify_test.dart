@@ -582,6 +582,68 @@ void main() {
         expect(file.test, 'test/foo_test.dart');
       });
 
+      test('a part is covered by a flat suite importing its owner', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/src/owner.dart', 'int owner() => 1;\n');
+        _commit(repo, 'chore: owner');
+        _write(
+          repo,
+          'test/features/owner_test.dart',
+          "import 'package:app/src/owner.dart';\n"
+              '\n'
+              'void main() { expect(1, 1); }\n',
+        );
+        final testSha = _commit(repo, 'test: owner');
+        _write(
+          repo,
+          'lib/src/owner_part.dart',
+          "part of 'owner.dart';\n"
+              '\n'
+              'int ownerPart() => 2;\n',
+        );
+        _commit(repo, 'feat: owner part');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~2');
+
+        expect(audit.files, hasLength(1));
+        final file = audit.files.single;
+        expect(file.source, 'lib/src/owner_part.dart');
+        expect(file.test, 'test/features/owner_test.dart');
+        expect(file.evidence, BranchEvidence.testFirst);
+        expect(file.testCommit, testSha);
+      });
+
+      test('a flat suite reaches the source through a shared harness', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(
+          repo,
+          'test/harness.dart',
+          "import 'package:app/src/foo.dart';\n"
+              '\n'
+              'void harness() {}\n',
+        );
+        _commit(repo, 'test: harness');
+        _write(
+          repo,
+          'test/features/foo_test.dart',
+          "import '../harness.dart';\n"
+              '\n'
+              'void main() { harness(); }\n',
+        );
+        final testSha = _commit(repo, 'test: foo via harness');
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 1;\n');
+        _commit(repo, 'feat: foo');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~3');
+
+        expect(audit.files, hasLength(1));
+        final file = audit.files.single;
+        expect(file.source, 'lib/src/foo.dart');
+        expect(file.test, 'test/features/foo_test.dart');
+        expect(file.evidence, BranchEvidence.testFirst);
+        expect(file.testCommit, testSha);
+      });
+
       test('the earliest touched resolved test decides the evidence', () {
         _write(repo, 'pubspec.yaml', 'name: app\n');
         _write(
