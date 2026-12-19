@@ -29,4 +29,12 @@ void main() {
     expect(factory.registrationClass().name, 'ZfaSyncRegistration');
     expect(factory.coordinatorClass().name, 'ZfaSyncCoordinator');
   });
+
+  /// Issue #1159: a conflicted fold must carry the tick's conflicts through
+  /// to the report instead of keeping only their count.
+  test('a conflicted fold carries the tick\'s conflict details', () {
+    final body = CodeBuilderFactory.emit(factory.coordinatorLibrary());
+    expect(body, contains('if (value.conflicts.isNotEmpty) {'));
+    expect(body, contains('conflicts: value.conflicts,'));
+  });
 }
