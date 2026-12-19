@@ -52,6 +52,34 @@ void main() {
     );
   });
 
+  test(
+    'the union root carries the GraphQL wire codec entities decode through',
+    () {
+      final code = emit(union);
+
+      expect(
+        code,
+        contains(
+          r'abstract class $SearchResult implements SearchResultGraphqlWire',
+        ),
+      );
+      expect(
+        code,
+        contains('abstract interface class SearchResultGraphqlWire'),
+      );
+      expect(
+        code,
+        contains(
+          'static ZorphyBoundaryResult<SearchResultGraphqlWire> fromWire(',
+        ),
+      );
+      expect(code, contains('=> decodeSearchResultFromGraphqlWire(wire);'));
+      expect(code, contains('Map<String, Object?> toWire('));
+      expect(code, contains('int depth = 0'));
+      expect(code, contains('int maxDepth = 64'));
+    },
+  );
+
   test('the decoder dispatches on __typename through fromWire', () {
     final code = emit(union);
 

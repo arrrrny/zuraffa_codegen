@@ -16,6 +16,15 @@ import '../types/graphql_type.dart';
 /// `fromWire` boundary codec, folding each outcome into a
 /// `ZorphyBoundaryResult<<Union>>`.
 ///
+/// The root implements `<Union>GraphqlWire`, whose static `fromWire` is that
+/// decoder. A field typed as the union in another Zorphy contract (an entity
+/// carrying `price: SearchResultPrice`) then decodes through the interface:
+/// zorphy routes any field type declaring a static `fromWire` returning a
+/// `ZorphyBoundaryResult` through that codec (arrrrny/zorphy#1035), so the
+/// GraphQL wire form (`__typename`) is what the entity codec accepts, never
+/// the native Zorphy `kind` discriminator. The interface also declares
+/// `toWire`, the encode half the entity codec calls on the field.
+///
 /// The decoder is a plain function rather than a static on the root: a static
 /// body inside the spec is rewritten inconsistently by zorphy (the variant
 /// reference keeps a `$` the generated class does not have), and a
@@ -49,12 +58,96 @@ class GraphqlUnionEmitter {
             (c) => c
               ..name = root
               ..abstract = true
+              ..implements.add(refer(_wireType(rootName)))
               ..annotations.add(
                 refer('ZorphyUnion', SpecUrls.zorphyAnnotation).call([]),
               ),
           ),
+          _wireCodec(rootName),
           for (final member in union.possibleTypes) _variantClass(root, member),
           _decoder(rootName, union.possibleTypes),
+        ]),
+    );
+  }
+
+  /// The GraphQL wire codec contract of [rootName]: the type a union-typed
+  /// field declares, so the entity codec decodes the field through
+  /// [fromWire] (the `__typename` decoder) instead of the native Zorphy
+  /// discriminator.
+  static String _wireType(String rootName) => '${rootName}GraphqlWire';
+
+  /// `abstract interface class <X>GraphqlWire`
+  ///
+  /// The generated sealed root implements it, so a decoded value is a real
+  /// Zorphy variant; the static `fromWire` is the GraphQL adapter and
+  /// `toWire` is the encode half the field codec calls.
+  static Class _wireCodec(String rootName) {
+    final wireType = _wireType(rootName);
+    return Class(
+      (c) => c
+        ..name = wireType
+        ..abstract = true
+        ..modifier = ClassModifier.interface
+        ..methods.addAll([
+          Method(
+            (m) => m
+              ..static = true
+              ..name = 'fromWire'
+              ..returns = refer('ZorphyBoundaryResult<$wireType>')
+              ..requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = 'wire'
+                    ..type = refer('Map<String, Object?>'),
+                ),
+              )
+              ..optionalParameters.addAll([
+                Parameter(
+                  (p) => p
+                    ..name = 'mode'
+                    ..named = true
+                    ..type = refer('ZorphyWireMode')
+                    ..defaultTo = const Code('ZorphyWireMode.tolerant'),
+                ),
+                Parameter(
+                  (p) => p
+                    ..name = 'depth'
+                    ..named = true
+                    ..type = refer('int')
+                    ..defaultTo = const Code('0'),
+                ),
+                Parameter(
+                  (p) => p
+                    ..name = 'maxDepth'
+                    ..named = true
+                    ..type = refer('int')
+                    ..defaultTo = const Code('64'),
+                ),
+              ])
+              ..lambda = true
+              ..body = Code('decode${rootName}FromGraphqlWire(wire)'),
+          ),
+          Method(
+            (m) => m
+              ..name = 'toWire'
+              ..returns = refer('Map<String, Object?>')
+              ..optionalParameters.addAll([
+                Parameter(
+                  (p) => p
+                    ..name = 'depth'
+                    ..named = true
+                    ..type = refer('int')
+                    ..defaultTo = const Code('0'),
+                ),
+                Parameter(
+                  (p) => p
+                    ..name = 'maxDepth'
+                    ..named = true
+                    ..type = refer('int')
+                    ..defaultTo = const Code('64'),
+                ),
+              ]),
+          ),
         ]),
     );
   }

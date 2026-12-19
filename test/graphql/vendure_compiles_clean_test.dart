@@ -76,6 +76,8 @@ void main() {
       ..parent.createSync(recursive: true)
       ..writeAsStringSync('''
 import 'package:zcg_graphql_compiles/graphql/types/refresh_customer_verification_result.dart';
+import 'package:zcg_graphql_compiles/graphql/types/search_result.dart';
+import 'package:zcg_graphql_compiles/graphql/types/search_result_price.dart';
 import 'package:zcg_graphql_compiles/graphql/types/string_operators.dart';
 ${supportsV8Runtime ? "import 'package:zcg_graphql_compiles/graphql/operations/get_countries_operation.dart';" : ''}
 
@@ -108,6 +110,39 @@ ${supportsV8Runtime ? '''
   );
   if (unknown.isOk) {
     throw StateError('an unknown __typename must not decode');
+  }
+  // A union FIELD decodes through the union's GraphQL codec, not the native
+  // Zorphy discriminator (zuraffa_codegen#1154): the wire carries
+  // `__typename`, never `kind`.
+  final search = SearchResult.fromWire(<String, Object?>{
+    'collectionIds': <Object?>[],
+    'currencyCode': 'USD',
+    'description': 'd',
+    'facetIds': <Object?>[],
+    'facetValueIds': <Object?>[],
+    'price': <String, Object?>{
+      '__typename': 'PriceRange',
+      'max': <String, Object?>{'amountMinor': 200, 'currencyCode': 'USD'},
+      'min': <String, Object?>{'amountMinor': 100, 'currencyCode': 'USD'},
+    },
+    'priceWithTax': <String, Object?>{
+      '__typename': 'SinglePrice',
+      'value': <String, Object?>{'amountMinor': 220, 'currencyCode': 'USD'},
+    },
+    'productId': 'p',
+    'productName': 'n',
+    'productVariantId': 'v',
+    'productVariantName': 'vn',
+    'score': 1.0,
+    'sku': 's',
+    'slug': 'sl',
+  }).getOrThrow();
+  if (search.price is! SearchResultPricePriceRange ||
+      search.priceWithTax is! SearchResultPriceSinglePrice) {
+    throw StateError(
+      'the union field did not decode through __typename: '
+      '\${search.price.runtimeType} / \${search.priceWithTax.runtimeType}',
+    );
   }
 }
 ''');

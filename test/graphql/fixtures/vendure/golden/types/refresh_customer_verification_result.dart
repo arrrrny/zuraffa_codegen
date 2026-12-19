@@ -5,7 +5,20 @@ import './success.dart';
 part 'refresh_customer_verification_result.zorphy.dart';
 
 @ZorphyUnion()
-abstract class $RefreshCustomerVerificationResult {}
+abstract class $RefreshCustomerVerificationResult
+    implements RefreshCustomerVerificationResultGraphqlWire {}
+
+abstract interface class RefreshCustomerVerificationResultGraphqlWire {
+  static ZorphyBoundaryResult<RefreshCustomerVerificationResultGraphqlWire>
+  fromWire(
+    Map<String, Object?> wire, {
+    ZorphyWireMode mode = ZorphyWireMode.tolerant,
+    int depth = 0,
+    int maxDepth = 64,
+  }) => decodeRefreshCustomerVerificationResultFromGraphqlWire(wire);
+
+  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
+}
 
 @ZorphyValue()
 abstract class $RefreshCustomerVerificationResult$NativeAuthStrategyError

@@ -3,7 +3,10 @@ part of 'refresh_customer_verification_result.dart';
 
 // ignore_for_file: type=lint
 sealed class RefreshCustomerVerificationResult
-    implements ZorphyUnionBase, ZorphyBoundedWireEncodable {
+    implements
+        ZorphyUnionBase,
+        ZorphyBoundedWireEncodable,
+        RefreshCustomerVerificationResultGraphqlWire {
   const RefreshCustomerVerificationResult();
 
   static const String nativeAuthStrategyErrorPointer =
