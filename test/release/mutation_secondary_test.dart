@@ -256,7 +256,6 @@ esac
     expect(read('gate-args.txt'), contains('--scope'));
   });
 
-
   test('a sweep with no report is a failure, never a clean run', () {
     seedFixture();
 
@@ -293,9 +292,6 @@ esac
     expect(result.exitCode, isNot(0));
     expect(result.stderr, contains('<commands>'));
   });
-
-
-
 
   test('every committed manifest is well-formed XML for the shard step', () {
     // The nightly lane generates a shard by parsing the committed manifest with
