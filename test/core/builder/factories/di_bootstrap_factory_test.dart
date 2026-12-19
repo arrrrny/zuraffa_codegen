@@ -754,6 +754,15 @@ void main() {
       // The container owns its adapters: dispose is idempotent and never
       // throws on one failed adapter.
       expect(emitted, contains('await adapter.dispose();'));
+      // Every accepted adapter joins the disposal list, and dispose walks it
+      // in reverse registration order: the map keeps one adapter per type
+      // name, so without the list a replaced adapter would never be released.
+      expect(emitted, contains('_storeAdapterDisposals.add(adapter);'));
+      expect(emitted, contains('if (identical(previous, adapter)) {'));
+      expect(
+        emitted,
+        contains('for (final adapter in _storeAdapterDisposals.reversed) {'),
+      );
       expect(
         emitted,
         matches(

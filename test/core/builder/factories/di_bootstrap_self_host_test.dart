@@ -495,6 +495,9 @@ final class ZfaContainer {
   final Map<String, ZfaStoreAdapter<ZorphyEntityBase<Object?>>> _storeAdapters =
       <String, ZfaStoreAdapter<ZorphyEntityBase<Object?>>>{};
 
+  final List<ZfaStoreAdapter<ZorphyEntityBase<Object?>>>
+  _storeAdapterDisposals = <ZfaStoreAdapter<ZorphyEntityBase<Object?>>>[];
+
   final Map<String, ZfaSyncOutbox<ZorphyEntityBase<Object?>, Object?>>
   _syncOutboxes = <String, ZfaSyncOutbox<ZorphyEntityBase<Object?>, Object?>>{};
 
@@ -567,7 +570,12 @@ final class ZfaContainer {
   void registerStoreAdapter<T extends ZorphyEntityBase>(
     ZfaStoreAdapter<T> adapter,
   ) {
+    final previous = _storeAdapters[adapter.descriptor.typeName];
+    if (identical(previous, adapter)) {
+      return;
+    }
     _storeAdapters[adapter.descriptor.typeName] = adapter;
+    _storeAdapterDisposals.add(adapter);
   }
 
   /// The adapter registered for [descriptor]'s entity type, or `null`
@@ -605,20 +613,23 @@ final class ZfaContainer {
 
   /// Releases the resources this scope registered, then clears it.
   ///
-  /// Idempotent, and one failing adapter does not skip the rest. An
+  /// Idempotent, and one failing adapter does not skip the rest. Every
+  /// registered adapter is disposed, including one a later
+  /// registration replaced, in reverse registration order. An
   /// ancestor scope is untouched.
   Future<void> dispose() async {
     if (_disposed) {
       return;
     }
     _disposed = true;
-    for (final adapter in _storeAdapters.values) {
+    for (final adapter in _storeAdapterDisposals.reversed) {
       try {
         await adapter.dispose();
       } on Object {
         // Isolated: one failing adapter must not skip the rest.
       }
     }
+    _storeAdapterDisposals.clear();
     _storeAdapters.clear();
     _syncOutboxes.clear();
     _services.clear();
