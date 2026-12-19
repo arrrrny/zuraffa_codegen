@@ -779,5 +779,72 @@ const String navigationTestRoutingBody = '''
     expect(pop.isOk, isFalse);
     expect(delegate.currentState.location, '/settings/billing');
   });
+
+  testWidgets('the last tab tap wins over a pending guard', (tester) async {
+    final gates = <Completer<String?>>[];
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      initialLocation: '/settings/profile',
+      destinations: <ZfaDestination>[
+        ZfaDestination(
+          name: 'settings',
+          path: '/settings',
+          tabs: <ZfaTabDestination>[
+            ZfaTabDestination(
+              name: 'profile',
+              path: '/settings/profile',
+              builder: (state) => const Text('profile'),
+            ),
+            ZfaTabDestination(
+              name: 'billing',
+              path: '/settings/billing',
+              redirect: (state, context) {
+                final gate = Completer<String?>();
+                gates.add(gate);
+                return gate.future;
+              },
+              builder: (state) => const Text('billing'),
+            ),
+            ZfaTabDestination(
+              name: 'support',
+              path: '/settings/support',
+              redirect: (state, context) {
+                final gate = Completer<String?>();
+                gates.add(gate);
+                return gate.future;
+              },
+              builder: (state) => const Text('support'),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(delegate.dispose);
+    final router = ZfaAppRouter(
+      routerDelegate: delegate,
+      routeInformationParser: const ZfaRouteInformationParser(),
+      navigationPort: delegate,
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Router.withConfig(config: router.routerConfig),
+      ),
+    );
+    await tester.pump();
+    final shell = tester.widget<ZfaTabShellNavigator>(
+      find.byType(ZfaTabShellNavigator),
+    );
+    shell.select(1);
+    shell.select(2);
+    expect(gates, hasLength(2));
+    // The earlier tap's guard completes first: it must be dropped.
+    gates[0].complete(null);
+    await tester.idle();
+    expect(delegate.currentTab, 0);
+    gates[1].complete(null);
+    await tester.idle();
+    expect(delegate.currentTab, 2);
+  });
 });
 ''';

@@ -98,7 +98,7 @@ void main() {
       final source = emit();
       expect(
         source,
-        contains('unawaited(_selectTabGuarded(destination, clamped));'),
+        contains('unawaited(_selectTabGuarded(destination, clamped, serial));'),
       );
     });
 
@@ -135,6 +135,12 @@ void main() {
           .allMatches(source)
           .length;
       expect(guarded, greaterThanOrEqualTo(3));
+    });
+
+    test('an unchanged commit is a no-op', () {
+      final source = emit();
+      expect(source, contains('if (state == _stack.last.state) {'));
+      expect(source, contains('_stack[_stack.length - 1] = _StackEntry('));
     });
 
     test('a deep link keeps its ingress and source URI', () {

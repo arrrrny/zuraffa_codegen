@@ -141,6 +141,12 @@ Class _routerDelegateClass() {
           finalField: false,
         ),
         navField(
+          '_selectionSerial',
+          refer('int'),
+          assignment: const Code('0'),
+          finalField: false,
+        ),
+        navField(
           '_disposed',
           refer('bool'),
           assignment: const Code('false'),
@@ -516,6 +522,7 @@ List<Method> tabShellMethods() => <Method>[
     required: [
       navParam('destination', refer('ZfaDestination')),
       navParam('index', refer('int')),
+      navParam('serial', refer('int')),
     ],
     async: true,
     body: const Code(
@@ -531,7 +538,9 @@ List<Method> tabShellMethods() => <Method>[
       'final previous = _stack.last;\n'
       'try {\n'
       "  final redirected = await _redirect('\$location\$query');\n"
-      '  if (_disposed || !identical(_stack.last, previous)) {\n'
+      '  if (_disposed ||\n'
+      '      serial != _selectionSerial ||\n'
+      '      !identical(_stack.last, previous)) {\n'
       '    return;\n'
       '  }\n'
       '  _currentTab = _tabIndexFor(redirected) ?? _currentTab;\n'

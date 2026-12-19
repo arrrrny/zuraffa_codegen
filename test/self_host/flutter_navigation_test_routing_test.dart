@@ -18,6 +18,7 @@ void main() {
         'a deep link branch keeps its ingress and source URI',
         'a tab shell without branch states builds from its state',
         'a tab push onto a mounted shell brings the shell forward',
+        'the last tab tap wins over a pending guard',
       ]) {
         expect(navigationTestRoutingBody, contains(name), reason: name);
       }

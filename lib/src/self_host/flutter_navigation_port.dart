@@ -466,6 +466,13 @@ List<Method> navigationPortMethods() {
       returns: refer('void'),
       required: [navParam('state', refer('ZfaRouteState'))],
       body: Block.of([
+        const Code(
+          '// A commit that changes nothing would still replace the entry\n'
+          '// and notify, invalidating every pending guard await.\n'
+          'if (state == _stack.last.state) {\n'
+          '  return;\n'
+          '}',
+        ),
         refer('_currentTab')
             .assign(
               refer('_tabIndexFor')
@@ -487,6 +494,8 @@ List<Method> navigationPortMethods() {
         'if (_disposed) {\n'
         '  return;\n'
         '}\n'
+        '// A later tap supersedes an earlier pending guard.\n'
+        'final serial = ++_selectionSerial;\n'
         'final destination = _destinationFor(currentState);\n'
         'if (destination == null || !destination.isTabShell) {\n'
         '  return;\n'
@@ -495,7 +504,7 @@ List<Method> navigationPortMethods() {
         'if (clamped == _currentTab) {\n'
         '  return;\n'
         '}\n'
-        'unawaited(_selectTabGuarded(destination, clamped));',
+        'unawaited(_selectTabGuarded(destination, clamped, serial));',
       ),
     ),
     navMethod(
