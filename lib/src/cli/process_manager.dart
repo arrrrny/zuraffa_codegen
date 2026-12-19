@@ -24,6 +24,8 @@
 /// process group, never through this seam.
 library;
 
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -101,6 +103,10 @@ final class ZfaProcess {
 /// catches it keeps working.
 abstract interface class ZfaProcessManager {
   /// Runs [executable] to completion and captures its output.
+  ///
+  /// With [timeout] set, a child that has not exited by then is killed and a
+  /// [TimeoutException] is thrown. The default `null` waits forever, exactly
+  /// as before the parameter existed.
   Future<ZfaProcessResult> run(
     String executable,
     List<String> arguments, {
@@ -108,6 +114,7 @@ abstract interface class ZfaProcessManager {
     Map<String, String>? environment,
     bool includeParentEnvironment = true,
     bool runInShell = false,
+    Duration? timeout,
   });
 
   /// [run], blocking the calling isolate until the child exits.
@@ -158,8 +165,20 @@ final class LocalZfaProcessManager implements ZfaProcessManager {
     Map<String, String>? environment,
     bool includeParentEnvironment = true,
     bool runInShell = false,
+    Duration? timeout,
   }) async {
-    final result = await Process.run(
+    if (timeout == null) {
+      final result = await Process.run(
+        executable,
+        arguments,
+        workingDirectory: workingDirectory,
+        environment: environment,
+        includeParentEnvironment: includeParentEnvironment,
+        runInShell: runInShell,
+      );
+      return _resultOf(result);
+    }
+    final process = await Process.start(
       executable,
       arguments,
       workingDirectory: workingDirectory,
@@ -167,7 +186,28 @@ final class LocalZfaProcessManager implements ZfaProcessManager {
       includeParentEnvironment: includeParentEnvironment,
       runInShell: runInShell,
     );
-    return _resultOf(result);
+    final stdoutFuture = process.stdout
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .join();
+    final stderrFuture = process.stderr
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .join();
+    final int exitCode;
+    try {
+      exitCode = await process.exitCode.timeout(timeout);
+    } on TimeoutException {
+      process.kill();
+      await process.exitCode;
+      throw TimeoutException(
+        '"$executable" did not exit within ${timeout.inMilliseconds}ms',
+        timeout,
+      );
+    }
+    return ZfaProcessResult(
+      exitCode: exitCode,
+      stdout: await stdoutFuture,
+      stderr: await stderrFuture,
+    );
   }
 
   @override

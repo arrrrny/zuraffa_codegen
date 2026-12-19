@@ -162,6 +162,61 @@ void main() {
       }
     });
 
+    test(
+      'run kills a hung child and throws TimeoutException on expiry',
+      () async {
+        final pidFile = File('${temp.path}/pid.txt');
+        final path = script(
+          'hang.dart',
+          "import 'dart:io';\n"
+              'void main(List<String> args) {\n'
+              "  File(args.first).writeAsStringSync('\$pid');\n"
+              '  sleep(const Duration(minutes: 5));\n'
+              '}\n',
+        );
+
+        await expectLater(
+          const LocalZfaProcessManager().run(Platform.resolvedExecutable, [
+            path,
+            pidFile.path,
+          ], timeout: const Duration(milliseconds: 500)),
+          throwsA(isA<TimeoutException>()),
+        );
+
+        expect(
+          pidFile.existsSync(),
+          isTrue,
+          reason: 'the child started and published its pid before the kill',
+        );
+        final pid = int.parse(pidFile.readAsStringSync());
+        final probe = await Process.run('ps', ['-p', '$pid']);
+        expect(
+          probe.exitCode,
+          isNot(0),
+          reason: 'the timed-out child must be terminated, not left running',
+        );
+      },
+    );
+
+    test('run with an explicit null timeout behaves like no timeout', () async {
+      final path = script(
+        'ok.dart',
+        "import 'dart:io';\n"
+            'void main() {\n'
+            "  stdout.writeln('ok');\n"
+            '}\n',
+      );
+
+      final result = await const LocalZfaProcessManager().run(
+        Platform.resolvedExecutable,
+        [path],
+        timeout: null,
+      );
+
+      expect(result.exitCode, 0);
+      expect(result.stdout, contains('ok'));
+    });
+
     test('canRun resolves a bare name on PATH and refuses an absent one', () {
       const processes = LocalZfaProcessManager();
 
@@ -306,12 +361,14 @@ void main() {
         ['pub', 'get'],
         runInShell: true,
         environment: const {'PUB_CACHE': '/cache'},
+        timeout: const Duration(seconds: 3),
       );
 
       final call = fake.invocations.single;
       expect(call.environment, {'PUB_CACHE': '/cache'});
       expect(call.runInShell, isTrue);
       expect(call.includeParentEnvironment, isTrue);
+      expect(call.timeout, const Duration(seconds: 3));
     });
 
     test('canRun can name the binaries it pretends to have', () {
