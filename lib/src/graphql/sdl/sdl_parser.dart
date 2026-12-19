@@ -414,56 +414,7 @@ final class _SdlReader {
     return type;
   }
 
-  // --------------------------------------------------------------- tokens
-
-  bool get _atEnd => _peek.kind == _TokenKind.eof;
-
-  _Token get _peek => _tokens[_index];
-
-  _Token _advance() => _tokens[_index++];
-
-  bool _checkPunctuation(String value) =>
-      _peek.kind == _TokenKind.punctuation && _peek.value == value;
-
-  bool _checkName(String value) =>
-      _peek.kind == _TokenKind.name && _peek.value == value;
-
-  String _expectName() {
-    final token = _peek;
-    if (token.kind != _TokenKind.name) {
-      _fail("Expected a name, got '${token.value}'");
-    }
-    _advance();
-    return token.value;
-  }
-
-  void _expectPunctuation(String value) {
-    if (!_checkPunctuation(value)) {
-      _fail("Expected '$value', got '${_peek.value}'");
-    }
-    _advance();
-  }
-
-  /// Consumes [value] and returns the line it opened on, so the loop it starts
-  /// can name the construct when the document ends before its closer.
-  int _expectOpen(String value) {
-    final openedAt = _peek.line;
-    _expectPunctuation(value);
-    return openedAt;
-  }
-
-  /// Fails deterministically when a delimiter loop runs off the end of the
-  /// document, naming the unclosed [opener] and the line it was opened on.
-  void _expectNotAtEnd(String opener, int openedAt) {
-    if (_atEnd) {
-      _fail("Unclosed '$opener' opened at line $openedAt");
-    }
-  }
-
-  /// Skips a leading description string, if one is present.
-  void _skipDescription() {
-    if (_peek.kind == _TokenKind.string) _advance();
-  }
+  // ------------------------------------------------------------ directives
 
   void _skipDirectives() => _readDirectives();
 
@@ -510,9 +461,5 @@ final class _SdlReader {
         _expectName();
       }
     }
-  }
-
-  Never _fail(String message) {
-    throw SchemaParseError('$message (line ${_peek.line})');
   }
 }
