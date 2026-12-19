@@ -47,13 +47,14 @@ void main() {
       );
     });
 
-    test('go onto a mounted shell rebuilds the stack above it', () {
+    test('navigation into a mounted shell brings it to the front', () {
       final source = emit();
-      expect(source, contains('if (mode == _NavigationMode.go) {'));
+      expect(source, isNot(contains('if (mode == _NavigationMode.go) {')));
       expect(
         source,
         contains('_stack.removeRange(existing + 1, _stack.length);'),
       );
+      expect(source, contains('_stack[existing] = redirected;'));
     });
 
     test('a missing path parameter answers a typed failure', () {
@@ -75,8 +76,53 @@ void main() {
       expect(source, contains('String? profileId'));
     });
 
-    test('selecting a tab keeps the current path parameters', () {
-      expect(emit(), contains('currentState.pathParameters,'));
+    test('selecting a tab runs the guard and keeps the query', () {
+      final source = emit();
+      expect(
+        source,
+        contains('unawaited(_selectTabGuarded(destination, clamped));'),
+      );
+      expect(source, contains('currentState.queryParameters'));
+      expect(
+        source,
+        contains('_currentTab = _tabIndexFor(redirected) ?? index;'),
+      );
+      expect(
+        source,
+        contains('ZfaRouteState _branchState(ZfaTabDestination tab)'),
+      );
+    });
+
+    test('re-checks disposal after every awaited redirect', () {
+      final source = emit();
+      expect(
+        source,
+        contains('final redirected = await _redirect(configuration);'),
+      );
+      expect(source, contains('_commit(redirected);'));
+      expect(
+        source,
+        isNot(contains('_commit(await _redirect(configuration));')),
+      );
+      expect(source, contains('final redirected = await _redirect(_stateFor('));
+      expect(
+        source,
+        isNot(contains('_commit(await _redirect(_resolve(uri.toString())));')),
+      );
+      final guarded = RegExp(r'if \(_disposed\) \{\n\s+return')
+          .allMatches(source)
+          .length;
+      expect(guarded, greaterThanOrEqualTo(3));
+    });
+
+    test('a deep link keeps its ingress and source URI', () {
+      final source = emit();
+      expect(source, contains('ingress: ZfaRouteIngress.deepLink,'));
+      expect(source, contains('sourceUri: location,'));
+      expect(
+        source,
+        contains('no destination matches the deep link: \$location'),
+      );
     });
 
     test('parses clean in a delegate-shaped class', () {

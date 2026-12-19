@@ -27,7 +27,11 @@ List<Method> navigationPortMethods() {
         '  _commit(_resolve(_deepLinks.park(configuration.location)));\n'
         '  return;\n'
         '}\n'
-        '_commit(await _redirect(configuration));',
+        'final redirected = await _redirect(configuration);\n'
+        'if (_disposed) {\n'
+        '  return;\n'
+        '}\n'
+        '_commit(redirected);',
       ),
     ),
     navMethod(
@@ -146,14 +150,19 @@ List<Method> navigationPortMethods() {
         "      ? ''\n"
         "      : '?\${Uri(queryParameters: queryParameters).query}';\n"
         "  final redirected = await _redirect(_stateFor('\$location\$query'));\n"
+        '  if (_disposed) {\n'
+        '    return _disposedFailure();\n'
+        '  }\n'
         '  final shell = _shellOf(redirected);\n'
         '  if (shell != null) {\n'
         '    _currentTab = match.tabIndex ?? 0;\n'
         '    final existing = _stack.indexWhere((state) => _shellOf(state) == shell);\n'
         '    if (existing >= 0) {\n'
-        '      if (mode == _NavigationMode.go) {\n'
-        '        _stack.removeRange(existing + 1, _stack.length);\n'
-        '      }\n'
+        '      // A tab shell is a singleton: its per-tab navigators and tab\n'
+        '      // index live on the delegate, so a second live shell instance\n'
+        '      // cannot be stacked. Bring the mounted shell to the front rather\n'
+        '      // than mutating it behind the routes above it.\n'
+        '      _stack.removeRange(existing + 1, _stack.length);\n'
         '      _stack[existing] = redirected;\n'
         '      _notify();\n'
         '      return Result<void, AppFailure>.ok(null);\n'
@@ -221,7 +230,20 @@ List<Method> navigationPortMethods() {
         '}\n'
         'try {\n'
         '  context.throwIfCancelled();\n'
-        '  _commit(await _redirect(_resolve(uri.toString())));\n'
+        '  final location = uri.toString();\n'
+        '  if (_match(location) == null && notFoundPath == null) {\n'
+        '    return Result<void, AppFailure>.err(\n'
+        "      NotFoundFailure(message: 'no destination matches the deep link: \$location'),\n"
+        '    );\n'
+        '  }\n'
+        '  final redirected = await _redirect(_resolve(location));\n'
+        '  if (_disposed) {\n'
+        '    return _disposedFailure();\n'
+        '  }\n'
+        '  _commit(redirected.copyWith(\n'
+        '    ingress: ZfaRouteIngress.deepLink,\n'
+        '    sourceUri: location,\n'
+        '  ));\n'
         '  return Result<void, AppFailure>.ok(null);\n'
         '} on ZfaContextAbortedException catch (aborted) {\n'
         '  return Result<void, AppFailure>.err(aborted.failure);\n'
@@ -326,14 +348,12 @@ List<Method> navigationPortMethods() {
                   .call([refer('location')])
                   .property('copyWith')
                   .call([], {
-                    'path': refer('Uri')
-                        .property('parse')
-                        .call([refer('location')])
-                        .property('path'),
-                    'matchedLocation': refer('Uri')
-                        .property('parse')
-                        .call([refer('location')])
-                        .property('path'),
+                    'path': refer('_uriPath').call([
+                      refer('Uri').property('parse').call([refer('location')]),
+                    ]),
+                    'matchedLocation': refer('_uriPath').call([
+                      refer('Uri').property('parse').call([refer('location')]),
+                    ]),
                   }),
             )
             .returned
@@ -409,7 +429,7 @@ List<Method> navigationPortMethods() {
             .newInstance([], {
               'location': refer('location'),
               'path': refer('path'),
-              'matchedLocation': refer('uri').property('path'),
+              'matchedLocation': refer('_uriPath').call([refer('uri')]),
               'pathParameters': refer('values'),
               'queryParameters': refer('uri').property('queryParameters'),
             })
@@ -447,14 +467,59 @@ List<Method> navigationPortMethods() {
         'if (clamped == _currentTab) {\n'
         '  return;\n'
         '}\n'
-        'final tab = destination.tabs[clamped];\n'
-        '_currentTab = clamped;\n'
-        '_stack[_stack.length - 1] = _withMatch(\n'
-        '  tab.path,\n'
-        '  tab.path,\n'
-        '  currentState.pathParameters,\n'
-        ');\n'
+        'unawaited(_selectTabGuarded(destination, clamped));',
+      ),
+    ),
+    navMethod(
+      '_selectTabGuarded',
+      returns: navType('Future', [refer('void')]),
+      required: [
+        navParam('destination', refer('ZfaDestination')),
+        navParam('index', refer('int')),
+      ],
+      async: true,
+      body: const Code(
+        'final tab = destination.tabs[index];\n'
+        'final query = currentState.queryParameters.isEmpty\n'
+        "    ? ''\n"
+        '    : \'?\${Uri(queryParameters: currentState.queryParameters).query}\';\n'
+        'final redirected = await _redirect(_resolve(\'\${tab.path}\$query\'));\n'
+        'if (_disposed) {\n'
+        '  return;\n'
+        '}\n'
+        '_currentTab = _tabIndexFor(redirected) ?? index;\n'
+        '_stack[_stack.length - 1] = redirected;\n'
         '_notify();',
+      ),
+    ),
+    navMethod(
+      '_tabIndexFor',
+      returns: navNullable(refer('int')),
+      required: [navParam('state', refer('ZfaRouteState'))],
+      body: const Code(
+        'final destination = _destinationFor(state);\n'
+        'if (destination == null || !destination.isTabShell) {\n'
+        '  return null;\n'
+        '}\n'
+        'for (var index = 0; index < destination.tabs.length; index++) {\n'
+        '  if (ZfaRoutePattern(destination.tabs[index].path).match(state.location) != null) {\n'
+        '    return index;\n'
+        '  }\n'
+        '}\n'
+        'return null;',
+      ),
+    ),
+    navMethod(
+      '_branchState',
+      returns: refer('ZfaRouteState'),
+      required: [navParam('tab', refer('ZfaTabDestination'))],
+      body: const Code(
+        'final values = ZfaRoutePattern(tab.path).match(currentState.location);\n'
+        'if (values != null) {\n'
+        '  return _withMatch(currentState.location, tab.path, values);\n'
+        '}\n'
+        'return _withMatch(tab.path, tab.path, currentState.pathParameters)\n'
+        '    .copyWith(queryParameters: currentState.queryParameters);',
       ),
     ),
     navMethod(

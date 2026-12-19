@@ -56,6 +56,25 @@ void main() {
       );
     });
 
+    test('onDidRemovePage removes only the page it was handed', () {
+      final source = emit();
+      expect(
+        source,
+        contains(
+          'final top = ValueKey<String>(_pageKey(_stack.length - 1, _stack.last));',
+        ),
+      );
+      expect(source, contains('if (page.key != top) {'));
+      expect(
+        source,
+        isNot(
+          contains(
+            'onDidRemovePage: (page) {\n        if (_stack.length > 1) {',
+          ),
+        ),
+      );
+    });
+
     test('parses clean', () {
       expect(
         parseString(content: emit(), throwIfDiagnostics: false).errors,

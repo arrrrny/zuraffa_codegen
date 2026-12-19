@@ -33,6 +33,7 @@ Class _tabShellNavigatorClass() {
               navNamedToThis('tabs'),
               navNamedToThis('currentIndex'),
               navNamedToThis('state'),
+              navNamedToThis('branchStates'),
               navNamedToThis('navigatorKeys'),
               navNamedToThis('onTabSelected', required: false),
               navNamedDefault(
@@ -58,6 +59,15 @@ Class _tabShellNavigatorClass() {
           'state',
           refer('ZfaRouteState'),
           docs: ['/// The route state every tab builds from.'],
+        ),
+        navField(
+          'branchStates',
+          navType('List', [refer('ZfaRouteState')]),
+          docs: [
+            '/// The resolved state of each tab branch, in [tabs] order: a',
+            '/// branch builds from its own match, never from the shell\'s',
+            '/// current location.',
+          ],
         ),
         navField(
           'navigatorKeys',
@@ -93,14 +103,20 @@ Class _tabShellNavigatorClass() {
             'return IndexedStack(\n'
             '  index: index,\n'
             '  children: <Widget>[\n'
-            '    for (final tab in tabs)\n'
+            '    for (var branch = 0; branch < tabs.length; branch++)\n'
             '      Navigator(\n'
-            '        key: navigatorKeys[tab.name],\n'
+            '        key: navigatorKeys[tabs[branch].name],\n'
             '        observers: observers,\n'
             '        pages: <Page<Object?>>[\n'
             '          ZfaPage<void>(\n'
-            '            key: ValueKey<String>(tab.name),\n'
-            '            child: Builder(builder: (context) => tab.builder(state)),\n'
+            '            key: ValueKey<String>(tabs[branch].name),\n'
+            '            child: Builder(\n'
+            '              builder: (context) => tabs[branch].builder(\n'
+            '                branch < branchStates.length\n'
+            '                    ? branchStates[branch]\n'
+            '                    : state,\n'
+            '              ),\n'
+            '            ),\n'
             '          ),\n'
             '        ],\n'
             '        onDidRemovePage: (page) {},\n'
