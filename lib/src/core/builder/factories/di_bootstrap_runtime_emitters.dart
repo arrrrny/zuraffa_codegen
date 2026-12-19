@@ -40,7 +40,9 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
   /// Oracle Guardrail 3: `ZuraffaAppRunner` may call it before a retry and
   /// `State.dispose()` calls it again, so the second call must be a clean
   /// no-op rather than a double close.
-  /// `dispose` unwinds the started modules in reverse order and releases the
+  /// `dispose` unwinds the started modules in reverse order, closes the sync
+  /// transport hook, disposes the container (the one owner of the hydrated
+  /// adapters and of everything registered on it later), and releases the
   /// single-owner storage lock.
   ///
   /// Strictly idempotent: a second call is a clean no-op, so a runner may call
@@ -69,15 +71,14 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
         '    await closeSyncTransport();\n'
         '  } on Object {\n'
         '    // Isolated: a transport that fails to close must not skip\n'
-        '    // the container adapters or the storage lock.\n'
+        '    // the container or the storage lock.\n'
         '  }\n'
         '}\n'
-        'for (final adapter in _storeAdapters) {\n'
-        '  try {\n'
-        '    await adapter.dispose();\n'
-        '  } on Object {\n'
-        '    // Isolated: one failing adapter must not skip the rest.\n'
-        '  }\n'
+        'try {\n'
+        '  await _container.dispose();\n'
+        '} on Object {\n'
+        '  // Isolated: a failing container must not skip the task runner\n'
+        '  // or the storage lock.\n'
         '}\n'
         'taskRunner.dispose();\n'
         'await _closeStorage();',
@@ -179,24 +180,34 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
       );
   });
 
-  /// Stops every module in [startedModules] in reverse start order, then
-  /// releases the single-owner storage lock.
+  /// Stops every module in [startedModules] in reverse start order, disposes
+  /// every hydrated adapter in reverse hydration order, then releases the
+  /// single-owner storage lock.
   ///
   /// ONE helper for both failure paths (a module start failure and a later
   /// wiring failure): the teardown cannot drift between the two catches, and
   /// the module whose `start()` failed is in the list, so its partial
   /// resources are released too (issue #597).
+  ///
+  /// The adapters are torn down here because a failure after hydration leaves
+  /// them owning live handles (broadcast controllers, sockets) that the store
+  /// never closes; the container that also holds them is unreachable once
+  /// `run` answers `Err`, so nobody else can dispose them (issue #2515).
   Method _teardownModulesMethod() => Method((m) {
     m
       ..docs.add(
         '/// Stops every started module in reverse order, isolating a failing\n'
-        '/// stop, then releases the single-owner storage lock.',
+        '/// stop, disposes the hydrated adapters in reverse order, then\n'
+        '/// releases the single-owner storage lock.',
       )
       ..name = '_teardownModules'
       ..static = true
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
       ..requiredParameters.add(_param('startedModules', 'List<ZfaModule>'))
+      ..requiredParameters.add(
+        _param('hydratedAdapters', 'List<ZfaStoreAdapter>'),
+      )
       ..requiredParameters.add(
         _param('closeStorage', 'Future<void> Function()'),
       )
@@ -206,6 +217,13 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
         '    await startedModule.stop();\n'
         '  } on Object {\n'
         '    // Isolated: one failing stop must not skip the rest.\n'
+        '  }\n'
+        '}\n'
+        'for (final hydratedAdapter in hydratedAdapters.reversed) {\n'
+        '  try {\n'
+        '    await hydratedAdapter.dispose();\n'
+        '  } on Object {\n'
+        '    // Isolated: one failing adapter must not skip the rest.\n'
         '  }\n'
         '}\n'
         'await closeStorage();',

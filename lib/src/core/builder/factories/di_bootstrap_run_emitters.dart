@@ -131,6 +131,10 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '  );',
       '}',
       'final startedModules = <ZfaModule>[];',
+      // Declared beside `startedModules`: the outer failure catch must dispose
+      // every adapter hydrated before the failure, exactly like the module
+      // teardown, and a list declared inside the `try` is out of its scope.
+      'final hydratedAdapters = <ZfaStoreAdapter>[];',
       'try {',
       ..._runtimeWiringStatements(),
       ..._durableUseCaseStatements(spec),
@@ -143,7 +147,6 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       // registered onto it. A later `register<Entity>` reuses the adapter instead
       // of building a second handle over the same rows (zuraffa_codegen#393).
       '  var hydratedEntities = 0;',
-      '  final hydratedAdapters = <ZfaStoreAdapter>[];',
       if (hasModuleContract) ...<String>[
         '  for (final adapter in <ZfaStoreAdapter>[',
         '    ...storeAdapters,',
@@ -201,7 +204,7 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
         '      final failure = AppFailure.from(error, stackTrace, failureClassifier);'
       else
         '      final failure = AppFailure.from(error, stackTrace);',
-      '      await _teardownModules(startedModules, closeStorage);',
+      '      await _teardownModules(startedModules, hydratedAdapters, closeStorage);',
       '      return Err<${spec.className}, AppFailure>(failure);',
       '    }',
       '  }',
@@ -367,7 +370,6 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '      registry,',
       '      closeStorage,',
       '      closeSyncTransport,',
-      '      hydratedAdapters,',
       '      startedModules,',
       for (final field in DiBootstrapCoreEmitters._runtimeFields)
         '      ${field.name}: ${field.name},',
@@ -383,7 +385,7 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '    ),',
       '  );',
       '} on Object catch (error, stackTrace) {',
-      '  await _teardownModules(startedModules, closeStorage);',
+      '  await _teardownModules(startedModules, hydratedAdapters, closeStorage);',
       '  return Err<${spec.className}, AppFailure>(',
       if (hasModuleContract)
         '    AppFailure.from(error, stackTrace, failureClassifier),'
