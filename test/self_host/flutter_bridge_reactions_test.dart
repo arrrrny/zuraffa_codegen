@@ -26,4 +26,40 @@ void main() {
       );
     });
   });
+
+  /// The four defects issue #78 reports against the emitted listener.
+  group('reaction listener hardening (issue #78)', () {
+    test('onRun is guarded by mounted', () {
+      final source = emit('ZfaReactionListener');
+      final guard = source.indexOf('if (!mounted)');
+      final call = source.indexOf('widget.onRun?.call(result);');
+      expect(guard, isNonNegative, reason: 'the mounted guard is missing');
+      expect(call, isNonNegative);
+      expect(
+        guard,
+        lessThan(call),
+        reason: 'onRun must not run after the widget unmounted',
+      );
+    });
+
+    test('async errors are reported instead of escaping', () {
+      final source = emit('ZfaReactionListener');
+      expect(source, contains('await widget.bus.run('));
+      expect(source, contains('FlutterError.reportError('));
+      expect(source, contains('FlutterErrorDetails('));
+    });
+
+    test('didUpdateWidget tracks the context', () {
+      expect(
+        emit('ZfaReactionListener'),
+        contains('identical(oldWidget.context, widget.context)'),
+      );
+    });
+
+    test('an unchanged intent is not re-dispatched', () {
+      final source = emit('ZfaReactionListener');
+      expect(source, contains('_lastIntent'));
+      expect(source, contains('intent == _lastIntent'));
+    });
+  });
 }
