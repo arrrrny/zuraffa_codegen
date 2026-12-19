@@ -125,7 +125,10 @@ class GraphqlUnionEmitter {
                 ),
               ])
               ..lambda = true
-              ..body = Code('decode${rootName}FromGraphqlWire(wire)'),
+              ..body = Code(
+                'decode${rootName}FromGraphqlWire('
+                'wire, mode: mode, depth: depth, maxDepth: maxDepth)',
+              ),
           ),
           Method(
             (m) => m
@@ -152,19 +155,34 @@ class GraphqlUnionEmitter {
     );
   }
 
-  /// `decode<X>FromGraphqlWire(Map<String, Object?> wire)`
+  /// `decode<X>FromGraphqlWire(Map<String, Object?> wire, {mode, depth, maxDepth})`
   ///
   /// The body switches on `__typename`: a known member decodes through its
   /// `fromWire` and folds into the generated variant; a missing or unknown
   /// typename is a `BoundaryErr` naming the offending pointer.
+  ///
+  /// A wire without `__typename` is the native Zorphy shape the union's own
+  /// `toWire` emits (`kind` plus the variant payload), so it falls back to the
+  /// generated root's native decoder: `fromWire(toWire())` round-trips.
+  ///
+  /// `mode`, `depth` and `maxDepth` are forwarded into the member decode so
+  /// strict mode and the recursion guard reach past the union boundary;
+  /// `__typename` is stripped first because the member never declares it and
+  /// strict mode would report it as an unknown field.
   static Method _decoder(String rootName, List<String> memberNames) {
     final concreteRoot = rootName;
     final lines = <String>[
       "final typename = wire['__typename'];",
+      'if (typename == null) {',
+      '  return $concreteRoot.fromWire('
+          'wire, mode: mode, depth: depth, maxDepth: maxDepth);',
+      '}',
+      "final memberWire = Map<String, Object?>.of(wire)..remove('__typename');",
       'switch (typename) {',
       for (final member in memberNames) ...[
         "  case '$member':",
-        '    return ${TypeMapper.className(member)}.fromWire(wire).fold(',
+        '    return ${TypeMapper.className(member)}.fromWire('
+            'memberWire, mode: mode, depth: depth + 1, maxDepth: maxDepth).fold(',
         '      (value) => BoundaryOk<$concreteRoot>('
             '$concreteRoot${TypeMapper.className(member)}.fromTrusted('
             '${DartTypeNamer.fieldName(member)}: value)),',
@@ -181,7 +199,9 @@ class GraphqlUnionEmitter {
       '        FieldViolation(',
       "          path: '/__typename',",
       "          expected: 'a known member of $concreteRoot',",
-      "          actual: typename == null ? 'null' : '\$typename',",
+      // `typename` is non-null here: a null one took the native fallback
+      // above, so a null-aware message would be dead code (--fatal-infos).
+      "          actual: '\$typename',",
       '        ),',
       '      ],',
       '    );',
@@ -198,6 +218,29 @@ class GraphqlUnionEmitter {
               ..type = refer('Map<String, Object?>'),
           ),
         )
+        ..optionalParameters.addAll([
+          Parameter(
+            (p) => p
+              ..name = 'mode'
+              ..named = true
+              ..type = refer('ZorphyWireMode')
+              ..defaultTo = const Code('ZorphyWireMode.tolerant'),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'depth'
+              ..named = true
+              ..type = refer('int')
+              ..defaultTo = const Code('0'),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'maxDepth'
+              ..named = true
+              ..type = refer('int')
+              ..defaultTo = const Code('64'),
+          ),
+        ])
         ..body = Code(lines.join('\n')),
     );
   }

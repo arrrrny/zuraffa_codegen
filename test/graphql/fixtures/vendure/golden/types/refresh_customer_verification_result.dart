@@ -15,7 +15,12 @@ abstract interface class RefreshCustomerVerificationResultGraphqlWire {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
     int depth = 0,
     int maxDepth = 64,
-  }) => decodeRefreshCustomerVerificationResultFromGraphqlWire(wire);
+  }) => decodeRefreshCustomerVerificationResultFromGraphqlWire(
+    wire,
+    mode: mode,
+    depth: depth,
+    maxDepth: maxDepth,
+  );
 
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
 }
@@ -34,12 +39,29 @@ abstract class $RefreshCustomerVerificationResult$Success
 
 ZorphyBoundaryResult<RefreshCustomerVerificationResult>
 decodeRefreshCustomerVerificationResultFromGraphqlWire(
-  Map<String, Object?> wire,
-) {
+  Map<String, Object?> wire, {
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  int depth = 0,
+  int maxDepth = 64,
+}) {
   final typename = wire['__typename'];
+  if (typename == null) {
+    return RefreshCustomerVerificationResult.fromWire(
+      wire,
+      mode: mode,
+      depth: depth,
+      maxDepth: maxDepth,
+    );
+  }
+  final memberWire = Map<String, Object?>.of(wire)..remove('__typename');
   switch (typename) {
     case 'NativeAuthStrategyError':
-      return NativeAuthStrategyError.fromWire(wire).fold(
+      return NativeAuthStrategyError.fromWire(
+        memberWire,
+        mode: mode,
+        depth: depth + 1,
+        maxDepth: maxDepth,
+      ).fold(
         (value) => BoundaryOk<RefreshCustomerVerificationResult>(
           RefreshCustomerVerificationResultNativeAuthStrategyError.fromTrusted(
             nativeAuthStrategyError: value,
@@ -51,7 +73,12 @@ decodeRefreshCustomerVerificationResultFromGraphqlWire(
         ),
       );
     case 'Success':
-      return Success.fromWire(wire).fold(
+      return Success.fromWire(
+        memberWire,
+        mode: mode,
+        depth: depth + 1,
+        maxDepth: maxDepth,
+      ).fold(
         (value) => BoundaryOk<RefreshCustomerVerificationResult>(
           RefreshCustomerVerificationResultSuccess.fromTrusted(success: value),
         ),
@@ -67,7 +94,7 @@ decodeRefreshCustomerVerificationResultFromGraphqlWire(
           FieldViolation(
             path: '/__typename',
             expected: 'a known member of RefreshCustomerVerificationResult',
-            actual: typename == null ? 'null' : '$typename',
+            actual: '$typename',
           ),
         ],
       );

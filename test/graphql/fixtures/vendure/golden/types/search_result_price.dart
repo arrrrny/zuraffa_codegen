@@ -13,7 +13,12 @@ abstract interface class SearchResultPriceGraphqlWire {
     ZorphyWireMode mode = ZorphyWireMode.tolerant,
     int depth = 0,
     int maxDepth = 64,
-  }) => decodeSearchResultPriceFromGraphqlWire(wire);
+  }) => decodeSearchResultPriceFromGraphqlWire(
+    wire,
+    mode: mode,
+    depth: depth,
+    maxDepth: maxDepth,
+  );
 
   Map<String, Object?> toWire({int depth = 0, int maxDepth = 64});
 }
@@ -29,12 +34,29 @@ abstract class $SearchResultPrice$SinglePrice implements $SearchResultPrice {
 }
 
 ZorphyBoundaryResult<SearchResultPrice> decodeSearchResultPriceFromGraphqlWire(
-  Map<String, Object?> wire,
-) {
+  Map<String, Object?> wire, {
+  ZorphyWireMode mode = ZorphyWireMode.tolerant,
+  int depth = 0,
+  int maxDepth = 64,
+}) {
   final typename = wire['__typename'];
+  if (typename == null) {
+    return SearchResultPrice.fromWire(
+      wire,
+      mode: mode,
+      depth: depth,
+      maxDepth: maxDepth,
+    );
+  }
+  final memberWire = Map<String, Object?>.of(wire)..remove('__typename');
   switch (typename) {
     case 'PriceRange':
-      return PriceRange.fromWire(wire).fold(
+      return PriceRange.fromWire(
+        memberWire,
+        mode: mode,
+        depth: depth + 1,
+        maxDepth: maxDepth,
+      ).fold(
         (value) => BoundaryOk<SearchResultPrice>(
           SearchResultPricePriceRange.fromTrusted(priceRange: value),
         ),
@@ -44,7 +66,12 @@ ZorphyBoundaryResult<SearchResultPrice> decodeSearchResultPriceFromGraphqlWire(
         ),
       );
     case 'SinglePrice':
-      return SinglePrice.fromWire(wire).fold(
+      return SinglePrice.fromWire(
+        memberWire,
+        mode: mode,
+        depth: depth + 1,
+        maxDepth: maxDepth,
+      ).fold(
         (value) => BoundaryOk<SearchResultPrice>(
           SearchResultPriceSinglePrice.fromTrusted(singlePrice: value),
         ),
@@ -60,7 +87,7 @@ ZorphyBoundaryResult<SearchResultPrice> decodeSearchResultPriceFromGraphqlWire(
           FieldViolation(
             path: '/__typename',
             expected: 'a known member of SearchResultPrice',
-            actual: typename == null ? 'null' : '$typename',
+            actual: '$typename',
           ),
         ],
       );

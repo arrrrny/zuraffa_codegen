@@ -73,7 +73,14 @@ void main() {
           'static ZorphyBoundaryResult<SearchResultGraphqlWire> fromWire(',
         ),
       );
-      expect(code, contains('=> decodeSearchResultFromGraphqlWire(wire);'));
+      expect(
+        code,
+        contains(
+          '=> decodeSearchResultFromGraphqlWire('
+          'wire, mode: mode, depth: depth, maxDepth: maxDepth);',
+        ),
+        reason: 'the adapter forwards the wire options it declares',
+      );
       expect(code, contains('Map<String, Object?> toWire('));
       expect(code, contains('int depth = 0'));
       expect(code, contains('int maxDepth = 64'));
@@ -87,12 +94,19 @@ void main() {
       code,
       contains(
         'ZorphyBoundaryResult<SearchResult> '
-        'decodeSearchResultFromGraphqlWire(Map<String, Object?> wire)',
+        'decodeSearchResultFromGraphqlWire(Map<String, Object?> wire, {',
       ),
     );
     expect(code, contains("final typename = wire['__typename'];"));
     expect(code, contains("case 'Product':"));
-    expect(code, contains('Product.fromWire(wire)'));
+    expect(
+      code,
+      contains(
+        'Product.fromWire('
+        'memberWire, mode: mode, depth: depth + 1, maxDepth: maxDepth)',
+      ),
+      reason: 'the member decode receives the forwarded wire options',
+    );
     expect(
       code,
       contains('BoundaryOk<SearchResult>(SearchResultProduct.fromTrusted('),
@@ -101,6 +115,34 @@ void main() {
     expect(code, contains('FieldViolation('));
     expect(code, isNot(contains('fromJson')));
     expect(code, isNot(contains('json_annotation')));
+  });
+
+  test(
+    'a native wire falls back to the root decoder, round-tripping toWire',
+    () {
+      final code = emit(union);
+
+      expect(code, contains('if (typename == null) {'));
+      expect(
+        code,
+        contains(
+          'return SearchResult.fromWire('
+          'wire, mode: mode, depth: depth, maxDepth: maxDepth);',
+        ),
+        reason: 'toWire emits the native kind discriminator, not __typename',
+      );
+    },
+  );
+
+  test('the member wire drops __typename before the strict-mode check', () {
+    final code = emit(union);
+
+    expect(
+      code,
+      contains(
+        "final memberWire = Map<String, Object?>.of(wire)..remove('__typename');",
+      ),
+    );
   });
 
   test('output is deterministic', () {

@@ -70,6 +70,25 @@ void main() {
       );
     }
 
+    // A @ZorphyEntity host carrying a union-typed field, for the patch pin in
+    // bin/check.dart: the slice's only union host (SearchResult) is a
+    // @ZorphyValue, so it has no patch class and the documented patch
+    // limitation would be unreachable.
+    File('${project.path}/lib/graphql/types/union_host.dart')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('''
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+
+import 'search_result_price.dart';
+part 'union_host.zorphy.dart';
+
+@ZorphyEntity(principalKey: #id)
+abstract class \$UnionHost {
+  String get id;
+  SearchResultPriceGraphqlWire get price;
+}
+''');
+
     _buildAndAnalyze(project);
 
     File('${project.path}/bin/check.dart')
@@ -79,6 +98,8 @@ import 'package:zcg_graphql_compiles/graphql/types/refresh_customer_verification
 import 'package:zcg_graphql_compiles/graphql/types/search_result.dart';
 import 'package:zcg_graphql_compiles/graphql/types/search_result_price.dart';
 import 'package:zcg_graphql_compiles/graphql/types/string_operators.dart';
+import 'package:zcg_graphql_compiles/graphql/types/union_host.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
 ${supportsV8Runtime ? "import 'package:zcg_graphql_compiles/graphql/operations/get_countries_operation.dart';" : ''}
 
 void main() {
@@ -142,6 +163,62 @@ ${supportsV8Runtime ? '''
     throw StateError(
       'the union field did not decode through __typename: '
       '\${search.price.runtimeType} / \${search.priceWithTax.runtimeType}',
+    );
+  }
+  // The union's own toWire() emits the native Zorphy shape, and the adapter
+  // falls back to the root decoder, so the round trip closes (#1156).
+  final roundTripped = SearchResult.fromWire(search.toWire()).getOrThrow();
+  if (roundTripped.price is! SearchResultPricePriceRange ||
+      roundTripped.priceWithTax is! SearchResultPriceSinglePrice) {
+    throw StateError(
+      'the union field did not round-trip through its native wire: '
+      '\${roundTripped.price.runtimeType} / '
+      '\${roundTripped.priceWithTax.runtimeType}',
+    );
+  }
+  // The adapter forwards mode/depth/maxDepth into the member decode and
+  // strips __typename first: strict mode accepts the member wire, and an
+  // exhausted depth budget reaches the member (#1156).
+  final priceWire = <String, Object?>{
+    '__typename': 'SinglePrice',
+    'value': <String, Object?>{'amountMinor': 220, 'currencyCode': 'USD'},
+  };
+  final strict = SearchResultPriceGraphqlWire.fromWire(
+    priceWire,
+    mode: ZorphyWireMode.strict,
+  );
+  if (!strict.isOk) {
+    throw StateError('strict mode rejected __typename: \$strict');
+  }
+  final tooDeep = SearchResultPriceGraphqlWire.fromWire(
+    priceWire,
+    depth: 5,
+    maxDepth: 5,
+  );
+  if (tooDeep.isOk) {
+    throw StateError('the recursion guard did not reach the union member');
+  }
+  // Known limitation pinned (#1156, arrrrny/zorphy#1182): an @ZorphyEntity
+  // host's PATCH codec does not route a foreign wire type through its codec,
+  // so it cannot decode the union wire map the entity codec accepts.
+  final hostWire = <String, Object?>{'id': 'host-1', 'price': priceWire};
+  UnionHost.fromWire(hostWire).getOrThrow();
+  final hostPatch = UnionHostPatch.fromWire(hostWire);
+  var patchPinned = false;
+  hostPatch.fold(
+    (_) {},
+    (error) {
+      patchPinned = error.violations.any(
+        (violation) =>
+            violation.path.endsWith('/price') &&
+            violation.expected.contains('SearchResultPriceGraphqlWire'),
+      );
+    },
+  );
+  if (!patchPinned) {
+    throw StateError(
+      'the patch codec now routes a foreign wire type (remove the pin), or '
+      'fails differently: \$hostPatch (arrrrny/zorphy#1182)',
     );
   }
 }
