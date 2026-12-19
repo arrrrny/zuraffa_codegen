@@ -288,7 +288,7 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       ..fields.add(
         _finalField(
           'syncTransport',
-          'ZfaSyncTransport<ZorphyEntityBase<dynamic>, dynamic>?',
+          'ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>?',
         ),
       )
       ..fields.add(_finalField('cachePolicy', 'CachePolicy?'))

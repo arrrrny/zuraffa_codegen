@@ -249,7 +249,7 @@ final class UseCaseAstValidator {
     // closure are syntactically valid in the same probe.
     final parsed = parseString(
       content:
-          'Map<String, Object?> _zfaValidateIdentity(dynamic input) =>\n'
+          'Map<String, Object?> _zfaValidateIdentity(Object? input) =>\n'
           '    $expressionSource;',
       throwIfDiagnostics: false,
     );

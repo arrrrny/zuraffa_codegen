@@ -240,7 +240,7 @@ final class AppCompositionFactory {
                     // `ZfaSyncTransport`, and this is the instantiation the
                     // raw type means.
                     ..type = refer(
-                      'ZfaSyncTransport<ZorphyEntityBase<dynamic>, dynamic>?',
+                      'ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>?',
                     ),
                 ),
                 Parameter(

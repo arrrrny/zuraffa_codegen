@@ -720,7 +720,7 @@ final class ZuraffaBootstrap {
 
   final ZfaStartupReport startupReport;
 
-  final ZfaSyncTransport<ZorphyEntityBase<dynamic>, dynamic>? syncTransport;
+  final ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>? syncTransport;
 
   final CachePolicy? cachePolicy;
 
@@ -740,7 +740,7 @@ final class ZuraffaBootstrap {
     int resumeConcurrency = 4,
     Duration perTaskDeadline = const Duration(minutes: 5),
     ZfaContext Function()? context,
-    ZfaSyncTransport<ZorphyEntityBase<dynamic>, dynamic>? sync,
+    ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>? sync,
     Future<void> Function()? closeSyncTransport,
     CachePolicy? cache,
     List<ZfaStoreAdapter> storeAdapters = const <ZfaStoreAdapter>[],
