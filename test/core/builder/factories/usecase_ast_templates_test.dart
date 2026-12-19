@@ -29,6 +29,10 @@ void main() {
         ),
       );
       expect(out, contains('Stream<OfferComparison> execute('));
+      expect(
+        out,
+        contains('execute(CompareOffersIntent intent, ZfaContext ctx)'),
+      );
       expect(out, contains('final pool = ZfaPool(4);'));
       expect(
         out,
@@ -57,6 +61,10 @@ void main() {
 
       expect(out, contains("import 'package:zuraffa_core/durable.dart';"));
       expect(out, contains('extends ZfaUseCase<HydratePriceIntent, Price>'));
+      expect(
+        out,
+        contains('execute(HydratePriceIntent intent, ZfaContext ctx)'),
+      );
       expect(out, contains('_zfaStore.read<Price>(Price.descriptor, key)'));
       expect(out, contains('_zfaStore.patch<Price>('));
     });

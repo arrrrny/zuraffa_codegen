@@ -128,7 +128,13 @@ void main() {
       expect(body, contains('ctx.clock.now.difference(cached.updatedAt)'));
       expect(body, contains('const Duration('));
       expect(body, contains('milliseconds: 300000'));
-      expect(body, contains('if (cached != null &&'));
+      expect(
+        body,
+        contains(
+          'if (cached != null &&\n'
+          '      ctx.clock.now.difference(cached.updatedAt) <=',
+        ),
+      );
       expect(body, contains(') <=\n'));
       expect(body, contains('return cached;'));
       expect(body, contains('if (current == null) {'));
