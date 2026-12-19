@@ -111,8 +111,8 @@ final class _SdlReader {
     _skipDirectives();
     final openedAt = _expectOpen('{');
     while (!_checkPunctuation('}')) {
-      _expectNotAtEnd('{', openedAt);
       _skipDescription();
+      _expectNotAtEnd('{', openedAt);
       def.fields.add(_parseField());
     }
     _expectPunctuation('}');
@@ -126,8 +126,8 @@ final class _SdlReader {
     if (_checkPunctuation('(')) {
       final openedAt = _expectOpen('(');
       while (!_checkPunctuation(')')) {
-        _expectNotAtEnd('(', openedAt);
         _skipDescription();
+        _expectNotAtEnd('(', openedAt);
         args.add(_parseInputValue());
       }
       _expectPunctuation(')');
@@ -164,8 +164,8 @@ final class _SdlReader {
     _skipDirectives();
     final openedAt = _expectOpen('{');
     while (!_checkPunctuation('}')) {
-      _expectNotAtEnd('{', openedAt);
       _skipDescription();
+      _expectNotAtEnd('{', openedAt);
       def.enumValues.add(_expectName());
       _skipDirectives();
     }
@@ -179,8 +179,8 @@ final class _SdlReader {
     _skipDirectives();
     final openedAt = _expectOpen('{');
     while (!_checkPunctuation('}')) {
-      _expectNotAtEnd('{', openedAt);
       _skipDescription();
+      _expectNotAtEnd('{', openedAt);
       def.inputFields.add(_parseInputValue());
     }
     _expectPunctuation('}');
@@ -424,8 +424,9 @@ final class _SdlReader {
       final name = _expectName();
       String? reason;
       if (_checkPunctuation('(')) {
-        _advance();
+        final openedAt = _expectOpen('(');
         while (!_checkPunctuation(')')) {
+          _expectNotAtEnd('(', openedAt);
           final argName = _expectName();
           _expectPunctuation(':');
           final value = _parseValue();
@@ -444,9 +445,10 @@ final class _SdlReader {
     _expectPunctuation('@');
     _expectName();
     if (_checkPunctuation('(')) {
-      _advance();
+      final openedAt = _expectOpen('(');
       while (!_checkPunctuation(')')) {
         _skipDescription();
+        _expectNotAtEnd('(', openedAt);
         _parseInputValue();
       }
       _expectPunctuation(')');

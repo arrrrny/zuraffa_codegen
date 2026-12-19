@@ -234,18 +234,23 @@ union SearchResult = | Product | Order
 
     test('rejects truncated SDL naming the unclosed delimiter', () {
       const cases = {
-        'type Query {\n  id: ID\n': "'{'",
-        'type Query {\n  f(a: String\n': "'('",
-        'input Options {\n  tags: [String] = ["a"\n': "'['",
+        'type Query {\n  id: ID\n': "Unclosed '{' opened at line 1",
+        'type Query {\n  f(a: String\n': "Unclosed '(' opened at line 2",
+        'input Options {\n  tags: [String] = ["a"\n':
+            "Unclosed '[' opened at line 2",
+        'type Query {\n  "desc"\n': "Unclosed '{' opened at line 1",
+        'type Query { f("desc"\n': "Unclosed '(' opened at line 1",
+        'type Query @d(a: String\n': "Unclosed '(' opened at line 1",
+        'directive @d(a: String\n': "Unclosed '(' opened at line 1",
       };
-      cases.forEach((sdl, delimiter) {
+      cases.forEach((sdl, message) {
         expect(
           () => SdlParser.parse(sdl),
           throwsA(
             isA<SchemaParseError>().having(
               (e) => e.message,
               'message',
-              allOf(contains('Unclosed'), contains(delimiter)),
+              message,
             ),
           ),
           reason: sdl,

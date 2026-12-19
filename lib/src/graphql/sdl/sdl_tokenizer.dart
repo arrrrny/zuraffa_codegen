@@ -151,7 +151,7 @@ extension _TokenStream on _SdlReader {
   /// document, naming the unclosed [opener] and the line it was opened on.
   void _expectNotAtEnd(String opener, int openedAt) {
     if (_atEnd) {
-      _fail("Unclosed '$opener' opened at line $openedAt");
+      throw SchemaParseError("Unclosed '$opener' opened at line $openedAt");
     }
   }
 
