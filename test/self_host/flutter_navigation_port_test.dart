@@ -105,7 +105,8 @@ void main() {
         source,
         isNot(contains('_commit(await _redirect(configuration));')),
       );
-      expect(source, contains('final redirected = await _redirect(_stateFor('));
+      expect(source, contains('final state = _stateFor('));
+      expect(source, contains('final redirected = await _redirect(state);'));
       expect(
         source,
         isNot(contains('_commit(await _redirect(_resolve(uri.toString())));')),
@@ -114,6 +115,13 @@ void main() {
           .allMatches(source)
           .length;
       expect(guarded, greaterThanOrEqualTo(3));
+    });
+
+    test('replays every parked link and parks a deep link until ready', () {
+      final source = emit();
+      expect(source, contains('while (!_disposed) {'));
+      expect(source, contains('await setNewRoutePath(state);'));
+      expect(source, contains('_commit(_resolve(_deepLinks.park(location)));'));
     });
 
     test('a deep link keeps its ingress and source URI', () {

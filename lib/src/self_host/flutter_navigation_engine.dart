@@ -22,12 +22,13 @@ List<Spec> flutterNavigationEngineBody() => <Spec>[
 Method _stateForFunction() => Method(
   (m) => m
     ..name = '_stateFor'
-    ..returns = refer('ZfaRouteState')
+    ..returns = navNullable(refer('ZfaRouteState'))
     ..requiredParameters.add(navParam('location', refer('String')))
     ..body = Block.of([
       declareFinal('uri')
-          .assign(refer('Uri').property('parse').call([refer('location')]))
+          .assign(refer('Uri').property('tryParse').call([refer('location')]))
           .statement,
+      const Code('if (uri == null) {\n  return null;\n}'),
       refer('ZfaRouteState')
           .newInstance([], {
             'location': refer('location'),
@@ -130,7 +131,11 @@ Class _routePatternClass() => Class(
           '/// is a server and is not part of the route.',
         ],
         body: const Code(
-          'final actual = _uriSegments(Uri.parse(location));\n'
+          'final uri = Uri.tryParse(location);\n'
+          'if (uri == null) {\n'
+          '  return null;\n'
+          '}\n'
+          'final actual = _uriSegments(uri);\n'
           'if (actual.length != _segments.length) {\n'
           '  return null;\n'
           '}\n'
@@ -420,7 +425,10 @@ Class _routeInformationParserClass() => Class(
         required: [navParam('routeInformation', navType('RouteInformation'))],
         override: true,
         async: true,
-        body: const Code('return _stateFor(routeInformation.uri.toString());'),
+        body: const Code(
+          'return _stateFor(routeInformation.uri.toString()) ??\n'
+          "    const ZfaRouteState(location: '/', path: '/', matchedLocation: '/');",
+        ),
       ),
       navMethod(
         'restoreRouteInformation',
@@ -428,7 +436,9 @@ Class _routeInformationParserClass() => Class(
         required: [navParam('configuration', refer('ZfaRouteState'))],
         override: true,
         body: const Code(
-          'return RouteInformation(uri: Uri.parse(configuration.location));',
+          'return RouteInformation(\n'
+          '  uri: Uri.tryParse(configuration.location) ?? Uri(),\n'
+          ');',
         ),
       ),
     ]),

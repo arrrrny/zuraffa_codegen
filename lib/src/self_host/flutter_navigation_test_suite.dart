@@ -146,6 +146,10 @@ group('ZfaRoutePattern', () {
       'id': '42',
     });
   });
+
+  test('a malformed location matches nothing instead of throwing', () {
+    expect(ZfaRoutePattern('/products/:id').match('http://[::1'), isNull);
+  });
 });
 
 group('ZfaRouteInformationParser', () {
@@ -347,6 +351,70 @@ group('ZfaRouterDelegate', () {
     expect(opened.isOk, isFalse);
     expect(opened.errorOrNull, isA<NotFoundFailure>());
     expect(delegate.currentState.location, '/');
+  });
+
+  testWidgets('every deep link parked before readiness is replayed', (
+    tester,
+  ) async {
+    var ready = false;
+    final refresh = _Refresh();
+    addTearDown(refresh.dispose);
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      destinations: <ZfaDestination>[home(), detail()],
+      isReady: () => ready,
+      refreshListenable: refresh,
+    );
+    addTearDown(delegate.dispose);
+    for (final id in <String>['1', '2']) {
+      await delegate.setNewRoutePath(
+        ZfaRouteState(
+          location: '/products/\$id',
+          path: '/products/\$id',
+          matchedLocation: '/products/\$id',
+        ),
+      );
+    }
+    expect(delegate.currentState.location, '/');
+    ready = true;
+    refresh.trigger();
+    await tester.pump();
+    expect(delegate.currentState.location, '/products/2');
+  });
+
+  testWidgets('a deep link before readiness parks like a route path', (
+    tester,
+  ) async {
+    var ready = false;
+    final refresh = _Refresh();
+    addTearDown(refresh.dispose);
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      destinations: <ZfaDestination>[home(), detail()],
+      isReady: () => ready,
+      refreshListenable: refresh,
+    );
+    addTearDown(delegate.dispose);
+    final opened = await delegate.openDeepLink(
+      Uri.parse('/products/7'),
+      context: ZfaContext.root(),
+    );
+    expect(opened.isOk, isTrue, reason: '\${opened.errorOrNull}');
+    expect(delegate.currentState.location, '/');
+    ready = true;
+    refresh.trigger();
+    await tester.pump();
+    expect(delegate.currentState.location, '/products/7');
+  });
+
+  test('a malformed initial location never throws', () {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      destinations: <ZfaDestination>[home()],
+      initialLocation: 'http://[::1',
+    );
+    addTearDown(delegate.dispose);
+    expect(delegate.currentState.location, 'http://[::1');
   });
 
   test('a redirect that disposes the delegate stops a go', () async {
