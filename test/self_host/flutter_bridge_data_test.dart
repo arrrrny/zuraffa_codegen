@@ -28,6 +28,21 @@ void main() {
       );
     });
 
+    /// Issue zuraffa_flutter#76: an inline `where: Filter(...)` is a NEW
+    /// instance on every parent rebuild, so an identity comparison tears the
+    /// watch down and flashes `AsyncSliceLoading()`. `ZorphyFilter` carries no
+    /// value `==`, so the bridge compares the canonical wire form instead.
+    test('the store query compares where by wire value, not identity', () {
+      final source = emit('ZfaStoreQueryBuilder');
+      expect(
+        source,
+        isNot(contains('!identical(oldWidget.where, widget.where)')),
+      );
+      expect(source, contains('!_sameWhere(oldWidget.where, widget.where)'));
+      expect(source, contains('bool _sameWhere('));
+      expect(source, contains('_wireEquals(a.toWire(), b.toWire())'));
+    });
+
     test('the task progress model and builder expose the phase state', () {
       final source = emit('ZfaTaskProgressBuilder');
       expect(source, contains('final class ZfaTaskProgress {'));
