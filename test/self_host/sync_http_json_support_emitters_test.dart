@@ -75,5 +75,21 @@ void main() {
     expect(body, contains('if (status >= 400 && status < 500) {'));
     expect(body, contains('return AppFailure.unexpected('));
     expect(body, contains("code: 'sync.transport.client',"));
+
+    // Order is part of the contract: each special 4xx must be matched
+    // before the generic branch, or it degrades to a permanent failure.
+    final generic = body.indexOf('if (status >= 400 && status < 500) {');
+    expect(generic, isNonNegative);
+    for (final special in <String>[
+      'if (status == 429) {',
+      'if (status == 410) {',
+      'if (status == 408) {',
+    ]) {
+      expect(
+        body.indexOf(special),
+        allOf(isNonNegative, lessThan(generic)),
+        reason: '$special must be emitted before the generic 4xx branch',
+      );
+    }
   });
 }

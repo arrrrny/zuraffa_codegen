@@ -85,6 +85,7 @@ final class _ZfaTaskProgressBuilderState extends State<ZfaTaskProgressBuilder> {
   void didUpdateWidget(ZfaTaskProgressBuilder oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (identical(oldWidget.storage, widget.storage) &&
+        identical(oldWidget.clock, widget.clock) &&
         oldWidget.interval == widget.interval) {
       return;
     }

@@ -302,6 +302,7 @@ _timer = Timer.periodic(widget.interval, (_) => _refresh());
             body: Code('''
 super.didUpdateWidget(oldWidget);
 if (identical(oldWidget.storage, widget.storage) &&
+    identical(oldWidget.clock, widget.clock) &&
     oldWidget.interval == widget.interval) {
   return;
 }
