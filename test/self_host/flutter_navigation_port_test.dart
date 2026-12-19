@@ -5,6 +5,8 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_navigation_port.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_navigation_support.dart';
 
+import '../support/untyped_catch.dart';
+
 /// The `ZfaNavigationPort` half of the emitted router delegate (issue #769).
 void main() {
   String emit() => CodeBuilderFactory.emit(
@@ -131,6 +133,10 @@ void main() {
         parseString(content: emit(), throwIfDiagnostics: false).errors,
         isEmpty,
       );
+    });
+
+    test('emits no untyped catch clause', () {
+      expectNoUntypedCatch(emit());
     });
   });
 }
