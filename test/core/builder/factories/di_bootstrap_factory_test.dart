@@ -284,22 +284,32 @@ void main() {
         runParameters,
         contains(
           'void Function(ZfaContainer container, ZfaTaskRegistry registry, '
-          'ZfaTaskRunner runner)? registerTasks',
+          'ZfaTaskRunner runner, Set<String> registeredTaskNames)? '
+          'registerTasks',
         ),
       );
       expect(runParameters, isNot(contains('required void Function')));
       expect(
         emitted,
-        contains('registerTasks?.call(container, taskRegistry, taskRunner);'),
+        matches(
+          RegExp(
+            r'registerTasks\?\.call\(\s*container,\s*taskRegistry,\s*'
+            r'taskRunner,\s*registeredTaskNames,?\s*\)',
+          ),
+        ),
       );
       final container = emitted.indexOf('final container = ZfaContainer(');
-      final hookCall = emitted.indexOf(
-        'registerTasks?.call(container, taskRegistry, taskRunner);',
+      final hookCall = emitted.indexOf('registerTasks?.call(');
+      // #1158: the hook runs BEFORE completeness is verified, so a name it
+      // registers satisfies the check; recovery stays after both.
+      final verify = emitted.indexOf(
+        'verifyTaskRegistryCompleteness(registeredTaskNames);',
       );
       final recovery = emitted.indexOf('switch (recovery)');
       expect(container, isNonNegative);
       expect(hookCall, greaterThan(container));
-      expect(recovery, greaterThan(hookCall));
+      expect(verify, greaterThan(hookCall));
+      expect(recovery, greaterThan(verify));
     });
 
     test('run threads an optional caller-owned SQLite connection into the '
