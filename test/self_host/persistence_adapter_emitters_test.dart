@@ -30,15 +30,48 @@ void main() {
         source,
         contains('final class ${factory.adapterClass(mechanism)}'),
       );
-      expect(source, contains('ZfaStoreAdapter<T>'));
-      if (mechanism != PersistenceMechanism.inMemory) {
+      if (mechanism == PersistenceMechanism.inMemory) {
+        expect(source, contains('ZfaStoreAdapter<T>'));
+      } else {
+        // Issue #1197: the durable body is emitted once in the shared base,
+        // and a mechanism file is a thin wrapper naming the backend.
+        expect(
+          source,
+          contains('extends PersistentStoreDataSource<T>'),
+          reason: mechanism.name,
+        );
         expect(
           source,
           contains('persistent_rows.dart'),
           reason: mechanism.name,
         );
+        expect(
+          source,
+          contains('persistent_store_adapter.dart'),
+          reason: mechanism.name,
+        );
+        expect(
+          source,
+          isNot(contains('_serialized(')),
+          reason: '${mechanism.name} must not carry its own durable body',
+        );
       }
     }
+  });
+
+  test('the durable implementation is emitted once, in the shared base', () {
+    final source = factory.emitPersistentAdapterBase('9.9.9');
+    expect(
+      source,
+      contains(
+        'abstract base class PersistentStoreDataSource<T extends '
+        'ZorphyEntityBase>',
+      ),
+    );
+    expect(source, contains('implements ZfaStoreAdapter<T>'));
+    expect(source, contains('Future<void> dispose() async {'));
+    expect(source, contains('Future<R> _serialized<R>('));
+    expect(source, contains('persistent_rows.dart'));
   });
 
   test('adapterMethods carries every member, persistence members included', () {

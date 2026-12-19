@@ -17,6 +17,17 @@ import 'package:zuraffa_codegen/src/self_host/persistence_adapter_mutation_emitt
 import 'package:zuraffa_codegen/src/self_host/persistence_adapter_stream_emitters.dart';
 part 'persistence_adapter_cas_emitters.dart';
 
+/// The shared durable adapter class every mechanism wrapper extends.
+const String persistentAdapterClass = 'PersistentStoreDataSource';
+
+/// The default bound `dispose` gives the in-flight mutation chain.
+const String disposeTimeoutDefault = 'const Duration(seconds: 30)';
+
+/// The mechanism whose shape the shared durable base emits: sqlite and
+/// file_wal branch identically in every adapter emitter, so one representative
+/// mechanism drives them.
+const PersistenceMechanism _durableShape = PersistenceMechanism.fileWal;
+
 extension PersistenceAdapterEmitters on PersistenceFactory {
   /// The typed adapter class name for [mechanism].
   String adapterClass(PersistenceMechanism mechanism) => switch (mechanism) {
@@ -25,141 +36,259 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
     PersistenceMechanism.fileWal => 'FileWalStoreDataSource',
   };
 
-  /// Emits one `final class <Adapter>StoreDataSource<T extends ZorphyEntityBase>`
-  /// implementing `ZfaStoreAdapter<T>`.
+  /// Emits one `final class <Adapter>StoreDataSource<T extends ZorphyEntityBase>`.
+  ///
+  /// The in-memory mechanism owns its whole implementation. A durable
+  /// mechanism is a thin wrapper over [persistentAdapterClass] in
+  /// `persistent_store_adapter.dart`: sqlite and file_wal differ only by the
+  /// class name, so their shared body is emitted once (issue #1197).
   String emitAdapter(String coreVersion, PersistenceMechanism mechanism) {
-    final adapterName = adapterClass(mechanism);
     final persistent = mechanism != PersistenceMechanism.inMemory;
     final spec = Library((lib) {
       lib.directives.addAll([
-        Directive.import('dart:async'),
+        if (!persistent) Directive.import('dart:async'),
         if (persistent) Directive.import(rowsImport),
+        Directive.import(zuraffaCoreUrl),
+        Directive.import(zorphyAnnotationUrl),
+        if (persistent) Directive.import(persistentAdapterImport),
+      ]);
+      lib.body.add(
+        Class((b) {
+          final adapterName = adapterClass(mechanism);
+          b
+            ..name = adapterName
+            ..modifier = ClassModifier.final$
+            ..types.add(_entityType())
+            ..docs.add(
+              persistent
+                  ? '/// Durable `$adapterName<T>` adapter (Layer 3 / ZCG-011): '
+                        'the mechanism name over [PersistentStoreDataSource], '
+                        'which owns the shared implementation.'
+                  : '/// Persistent `$adapterName<T>` adapter (Layer 3 / ZCG-011).',
+            )
+            ..constructors.add(
+              persistent
+                  ? _wrapperConstructor()
+                  : _adapterConstructor(mechanism),
+            );
+          if (persistent) {
+            b.extend = refer('$persistentAdapterClass<T>');
+          } else {
+            b
+              ..implements.add(refer('ZfaStoreAdapter<T>', zuraffaCoreUrl))
+              ..fields.addAll(_adapterFields(mechanism))
+              ..methods.addAll(adapterMethods(mechanism));
+          }
+        }),
+      );
+    });
+    return '${header(coreVersion)}\n\n${CodeBuilderFactory.emit(spec)}';
+  }
+
+  /// Emits the one shared durable adapter implementation.
+  ///
+  /// Every durable mechanism's member set is identical (the mechanism only
+  /// names the wrapper class), so the base is emitted from the same emitters
+  /// under one representative mechanism.
+  String emitPersistentAdapterBase(String coreVersion) {
+    final spec = Library((lib) {
+      lib.directives.addAll([
+        Directive.import('dart:async'),
+        Directive.import(rowsImport),
         Directive.import(zuraffaCoreUrl),
         Directive.import(zorphyAnnotationUrl),
       ]);
       lib.body.add(
         Class((b) {
           b
-            ..name = adapterName
-            ..modifier = ClassModifier.final$
-            ..types.add(
-              TypeReference(
-                (t) => t
-                  ..symbol = 'T'
-                  ..bound = refer('ZorphyEntityBase', zorphyAnnotationUrl),
-              ),
-            )
+            ..name = persistentAdapterClass
+            ..modifier = ClassModifier.base
+            ..abstract = true
+            ..types.add(_entityType())
             ..implements.add(refer('ZfaStoreAdapter<T>', zuraffaCoreUrl))
             ..docs.add(
-              '/// Persistent `$adapterName<T>` adapter (Layer 3 / ZCG-011).',
+              '/// The shared durable `ZfaStoreAdapter<T>` implementation: the\n'
+              '/// rows-backed write path, its per-key mutation chain and the\n'
+              '/// reactive watch registry.\n'
+              '///\n'
+              '/// `SqliteStoreDataSource` and `FileWalStoreDataSource` extend it\n'
+              '/// and only name their mechanism, so a fix lands here once instead\n'
+              '/// of drifting between two 637-line copies (issue #1197).',
             )
-            ..fields.addAll([
-              Field(
-                (f) => f
-                  ..name = '_store'
-                  ..modifier = FieldModifier.final$
-                  ..type = refer('ZfaStore', zuraffaCoreUrl),
-              ),
-              Field(
-                (f) => f
-                  ..name = '_descriptor'
-                  ..modifier = FieldModifier.final$
-                  ..type = refer(
-                    'ZorphyEntityDescriptor<T>',
-                    zorphyAnnotationUrl,
-                  ),
-              ),
-              if (persistent)
-                Field(
-                  (f) => f
-                    ..name = '_rows'
-                    ..modifier = FieldModifier.final$
-                    ..type = refer('PersistentStoreRows', rowsImport),
-                ),
-              Field(
-                (f) => f
-                  ..name = '_changes'
-                  ..modifier = FieldModifier.final$
-                  ..type = refer('StreamController<Object?>')
-                  ..assignment = Code(
-                    'StreamController<Object?>.broadcast(sync: true)',
-                  ),
-              ),
-              Field(
-                (f) => f
-                  ..name = '_watches'
-                  ..modifier = FieldModifier.final$
-                  ..type = refer(
-                    'Map<StreamController<List<T>>, void Function()?>',
-                  )
-                  ..assignment = Code(
-                    '<StreamController<List<T>>, void Function()?>{}',
-                  ),
-              ),
-              if (persistent)
-                Field(
-                  (f) => f
-                    ..name = '_mutations'
-                    ..modifier = FieldModifier.final$
-                    ..type = refer('Map<String, Future<void>>')
-                    ..assignment = Code('<String, Future<void>>{}'),
-                ),
-              if (persistent)
-                Field(
-                  (f) => f
-                    ..name = '_barrier'
-                    ..type = refer('Future<void>')
-                    ..assignment = Code('Future<void>.value()'),
-                ),
-              if (persistent)
-                Field(
-                  (f) => f
-                    ..name = '_disposed'
-                    ..type = refer('bool')
-                    ..assignment = Code('false'),
-                ),
-            ])
-            ..constructors.add(
-              Constructor(
-                (c) => c
-                  ..requiredParameters.addAll([
-                    Parameter(
-                      (p) => p
-                        ..name = 'store'
-                        ..type = refer('ZfaStore', zuraffaCoreUrl),
-                    ),
-                    Parameter(
-                      (p) => p
-                        ..name = 'descriptor'
-                        ..type = refer(
-                          'ZorphyEntityDescriptor<T>',
-                          zorphyAnnotationUrl,
-                        ),
-                    ),
-                  ])
-                  ..optionalParameters.addAll([
-                    if (persistent)
-                      Parameter(
-                        (p) => p
-                          ..name = 'rows'
-                          ..named = true
-                          ..required = true
-                          ..type = refer('PersistentStoreRows', rowsImport),
-                      ),
-                  ])
-                  ..initializers.addAll([
-                    refer('_store').assign(refer('store')).code,
-                    refer('_descriptor').assign(refer('descriptor')).code,
-                    if (persistent) refer('_rows').assign(refer('rows')).code,
-                  ]),
-              ),
-            )
-            ..methods.addAll(adapterMethods(mechanism));
+            ..fields.addAll(_adapterFields(_durableShape))
+            ..constructors.add(_adapterConstructor(_durableShape))
+            ..methods.addAll(adapterMethods(_durableShape));
         }),
       );
     });
     return '${header(coreVersion)}\n\n${CodeBuilderFactory.emit(spec)}';
   }
+
+  /// The generic entity type parameter every adapter declares.
+  TypeReference _entityType() => TypeReference(
+    (t) => t
+      ..symbol = 'T'
+      ..bound = refer('ZorphyEntityBase', zorphyAnnotationUrl),
+  );
+
+  /// The fields an adapter holds: the store port and the watch registry
+  /// always, the durable chain only for a mechanism-backed adapter.
+  List<Field> _adapterFields(PersistenceMechanism mechanism) {
+    final persistent = mechanism != PersistenceMechanism.inMemory;
+    return [
+      Field(
+        (f) => f
+          ..name = '_store'
+          ..modifier = FieldModifier.final$
+          ..type = refer('ZfaStore', zuraffaCoreUrl),
+      ),
+      Field(
+        (f) => f
+          ..name = '_descriptor'
+          ..modifier = FieldModifier.final$
+          ..type = refer('ZorphyEntityDescriptor<T>', zorphyAnnotationUrl),
+      ),
+      if (persistent)
+        Field(
+          (f) => f
+            ..name = '_rows'
+            ..modifier = FieldModifier.final$
+            ..type = refer('PersistentStoreRows', rowsImport),
+        ),
+      Field(
+        (f) => f
+          ..name = '_changes'
+          ..modifier = FieldModifier.final$
+          ..type = refer('StreamController<Object?>')
+          ..assignment = Code(
+            'StreamController<Object?>.broadcast(sync: true)',
+          ),
+      ),
+      Field(
+        (f) => f
+          ..name = '_watches'
+          ..modifier = FieldModifier.final$
+          ..type = refer('Map<StreamController<List<T>>, void Function()?>')
+          ..assignment = Code(
+            '<StreamController<List<T>>, void Function()?>{}',
+          ),
+      ),
+      if (persistent)
+        Field(
+          (f) => f
+            ..name = '_mutations'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Map<String, Future<void>>')
+            ..assignment = Code('<String, Future<void>>{}'),
+        ),
+      if (persistent)
+        Field(
+          (f) => f
+            ..name = '_barrier'
+            ..type = refer('Future<void>')
+            ..assignment = Code('Future<void>.value()'),
+        ),
+      if (persistent)
+        Field(
+          (f) => f
+            ..name = '_disposed'
+            ..type = refer('bool')
+            ..assignment = Code('false'),
+        ),
+      if (persistent)
+        Field(
+          (f) => f
+            ..name = '_disposeTimeout'
+            ..modifier = FieldModifier.final$
+            ..type = refer('Duration'),
+        ),
+    ];
+  }
+
+  /// The constructor of an adapter: the store port and descriptor, plus the
+  /// rows driver and the dispose bound on a mechanism-backed one.
+  Constructor _adapterConstructor(PersistenceMechanism mechanism) {
+    final persistent = mechanism != PersistenceMechanism.inMemory;
+    return Constructor(
+      (c) => c
+        ..requiredParameters.addAll([
+          Parameter(
+            (p) => p
+              ..name = 'store'
+              ..type = refer('ZfaStore', zuraffaCoreUrl),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'descriptor'
+              ..type = refer('ZorphyEntityDescriptor<T>', zorphyAnnotationUrl),
+          ),
+        ])
+        ..optionalParameters.addAll([
+          if (persistent)
+            Parameter(
+              (p) => p
+                ..name = 'rows'
+                ..named = true
+                ..required = true
+                ..type = refer('PersistentStoreRows', rowsImport),
+            ),
+          if (persistent)
+            Parameter(
+              (p) => p
+                ..name = 'disposeTimeout'
+                ..named = true
+                ..type = refer('Duration')
+                ..defaultTo = const Code(disposeTimeoutDefault),
+            ),
+        ])
+        ..initializers.addAll([
+          refer('_store').assign(refer('store')).code,
+          refer('_descriptor').assign(refer('descriptor')).code,
+          if (persistent) refer('_rows').assign(refer('rows')).code,
+          if (persistent)
+            refer('_disposeTimeout').assign(refer('disposeTimeout')).code,
+        ]),
+    );
+  }
+
+  /// The constructor of a durable wrapper: it forwards every argument to
+  /// [persistentAdapterClass] and declares nothing of its own.
+  Constructor _wrapperConstructor() => Constructor(
+    (c) => c
+      ..requiredParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'store'
+            ..type = refer('ZfaStore', zuraffaCoreUrl),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'descriptor'
+            ..type = refer('ZorphyEntityDescriptor<T>', zorphyAnnotationUrl),
+        ),
+      ])
+      ..optionalParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'rows'
+            ..named = true
+            ..required = true
+            ..type = refer('PersistentStoreRows', rowsImport),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'disposeTimeout'
+            ..named = true
+            ..type = refer('Duration')
+            ..defaultTo = const Code(disposeTimeoutDefault),
+        ),
+      ])
+      ..initializers.add(
+        const Code(
+          'super(store, descriptor, rows: rows, disposeTimeout: disposeTimeout)',
+        ),
+      ),
+  );
 
   /// The adapter's member set for [mechanism]: the kernel port methods plus
   /// the persistence-only read/write members.
@@ -178,7 +307,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
       queryMethod(),
       snapshotMethod(),
       watchMethod(),
-      watchQueryMethod(),
+      watchQueryMethod(mechanism),
       disposeMethod(mechanism),
       notifyMethod(),
       if (persistent) serializedMethod(),
