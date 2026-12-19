@@ -120,7 +120,17 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// (19,969 -> 20,092, the delta being part-directive and import boilerplate).
 /// No new unswept logic was added; sweeping the parts is the same survivor
 /// backlog the parents carried, so it stays a ratchet job.
-const int mutationBacklogBudget = 74;
+///
+/// Then to 75 by the module-size decomposition (zuraffa_codegen#1160):
+/// `lib/tdd_verify_branch.dart` crossed the 500-line ceiling, so its
+/// non-mirror test resolver moved into `lib/tdd_verify_test_graph.dart` as a
+/// part of the same library. That part is 201 lines of newly written
+/// resolver, not a decomposition of existing code, so this is a new unswept
+/// file: the entry is bookkeeping because the whole `lib/tdd_verify.dart`
+/// library is already exempt under #184 and the sweep grades none of it.
+/// Entry count 74 -> 75 (the 77 above was lowered to 74 by ratchet
+/// promotions since), the same survivor backlog.
+const int mutationBacklogBudget = 75;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///

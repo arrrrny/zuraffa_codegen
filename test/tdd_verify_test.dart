@@ -389,6 +389,290 @@ void main() {
         throwsA(isA<Exception>()),
       );
     });
+
+    group('non-mirror test layouts', () {
+      test(
+        'a flat feature suite resolves the test that imports the source',
+        () {
+          _write(repo, 'pubspec.yaml', 'name: app\n');
+          _write(
+            repo,
+            'test/features/checkout/checkout_test.dart',
+            "import 'package:app/src/checkout/checkout_service.dart';\n"
+                '\n'
+                'void main() { expect(1, 1); }\n',
+          );
+          final testSha = _commit(repo, 'test: checkout');
+          _write(
+            repo,
+            'lib/src/checkout/checkout_service.dart',
+            'int checkout() => 1;\n',
+          );
+          final libSha = _commit(repo, 'feat: checkout');
+
+          final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~2');
+
+          expect(audit.files, hasLength(1));
+          final file = audit.files.single;
+          expect(file.test, 'test/features/checkout/checkout_test.dart');
+          expect(file.evidence, BranchEvidence.testFirst);
+          expect(file.testCommit, testSha);
+          expect(file.sourceCommit, libSha);
+          expect(audit.verdict, Verdict.pass);
+        },
+      );
+
+      test('a flat suite that imports the barrel resolves the exported '
+          'source', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/app.dart', "export 'src/listing/listing.dart';\n");
+        _commit(repo, 'chore: barrel');
+        _write(
+          repo,
+          'test/listing_test.dart',
+          "import 'package:app/app.dart';\n"
+              '\n'
+              'void main() { expect(1, 1); }\n',
+        );
+        final testSha = _commit(repo, 'test: listing');
+        _write(repo, 'lib/src/listing/listing.dart', 'int listing() => 1;\n');
+        _commit(repo, 'feat: listing');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~2');
+
+        expect(audit.files, hasLength(1));
+        final file = audit.files.single;
+        expect(file.source, 'lib/src/listing/listing.dart');
+        expect(file.test, 'test/listing_test.dart');
+        expect(file.evidence, BranchEvidence.testFirst);
+        expect(file.testCommit, testSha);
+      });
+
+      test('a monorepo package resolves a flat suite by its package '
+          'import', () {
+        _write(repo, 'packages/shop/pubspec.yaml', 'name: shop\n');
+        _commit(repo, 'chore: package scaffold');
+        _write(
+          repo,
+          'packages/shop/test/features/cart_test.dart',
+          "import 'package:shop/src/cart/cart.dart';\n"
+              '\n'
+              'void main() { expect(1, 1); }\n',
+        );
+        final testSha = _commit(repo, 'test: cart');
+        _write(
+          repo,
+          'packages/shop/lib/src/cart/cart.dart',
+          'int cart() => 1;\n',
+        );
+        _commit(repo, 'feat: cart');
+
+        final audit = runBranchAudit(
+          repoRoot: p.join(repo.path, 'packages/shop'),
+          base: 'HEAD~2',
+        );
+
+        expect(audit.files, hasLength(1));
+        final file = audit.files.single;
+        expect(file.source, 'packages/shop/lib/src/cart/cart.dart');
+        expect(file.test, 'packages/shop/test/features/cart_test.dart');
+        expect(file.evidence, BranchEvidence.testFirst);
+        expect(file.testCommit, testSha);
+      });
+
+      test('a relative import from a flat suite resolves the source', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(
+          repo,
+          'test/features/deep/foo_test.dart',
+          "import '../../../lib/src/foo.dart';\n"
+              '\n'
+              'void main() { expect(1, 1); }\n',
+        );
+        _commit(repo, 'test: foo');
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 1;\n');
+        _commit(repo, 'feat: foo');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~2');
+
+        expect(audit.files.single.evidence, BranchEvidence.testFirst);
+      });
+
+      test('a flat suite that landed after its behaviour keeps TEST_AFTER', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 1;\n');
+        final libSha = _commit(repo, 'feat: foo');
+        _write(
+          repo,
+          'test/features/foo_test.dart',
+          "import 'package:app/src/foo.dart';\n"
+              '\n'
+              'void main() { expect(1, 1); }\n',
+        );
+        final testSha = _commit(repo, 'test: foo');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~2');
+
+        final file = audit.files.single;
+        expect(file.evidence, BranchEvidence.testAfter);
+        expect(file.sourceCommit, libSha);
+        expect(file.testCommit, testSha);
+        expect(file.detail, contains(libSha));
+        expect(file.detail, contains(testSha));
+      });
+
+      test('a flat suite in the same commit keeps SAME_COMMIT', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 1;\n');
+        _write(
+          repo,
+          'test/features/foo_test.dart',
+          "import 'package:app/src/foo.dart';\n"
+              '\n'
+              'void main() { expect(1, 1); }\n',
+        );
+        _commit(repo, 'feat: foo with its test');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~1');
+
+        expect(audit.files.single.evidence, BranchEvidence.sameCommit);
+      });
+
+      test(
+        'a pre-existing untouched flat suite is EXISTING_TEST and blocks',
+        () {
+          _write(repo, 'pubspec.yaml', 'name: app\n');
+          _write(
+            repo,
+            'test/features/foo_test.dart',
+            "import 'package:app/src/foo.dart';\n"
+                '\n'
+                'void main() { expect(1, 1); }\n',
+          );
+          _commit(repo, 'test: foo');
+          _write(repo, 'lib/src/foo.dart', 'int foo() => 1;\n');
+          _commit(repo, 'feat: foo');
+
+          final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~1');
+
+          expect(audit.files.single.evidence, BranchEvidence.existingTest);
+          expect(audit.passed, isFalse);
+        },
+      );
+
+      test('a flat suite importing an unrelated source does not cover', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/src/other.dart', 'int other() => 1;\n');
+        _write(
+          repo,
+          'test/other_test.dart',
+          "import 'package:app/src/other.dart';\n"
+              '\n'
+              'void main() { expect(1, 1); }\n',
+        );
+        _commit(repo, 'test: other with its source');
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 1;\n');
+        _commit(repo, 'feat: foo');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~1');
+
+        final file = audit.files.single;
+        expect(file.source, 'lib/src/foo.dart');
+        expect(file.evidence, BranchEvidence.noTest);
+        expect(file.test, 'test/foo_test.dart');
+      });
+
+      test('a part is covered by a flat suite importing its owner', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(repo, 'lib/src/owner.dart', 'int owner() => 1;\n');
+        _commit(repo, 'chore: owner');
+        _write(
+          repo,
+          'test/features/owner_test.dart',
+          "import 'package:app/src/owner.dart';\n"
+              '\n'
+              'void main() { expect(1, 1); }\n',
+        );
+        final testSha = _commit(repo, 'test: owner');
+        _write(
+          repo,
+          'lib/src/owner_part.dart',
+          "part of 'owner.dart';\n"
+              '\n'
+              'int ownerPart() => 2;\n',
+        );
+        _commit(repo, 'feat: owner part');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~2');
+
+        expect(audit.files, hasLength(1));
+        final file = audit.files.single;
+        expect(file.source, 'lib/src/owner_part.dart');
+        expect(file.test, 'test/features/owner_test.dart');
+        expect(file.evidence, BranchEvidence.testFirst);
+        expect(file.testCommit, testSha);
+      });
+
+      test('a flat suite reaches the source through a shared harness', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(
+          repo,
+          'test/harness.dart',
+          "import 'package:app/src/foo.dart';\n"
+              '\n'
+              'void harness() {}\n',
+        );
+        _commit(repo, 'test: harness');
+        _write(
+          repo,
+          'test/features/foo_test.dart',
+          "import '../harness.dart';\n"
+              '\n'
+              'void main() { harness(); }\n',
+        );
+        final testSha = _commit(repo, 'test: foo via harness');
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 1;\n');
+        _commit(repo, 'feat: foo');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~3');
+
+        expect(audit.files, hasLength(1));
+        final file = audit.files.single;
+        expect(file.source, 'lib/src/foo.dart');
+        expect(file.test, 'test/features/foo_test.dart');
+        expect(file.evidence, BranchEvidence.testFirst);
+        expect(file.testCommit, testSha);
+      });
+
+      test('the earliest touched resolved test decides the evidence', () {
+        _write(repo, 'pubspec.yaml', 'name: app\n');
+        _write(
+          repo,
+          'test/features/first_test.dart',
+          "import 'package:app/src/foo.dart';\n"
+              '\n'
+              'void main() { expect(1, 1); }\n',
+        );
+        final firstSha = _commit(repo, 'test: first');
+        _write(
+          repo,
+          'test/features/second_test.dart',
+          "import 'package:app/src/foo.dart';\n"
+              '\n'
+              'void main() { expect(2, 2); }\n',
+        );
+        _commit(repo, 'test: second');
+        _write(repo, 'lib/src/foo.dart', 'int foo() => 1;\n');
+        _commit(repo, 'feat: foo');
+
+        final audit = runBranchAudit(repoRoot: repo.path, base: 'HEAD~3');
+
+        final file = audit.files.single;
+        expect(file.test, 'test/features/first_test.dart');
+        expect(file.testCommit, firstSha);
+        expect(file.evidence, BranchEvidence.testFirst);
+      });
+    });
   });
 }
 
