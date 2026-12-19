@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/migration/v7_symbol_migration.dart';
+import 'package:zuraffa_codegen/src/migration/legacy_symbol_migration.dart';
 
 /// The v7 -> v8 migration diagnostics (issue #555).
 ///
@@ -26,13 +26,14 @@ void main() {
       ..writeAsStringSync(content);
   }
 
-  List<V7MigrationFinding> scan() =>
-      const V7MigrationScanner().scanDirectory(root.path);
+  List<LegacyMigrationFinding> scan() =>
+      const LegacyMigrationScanner().scanDirectory(root.path);
 
   group('the mapping table', () {
     test('pairs every documented v7 symbol with a v8 replacement', () {
       final byV7 = {
-        for (final migration in V7SymbolMigration.all) migration.v7: migration,
+        for (final migration in LegacySymbolMigration.all)
+          migration.v7: migration,
       };
 
       expect(byV7.keys, containsAll(<String>['QueryParams', 'UpdateParams']));
@@ -47,15 +48,15 @@ void main() {
     });
 
     test('every entry carries a non-empty hint', () {
-      for (final migration in V7SymbolMigration.all) {
+      for (final migration in LegacySymbolMigration.all) {
         expect(migration.hint, isNotEmpty, reason: migration.v7);
       }
     });
 
     test('lookup is exact', () {
-      expect(V7SymbolMigration.forSymbol('QueryParams'), isNotNull);
-      expect(V7SymbolMigration.forSymbol('queryParams'), isNull);
-      expect(V7SymbolMigration.forSymbol('ZfaQuery'), isNull);
+      expect(LegacySymbolMigration.forSymbol('QueryParams'), isNotNull);
+      expect(LegacySymbolMigration.forSymbol('queryParams'), isNull);
+      expect(LegacySymbolMigration.forSymbol('ZfaQuery'), isNull);
     });
   });
 
@@ -199,7 +200,7 @@ void main() {
 
     test('a missing root scans nothing', () {
       expect(
-        const V7MigrationScanner().scanDirectory('${root.path}/absent'),
+        const LegacyMigrationScanner().scanDirectory('${root.path}/absent'),
         isEmpty,
       );
     });
@@ -233,7 +234,7 @@ void main() {
     });
 
     test('scanSource scans one source without touching the filesystem', () {
-      final findings = const V7MigrationScanner().scanSource(
+      final findings = const LegacyMigrationScanner().scanSource(
         path: 'lib/x.dart',
         source: 'CancelToken? token;\n',
       );
@@ -242,12 +243,24 @@ void main() {
     });
   });
 
-  group('V7MigrationFinding', () {
+  group('LegacyMigrationFinding', () {
     test('equality follows every field', () {
-      final migration = V7SymbolMigration.forSymbol('CancelToken')!;
-      final a = V7MigrationFinding(path: 'p', line: 1, migration: migration);
-      final b = V7MigrationFinding(path: 'p', line: 1, migration: migration);
-      final c = V7MigrationFinding(path: 'p', line: 2, migration: migration);
+      final migration = LegacySymbolMigration.forSymbol('CancelToken')!;
+      final a = LegacyMigrationFinding(
+        path: 'p',
+        line: 1,
+        migration: migration,
+      );
+      final b = LegacyMigrationFinding(
+        path: 'p',
+        line: 1,
+        migration: migration,
+      );
+      final c = LegacyMigrationFinding(
+        path: 'p',
+        line: 2,
+        migration: migration,
+      );
 
       expect(a, b);
       expect(a.hashCode, b.hashCode);
@@ -255,10 +268,10 @@ void main() {
     });
 
     test('hashCode pins every field, in order', () {
-      final a = V7MigrationFinding(
+      final a = LegacyMigrationFinding(
         path: 'p',
         line: 1,
-        migration: V7SymbolMigration.forSymbol('CancelToken')!,
+        migration: LegacySymbolMigration.forSymbol('CancelToken')!,
       );
 
       // The formula is asserted directly: a swapped argument order still
