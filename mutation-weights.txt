@@ -106,7 +106,7 @@ lib/src/make/package_config_lookup.dart 44
 lib/src/make/plugin_from_step.dart 0
 lib/src/make/type_import_resolution.dart 1
 lib/src/make/type_library_resolver.dart 74
-lib/src/migration/v7_symbol_migration.dart 31
+lib/src/migration/legacy_symbol_migration.dart 31
 lib/src/mutation/mutation_gate.dart 9
 lib/src/plugins/agent_tools/agent_tool_command_emitters.dart 2
 lib/src/plugins/agent_tools/agent_tool_emitter_support.dart 14
@@ -141,10 +141,10 @@ lib/src/plugins/federated/federated_workspace_reader.dart 14
 lib/src/plugins/form/form_plugin.dart 22
 lib/src/plugins/i18n/i18n_plugin.dart 51
 lib/src/plugins/migrate/upcaster_emitter.dart 5
-lib/src/plugins/migrate/v7_to_v8_codemod.dart 173
-lib/src/plugins/migrate/v7_to_v8_codemod_runner.dart 23
-lib/src/plugins/migrate/v7_to_v8_models.dart 3
-lib/src/plugins/migrate/v7_to_v8_rewrites.dart 169
+lib/src/plugins/migrate/legacy_to_current_codemod.dart 173
+lib/src/plugins/migrate/legacy_to_current_codemod_runner.dart 23
+lib/src/plugins/migrate/legacy_to_current_models.dart 3
+lib/src/plugins/migrate/legacy_to_current_rewrites.dart 169
 lib/src/plugins/mock/mock_plugin.dart 40
 lib/src/plugins/module/module_plugin.dart 12
 lib/src/plugins/package/package_plugin.dart 11

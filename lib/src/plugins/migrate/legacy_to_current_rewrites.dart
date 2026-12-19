@@ -1,8 +1,8 @@
-part of 'v7_to_v8_codemod.dart';
+part of 'legacy_to_current_codemod.dart';
 
-/// The rewrites split out of [V7ToV8Codemod]'s visitor to keep every
+/// The rewrites split out of [LegacyToCurrentCodemod]'s visitor to keep every
 /// hand-written module inside the repo's module-size ceiling.
-extension _V7ToV8Rewrites on _V7ToV8Visitor {
+extension _LegacyToCurrentRewrites on _LegacyToCurrentVisitor {
   void _rewriteToken(Token token, String replacement, String reason) =>
       _rewriteSpan(
         offset: token.offset,
@@ -18,7 +18,7 @@ extension _V7ToV8Rewrites on _V7ToV8Visitor {
     required String reason,
   }) {
     _edits.add(
-      V7ToV8Edit(
+      LegacyToCurrentEdit(
         offset: offset,
         length: length,
         replacement: replacement,

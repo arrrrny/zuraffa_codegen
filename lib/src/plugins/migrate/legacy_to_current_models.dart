@@ -1,14 +1,14 @@
 /// The value types the v7 -> v8 codemod reports with (split out of
-/// `v7_to_v8_codemod.dart` so the codemod stays under the module-size
+/// `legacy_to_current_codemod.dart` so the codemod stays under the module-size
 /// ceiling).
 library;
 
 import '../../proof/boundary_hygiene_auditor.dart';
 
 /// One source span the codemod replaces with [replacement].
-final class V7ToV8Edit {
+final class LegacyToCurrentEdit {
   /// Creates an edit.
-  const V7ToV8Edit({
+  const LegacyToCurrentEdit({
     required this.offset,
     required this.length,
     required this.replacement,
@@ -36,9 +36,9 @@ final class V7ToV8Edit {
 }
 
 /// One v7 site the codemod could not rewrite mechanically.
-final class V7ToV8Diagnostic {
+final class LegacyToCurrentDiagnostic {
   /// Creates a diagnostic.
-  const V7ToV8Diagnostic({
+  const LegacyToCurrentDiagnostic({
     required this.rule,
     required this.line,
     required this.column,
@@ -66,9 +66,9 @@ final class V7ToV8Diagnostic {
 }
 
 /// The codemod's result for one file.
-final class V7ToV8FileResult {
+final class LegacyToCurrentFileResult {
   /// Creates a result.
-  const V7ToV8FileResult({
+  const LegacyToCurrentFileResult({
     required this.path,
     required this.input,
     required this.output,
@@ -86,10 +86,10 @@ final class V7ToV8FileResult {
   final String output;
 
   /// The span edits applied, in source order.
-  final List<V7ToV8Edit> edits;
+  final List<LegacyToCurrentEdit> edits;
 
   /// The sites left for a human, sorted by line then column.
-  final List<V7ToV8Diagnostic> diagnostics;
+  final List<LegacyToCurrentDiagnostic> diagnostics;
 
   /// Whether the codemod changed the file.
   bool get changed => output != input;
