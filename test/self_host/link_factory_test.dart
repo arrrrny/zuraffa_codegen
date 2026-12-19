@@ -93,18 +93,23 @@ void main() {
         final content = byPath['lib/src/link/${transport}_zfa_link.dart']!;
         expect(
           content,
-          contains('final failure = _context.abortFailure;'),
+          contains('if (_context.abortFailure != null) {'),
           reason: '$transport patches must observe the context abort',
-        );
-        expect(
-          content,
-          contains('core.ZfaContextAbortedException(failure)'),
-          reason: '$transport patches must surface the typed abort',
         );
         expect(
           content,
           contains('_context.cancellation.onCancel.whenComplete(stop)'),
           reason: '$transport patches must close when the context cancels',
+        );
+        expect(
+          content,
+          contains('onPause: () => subscription?.pause()'),
+          reason: '$transport patches must forward pause to the delegate',
+        );
+        expect(
+          content,
+          contains('onResume: () => subscription?.resume()'),
+          reason: '$transport patches must forward resume to the delegate',
         );
         expect(
           content,
@@ -220,11 +225,8 @@ final class IsolateZfaLinkAdapter<T> implements core.ZfaLink<T> {
 
   @override
   Stream<ZorphyPatch<T>> get patches {
-    final failure = _context.abortFailure;
-    if (failure != null) {
-      return Stream<ZorphyPatch<T>>.error(
-        core.ZfaContextAbortedException(failure),
-      );
+    if (_context.abortFailure != null) {
+      return Stream<ZorphyPatch<T>>.empty();
     }
     StreamSubscription<ZorphyPatch<T>>? subscription;
     late final StreamController<ZorphyPatch<T>> controller;
@@ -252,6 +254,8 @@ final class IsolateZfaLinkAdapter<T> implements core.ZfaLink<T> {
         );
         unawaited(_context.cancellation.onCancel.whenComplete(stop));
       },
+      onPause: () => subscription?.pause(),
+      onResume: () => subscription?.resume(),
       onCancel: () {
         final current = subscription;
         subscription = null;
@@ -310,11 +314,8 @@ final class SocketZfaLinkAdapter<T> implements core.ZfaLink<T> {
 
   @override
   Stream<ZorphyPatch<T>> get patches {
-    final failure = _context.abortFailure;
-    if (failure != null) {
-      return Stream<ZorphyPatch<T>>.error(
-        core.ZfaContextAbortedException(failure),
-      );
+    if (_context.abortFailure != null) {
+      return Stream<ZorphyPatch<T>>.empty();
     }
     StreamSubscription<ZorphyPatch<T>>? subscription;
     late final StreamController<ZorphyPatch<T>> controller;
@@ -342,6 +343,8 @@ final class SocketZfaLinkAdapter<T> implements core.ZfaLink<T> {
         );
         unawaited(_context.cancellation.onCancel.whenComplete(stop));
       },
+      onPause: () => subscription?.pause(),
+      onResume: () => subscription?.resume(),
       onCancel: () {
         final current = subscription;
         subscription = null;

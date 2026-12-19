@@ -196,10 +196,12 @@ final class LinkFactory {
   /// returned as is. A boundary transport (isolate, socket) forwards frames
   /// that arrive from ANOTHER isolate or process, so the adapter binds that
   /// stream to `_context`: a context already aborted (cancelled, past its
-  /// deadline, out of budget) answers an error stream carrying the kernel's
-  /// [core.ZfaContextAbortedException], and a context cancelled later cancels
-  /// the delegate subscription and closes the stream instead of forwarding
-  /// one more frame (issue #2522).
+  /// deadline, out of budget) answers an empty stream, and a context aborted
+  /// later cancels the delegate subscription and closes the stream instead of
+  /// forwarding one more frame (issue #2522). The abort itself stays with
+  /// [send], which raises the kernel's typed failure, and with the context a
+  /// caller already holds; pause and resume are forwarded so the delegate's
+  /// backpressure policy still sees a slow consumer.
   Method _patchesGetter(ZfaLinkDescriptor transport) => Method(
     (m) => m
       ..name = 'patches'
@@ -217,11 +219,8 @@ final class LinkFactory {
   /// single-subscription stream through one controller that also observes
   /// `_context`.
   static const String _cancellablePatchesBody =
-      'final failure = _context.abortFailure;\n'
-      'if (failure != null) {\n'
-      '  return Stream<ZorphyPatch<T>>.error(\n'
-      '    core.ZfaContextAbortedException(failure),\n'
-      '  );\n'
+      'if (_context.abortFailure != null) {\n'
+      '  return Stream<ZorphyPatch<T>>.empty();\n'
       '}\n'
       'StreamSubscription<ZorphyPatch<T>>? subscription;\n'
       'late final StreamController<ZorphyPatch<T>> controller;\n'
@@ -248,6 +247,8 @@ final class LinkFactory {
       '    );\n'
       '    unawaited(_context.cancellation.onCancel.whenComplete(stop));\n'
       '  },\n'
+      '  onPause: () => subscription?.pause(),\n'
+      '  onResume: () => subscription?.resume(),\n'
       '  onCancel: () {\n'
       '    final current = subscription;\n'
       '    subscription = null;\n'
