@@ -808,6 +808,219 @@ void main() {
     });
   });
 
+  group('VmServiceXrayConnection RPC hygiene (#1190)', () {
+    test('a getVM that never answers times out as a misuse error', () async {
+      final responses = StreamController<dynamic>();
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:8181/abc=/',
+        service: vm.VmService(responses.stream, (String message) {}),
+        rpcTimeout: const Duration(milliseconds: 50),
+      );
+
+      await expectLater(
+        connection.libraries(),
+        throwsA(
+          isA<ZfaMisuseError>()
+              .having((error) => error.message, 'message', contains('getVM'))
+              .having(
+                (error) => error.message,
+                'message',
+                contains('did not answer'),
+              )
+              .having(
+                (error) => error.fixHint,
+                'fixHint',
+                contains('breakpoint'),
+              ),
+        ),
+      );
+      await connection.close();
+      await responses.close();
+    });
+
+    test(
+      'an evaluate that never answers times out as a misuse error',
+      () async {
+        final responses = StreamController<dynamic>();
+        final service = _SilentEvaluateVmService(responses.stream, (message) {
+          final request = jsonDecode(message) as Map<String, Object?>;
+          final result = switch (request['method']) {
+            'getVM' => {
+              'type': 'VM',
+              'isolates': [
+                {'type': '@Isolate', 'id': 'iso-seam'},
+              ],
+            },
+            'getIsolate' => {
+              'type': 'Isolate',
+              'id': 'iso-seam',
+              'libraries': [
+                {
+                  'type': '@Library',
+                  'id': 'libs/2',
+                  'uri': 'package:app/src/zfa_xray.dart',
+                  'name': 'zfa_xray',
+                },
+              ],
+            },
+            _ => <String, Object?>{},
+          };
+          responses.add(
+            jsonEncode({
+              'jsonrpc': '2.0',
+              'id': request['id'],
+              'result': result,
+            }),
+          );
+        });
+        final connection = VmServiceXrayConnection(
+          dartUri: 'http://127.0.0.1:8181/abc=/',
+          service: service,
+          rpcTimeout: const Duration(milliseconds: 50),
+        );
+
+        await expectLater(
+          connection.evaluateString(
+            library: const XrayVmLibrary(
+              id: 'libs/2',
+              uri: 'package:app/src/zfa_xray.dart',
+            ),
+            expression: 'zfaXrayQueryStoreJson()',
+          ),
+          throwsA(
+            isA<ZfaMisuseError>()
+                .having(
+                  (error) => error.message,
+                  'message',
+                  contains('evaluate'),
+                )
+                .having(
+                  (error) => error.fixHint,
+                  'fixHint',
+                  contains('breakpoint'),
+                ),
+          ),
+        );
+        await connection.close();
+        await responses.close();
+      },
+    );
+
+    test('the default rpc timeout bounds an RPC at fifteen seconds', () {
+      final connection = VmServiceXrayConnection(
+        dartUri: 'http://127.0.0.1:8181/abc=/',
+      );
+
+      expect(connection.rpcTimeout, const Duration(seconds: 15));
+      expect(connection.rpcTimeout, greaterThan(Duration.zero));
+    });
+
+    test(
+      'evaluateString() re-resolves the isolate after a reconnect',
+      () async {
+        final evaluateTargets = <Object?>[];
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => server.close(force: true));
+        server.listen((request) async {
+          final socket = await WebSocketTransformer.upgrade(request);
+          socket.listen((message) {
+            final call = jsonDecode(message as String) as Map<String, Object?>;
+            final params = call['params'] as Map<String, Object?>? ?? const {};
+            final result = switch (call['method']) {
+              'getVM' => {
+                'type': 'VM',
+                'isolates': [
+                  {'type': '@Isolate', 'id': 'iso-new'},
+                ],
+              },
+              'getIsolate' => {
+                'type': 'Isolate',
+                'id': 'iso-new',
+                'libraries': [
+                  {
+                    'type': '@Library',
+                    'id': 'libs/2',
+                    'uri': 'package:app/src/zfa_xray.dart',
+                    'name': 'zfa_xray',
+                  },
+                ],
+              },
+              'evaluate' => {
+                'type': '@Instance',
+                'kind': 'String',
+                'id': 'objects/1',
+                'valueAsString': '{"ok":true}',
+              },
+              _ => <String, Object?>{},
+            };
+            if (call['method'] == 'evaluate') {
+              evaluateTargets.add(params['isolateId']);
+            }
+            socket.add(
+              jsonEncode({
+                'jsonrpc': '2.0',
+                'id': call['id'],
+                'result': result,
+              }),
+            );
+          });
+        });
+        final responses = StreamController<dynamic>();
+        final oldService = _DroppingAfterIsolateVmService(
+          responses,
+          responses.stream,
+          (message) {
+            final request = jsonDecode(message) as Map<String, Object?>;
+            final result = switch (request['method']) {
+              'getVM' => {
+                'type': 'VM',
+                'isolates': [
+                  {'type': '@Isolate', 'id': 'iso-old'},
+                ],
+              },
+              'getIsolate' => {
+                'type': 'Isolate',
+                'id': 'iso-old',
+                'libraries': [
+                  {
+                    'type': '@Library',
+                    'id': 'libs/2',
+                    'uri': 'package:app/src/zfa_xray.dart',
+                    'name': 'zfa_xray',
+                  },
+                ],
+              },
+              _ => <String, Object?>{},
+            };
+            responses.add(
+              jsonEncode({
+                'jsonrpc': '2.0',
+                'id': request['id'],
+                'result': result,
+              }),
+            );
+          },
+        );
+        final connection = VmServiceXrayConnection(
+          dartUri: 'http://127.0.0.1:${server.port}/abc=/',
+          service: oldService,
+        );
+        addTearDown(connection.close);
+
+        final answer = await connection.evaluateString(
+          library: const XrayVmLibrary(
+            id: 'libs/2',
+            uri: 'package:app/src/zfa_xray.dart',
+          ),
+          expression: 'zfaXrayQueryStoreJson()',
+        );
+
+        expect(answer, '{"ok":true}');
+        expect(evaluateTargets, ['iso-new']);
+      },
+    );
+  });
+
   group('xrayDartUriFromArgs (#63)', () {
     test('reads the --vm-service flag in both spellings', () {
       expect(
@@ -892,6 +1105,42 @@ final class _DroppingVmService extends vm.VmService {
     bool? disableBreakpoints,
     String? idZoneId,
   }) => throw StateError('The WebSocket connection was closed');
+}
+
+/// A [vm.VmService] whose `evaluate` never answers, like a wedged VM.
+final class _SilentEvaluateVmService extends vm.VmService {
+  _SilentEvaluateVmService(super.inStream, super.writeMessage);
+
+  @override
+  Future<vm.Response> evaluate(
+    String isolateId,
+    String targetId,
+    String expression, {
+    Map<String, String>? scope,
+    bool? disableBreakpoints,
+    String? idZoneId,
+  }) => Completer<vm.Response>().future;
+}
+
+/// A [vm.VmService] that drops its socket right after answering getIsolate.
+final class _DroppingAfterIsolateVmService extends vm.VmService {
+  _DroppingAfterIsolateVmService(
+    this.responses,
+    super.inStream,
+    super.writeMessage,
+  );
+
+  final StreamController<dynamic> responses;
+
+  @override
+  Future<vm.Isolate> getIsolate(String isolateId) async {
+    final isolate = await super.getIsolate(isolateId);
+    // The app goes away while the selection is still in flight: the isolate
+    // id just resolved belongs to a session that no longer exists.
+    unawaited(responses.close());
+    await Future<void>.delayed(Duration.zero);
+    return isolate;
+  }
 }
 
 /// One scripted RPC reply: the [method] and the `result` payload it answers.
