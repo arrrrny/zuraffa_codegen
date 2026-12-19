@@ -460,7 +460,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
       );
     } on ZfaContextAbortedException catch (aborted) {
       return Result<void, AppFailure>.err(aborted.failure);
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));
     }
   }
@@ -525,7 +525,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
       return Result<void, AppFailure>.ok(null);
     } on ZfaContextAbortedException catch (aborted) {
       return Result<void, AppFailure>.err(aborted.failure);
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));
     }
   }
@@ -579,7 +579,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
       return Result<void, AppFailure>.ok(null);
     } on ZfaContextAbortedException catch (aborted) {
       return Result<void, AppFailure>.err(aborted.failure);
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));
     }
   }
@@ -758,7 +758,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
       _currentTab = _tabIndexFor(redirected) ?? index;
       _stack[_stack.length - 1] = redirected;
       _notify();
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       if (!_states.isClosed) {
         _states.addError(error, stackTrace);
       }

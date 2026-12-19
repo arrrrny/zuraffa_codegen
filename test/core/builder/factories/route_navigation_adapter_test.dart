@@ -2,6 +2,8 @@ import 'package:code_builder/code_builder.dart';
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/route_navigation_adapter.dart';
 
+import '../../../support/untyped_catch.dart';
+
 void main() {
   group('routeNavigationAdapterClass', () {
     final source = DartEmitter(useNullSafetySyntax: true)
@@ -47,6 +49,11 @@ void main() {
       expect(source, contains('on GoError catch (error)'));
       expect(source, contains('NotFoundFailure(message: error.message)'));
       expect(source, contains('AppFailure.from(error, stackTrace)'));
+      expect(source, contains('on Object catch (error, stackTrace)'));
+    });
+
+    test('emits no untyped catch clause', () {
+      expectNoUntypedCatch(source);
     });
 
     test('dispose is idempotent and closes the stream', () {
