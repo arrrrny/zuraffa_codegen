@@ -108,7 +108,7 @@ List<Method> navigationPortMethods() {
         '  );\n'
         '} on ZfaContextAbortedException catch (aborted) {\n'
         '  return Result<void, AppFailure>.err(aborted.failure);\n'
-        '} catch (error, stackTrace) {\n'
+        '} on Object catch (error, stackTrace) {\n'
         '  return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));\n'
         '}',
       ),
@@ -173,7 +173,7 @@ List<Method> navigationPortMethods() {
         '  return Result<void, AppFailure>.ok(null);\n'
         '} on ZfaContextAbortedException catch (aborted) {\n'
         '  return Result<void, AppFailure>.err(aborted.failure);\n'
-        '} catch (error, stackTrace) {\n'
+        '} on Object catch (error, stackTrace) {\n'
         '  return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));\n'
         '}',
       ),
@@ -225,7 +225,7 @@ List<Method> navigationPortMethods() {
         '  return Result<void, AppFailure>.ok(null);\n'
         '} on ZfaContextAbortedException catch (aborted) {\n'
         '  return Result<void, AppFailure>.err(aborted.failure);\n'
-        '} catch (error, stackTrace) {\n'
+        '} on Object catch (error, stackTrace) {\n'
         '  return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));\n'
         '}',
       ),

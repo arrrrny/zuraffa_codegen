@@ -427,7 +427,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
       );
     } on ZfaContextAbortedException catch (aborted) {
       return Result<void, AppFailure>.err(aborted.failure);
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));
     }
   }
@@ -487,7 +487,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
       return Result<void, AppFailure>.ok(null);
     } on ZfaContextAbortedException catch (aborted) {
       return Result<void, AppFailure>.err(aborted.failure);
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));
     }
   }
@@ -524,7 +524,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
       return Result<void, AppFailure>.ok(null);
     } on ZfaContextAbortedException catch (aborted) {
       return Result<void, AppFailure>.err(aborted.failure);
-    } catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       return Result<void, AppFailure>.err(AppFailure.from(error, stackTrace));
     }
   }
