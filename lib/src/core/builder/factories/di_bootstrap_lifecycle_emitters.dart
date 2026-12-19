@@ -172,7 +172,7 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
       p
         ..name = 'sync'
         ..named = true
-        ..type = refer('ZfaSyncTransport<ZorphyEntityBase<dynamic>, dynamic>?');
+        ..type = refer('ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>?');
     }),
     // The transport passed as `sync` is disposed through this hook: the
     // kernel's ZfaSyncTransport declares no close, while the emitted HTTP and
