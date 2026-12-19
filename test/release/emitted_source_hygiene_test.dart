@@ -144,34 +144,6 @@ List<_Allowed> _allowedEntries() => <_Allowed>[
         '<Model>.fromWire(wire, mode: ZorphyWireMode.strict).getOrThrow()',
     reason: "the ZFA011 fix hint's own wording",
   ),
-  _Allowed.bareCatch(
-    path: 'lib/src/plugins/platform/platform_method_channel.dart',
-    clause: '} catch (_) {',
-    reason:
-        'pre-existing emission in a plugin emitter, out of #1188\'s named '
-        'blast radius (the issue names only the flutter_navigation emitters)',
-  ),
-  _Allowed.bareCatch(
-    path: 'lib/src/plugins/browser_rpc/browser_rpc_runtime_emitters.dart',
-    clause: '} catch (error) {',
-    reason:
-        'pre-existing emission in a plugin emitter, out of #1188\'s named '
-        'blast radius (the issue names only the flutter_navigation emitters)',
-  ),
-  _Allowed.bareCatch(
-    path: 'lib/src/plugins/browser_rpc/browser_rpc_runtime_emitters.dart',
-    clause: '} catch (error) {',
-    reason:
-        'pre-existing emission in a plugin emitter, out of #1188\'s named '
-        'blast radius (the issue names only the flutter_navigation emitters)',
-  ),
-  _Allowed.bareCatch(
-    path: 'lib/src/core/builder/factories/route_navigation_adapter.dart',
-    clause: '} catch (error, stackTrace) {',
-    reason:
-        'pre-existing emission in a builder factory, out of #1188\'s named '
-        'blast radius (the issue names only the flutter_navigation emitters)',
-  ),
 ];
 
 String _textOf(StringLiteral literal) => switch (literal) {
