@@ -75,10 +75,7 @@ void main() {
           '<Future<Result<OfferComparison, AppFailure>>>[];',
         ),
       );
-      expect(
-        body,
-        contains('pending.add(pool.withResource<OfferComparison>('),
-      );
+      expect(body, contains('pending.add(pool.withResource<OfferComparison>('));
       expect(body, contains('if (pending.length >= 3) {'));
       expect(body, contains('yield await settle(pending.removeAt(0));'));
       expect(body, contains('for (final future in pending) {'));

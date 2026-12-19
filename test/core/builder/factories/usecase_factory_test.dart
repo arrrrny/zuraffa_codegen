@@ -1188,10 +1188,7 @@ void main() {
           ),
         ),
       );
-      expect(
-        RegExp(r'final ZfaStore _zfaStore;').allMatches(out).length,
-        1,
-      );
+      expect(RegExp(r'final ZfaStore _zfaStore;').allMatches(out).length, 1);
       expect(RegExp(r'this\._zfaStore').allMatches(out).length, 1);
       expect(out, contains('_zfaStore.read<Price>(Price.descriptor, key)'));
     });
