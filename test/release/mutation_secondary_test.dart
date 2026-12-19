@@ -310,7 +310,7 @@ esac
           .map((file) => file.uri.pathSegments.last)
           .where((name) => RegExp(r'^mutation-.*\.xml$').hasMatch(name)),
       // Tracked on purpose (.gitignore whitelists it, .pubignore ships it,
-      // scripts/mutation_ratchet.sh refuses to delete it) and parsed by the
+      // zmutation_gate ratchet refuses to delete it) and parsed by the
       // same shard step, so it carries the same well-formedness guarantee.
       'mutation-out/shard-scope.xml',
     ]..sort();

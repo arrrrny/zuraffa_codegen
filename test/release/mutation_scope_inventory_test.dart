@@ -101,7 +101,7 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 ///
 /// A ceiling, not a target: promoting a file into a manifest lowers the real
 /// count and this constant must be lowered in the same PR. Raising it is a
-/// reviewed decision — `scripts/mutation_ratchet.sh` only ever lowers it.
+/// reviewed decision — `zmutation_gate ratchet` only ever lowers it.
 ///
 /// Raised 45 -> 46 for `lib/src/app/xray_seam_factory.dart` (zuraffa_codegen#757),
 /// then to 51 by the X-Ray split plus `zfa audit` (zuraffa_codegen#868): the
@@ -158,10 +158,10 @@ List<String> manifestCommands(String manifestXml) =>
 /// A mutant is judged by the suites its `<command>` names, so promoting a cli
 /// file without widening the command leaves every one of its mutants alive —
 /// and the sweep report then reads exactly like a file with no assertions,
-/// which is the loop #194 closed by hand. `scripts/mutation_ratchet.sh` copies
-/// the command block verbatim into a batch manifest (`:196-208`) and edits only
-/// `<files>` (`:147-180`), so it cannot satisfy rule 13 on its own: this set is
-/// what makes the duty a gate instead of prose.
+/// which is the loop #194 closed by hand. `zmutation_gate ratchet` copies the
+/// command block verbatim into a batch manifest and edits only `<files>`, so it
+/// cannot satisfy rule 13 on its own: this set is what makes the duty a gate
+/// instead of prose.
 Set<String> ungradedCliFiles({
   required Set<String> scoped,
   required List<String> commands,
