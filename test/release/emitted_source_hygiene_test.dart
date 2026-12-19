@@ -54,15 +54,6 @@ final class _Allowed {
   }) : kind = _Kind.dynamicAnnotation,
        needle = literal;
 
-  /// A bare-catch finding is tolerated when the literal contains [needle]; the
-  /// needle keeps the leading `}` so an `on <Type> catch` never matches it.
-  _Allowed.bareCatch({
-    required this.path,
-    required String clause,
-    required this.reason,
-  }) : kind = _Kind.bareCatch,
-       needle = clause;
-
   final String path;
   final _Kind kind;
   final String needle;
