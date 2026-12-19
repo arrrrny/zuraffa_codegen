@@ -256,7 +256,16 @@ void main() {
       final sqlite = DurableStorageFactory.importUrisFor(
         DurableStorageBackend.sqlite,
       );
-      expect(jsonl, DurableStorageFactory.importUris);
+      expect(
+        jsonl.toSet().difference(DurableStorageFactory.importUris.toSet()),
+        <String>{'dart:async'},
+        reason: 'the JSONL drain wakes close() through a Completer',
+      );
+      expect(
+        jsonl.toSet().containsAll(DurableStorageFactory.importUris),
+        isTrue,
+        reason: 'no shared import may be dropped by a backend',
+      );
       expect(
         sqlite.toSet().difference(DurableStorageFactory.importUris.toSet()),
         <String>{'package:sqlite3/sqlite3.dart'},
@@ -268,6 +277,7 @@ void main() {
         reason: 'no shared import may be dropped by a backend',
       );
       expect(sqlite, hasLength(DurableStorageFactory.importUris.length + 1));
+      expect(jsonl, hasLength(DurableStorageFactory.importUris.length + 1));
     });
 
     // This acceptance half materializes a sandbox (`pub get`) and runs a
@@ -336,10 +346,45 @@ void main() {
         expect(source, contains("final tokenPrefix = '\$lockPath.owner.';"));
         expect(source, contains('await token.create(exclusive: true);'));
         // A token is reclaimed only when its port cannot prove it is the
-        // claimant, and a live rival is resolved by claim age (oldest wins).
+        // claimant, and a live rival is resolved by claim age (oldest wins),
+        // with equal timestamps broken by port so exactly one claimant wins.
         expect(source, contains('await _ownerAnswers(port, lockPath)'));
-        expect(source, contains('(await entity.stat()).modified'));
-        expect(source, contains('!rivalCreated.isAfter(claimCreated)'));
+        expect(source, contains('rivalStat = await entity.stat();'));
+        expect(source, contains('claimStat = await token.stat();'));
+        expect(
+          source,
+          contains(
+            'if (rivalStat.type == FileSystemEntityType.notFound) continue;',
+          ),
+        );
+        expect(
+          source,
+          contains('if (claimStat.type == FileSystemEntityType.notFound) {'),
+        );
+        expect(
+          source,
+          contains('final age = rivalCreated.compareTo(claimCreated);'),
+        );
+        expect(
+          source,
+          contains('if (age < 0 || (age == 0 && port < socket.port)) {'),
+        );
+        // A rival that vanishes between list() and stat() is skipped, never
+        // an abort, and every scan exit releases the claim.
+        expect(
+          source,
+          contains(
+            '// The rival token vanished between list() and stat(): it was',
+          ),
+        );
+        expect(source, contains('var acquired = false;'));
+        expect(source, contains('if (!acquired) {'));
+        // A probe that destroys its socket early must not surface an
+        // unhandled async error in the owner's zone.
+        expect(source, contains('onError: (Object _) {'));
+        expect(source, contains('client.close().ignore();'));
+        // A stalled listener cannot hang open() forever.
+        expect(source, contains('timeout: const Duration(seconds: 2),'));
         // The arbiter is the ONLY thing that opens a lock handle: a second
         // handle in this process could close and drop the owner's fcntl lock.
         expect(
@@ -535,7 +580,7 @@ void main() {
             .singleWhere((member) => member.name.lexeme == name);
         final methodSource = method.toSource();
         final begin = methodSource.indexOf('_inFlight++');
-        final end = methodSource.indexOf('_inFlight--');
+        final end = methodSource.indexOf('_leaveInFlight();');
         expect(begin, isNonNegative, reason: '$name must count itself in');
         expect(end, greaterThan(begin), reason: '$name must count itself out');
         expect(
@@ -550,12 +595,29 @@ void main() {
         );
       }
 
-      // close() drains before it flushes and releases the lock.
+      // close() drains through a Completer the last decrement completes, not
+      // a zero-duration delay that spins the event loop.
       final close = jsonl.indexOf('Future<void> close(');
-      final drain = jsonl.indexOf('while (_inFlight > 0)', close);
+      final drain = jsonl.indexOf('await _drained!.future;', close);
       final unlock = jsonl.indexOf('_lockHandle.unlock()', close);
       expect(drain, greaterThan(close));
       expect(unlock, greaterThan(drain));
+      expect(jsonl, isNot(contains('while (_inFlight > 0)')));
+      expect(
+        jsonl,
+        isNot(contains('await Future<void>.delayed(Duration.zero);')),
+      );
+      expect(jsonl, contains('Completer<void>? _drained;'));
+      expect(jsonl, contains('_drained ??= Completer<void>();'));
+      final leave = jsonl.indexOf('void _leaveInFlight()');
+      expect(leave, isNonNegative);
+      expect(
+        jsonl.substring(leave),
+        contains(
+          'if (drained != null && !drained.isCompleted) '
+          'drained.complete();',
+        ),
+      );
 
       // The SQLite engine has no awaits between guard and commit, so it
       // carries no drain.
@@ -2547,5 +2609,183 @@ void main() {
       );
     });
   });
+
+  for (final backend in backends) {
+    group('${backend.name} single-owner arbiter', () {
+      String lockPathOf(File file) =>
+          File('${file.path}.lock').absolute.uri.normalizePath().toFilePath();
+
+      List<File> tokensFor(String lockPath) {
+        final prefix = '$lockPath.owner.';
+        final parent = File(lockPath).parent;
+        if (!parent.existsSync()) return <File>[];
+        return parent
+            .listSync()
+            .whereType<File>()
+            .where((entry) => entry.path.startsWith(prefix))
+            .toList();
+      }
+
+      test(
+        'a rival token deleted between list() and stat() neither aborts the '
+        'claim nor leaks it',
+        () async {
+          final dir = await _freshDir('zfa_owner_vanish_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final lockPath = lockPathOf(backingFile);
+          final tokenPrefix = '$lockPath.owner.';
+          // A rival that answers the probe with the lock path and removes its
+          // own token before the claimant's stat() can see it. The delete is
+          // synchronous in the handler, so it happens before the answer is
+          // ever readable: the ordering is deterministic, not a race.
+          final rival = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+          final rivalToken = File('$tokenPrefix${rival.port}');
+          await rivalToken.create();
+          addTearDown(() async {
+            await rival.close();
+            try {
+              await rivalToken.delete();
+            } on FileSystemException {
+              // Already gone.
+            }
+          });
+          rival.listen((client) {
+            try {
+              client.write(lockPath);
+            } on Object {
+              // The probe is already gone.
+            }
+            client.close().ignore();
+            try {
+              rivalToken.deleteSync();
+            } on FileSystemException {
+              // Another claimant reclaimed it first.
+            }
+          });
+
+          final storage = await backend.openStorage(backingFile);
+          // The vanished rival is not an abort: exactly the claimant's token
+          // is left, and the store is usable and closable.
+          expect(tokensFor(lockPath), hasLength(1));
+          await backend.closeStorage(storage);
+        },
+      );
+
+      test(
+        'an abruptly closed probe never surfaces an unhandled socket error',
+        () async {
+          final dir = await _freshDir('zfa_owner_probe_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final storage = await backend.openStorage(backingFile);
+          addTearDown(() => backend.closeStorage(storage));
+          final lockPath = lockPathOf(backingFile);
+          final tokens = tokensFor(lockPath);
+          expect(tokens, hasLength(1));
+          final port = int.parse(
+            tokens.single.path.substring('$lockPath.owner.'.length),
+          );
+          // Connect and destroy before reading the answer: the owner's write
+          // or close then fails. An unhandled async error fails this test;
+          // an owner that guards the accepted client survives.
+          for (var i = 0; i < 25; i++) {
+            final probe = await Socket.connect(
+              InternetAddress.loopbackIPv4,
+              port,
+            );
+            probe.destroy();
+            await Future<void>.delayed(const Duration(milliseconds: 2));
+          }
+          // Give the owner's background close failures time to surface.
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        },
+      );
+
+      test(
+        'equal token timestamps break the tie by port, ascending, so exactly '
+        'one claimant wins',
+        () async {
+          // The claimant's port is assigned by the OS, so the direction of
+          // the tie is read from the filesystem mid-probe and the rule is
+          // asserted in whichever direction it lands: the lower port wins.
+          // A few rounds make a non-discriminating direction unlikely.
+          for (var round = 0; round < 8; round++) {
+            final dir = await _freshDir(
+              'zfa_owner_tie_${backend.name}_$round',
+            );
+            final backingFile = await backend.createBackingFile(dir);
+            final lockPath = lockPathOf(backingFile);
+            final tokenPrefix = '$lockPath.owner.';
+            final rival = await ServerSocket.bind(
+              InternetAddress.loopbackIPv4,
+              0,
+            );
+            final rivalToken = File('$tokenPrefix${rival.port}');
+            await rivalToken.create();
+            int? claimantPort;
+            rival.listen((client) {
+              try {
+                final others = Directory(File(lockPath).parent.path)
+                    .listSync()
+                    .whereType<File>()
+                    .where(
+                      (entry) =>
+                          entry.path.startsWith(tokenPrefix) &&
+                          entry.path != rivalToken.path,
+                    )
+                    .toList();
+                if (others.length == 1) {
+                  claimantPort = int.tryParse(
+                    others.single.path.substring(tokenPrefix.length),
+                  );
+                  // Equal timestamps: only the port can break the tie now.
+                  rivalToken.setLastModifiedSync(
+                    others.single.lastModifiedSync(),
+                  );
+                }
+                client.write(lockPath);
+              } on Object {
+                // The probe is already gone.
+              }
+              client.close().ignore();
+            });
+            Object? opened;
+            Object? refused;
+            try {
+              opened = await backend.openStorage(backingFile);
+            } on StorageFailure catch (failure) {
+              refused = failure;
+            }
+            expect(claimantPort, isNotNull, reason: 'the rival answered a probe');
+            final claimantWins = claimantPort! < rival.port;
+            if (claimantWins) {
+              expect(
+                opened,
+                isNotNull,
+                reason: 'the lower port wins an equal-timestamp tie',
+              );
+              await backend.closeStorage(opened!);
+            } else {
+              expect(
+                refused,
+                isA<StorageFailure>().having(
+                  (failure) => failure.code,
+                  'code',
+                  'storage.lock_held',
+                ),
+                reason: 'the higher port backs off',
+              );
+              expect(opened, isNull);
+            }
+            await rival.close();
+            try {
+              await rivalToken.delete();
+            } on FileSystemException {
+              // Already gone.
+            }
+          }
+        },
+      );
+    });
+  }
 }
 ''';

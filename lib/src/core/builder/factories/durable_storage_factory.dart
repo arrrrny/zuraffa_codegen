@@ -124,9 +124,13 @@ final class DurableStorageFactory {
   /// same reason as [importUris]: a composing emitter unions the backend's
   /// own directives into its library.
   static List<String> importUrisFor(DurableStorageBackend backend) {
-    if (backend != DurableStorageBackend.sqlite) return importUris;
     final uris = <String>[...importUris];
-    uris.insert(uris.indexOf('dart:io') + 1, 'package:sqlite3/sqlite3.dart');
+    if (backend == DurableStorageBackend.sqlite) {
+      uris.insert(uris.indexOf('dart:io') + 1, 'package:sqlite3/sqlite3.dart');
+      return List<String>.unmodifiable(uris);
+    }
+    // The JSONL drain wakes close() through a Completer (dart:async).
+    uris.insert(0, 'dart:async');
     return List<String>.unmodifiable(uris);
   }
 }
