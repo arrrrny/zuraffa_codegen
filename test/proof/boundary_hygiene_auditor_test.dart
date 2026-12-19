@@ -930,6 +930,19 @@ void main() {
       expect(codes, containsAll(<String>['ZFA002', 'ZFA011', 'ZFA013']));
     });
 
+    test('a bare GENERATED marker does not exempt', () {
+      // The header exempts every authoring rule, so only the generator's
+      // canonical marker may do it: a hand-written file must not silence the
+      // audit with one `// GENERATED` line.
+      write(
+        'lib/src/app/probe_app_bootstrap.dart',
+        '// GENERATED\n\n$generatedBody',
+      );
+
+      final codes = audit().map((v) => v.code).toSet();
+      expect(codes, containsAll(<String>['ZFA002', 'ZFA011', 'ZFA013']));
+    });
+
     test('a syntax error in a generated file is still reported', () {
       write(
         'lib/src/app/broken_bootstrap.dart',
