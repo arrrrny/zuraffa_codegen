@@ -825,6 +825,13 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
 
+final class _RecordingTelemetry implements TelemetryInstrumentation {
+  final List<TelemetryRecord> records = <TelemetryRecord>[];
+
+  @override
+  void record(TelemetryRecord record) => records.add(record);
+}
+
 Future<String> seedCrashedTask(Directory directory, String name) async {
   final file = File('\${directory.path}/\$name.jsonl');
   final storage = await JsonlDurableStorage.open(file);
@@ -899,15 +906,20 @@ Future<void> main() async {
       .copySync('\${hookDir.path}/zuraffa_durable.jsonl');
   final inventory = RecordingInventoryService();
   final events = <String>[];
+  final telemetry = _RecordingTelemetry();
   final hooked = await ZuraffaBootstrap.run(
     descriptors: const <ZorphyEntityDescriptor>[],
     persistence: ZfaPersistenceDescriptor.fileWal(directoryPath: hookDir.path),
-    registerTasks: (container, registry, runner) {
+    connectivity: ZfaConnectivityService(),
+    telemetry: telemetry,
+    retryPolicy: const ZfaTaskRetryPolicy.noRetry(),
+    registerTasks: (container, registry, runner, registeredTaskNames) {
       events.add('registered');
       registerOrderCheckoutDurableTask(
         registry,
         OrderCheckoutUseCase(runner, inventoryService: inventory),
       );
+      registeredTaskNames.add('OrderCheckout');
     },
   );
   if (hooked.isErr) {
@@ -940,6 +952,12 @@ Future<void> main() async {
     stderr.writeln(
       'the resumed task ran \${inventory.reserved.length} phase(s), not 1',
     );
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
+  if (telemetry.records.isEmpty) {
+    stderr.writeln('the runner emitted no telemetry');
     exitCode = 1;
     await bootstrap.dispose();
     return;
