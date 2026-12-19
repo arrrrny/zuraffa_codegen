@@ -16,7 +16,7 @@ abstract class $Country {
   String get name;
   $Region? get parent;
   String? get parentId;
-  List<$RegionTranslation> get translations;
+  List<$RegionTranslation>? get translations;
   String get type;
   DateTime get updatedAt;
 }

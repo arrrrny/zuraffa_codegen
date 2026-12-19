@@ -297,4 +297,77 @@ void main() {
       reason: 'each sibling library is imported once',
     );
   });
+
+  test('a non-null relation is emitted nullable: the document selects it', () {
+    final emitter = GraphqlEntityEmitter(typeMapper: TypeMapper());
+    final code = emit(
+      emitter.emitObject(
+        const GraphQLObjectType(
+          name: 'Collection',
+          fields: [
+            GraphQLField(
+              name: 'productVariants',
+              type: GraphQLNonNullType(
+                ofType: GraphQLListType(
+                  ofType: GraphQLNonNullType(
+                    ofType: GraphQLObjectType(
+                      name: 'ProductVariant',
+                      fields: [],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            GraphQLField(
+              name: 'parent',
+              type: GraphQLNonNullType(
+                ofType: GraphQLObjectType(name: 'Collection', fields: []),
+              ),
+            ),
+            GraphQLField(
+              name: 'tags',
+              type: GraphQLNonNullType(
+                ofType: GraphQLListType(
+                  ofType: GraphQLNonNullType(
+                    ofType: GraphQLScalarType(name: 'String'),
+                  ),
+                ),
+              ),
+            ),
+            GraphQLField(
+              name: 'node',
+              type: GraphQLNonNullType(
+                ofType: GraphQLInterfaceType(name: 'Node', fields: []),
+              ),
+            ),
+            GraphQLField(
+              name: 'result',
+              type: GraphQLNonNullType(
+                ofType: GraphQLUnionType(
+                  name: 'OrderResult',
+                  possibleTypes: [],
+                ),
+              ),
+            ),
+          ],
+        ),
+        partName: 'collection.zorphy.dart',
+      ),
+    );
+    expect(
+      code,
+      contains(r'List<$ProductVariant>? get productVariants;'),
+      reason:
+          'a document may omit a relation, so the decoder must not require it',
+    );
+    expect(code, contains(r'$Collection? get parent;'));
+    expect(code, contains(r'$Node? get node;'));
+    expect(code, contains(r'$OrderResult? get result;'));
+    expect(
+      code,
+      contains('List<String> get tags;'),
+      reason:
+          'a list of leaves is fully present when selected: it stays required',
+    );
+  });
 }

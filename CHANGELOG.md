@@ -38,6 +38,15 @@
 
 ### Fixed
 
+- **A relation field is optional in the generated entity contract**
+  (zuraffa_codegen#1153): a document decides which relations it selects, and
+  a non-null GraphQL relation may be omitted from a valid document (it can
+  even be cyclic), so requiring it made zorphy's `fromWire` reject a response
+  the server answered correctly (`Zone.members`, `Collection.productVariants`,
+  `Facet.translations`, `Facet.values`). Relation-typed getters (object,
+  interface or union, however wrapped) are emitted nullable; scalar, enum and
+  leaf-list fields keep the schema's own nullability. A selection-completeness
+  test audits the real Vendure documents against the emitted contracts.
 - **A release tag names the commit that carries the released version**
   (zuraffa_codegen#1022): `scripts/release.sh` rewrote `pubspec.yaml` and
   `lib/src/version.dart` in the working tree and then tagged HEAD, so

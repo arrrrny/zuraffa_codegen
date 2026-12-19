@@ -14,6 +14,12 @@ import '../types/graphql_type.dart';
 /// abstract getters and names the `<library>.zorphy.dart` part, so zorphy's
 /// own builder generates the concrete classes, the boundary wire codec
 /// (`fromWire` / `toWire`) and identity from these annotations.
+///
+/// A field whose type is a relation (an object, interface or union, however
+/// wrapped) is always emitted nullable: a document decides which relations it
+/// selects, so a required relation makes the generated decoder reject a
+/// response the server answered correctly (zuraffa_codegen#1153). Scalar,
+/// enum and list-of-leaf fields keep the schema's own nullability.
 class GraphqlEntityEmitter {
   GraphqlEntityEmitter({required this.typeMapper});
 
@@ -57,7 +63,7 @@ class GraphqlEntityEmitter {
             _Member(
               name: TypeMapper.fieldName(field.name),
               wireName: TypeMapper.wireName(field.name),
-              dartType: _dartType(field.type),
+              dartType: _entityFieldType(field.type),
             ),
       ],
     );
@@ -137,6 +143,24 @@ class GraphqlEntityEmitter {
     if (type is GraphQLListType) return 'List<${_dartType(type.ofType)}>?';
     return '${_named(type)}?';
   }
+
+  /// The Dart type of an entity field: a relation is nullable by contract.
+  ///
+  /// A document's selection set decides which relations it fetches, and a
+  /// non-null GraphQL relation may be omitted from a valid document (it can
+  /// even be cyclic, so no document selects every relation), which is why the
+  /// presence of a relation is a property of the document and not of the
+  /// entity (zuraffa_codegen#1153).
+  String _entityFieldType(GraphQLType type) {
+    final dartType = _dartType(type);
+    if (!_isRelation(type.innerType)) return dartType;
+    return dartType.endsWith('?') ? dartType : '$dartType?';
+  }
+
+  static bool _isRelation(GraphQLType type) =>
+      type is GraphQLObjectType ||
+      type is GraphQLInterfaceType ||
+      type is GraphQLUnionType;
 
   String _nonNull(GraphQLType type) {
     if (type is GraphQLNonNullType) return _nonNull(type.ofType);

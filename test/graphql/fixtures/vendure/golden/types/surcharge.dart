@@ -12,7 +12,7 @@ abstract class $Surcharge {
   ZfaMoney get price;
   ZfaMoney get priceWithTax;
   String? get sku;
-  List<$TaxLine> get taxLines;
+  List<$TaxLine>? get taxLines;
   double get taxRate;
   DateTime get updatedAt;
 }

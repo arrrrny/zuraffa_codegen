@@ -1,0 +1,43 @@
+# Vendure Shop API executable document, copied verbatim from
+# arrrrny/zuraffa_vendure@e3afe16 (lib/src/domain/entities/operations/get_active_channel_operation.dart)
+# It is the document whose live decode failed in zuraffa_codegen#1153.
+query GetActiveChannel {
+  activeChannel {
+    ...Channel
+  }
+}
+
+fragment Channel on Channel {
+  __typename
+  id
+  createdAt
+  updatedAt
+  code
+  token
+  currencyCode
+  defaultTaxZone {
+    id
+    name
+    createdAt
+    updatedAt
+  }
+  defaultShippingZone {
+    id
+    name
+    createdAt
+    updatedAt
+  }
+  defaultLanguageCode
+  availableLanguageCodes
+  defaultCurrencyCode
+  availableCurrencyCodes
+  trackInventory
+  outOfStockThreshold
+  pricesIncludeTax
+  seller {
+    id
+    createdAt
+    updatedAt
+    name
+  }
+}
