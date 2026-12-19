@@ -6,6 +6,7 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
     CompilationUnit unit,
     List<BoundaryViolation> out, {
     bool selfHost = false,
+    bool kernel = false,
     bool flutterPlugin = false,
   }) {
     // The generator's provenance header marks builder output. The authoring
@@ -87,6 +88,7 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
           inServices: inServices,
           inDatasources: inDatasources,
           inProviders: inProviders,
+          kernel: kernel,
           lineInfo: unit.lineInfo,
           out: out,
         );

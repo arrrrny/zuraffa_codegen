@@ -14,6 +14,7 @@ extension BoundaryAuditEntryPoints on BoundaryHygieneAuditor {
   }) async {
     final root = this.root ?? directory.path;
     final selfHost = _isSelfHostTree(root);
+    final kernel = _isKernelTree(root);
     final flutterPlugin = _isFlutterTree(root);
     final violations = <BoundaryViolation>[];
     if (await directory.exists()) {
@@ -31,6 +32,7 @@ extension BoundaryAuditEntryPoints on BoundaryHygieneAuditor {
             file,
             root: root,
             selfHost: selfHost,
+            kernel: kernel,
             flutterPlugin: flutterPlugin,
           ),
         );
@@ -48,13 +50,15 @@ extension BoundaryAuditEntryPoints on BoundaryHygieneAuditor {
   /// Audits a single Dart [file] and answers with typed violations.
   ///
   /// Paths are reported relative to [root] when one is known, so a tree audit
-  /// and a single-file audit attribute findings identically. [selfHost] and
-  /// [flutterPlugin] carry the tree context [auditDirectory] resolves once for
-  /// every file it walks; a direct caller keeps the strict defaults.
+  /// and a single-file audit attribute findings identically. [selfHost],
+  /// [kernel] and [flutterPlugin] carry the tree context [auditDirectory]
+  /// resolves once for every file it walks; a direct caller keeps the strict
+  /// defaults.
   Future<List<BoundaryViolation>> auditFile(
     File file, {
     String? root,
     bool selfHost = false,
+    bool kernel = false,
     bool flutterPlugin = false,
   }) async {
     if (!await file.exists()) return const <BoundaryViolation>[];
@@ -64,6 +68,7 @@ extension BoundaryAuditEntryPoints on BoundaryHygieneAuditor {
       source: source,
       filePath: base == null ? file.path : p.relative(file.path, from: base),
       selfHost: selfHost,
+      kernel: kernel,
       flutterPlugin: flutterPlugin,
     );
   }
@@ -78,6 +83,7 @@ extension BoundaryAuditEntryPoints on BoundaryHygieneAuditor {
     required String source,
     required String filePath,
     bool selfHost = false,
+    bool kernel = false,
     bool flutterPlugin = false,
   }) {
     final parsed = parseString(
@@ -91,6 +97,7 @@ extension BoundaryAuditEntryPoints on BoundaryHygieneAuditor {
         parsed.unit,
         filePath,
         selfHost: selfHost,
+        kernel: kernel,
         flutterPlugin: flutterPlugin,
       ),
     ];
@@ -125,6 +132,7 @@ extension BoundaryAuditEntryPoints on BoundaryHygieneAuditor {
     CompilationUnit unit,
     String filePath, {
     bool selfHost = false,
+    bool kernel = false,
     bool flutterPlugin = false,
   }) {
     final violations = <BoundaryViolation>[];
@@ -133,6 +141,7 @@ extension BoundaryAuditEntryPoints on BoundaryHygieneAuditor {
       unit,
       violations,
       selfHost: selfHost,
+      kernel: kernel,
       flutterPlugin: flutterPlugin,
     );
     violations.sort((a, b) {
@@ -159,6 +168,7 @@ extension BoundaryAuditEntryPoints on BoundaryHygieneAuditor {
     final violations = <BoundaryViolation>[];
     final libDir = Directory(p.join(root, 'lib'));
     final selfHost = _isSelfHostTree();
+    final kernel = _isKernelTree();
     final flutterPlugin = _isFlutterTree();
     for (final entity
         in libDir.existsSync()
@@ -175,6 +185,7 @@ extension BoundaryAuditEntryPoints on BoundaryHygieneAuditor {
           source: entity.readAsStringSync(),
           filePath: relPath,
           selfHost: selfHost,
+          kernel: kernel,
           flutterPlugin: flutterPlugin,
         ),
       );
@@ -226,6 +237,26 @@ extension BoundaryAuditEntryPoints on BoundaryHygieneAuditor {
     if (!pubspec.existsSync()) return false;
     final match = RegExp(
       r'^name:\s*zuraffa_codegen\s*$',
+      multiLine: true,
+    ).firstMatch(pubspec.readAsStringSync());
+    return match != null;
+  }
+
+  /// Whether [at] (default: [root]) is the Zuraffa kernel's own tree (pubspec
+  /// name `zuraffa_core`).
+  ///
+  /// The kernel IS the framework contract its generated consumers implement,
+  /// so on this tree an abstract declaration is a port or a base template and
+  /// a synchronous value read is an accessor, not an application boundary
+  /// (#1183). The shape matches [_isSelfHostTree]: the pubspec name is the
+  /// whole signal, and a source-only auditor (no root) keeps the strict rules.
+  bool _isKernelTree([String? at]) {
+    final root = at ?? this.root;
+    if (root == null) return false;
+    final pubspec = File(p.join(root, 'pubspec.yaml'));
+    if (!pubspec.existsSync()) return false;
+    final match = RegExp(
+      r'^name:\s*zuraffa_core\s*$',
       multiLine: true,
     ).firstMatch(pubspec.readAsStringSync());
     return match != null;
