@@ -26,14 +26,13 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
-import 'package:analyzer/source/line_info.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 final RegExp _generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
 final RegExp _catchCall = RegExp(r'catch\s*\(');
 final RegExp _onClauseBefore = RegExp(
-  r'\bon\s+[A-Za-z_$][\w$]*(?:\s*<[^;{}()]*>)?\s*$',
+  r'\bon\s+[A-Za-z_$][\w$]*(?:\s*<[^;{}()]*>)?\??\s*$',
 );
 final RegExp _dynamicWord = RegExp(r'\bdynamic\b');
 
@@ -205,76 +204,65 @@ final class _EmittedTextVisitor extends RecursiveAstVisitor<void> {
   @override
   void visitStringInterpolation(StringInterpolation node) {
     report(_textOf(node), node.offset);
+    // The placeholder-joined text hides every literal nested inside an
+    // interpolation expression (`'${flag ? 'dynamic' : 'Object?'}'`), so the
+    // expressions are visited too and their literals reported on their own.
+    super.visitStringInterpolation(node);
   }
+}
+
+/// Scans one source file's string literals and returns the findings the gate
+/// reports for it, consuming the matching entries of [allowed].
+List<String> _scanSource(String path, String content, List<_Allowed> allowed) {
+  final findings = <String>[];
+  final parsed = parseString(
+    content: content,
+    path: path,
+    throwIfDiagnostics: false,
+  );
+
+  void record(String text, int offset, _Kind kind, int matchStart) {
+    final line = parsed.lineInfo.getLocation(offset + matchStart).lineNumber;
+    final entry = allowed
+        .where((candidate) => candidate.path == path)
+        .where((candidate) => candidate.tolerates(text, kind))
+        .firstOrNull;
+    if (entry != null) {
+      entry.matched = true;
+      return;
+    }
+    findings.add(switch (kind) {
+      _Kind.bareCatch => '$path:$line: bare catch clause in emitted source',
+      _Kind.dynamicAnnotation =>
+        '$path:$line: dynamic type annotation in emitted source',
+    });
+  }
+
+  void scan(String text, int offset) {
+    for (final match in _catchCall.allMatches(text)) {
+      if (_onClauseBefore.hasMatch(text.substring(0, match.start))) {
+        continue;
+      }
+      record(text, offset, _Kind.bareCatch, match.start);
+    }
+    for (final match in _dynamicWord.allMatches(text)) {
+      record(text, offset, _Kind.dynamicAnnotation, match.start);
+    }
+  }
+
+  parsed.unit.accept(_EmittedTextVisitor(report: scan));
+  return findings;
 }
 
 void main() {
   test('no emitted bare catch or dynamic type annotation in lib sources', () {
     final allowed = _allowedEntries();
     final findings = <String>[];
-
-    void record(
-      String path,
-      LineInfo lineInfo,
-      String text,
-      int offset,
-      _Kind kind,
-      int matchStart,
-    ) {
-      final line = lineInfo.getLocation(offset + matchStart).lineNumber;
-      final entry = allowed
-          .where((candidate) => candidate.path == path)
-          .where((candidate) => candidate.tolerates(text, kind))
-          .firstOrNull;
-      if (entry != null) {
-        entry.matched = true;
-        return;
-      }
-      findings.add(switch (kind) {
-        _Kind.bareCatch => '$path:$line: bare catch clause in emitted source',
-        _Kind.dynamicAnnotation =>
-          '$path:$line: dynamic type annotation in emitted source',
-      });
-    }
-
     for (final entity in Directory('lib').listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       if (_generatedPart.hasMatch(entity.path)) continue;
       final path = p.posix.joinAll(p.split(p.relative(entity.path)));
-      final parsed = parseString(
-        content: entity.readAsStringSync(),
-        path: path,
-        throwIfDiagnostics: false,
-      );
-      parsed.unit.accept(
-        _EmittedTextVisitor(
-          report: (text, offset) {
-            for (final match in _catchCall.allMatches(text)) {
-              if (_onClauseBefore.hasMatch(text.substring(0, match.start))) {
-                continue;
-              }
-              record(
-                path,
-                parsed.lineInfo,
-                text,
-                offset,
-                _Kind.bareCatch,
-                match.start,
-              );
-            }
-            for (final match in _dynamicWord.allMatches(text)) {
-              record(
-                path,
-                parsed.lineInfo,
-                text,
-                offset,
-                _Kind.dynamicAnnotation,
-                match.start,
-              );
-            }
-          },
-        ),
-      );
+      findings.addAll(_scanSource(path, entity.readAsStringSync(), allowed));
     }
 
     final stale = allowed
@@ -296,5 +284,25 @@ void main() {
       isEmpty,
       reason: 'remove stale entries from _allowed:\n${stale.join('\n')}',
     );
+  });
+
+  test('a literal nested inside an interpolation is scanned', () {
+    const source = "final emitted = '\${flag ? 'dynamic' : 'Object?'}';";
+    expect(
+      _scanSource('fixture.dart', source, <_Allowed>[]),
+      contains('fixture.dart:1: dynamic type annotation in emitted source'),
+    );
+  });
+
+  test('an on Object? clause is not a bare catch', () {
+    const source = "final emitted = '} on Object? catch (error) {';";
+    expect(_scanSource('fixture.dart', source, <_Allowed>[]), isEmpty);
+  });
+
+  test('a bare catch is still reported', () {
+    const source = "final emitted = '} catch (error) {';";
+    expect(_scanSource('fixture.dart', source, <_Allowed>[]), [
+      'fixture.dart:1: bare catch clause in emitted source',
+    ]);
   });
 }
