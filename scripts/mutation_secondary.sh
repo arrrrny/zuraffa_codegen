@@ -14,8 +14,9 @@
 # job, not a PR check. This script is that overnight job's body: it sweeps ONE
 # manifest (or one file of it) with `mutation_test`, grades the report through
 # the shared gate (`zuraffa_mutation_gate`, via `scripts/mutation_gate.sh`), and
-# files ONE issue per distinct survivor, deduplicated by a marker in the issue
-# body so a nightly rerun updates the record instead of duplicating it.
+# hands the report to the same gate's `issues` command, which owns the marker,
+# the dedupe and the label: a nightly rerun recognises its own record instead of
+# duplicating it.
 #
 # The sweep is sharded by FILE in the workflow (`.github/workflows/
 # mutation-secondary.yaml`): a single manifest can carry hundreds of mutants and
@@ -32,12 +33,11 @@
 #   --file        Sweep only this one file of the manifest, judging it by the
 #                 manifest's own `<commands>` block (the shard unit).
 #   --out         Report directory. Default: mutation-secondary-out/<key>.
-#   --file-issues Open one issue per distinct survivor (needs `gh`). Without it
-#                 the survivors are filed by `zmutation_gate issues` (or left in
-#                 the report when --file-issues is absent), and the
-#                 issue bodies to <out>/issue-<hash>.md, and nothing is filed.
-#   --dry-run     Sweep and grade, print one line per survivor that would be
-#                 filed, file nothing.
+#   --file-issues File one issue per distinct survivor through the shared gate
+#                 (`zmutation_gate issues`, needs `gh`). Without it the report
+#                 is left in <out> and nothing is filed.
+#   --dry-run     Sweep and grade, then let the gate print the survivors it
+#                 would file; files nothing.
 #   --label       Issue label for survivor records (default: mutation-survivor).
 #
 # Exit codes: 0 = sweep ran (survivors filed or none found), 1 = the sweep
@@ -191,6 +191,14 @@ echo "mutation_secondary: gate verdict exit $gate_status (see $OUT/gate.log)"
 # `gh issue list` snapshot, a marker hashing scheme, its own label creation.
 # That is the custom flow `zmutation_gate issues` replaced; the gate owns the
 # marker, the dedupe and the label now, and every repo files the same way.
+if [ "$DRY_RUN" -eq 1 ]; then
+    # --dry-run stays a real mode: the gate prints what it would file and
+    # touches nothing, so it needs neither gh nor the filing path.
+    dart run zuraffa_mutation_gate:zmutation_gate issues \
+        --report "$REPORT" --label "$LABEL" --dry-run
+    exit $?
+fi
+
 if [ "$FILE_ISSUES" -eq 0 ]; then
     echo "mutation_secondary: report left at $REPORT (not filed; pass --file-issues)"
     exit 0

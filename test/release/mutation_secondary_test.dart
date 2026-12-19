@@ -13,8 +13,9 @@ import 'package:test/test.dart';
 ///
 ///  * a per-file run sweeps EXACTLY that file, judged by the manifest's own
 ///    `<commands>` block;
-///  * duplicate mutant rows collapse into one survivor;
-///  * a rerun files nothing for a survivor that already has an open record;
+///  * the survivors are filed by the shared gate, and only with
+///    `--file-issues`;
+///  * `--dry-run` forwards to the gate and files nothing;
 ///  * a sweep that writes no report exits 1 instead of reading as clean.
 void main() {
   late Directory root;
@@ -354,6 +355,48 @@ esac
     );
     expect(calls, contains('out/mutation-test.xunit.xml'));
     expect(calls, contains('--label mutation-survivor'));
+  });
+
+  test('--dry-run forwards to the gate and files nothing', () {
+    seedFixture();
+
+    final result = runScript([
+      '--manifest',
+      'mutation-scope-catalog.xml',
+      '--dry-run',
+      '--out',
+      'out',
+    ]);
+
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    final calls = read('dart-args.txt');
+    // --dry-run stays a real mode: the gate prints what it would file, so the
+    // script forwards the flag instead of falling into the not-filed branch.
+    expect(
+      calls,
+      contains('run zuraffa_mutation_gate:zmutation_gate issues --report'),
+    );
+    expect(calls, contains('--dry-run'));
+    expect(result.stdout, isNot(contains('pass --file-issues')));
+    expect(exists('gh-state/created-titles.txt'), isFalse);
+  });
+
+  test('--dry-run wins over --file-issues and never asks for it', () {
+    seedFixture();
+
+    final result = runScript([
+      '--manifest',
+      'mutation-scope-catalog.xml',
+      '--dry-run',
+      '--file-issues',
+      '--out',
+      'out',
+    ]);
+
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    expect(read('dart-args.txt'), contains('--dry-run'));
+    expect(result.stdout, isNot(contains('pass --file-issues')));
+    expect(exists('gh-state/created-titles.txt'), isFalse);
   });
 
   test('without --file-issues nothing is filed and the report is named', () {
