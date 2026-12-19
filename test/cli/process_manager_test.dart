@@ -176,10 +176,15 @@ void main() {
         );
 
         await expectLater(
-          const LocalZfaProcessManager().run(Platform.resolvedExecutable, [
-            path,
-            pidFile.path,
-          ], timeout: const Duration(milliseconds: 500)),
+          const LocalZfaProcessManager().run(
+            Platform.resolvedExecutable,
+            [path, pidFile.path],
+            // A cold Dart VM start can outlast a short timeout on a loaded
+            // host, and then the child never writes its pid file. A few
+            // seconds leaves the start room; the ps probe still proves the
+            // kill.
+            timeout: const Duration(seconds: 5),
+          ),
           throwsA(isA<TimeoutException>()),
         );
 
@@ -197,6 +202,58 @@ void main() {
         );
       },
     );
+
+    test('run escalates to SIGKILL when the child ignores SIGTERM', () async {
+      final pidFile = File('${temp.path}/ignoring.txt');
+      final path = script(
+        'ignore_term.sh',
+        'trap "" TERM\n'
+            'echo \$\$ > "\$1"\n'
+            'while :; do sleep 1; done\n',
+      );
+
+      // A shell child starts in milliseconds, so the short timeout races
+      // nothing: the trap is installed before it can expire. A child that
+      // ignores SIGTERM must not keep the timeout pending forever.
+      await expectLater(
+        const LocalZfaProcessManager().run('/bin/sh', [
+          path,
+          pidFile.path,
+        ], timeout: const Duration(milliseconds: 500)),
+        throwsA(isA<TimeoutException>()),
+      );
+
+      final pid = int.parse(pidFile.readAsStringSync());
+      final probe = await Process.run('ps', ['-p', '$pid']);
+      expect(
+        probe.exitCode,
+        isNot(0),
+        reason: 'a child that ignored SIGTERM must still be gone',
+      );
+    }, skip: Platform.isWindows ? 'POSIX signal handling' : null);
+
+    test('run decodes both paths alike, malformed bytes included', () async {
+      final path = script(
+        'binary.dart',
+        "import 'dart:io';\n"
+            'void main() {\n'
+            '  stdout.add(const [0xff, 0xfe, 0x41]);\n'
+            '}\n',
+      );
+      const processes = LocalZfaProcessManager();
+
+      final plain = await processes.run(Platform.resolvedExecutable, [path]);
+      final timed = await processes.run(Platform.resolvedExecutable, [
+        path,
+      ], timeout: const Duration(seconds: 30));
+
+      expect(plain.stdout, contains('A'));
+      expect(
+        timed.stdout,
+        plain.stdout,
+        reason: 'the decoder must not depend on whether a timeout was passed',
+      );
+    });
 
     test('run with an explicit null timeout behaves like no timeout', () async {
       final path = script(
