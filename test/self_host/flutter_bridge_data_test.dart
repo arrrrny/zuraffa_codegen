@@ -62,5 +62,44 @@ void main() {
       expect(source, contains('if (_refreshing) {'));
       expect(source, contains('unawaited(_refresh());'));
     });
+
+    /// arrrrny/zuraffa_flutter#77: only a WAITING task with a real due stamp
+    /// counts as due. A running task carries no `nextAttemptAtMillis`, and the
+    /// old `?? 0` fallback counted every such task as due.
+    test('the task progress due count only counts due waiting tasks', () {
+      final source = emit('ZfaTaskProgressBuilder');
+      expect(source, contains('record.status == ZfaTaskStatus.waiting &&'));
+      expect(source, contains('record.nextAttemptAtMillis != null &&'));
+      expect(source, contains('record.nextAttemptAtMillis! <= nowMillis'));
+      expect(
+        source,
+        isNot(contains('(record.nextAttemptAtMillis ?? 0) <= nowMillis')),
+      );
+    });
+
+    /// arrrrny/zuraffa_flutter#77: a refresh that resolves after a rebind must
+    /// not write its stale slice over the newer widget's state.
+    test('the task progress refresh drops a stale generation', () {
+      final source = emit('ZfaTaskProgressBuilder');
+      expect(source, contains('int _generation = 0;'));
+      expect(source, contains('final generation = _generation;'));
+      expect(source, contains('if (!mounted || generation != _generation) {'));
+      // The generation moves on both a rebind and an unmount.
+      expect(
+        RegExp(r'_generation\+\+;').allMatches(source).length,
+        greaterThanOrEqualTo(2),
+      );
+    });
+
+    /// arrrrny/zuraffa_flutter#77: `Timer.periodic` accepts a zero or negative
+    /// duration, so the widget rejects one up front. The check sits in the
+    /// lifecycle assert, not the constructor: a const constructor cannot
+    /// const-evaluate a `Duration` comparison, and dropping `const` would
+    /// violate `prefer_const_constructors_in_immutables`.
+    test('the task progress rejects a non-positive interval', () {
+      final source = emit('ZfaTaskProgressBuilder');
+      expect(source, contains('widget.interval > Duration.zero'));
+      expect(source, contains("'interval must be greater than zero'"));
+    });
   });
 }
