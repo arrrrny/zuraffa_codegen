@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
@@ -31,8 +33,8 @@ void main() {
 
     expect(source, contains('(a read-only directory, a failed swap)'));
     // Two folds emit these lines; each occurrence must stay intact.
-    expect(occurrences('lineNumber: index + 1,'), 2);
-    expect(occurrences('tornTail: index == lines.length - 1,'), 2);
+    expect(occurrences('lineNumber: number,'), 2);
+    expect(occurrences('tornTail: tornTail,'), 2);
   });
 
   test('the fold documents its lenient decode of malformed UTF-8', () {
@@ -47,5 +49,215 @@ void main() {
         'bad line instead of throwing a decode error past it.',
       ),
     );
+  });
+
+  group('the emitted driver hardens its file access (issue #2513)', () {
+    /// Emits the real rows module into a throwaway package, resolves it, and
+    /// runs [script] as `bin/check.dart`, exactly as the facade suite does.
+    Future<ProcessResult> runDriver(String script) async {
+      final temp = await Directory.systemTemp.createTemp('zcg_wal_hardening_');
+      addTearDown(() {
+        if (temp.existsSync()) temp.deleteSync(recursive: true);
+      });
+      final rowsOp = const PersistenceFactory()
+          .emit(coreVersion: '8.0.0-dev.3')
+          .firstWhere((op) => op.path.endsWith('persistent_rows.dart'));
+      final lib = Directory('${temp.path}/lib')..createSync(recursive: true);
+      File('${lib.path}/persistent_rows.dart')
+          .writeAsStringSync(rowsOp.content!);
+      File('${temp.path}/pubspec.yaml').writeAsStringSync(
+        'name: l3_wal_proof\n'
+        'environment:\n'
+        '  sdk: ^3.0.0\n',
+      );
+      Directory('${temp.path}/bin').createSync();
+      File('${temp.path}/bin/check.dart').writeAsStringSync(script);
+      final get = await Process.run(Platform.resolvedExecutable, <String>[
+        'pub',
+        'get',
+      ], workingDirectory: temp.path);
+      expect(get.exitCode, 0, reason: 'dart pub get failed:\n${get.stderr}');
+      final run = await Process.run(Platform.resolvedExecutable, <String>[
+        'run',
+        'bin/check.dart',
+      ], workingDirectory: temp.path);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the emitted driver exited ${run.exitCode}:\n'
+            '${run.stderr}\n${run.stdout}',
+      );
+      return run;
+    }
+
+    List<String> linesOf(ProcessResult run) =>
+        (run.stdout as String).trim().split('\n');
+
+    test('a collection name is one plain segment, never a path', () async {
+      final run = await runDriver(r'''
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final root = Directory.systemTemp.createTempSync('wal_traversal_');
+  final store = Directory('${root.path}/store')..createSync();
+  final driver = FileWalRows(directoryPath: store.path);
+  const names = <String>['../foo', '/abs', 'a/b', r'a\b', '', '.', '..', 'a\u0000b'];
+  for (final name in names) {
+    final operations = <String, Future<Object?> Function()>{
+      'put': () => driver.put(name, 'k', <String, Object?>{'v': 1}),
+      'rows': () => driver.rows(name),
+      'erase': () => driver.erase(name, 'k'),
+      'compact': () => driver.compact(name),
+    };
+    for (final entry in operations.entries) {
+      var verdict = 'ACCEPTED';
+      try {
+        await entry.value();
+      } on ArgumentError {
+        verdict = 'REJECTED';
+      } on Object catch (error) {
+        verdict = 'OTHER:${error.runtimeType}';
+      }
+      stdout.writeln('${entry.key} ${jsonEncode(name)} $verdict');
+    }
+  }
+  final files = root
+      .listSync(recursive: true)
+      .whereType<File>()
+      .map((file) => file.path.substring(root.path.length))
+      .toList()
+    ..sort();
+  stdout.writeln('FILES=${files.join(',')}');
+  root.deleteSync(recursive: true);
+}
+''');
+      final lines = linesOf(run);
+      expect(
+        lines.where((line) => line.endsWith('ACCEPTED')),
+        isEmpty,
+        reason: 'every traversal input must be rejected:\n${lines.join('\n')}',
+      );
+      expect(
+        lines.where((line) => line.contains('OTHER:')),
+        isEmpty,
+        reason: 'rejection must be an ArgumentError:\n${lines.join('\n')}',
+      );
+      expect(lines.last, 'FILES=');
+    });
+
+    test('a write racing a compaction is never lost', () async {
+      final run = await runDriver(r'''
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final root = Directory.systemTemp.createTempSync('wal_race_');
+  final dead = <String>[
+    for (var i = 0; i < 2000; i++)
+      jsonEncode(<String, Object?>{
+        'key': 'same',
+        'row': <String, Object?>{'pad': 'x' * 120},
+      }),
+  ].join('\n');
+  for (var round = 0; round < 3; round++) {
+    final dir = Directory('${root.path}/round$round')..createSync();
+    File('${dir.path}/C.wal').writeAsStringSync('$dead\n');
+    final driver = FileWalRows(directoryPath: dir.path);
+    final replay = driver.rows('C');
+    final writes = <Future<void>>[
+      for (var i = 0; i < 20; i++)
+        driver.put('C', 'new$i', <String, Object?>{'i': i}),
+    ];
+    await Future.wait(<Future<void>>[replay, ...writes]);
+    final after = await FileWalRows(directoryPath: dir.path).rows('C');
+    stdout.writeln(
+      'ROUND$round=${after.where((row) => row['i'] != null).length}',
+    );
+  }
+  root.deleteSync(recursive: true);
+}
+''');
+      expect(linesOf(run), <String>['ROUND0=20', 'ROUND1=20', 'ROUND2=20']);
+    });
+
+    test('the staging file is unique and never left behind', () async {
+      final run = await runDriver(r'''
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_staging_');
+  final driver = FileWalRows(directoryPath: dir.path);
+  await driver.put('C', 'k1', <String, Object?>{'v': 1});
+  await driver.put('C', 'k2', <String, Object?>{'v': 2});
+  final sentinel = File('${dir.path}/C.wal.tmp')..writeAsStringSync('SENTINEL');
+  await driver.compact('C');
+  stdout.writeln(
+    'SENTINEL=${sentinel.existsSync() ? sentinel.readAsStringSync() : 'GONE'}',
+  );
+  final leftovers = dir
+      .listSync()
+      .whereType<File>()
+      .map((file) => file.uri.pathSegments.last)
+      .where((name) => name.endsWith('.tmp') && name != 'C.wal.tmp')
+      .toList()
+    ..sort();
+  stdout.writeln('LEFTOVERS=${leftovers.join(',')}');
+  dir.deleteSync(recursive: true);
+}
+''');
+      expect(linesOf(run), <String>['SENTINEL=SENTINEL', 'LEFTOVERS=']);
+    });
+
+    test('a large segment folds while streaming', () async {
+      final run = await runDriver(r'''
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:l3_wal_proof/persistent_rows.dart';
+
+Future<void> main() async {
+  final dir = Directory.systemTemp.createTempSync('wal_fold_');
+  final buffer = StringBuffer();
+  for (var i = 0; i < 200000; i++) {
+    buffer.writeln(jsonEncode(<String, Object?>{
+      'key': 'k${i % 100}',
+      'row': <String, Object?>{'i': i},
+    }));
+  }
+  buffer.writeln(jsonEncode(<String, Object?>{
+    'key': 'k0',
+    'row': <String, Object?>{'big': 'y' * 1000000},
+  }));
+  File('${dir.path}/C.wal').writeAsStringSync(buffer.toString());
+  final rows = await FileWalRows(directoryPath: dir.path).rows('C');
+  final big = rows.firstWhere((row) => row['big'] != null)['big']! as String;
+  stdout.writeln('ROWS=${rows.length}');
+  stdout.writeln('BIG=${big.length}');
+  stdout.writeln('FIRST_BIG=${rows.first['big'] != null}');
+  dir.deleteSync(recursive: true);
+}
+''');
+      expect(linesOf(run), <String>[
+        'ROWS=100',
+        'BIG=1000000',
+        'FIRST_BIG=true',
+      ]);
+      final source = CodeBuilderFactory.emit(factory.fileWalRows());
+      expect(
+        source,
+        isNot(contains('readAsBytes')),
+        reason: 'the fold must stream, never buffer the whole segment',
+      );
+      expect(source, contains('.openRead()'));
+      expect(source, isNot(contains('LineSplitter().convert(')));
+    });
   });
 }
