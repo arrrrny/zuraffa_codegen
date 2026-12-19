@@ -350,14 +350,17 @@ final class CapabilityFactory {
           '/// so the host wires the append-only JSONL driver without this axis\n'
           '/// importing the persistence axis.\n'
           '///\n'
-          '/// The replayed rows are cached per instance and dropped by this\n'
-          '/// instance\'s own writes and by [refresh]; a write from another\n'
-          '/// instance or process over the same collection is invisible until\n'
-          '/// [refresh] is called.\n'
+          '/// The replayed rows are cached per instance: this instance\'s own\n'
+          '/// writes update the cache in place, serialized so disk order\n'
+          '/// matches the cache and the watcher notifications, and [refresh]\n'
+          '/// drops it; a write from another instance or process over the\n'
+          '/// same collection is invisible until [refresh] is called.\n'
           '///\n'
           '/// [watch] retains at most [_maxWatchers] signals in watch order:\n'
           '/// beyond that the least-recently-watched key is evicted and its\n'
-          '/// signal freezes at the last value published to it.',
+          '/// signal freezes at the last value published to it. A warm\n'
+          '/// cache seeds the signal synchronously; [dispose] releases every\n'
+          '/// retained signal.',
     _ => '',
   };
 
