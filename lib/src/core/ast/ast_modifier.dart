@@ -24,7 +24,7 @@ abstract final class AstModifier {
     final uri = _directiveUri(directive);
     if (uri != null && NodeFinder.hasImport(unit, uri)) return source;
     final offset = _importInsertionOffset(source, unit);
-    return _insert(source, offset, '\n$directive\n');
+    return _insertDirective(source, offset, directive);
   }
 
   /// Inserts [directive] (an export) into [source] unless it is already present.
@@ -33,16 +33,16 @@ abstract final class AstModifier {
     final uri = _directiveUri(directive);
     if (uri != null && NodeFinder.hasExport(unit, uri)) return source;
     final offset = _exportInsertionOffset(source, unit);
-    return _insert(source, offset, '\n$directive\n');
+    return _insertDirective(source, offset, directive);
   }
 
   /// Inserts [methodSource] as a new member of class [className] in [source].
   ///
   /// Idempotent by member identity: when the class already declares a member
-  /// with the same name (a method, or a constructor including its optional
-  /// `.named` suffix), [source] is returned unchanged. The new member is
-  /// spliced in just before the class's closing brace, so every existing
-  /// member is kept.
+  /// with the same identity (a method, getter, setter or operator by name, a
+  /// constructor including its optional `.named` suffix, or a field variable),
+  /// [source] is returned unchanged. The new member is spliced into the class
+  /// body, so every existing member is kept.
   static String addMethod(
     String source,
     String className,
@@ -51,13 +51,20 @@ abstract final class AstModifier {
     final unit = FileParser.parseString(source);
     final cls = NodeFinder.findClass(unit, className);
     if (cls == null) return source;
-    final key = _memberKey(methodSource);
-    if (key != null && _classHasMember(cls, key)) return source;
-    final body = cls.body;
-    final closeBrace = body.offset + body.length - 1;
+    final keys = _memberKeys(methodSource);
+    if (keys.isNotEmpty && _classHasMember(cls, keys)) return source;
     final indent = _memberIndent(cls, source);
-    final member = '\n${_indentMember(methodSource, indent)}\n';
-    return _insert(source, closeBrace, member);
+    final member = _indentMember(methodSource, indent);
+    final body = cls.body;
+    if (body is BlockClassBody) {
+      return _insert(source, body.rightBracket.offset, '\n$member\n');
+    }
+    // `class Foo;` parses with an EmptyClassBody whose only character is `;`.
+    // Splicing before it yields `class Foo\n  void m() {}\n;`, which is not
+    // valid Dart, so the shorthand body is converted to a block body instead.
+    final semicolon = body.offset;
+    return '${source.substring(0, semicolon)} {\n$member\n}'
+        '${source.substring(semicolon + 1)}';
   }
 
   // --- internals -------------------------------------------------------------
@@ -65,6 +72,16 @@ abstract final class AstModifier {
   static String _insert(String source, int offset, String text) {
     final at = offset.clamp(0, source.length);
     return '${source.substring(0, at)}$text${source.substring(at)}';
+  }
+
+  /// Splices [directive] at [offset] with exactly the line breaks it needs:
+  /// none before it at the start of the file, one after it, and never a second
+  /// one where the surrounding text already ends a line.
+  static String _insertDirective(String source, int offset, String directive) {
+    final at = offset.clamp(0, source.length);
+    final leading = at > 0 && source[at - 1] != '\n' ? '\n' : '';
+    final trailing = at < source.length && source[at] == '\n' ? '' : '\n';
+    return _insert(source, at, '$leading$directive$trailing');
   }
 
   // The import offset never crosses an export or part directive: it anchors at
@@ -153,39 +170,48 @@ abstract final class AstModifier {
     return null;
   }
 
-  /// A stable identity for the member [methodSource] declares — a method name,
-  /// or a constructor's class name plus its optional `.named` suffix — or
-  /// `null` when the source does not parse into a recognizable member.
-  static String? _memberKey(String methodSource) {
+  /// Every stable identity the member [methodSource] declares, or an empty set
+  /// when the source does not parse into a recognizable member.
+  static Set<String> _memberKeys(String methodSource) {
     final wrapped = 'class __ZcgProbe { $methodSource }';
     final unit = FileParser.parseString(wrapped);
     for (final decl in unit.declarations) {
       if (decl is! ClassDeclaration) continue;
       for (final member in decl.body.members) {
-        final key = _keyOfMember(member);
-        if (key != null) return key;
+        final keys = _keysOfMember(member);
+        if (keys.isNotEmpty) return keys;
       }
     }
-    return null;
+    return const {};
   }
 
-  static String? _keyOfMember(ClassMember member) {
-    if (member is MethodDeclaration) return 'method:${member.name.lexeme}';
+  /// A getter, setter, operator and method sharing a name are distinct
+  /// identities, and a field declares one identity per variable (`int a, b;`).
+  static Set<String> _keysOfMember(ClassMember member) {
+    if (member is MethodDeclaration) {
+      final name = member.name.lexeme;
+      if (member.isGetter) return {'getter:$name'};
+      if (member.isSetter) return {'setter:$name'};
+      if (member.isOperator) return {'operator:$name'};
+      return {'method:$name'};
+    }
     if (member is ConstructorDeclaration) {
       final class_ = member.typeName?.name ?? '';
       final named = member.name?.lexeme;
-      return 'ctor:$class_${named != null ? ".$named" : ''}';
+      return {'ctor:$class_${named != null ? ".$named" : ''}'};
     }
     if (member is FieldDeclaration) {
-      final variables = member.fields.variables;
-      return variables.isEmpty ? null : 'field:${variables.first.name.lexeme}';
+      return {
+        for (final variable in member.fields.variables)
+          'field:${variable.name.lexeme}',
+      };
     }
-    return null;
+    return const {};
   }
 
-  static bool _classHasMember(ClassDeclaration cls, String key) {
+  static bool _classHasMember(ClassDeclaration cls, Set<String> keys) {
     for (final member in cls.body.members) {
-      if (_keyOfMember(member) == key) return true;
+      if (_keysOfMember(member).any(keys.contains)) return true;
     }
     return false;
   }
