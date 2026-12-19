@@ -1,0 +1,201 @@
+part of 'tdd_verify.dart';
+
+/// The test entry points that can cover [source], the mirror pair first.
+///
+/// The mirror path is always a candidate (it is what [BranchEvidence.noTest]
+/// reports as expected), and every test whose import graph reaches [source] is
+/// added after it. A part is covered by a test importing the library that owns
+/// it.
+List<String> _resolvedTestPaths(
+  String source,
+  String packagePrefix,
+  _TestImportGraph imports,
+) {
+  final mirror = _pairedTestPath(source, packagePrefix);
+  final library = imports.libraryOf(source);
+  final resolved = <String>[mirror];
+  for (final test in imports.testFiles) {
+    if (test == mirror) continue;
+    final coverage = imports.coverageOf(test);
+    if (coverage.contains(source) || coverage.contains(library)) {
+      resolved.add(test);
+    }
+  }
+  return resolved;
+}
+
+/// The package name declared by the package's `pubspec.yaml`, or the empty
+/// string when there is none (a bare fixture checkout): `package:` imports are
+/// then unresolvable, while relative ones still are.
+String _packageName(String root, String packagePrefix) {
+  final pubspec = File(p.join(root, packagePrefix, 'pubspec.yaml'));
+  if (!pubspec.existsSync()) return '';
+  try {
+    final document = loadYamlNode(pubspec.readAsStringSync());
+    final name = document is YamlMap ? document['name'] : null;
+    return name is String ? name.trim() : '';
+  } on YamlException {
+    return '';
+  }
+}
+
+/// The namespace directives of one Dart file.
+final class _Directives {
+  const _Directives({
+    this.imports = const [],
+    this.exports = const [],
+    this.parts = const [],
+    this.partOf,
+  });
+
+  final List<String> imports;
+  final List<String> exports;
+  final List<String> parts;
+  final String? partOf;
+}
+
+/// The package's test tree, indexed by the `lib/` libraries each test reaches.
+///
+/// A suite that does not mirror `lib/` still names what it exercises through
+/// imports: a flat feature test imports the source it drives, and a barrel
+/// suite imports `<package>.dart`, which exports it. Reachability follows
+/// imports between test files (a shared harness is a real seam) but, from a
+/// `lib/` library, only its exports and parts: a library's private imports are
+/// not visible to the test that imports it.
+final class _TestImportGraph {
+  _TestImportGraph({
+    required this.root,
+    required this.packagePrefix,
+    required this.packageName,
+  });
+
+  /// The git toplevel every path is relative to.
+  final String root;
+
+  /// The package directory prefix, ending in `/` (empty at the repo root).
+  final String packagePrefix;
+
+  /// The package's own name, for resolving `package:` imports.
+  final String packageName;
+
+  final Map<String, _Directives> _parsed = {};
+  final Map<String, Set<String>> _coverage = {};
+
+  /// Every `test/**/*_test.dart` entry point, repo-relative and sorted.
+  late final List<String> testFiles = _listTestFiles();
+
+  List<String> _listTestFiles() {
+    final directory = Directory(p.join(root, packagePrefix, 'test'));
+    if (!directory.existsSync()) return const [];
+    return directory
+        .listSync(recursive: true)
+        .whereType<File>()
+        .map((file) => p.posix.normalize(p.relative(file.path, from: root)))
+        .where((path) => path.endsWith('_test.dart'))
+        .toList()
+      ..sort();
+  }
+
+  /// The `lib/` paths [testPath] reaches.
+  Set<String> coverageOf(String testPath) =>
+      _coverage.putIfAbsent(testPath, () => _reach(testPath));
+
+  Set<String> _reach(String testPath) {
+    final reached = <String>{};
+    final seen = <String>{};
+    final queue = <String>[testPath];
+    while (queue.isNotEmpty) {
+      final path = queue.removeLast();
+      if (!seen.add(path)) continue;
+      final isTest = path.startsWith('${packagePrefix}test/');
+      final isLib = path.startsWith('${packagePrefix}lib/');
+      if (!isTest && !isLib) continue;
+      final directives = _directivesFor(path);
+      if (isLib) {
+        reached.add(path);
+        queue.addAll(_resolved(directives.exports, path));
+        queue.addAll(_resolved(directives.parts, path));
+        continue;
+      }
+      queue.addAll(_resolved(directives.imports, path));
+      queue.addAll(_resolved(directives.exports, path));
+      queue.addAll(_resolved(directives.parts, path));
+    }
+    return reached;
+  }
+
+  /// The library [source] belongs to: a part resolves to its owner, so a test
+  /// importing the owner covers the part.
+  String libraryOf(String source) {
+    var current = source;
+    final seen = <String>{};
+    while (seen.add(current)) {
+      final partOf = _directivesFor(current).partOf;
+      if (partOf == null) return current;
+      final owner = _resolve(partOf, current);
+      if (owner == null) return current;
+      current = owner;
+    }
+    return current;
+  }
+
+  List<String> _resolved(List<String> uris, String from) {
+    final targets = <String>[];
+    for (final uri in uris) {
+      final target = _resolve(uri, from);
+      if (target != null) targets.add(target);
+    }
+    return targets;
+  }
+
+  _Directives _directivesFor(String path) => _parsed.putIfAbsent(path, () {
+    final file = File(p.join(root, path));
+    if (!file.existsSync()) return const _Directives();
+    final unit = parseString(
+      content: file.readAsStringSync(),
+      throwIfDiagnostics: false,
+    ).unit;
+    final imports = <String>[];
+    final exports = <String>[];
+    final parts = <String>[];
+    String? partOf;
+    for (final directive in unit.directives) {
+      if (directive is ImportDirective) {
+        imports.add(directive.uri.stringValue ?? '');
+      } else if (directive is ExportDirective) {
+        exports.add(directive.uri.stringValue ?? '');
+      } else if (directive is PartDirective) {
+        parts.add(directive.uri.stringValue ?? '');
+      } else if (directive is PartOfDirective) {
+        partOf = directive.uri?.stringValue;
+      }
+    }
+    return _Directives(
+      imports: imports.where((uri) => uri.isNotEmpty).toList(),
+      exports: exports.where((uri) => uri.isNotEmpty).toList(),
+      parts: parts.where((uri) => uri.isNotEmpty).toList(),
+      partOf: partOf,
+    );
+  });
+
+  /// Resolves [uri] as written in [from] to an existing repo-relative path.
+  String? _resolve(String uri, String from) {
+    if (uri.isEmpty || uri.startsWith('dart:')) return null;
+    if (uri.startsWith('package:')) {
+      final rest = uri.substring('package:'.length);
+      final slash = rest.indexOf('/');
+      final name = slash < 0 ? rest : rest.substring(0, slash);
+      if (packageName.isEmpty || name != packageName) return null;
+      final rel = slash < 0 ? '' : rest.substring(slash + 1);
+      if (rel.isEmpty) return null;
+      return _existing('${packagePrefix}lib/$rel');
+    }
+    if (uri.contains(':')) return null;
+    return _existing(
+      p.posix.normalize(p.posix.join(p.posix.dirname(from), uri)),
+    );
+  }
+
+  String? _existing(String path) =>
+      File(p.join(root, path)).existsSync() ? path : null;
+}

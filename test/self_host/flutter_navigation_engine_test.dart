@@ -38,6 +38,18 @@ void main() {
       expect(source, contains('String? take('));
     });
 
+    test('a custom-scheme authority folds into the route path', () {
+      final source = emit();
+      expect(source, contains('String _uriPath(Uri uri)'));
+      expect(source, contains('List<String> _uriSegments(Uri uri)'));
+      expect(source, contains("uri.scheme == 'http'"));
+      expect(source, contains("uri.scheme == 'https'"));
+      expect(
+        source,
+        contains('final actual = _uriSegments(Uri.parse(location));'),
+      );
+    });
+
     test('a missing path parameter expands to null, never to ":name"', () {
       final source = emit();
       expect(

@@ -18,6 +18,11 @@ BranchAudit runBranchAudit({
   }
   final resolvedBase = _resolveBranchBase(root, base, processes);
   final packagePrefix = _packagePrefix(repoRoot, processes);
+  final imports = _TestImportGraph(
+    root: root,
+    packagePrefix: packagePrefix,
+    packageName: _packageName(root, packagePrefix),
+  );
   final head = _shortSha(root, processes);
   final log = _git(root, [
     'log',
@@ -58,9 +63,24 @@ BranchAudit runBranchAudit({
     if (RegExp(r'\.(g|zfa|zorphy)\.dart$').hasMatch(source)) continue;
     // A deleted source has nothing left to grade.
     if (!File(p.join(root, source)).existsSync()) continue;
-    final test = _pairedTestPath(source, packagePrefix);
+    final tests = _resolvedTestPaths(source, packagePrefix, imports);
     final sourceTouch = entry.value;
-    final testTouch = firstTouch[test];
+    // The earliest touched covering test carries the strongest commit-order
+    // evidence; an untouched one is only evidence that a test exists.
+    ({int index, String commit, String path})? testTouch;
+    String? existingTest;
+    for (final test in tests) {
+      final touch = firstTouch[test];
+      if (touch != null) {
+        if (testTouch == null || touch.index < testTouch.index) {
+          testTouch = (index: touch.index, commit: touch.commit, path: test);
+        }
+      } else if (existingTest == null &&
+          File(p.join(root, test)).existsSync()) {
+        existingTest = test;
+      }
+    }
+    final test = testTouch?.path ?? existingTest ?? tests.first;
     final BranchEvidence evidence;
     if (testTouch != null) {
       evidence = testTouch.index < sourceTouch.index
@@ -68,7 +88,7 @@ BranchAudit runBranchAudit({
           : testTouch.index == sourceTouch.index
           ? BranchEvidence.sameCommit
           : BranchEvidence.testAfter;
-    } else if (File(p.join(root, test)).existsSync()) {
+    } else if (existingTest != null) {
       evidence = BranchEvidence.existingTest;
     } else {
       evidence = BranchEvidence.noTest;
@@ -117,6 +137,10 @@ String _packagePrefix(String start, ZfaProcessManager processes) {
 /// It follows the same `lib/[src/]...` convention `tool/mutation_gate.dart
 /// --check-tdd-pairing` uses for `lib/src/**`, but this audit pairs all of the
 /// package's `lib/`.
+///
+/// This is the canonical mirror pair, not the only way a test can cover a
+/// source: [_resolvedTestPaths] keeps it as the first candidate and adds every
+/// test that reaches the source through imports.
 String _pairedTestPath(String source, String packagePrefix) {
   var rel = source.substring(packagePrefix.length + 'lib/'.length);
   if (rel.startsWith('src/')) rel = rel.substring('src/'.length);

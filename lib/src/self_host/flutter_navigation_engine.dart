@@ -9,6 +9,8 @@ import 'flutter_navigation_support.dart';
 /// deep-link buffer, the route-information parser and the page.
 List<Spec> flutterNavigationEngineBody() => <Spec>[
   _stateForFunction(),
+  _uriPathFunction(),
+  _uriSegmentsFunction(),
   _routePatternClass(),
   _destinationClass(),
   _tabDestinationClass(),
@@ -29,13 +31,56 @@ Method _stateForFunction() => Method(
       refer('ZfaRouteState')
           .newInstance([], {
             'location': refer('location'),
-            'path': refer('uri').property('path'),
-            'matchedLocation': refer('uri').property('path'),
+            'path': refer('_uriPath').call([refer('uri')]),
+            'matchedLocation': refer('_uriPath').call([refer('uri')]),
             'queryParameters': refer('uri').property('queryParameters'),
           })
           .returned
           .statement,
     ]),
+);
+
+/// `_uriPath`.
+Method _uriPathFunction() => Method(
+  (m) => m
+    ..name = '_uriPath'
+    ..returns = refer('String')
+    ..requiredParameters.add(navParam('uri', refer('Uri')))
+    ..docs.addAll([
+      '/// The route path of [uri]: its path, with a custom-scheme authority',
+      '/// folded in.',
+      '///',
+      '/// `zikzak://product/123` parses `product` as the host, but a custom',
+      '/// scheme names the app, not a server: its route is `/product/123`,',
+      '/// the shape `zik_zak_v8`\'s route table matches. An `http(s)` host is',
+      '/// a real server and stays out of the path.',
+    ])
+    ..body = const Code(
+      'final host = uri.host;\n'
+      "if (host.isEmpty || uri.scheme == 'http' || uri.scheme == 'https') {\n"
+      '  return uri.path;\n'
+      '}\n'
+      "return '/\$host\${uri.path}';\n",
+    ),
+);
+
+/// `_uriSegments`.
+Method _uriSegmentsFunction() => Method(
+  (m) => m
+    ..name = '_uriSegments'
+    ..returns = navType('List', [refer('String')])
+    ..requiredParameters.add(navParam('uri', refer('Uri')))
+    ..docs.addAll([
+      '/// The path segments of [uri], with a custom-scheme authority folded',
+      '/// in: the segment-shape counterpart of [_uriPath].',
+    ])
+    ..body = const Code(
+      'final host = uri.host;\n'
+      "if (host.isEmpty || uri.scheme == 'http' || uri.scheme == 'https') {\n"
+      '  return uri.pathSegments;\n'
+      '}\n'
+      'return <String>[host, ...uri.pathSegments];\n',
+    ),
 );
 
 /// `ZfaRoutePattern`.
@@ -79,9 +124,13 @@ Class _routePatternClass() => Class(
           '/// The parameter values [location] matches, or `null` when it does',
           '/// not match. Matching is exact on the path segments: a registered',
           '/// destination is one location, never a prefix of a deeper one.',
+          '///',
+          '/// A custom-scheme authority is folded into the segments',
+          '/// (`zikzak://product/42` matches `/product/:id`); an `http(s)` host',
+          '/// is a server and is not part of the route.',
         ],
         body: const Code(
-          'final actual = Uri.parse(location).pathSegments;\n'
+          'final actual = _uriSegments(Uri.parse(location));\n'
           'if (actual.length != _segments.length) {\n'
           '  return null;\n'
           '}\n'
