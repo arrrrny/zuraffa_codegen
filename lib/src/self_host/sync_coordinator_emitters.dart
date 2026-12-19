@@ -14,6 +14,7 @@ extension SyncCoordinatorEmitters on SyncFactory {
   Library coordinatorLibrary() => Library(
     (b) => b
       ..directives.addAll([
+        Directive.import('dart:async'),
         durableImport(),
         runtimeImport(),
         annotationImport(),
@@ -193,7 +194,11 @@ extension SyncCoordinatorEmitters on SyncFactory {
               ),
             ])
             ..initializers.addAll([
-              Code('_registrations = registrations'),
+              Code(
+                '_registrations = '
+                'Map<String, $erasedRegistrationValue>'
+                '.unmodifiable(registrations)',
+              ),
               Code('_onConflict = onConflict'),
               Code('_pool = ZfaPool(concurrency)'),
             ]),
@@ -214,10 +219,11 @@ extension SyncCoordinatorEmitters on SyncFactory {
               '/// failure and would hide every sibling\'s outcome.',
             ])
             ..body = Code(
-              'final names = _registrations.keys.toList(growable: false);\n'
+              'final entries =\n'
+              '    _registrations.entries.toList(growable: false);\n'
               'final reports = await Future.wait(\n'
-              '  names.map(\n'
-              '    (name) => _drainOne(name, _registrations[name]!),\n'
+              '  entries.map(\n'
+              '    (entry) => _drainOne(entry.key, entry.value),\n'
               '  ),\n'
               ');\n'
               'return ZfaSyncReport(<String, ZfaSyncEntityReport>{\n'
@@ -268,7 +274,11 @@ extension SyncCoordinatorEmitters on SyncFactory {
               '    ),\n'
               '};\n'
               'if (report.outcome == ZfaSyncOutcome.conflicted) {\n'
-              '  _onConflict?.call(report);\n'
+              '  try {\n'
+              '    _onConflict?.call(report);\n'
+              '  } on Object catch (error, stackTrace) {\n'
+              '    Zone.current.handleUncaughtError(error, stackTrace);\n'
+              '  }\n'
               '}\n'
               'return report;',
             ),
