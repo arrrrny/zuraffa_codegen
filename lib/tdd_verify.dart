@@ -18,6 +18,7 @@ import 'src/core/errors/zfa_misuse_error.dart';
 part 'tdd_verify_models.dart';
 part 'tdd_verify_audit.dart';
 part 'tdd_verify_branch.dart';
+part 'tdd_verify_test_graph.dart';
 
 /// Composable command-line modifiers.
 typedef Modifiers = ({bool quick, bool deep, bool branch, bool noTasks});
