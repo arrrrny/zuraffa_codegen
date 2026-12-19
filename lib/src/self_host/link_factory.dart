@@ -74,6 +74,8 @@ final class LinkFactory {
 
   /// The directives the emitted file imports, in deterministic order.
   List<Directive> _imports(ZfaLinkDescriptor transport) => [
+    if (transport != ZfaLinkDescriptor.inProcess)
+      Directive.import('dart:async'),
     if (transport == ZfaLinkDescriptor.isolate)
       Directive.import('dart:isolate'),
     if (transport == ZfaLinkDescriptor.socket) Directive.import('dart:io'),
@@ -110,7 +112,11 @@ final class LinkFactory {
                   ..type = refer('core.$delegate<T>'),
               ),
             ])
-            ..methods.addAll([_patchesGetter(), _sendMethod(), _closeMethod()]);
+            ..methods.addAll([
+              _patchesGetter(transport),
+              _sendMethod(),
+              _closeMethod(),
+            ]);
         }),
       );
     });
@@ -184,15 +190,71 @@ final class LinkFactory {
               'backpressure: backpressure)',
       };
 
-  /// The `patches` getter — the delegate's incoming stream.
-  Method _patchesGetter() => Method(
+  /// The `patches` getter.
+  ///
+  /// The in-process transport is a local loopback: the delegate's stream is
+  /// returned as is. A boundary transport (isolate, socket) forwards frames
+  /// that arrive from ANOTHER isolate or process, so the adapter binds that
+  /// stream to `_context`: a context already aborted (cancelled, past its
+  /// deadline, out of budget) answers an error stream carrying the kernel's
+  /// [core.ZfaContextAbortedException], and a context cancelled later cancels
+  /// the delegate subscription and closes the stream instead of forwarding
+  /// one more frame (issue #2522).
+  Method _patchesGetter(ZfaLinkDescriptor transport) => Method(
     (m) => m
       ..name = 'patches'
       ..type = MethodType.getter
       ..returns = refer('Stream<ZorphyPatch<T>>')
       ..annotations.add(refer('override'))
-      ..body = Code('return _delegate.patches;'),
+      ..body = Code(
+        transport == ZfaLinkDescriptor.inProcess
+            ? 'return _delegate.patches;'
+            : _cancellablePatchesBody,
+      ),
   );
+
+  /// The `patches` body a boundary transport emits: bridge the delegate's
+  /// single-subscription stream through one controller that also observes
+  /// `_context`.
+  static const String _cancellablePatchesBody =
+      'final failure = _context.abortFailure;\n'
+      'if (failure != null) {\n'
+      '  return Stream<ZorphyPatch<T>>.error(\n'
+      '    core.ZfaContextAbortedException(failure),\n'
+      '  );\n'
+      '}\n'
+      'StreamSubscription<ZorphyPatch<T>>? subscription;\n'
+      'late final StreamController<ZorphyPatch<T>> controller;\n'
+      'void stop() {\n'
+      '  final current = subscription;\n'
+      '  subscription = null;\n'
+      '  if (current != null) {\n'
+      '    unawaited(current.cancel());\n'
+      '  }\n'
+      '  unawaited(controller.close());\n'
+      '}\n'
+      'controller = StreamController<ZorphyPatch<T>>(\n'
+      '  onListen: () {\n'
+      '    subscription = _delegate.patches.listen(\n'
+      '      (patch) {\n'
+      '        if (_context.abortFailure != null) {\n'
+      '          stop();\n'
+      '          return;\n'
+      '        }\n'
+      '        controller.add(patch);\n'
+      '      },\n'
+      '      onError: controller.addError,\n'
+      '      onDone: controller.close,\n'
+      '    );\n'
+      '    unawaited(_context.cancellation.onCancel.whenComplete(stop));\n'
+      '  },\n'
+      '  onCancel: () {\n'
+      '    final current = subscription;\n'
+      '    subscription = null;\n'
+      '    return current?.cancel();\n'
+      '  },\n'
+      ');\n'
+      'return controller.stream;';
 
   /// The `send` method — enforces cancellation/deadline/budget, then forwards.
   Method _sendMethod() => Method(

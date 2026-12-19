@@ -260,6 +260,14 @@ return 'other';''',
               '/// The first store rejection since it was last taken.',
             ),
         ),
+        Field(
+          (f) => f
+            ..name = '_disposal'
+            ..type = refer('Future<void>?')
+            ..docs.add(
+              '/// The one drain [dispose] started; every later call reuses it.',
+            ),
+        ),
       ])
       ..constructors.add(
         Constructor(
@@ -314,6 +322,51 @@ return 'other';''',
             '///',
             '/// The chain never fails: a rejected mutation is recorded',
             '/// for [takeFailure] and the next queued one still runs.',
+          ],
+        ),
+        capabilityMethod(
+          'failedTombstones',
+          'return Set<String>.unmodifiable(_failedTombstones);',
+          returnType: 'Set<String>',
+          getter: true,
+          override: false,
+          docs: [
+            '/// The keys whose tombstones the store rejected, still',
+            '/// pending retry.',
+            '///',
+            '/// A read-only snapshot: the next [clear] retries them and',
+            '/// drops each key from this view once its tombstone lands.',
+            '/// [dispose] empties it with the rest of the retained state.',
+          ],
+        ),
+        capabilityMethod(
+          'dispose',
+          'return _disposal ??= _drain();',
+          returnType: 'Future<void>',
+          override: false,
+          docs: [
+            '/// Drains the store queue and releases the provider state.',
+            '///',
+            '/// Idempotent: the first call starts the drain and every',
+            '/// later call returns the same future. The drain waits for',
+            '/// every mutation queued so far to settle, then clears the',
+            '/// snapshot, the pending writes, the retained tombstones and',
+            '/// the recorded failure.',
+          ],
+        ),
+        capabilityMethod(
+          '_drain',
+          'await _queue;\n'
+              '_tokens.clear();\n'
+              '_pendingWrites.clear();\n'
+              '_failedTombstones.clear();\n'
+              '_failure = null;',
+          returnType: 'Future<void>',
+          override: false,
+          modifier: MethodModifier.async,
+          docs: [
+            '/// The one drain [dispose] runs: settle the queue, then drop',
+            '/// the state the provider no longer serves.',
           ],
         ),
         capabilityMethod(

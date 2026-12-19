@@ -312,7 +312,9 @@ final class CapabilityFactory {
           '/// they settle in call order. [KeyValueStore] has no delete,\n'
           '/// so a `null` write is a tombstone and [hydrate] reads\n'
           '/// `Ok(null)` as absent. [settled] waits for the queue and\n'
-          '/// [takeFailure] reports the first rejected mutation.',
+          '/// [takeFailure] reports the first rejected mutation;\n'
+          '/// [failedTombstones] exposes the tombstones still pending\n'
+          '/// retry and [dispose] drains the queue.',
     CapabilityProvider.processIdempotencyOwner =>
       '\n'
           '///\n'

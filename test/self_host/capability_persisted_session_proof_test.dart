@@ -168,6 +168,22 @@ Future<void> _settled(PersistedSessionProvider session) async {
   await (queue as Future<void>);
 }
 
+Future<void> _dispose(PersistedSessionProvider session) {
+  try {
+    return (session as dynamic).dispose() as Future<void>;
+  } on NoSuchMethodError {
+    _fail('the provider has no dispose() lifecycle hook');
+  }
+}
+
+Set<String> _failedTombstones(PersistedSessionProvider session) {
+  try {
+    return (session as dynamic).failedTombstones as Set<String>;
+  } on NoSuchMethodError {
+    _fail('the provider does not expose its failed tombstones');
+  }
+}
+
 /// Two writes of one key must settle in call order: the second never reaches
 /// the store, or the snapshot, before the first has.
 Future<void> _orderedWrites() async {
@@ -358,6 +374,67 @@ Future<void> _hydrateWaitsForTheQueue() async {
   );
 }
 
+/// dispose() drains what is already queued, is idempotent, and releases the
+/// provider's references once the queue settles.
+Future<void> _disposeDrainsTheQueue() async {
+  final store = _ControlledStore();
+  final session = PersistedSessionProvider(<String, Object?>{}, store: store);
+  session.write('token', 'value');
+  await _turn();
+  var drained = false;
+  final disposed = _dispose(session);
+  disposed.then((_) => drained = true);
+  await _turn();
+  _check(!drained, 'dispose() completed before the queued write settled');
+  store.complete(0);
+  await disposed;
+  _check(
+    store.values['token'] == 'value',
+    'dispose() dropped a queued durable write',
+  );
+  _check(
+    session.read('token') == null,
+    'dispose() kept the snapshot it was supposed to release',
+  );
+  await _dispose(session);
+  _check(store.writes.length == 1, 'a second dispose() re-ran the queue');
+}
+
+/// failedTombstones exposes the rejected tombstones as a read-only view.
+Future<void> _failedTombstonesAreInspectable() async {
+  final store = _ControlledStore()..values['token'] = 'seed';
+  final session = PersistedSessionProvider(
+    <String, Object?>{'token': 'seed'},
+    store: store,
+  );
+  _check(
+    _failedTombstones(session).isEmpty,
+    'a fresh provider already reports a failed tombstone',
+  );
+  store.rejectNextWrite = true;
+  session.clear();
+  await _turn();
+  _check(
+    _failedTombstones(session).contains('token'),
+    'a rejected tombstone is not inspectable',
+  );
+  var unmodifiable = false;
+  try {
+    _failedTombstones(session).add('intruder');
+  } on UnsupportedError {
+    unmodifiable = true;
+  }
+  _check(unmodifiable, 'failedTombstones hands out a mutable set');
+  session.clear();
+  await _turn();
+  _check(
+    !_failedTombstones(session).contains('token'),
+    'a retried tombstone is still reported as failed',
+  );
+  store.complete(0);
+  await _settled(session);
+}
+
 Future<void> main() async {
   await _orderedWrites();
   await _clearCoversPendingWrites();
@@ -366,6 +443,8 @@ Future<void> main() async {
   await _rejectedWriteKeepsTheQueuedWriteTracked();
   await _storeExceptionIsRecorded();
   await _hydrateWaitsForTheQueue();
+  await _disposeDrainsTheQueue();
+  await _failedTombstonesAreInspectable();
   print('SESSION_PROOF_OK');
 }
 ''';

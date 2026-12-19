@@ -63,6 +63,18 @@ void main() {
       expect(source, contains('..._failedTombstones,'));
       expect(source, contains('AppFailure? takeFailure()'));
       expect(source, contains('Future<void> get settled'));
+      // Lifecycle + diagnostics: the queue can be drained once, and the
+      // retained tombstones are inspectable without being mutable.
+      expect(source, contains('Future<void>? _disposal'));
+      expect(source, contains('Set<String> get failedTombstones'));
+      expect(
+        source,
+        contains('return Set<String>.unmodifiable(_failedTombstones);'),
+      );
+      expect(source, contains('Future<void> dispose()'));
+      expect(source, contains('return _disposal ??= _drain();'));
+      expect(source, contains('Future<void> _drain() async'));
+      expect(source, contains('await _queue;'));
     });
   });
 }
