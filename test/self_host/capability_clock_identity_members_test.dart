@@ -55,6 +55,20 @@ void main() {
       expect(source, contains('final String ownerId;'));
       expect(source, contains('static final String _fallbackBootId'));
       expect(source, contains('Probe({String? ownerId})'));
+      // `sysctl` is a blocking subprocess and the boot session UUID is
+      // constant for the process's lifetime: the default resolution is
+      // cached per isolate, while the ladder stays injectable.
+      expect(
+        source,
+        contains('static final String _cachedBootId = _bootId();'),
+      );
+      expect(
+        source,
+        contains(
+          r"ownerId = ownerId ?? '${Platform.localHostname}-$pid-$_cachedBootId'",
+        ),
+      );
+      expect(source, isNot(contains(r'$pid-${_bootId()}')));
       expect(source, contains('static String _bootId()'));
       expect(source, contains('/proc/sys/kernel/random/boot_id'));
       expect(source, contains('return _fallbackBootId;'));
@@ -79,6 +93,13 @@ void main() {
       expect(source, contains('CancellationToken()'));
       expect(source, contains('Stream<DateTime> tick(Duration period)'));
       expect(source, contains('async*'));
+      // A non-positive period is rejected synchronously, before the
+      // generator is entered, so no subscription starts a tight loop.
+      expect(source, contains('if (period <= Duration.zero)'));
+      expect(source, contains('throw ArgumentError.value('));
+      expect(source, contains("'must be greater than Duration.zero'"));
+      expect(source, contains('return _tick(period);'));
+      expect(source, contains('Stream<DateTime> _tick(Duration period)'));
       expect(source, contains('await Future.any<void>(<Future<void>>['));
       expect(source, contains('_clock.sleep(delay)'));
       expect(source, contains('cancellation.onCancel'));

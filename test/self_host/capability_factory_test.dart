@@ -633,7 +633,18 @@ final class ClockSchedulerProvider implements SchedulerService {
   }
 
   @override
-  Stream<DateTime> tick(Duration period) async* {
+  Stream<DateTime> tick(Duration period) {
+    if (period <= Duration.zero) {
+      throw ArgumentError.value(
+        period,
+        'period',
+        'must be greater than Duration.zero',
+      );
+    }
+    return _tick(period);
+  }
+
+  Stream<DateTime> _tick(Duration period) async* {
     while (true) {
       await _clock.sleep(period);
       yield _clock.now();
@@ -857,7 +868,7 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 /// manifest's capability list.
 final class ProcessIdempotencyOwnerProvider implements IdempotencyOwnerService {
   ProcessIdempotencyOwnerProvider({String? ownerId})
-    : ownerId = ownerId ?? '${Platform.localHostname}-$pid-${_bootId()}';
+    : ownerId = ownerId ?? '${Platform.localHostname}-$pid-$_cachedBootId';
 
   @override
   final String ownerId;
@@ -873,6 +884,15 @@ final class ProcessIdempotencyOwnerProvider implements IdempotencyOwnerService {
   /// to the isolate that takes it.
   static final String _fallbackBootId = DateTime.now().microsecondsSinceEpoch
       .toRadixString(16);
+
+  /// The ONE resolved boot id for this isolate.
+  ///
+  /// `sysctl` is a blocking subprocess and the boot session
+  /// UUID is constant for the process's lifetime, so the
+  /// default resolution runs at most once per isolate;
+  /// [resolveBootId] stays the pure, injectable ladder a test
+  /// drives directly.
+  static final String _cachedBootId = _bootId();
 
   static String _bootId() {
     final isLinux = Platform.isLinux || Platform.isAndroid;
@@ -1342,6 +1362,20 @@ Future<void> main() async {
   final cancelled = subscription.cancel();
   clock.advance(const Duration(minutes: 1));
   await cancelled;
+
+  // A non-positive period is rejected synchronously: the guard runs before
+  // the generator, so no subscription is created and no tight loop starts.
+  for (final bad in <Duration>[Duration.zero, const Duration(seconds: -1)]) {
+    Object? rejection;
+    try {
+      scheduler.tick(bad);
+    } on ArgumentError catch (error) {
+      rejection = error;
+    }
+    if (rejection is! ArgumentError) {
+      throw StateError('tick($bad) did not throw ArgumentError');
+    }
+  }
 
   final memory = InMemoryKeyValueStoreProvider();
   final memorySignal = memory.watch('k');

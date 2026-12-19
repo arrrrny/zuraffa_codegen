@@ -168,6 +168,23 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
               'DateTime.now().microsecondsSinceEpoch.toRadixString(16)',
             ),
         ),
+        Field(
+          (f) => f
+            ..name = '_cachedBootId'
+            ..modifier = FieldModifier.final$
+            ..static = true
+            ..type = refer('String')
+            ..docs.addAll([
+              '/// The ONE resolved boot id for this isolate.',
+              '///',
+              '/// `sysctl` is a blocking subprocess and the boot session',
+              '/// UUID is constant for the process\'s lifetime, so the',
+              '/// default resolution runs at most once per isolate;',
+              '/// [resolveBootId] stays the pure, injectable ladder a test',
+              '/// drives directly.',
+            ])
+            ..assignment = Code('_bootId()'),
+        ),
       ])
       ..constructors.add(
         Constructor(
@@ -182,7 +199,7 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
             )
             ..initializers.add(
               Code(
-                "ownerId = ownerId ?? '\${Platform.localHostname}-\$pid-\${_bootId()}'",
+                "ownerId = ownerId ?? '\${Platform.localHostname}-\$pid-\$_cachedBootId'",
               ),
             ),
         ),
@@ -394,12 +411,26 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
         ),
         capabilityMethod(
           'tick',
+          'if (period <= Duration.zero) {\n'
+              '  throw ArgumentError.value(\n'
+              '    period,\n'
+              "    'period',\n"
+              "    'must be greater than Duration.zero',\n"
+              '  );\n'
+              '}\n'
+              'return _tick(period);',
+          returnType: 'Stream<DateTime>',
+          params: [(name: 'period', type: 'Duration')],
+        ),
+        capabilityMethod(
+          '_tick',
           'while (true) {\n'
               '  await _clock.sleep(period);\n'
               '  yield _clock.now();\n'
               '}',
           returnType: 'Stream<DateTime>',
           params: [(name: 'period', type: 'Duration')],
+          override: false,
           modifier: MethodModifier.asyncStar,
         ),
       ]);
