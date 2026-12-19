@@ -54,7 +54,7 @@ void main() {
         source,
         contains('_stack.removeRange(existing + 1, _stack.length);'),
       );
-      expect(source, contains('_stack[existing] = redirected;'));
+      expect(source, contains('_stack[existing] = redirectedState;'));
     });
 
     test('a missing path parameter answers a typed failure', () {
@@ -89,18 +89,22 @@ void main() {
       expect(
         source,
         contains(
-          '_currentTab = _tabIndexFor(redirected) ?? match.tabIndex ?? 0;',
+          '_currentTab = _tabIndexFor(redirectedState) ?? match.tabIndex ?? 0;',
         ),
       );
     });
 
-    test('re-checks disposal after every awaited redirect', () {
+    test('re-checks disposal and generation after every awaited redirect', () {
       final source = emit();
       expect(
         source,
-        contains('final redirected = await _redirect(configuration);'),
+        contains('final redirected = await _redirect(configuration, context);'),
       );
-      expect(source, contains('_commit(redirected);'));
+      expect(
+        source,
+        contains('if (_disposed || generation != _navigationGeneration) {'),
+      );
+      expect(source, contains('redirected.fold('));
       expect(
         source,
         isNot(contains('_commit(await _redirect(configuration));')),
@@ -114,6 +118,24 @@ void main() {
           .allMatches(source)
           .length;
       expect(guarded, greaterThanOrEqualTo(3));
+    });
+
+    test('redirects are followed hop by hop with a bounded loop', () {
+      final source = emit();
+      expect(
+        source,
+        contains('Future<Result<ZfaRouteState, AppFailure>> _redirect('),
+      );
+      expect(source, contains('ZfaContext callContext,'));
+      expect(source, contains('callContext.throwIfCancelled();'));
+      expect(
+        source,
+        contains('final next = await redirect(match.state, callContext);'),
+      );
+      expect(source, contains('if (!visited.add(next)) {'));
+      expect(source, contains('redirect cycle detected at'));
+      expect(source, contains('if (hops >= _maxRedirectHops) {'));
+      expect(source, contains('redirect hop limit of'));
     });
 
     test('a deep link keeps its ingress and source URI', () {

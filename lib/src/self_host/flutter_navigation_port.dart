@@ -27,11 +27,25 @@ List<Method> navigationPortMethods() {
         '  _commit(_resolve(_deepLinks.park(configuration.location)));\n'
         '  return;\n'
         '}\n'
-        'final redirected = await _redirect(configuration);\n'
-        'if (_disposed) {\n'
-        '  return;\n'
-        '}\n'
-        '_commit(redirected);',
+        'final generation = ++_navigationGeneration;\n'
+        'try {\n'
+        '  final redirected = await _redirect(configuration, context);\n'
+        '  if (_disposed || generation != _navigationGeneration) {\n'
+        '    return;\n'
+        '  }\n'
+        '  redirected.fold(\n'
+        '    _commit,\n'
+        '    (failure) {\n'
+        '      if (!_states.isClosed) {\n'
+        '        _states.addError(failure);\n'
+        '      }\n'
+        '    },\n'
+        '  );\n'
+        '} on ZfaContextAbortedException catch (aborted) {\n'
+        '  if (!_states.isClosed) {\n'
+        '    _states.addError(aborted.failure);\n'
+        '  }\n'
+        '}',
       ),
     ),
     navMethod(
@@ -134,6 +148,7 @@ List<Method> navigationPortMethods() {
         '}\n'
         'try {\n'
         '  context.throwIfCancelled();\n'
+        '  final generation = ++_navigationGeneration;\n'
         '  final match = _lookup(name);\n'
         '  if (match == null) {\n'
         '    return Result<void, AppFailure>.err(\n'
@@ -149,13 +164,27 @@ List<Method> navigationPortMethods() {
         '  final query = queryParameters.isEmpty\n'
         "      ? ''\n"
         "      : '?\${Uri(queryParameters: queryParameters).query}';\n"
-        "  final redirected = await _redirect(_stateFor('\$location\$query'));\n"
+        "  final redirected = await _redirect(_stateFor('\$location\$query'), context);\n"
         '  if (_disposed) {\n'
         '    return _disposedFailure();\n'
         '  }\n'
-        '  final shell = _shellOf(redirected);\n'
+        '  if (generation != _navigationGeneration) {\n'
+        '    return Result<void, AppFailure>.err(\n'
+        "      AppFailure.cancelled(message: 'navigation was superseded'),\n"
+        '    );\n'
+        '  }\n'
+        '  final redirectedState = redirected.valueOrNull;\n'
+        '  if (redirectedState == null) {\n'
+        '    return Result<void, AppFailure>.err(\n'
+        '      redirected.errorOrNull ??\n'
+        '          AppFailure.unexpected(\n'
+        "            message: 'the redirect produced no route state',\n"
+        '          ),\n'
+        '    );\n'
+        '  }\n'
+        '  final shell = _shellOf(redirectedState);\n'
         '  if (shell != null) {\n'
-        '    _currentTab = _tabIndexFor(redirected) ?? match.tabIndex ?? 0;\n'
+        '    _currentTab = _tabIndexFor(redirectedState) ?? match.tabIndex ?? 0;\n'
         '    final existing = _stack.indexWhere((state) => _shellOf(state) == shell);\n'
         '    if (existing >= 0) {\n'
         '      // A tab shell is a singleton: its per-tab navigators and tab\n'
@@ -163,7 +192,7 @@ List<Method> navigationPortMethods() {
         '      // cannot be stacked. Bring the mounted shell to the front rather\n'
         '      // than mutating it behind the routes above it.\n'
         '      _stack.removeRange(existing + 1, _stack.length);\n'
-        '      _stack[existing] = redirected;\n'
+        '      _stack[existing] = redirectedState;\n'
         '      _notify();\n'
         '      return Result<void, AppFailure>.ok(null);\n'
         '    }\n'
@@ -172,11 +201,11 @@ List<Method> navigationPortMethods() {
         '    case _NavigationMode.go:\n'
         '      _stack\n'
         '        ..clear()\n'
-        '        ..add(redirected);\n'
+        '        ..add(redirectedState);\n'
         '    case _NavigationMode.push:\n'
-        '      _stack.add(redirected);\n'
+        '      _stack.add(redirectedState);\n'
         '    case _NavigationMode.replace:\n'
-        '      _stack[_stack.length - 1] = redirected;\n'
+        '      _stack[_stack.length - 1] = redirectedState;\n'
         '  }\n'
         '  _notify();\n'
         '  return Result<void, AppFailure>.ok(null);\n'
@@ -230,17 +259,32 @@ List<Method> navigationPortMethods() {
         '}\n'
         'try {\n'
         '  context.throwIfCancelled();\n'
+        '  final generation = ++_navigationGeneration;\n'
         '  final location = uri.toString();\n'
         '  if (_match(location) == null && notFoundPath == null) {\n'
         '    return Result<void, AppFailure>.err(\n'
         "      NotFoundFailure(message: 'no destination matches the deep link: \$location'),\n"
         '    );\n'
         '  }\n'
-        '  final redirected = await _redirect(_resolve(location));\n'
+        '  final redirected = await _redirect(_resolve(location), context);\n'
         '  if (_disposed) {\n'
         '    return _disposedFailure();\n'
         '  }\n'
-        '  _commit(redirected.copyWith(\n'
+        '  if (generation != _navigationGeneration) {\n'
+        '    return Result<void, AppFailure>.err(\n'
+        "      AppFailure.cancelled(message: 'navigation was superseded'),\n"
+        '    );\n'
+        '  }\n'
+        '  final redirectedState = redirected.valueOrNull;\n'
+        '  if (redirectedState == null) {\n'
+        '    return Result<void, AppFailure>.err(\n'
+        '      redirected.errorOrNull ??\n'
+        '          AppFailure.unexpected(\n'
+        "            message: 'the redirect produced no route state',\n"
+        '          ),\n'
+        '    );\n'
+        '  }\n'
+        '  _commit(redirectedState.copyWith(\n'
         '    ingress: ZfaRouteIngress.deepLink,\n'
         '    sourceUri: location,\n'
         '  ));\n'
@@ -362,27 +406,61 @@ List<Method> navigationPortMethods() {
     ),
     navMethod(
       '_redirect',
-      returns: navType('Future', [refer('ZfaRouteState')]),
-      required: [navParam('state', refer('ZfaRouteState'))],
+      returns: navType('Future', [
+        navType('Result', [refer('ZfaRouteState'), refer('AppFailure')]),
+      ]),
+      required: [
+        navParam('state', refer('ZfaRouteState')),
+        navParam('callContext', refer('ZfaContext')),
+      ],
       async: true,
+      docs: [
+        '/// Follows every redirect hop from [state], checking each',
+        '/// destination\'s guard and reporting a cycle or the hop ceiling as',
+        '/// a typed failure. [callContext] is the navigation call\'s own',
+        '/// context, so its deadline and cancellation reach the guards.',
+      ],
       body: const Code(
-        'final match = _match(state.location);\n'
-        'if (match == null) {\n'
-        '  final fallback = notFoundPath;\n'
-        '  if (fallback == null || state.location == fallback) {\n'
-        '    return state;\n'
+        'var current = state;\n'
+        'final visited = <String>{state.location};\n'
+        'var hops = 0;\n'
+        'while (true) {\n'
+        '  callContext.throwIfCancelled();\n'
+        '  final match = _match(current.location);\n'
+        '  if (match == null) {\n'
+        '    final fallback = notFoundPath;\n'
+        '    if (fallback == null || current.location == fallback) {\n'
+        '      return Result<ZfaRouteState, AppFailure>.ok(current);\n'
+        '    }\n'
+        '    return Result<ZfaRouteState, AppFailure>.ok(_resolve(fallback));\n'
         '  }\n'
-        '  return _resolve(fallback);\n'
-        '}\n'
-        'final redirect = match.redirect;\n'
-        'if (redirect == null) {\n'
-        '  return match.state;\n'
-        '}\n'
-        'final next = await redirect(match.state, context);\n'
-        'if (next == null) {\n'
-        '  return match.state;\n'
-        '}\n'
-        'return _resolve(next);',
+        '  final redirect = match.redirect;\n'
+        '  if (redirect == null) {\n'
+        '    return Result<ZfaRouteState, AppFailure>.ok(match.state);\n'
+        '  }\n'
+        '  if (hops >= _maxRedirectHops) {\n'
+        '    return Result<ZfaRouteState, AppFailure>.err(\n'
+        '      AppFailure.unexpected(\n'
+        "        message: 'redirect hop limit of \$_maxRedirectHops exceeded'\n"
+        "            ' at \${current.location}',\n"
+        '      ),\n'
+        '    );\n'
+        '  }\n'
+        '  hops++;\n'
+        '  final next = await redirect(match.state, callContext);\n'
+        '  callContext.throwIfCancelled();\n'
+        '  if (next == null) {\n'
+        '    return Result<ZfaRouteState, AppFailure>.ok(match.state);\n'
+        '  }\n'
+        '  if (!visited.add(next)) {\n'
+        '    return Result<ZfaRouteState, AppFailure>.err(\n'
+        '      AppFailure.unexpected(\n'
+        "        message: 'redirect cycle detected at \$next',\n"
+        '      ),\n'
+        '    );\n'
+        '  }\n'
+        '  current = _resolve(next);\n'
+        '}',
       ),
     ),
     navMethod(
