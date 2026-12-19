@@ -50,7 +50,7 @@ Future<Set<String>> resolvedZorphyAnnotationExports(Directory root) async {
     }
     return resolved.element.exportNamespace.definedNames2.keys.toSet();
   } finally {
-    collection.dispose();
+    await collection.dispose();
   }
 }
 

@@ -30,16 +30,16 @@ const String kXrayDiffProbe = 'zfaXrayDiffJson';
 /// Reads the live widget tree and its structural diff over [bridge] (ZCG-012).
 final class XrayBridgeHandlers {
   /// Handlers over [bridge], the live-app seam the probes are evaluated on.
-  const XrayBridgeHandlers({required XrayVmBridge bridge}) : _bridge = bridge;
+  const XrayBridgeHandlers({required this.bridge});
 
-  final XrayVmBridge _bridge;
+  final XrayVmBridge bridge;
 
   /// The live widget tree the app's [kXrayTreeProbe] reports.
   ///
   /// Throws a [ZfaMisuseError] when the answer carries no `root` object or a
   /// node without a string id/name — never a silently-empty tree.
   Future<XrayTreeNode> tree() async {
-    final answer = await _bridge.evaluate(kXrayTreeProbe, const {});
+    final answer = await bridge.evaluate(kXrayTreeProbe, const {});
     final root = answer['root'];
     if (root is! Map<String, Object?>) {
       throw ZfaMisuseError(
@@ -68,7 +68,7 @@ final class XrayBridgeHandlers {
   /// Throws a [ZfaMisuseError] when either snapshot is missing or malformed,
   /// so a diff is never computed against an empty tree by accident.
   Future<XrayDiff> diff() async {
-    final answer = await _bridge.evaluate(kXrayDiffProbe, const {});
+    final answer = await bridge.evaluate(kXrayDiffProbe, const {});
     final before = _node(answer, 'before');
     final after = _node(answer, 'after');
     return xrayDiffBetween(before, after);

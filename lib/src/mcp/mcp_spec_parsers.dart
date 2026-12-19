@@ -131,9 +131,11 @@ abstract final class McpSpecParsers {
   static ZfaCatalogInput catalogInput(Object? rawArguments) {
     final arguments = rawArguments is Map<String, Object?>
         ? rawArguments
-        : const {};
+        : const <String, Object?>{};
     final rawInput = arguments['input'];
-    final input = rawInput is Map<String, Object?> ? rawInput : const {};
+    final input = rawInput is Map<String, Object?>
+        ? rawInput
+        : const <String, Object?>{};
 
     final entities = <ZfaEntitySymbol>[
       for (final entry in McpToolArguments.listOf(input['entities']))

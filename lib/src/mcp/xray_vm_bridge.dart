@@ -160,20 +160,19 @@ extension XrayIntentOutcomeJson on XrayIntentOutcome {
 /// Dart VM service (ZCG-012, #63).
 final class XrayVmBridge {
   /// A bridge over [connection], matching the probe library by
-  /// [seamLibrarySuffix] (override it only for a hand-hosted seam).
+  /// [kXraySeamLibrarySuffix].
   XrayVmBridge({
-    required XrayVmConnection connection,
-    String seamLibrarySuffix = kXraySeamLibrarySuffix,
-  }) : _connection = connection,
-       _seamLibrarySuffix = seamLibrarySuffix;
+    required this.connection,
+    this._seamLibrarySuffix = kXraySeamLibrarySuffix,
+  });
 
-  final XrayVmConnection _connection;
+  final XrayVmConnection connection;
   final String _seamLibrarySuffix;
 
   /// Releases the VM connection this bridge asks. Call it when the server
   /// that owns the bridge shuts down, so the socket does not outlive the
   /// session.
-  Future<void> close() => _connection.close();
+  Future<void> close() => connection.close();
 
   /// The LIVE `ZfaStore` records [query] selects.
   ///
@@ -303,7 +302,7 @@ final class XrayVmBridge {
     for (final library in libraries) {
       final String answer;
       try {
-        answer = await _connection.evaluateString(
+        answer = await connection.evaluateString(
           library: library,
           expression: expression,
         );
@@ -324,7 +323,7 @@ final class XrayVmBridge {
 
   /// The probe libraries of the target isolate, seam-first and uri-sorted.
   Future<List<XrayVmLibrary>> _seamLibraries() async {
-    final all = await _connection.libraries();
+    final all = await connection.libraries();
     final seam =
         all
             .where((library) => library.uri.endsWith(_seamLibrarySuffix))

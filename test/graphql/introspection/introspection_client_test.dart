@@ -215,7 +215,7 @@ void main() {
   test('a missing or unnamed query root throws', () async {
     final noRoot = jsonEncode({
       'data': {
-        '__schema': {'queryType': null, 'types': []},
+        '__schema': {'queryType': null, 'types': <Object?>[]},
       },
     });
     await expectLater(
@@ -234,7 +234,7 @@ void main() {
       'data': {
         '__schema': {
           'queryType': {'name': null},
-          'types': [],
+          'types': <Object?>[],
         },
       },
     });

@@ -921,8 +921,10 @@ void main() {
         final evaluateTargets = <Object?>[];
         final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
         addTearDown(() => server.close(force: true));
+        late final WebSocket socket;
+        addTearDown(() => socket.close());
         server.listen((request) async {
-          final socket = await WebSocketTransformer.upgrade(request);
+          socket = await WebSocketTransformer.upgrade(request);
           socket.listen((message) {
             final call = jsonDecode(message as String) as Map<String, Object?>;
             final params = call['params'] as Map<String, Object?>? ?? const {};
@@ -966,6 +968,7 @@ void main() {
           });
         });
         final responses = StreamController<dynamic>();
+        addTearDown(responses.close);
         final oldService = _DroppingAfterIsolateVmService(
           responses,
           responses.stream,
@@ -1183,5 +1186,5 @@ vm.VmService _scriptedVmService({
         ? queue.removeAt(0)
         : <String, Object?>{};
     responses.add(jsonEncode({'jsonrpc': '2.0', 'id': id, 'result': result}));
-  });
+  }, disposeHandler: responses.close);
 }

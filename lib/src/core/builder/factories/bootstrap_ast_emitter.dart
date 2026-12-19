@@ -23,11 +23,10 @@ final class BootstrapAstEmitter {
     r'^[a-z_$][a-zA-Z0-9_$]*$',
   );
 
-  final DartFormatter? _formatter;
+  final DartFormatter? formatter;
 
   /// Creates an emitter that formats output with [formatter].
-  const BootstrapAstEmitter({DartFormatter? formatter})
-    : _formatter = formatter;
+  const BootstrapAstEmitter({this.formatter});
 
   /// Emits formatted Dart source for [spec].
   ///
@@ -40,7 +39,7 @@ final class BootstrapAstEmitter {
       orderDirectives: true,
       useNullSafetySyntax: true,
     );
-    return (_formatter ??
+    return (formatter ??
             DartFormatter(languageVersion: DartFormatter.latestLanguageVersion))
         .format('${library.accept(emitter)}');
   }

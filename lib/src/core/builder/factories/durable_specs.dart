@@ -41,8 +41,8 @@ final class PhaseArgument {
   /// An expression bound to the callee's named [parameter].
   const PhaseArgument.mapped({
     required this.expression,
-    required String parameter,
-  }) : parameter = parameter;
+    required this.parameter,
+  });
 
   /// The Dart expression passed, evaluated in the phase scope.
   final String expression;

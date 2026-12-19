@@ -44,6 +44,7 @@ Future<void> main(List<String> args) async {
     output: sink,
     server: ZfaMcpServer(),
   );
+  await sink.close();
 
   // Written verbatim, with no trailing decoration: the test compares bytes, so
   // anything this script adds would show up as a phantom reply diff.

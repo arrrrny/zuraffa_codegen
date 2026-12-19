@@ -56,6 +56,7 @@ void main() {
       );
       await serve(input: input, output: sink, server: ZfaMcpServer());
       await sink.flush();
+      await sink.close();
       await outputController.close();
       await drained;
       final lines = const LineSplitter()
@@ -82,6 +83,7 @@ void main() {
         ]);
         await serve(input: input, output: sink, server: ZfaMcpServer());
         await sink.flush();
+        await sink.close();
         await outputController.close();
         await drained;
         final lines = const LineSplitter()

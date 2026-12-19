@@ -864,7 +864,7 @@ MakePluginResolver _stubEntityResolver(GenerationPlan plan) =>
 
 /// A plugin with a fixed plan.
 class _StubPlugin extends ZuraffaCodegenPlugin {
-  _StubPlugin({required GenerationPlan plan}) : _plan = plan;
+  _StubPlugin({required this._plan});
 
   final GenerationPlan _plan;
 

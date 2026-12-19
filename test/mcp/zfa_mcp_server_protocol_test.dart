@@ -46,6 +46,7 @@ void main() {
       'a recorded MCP session still answers byte-identical replies',
       () async {
         final sink = _CaptureSink();
+        addTearDown(sink.close);
         await serve(
           input: Stream<List<int>>.value(session.readAsBytesSync()),
           output: sink,
@@ -90,6 +91,7 @@ void main() {
 
     test('-32603: the loop keeps serving after a handler throws', () async {
       final sink = _CaptureSink();
+      addTearDown(sink.close);
       final input = [
         '{"jsonrpc":"2.0","id":1,"method":"tools/call",'
             '"params":{"name":"zuraffa_catalog","arguments":{}}}',
@@ -142,6 +144,7 @@ void main() {
       'a top-level array is -32600 and the reply names the batch decision',
       () async {
         final sink = _CaptureSink();
+        addTearDown(sink.close);
         final batch =
             '[{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}]';
 
@@ -170,6 +173,7 @@ void main() {
       final batch =
           '[{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}]';
       final sink = _CaptureSink();
+      addTearDown(sink.close);
       await serve(
         input: Stream<List<int>>.value(utf8.encode('$batch\n')),
         output: sink,
@@ -185,6 +189,7 @@ void main() {
       'a notification is never answered and an id gets one response',
       () async {
         final sink = _CaptureSink();
+        addTearDown(sink.close);
         final input = [
           '{"jsonrpc":"2.0","method":"notifications/initialized"}',
           '{"jsonrpc":"2.0","id":7,"method":"initialize","params":{}}',
@@ -206,6 +211,7 @@ void main() {
       'a malformed line is a parse error and the next line is answered',
       () async {
         final sink = _CaptureSink();
+        addTearDown(sink.close);
         final input = [
           'this is not json',
           '{"jsonrpc":"2.0","id":8,"method":"initialize","params":{}}',
@@ -231,6 +237,7 @@ void main() {
     test('serve closes the X-Ray connection when the session ends', () async {
       final connection = _ClosingVm();
       final sink = _CaptureSink();
+      addTearDown(sink.close);
 
       await serve(
         input: Stream<List<int>>.empty(),

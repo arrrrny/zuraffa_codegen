@@ -66,7 +66,7 @@ void main() {
       });
 
       expect(result['contractId'], 'service');
-      expect(result['operations'], isA<List>());
+      expect(result['operations'], isA<List<Object?>>());
     });
 
     test('zfa_provider_create plans a provider file', () async {

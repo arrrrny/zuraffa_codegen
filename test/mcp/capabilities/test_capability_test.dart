@@ -32,7 +32,7 @@ void main() {
 
       expect(result['capability'], 'proof');
       expect(result['ok'], isTrue);
-      expect(result['checks'], isA<List>());
+      expect(result['checks'], isA<List<Object?>>());
     });
 
     test('zfa_proof_verify with no stack is not ok', () async {

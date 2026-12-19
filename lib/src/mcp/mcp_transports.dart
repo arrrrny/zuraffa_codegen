@@ -30,7 +30,6 @@ Future<void> serve({
   XrayVmBridge? xray,
 }) async {
   final stdinStream = input ?? stdin;
-  final sink = output ?? stdout;
   final theServer = server ?? ZfaMcpServer(xray: xray);
   final lines = stdinStream
       .transform(const Utf8Decoder(allowMalformed: true))
@@ -47,7 +46,7 @@ Future<void> serve({
         // handler into -32603, but a server that throws past its own dispatch
         // must still not take the loop down with it. No id is attributable
         // here, so the answer carries a null one and the next line is served.
-        sink.writeln(
+        (output ?? stdout).writeln(
           jsonEncode(
             JsonRpcEnvelope.nullIdError(
               JsonRpcError.internalError,
@@ -58,7 +57,7 @@ Future<void> serve({
         continue;
       }
       if (response == null) continue; // a notification is never answered
-      sink.writeln(jsonEncode(response));
+      (output ?? stdout).writeln(jsonEncode(response));
     }
   } finally {
     await theServer.close();

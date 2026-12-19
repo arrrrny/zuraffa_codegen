@@ -270,7 +270,11 @@ void main() {
     test('an unknown app key is a typed error naming the key', () {
       expect(
         () => parse({
-          'app': {'name': 'demo', 'persistence': 'sqlite', 'reaction': []},
+          'app': {
+            'name': 'demo',
+            'persistence': 'sqlite',
+            'reaction': <Object?>[],
+          },
         }),
         throwsA(
           isA<FormatException>().having(

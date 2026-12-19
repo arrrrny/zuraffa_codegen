@@ -117,7 +117,8 @@ void main() {
       'sends the typed query as wire predicates on the store seam',
       () async {
         final vm = _FakeXrayVm(
-          answer: (_, _) => jsonEncode({'store': 'Product', 'records': []}),
+          answer: (_, _) =>
+              jsonEncode({'store': 'Product', 'records': <Object?>[]}),
         );
         final bridge = XrayVmBridge(connection: vm);
 
@@ -157,7 +158,8 @@ void main() {
 
     test('a query with no predicates sends only the store', () async {
       final vm = _FakeXrayVm(
-        answer: (_, _) => jsonEncode({'store': 'Product', 'records': []}),
+        answer: (_, _) =>
+            jsonEncode({'store': 'Product', 'records': <Object?>[]}),
       );
       final bridge = XrayVmBridge(connection: vm);
 
@@ -689,7 +691,8 @@ void main() {
       'quotes an adversarial store name into one inert Dart literal',
       () async {
         final vm = _FakeXrayVm(
-          answer: (_, _) => jsonEncode({'store': "x'); evil(", 'records': []}),
+          answer: (_, _) =>
+              jsonEncode({'store': "x'); evil(", 'records': <Object?>[]}),
         );
         final bridge = XrayVmBridge(connection: vm);
 

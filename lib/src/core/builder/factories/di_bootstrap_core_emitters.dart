@@ -34,7 +34,7 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
 
   /// Formats [source] with the configured formatter.
   String _format(String source) =>
-      (_formatter ??
+      (formatter ??
               DartFormatter(
                 languageVersion: DartFormatter.latestLanguageVersion,
               ))
