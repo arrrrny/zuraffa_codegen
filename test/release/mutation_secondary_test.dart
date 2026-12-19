@@ -310,8 +310,9 @@ esac
           .map((file) => file.uri.pathSegments.last)
           .where((name) => RegExp(r'^mutation-.*\.xml$').hasMatch(name)),
       // Tracked on purpose (.gitignore whitelists it, .pubignore ships it,
-      // zmutation_gate ratchet refuses to delete it) and parsed by the
-      // same shard step, so it carries the same well-formedness guarantee.
+      // and the ratchet workflow restores it after the sweep deletes
+      // mutation-out/) and parsed by the same shard step, so it carries the
+      // same well-formedness guarantee.
       'mutation-out/shard-scope.xml',
     ]..sort();
     expect(manifests, isNotEmpty, reason: 'no mutation manifest at the root');
