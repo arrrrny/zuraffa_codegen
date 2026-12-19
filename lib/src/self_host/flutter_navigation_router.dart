@@ -169,6 +169,7 @@ Class _routerDelegateClass() {
           ],
         ),
         ...navigationPortMethods(),
+        ...tabShellMethods(),
         navMethod(
           'build',
           returns: navFlutter('Widget'),
@@ -407,3 +408,60 @@ Class _resolvedMatchClass() => Class(
 );
 
 /// `ZfaTabShellNavigator`.
+
+/// The tab-shell members of [ZfaRouterDelegate]: the guarded tab switch and
+/// the per-branch state resolution.
+List<Method> tabShellMethods() => <Method>[
+  navMethod(
+    '_selectTabGuarded',
+    returns: navType('Future', [refer('void')]),
+    required: [
+      navParam('destination', refer('ZfaDestination')),
+      navParam('index', refer('int')),
+    ],
+    async: true,
+    body: const Code(
+      'final tab = destination.tabs[index];\n'
+      'final query = currentState.queryParameters.isEmpty\n'
+      "    ? ''\n"
+      '    : \'?\${Uri(queryParameters: currentState.queryParameters).query}\';\n'
+      'final redirected = await _redirect(_resolve(\'\${tab.path}\$query\'));\n'
+      'if (_disposed) {\n'
+      '  return;\n'
+      '}\n'
+      '_currentTab = _tabIndexFor(redirected) ?? index;\n'
+      '_stack[_stack.length - 1] = redirected;\n'
+      '_notify();',
+    ),
+  ),
+  navMethod(
+    '_tabIndexFor',
+    returns: navNullable(refer('int')),
+    required: [navParam('state', refer('ZfaRouteState'))],
+    body: const Code(
+      'final destination = _destinationFor(state);\n'
+      'if (destination == null || !destination.isTabShell) {\n'
+      '  return null;\n'
+      '}\n'
+      'for (var index = 0; index < destination.tabs.length; index++) {\n'
+      '  if (ZfaRoutePattern(destination.tabs[index].path).match(state.location) != null) {\n'
+      '    return index;\n'
+      '  }\n'
+      '}\n'
+      'return null;',
+    ),
+  ),
+  navMethod(
+    '_branchState',
+    returns: refer('ZfaRouteState'),
+    required: [navParam('tab', refer('ZfaTabDestination'))],
+    body: const Code(
+      'final values = ZfaRoutePattern(tab.path).match(currentState.location);\n'
+      'if (values != null) {\n'
+      '  return _withMatch(currentState.location, tab.path, values);\n'
+      '}\n'
+      'return _withMatch(tab.path, tab.path, currentState.pathParameters)\n'
+      '    .copyWith(queryParameters: currentState.queryParameters);',
+    ),
+  ),
+];

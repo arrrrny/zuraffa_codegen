@@ -75,6 +75,21 @@ void main() {
       );
     });
 
+    test('the tab-shell members run the guard and keep the query', () {
+      final source = emit();
+      expect(source, contains('currentState.queryParameters'));
+      expect(
+        source,
+        contains('_currentTab = _tabIndexFor(redirected) ?? index;'),
+      );
+      expect(
+        source,
+        contains('ZfaRouteState _branchState(ZfaTabDestination tab)'),
+      );
+      expect(source, contains('Future<void> _selectTabGuarded('));
+      expect(source, contains('int? _tabIndexFor(ZfaRouteState state)'));
+    });
+
     test('parses clean', () {
       expect(
         parseString(content: emit(), throwIfDiagnostics: false).errors,

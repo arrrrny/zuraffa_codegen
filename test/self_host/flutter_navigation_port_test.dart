@@ -76,20 +76,11 @@ void main() {
       expect(source, contains('String? profileId'));
     });
 
-    test('selecting a tab runs the guard and keeps the query', () {
+    test('selecting a tab defers to the guarded switch', () {
       final source = emit();
       expect(
         source,
         contains('unawaited(_selectTabGuarded(destination, clamped));'),
-      );
-      expect(source, contains('currentState.queryParameters'));
-      expect(
-        source,
-        contains('_currentTab = _tabIndexFor(redirected) ?? index;'),
-      );
-      expect(
-        source,
-        contains('ZfaRouteState _branchState(ZfaTabDestination tab)'),
       );
     });
 

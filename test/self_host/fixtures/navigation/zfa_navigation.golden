@@ -735,6 +735,16 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     unawaited(_selectTabGuarded(destination, clamped));
   }
 
+  void _notify() {
+    if (_disposed) {
+      return;
+    }
+    notifyListeners();
+    if (!_states.isClosed) {
+      _states.add(currentState);
+    }
+  }
+
   Future<void> _selectTabGuarded(ZfaDestination destination, int index) async {
     final tab = destination.tabs[index];
     final query = currentState.queryParameters.isEmpty
@@ -773,16 +783,6 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
       tab.path,
       currentState.pathParameters,
     ).copyWith(queryParameters: currentState.queryParameters);
-  }
-
-  void _notify() {
-    if (_disposed) {
-      return;
-    }
-    notifyListeners();
-    if (!_states.isClosed) {
-      _states.add(currentState);
-    }
   }
 
   @override

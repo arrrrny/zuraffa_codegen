@@ -1,0 +1,343 @@
+/// The routing half of the emitted navigation test suite (issue #769): the
+/// tab shell and the stack transitions above it.
+library;
+
+/// The tab-shell and stack-routing tests, appended to the root suite.
+const String navigationTestRoutingBody = '''
+
+  testWidgets('the tab shell keeps each tab alive across switches', (
+    tester,
+  ) async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      initialLocation: '/settings/profile',
+      destinations: <ZfaDestination>[
+        ZfaDestination(
+          name: 'settings',
+          path: '/settings',
+          tabs: <ZfaTabDestination>[
+            ZfaTabDestination(
+              name: 'profile',
+              path: '/settings/profile',
+              builder: (state) => const _Counter(label: 'profile'),
+            ),
+            ZfaTabDestination(
+              name: 'billing',
+              path: '/settings/billing',
+              builder: (state) => const _Counter(label: 'billing'),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(delegate.dispose);
+    final router = ZfaAppRouter(
+      routerDelegate: delegate,
+      routeInformationParser: const ZfaRouteInformationParser(),
+      navigationPort: delegate,
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Router.withConfig(config: router.routerConfig),
+      ),
+    );
+    expect(find.text('profile:0'), findsOneWidget);
+
+    await tester.tap(find.text('increment'));
+    await tester.pump();
+    expect(find.text('profile:1'), findsOneWidget);
+
+    tester
+        .widget<ZfaTabShellNavigator>(find.byType(ZfaTabShellNavigator))
+        .select(1);
+    await tester.pump();
+    expect(delegate.currentTab, 1);
+    expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 1);
+
+    tester
+        .widget<ZfaTabShellNavigator>(find.byType(ZfaTabShellNavigator))
+        .select(0);
+    await tester.pump();
+    expect(find.text('profile:1'), findsOneWidget);
+  });
+
+  testWidgets('a tab switch keeps the query string', (tester) async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      initialLocation: '/settings/profile?tab=9',
+      destinations: <ZfaDestination>[
+        ZfaDestination(
+          name: 'settings',
+          path: '/settings',
+          tabs: <ZfaTabDestination>[
+            ZfaTabDestination(
+              name: 'profile',
+              path: '/settings/profile',
+              builder: (state) => const Text('profile'),
+            ),
+            ZfaTabDestination(
+              name: 'billing',
+              path: '/settings/billing',
+              builder: (state) => const Text('billing'),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(delegate.dispose);
+    final router = ZfaAppRouter(
+      routerDelegate: delegate,
+      routeInformationParser: const ZfaRouteInformationParser(),
+      navigationPort: delegate,
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Router.withConfig(config: router.routerConfig),
+      ),
+    );
+    tester
+        .widget<ZfaTabShellNavigator>(find.byType(ZfaTabShellNavigator))
+        .select(1);
+    await tester.pump();
+    expect(delegate.currentTab, 1);
+    expect(delegate.currentState.location, '/settings/billing?tab=9');
+    expect(delegate.currentState.queryParameters['tab'], '9');
+  });
+
+  testWidgets('a tab switch runs the tab guard', (tester) async {
+    final guarded = <String>[];
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      initialLocation: '/settings/profile?tab=9',
+      destinations: <ZfaDestination>[
+        ZfaDestination(
+          name: 'settings',
+          path: '/settings',
+          tabs: <ZfaTabDestination>[
+            ZfaTabDestination(
+              name: 'profile',
+              path: '/settings/profile',
+              builder: (state) => const Text('profile'),
+            ),
+            ZfaTabDestination(
+              name: 'billing',
+              path: '/settings/billing',
+              redirect: (state, context) async {
+                guarded.add(state.location);
+                return '/settings/profile';
+              },
+              builder: (state) => const Text('billing'),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(delegate.dispose);
+    final router = ZfaAppRouter(
+      routerDelegate: delegate,
+      routeInformationParser: const ZfaRouteInformationParser(),
+      navigationPort: delegate,
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Router.withConfig(config: router.routerConfig),
+      ),
+    );
+    tester
+        .widget<ZfaTabShellNavigator>(find.byType(ZfaTabShellNavigator))
+        .select(1);
+    await tester.pump();
+    expect(guarded, <String>['/settings/billing?tab=9']);
+    expect(delegate.currentState.location, '/settings/profile');
+    expect(delegate.currentTab, 0);
+  });
+
+  testWidgets('each tab branch receives its own resolved state', (
+    tester,
+  ) async {
+    final seen = <String, ZfaRouteState>{};
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      initialLocation: '/settings/profile?tab=9',
+      destinations: <ZfaDestination>[
+        ZfaDestination(
+          name: 'settings',
+          path: '/settings',
+          tabs: <ZfaTabDestination>[
+            ZfaTabDestination(
+              name: 'profile',
+              path: '/settings/profile',
+              builder: (state) {
+                seen['profile'] = state;
+                return const Text('profile');
+              },
+            ),
+            ZfaTabDestination(
+              name: 'billing',
+              path: '/settings/billing',
+              builder: (state) {
+                seen['billing'] = state;
+                return const Text('billing');
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(delegate.dispose);
+    final router = ZfaAppRouter(
+      routerDelegate: delegate,
+      routeInformationParser: const ZfaRouteInformationParser(),
+      navigationPort: delegate,
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Router.withConfig(config: router.routerConfig),
+      ),
+    );
+    expect(seen['profile']?.path, '/settings/profile');
+    expect(seen['profile']?.queryParameters['tab'], '9');
+    expect(seen['billing']?.path, '/settings/billing');
+    expect(seen['billing']?.queryParameters['tab'], '9');
+  });
+
+  test('push onto a mounted shell lands on the shell', () async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      initialLocation: '/settings/profile',
+      destinations: <ZfaDestination>[
+        home(),
+        detail(),
+        ZfaDestination(
+          name: 'settings',
+          path: '/settings',
+          tabs: <ZfaTabDestination>[
+            ZfaTabDestination(
+              name: 'profile',
+              path: '/settings/profile',
+              builder: (state) => const Text('profile'),
+            ),
+            ZfaTabDestination(
+              name: 'billing',
+              path: '/settings/billing',
+              builder: (state) => const Text('billing'),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(delegate.dispose);
+    final context = ZfaContext.root();
+    final pushed = await delegate.pushNamed(
+      'detail',
+      pathParameters: <String, String>{'id': '1'},
+      context: context,
+    );
+    expect(pushed.isOk, isTrue, reason: '\${pushed.errorOrNull}');
+    expect(delegate.currentState.location, '/products/1');
+
+    final shell = await delegate.pushNamed('billing', context: context);
+    expect(shell.isOk, isTrue, reason: '\${shell.errorOrNull}');
+    expect(delegate.currentState.location, '/settings/billing');
+  });
+
+  testWidgets('pushing the same route twice keeps both pages', (tester) async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      destinations: <ZfaDestination>[home(), detail()],
+    );
+    addTearDown(delegate.dispose);
+    final router = ZfaAppRouter(
+      routerDelegate: delegate,
+      routeInformationParser: const ZfaRouteInformationParser(),
+      navigationPort: delegate,
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Router.withConfig(config: router.routerConfig),
+      ),
+    );
+    final context = ZfaContext.root();
+    for (var index = 0; index < 2; index++) {
+      final pushed = await delegate.pushNamed(
+        'detail',
+        pathParameters: <String, String>{'id': '7'},
+        context: context,
+      );
+      expect(pushed.isOk, isTrue, reason: '\${pushed.errorOrNull}');
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
+    expect(find.text('product 7'), findsNWidgets(2));
+  });
+
+  test('go onto a mounted shell rebuilds the stack above it', () async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      initialLocation: '/settings/profile',
+      destinations: <ZfaDestination>[
+        home(),
+        detail(),
+        ZfaDestination(
+          name: 'settings',
+          path: '/settings',
+          tabs: <ZfaTabDestination>[
+            ZfaTabDestination(
+              name: 'profile',
+              path: '/settings/profile',
+              builder: (state) => const Text('profile'),
+            ),
+            ZfaTabDestination(
+              name: 'billing',
+              path: '/settings/billing',
+              builder: (state) => const Text('billing'),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(delegate.dispose);
+    final context = ZfaContext.root();
+    final pushed = await delegate.pushNamed(
+      'detail',
+      pathParameters: <String, String>{'id': '1'},
+      context: context,
+    );
+    expect(pushed.isOk, isTrue, reason: '\${pushed.errorOrNull}');
+    expect(delegate.currentState.location, '/products/1');
+
+    final go = await delegate.goNamed('billing', context: context);
+    expect(go.isOk, isTrue, reason: '\${go.errorOrNull}');
+    expect(delegate.currentState.location, '/settings/billing');
+  });
+
+  test('a missing path parameter answers a typed failure', () async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      destinations: <ZfaDestination>[home(), detail()],
+    );
+    addTearDown(delegate.dispose);
+    final result = await delegate.goNamed(
+      'detail',
+      context: ZfaContext.root(),
+    );
+    expect(result.isOk, isFalse);
+    expect(delegate.currentState.location, '/');
+  });
+
+  test('the port stream is broadcast and disposal is idempotent', () async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      destinations: <ZfaDestination>[home()],
+    );
+    expect(delegate.stateStream.isBroadcast, isTrue);
+    await delegate.dispose();
+    await delegate.dispose();
+  });
+});
+''';
