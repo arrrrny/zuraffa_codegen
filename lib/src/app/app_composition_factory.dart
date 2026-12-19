@@ -238,7 +238,7 @@ final class AppCompositionFactory {
                     ..named = true
                     // Spelled out: `strict-raw-types` rejects the bare
                     // `ZfaSyncTransport`, and this is the instantiation the
-                    // raw type means.
+                    // raw type means. `Object?` over `dynamic` (#2515).
                     ..type = refer(
                       'ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>?',
                     ),
