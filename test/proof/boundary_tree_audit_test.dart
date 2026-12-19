@@ -118,6 +118,41 @@ void main() {
       expect(codes(), isNot(contains('ZFA007')));
     });
 
+    test('a concrete method on an abstract kernel class is graded', () {
+      kernelPubspec();
+      write(
+        'lib/src/runtime/service/job_service.dart',
+        'abstract class JobService {\n'
+            '  Future<void> refresh(bool force) async {}\n'
+            '}\n',
+      );
+      final found = codes();
+      expect(found, contains('ZFA006'));
+      expect(found, contains('ZFA007'));
+    });
+
+    test('a base template call stays the contract it defines', () {
+      kernelPubspec();
+      write(
+        'lib/src/runtime/usecase/thing_use_case.dart',
+        'abstract class ZfaThingUseCase {\n'
+            '  Stream<int> call(int input) => const Stream.empty();\n'
+            '}\n',
+      );
+      expect(codes(), isNot(contains('ZFA006')));
+    });
+
+    test('FutureOr is an async boundary, not a value read', () {
+      kernelPubspec();
+      write(
+        'lib/src/runtime/config/lookup_service.dart',
+        'class LookupService {\n'
+            '  FutureOr<String> maybe(String key) => key;\n'
+            '}\n',
+      );
+      expect(codes(), contains('ZFA006'));
+    });
+
     test('kernel providers may sit beside their ports (ZFA002)', () {
       kernelPubspec();
       write(

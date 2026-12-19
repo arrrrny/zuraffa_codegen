@@ -74,6 +74,16 @@ void main() {
       expect(codes(source), isNot(contains('ZFA006')));
     });
 
+    test('still grades a bool parameter on a setter (ZFA007)', () {
+      const source =
+          'class CheckoutService {\n'
+          '  set loading(bool value) {}\n'
+          '}\n';
+      final found = codes(source);
+      expect(found, isNot(contains('ZFA006')));
+      expect(found, contains('ZFA007'));
+    });
+
     test('never reports a static member', () {
       const source =
           'class CheckoutService {\n'

@@ -130,14 +130,20 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
 
     // ZFA006 / ZFA007 — method contracts.
     final contractApplies = isRepository || isService || isUseCase;
-    // On the kernel an abstract declaration IS the framework contract it
-    // defines: a capability port (lib/src/runtime/service/) or a base
-    // template (ZfaUseCase.call is the boundary, execute the hook a subclass
-    // implements). Grading it against the app-side boundary shape grades the
-    // definition of the rule itself (#1183).
-    final kernelContract = kernel && isAbstract;
     for (final member in node.body.members) {
       if (member is! MethodDeclaration) continue;
+      // On the kernel a bodiless declaration IS the framework contract it
+      // defines: a capability port (lib/src/runtime/service/) or a base
+      // template (ZfaUseCase.call is the boundary, execute the hook a subclass
+      // implements). A concrete method on an abstract kernel class is an
+      // implementation, not that declaration, so it stays graded; `call` on a
+      // base template stays the boundary it defines. Grading a contract
+      // against the app-side boundary shape grades the definition of the rule
+      // itself (#1183).
+      final kernelContract =
+          kernel &&
+          isAbstract &&
+          (member.body is EmptyFunctionBody || member.name.lexeme == 'call');
       // A static has no instance boundary and no lifecycle: it is never a
       // trusted-boundary contract nor a behavioral API (#1183).
       if (member.isStatic) continue;
@@ -197,7 +203,16 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
         }
       }
 
-      if ((contractApplies && !valueAccessor) || isStateModel) {
+      // ZFA007 grades the parameter surface, so it takes only the read half of
+      // the ZFA006 accessor exemption: a getter declares no parameter and a
+      // kernel value read's bool is configuration, while a setter takes
+      // exactly one and is where a lifecycle boolean can hide (#1186).
+      final boolParameterExempt =
+          member.isGetter ||
+          (kernel &&
+              !member.isSetter &&
+              _isKernelValueAccessor(returnType, paramList));
+      if ((contractApplies && !boolParameterExempt) || isStateModel) {
         for (final param in paramList) {
           final typeName = _typeString(param.type);
           if (typeName == 'bool') {
@@ -314,9 +329,12 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
   ///
   /// The kernel's services are the contract their generated consumers
   /// implement: a synchronous member that neither returns `Future`/`Stream`
-  /// nor already answers `Result` is a pure read, and a `Result`-answering
-  /// member with no parameters already satisfies the boundary's return half
-  /// with no subject to order `ZfaContext` after. Anything else stays graded.
+  /// (or their `FutureOr` union) nor already answers `Result` is not a
+  /// boundary operation — a value read or an in-process state mutation, such
+  /// as a cache refresh that answers nothing to a caller — and a
+  /// `Result`-answering member with no parameters already satisfies the
+  /// boundary's return half with no subject to order `ZfaContext` after.
+  /// Anything else stays graded.
   bool _isKernelValueAccessor(
     String returnType,
     List<FormalParameter> parameters,
@@ -325,6 +343,8 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
     final isAsync =
         returnType == 'Future' ||
         returnType.startsWith('Future<') ||
+        returnType == 'FutureOr' ||
+        returnType.startsWith('FutureOr<') ||
         returnType == 'Stream' ||
         returnType.startsWith('Stream<');
     if (!isAsync && !answersResult) return true;
