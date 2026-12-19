@@ -9,6 +9,7 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
     required bool inServices,
     required bool inDatasources,
     required bool inProviders,
+    required bool kernel,
     required LineInfo lineInfo,
     required List<BoundaryViolation> out,
   }) {
@@ -76,7 +77,11 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
         ),
       );
     }
-    if (implementsService && !inProviders) {
+    // The kernel's effect-domain layout is durable/ + runtime/, not an app's
+    // domain/data/presentation tree: its concrete providers live beside their
+    // ports, so the v8 data/providers segment describes generated application
+    // code only (#1183).
+    if (implementsService && !inProviders && !kernel) {
       out.add(
         BoundaryViolation(
           rule: BoundaryRule.behavioralAxis,
@@ -125,8 +130,17 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
 
     // ZFA006 / ZFA007 — method contracts.
     final contractApplies = isRepository || isService || isUseCase;
+    // On the kernel an abstract declaration IS the framework contract it
+    // defines: a capability port (lib/src/runtime/service/) or a base
+    // template (ZfaUseCase.call is the boundary, execute the hook a subclass
+    // implements). Grading it against the app-side boundary shape grades the
+    // definition of the rule itself (#1183).
+    final kernelContract = kernel && isAbstract;
     for (final member in node.body.members) {
       if (member is! MethodDeclaration) continue;
+      // A static has no instance boundary and no lifecycle: it is never a
+      // trusted-boundary contract nor a behavioral API (#1183).
+      if (member.isStatic) continue;
       // A member overriding a framework base type's own declaration is not
       // the author's contract to shape: `ZfaUseCase.execute` is defined by
       // zuraffa_core, so grading it as ZFA006 is a false positive (#756).
@@ -138,8 +152,16 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
       final params = member.parameters;
       final paramList = params?.parameters ?? const <FormalParameter>[];
       final returnType = _typeString(member.returnType);
+      // A getter or setter cannot take an extra parameter by construction,
+      // and a pure value read answers no boundary contract. On the kernel the
+      // same holds for a Result-answering operation with no parameters (there
+      // is no subject to order ZfaContext after) (#1183).
+      final valueAccessor =
+          member.isGetter ||
+          member.isSetter ||
+          (kernel && _isKernelValueAccessor(returnType, paramList));
 
-      if (contractApplies) {
+      if (contractApplies && !kernelContract && !valueAccessor) {
         final hasContextLast =
             paramList.isNotEmpty &&
             _typeString(paramList.last.type) == 'ZfaContext';
@@ -175,7 +197,7 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
         }
       }
 
-      if (contractApplies || isStateModel) {
+      if ((contractApplies && !valueAccessor) || isStateModel) {
         for (final param in paramList) {
           final typeName = _typeString(param.type);
           if (typeName == 'bool') {
@@ -286,6 +308,28 @@ extension _BoundaryClassAudit on BoundaryHygieneAuditor {
   /// Whether [node] carries an `@override` annotation.
   bool _isOverride(MethodDeclaration node) =>
       node.metadata.any((annotation) => annotation.name.name == 'override');
+
+  /// Whether a member of a kernel declaration is a value accessor rather
+  /// than a trusted boundary (#1183).
+  ///
+  /// The kernel's services are the contract their generated consumers
+  /// implement: a synchronous member that neither returns `Future`/`Stream`
+  /// nor already answers `Result` is a pure read, and a `Result`-answering
+  /// member with no parameters already satisfies the boundary's return half
+  /// with no subject to order `ZfaContext` after. Anything else stays graded.
+  bool _isKernelValueAccessor(
+    String returnType,
+    List<FormalParameter> parameters,
+  ) {
+    final answersResult = returnType.contains('Result<');
+    final isAsync =
+        returnType == 'Future' ||
+        returnType.startsWith('Future<') ||
+        returnType == 'Stream' ||
+        returnType.startsWith('Stream<');
+    if (!isAsync && !answersResult) return true;
+    return answersResult && parameters.isEmpty;
+  }
 
   /// Whether [node] is a `@ZorphyState` model.
   ///

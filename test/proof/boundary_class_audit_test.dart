@@ -64,6 +64,38 @@ void main() {
     expect(codes(source), isNot(contains('ZFA006')));
   });
 
+  group('ZFA006/ZFA007 value accessors (#1183)', () {
+    test('never reports a getter or setter as a boundary violation', () {
+      const source =
+          'class CheckoutService {\n'
+          '  String get market => "";\n'
+          '  set market(String value) {}\n'
+          '}\n';
+      expect(codes(source), isNot(contains('ZFA006')));
+    });
+
+    test('never reports a static member', () {
+      const source =
+          'class CheckoutService {\n'
+          '  static String normalize(String tag, {bool strict = false}) => tag;\n'
+          '}\n';
+      final found = codes(source);
+      expect(found, isNot(contains('ZFA006')));
+      expect(found, isNot(contains('ZFA007')));
+    });
+
+    test(
+      'still reports a Future-returning instance method without context',
+      () {
+        const source =
+            'class CheckoutService {\n'
+            '  Future<String> fetch(String id) async => id;\n'
+            '}\n';
+        expect(codes(source), contains('ZFA006'));
+      },
+    );
+  });
+
   test('ZFA007 flags a bool parameter on a repository', () {
     const source =
         'class CheckoutRepository {\n'
