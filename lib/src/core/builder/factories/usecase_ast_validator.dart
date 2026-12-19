@@ -151,8 +151,11 @@ final class UseCaseAstValidator {
     }
 
     if (!spec.isDurable) {
+      // A template (streaming / store freshness) owns the execute body, so an
+      // explicit expression is optional there (zuraffa_codegen#1167).
+      final templated = spec.streaming != null || spec.storeFreshness != null;
       final expr = spec.executeExpression?.trim() ?? '';
-      if (expr.isEmpty) {
+      if (expr.isEmpty && !templated) {
         throw ArgumentError.value(
           spec.executeExpression,
           'executeExpression',

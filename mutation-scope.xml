@@ -53,6 +53,7 @@
     <file>lib/src/core/builder/factories/identity_expression_inspector.dart</file>
     <file>lib/src/core/builder/factories/repository_factory.dart</file>
     <file>lib/src/core/builder/factories/usecase_ast_emitter.dart</file>
+    <file>lib/src/core/builder/factories/usecase_ast_templates.dart</file>
     <file>lib/src/core/builder/factories/usecase_ast_validator.dart</file>
     <file>lib/src/core/builder/factories/usecase_emission_spec.dart</file>
     <file>lib/src/core/builder/factories/store_binding_data_source_emitter.dart</file>
@@ -65,6 +66,8 @@
     <file>lib/src/core/builder/factories/route_navigation_adapter.dart</file>
     <file>lib/src/core/builder/factories/service_factory.dart</file>
     <file>lib/src/core/builder/factories/usecase_factory.dart</file>
+    <file>lib/src/core/builder/factories/usecase_template_bodies.dart</file>
+    <file>lib/src/core/builder/factories/usecase_template_specs.dart</file>
     <file>lib/src/core/builder/factories/vpc_factory.dart</file>
     <file>lib/src/core/builder/patterns/common_patterns.dart</file>
     <file>lib/src/core/builder/patterns/form_patterns.dart</file>

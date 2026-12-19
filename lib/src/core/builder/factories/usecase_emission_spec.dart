@@ -5,6 +5,7 @@ import 'package:meta/meta.dart';
 
 import '../../../proof/proof_diagnostic.dart';
 import '../shared/naming.dart';
+import 'usecase_template_specs.dart';
 
 /// Constructor-injected abstract repository or service dependency for a
 /// generated use case.
@@ -89,6 +90,9 @@ final class UseCaseEmissionSpec {
     this.decodeInitialInputExpression,
     this.encodeInitialInputExpression,
     this.decodeFinalOutputExpression,
+    this.streaming,
+    this.durableGuard,
+    this.storeFreshness,
   });
 
   /// The use case's base name; `UseCase` is appended when absent.
@@ -145,6 +149,15 @@ final class UseCaseEmissionSpec {
 
   /// Overrides the default `<outputType>.fromWire(wire, mode: strict)`.
   final String? decodeFinalOutputExpression;
+
+  /// The pooled-stream template, when declared (zuraffa_codegen#1167).
+  final UseCaseStreamingSpec? streaming;
+
+  /// The WAL + idempotency guard template, when declared.
+  final UseCaseDurableGuardSpec? durableGuard;
+
+  /// The store-freshness template, when declared.
+  final UseCaseStoreFreshnessSpec? storeFreshness;
 
   /// Resolved PascalCase use case class name (e.g. `OrderCheckoutUseCase`).
   ///

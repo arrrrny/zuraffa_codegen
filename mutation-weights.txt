@@ -46,9 +46,12 @@ lib/src/core/builder/factories/store_binding_read_emitters.dart 4
 lib/src/core/builder/factories/store_binding_registration_emitters.dart 6
 lib/src/core/builder/factories/store_binding_write_emitters.dart 23
 lib/src/core/builder/factories/usecase_ast_emitter.dart 31
+lib/src/core/builder/factories/usecase_ast_templates.dart 17
 lib/src/core/builder/factories/usecase_ast_validator.dart 89
 lib/src/core/builder/factories/usecase_emission_spec.dart 6
 lib/src/core/builder/factories/usecase_factory.dart 2
+lib/src/core/builder/factories/usecase_template_bodies.dart 17
+lib/src/core/builder/factories/usecase_template_specs.dart 1
 lib/src/core/builder/factories/vpc_factory.dart 3
 lib/src/core/builder/patterns/common_patterns.dart 4
 lib/src/core/builder/patterns/form_patterns.dart 1

@@ -13,8 +13,11 @@ import 'package:code_builder/code_builder.dart';
 import '../../errors/zfa_misuse_error.dart';
 import '../patterns/usecase_patterns.dart';
 import '../shared/naming.dart';
+import '../shared/spec_library.dart';
 import 'durable_specs.dart';
 import 'durable_usecase_factory.dart';
+import 'usecase_template_bodies.dart' as template_bodies;
+import 'usecase_template_specs.dart';
 
 export 'durable_specs.dart'
     show
@@ -31,6 +34,15 @@ export 'usecase_emission_spec.dart'
         UseCaseDependencySpec,
         UseCaseEmissionException,
         UseCaseEmissionSpec;
+export 'usecase_template_specs.dart'
+    show
+        UseCaseBackpressure,
+        UseCaseBackpressureFactory,
+        UseCaseDurableGuardSpec,
+        UseCaseReplayPolicy,
+        UseCaseReplayPolicyName,
+        UseCaseStoreFreshnessSpec,
+        UseCaseStreamingSpec;
 
 abstract final class UseCaseFactory {
   /// A `class <Name> extends <Base>` with an `execute` override.
@@ -51,7 +63,27 @@ abstract final class UseCaseFactory {
     required List<String> dependencies,
     List<DurablePhase> phases = const <DurablePhase>[],
     Map<String, String> typeImports = const <String, String>{},
+    UseCaseStreamingSpec? streaming,
+    UseCaseStoreFreshnessSpec? storeFreshness,
   }) {
+    if (streaming != null && storeFreshness != null) {
+      throw ZfaMisuseError(
+        'a use case declares both "streaming" and "storeFreshness"',
+        fixHint: 'declare one template per use case',
+      );
+    }
+    final storeField = storeFreshness == null
+        ? null
+        : dependencyFieldName('ZfaStore');
+    // A declared `ZfaStore` dependency already emits the field and its
+    // constructor parameter; injecting it again would declare `_zfaStore`
+    // twice and the generated class would not compile
+    // (zuraffa_codegen#1171).
+    final injectStore =
+        storeField != null &&
+        !dependencies.any(
+          (dependency) => dependencyFieldName(dependency) == storeField,
+        );
     final fields = <Field>[
       for (final dependency in dependencies)
         Field(
@@ -59,6 +91,13 @@ abstract final class UseCaseFactory {
             ..name = dependencyFieldName(dependency)
             ..modifier = FieldModifier.final$
             ..type = refer(dependency, typeImports[dependency]),
+        ),
+      if (injectStore)
+        Field(
+          (f) => f
+            ..name = storeField
+            ..modifier = FieldModifier.final$
+            ..type = refer('ZfaStore', SpecUrls.zuraffaCore),
         ),
     ];
     final constructor = Constructor(
@@ -70,15 +109,24 @@ abstract final class UseCaseFactory {
                 ..name = dependencyFieldName(dependency)
                 ..toThis = true,
             ),
+          if (injectStore)
+            Parameter(
+              (p) => p
+                ..name = storeField
+                ..toThis = true,
+            ),
         ]),
     );
     final execute = _execute(
+      name,
       outputType,
       intentType,
       kind,
       dependencies,
       phases,
       typeImports,
+      streaming: streaming,
+      storeFreshness: storeFreshness,
     );
     final methods = <Method>[execute];
     return Class(
@@ -133,6 +181,7 @@ abstract final class UseCaseFactory {
     required List<DurablePhase> phases,
     DurableInvocation? retryPolicy,
     Map<String, String> typeImports = const <String, String>{},
+    UseCaseDurableGuardSpec? durableGuard,
   }) => DurableUseCaseFactory.durableUseCase(
     name: name,
     inputType: inputType,
@@ -143,25 +192,43 @@ abstract final class UseCaseFactory {
     phases: phases,
     retryPolicy: retryPolicy,
     typeImports: typeImports,
+    durableGuard: durableGuard,
   );
 
   static Method _execute(
+    String name,
     String outputType,
     String intentType,
     UseCaseKind kind,
     List<String> dependencies,
     List<DurablePhase> phases,
-    Map<String, String> typeImports,
-  ) {
+    Map<String, String> typeImports, {
+    UseCaseStreamingSpec? streaming,
+    UseCaseStoreFreshnessSpec? storeFreshness,
+  }) {
     final signature = UseCasePatterns.executeMethod(
       outputType,
       intentType,
       kind,
       typeImports: typeImports,
     );
-    final body = phases.isEmpty
-        ? _stubBody(intentType, dependencies)
-        : _wiredBody(kind, dependencies, _singlePhase(phases));
+    final body = switch ((streaming, storeFreshness)) {
+      (final UseCaseStreamingSpec spec, _) => _streamingBody(
+        name,
+        outputType,
+        kind,
+        dependencies,
+        spec,
+      ),
+      (_, final UseCaseStoreFreshnessSpec spec) => _storeFreshnessBody(
+        outputType,
+        kind,
+        dependencies,
+        spec,
+      ),
+      _ when phases.isEmpty => _stubBody(intentType, dependencies),
+      _ => _wiredBody(kind, dependencies, _singlePhase(phases)),
+    };
     return Method(
       (b) => b
         ..name = signature.name
@@ -280,5 +347,77 @@ abstract final class UseCaseFactory {
       '  final outcome = await $call;',
       '  return outcome.fold((value) => value, (failure) => throw failure);',
     ].join('\n');
+  }
+
+  /// The pooled-stream body (zuraffa_codegen#1167).
+  ///
+  /// One [ZfaPool] bounds the per-item fan-out, the source stream is piped
+  /// through the declared [StreamBackpressurePolicy], and every item runs on a
+  /// child context inside a pool slot. A per-item timeout is applied to the
+  /// item call: the locked kernel's [ZfaContext.child] takes no `deadline`
+  /// parameter, so the deadline is expressed on the future instead.
+  static String _streamingBody(
+    String name,
+    String outputType,
+    UseCaseKind kind,
+    List<String> dependencies,
+    UseCaseStreamingSpec spec,
+  ) {
+    if (kind != UseCaseKind.watch) {
+      throw ZfaMisuseError(
+        'streaming needs the reactive archetype, but kind is "${kind.name}"',
+        fixHint: 'declare "kind": "watch"',
+      );
+    }
+    _requireServiceField(dependencies, spec.serviceField, 'streaming');
+    return template_bodies.streamingExecuteBody(
+      className: name,
+      outputType: outputType,
+      serviceField: spec.serviceField,
+      spec: spec,
+    );
+  }
+
+  /// The store-freshness body (zuraffa_codegen#1167).
+  ///
+  /// A cached row younger than the freshness window is returned without
+  /// touching the port; otherwise the port refreshes it and the result is
+  /// committed back into [ZfaStore] as a patch (an upsert when no row exists).
+  static String _storeFreshnessBody(
+    String outputType,
+    UseCaseKind kind,
+    List<String> dependencies,
+    UseCaseStoreFreshnessSpec spec,
+  ) {
+    if (kind != UseCaseKind.use) {
+      throw ZfaMisuseError(
+        'storeFreshness needs the async archetype, but kind is '
+        '"${kind.name}"',
+        fixHint: 'declare "kind": "use"',
+      );
+    }
+    _requireServiceField(dependencies, spec.serviceField, 'storeFreshness');
+    return template_bodies.storeFreshnessExecuteBody(
+      outputType: outputType,
+      serviceField: spec.serviceField,
+      storeField: dependencyFieldName('ZfaStore'),
+      spec: spec,
+    );
+  }
+
+  /// Refuses a template field the class does not inject.
+  static void _requireServiceField(
+    List<String> dependencies,
+    String field,
+    String template,
+  ) {
+    final derived = {for (final dep in dependencies) dependencyFieldName(dep)};
+    if (derived.contains(field)) return;
+    throw ZfaMisuseError(
+      '$template calls "$field", which names no injected dependency',
+      fixHint: derived.isEmpty
+          ? 'declare the dependency in "dependencies"'
+          : 'name one of ${derived.join(', ')} in "serviceField"',
+    );
   }
 }
