@@ -2,9 +2,11 @@
 # unattended.
 #
 # The backlog (`mutation-scope-exempt.txt`) is a to-do list of hand-written
-# sources the sweep does not grade yet. `scripts/mutation_ratchet.sh` promotes
-# the cheapest measured batch into `mutation-scope.xml`, sweeps only that batch,
-# and lowers `mutationBacklogBudget` when it comes back clean.
+# sources the sweep does not grade yet. `zmutation_gate ratchet` — the fleet's one
+# gate, `zuraffa_mutation_gate` — promotes the cheapest measured batch into
+# `mutation-scope.xml`, sweeps only that batch, and lowers
+# `mutationBacklogBudget` when it comes back clean. This repo names its own
+# layout to that command instead of keeping a copy of it.
 #
 # On a clean batch the job pushes a branch and opens a PR — never straight to
 # master, because a promotion is a coverage claim and coverage claims get a diff.
@@ -111,7 +113,11 @@ jobs:
         id: batch
         if: steps.gate.outputs.blocked == ''
         continue-on-error: true
-        run: scripts/mutation_ratchet.sh --budget "$BUDGET" --max-files "$MAX_FILES"
+        run: |
+          dart run zuraffa_mutation_gate:zmutation_gate ratchet \
+            --registry mutation-scope-exempt.txt \
+            --inventory test/release/mutation_scope_inventory_test.dart \
+            --budget "$BUDGET" --max-files "$MAX_FILES"
 
       # Survivors: report them, change nothing. A batch that cannot land is a
       # finding about the tests, not a reason to weaken the scope.

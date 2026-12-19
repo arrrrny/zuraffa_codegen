@@ -241,7 +241,7 @@ promote() {
     {
         echo 'chore(mutation): ratchet the backlog down by one measured batch'
         echo
-        echo "Promoted by scripts/mutation_ratchet.sh (budget $BUDGET mutants,"
+        echo "Promoted by zmutation_gate ratchet (budget $BUDGET mutants,"
         echo "$MAX_FILES files). Every promoted file is now graded by the sweep,"
         echo 'and mutationBacklogBudget was lowered to the new entry count in the'
         echo 'same commit, so the backlog cannot grow back.'
