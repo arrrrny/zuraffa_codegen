@@ -103,12 +103,12 @@ void main() {
         );
         expect(
           content,
-          contains('onPause: () => subscription?.pause()'),
+          contains('onPause: () => subscription.pause()'),
           reason: '$transport patches must forward pause to the delegate',
         );
         expect(
           content,
-          contains('onResume: () => subscription?.resume()'),
+          contains('onResume: () => subscription.resume()'),
           reason: '$transport patches must forward resume to the delegate',
         );
         expect(
@@ -228,14 +228,10 @@ final class IsolateZfaLinkAdapter<T> implements core.ZfaLink<T> {
     if (_context.abortFailure != null) {
       return Stream<ZorphyPatch<T>>.empty();
     }
-    StreamSubscription<ZorphyPatch<T>>? subscription;
+    late final StreamSubscription<ZorphyPatch<T>> subscription;
     late final StreamController<ZorphyPatch<T>> controller;
     void stop() {
-      final current = subscription;
-      subscription = null;
-      if (current != null) {
-        unawaited(current.cancel());
-      }
+      unawaited(subscription.cancel());
       unawaited(controller.close());
     }
 
@@ -254,13 +250,9 @@ final class IsolateZfaLinkAdapter<T> implements core.ZfaLink<T> {
         );
         unawaited(_context.cancellation.onCancel.whenComplete(stop));
       },
-      onPause: () => subscription?.pause(),
-      onResume: () => subscription?.resume(),
-      onCancel: () {
-        final current = subscription;
-        subscription = null;
-        return current?.cancel();
-      },
+      onPause: () => subscription.pause(),
+      onResume: () => subscription.resume(),
+      onCancel: () => subscription.cancel(),
     );
     return controller.stream;
   }
@@ -317,14 +309,10 @@ final class SocketZfaLinkAdapter<T> implements core.ZfaLink<T> {
     if (_context.abortFailure != null) {
       return Stream<ZorphyPatch<T>>.empty();
     }
-    StreamSubscription<ZorphyPatch<T>>? subscription;
+    late final StreamSubscription<ZorphyPatch<T>> subscription;
     late final StreamController<ZorphyPatch<T>> controller;
     void stop() {
-      final current = subscription;
-      subscription = null;
-      if (current != null) {
-        unawaited(current.cancel());
-      }
+      unawaited(subscription.cancel());
       unawaited(controller.close());
     }
 
@@ -343,13 +331,9 @@ final class SocketZfaLinkAdapter<T> implements core.ZfaLink<T> {
         );
         unawaited(_context.cancellation.onCancel.whenComplete(stop));
       },
-      onPause: () => subscription?.pause(),
-      onResume: () => subscription?.resume(),
-      onCancel: () {
-        final current = subscription;
-        subscription = null;
-        return current?.cancel();
-      },
+      onPause: () => subscription.pause(),
+      onResume: () => subscription.resume(),
+      onCancel: () => subscription.cancel(),
     );
     return controller.stream;
   }
