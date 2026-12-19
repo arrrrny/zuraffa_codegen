@@ -11,8 +11,10 @@
 #
 # The verdict is posted as a PR comment whenever a PR is in context
 # (`GH_TOKEN` plus a pull request number in `GITHUB_EVENT_PATH`). A red verdict
-# fails this script unless the PR body carries an explicit `test-after` waiver
-# line (a repo-wide rule, not a per-file exemption).
+# fails this script unless the PR body carries an explicit
+# `test-after waiver: <reason>` line AND the audit actually produced a verdict
+# (a repo-wide rule, not a per-file exemption): a waiver excuses a red verdict,
+# never a missing one, so a crash of the audit itself stays a failure.
 set -uo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -50,8 +52,12 @@ fi
 waived=0
 if [ -n "$pr" ]; then
   body="$(gh pr view "$pr" --json body --jq .body 2>/dev/null || true)"
-  if printf '%s' "$body" | grep -qi 'test-after'; then
-    waived=1
+  if printf '%s' "$body" | grep -qE '^[[:space:]]*test-after waiver:'; then
+    # Only waive a verdict the audit actually produced: the evidence line is
+    # printed on PASS and on FAIL, and absent when the audit crashed.
+    if grep -q 'zfa tdd verify --branch:' "$log"; then
+      waived=1
+    fi
   fi
 fi
 

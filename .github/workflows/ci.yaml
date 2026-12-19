@@ -100,8 +100,10 @@ jobs:
       - name: Proof check
         run: |
           set -euo pipefail
-          dart run bin/zfa.dart proof check --json > proof-report.json
-          cat proof-report.json
+          rc=0
+          dart run bin/zfa.dart proof check --json > proof-report.json || rc=$?
+          cat proof-report.json || true
+          if [ "$rc" -ne 0 ]; then exit "$rc"; fi
           jq -e '.exitCode == 0' proof-report.json
 
   tdd-verify:
