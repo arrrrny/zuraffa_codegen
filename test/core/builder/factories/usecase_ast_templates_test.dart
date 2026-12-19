@@ -56,8 +56,31 @@ void main() {
       );
 
       expect(out, contains("import 'package:zuraffa_core/durable.dart';"));
+      expect(out, contains('extends ZfaUseCase<HydratePriceIntent, Price>'));
       expect(out, contains('_zfaStore.read<Price>(Price.descriptor, key)'));
       expect(out, contains('_zfaStore.patch<Price>('));
+    });
+
+    test('a padded dependency type still resolves the store', () {
+      final out = emitter.emit(
+        UseCaseEmissionSpec(
+          name: 'HydratePrice',
+          inputType: 'HydratePriceIntent',
+          outputType: 'Price',
+          dependencies: const [
+            UseCaseDependencySpec(type: 'PricePort', name: '_pricePort'),
+            UseCaseDependencySpec(type: ' ZfaStore ', name: '_store'),
+          ],
+          storeFreshness: const UseCaseStoreFreshnessSpec(
+            serviceField: '_pricePort',
+            portMethod: 'fetch',
+            keyExpression: 'intent.listingId',
+            freshnessWindow: Duration(minutes: 5),
+          ),
+        ),
+      );
+
+      expect(out, contains('_store.read<Price>(Price.descriptor, key)'));
     });
 
     test('store freshness without a ZfaStore dependency is refused', () {
@@ -111,14 +134,22 @@ void main() {
           ],
           durableGuard: const UseCaseDurableGuardSpec(
             replayPolicy: UseCaseReplayPolicy.safe,
+            idempotencyKeyTemplate: "runtime.idempotencyKey('verify')",
           ),
         ),
       );
 
       expect(out, contains('_wal.appendWire('));
+      expect(out, contains("intentName: 'VerifyReceiptIntent'"));
+      expect(out, contains('replaySafe: true'));
       expect(out, contains('_idempotency.executeOnce<Receipt>('));
+      expect(out, contains("requestId: runtime.idempotencyKey('verify')"));
       expect(out, contains('ZfaReplayPolicy.safe'));
       expect(out, contains('_wal.markCommitted(journal.recordId)'));
+      expect(
+        out,
+        contains('outcome.isOk || !(outcome.errorOrNull?.isRetryable ?? true)'),
+      );
     });
   });
 }
