@@ -132,6 +132,12 @@ class User {
       final once = AstModifier.addMethod(source, 'Foo', 'void m() {}');
       expect(AstModifier.addMethod(once, 'Foo', 'void m() {}'), once);
     });
+
+    test('does not double the space before a shorthand body', () {
+      const source = 'class Foo ;\n';
+      final out = AstModifier.addMethod(source, 'Foo', 'void m() {}');
+      expect(out, 'class Foo {\n  void m() {}\n}\n');
+    });
   });
 
   group('AstModifier.addMethod member identity', () {
@@ -215,6 +221,22 @@ class User {
       expect(
         AstModifier.addExport(source, "export 'c.dart';"),
         "export 'a.dart';\nexport 'b.dart';\nexport 'c.dart';\n",
+      );
+    });
+
+    test('addImport keeps CRLF line endings intact', () {
+      const source = "import 'a.dart';\r\n";
+      expect(
+        AstModifier.addImport(source, "import 'b.dart';"),
+        "import 'a.dart';\r\nimport 'b.dart';\r\n",
+      );
+    });
+
+    test('addExport keeps CRLF line endings intact', () {
+      const source = "export 'a.dart';\r\n";
+      expect(
+        AstModifier.addExport(source, "export 'b.dart';"),
+        "export 'a.dart';\r\nexport 'b.dart';\r\n",
       );
     });
   });

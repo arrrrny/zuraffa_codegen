@@ -63,8 +63,9 @@ abstract final class AstModifier {
     // Splicing before it yields `class Foo\n  void m() {}\n;`, which is not
     // valid Dart, so the shorthand body is converted to a block body instead.
     final semicolon = body.offset;
-    return '${source.substring(0, semicolon)} {\n$member\n}'
-        '${source.substring(semicolon + 1)}';
+    final head = source.substring(0, semicolon);
+    final sep = head.endsWith(' ') || head.endsWith('\t') ? '' : ' ';
+    return '$head$sep{\n$member\n}${source.substring(semicolon + 1)}';
   }
 
   // --- internals -------------------------------------------------------------
@@ -76,12 +77,27 @@ abstract final class AstModifier {
 
   /// Splices [directive] at [offset] with exactly the line breaks it needs:
   /// none before it at the start of the file, one after it, and never a second
-  /// one where the surrounding text already ends a line.
+  /// one where the surrounding text already ends a line. The breaks follow the
+  /// file's own ending style, so a CRLF file stays CRLF.
   static String _insertDirective(String source, int offset, String directive) {
     final at = offset.clamp(0, source.length);
-    final leading = at > 0 && source[at - 1] != '\n' ? '\n' : '';
-    final trailing = at < source.length && source[at] == '\n' ? '' : '\n';
+    final lineBreak = _lineBreakNear(source, at);
+    final leading = at > 0 && source[at - 1] != '\n' ? lineBreak : '';
+    final trailing =
+        at < source.length && (source[at] == '\n' || source[at] == '\r')
+        ? ''
+        : lineBreak;
     return _insert(source, at, '$leading$directive$trailing');
+  }
+
+  /// The line-ending style in use at [at]: CRLF when the nearest line break is
+  /// CRLF, LF otherwise.
+  static String _lineBreakNear(String source, int at) {
+    if (at < source.length && source[at] == '\r') return '\r\n';
+    if (at <= 0) return '\n';
+    final previous = source.lastIndexOf('\n', at - 1);
+    if (previous > 0 && source[previous - 1] == '\r') return '\r\n';
+    return '\n';
   }
 
   // The import offset never crosses an export or part directive: it anchors at
