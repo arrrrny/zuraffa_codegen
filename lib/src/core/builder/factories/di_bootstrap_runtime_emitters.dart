@@ -79,6 +79,7 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
         '    // Isolated: one failing adapter must not skip the rest.\n'
         '  }\n'
         '}\n'
+        'taskRunner.dispose();\n'
         'await _closeStorage();',
       );
   });

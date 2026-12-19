@@ -403,6 +403,7 @@ void main() {
               r'\} on Object \{\s+'
               r'// Isolated: one failing adapter must not skip the rest\.\s+'
               r'\}\s+\}\s+'
+              r'taskRunner\.dispose\(\);\s+'
               r'await _closeStorage\(\);',
             ),
           ),
@@ -1243,6 +1244,7 @@ final class ZuraffaBootstrap {
         // Isolated: one failing adapter must not skip the rest.
       }
     }
+    taskRunner.dispose();
     await _closeStorage();
   }
 }
