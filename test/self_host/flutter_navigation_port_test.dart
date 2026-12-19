@@ -84,6 +84,16 @@ void main() {
       );
     });
 
+    test('the tab index is re-derived from the redirected state', () {
+      final source = emit();
+      expect(
+        source,
+        contains(
+          '_currentTab = _tabIndexFor(redirected) ?? match.tabIndex ?? 0;',
+        ),
+      );
+    });
+
     test('re-checks disposal after every awaited redirect', () {
       final source = emit();
       expect(

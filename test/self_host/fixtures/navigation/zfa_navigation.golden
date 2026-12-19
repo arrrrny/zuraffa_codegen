@@ -498,7 +498,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
       }
       final shell = _shellOf(redirected);
       if (shell != null) {
-        _currentTab = match.tabIndex ?? 0;
+        _currentTab = _tabIndexFor(redirected) ?? match.tabIndex ?? 0;
         final existing = _stack.indexWhere((state) => _shellOf(state) == shell);
         if (existing >= 0) {
           // A tab shell is a singleton: its per-tab navigators and tab
@@ -747,16 +747,22 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
 
   Future<void> _selectTabGuarded(ZfaDestination destination, int index) async {
     final tab = destination.tabs[index];
-    final query = currentState.queryParameters.isEmpty
-        ? ''
-        : '?${Uri(queryParameters: currentState.queryParameters).query}';
-    final redirected = await _redirect(_resolve('${tab.path}$query'));
-    if (_disposed) {
-      return;
+    final rawQuery = Uri.parse(currentState.location).query;
+    final query = rawQuery.isEmpty ? '' : '?$rawQuery';
+    final previous = _stack.last;
+    try {
+      final redirected = await _redirect(_resolve('${tab.path}$query'));
+      if (_disposed || !identical(_stack.last, previous)) {
+        return;
+      }
+      _currentTab = _tabIndexFor(redirected) ?? index;
+      _stack[_stack.length - 1] = redirected;
+      _notify();
+    } catch (error, stackTrace) {
+      if (!_states.isClosed) {
+        _states.addError(error, stackTrace);
+      }
     }
-    _currentTab = _tabIndexFor(redirected) ?? index;
-    _stack[_stack.length - 1] = redirected;
-    _notify();
   }
 
   int? _tabIndexFor(ZfaRouteState state) {
@@ -778,11 +784,12 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     if (values != null) {
       return _withMatch(currentState.location, tab.path, values);
     }
+    final query = Uri.parse(currentState.location).query;
     return _withMatch(
-      tab.path,
+      query.isEmpty ? tab.path : '${tab.path}?$query',
       tab.path,
       currentState.pathParameters,
-    ).copyWith(queryParameters: currentState.queryParameters);
+    );
   }
 
   @override

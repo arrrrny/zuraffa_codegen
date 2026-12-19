@@ -75,9 +75,18 @@ void main() {
       );
     });
 
-    test('the tab-shell members run the guard and keep the query', () {
+    test('the tab-shell members run the guard against the raw query', () {
       final source = emit();
-      expect(source, contains('currentState.queryParameters'));
+      expect(
+        source,
+        contains('final rawQuery = Uri.parse(currentState.location).query;'),
+      );
+      expect(source, contains('final previous = _stack.last;'));
+      expect(
+        source,
+        contains('if (_disposed || !identical(_stack.last, previous)) {'),
+      );
+      expect(source, contains('_states.addError(error, stackTrace);'));
       expect(
         source,
         contains('_currentTab = _tabIndexFor(redirected) ?? index;'),
@@ -88,6 +97,12 @@ void main() {
       );
       expect(source, contains('Future<void> _selectTabGuarded('));
       expect(source, contains('int? _tabIndexFor(ZfaRouteState state)'));
+      expect(
+        source,
+        isNot(
+          contains('.copyWith(queryParameters: currentState.queryParameters)'),
+        ),
+      );
     });
 
     test('parses clean', () {

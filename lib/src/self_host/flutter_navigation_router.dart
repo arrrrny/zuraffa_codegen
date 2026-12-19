@@ -407,8 +407,6 @@ Class _resolvedMatchClass() => Class(
     ]),
 );
 
-/// `ZfaTabShellNavigator`.
-
 /// The tab-shell members of [ZfaRouterDelegate]: the guarded tab switch and
 /// the per-branch state resolution.
 List<Method> tabShellMethods() => <Method>[
@@ -422,16 +420,22 @@ List<Method> tabShellMethods() => <Method>[
     async: true,
     body: const Code(
       'final tab = destination.tabs[index];\n'
-      'final query = currentState.queryParameters.isEmpty\n'
-      "    ? ''\n"
-      '    : \'?\${Uri(queryParameters: currentState.queryParameters).query}\';\n'
-      'final redirected = await _redirect(_resolve(\'\${tab.path}\$query\'));\n'
-      'if (_disposed) {\n'
-      '  return;\n'
-      '}\n'
-      '_currentTab = _tabIndexFor(redirected) ?? index;\n'
-      '_stack[_stack.length - 1] = redirected;\n'
-      '_notify();',
+      'final rawQuery = Uri.parse(currentState.location).query;\n'
+      "final query = rawQuery.isEmpty ? '' : '?\$rawQuery';\n"
+      'final previous = _stack.last;\n'
+      'try {\n'
+      "  final redirected = await _redirect(_resolve('\${tab.path}\$query'));\n"
+      '  if (_disposed || !identical(_stack.last, previous)) {\n'
+      '    return;\n'
+      '  }\n'
+      '  _currentTab = _tabIndexFor(redirected) ?? index;\n'
+      '  _stack[_stack.length - 1] = redirected;\n'
+      '  _notify();\n'
+      '} catch (error, stackTrace) {\n'
+      '  if (!_states.isClosed) {\n'
+      '    _states.addError(error, stackTrace);\n'
+      '  }\n'
+      '}',
     ),
   ),
   navMethod(
@@ -460,8 +464,12 @@ List<Method> tabShellMethods() => <Method>[
       'if (values != null) {\n'
       '  return _withMatch(currentState.location, tab.path, values);\n'
       '}\n'
-      'return _withMatch(tab.path, tab.path, currentState.pathParameters)\n'
-      '    .copyWith(queryParameters: currentState.queryParameters);',
+      'final query = Uri.parse(currentState.location).query;\n'
+      'return _withMatch(\n'
+      "  query.isEmpty ? tab.path : '\${tab.path}?\$query',\n"
+      '  tab.path,\n'
+      '  currentState.pathParameters,\n'
+      ');',
     ),
   ),
 ];

@@ -155,7 +155,7 @@ List<Method> navigationPortMethods() {
         '  }\n'
         '  final shell = _shellOf(redirected);\n'
         '  if (shell != null) {\n'
-        '    _currentTab = match.tabIndex ?? 0;\n'
+        '    _currentTab = _tabIndexFor(redirected) ?? match.tabIndex ?? 0;\n'
         '    final existing = _stack.indexWhere((state) => _shellOf(state) == shell);\n'
         '    if (existing >= 0) {\n'
         '      // A tab shell is a singleton: its per-tab navigators and tab\n'
