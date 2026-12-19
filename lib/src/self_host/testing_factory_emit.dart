@@ -282,47 +282,63 @@ extension TestingFactoryEmit on TestingFactory {
           '/// relies on: `route` and `path` are absolute, `storeTypes` /\n'
           '/// `intents` / `streams` are lists of unique non-empty names, `ui`\n'
           '/// is a bool, and a tree is answered only when a hook is attached\n'
-          '/// and carries either the rendered tree or a structured failure.',
+          '/// and carries either the rendered tree or a structured failure.\n'
+          '///\n'
+          '/// An incoherent answer fails with the kernel\'s typed\n'
+          '/// [AppFailure], never a raw exception.',
         )
         ..body = const Code(
           "final route = describe['route'];\n"
           "if (route is! String || !route.startsWith('/')) {\n"
-          "  throw StateError('X-Ray describe.route is not an absolute path: \$route');\n"
+          "  throw _xrayIncoherent('X-Ray describe.route is not an absolute path: \$route');\n"
           '}\n'
           "final path = describe['path'];\n"
           "if (path is! String || !path.startsWith('/')) {\n"
-          "  throw StateError('X-Ray describe.path is not an absolute path: \$path');\n"
+          "  throw _xrayIncoherent('X-Ray describe.path is not an absolute path: \$path');\n"
           '}\n'
           "for (final field in const <String>['storeTypes', 'intents', 'streams']) {\n"
           '  final value = describe[field];\n'
           '  if (value is! List) {\n'
-          "    throw StateError('X-Ray describe.\$field is not a list: \$value');\n"
+          "    throw _xrayIncoherent('X-Ray describe.\$field is not a list: \$value');\n"
           '  }\n'
           '  final seen = <Object?>{};\n'
           '  for (final name in value) {\n'
           '    if (name is! String || name.isEmpty) {\n'
-          "      throw StateError('X-Ray describe.\$field carries a non-name: \$name');\n"
+          "      throw _xrayIncoherent('X-Ray describe.\$field carries a non-name: \$name');\n"
           '    }\n'
           '    if (!seen.add(name)) {\n'
-          "      throw StateError('X-Ray describe.\$field repeats \"\$name\"');\n"
+          "      throw _xrayIncoherent('X-Ray describe.\$field repeats \"\$name\"');\n"
           '    }\n'
           '  }\n'
           '}\n'
           "final ui = describe['ui'];\n"
           'if (ui is! bool) {\n'
-          "  throw StateError('X-Ray describe.ui is not a bool: \$ui');\n"
+          "  throw _xrayIncoherent('X-Ray describe.ui is not a bool: \$ui');\n"
           '}\n'
           'if (tree == null) {\n'
           '  return;\n'
           '}\n'
           'if (!ui) {\n'
-          "  throw StateError('X-Ray tree was answered while describe.ui is false');\n"
+          "  throw _xrayIncoherent('X-Ray tree was answered while describe.ui is false');\n"
           '}\n'
           "if (tree['tree'] is! Map && tree['failure'] is! Map) {\n"
-          '  throw StateError(\n'
+          '  throw _xrayIncoherent(\n'
           "    'X-Ray tree answer carries neither a tree nor a failure: \$tree',\n"
           '  );\n'
           '}',
+        ),
+    ),
+    Method(
+      (m) => m
+        ..name = '_xrayIncoherent'
+        ..returns = refer('AppFailure')
+        ..requiredParameters.add(_matcherParam('message', 'String'))
+        ..body = const Code(
+          'return AppFailure.boundaryViolation(\n'
+          '  message: message,\n'
+          '  violations: const [],\n'
+          "  code: 'xray.describe.incoherent',\n"
+          ');',
         ),
     ),
     Method(

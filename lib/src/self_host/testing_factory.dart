@@ -121,10 +121,12 @@ const List<String> _barrelTargets = <String>[
 /// and lease stealer are runtime ports on every kernel.
 List<String> _kernelImports(TestingArtifact artifact, String coreVersion) {
   if (artifact == TestingArtifact.barrel) return const <String>[];
-  // The X-Ray helpers are dependency-free on purpose: the testing barrel never
-  // imports `package:test`, and the JSON vocabulary they match is the app's
-  // own generated X-Ray client, not a kernel type.
-  if (artifact == TestingArtifact.xrayMatchers) return const <String>[];
+  // The X-Ray helpers never import `package:test` (a test-only package is not
+  // a dependency of the facade's lib/), but their assertion helper answers the
+  // kernel's typed `AppFailure`, so the runtime barrel is the one import.
+  if (artifact == TestingArtifact.xrayMatchers) {
+    return const <String>[kernelRuntimeBarrelUrl];
+  }
   final referencesProofMachinery = switch (artifact) {
     TestingArtifact.zfaProofHarness ||
     TestingArtifact.refreshCycleProof ||
