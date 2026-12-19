@@ -632,8 +632,24 @@ final class ClockSchedulerProvider implements SchedulerService {
     fire();
   }
 
+  /// Ticks once per [period], starting after the first one.
+  ///
+  /// A non-positive [period] is rejected synchronously: the
+  /// `async*` body would otherwise sleep zero and yield without
+  /// bound, a tight loop that never suspends.
   @override
-  Stream<DateTime> tick(Duration period) async* {
+  Stream<DateTime> tick(Duration period) {
+    if (period <= Duration.zero) {
+      throw ArgumentError.value(
+        period,
+        'period',
+        'must be greater than Duration.zero',
+      );
+    }
+    return _tick(period);
+  }
+
+  Stream<DateTime> _tick(Duration period) async* {
     while (true) {
       await _clock.sleep(period);
       yield _clock.now();
@@ -857,10 +873,19 @@ import 'package:zuraffa_core/zuraffa_core.dart';
 /// manifest's capability list.
 final class ProcessIdempotencyOwnerProvider implements IdempotencyOwnerService {
   ProcessIdempotencyOwnerProvider({String? ownerId})
-    : ownerId = ownerId ?? '${Platform.localHostname}-$pid-${_bootId()}';
+    : ownerId = ownerId ?? '${Platform.localHostname}-$pid-$_cachedBootId';
 
   @override
   final String ownerId;
+
+  /// The boot identity, resolved at most once per isolate.
+  ///
+  /// The kernel boot id cannot change while the process lives,
+  /// so a lazy static final caches it: the first instantiation
+  /// pays the (on macOS a blocking `sysctl`) read, and every
+  /// later one is a field read. Static state is per-isolate, so
+  /// two isolates of one process resolve independently.
+  static final String _cachedBootId = _bootId();
 
   /// The ONE per-isolate identity for a host whose kernel boot
   /// id is unreadable.
@@ -1342,6 +1367,26 @@ Future<void> main() async {
   final cancelled = subscription.cancel();
   clock.advance(const Duration(minutes: 1));
   await cancelled;
+
+  // #1198: a non-positive period is rejected SYNCHRONOUSLY, at call time,
+  // before the returned stream is ever listened to (a zero period would
+  // otherwise spin the generator forever).
+  for (final bad in <Duration>[
+    Duration.zero,
+    const Duration(milliseconds: -1),
+  ]) {
+    Object? error;
+    try {
+      scheduler.tick(bad);
+    } catch (caught) {
+      error = caught;
+    }
+    if (error is! ArgumentError) {
+      throw StateError(
+        'tick($bad) did not throw ArgumentError synchronously: $error',
+      );
+    }
+  }
 
   final memory = InMemoryKeyValueStoreProvider();
   final memorySignal = memory.watch('k');

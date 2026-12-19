@@ -149,6 +149,23 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
         ),
         Field(
           (f) => f
+            ..name = '_cachedBootId'
+            ..modifier = FieldModifier.final$
+            ..static = true
+            ..type = refer('String')
+            ..docs.addAll([
+              '/// The boot identity, resolved at most once per isolate.',
+              '///',
+              '/// The kernel boot id cannot change while the process lives,',
+              '/// so a lazy static final caches it: the first instantiation',
+              '/// pays the (on macOS a blocking `sysctl`) read, and every',
+              '/// later one is a field read. Static state is per-isolate, so',
+              '/// two isolates of one process resolve independently.',
+            ])
+            ..assignment = Code('_bootId()'),
+        ),
+        Field(
+          (f) => f
             ..name = '_fallbackBootId'
             ..modifier = FieldModifier.final$
             ..static = true
@@ -182,7 +199,7 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
             )
             ..initializers.add(
               Code(
-                "ownerId = ownerId ?? '\${Platform.localHostname}-\$pid-\${_bootId()}'",
+                "ownerId = ownerId ?? '\${Platform.localHostname}-\$pid-\$_cachedBootId'",
               ),
             ),
         ),
@@ -394,12 +411,30 @@ extension CapabilityClockIdentityMembers on ClassBuilder {
         ),
         capabilityMethod(
           'tick',
+          'if (period <= Duration.zero) {\n'
+              "  throw ArgumentError.value(period, 'period', "
+              "'must be greater than Duration.zero');\n"
+              '}\n'
+              'return _tick(period);',
+          returnType: 'Stream<DateTime>',
+          params: [(name: 'period', type: 'Duration')],
+          docs: [
+            '/// Ticks once per [period], starting after the first one.',
+            '///',
+            '/// A non-positive [period] is rejected synchronously: the',
+            '/// `async*` body would otherwise sleep zero and yield without',
+            '/// bound, a tight loop that never suspends.',
+          ],
+        ),
+        capabilityMethod(
+          '_tick',
           'while (true) {\n'
               '  await _clock.sleep(period);\n'
               '  yield _clock.now();\n'
               '}',
           returnType: 'Stream<DateTime>',
           params: [(name: 'period', type: 'Duration')],
+          override: false,
           modifier: MethodModifier.asyncStar,
         ),
       ]);
