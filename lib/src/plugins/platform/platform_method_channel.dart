@@ -149,7 +149,7 @@ Library methodChannelPlatformLibrary({
                 '  if (!_lifecycle.isClosed) {\n'
                 '    _lifecycle.add(current);\n'
                 '  }\n'
-                '} catch (_) {\n'
+                '} on Object catch (_) {\n'
                 '  _channel.setMethodCallHandler(null);\n'
                 '  _appLifecycle?.dispose();\n'
                 '  _appLifecycle = null;\n'

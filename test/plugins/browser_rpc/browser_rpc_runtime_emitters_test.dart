@@ -2,6 +2,7 @@ import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/plugins/browser_rpc/browser_rpc_plugin.dart';
 
 import 'browser_rpc_fixture.dart';
+import '../../support/untyped_catch.dart';
 
 void main() {
   group('browser RPC runtime emitters', () {
@@ -31,6 +32,13 @@ void main() {
           'final class BridgeBrowserRpcClient implements BrowserRpcClient {',
         ),
       );
+
+      for (final operation in plan.operations) {
+        final content = operation.content;
+        if (content != null) {
+          expectNoUntypedCatch(content, subject: operation.path);
+        }
+      }
     });
   });
 }
