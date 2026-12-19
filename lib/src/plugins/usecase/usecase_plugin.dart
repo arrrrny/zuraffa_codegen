@@ -75,6 +75,15 @@ class UseCaseSpec {
   /// signposted stub.
   final List<DurablePhase> phases;
 
+  /// The pooled-stream template, when declared (zuraffa_codegen#1167).
+  final UseCaseStreamingSpec? streaming;
+
+  /// The WAL + idempotency guard template, when declared.
+  final UseCaseDurableGuardSpec? durableGuard;
+
+  /// The store-freshness template, when declared.
+  final UseCaseStoreFreshnessSpec? storeFreshness;
+
   /// Creates a use-case spec.
   const UseCaseSpec({
     required this.name,
@@ -86,6 +95,9 @@ class UseCaseSpec {
     this.version = 1,
     this.identityFields = const [],
     this.phases = const [],
+    this.streaming,
+    this.durableGuard,
+    this.storeFreshness,
   });
 
   /// The emitted class name: [name] with exactly one `UseCase` suffix.
@@ -147,7 +159,82 @@ class UseCaseSpec {
         }
       }
     }
+    final templates = [
+      if (streaming != null) 'streaming',
+      if (durableGuard != null) 'durableGuard',
+      if (storeFreshness != null) 'storeFreshness',
+    ];
+    if (templates.length > 1) {
+      found.add(
+        '"$name" declares ${templates.join(' and ')}: one template per '
+        'use case',
+      );
+    }
+    final streamingSpec = streaming;
+    if (streamingSpec != null) {
+      if (durable) {
+        found.add('"$name" declares "streaming" on a durable use case');
+      }
+      if (kind != UseCaseKind.watch) {
+        found.add(
+          '"$name" declares "streaming" but kind is "${kind.name}": '
+          'the pooled stream is the watch archetype',
+        );
+      }
+      if (phases.isNotEmpty) {
+        found.add(
+          '"$name" declares "streaming" and "phases": the streaming block '
+          'owns its port calls',
+        );
+      }
+      _checkTemplateField(
+        found,
+        name,
+        dependencies,
+        streamingSpec.serviceField,
+      );
+    }
+    final freshness = storeFreshness;
+    if (freshness != null) {
+      if (durable) {
+        found.add('"$name" declares "storeFreshness" on a durable use case');
+      }
+      if (kind != UseCaseKind.use) {
+        found.add(
+          '"$name" declares "storeFreshness" but kind is "${kind.name}": '
+          'the short-circuit awaits the refresh port',
+        );
+      }
+      if (phases.isNotEmpty) {
+        found.add(
+          '"$name" declares "storeFreshness" and "phases": the freshness '
+          'block owns its port call',
+        );
+      }
+      _checkTemplateField(found, name, dependencies, freshness.serviceField);
+    }
+    if (durableGuard != null && !durable) {
+      found.add(
+        '"$name" declares "durableGuard" but is not durable: the guard wraps '
+        'checkpointed phases',
+      );
+    }
     return found;
+  }
+
+  /// Reports [field] when it names no injected dependency of [name].
+  static void _checkTemplateField(
+    List<String> found,
+    String name,
+    List<String> dependencies,
+    String field,
+  ) {
+    final derived = {for (final dep in dependencies) dependencyFieldName(dep)};
+    if (derived.contains(field)) return;
+    found.add(
+      '"$name" has a template calling "$field", which names no injected '
+      'dependency (${derived.isEmpty ? 'none declared' : derived.join(', ')})',
+    );
   }
 }
 
@@ -251,6 +338,7 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
                   dependencies: spec.dependencies,
                   phases: spec.phases,
                   typeImports: typeImports,
+                  durableGuard: spec.durableGuard,
                 )
               : UseCaseFactory.useCase(
                   name: spec.resolvedClassName,
@@ -260,6 +348,8 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
                   dependencies: spec.dependencies,
                   phases: spec.phases,
                   typeImports: typeImports,
+                  streaming: spec.streaming,
+                  storeFreshness: spec.storeFreshness,
                 ),
         ),
         // A codegen-mandated delivery is generated output, tests included
@@ -320,6 +410,7 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
       spec.outputType,
       for (final phase in spec.phases) ...[phase.inputType, phase.outputType],
       ...spec.dependencies,
+      if (spec.storeFreshness?.storeType case final String storeType) storeType,
     ],
   };
 }

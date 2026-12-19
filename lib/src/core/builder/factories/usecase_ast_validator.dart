@@ -151,8 +151,11 @@ final class UseCaseAstValidator {
     }
 
     if (!spec.isDurable) {
+      // A template (streaming / store freshness) owns the execute body, so an
+      // explicit expression is optional there (zuraffa_codegen#1167).
+      final templated = spec.streaming != null || spec.storeFreshness != null;
       final expr = spec.executeExpression?.trim() ?? '';
-      if (expr.isEmpty) {
+      if (expr.isEmpty && !templated) {
         throw ArgumentError.value(
           spec.executeExpression,
           'executeExpression',
@@ -246,7 +249,7 @@ final class UseCaseAstValidator {
     // closure are syntactically valid in the same probe.
     final parsed = parseString(
       content:
-          'Map<String, Object?> _zfaValidateIdentity(dynamic input) =>\n'
+          'Map<String, Object?> _zfaValidateIdentity(Object? input) =>\n'
           '    $expressionSource;',
       throwIfDiagnostics: false,
     );

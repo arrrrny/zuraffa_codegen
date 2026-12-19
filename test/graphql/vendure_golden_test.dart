@@ -41,6 +41,11 @@ List<GraphqlGeneratedFile> generateSlice() {
         // `priceWithTax` map to `ZfaMoney`, so the compiles-clean gate sees
         // the kernel import, and `TaxLine` is its referenced sibling.
         'Surcharge',
+        // The union-bearing entity (zuraffa_codegen#1154): `SearchResult.price`
+        // and `priceWithTax` are `SearchResultPrice` unions, so `fromWire` must
+        // decode them through the union's GraphQL `__typename` codec.
+        'SearchResult',
+        'SearchResultPrice',
       },
       documents: [document],
       customFields: const {

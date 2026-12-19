@@ -88,6 +88,10 @@ Library _connectivityBanner() {
           '/// Watches [service] and renders an offline banner while the link',
           '/// is down; [builder] overrides the default banner and receives the',
           '/// current [ZfaConnectivityState].',
+          '///',
+          '/// Without a [builder], [offlineMessage] and [signInPausedMessage]',
+          '/// replace the English fallbacks, so an app can resolve its own',
+          '/// localized copy for each state.',
         ],
         constructors: [
           Constructor((c) {
@@ -96,6 +100,8 @@ Library _connectivityBanner() {
               _key(),
               _namedToThis('service'),
               _namedToThis('builder', required: false),
+              _namedToThis('offlineMessage', required: false),
+              _namedToThis('signInPausedMessage', required: false),
             ]);
           }),
         ],
@@ -110,6 +116,8 @@ Library _connectivityBanner() {
               ]),
             ),
           ),
+          _field('offlineMessage', _nullable(refer('String'))),
+          _field('signInPausedMessage', _nullable(refer('String'))),
         ],
         methods: [
           _method(
@@ -207,8 +215,8 @@ return ColoredBox(
     padding: const EdgeInsets.all(8),
     child: Text(
       state == ZfaConnectivityState.captivePortal
-          ? 'Waiting for network sign-in'
-          : 'Offline',
+          ? (widget.signInPausedMessage ?? 'Waiting for network sign-in')
+          : (widget.offlineMessage ?? 'Offline'),
     ),
   ),
 );

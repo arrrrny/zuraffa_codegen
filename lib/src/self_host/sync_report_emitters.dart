@@ -17,7 +17,11 @@ extension SyncReportEmitters on SyncFactory {
   /// (AGENTS.md rule 7 scopes wire and persistence types only).
   Library reportLibrary() => Library(
     (b) => b
-      ..directives.add(runtimeImport())
+      ..directives.addAll([
+        durableImport(),
+        runtimeImport(),
+        annotationImport(),
+      ])
       ..body.addAll([outcomeEnum(), entityReportClass(), reportClass()]),
   );
 
@@ -126,6 +130,19 @@ extension SyncReportEmitters on SyncFactory {
               '/// failed drain, so it reports `null` here.',
             ]),
         ),
+        Field(
+          (f) => f
+            ..name = 'conflicts'
+            ..modifier = FieldModifier.final$
+            ..type = refer('List<ZfaSyncConflict<$entityBase, Object?>>')
+            ..docs.addAll([
+              '/// The conflicts a `failOnConflict` drain reported, or empty.',
+              '///',
+              '/// Each carries its key, both patches and the conflicting JSON',
+              '/// pointers, so a resolution UI can act on the conflict instead',
+              '/// of only counting it.',
+            ]),
+        ),
       ])
       ..constructors.add(
         Constructor(
@@ -156,6 +173,13 @@ extension SyncReportEmitters on SyncFactory {
                   ..name = 'failure'
                   ..named = true
                   ..toThis = true,
+              ),
+              Parameter(
+                (p) => p
+                  ..name = 'conflicts'
+                  ..named = true
+                  ..toThis = true
+                  ..defaultTo = const Code('const []'),
               ),
             ]),
         ),

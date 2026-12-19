@@ -134,7 +134,6 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       'try {',
       ..._runtimeWiringStatements(),
       ..._durableUseCaseStatements(spec),
-      '  verifyTaskRegistryCompleteness(registeredTaskNames);',
       ..._supervisedIntentStatements(spec),
       '  registerUseCases?.call(supervisor);',
       // Hydration happens before the container's store is resolved, so a
@@ -209,8 +208,16 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       // The host registers its durable task hydrators HERE: the container is
       // live, the registry and runner exist, and recovery has not run yet, so
       // a crashed task resumes in THIS boot instead of after run returns
-      // (zuraffa_codegen#782).
-      '  registerTasks?.call(container, taskRegistry, taskRunner);',
+      // (zuraffa_codegen#782). The hook receives the name set, and the
+      // completeness check runs AFTER it, so a host-registered task name is
+      // validated instead of being invisible to the check (#1158).
+      '  registerTasks?.call(',
+      '    container,',
+      '    taskRegistry,',
+      '    taskRunner,',
+      '    registeredTaskNames,',
+      '  );',
+      '  verifyTaskRegistryCompleteness(registeredTaskNames);',
       '  switch (recovery) {',
       '    case RecoverOnStartupPolicy():',
       '      final walRecovery = await supervisor.recover(effectiveContext);',
@@ -371,6 +378,8 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '      syncTransport: sync,',
       '      cachePolicy: cache,',
       if (hasModuleContract) '      failureClassifier: failureClassifier,',
+      if (kernelShipsBackgroundSchedulerPort(coreVersion))
+        '      backgroundScheduler: backgroundScheduler,',
       '    ),',
       '  );',
       '} on Object catch (error, stackTrace) {',
@@ -403,6 +412,9 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
     '    storage: taskStorage,',
     '    registry: taskRegistry,',
     '    ownerId: owner.ownerId,',
+    '    connectivity: connectivity,',
+    '    telemetry: telemetry,',
+    '    retryPolicy: retryPolicy,',
     '  );',
     '  final idempotencyStore = ZfaIdempotencyStore(',
     '    storage: idempotencyStorage,',

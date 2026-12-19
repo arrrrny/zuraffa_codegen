@@ -403,6 +403,7 @@ void main() {
               r'\} on Object \{\s+'
               r'// Isolated: one failing adapter must not skip the rest\.\s+'
               r'\}\s+\}\s+'
+              r'taskRunner\.dispose\(\);\s+'
               r'await _closeStorage\(\);',
             ),
           ),
@@ -719,7 +720,7 @@ final class ZuraffaBootstrap {
 
   final ZfaStartupReport startupReport;
 
-  final ZfaSyncTransport<ZorphyEntityBase<dynamic>, dynamic>? syncTransport;
+  final ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>? syncTransport;
 
   final CachePolicy? cachePolicy;
 
@@ -739,7 +740,7 @@ final class ZuraffaBootstrap {
     int resumeConcurrency = 4,
     Duration perTaskDeadline = const Duration(minutes: 5),
     ZfaContext Function()? context,
-    ZfaSyncTransport<ZorphyEntityBase<dynamic>, dynamic>? sync,
+    ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>? sync,
     Future<void> Function()? closeSyncTransport,
     CachePolicy? cache,
     List<ZfaStoreAdapter> storeAdapters = const <ZfaStoreAdapter>[],
@@ -749,11 +750,15 @@ final class ZuraffaBootstrap {
       ZfaContainer container,
       ZfaTaskRegistry registry,
       ZfaTaskRunner runner,
+      Set<String> registeredTaskNames,
     )?
     registerTasks,
     String sqliteDatabasePath = 'zuraffa_durable.db',
     Database? sqliteDatabase,
     String? ownerId,
+    ZfaConnectivityService? connectivity,
+    TelemetryInstrumentation? telemetry,
+    ZfaTaskRetryPolicy retryPolicy = const ZfaTaskRetryPolicy.noRetry(),
     Duration idempotencyTtl = const Duration(milliseconds: 86400000),
   }) async {
     final effectiveContext = context?.call() ?? ZfaContext.root();
@@ -824,6 +829,9 @@ final class ZuraffaBootstrap {
         storage: taskStorage,
         registry: taskRegistry,
         ownerId: owner.ownerId,
+        connectivity: connectivity,
+        telemetry: telemetry,
+        retryPolicy: retryPolicy,
       );
       final idempotencyStore = ZfaIdempotencyStore(
         storage: idempotencyStorage,
@@ -837,7 +845,6 @@ final class ZuraffaBootstrap {
         journal: walJournal,
       );
       final registeredTaskNames = <String>{};
-      verifyTaskRegistryCompleteness(registeredTaskNames);
       registerUseCases?.call(supervisor);
       var hydratedEntities = 0;
       final hydratedAdapters = <ZfaStoreAdapter>[];
@@ -876,7 +883,13 @@ final class ZuraffaBootstrap {
           return Err<ZuraffaBootstrap, AppFailure>(failure);
         }
       }
-      registerTasks?.call(container, taskRegistry, taskRunner);
+      registerTasks?.call(
+        container,
+        taskRegistry,
+        taskRunner,
+        registeredTaskNames,
+      );
+      verifyTaskRegistryCompleteness(registeredTaskNames);
       switch (recovery) {
         case RecoverOnStartupPolicy():
           final walRecovery = await supervisor.recover(effectiveContext);
@@ -1231,6 +1244,7 @@ final class ZuraffaBootstrap {
         // Isolated: one failing adapter must not skip the rest.
       }
     }
+    taskRunner.dispose();
     await _closeStorage();
   }
 }

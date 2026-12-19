@@ -1,7 +1,7 @@
 /// The Layer 3 testing-axis factory (ZCG-011 / issue #107).
 ///
 /// [TestingFactory] consumes [ZfaLayerSpec.testingContract] and emits the
-/// `zuraffa_testing.dart` barrel plus the ten testing support files for
+/// `zuraffa_testing.dart` barrel plus the eleven testing support files for
 /// Layer 3 (`package:zuraffa`). The barrel re-exports the kernel's
 /// `package:zuraffa_core/testing.dart` and every emitted `lib/src/testing/*`
 /// file, and nothing from it is exported by `lib/zuraffa.dart` (#553):
@@ -16,6 +16,7 @@
 /// - `lib/src/testing/fault_injecting_idempotency_storage.dart`
 /// - `lib/src/testing/lease_stealer.dart`
 /// - `lib/src/testing/refresh_cycle_proof.dart`
+/// - `lib/src/testing/xray_matchers.dart`
 ///
 /// Emission is 100% `package:code_builder` (zero `StringBuffer`),
 /// byte-deterministic, and every emitted file imports only the published
@@ -70,6 +71,10 @@ enum TestingArtifact {
 
   /// Refresh-cycle proof harness driven by a virtual clock.
   refreshCycleProof,
+
+  /// The `ext.zuraffa.*` assertion matchers and extension query helpers the
+  /// X-Ray E2E tests compose with their own `expect` (zik_zak#1166).
+  xrayMatchers,
 }
 
 /// The deterministic Layer 3 testing factory (ZCG-011 / issue #107).
@@ -103,6 +108,7 @@ const List<String> _barrelTargets = <String>[
   'src/testing/lease_stealer.dart',
   'src/testing/refresh_cycle_proof.dart',
   'src/testing/world_differential_gate.dart',
+  'src/testing/xray_matchers.dart',
   'src/testing/zfa_proof_harness.dart',
 ];
 
@@ -115,6 +121,12 @@ const List<String> _barrelTargets = <String>[
 /// and lease stealer are runtime ports on every kernel.
 List<String> _kernelImports(TestingArtifact artifact, String coreVersion) {
   if (artifact == TestingArtifact.barrel) return const <String>[];
+  // The X-Ray helpers never import `package:test` (a test-only package is not
+  // a dependency of the facade's lib/), but their assertion helper answers the
+  // kernel's typed `AppFailure`, so the runtime barrel is the one import.
+  if (artifact == TestingArtifact.xrayMatchers) {
+    return const <String>[kernelRuntimeBarrelUrl];
+  }
   final referencesProofMachinery = switch (artifact) {
     TestingArtifact.zfaProofHarness ||
     TestingArtifact.refreshCycleProof ||

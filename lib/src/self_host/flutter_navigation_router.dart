@@ -169,6 +169,7 @@ Class _routerDelegateClass() {
           ],
         ),
         ...navigationPortMethods(),
+        ...tabShellMethods(),
         navMethod(
           'build',
           returns: navFlutter('Widget'),
@@ -186,10 +187,20 @@ Class _routerDelegateClass() {
             '      ),\n'
             '  ],\n'
             '  onDidRemovePage: (page) {\n'
-            '    if (_stack.length > 1) {\n'
-            '      _stack.removeLast();\n'
-            '      _notify();\n'
+            '    if (_stack.length <= 1) {\n'
+            '      return;\n'
             '    }\n'
+            '    // Remove only the page the navigator actually removed: a\n'
+            '    // delegate-side pop already shrank the stack, and removing\n'
+            '    // again here would pop a second route.\n'
+            '    final top = ValueKey<String>(\n'
+            '      _pageKey(_stack.length - 1, _stack.last),\n'
+            '    );\n'
+            '    if (page.key != top) {\n'
+            '      return;\n'
+            '    }\n'
+            '    _stack.removeLast();\n'
+            '    _notify();\n'
             '  },\n'
             ');',
           ),
@@ -226,6 +237,9 @@ Class _routerDelegateClass() {
             '  tabs: destination.tabs,\n'
             '  currentIndex: _currentTab,\n'
             '  state: state,\n'
+            '  branchStates: <ZfaRouteState>[\n'
+            '    for (final tab in destination.tabs) _branchState(tab),\n'
+            '  ],\n'
             '  navigatorKeys: <String, GlobalKey<NavigatorState>>{\n'
             '    for (final tab in destination.tabs)\n'
             '      tab.name: tabNavigatorKey(tab.name),\n'
@@ -393,4 +407,69 @@ Class _resolvedMatchClass() => Class(
     ]),
 );
 
-/// `ZfaTabShellNavigator`.
+/// The tab-shell members of [ZfaRouterDelegate]: the guarded tab switch and
+/// the per-branch state resolution.
+List<Method> tabShellMethods() => <Method>[
+  navMethod(
+    '_selectTabGuarded',
+    returns: navType('Future', [refer('void')]),
+    required: [
+      navParam('destination', refer('ZfaDestination')),
+      navParam('index', refer('int')),
+    ],
+    async: true,
+    body: const Code(
+      'final tab = destination.tabs[index];\n'
+      'final rawQuery = Uri.parse(currentState.location).query;\n'
+      "final query = rawQuery.isEmpty ? '' : '?\$rawQuery';\n"
+      'final previous = _stack.last;\n'
+      'try {\n'
+      "  final redirected = await _redirect(_resolve('\${tab.path}\$query'));\n"
+      '  if (_disposed || !identical(_stack.last, previous)) {\n'
+      '    return;\n'
+      '  }\n'
+      '  _currentTab = _tabIndexFor(redirected) ?? index;\n'
+      '  _stack[_stack.length - 1] = redirected;\n'
+      '  _notify();\n'
+      '} on Object catch (error, stackTrace) {\n'
+      '  if (!_states.isClosed) {\n'
+      '    _states.addError(error, stackTrace);\n'
+      '  }\n'
+      '}',
+    ),
+  ),
+  navMethod(
+    '_tabIndexFor',
+    returns: navNullable(refer('int')),
+    required: [navParam('state', refer('ZfaRouteState'))],
+    body: const Code(
+      'final destination = _destinationFor(state);\n'
+      'if (destination == null || !destination.isTabShell) {\n'
+      '  return null;\n'
+      '}\n'
+      'for (var index = 0; index < destination.tabs.length; index++) {\n'
+      '  if (ZfaRoutePattern(destination.tabs[index].path).match(state.location) != null) {\n'
+      '    return index;\n'
+      '  }\n'
+      '}\n'
+      'return null;',
+    ),
+  ),
+  navMethod(
+    '_branchState',
+    returns: refer('ZfaRouteState'),
+    required: [navParam('tab', refer('ZfaTabDestination'))],
+    body: const Code(
+      'final values = ZfaRoutePattern(tab.path).match(currentState.location);\n'
+      'if (values != null) {\n'
+      '  return _withMatch(currentState.location, tab.path, values);\n'
+      '}\n'
+      'final query = Uri.parse(currentState.location).query;\n'
+      'return _withMatch(\n'
+      "  query.isEmpty ? tab.path : '\${tab.path}?\$query',\n"
+      '  tab.path,\n'
+      '  currentState.pathParameters,\n'
+      ');',
+    ),
+  ),
+];

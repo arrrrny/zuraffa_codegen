@@ -26,6 +26,16 @@
 ///    `ZfaStreamUseCase`'s declared helpers are never graded either: the
 ///    overridden `execute` is its entry point and the stream's item type
 ///    carries per-item outcomes, typed failures and identity included (#858).
+///    A static member is never graded (no instance boundary), and neither is a
+///    getter or setter for ZFA006 (it cannot take another parameter). On the
+///    kernel's own tree a bodiless declaration on an abstract class is the
+///    framework contract it defines (a port or a base template, whose `call`
+///    is the boundary) and a concrete kernel service's synchronous member is
+///    an accessor, so neither is graded (#1183). ZFA007 still grades a
+///    setter's bool parameter (#1186).
+///  * `ZFA002` — behavioral axis, with the `data/providers` placement check
+///    not applied on the kernel's own tree: its effect-domain layout puts
+///    concrete providers beside their ports (#1183).
 ///  * `ZFA008` — UI & store contract skew: a screen document's binding URIs
 ///    and `contractId` selectors must agree with the tree's zorphy models and
 ///    its codec registry (tree-scoped, [ContractSkewAudit]).

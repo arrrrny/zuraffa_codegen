@@ -35,6 +35,19 @@ void main() {
       expect(source, contains('dispose'));
     });
 
+    /// Issue #1159: the banner's copy is the app's to localize; the English
+    /// defaults are fallbacks, never the only option.
+    test('the connectivity banner lets the app localize its copy', () {
+      final source = emit('ZfaConnectivityBanner');
+      expect(source, contains('final String? offlineMessage;'));
+      expect(source, contains('final String? signInPausedMessage;'));
+      expect(
+        source,
+        contains("widget.signInPausedMessage ?? 'Waiting for network sign-in'"),
+      );
+      expect(source, contains("widget.offlineMessage ?? 'Offline'"));
+    });
+
     test('the feature-flag builder watches one typed flag', () {
       final source = emit('ZfaFeatureFlagBuilder');
       expect(source, contains('FeatureFlagService'));

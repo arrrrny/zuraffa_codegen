@@ -5,6 +5,8 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/make_command.dart';
+import 'package:zuraffa_codegen/src/proof/app_hygiene_auditor.dart';
+import 'package:zuraffa_codegen/src/proof/proof_diagnostic.dart';
 
 import '../../core/builder/factories/locked_zorphy_annotation.dart';
 import '../../support/zuraffa_core_gate.dart';
@@ -350,6 +352,179 @@ void main() {
       isFalse,
       reason: 'a spec that cannot resolve must write no file',
     );
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
+  test(
+    'a pooled streaming use case compiles against the real kernel',
+    () async {
+      // zuraffa_codegen#1167: ZfaPool + StreamBackpressurePolicy + a child
+      // context per item, proven against the real kernel.
+      final coreRoot = zuraffaCorePackageRoot();
+      if (coreRoot == null) {
+        markTestSkipped(
+          'zuraffa_core package root not resolvable from package_config.json',
+        );
+        return;
+      }
+      final app = _consumerPackage(coreRoot);
+      _pubGet(app);
+      _writeStreamingTypes(app);
+      _write(
+        app,
+        'spec.streaming.json',
+        const JsonEncoder.withIndent('  ').convert(_compareOffersSpec),
+      );
+
+      final make = await _runMake(app, const [
+        '--spec',
+        'spec.streaming.json',
+      ], target: 'CompareOffers');
+      expect(
+        make.exit,
+        0,
+        reason:
+            'zfa make usecase:CompareOffers failed:\n'
+            '${make.stdout}\n${make.stderr}',
+      );
+
+      final emitted = File(
+        p.join(app.path, 'lib/src/domain/usecases/compare_offers.dart'),
+      ).readAsStringSync();
+      expect(
+        emitted,
+        contains(
+          'extends ZfaStreamUseCase<CompareOffersIntent, OfferComparison>',
+        ),
+      );
+      expect(emitted, contains('ZfaPool(2)'));
+
+      final analyze = Process.runSync(Platform.resolvedExecutable, [
+        'analyze',
+        '--fatal-infos',
+      ], workingDirectory: app.path);
+      expect(
+        analyze.exitCode,
+        0,
+        reason:
+            'the emitted streaming use case does not compile unchanged:\n'
+            '${analyze.stdout}\n${analyze.stderr}\n--- emitted ---\n$emitted',
+      );
+      _expectProofClean(app);
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+
+  test('a store-freshness use case compiles against the real kernel', () async {
+    // zuraffa_codegen#1167: ZfaStore short-circuit + patch commit.
+    final coreRoot = zuraffaCorePackageRoot();
+    if (coreRoot == null) {
+      markTestSkipped(
+        'zuraffa_core package root not resolvable from package_config.json',
+      );
+      return;
+    }
+    final app = _consumerPackage(coreRoot);
+    _pubGet(app);
+    _writeFreshnessTypes(app);
+    _write(
+      app,
+      'spec.freshness.json',
+      const JsonEncoder.withIndent('  ').convert(_hydratePriceSpec),
+    );
+
+    final make = await _runMake(app, const [
+      '--spec',
+      'spec.freshness.json',
+    ], target: 'HydratePrice');
+    expect(
+      make.exit,
+      0,
+      reason:
+          'zfa make usecase:HydratePrice failed:\n'
+          '${make.stdout}\n${make.stderr}',
+    );
+
+    final emitted = File(
+      p.join(app.path, 'lib/src/domain/usecases/hydrate_price.dart'),
+    ).readAsStringSync();
+    expect(emitted, contains('_zfaStore.read<Price>('));
+
+    final analyze = Process.runSync(Platform.resolvedExecutable, [
+      'analyze',
+      '--fatal-infos',
+    ], workingDirectory: app.path);
+    expect(
+      analyze.exitCode,
+      0,
+      reason:
+          'the emitted store-freshness use case does not compile unchanged:\n'
+          '${analyze.stdout}\n${analyze.stderr}\n--- emitted ---\n$emitted',
+    );
+    _expectProofClean(app);
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
+  test('a WAL + idempotency guarded use case compiles', () async {
+    // zuraffa_codegen#1167: the pre-call journal and the exactly-once barrier
+    // around a checkpointed phase.
+    final coreRoot = zuraffaCorePackageRoot();
+    if (coreRoot == null) {
+      markTestSkipped(
+        'zuraffa_core package root not resolvable from package_config.json',
+      );
+      return;
+    }
+    final app = _consumerPackage(coreRoot, only: const []);
+    _pubGet(app);
+    _writeClaimTaskTypes(app);
+
+    final repository = await _runCli(app, const [
+      'repository:PoolTask',
+      '--only',
+    ]);
+    expect(
+      repository.exit,
+      0,
+      reason:
+          'zfa make repository:PoolTask failed:\n'
+          '${repository.stdout}\n${repository.stderr}',
+    );
+    _write(
+      app,
+      'spec.guard.json',
+      const JsonEncoder.withIndent('  ').convert(_claimTaskGuardedSpec),
+    );
+
+    final make = await _runMake(app, const [
+      '--spec',
+      'spec.guard.json',
+    ], target: 'ClaimTask');
+    expect(
+      make.exit,
+      0,
+      reason:
+          'zfa make usecase:ClaimTask failed:\n'
+          '${make.stdout}\n${make.stderr}',
+    );
+
+    final emitted = File(
+      p.join(app.path, 'lib/src/domain/usecases/claim_task.dart'),
+    ).readAsStringSync();
+    expect(emitted, contains('_zfaWalJournal.appendWire('));
+    expect(emitted, contains('_zfaIdempotencyStore.executeOnce<PoolTask>('));
+    expect(emitted, contains('_zfaWalJournal.markCommitted(journal.recordId)'));
+
+    final analyze = Process.runSync(Platform.resolvedExecutable, [
+      'analyze',
+      '--fatal-infos',
+    ], workingDirectory: app.path);
+    expect(
+      analyze.exitCode,
+      0,
+      reason:
+          'the emitted guarded use case does not compile unchanged:\n'
+          '${analyze.stdout}\n${analyze.stderr}\n--- emitted ---\n$emitted',
+    );
+    _expectProofClean(app);
   }, timeout: const Timeout(Duration(minutes: 5)));
 }
 
@@ -709,6 +884,19 @@ Directory _consumerPackage(Directory coreRoot, {List<String>? only}) {
   return app;
 }
 
+/// The `zfa proof check --app` phase for [app]: the same auditor the command
+/// runs, so a generated tree that leaks v7 glue fails here.
+void _expectProofClean(Directory app) {
+  final findings = AppHygieneAuditor(root: app.path).audit();
+  expect(
+    findings,
+    isEmpty,
+    reason:
+        'zfa proof check --app reports:\n'
+        '${findings.map((finding) => finding.reportLine).join('\n')}',
+  );
+}
+
 void _pubGet(Directory app) {
   final pubCache = Platform.environment['PUB_CACHE'];
   final get = Process.runSync(
@@ -730,3 +918,314 @@ void _write(Directory root, String path, String content) {
 
 String _snake(String type) =>
     type.replaceAllMapped(RegExp(r'(?<!^)(?=[A-Z])'), (_) => '_').toLowerCase();
+
+/// The pooled-stream spec: one source stream, one per-item call.
+const Map<String, Object?> _compareOffersSpec = {
+  'name': 'CompareOffers',
+  'kind': 'watch',
+  'intentType': 'CompareOffersIntent',
+  'outputType': 'OfferComparison',
+  'dependencies': ['OfferService'],
+  'streaming': {
+    'serviceField': '_offerService',
+    'sourceMethod': 'watchOffers',
+    'itemMethod': 'compare',
+    'poolSize': 2,
+    'capacity': 4,
+    'perItemTimeoutMs': 1000,
+    'backpressure': 'dropOldest',
+  },
+};
+
+/// The store-freshness spec: the port refreshes, the store short-circuits.
+const Map<String, Object?> _hydratePriceSpec = {
+  'name': 'HydratePrice',
+  'kind': 'use',
+  'intentType': 'HydratePriceIntent',
+  'outputType': 'Price',
+  'dependencies': ['PricePort'],
+  'storeFreshness': {
+    'serviceField': '_pricePort',
+    'portMethod': 'fetch',
+    'keyExpression': 'intent.listingId',
+    'freshnessWindow': '5m',
+  },
+};
+
+/// The guarded durable spec: the phase's effect runs behind the WAL and the
+/// idempotency store.
+const Map<String, Object?> _claimTaskGuardedSpec = {
+  'name': 'ClaimTask',
+  'outputType': 'PoolTask',
+  'intentType': 'ClaimTaskIntent',
+  'identityFields': ['taskId'],
+  'dependencies': ['PoolTaskRepository'],
+  'phases': [
+    {
+      'name': 'claim',
+      'inputType': 'ClaimTaskIntent',
+      'outputType': 'PoolTask',
+      'serviceField': 'repository',
+      'executeMethod': 'getById',
+    },
+  ],
+  'durableGuard': {
+    'replayPolicy': 'safe',
+    'idempotencyKeyTemplate': "runtime.idempotencyKey('claim')",
+  },
+};
+
+/// The types the streaming spec names.
+void _writeStreamingTypes(Directory app) {
+  _write(
+    app,
+    'lib/src/domain/intents/compare_offers_intent.dart',
+    "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        '\n'
+        '/// The command the pooled stream is driven by.\n'
+        'final class CompareOffersIntent\n'
+        '    implements ZorphyIntentBase, ZorphyIntentDigestible, ZorphyBoundedWireEncodable {\n'
+        '  const CompareOffersIntent({required this.listingId});\n'
+        '\n'
+        '  final String listingId;\n'
+        '\n'
+        '  @override\n'
+        '  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>\n'
+        "      <String, Object?>{'listingId': listingId};\n"
+        '\n'
+        '  @override\n'
+        '  String intentDigest() =>\n'
+        "      ZorphyIntentDigest.compute('CompareOffersIntent', toWire());\n"
+        '\n'
+        '  static ZorphyBoundaryResult<CompareOffersIntent> fromWire(\n'
+        '    Map<String, Object?> wire, {\n'
+        '    ZorphyWireMode mode = ZorphyWireMode.strict,\n'
+        "  }) => BoundaryOk(CompareOffersIntent(listingId: '\${wire['listingId']}'));\n"
+        '}\n',
+  );
+  _write(
+    app,
+    'lib/src/domain/models/offer.dart',
+    '/// One source item of the pooled stream.\n'
+        'final class Offer {\n'
+        '  const Offer({required this.amount});\n'
+        '\n'
+        '  final int amount;\n'
+        '\n'
+        '  Map<String, Object?> toWire() => <String, Object?>{\'amount\': amount};\n'
+        '}\n',
+  );
+  _write(
+    app,
+    'lib/src/domain/models/offer_comparison.dart',
+    '/// The per-item result the stream emits.\n'
+        'final class OfferComparison {\n'
+        '  const OfferComparison({required this.best});\n'
+        '\n'
+        '  final int best;\n'
+        '\n'
+        '  Map<String, Object?> toWire() => <String, Object?>{\'best\': best};\n'
+        '}\n',
+  );
+  _write(
+    app,
+    'lib/src/domain/services/offer_service.dart',
+    "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+        '\n'
+        "import '../intents/compare_offers_intent.dart';\n"
+        "import '../models/offer.dart';\n"
+        "import '../models/offer_comparison.dart';\n"
+        '\n'
+        '/// The source and per-item capability the pooled stream calls.\n'
+        'abstract interface class OfferService {\n'
+        '  Stream<Offer> watchOffers(\n'
+        '    CompareOffersIntent input, {\n'
+        '    required String requestId,\n'
+        '    required ZfaContext context,\n'
+        '  });\n'
+        '\n'
+        '  Future<Result<OfferComparison, AppFailure>> compare(\n'
+        '    Offer item, {\n'
+        '    required String requestId,\n'
+        '    required ZfaContext context,\n'
+        '  });\n'
+        '}\n',
+  );
+}
+
+/// The types the store-freshness spec names: an intent, a refresh port and a
+/// hand-written entity with a real descriptor (the store is generic over it).
+void _writeFreshnessTypes(Directory app) {
+  _write(
+    app,
+    'lib/src/domain/intents/hydrate_price_intent.dart',
+    "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        '\n'
+        '/// The command the freshness short-circuit is driven by.\n'
+        'final class HydratePriceIntent\n'
+        '    implements ZorphyIntentBase, ZorphyIntentDigestible, ZorphyBoundedWireEncodable {\n'
+        '  const HydratePriceIntent({required this.listingId});\n'
+        '\n'
+        '  final String listingId;\n'
+        '\n'
+        '  @override\n'
+        '  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>\n'
+        "      <String, Object?>{'listingId': listingId};\n"
+        '\n'
+        '  @override\n'
+        '  String intentDigest() =>\n'
+        "      ZorphyIntentDigest.compute('HydratePriceIntent', toWire());\n"
+        '\n'
+        '  static ZorphyBoundaryResult<HydratePriceIntent> fromWire(\n'
+        '    Map<String, Object?> wire, {\n'
+        '    ZorphyWireMode mode = ZorphyWireMode.strict,\n'
+        "  }) => BoundaryOk(HydratePriceIntent(listingId: '\${wire['listingId']}'));\n"
+        '}\n',
+  );
+  _write(
+    app,
+    'lib/src/domain/services/price_port.dart',
+    "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+        '\n'
+        "import '../intents/hydrate_price_intent.dart';\n"
+        "import '../models/price.dart';\n"
+        '\n'
+        '/// The refresh capability the freshness short-circuit falls back to.\n'
+        'abstract interface class PricePort {\n'
+        '  Future<Result<Price, AppFailure>> fetch(\n'
+        '    HydratePriceIntent input, {\n'
+        '    required String requestId,\n'
+        '    required ZfaContext context,\n'
+        '  });\n'
+        '}\n',
+  );
+  // A hand-written entity with a real descriptor: the store is generic over
+  // ZorphyEntityDescriptor, so this is the seam that proves the emitted calls
+  // type-check, without a build_runner step in the gate.
+  _write(
+    app,
+    'lib/src/domain/models/price.dart',
+    "import 'package:zorphy_annotation/zorphy_annotation.dart';\n"
+        '\n'
+        'final class Price implements ZorphyEntityBase<String>, ZorphyWireEncodable {\n'
+        '  const Price({required this.id, required this.amount, required this.updatedAt});\n'
+        '\n'
+        '  final String id;\n'
+        '  final int amount;\n'
+        '  final DateTime updatedAt;\n'
+        '\n'
+        '  @override\n'
+        '  Map<String, Object?> toWire() => <String, Object?>{\n'
+        '        \'id\': id,\n'
+        '        \'amount\': amount,\n'
+        '        \'updatedAt\': updatedAt.toIso8601String(),\n'
+        '      };\n'
+        '\n'
+        '  static ZorphyBoundaryResult<Price> fromWire(\n'
+        '    Map<String, Object?> wire, {\n'
+        '    ZorphyWireMode mode = ZorphyWireMode.tolerant,\n'
+        '  }) => BoundaryOk(Price(\n'
+        "        id: '\${wire['id']}',\n"
+        "        amount: wire['amount'] as int? ?? 0,\n"
+        "        updatedAt: DateTime.parse('\${wire['updatedAt']}'),\n"
+        '      ));\n'
+        '\n'
+        '  static const ZorphyEntityDescriptor<Price> descriptor = _PriceDescriptor();\n'
+        '}\n'
+        '\n'
+        'final class _PricePatch implements ZorphyPatch<Price> {\n'
+        '  const _PricePatch(this.next);\n'
+        '\n'
+        '  final Price next;\n'
+        '\n'
+        '  @override\n'
+        '  bool get isEmpty => false;\n'
+        '\n'
+        '  @override\n'
+        '  bool get isNotEmpty => true;\n'
+        '\n'
+        '  @override\n'
+        '  Price apply(Price target) => next;\n'
+        '\n'
+        '  @override\n'
+        '  ZorphyPatch<Price> compose(covariant ZorphyPatch<Price> nextPatch) =>\n'
+        '      _PricePatch(nextPatch.apply(next));\n'
+        '\n'
+        '  @override\n'
+        '  ZorphyPatch<Price> invert(Price before) => _PricePatch(before);\n'
+        '\n'
+        '  @override\n'
+        '  Map<String, Object?> toWire() => next.toWire();\n'
+        '\n'
+        '  @override\n'
+        '  Set<String> get changedPaths => const {\'/amount\', \'/updatedAt\'};\n'
+        '}\n'
+        '\n'
+        'final class _PriceDescriptor implements ZorphyEntityDescriptor<Price> {\n'
+        '  const _PriceDescriptor();\n'
+        '\n'
+        '  @override\n'
+        "  String get typeName => 'Price';\n"
+        '\n'
+        '  @override\n'
+        '  List<Field<Price, Object?>> get fields => const [];\n'
+        '\n'
+        '  @override\n'
+        '  Map<String, Object?> toWire(Price entity) => entity.toWire();\n'
+        '\n'
+        '  @override\n'
+        '  ZorphyBoundaryResult<Price> fromWire(\n'
+        '    Map<String, Object?> raw, {\n'
+        '    ZorphyWireMode mode = ZorphyWireMode.tolerant,\n'
+        '  }) => Price.fromWire(raw, mode: mode);\n'
+        '\n'
+        '  @override\n'
+        '  Field<Price, Object?>? fieldByPath(String jsonPointer) => null;\n'
+        '\n'
+        '  @override\n'
+        '  int get schemaVersion => 1;\n'
+        '\n'
+        '  @override\n'
+        '  Map<String, Object?> Function(Map<String, Object?>, int)? get migrateWire =>\n'
+        '      null;\n'
+        '\n'
+        '  @override\n'
+        '  List<Field<Price, Object?>> get principalKeyFields => const [];\n'
+        '\n'
+        '  @override\n'
+        '  List<ZorphyIndex<Price>> get indexes => const [];\n'
+        '\n'
+        '  @override\n'
+        '  ZorphyPatch<Price> diff(Price previous, Price next) => _PricePatch(next);\n'
+        '\n'
+        '  @override\n'
+        '  Price applyPatch(Price entity, ZorphyPatch<Price> patch) => patch.apply(entity);\n'
+        '\n'
+        '  @override\n'
+        '  Set<String> conflictingPaths(ZorphyPatch<Price> a, ZorphyPatch<Price> b) =>\n'
+        '      a.changedPaths.intersection(b.changedPaths);\n'
+        '\n'
+        '  @override\n'
+        '  ZorphyPatch<Price> composePatches(ZorphyPatch<Price> base, ZorphyPatch<Price> next) =>\n'
+        '      base.compose(next);\n'
+        '\n'
+        '  @override\n'
+        '  Map<String, Object?> encodeKey(Price entity) => <String, Object?>{\'id\': entity.id};\n'
+        '\n'
+        '  @override\n'
+        '  ZorphyBoundaryResult<void> validateKey(Price entity) =>\n'
+        '      const BoundaryOk<void>(null);\n'
+        '\n'
+        '  @override\n'
+        '  String keyDigest(Price entity) => \'Price:\${entity.id}\';\n'
+        '\n'
+        '  @override\n'
+        '  Object? keyComponent(Price entity, String field) =>\n'
+        '      field == \'id\' ? entity.id : null;\n'
+        '\n'
+        '  @override\n'
+        '  ZorphyBoundaryResult<Object?> decodeKey(Map<String, Object?> key) =>\n'
+        "      BoundaryOk<Object?>(key['id']);\n"
+        '}\n',
+  );
+}

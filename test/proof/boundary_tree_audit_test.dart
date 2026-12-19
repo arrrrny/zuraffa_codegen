@@ -60,6 +60,118 @@ void main() {
     expect(diagnostics.map((d) => d.code), isNot(contains('ZFA011')));
   });
 
+  group('kernel scoping (#1183)', () {
+    late Directory root;
+
+    setUp(() {
+      root = Directory.systemTemp.createTempSync('zfa_kernel_');
+    });
+
+    tearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+    });
+
+    void write(String relPath, String content) {
+      final file = File('${root.path}/$relPath');
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(content);
+    }
+
+    void kernelPubspec([String name = 'zuraffa_core']) =>
+        write('pubspec.yaml', 'name: $name\n');
+
+    List<BoundaryViolation> audit() =>
+        BoundaryHygieneAuditor(root: root.path).audit();
+
+    Iterable<String> codes() => audit().map((violation) => violation.code);
+
+    test('an abstract kernel port is the contract, never a boundary', () {
+      kernelPubspec();
+      write(
+        'lib/src/runtime/service/clock_service.dart',
+        'abstract class ClockService {\n'
+            '  DateTime now();\n'
+            '  Future<void> sleep(Duration duration);\n'
+            '}\n',
+      );
+      expect(codes(), isNot(contains('ZFA006')));
+    });
+
+    test('a concrete kernel service accessor passes, an async boundary '
+        'without context still fails', () {
+      kernelPubspec();
+      write(
+        'lib/src/runtime/config/flag_service.dart',
+        'class FlagService {\n'
+            '  String get market => "";\n'
+            '  int bucketFor(String key) => 0;\n'
+            '  bool boolFlag(String key, {bool orElse = false}) => orElse;\n'
+            '  Future<Result<void, AppFailure>> refresh() async => Result.ok(null);\n'
+            '  Future<String> fetch(String id) async => id;\n'
+            '}\n',
+      );
+      final trusted = audit()
+          .where((violation) => violation.code == 'ZFA006')
+          .toList();
+      expect(trusted, hasLength(1));
+      expect(trusted.single.message, contains('fetch'));
+      expect(codes(), isNot(contains('ZFA007')));
+    });
+
+    test('a concrete method on an abstract kernel class is graded', () {
+      kernelPubspec();
+      write(
+        'lib/src/runtime/service/job_service.dart',
+        'abstract class JobService {\n'
+            '  Future<void> refresh(bool force) async {}\n'
+            '}\n',
+      );
+      final found = codes();
+      expect(found, contains('ZFA006'));
+      expect(found, contains('ZFA007'));
+    });
+
+    test('a base template call stays the contract it defines', () {
+      kernelPubspec();
+      write(
+        'lib/src/runtime/usecase/thing_use_case.dart',
+        'abstract class ZfaThingUseCase {\n'
+            '  Stream<int> call(int input) => const Stream.empty();\n'
+            '}\n',
+      );
+      expect(codes(), isNot(contains('ZFA006')));
+    });
+
+    test('FutureOr is an async boundary, not a value read', () {
+      kernelPubspec();
+      write(
+        'lib/src/runtime/config/lookup_service.dart',
+        'class LookupService {\n'
+            '  FutureOr<String> maybe(String key) => key;\n'
+            '}\n',
+      );
+      expect(codes(), contains('ZFA006'));
+    });
+
+    test('kernel providers may sit beside their ports (ZFA002)', () {
+      kernelPubspec();
+      write(
+        'lib/src/testing/telemetry_sink_providers.dart',
+        'class NoopTelemetrySink implements TelemetrySinkService {}\n',
+      );
+      expect(codes(), isNot(contains('ZFA002')));
+    });
+
+    test('a foreign tree still grades providers (ZFA002)', () {
+      kernelPubspec('shopper');
+      write(
+        'lib/src/testing/telemetry_sink_providers.dart',
+        'class NoopTelemetrySink implements TelemetrySinkService {}\n',
+      );
+      expect(codes(), contains('ZFA002'));
+    });
+  });
+
   test('a foreign tree does not exempt them', () async {
     final root = Directory.systemTemp.createTempSync('zfa_foreign_');
     addTearDown(() => root.deleteSync(recursive: true));

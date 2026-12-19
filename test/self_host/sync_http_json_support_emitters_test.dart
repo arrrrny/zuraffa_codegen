@@ -43,7 +43,6 @@ void main() {
     () {
       final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
 
-      expect(body, contains('if (status == 401 || status == 403) {'));
       expect(
         body,
         contains(
@@ -56,4 +55,41 @@ void main() {
       expect(body, contains("'Dec': 12,"));
     },
   );
+
+  /// Issue #1159: a status is classified by what it means, so a permanent
+  /// client error is never retried and a 403 is not read as an expired login.
+  test('the status mapping separates auth, policy and permanent 4xx', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+
+    // 401 alone is the authentication answer; 403 is authorization.
+    expect(body, contains('if (status == 401) {'));
+    expect(body, contains('return AppFailure.unauthenticated('));
+    expect(body, contains('if (status == 403) {'));
+    expect(body, contains('return AppFailure.policyDenied('));
+
+    // 408 is the one retryable 4xx timeout; 429 is handled before it.
+    expect(body, contains('if (status == 408) {'));
+    expect(body, contains('return AppFailure.timeout('));
+
+    // Every other 4xx is permanent: retrying cannot change the request.
+    expect(body, contains('if (status >= 400 && status < 500) {'));
+    expect(body, contains('return AppFailure.unexpected('));
+    expect(body, contains("code: 'sync.transport.client',"));
+
+    // Order is part of the contract: each special 4xx must be matched
+    // before the generic branch, or it degrades to a permanent failure.
+    final generic = body.indexOf('if (status >= 400 && status < 500) {');
+    expect(generic, isNonNegative);
+    for (final special in <String>[
+      'if (status == 429) {',
+      'if (status == 410) {',
+      'if (status == 408) {',
+    ]) {
+      expect(
+        body.indexOf(special),
+        allOf(isNonNegative, lessThan(generic)),
+        reason: '$special must be emitted before the generic 4xx branch',
+      );
+    }
+  });
 }

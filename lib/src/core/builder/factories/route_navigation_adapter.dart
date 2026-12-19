@@ -220,7 +220,7 @@ Class routeNavigationAdapterClass() => Class(
             '  return Result<void, AppFailure>.err(\n'
             '    NotFoundFailure(message: error.message),\n'
             '  );\n'
-            '} catch (error, stackTrace) {\n'
+            '} on Object catch (error, stackTrace) {\n'
             '  return Result<void, AppFailure>.err(\n'
             '    AppFailure.from(error, stackTrace),\n'
             '  );\n'

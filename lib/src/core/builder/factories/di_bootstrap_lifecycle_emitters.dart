@@ -98,7 +98,7 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
       ..static = true
       ..returns = refer('Future<Result<${spec.className}, AppFailure>>')
       ..modifier = MethodModifier.async
-      ..optionalParameters.addAll(_runParameters(spec))
+      ..optionalParameters.addAll(_runParameters(spec, coreVersion))
       ..body = Code(_runBody(spec, coreVersion).join('\n'));
   });
 
@@ -119,7 +119,10 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
   /// Behavioural knobs are policy VALUES, never `bool` flags (ZFA007): the
   /// emitted `switch` over each policy is exhaustive, so a new kernel policy
   /// breaks the generated code instead of silently changing meaning.
-  List<Parameter> _runParameters(DiBootstrapSpec spec) => <Parameter>[
+  List<Parameter> _runParameters(
+    DiBootstrapSpec spec,
+    String coreVersion,
+  ) => <Parameter>[
     _named('descriptors', 'List<ZorphyEntityDescriptor>'),
     Parameter((p) {
       p
@@ -169,7 +172,7 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
       p
         ..name = 'sync'
         ..named = true
-        ..type = refer('ZfaSyncTransport<ZorphyEntityBase<dynamic>, dynamic>?');
+        ..type = refer('ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>?');
     }),
     // The transport passed as `sync` is disposed through this hook: the
     // kernel's ZfaSyncTransport declares no close, while the emitted HTTP and
@@ -212,16 +215,18 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
         ..type = refer('void Function(ZfaSupervisor supervisor)?');
     }),
     // The host's durable-task registration runs INSIDE `run`, once the
-    // container, registry and runner exist and BEFORE WAL recovery and the
-    // resume sweep: an interrupted durable task is resumed by recovery only
-    // when its hydrator was registered first (zuraffa_codegen#782).
+    // container, registry and runner exist and BEFORE completeness
+    // verification, WAL recovery and the resume sweep: an interrupted durable
+    // task is resumed by recovery only when its hydrator was registered first
+    // (zuraffa_codegen#782), and a name registered here must satisfy the
+    // completeness check (#1158).
     Parameter((p) {
       p
         ..name = 'registerTasks'
         ..named = true
         ..type = refer(
           'void Function(ZfaContainer container, ZfaTaskRegistry registry, '
-          'ZfaTaskRunner runner)?',
+          'ZfaTaskRunner runner, Set<String> registeredTaskNames)?',
         );
     }),
     if (spec.emitsSqliteStorage)
@@ -251,6 +256,36 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
         ..named = true
         ..type = refer('String?');
     }),
+    // The runner's host-supplied runtime seams (#1158): a connectivity service
+    // pauses/resumes tasks with the link, telemetry receives one span per run,
+    // and the retry policy is the schedule a task declaring none runs under.
+    Parameter((p) {
+      p
+        ..name = 'connectivity'
+        ..named = true
+        ..type = refer('ZfaConnectivityService?');
+    }),
+    Parameter((p) {
+      p
+        ..name = 'telemetry'
+        ..named = true
+        ..type = refer('TelemetryInstrumentation?');
+    }),
+    _optionalNamed(
+      'retryPolicy',
+      'ZfaTaskRetryPolicy',
+      Code('const ZfaTaskRetryPolicy.noRetry()'),
+    ),
+    // The OS-tier wakeup seam (#1166, zuraffa_core#412) joins the same
+    // host-supplied set: it is optional, and only the kernel that declares the
+    // port can name it.
+    if (kernelShipsBackgroundSchedulerPort(coreVersion))
+      Parameter((p) {
+        p
+          ..name = 'backgroundScheduler'
+          ..named = true
+          ..type = refer('ZfaBackgroundSchedulerPort?');
+      }),
     Parameter((p) {
       p
         ..name = 'idempotencyTtl'

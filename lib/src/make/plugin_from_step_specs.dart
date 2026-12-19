@@ -194,3 +194,293 @@ String? _intentsPath(MakeStep step) {
 /// intents may settle one slice only when they agree on its type: the UiState
 /// declares one getter per slice, so a `bool` approval and an entity-typed
 /// load cannot share `activeSlice` (zuraffa_codegen#639).
+
+// --- use-case template grammar (zuraffa_codegen#1167) ---
+
+/// Reads one template block, rejecting a non-object and an unknown key.
+Map<Object?, Object?> _templateBlock(
+  MakeStep step,
+  Object? raw,
+  String template,
+  Set<String> allowed,
+) {
+  if (raw is! Map) {
+    throw CliUsageException(
+      'usecase "${step.label}" has "$template" that is not an object',
+    );
+  }
+  final unknown = [
+    for (final key in raw.keys)
+      if (!allowed.contains('$key')) key,
+  ];
+  if (unknown.isNotEmpty) {
+    throw CliUsageException(
+      'usecase "${step.label}" has "$template" with unknown '
+      '${unknown.length == 1 ? 'key' : 'keys'} '
+      '${unknown.map((key) => '"$key"').join(', ')} '
+      '(expected only ${allowed.map((key) => '"$key"').join(', ')})',
+    );
+  }
+  return raw;
+}
+
+/// A positive integer option of [template], or exit 2.
+int _templatePositiveInt(
+  MakeStep step,
+  Object? raw,
+  String template,
+  String key, {
+  int? fallback,
+}) {
+  if (raw == null) {
+    if (fallback != null) return fallback;
+    throw CliUsageException(
+      'usecase "${step.label}" has "$template" without "$key"',
+    );
+  }
+  if (raw is! int || raw < 1) {
+    throw CliUsageException(
+      'usecase "${step.label}" has "$template.$key" = $raw: expected a '
+      'positive integer',
+    );
+  }
+  return raw;
+}
+
+/// A boolean option of [template], or exit 2.
+bool _templateBool(
+  MakeStep step,
+  Object? raw,
+  String template,
+  String key,
+  bool fallback,
+) {
+  if (raw == null) return fallback;
+  if (raw is! bool) {
+    throw CliUsageException(
+      'usecase "${step.label}" has non-boolean "$template.$key" '
+      '(${raw.runtimeType}): expected true or false',
+    );
+  }
+  return raw;
+}
+
+/// The service field a template calls: its own option, or the only
+/// dependency's derived field.
+String _templateServiceField(
+  MakeStep step,
+  Map<Object?, Object?> raw,
+  String template,
+  List<String> dependencies,
+) {
+  final explicit = _trimmed(raw['serviceField']);
+  if (explicit != null) return explicit;
+  if (dependencies.length == 1) {
+    return dependencyFieldName(dependencies.single);
+  }
+  throw CliUsageException(
+    'usecase "${step.label}" has "$template" without "serviceField" and '
+    '${dependencies.length} dependencies to choose from '
+    '(${dependencies.map(dependencyFieldName).join(', ')})',
+  );
+}
+
+/// The call convention a template's port methods use.
+DurablePhaseCall _templateCall(MakeStep step, Object? raw, String template) {
+  if (raw == null) return DurablePhaseCall.requestIdContext;
+  final call = _phaseCall(raw, step);
+  if (call == null) return DurablePhaseCall.requestIdContext;
+  if (call == DurablePhaseCall.phaseRuntime) {
+    throw CliUsageException(
+      'usecase "${step.label}" has "$template.call": "phaseRuntime", which '
+      'needs the durable runtime; use "context" or "requestIdContext"',
+    );
+  }
+  return call;
+}
+
+/// Parses a freshness window: an integer of milliseconds or a duration
+/// string (`500ms`, `5s`, `5m`, `2h`, `1d`).
+Duration _freshnessWindow(MakeStep step, Object? raw) {
+  if (raw is int && raw > 0) return Duration(milliseconds: raw);
+  if (raw is String) {
+    final match = RegExp(r'^([0-9]+)(ms|s|m|h|d)$')
+        .firstMatch(raw.trim().toLowerCase());
+    if (match != null) {
+      final value = int.parse(match.group(1)!);
+      if (value > 0) {
+        return switch (match.group(2)!) {
+          'ms' => Duration(milliseconds: value),
+          's' => Duration(seconds: value),
+          'm' => Duration(minutes: value),
+          'h' => Duration(hours: value),
+          _ => Duration(days: value),
+        };
+      }
+    }
+  }
+  throw CliUsageException(
+    'usecase "${step.label}" has "storeFreshness.freshnessWindow" = $raw: '
+    'expected a positive duration like "500ms", "5s", "5m", "2h" or '
+    'milliseconds as an integer',
+  );
+}
+
+/// The pooled-stream template, or null when the spec declares none.
+UseCaseStreamingSpec? _streamingSpec(
+  MakeStep step,
+  Object? raw, {
+  required List<String> dependencies,
+}) {
+  if (raw == null) return null;
+  final block = _templateBlock(step, raw, 'streaming', const {
+    'poolSize',
+    'perItemTimeoutMs',
+    'backpressure',
+    'capacity',
+    'sourceMethod',
+    'itemMethod',
+    'serviceField',
+    'call',
+  });
+  final sourceMethod = _trimmed(block['sourceMethod']);
+  if (sourceMethod == null) {
+    throw CliUsageException(
+      'usecase "${step.label}" has "streaming" without "sourceMethod"',
+    );
+  }
+  final itemMethod = _trimmed(block['itemMethod']);
+  if (itemMethod == null) {
+    throw CliUsageException(
+      'usecase "${step.label}" has "streaming" without "itemMethod"',
+    );
+  }
+  final backpressureName = _trimmed(block['backpressure']) ?? 'dropOldest';
+  final backpressure = switch (backpressureName) {
+    'dropOldest' => UseCaseBackpressure.dropOldest,
+    'buffer' || 'dropLatest' => UseCaseBackpressure.dropLatest,
+    'error' || 'failOnOverflow' => UseCaseBackpressure.failOnOverflow,
+    _ => throw CliUsageException(
+      'usecase "${step.label}" has unknown "streaming.backpressure" '
+      '"$backpressureName": expected dropOldest, buffer or error',
+    ),
+  };
+  final timeoutRaw = block['perItemTimeoutMs'];
+  return UseCaseStreamingSpec(
+    serviceField: _templateServiceField(step, block, 'streaming', dependencies),
+    sourceMethod: sourceMethod,
+    itemMethod: itemMethod,
+    call: _templateCall(step, block['call'], 'streaming'),
+    poolSize: _templatePositiveInt(
+      step,
+      block['poolSize'],
+      'streaming',
+      'poolSize',
+      fallback: 4,
+    ),
+    perItemTimeoutMs: timeoutRaw == null
+        ? null
+        : _templatePositiveInt(
+            step,
+            timeoutRaw,
+            'streaming',
+            'perItemTimeoutMs',
+          ),
+    backpressure: backpressure,
+    capacity: _templatePositiveInt(
+      step,
+      block['capacity'],
+      'streaming',
+      'capacity',
+      fallback: 16,
+    ),
+  );
+}
+
+/// The store-freshness template, or null when the spec declares none.
+UseCaseStoreFreshnessSpec? _storeFreshnessSpec(
+  MakeStep step,
+  Object? raw, {
+  required List<String> dependencies,
+}) {
+  if (raw == null) return null;
+  final block = _templateBlock(step, raw, 'storeFreshness', const {
+    'freshnessWindow',
+    'keyExpression',
+    'storeType',
+    'freshField',
+    'portMethod',
+    'serviceField',
+    'call',
+  });
+  final keyExpression = _trimmed(block['keyExpression']);
+  if (keyExpression == null) {
+    throw CliUsageException(
+      'usecase "${step.label}" has "storeFreshness" without "keyExpression"',
+    );
+  }
+  final portMethod = _trimmed(block['portMethod']);
+  if (portMethod == null) {
+    throw CliUsageException(
+      'usecase "${step.label}" has "storeFreshness" without "portMethod"',
+    );
+  }
+  if (block['freshnessWindow'] == null) {
+    throw CliUsageException(
+      'usecase "${step.label}" has "storeFreshness" without '
+      '"freshnessWindow"',
+    );
+  }
+  return UseCaseStoreFreshnessSpec(
+    serviceField: _templateServiceField(
+      step,
+      block,
+      'storeFreshness',
+      dependencies,
+    ),
+    portMethod: portMethod,
+    call: _templateCall(step, block['call'], 'storeFreshness'),
+    keyExpression: keyExpression,
+    freshnessWindow: _freshnessWindow(step, block['freshnessWindow']),
+    storeType: _trimmed(block['storeType']),
+    freshField: _trimmed(block['freshField']) ?? 'updatedAt',
+  );
+}
+
+/// The durable-guard template, or null when the spec declares none.
+UseCaseDurableGuardSpec? _durableGuardSpec(MakeStep step, Object? raw) {
+  if (raw == null) return null;
+  final block = _templateBlock(step, raw, 'durableGuard', const {
+    'journalFirst',
+    'idempotencyKeyTemplate',
+    'replayPolicy',
+    'commitOnTerminalFailure',
+  });
+  final replayPolicyName = _trimmed(block['replayPolicy']) ?? 'unsafe';
+  final replayPolicy = switch (replayPolicyName) {
+    'safe' => UseCaseReplayPolicy.safe,
+    'unsafe' => UseCaseReplayPolicy.unsafe,
+    _ => throw CliUsageException(
+      'usecase "${step.label}" has unknown "durableGuard.replayPolicy" '
+      '"$replayPolicyName": expected safe or unsafe',
+    ),
+  };
+  return UseCaseDurableGuardSpec(
+    journalFirst: _templateBool(
+      step,
+      block['journalFirst'],
+      'durableGuard',
+      'journalFirst',
+      true,
+    ),
+    idempotencyKeyTemplate: _trimmed(block['idempotencyKeyTemplate']),
+    replayPolicy: replayPolicy,
+    commitOnTerminalFailure: _templateBool(
+      step,
+      block['commitOnTerminalFailure'],
+      'durableGuard',
+      'commitOnTerminalFailure',
+      true,
+    ),
+  );
+}

@@ -101,7 +101,7 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 ///
 /// A ceiling, not a target: promoting a file into a manifest lowers the real
 /// count and this constant must be lowered in the same PR. Raising it is a
-/// reviewed decision — `scripts/mutation_ratchet.sh` only ever lowers it.
+/// reviewed decision — `zmutation_gate ratchet` only ever lowers it.
 ///
 /// Raised 45 -> 46 for `lib/src/app/xray_seam_factory.dart` (zuraffa_codegen#757),
 /// then to 51 by the X-Ray split plus `zfa audit` (zuraffa_codegen#868): the
@@ -120,7 +120,21 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// (19,969 -> 20,092, the delta being part-directive and import boilerplate).
 /// No new unswept logic was added; sweeping the parts is the same survivor
 /// backlog the parents carried, so it stays a ratchet job.
-const int mutationBacklogBudget = 71;
+///
+/// Then to 75 by the module-size decomposition (zuraffa_codegen#1160):
+/// `lib/tdd_verify_branch.dart` crossed the 500-line ceiling, so its
+/// non-mirror test resolver moved into `lib/tdd_verify_test_graph.dart` as a
+/// part of the same library. That part is 201 lines of newly written
+/// resolver, not a decomposition of existing code, so this is a new unswept
+/// file: the entry is bookkeeping because the whole `lib/tdd_verify.dart`
+/// library is already exempt under #184 and the sweep grades none of it.
+/// Entry count 74 -> 75 (the 77 above was lowered to 74 by ratchet
+/// promotions since), the same survivor backlog.
+///
+/// Then back to 72 by the mutation ratchet (this PR, `mutation-ratchet/auto`):
+/// three files were promoted from `mutation-scope-exempt.txt` into
+/// `mutation-scope.xml`, so entry count 75 -> 72.
+const int mutationBacklogBudget = 72;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///
@@ -158,10 +172,10 @@ List<String> manifestCommands(String manifestXml) =>
 /// A mutant is judged by the suites its `<command>` names, so promoting a cli
 /// file without widening the command leaves every one of its mutants alive —
 /// and the sweep report then reads exactly like a file with no assertions,
-/// which is the loop #194 closed by hand. `scripts/mutation_ratchet.sh` copies
-/// the command block verbatim into a batch manifest (`:196-208`) and edits only
-/// `<files>` (`:147-180`), so it cannot satisfy rule 13 on its own: this set is
-/// what makes the duty a gate instead of prose.
+/// which is the loop #194 closed by hand. `zmutation_gate ratchet` copies the
+/// command block verbatim into a batch manifest and edits only `<files>`, so it
+/// cannot satisfy rule 13 on its own: this set is what makes the duty a gate
+/// instead of prose.
 Set<String> ungradedCliFiles({
   required Set<String> scoped,
   required List<String> commands,

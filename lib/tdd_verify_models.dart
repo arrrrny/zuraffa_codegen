@@ -120,7 +120,9 @@ class BranchFileAudit {
   /// The changed `lib/` path, relative to the repository root.
   final String source;
 
-  /// Its paired test path (`lib/src/x/y.dart` -> `test/x/y_test.dart`).
+  /// The covering test path the evidence was read from: the mirror pair
+  /// (`lib/src/x/y.dart` -> `test/x/y_test.dart`), or a test that reaches this
+  /// source through its import graph.
   final String test;
 
   /// The earliest commit on the branch that touched [source].

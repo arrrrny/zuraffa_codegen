@@ -1,4 +1,4 @@
-/// The store-query, task-progress and reaction-listener bridges of
+/// The store-query and task-progress bridges of
 /// [flutterBridgeLibrary], kept in a part of the same library so
 /// every bridge shares the one set of code_builder helpers.
 part of 'flutter_bridges.dart';
@@ -236,12 +236,14 @@ Library _taskProgressBuilder() {
               _namedToThis('storage'),
               _namedToThis('builder'),
               _namedDefault('interval', Code('const Duration(seconds: 2)')),
+              _namedDefault('clock', Code('const ZfaSystemClock()')),
             ]);
           }),
         ],
         fields: [
           _field('storage', _zfa('ZfaTaskStorage')),
           _field('interval', _type('Duration')),
+          _field('clock', _zfa('ZfaClock')),
           _field(
             'builder',
             _function(_flutter('Widget'), [_flutter('BuildContext'), slice]),
@@ -262,6 +264,18 @@ Library _taskProgressBuilder() {
         extend: _type('State', [widgetType]),
         fields: [
           _field('_timer', _nullable(_type('Timer')), finalField: false),
+          _field(
+            '_refreshing',
+            refer('bool'),
+            assignment: Code('false'),
+            finalField: false,
+          ),
+          _field(
+            '_refreshQueued',
+            refer('bool'),
+            assignment: Code('false'),
+            finalField: false,
+          ),
           _field(
             '_slice',
             slice,
@@ -288,6 +302,7 @@ _timer = Timer.periodic(widget.interval, (_) => _refresh());
             body: Code('''
 super.didUpdateWidget(oldWidget);
 if (identical(oldWidget.storage, widget.storage) &&
+    identical(oldWidget.clock, widget.clock) &&
     oldWidget.interval == widget.interval) {
   return;
 }
@@ -311,6 +326,11 @@ super.dispose();
             returns: _type('Future', [refer('void')]),
             async: true,
             body: Code('''
+if (_refreshing) {
+  _refreshQueued = true;
+  return;
+}
+_refreshing = true;
 try {
   final records = await widget.storage.listIncompleteTasks();
   if (!mounted) {
@@ -320,7 +340,7 @@ try {
     _slice = AsyncSlice.ready(
       data: $progress(
         records: records,
-        nowMillis: DateTime.now().millisecondsSinceEpoch,
+        nowMillis: widget.clock.nowMillis,
       ),
       isRefreshing: false,
     );
@@ -332,6 +352,12 @@ try {
   setState(() {
     _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));
   });
+} finally {
+  _refreshing = false;
+  if (_refreshQueued && mounted) {
+    _refreshQueued = false;
+    unawaited(_refresh());
+  }
 }
 '''),
           ),
@@ -341,143 +367,6 @@ try {
             returns: _flutter('Widget'),
             required: [_param('context', _flutter('BuildContext'))],
             body: Code('return widget.builder(context, _slice);'),
-          ),
-        ],
-      ),
-    ],
-  );
-}
-
-/// `ZfaReactionListener`: runs a reaction chain whenever its intent signal
-/// fires.
-///
-/// Binds `ZfaReactionBus.run` through a `ZfaEffect` (issue #740), so each new
-/// value of [intents] dispatches exactly one chain, the effect is released on
-/// unmount, and the terminal `Result<ZfaReactionRun, AppFailure>` reaches
-/// [onRun] instead of being dropped.
-Library _reactionListener() {
-  const widget = 'ZfaReactionListener';
-  const state = '_ZfaReactionListenerState';
-  final widgetType = _type(widget);
-  final runResult = _zfa('Result', [
-    _zfa('ZfaReactionRun'),
-    _zfa('AppFailure'),
-  ]);
-
-  return _library(
-    [_flutterImport, _dartAsyncImport, _zuraffaImport],
-    [
-      _class(
-        widget,
-        modifier: ClassModifier.final$,
-        extend: _flutter('StatefulWidget'),
-        docs: [
-          '/// `$widget` bridge widget (Layer 3).',
-          '///',
-          '/// Runs [bus] once per distinct [intents] value, using [handler] as',
-          '/// the chain\'s terminal runner, and reports the outcome to [onRun].',
-        ],
-        constructors: [
-          Constructor((c) {
-            c.constant = true;
-            c.optionalParameters.addAll([
-              _key(),
-              _namedToThis('bus'),
-              _namedToThis('intents'),
-              _namedToThis('handler'),
-              _namedToThis('child'),
-              _namedToThis('onRun', required: false),
-              _namedToThis('context', required: false),
-            ]);
-          }),
-        ],
-        fields: [
-          _field('bus', _zfa('ZfaReactionBus')),
-          _field('intents', _zfa('ZfaSignal', [refer('Object?')])),
-          _field('handler', _zfa('ZfaReactionRunner')),
-          _field('onRun', _nullable(_function(refer('void'), [runResult]))),
-          _field('context', _nullable(_zfa('ZfaContext'))),
-          _field('child', _flutter('Widget')),
-        ],
-        methods: [
-          _method(
-            'createState',
-            returns: _type('State', [widgetType]),
-            override: true,
-            body: Code('return $state();'),
-          ),
-        ],
-      ),
-      _class(
-        state,
-        modifier: ClassModifier.final$,
-        extend: _type('State', [widgetType]),
-        fields: [
-          _field('_effect', _nullable(_zfa('ZfaEffect')), finalField: false),
-        ],
-        methods: [
-          _method(
-            'initState',
-            returns: refer('void'),
-            override: true,
-            body: Code('''
-super.initState();
-_effect = ZfaEffect(this, _onIntent);
-'''),
-          ),
-          _method(
-            'didUpdateWidget',
-            returns: refer('void'),
-            override: true,
-            required: [_param('oldWidget', widgetType)],
-            body: Code('''
-super.didUpdateWidget(oldWidget);
-if (identical(oldWidget.bus, widget.bus) &&
-    identical(oldWidget.intents, widget.intents) &&
-    identical(oldWidget.handler, widget.handler)) {
-  return;
-}
-_effect?.dispose();
-_effect = ZfaEffect(this, _onIntent);
-'''),
-          ),
-          _method(
-            'dispose',
-            returns: refer('void'),
-            override: true,
-            body: Code('''
-_effect?.dispose();
-_effect = null;
-super.dispose();
-'''),
-          ),
-          _method(
-            '_onIntent',
-            returns: refer('void'),
-            body: Code('''
-final intent = widget.intents.value;
-if (intent == null) {
-  return;
-}
-unawaited(
-  widget.bus
-      .run(
-        intent,
-        widget.context ?? ZfaContext.root(),
-        handler: widget.handler,
-      )
-      .then((result) {
-        widget.onRun?.call(result);
-      }),
-);
-'''),
-          ),
-          _method(
-            'build',
-            override: true,
-            returns: _flutter('Widget'),
-            required: [_param('context', _flutter('BuildContext'))],
-            body: Code('return widget.child;'),
           ),
         ],
       ),

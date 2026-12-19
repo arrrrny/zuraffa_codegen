@@ -288,13 +288,18 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       ..fields.add(
         _finalField(
           'syncTransport',
-          'ZfaSyncTransport<ZorphyEntityBase<dynamic>, dynamic>?',
+          'ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>?',
         ),
       )
       ..fields.add(_finalField('cachePolicy', 'CachePolicy?'))
       ..fields.addAll(<Field>[
         if (kernelShipsModuleContract(coreVersion))
           _finalField('failureClassifier', 'ZfaFailureClassifier<AppFailure>?'),
+        // The OS-tier wakeup seam (#1166, zuraffa_core#412): the host supplies
+        // it to `run`, and the composed root exposes it so a durable use case
+        // or a background runner can reach the same instance.
+        if (kernelShipsBackgroundSchedulerPort(coreVersion))
+          _finalField('backgroundScheduler', 'ZfaBackgroundSchedulerPort?'),
       ])
       ..constructors.add(
         Constructor((c) {
@@ -322,6 +327,8 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
               _namedThis('cachePolicy'),
               if (kernelShipsModuleContract(coreVersion))
                 _namedThis('failureClassifier'),
+              if (kernelShipsBackgroundSchedulerPort(coreVersion))
+                _namedThis('backgroundScheduler'),
             ])
             ..initializers.addAll(const <Code>[
               Code('_container = container'),

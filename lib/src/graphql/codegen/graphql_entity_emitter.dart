@@ -149,7 +149,10 @@ class GraphqlEntityEmitter {
       GraphQLObjectType() ||
       GraphQLInputObjectType() ||
       GraphQLInterfaceType() => '\$${TypeMapper.className(type.name)}',
-      GraphQLUnionType() => '\$${TypeMapper.className(type.name)}',
+      // A union field decodes through the GraphQL wire codec the union
+      // declares (`__typename`), never the native Zorphy discriminator
+      // (zuraffa_codegen#1154).
+      GraphQLUnionType() => '${TypeMapper.className(type.name)}GraphqlWire',
       GraphQLEnumType() => TypeMapper.className(type.name),
       _ => typeMapper.mapType(GraphQLNonNullType(ofType: type)),
     };

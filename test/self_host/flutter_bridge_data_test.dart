@@ -3,9 +3,9 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 
-/// The store-query, task-progress and reaction-listener bridges, asserted
-/// through the library `flutter_bridge_data.dart` is a part of: a part is not
-/// importable on its own.
+/// The store-query and task-progress bridges, asserted through the library
+/// `flutter_bridge_data.dart` is a part of: a part is not importable on its
+/// own.
 void main() {
   String emit(String widgetClass) => CodeBuilderFactory.emit(
     flutterBridgeLibrary(WidgetBridgeDescriptor(widgetClass: widgetClass)),
@@ -49,18 +49,18 @@ void main() {
       expect(source, contains('this.interval = const Duration(seconds: 2)'));
     });
 
-    test('the reaction listener dispatches its intents', () {
-      final source = emit('ZfaReactionListener');
-      expect(
-        source,
-        contains('final class ZfaReactionListener extends StatefulWidget'),
-      );
-      expect(
-        source,
-        contains(
-          'final class _ZfaReactionListenerState extends State<ZfaReactionListener>',
-        ),
-      );
+    /// Issue #1159: the progress slice is time-stamped from the kernel's
+    /// clock seam, and overlapping refreshes collapse into one re-run.
+    test('the task progress refresh is single-flight and reads ZfaClock', () {
+      final source = emit('ZfaTaskProgressBuilder');
+      expect(source, contains('final ZfaClock clock;'));
+      expect(source, contains('this.clock = const ZfaSystemClock()'));
+      expect(source, contains('nowMillis: widget.clock.nowMillis,'));
+      expect(source, isNot(contains('DateTime.now()')));
+      expect(source, contains('bool _refreshing = false;'));
+      expect(source, contains('bool _refreshQueued = false;'));
+      expect(source, contains('if (_refreshing) {'));
+      expect(source, contains('unawaited(_refresh());'));
     });
   });
 }
