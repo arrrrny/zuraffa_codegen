@@ -27,8 +27,9 @@ List<Method> navigationPortMethods() {
         '  _commit(_resolve(_deepLinks.park(configuration.location)).state);\n'
         '  return;\n'
         '}\n'
+        'final previous = _stack.last;\n'
         'final redirected = await _redirect(configuration.location);\n'
-        'if (_disposed) {\n'
+        'if (_disposed || !identical(_stack.last, previous)) {\n'
         '  return;\n'
         '}\n'
         '_commit(redirected);',
@@ -157,14 +158,16 @@ List<Method> navigationPortMethods() {
         '  final shell = _shellOf(redirected);\n'
         '  if (shell != null) {\n'
         '    _currentTab = _tabIndexFor(redirected) ?? match.tabIndex ?? 0;\n'
-        '    final existing = _stack.indexWhere((state) => _shellOf(state) == shell);\n'
+        '    final existing = _stack.indexWhere((entry) => _shellOf(entry.state) == shell);\n'
         '    if (existing >= 0) {\n'
         '      // A tab shell is a singleton: its per-tab navigators and tab\n'
         '      // index live on the delegate, so a second live shell instance\n'
-        '      // cannot be stacked. Bring the mounted shell to the front rather\n'
-        '      // than mutating it behind the routes above it.\n'
+        '      // cannot be stacked. Bring the mounted shell to the front,\n'
+        '      // discarding the routes above it: a tab route has no push\n'
+        '      // semantics over a shell, and the shell cannot stay mounted\n'
+        '      // below a route that navigated into one of its tabs.\n'
         '      _stack.removeRange(existing + 1, _stack.length);\n'
-        '      _stack[existing] = redirected;\n'
+        '      _stack[existing] = _StackEntry(_stack[existing].id, redirected);\n'
         '      _notify();\n'
         '      return Result<void, AppFailure>.ok(null);\n'
         '    }\n'
@@ -173,11 +176,11 @@ List<Method> navigationPortMethods() {
         '    case _NavigationMode.go:\n'
         '      _stack\n'
         '        ..clear()\n'
-        '        ..add(redirected);\n'
+        '        ..add(_StackEntry(_nextStackId++, redirected));\n'
         '    case _NavigationMode.push:\n'
-        '      _stack.add(redirected);\n'
+        '      _stack.add(_StackEntry(_nextStackId++, redirected));\n'
         '    case _NavigationMode.replace:\n'
-        '      _stack[_stack.length - 1] = redirected;\n'
+        '      _stack[_stack.length - 1] = _StackEntry(_stack.last.id, redirected);\n'
         '  }\n'
         '  _notify();\n'
         '  return Result<void, AppFailure>.ok(null);\n'
@@ -237,9 +240,15 @@ List<Method> navigationPortMethods() {
         "      NotFoundFailure(message: 'no destination matches the deep link: \$location'),\n"
         '    );\n'
         '  }\n'
+        '  final previous = _stack.last;\n'
         '  final redirected = await _redirect(location);\n'
         '  if (_disposed) {\n'
         '    return _disposedFailure();\n'
+        '  }\n'
+        '  if (!identical(_stack.last, previous)) {\n'
+        '    // A newer navigation committed while the guard ran: its state\n'
+        '    // is the one on top, so the deep link must not replace it.\n'
+        '    return Result<void, AppFailure>.ok(null);\n'
         '  }\n'
         '  _commit(redirected.copyWith(\n'
         '    ingress: ZfaRouteIngress.deepLink,\n'
@@ -352,6 +361,14 @@ List<Method> navigationPortMethods() {
       '_redirect',
       returns: navType('Future', [refer('ZfaRouteState')]),
       required: [navParam('location', refer('String'))],
+      named: [
+        Parameter(
+          (p) => p
+            ..name = 'depth'
+            ..type = refer('int')
+            ..defaultTo = const Code('0'),
+        ),
+      ],
       async: true,
       body: const Code(
         'final match = _match(location);\n'
@@ -360,7 +377,10 @@ List<Method> navigationPortMethods() {
         '  if (fallback == null || location == fallback) {\n'
         '    return _resolve(location).state;\n'
         '  }\n'
-        '  return _resolve(fallback).state;\n'
+        '  if (depth >= _maxRedirects) {\n'
+        '    return _resolve(fallback).state;\n'
+        '  }\n'
+        '  return _redirect(fallback, depth + 1);\n'
         '}\n'
         'final redirect = match.redirect;\n'
         'if (redirect == null) {\n'
@@ -370,7 +390,10 @@ List<Method> navigationPortMethods() {
         'if (next == null) {\n'
         '  return match.state;\n'
         '}\n'
-        'return _resolve(next).state;',
+        'if (depth >= _maxRedirects) {\n'
+        '  return _resolve(next).state;\n'
+        '}\n'
+        'return _redirect(next, depth + 1);',
       ),
     ),
     navMethod(
@@ -410,6 +433,14 @@ List<Method> navigationPortMethods() {
         navParam('path', refer('String')),
         navParam('values', pathParameters),
       ],
+      named: [
+        Parameter(
+          (p) => p
+            ..name = 'from'
+            ..named = true
+            ..type = navNullable(refer('ZfaRouteState')),
+        ),
+      ],
       body: Block.of([
         declareFinal('uri')
             .assign(refer('Uri').property('parse').call([refer('location')]))
@@ -421,6 +452,10 @@ List<Method> navigationPortMethods() {
               'matchedLocation': refer('_uriPath').call([refer('uri')]),
               'pathParameters': refer('values'),
               'queryParameters': refer('uri').property('queryParameters'),
+              'ingress': refer('from')
+                  .nullSafeProperty('ingress')
+                  .ifNullThen(refer('ZfaRouteIngress').property('navigation')),
+              'sourceUri': refer('from').nullSafeProperty('sourceUri'),
             })
             .returned
             .statement,
@@ -438,12 +473,9 @@ List<Method> navigationPortMethods() {
                   .ifNullThen(refer('_currentTab')),
             )
             .statement,
-        refer('_stack')
-            .index(
-              refer('_stack').property('length').operatorSubtract(literal(1)),
-            )
-            .assign(refer('state'))
-            .statement,
+        const Code(
+          '_stack[_stack.length - 1] = _StackEntry(_stack.last.id, state);',
+        ),
         refer('_notify').call([]).statement,
       ]),
     ),

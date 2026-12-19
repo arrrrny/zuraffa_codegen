@@ -44,16 +44,20 @@ void main() {
         source,
         contains('for (var index = 0; index < _stack.length; index++)'),
       );
-      expect(
-        source,
-        contains('ValueKey<String>(_pageKey(index, _stack[index]))'),
-      );
+      expect(source, contains('ValueKey<String>(_pageKey(_stack[index]))'));
       expect(
         source,
         contains(
-          "return '\$index:\${_shellOf(state)?.path ?? state.location}';",
+          "return '\${entry.id}:\${_shellOf(entry.state)?.path ?? entry.state.location}';",
         ),
       );
+      expect(source, contains('final class _StackEntry'));
+      expect(source, contains('final List<_StackEntry> _stack'));
+      expect(
+        source,
+        contains('_stack.add(_StackEntry(_nextStackId++, initial.state));'),
+      );
+      expect(source, isNot(contains('_pageKey(index,')));
     });
 
     test('onDidRemovePage removes only the page it was handed', () {
@@ -62,9 +66,7 @@ void main() {
       expect(source, contains('if (key is! ValueKey<String>) {'));
       expect(
         source,
-        contains(
-          'if (ValueKey<String>(_pageKey(index, _stack[index])) != key) {',
-        ),
+        contains('if (ValueKey<String>(_pageKey(_stack[index])) != key) {'),
       );
       expect(source, contains('_stack.removeAt(index);'));
       expect(
@@ -91,11 +93,23 @@ void main() {
       expect(source, contains('_states.addError(error, stackTrace);'));
       expect(
         source,
-        contains('_currentTab = _tabIndexFor(redirected) ?? index;'),
+        contains('_currentTab = _tabIndexFor(redirected) ?? _currentTab;'),
       );
       expect(
         source,
-        contains('ZfaRouteState _branchState(ZfaTabDestination tab)'),
+        contains(
+          'ZfaRouteState _branchState(ZfaRouteState owner, ZfaTabDestination tab)',
+        ),
+      );
+      expect(
+        source,
+        contains('_withMatch(owner.location, tab.path, values, from: owner)'),
+      );
+      expect(
+        source,
+        contains(
+          'final expanded = _tabPatterns[tab]!.expand(owner.pathParameters);',
+        ),
       );
       expect(source, contains('Future<void> _selectTabGuarded('));
       expect(source, contains('int? _tabIndexFor(ZfaRouteState state)'));

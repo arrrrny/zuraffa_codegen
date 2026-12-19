@@ -54,7 +54,25 @@ void main() {
         source,
         contains('_stack.removeRange(existing + 1, _stack.length);'),
       );
-      expect(source, contains('_stack[existing] = redirected;'));
+      expect(
+        source,
+        contains(
+          '_stack[existing] = _StackEntry(_stack[existing].id, redirected);',
+        ),
+      );
+    });
+
+    test('a redirect target runs its own guard, bounded', () {
+      final source = emit();
+      expect(
+        source,
+        contains(
+          'Future<ZfaRouteState> _redirect(String location, [int depth = 0]) async',
+        ),
+      );
+      expect(source, contains('return _redirect(fallback, depth + 1);'));
+      expect(source, contains('return _redirect(next, depth + 1);'));
+      expect(source, contains('if (depth >= _maxRedirects) {'));
     });
 
     test('a missing path parameter answers a typed failure', () {

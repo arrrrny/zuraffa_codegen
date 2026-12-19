@@ -11,6 +11,13 @@ void main() {
         'a tab switch runs the tab guard',
         'each tab branch receives its own resolved state',
         'push onto a mounted shell lands on the shell',
+        'a shell root branch expands its tab template',
+        'a branch with a missing parameter builds from the shell state',
+        'a redirect target runs its own guard',
+        'a redirect loop stops at the bound',
+        'a deep link branch keeps its ingress and source URI',
+        'a tab shell without branch states builds from its state',
+        'a tab push onto a mounted shell brings the shell forward',
       ]) {
         expect(navigationTestRoutingBody, contains(name), reason: name);
       }

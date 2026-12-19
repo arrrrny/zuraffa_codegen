@@ -38,7 +38,10 @@ void main() {
 
     test('each tab branch builds from its own resolved state', () {
       final source = emit();
-      expect(source, contains('List<ZfaRouteState> branchStates'));
+      expect(
+        source,
+        contains('this.branchStates = const <ZfaRouteState>[],'),
+      );
       expect(source, contains('branchStates[branch]'));
     });
 

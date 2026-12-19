@@ -33,7 +33,11 @@ Class _tabShellNavigatorClass() {
               navNamedToThis('tabs'),
               navNamedToThis('currentIndex'),
               navNamedToThis('state'),
-              navNamedToThis('branchStates'),
+              navNamedDefault(
+                'branchStates',
+                navType('List', [refer('ZfaRouteState')]),
+                const Code('const <ZfaRouteState>[]'),
+              ),
               navNamedToThis('navigatorKeys'),
               navNamedToThis('onTabSelected', required: false),
               navNamedDefault(
@@ -67,6 +71,9 @@ Class _tabShellNavigatorClass() {
             '/// The resolved state of each tab branch, in [tabs] order: a',
             '/// branch builds from its own match, never from the shell\'s',
             '/// current location.',
+            '///',
+            '/// Defaults to empty: a caller with no resolved branches',
+            '/// builds every tab from [state].',
           ],
         ),
         navField(
