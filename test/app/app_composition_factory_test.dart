@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/app/app_composition_factory.dart';
@@ -5,6 +7,7 @@ import 'package:zuraffa_codegen/src/app/app_manifest.dart';
 import 'package:zuraffa_codegen/src/ci/ci_scaffold.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/store_binding_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
+import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 
 AppManifest _manifest() => AppManifest(
   name: 'demo_app',
@@ -471,6 +474,40 @@ void main() {
         zuraffaMutationGateConstraint,
       );
       expect(devDependencies['mutation_test'], mutationTestConstraint);
+    });
+  });
+
+  group('the composed app is audit-clean (issue #1177)', () {
+    test('a minimal manifest composes to zero boundary findings', () {
+      // The repro from the issue: the smallest app object, then the same
+      // audit `zfa doctor` runs over lib/.
+      const manifest = AppManifest(
+        name: 'probe_app',
+        persistence: StorePersistence.inMemory,
+        capabilities: [],
+        syncTransport: 'none',
+        cachePolicy: 'none',
+        tasks: [],
+        routes: [],
+        plugins: [],
+      );
+      final project = Directory.systemTemp.createTempSync('zcg_app_audit_');
+      addTearDown(() {
+        if (project.existsSync()) project.deleteSync(recursive: true);
+      });
+      for (final operation
+          in const AppCompositionFactory().emit(manifest).operations) {
+        File('${project.path}/${operation.path}')
+          ..parent.createSync(recursive: true)
+          ..writeAsStringSync(operation.content!);
+      }
+
+      final violations = BoundaryHygieneAuditor(root: project.path).audit();
+
+      expect(
+        violations.map((v) => '${v.code} ${v.path}: ${v.message}'),
+        isEmpty,
+      );
     });
   });
 }

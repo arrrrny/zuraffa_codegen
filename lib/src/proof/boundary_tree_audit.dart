@@ -8,6 +8,19 @@ extension _BoundaryTreeAudit on BoundaryHygieneAuditor {
     bool selfHost = false,
     bool flutterPlugin = false,
   }) {
+    // The generator's provenance header marks builder output. The authoring
+    // rules below grade a hand-written source's names, placement, imports and
+    // style, and the consumer is told not to edit a generated file, so none of
+    // them can be fixed by the consumer (#1177): the emitter owns its shape and
+    // its own gates pin it. ZFA009 still grades it: a durable identity that
+    // reads the clock or a random source is a real defect wherever the code
+    // came from. Parse errors are reported by [auditSyntaxErrors] before the
+    // unit reaches here either way.
+    if (_carriesGeneratedHeader(unit)) {
+      _auditDurableTaskIdentity(unit, relPath, out);
+      return;
+    }
+
     final segments = relPath.split('/');
     final inDomain = segments.contains('domain');
     final inPresentation = segments.contains('presentation');
