@@ -75,6 +75,7 @@ final class AppCompositionFactory {
       'lib/src/app/sqlite_durable_storage.dart': storage
           .emitSqliteDurableStorage(coreVersion: target),
       'lib/src/app/${manifest.name}.dart': _barrel(manifest),
+      'lib/src/app/${manifest.name}_worker.dart': _worker(manifest),
       'pubspec.yaml': _pubspec(manifest, target),
       'test/app_smoke_test.dart': _smokeTest(manifest, target),
       // Day-1 automation (issue #760): the app-profile zci caller set.
@@ -321,6 +322,95 @@ final class AppCompositionFactory {
                   .statement,
           ),
         ]);
+    });
+    final source = _format(
+      library
+          .accept(DartEmitter(orderDirectives: true, useNullSafetySyntax: true))
+          .toString(),
+    );
+    return '$generatedHeader\n\n$source';
+  }
+
+  /// The headless worker entrypoint emitted beside the bootstrap.
+  ///
+  /// It boots the SAME composition root the app does and runs it without any
+  /// UI: the durable runner (with the registered tasks and reactions) is
+  /// alive, and the process waits for a stop signal before disposing it. It
+  /// imports only `dart:async`, `dart:io` and the app barrel, so a pure-Dart
+  /// app can host it in a background isolate or on a server, and no Flutter UI
+  /// library ever enters its import graph.
+  String _worker(AppManifest manifest) {
+    final library = Library((b) {
+      b
+        ..directives.addAll([
+          Directive.import('dart:async'),
+          Directive.import('dart:io'),
+          Directive.import('${manifest.name}.dart'),
+        ])
+        ..body.add(
+          Method((m) {
+            m
+              ..name = 'main'
+              ..modifier = MethodModifier.async
+              ..returns = refer('Future<void>')
+              ..requiredParameters.add(
+                Parameter(
+                  (p) => p
+                    ..name = 'arguments'
+                    ..type = refer('List<String>'),
+                ),
+              )
+              ..docs.add(
+                '/// The headless worker entrypoint: boots the durable runtime\n'
+                '/// with no UI and keeps it alive until the process is asked\n'
+                '/// to stop.\n'
+                '///\n'
+                '/// It loads the same `ZfaModule`s, durable runner and\n'
+                '/// registered tasks the application bootstrap composes. Two\n'
+                '/// signals end it: `SIGINT` and `SIGTERM`, each watched only\n'
+                '/// where the platform exposes it.\n'
+                '///\n'
+                '/// The import graph is `dart:async`, `dart:io` and the app\n'
+                '/// barrel: no Flutter UI library, so a pure-Dart app can run\n'
+                '/// it in a background isolate or on a server host.',
+              )
+              ..body = const Code(
+                'final booted = await boot();\n'
+                'final failure = booted.errorOrNull;\n'
+                'if (failure != null) {\n'
+                "  stderr.writeln('worker: boot failed: \$failure');\n"
+                '  exitCode = 1;\n'
+                '  return;\n'
+                '}\n'
+                'final app = booted.valueOrNull!;\n'
+                'final shutdown = Completer<void>();\n'
+                'final subscriptions = '
+                '<StreamSubscription<ProcessSignal>>[];\n'
+                'for (final signal in <ProcessSignal>[\n'
+                '  ProcessSignal.sigint,\n'
+                '  ProcessSignal.sigterm,\n'
+                ']) {\n'
+                '  try {\n'
+                '    subscriptions.add(\n'
+                '      signal.watch().listen((_) {\n'
+                '        if (!shutdown.isCompleted) {\n'
+                '          shutdown.complete();\n'
+                '        }\n'
+                '      }),\n'
+                '    );\n'
+                '  } on SignalException {\n'
+                '    // The platform does not expose this signal; the other\n'
+                '    // one, or the host stopping the isolate, still ends it.\n'
+                '  }\n'
+                '}\n'
+                'await shutdown.future;\n'
+                'for (final subscription in subscriptions) {\n'
+                '  await subscription.cancel();\n'
+                '}\n'
+                'await app.dispose();',
+              );
+          }),
+        );
     });
     final source = _format(
       library

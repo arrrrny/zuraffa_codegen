@@ -5,6 +5,19 @@ import 'di_bootstrap_fixture.dart';
 
 void main() {
   group('DiBootstrapFactory core emitters', () {
+    test('a kernel declaring the background scheduler port stores it on the '
+        'composed root (#1166)', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+        coreVersion: '8.0.0-dev.52',
+      );
+
+      expect(
+        source,
+        contains('final ZfaBackgroundSchedulerPort? backgroundScheduler;'),
+      );
+    });
+
     test('emitBootstrap is reachable and emits the composition root', () {
       final source = const DiBootstrapFactory().emitBootstrap(
         demoBootstrapSpec,

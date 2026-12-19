@@ -62,6 +62,34 @@ bool proofMachineryLivesInTesting(String coreVersion) {
 /// `'ZfaModule' is imported from both ...` — one type, one declaration.
 final Version kernelModuleContract = Version(8, 0, 0, pre: 'dev.34');
 
+/// The last kernel release that predates the OS-tier background scheduler
+/// port (`ZfaBackgroundSchedulerPort`, zuraffa_core#412).
+///
+/// The port merged into the kernel's master after this release, and every
+/// later release is cut from that master, so the gate compares against the
+/// last release WITHOUT it instead of guessing the next release's number.
+final Version kernelBackgroundSchedulerAbsentThrough = Version(
+  8,
+  0,
+  0,
+  pre: 'dev.51',
+);
+
+/// Whether [coreVersion]'s kernel declares `ZfaBackgroundSchedulerPort`.
+///
+/// An unparsable version answers `false`, the same degradation
+/// [kernelShipsModuleContract] makes: an unknown target keeps the shape that
+/// already shipped instead of naming a type the kernel may not declare.
+bool kernelShipsBackgroundSchedulerPort(String coreVersion) {
+  final Version parsed;
+  try {
+    parsed = Version.parse(coreVersion.trim());
+  } on FormatException {
+    return false;
+  }
+  return parsed > kernelBackgroundSchedulerAbsentThrough;
+}
+
 /// Whether [coreVersion]'s kernel declares the module lifecycle contract.
 ///
 /// An unparsable version answers `false`, the same degradation
