@@ -30,6 +30,7 @@
     <file>lib/src/app/app_manifest.dart</file>
     <file>lib/src/app/app_manifest_parsing.dart</file>
     <file>lib/src/app/pubspec_merge.dart</file>
+    <file>lib/src/app/xray_state_emitter.dart</file>
     <file>lib/src/app/xray_test_fixtures.dart</file>
     <file>lib/src/app/zfa_json.dart</file>
     <file>lib/src/ci/ci_scaffold.dart</file>
@@ -46,6 +47,7 @@
     <file>lib/src/core/builder/factories/bootstrap_ast_emitter.dart</file>
     <file>lib/src/core/builder/factories/bootstrap_ast_lifecycle_emitters.dart</file>
     <file>lib/src/core/builder/factories/bootstrap_specs.dart</file>
+    <file>lib/src/core/builder/factories/di_bootstrap_factory.dart</file>
     <file>lib/src/core/builder/factories/di_bootstrap_specs.dart</file>
     <file>lib/src/core/builder/factories/durable_specs.dart</file>
     <file>lib/src/core/builder/factories/durable_usecase_factory.dart</file>
@@ -215,6 +217,7 @@
     <file>lib/src/dda/plugins/cache/cache_dda_plugin.dart</file>
     <file>lib/src/dda/plugins/route/route_dda_plugin.dart</file>
     <file>lib/src/proof/boundary_hygiene_auditor.dart</file>
+    <file>lib/src/proof/proof_chain_models.dart</file>
     <file>lib/src/proof/receipt_verifier.dart</file>
     <file>lib/src/skew/pubspec_reader.dart</file>
     <file>lib/src/version.dart</file>
