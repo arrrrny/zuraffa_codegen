@@ -38,6 +38,17 @@
 
 ### Fixed
 
+- **The navigation router commits its state instead of mutating it while
+  matching** (zuraffa_flutter#75): `_match` no longer assigns `_currentTab`,
+  so a redirect that discards a tab match cannot leave the wrong tab
+  selected; `_selectTabGuarded` expands a tab's path template with the
+  current `pathParameters` before resolving it instead of putting a raw
+  `:name` segment in the location (a missing parameter keeps the current
+  valid location); `onDidRemovePage` removes the stack entry whose page key
+  the navigator reported instead of the tail; and `ZfaRoutePattern`
+  instances are precomputed once per destination/tab. The emitted
+  `ZfaRouteInformationProvider` and `ZfaAppRouter` now dispose the
+  resources they own.
 - **A release tag names the commit that carries the released version**
   (zuraffa_codegen#1022): `scripts/release.sh` rewrote `pubspec.yaml` and
   `lib/src/version.dart` in the working tree and then tagged HEAD, so

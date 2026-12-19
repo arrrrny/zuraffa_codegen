@@ -339,5 +339,184 @@ const String navigationTestRoutingBody = '''
     await delegate.dispose();
     await delegate.dispose();
   });
+
+  testWidgets('a tab switch expands the tab path with path parameters', (
+    tester,
+  ) async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      initialLocation: '/org/42/profile',
+      destinations: <ZfaDestination>[
+        ZfaDestination(
+          name: 'org',
+          path: '/org/:id',
+          tabs: <ZfaTabDestination>[
+            ZfaTabDestination(
+              name: 'profile',
+              path: '/org/:id/profile',
+              builder: (state) => Text('profile \${state.pathParameters['id']}'),
+            ),
+            ZfaTabDestination(
+              name: 'settings',
+              path: '/org/:id/settings',
+              builder: (state) =>
+                  Text('settings \${state.pathParameters['id']}'),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(delegate.dispose);
+    final router = ZfaAppRouter(
+      routerDelegate: delegate,
+      routeInformationParser: const ZfaRouteInformationParser(),
+      navigationPort: delegate,
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Router.withConfig(config: router.routerConfig),
+      ),
+    );
+    expect(delegate.currentState.pathParameters['id'], '42');
+    tester
+        .widget<ZfaTabShellNavigator>(find.byType(ZfaTabShellNavigator))
+        .select(1);
+    await tester.pump();
+    expect(delegate.currentState.location, '/org/42/settings');
+    expect(delegate.currentState.pathParameters['id'], '42');
+    expect(delegate.currentTab, 1);
+    expect(find.text('settings 42'), findsOneWidget);
+  });
+
+  testWidgets('a tab switch with a missing parameter keeps the location', (
+    tester,
+  ) async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      initialLocation: '/org',
+      destinations: <ZfaDestination>[
+        ZfaDestination(
+          name: 'org',
+          path: '/org',
+          tabs: <ZfaTabDestination>[
+            ZfaTabDestination(
+              name: 'profile',
+              path: '/org/:id/profile',
+              builder: (state) => const Text('profile'),
+            ),
+            ZfaTabDestination(
+              name: 'settings',
+              path: '/org/:id/settings',
+              builder: (state) => const Text('settings'),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(delegate.dispose);
+    final router = ZfaAppRouter(
+      routerDelegate: delegate,
+      routeInformationParser: const ZfaRouteInformationParser(),
+      navigationPort: delegate,
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Router.withConfig(config: router.routerConfig),
+      ),
+    );
+    tester
+        .widget<ZfaTabShellNavigator>(find.byType(ZfaTabShellNavigator))
+        .select(1);
+    await tester.pump();
+    expect(delegate.currentState.location, '/org');
+    expect(delegate.currentTab, 0);
+  });
+
+  test('a redirected match does not switch the tab', () async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      initialLocation: '/settings/profile',
+      destinations: <ZfaDestination>[
+        home(),
+        detail(),
+        ZfaDestination(
+          name: 'settings',
+          path: '/settings',
+          tabs: <ZfaTabDestination>[
+            ZfaTabDestination(
+              name: 'profile',
+              path: '/settings/profile',
+              builder: (state) => const Text('profile'),
+            ),
+            ZfaTabDestination(
+              name: 'billing',
+              path: '/settings/billing',
+              redirect: (state, context) async => '/products/9',
+              builder: (state) => const Text('billing'),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(delegate.dispose);
+    expect(delegate.currentTab, 0);
+    final opened = await delegate.openDeepLink(
+      Uri.parse('/settings/billing'),
+      context: ZfaContext.root(),
+    );
+    expect(opened.isOk, isTrue, reason: '\${opened.errorOrNull}');
+    expect(delegate.currentState.location, '/products/9');
+    expect(delegate.currentTab, 0);
+  });
+
+  testWidgets('a removed middle page removes its own stack entry', (
+    tester,
+  ) async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      destinations: <ZfaDestination>[home(), detail()],
+    );
+    addTearDown(delegate.dispose);
+    final router = ZfaAppRouter(
+      routerDelegate: delegate,
+      routeInformationParser: const ZfaRouteInformationParser(),
+      navigationPort: delegate,
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Router.withConfig(config: router.routerConfig),
+      ),
+    );
+    final context = ZfaContext.root();
+    for (var id = 1; id <= 2; id++) {
+      final pushed = await delegate.pushNamed(
+        'detail',
+        pathParameters: <String, String>{'id': '\$id'},
+        context: context,
+      );
+      expect(pushed.isOk, isTrue, reason: '\${pushed.errorOrNull}');
+      await tester.pump();
+    }
+    expect(find.text('product 2'), findsOneWidget);
+    final navigator = tester.widget<Navigator>(find.byType(Navigator).first);
+    // The navigator reports the page it removed: the middle one
+    // (\$home, /products/1, /products/2\$), never the tail.
+    navigator.onDidRemovePage!(
+      ZfaPage<Object?>(
+        key: const ValueKey<String>('1:/products/1'),
+        child: const SizedBox.shrink(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('product 1'), findsNothing);
+    expect(find.text('product 2'), findsOneWidget);
+    final pop = await delegate.pop(context);
+    expect(pop.isOk, isTrue, reason: '\${pop.errorOrNull}');
+    expect(delegate.currentState.location, '/');
+  });
 });
 ''';

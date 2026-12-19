@@ -24,10 +24,10 @@ List<Method> navigationPortMethods() {
         '}\n'
         'final ready = isReady;\n'
         'if (ready != null && !ready()) {\n'
-        '  _commit(_resolve(_deepLinks.park(configuration.location)));\n'
+        '  _commit(_resolve(_deepLinks.park(configuration.location)).state);\n'
         '  return;\n'
         '}\n'
-        'final redirected = await _redirect(configuration);\n'
+        'final redirected = await _redirect(configuration.location);\n'
         'if (_disposed) {\n'
         '  return;\n'
         '}\n'
@@ -104,6 +104,7 @@ List<Method> navigationPortMethods() {
         '  }\n'
         '  if (_stack.length > 1) {\n'
         '    _stack.removeLast();\n'
+        '    _currentTab = _tabIndexFor(currentState) ?? _currentTab;\n'
         '    _notify();\n'
         '    return Result<void, AppFailure>.ok(null);\n'
         '  }\n'
@@ -149,7 +150,7 @@ List<Method> navigationPortMethods() {
         '  final query = queryParameters.isEmpty\n'
         "      ? ''\n"
         "      : '?\${Uri(queryParameters: queryParameters).query}';\n"
-        "  final redirected = await _redirect(_stateFor('\$location\$query'));\n"
+        "  final redirected = await _redirect('\$location\$query');\n"
         '  if (_disposed) {\n'
         '    return _disposedFailure();\n'
         '  }\n'
@@ -236,7 +237,7 @@ List<Method> navigationPortMethods() {
         "      NotFoundFailure(message: 'no destination matches the deep link: \$location'),\n"
         '    );\n'
         '  }\n'
-        '  final redirected = await _redirect(_resolve(location));\n'
+        '  final redirected = await _redirect(location);\n'
         '  if (_disposed) {\n'
         '    return _disposedFailure();\n'
         '  }\n'
@@ -268,14 +269,12 @@ List<Method> navigationPortMethods() {
       body: const Code(
         'for (final destination in _destinations) {\n'
         '  if (destination.name == name) {\n'
-        '    return _NamedMatch(ZfaRoutePattern(destination.path), null);\n'
+        '    return _NamedMatch(_destinationPatterns[destination]!, null);\n'
         '  }\n'
         '  for (var index = 0; index < destination.tabs.length; index++) {\n'
-        '    if (destination.tabs[index].name == name) {\n'
-        '      return _NamedMatch(\n'
-        '        ZfaRoutePattern(destination.tabs[index].path),\n'
-        '        index,\n'
-        '      );\n'
+        '    final tab = destination.tabs[index];\n'
+        '    if (tab.name == name) {\n'
+        '      return _NamedMatch(_tabPatterns[tab]!, index);\n'
         '    }\n'
         '  }\n'
         '}\n'
@@ -291,11 +290,11 @@ List<Method> navigationPortMethods() {
         '  if (!destination.isTabShell) {\n'
         '    continue;\n'
         '  }\n'
-        '  if (ZfaRoutePattern(destination.path).match(state.location) != null) {\n'
+        '  if (_destinationPatterns[destination]!.match(state.location) != null) {\n'
         '    return destination;\n'
         '  }\n'
         '  for (final tab in destination.tabs) {\n'
-        '    if (ZfaRoutePattern(tab.path).match(state.location) != null) {\n'
+        '    if (_tabPatterns[tab]!.match(state.location) != null) {\n'
         '      return destination;\n'
         '    }\n'
         '  }\n'
@@ -309,11 +308,11 @@ List<Method> navigationPortMethods() {
       required: [navParam('state', refer('ZfaRouteState'))],
       body: const Code(
         'for (final destination in _destinations) {\n'
-        '  if (ZfaRoutePattern(destination.path).match(state.location) != null) {\n'
+        '  if (_destinationPatterns[destination]!.match(state.location) != null) {\n'
         '    return destination;\n'
         '  }\n'
         '  for (final tab in destination.tabs) {\n'
-        '    if (ZfaRoutePattern(tab.path).match(state.location) != null) {\n'
+        '    if (_tabPatterns[tab]!.match(state.location) != null) {\n'
         '      return destination;\n'
         '    }\n'
         '  }\n'
@@ -335,44 +334,33 @@ List<Method> navigationPortMethods() {
     ),
     navMethod(
       '_resolve',
-      returns: refer('ZfaRouteState'),
+      returns: refer('_ResolvedMatch'),
       required: [navParam('location', refer('String'))],
-      body: Block.of([
-        declareFinal('match')
-            .assign(refer('_match').call([refer('location')]))
-            .statement,
-        refer('match')
-            .nullSafeProperty('state')
-            .ifNullThen(
-              refer('_stateFor')
-                  .call([refer('location')])
-                  .property('copyWith')
-                  .call([], {
-                    'path': refer('_uriPath').call([
-                      refer('Uri').property('parse').call([refer('location')]),
-                    ]),
-                    'matchedLocation': refer('_uriPath').call([
-                      refer('Uri').property('parse').call([refer('location')]),
-                    ]),
-                  }),
-            )
-            .returned
-            .statement,
-      ]),
+      body: const Code(
+        'final match = _match(location);\n'
+        'if (match != null) {\n'
+        '  return match;\n'
+        '}\n'
+        'final state = _stateFor(location).copyWith(\n'
+        '  path: _uriPath(Uri.parse(location)),\n'
+        '  matchedLocation: _uriPath(Uri.parse(location)),\n'
+        ');\n'
+        'return _ResolvedMatch(state, null, null);',
+      ),
     ),
     navMethod(
       '_redirect',
       returns: navType('Future', [refer('ZfaRouteState')]),
-      required: [navParam('state', refer('ZfaRouteState'))],
+      required: [navParam('location', refer('String'))],
       async: true,
       body: const Code(
-        'final match = _match(state.location);\n'
+        'final match = _match(location);\n'
         'if (match == null) {\n'
         '  final fallback = notFoundPath;\n'
-        '  if (fallback == null || state.location == fallback) {\n'
-        '    return state;\n'
+        '  if (fallback == null || location == fallback) {\n'
+        '    return _resolve(location).state;\n'
         '  }\n'
-        '  return _resolve(fallback);\n'
+        '  return _resolve(fallback).state;\n'
         '}\n'
         'final redirect = match.redirect;\n'
         'if (redirect == null) {\n'
@@ -382,7 +370,7 @@ List<Method> navigationPortMethods() {
         'if (next == null) {\n'
         '  return match.state;\n'
         '}\n'
-        'return _resolve(next);',
+        'return _resolve(next).state;',
       ),
     ),
     navMethod(
@@ -391,21 +379,22 @@ List<Method> navigationPortMethods() {
       required: [navParam('location', refer('String'))],
       body: const Code(
         'for (final destination in _destinations) {\n'
-        '  final values = ZfaRoutePattern(destination.path).match(location);\n'
+        '  final values = _destinationPatterns[destination]!.match(location);\n'
         '  if (values != null) {\n'
         '    return _ResolvedMatch(\n'
         '      _withMatch(location, destination.path, values),\n'
         '      destination.redirect,\n'
+        '      null,\n'
         '    );\n'
         '  }\n'
         '  for (var index = 0; index < destination.tabs.length; index++) {\n'
         '    final tab = destination.tabs[index];\n'
-        '    final tabValues = ZfaRoutePattern(tab.path).match(location);\n'
+        '    final tabValues = _tabPatterns[tab]!.match(location);\n'
         '    if (tabValues != null) {\n'
-        '      _currentTab = index;\n'
         '      return _ResolvedMatch(\n'
         '        _withMatch(location, tab.path, tabValues),\n'
         '        tab.redirect ?? destination.redirect,\n'
+        '        index,\n'
         '      );\n'
         '    }\n'
         '  }\n'
@@ -442,6 +431,13 @@ List<Method> navigationPortMethods() {
       returns: refer('void'),
       required: [navParam('state', refer('ZfaRouteState'))],
       body: Block.of([
+        refer('_currentTab')
+            .assign(
+              refer('_tabIndexFor')
+                  .call([refer('state')])
+                  .ifNullThen(refer('_currentTab')),
+            )
+            .statement,
         refer('_stack')
             .index(
               refer('_stack').property('length').operatorSubtract(literal(1)),

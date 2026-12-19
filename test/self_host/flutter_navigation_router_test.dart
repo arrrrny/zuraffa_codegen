@@ -58,13 +58,15 @@ void main() {
 
     test('onDidRemovePage removes only the page it was handed', () {
       final source = emit();
+      expect(source, contains('final key = page.key;'));
+      expect(source, contains('if (key is! ValueKey<String>) {'));
       expect(
         source,
         contains(
-          'final top = ValueKey<String>(_pageKey(_stack.length - 1, _stack.last));',
+          'if (ValueKey<String>(_pageKey(index, _stack[index])) != key) {',
         ),
       );
-      expect(source, contains('if (page.key != top) {'));
+      expect(source, contains('_stack.removeAt(index);'));
       expect(
         source,
         isNot(
@@ -103,6 +105,69 @@ void main() {
           contains('.copyWith(queryParameters: currentState.queryParameters)'),
         ),
       );
+    });
+
+    test('the tab switch expands the tab path before resolving it', () {
+      final source = emit();
+      expect(
+        source,
+        contains(
+          'final location = _tabPatterns[tab]!.expand('
+          'currentState.pathParameters);',
+        ),
+      );
+      expect(
+        source,
+        contains("final redirected = await _redirect('\$location\$query');"),
+      );
+      expect(
+        source,
+        contains(
+          'A missing path parameter is never a literal `:name` segment in',
+        ),
+      );
+      expect(
+        source,
+        contains('the location: keep the current valid location instead.'),
+      );
+    });
+
+    test('the match carries no tab side effect', () {
+      final source = emit();
+      expect(source, isNot(contains('_currentTab = index;')));
+      expect(source, contains('_currentTab = initial.tabIndex ?? 0;'));
+      expect(
+        source,
+        contains('_currentTab = _tabIndexFor(state) ?? _currentTab;'),
+      );
+    });
+
+    test('the route patterns are precomputed once', () {
+      final source = emit();
+      expect(
+        source,
+        contains('_destinationPatterns = <ZfaDestination, ZfaRoutePattern>{'),
+      );
+      expect(
+        source,
+        contains('_tabPatterns = <ZfaTabDestination, ZfaRoutePattern>{'),
+      );
+      expect(
+        source,
+        isNot(contains('ZfaRoutePattern(destination.path).match')),
+      );
+      expect(source, isNot(contains('ZfaRoutePattern(tab.path).match')));
+      expect(
+        source,
+        isNot(contains('ZfaRoutePattern(destination.tabs[index].path)')),
+      );
+    });
+
+    test('dispose releases the state stream and stays awaitable', () {
+      final source = emit();
+      expect(source, contains('Future<void> dispose() async {'));
+      expect(source, contains('await _states.close();'));
+      expect(source, contains('super.dispose();'));
     });
 
     test('parses clean', () {

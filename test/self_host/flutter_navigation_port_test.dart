@@ -98,14 +98,17 @@ void main() {
       final source = emit();
       expect(
         source,
-        contains('final redirected = await _redirect(configuration);'),
+        contains('final redirected = await _redirect(configuration.location);'),
       );
       expect(source, contains('_commit(redirected);'));
       expect(
         source,
-        isNot(contains('_commit(await _redirect(configuration));')),
+        isNot(contains('_commit(await _redirect(configuration.location));')),
       );
-      expect(source, contains('final redirected = await _redirect(_stateFor('));
+      expect(
+        source,
+        contains("final redirected = await _redirect('\$location\$query');"),
+      );
       expect(
         source,
         isNot(contains('_commit(await _redirect(_resolve(uri.toString())));')),

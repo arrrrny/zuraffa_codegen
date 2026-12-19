@@ -46,6 +46,17 @@ Class _routerDelegateClass() {
         ),
         navField('_destinations', navType('List', [refer('ZfaDestination')])),
         navField(
+          '_destinationPatterns',
+          navType('Map', [refer('ZfaDestination'), refer('ZfaRoutePattern')]),
+        ),
+        navField(
+          '_tabPatterns',
+          navType('Map', [
+            refer('ZfaTabDestination'),
+            refer('ZfaRoutePattern'),
+          ]),
+        ),
+        navField(
           'homePath',
           refer('String'),
           docs: [
@@ -190,17 +201,22 @@ Class _routerDelegateClass() {
             '    if (_stack.length <= 1) {\n'
             '      return;\n'
             '    }\n'
-            '    // Remove only the page the navigator actually removed: a\n'
-            '    // delegate-side pop already shrank the stack, and removing\n'
-            '    // again here would pop a second route.\n'
-            '    final top = ValueKey<String>(\n'
-            '      _pageKey(_stack.length - 1, _stack.last),\n'
-            '    );\n'
-            '    if (page.key != top) {\n'
+            '    final key = page.key;\n'
+            '    if (key is! ValueKey<String>) {\n'
             '      return;\n'
             '    }\n'
-            '    _stack.removeLast();\n'
-            '    _notify();\n'
+            '    // Remove only the entry the navigator actually removed: a\n'
+            '    // delegate-side pop already shrank the stack, and removing\n'
+            '    // again here would pop a second route.\n'
+            '    for (var index = _stack.length - 1; index >= 0; index--) {\n'
+            '      if (ValueKey<String>(_pageKey(index, _stack[index])) != key) {\n'
+            '        continue;\n'
+            '      }\n'
+            '      _stack.removeAt(index);\n'
+            '      _currentTab = _tabIndexFor(currentState) ?? _currentTab;\n'
+            '      _notify();\n'
+            '      return;\n'
+            '    }\n'
             '  },\n'
             ');',
           ),
@@ -265,6 +281,13 @@ Class _routerDelegateClass() {
             'await _states.close();\n'
             'super.dispose();',
           ),
+          docs: [
+            '/// Releases the state stream and the refresh listener.',
+            '///',
+            '/// [ZfaNavigationPort] declares this `Future<void>` (a host awaits',
+            '/// the teardown), which also satisfies the `void`',
+            '/// [ChangeNotifier.dispose] it overrides.',
+          ],
         ),
       ]),
   );
@@ -306,14 +329,35 @@ Constructor _routerDelegateConstructor(
       const Code(
         '_destinations = List<ZfaDestination>.unmodifiable(destinations)',
       ),
+      const Code(
+        '_destinationPatterns = <ZfaDestination, ZfaRoutePattern>{\n'
+        '  for (final destination in destinations)\n'
+        '    destination: ZfaRoutePattern(destination.path),\n'
+        '}',
+      ),
+      const Code(
+        '_tabPatterns = <ZfaTabDestination, ZfaRoutePattern>{\n'
+        '  for (final destination in destinations)\n'
+        '    for (final tab in destination.tabs) tab: ZfaRoutePattern(tab.path),\n'
+        '}',
+      ),
       const Code('_navigatorKey = navigatorKey ?? GlobalKey<NavigatorState>()'),
       const Code('_deepLinks = ZfaDeepLinkBuffer(homePath: homePath)'),
     ])
     ..body = Block.of([
-      refer('_stack').property('add').call([
-        refer('_resolve')
-            .call([refer('initialLocation').ifNullThen(refer('homePath'))]),
-      ]).statement,
+      declareFinal('initial')
+          .assign(
+            refer('_resolve')
+                .call([refer('initialLocation').ifNullThen(refer('homePath'))]),
+          )
+          .statement,
+      refer('_stack')
+          .property('add')
+          .call([refer('initial').property('state')])
+          .statement,
+      refer('_currentTab')
+          .assign(refer('initial').property('tabIndex').ifNullThen(literal(0)))
+          .statement,
       refer('refreshListenable')
           .nullSafeProperty('addListener')
           .call([refer('_replayDeepLinks')])
@@ -386,10 +430,12 @@ Class _resolvedMatchClass() => Class(
                 ]),
               ),
             ),
+            navParam('tabIndex', navNullable(refer('int'))),
           ])
           ..initializers.addAll([
             const Code('state = state'),
             const Code('redirect = redirect'),
+            const Code('tabIndex = tabIndex'),
           ]),
       ),
     )
@@ -403,6 +449,14 @@ Class _resolvedMatchClass() => Class(
             refer('ZfaContext'),
           ]),
         ),
+      ),
+      navField(
+        'tabIndex',
+        navNullable(refer('int')),
+        docs: [
+          '/// The tab the match resolved to, or `null` for a shell/plain',
+          '/// route.',
+        ],
       ),
     ]),
 );
@@ -420,11 +474,17 @@ List<Method> tabShellMethods() => <Method>[
     async: true,
     body: const Code(
       'final tab = destination.tabs[index];\n'
+      'final location = _tabPatterns[tab]!.expand(currentState.pathParameters);\n'
+      'if (location == null) {\n'
+      '  // A missing path parameter is never a literal `:name` segment in\n'
+      '  // the location: keep the current valid location instead.\n'
+      '  return;\n'
+      '}\n'
       'final rawQuery = Uri.parse(currentState.location).query;\n'
       "final query = rawQuery.isEmpty ? '' : '?\$rawQuery';\n"
       'final previous = _stack.last;\n'
       'try {\n'
-      "  final redirected = await _redirect(_resolve('\${tab.path}\$query'));\n"
+      "  final redirected = await _redirect('\$location\$query');\n"
       '  if (_disposed || !identical(_stack.last, previous)) {\n'
       '    return;\n'
       '  }\n'
@@ -448,7 +508,7 @@ List<Method> tabShellMethods() => <Method>[
       '  return null;\n'
       '}\n'
       'for (var index = 0; index < destination.tabs.length; index++) {\n'
-      '  if (ZfaRoutePattern(destination.tabs[index].path).match(state.location) != null) {\n'
+      '  if (_tabPatterns[destination.tabs[index]]!.match(state.location) != null) {\n'
       '    return index;\n'
       '  }\n'
       '}\n'
@@ -460,7 +520,7 @@ List<Method> tabShellMethods() => <Method>[
     returns: refer('ZfaRouteState'),
     required: [navParam('tab', refer('ZfaTabDestination'))],
     body: const Code(
-      'final values = ZfaRoutePattern(tab.path).match(currentState.location);\n'
+      'final values = _tabPatterns[tab]!.match(currentState.location);\n'
       'if (values != null) {\n'
       '  return _withMatch(currentState.location, tab.path, values);\n'
       '}\n'
