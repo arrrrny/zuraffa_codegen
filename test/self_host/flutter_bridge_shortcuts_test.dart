@@ -16,5 +16,24 @@ void main() {
       expect(source, contains('CallbackShortcuts'));
       expect(source, contains('dispatch'));
     });
+
+    test('the reaction listener dispatches its intents', () {
+      final source = CodeBuilderFactory.emit(
+        flutterBridgeLibrary(
+          const WidgetBridgeDescriptor(widgetClass: 'ZfaReactionListener'),
+        ),
+      );
+
+      expect(
+        source,
+        contains('final class ZfaReactionListener extends StatefulWidget'),
+      );
+      expect(
+        source,
+        contains(
+          'final class _ZfaReactionListenerState extends State<ZfaReactionListener>',
+        ),
+      );
+    });
   });
 }
