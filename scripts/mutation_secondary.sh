@@ -33,7 +33,8 @@
 #                 manifest's own `<commands>` block (the shard unit).
 #   --out         Report directory. Default: mutation-secondary-out/<key>.
 #   --file-issues Open one issue per distinct survivor (needs `gh`). Without it
-#                 the survivors are written to <out>/survivors.tsv and the
+#                 the survivors are filed by `zmutation_gate issues` (or left in
+#                 the report when --file-issues is absent), and the
 #                 issue bodies to <out>/issue-<hash>.md, and nothing is filed.
 #   --dry-run     Sweep and grade, print one line per survivor that would be
 #                 filed, file nothing.
@@ -184,127 +185,14 @@ gate_status=$?
 set -e
 echo "mutation_secondary: gate verdict exit $gate_status (see $OUT/gate.log)"
 
-# Extract one record per distinct survivor and write its issue body. The
-# identity is manifest + file + line + mutation text, hashed into a marker that
-# dedupes across nightly runs without putting XML-hostile text in a comment.
-python3 - "$REPORT" "$MANIFEST" "$FILE" "$OUT" "$LABEL" <<'PY'
-import hashlib, html, os, re, sys
-
-report, manifest, only_file, out, label = sys.argv[1:6]
-source = open(report).read()
-seen = set()
-rows = []
-for match in re.finditer(r'<testcase\b([^>]*?)>(.*?)</testcase>', source, re.S):
-    body = match.group(2)
-    # A mutant is not killed by <failure> alone: mutation_test writes
-    # <error type="timeout"> (the command hung) and <error type="not covered by
-    # tests"> (no test executes the line), and the shared gate counts both as
-    # not killed (`MutationGrade.parse`: `final verdict = failure ?? error`).
-    verdict = re.search(r'<(failure|error)\b([^>]*)>(.*?)</\1>', body, re.S)
-    if not verdict:
-        continue
-    kind_match = re.search(r'type="([^"]*)"', verdict.group(2))
-    if kind_match:
-        kind = kind_match.group(1)
-    else:
-        kind = 'undetected' if verdict.group(1) == 'failure' else 'error'
-    text = html.unescape(verdict.group(3))
-    file = re.search(r'^File:\s*(.+)$', text, re.M)
-    line = re.search(r'^Line:\s*(\d+)$', text, re.M)
-    original = re.search(r'^Original line:\s*(.*?)(?=^Mutation:)', text, re.M | re.S)
-    mutation = re.search(r'^Mutation:\s*(.*)$', text, re.M | re.S)
-    if not (file and line):
-        continue
-    file = file.group(1).strip()
-    if only_file and file != only_file:
-        continue
-    line = line.group(1).strip()
-    original = (original.group(1) if original else '').rstrip()
-    mutation = (mutation.group(1) if mutation else '').rstrip()
-    identity = '\x1f'.join([manifest, file, line, mutation])
-    digest = hashlib.sha256(identity.encode()).hexdigest()[:16]
-    if digest in seen:
-        continue
-    seen.add(digest)
-    one_line = ' '.join(mutation.split())
-    title = f'mutation survivor: {file}:{line} {one_line}'[:120]
-    if kind == 'timeout':
-        verdict_notes = [
-            '`mutation_test` reported this mutant as a **timeout**: the test',
-            'command hung instead of killing it. A timeout is not a kill (the',
-            'shared gate grades it as survived), so the suite must be made to',
-            'finish and the mutant re-run.',
-        ]
-    elif kind == 'not covered by tests':
-        verdict_notes = [
-            '`mutation_test` reported this mutant as **not covered by tests**:',
-            'no test executes the mutated line, so nothing could kill it. Per',
-            '`AGENTS.md` rule 14 that is a missing assertion or a source shape',
-            'that hides the change — never a reason to widen the scope or add',
-            'an exemption.',
-        ]
-    else:
-        verdict_notes = [
-            '`mutation_test` reported this mutant as **undetected**: the test',
-            'command ran and passed with the mutated source in place. Per',
-            '`AGENTS.md` rule 14 that is a missing assertion or a source shape',
-            'that hides the change — never a reason to widen the scope or add',
-            'an exemption.',
-        ]
-    body = '\n'.join([
-        f'<!-- mutation-survivor: {digest} -->',
-        f'<!-- mutation-secondary label={label} -->',
-        '',
-        '## Mutation survivor',
-        '',
-        f'Manifest: `{manifest}`',
-        f'File: `{file}`',
-        f'Line: {line}',
-        '',
-        'Original:',
-        '',
-    ] + ['    ' + l for l in original.splitlines()] + [
-        '',
-        'Mutation (no test killed it):',
-        '',
-    ] + ['    ' + l for l in mutation.splitlines()] + [
-        '',
-    ] + verdict_notes + [
-        '',
-        f'Reproduce: `bash scripts/mutation_secondary.sh --manifest {manifest}'
-        + (f' --file {file}' if only_file else '') + '`',
-        '',
-    ])
-    path = os.path.join(out, f'issue-{digest}.md')
-    with open(path, 'w') as handle:
-        handle.write(body)
-    rows.append((digest, title, file, line))
-
-with open(os.path.join(out, 'survivors.tsv'), 'w') as handle:
-    for digest, title, file, line in rows:
-        handle.write('\t'.join([digest, title.replace('\t', ' '), file, line]) + '\n')
-
-print(f'mutation_secondary: {len(rows)} distinct survivor(s)')
-PY
-
-SURVIVORS="$OUT/survivors.tsv"
-
-if [ ! -s "$SURVIVORS" ]; then
-    echo "mutation_secondary: no survivors"
-    exit 0
-fi
-
-if [ "$DRY_RUN" -eq 1 ]; then
-    echo "mutation_secondary: dry run; would file:"
-    while IFS=$'\t' read -r digest title _file _line; do
-        [ -z "$digest" ] && continue
-        echo "  $title"
-    done < "$SURVIVORS"
-    exit 0
-fi
-
+# One issue per distinct survivor — filed by the SHARED gate.
+#
+# This script used to carry its own copy of that lane: a python extractor, a
+# `gh issue list` snapshot, a marker hashing scheme, its own label creation.
+# That is the custom flow `zmutation_gate issues` replaced; the gate owns the
+# marker, the dedupe and the label now, and every repo files the same way.
 if [ "$FILE_ISSUES" -eq 0 ]; then
-    echo "mutation_secondary: survivors written to $SURVIVORS (not filed)"
+    echo "mutation_secondary: report left at $REPORT (not filed; pass --file-issues)"
     exit 0
 fi
 
@@ -313,30 +201,5 @@ command -v gh >/dev/null || {
     exit 2
 }
 
-# One listing for the whole run: the open records' markers, so a rerun skips a
-# survivor it already filed instead of opening a duplicate.
-gh label create "$LABEL" --color B60205 \
-    --description "A mutant no test kills (mutation-secondary)" >/dev/null 2>&1 || true
-# The snapshot must be read or nothing is filed: an empty snapshot (a failed
-# listing, not an empty board) would re-file every survivor, one duplicate per
-# survivor per night. `grep`'s exit 1 on no matches is fine; `gh`'s failure is not.
-if ! gh issue list --label "$LABEL" --state open --limit 1000 --json body \
-        --jq '.[].body' > "$WORK/open-bodies.txt"; then
-    echo "mutation_secondary: cannot list open $LABEL issues; refusing to file duplicates" >&2
-    exit 2
-fi
-grep -o 'mutation-survivor: [0-9a-f]*' "$WORK/open-bodies.txt" \
-    | cut -d' ' -f2 | sort -u > "$WORK/filed.txt" || true
-
-filed=0
-while IFS=$'\t' read -r digest title _file _line; do
-    [ -z "$digest" ] && continue
-    if grep -qx "$digest" "$WORK/filed.txt"; then
-        continue
-    fi
-    gh issue create --title "$title" --body-file "$OUT/issue-$digest.md" \
-        --label "$LABEL" >/dev/null
-    filed=$((filed + 1))
-done < "$SURVIVORS"
-
-echo "mutation_secondary: filed $filed new survivor issue(s) (label $LABEL)"
+dart run zuraffa_mutation_gate:zmutation_gate issues \
+    --report "$REPORT" --label "$LABEL"

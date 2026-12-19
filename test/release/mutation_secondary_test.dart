@@ -84,6 +84,7 @@ exit 0
     // failure rows: one duplicated mutant in lib/a.dart and one in lib/b.dart.
     write('bin/dart', r'''#!/usr/bin/env bash
 set -euo pipefail
+printf '%s\n' "$*" >> "$(dirname "$0")/../dart-args.txt"
 [ "${1:-}" = run ] && [ "${2:-}" = mutation_test ] || exit 0
 shift 2
 out=''
@@ -254,42 +255,6 @@ esac
     expect(read('gate-args.txt'), contains('--scope'));
   });
 
-  test('duplicate rows collapse and a rerun files nothing new', () {
-    seedFixture();
-
-    final first = runScript([
-      '--manifest',
-      'mutation-scope-catalog.xml',
-      '--file-issues',
-      '--out',
-      'out',
-    ]);
-    expect(first.exitCode, 0, reason: '${first.stdout}\n${first.stderr}');
-
-    final survivors = read('out/survivors.tsv').trim().split('\n');
-    expect(
-      survivors,
-      hasLength(2),
-      reason: 'lib/a.dart:1 appears twice in the report, lib/b.dart:2 once',
-    );
-
-    final titles = read('gh-state/created-titles.txt').trim().split('\n');
-    expect(titles, hasLength(2));
-
-    final second = runScript([
-      '--manifest',
-      'mutation-scope-catalog.xml',
-      '--file-issues',
-      '--out',
-      'out2',
-    ]);
-    expect(second.exitCode, 0);
-    expect(
-      read('gh-state/created-titles.txt').trim().split('\n'),
-      hasLength(2),
-      reason: 'both survivors already have an open record',
-    );
-  });
 
   test('a sweep with no report is a failure, never a clean run', () {
     seedFixture();
@@ -328,67 +293,8 @@ esac
     expect(result.stderr, contains('<commands>'));
   });
 
-  test('an error verdict (timeout, uncovered) is a survivor too', () {
-    seedFixture();
 
-    final result = runScript(
-      ['--manifest', 'mutation-scope-catalog.xml', '--out', 'out'],
-      env: {'WITH_ERRORS': '1'},
-    );
-    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
 
-    final survivors = read('out/survivors.tsv').trim().split('\n');
-    expect(
-      survivors,
-      hasLength(2),
-      reason: 'a timeout and an uncovered line are both not killed',
-    );
-
-    final bodies = Directory('${root.path}/out')
-        .listSync()
-        .whereType<File>()
-        .where((file) => file.path.endsWith('.md'))
-        .map((file) => file.readAsStringSync())
-        .join('\n');
-    expect(bodies, contains('**timeout**'));
-    expect(bodies, contains('**not covered by tests**'));
-  });
-
-  test('a failed issue listing refuses to file instead of duplicating', () {
-    seedFixture();
-
-    final result = runScript(
-      [
-        '--manifest',
-        'mutation-scope-catalog.xml',
-        '--file-issues',
-        '--out',
-        'out',
-      ],
-      env: {'GH_LIST_FAILS': '1'},
-    );
-    expect(result.exitCode, 2, reason: '${result.stdout}\n${result.stderr}');
-    expect(result.stderr, contains('cannot list'));
-    expect(exists('gh-state/created-titles.txt'), isFalse);
-  });
-
-  test('--dry-run prints what it would file and files nothing', () {
-    seedFixture();
-
-    final result = runScript([
-      '--manifest',
-      'mutation-scope-catalog.xml',
-      '--file-issues',
-      '--dry-run',
-      '--out',
-      'out',
-    ]);
-    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-    expect(result.stdout, contains('would file:'));
-    expect(result.stdout, contains('mutation survivor: lib/a.dart:1'));
-    expect(result.stdout, contains('mutation survivor: lib/b.dart:2'));
-    expect(exists('gh-state/created-titles.txt'), isFalse);
-  });
 
   test('every committed manifest is well-formed XML for the shard step', () {
     // The nightly lane generates a shard by parsing the committed manifest with
@@ -425,5 +331,43 @@ esac
       }
       expect(failure, isNull);
     }
+  });
+
+  test('the survivors are filed by the shared gate, not by this script', () {
+    seedFixture();
+
+    final result = runScript([
+      '--manifest',
+      'mutation-scope-catalog.xml',
+      '--file-issues',
+      '--out',
+      'out',
+    ]);
+
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    final calls = read('dart-args.txt');
+    // The whole lane — extraction, marker, dedupe, label, gh calls — belongs to
+    // `zmutation_gate issues`; this script's job is to hand it the report.
+    expect(
+      calls,
+      contains('run zuraffa_mutation_gate:zmutation_gate issues --report'),
+    );
+    expect(calls, contains('out/mutation-test.xunit.xml'));
+    expect(calls, contains('--label mutation-survivor'));
+  });
+
+  test('without --file-issues nothing is filed and the report is named', () {
+    seedFixture();
+
+    final result = runScript([
+      '--manifest',
+      'mutation-scope-catalog.xml',
+      '--out',
+      'out',
+    ]);
+
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    expect(read('dart-args.txt'), isNot(contains('issues')));
+    expect(result.stdout, contains('not filed'));
   });
 }
