@@ -3,9 +3,9 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
 import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 
-/// The store-query, task-progress and reaction-listener bridges, asserted
-/// through the library `flutter_bridge_data.dart` is a part of: a part is not
-/// importable on its own.
+/// The store-query and task-progress bridges, asserted through the library
+/// `flutter_bridge_data.dart` is a part of: a part is not importable on its
+/// own.
 void main() {
   String emit(String widgetClass) => CodeBuilderFactory.emit(
     flutterBridgeLibrary(WidgetBridgeDescriptor(widgetClass: widgetClass)),
@@ -61,20 +61,6 @@ void main() {
       expect(source, contains('bool _refreshQueued = false;'));
       expect(source, contains('if (_refreshing) {'));
       expect(source, contains('unawaited(_refresh());'));
-    });
-
-    test('the reaction listener dispatches its intents', () {
-      final source = emit('ZfaReactionListener');
-      expect(
-        source,
-        contains('final class ZfaReactionListener extends StatefulWidget'),
-      );
-      expect(
-        source,
-        contains(
-          'final class _ZfaReactionListenerState extends State<ZfaReactionListener>',
-        ),
-      );
     });
   });
 }

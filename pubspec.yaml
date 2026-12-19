@@ -80,10 +80,6 @@ dev_dependencies:
   # the real `zuraffa` API, so the Layer 3 runtime is a test-time fixture only —
   # never a `dependencies` entry (test/no_zuraffa_import_test.dart holds that
   # line). Hosted, because a git source cannot be published.
-  #
-  # Deliberate hold: this generator releases before the facade in the release
-  # train, so the lock stays on the last published facade
-  # (_heldFacadeVersions in test/release/facade_lock_line_test.dart records it).
   zuraffa: ^8.0.0-dev.51
   # The GraphQL runtime the generated operations/datasources target, resolved
   # by the GraphQL compiles-clean gate. Test-time only, like `zuraffa`.
