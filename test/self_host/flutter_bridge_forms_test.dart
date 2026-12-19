@@ -19,6 +19,17 @@ void main() {
       expect(source, contains('final class _ZfaSyncStatusBuilderState<'));
     });
 
+    /// Issue #1159: an overlapping refresh must not stack, and a burst of
+    /// enqueues must collapse into at most one queued re-run.
+    test('the sync status refresh is single-flight and coalesces', () {
+      final source = emit('ZfaSyncStatusBuilder');
+      expect(source, contains('bool _refreshing = false;'));
+      expect(source, contains('bool _refreshQueued = false;'));
+      expect(source, contains('if (_refreshing) {'));
+      expect(source, contains('_refreshQueued = true;'));
+      expect(source, contains('unawaited(_refresh());'));
+    });
+
     test('the form field resolves its violation through the scope', () {
       final source = emit('ZfaFormField');
       expect(

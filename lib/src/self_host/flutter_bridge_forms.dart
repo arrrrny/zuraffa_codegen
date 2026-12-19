@@ -112,6 +112,18 @@ Library _syncStatusBuilder() {
             assignment: Code('const AsyncSliceLoading()'),
             finalField: false,
           ),
+          _field(
+            '_refreshing',
+            refer('bool'),
+            assignment: Code('false'),
+            finalField: false,
+          ),
+          _field(
+            '_refreshQueued',
+            refer('bool'),
+            assignment: Code('false'),
+            finalField: false,
+          ),
         ],
         methods: [
           _method(
@@ -175,6 +187,11 @@ super.dispose();
             returns: _type('Future', [refer('void')]),
             async: true,
             body: Code('''
+if (_refreshing) {
+  _refreshQueued = true;
+  return;
+}
+_refreshing = true;
 try {
   final pending = await widget.outbox.pendingCount;
   if (!mounted) {
@@ -196,6 +213,12 @@ try {
   setState(() {
     _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));
   });
+} finally {
+  _refreshing = false;
+  if (_refreshQueued && mounted) {
+    _refreshQueued = false;
+    unawaited(_refresh());
+  }
 }
 '''),
           ),

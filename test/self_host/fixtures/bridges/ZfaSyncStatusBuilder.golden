@@ -54,6 +54,10 @@ final class _ZfaSyncStatusBuilderState<T extends ZorphyEntityBase<K>, K>
 
   AsyncSlice<ZfaSyncStatus> _slice = const AsyncSliceLoading();
 
+  bool _refreshing = false;
+
+  bool _refreshQueued = false;
+
   @override
   void initState() {
     super.initState();
@@ -101,6 +105,11 @@ final class _ZfaSyncStatusBuilderState<T extends ZorphyEntityBase<K>, K>
   }
 
   Future<void> _refresh() async {
+    if (_refreshing) {
+      _refreshQueued = true;
+      return;
+    }
+    _refreshing = true;
     try {
       final pending = await widget.outbox.pendingCount;
       if (!mounted) {
@@ -122,6 +131,12 @@ final class _ZfaSyncStatusBuilderState<T extends ZorphyEntityBase<K>, K>
       setState(() {
         _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));
       });
+    } finally {
+      _refreshing = false;
+      if (_refreshQueued && mounted) {
+        _refreshQueued = false;
+        unawaited(_refresh());
+      }
     }
   }
 

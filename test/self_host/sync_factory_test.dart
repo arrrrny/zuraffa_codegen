@@ -130,6 +130,7 @@ void main() {
       'outcome': 'ZfaSyncOutcome',
       'delivered': 'int',
       'failure': 'AppFailure?',
+      'conflicts': 'List<ZfaSyncConflict<ZorphyEntityBase<Object?>, Object?>>',
     });
   });
 

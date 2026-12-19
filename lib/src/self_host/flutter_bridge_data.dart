@@ -236,12 +236,14 @@ Library _taskProgressBuilder() {
               _namedToThis('storage'),
               _namedToThis('builder'),
               _namedDefault('interval', Code('const Duration(seconds: 2)')),
+              _namedDefault('clock', Code('const ZfaSystemClock()')),
             ]);
           }),
         ],
         fields: [
           _field('storage', _zfa('ZfaTaskStorage')),
           _field('interval', _type('Duration')),
+          _field('clock', _zfa('ZfaClock')),
           _field(
             'builder',
             _function(_flutter('Widget'), [_flutter('BuildContext'), slice]),
@@ -262,6 +264,18 @@ Library _taskProgressBuilder() {
         extend: _type('State', [widgetType]),
         fields: [
           _field('_timer', _nullable(_type('Timer')), finalField: false),
+          _field(
+            '_refreshing',
+            refer('bool'),
+            assignment: Code('false'),
+            finalField: false,
+          ),
+          _field(
+            '_refreshQueued',
+            refer('bool'),
+            assignment: Code('false'),
+            finalField: false,
+          ),
           _field(
             '_slice',
             slice,
@@ -288,6 +302,7 @@ _timer = Timer.periodic(widget.interval, (_) => _refresh());
             body: Code('''
 super.didUpdateWidget(oldWidget);
 if (identical(oldWidget.storage, widget.storage) &&
+    identical(oldWidget.clock, widget.clock) &&
     oldWidget.interval == widget.interval) {
   return;
 }
@@ -311,6 +326,11 @@ super.dispose();
             returns: _type('Future', [refer('void')]),
             async: true,
             body: Code('''
+if (_refreshing) {
+  _refreshQueued = true;
+  return;
+}
+_refreshing = true;
 try {
   final records = await widget.storage.listIncompleteTasks();
   if (!mounted) {
@@ -320,7 +340,7 @@ try {
     _slice = AsyncSlice.ready(
       data: $progress(
         records: records,
-        nowMillis: DateTime.now().millisecondsSinceEpoch,
+        nowMillis: widget.clock.nowMillis,
       ),
       isRefreshing: false,
     );
@@ -332,6 +352,12 @@ try {
   setState(() {
     _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));
   });
+} finally {
+  _refreshing = false;
+  if (_refreshQueued && mounted) {
+    _refreshQueued = false;
+    unawaited(_refresh());
+  }
 }
 '''),
           ),

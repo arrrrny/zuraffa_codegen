@@ -48,11 +48,14 @@ final class ZfaTaskProgressBuilder extends StatefulWidget {
     required this.storage,
     required this.builder,
     this.interval = const Duration(seconds: 2),
+    this.clock = const ZfaSystemClock(),
   });
 
   final ZfaTaskStorage storage;
 
   final Duration interval;
+
+  final ZfaClock clock;
 
   final Widget Function(BuildContext, AsyncSlice<ZfaTaskProgress>) builder;
 
@@ -64,6 +67,10 @@ final class ZfaTaskProgressBuilder extends StatefulWidget {
 
 final class _ZfaTaskProgressBuilderState extends State<ZfaTaskProgressBuilder> {
   Timer? _timer;
+
+  bool _refreshing = false;
+
+  bool _refreshQueued = false;
 
   AsyncSlice<ZfaTaskProgress> _slice = const AsyncSliceLoading();
 
@@ -78,6 +85,7 @@ final class _ZfaTaskProgressBuilderState extends State<ZfaTaskProgressBuilder> {
   void didUpdateWidget(ZfaTaskProgressBuilder oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (identical(oldWidget.storage, widget.storage) &&
+        identical(oldWidget.clock, widget.clock) &&
         oldWidget.interval == widget.interval) {
       return;
     }
@@ -94,6 +102,11 @@ final class _ZfaTaskProgressBuilderState extends State<ZfaTaskProgressBuilder> {
   }
 
   Future<void> _refresh() async {
+    if (_refreshing) {
+      _refreshQueued = true;
+      return;
+    }
+    _refreshing = true;
     try {
       final records = await widget.storage.listIncompleteTasks();
       if (!mounted) {
@@ -103,7 +116,7 @@ final class _ZfaTaskProgressBuilderState extends State<ZfaTaskProgressBuilder> {
         _slice = AsyncSlice.ready(
           data: ZfaTaskProgress(
             records: records,
-            nowMillis: DateTime.now().millisecondsSinceEpoch,
+            nowMillis: widget.clock.nowMillis,
           ),
           isRefreshing: false,
         );
@@ -115,6 +128,12 @@ final class _ZfaTaskProgressBuilderState extends State<ZfaTaskProgressBuilder> {
       setState(() {
         _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));
       });
+    } finally {
+      _refreshing = false;
+      if (_refreshQueued && mounted) {
+        _refreshQueued = false;
+        unawaited(_refresh());
+      }
     }
   }
 

@@ -49,6 +49,20 @@ void main() {
       expect(source, contains('this.interval = const Duration(seconds: 2)'));
     });
 
+    /// Issue #1159: the progress slice is time-stamped from the kernel's
+    /// clock seam, and overlapping refreshes collapse into one re-run.
+    test('the task progress refresh is single-flight and reads ZfaClock', () {
+      final source = emit('ZfaTaskProgressBuilder');
+      expect(source, contains('final ZfaClock clock;'));
+      expect(source, contains('this.clock = const ZfaSystemClock()'));
+      expect(source, contains('nowMillis: widget.clock.nowMillis,'));
+      expect(source, isNot(contains('DateTime.now()')));
+      expect(source, contains('bool _refreshing = false;'));
+      expect(source, contains('bool _refreshQueued = false;'));
+      expect(source, contains('if (_refreshing) {'));
+      expect(source, contains('unawaited(_refresh());'));
+    });
+
     test('the reaction listener dispatches its intents', () {
       final source = emit('ZfaReactionListener');
       expect(
