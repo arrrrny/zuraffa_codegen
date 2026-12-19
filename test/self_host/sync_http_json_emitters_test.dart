@@ -30,4 +30,55 @@ void main() {
     expect(body, contains('Duration(seconds: 30)'));
     expect(body, contains("message: 'sync pull answered a non-list entries',"));
   });
+
+  test('the HTTP-JSON module narrows the cleartext refusal to credentials', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    expect(body, contains('static const Set<String> _credentialHeaders'));
+    expect(body, contains("'authorization',"));
+    expect(body, contains("'proxy-authorization',"));
+    expect(body, contains("'cookie',"));
+    expect(body, contains("'x-api-key',"));
+    expect(body, contains('_endpoint.userInfo.isNotEmpty'));
+    expect(body, contains('_credentialHeaders.contains(name.toLowerCase())'));
+    expect(
+      body,
+      contains('request.followRedirects = !_carriesCredentials(headers);'),
+    );
+    expect(body, isNot(contains('request.followRedirects = headers.isEmpty;')));
+  });
+
+  test('the HTTP-JSON module hoists and validates the HTTP-date pattern', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    expect(body, contains('static final RegExp _httpDatePattern'));
+    expect(
+      body,
+      contains('final match = _httpDatePattern.firstMatch(value.trim());'),
+    );
+    expect(body, isNot(contains('final match = RegExp(')));
+    expect(body, contains('date.month != month'));
+    expect(body, contains('date.day != day'));
+    expect(body, contains('date.hour != hour'));
+  });
+
+  test('the HTTP-JSON module keeps repeated query parameters', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    expect(body, contains('queryParameters: <String, Object>{'));
+    expect(body, contains('..._endpoint.queryParametersAll,'));
+    expect(body, contains("'cursor': <String>[cursor],"));
+    expect(body, isNot(contains('..._endpoint.queryParameters,')));
+  });
+
+  test('the HTTP-JSON module rejects a duplicate pull key', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    expect(body, contains('if (patches.containsKey(decodedKey)) {'));
+    expect(body, contains("code: 'sync.pull.duplicate',"));
+  });
+
+  test('the HTTP-JSON module catches both push encoders', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    expect(body, contains('encodedKey = _encodeKey(entry.key);'));
+    expect(body, contains("code: 'sync.push.key',"));
+    expect(body, contains('encodedPatch = _encodePatch(entry.value);'));
+    expect(body, contains("code: 'sync.push.patch',"));
+  });
 }

@@ -405,7 +405,12 @@ void main() {
 
       // A redirect is followed only when the request carries no credentials:
       // the default client copies configured headers onto the redirect target.
-      expect(source, contains('request.followRedirects = headers.isEmpty;'));
+      // A benign header is not a credential, and a URL userInfo is one.
+      expect(
+        source,
+        contains('request.followRedirects = !_carriesCredentials(headers);'),
+      );
+      expect(source, contains('_endpoint.userInfo.isNotEmpty'));
       // Credential-bearing requests to an http:// endpoint are rejected
       // before dispatch; unauthenticated HTTP stays allowed.
       expect(source, contains('_rejectCleartextCredentials(headers);'));

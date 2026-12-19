@@ -239,6 +239,41 @@ extension SyncHttpJsonEmitters on SyncFactory {
             ..modifier = FieldModifier.final$
             ..type = refer('ZorphyPatch<T> Function(Object? json)'),
         ),
+        // Compiled once: a per-call RegExp pays the pattern compile on
+        // every Retry-After parse.
+        Field(
+          (f) => f
+            ..name = '_httpDatePattern'
+            ..static = true
+            ..modifier = FieldModifier.final$
+            ..type = refer('RegExp')
+            ..assignment = const Code(
+              'RegExp(\n'
+              "  r'^[A-Za-z]{3},\\s*(\\d{1,2})\\s+([A-Za-z]{3})\\s+(\\d{4})\\s+'\n"
+              "  r'(\\d{2}):(\\d{2}):(\\d{2})\\s+GMT\$',\n"
+              ')',
+            ),
+        ),
+        // The header names that carry a credential. Benign headers
+        // (accept, x-request-id) are not on it, so they neither block a
+        // cleartext endpoint nor turn redirects off.
+        Field(
+          (f) => f
+            ..name = '_credentialHeaders'
+            ..static = true
+            ..modifier = FieldModifier.constant
+            ..type = refer('Set<String>')
+            ..assignment = const Code(
+              '<String>{\n'
+              "  'authorization',\n"
+              "  'proxy-authorization',\n"
+              "  'cookie',\n"
+              "  'x-api-key',\n"
+              "  'api-key',\n"
+              "  'x-auth-token',\n"
+              '}',
+            ),
+        ),
       ])
       ..methods.addAll([
         Method(
@@ -259,9 +294,9 @@ extension SyncHttpJsonEmitters on SyncFactory {
               'final target = cursor == null\n'
               '    ? _endpoint\n'
               '    : _endpoint.replace(\n'
-              '        queryParameters: <String, String>{\n'
-              '          ..._endpoint.queryParameters,\n'
-              '          \'cursor\': cursor,\n'
+              '        queryParameters: <String, Object>{\n'
+              '          ..._endpoint.queryParametersAll,\n'
+              '          \'cursor\': <String>[cursor],\n'
               '        },\n'
               '      );\n'
               'final http.Response response;\n'
@@ -360,6 +395,15 @@ extension SyncHttpJsonEmitters on SyncFactory {
               '      ),\n'
               '    );\n'
               '  }\n'
+              '  if (patches.containsKey(decodedKey)) {\n'
+              '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
+              '      AppFailure.boundaryViolation(\n'
+              '        message: \'sync pull entry repeats a key\',\n'
+              '        violations: const <FieldViolation>[],\n'
+              '        code: \'sync.pull.duplicate\',\n'
+              '      ),\n'
+              '    );\n'
+              '  }\n'
               '  patches[decodedKey] = patch;\n'
               '}\n'
               'return Ok<ZfaSyncPull<T, K>, AppFailure>(\n'
@@ -390,13 +434,34 @@ extension SyncHttpJsonEmitters on SyncFactory {
               ),
             )
             ..body = Code(
-              'final body = <Map<String, Object?>>[\n'
-              '  for (final entry in patches.entries)\n'
-              '    <String, Object?>{\n'
-              '      \'key\': _encodeKey(entry.key),\n'
-              '      \'patch\': _encodePatch(entry.value),\n'
-              '    },\n'
-              '];\n'
+              'final body = <Map<String, Object?>>[];\n'
+              'for (final entry in patches.entries) {\n'
+              '  final Object? encodedKey;\n'
+              '  try {\n'
+              '    encodedKey = _encodeKey(entry.key);\n'
+              '  } on Object catch (error) {\n'
+              '    return Err<void, AppFailure>(\n'
+              '      AppFailure.boundaryViolation(\n'
+              '        message: \'sync push key could not be encoded: \$error\',\n'
+              '        violations: const <FieldViolation>[],\n'
+              '        code: \'sync.push.key\',\n'
+              '      ),\n'
+              '    );\n'
+              '  }\n'
+              '  final Object? encodedPatch;\n'
+              '  try {\n'
+              '    encodedPatch = _encodePatch(entry.value);\n'
+              '  } on Object catch (error) {\n'
+              '    return Err<void, AppFailure>(\n'
+              '      AppFailure.boundaryViolation(\n'
+              '        message: \'sync push patch could not be encoded: \$error\',\n'
+              '        violations: const <FieldViolation>[],\n'
+              '        code: \'sync.push.patch\',\n'
+              '      ),\n'
+              '    );\n'
+              '  }\n'
+              '  body.add(<String, Object?>{\'key\': encodedKey, \'patch\': encodedPatch});\n'
+              '}\n'
               'final http.Response response;\n'
               'try {\n'
               '  response = await _send(\n'
