@@ -78,6 +78,60 @@ jobs:
         # one, exactly as `mutationBacklogBudget` does for the mutation backlog.
         run: bash scripts/check_coverage.sh --min "$(cat coverage-floor.txt)"
 
+  proof:
+    # The trust-boundary gate this package ships to every consumer
+    # (zuraffa_codegen#1180), run on its own tree. `--json` prints the
+    # ProofReport wire form, whose `exitCode` is the first failing phase's own
+    # code (0 clean, 1 drift, 2 boundary violation, 3 missing receipt, 4
+    # version skew); the step fails when it is not 0. The process exit alone is
+    # ExitProtocol-mapped and loses the phase, so the report field is the gate.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Configuring Dart environment
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        with:
+          sdk: ${{ env.dart_sdk_version }}
+
+      - name: Get dependencies
+        run: dart pub get --enforce-lockfile --no-example
+
+      - name: Proof check
+        run: |
+          set -euo pipefail
+          dart run bin/zfa.dart proof check --json > proof-report.json
+          cat proof-report.json
+          jq -e '.exitCode == 0' proof-report.json
+
+  tdd-verify:
+    # The fleet TDD gate's evidence check (AGENTS.md "TDD GATE" part 2): for
+    # every `lib/` behaviour this branch changes, did its failing test land
+    # first? One script owns the audit, the PR verdict comment and the gate, so
+    # `scripts/local_ci.sh` runs exactly what CI runs. A red verdict blocks
+    # unless the PR body carries an explicit `test-after` waiver line.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Configuring Dart environment
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        with:
+          sdk: ${{ env.dart_sdk_version }}
+
+      - name: Get dependencies
+        run: dart pub get --enforce-lockfile --no-example
+
+      - name: TDD evidence audit (--branch) and PR verdict
+        run: ./scripts/tdd_verify_ci.sh
+
   consumer-fixtures:
     # The mandatory compiled-consumer gate (zuraffa_codegen#700, Oracle
     # Ruling 5): emits the full feature/module/state/UI slices into fresh
