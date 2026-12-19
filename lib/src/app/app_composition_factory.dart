@@ -75,6 +75,7 @@ final class AppCompositionFactory {
       'lib/src/app/sqlite_durable_storage.dart': storage
           .emitSqliteDurableStorage(coreVersion: target),
       'lib/src/app/${manifest.name}.dart': _barrel(manifest),
+      'lib/src/app/${manifest.name}_worker.dart': _worker(manifest),
       'pubspec.yaml': _pubspec(manifest, target),
       'test/app_smoke_test.dart': _smokeTest(manifest, target),
       // Day-1 automation (issue #760): the app-profile zci caller set.

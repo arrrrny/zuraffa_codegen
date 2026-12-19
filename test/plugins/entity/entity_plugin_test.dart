@@ -64,6 +64,13 @@ void main() {
     expect(content, contains('String get name;'));
     expect(content, isNot(contains('final String id')));
     expect(content, isNot(contains('User(this.id')));
+    // A reaction codec belongs to a @ZorphyIntent family; an entity library
+    // carries neither the codec nor the kernel import it needs.
+    expect(content, isNot(contains('ReactionIntentCodec')));
+    expect(
+      content,
+      isNot(contains("import 'package:zuraffa_core/zuraffa_core.dart';")),
+    );
   });
 
   test('emits @ZorphyIntent with an explicit replaySafe, never legacy v2 or a '
@@ -158,6 +165,17 @@ void main() {
       );
       expect(library.content, contains('abstract class \$SessionStarted'));
       expect(library.content, contains('implements \$AgentSessionIntent'));
+      // The family ships its reaction-intent codec, and the kernel import the
+      // codec's interface needs.
+      expect(
+        library.content,
+        contains('final class AgentSessionIntentReactionIntentCodec'),
+      );
+      expect(library.content, contains('implements ZfaReactionIntentCodec'));
+      expect(
+        library.content,
+        contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+      );
       final test = plan.operations.singleWhere(
         (operation) =>
             operation.path == 'test/intent/agent_session_intent_test.dart',
@@ -168,6 +186,13 @@ void main() {
         test.content,
         contains('AgentSessionIntent.fromWire(intent.toWire())'),
       );
+      // The paired test pins the codec's round trip and its refusals.
+      expect(test.content, contains('AgentSessionIntentReactionIntentCodec()'));
+      expect(
+        test.content,
+        contains('codec.decode(codec.intentName(intent), wire)'),
+      );
+      expect(test.content, contains('throwsArgumentError'));
     },
   );
 

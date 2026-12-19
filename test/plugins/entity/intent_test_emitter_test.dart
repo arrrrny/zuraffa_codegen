@@ -69,6 +69,34 @@ void main() {
     );
   });
 
+  test('emits a reaction-codec round trip per leaf', () {
+    final content = emit([root, started, ended]);
+    expect(
+      content,
+      contains('final codec = AgentSessionIntentReactionIntentCodec()'),
+    );
+    expect(content, contains('final wire = codec.encode(intent)'));
+    expect(content, contains('codec.decode(codec.intentName(intent), wire)'));
+    expect(content, contains('isA<SessionStarted>()'));
+    expect(content, contains('(decoded as SessionStarted).toWire()'));
+    expect(content, contains('isA<SessionEnded>()'));
+  });
+
+  test('emits the reaction-codec refusals', () {
+    final content = emit([root, started]);
+    expect(content, contains("codec.decode('not-sessionStarted', wire)"));
+    expect(content, contains("codec.decode('any',"));
+    expect(content, contains('throwsArgumentError'));
+  });
+
+  test('a standalone intent is its own codec family', () {
+    final content = emit([
+      const IntentTestTarget(name: 'Ping', root: 'Ping', discriminator: 'kind'),
+    ]);
+    expect(content, contains('final codec = PingReactionIntentCodec()'));
+    expect(content, contains('isA<Ping>()'));
+  });
+
   test('round-trips every leaf through the sealed root', () {
     final content = emit([root, started, ended]);
     expect(content, contains('AgentSessionIntent.fromWire(intent.toWire())'));

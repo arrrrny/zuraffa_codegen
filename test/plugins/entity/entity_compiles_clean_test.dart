@@ -35,11 +35,15 @@ void main() {
 
   test('emitted @ZorphyValue hierarchy and @ZorphyEntity compile', () async {
     final zorphyAnnotationRoot = _packageRoot('zorphy_annotation');
-    if (zorphyAnnotationRoot == null) {
+    // The emitted intent family carries its reaction codec, whose interface
+    // is the kernel's: the gate resolves the real zuraffa_core, exactly as the
+    // bootstrap gate does, so a renamed or moved interface fails here.
+    final zuraffaCoreRoot = _packageRoot('zuraffa_core');
+    if (zorphyAnnotationRoot == null || zuraffaCoreRoot == null) {
       markTestSkipped(
-        'zorphy_annotation package root not resolvable from '
+        'zorphy_annotation or zuraffa_core package root not resolvable from '
         'package_config.json — the compiles-clean gate needs the resolved '
-        'annotation package',
+        'dependencies',
       );
       return;
     }
@@ -130,6 +134,11 @@ void main() {
           '  sdk: ^3.13.0\n'
           'dependencies:\n'
           '  zorphy_annotation:\n'
+          '    path: ${zorphyAnnotationRoot.path}\n'
+          '  zuraffa_core:\n'
+          '    path: ${zuraffaCoreRoot.path}\n'
+          'dependency_overrides:\n'
+          '  zorphy_annotation:\n'
           '    path: ${zorphyAnnotationRoot.path}\n',
       // The sibling library ImportProbe imports by its relative URI.
       'lib/src/ast/navigation_state.dart': 'final class NavigationState {}\n',
@@ -140,12 +149,25 @@ void main() {
       files[operation.path] = operation.content!;
       final stem = operation.path.split('/').last.replaceAll('.dart', '');
       // The generated part is zorphy's output, not this emitter's: an empty
-      // `part of` file keeps the library analyzable, and the concrete `UiNode`
-      // stub is the sibling type the emitted getter refers to (the same one
-      // zorphy would generate from the `$UiNode` root).
+      // `part of` file keeps the library analyzable, and the concrete stubs
+      // below are the siblings the emitted code refers to (the same ones
+      // zorphy would generate from the `$` roots): `UiNode` for the getter,
+      // and `Ping` for the reaction codec's `fromWire` / `toWire` /
+      // `intentName` delegation.
       files['${operation.path.substring(0, operation.path.length - 5)}.zorphy.dart'] =
           "part of '$stem.dart';\n"
-          '${stem == 'ui_node' ? '\nclass UiNode {}\n' : ''}';
+          '${switch (stem) {
+            'ui_node' => '\nclass UiNode {}\n',
+            'ping' => '\nclass Ping {\n'
+                '  static ZorphyBoundaryResult<Ping> fromWire(\n'
+                '    Map<String, Object?> raw,\n'
+                '  ) => throw UnimplementedError();\n'
+                "  String get intentName => 'Ping';\n"
+                '  Map<String, Object?> toWire({int depth = 0, int maxDepth = 64}) =>\n'
+                '      <String, Object?>{};\n'
+                '}\n',
+            _ => '',
+          }}';
     }
 
     final report = await PooledCompilesCleanGate(
@@ -288,11 +310,14 @@ Map<String, Object?> migrateProfile(Map<String, Object?> raw, int fromVersion) {
   test('the emitted intent boundary test compiles AND passes against real '
       'zorphy output', () async {
     final zorphyAnnotationRoot = _packageRoot('zorphy_annotation');
+    final zuraffaCoreRoot = _packageRoot('zuraffa_core');
     final testRoot = _packageRoot('test');
-    if (zorphyAnnotationRoot == null || testRoot == null) {
+    if (zorphyAnnotationRoot == null ||
+        zuraffaCoreRoot == null ||
+        testRoot == null) {
       markTestSkipped(
-        'zorphy_annotation or test package root not resolvable from '
-        'package_config.json — the gate needs the resolved packages',
+        'zorphy_annotation, zuraffa_core or test package root not resolvable '
+        'from package_config.json — the gate needs the resolved packages',
       );
       return;
     }
@@ -362,6 +387,11 @@ Map<String, Object?> migrateProfile(Map<String, Object?> raw, int fromVersion) {
         'environment:\n'
         '  sdk: ^3.13.0\n'
         'dependencies:\n'
+        '  zorphy_annotation:\n'
+        '    path: ${zorphyAnnotationRoot.path}\n'
+        '  zuraffa_core:\n'
+        '    path: ${zuraffaCoreRoot.path}\n'
+        'dependency_overrides:\n'
         '  zorphy_annotation:\n'
         '    path: ${zorphyAnnotationRoot.path}\n'
         'dev_dependencies:\n'

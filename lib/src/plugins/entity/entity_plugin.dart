@@ -200,16 +200,37 @@ class EntityPlugin extends ZuraffaCodegenPlugin {
       _hierarchyRoot(entity).discriminator ?? 'kind';
 
   Library _library(String path, List<EntitySpec> group, List<String> imports) {
+    // One reaction codec per intent family: a family is a hierarchy sharing
+    // its root, and only a hierarchy whose ROOT is itself an intent declares
+    // the `intentName` / `toWire` / `fromWire` surface the codec delegates to.
+    // Insertion follows the declaration order of [group], so the output is
+    // deterministic.
+    final codecRoots = <String, EntitySpec>{};
+    for (final entity in group) {
+      if (entity.archetype != ZorphyArchetype.intent) continue;
+      final root = _hierarchyRoot(entity);
+      if (root.archetype == ZorphyArchetype.intent) {
+        codecRoots.putIfAbsent(root.name, () => root);
+      }
+    }
+    final kernelImport =
+        codecRoots.isNotEmpty && !imports.contains(SpecUrls.zuraffaCore)
+        ? <String>[SpecUrls.zuraffaCore]
+        : const <String>[];
     final classes = <Spec>[
       for (final entity in group) ...[
         _archetypeClass(entity),
         for (final intent in entity.intents) _intentClass(intent),
       ],
+      for (final root in codecRoots.values) _reactionIntentCodec(root),
     ];
     return Library(
       (b) => b
         ..directives.add(Directive.import(SpecUrls.zorphyAnnotation))
-        ..directives.addAll([for (final uri in imports) Directive.import(uri)])
+        ..directives.addAll([
+          for (final uri in [...kernelImport, ...imports])
+            Directive.import(uri),
+        ])
         ..directives.add(
           Directive.part('${p.basenameWithoutExtension(path)}.zorphy.dart'),
         )

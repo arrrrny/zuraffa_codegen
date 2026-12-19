@@ -98,7 +98,7 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
       ..static = true
       ..returns = refer('Future<Result<${spec.className}, AppFailure>>')
       ..modifier = MethodModifier.async
-      ..optionalParameters.addAll(_runParameters(spec))
+      ..optionalParameters.addAll(_runParameters(spec, coreVersion))
       ..body = Code(_runBody(spec, coreVersion).join('\n'));
   });
 
@@ -119,7 +119,10 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
   /// Behavioural knobs are policy VALUES, never `bool` flags (ZFA007): the
   /// emitted `switch` over each policy is exhaustive, so a new kernel policy
   /// breaks the generated code instead of silently changing meaning.
-  List<Parameter> _runParameters(DiBootstrapSpec spec) => <Parameter>[
+  List<Parameter> _runParameters(
+    DiBootstrapSpec spec,
+    String coreVersion,
+  ) => <Parameter>[
     _named('descriptors', 'List<ZorphyEntityDescriptor>'),
     Parameter((p) {
       p
@@ -273,6 +276,16 @@ extension _DiBootstrapLifecycleEmitters on DiBootstrapFactory {
       'ZfaTaskRetryPolicy',
       Code('const ZfaTaskRetryPolicy.noRetry()'),
     ),
+    // The OS-tier wakeup seam (#1166, zuraffa_core#412) joins the same
+    // host-supplied set: it is optional, and only the kernel that declares the
+    // port can name it.
+    if (kernelShipsBackgroundSchedulerPort(coreVersion))
+      Parameter((p) {
+        p
+          ..name = 'backgroundScheduler'
+          ..named = true
+          ..type = refer('ZfaBackgroundSchedulerPort?');
+      }),
     Parameter((p) {
       p
         ..name = 'idempotencyTtl'

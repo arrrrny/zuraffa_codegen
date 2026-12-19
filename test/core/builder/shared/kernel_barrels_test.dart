@@ -44,6 +44,32 @@ void main() {
     });
   });
 
+  group('kernelShipsBackgroundSchedulerPort', () {
+    test('is false through the last release without the port', () {
+      for (final version in <String>['8.0.0-dev.1', '8.0.0-dev.51']) {
+        expect(
+          kernelShipsBackgroundSchedulerPort(version),
+          isFalse,
+          reason: '$version predates zuraffa_core#412',
+        );
+      }
+    });
+
+    test('is true for every release cut after it', () {
+      // The port merged into master after dev.51, so ANY later version carries
+      // it: the gate compares against the last release without it instead of
+      // guessing the next release number.
+      expect(kernelShipsBackgroundSchedulerPort('8.0.0-dev.52'), isTrue);
+      expect(kernelShipsBackgroundSchedulerPort('8.0.0-dev.100'), isTrue);
+      expect(kernelShipsBackgroundSchedulerPort('8.0.0'), isTrue);
+    });
+
+    test('an unparsable target keeps the shipped shape', () {
+      expect(kernelShipsBackgroundSchedulerPort(''), isFalse);
+      expect(kernelShipsBackgroundSchedulerPort('not-a-version'), isFalse);
+    });
+  });
+
   group('kernelBarrelsFor', () {
     test('a file naming no proof type always takes the runtime barrel', () {
       for (final version in <String>['8.0.0-dev.33', '8.0.0-dev.34']) {

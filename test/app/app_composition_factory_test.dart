@@ -79,6 +79,24 @@ void main() {
       );
     });
 
+    test(
+      'the worker entrypoint boots the app headlessly and imports no UI',
+      () {
+        final worker = _files(_manifest())['lib/src/app/demo_app_worker.dart']!;
+
+        expect(worker, startsWith(AppCompositionFactory.generatedHeader));
+        expect(worker, contains('Future<void> main('));
+        expect(worker, contains('final booted = await boot();'));
+        expect(worker, contains('await app.dispose();'));
+        // Pure Dart only: the worker is the background/isolate entrypoint, so
+        // no Flutter or widget library may enter its import graph.
+        expect(worker, contains("import 'dart:async';"));
+        expect(worker, contains("import 'dart:io';"));
+        expect(worker, contains("import 'demo_app.dart';"));
+        expect(worker, isNot(contains('package:flutter/')));
+      },
+    );
+
     test('the bootstrap composes ZuraffaBootstrap and registers the task', () {
       final bootstrap = _files(
         _manifest(),

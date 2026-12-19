@@ -378,6 +378,8 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '      syncTransport: sync,',
       '      cachePolicy: cache,',
       if (hasModuleContract) '      failureClassifier: failureClassifier,',
+      if (kernelShipsBackgroundSchedulerPort(coreVersion))
+        '      backgroundScheduler: backgroundScheduler,',
       '    ),',
       '  );',
       '} on Object catch (error, stackTrace) {',
