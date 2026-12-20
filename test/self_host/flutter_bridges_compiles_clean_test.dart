@@ -96,12 +96,13 @@ void main() {
       file.writeAsStringSync(op.content!);
     }
 
-    // The consumer's OWN analysis_options, verbatim from
-    // arrrrny/zuraffa_flutter (issue #871): its lint rule set is what
-    // `flutter analyze --fatal-infos` grades the facade with, and this
-    // package's own options never enable most of those rules. Without it the
-    // gate proves the emitted tree compiles, never that it is lint-clean under
-    // the rules the consumer actually runs.
+    // The consumer's OWN lint rule set, mirrored from arrrrny/zuraffa_flutter
+    // (issue #871, zuraffa_flutter#80): the fixture includes flutter_lints 6
+    // with the strict modes and async/lifecycle rules the consumer requests,
+    // which is what `flutter analyze --fatal-infos` grades the facade with,
+    // and this package's own options never enable most of those rules.
+    // Without it the gate proves the emitted tree compiles, never that it is
+    // lint-clean under the rules the consumer actually runs.
     File('${app.path}/analysis_options.yaml').writeAsStringSync(
       File('test/self_host/fixtures/zuraffa_flutter_analysis_options.yaml')
           .readAsStringSync(),

@@ -8,7 +8,9 @@
 # gate; the emitted lib/ passes all enabled rules.
 #
 # `use_key_in_widget_constructors` is enabled: every emitted bridge widget
-# constructor takes `super.key`, so the rule is clean on `lib/`.
+# constructor takes a key parameter, so the rule is clean on `lib/`. Most take
+# `super.key`; `ControlledWidget.create` / `.value` take `Key? key` by design,
+# because super parameters are illegal in redirecting constructors.
 
 include: package:flutter_lints/flutter.yaml
 
