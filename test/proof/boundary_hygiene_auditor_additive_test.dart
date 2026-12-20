@@ -541,6 +541,72 @@ void main() {
     });
   });
 
+  group('builder output (#1246)', () {
+    // The same content, byte for byte: a file-level suppression, a `dynamic`
+    // annotation and a legacy `toJson`. In a hand-written file every one is an
+    // unproven claim; in builder output the consumer cannot edit the file, so
+    // none of them is actionable there.
+    const probeBody =
+        '// ignore_for_file: type=lint, unused_element\n'
+        'final class Probe {\n'
+        '  final Map<String, dynamic> payload;\n'
+        '  const Probe(this.payload);\n'
+        '  Map<String, Object?> toJson() => payload;\n'
+        '}\n';
+
+    const additiveCodes = <String>{'ZFA011', 'ZFA012', 'ZFA014'};
+
+    List<BoundaryViolation> auditAt(String filePath, String source) =>
+        BoundaryHygieneAuditor().auditSource(
+          source: source,
+          filePath: filePath,
+        );
+
+    test('the same content is reported in a hand-written file', () {
+      final violations = auditAt('lib/src/i18n/strings.dart', probeBody);
+
+      expect(violations.map((v) => v.code).toSet(), containsAll(additiveCodes));
+    });
+
+    for (final generated in const <String>[
+      'lib/src/i18n/strings_en.g.dart',
+      'lib/src/theme/components/button.g.theme.dart',
+      'lib/src/models/order.zorphy.dart',
+    ]) {
+      for (final header in const <String>[
+        '// GENERATED CODE - DO NOT MODIFY BY HAND',
+        '// Generated file. Do not edit.',
+      ]) {
+        test('not reported in $generated carrying `$header`', () {
+          final violations = auditAt(generated, '$header\n$probeBody');
+
+          expect(
+            violations.where((v) => additiveCodes.contains(v.code)),
+            isEmpty,
+          );
+        });
+      }
+    }
+
+    test('a hand-written file carrying a generated header is still audited', () {
+      // The file NAME is half the signal: a header alone must not silence the
+      // audit, the same reasoning that keeps a bare `// GENERATED` marker from
+      // exempting a file.
+      final violations = auditAt(
+        'lib/src/i18n/strings.dart',
+        '// GENERATED CODE - DO NOT MODIFY BY HAND\n$probeBody',
+      );
+
+      expect(violations.map((v) => v.code), containsAll(additiveCodes));
+    });
+
+    test('a generated file name without a provenance header is audited', () {
+      final violations = auditAt('lib/src/i18n/strings_en.g.dart', probeBody);
+
+      expect(violations.map((v) => v.code), containsAll(additiveCodes));
+    });
+  });
+
   group('the tree audit surfaces every additive rule', () {
     test('a temp tree is audited with repo-relative paths', () async {
       write(
