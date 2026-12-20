@@ -113,7 +113,7 @@ void main() {
         source,
         contains('_withMatch(owner.location, tab.path, values, from: owner)'),
       );
-      expect(source, contains('final own = _ownParameters('));
+      expect(source, contains('final own = pattern.select('));
       expect(source, contains('final expanded = pattern.expand(own);'));
       expect(source, contains('Future<void> _selectTabGuarded('));
       expect(source, contains('final serial = ++_selectionSerial;'));
@@ -125,7 +125,7 @@ void main() {
       expect(source, contains('final pattern = _tabPatterns[tab]!;'));
       expect(
         source,
-        contains('final own = _ownParameters(pattern, owner.pathParameters);'),
+        contains('final own = pattern.select(owner.pathParameters);'),
       );
       expect(
         source,

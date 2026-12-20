@@ -476,7 +476,7 @@ List<Method> tabShellMethods() => <Method>[
       'if (values != null) {\n'
       '  return _withMatch(owner.location, tab.path, values, from: owner);\n'
       '}\n'
-      'final own = _ownParameters(pattern, owner.pathParameters);\n'
+      'final own = pattern.select(owner.pathParameters);\n'
       'final expanded = pattern.expand(own);\n'
       'if (expanded == null) {\n'
       '  // A missing path parameter is never a literal `:name` segment in\n'
@@ -492,34 +492,6 @@ List<Method> tabShellMethods() => <Method>[
       '  own,\n'
       '  from: owner,\n'
       ');',
-    ),
-  ),
-  navMethod(
-    '_ownParameters',
-    returns: refer('Map<String, String>'),
-    required: [
-      navParam('pattern', refer('ZfaRoutePattern')),
-      navParam('values', refer('Map<String, String>')),
-    ],
-    docs: const [
-      '/// The entries of [values] named by [pattern].',
-      '///',
-      '/// A branch reads only the parameters its own pattern declares:',
-      '/// another route\'s values never leak into its builder.',
-    ],
-    body: const Code(
-      'final own = <String, String>{};\n'
-      "for (final segment in pattern.path.split('/')) {\n"
-      "  if (!segment.startsWith(':')) {\n"
-      '    continue;\n'
-      '  }\n'
-      '  final name = segment.substring(1);\n'
-      '  final value = values[name];\n'
-      '  if (value != null) {\n'
-      '    own[name] = value;\n'
-      '  }\n'
-      '}\n'
-      'return own;',
     ),
   ),
 ];

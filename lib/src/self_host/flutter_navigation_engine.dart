@@ -183,6 +183,36 @@ Class _routePatternClass() => Class(
           "return '/\${parts.join('/')}';",
         ),
       ),
+      navMethod(
+        'select',
+        returns: navType('Map', [refer('String'), refer('String')]),
+        required: [
+          navParam(
+            'values',
+            navType('Map', [refer('String'), refer('String')]),
+          ),
+        ],
+        docs: [
+          '/// The entries of [values] named by this pattern.',
+          '///',
+          '/// A branch reads only the parameters its own pattern declares:',
+          "/// another route's values never leak into its builder.",
+        ],
+        body: const Code(
+          'final own = <String, String>{};\n'
+          'for (final segment in _segments) {\n'
+          "  if (!segment.startsWith(':')) {\n"
+          '    continue;\n'
+          '  }\n'
+          '  final name = segment.substring(1);\n'
+          '  final value = values[name];\n'
+          '  if (value != null) {\n'
+          '    own[name] = value;\n'
+          '  }\n'
+          '}\n'
+          'return own;',
+        ),
+      ),
     ]),
 );
 
