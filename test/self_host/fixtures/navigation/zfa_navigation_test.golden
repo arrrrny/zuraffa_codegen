@@ -862,6 +862,48 @@ void main() {
       expect(delegate.currentState.location, '/products/7');
     });
 
+    test('a parked configuration supersedes a pending guard', () async {
+      var ready = true;
+      final gate = Completer<void>();
+      final delegate = ZfaRouterDelegate(
+        context: ZfaContext.root(),
+        isReady: () => ready,
+        destinations: <ZfaDestination>[
+          home(),
+          detail(),
+          ZfaDestination(
+            name: 'slow',
+            path: '/slow',
+            redirect: (state, context) async {
+              await gate.future;
+              return '/products/1';
+            },
+            builder: (state) => const Text('slow'),
+          ),
+        ],
+      );
+      addTearDown(delegate.dispose);
+      final pending = delegate.setNewRoutePath(
+        const ZfaRouteState(
+          location: '/slow',
+          path: '/slow',
+          matchedLocation: '/slow',
+        ),
+      );
+      ready = false;
+      await delegate.setNewRoutePath(
+        const ZfaRouteState(
+          location: '/products/2',
+          path: '/products/:id',
+          matchedLocation: '/products/2',
+        ),
+      );
+      expect(delegate.currentState.location, '/');
+      gate.complete();
+      await pending;
+      expect(delegate.currentState.location, '/');
+    });
+
     test('disposal closes the state stream and is idempotent', () async {
       final delegate = ZfaRouterDelegate(
         context: ZfaContext.root(),
@@ -1042,6 +1084,58 @@ void main() {
       await tester.pump();
       expect(guarded, <String>['/settings/billing?tab=9']);
       expect(delegate.currentState.location, '/settings/profile');
+      expect(delegate.currentTab, 0);
+    });
+
+    testWidgets('a tab guard that leaves the shell keeps the tab index', (
+      tester,
+    ) async {
+      final delegate = ZfaRouterDelegate(
+        context: ZfaContext.root(),
+        initialLocation: '/settings/profile',
+        destinations: <ZfaDestination>[
+          ZfaDestination(
+            name: 'settings',
+            path: '/settings',
+            tabs: <ZfaTabDestination>[
+              ZfaTabDestination(
+                name: 'profile',
+                path: '/settings/profile',
+                builder: (state) => const Text('profile'),
+              ),
+              ZfaTabDestination(
+                name: 'billing',
+                path: '/settings/billing',
+                redirect: (state, context) async => '/login',
+                builder: (state) => const Text('billing'),
+              ),
+            ],
+          ),
+          ZfaDestination(
+            name: 'login',
+            path: '/login',
+            builder: (state) => const Text('login'),
+          ),
+        ],
+      );
+      addTearDown(delegate.dispose);
+      final router = ZfaAppRouter(
+        routerDelegate: delegate,
+        routeInformationParser: const ZfaRouteInformationParser(),
+        navigationPort: delegate,
+      );
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Router.withConfig(config: router.routerConfig),
+        ),
+      );
+      expect(delegate.currentTab, 0);
+      tester
+          .widget<ZfaTabShellNavigator>(find.byType(ZfaTabShellNavigator))
+          .select(1);
+      await tester.pump();
+      expect(delegate.currentState.location, '/login');
       expect(delegate.currentTab, 0);
     });
 
@@ -1597,6 +1691,36 @@ void main() {
       final result = await delegate.goNamed('a', context: ZfaContext.root());
       expect(result.isOk, isTrue, reason: '${result.errorOrNull}');
       expect(delegate.currentState.location, '/c');
+    });
+
+    test('a guarded notFoundPath runs its guard', () async {
+      final delegate = ZfaRouterDelegate(
+        context: ZfaContext.root(),
+        notFoundPath: '/not-found',
+        destinations: <ZfaDestination>[
+          home(),
+          ZfaDestination(
+            name: 'notFound',
+            path: '/not-found',
+            redirect: (state, context) async => '/login',
+            builder: (state) => const Text('not found'),
+          ),
+          ZfaDestination(
+            name: 'login',
+            path: '/login',
+            builder: (state) => const Text('login'),
+          ),
+        ],
+      );
+      addTearDown(delegate.dispose);
+      await delegate.setNewRoutePath(
+        const ZfaRouteState(
+          location: '/missing',
+          path: '/missing',
+          matchedLocation: '/missing',
+        ),
+      );
+      expect(delegate.currentState.location, '/login');
     });
 
     test('a redirect loop answers a typed cycle failure', () async {

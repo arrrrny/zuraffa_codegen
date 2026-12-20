@@ -155,6 +155,58 @@ const String navigationTestTabShellBody = '''
     expect(delegate.currentTab, 0);
   });
 
+  testWidgets('a tab guard that leaves the shell keeps the tab index', (
+    tester,
+  ) async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      initialLocation: '/settings/profile',
+      destinations: <ZfaDestination>[
+        ZfaDestination(
+          name: 'settings',
+          path: '/settings',
+          tabs: <ZfaTabDestination>[
+            ZfaTabDestination(
+              name: 'profile',
+              path: '/settings/profile',
+              builder: (state) => const Text('profile'),
+            ),
+            ZfaTabDestination(
+              name: 'billing',
+              path: '/settings/billing',
+              redirect: (state, context) async => '/login',
+              builder: (state) => const Text('billing'),
+            ),
+          ],
+        ),
+        ZfaDestination(
+          name: 'login',
+          path: '/login',
+          builder: (state) => const Text('login'),
+        ),
+      ],
+    );
+    addTearDown(delegate.dispose);
+    final router = ZfaAppRouter(
+      routerDelegate: delegate,
+      routeInformationParser: const ZfaRouteInformationParser(),
+      navigationPort: delegate,
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Router.withConfig(config: router.routerConfig),
+      ),
+    );
+    expect(delegate.currentTab, 0);
+    tester
+        .widget<ZfaTabShellNavigator>(find.byType(ZfaTabShellNavigator))
+        .select(1);
+    await tester.pump();
+    expect(delegate.currentState.location, '/login');
+    expect(delegate.currentTab, 0);
+  });
+
   testWidgets('each tab branch receives its own resolved state', (
     tester,
   ) async {

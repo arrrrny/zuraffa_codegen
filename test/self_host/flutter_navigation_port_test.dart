@@ -149,8 +149,64 @@ void main() {
       expect(source, contains('redirect cycle detected at'));
       expect(source, contains('if (hops >= _maxRedirectHops) {'));
       expect(source, contains('redirect hop limit of'));
-      expect(source, contains('_resolve(fallback).state'));
       expect(source, contains('current = _resolve(next).state;'));
+    });
+
+    test('a notFound fallback continues the loop so its guard runs', () {
+      final source = emit();
+      expect(
+        source,
+        matches(RegExp(r'current = _resolve\(fallback\)\.state;\s+continue;')),
+        reason: 'the fallback must be resolved through the loop (#1306)',
+      );
+      expect(
+        source,
+        isNot(contains('ok(_resolve(fallback).state)')),
+        reason: 'the fallback is never committed outside the loop (#1306)',
+      );
+    });
+
+    test('the hop ceiling is checked only for another redirect target', () {
+      final source = emit();
+      final start = source.indexOf(
+        'Future<Result<ZfaRouteState, AppFailure>> _redirect(',
+      );
+      expect(start, isNonNegative);
+      final terminal = source.indexOf('if (next == null) {', start);
+      final ceiling = source.indexOf('if (hops >= _maxRedirectHops) {', start);
+      expect(terminal, isNonNegative);
+      expect(ceiling, isNonNegative);
+      expect(
+        ceiling,
+        greaterThan(terminal),
+        reason: 'a terminal guard at the boundary still runs (#1306)',
+      );
+    });
+
+    test('a parked configuration supersedes a pending navigation', () {
+      final source = emit();
+      final start = source.indexOf(
+        'Future<void> setNewRoutePath(ZfaRouteState configuration) async',
+      );
+      expect(start, isNonNegative);
+      final generation = source.indexOf(
+        'final generation = ++_navigationGeneration;',
+        start,
+      );
+      final ready = source.indexOf('final ready = isReady;', start);
+      final parked = source.indexOf(
+        '_commit(_resolve(_deepLinks.park(configuration)).state);',
+        start,
+      );
+      expect(generation, isNonNegative);
+      expect(ready, isNonNegative);
+      expect(parked, isNonNegative);
+      expect(
+        generation,
+        lessThan(ready),
+        reason: 'parking must invalidate an earlier pending guard (#1306)',
+      );
+      expect(ready, lessThan(parked));
     });
 
     test('an unchanged commit is a no-op', () {

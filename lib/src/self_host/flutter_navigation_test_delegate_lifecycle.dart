@@ -299,6 +299,48 @@ const String navigationTestDelegateLifecycleBody = '''
     expect(delegate.currentState.location, '/products/7');
   });
 
+  test('a parked configuration supersedes a pending guard', () async {
+    var ready = true;
+    final gate = Completer<void>();
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      isReady: () => ready,
+      destinations: <ZfaDestination>[
+        home(),
+        detail(),
+        ZfaDestination(
+          name: 'slow',
+          path: '/slow',
+          redirect: (state, context) async {
+            await gate.future;
+            return '/products/1';
+          },
+          builder: (state) => const Text('slow'),
+        ),
+      ],
+    );
+    addTearDown(delegate.dispose);
+    final pending = delegate.setNewRoutePath(
+      const ZfaRouteState(
+        location: '/slow',
+        path: '/slow',
+        matchedLocation: '/slow',
+      ),
+    );
+    ready = false;
+    await delegate.setNewRoutePath(
+      const ZfaRouteState(
+        location: '/products/2',
+        path: '/products/:id',
+        matchedLocation: '/products/2',
+      ),
+    );
+    expect(delegate.currentState.location, '/');
+    gate.complete();
+    await pending;
+    expect(delegate.currentState.location, '/');
+  });
+
   test('disposal closes the state stream and is idempotent', () async {
     final delegate = ZfaRouterDelegate(
       context: ZfaContext.root(),
