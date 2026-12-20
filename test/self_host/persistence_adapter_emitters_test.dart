@@ -142,12 +142,67 @@ void main() {
     expect(factory.descriptorGetter().name, 'descriptor');
     expect(factory.readMethod().name, 'read');
     expect(factory.readAllMethod().name, 'readAll');
-    expect(factory.decodeMethod().name, 'decode');
+    expect(factory.disposeMethod(PersistenceMechanism.fileWal).name, 'dispose');
+    expect(factory.notifyMethod().name, '_notify');
     expect(factory.upsertMethod(PersistenceMechanism.sqlite).name, 'upsert');
     expect(factory.patchMethod(PersistenceMechanism.sqlite).name, 'patch');
     expect(
       factory.compareAndSetMethod(PersistenceMechanism.sqlite).name,
       'compareAndSet',
+    );
+  });
+  test(
+    'dispose drains the chain through a configurable timeout (issue #1197)',
+    () {
+      final source = factory
+          .disposeMethod(PersistenceMechanism.fileWal)
+          .body
+          .toString();
+      expect(
+        source,
+        contains('.timeout(_disposeTimeout)'),
+        reason: 'the mutation drain timeout must be configurable',
+      );
+      expect(
+        source,
+        contains('on TimeoutException'),
+        reason: 'an undrained chain must be reported, never silently dropped',
+      );
+      expect(source, contains('throw TimeoutException('));
+      expect(
+        RegExp(r'const Duration\(seconds: 1\)').allMatches(source).length,
+        1,
+        reason:
+            'only the watch-controller close stays bounded at 1s (a paused '
+            'subscription defers its done event); the mutation drain no longer '
+            'truncates at 1s',
+      );
+    },
+  );
+
+  test('the emitted dispose documents its timeout (issue #1197)', () {
+    final durableDocs = factory
+        .disposeMethod(PersistenceMechanism.fileWal)
+        .docs
+        .join('\n');
+    expect(
+      durableDocs,
+      contains('disposeTimeout'),
+      reason: 'a caller must learn the drain bound is configurable',
+    );
+    expect(
+      durableDocs,
+      contains('TimeoutException'),
+      reason: 'a shutdown path must know dispose can throw',
+    );
+    final inMemoryDocs = factory
+        .disposeMethod(PersistenceMechanism.inMemory)
+        .docs
+        .join('\n');
+    expect(
+      inMemoryDocs,
+      isNot(contains('TimeoutException')),
+      reason: 'an in-memory adapter has no mutation chain to drain',
     );
   });
 }
