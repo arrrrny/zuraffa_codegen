@@ -21,6 +21,29 @@ dev_dependencies:
   test: ^1.32.0
 ''';
 
+/// A composition whose entries span more than one line: an SDK dependency, a
+/// path, a git block and a hosted pin.
+const _composedMultiLine = '''
+name: demo_app
+dependencies:
+  flutter:
+    sdk: flutter
+  local_pkg:
+    path: ../local_pkg
+  git_pkg:
+    git:
+      url: https://github.com/example/git_pkg.git
+      ref: main
+  hosted_pkg:
+    hosted: https://pub.example
+    version: ^1.2.3
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  dev_pkg:
+    path: ../dev_pkg
+''';
+
 YamlMap _doc(String text) => loadYaml(text) as YamlMap;
 
 void main() {
@@ -222,6 +245,117 @@ dependencies:
           composed: _composed,
         ),
         throwsFormatException,
+      );
+    });
+
+    for (final indent in [2, 4]) {
+      test('multi-line entries merge into sections indented $indent', () {
+        final pad = ' ' * indent;
+        final existing =
+            'name: demo\n'
+            'dependencies:\n'
+            '${pad}http: ^1.5.0\n'
+            'dev_dependencies:\n'
+            '${pad}test: ^1.32.0\n';
+
+        final merged = mergeAppPubspec(
+          existing: existing,
+          composed: _composedMultiLine,
+        );
+        final doc = _doc(merged);
+        final dependencies = doc['dependencies'] as YamlMap;
+        final devDependencies = doc['dev_dependencies'] as YamlMap;
+
+        expect(dependencies['http'], '^1.5.0');
+        expect(dependencies['flutter'], containsPair('sdk', 'flutter'));
+        expect(dependencies['local_pkg'], containsPair('path', '../local_pkg'));
+        expect(
+          (dependencies['git_pkg'] as YamlMap)['git'],
+          containsPair('url', 'https://github.com/example/git_pkg.git'),
+        );
+        expect(
+          (dependencies['git_pkg'] as YamlMap)['git'],
+          containsPair('ref', 'main'),
+        );
+        expect(
+          dependencies['hosted_pkg'],
+          containsPair('hosted', 'https://pub.example'),
+        );
+        expect(dependencies['hosted_pkg'], containsPair('version', '^1.2.3'));
+
+        expect(devDependencies['test'], '^1.32.0');
+        expect(devDependencies['flutter_test'], containsPair('sdk', 'flutter'));
+        expect(devDependencies['dev_pkg'], containsPair('path', '../dev_pkg'));
+        // Every line of the entry shifts by the same delta, so the nested
+        // lines stay two spaces deeper than their header.
+        expect(merged, contains('${pad}flutter:\n$pad  sdk: flutter'));
+        expect(
+          merged,
+          contains(
+            '${pad}git_pkg:\n'
+            '$pad  git:\n'
+            '$pad    url: https://github.com/example/git_pkg.git\n'
+            '$pad    ref: main',
+          ),
+        );
+      });
+    }
+
+    test('multi-line entries fill missing sections whole', () {
+      final merged = mergeAppPubspec(
+        existing: 'name: demo\n',
+        composed: _composedMultiLine,
+      );
+      final doc = _doc(merged);
+
+      expect(
+        (doc['dependencies'] as YamlMap)['flutter'],
+        containsPair('sdk', 'flutter'),
+      );
+      expect(
+        (doc['dependencies'] as YamlMap)['git_pkg'],
+        containsPair('git', containsPair('ref', 'main')),
+      );
+      expect(
+        (doc['dev_dependencies'] as YamlMap)['flutter_test'],
+        containsPair('sdk', 'flutter'),
+      );
+      expect(
+        (doc['dev_dependencies'] as YamlMap)['dev_pkg'],
+        containsPair('path', '../dev_pkg'),
+      );
+    });
+
+    test('an existing multi-line entry stays byte-for-byte untouched', () {
+      const existing = '''
+name: demo
+dependencies:
+  flutter:
+      sdk: flutter
+  http: ^1.5.0
+''';
+
+      final merged = mergeAppPubspec(
+        existing: existing,
+        composed: _composedMultiLine,
+      );
+
+      expect(merged, contains('  flutter:\n      sdk: flutter'));
+      expect(
+        RegExp(r'^\s+flutter:', multiLine: true).allMatches(merged).length,
+        1,
+      );
+    });
+
+    test('multi-line merging is idempotent', () {
+      final once = mergeAppPubspec(
+        existing: 'name: demo\n',
+        composed: _composedMultiLine,
+      );
+
+      expect(
+        mergeAppPubspec(existing: once, composed: _composedMultiLine),
+        once,
       );
     });
   });
