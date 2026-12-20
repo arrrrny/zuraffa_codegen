@@ -130,7 +130,6 @@ Future<ZfaTaskRunner> start({
     FileWalPersistenceDescriptor(:final directoryPath) => 'file:\$directoryPath',
     SqlitePersistenceDescriptor() => 'sqlite',
     InMemoryPersistenceDescriptor() => 'memory',
-    HiveCePersistenceDescriptor(:final boxName) => 'hive:\$boxName',
   };
 
   final again = await runner.resumeAll(ZfaContext.root());

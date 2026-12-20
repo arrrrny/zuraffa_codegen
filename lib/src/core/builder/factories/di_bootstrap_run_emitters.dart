@@ -112,14 +112,6 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '      idempotencyStorage = InMemoryIdempotencyStorage();',
       '      journalStorage = InMemoryJournalStorage();',
       '      outboxStorage = InMemoryOutboxStorage();',
-      '    case HiveCePersistenceDescriptor(:final boxName):',
-      '      throw AppFailure.storage(',
-      "        message: 'HiveCePersistenceDescriptor(\"\$boxName\") does not "
-          'support single-owner durable storage '
-          '--> fix: configure FileWalPersistenceDescriptor or '
-          "SqlitePersistenceDescriptor.',",
-      "        code: 'storage.unsupported_backend',",
-      '      );',
       '  }',
       '} on Object catch (error, stackTrace) {',
       '  await closeStorage();',

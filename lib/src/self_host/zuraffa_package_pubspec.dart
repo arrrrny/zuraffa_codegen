@@ -118,11 +118,11 @@ extension ZuraffaPackagePubspecEmitter on ZuraffaPackageEmitter {
   /// and the kernel's pin can trail this generator's line for a release window
   /// (arrrrny/zuraffa_core#342). The intersection decides: when it is exactly
   /// this package's line, that line is emitted with its caret text; when it is
-  /// exactly the kernel's pin, that pin is kept verbatim; a partial overlap
-  /// emits the intersection itself, so the facade is never below the floor and
-  /// never contradicts its kernel. An unsatisfiable pin is kept verbatim: no
-  /// emitted constraint can satisfy both, and the facade must not contradict
-  /// its own kernel (issue #770).
+  /// exactly the kernel's pin, that pin is kept; a partial overlap emits the
+  /// intersection itself, so the facade is never below the floor and never
+  /// contradicts its kernel. An unsatisfiable pin is kept: no emitted constraint
+  /// can satisfy both, and the facade must not contradict its own kernel
+  /// (issue #770). Non-caret ranges are quoted so YAML preserves their text.
   String _zorphyAnnotationConstraint(Manifest manifest) {
     final declared = VersionConstraint.parse(
       manifest.zorphyAnnotationConstraint,
@@ -130,11 +130,10 @@ extension ZuraffaPackagePubspecEmitter on ZuraffaPackageEmitter {
     final floor = VersionConstraint.parse(packageZorphyAnnotationConstraint);
     final intersection = declared.intersect(floor);
     if (intersection == floor) return packageZorphyAnnotationConstraint;
-    if (intersection == declared || intersection.isEmpty) {
-      return manifest.zorphyAnnotationConstraint;
-    }
-    // Quoted: an unquoted `>=…` is a YAML folded scalar, not a string.
-    return "'$intersection'";
+    final selected = intersection == declared || intersection.isEmpty
+        ? manifest.zorphyAnnotationConstraint
+        : intersection.toString();
+    return selected.startsWith('^') ? selected : "'$selected'";
   }
 
   /// The `package:` scheme an emitted directive URI starts with.

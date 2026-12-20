@@ -21,6 +21,21 @@ void main() {
       expect(source, contains('final sortedModules = _sortModules(modules);'));
     });
 
+    test('the removed Hive backend is not emitted as a storage case', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+        coreVersion: '8.0.0-dev.54',
+      );
+
+      expect(source, isNot(contains('HiveCePersistenceDescriptor')));
+      expect(source, contains('case InMemoryPersistenceDescriptor():'));
+      expect(
+        source,
+        contains('case FileWalPersistenceDescriptor(:final directoryPath):'),
+      );
+      expect(source, contains('case SqlitePersistenceDescriptor():'));
+    });
+
     test('a kernel declaring the background scheduler port takes it as an '
         'optional run parameter and exposes it on the root (#1166)', () {
       final source = const DiBootstrapFactory().emitBootstrap(

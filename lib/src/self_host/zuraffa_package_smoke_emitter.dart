@@ -56,10 +56,10 @@ extension ZuraffaPackageSmokeTestEmitter on ZuraffaPackageEmitter {
   /// at a fault-injected checkpoint write, is resumed by a new owner from the
   /// journal, and completes exactly once; a second task asserts a committed
   /// phase's compensation ran. It is deterministic by construction
-  /// ([_kDurableTests] runs under `ZfaVirtualClock`) and names only the durable
-  /// runtime surface `zuraffa_core` publishes through its umbrella barrel (the
-  /// manifest's `publicSurface`) plus the facade's curated re-exports, so it
-  /// compiles against every axis selection.
+  /// ([_kDurableTests] runs under `ZfaVirtualClock`) and names the durable
+  /// runtime surface plus the facade's curated re-exports. On kernels where the
+  /// clock is testing-only it also requires the testing axis; dev.53's runtime
+  /// re-export removes that requirement.
   String _smokeTest(
     Manifest manifest,
     Set<SelfHostAxis> axes,
@@ -71,15 +71,13 @@ extension ZuraffaPackageSmokeTestEmitter on ZuraffaPackageEmitter {
               .nonNulls
               .toList(growable: false)
         : const <String>[];
-    // The durable acceptance drives `ZfaVirtualClock`, which the kernel moved
-    // into its testing barrel on 8.0.0-dev.34 (kernel #294/#302). From there
-    // on the clock is reachable only through `package:zuraffa_testing.dart`,
-    // which the testing axis emits: a selection without that axis cannot run
-    // the durable acceptance, so it is omitted rather than emitted against a
-    // barrel that is not there (zuraffa_codegen#619).
-    final proofInTesting = proofMachineryLivesInTesting(manifest.coreVersion);
+    // Between dev.34 and dev.52 the clock is reachable only through
+    // `package:zuraffa_testing.dart`, which the testing axis emits. Dev.53
+    // re-exported it from the runtime barrel (kernel #421), so the durable
+    // acceptance needs no testing axis on that surface.
+    final clockInTesting = !virtualClockLivesInRuntime(manifest.coreVersion);
     final hasTestingAxis = axes.contains(SelfHostAxis.testing);
-    final emitDurableAcceptance = !proofInTesting || hasTestingAxis;
+    final emitDurableAcceptance = !clockInTesting || hasTestingAxis;
     final lines = <String>[
       _header(manifest.coreVersion),
       '',
@@ -92,7 +90,7 @@ extension ZuraffaPackageSmokeTestEmitter on ZuraffaPackageEmitter {
       // direct `package:zuraffa_core/testing.dart` import: a Layer 3 consumer
       // sees one facade surface, and the direct kernel import is what the
       // facade exists to hide (zuraffa_codegen#619).
-      if (proofInTesting && hasTestingAxis)
+      if (clockInTesting && hasTestingAxis)
         "import 'package:zuraffa/zuraffa_testing.dart';",
       '',
       'void main() {',

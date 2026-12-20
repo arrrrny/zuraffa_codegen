@@ -623,6 +623,35 @@ final class FaultInjectingProvider {
       );
     });
 
+    test('clock-only and proof-specific imports diverge from dev.53 on', () {
+      const testingImport = "import 'package:zuraffa_core/testing.dart';";
+      const coreImport = "import 'package:zuraffa_core/zuraffa_core.dart';";
+
+      for (final entry in <String, bool>{
+        '8.0.0-dev.52': true,
+        '8.0.0-dev.53': false,
+      }.entries) {
+        final files = {
+          for (final op in const TestingFactory().emit(
+            spec: _spec(),
+            coreVersion: entry.key,
+          ))
+            op.path: op.content!,
+        };
+        final refresh = files['lib/src/testing/refresh_cycle_proof.dart']!;
+        expect(refresh.contains(testingImport), entry.value, reason: entry.key);
+        expect(refresh, contains(coreImport), reason: entry.key);
+
+        final world = files['lib/src/testing/world_differential_gate.dart']!;
+        expect(world, contains(testingImport), reason: entry.key);
+        expect(world, contains(coreImport), reason: entry.key);
+
+        final harness = files['lib/src/testing/zfa_proof_harness.dart']!;
+        expect(harness, contains(testingImport), reason: entry.key);
+        expect(harness, isNot(contains(coreImport)), reason: entry.key);
+      }
+    });
+
     test(
       'the emitted testing files analyze clean against published zuraffa_core',
       () async {
@@ -648,7 +677,7 @@ final class FaultInjectingProvider {
         // emitted import set is keyed on the target surface, so a pre-split
         // stamp here would emit the runtime-barrel shape and the analyzer
         // would reject the proof names as undefined.
-        const emittedAgainst = '8.0.0-dev.34';
+        const emittedAgainst = '8.0.0-dev.54';
         for (final op in const TestingFactory().emit(
           spec: _spec(),
           coreVersion: emittedAgainst,
@@ -667,7 +696,7 @@ final class FaultInjectingProvider {
           'environment:\n'
           '  sdk: ^3.9.0\n'
           'dependencies:\n'
-          '  zuraffa_core: ^8.0.0-dev.5\n',
+          '  zuraffa_core: $emittedAgainst\n',
         );
 
         final pubCache = Platform.environment['PUB_CACHE'];
@@ -720,14 +749,14 @@ ZfaLayerSpec _spec({ZfaTestingContract? contract}) => ZfaLayerSpec.fromTrusted(
 
 /// The behaviour fixture, with the kernel imports its target needs.
 ///
-/// The fixture drives `ZfaVirtualClock`, which the kernel keeps in its testing
-/// barrel from 8.0.0-dev.34 on (kernel #294/#302) alongside the durable ports it
-/// also uses (`ZfaTaskRecord`, `ZfaTaskStorage`, `ZfaTaskStatus`), so the import
-/// set is the barrel pair the shared decision names for that kernel.
+/// The fixture drives `ZfaVirtualClock` alongside durable ports
+/// (`ZfaTaskRecord`, `ZfaTaskStorage`, `ZfaTaskStatus`). The clock needs the
+/// testing barrel only from dev.34 through dev.52; the durable ports always
+/// come from the runtime barrel.
 String _behaviorTestFor(String coreVersion) {
   final barrels = kernelBarrelsFor(
     coreVersion: coreVersion,
-    referencesProofMachinery: true,
+    proofReference: KernelProofReference.virtualClock,
   ).map((url) => "import '$url';").join('\n');
   return _behaviorTestSource.replaceFirst(
     "import 'package:zuraffa_core/zuraffa_core.dart';",

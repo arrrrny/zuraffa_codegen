@@ -8,7 +8,8 @@ import 'package:zuraffa_codegen/src/core/builder/shared/kernel_barrels.dart';
 ///
 /// The split is kernel #294/#302: through `dev.33` the proof types were
 /// exported from the runtime barrels; from `dev.34` they live in
-/// `package:zuraffa_core/testing.dart` only.
+/// `package:zuraffa_core/testing.dart`. Kernel #421 returned only
+/// `ZfaVirtualClock` to the runtime barrel in `dev.53`.
 void main() {
   group('proofMachineryLivesInTesting', () {
     test('is false for the kernels that still export it from runtime', () {
@@ -70,52 +71,116 @@ void main() {
     });
   });
 
+  group('virtualClockLivesInRuntime', () {
+    test('is true before the proof machinery moved to testing', () {
+      expect(virtualClockLivesInRuntime('8.0.0-dev.33'), isTrue);
+    });
+
+    test('is false while the clock is available only from testing', () {
+      expect(virtualClockLivesInRuntime('8.0.0-dev.34'), isFalse);
+      expect(virtualClockLivesInRuntime('8.0.0-dev.52'), isFalse);
+    });
+
+    test('is true again from the dev.53 runtime re-export', () {
+      expect(virtualClockLivesInRuntime('8.0.0-dev.53'), isTrue);
+      expect(virtualClockLivesInRuntime('8.0.0-dev.100'), isTrue);
+      expect(virtualClockLivesInRuntime('8.0.0'), isTrue);
+    });
+
+    test('an unparsable target keeps the runtime shape', () {
+      expect(virtualClockLivesInRuntime(''), isTrue);
+      expect(virtualClockLivesInRuntime('not-a-version'), isTrue);
+    });
+  });
+
   group('kernelBarrelsFor', () {
-    test('a file naming no proof type always takes the runtime barrel', () {
-      for (final version in <String>['8.0.0-dev.33', '8.0.0-dev.34']) {
+    const runtimeOnly = <String>[kernelRuntimeBarrelUrl];
+    const testingOnly = <String>[kernelTestingBarrelUrl];
+    const both = <String>[kernelTestingBarrelUrl, kernelRuntimeBarrelUrl];
+    final cases =
+        <
+          ({
+            String version,
+            KernelProofReference reference,
+            bool referencesRuntimeTypes,
+            List<String> expected,
+          })
+        >[
+          (
+            version: '8.0.0-dev.53',
+            reference: KernelProofReference.none,
+            referencesRuntimeTypes: true,
+            expected: runtimeOnly,
+          ),
+          (
+            version: '8.0.0-dev.33',
+            reference: KernelProofReference.testingMachinery,
+            referencesRuntimeTypes: true,
+            expected: runtimeOnly,
+          ),
+          (
+            version: '8.0.0-dev.34',
+            reference: KernelProofReference.testingMachinery,
+            referencesRuntimeTypes: false,
+            expected: testingOnly,
+          ),
+          (
+            version: '8.0.0-dev.34',
+            reference: KernelProofReference.testingMachinery,
+            referencesRuntimeTypes: true,
+            expected: both,
+          ),
+          (
+            version: '8.0.0-dev.34',
+            reference: KernelProofReference.virtualClock,
+            referencesRuntimeTypes: true,
+            expected: both,
+          ),
+          (
+            version: '8.0.0-dev.52',
+            reference: KernelProofReference.virtualClock,
+            referencesRuntimeTypes: true,
+            expected: both,
+          ),
+          (
+            version: '8.0.0-dev.53',
+            reference: KernelProofReference.virtualClock,
+            referencesRuntimeTypes: false,
+            expected: runtimeOnly,
+          ),
+          (
+            version: '8.0.0-dev.53',
+            reference: KernelProofReference.virtualClock,
+            referencesRuntimeTypes: true,
+            expected: runtimeOnly,
+          ),
+          (
+            version: '8.0.0-dev.53',
+            reference: KernelProofReference.testingMachinery,
+            referencesRuntimeTypes: false,
+            expected: testingOnly,
+          ),
+          (
+            version: '8.0.0-dev.53',
+            reference: KernelProofReference.testingMachinery,
+            referencesRuntimeTypes: true,
+            expected: both,
+          ),
+        ];
+
+    for (final case_ in cases) {
+      test('${case_.version} ${case_.reference} runtimeTypes='
+          '${case_.referencesRuntimeTypes}', () {
         expect(
           kernelBarrelsFor(
-            coreVersion: version,
-            referencesProofMachinery: false,
+            coreVersion: case_.version,
+            proofReference: case_.reference,
+            referencesRuntimeTypes: case_.referencesRuntimeTypes,
           ),
-          <String>[kernelRuntimeBarrelUrl],
+          case_.expected,
         );
-      }
-    });
-
-    test('below dev.34 a proof file still takes the runtime barrel only', () {
-      expect(
-        kernelBarrelsFor(
-          coreVersion: '8.0.0-dev.33',
-          referencesProofMachinery: true,
-        ),
-        <String>[kernelRuntimeBarrelUrl],
-      );
-    });
-
-    test('on dev.34+ a proof file takes the testing barrel', () {
-      expect(
-        kernelBarrelsFor(
-          coreVersion: '8.0.0-dev.34',
-          referencesProofMachinery: true,
-          referencesRuntimeTypes: false,
-        ),
-        <String>[kernelTestingBarrelUrl],
-      );
-    });
-
-    test('a proof file that also names runtime types takes both, sorted', () {
-      expect(
-        kernelBarrelsFor(
-          coreVersion: '8.0.0-dev.34',
-          referencesProofMachinery: true,
-        ),
-        <String>[kernelTestingBarrelUrl, kernelRuntimeBarrelUrl],
-        reason:
-            'an import sorter expects testing.dart before '
-            'zuraffa_core.dart',
-      );
-    });
+      });
+    }
   });
 
   test('the barrel URLs are the two public kernel libraries', () {

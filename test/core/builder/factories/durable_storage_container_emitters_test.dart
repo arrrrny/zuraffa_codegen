@@ -8,7 +8,7 @@ void main() {
 
       expect(source, contains('_journalOrdered'));
       expect(source, contains('_checkpointKey'));
-      expect(source, contains('unawaited(client.close());'));
+      expect(source, contains('client.close().ignore();'));
     });
   });
 }

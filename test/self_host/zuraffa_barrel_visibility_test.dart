@@ -93,7 +93,6 @@ void main() {
       'FileWalPersistenceDescriptor',
       'SqlitePersistenceDescriptor',
       'InMemoryPersistenceDescriptor',
-      'HiveCePersistenceDescriptor',
       'ZorphyEntityDescriptor',
     };
     for (final name in shown(annotations)) {

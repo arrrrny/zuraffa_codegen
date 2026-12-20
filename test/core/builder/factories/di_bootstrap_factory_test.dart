@@ -65,10 +65,7 @@ void main() {
       expect(emitted, contains('SqliteDurableStorage.open('));
       expect(emitted, contains('database: sqliteDatabase,'));
       expect(emitted, contains('case InMemoryPersistenceDescriptor():'));
-      expect(
-        emitted,
-        contains('case HiveCePersistenceDescriptor(:final boxName):'),
-      );
+      expect(emitted, isNot(contains('HiveCePersistenceDescriptor')));
 
       // Durable task registration and the completeness gate. The const list
       // is asserted whitespace-tolerantly: `dart format` wraps it across

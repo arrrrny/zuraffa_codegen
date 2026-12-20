@@ -256,8 +256,11 @@ Future<void> buildSpike(String root) async {
     routes: <AppRouteSpec>[AppRouteSpec(name: 'Home', path: '/')],
     plugins: <String>['sync'],
   );
-  for (final operation
-      in const AppCompositionFactory().emit(manifest).operations) {
+  final composition = const AppCompositionFactory().emit(
+    manifest,
+    coreVersion: resolvedCoreVersion(),
+  );
+  for (final operation in composition.operations) {
     writeFile(root, operation.path, operation.content!);
   }
 }

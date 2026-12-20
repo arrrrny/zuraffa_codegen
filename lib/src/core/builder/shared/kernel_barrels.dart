@@ -12,13 +12,15 @@
 /// `ZfaProofSuite`, `ZfaBoundaryFuzzRunner`, `ZfaWireBoundaryProof`,
 /// `ZfaWorldDifferentialGate`) were exported from the runtime barrel too. From
 /// `dev.34` they live in `testing.dart` only, because they are test-only and
-/// must not sit in a runtime import graph.
+/// must not sit in a runtime import graph. `ZfaVirtualClock` returned to the
+/// runtime barrel in `dev.53` (kernel #421); the other proof types did not.
 ///
 /// A generated file that names one of them must therefore import `testing.dart`
-/// whenever it targets `dev.34`+, or it fails `dart analyze --fatal-infos` with
-/// `undefined_class` / `undefined_function`. It must **not** import it below
-/// `dev.34`: the symbol is already visible from the runtime barrel there, so
-/// the import is unused and `unused_import` is an error in this repo.
+/// whenever its symbols are absent from the targeted runtime barrel, or it fails
+/// `dart analyze --fatal-infos` with `undefined_class` / `undefined_function`.
+/// Importing a barrel that supplies no additional used symbol is also fatal as
+/// `unnecessary_import`, so clock-only and proof-specific files make distinct
+/// choices.
 ///
 /// This is the single source of truth for that decision — every emitter that
 /// can name a proof type routes through [kernelBarrelsFor].
@@ -131,22 +133,59 @@ bool kernelShipsModuleContract(String coreVersion) {
   return parsed >= kernelModuleContract;
 }
 
-/// The barrels a generated file targeting [coreVersion] imports when it names
-/// [referencesProofMachinery] symbols, in the order an import sorter expects.
+/// Which kernel proof surface a generated file names.
+enum KernelProofReference {
+  /// No proof symbol; only the runtime barrel is needed.
+  none,
+
+  /// `ZfaVirtualClock`, which returned to the runtime barrel in dev.53.
+  virtualClock,
+
+  /// Proof types that remain in the testing barrel after the dev.53 re-export.
+  testingMachinery,
+}
+
+/// The first kernel release that re-exports `ZfaVirtualClock` from runtime
+/// (kernel #421).
+final Version virtualClockReturnedToRuntime = Version(8, 0, 0, pre: 'dev.53');
+
+/// Whether [coreVersion]'s runtime barrel exports `ZfaVirtualClock`.
 ///
-/// [referencesRuntimeTypes] keeps the runtime barrel even for a proof file: the
-/// proof harness names proof types alone, while `refresh_cycle_proof` and
-/// `world_differential_gate` straddle the split (`ZfaVirtualClock` /
-/// `ZfaDiffOutcome` from the testing barrel, `ZfaClock` / `ZfaMisuseError` /
-/// `ZfaOutboxStorage` / `ZfaTaskStorage` from the runtime one).
+/// An unparsable version answers `true`, preserving the pre-split shape rather
+/// than guessing a testing-only surface.
+bool virtualClockLivesInRuntime(String coreVersion) {
+  final Version parsed;
+  try {
+    parsed = Version.parse(coreVersion.trim());
+  } on FormatException {
+    return true;
+  }
+  return parsed < proofMachineryMovedToTesting ||
+      parsed >= virtualClockReturnedToRuntime;
+}
+
+/// The barrels a generated file targeting [coreVersion] imports for [proofReference],
+/// in the order an import sorter expects.
+///
+/// [referencesRuntimeTypes] keeps the runtime barrel alongside testing-only
+/// proof types. A clock-only file needs just one barrel on every kernel: the
+/// runtime barrel outside dev.34–dev.52 and both barrels in that interval when
+/// it also names runtime types.
 List<String> kernelBarrelsFor({
   required String coreVersion,
-  required bool referencesProofMachinery,
+  required KernelProofReference proofReference,
   bool referencesRuntimeTypes = true,
 }) {
-  if (!referencesProofMachinery || !proofMachineryLivesInTesting(coreVersion)) {
-    return const <String>[kernelRuntimeBarrelUrl];
-  }
+  final testingRequired = switch (proofReference) {
+    KernelProofReference.none => false,
+    KernelProofReference.virtualClock => !virtualClockLivesInRuntime(
+      coreVersion,
+    ),
+    KernelProofReference.testingMachinery => proofMachineryLivesInTesting(
+      coreVersion,
+    ),
+  };
+  if (!testingRequired) return const <String>[kernelRuntimeBarrelUrl];
   return <String>[
     kernelTestingBarrelUrl,
     if (referencesRuntimeTypes) kernelRuntimeBarrelUrl,

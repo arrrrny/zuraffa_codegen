@@ -1,5 +1,11 @@
 ## [8.0.0-dev.54] - 2026-12-20
 
+### Changed
+
+- Raise the hosted kernel floor to `zuraffa_core` 8.0.0-dev.54 and publish the completed codegen PR train, including strict Flutter emission, stable navigation stack/tab behavior, typed redirects, multi-line pubspec merging, and the release example-lock fix.
+- Select generated kernel barrels by the referenced proof symbols and target core release, including the dev.53 virtual-clock runtime re-export.
+- Quote non-caret dependency ranges in emitted pubspecs and refresh the Zorphy 3.10.1 emission golden so generated consumers resolve and analyze cleanly.
+
 ### Fixed
 
 - **`ZfaSyncCoordinator` is hardened against map mutation and throwing
@@ -11,7 +17,7 @@
   tick. Re-emitting `zuraffa/lib/src/sync/zfa_sync_coordinator.dart` now
   matches the self-hosted facade.
 - The fixes merged since 8.0.0-dev.53 (PRs #1199, #1203, #1204, #1215, #1218,
-  #1220, #1224, #1228, #1235, #1250, #1257, #1265).
+  #1220, #1224, #1228, #1235, #1250, #1257, #1265, #1278).
 
 ## [8.0.0-dev.53] - 2026-12-20
 

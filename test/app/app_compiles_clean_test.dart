@@ -53,8 +53,11 @@ void main() {
       plugins: ['sync', 'cache'],
     );
 
-    for (final operation
-        in const AppCompositionFactory().emit(manifest).operations) {
+    final composition = const AppCompositionFactory().emit(
+      manifest,
+      coreVersion: resolvedCoreVersion(),
+    );
+    for (final operation in composition.operations) {
       final target = File(p.join(project.path, operation.path));
       target.parent.createSync(recursive: true);
       target.writeAsStringSync(operation.content!);
@@ -302,13 +305,13 @@ class EchoOutcome {
 
 /// The reaction fixture, with the kernel imports its target needs.
 ///
-/// It drives `ZfaVirtualClock`, which lives in the kernel's testing barrel from
-/// 8.0.0-dev.34 on (kernel #294/#302) and in the runtime barrel before that, so
-/// the import has to follow the kernel the fixture is compiled against.
+/// It drives `ZfaVirtualClock`, which lives only in the kernel's testing barrel
+/// from dev.34 through dev.52 and in the runtime barrel before and after that
+/// interval (kernels #294/#302 and #421).
 String _reactionProofFor(String coreVersion) {
   final barrels = kernelBarrelsFor(
     coreVersion: coreVersion,
-    referencesProofMachinery: true,
+    proofReference: KernelProofReference.virtualClock,
   ).map((url) => "import '$url';").join('\n');
   return _reactionProofSource.replaceFirst(
     "import 'package:zuraffa_core/zuraffa_core.dart';",

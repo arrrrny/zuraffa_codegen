@@ -89,7 +89,7 @@ void main() {
         zorphyAnnotationConstraint: '>=4.0.0 <5.0.0',
       ),
     );
-    expect(source, contains('zorphy_annotation: >=4.0.0 <5.0.0'));
+    expect(source, contains("zorphy_annotation: '>=4.0.0 <5.0.0'"));
   });
 
   test('a partial overlap emits the intersection itself', () {
@@ -99,9 +99,9 @@ void main() {
         publicSurface: const ['Result'],
         capabilities: const [],
         bridges: const [],
-        zorphyAnnotationConstraint: '>=3.5.0 <3.9.8',
+        zorphyAnnotationConstraint: '>=3.10.0 <3.10.2',
       ),
     );
-    expect(source, contains("zorphy_annotation: '>=3.9.6 <3.9.8'"));
+    expect(source, contains("zorphy_annotation: '>=3.10.1 <3.10.2'"));
   });
 }

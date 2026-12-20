@@ -135,7 +135,6 @@ void main() {
           'case FileWalPersistenceDescriptor',
           'case SqlitePersistenceDescriptor',
           'case InMemoryPersistenceDescriptor',
-          'case HiveCePersistenceDescriptor',
         ]);
       });
 
@@ -202,18 +201,10 @@ void main() {
         expect(source, contains('await JsonlDurableStorage.open(jsonlFile);'));
       });
 
-      test('HiveCe is out of scope: a typed AppFailure with an actionable '
-          '--> fix:', () {
+      test('the removed HiveCe descriptor is never emitted', () {
         final source = _bootstrap(_spec());
-        expect(source, contains('throw AppFailure.storage('));
-        expect(
-          source,
-          contains(
-            'does not support single-owner durable storage '
-            '--> fix: configure FileWalPersistenceDescriptor or '
-            'SqlitePersistenceDescriptor.',
-          ),
-        );
+        expect(source, isNot(contains('HiveCePersistenceDescriptor')));
+        expect(source, isNot(contains('hiveCe')));
       });
 
       test('retains resumeAll results as startupTaskRecoveryResults (Q26) '
@@ -815,12 +806,6 @@ final class ZuraffaBootstrap {
           idempotencyStorage = InMemoryIdempotencyStorage();
           journalStorage = InMemoryJournalStorage();
           outboxStorage = InMemoryOutboxStorage();
-        case HiveCePersistenceDescriptor(:final boxName):
-          throw AppFailure.storage(
-            message:
-                'HiveCePersistenceDescriptor("$boxName") does not support single-owner durable storage --> fix: configure FileWalPersistenceDescriptor or SqlitePersistenceDescriptor.',
-            code: 'storage.unsupported_backend',
-          );
       }
     } on Object catch (error, stackTrace) {
       await closeStorage();

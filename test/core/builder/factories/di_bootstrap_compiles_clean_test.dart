@@ -7,6 +7,7 @@ import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/durable_storage_factory.dart';
+import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
 
 import 'locked_zorphy_annotation.dart';
 
@@ -36,12 +37,10 @@ import 'locked_zorphy_annotation.dart';
 /// EMITTED code, never the codegen toolchain.
 void main() {
   final coreRoot = _packageRoot('zuraffa_core');
-  final zuraffaRoot = _packageRoot('zuraffa');
-  if (coreRoot == null || zuraffaRoot == null) {
+  if (coreRoot == null) {
     markTestSkipped(
-      'zuraffa_core/zuraffa package root not resolvable from '
-      'package_config.json: the compiles-clean gate needs the resolved '
-      'runtime dependencies',
+      'zuraffa_core package root not resolvable from package_config.json: '
+      'the compiles-clean gate needs the resolved runtime dependency',
     );
     return;
   }
@@ -419,16 +418,9 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
       // members, and the code compiles under analysis but not under the VM.
       '  zorphy_annotation: ${lockedZorphyAnnotation()}\n'
       '  zuraffa_core: any\n'
-      '  zuraffa: any\n'
       'dependency_overrides:\n'
       '  zuraffa_core:\n'
       '    path: ${coreRoot.path}\n'
-      '  zuraffa:\n'
-      '    path: ${zuraffaRoot.path}\n'
-      // The local zuraffa checkout still pins sqlite3 ^2.9.0, but the emitted
-      // adapter calls `close()` (3.x): resolve the sandbox against 3.x so the
-      // analyzed output matches what a 3.x consumer resolves
-      // (arrrrny/zuraffa_codegen#594).
       '  sqlite3: ^3.0.0\n',
     );
     for (final entry in files.entries) {
@@ -479,6 +471,7 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
   /// The bootstrap under test: one durable use case with an injected
   /// dependency and one supervised intent.
   const bootstrapSpec = DiBootstrapSpec(
+    processOwnerImport: 'process_idempotency_owner_provider.dart',
     durableUseCases: <DurableUseCaseBindingSpec>[
       DurableUseCaseBindingSpec(
         useCaseName: 'OrderCheckout',
@@ -501,12 +494,22 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
     extraImports: <String>['support.dart'],
   );
   final bootstrap = const DiBootstrapFactory().emitBootstrap(bootstrapSpec);
+  final processOwnerProvider = const CapabilityFactory()
+      .emit(
+        coreVersion: _packageVersion(coreRoot),
+        providers: <CapabilityProvider>[
+          CapabilityProvider.processIdempotencyOwner,
+        ],
+      )
+      .single
+      .content!;
 
   /// The emitted artifacts a real application receives beside its bootstrap:
   /// the durable use case and both file-backed storage backends.
   Map<String, String> emittedPackageFiles({String? coreVersion}) =>
       <String, String>{
         'lib/support.dart': fixtureSupport,
+        'lib/process_idempotency_owner_provider.dart': processOwnerProvider,
         'lib/checkout_usecase.g.dart': useCase,
         // The bootstrap opens both file-backed backends by relative import,
         // exactly as a real app receives them from DurableStorageFactory.
@@ -639,6 +642,7 @@ Future<void> main() async {
       expect(source, isNot(contains("import 'dart:io'")));
       await analyzeEmitted(<String, String>{
         'lib/support.dart': fixtureSupport,
+        'lib/process_idempotency_owner_provider.dart': processOwnerProvider,
         'lib/checkout_usecase.g.dart': useCase,
         'lib/bootstrap.g.dart': source,
       });
@@ -907,7 +911,9 @@ Future<void> main() async {
       // host's registerTasks hook can put its hydrator on the registry. The
       // use case itself is still emitted beside it.
       'lib/bootstrap_hook.g.dart': const DiBootstrapFactory().emitBootstrap(
-        const DiBootstrapSpec(),
+        const DiBootstrapSpec(
+          processOwnerImport: 'process_idempotency_owner_provider.dart',
+        ),
       ),
     });
 
@@ -1162,7 +1168,9 @@ Future<void> main() async {
     final temp = await analyzeEmitted(<String, String>{
       ...emittedPackageFiles(),
       'lib/modules_bootstrap.g.dart': const DiBootstrapFactory().emitBootstrap(
-        const DiBootstrapSpec(),
+        const DiBootstrapSpec(
+          processOwnerImport: 'process_idempotency_owner_provider.dart',
+        ),
       ),
     });
 

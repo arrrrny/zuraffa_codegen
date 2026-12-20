@@ -57,10 +57,9 @@ final class AppCompositionFactory {
   ///
   /// [coreVersion] is the kernel this emission targets. It defaults to the
   /// hosted [layerLine] the emitted pubspec pins, and it decides which kernel
-  /// barrel the generated smoke test imports: `8.0.0-dev.34` moved the proof
-  /// machinery into `package:zuraffa_core/testing.dart` (kernel #294/#302), so
-  /// the smoke test — which drives `ZfaVirtualClock` — must import that barrel
-  /// there and must not import it below there.
+  /// barrels the generated smoke test imports. `ZfaVirtualClock` is testing-only
+  /// from dev.34 through dev.52 (kernel #294/#302) and returns to the runtime
+  /// barrel in dev.53 (kernel #421).
   ///
   /// [declaredDependencies] is what the consumer's pubspec already declares.
   /// A consumer declaring `zuraffa_flutter` imports the kernel surface

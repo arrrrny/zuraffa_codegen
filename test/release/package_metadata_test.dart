@@ -17,6 +17,11 @@ void main() {
   final environment = doc['environment'] as YamlMap;
   final dependencies = doc['dependencies'] as YamlMap;
 
+  test('packageVersion is this package release', () {
+    expect(packageVersion, doc['version']);
+    expect(zfaToolVersion, packageVersion);
+  });
+
   test("emittedSdkConstraint is this package's own SDK floor", () {
     expect(
       emittedSdkConstraint,

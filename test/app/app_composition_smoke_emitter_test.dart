@@ -37,5 +37,33 @@ void main() {
       expect(smoke, contains('runOrResume'));
       expect(smoke, contains("expect(routeAt('/')?.name, 'Home');"));
     });
+
+    test('the clock import follows the kernel surface', () {
+      const cases = <String, bool>{
+        '8.0.0-dev.33': false,
+        '8.0.0-dev.34': true,
+        '8.0.0-dev.52': true,
+        '8.0.0-dev.53': false,
+      };
+      for (final entry in cases.entries) {
+        final smoke = const AppCompositionFactory()
+            .emit(_manifest(), coreVersion: entry.key)
+            .operations
+            .singleWhere(
+              (operation) => operation.path == 'test/app_smoke_test.dart',
+            )
+            .content!;
+        expect(
+          smoke.contains("import 'package:zuraffa_core/testing.dart';"),
+          entry.value,
+          reason: entry.key,
+        );
+        expect(
+          smoke.contains("import 'package:zuraffa_core/zuraffa_core.dart';"),
+          isTrue,
+          reason: entry.key,
+        );
+      }
+    });
   });
 }

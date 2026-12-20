@@ -61,4 +61,27 @@ void main() {
       isNot(contains("import 'package:zuraffa/zuraffa_testing.dart';")),
     );
   });
+
+  test('the dev.53 runtime clock needs no testing axis or import', () {
+    final current = Manifest(
+      coreVersion: '8.0.0-dev.53',
+      publicSurface: manifest.publicSurface,
+      capabilities: manifest.capabilities,
+      bridges: manifest.bridges,
+    );
+    for (final axes in <Set<SelfHostAxis>>[
+      <SelfHostAxis>{SelfHostAxis.runtime},
+      <SelfHostAxis>{SelfHostAxis.testing},
+    ]) {
+      final source = smoke(current, axes);
+      expect(
+        source,
+        contains('a durable task killed mid-phase resumes from the journal'),
+      );
+      expect(
+        source,
+        isNot(contains("import 'package:zuraffa/zuraffa_testing.dart';")),
+      );
+    }
+  });
 }

@@ -91,12 +91,14 @@ final class TestingFactory {
 
 /// The barrel's re-export targets, in sorted order.
 ///
-/// The kernel's `testing.dart` comes first: it is the only home of the
-/// test-only proof machinery (`ZfaVirtualClock`, `ZfaProofHarness`,
-/// `ZfaProofSuite`, `ZfaBoundaryFuzzRunner`, `ZfaWorldDifferentialGate`,
-/// `ZfaSeededMutant`, `FaultInjectingStoreAdapter`, …) since kernel #294/#302,
-/// and `package:zuraffa/zuraffa_testing.dart` is the one barrel that may
-/// expose it (#553). `package:zuraffa/zuraffa.dart` never does.
+/// The kernel's `testing.dart` comes first: it is the home of the test-only
+/// proof machinery (`ZfaProofHarness`, `ZfaProofSuite`,
+/// `ZfaBoundaryFuzzRunner`, `ZfaWorldDifferentialGate`, `ZfaSeededMutant`,
+/// `FaultInjectingStoreAdapter`, …) since kernel #294/#302, and
+/// `package:zuraffa/zuraffa_testing.dart` is the one barrel that may expose it
+/// (#553). `package:zuraffa/zuraffa.dart` never does. `ZfaVirtualClock` is also
+/// exported here, although kernel #421 returned it to the runtime barrel in
+/// dev.53.
 const List<String> _barrelTargets = <String>[
   'package:zuraffa_core/testing.dart',
   'src/testing/fault_injecting_datasource.dart',
@@ -127,18 +129,18 @@ List<String> _kernelImports(TestingArtifact artifact, String coreVersion) {
   if (artifact == TestingArtifact.xrayMatchers) {
     return const <String>[kernelRuntimeBarrelUrl];
   }
-  final referencesProofMachinery = switch (artifact) {
-    TestingArtifact.zfaProofHarness ||
-    TestingArtifact.refreshCycleProof ||
-    TestingArtifact.worldDifferentialGate => true,
-    _ => false,
+  final proofReference = switch (artifact) {
+    TestingArtifact.zfaProofHarness || TestingArtifact.worldDifferentialGate =>
+      KernelProofReference.testingMachinery,
+    TestingArtifact.refreshCycleProof => KernelProofReference.virtualClock,
+    _ => KernelProofReference.none,
   };
   // The harness names proof types only; the two straddling artifacts also name
   // `ZfaClock` / `ZfaMisuseError` / `ZfaOutboxStorage` / `ZfaTaskStorage`.
   final referencesRuntimeTypes = artifact != TestingArtifact.zfaProofHarness;
   return kernelBarrelsFor(
     coreVersion: coreVersion,
-    referencesProofMachinery: referencesProofMachinery,
+    proofReference: proofReference,
     referencesRuntimeTypes: referencesRuntimeTypes,
   );
 }

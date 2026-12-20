@@ -10,13 +10,9 @@ extension _AppCompositionSmokeTest on AppCompositionFactory {
   /// with durable tasks additionally has them registered by the bootstrap, and
   /// the boot's registry check proves that.
   String _smokeTest(AppManifest manifest, String coreVersion) {
-    // The smoke test drives `ZfaVirtualClock`, which lives in the kernel's
-    // testing barrel from 8.0.0-dev.34 on (kernel #294/#302). Importing only
-    // the runtime barrel there leaves the symbol undefined, and importing the
-    // testing barrel below there makes the import unused — both fatal.
     final kernelBarrels = kernelBarrelsFor(
       coreVersion: coreVersion,
-      referencesProofMachinery: true,
+      proofReference: KernelProofReference.virtualClock,
     );
     // Every manifest fact gets an assertion, derived from the manifest itself
     // so the smoke test can never disagree with the barrel it imports.

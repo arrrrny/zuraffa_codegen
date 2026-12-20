@@ -17,7 +17,6 @@ const Set<String> _runtimeInputDescriptors = <String>{
   'FileWalPersistenceDescriptor',
   'SqlitePersistenceDescriptor',
   'InMemoryPersistenceDescriptor',
-  'HiveCePersistenceDescriptor',
   'ZorphyEntityDescriptor',
 };
 
