@@ -45,6 +45,31 @@ void main() {
       );
     });
 
+    test('skips the AOT probe when the executable is not the Dart VM', () {
+      final source = suite();
+      final probe = source.substring(
+        source.indexOf("test('a release AOT binary tree-shakes"),
+      );
+
+      expect(
+        probe,
+        contains('final executable = Platform.resolvedExecutable;'),
+      );
+      expect(
+        probe,
+        contains(
+          'if (!executable.split(Platform.pathSeparator).last'
+          ".startsWith('dart')) {",
+        ),
+      );
+      expect(probe, contains('markTestSkipped('));
+      expect(
+        probe.indexOf('markTestSkipped('),
+        lessThan(probe.indexOf("'compile'")),
+        reason: 'the guard must run before the AOT compile probe',
+      );
+    });
+
     test('emits the fake navigation port', () {
       final source = suite();
 

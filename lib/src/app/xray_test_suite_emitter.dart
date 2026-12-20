@@ -258,6 +258,12 @@ extension XrayTestSuiteEmitter on XraySeamFactory {
     });
 
     test('a release AOT binary tree-shakes the extension bridge', () async {
+      final executable = Platform.resolvedExecutable;
+      if (!executable.split(Platform.pathSeparator).last.startsWith('dart')) {
+        markTestSkipped('the AOT compile probe needs the Dart VM executable, '
+            'not $executable');
+        return;
+      }
       final directory = Directory.systemTemp.createTempSync(
         'zfa_xray_release_',
       );
