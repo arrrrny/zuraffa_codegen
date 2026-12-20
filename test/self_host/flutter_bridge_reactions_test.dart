@@ -49,17 +49,17 @@ void main() {
       expect(source, contains('FlutterErrorDetails('));
     });
 
-    test('didUpdateWidget recreates the effect only for dispatch inputs', () {
+    test('didUpdateWidget compares every dispatch input, context included', () {
       final source = emit('ZfaReactionListener');
       expect(source, contains('identical(oldWidget.bus, widget.bus)'));
       expect(source, contains('identical(oldWidget.intents, widget.intents)'));
       expect(source, contains('identical(oldWidget.handler, widget.handler)'));
       expect(
         source,
-        isNot(contains('oldWidget.context')),
+        contains('identical(oldWidget.context, widget.context)'),
         reason:
-            'context is read at run time, so a context-only rebuild must not '
-            'recreate the effect and re-dispatch the last intent',
+            'issue #1206 acceptance item 3: didUpdateWidget compares '
+            'widget.context',
       );
     });
 
