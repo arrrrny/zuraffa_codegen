@@ -763,26 +763,84 @@ void main() {
       expect(emitted, contains('return parent?.resolve<T>();'));
       expect(emitted, contains('return parent?.storeAdapter<T>(descriptor);'));
       expect(emitted, contains('return parent?.syncOutbox<T, K>(descriptor);'));
-      // The container owns its adapters: dispose is idempotent and never
-      // throws on one failed adapter.
-      expect(emitted, contains('await adapter.dispose();'));
       // Every accepted adapter joins the disposal list, and dispose walks it
       // in reverse registration order: the map keeps one adapter per type
       // name, so without the list a replaced adapter would never be released.
       expect(emitted, contains('_storeAdapterDisposals.add(adapter);'));
       expect(emitted, contains('if (identical(previous, adapter)) {'));
-      expect(
-        emitted,
-        contains('for (final adapter in _storeAdapterDisposals.reversed) {'),
+
+      final unit = parseString(content: emitted).unit;
+      final container = unit.declarations
+          .whereType<ClassDeclaration>()
+          .singleWhere(
+            (declaration) =>
+                declaration.namePart.typeName.lexeme == 'ZfaContainer',
+          );
+      final dispose = container.body.members
+          .whereType<MethodDeclaration>()
+          .singleWhere((member) => member.name.lexeme == 'dispose');
+      final source = dispose.toSource();
+
+      // A completed or overlapping drain returns before entering the guard.
+      // A failed adapter stays queued and the aggregate throw leaves the scope
+      // retryable; only a complete drain marks it disposed (#2540 finding 2).
+      final guard = source.indexOf('if (_disposed || _disposing) {');
+      final entered = source.indexOf('_disposing = true;', guard);
+      final drain = source.indexOf(
+        'for (final adapter in _storeAdapterDisposals.reversed) {',
+        entered,
       );
+      final adapterDispose = source.indexOf('await adapter.dispose();', drain);
+      final failed = source.indexOf('failed.add(adapter);', adapterDispose);
+      final failures = source.indexOf('failures.add(error);', failed);
+      final requeued = source.indexOf('..addAll(failed.reversed);', failures);
+      final failureBranch = source.indexOf(
+        'if (failures.isNotEmpty) {',
+        requeued,
+      );
+      final resetForRetry = source.indexOf(
+        '_disposing = false;',
+        failureBranch,
+      );
+      final thrown = source.indexOf('throw StateError(', resetForRetry);
+      final disposed = source.indexOf('_disposed = true;', thrown);
+      final clearedGuard = source.indexOf('_disposing = false;', disposed);
+      final clearedAdapters = source.indexOf(
+        '_storeAdapters.clear();',
+        clearedGuard,
+      );
+      final clearedOutboxes = source.indexOf(
+        '_syncOutboxes.clear();',
+        clearedAdapters,
+      );
+      final clearedServices = source.indexOf(
+        '_services.clear();',
+        clearedOutboxes,
+      );
+
+      expect(guard, greaterThanOrEqualTo(0));
+      expect(entered, greaterThan(guard));
+      expect(drain, greaterThan(entered));
+      expect(adapterDispose, greaterThan(drain));
+      expect(failed, greaterThan(adapterDispose));
+      expect(failures, greaterThan(failed));
+      expect(requeued, greaterThan(failures));
+      expect(failureBranch, greaterThan(requeued));
+      expect(resetForRetry, greaterThan(failureBranch));
+      expect(thrown, greaterThan(resetForRetry));
+      expect(disposed, greaterThan(thrown));
       expect(
-        emitted,
-        matches(
-          RegExp(
-            r'Future<void> dispose\(\) async \{\s+'
-            r'if \(_disposed\) \{\s+return;\s+\}\s+_disposed = true;',
-          ),
-        ),
+        source.indexOf('_disposed = true;'),
+        disposed,
+        reason: 'no eager disposal may precede the successful drain',
+      );
+      expect(clearedGuard, greaterThan(disposed));
+      expect(clearedAdapters, greaterThan(clearedGuard));
+      expect(clearedOutboxes, greaterThan(clearedAdapters));
+      expect(clearedServices, greaterThan(clearedOutboxes));
+      expect(
+        source.substring(failureBranch, disposed),
+        isNot(contains('_disposed = true;')),
       );
     });
 
