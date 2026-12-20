@@ -185,24 +185,10 @@ if (_started) {
 _started = true;
 '''),
           ),
-          _method(
-            '_rebuild',
-            returns: refer('void'),
-            body: Code('''
-if (SchedulerBinding.instance.schedulerPhase ==
-    SchedulerPhase.persistentCallbacks) {
-  // A signal written while the tree is building must not call setState
-  // synchronously: the framework answers
-  // "setState() or markNeedsBuild() called during build". Defer one frame.
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (mounted) {
-      setState(() {});
-    }
-  });
-  return;
-}
-setState(() {});
-'''),
+          _rebuild(
+            'A signal written while the tree is building must not call setState\n'
+            '  // synchronously: the framework answers\n'
+            '  // "setState() or markNeedsBuild() called during build". Defer one frame.',
           ),
         ],
       ),
@@ -456,24 +442,10 @@ if (_started) {
 _started = true;
 '''),
           ),
-          _method(
-            '_rebuild',
-            returns: refer('void'),
-            body: Code('''
-if (SchedulerBinding.instance.schedulerPhase ==
-    SchedulerPhase.persistentCallbacks) {
-  // A controller signal written while the tree is building must not call
-  // setState synchronously: the framework answers
-  // "setState() or markNeedsBuild() called during build". Defer one frame.
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (mounted) {
-      setState(() {});
-    }
-  });
-  return;
-}
-setState(() {});
-'''),
+          _rebuild(
+            'A controller signal written while the tree is building must not call\n'
+            '  // setState synchronously: the framework answers\n'
+            '  // "setState() or markNeedsBuild() called during build". Defer one frame.',
           ),
         ],
       ),

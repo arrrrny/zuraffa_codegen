@@ -365,3 +365,24 @@ Library _library(List<Directive> directives, List<Spec> body) => Library((b) {
   b.directives.addAll(directives);
   b.body.addAll(body);
 });
+
+/// The shared `_rebuild` both reactive bridges emit: a write that lands while
+/// the tree is building must defer one frame instead of calling setState
+/// synchronously, which the framework rejects during build.
+Method _rebuild(String whenBuilding) => _method(
+  '_rebuild',
+  returns: refer('void'),
+  body: Code('''
+if (SchedulerBinding.instance.schedulerPhase ==
+    SchedulerPhase.persistentCallbacks) {
+  // $whenBuilding
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) {
+      setState(() {});
+    }
+  });
+  return;
+}
+setState(() {});
+'''),
+);
