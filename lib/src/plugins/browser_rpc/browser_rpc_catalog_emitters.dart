@@ -183,7 +183,7 @@ extension _BrowserRpcCatalogEmitters on _BrowserRpcEmitter {
           (m) => m
             ..name = 'capabilitySet'
             ..returns = refer('CapabilitySet')
-            ..optionalParameters.add(
+            ..optionalParameters.addAll([
               Parameter(
                 (q) => q
                   ..name = 'version'
@@ -191,15 +191,72 @@ extension _BrowserRpcCatalogEmitters on _BrowserRpcEmitter {
                   ..required = true
                   ..type = refer('String'),
               ),
-            )
-            ..lambda = true
+              Parameter(
+                (q) => q
+                  ..name = 'transport'
+                  ..named = true
+                  ..required = true
+                  ..type = refer(transportName),
+              ),
+              Parameter(
+                (q) => q
+                  ..name = 'platform'
+                  ..named = true
+                  ..type = refer('String')
+                  ..defaultTo = literalString('').code,
+              ),
+              Parameter(
+                (q) => q
+                  ..name = 'provided'
+                  ..named = true
+                  ..type = _setOf('String')
+                  ..defaultTo = literalConstSet(
+                    <Object?>{},
+                    refer('String'),
+                  ).code,
+              ),
+              Parameter(
+                (q) => q
+                  ..name = 'availability'
+                  ..named = true
+                  ..type = _mapOf('String', availabilityName)
+                  ..defaultTo = literalConstMap(
+                    <Object?, Object?>{},
+                    refer('String'),
+                    refer(availabilityName),
+                  ).code,
+              ),
+            ])
             ..body = Code(
-              'CapabilitySet(version: version, capabilities: {\n'
-              '  for (final descriptor in descriptors) ...[\n'
-              '    descriptor.name,\n'
-              '    ...descriptor.requiredCapabilities,\n'
-              '  ],\n'
-              '})',
+              'final capabilities = <String>{...provided, '
+              "'transport.\${transport.name}'};\n"
+              'final resolved = <String, $availabilityName>{};\n'
+              'for (final descriptor in descriptors) {\n'
+              '  final declared = availability[descriptor.name];\n'
+              '  final $availabilityName status;\n'
+              '  if (declared != null &&\n'
+              '      declared != $availabilityName.supported) {\n'
+              '    status = declared;\n'
+              '  } else if (descriptor.requiredCapabilities.every(\n'
+              '      capabilities.contains)) {\n'
+              '    status = $availabilityName.supported;\n'
+              '  } else {\n'
+              '    status = $availabilityName.unsupportedOnPlatform;\n'
+              '  }\n'
+              '  resolved[descriptor.name] = status;\n'
+              '  if (status == $availabilityName.supported) {\n'
+              '    capabilities\n'
+              '      ..add(descriptor.name)\n'
+              '      ..addAll(descriptor.requiredCapabilities);\n'
+              '  }\n'
+              '}\n'
+              'return CapabilitySet(\n'
+              '  version: version,\n'
+              '  transport: transport,\n'
+              '  platform: platform,\n'
+              '  capabilities: capabilities,\n'
+              '  availability: resolved,\n'
+              ');',
             ),
         ),
       ]),

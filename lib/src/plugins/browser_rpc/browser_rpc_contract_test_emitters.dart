@@ -41,6 +41,9 @@ extension _BrowserRpcContractTestEmitters on _BrowserRpcEmitter {
     final bridgeLiteral = literalString(
       'transport.${BrowserRpcTransportKind.bridge.name}',
     );
+    final providedCapabilities = <String>{
+      for (final method in spec.methods) ...method.requiredCapabilities,
+    };
 
     return Library(
       (b) => b
@@ -107,9 +110,9 @@ extension _BrowserRpcContractTestEmitters on _BrowserRpcEmitter {
               )
               ..lambda = true
               ..body = Code(
-                '_catalog.capabilitySet(version: $contractVersionName)'
-                '.union(CapabilitySet(version: $contractVersionName, '
-                "capabilities: {'transport.\${transport.name}'}))",
+                '_catalog.capabilitySet('
+                'version: $contractVersionName, transport: transport, '
+                'provided: ${literalConstSet(providedCapabilities).code})',
               ),
           ),
           Method(
@@ -166,6 +169,11 @@ extension _BrowserRpcContractTestEmitters on _BrowserRpcEmitter {
                 '          reason: required,\n'
                 '        );\n'
                 '      }\n'
+                '      expect(\n'
+                '        client.capabilities.availabilityOf(descriptor.name),\n'
+                '        $availabilityName.supported,\n'
+                '        reason: descriptor.name,\n'
+                '      );\n'
                 '    }\n'
                 '  });\n'
                 '\n'
