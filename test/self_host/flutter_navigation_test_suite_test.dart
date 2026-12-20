@@ -22,6 +22,28 @@ void main() {
           "testWidgets('the tab shell keeps each tab alive across switches'",
         ),
       );
+      expect(
+        source,
+        contains(
+          "test('a malformed location matches nothing instead of throwing'",
+        ),
+      );
+      expect(
+        source,
+        contains(
+          "testWidgets('every deep link parked before readiness is replayed'",
+        ),
+      );
+      expect(
+        source,
+        contains(
+          "testWidgets('a deep link before readiness parks like a route path'",
+        ),
+      );
+      expect(
+        source,
+        contains("test('a malformed initial location never throws'"),
+      );
     });
 
     test('parses clean', () {

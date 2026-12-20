@@ -88,9 +88,9 @@ final class FederatedPluginAudit {
     _Workspace workspace,
     List<FederatedPluginFinding> out,
   ) {
-    final appPubspec = workspace.pubspecs[workspace.pluginName];
+    final appPubspec = workspace.appFacingPubspec;
     final appPath = p.join(
-      workspace.members[workspace.pluginName] ?? workspace.root,
+      workspace.appFacingDirectory ?? workspace.root,
       'pubspec.yaml',
     );
     if (appPubspec == null) {
@@ -141,6 +141,11 @@ final class FederatedPluginAudit {
       for (final entry in workspace.pubspecs.entries)
         entry.key: entry.value['version'],
     };
+    final appPubspec = workspace.appFacingPubspec;
+    if (appPubspec != null &&
+        !workspace.pubspecs.containsKey(workspace.pluginName)) {
+      versions[workspace.pluginName] = appPubspec['version'];
+    }
     final declared = versions.values.whereType<Object>().toSet();
     if (declared.length == 1 && !versions.values.contains(null)) return;
     out.add((
@@ -198,7 +203,7 @@ final class FederatedPluginAudit {
   }
 
   void _auditModule(_Workspace workspace, List<FederatedPluginFinding> out) {
-    final directory = workspace.members[workspace.pluginName];
+    final directory = workspace.appFacingDirectory;
     if (directory == null) return;
     final sources = _dartSources(p.join(directory, 'lib'));
     final modules = sources
@@ -369,6 +374,26 @@ final class _Workspace {
 
   /// Package name → parsed pubspec.
   final Map<String, YamlMap> pubspecs;
+
+  /// The app-facing package directory: the `<pluginName>` workspace member
+  /// when one exists under `packages/`, else the audit root itself when its
+  /// own package is named `<pluginName>` (the fleet federated layout).
+  String? get appFacingDirectory {
+    final member = members[pluginName];
+    if (member != null) return member;
+    return _readPubspec(p.join(root, 'pubspec.yaml'))?['name'] == pluginName
+        ? root
+        : null;
+  }
+
+  /// The app-facing package pubspec, or `null` when no package is named
+  /// `<pluginName>`.
+  YamlMap? get appFacingPubspec {
+    final directory = appFacingDirectory;
+    if (directory == null) return null;
+    return pubspecs[pluginName] ??
+        _readPubspec(p.join(directory, 'pubspec.yaml'));
+  }
 
   static _Workspace? discover(String root) {
     final declared = _workspaceMembers(root);

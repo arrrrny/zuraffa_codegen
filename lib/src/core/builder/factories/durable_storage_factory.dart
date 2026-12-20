@@ -107,6 +107,7 @@ final class DurableStorageFactory {
   /// storage class) can union these with its own URIs without emitting the
   /// same import twice.
   static const List<String> importUris = <String>[
+    'dart:async',
     'dart:convert',
     'dart:io',
     'package:zuraffa_core/durable.dart',
@@ -127,10 +128,7 @@ final class DurableStorageFactory {
     final uris = <String>[...importUris];
     if (backend == DurableStorageBackend.sqlite) {
       uris.insert(uris.indexOf('dart:io') + 1, 'package:sqlite3/sqlite3.dart');
-      return List<String>.unmodifiable(uris);
     }
-    // The JSONL drain wakes close() through a Completer (dart:async).
-    uris.insert(0, 'dart:async');
     return List<String>.unmodifiable(uris);
   }
 }

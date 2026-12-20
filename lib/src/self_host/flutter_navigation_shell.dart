@@ -161,8 +161,9 @@ Class _routeInformationProviderClass() => Class(
                     [
                       refer('RouteInformation').newInstance([], {
                         'uri': refer('Uri')
-                            .property('parse')
-                            .call([refer('initialLocation')]),
+                            .property('tryParse')
+                            .call([refer('initialLocation')])
+                            .ifNullThen(refer('Uri').call([])),
                       }),
                     ],
                     {},

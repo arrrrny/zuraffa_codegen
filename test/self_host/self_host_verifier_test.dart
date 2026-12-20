@@ -141,7 +141,7 @@ void main() {
 
   test('a missing file is reported as drift', () async {
     await seedGoodTree();
-    File('${zuraffaDir.path}/lib/src/capabilities/system_clock_provider.dart')
+    File('${zuraffaDir.path}/lib/src/data/providers/system_clock_provider.dart')
         .deleteSync();
 
     final result = await SelfHostVerifier().verify(
@@ -153,7 +153,7 @@ void main() {
     expect(result.ok, isFalse);
     expect(
       result.drifted,
-      contains('zuraffa/lib/src/capabilities/system_clock_provider.dart'),
+      contains('zuraffa/lib/src/data/providers/system_clock_provider.dart'),
     );
   });
 
@@ -309,8 +309,9 @@ void main() {
 
     test('an edited file of the selected axis is drift', () async {
       await seedSelected(capabilityOnly);
-      File('${zuraffaDir.path}/lib/src/capabilities/system_clock_provider.dart')
-          .writeAsStringSync('// manual edit\n');
+      File(
+        '${zuraffaDir.path}/lib/src/data/providers/system_clock_provider.dart',
+      ).writeAsStringSync('// manual edit\n');
 
       final result = await SelfHostVerifier().verify(
         manifest: manifest,
@@ -323,14 +324,15 @@ void main() {
       expect(result.ok, isFalse);
       expect(result.outcome, VerifyOutcome.drift);
       expect(result.drifted, <String>[
-        'zuraffa/lib/src/capabilities/system_clock_provider.dart',
+        'zuraffa/lib/src/data/providers/system_clock_provider.dart',
       ]);
     });
 
     test('a missing file of the selected axis is drift', () async {
       await seedSelected(capabilityOnly);
-      File('${zuraffaDir.path}/lib/src/capabilities/system_clock_provider.dart')
-          .deleteSync();
+      File(
+        '${zuraffaDir.path}/lib/src/data/providers/system_clock_provider.dart',
+      ).deleteSync();
 
       final result = await SelfHostVerifier().verify(
         manifest: manifest,
@@ -342,7 +344,7 @@ void main() {
       expect(result.ok, isFalse);
       expect(
         result.drifted,
-        contains('zuraffa/lib/src/capabilities/system_clock_provider.dart'),
+        contains('zuraffa/lib/src/data/providers/system_clock_provider.dart'),
       );
     });
 

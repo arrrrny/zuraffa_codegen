@@ -77,41 +77,4 @@ extension _BootstrapAstLifecycleEmitters on BootstrapAstEmitter {
         .returned
         .statement;
   });
-
-  /// The process-scoped owner the bootstrap's durable seams lease under
-  /// (#347).
-  ///
-  /// One kernel port, one instance, one `ownerId`: the host supplies the
-  /// identity through `open`; without one the process id stands in, so two
-  /// processes never share an owner and a crashed process's successor can
-  /// resume inside the old lease by presenting the same id.
-  Class _processOwnerClass() => Class((c) {
-    c
-      ..docs.add('/// The identity this process leases durable work under.')
-      ..name = '_ProcessOwner'
-      ..modifier = ClassModifier.final$
-      ..implements.add(refer('IdempotencyOwnerService'))
-      ..constructors.add(
-        Constructor((constructor) {
-          constructor
-            ..constant = true
-            ..requiredParameters.add(
-              Parameter((parameter) {
-                parameter
-                  ..name = 'ownerId'
-                  ..toThis = true;
-              }),
-            );
-        }),
-      )
-      ..fields.add(
-        Field((field) {
-          field
-            ..name = 'ownerId'
-            ..annotations.add(refer('override'))
-            ..modifier = FieldModifier.final$
-            ..type = refer('String');
-        }),
-      );
-  });
 }

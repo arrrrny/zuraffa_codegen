@@ -5,7 +5,7 @@
 library;
 
 /// The package version of `zuraffa_codegen` (prerelease line `8.0.0-dev.N`).
-const String packageVersion = '8.0.0-dev.51';
+const String packageVersion = '8.0.0-dev.52';
 
 /// The version the `zfa` tool reports for its generator backend.
 ///

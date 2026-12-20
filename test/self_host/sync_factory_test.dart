@@ -6,6 +6,8 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
+import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_factory.dart';
 
 import '../support/zuraffa_core_gate.dart';
@@ -304,7 +306,17 @@ void main() {
       // Kept on failure for post-mortem; deleted when the gate passed.
     });
 
-    for (final op in ops) {
+    // The HTTP-JSON transport's default clock is the capability axis'
+    // SystemClockProvider (#1179): the sync axis carries that provider, so
+    // the compiles-clean package must contain it too.
+    final packageFiles = <FileOperation>[
+      ...ops,
+      ...const CapabilityFactory().emit(
+        coreVersion: coreVersion,
+        providers: const <CapabilityProvider>[CapabilityProvider.systemClock],
+      ),
+    ];
+    for (final op in packageFiles) {
       final file = File('${temp.path}/${op.path}');
       await file.parent.create(recursive: true);
       await file.writeAsString(op.content!);

@@ -66,5 +66,34 @@ void main() {
       expect(jsonDecode(lines[0]), containsPair('id', 1));
       expect(jsonDecode(lines[1]), containsPair('id', 2));
     });
+
+    test(
+      'malformed UTF-8 is a parse error and the loop keeps serving',
+      () async {
+        final output = <int>[];
+        final outputController = StreamController<List<int>>();
+        final drained = outputController.stream.forEach(output.addAll);
+        final sink = IOSink(outputController.sink);
+        final input = Stream<List<int>>.fromIterable([
+          <int>[0xff, 0xfe, 0x0a],
+          utf8.encode(
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n',
+          ),
+        ]);
+        await serve(input: input, output: sink, server: ZfaMcpServer());
+        await sink.flush();
+        await outputController.close();
+        await drained;
+        final lines = const LineSplitter()
+            .convert(utf8.decode(output))
+            .where((line) => line.trim().isNotEmpty)
+            .toList();
+        expect(lines, hasLength(2));
+        final parseError = jsonDecode(lines[0]) as Map<String, Object?>;
+        expect(parseError['id'], isNull);
+        expect((parseError['error'] as Map)['code'], -32700);
+        expect(jsonDecode(lines[1]), containsPair('id', 1));
+      },
+    );
   });
 }

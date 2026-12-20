@@ -7,7 +7,7 @@
 /// `code_builder` implementations behind every factory instead of the empty
 /// `Zfa*Adapter {}` placeholders the façade shipped before (issue #128):
 ///
-/// - `lib/src/capabilities/*` — the eight capability providers
+/// - `lib/src/data/providers/*` — the eight capability providers
 ///   ([CapabilityFactory]);
 /// - `lib/src/persistence/*` — the four `ZfaStoreAdapter<T>` data sources
 ///   ([PersistenceFactory]);
@@ -150,6 +150,17 @@ final class ZuraffaPackageEmitter {
       );
     }
     if (axes.contains(SelfHostAxis.sync)) {
+      // The HTTP-JSON transport reads time through the capability axis'
+      // SystemClockProvider (#1179): the sync axis carries the provider it
+      // imports, exactly like the DI axis carries the process-owner one, so a
+      // sync-only selection is never a dangling import.
+      _addAll(
+        files,
+        const CapabilityFactory().emit(
+          coreVersion: coreVersion,
+          providers: const <CapabilityProvider>[CapabilityProvider.systemClock],
+        ),
+      );
       _addAll(files, const SyncFactory().emit(coreVersion: coreVersion));
     }
     if (axes.contains(SelfHostAxis.runtime)) {

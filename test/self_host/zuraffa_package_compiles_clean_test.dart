@@ -113,6 +113,20 @@ void main() {
   });
 }
 
+/// The analyzer settings the emitted facade must stay clean under
+/// (arrrrny/zuraffa_codegen#1225): the strict language modes plus the two
+/// lints that caught raw `ZorphyEntityBase` bounds and discarded futures.
+const String _strictAnalysisOptions = '''
+analyzer:
+  language:
+    strict-inference: true
+    strict-raw-types: true
+linter:
+  rules:
+    - close_sinks
+    - discarded_futures
+''';
+
 /// Emits [manifest] into a temp package, resolves it, then asserts the real
 /// analyzer reports it clean and the package passes its own `dart test`.
 Future<void> _expectAnalyzesClean(
@@ -135,6 +149,8 @@ Future<void> _expectAnalyzesClean(
     await file.writeAsString(op.content!);
   }
   _overrideCore(temp, coreRoot);
+  File('${temp.path}/analysis_options.yaml')
+      .writeAsStringSync(_strictAnalysisOptions);
 
   final pubCache = Platform.environment['PUB_CACHE'];
   final get = await Process.run(
@@ -149,6 +165,7 @@ Future<void> _expectAnalyzesClean(
 
   final analyze = await Process.run(Platform.resolvedExecutable, [
     'analyze',
+    '--fatal-infos',
   ], workingDirectory: temp.path);
   expect(
     analyze.exitCode,

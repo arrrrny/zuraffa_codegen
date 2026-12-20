@@ -357,7 +357,7 @@ void main() {
         written.where(
           (path) =>
               path.startsWith('lib/src/') &&
-              !path.startsWith('lib/src/capabilities/') &&
+              !path.startsWith('lib/src/data/providers/') &&
               // `lib/src/version.dart` is a SHARED derived file, not an axis
               // member: #362 moved it into the emitter so `verify --strict` can
               // pin it, and it is written with the barrel, the pubspec and the
@@ -371,7 +371,7 @@ void main() {
       );
       expect(
         written,
-        contains('lib/src/capabilities/system_clock_provider.dart'),
+        contains('lib/src/data/providers/system_clock_provider.dart'),
       );
       expect(
         written,
@@ -422,52 +422,49 @@ void main() {
       },
     );
 
-    test(
-      'verify --axes exits 0 on a matching subset and 3 on an edited one',
-      () async {
+    test('verify --axes exits 0 on a matching subset and 3 on an edited one', () async {
+      await run([
+        'emit',
+        '--axes',
+        'capability',
+        '--zuraffa',
+        zuraffaDir.path,
+        '--zuraffa-flutter',
+        flutterDir.path,
+      ]);
+
+      expect(
         await run([
-          'emit',
+          'verify',
+          '--strict',
           '--axes',
           'capability',
           '--zuraffa',
           zuraffaDir.path,
           '--zuraffa-flutter',
           flutterDir.path,
-        ]);
+        ]),
+        ExitProtocol.success,
+      );
 
-        expect(
-          await run([
-            'verify',
-            '--strict',
-            '--axes',
-            'capability',
-            '--zuraffa',
-            zuraffaDir.path,
-            '--zuraffa-flutter',
-            flutterDir.path,
-          ]),
-          ExitProtocol.success,
-        );
+      File(
+        '${zuraffaDir.path}/lib/src/data/providers/system_clock_provider.dart',
+      ).writeAsStringSync('// manual edit\n');
 
-        File(
-          '${zuraffaDir.path}/lib/src/capabilities/system_clock_provider.dart',
-        ).writeAsStringSync('// manual edit\n');
-
-        expect(
-          await run([
-            'verify',
-            '--strict',
-            '--axes',
-            'capability',
-            '--zuraffa',
-            zuraffaDir.path,
-            '--zuraffa-flutter',
-            flutterDir.path,
-          ]),
-          ExitProtocol.drift,
-        );
-      },
-    );
+      expect(
+        await run([
+          'verify',
+          '--strict',
+          '--axes',
+          'capability',
+          '--zuraffa',
+          zuraffaDir.path,
+          '--zuraffa-flutter',
+          flutterDir.path,
+        ]),
+        ExitProtocol.drift,
+      );
+    });
 
     test(
       'an unknown axis is a usage error with the standard fix line',
@@ -542,7 +539,7 @@ void main() {
       expect(written, contains('lib/zuraffa_testing.dart'));
       expect(
         written,
-        isNot(contains('lib/src/capabilities/system_clock_provider.dart')),
+        isNot(contains('lib/src/data/providers/system_clock_provider.dart')),
       );
     });
 

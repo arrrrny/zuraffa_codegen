@@ -257,8 +257,8 @@ void main() {
         DurableStorageBackend.sqlite,
       );
       expect(
-        jsonl.toSet().difference(DurableStorageFactory.importUris.toSet()),
-        <String>{'dart:async'},
+        jsonl,
+        contains('dart:async'),
         reason: 'the JSONL drain wakes close() through a Completer',
       );
       expect(
@@ -277,7 +277,7 @@ void main() {
         reason: 'no shared import may be dropped by a backend',
       );
       expect(sqlite, hasLength(DurableStorageFactory.importUris.length + 1));
-      expect(jsonl, hasLength(DurableStorageFactory.importUris.length + 1));
+      expect(jsonl, hasLength(DurableStorageFactory.importUris.length));
     });
 
     // This acceptance half materializes a sandbox (`pub get`) and runs a

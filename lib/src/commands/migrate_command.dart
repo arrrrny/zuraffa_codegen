@@ -2,7 +2,7 @@
 ///
 /// Scans a tree for symbols v8 removed and prints each one's v8 replacement.
 /// It is the migration half of the v7 -> v8 diagnostics whose table lives in
-/// [V7SymbolMigration]; `zfa doctor` runs the same scan as a health check.
+/// [LegacySymbolMigration]; `zfa doctor` runs the same scan as a health check.
 /// Findings exit with the repo's drift code (3): the tree is not migrated yet.
 ///
 /// The `v7-to-v8` subcommand (zuraffa_codegen#741) is the codemod half: it
@@ -16,8 +16,8 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
-import 'package:zuraffa_codegen/src/migration/v7_symbol_migration.dart';
-import 'package:zuraffa_codegen/src/plugins/migrate/v7_to_v8_codemod.dart';
+import 'package:zuraffa_codegen/src/migration/legacy_symbol_migration.dart';
+import 'package:zuraffa_codegen/src/plugins/migrate/legacy_to_current_codemod.dart';
 
 /// Builds the `migrate` command.
 CliCommand migrateCommand() => CliCommand(
@@ -33,7 +33,7 @@ CliCommand migrateCommand() => CliCommand(
     ),
   execute: (results, context) async {
     final root = results['path'] as String? ?? context.cwd ?? '.';
-    final findings = const V7MigrationScanner().scanDirectory(root);
+    final findings = const LegacyMigrationScanner().scanDirectory(root);
     final asJson = results['json'] == true;
     if (asJson) {
       context.stdout.writeln(
@@ -98,10 +98,10 @@ CliCommand v7ToV8Command() => CliCommand(
     final root = results['path'] as String? ?? context.cwd ?? '.';
     final apply = results['apply'] == true;
     final asJson = results['json'] == true;
-    final codemod = V7ToV8Codemod(
+    final codemod = LegacyToCurrentCodemod(
       zuraffaMajorVersion: _resolvedZuraffaMajor(root),
     );
-    final reports = <V7ToV8FileResult>[];
+    final reports = <LegacyToCurrentFileResult>[];
     for (final path in _dartFilesUnder(root)) {
       final source = File(path).readAsStringSync();
       final report = codemod.migrate(
