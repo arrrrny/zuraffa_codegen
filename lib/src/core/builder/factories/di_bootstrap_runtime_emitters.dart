@@ -45,55 +45,66 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
   /// adapters and of everything registered on it later), and releases the
   /// single-owner storage lock.
   ///
-  /// Strictly idempotent: a second call is a clean no-op, so a runner may call
-  /// it before a retry and again from `State.dispose()` without double-stopping
-  /// a module or double-closing storage.
+  /// Idempotent: a call while another is in flight is a clean no-op, and a
+  /// call after a completed run is one too, so a runner may call it before a
+  /// retry and again from `State.dispose()` without double-stopping a module
+  /// or double-closing storage.
   ///
   /// An incomplete container drain is PROPAGATED, not swallowed: the storage
   /// lock stays open because an accepted write may still be running, and the
-  /// container itself stays retryable (zuraffa#2540 finding 3).
+  /// container itself stays retryable (zuraffa#2540 finding 3). The modules
+  /// and the sync transport are released exactly once even across that
+  /// retry, and [_disposed] is set only after storage actually closed, so the
+  /// retry can still reach [_closeStorage].
   Method _disposeMethod() => Method((m) {
     m
       ..name = 'dispose'
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
       ..body = const Code(
-        'if (_disposed) {\n'
+        'if (_disposed || _disposing) {\n'
         '  return;\n'
         '}\n'
-        '_disposed = true;\n'
-        'for (final module in _startedModules.reversed) {\n'
-        '  try {\n'
-        '    await module.stop();\n'
-        '  } on Object {\n'
-        '    // Isolated: one failing stop must not skip the rest.\n'
-        '  }\n'
-        '}\n'
-        'final closeSyncTransport = _closeSyncTransport;\n'
-        'if (closeSyncTransport != null) {\n'
-        '  try {\n'
-        '    await closeSyncTransport();\n'
-        '  } on Object {\n'
-        '    // Isolated: a transport that fails to close must not skip\n'
-        '    // the container or the storage lock.\n'
-        '  }\n'
-        '}\n'
-        'Object? containerError;\n'
-        'StackTrace? containerStack;\n'
+        '_disposing = true;\n'
         'try {\n'
-        '  await _container.dispose();\n'
-        '} on Object catch (error, stackTrace) {\n'
-        '  containerError = error;\n'
-        '  containerStack = stackTrace;\n'
-        '}\n'
-        'taskRunner.dispose();\n'
-        'if (containerError != null) {\n'
-        '  // The container could not drain every adapter: keep the\n'
-        '  // storage lock open for the still-running accepted write and\n'
-        '  // let the caller retry the container.\n'
-        '  Error.throwWithStackTrace(containerError, containerStack!);\n'
-        '}\n'
-        'await _closeStorage();',
+        '  for (final module in _startedModules.reversed) {\n'
+        '    try {\n'
+        '      await module.stop();\n'
+        '    } on Object {\n'
+        '      // Isolated: one failing stop must not skip the rest.\n'
+        '    }\n'
+        '  }\n'
+        '  _startedModules.clear();\n'
+        '  final closeSyncTransport = _closeSyncTransport;\n'
+        '  _closeSyncTransport = null;\n'
+        '  if (closeSyncTransport != null) {\n'
+        '    try {\n'
+        '      await closeSyncTransport();\n'
+        '    } on Object {\n'
+        '      // Isolated: a transport that fails to close must not skip\n'
+        '      // the container or the storage lock.\n'
+        '    }\n'
+        '  }\n'
+        '  Object? containerError;\n'
+        '  StackTrace? containerStack;\n'
+        '  try {\n'
+        '    await _container.dispose();\n'
+        '  } on Object catch (error, stackTrace) {\n'
+        '    containerError = error;\n'
+        '    containerStack = stackTrace;\n'
+        '  }\n'
+        '  taskRunner.dispose();\n'
+        '  if (containerError != null) {\n'
+        '    // The container could not drain every adapter: keep the\n'
+        '    // storage lock open for the still-running accepted write and\n'
+        '    // let the caller retry the container.\n'
+        '    Error.throwWithStackTrace(containerError, containerStack!);\n'
+        '  }\n'
+        '  await _closeStorage();\n'
+        '  _disposed = true;\n'
+        '} finally {\n'
+        '  _disposing = false;\n'
+        '}',
       );
   });
 

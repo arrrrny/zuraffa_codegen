@@ -70,5 +70,27 @@ void main() {
       expect(thrown, greaterThan(dispose));
       expect(storage, greaterThan(thrown));
     });
+
+    test('a retried dispose repeats no teardown step', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
+
+      // The in-flight guard makes an overlapping call a no-op, and the
+      // modules / sync transport are released once even when the container
+      // drain fails and the caller retries: a retry cannot stop a module or
+      // close the transport twice.
+      expect(source, contains('bool _disposing = false;'));
+      expect(source, contains('if (_disposed || _disposing) {'));
+      final dispose = source.indexOf('Future<void> dispose() async {');
+      final modules = source.indexOf(
+        'for (final module in _startedModules.reversed) {',
+        dispose,
+      );
+      final cleared = source.indexOf('_startedModules.clear();', dispose);
+      final transport = source.indexOf('_closeSyncTransport = null;', dispose);
+      expect(cleared, greaterThan(modules));
+      expect(transport, greaterThan(cleared));
+    });
   });
 }

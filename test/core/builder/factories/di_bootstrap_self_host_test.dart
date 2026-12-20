@@ -363,51 +363,51 @@ void main() {
         },
       );
 
-      test('dispose is idempotent: a second call is a clean no-op', () {
+      test('dispose is idempotent and retryable after a failed drain', () {
         final source = _bootstrap(_spec());
         expect(source, contains('bool _disposed = false;'));
-        expect(source, contains('if (_disposed) {'));
-        expect(source, contains('_disposed = true;'));
-        // The guard precedes the teardown, so a retry and `State.dispose()` can
-        // both call it without double-stopping a module or double-closing the
-        // storage handle.
-        expect(
-          source,
-          matches(
-            RegExp(
-              r'Future<void> dispose\(\) async \{\s+'
-              r'if \(_disposed\) \{\s+return;\s+\}\s+'
-              r'_disposed = true;\s+'
-              r'for \(final module in _startedModules\.reversed\) \{\s+'
-              r'try \{\s+await module\.stop\(\);\s+'
-              r'\} on Object \{\s+'
-              r'// Isolated: one failing stop must not skip the rest\.\s+'
-              r'\}\s+\}\s+'
-              r'final closeSyncTransport = _closeSyncTransport;\s+'
-              r'if \(closeSyncTransport != null\) \{\s+'
-              r'try \{\s+await closeSyncTransport\(\);\s+'
-              r'\} on Object \{\s+'
-              r'// Isolated: a transport that fails to close must not skip\s+'
-              r'// the container or the storage lock\.\s+'
-              r'\}\s+\}\s+'
-              r'Object\? containerError;\s+'
-              r'StackTrace\? containerStack;\s+'
-              r'try \{\s+await _container\.dispose\(\);\s+'
-              r'\} on Object catch \(error, stackTrace\) \{\s+'
-              r'containerError = error;\s+'
-              r'containerStack = stackTrace;\s+'
-              r'\}\s+'
-              r'taskRunner\.dispose\(\);\s+'
-              r'if \(containerError != null\) \{\s+'
-              r'// The container could not drain every adapter: keep the\s+'
-              r'// storage lock open for the still-running accepted write and\s+'
-              r'// let the caller retry the container\.\s+'
-              r'Error\.throwWithStackTrace\(containerError, containerStack!\);\s+'
-              r'\}\s+'
-              r'await _closeStorage\(\);',
-            ),
-          ),
+        expect(source, contains('bool _disposing = false;'));
+        expect(source, contains('if (_disposed || _disposing) {'));
+
+        // The guard precedes the teardown, the in-flight flag makes an
+        // overlapping call a no-op, the modules and the transport are released
+        // once, and `_disposed` is set only AFTER storage closed: a retry of a
+        // failed container drain must still reach `_closeStorage()`.
+        final dispose = source.indexOf('Future<void> dispose() async {');
+        final guard = source.indexOf('if (_disposed || _disposing) {', dispose);
+        final inFlight = source.indexOf('_disposing = true;', dispose);
+        final modules = source.indexOf(
+          'for (final module in _startedModules.reversed) {',
+          dispose,
         );
+        final modulesCleared = source.indexOf(
+          '_startedModules.clear();',
+          dispose,
+        );
+        final transport = source.indexOf(
+          '_closeSyncTransport = null;',
+          dispose,
+        );
+        final container = source.indexOf(
+          'await _container.dispose();',
+          dispose,
+        );
+        final thrown = source.indexOf('Error.throwWithStackTrace', dispose);
+        final storage = source.indexOf('await _closeStorage();', dispose);
+        final disposed = source.indexOf('_disposed = true;', storage);
+        final reset = source.indexOf('_disposing = false;', disposed);
+
+        expect(dispose, greaterThanOrEqualTo(0));
+        expect(guard, greaterThan(dispose));
+        expect(inFlight, greaterThan(guard));
+        expect(modules, greaterThan(inFlight));
+        expect(modulesCleared, greaterThan(modules));
+        expect(transport, greaterThan(modulesCleared));
+        expect(container, greaterThan(transport));
+        expect(thrown, greaterThan(container));
+        expect(storage, greaterThan(thrown));
+        expect(disposed, greaterThan(storage));
+        expect(reset, greaterThan(disposed));
       });
 
       test('the composition root binds the container through the outbox handle', () {
@@ -502,6 +502,8 @@ final class ZfaContainer {
   _syncOutboxes = <String, ZfaSyncOutbox<ZorphyEntityBase<Object?>, Object?>>{};
 
   bool _disposed = false;
+
+  bool _disposing = false;
 
   /// The store this scope resolves: its own, else the nearest
   /// ancestor's.
@@ -621,14 +623,16 @@ final class ZfaContainer {
   ///
   /// One failing adapter does not skip the rest, but an incomplete
   /// drain keeps this scope retryable: the failed adapters stay
-  /// queued and the failures are rethrown as one aggregate. Every
-  /// registered adapter is disposed, including one a later
-  /// registration replaced, in reverse registration order. An
-  /// ancestor scope is untouched.
+  /// queued and the failures are rethrown as one aggregate. An
+  /// overlapping call returns immediately instead of draining the
+  /// same adapters a second time. Every registered adapter is
+  /// disposed, including one a later registration replaced, in
+  /// reverse registration order. An ancestor scope is untouched.
   Future<void> dispose() async {
-    if (_disposed) {
+    if (_disposed || _disposing) {
       return;
     }
+    _disposing = true;
     final failed = <ZfaStoreAdapter<ZorphyEntityBase<Object?>>>[];
     final failures = <Object>[];
     for (final adapter in _storeAdapterDisposals.reversed) {
@@ -643,6 +647,9 @@ final class ZfaContainer {
       ..clear()
       ..addAll(failed.reversed);
     if (failures.isNotEmpty) {
+      // Reset the in-flight guard: the failed adapters stay queued,
+      // so a later call must be able to retry them.
+      _disposing = false;
       throw StateError(
         'ZfaContainer.dispose could not drain ${failures.length} store '
         'adapter(s); they stay registered for a retry: '
@@ -650,6 +657,7 @@ final class ZfaContainer {
       );
     }
     _disposed = true;
+    _disposing = false;
     _storeAdapters.clear();
     _syncOutboxes.clear();
     _services.clear();
@@ -740,9 +748,11 @@ final class ZuraffaBootstrap {
 
   final Future<void> Function() _closeStorage;
 
-  final Future<void> Function()? _closeSyncTransport;
+  Future<void> Function()? _closeSyncTransport;
 
   bool _disposed = false;
+
+  bool _disposing = false;
 
   final List<ZfaTaskResumeOutcome> startupTaskRecoveryResults;
 
@@ -1252,42 +1262,49 @@ final class ZuraffaBootstrap {
   }
 
   Future<void> dispose() async {
-    if (_disposed) {
+    if (_disposed || _disposing) {
       return;
     }
-    _disposed = true;
-    for (final module in _startedModules.reversed) {
-      try {
-        await module.stop();
-      } on Object {
-        // Isolated: one failing stop must not skip the rest.
-      }
-    }
-    final closeSyncTransport = _closeSyncTransport;
-    if (closeSyncTransport != null) {
-      try {
-        await closeSyncTransport();
-      } on Object {
-        // Isolated: a transport that fails to close must not skip
-        // the container or the storage lock.
-      }
-    }
-    Object? containerError;
-    StackTrace? containerStack;
+    _disposing = true;
     try {
-      await _container.dispose();
-    } on Object catch (error, stackTrace) {
-      containerError = error;
-      containerStack = stackTrace;
+      for (final module in _startedModules.reversed) {
+        try {
+          await module.stop();
+        } on Object {
+          // Isolated: one failing stop must not skip the rest.
+        }
+      }
+      _startedModules.clear();
+      final closeSyncTransport = _closeSyncTransport;
+      _closeSyncTransport = null;
+      if (closeSyncTransport != null) {
+        try {
+          await closeSyncTransport();
+        } on Object {
+          // Isolated: a transport that fails to close must not skip
+          // the container or the storage lock.
+        }
+      }
+      Object? containerError;
+      StackTrace? containerStack;
+      try {
+        await _container.dispose();
+      } on Object catch (error, stackTrace) {
+        containerError = error;
+        containerStack = stackTrace;
+      }
+      taskRunner.dispose();
+      if (containerError != null) {
+        // The container could not drain every adapter: keep the
+        // storage lock open for the still-running accepted write and
+        // let the caller retry the container.
+        Error.throwWithStackTrace(containerError, containerStack!);
+      }
+      await _closeStorage();
+      _disposed = true;
+    } finally {
+      _disposing = false;
     }
-    taskRunner.dispose();
-    if (containerError != null) {
-      // The container could not drain every adapter: keep the
-      // storage lock open for the still-running accepted write and
-      // let the caller retry the container.
-      Error.throwWithStackTrace(containerError, containerStack!);
-    }
-    await _closeStorage();
   }
 }
 
@@ -1492,13 +1509,71 @@ final class _PingUseCase extends ZfaUseCase<_PingIntent, int> {
   Future<int> execute(_PingIntent intent, ZfaContext ctx) async => intent.n * 2;
 }
 
+/// A store adapter whose `dispose()` fails [failures] times, then succeeds.
+///
+/// Only [descriptor] and [dispose] are real: the dispose paths under test
+/// reach nothing else, and the rest forwards to noSuchMethod.
+final class _FlakyAdapter implements ZfaStoreAdapter<_FakeEntity> {
+  _FlakyAdapter({this.failures = 0, this.delay = Duration.zero});
+
+  int failures;
+  final Duration delay;
+  int disposeCalls = 0;
+
+  @override
+  ZorphyEntityDescriptor<_FakeEntity> get descriptor => _FakeDescriptor();
+
+  @override
+  Future<void> dispose() async {
+    disposeCalls++;
+    if (delay > Duration.zero) {
+      await Future<void>.delayed(delay);
+    }
+    if (failures > 0) {
+      failures--;
+      throw StateError('adapter dispose failed');
+    }
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _FakeEntity implements ZorphyEntityBase<Object?> {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _FakeDescriptor implements ZorphyEntityDescriptor<_FakeEntity> {
+  @override
+  String get typeName => '_FakeEntity';
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<ZuraffaBootstrap> _boot(
+  ZfaPersistenceDescriptor persistence, {
+  void Function(ZfaSupervisor supervisor)? registerUseCases,
+}) async {
+  final result = await ZuraffaBootstrap.run(
+    descriptors: [],
+    persistence: persistence,
+    registerUseCases: registerUseCases,
+  );
+  final bootstrap = result.valueOrNull;
+  if (bootstrap == null) {
+    throw StateError('boot failed: ${result.errorOrNull}');
+  }
+  return bootstrap;
+}
+
 Future<void> main() async {
   final dir = await Directory.systemTemp.createTemp('zcg_durable_proof_');
   final persistence = ZfaPersistenceDescriptor.fileWal(directoryPath: dir.path);
 
-  final firstResult = await ZuraffaBootstrap.run(
-    descriptors: [],
-    persistence: persistence,
+  final first = await _boot(
+    persistence,
     registerUseCases: (supervisor) {
       supervisor.registerUseCase<_PingIntent, int>(
         intentName: 'PingIntent',
@@ -1507,10 +1582,6 @@ Future<void> main() async {
       );
     },
   );
-  final first = firstResult.valueOrNull;
-  if (first == null) {
-    throw StateError('first boot failed: ${firstResult.errorOrNull}');
-  }
   if (first.startupTaskRecoveryResults.isNotEmpty) {
     throw StateError('fresh boot must recover nothing');
   }
@@ -1531,14 +1602,7 @@ Future<void> main() async {
   // existence (the file stays by design): the second composition root below
   // is the proof it was released.
 
-  final secondResult = await ZuraffaBootstrap.run(
-    descriptors: [],
-    persistence: persistence,
-  );
-  final second = secondResult.valueOrNull;
-  if (second == null) {
-    throw StateError('second boot failed: ${secondResult.errorOrNull}');
-  }
+  final second = await _boot(persistence);
   final replayed = await second.walJournal.storage.readAll();
   if (replayed.length != committed.length) {
     throw StateError(
@@ -1547,6 +1611,76 @@ Future<void> main() async {
     );
   }
   await second.dispose();
+
+  // An overlapping dispose never drains the same adapter twice: the second
+  // call returns while the first is still awaiting the adapter.
+  final overlap = await _boot(persistence);
+  final slow = _FlakyAdapter(delay: const Duration(milliseconds: 20));
+  overlap.container.registerStoreAdapter<_FakeEntity>(slow);
+  await Future.wait(<Future<void>>[
+    overlap.container.dispose(),
+    overlap.container.dispose(),
+  ]);
+  if (slow.disposeCalls != 1) {
+    throw StateError(
+      'overlapping disposes drained the adapter ${slow.disposeCalls} times',
+    );
+  }
+  await overlap.dispose();
+
+  // A failed container drain keeps the scope retryable: the first dispose
+  // throws, the second drains the adapter, and the scope then ends disposed.
+  final retry = await _boot(persistence);
+  final flaky = _FlakyAdapter(failures: 1);
+  retry.container.registerStoreAdapter<_FakeEntity>(flaky);
+  var threw = false;
+  try {
+    await retry.container.dispose();
+  } on StateError {
+    threw = true;
+  }
+  if (!threw) {
+    throw StateError('the incomplete drain must be rethrown as StateError');
+  }
+  await retry.container.dispose();
+  if (flaky.disposeCalls != 2) {
+    throw StateError('adapter disposed ${flaky.disposeCalls} times, expected 2');
+  }
+  await retry.container.dispose();
+  if (flaky.disposeCalls != 2) {
+    throw StateError('a disposed scope must not drain again');
+  }
+  await retry.dispose();
+
+  // The bootstrap keeps storage open across a failed drain and closes it on
+  // the retry exactly once: a further dispose is a no-op, and the same
+  // single-owner directory boots again only because the lock was released.
+  final drain = await _boot(persistence);
+  final once = _FlakyAdapter(failures: 1);
+  drain.container.registerStoreAdapter<_FakeEntity>(once);
+  var drainThrew = false;
+  try {
+    await drain.dispose();
+  } on StateError {
+    drainThrew = true;
+  }
+  if (!drainThrew) {
+    throw StateError('the bootstrap must propagate the incomplete drain');
+  }
+  if (once.disposeCalls != 1) {
+    throw StateError('adapter disposed ${once.disposeCalls} times, expected 1');
+  }
+  await drain.dispose();
+  if (once.disposeCalls != 2) {
+    throw StateError('the retry must drain the failed adapter once more');
+  }
+  await drain.dispose();
+  if (once.disposeCalls != 2) {
+    throw StateError('a completed dispose must be a no-op');
+  }
+  final reopened = await _boot(persistence);
+  await reopened.dispose();
+
   await dir.delete(recursive: true);
   stdout.writeln('DURABLE_BOOTSTRAP_PROOF_OK');
 }
