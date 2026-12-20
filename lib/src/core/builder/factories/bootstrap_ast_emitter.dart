@@ -81,7 +81,6 @@ final class BootstrapAstEmitter {
       lib.body.addAll([
         if (embedded != null) ..._embeddedStorageClasses(embedded),
         _buildClass(className, storageClassName, spec.backend, tasks),
-        _processOwnerClass(),
       ]);
     });
   }
@@ -418,16 +417,15 @@ final class BootstrapAstEmitter {
     m.body = Block((body) {
       body.statements.addAll([
         declareFinal('storage').assign(storageExpression.awaited).statement,
-        // ONE owner identity for the process (#347), read through the
-        // kernel's owner port: the runner leases tasks under it, and any
-        // other lease-holding seam of this bootstrap reads the same value.
+        // ONE owner identity for the process (#347): the runner leases tasks
+        // under it, and any other lease-holding seam of this bootstrap reads
+        // the same string. A private `IdempotencyOwnerService` implementation
+        // emitted here was a `ZFA002` finding (arrrrny/zuraffa_codegen#1179).
         declareFinal('owner')
             .assign(
-              refer('_ProcessOwner').call(<Expression>[
-                refer('ownerId').ifNullThen(
-                  refer('pid').property('toString').call(const <Expression>[]),
-                ),
-              ]),
+              refer('ownerId').ifNullThen(
+                refer('pid').property('toString').call(const <Expression>[]),
+              ),
             )
             .statement,
         // The registry and the runner are minted here, once, so every use
@@ -441,7 +439,7 @@ final class BootstrapAstEmitter {
                   .call(const <Expression>[], <String, Expression>{
                     'storage': refer('storage'),
                     'registry': refer('registry'),
-                    'ownerId': refer('owner').property('ownerId'),
+                    'ownerId': refer('owner'),
                   }),
             )
             .statement,

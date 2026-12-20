@@ -48,15 +48,15 @@ void main() {
           'final runner = ZfaTaskRunner(\n'
           '      storage: storage,\n'
           '      registry: registry,\n'
-          '      ownerId: owner.ownerId,\n'
+          '      ownerId: owner,\n'
           '    );',
         ),
       );
       // One owner for the process, read through the kernel port and
       // supplied by the host: the runner never invents a per-call identity
       // (#347).
-      expect(code, contains('implements IdempotencyOwnerService'));
-      expect(code, contains('_ProcessOwner(ownerId ?? pid.toString())'));
+      expect(code, isNot(contains('implements IdempotencyOwnerService')));
+      expect(code, contains('final owner = ownerId ?? pid.toString();'));
       // The constructor receives that same runner (as a `this.` parameter)
       // and stores it, ahead of the use cases built on it.
       expect(code, contains('this.runner,'));

@@ -27,7 +27,6 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       // site that names both libraries, not a harmless local shadow.
       if (!kernelShipsModuleContract(coreVersion)) _moduleClass(),
       if (spec.includeContainer) _containerClass(),
-      _processOwnerClass(),
       _startupReportClass(),
     ]);
   });
@@ -62,7 +61,7 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
     final bootstrapSpec = const DiBootstrapSpec(
       includeContainer: false,
       processOwnerImport:
-          '../capabilities/process_idempotency_owner_provider.dart',
+          '../data/providers/process_idempotency_owner_provider.dart',
       jsonlStorageImport:
           '../infrastructure/durable/jsonl_durable_storage.dart',
       sqliteStorageImport:

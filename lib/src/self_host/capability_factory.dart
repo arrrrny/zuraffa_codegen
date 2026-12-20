@@ -2,18 +2,18 @@
 ///
 /// [CapabilityFactory] emits the twelve `Service -> Provider`
 /// implementations for Layer 3 (`package:zuraffa`):
-/// - `lib/src/capabilities/system_clock_provider.dart`
-/// - `lib/src/capabilities/virtual_clock_provider.dart`
-/// - `lib/src/capabilities/uuid_random_id_provider.dart`
-/// - `lib/src/capabilities/seeded_random_id_provider.dart`
-/// - `lib/src/capabilities/sha256_crypto_hash_provider.dart`
-/// - `lib/src/capabilities/map_i18n_provider.dart`
-/// - `lib/src/capabilities/in_memory_session_provider.dart`
-/// - `lib/src/capabilities/persisted_session_provider.dart`
-/// - `lib/src/capabilities/process_idempotency_owner_provider.dart`
-/// - `lib/src/capabilities/clock_scheduler_provider.dart`
-/// - `lib/src/capabilities/in_memory_key_value_store_provider.dart`
-/// - `lib/src/capabilities/file_key_value_store_provider.dart`
+/// - `lib/src/data/providers/system_clock_provider.dart`
+/// - `lib/src/data/providers/virtual_clock_provider.dart`
+/// - `lib/src/data/providers/uuid_random_id_provider.dart`
+/// - `lib/src/data/providers/seeded_random_id_provider.dart`
+/// - `lib/src/data/providers/sha256_crypto_hash_provider.dart`
+/// - `lib/src/data/providers/map_i18n_provider.dart`
+/// - `lib/src/data/providers/in_memory_session_provider.dart`
+/// - `lib/src/data/providers/persisted_session_provider.dart`
+/// - `lib/src/data/providers/process_idempotency_owner_provider.dart`
+/// - `lib/src/data/providers/clock_scheduler_provider.dart`
+/// - `lib/src/data/providers/in_memory_key_value_store_provider.dart`
+/// - `lib/src/data/providers/file_key_value_store_provider.dart`
 ///
 /// Each provider is a `final class` implementing its Layer 1 service interface
 /// (`ClockService`, `RandomIdService`, `CryptoHashService`, `I18nService`,
@@ -203,7 +203,7 @@ final class CapabilityFactory {
   }) {
     final files = <String, String>{
       for (final provider in providers)
-        'lib/src/capabilities/${_moduleStem(provider)}.dart': _emitProvider(
+        'lib/src/data/providers/${_moduleStem(provider)}.dart': _emitProvider(
           coreVersion,
           provider,
         ),
