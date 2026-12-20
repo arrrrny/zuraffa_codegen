@@ -1,3 +1,18 @@
+## [8.0.0-dev.54] - 2026-12-20
+
+### Fixed
+
+- **`ZfaSyncCoordinator` is hardened against map mutation and throwing
+  callbacks** (zuraffa_codegen#1204, zuraffa#2518): the emitted coordinator
+  holds its registrations in an unmodifiable map, `tick()` drains a snapshot of
+  the entries (a registration removed by a listener can no longer mutate the
+  map under a running drain), and a throwing `onConflict` callback is reported
+  through `Zone.current.handleUncaughtError` instead of escaping into the
+  tick. Re-emitting `zuraffa/lib/src/sync/zfa_sync_coordinator.dart` now
+  matches the self-hosted facade.
+- The fixes merged since 8.0.0-dev.53 (PRs #1199, #1203, #1204, #1215, #1218,
+  #1220, #1224, #1228, #1235, #1250, #1257, #1265).
+
 ## [8.0.0-dev.53] - 2026-12-20
 
 ### Changed
