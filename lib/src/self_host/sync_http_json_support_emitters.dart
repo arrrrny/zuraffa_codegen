@@ -287,6 +287,11 @@ extension SyncHttpJsonSupportEmitters on SyncFactory {
           '/// read back field by field: anything that moved is not a date',
           '/// the header meant, and answers `null` rather than a wrong',
           '/// wait.',
+          '///',
+          '/// The one legal rollover is a leap second: RFC 7231 allows',
+          '/// `23:59:60`, which `DateTime.utc` normalizes to the next day.',
+          '/// Validate that case as `:59` and add the second back; `:60`',
+          '/// anywhere else is still rejected.',
         ])
         ..body = Code(
           'final match = _httpDatePattern.firstMatch(value.trim());\n'
@@ -303,16 +308,19 @@ extension SyncHttpJsonSupportEmitters on SyncFactory {
           'final hour = int.parse(match.group(4)!);\n'
           'final minute = int.parse(match.group(5)!);\n'
           'final second = int.parse(match.group(6)!);\n'
-          'final date = DateTime.utc(year, month, day, hour, minute, second);\n'
+          'final isLeapSecond = second == 60 && hour == 23 && minute == 59;\n'
+          'final checkedSecond = isLeapSecond ? 59 : second;\n'
+          'final date = DateTime.utc(\n'
+          '    year, month, day, hour, minute, checkedSecond);\n'
           'if (date.year != year ||\n'
           '    date.month != month ||\n'
           '    date.day != day ||\n'
           '    date.hour != hour ||\n'
           '    date.minute != minute ||\n'
-          '    date.second != second) {\n'
+          '    date.second != checkedSecond) {\n'
           '  return null;\n'
           '}\n'
-          'return date;',
+          'return isLeapSecond ? date.add(const Duration(seconds: 1)) : date;',
         ),
     ),
     Method(

@@ -1614,10 +1614,41 @@ void main() {
       await transport.close();
     });
 
+    test('a legal HTTP leap second preserves the exact Retry-After wait', () async {
+      final client = FakeClient(
+        onGet: () async => http.Response(
+          'slow down',
+          429,
+          headers: <String, String>{
+            'retry-after': 'Sat, 31 Dec 2016 23:59:60 GMT',
+          },
+        ),
+      );
+      final transport = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('https://example.test/'),
+        'sync',
+        client: client,
+        clock: FixedClock(DateTime.utc(2016, 12, 31, 23, 59, 59)),
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final pull = await transport.remotePatches();
+      final failure =
+          (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure;
+      expect(
+        (failure as RateLimitFailure).retryAfter,
+        const Duration(seconds: 1),
+      );
+      await transport.close();
+    });
+
     test('an impossible HTTP-date is dropped, never rolled over', () async {
       for (final value in <String>[
         'Wed, 31 Feb 2026 10:00:00 GMT',
         'Wed, 21 Oct 2015 25:00:00 GMT',
+        'Wed, 21 Oct 2015 12:30:60 GMT',
       ]) {
         final client = FakeClient(
           onGet: () async => http.Response(

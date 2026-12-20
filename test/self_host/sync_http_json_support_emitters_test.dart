@@ -57,6 +57,28 @@ void main() {
     },
   );
 
+  test('the HTTP-JSON module preserves a legal leap second only at 23:59', () {
+    final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
+    expect(
+      body,
+      contains(
+        'final isLeapSecond = second == 60 && hour == 23 && minute == 59;',
+      ),
+    );
+    expect(body, contains('final checkedSecond = isLeapSecond ? 59 : second;'));
+    expect(
+      body,
+      contains('DateTime.utc(year, month, day, hour, minute, checkedSecond)'),
+    );
+    expect(body, contains('date.second != checkedSecond'));
+    expect(
+      body,
+      contains(
+        'return isLeapSecond ? date.add(const Duration(seconds: 1)) : date;',
+      ),
+    );
+  });
+
   /// Issue #1159: a status is classified by what it means, so a permanent
   /// client error is never retried and a 403 is not read as an expired login.
   test('the status mapping separates auth, policy and permanent 4xx', () {
