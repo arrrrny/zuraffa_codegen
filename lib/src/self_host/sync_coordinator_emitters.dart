@@ -154,6 +154,11 @@ extension SyncCoordinatorEmitters on SyncFactory {
               '/// The outbox\'s queue is already kept intact when this fires, so',
               '/// a listener can surface a resolution UI without racing the',
               '/// drain.',
+              '///',
+              '/// A throwing listener is reported as an uncaught error to the',
+              '/// current zone, never rethrown into the tick. A guarded zone',
+              '/// receives it and the tick continues; in the root zone the',
+              '/// isolate terminates.',
             ]),
         ),
       ])
