@@ -69,6 +69,7 @@ Library _reactionListener() {
         extend: _type('State', [widgetType]),
         fields: [
           _field('_effect', _nullable(_zfa('ZfaEffect')), finalField: false),
+          _field('_lastIntent', refer('Object?'), finalField: false),
         ],
         methods: [
           _method(
@@ -89,7 +90,8 @@ _effect = ZfaEffect(this, _onIntent);
 super.didUpdateWidget(oldWidget);
 if (identical(oldWidget.bus, widget.bus) &&
     identical(oldWidget.intents, widget.intents) &&
-    identical(oldWidget.handler, widget.handler)) {
+    identical(oldWidget.handler, widget.handler) &&
+    identical(oldWidget.context, widget.context)) {
   return;
 }
 _effect?.dispose();
@@ -114,6 +116,10 @@ final intent = widget.intents.value;
 if (intent == null) {
   return;
 }
+if (intent == _lastIntent) {
+  return;
+}
+_lastIntent = intent;
 unawaited(
   widget.bus
       .run(
@@ -122,7 +128,20 @@ unawaited(
         handler: widget.handler,
       )
       .then((result) {
+        if (!mounted) {
+          return;
+        }
         widget.onRun?.call(result);
+      })
+      .catchError((Object error, StackTrace stackTrace) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stackTrace,
+            library: 'zuraffa_flutter',
+            context: ErrorDescription('while running a reaction'),
+          ),
+        );
       }),
 );
 '''),

@@ -25,5 +25,27 @@ void main() {
         ),
       );
     });
+
+    test('the emitted listener checks mounted before calling onRun', () {
+      final source = emit('ZfaReactionListener');
+      expect(source.indexOf('if (!mounted)'), greaterThanOrEqualTo(0));
+    });
+
+    test('the emitted listener reports async errors', () {
+      final source = emit('ZfaReactionListener');
+      expect(source, contains('FlutterError.reportError'));
+      expect(source, contains('catchError'));
+    });
+
+    test('the emitted listener compares the context on rebuild', () {
+      final source = emit('ZfaReactionListener');
+      expect(source, contains('identical(oldWidget.context, widget.context)'));
+    });
+
+    test('the emitted listener skips an unchanged intent', () {
+      final source = emit('ZfaReactionListener');
+      expect(source, contains('_lastIntent'));
+      expect(source, contains('if (intent == _lastIntent)'));
+    });
   });
 }

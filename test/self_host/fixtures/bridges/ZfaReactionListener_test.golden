@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zuraffa_flutter/zuraffa_flutter.dart';
 
@@ -5,5 +8,110 @@ void main() {
   test('ZfaReactionListener is exported from the zuraffa_flutter barrel', () {
     const Type bridge = ZfaReactionListener;
     expect(bridge, isNotNull);
+  });
+  testWidgets('ZfaReactionListener skips onRun after unmount', (tester) async {
+    final bus = ZfaReactionBus();
+    final intents = ZfaSignal<Object?>(Object(), null);
+    final pending = Completer<Result<Object?, AppFailure>>();
+    final reported = <Result<ZfaReactionRun, AppFailure>>[];
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: ZfaReactionListener(
+          bus: bus,
+          intents: intents,
+          handler: (intent, context) => pending.future,
+          onRun: reported.add,
+          child: const SizedBox.shrink(),
+        ),
+      ),
+    );
+    intents.value = 'dispatch';
+    await tester.pumpWidget(const SizedBox.shrink());
+    pending.complete(const Result<Object?, AppFailure>.ok(null));
+    await tester.pump();
+    expect(reported, isEmpty);
+  });
+
+  testWidgets('ZfaReactionListener reports a throwing onRun', (tester) async {
+    final bus = ZfaReactionBus();
+    final intents = ZfaSignal<Object?>(Object(), null);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: ZfaReactionListener(
+          bus: bus,
+          intents: intents,
+          handler: (intent, context) async =>
+              const Result<Object?, AppFailure>.ok(null),
+          onRun: (result) => throw StateError('onRun boom'),
+          child: const SizedBox.shrink(),
+        ),
+      ),
+    );
+    intents.value = 'dispatch';
+    await tester.pump();
+    expect(tester.takeException(), isA<StateError>());
+  });
+
+  testWidgets('ZfaReactionListener does not re-fire an unchanged intent', (
+    tester,
+  ) async {
+    final bus = ZfaReactionBus();
+    final intents = ZfaSignal<Object?>(Object(), null);
+    var runs = 0;
+    Widget app() => Directionality(
+      textDirection: TextDirection.ltr,
+      child: ZfaReactionListener(
+        bus: bus,
+        intents: intents,
+        handler: (intent, context) async {
+          runs++;
+          return const Result<Object?, AppFailure>.ok(null);
+        },
+        child: const SizedBox.shrink(),
+      ),
+    );
+    await tester.pumpWidget(app());
+    intents.value = 'dispatch';
+    await tester.pump();
+    expect(runs, 1);
+    await tester.pumpWidget(app());
+    await tester.pump();
+    expect(runs, 1);
+  });
+
+  testWidgets('ZfaReactionListener uses an updated context', (tester) async {
+    final bus = ZfaReactionBus();
+    final intents = ZfaSignal<Object?>(Object(), null);
+    final seen = <ZfaContext>[];
+    final first = ZfaContext.root();
+    final second = ZfaContext.root();
+    Future<Result<Object?, AppFailure>> handler(
+      Object? intent,
+      ZfaContext context,
+    ) async {
+      seen.add(context);
+      return const Result<Object?, AppFailure>.ok(null);
+    }
+
+    Widget app(ZfaContext context) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: ZfaReactionListener(
+        bus: bus,
+        intents: intents,
+        handler: handler,
+        context: context,
+        child: const SizedBox.shrink(),
+      ),
+    );
+    await tester.pumpWidget(app(first));
+    intents.value = 'one';
+    await tester.pump();
+    expect(seen.single, same(first));
+    await tester.pumpWidget(app(second));
+    intents.value = 'two';
+    await tester.pump();
+    expect(seen.last, same(second));
   });
 }
