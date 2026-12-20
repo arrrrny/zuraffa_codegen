@@ -98,8 +98,13 @@ void main() {
         );
         expect(
           content,
-          contains('_context.cancellation.onCancel.whenComplete(finish)'),
+          contains('_context.cancellation.addCancelListener('),
           reason: '$transport patches must close when the context cancels',
+        );
+        expect(
+          content,
+          contains('detach?.call();'),
+          reason: '$transport must detach its cancellation listener',
         );
         expect(
           content,
@@ -235,10 +240,14 @@ final class IsolateZfaLinkAdapter<T> implements core.ZfaLink<T> {
     late final StreamSubscription<ZorphyPatch<T>> subscription;
     late final StreamController<ZorphyPatch<T>> controller;
     void Function()? release;
+    void Function()? detachCancelListener;
     void finish() {
       final current = release;
       release = null;
       current?.call();
+      final detach = detachCancelListener;
+      detachCancelListener = null;
+      detach?.call();
     }
 
     controller = StreamController<ZorphyPatch<T>>(
@@ -258,7 +267,11 @@ final class IsolateZfaLinkAdapter<T> implements core.ZfaLink<T> {
           onError: controller.addError,
           onDone: finish,
         );
-        unawaited(_context.cancellation.onCancel.whenComplete(finish));
+        // The kernel exposes no public detachable cancellation registration
+        // yet (`addCancelListener` is `@internal`); without it a short-lived
+        // link would leave a callback on the long-lived context token.
+        // ignore: invalid_use_of_internal_member
+        detachCancelListener = _context.cancellation.addCancelListener(finish);
       },
       onPause: () => subscription.pause(),
       onResume: () => subscription.resume(),
@@ -321,10 +334,14 @@ final class SocketZfaLinkAdapter<T> implements core.ZfaLink<T> {
     late final StreamSubscription<ZorphyPatch<T>> subscription;
     late final StreamController<ZorphyPatch<T>> controller;
     void Function()? release;
+    void Function()? detachCancelListener;
     void finish() {
       final current = release;
       release = null;
       current?.call();
+      final detach = detachCancelListener;
+      detachCancelListener = null;
+      detach?.call();
     }
 
     controller = StreamController<ZorphyPatch<T>>(
@@ -344,7 +361,11 @@ final class SocketZfaLinkAdapter<T> implements core.ZfaLink<T> {
           onError: controller.addError,
           onDone: finish,
         );
-        unawaited(_context.cancellation.onCancel.whenComplete(finish));
+        // The kernel exposes no public detachable cancellation registration
+        // yet (`addCancelListener` is `@internal`); without it a short-lived
+        // link would leave a callback on the long-lived context token.
+        // ignore: invalid_use_of_internal_member
+        detachCancelListener = _context.cancellation.addCancelListener(finish);
       },
       onPause: () => subscription.pause(),
       onResume: () => subscription.resume(),

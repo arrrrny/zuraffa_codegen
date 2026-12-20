@@ -229,6 +229,19 @@ void main() {
     },
   );
 
+  test('every mechanism marks disposal started before its first await', () {
+    for (final mechanism in PersistenceMechanism.values) {
+      final body = factory.disposeMethod(mechanism).body.toString();
+      expect(
+        body,
+        startsWith('_disposed = true;'),
+        reason:
+            '$mechanism: a query stream obtained but not yet listened must '
+            'not attach during disposal and survive it',
+      );
+    }
+  });
+
   test('the emitted dispose documents its timeout (issue #1197)', () {
     final durableDocs = factory
         .disposeMethod(PersistenceMechanism.fileWal)

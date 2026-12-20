@@ -93,9 +93,19 @@ return null;
           required: [_param('policy', _zfa('ZfaAppVersionPolicy'))],
           body: Code(r'''
 file.parent.createSync(recursive: true);
-final temp = File('${file.path}.$pid-${_tempSeq++}.tmp');
+final temp = File('${file.parent.path}/.zfa-$pid-${_tempSeq++}.tmp');
+try {
 temp.writeAsStringSync(jsonEncode(policy.toWire()));
-temp.renameSync(file.path);'''),
+temp.renameSync(file.path);
+} finally {
+if (temp.existsSync()) {
+try {
+temp.deleteSync();
+} on FileSystemException {
+// Cleanup is best effort: never mask the write/rename failure.
+}
+}
+}'''),
         ),
       ],
     ),
@@ -187,9 +197,19 @@ total += bytes;
 }
 final content = kept.reversed.join('\n');
 file.parent.createSync(recursive: true);
-final temp = File('${file.path}.$pid-${_tempSeq++}.tmp');
+final temp = File('${file.parent.path}/.zfa-$pid-${_tempSeq++}.tmp');
+try {
 temp.writeAsStringSync(content.isEmpty ? '' : '$content\n');
-temp.renameSync(file.path);'''),
+temp.renameSync(file.path);
+} finally {
+if (temp.existsSync()) {
+try {
+temp.deleteSync();
+} on FileSystemException {
+// Cleanup is best effort: never mask the write/rename failure.
+}
+}
+}'''),
         ),
         _method(
           'clear',

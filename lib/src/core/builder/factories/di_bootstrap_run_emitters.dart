@@ -127,6 +127,11 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       // every adapter hydrated before the failure, exactly like the module
       // teardown, and a list declared inside the `try` is out of its scope.
       'final hydratedAdapters = <ZfaStoreAdapter>[];',
+      // Declared beside `hydratedAdapters` for the same reason: a runner the
+      // `try` constructed must be disposed by the outer failure catch, and a
+      // local declared inside the `try` is out of its scope (zuraffa#2540
+      // finding 3).
+      'ZfaTaskRunner? taskRunnerForTeardown;',
       'try {',
       ..._runtimeWiringStatements(),
       ..._durableUseCaseStatements(spec),
@@ -377,6 +382,7 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '    ),',
       '  );',
       '} on Object catch (error, stackTrace) {',
+      '  taskRunnerForTeardown?.dispose();',
       '  await _teardownModules(startedModules, hydratedAdapters, closeStorage);',
       '  return Err<${spec.className}, AppFailure>(',
       if (hasModuleContract)
@@ -403,7 +409,7 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
     '  final processOwnerId = '
         'ownerId ?? ProcessIdempotencyOwnerProvider().ownerId;',
     '  final taskRegistry = ZfaTaskRegistry();',
-    '  final taskRunner = ZfaTaskRunner(',
+    '  final taskRunner = taskRunnerForTeardown = ZfaTaskRunner(',
     '    storage: taskStorage,',
     '    registry: taskRegistry,',
     '    ownerId: processOwnerId,',

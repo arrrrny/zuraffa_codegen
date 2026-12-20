@@ -44,6 +44,21 @@ void main() {
     expect(body, contains('_endpoint.userInfo.isNotEmpty'));
     expect(body, contains('entry.value.trim().isNotEmpty'));
     expect(body, contains('!_benignHeaders.contains(entry.key.toLowerCase())'));
+    // Finding 8: the eight names the base emitted are restored beside the two
+    // new ones, so a conditional request or trace header never reads as a
+    // credential and rejects a cleartext pull/push before sending.
+    for (final name in <String>[
+      'content-language',
+      'if-match',
+      'if-modified-since',
+      'if-none-match',
+      'pragma',
+      'traceparent',
+      'tracestate',
+      'x-correlation-id',
+    ]) {
+      expect(body, contains("'$name',"), reason: '$name is a benign header');
+    }
     expect(
       body,
       contains('request.followRedirects = !_carriesCredentials(headers);'),

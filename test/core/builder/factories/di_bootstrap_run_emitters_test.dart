@@ -109,7 +109,9 @@ void main() {
         ),
       );
 
-      final runnerStart = source.indexOf('final taskRunner = ZfaTaskRunner(');
+      final runnerStart = source.indexOf(
+        'final taskRunner = taskRunnerForTeardown = ZfaTaskRunner(',
+      );
       expect(runnerStart, isNonNegative);
       final runnerCall = source.substring(
         runnerStart,

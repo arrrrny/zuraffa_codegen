@@ -48,6 +48,10 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
   /// Strictly idempotent: a second call is a clean no-op, so a runner may call
   /// it before a retry and again from `State.dispose()` without double-stopping
   /// a module or double-closing storage.
+  ///
+  /// An incomplete container drain is PROPAGATED, not swallowed: the storage
+  /// lock stays open because an accepted write may still be running, and the
+  /// container itself stays retryable (zuraffa#2540 finding 3).
   Method _disposeMethod() => Method((m) {
     m
       ..name = 'dispose'
@@ -74,13 +78,21 @@ extension _DiBootstrapRuntimeEmitters on DiBootstrapFactory {
         '    // the container or the storage lock.\n'
         '  }\n'
         '}\n'
+        'Object? containerError;\n'
+        'StackTrace? containerStack;\n'
         'try {\n'
         '  await _container.dispose();\n'
-        '} on Object {\n'
-        '  // Isolated: a failing container must not skip the task runner\n'
-        '  // or the storage lock.\n'
+        '} on Object catch (error, stackTrace) {\n'
+        '  containerError = error;\n'
+        '  containerStack = stackTrace;\n'
         '}\n'
         'taskRunner.dispose();\n'
+        'if (containerError != null) {\n'
+        '  // The container could not drain every adapter: keep the\n'
+        '  // storage lock open for the still-running accepted write and\n'
+        '  // let the caller retry the container.\n'
+        '  Error.throwWithStackTrace(containerError, containerStack!);\n'
+        '}\n'
         'await _closeStorage();',
       );
   });

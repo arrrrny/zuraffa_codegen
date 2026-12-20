@@ -66,6 +66,21 @@ void main() {
     }
   });
 
+  test('the initial window bypasses the in-flight gate', () {
+    final source = factory
+        .watchQueryMethod(PersistenceMechanism.fileWal)
+        .body
+        .toString();
+    // onListen emits the first snapshot directly: a blocked write for an
+    // unrelated key must never suppress it forever (zuraffa#2540 finding 6).
+    expect(source, contains('void emitNow() {'));
+    expect(
+      source,
+      contains('_watches[controller] = detach;\n    emitNow();'),
+      reason: 'onListen emits the first snapshot without the mutation gate',
+    );
+  });
+
   test('watchQuery on a disposed adapter closes instead of attaching', () {
     final persistent = factory
         .watchQueryMethod(PersistenceMechanism.sqlite)
@@ -82,8 +97,10 @@ void main() {
         .toString();
     expect(
       inMemory,
-      contains('if (_changes.isClosed) {'),
-      reason: 'the in-memory adapter has no _disposed flag',
+      contains('if (_disposed || _changes.isClosed) {'),
+      reason:
+          'the in-memory adapter marks disposal before its first await, so a '
+          'stream obtained before dispose must not attach after it',
     );
   });
 }

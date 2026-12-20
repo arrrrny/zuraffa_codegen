@@ -205,9 +205,7 @@ extension CapabilityKeyValueStoreMembers on ClassBuilder {
               '  });\n'
               '  _writes[key] = (_writes[key] ?? 0) + 1;\n'
               '  _revision++;\n'
-              '  if (_cache != null) {\n'
-              '    _cache![key] = value;\n'
-              '  }\n'
+              '  _cacheValue(key, value);\n'
               '  _publish(key, value);\n'
               '  return Result<void, AppFailure>.ok(null);\n'
               '} on Object catch (error, stackTrace) {\n'
@@ -226,6 +224,29 @@ extension CapabilityKeyValueStoreMembers on ClassBuilder {
           ],
           override: false,
           modifier: MethodModifier.async,
+        ),
+        capabilityMethod(
+          '_cacheValue',
+          'if (_cache == null) {\n'
+              '  return;\n'
+              '}\n'
+              'if (value == null || value is String || value is num || value is bool) {\n'
+              '  _cache![key] = value;\n'
+              '} else {\n'
+              '  _cache = null;\n'
+              '}',
+          returnType: 'void',
+          params: [
+            (name: 'key', type: 'String'),
+            (name: 'value', type: 'Object?'),
+          ],
+          override: false,
+          docs: [
+            '/// Caches a written value only when it cannot mutate behind the',
+            '/// cache: a collection or object drops the hydrated cache so the',
+            '/// next read answers the persisted bytes, never the caller\'s',
+            '/// reference.',
+          ],
         ),
         capabilityMethod(
           'watch',

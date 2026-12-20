@@ -390,12 +390,20 @@ void main() {
               r'// Isolated: a transport that fails to close must not skip\s+'
               r'// the container or the storage lock\.\s+'
               r'\}\s+\}\s+'
+              r'Object\? containerError;\s+'
+              r'StackTrace\? containerStack;\s+'
               r'try \{\s+await _container\.dispose\(\);\s+'
-              r'\} on Object \{\s+'
-              r'// Isolated: a failing container must not skip the task runner\s+'
-              r'// or the storage lock\.\s+'
+              r'\} on Object catch \(error, stackTrace\) \{\s+'
+              r'containerError = error;\s+'
+              r'containerStack = stackTrace;\s+'
               r'\}\s+'
               r'taskRunner\.dispose\(\);\s+'
+              r'if \(containerError != null\) \{\s+'
+              r'// The container could not drain every adapter: keep the\s+'
+              r'// storage lock open for the still-running accepted write and\s+'
+              r'// let the caller retry the container\.\s+'
+              r'Error\.throwWithStackTrace\(containerError, containerStack!\);\s+'
+              r'\}\s+'
               r'await _closeStorage\(\);',
             ),
           ),
@@ -559,11 +567,17 @@ final class ZfaContainer {
   }
 
   /// Registers [adapter] as the ONE adapter for its entity type.
+  ///
+  /// An adapter an ancestor scope already holds is borrowed: the
+  /// owning scope disposes it, never this one.
   void registerStoreAdapter<T extends ZorphyEntityBase<Object?>>(
     ZfaStoreAdapter<T> adapter,
   ) {
     final previous = _storeAdapters[adapter.descriptor.typeName];
     if (identical(previous, adapter)) {
+      return;
+    }
+    if (identical(parent?.storeAdapter<T>(adapter.descriptor), adapter)) {
       return;
     }
     _storeAdapters[adapter.descriptor.typeName] = adapter;
@@ -605,7 +619,9 @@ final class ZfaContainer {
 
   /// Releases the resources this scope registered, then clears it.
   ///
-  /// Idempotent, and one failing adapter does not skip the rest. Every
+  /// One failing adapter does not skip the rest, but an incomplete
+  /// drain keeps this scope retryable: the failed adapters stay
+  /// queued and the failures are rethrown as one aggregate. Every
   /// registered adapter is disposed, including one a later
   /// registration replaced, in reverse registration order. An
   /// ancestor scope is untouched.
@@ -613,15 +629,27 @@ final class ZfaContainer {
     if (_disposed) {
       return;
     }
-    _disposed = true;
+    final failed = <ZfaStoreAdapter<ZorphyEntityBase<Object?>>>[];
+    final failures = <Object>[];
     for (final adapter in _storeAdapterDisposals.reversed) {
       try {
         await adapter.dispose();
-      } on Object {
-        // Isolated: one failing adapter must not skip the rest.
+      } on Object catch (error) {
+        failed.add(adapter);
+        failures.add(error);
       }
     }
-    _storeAdapterDisposals.clear();
+    _storeAdapterDisposals
+      ..clear()
+      ..addAll(failed.reversed);
+    if (failures.isNotEmpty) {
+      throw StateError(
+        'ZfaContainer.dispose could not drain ${failures.length} store '
+        'adapter(s); they stay registered for a retry: '
+        "${failures.join('; ')}",
+      );
+    }
+    _disposed = true;
     _storeAdapters.clear();
     _syncOutboxes.clear();
     _services.clear();
@@ -815,11 +843,12 @@ final class ZuraffaBootstrap {
     }
     final startedModules = <ZfaModule>[];
     final hydratedAdapters = <ZfaStoreAdapter>[];
+    ZfaTaskRunner? taskRunnerForTeardown;
     try {
       final processOwnerId =
           ownerId ?? ProcessIdempotencyOwnerProvider().ownerId;
       final taskRegistry = ZfaTaskRegistry();
-      final taskRunner = ZfaTaskRunner(
+      final taskRunner = taskRunnerForTeardown = ZfaTaskRunner(
         storage: taskStorage,
         registry: taskRegistry,
         ownerId: processOwnerId,
@@ -1033,6 +1062,7 @@ final class ZuraffaBootstrap {
         ),
       );
     } on Object catch (error, stackTrace) {
+      taskRunnerForTeardown?.dispose();
       await _teardownModules(startedModules, hydratedAdapters, closeStorage);
       return Err<ZuraffaBootstrap, AppFailure>(
         AppFailure.from(error, stackTrace),
@@ -1242,13 +1272,21 @@ final class ZuraffaBootstrap {
         // the container or the storage lock.
       }
     }
+    Object? containerError;
+    StackTrace? containerStack;
     try {
       await _container.dispose();
-    } on Object {
-      // Isolated: a failing container must not skip the task runner
-      // or the storage lock.
+    } on Object catch (error, stackTrace) {
+      containerError = error;
+      containerStack = stackTrace;
     }
     taskRunner.dispose();
+    if (containerError != null) {
+      // The container could not drain every adapter: keep the
+      // storage lock open for the still-running accepted write and
+      // let the caller retry the container.
+      Error.throwWithStackTrace(containerError, containerStack!);
+    }
     await _closeStorage();
   }
 }
