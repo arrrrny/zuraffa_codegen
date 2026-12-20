@@ -26,6 +26,20 @@ group('ZfaRoutePattern', () {
     );
   });
 
+  test('selects only the parameters its pattern declares', () {
+    expect(
+      ZfaRoutePattern('/org/:id').select(<String, String>{
+        'id': '42',
+        'userId': '7',
+      }),
+      <String, String>{'id': '42'},
+    );
+    expect(
+      ZfaRoutePattern('/org/:id').select(const <String, String>{}),
+      isEmpty,
+    );
+  });
+
   test('folds a custom-scheme authority into the path', () {
     final pattern = ZfaRoutePattern('/product/:id');
     expect(pattern.match('zikzak://product/42'), <String, String>{'id': '42'});

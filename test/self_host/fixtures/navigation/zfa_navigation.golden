@@ -103,6 +103,25 @@ final class ZfaRoutePattern {
     }
     return '/${parts.join('/')}';
   }
+
+  /// The entries of [values] named by this pattern.
+  ///
+  /// A branch reads only the parameters its own pattern declares:
+  /// another route's values never leak into its builder.
+  Map<String, String> select(Map<String, String> values) {
+    final own = <String, String>{};
+    for (final segment in _segments) {
+      if (!segment.startsWith(':')) {
+        continue;
+      }
+      final name = segment.substring(1);
+      final value = values[name];
+      if (value != null) {
+        own[name] = value;
+      }
+    }
+    return own;
+  }
 }
 
 /// One named destination [ZfaRouterDelegate] can build.
@@ -983,7 +1002,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     if (values != null) {
       return _withMatch(owner.location, tab.path, values, from: owner);
     }
-    final own = _ownParameters(pattern, owner.pathParameters);
+    final own = pattern.select(owner.pathParameters);
     final expanded = pattern.expand(own);
     if (expanded == null) {
       // A missing path parameter is never a literal `:name` segment in
@@ -999,28 +1018,6 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
       own,
       from: owner,
     );
-  }
-
-  /// The entries of [values] named by [pattern].
-  ///
-  /// A branch reads only the parameters its own pattern declares:
-  /// another route's values never leak into its builder.
-  Map<String, String> _ownParameters(
-    ZfaRoutePattern pattern,
-    Map<String, String> values,
-  ) {
-    final own = <String, String>{};
-    for (final segment in pattern.path.split('/')) {
-      if (!segment.startsWith(':')) {
-        continue;
-      }
-      final name = segment.substring(1);
-      final value = values[name];
-      if (value != null) {
-        own[name] = value;
-      }
-    }
-    return own;
   }
 
   @override
