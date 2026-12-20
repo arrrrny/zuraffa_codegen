@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Run this repository's GitHub Actions workflows through zuraffa_ci.
+# The full pull_request workflow is budgeted for 150m: verify's 120m job
+# timeout (the >45m coverage suite, #1258) plus the remaining jobs.
+# gate-timeout: 9000
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
