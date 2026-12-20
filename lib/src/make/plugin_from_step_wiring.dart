@@ -121,7 +121,7 @@ ZuraffaCodegenPlugin pluginFromStep(MakeStep step, {String? root}) {
     case 'theme':
       return ThemePlugin(spec: const ThemeSpec());
     case 'tui':
-      return TuiPlugin(screen: TuiScreen(name: _requireTarget(step)));
+      return TuiPlugin(screen: _tuiScreen(step));
     default:
       throw CliUsageException(
         'plugin "${step.plugin}" is not wired for `make` yet',

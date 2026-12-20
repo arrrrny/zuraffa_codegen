@@ -1,13 +1,14 @@
 /// The TUI plugin (ZCG-010 / issue #44).
 ///
 /// Emits a `package:zuraffa_tui` screen class via `code_builder` **without**
-/// importing `nocterm` (or Flutter): the screen is a plain Dart class carrying
-/// its widget contract ids, and the emitted library imports `zuraffa_tui` so
-/// the generated package binds to the TUI runtime at build time. The generator
+/// importing `nocterm` (or Flutter): the screen extends the package's
+/// documented [Screen] base, carries its widget contract ids, and composes
+/// them through the widget library `zuraffa_tui` re-exports. The generator
 /// itself names no `nocterm` symbol (AGENTS.md rules 2, 6).
 library;
 
 import 'package:code_builder/code_builder.dart';
+import 'package:path/path.dart' as p;
 
 import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/shared/naming.dart';
@@ -20,13 +21,26 @@ import '../../core/transaction/file_operation.dart';
 /// One TUI screen the plugin emits.
 class TuiScreen {
   /// Creates a screen named [name] over [widgets] contract ids.
-  const TuiScreen({required this.name, this.widgets = const []});
+  ///
+  /// [outputDir] is the package-relative directory the screen is written to;
+  /// it defaults to [defaultOutputDir].
+  const TuiScreen({
+    required this.name,
+    this.widgets = const [],
+    this.outputDir = defaultOutputDir,
+  });
+
+  /// The directory the screen is written to when the spec names none.
+  static const String defaultOutputDir = 'lib/src/tui';
 
   /// The screen name, e.g. `'Dashboard'`; the class is `<name>Screen`.
   final String name;
 
   /// The widget contract ids the screen composes, e.g. `'label'`.
   final List<String> widgets;
+
+  /// The package-relative directory the screen is written to.
+  final String outputDir;
 }
 
 /// Emits a `zuraffa_tui` screen for one [TuiScreen].
@@ -53,7 +67,8 @@ class TuiPlugin extends ZuraffaCodegenPlugin {
   Set<Capability> get dependsOn => const {};
 
   /// The colocated file the plan writes.
-  String get screenPath => 'lib/src/tui/${snakeCase(screen.name)}_screen.dart';
+  String get screenPath =>
+      p.posix.join(screen.outputDir, '${snakeCase(screen.name)}_screen.dart');
 
   @override
   Future<GenerationPlan> plan(GenerationContext context) async =>
@@ -70,7 +85,39 @@ class TuiPlugin extends ZuraffaCodegenPlugin {
           ..symbol = 'List'
           ..types.add(refer('String')),
       )
-      ..body = literalList(screen.widgets.map(literalString).toList()).code,
+      ..body = literalConstList(screen.widgets.map(literalString).toList())
+          .code,
+  );
+
+  /// The `build` override that renders the composed widgets.
+  ///
+  /// `zuraffa_tui` exports [Screen] but not the `nocterm` context and
+  /// component types its `build` signature names. The override therefore
+  /// widens the parameter to `Object?` (a supertype of the context it is
+  /// called with) and narrows the return to the concrete `Column` widget the
+  /// package re-exports: a valid override that keeps the emitted file
+  /// analyzable with a single `zuraffa_tui` import, and mountable because the
+  /// class extends [Screen].
+  Method buildMethod() => Method(
+    (m) => m
+      ..name = 'build'
+      ..annotations.add(refer('override'))
+      ..returns = refer('Column')
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'context'
+            ..type = refer('Object?'),
+        ),
+      )
+      ..body = refer('Column').call([], {
+        'children': refer('widgets')
+            .call([])
+            .property('map')
+            .call([refer('Text').property('new')])
+            .property('toList')
+            .call([]),
+      }).code,
   );
 
   /// The `<name>Screen` class.
@@ -78,7 +125,26 @@ class TuiPlugin extends ZuraffaCodegenPlugin {
     (b) => b
       ..name = '${screen.name}Screen'
       ..modifier = ClassModifier.final$
-      ..methods.add(widgetsMethod()),
+      ..extend = refer('Screen')
+      ..docs.add(
+        '/// A `zuraffa_tui` screen composing the widget contract ids.',
+      )
+      ..constructors.add(
+        Constructor(
+          (c) => c
+            ..constant = true
+            ..optionalParameters.add(
+              Parameter(
+                (p) => p
+                  ..name = 'key'
+                  ..named = true
+                  ..toSuper = true,
+              ),
+            ),
+        ),
+      )
+      ..methods.add(widgetsMethod())
+      ..methods.add(buildMethod()),
   );
 
   /// Emits the screen as a standalone compilation unit.
