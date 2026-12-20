@@ -92,7 +92,9 @@ void main() {
       expect(source, contains('_states.addError(error, stackTrace);'));
       expect(
         source,
-        contains('_currentTab = _tabIndexFor(redirectedState) ?? index;'),
+        contains('_currentTab = _tabIndexFor(redirectedState) ?? _currentTab;'),
+        reason:
+            'a tab guard that leaves the shell keeps the current tab (#1306)',
       );
       expect(
         source,

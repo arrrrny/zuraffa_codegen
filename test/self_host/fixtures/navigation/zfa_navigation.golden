@@ -420,12 +420,12 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     if (_disposed) {
       return;
     }
+    final generation = ++_navigationGeneration;
     final ready = isReady;
     if (ready != null && !ready()) {
       _commit(_resolve(_deepLinks.park(configuration)).state);
       return;
     }
-    final generation = ++_navigationGeneration;
     try {
       final redirected = await _redirect(configuration, context);
       if (_disposed || generation != _navigationGeneration) {
@@ -826,10 +826,16 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
         if (fallback == null || current.location == fallback) {
           return Result<ZfaRouteState, AppFailure>.ok(current);
         }
-        return Result<ZfaRouteState, AppFailure>.ok(_resolve(fallback).state);
+        current = _resolve(fallback).state;
+        continue;
       }
       final redirect = match.redirect;
       if (redirect == null) {
+        return Result<ZfaRouteState, AppFailure>.ok(match.state);
+      }
+      final next = await redirect(match.state, callContext);
+      callContext.throwIfCancelled();
+      if (next == null) {
         return Result<ZfaRouteState, AppFailure>.ok(match.state);
       }
       if (hops >= _maxRedirectHops) {
@@ -842,11 +848,6 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
         );
       }
       hops++;
-      final next = await redirect(match.state, callContext);
-      callContext.throwIfCancelled();
-      if (next == null) {
-        return Result<ZfaRouteState, AppFailure>.ok(match.state);
-      }
       if (!visited.add(next)) {
         return Result<ZfaRouteState, AppFailure>.err(
           AppFailure.unexpected(message: 'redirect cycle detected at $next'),
@@ -972,7 +973,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
         }
         return;
       }
-      _currentTab = _tabIndexFor(redirectedState) ?? index;
+      _currentTab = _tabIndexFor(redirectedState) ?? _currentTab;
       _stack[_stack.length - 1] = _StackEntry(_stack.last.id, redirectedState);
       _notify();
     } on Object catch (error, stackTrace) {

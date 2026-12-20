@@ -436,7 +436,7 @@ List<Method> tabShellMethods() => <Method>[
       '    }\n'
       '    return;\n'
       '  }\n'
-      '  _currentTab = _tabIndexFor(redirectedState) ?? index;\n'
+      '  _currentTab = _tabIndexFor(redirectedState) ?? _currentTab;\n'
       '  _stack[_stack.length - 1] = _StackEntry(_stack.last.id, redirectedState);\n'
       '  _notify();\n'
       '} on Object catch (error, stackTrace) {\n'

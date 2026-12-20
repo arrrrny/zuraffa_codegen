@@ -209,6 +209,36 @@ const String navigationTestRoutingSupportBody = '''
     expect(delegate.currentState.location, '/c');
   });
 
+  test('a guarded notFoundPath runs its guard', () async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      notFoundPath: '/not-found',
+      destinations: <ZfaDestination>[
+        home(),
+        ZfaDestination(
+          name: 'notFound',
+          path: '/not-found',
+          redirect: (state, context) async => '/login',
+          builder: (state) => const Text('not found'),
+        ),
+        ZfaDestination(
+          name: 'login',
+          path: '/login',
+          builder: (state) => const Text('login'),
+        ),
+      ],
+    );
+    addTearDown(delegate.dispose);
+    await delegate.setNewRoutePath(
+      const ZfaRouteState(
+        location: '/missing',
+        path: '/missing',
+        matchedLocation: '/missing',
+      ),
+    );
+    expect(delegate.currentState.location, '/login');
+  });
+
   test('a redirect loop answers a typed cycle failure', () async {
     final delegate = ZfaRouterDelegate(
       context: ZfaContext.root(),
