@@ -160,14 +160,14 @@ extension XrayIntentOutcomeJson on XrayIntentOutcome {
 /// Dart VM service (ZCG-012, #63).
 final class XrayVmBridge {
   /// A bridge over [connection], matching the probe library by
-  /// [kXraySeamLibrarySuffix].
+  /// [seamLibrarySuffix] (defaults to [kXraySeamLibrarySuffix]).
   XrayVmBridge({
     required this.connection,
-    this._seamLibrarySuffix = kXraySeamLibrarySuffix,
-  });
+    String seamLibrarySuffix = kXraySeamLibrarySuffix,
+  }) : _seamSuffix = seamLibrarySuffix;
 
   final XrayVmConnection connection;
-  final String _seamLibrarySuffix;
+  final String _seamSuffix;
 
   /// Releases the VM connection this bridge asks. Call it when the server
   /// that owns the bridge shuts down, so the socket does not outlive the
@@ -316,7 +316,7 @@ final class XrayVmBridge {
       'no X-Ray seam library could answer $probe: ${refusals.join('; ')}',
       fixHint:
           'expose $probe as a top-level function in the library ending '
-          '"$_seamLibrarySuffix" and run the app in a debug/JIT VM that '
+          '"$_seamSuffix" and run the app in a debug/JIT VM that '
           'serves the VM service protocol',
     );
   }
@@ -325,14 +325,12 @@ final class XrayVmBridge {
   Future<List<XrayVmLibrary>> _seamLibraries() async {
     final all = await connection.libraries();
     final seam =
-        all
-            .where((library) => library.uri.endsWith(_seamLibrarySuffix))
-            .toList()
+        all.where((library) => library.uri.endsWith(_seamSuffix)).toList()
           ..sort((a, b) => a.uri.compareTo(b.uri));
     if (seam.isEmpty) {
       throw ZfaMisuseError(
         'the running app carries no X-Ray probe library (a library ending '
-        '"$_seamLibrarySuffix") among ${all.length} loaded libraries',
+        '"$_seamSuffix") among ${all.length} loaded libraries',
         fixHint:
             'run the app with the v8 X-Ray probe enabled — the generated '
             'zfa_xray library exposing $kXrayQueryStoreProbe and '
