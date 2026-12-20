@@ -79,9 +79,11 @@ String? _profileMutation(String profile) {
 
 /// The aggregate tally a sweep prints, e.g.
 /// `mutants: 3 (2 killed, 0 excluded by proof, 1 survived)`. It summarizes
-/// mutant rows, so it is never a mutant itself.
+/// mutant rows, so it is never a mutant itself. The counts may appear in
+/// either order (`1 survived, 1 killed`), so each is matched by lookahead
+/// instead of by position.
 final _mutationSummary = RegExp(
-  r'mutants?:\s*\d+\s*\([^)]*\bkilled\b[^)]*\bsurvived\b[^)]*\)',
+  r'mutants?:\s*\d+\s*\((?=[^)]*\bkilled\b)(?=[^)]*\bsurvived\b)[^)]*\)',
   caseSensitive: false,
 );
 
@@ -106,9 +108,10 @@ final _mutationSummary = RegExp(
     final killed = RegExp(r'(\d+)\s+killed').firstMatch(out);
     final survived = RegExp(r'(\d+)\s+survived').firstMatch(out);
     if (killed == null && survived == null) return (const [], false);
+    final survivedCount = int.tryParse(survived?.group(1) ?? '');
     // A sweep that measured zero mutants has no survivor: the aggregate
     // summary line itself carries the word "survived".
-    if (int.tryParse(survived?.group(1) ?? '') == 0) return (const [], true);
+    if (survivedCount == 0) return (const [], true);
     final rows = <Mutant>[];
     for (final m in RegExp(
       r'^.*(?:survived|SURVIVED).*$',
@@ -119,6 +122,16 @@ final _mutationSummary = RegExp(
       if (line.isEmpty || _mutationSummary.hasMatch(line)) continue;
       rows.add((
         mutant: line,
+        behavior: 'unmapped',
+        survived: true,
+        judgment: 'needs triage',
+      ));
+    }
+    // A tally-only output names survivors without any per-mutant line; keep
+    // one row derived from the tally so the survivor is never dropped.
+    if (rows.isEmpty && (survivedCount ?? 0) > 0) {
+      rows.add((
+        mutant: 'mutation summary reports $survivedCount survived mutant(s)',
         behavior: 'unmapped',
         survived: true,
         judgment: 'needs triage',

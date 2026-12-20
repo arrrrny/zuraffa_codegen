@@ -215,6 +215,57 @@ void main() {
     expect(report, isNot(contains('| mutants: 2')));
   });
 
+  test('a tally-only sweep with survivors keeps a row derived from the '
+      'tally', () {
+    final fake = _mutationFake(
+      'mutants: 2 (1 killed, 0 excluded by proof, 1 survived)\n'
+      'mutation_gate: FAIL\n',
+    );
+
+    final r = runAudit(
+      repoRoot: ws.path,
+      featureDir: featureDir,
+      modifiers: (quick: false, deep: false, branch: false, noTasks: false),
+      verifiedAtOverride: 'deadbeef',
+      writeReport: true,
+      writeTasks: false,
+      processManager: fake,
+    );
+
+    expect(r.mutationMeasured, isTrue);
+    expect(r.mutants, hasLength(1));
+    expect(r.mutants.single.mutant, contains('1 survived mutant(s)'));
+    expect(r.mutants.single.survived, isTrue);
+    expect(
+      r.findings.where((f) => f.text.startsWith('surviving mutant')),
+      isNotEmpty,
+    );
+    final report = File(p.join(featureDir, 'tdd/verification.md'))
+        .readAsStringSync();
+    expect(report, contains('mutants_survived: 1'));
+  });
+
+  test('the tally is filtered whichever order its counts are printed in', () {
+    final fake = _mutationFake(
+      'mutants: 2 (1 survived, 1 killed)\n'
+      'survived  lib/a.dart:10:5 [BinaryOperator] replaced >= with >\n',
+    );
+
+    final r = runAudit(
+      repoRoot: ws.path,
+      featureDir: featureDir,
+      modifiers: (quick: false, deep: false, branch: false, noTasks: false),
+      verifiedAtOverride: 'deadbeef',
+      writeReport: false,
+      writeTasks: false,
+      processManager: fake,
+    );
+
+    expect(r.mutants, hasLength(1));
+    expect(r.mutants.single.mutant, contains('replaced >= with >'));
+    expect(r.mutants.single.mutant, isNot(contains('mutants: 2')));
+  });
+
   test('dartTestAsserts treats a non-Dart artifact as evidence-less, never '
       'a crash', () {
     expect(dartTestAsserts('#!/bin/sh\nexit 0\n'), isFalse);
