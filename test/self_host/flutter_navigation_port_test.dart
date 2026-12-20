@@ -56,7 +56,13 @@ void main() {
         source,
         contains('_stack.removeRange(existing + 1, _stack.length);'),
       );
-      expect(source, contains('_stack[existing] = redirectedState;'));
+      expect(
+        source,
+        contains(
+          '_stack[existing] = _StackEntry('
+          '_stack[existing].id, redirectedState);',
+        ),
+      );
     });
 
     test('a missing path parameter answers a typed failure', () {
@@ -82,7 +88,7 @@ void main() {
       final source = emit();
       expect(
         source,
-        contains('unawaited(_selectTabGuarded(destination, clamped));'),
+        contains('unawaited(_selectTabGuarded(destination, clamped, serial));'),
       );
     });
 
@@ -109,10 +115,6 @@ void main() {
       expect(source, contains('redirected.fold('));
       expect(source, contains('state.copyWith('));
       expect(source, contains('ingress: configuration.ingress,'));
-      expect(
-        source,
-        isNot(contains('_commit(await _redirect(configuration));')),
-      );
       expect(source, contains('final state = _stateFor('));
       expect(
         source,
@@ -120,7 +122,10 @@ void main() {
       );
       expect(
         source,
-        isNot(contains('_commit(await _redirect(_resolve(uri.toString())));')),
+        contains(
+          'final redirected = await '
+          '_redirect(_resolve(location).state, context);',
+        ),
       );
       final guarded = RegExp(r'if \(_disposed\) \{\n\s+return')
           .allMatches(source)
@@ -144,13 +149,24 @@ void main() {
       expect(source, contains('redirect cycle detected at'));
       expect(source, contains('if (hops >= _maxRedirectHops) {'));
       expect(source, contains('redirect hop limit of'));
+      expect(source, contains('_resolve(fallback).state'));
+      expect(source, contains('current = _resolve(next).state;'));
+    });
+
+    test('an unchanged commit is a no-op', () {
+      final source = emit();
+      expect(source, contains('if (state == _stack.last.state) {'));
+      expect(source, contains('_stack[_stack.length - 1] = _StackEntry('));
     });
 
     test('replays every parked link and parks a deep link until ready', () {
       final source = emit();
       expect(source, contains('while (!_disposed) {'));
       expect(source, contains('await setNewRoutePath(next);'));
-      expect(source, contains('_commit(_resolve(_deepLinks.park(parked)));'));
+      expect(
+        source,
+        contains('_commit(_resolve(_deepLinks.park(parked)).state);'),
+      );
     });
 
     test('a deep link keeps its ingress and source URI', () {

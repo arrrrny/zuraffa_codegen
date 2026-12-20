@@ -33,7 +33,11 @@ Class _tabShellNavigatorClass() {
               navNamedToThis('tabs'),
               navNamedToThis('currentIndex'),
               navNamedToThis('state'),
-              navNamedToThis('branchStates'),
+              navNamedDefault(
+                'branchStates',
+                navType('List', [refer('ZfaRouteState')]),
+                const Code('const <ZfaRouteState>[]'),
+              ),
               navNamedToThis('navigatorKeys'),
               navNamedToThis('onTabSelected', required: false),
               navNamedDefault(
@@ -67,6 +71,9 @@ Class _tabShellNavigatorClass() {
             '/// The resolved state of each tab branch, in [tabs] order: a',
             '/// branch builds from its own match, never from the shell\'s',
             '/// current location.',
+            '///',
+            '/// Defaults to empty: a caller with no resolved branches',
+            '/// builds every tab from [state].',
           ],
         ),
         navField(
@@ -229,6 +236,12 @@ Class _routeInformationProviderClass() => Class(
         override: true,
         body: const Code('_value.value = routeInformation;'),
       ),
+      navMethod(
+        'dispose',
+        returns: refer('void'),
+        body: const Code('_value.dispose();'),
+        docs: ['/// Releases the wrapped value notifier.'],
+      ),
     ]),
 );
 
@@ -284,7 +297,25 @@ Class _appRouterClass() => Class(
         navType('RouterConfig', [refer('ZfaRouteState')]),
         docs: ['/// The bundle in the shape `MaterialApp.router` consumes.'],
       ),
-    ]),
+    ])
+    ..methods.add(
+      navMethod(
+        'dispose',
+        returns: refer('void'),
+        body: const Code(
+          'final provider = routerConfig.routeInformationProvider;\n'
+          'if (provider is ZfaRouteInformationProvider) {\n'
+          '  provider.dispose();\n'
+          '}',
+        ),
+        docs: [
+          '/// Releases the route-information provider this bundle owns.',
+          '///',
+          '/// The delegate is the caller\'s: it is passed in, so the caller',
+          '/// disposes it.',
+        ],
+      ),
+    ),
 );
 
 /// The root test suite covering the navigation engine.

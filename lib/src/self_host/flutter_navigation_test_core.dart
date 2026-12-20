@@ -661,4 +661,37 @@ group('ZfaRouterDelegate', () {
     await tester.pump();
     expect(delegate.currentState.location, '/products/7');
   });
+
+  test('disposal closes the state stream and is idempotent', () async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      destinations: <ZfaDestination>[home()],
+    );
+    final states = delegate.stateStream;
+    await delegate.dispose();
+    await delegate.dispose();
+    await expectLater(states, emitsDone);
+  });
+
+  test('the route-information provider disposes its value', () {
+    final provider = ZfaRouteInformationProvider(initialLocation: '/');
+    provider.dispose();
+    expect(() => provider.addListener(() {}), throwsFlutterError);
+  });
+
+  test('the app router disposes the provider it owns', () {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      destinations: <ZfaDestination>[home()],
+    );
+    addTearDown(delegate.dispose);
+    final router = ZfaAppRouter(
+      routerDelegate: delegate,
+      routeInformationParser: const ZfaRouteInformationParser(),
+      navigationPort: delegate,
+    );
+    final provider = router.routerConfig.routeInformationProvider!;
+    router.dispose();
+    expect(() => provider.addListener(() {}), throwsFlutterError);
+  });
 ''';

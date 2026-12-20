@@ -28,14 +28,12 @@ List<Method> navigationPortSupportMethods() {
       body: const Code(
         'for (final destination in _destinations) {\n'
         '  if (destination.name == name) {\n'
-        '    return _NamedMatch(ZfaRoutePattern(destination.path), null);\n'
+        '    return _NamedMatch(_destinationPatterns[destination]!, null);\n'
         '  }\n'
         '  for (var index = 0; index < destination.tabs.length; index++) {\n'
-        '    if (destination.tabs[index].name == name) {\n'
-        '      return _NamedMatch(\n'
-        '        ZfaRoutePattern(destination.tabs[index].path),\n'
-        '        index,\n'
-        '      );\n'
+        '    final tab = destination.tabs[index];\n'
+        '    if (tab.name == name) {\n'
+        '      return _NamedMatch(_tabPatterns[tab]!, index);\n'
         '    }\n'
         '  }\n'
         '}\n'
@@ -51,11 +49,11 @@ List<Method> navigationPortSupportMethods() {
         '  if (!destination.isTabShell) {\n'
         '    continue;\n'
         '  }\n'
-        '  if (ZfaRoutePattern(destination.path).match(state.location) != null) {\n'
+        '  if (_destinationPatterns[destination]!.match(state.location) != null) {\n'
         '    return destination;\n'
         '  }\n'
         '  for (final tab in destination.tabs) {\n'
-        '    if (ZfaRoutePattern(tab.path).match(state.location) != null) {\n'
+        '    if (_tabPatterns[tab]!.match(state.location) != null) {\n'
         '      return destination;\n'
         '    }\n'
         '  }\n'
@@ -69,11 +67,11 @@ List<Method> navigationPortSupportMethods() {
       required: [navParam('state', refer('ZfaRouteState'))],
       body: const Code(
         'for (final destination in _destinations) {\n'
-        '  if (ZfaRoutePattern(destination.path).match(state.location) != null) {\n'
+        '  if (_destinationPatterns[destination]!.match(state.location) != null) {\n'
         '    return destination;\n'
         '  }\n'
         '  for (final tab in destination.tabs) {\n'
-        '    if (ZfaRoutePattern(tab.path).match(state.location) != null) {\n'
+        '    if (_tabPatterns[tab]!.match(state.location) != null) {\n'
         '      return destination;\n'
         '    }\n'
         '  }\n'
@@ -95,18 +93,29 @@ List<Method> navigationPortSupportMethods() {
     ),
     navMethod(
       '_resolve',
-      returns: refer('ZfaRouteState'),
+      returns: refer('_ResolvedMatch'),
       required: [navParam('location', refer('String'))],
       body: const Code(
         'final match = _match(location);\n'
         'if (match != null) {\n'
-        '  return match.state;\n'
+        '  return match;\n'
         '}\n'
         'final state = _stateFor(location);\n'
         'if (state == null) {\n'
-        "  return ZfaRouteState(location: location, path: '', matchedLocation: '');\n"
+        '  return _ResolvedMatch(\n'
+        "    ZfaRouteState(location: location, path: '', matchedLocation: ''),\n"
+        '    null,\n'
+        '    null,\n'
+        '  );\n'
         '}\n'
-        'return state;',
+        'return _ResolvedMatch(\n'
+        '  state.copyWith(\n'
+        '    path: _uriPath(Uri.parse(location)),\n'
+        '    matchedLocation: _uriPath(Uri.parse(location)),\n'
+        '  ),\n'
+        '  null,\n'
+        '  null,\n'
+        ');',
       ),
     ),
     navMethod(
@@ -137,7 +146,9 @@ List<Method> navigationPortSupportMethods() {
         '    if (fallback == null || current.location == fallback) {\n'
         '      return Result<ZfaRouteState, AppFailure>.ok(current);\n'
         '    }\n'
-        '    return Result<ZfaRouteState, AppFailure>.ok(_resolve(fallback));\n'
+        '    return Result<ZfaRouteState, AppFailure>.ok(\n'
+        '      _resolve(fallback).state,\n'
+        '    );\n'
         '  }\n'
         '  final redirect = match.redirect;\n'
         '  if (redirect == null) {\n'
@@ -164,7 +175,7 @@ List<Method> navigationPortSupportMethods() {
         '      ),\n'
         '    );\n'
         '  }\n'
-        '  current = _resolve(next);\n'
+        '  current = _resolve(next).state;\n'
         '}',
       ),
     ),
@@ -174,21 +185,22 @@ List<Method> navigationPortSupportMethods() {
       required: [navParam('location', refer('String'))],
       body: const Code(
         'for (final destination in _destinations) {\n'
-        '  final values = ZfaRoutePattern(destination.path).match(location);\n'
+        '  final values = _destinationPatterns[destination]!.match(location);\n'
         '  if (values != null) {\n'
         '    return _ResolvedMatch(\n'
         '      _withMatch(location, destination.path, values),\n'
         '      destination.redirect,\n'
+        '      null,\n'
         '    );\n'
         '  }\n'
         '  for (var index = 0; index < destination.tabs.length; index++) {\n'
         '    final tab = destination.tabs[index];\n'
-        '    final tabValues = ZfaRoutePattern(tab.path).match(location);\n'
+        '    final tabValues = _tabPatterns[tab]!.match(location);\n'
         '    if (tabValues != null) {\n'
-        '      _currentTab = index;\n'
         '      return _ResolvedMatch(\n'
         '        _withMatch(location, tab.path, tabValues),\n'
         '        tab.redirect ?? destination.redirect,\n'
+        '        index,\n'
         '      );\n'
         '    }\n'
         '  }\n'
@@ -203,6 +215,14 @@ List<Method> navigationPortSupportMethods() {
         navParam('location', refer('String')),
         navParam('path', refer('String')),
         navParam('values', pathParameters),
+      ],
+      named: [
+        Parameter(
+          (p) => p
+            ..name = 'from'
+            ..named = true
+            ..type = navNullable(refer('ZfaRouteState')),
+        ),
       ],
       body: Block.of([
         declareFinal('uri')
@@ -220,6 +240,10 @@ List<Method> navigationPortSupportMethods() {
               'matchedLocation': refer('_uriPath').call([refer('uri')]),
               'pathParameters': refer('values'),
               'queryParameters': refer('uri').property('queryParameters'),
+              'ingress': refer('from')
+                  .nullSafeProperty('ingress')
+                  .ifNullThen(refer('ZfaRouteIngress').property('navigation')),
+              'sourceUri': refer('from').nullSafeProperty('sourceUri'),
             })
             .returned
             .statement,
@@ -230,12 +254,23 @@ List<Method> navigationPortSupportMethods() {
       returns: refer('void'),
       required: [navParam('state', refer('ZfaRouteState'))],
       body: Block.of([
-        refer('_stack')
-            .index(
-              refer('_stack').property('length').operatorSubtract(literal(1)),
+        const Code(
+          '// A commit that changes nothing would still replace the entry\n'
+          '// and notify, invalidating every pending guard await.\n'
+          'if (state == _stack.last.state) {\n'
+          '  return;\n'
+          '}',
+        ),
+        refer('_currentTab')
+            .assign(
+              refer('_tabIndexFor')
+                  .call([refer('state')])
+                  .ifNullThen(refer('_currentTab')),
             )
-            .assign(refer('state'))
             .statement,
+        const Code(
+          '_stack[_stack.length - 1] = _StackEntry(_stack.last.id, state);',
+        ),
         refer('_notify').call([]).statement,
       ]),
     ),
@@ -247,6 +282,8 @@ List<Method> navigationPortSupportMethods() {
         'if (_disposed) {\n'
         '  return;\n'
         '}\n'
+        '// A later tap supersedes an earlier pending guard.\n'
+        'final serial = ++_selectionSerial;\n'
         'final destination = _destinationFor(currentState);\n'
         'if (destination == null || !destination.isTabShell) {\n'
         '  return;\n'
@@ -255,7 +292,7 @@ List<Method> navigationPortSupportMethods() {
         'if (clamped == _currentTab) {\n'
         '  return;\n'
         '}\n'
-        'unawaited(_selectTabGuarded(destination, clamped));',
+        'unawaited(_selectTabGuarded(destination, clamped, serial));',
       ),
     ),
     navMethod(
