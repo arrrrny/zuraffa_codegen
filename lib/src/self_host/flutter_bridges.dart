@@ -35,6 +35,7 @@ import 'package:zuraffa_codegen/src/self_host/manifest_reader.dart';
 part 'flutter_bridge_resilience.dart';
 part 'flutter_bridge_runtime.dart';
 part 'flutter_bridge_widgets.dart';
+part 'flutter_bridge_controlled_widget.dart';
 part 'flutter_bridge_screens.dart';
 part 'flutter_bridge_platform.dart';
 part 'flutter_bridge_data.dart';

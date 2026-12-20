@@ -25,25 +25,5 @@ void main() {
         contains('void didUpdateWidget(ZfaSignalBuilder<T> oldWidget)'),
       );
     });
-
-    test(
-      'the controlled widget scopes, dispatches and owns its controller',
-      () {
-        final source = emit('ControlledWidget');
-        expect(source, contains('final class ControlledWidget<'));
-        expect(source, contains('final class _ControlledWidgetState<'));
-        expect(source, contains('final class _ControlledWidgetScope<'));
-        expect(
-          source,
-          contains(
-            'ControlledWidget.of called outside a ControlledWidget subtree',
-          ),
-        );
-        expect(
-          source,
-          contains('static Future<Result<Object?, AppFailure>> dispatch<'),
-        );
-      },
-    );
   });
 }

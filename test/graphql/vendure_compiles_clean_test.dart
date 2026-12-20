@@ -198,27 +198,17 @@ ${supportsV8Runtime ? '''
   if (tooDeep.isOk) {
     throw StateError('the recursion guard did not reach the union member');
   }
-  // Known limitation pinned (#1156, arrrrny/zorphy#1182): an @ZorphyEntity
-  // host's PATCH codec does not route a foreign wire type through its codec,
-  // so it cannot decode the union wire map the entity codec accepts.
+  // A wire type outside the patch's hierarchy decodes through its own
+  // fromWire (arrrrny/zorphy#1182, fixed in zorphy 3.10.0), so the patch
+  // accepts the same union wire map the entity codec does.
   final hostWire = <String, Object?>{'id': 'host-1', 'price': priceWire};
   UnionHost.fromWire(hostWire).getOrThrow();
-  final hostPatch = UnionHostPatch.fromWire(hostWire);
-  var patchPinned = false;
-  hostPatch.fold(
-    (_) {},
-    (error) {
-      patchPinned = error.violations.any(
-        (violation) =>
-            violation.path.endsWith('/price') &&
-            violation.expected.contains('SearchResultPriceGraphqlWire'),
-      );
-    },
-  );
-  if (!patchPinned) {
+  final hostPatch = UnionHostPatch.fromWire(hostWire).getOrThrow();
+  final price = hostPatch.price.valueOrNull;
+  if (price is! SearchResultPriceSinglePrice) {
     throw StateError(
-      'the patch codec now routes a foreign wire type (remove the pin), or '
-      'fails differently: \$hostPatch (arrrrny/zorphy#1182)',
+      'the patch codec did not route the foreign wire type: '
+      '\${hostPatch.price.runtimeType}',
     );
   }
 }
