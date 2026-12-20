@@ -356,6 +356,7 @@ List<String> _conventionTail(
   String? idempotencySuffix,
 }) => switch (call) {
   DurablePhaseCall.context => ['$runtime.context'],
+  DurablePhaseCall.namedContext => ['context: $runtime.context'],
   DurablePhaseCall.requestIdContext => [
     'requestId: $runtime.idempotencyKey('
         '${idempotencySuffix == null ? '' : "'$idempotencySuffix'"})',

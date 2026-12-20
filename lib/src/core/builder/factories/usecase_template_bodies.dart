@@ -124,6 +124,7 @@ String storeFreshnessExecuteBody({
 List<String> templateContextTail(DurablePhaseCall call, String context) =>
     switch (call) {
       DurablePhaseCall.context => [context],
+      DurablePhaseCall.namedContext => ['context: $context'],
       DurablePhaseCall.requestIdContext => [
         'requestId: $context.traceId',
         'context: $context',

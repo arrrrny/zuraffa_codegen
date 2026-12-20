@@ -132,6 +132,47 @@ void main() {
       },
     );
 
+    test('a named-context phase passes the context by name', () {
+      // zuraffa_codegen#1304: a hand-written consumer port takes the context
+      // as a NAMED `context:` parameter, a convention no call variant could
+      // express: the positional tail emitted `ctx` after the named arguments.
+      final out = emit(
+        UseCaseFactory.useCase(
+          name: 'FetchListing',
+          outputType: 'Listing',
+          intentType: 'FetchListingIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['ScraperPort'],
+          phases: const [
+            DurablePhase(
+              name: 'fetch',
+              inputType: 'FetchListingIntent',
+              outputType: 'Listing',
+              serviceField: '_scraperPort',
+              executeMethod: 'fetchListing',
+              arguments: [
+                PhaseArgument('sku: intent.sku'),
+                PhaseArgument('sellerWebsite: intent.sellerWebsite'),
+              ],
+              call: DurablePhaseCall.namedContext,
+            ),
+          ],
+        ),
+      );
+      expect(
+        out,
+        matches(
+          RegExp(
+            r'_scraperPort\.fetchListing\(\s*'
+            r'sku: intent\.sku,\s*'
+            r'sellerWebsite: intent\.sellerWebsite,\s*'
+            r'context: ctx,',
+          ),
+        ),
+      );
+      expect(out, isNot(contains('requestId:')));
+    });
+
     test(
       'a phase-wired ephemeral use case touches the dependencies it does not '
       'call',
@@ -706,6 +747,31 @@ void main() {
           '              )',
         ),
       );
+    });
+
+    test('a durable named-context phase keeps the context named', () {
+      final out = emit(
+        UseCaseFactory.durableUseCase(
+          name: 'FetchListing',
+          inputType: 'FetchListingIntent',
+          outputType: 'Listing',
+          version: 1,
+          identityFields: const ['id'],
+          dependencies: const ['ScraperPort'],
+          phases: const [
+            DurablePhase(
+              name: 'fetch',
+              inputType: 'FetchListingIntent',
+              outputType: 'Listing',
+              serviceField: '_scraperPort',
+              executeMethod: 'fetchListing',
+              call: DurablePhaseCall.namedContext,
+            ),
+          ],
+        ),
+      );
+      expect(out, contains('context: runtime.context'));
+      expect(out, isNot(contains('requestId:')));
     });
 
     test('a renamed phase service field is the declared dependency field', () {

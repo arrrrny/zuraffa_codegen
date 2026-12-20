@@ -350,6 +350,7 @@ abstract final class UseCaseFactory {
       ];
       final tail = switch (resolved.call) {
         DurablePhaseCall.context => const ['ctx'],
+        DurablePhaseCall.namedContext => const ['context: ctx'],
         DurablePhaseCall.requestIdContext => const [
           'requestId: ctx.traceId',
           'context: ctx',

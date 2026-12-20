@@ -196,7 +196,11 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
   }
   final outputType = _trimmed(spec['outputType']) ?? target;
   final intentType = _trimmed(spec['intentType']) ?? 'Update$target';
-  final resolvedDependencies = dependencies.isEmpty
+  // A step that names no dependencies keeps the legacy repository default,
+  // but an EXPLICIT empty list means exactly that: a pure-CPU use case with no
+  // injected port (#1304). Absence and emptiness are different payloads.
+  final resolvedDependencies =
+      dependencies.isEmpty && !spec.containsKey('dependencies')
       ? ['${target}Repository']
       : dependencies;
   if (!durable && phases.isNotEmpty) {
@@ -455,6 +459,7 @@ DurablePhaseCall? _phaseCall(Object? raw, MakeStep step) {
   }
   return switch (raw.trim()) {
     'context' => DurablePhaseCall.context,
+    'namedContext' => DurablePhaseCall.namedContext,
     'requestIdContext' => DurablePhaseCall.requestIdContext,
     'phaseRuntime' => DurablePhaseCall.phaseRuntime,
     final unknown => throw CliUsageException(

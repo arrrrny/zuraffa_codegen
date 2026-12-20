@@ -23,6 +23,12 @@ enum DurablePhaseCall {
   /// participates in the kernel's exactly-once store itself.
   requestIdContext,
 
+  /// `service.method(input, context: context)` — a hand-written port that
+  /// takes the `ZfaContext` as a NAMED `context:` parameter instead of the
+  /// trailing positional argument the generated contracts use
+  /// (zuraffa_codegen#1304).
+  namedContext,
+
   /// `service.method(input, runtime)` — a declarative task method that
   /// already takes the phase runtime.
   phaseRuntime,
