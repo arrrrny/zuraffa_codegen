@@ -1,3 +1,15 @@
+## [8.0.0-dev.55] - 2026-12-20
+
+### Fixed
+
+- Emit durable persistence wrapper constructors with inferred super parameters and without obsolete imports, so real emitted facades pass `dart analyze --fatal-infos` (#1281).
+- Align the analyzer-backed API closure test with core #421: `ZfaVirtualClock` is runtime surface from dev.53 and remains available from the testing barrel.
+- Bound CLI pipe drains and sandbox checks, decode synchronous process output as malformed-tolerant UTF-8, and isolate concurrent check sandboxes (#1271, PR #1279); keep pipe capture within the zero-`StringBuffer` rule by joining decoded chunks.
+
+### Changed
+
+- Raise the hosted kernel floor to `zuraffa_core` 8.0.0-dev.55 for the coherent framework train.
+
 ## [8.0.0-dev.54] - 2026-12-20
 
 ### Changed

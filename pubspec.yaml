@@ -1,6 +1,6 @@
 name: zuraffa_codegen
 description: The hand-written Zuraffa v8 code generator — reads zuraffa_core descriptors and emits 100% code_builder output for zuraffa, zuraffa_flutter and every plugin. Dev-time only.
-version: 8.0.0-dev.54
+version: 8.0.0-dev.55
 repository: https://github.com/arrrrny/zuraffa_codegen
 homepage: https://github.com/arrrrny/zuraffa_codegen
 issue_tracker: https://github.com/arrrrny/zuraffa_codegen/issues
@@ -38,8 +38,10 @@ dependencies:
   # the emitted `ZuraffaBootstrap.run` takes (#1166/#1175); dev.53 carries the
   # fast changed-scope PR CI path from zuraffa_core#469. The `zuraffa` facade
   # still deliberately holds at dev.51 until its matching release — recorded in
-  # `_heldFacadeVersions` of test/release/facade_lock_line_test.dart.
-  zuraffa_core: ^8.0.0-dev.54
+  # `_heldFacadeVersions` of test/release/facade_lock_line_test.dart. The facade
+  # dev-dependency cannot move to dev.55 before that facade is hosted; this is the
+  # release-train bootstrap cycle, not a runtime dependency hold.
+  zuraffa_core: ^8.0.0-dev.55
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0

@@ -677,7 +677,7 @@ final class FaultInjectingProvider {
         // emitted import set is keyed on the target surface, so a pre-split
         // stamp here would emit the runtime-barrel shape and the analyzer
         // would reject the proof names as undefined.
-        const emittedAgainst = '8.0.0-dev.54';
+        const emittedAgainst = '8.0.0-dev.55';
         for (final op in const TestingFactory().emit(
           spec: _spec(),
           coreVersion: emittedAgainst,

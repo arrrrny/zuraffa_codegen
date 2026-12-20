@@ -348,19 +348,19 @@ final class _PipeCapture {
     _subscription = stream
         .transform(LocalZfaProcessManager._outputEncoding.decoder)
         .listen(
-          _buffer.write,
+          _chunks.add,
           onError: (Object _) => _finish(),
           onDone: _finish,
           cancelOnError: true,
         );
   }
 
-  final StringBuffer _buffer = StringBuffer();
+  final List<String> _chunks = <String>[];
   final Completer<void> _done = Completer<void>();
   late final StreamSubscription<String> _subscription;
 
   /// Everything decoded so far.
-  String get text => _buffer.toString();
+  String get text => _chunks.join();
 
   /// Settles when the pipe reaches EOF, errors, or the capture is cancelled.
   Future<void> get done => _done.future;
