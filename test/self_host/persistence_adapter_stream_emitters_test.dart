@@ -11,10 +11,12 @@ void main() {
     expect(factory.queryMethod().name, 'query');
     expect(factory.snapshotMethod().name, '_snapshot');
     expect(factory.watchMethod().name, 'watch');
-    expect(factory.watchQueryMethod().name, 'watchQuery');
-    expect(factory.notifyMethod().name, '_notify');
-    expect(factory.disposeMethod(PersistenceMechanism.fileWal).name, 'dispose');
+    expect(
+      factory.watchQueryMethod(PersistenceMechanism.fileWal).name,
+      'watchQuery',
+    );
     expect(factory.loadMethod(PersistenceMechanism.fileWal).name, 'load');
+    expect(factory.decodeMethod().name, 'decode');
     expect(factory.decodeAllMethod().name, '_decodeAll');
     expect(
       factory.persistMethod(PersistenceMechanism.fileWal).name,
@@ -28,5 +30,60 @@ void main() {
         .body
         .toString();
     expect(source, contains('decodeAll'));
+  });
+
+  test('a never-listened watchQuery registers no controller (issue #1197)', () {
+    for (final mechanism in PersistenceMechanism.values) {
+      final source = factory.watchQueryMethod(mechanism).body.toString();
+      expect(
+        RegExp(r'_watches\[controller\] =').allMatches(source).length,
+        1,
+        reason:
+            '$mechanism must register the controller only from onListen: a '
+            'registration before anyone listens retains it until dispose',
+      );
+      expect(
+        source,
+        isNot(contains('_watches[controller] = null')),
+        reason: '$mechanism must not register the controller before onListen',
+      );
+    }
+  });
+
+  test('a debounced watchQuery does not emit a mid-burst window', () {
+    for (final mechanism in PersistenceMechanism.values) {
+      final source = factory.watchQueryMethod(mechanism).body.toString();
+      final guarded = source.contains(
+        'if (debounce > Duration.zero && _mutations.isNotEmpty) {',
+      );
+      expect(
+        guarded,
+        mechanism != PersistenceMechanism.inMemory,
+        reason:
+            '$mechanism: a durable write suspends, so the debounce must wait '
+            'for the chain to drain; the in-memory adapter has no chain',
+      );
+    }
+  });
+
+  test('watchQuery on a disposed adapter closes instead of attaching', () {
+    final persistent = factory
+        .watchQueryMethod(PersistenceMechanism.sqlite)
+        .body
+        .toString();
+    expect(
+      persistent,
+      contains('if (_disposed || _changes.isClosed) {'),
+      reason: 'a durable adapter is disposed from _disposed onward',
+    );
+    final inMemory = factory
+        .watchQueryMethod(PersistenceMechanism.inMemory)
+        .body
+        .toString();
+    expect(
+      inMemory,
+      contains('if (_changes.isClosed) {'),
+      reason: 'the in-memory adapter has no _disposed flag',
+    );
   });
 }

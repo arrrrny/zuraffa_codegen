@@ -28,6 +28,10 @@ import 'package:test/test.dart';
 
 final RegExp _generatedPart = RegExp(r'\.(g|zfa|zorphy)\.dart$');
 
+/// An untyped catch inside an emitted code string: a closing brace followed
+/// by `catch (`, with no `on <Type>` between them (issue #1165).
+final RegExp _untypedCatchEmission = RegExp(r'}\s*catch\s*\(');
+
 final class _HygieneVisitor extends RecursiveAstVisitor<void> {
   _HygieneVisitor({
     required this.path,
@@ -82,4 +86,23 @@ void main() {
       expect(findings, isEmpty, reason: findings.join('\n'));
     },
   );
+
+  test('no template emits an untyped catch clause', () {
+    final offenders = <String>[];
+    // Interpolations are stripped before matching: `${a(ref)} catch (` ends in
+    // a `}` that closes the interpolation, not a block, and the clause after
+    // it is typed (`on <interpolated type> catch`).
+    final interpolation = RegExp(r'\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_]*');
+    for (final entity in Directory('lib/src').listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      final lines = entity.readAsLinesSync();
+      for (var index = 0; index < lines.length; index++) {
+        final line = lines[index].replaceAll(interpolation, '');
+        if (_untypedCatchEmission.hasMatch(line)) {
+          offenders.add('${entity.path}:${index + 1}: ${lines[index].trim()}');
+        }
+      }
+    }
+    expect(offenders, isEmpty, reason: offenders.join('\n'));
+  });
 }

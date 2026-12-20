@@ -115,6 +115,7 @@ final class _OverrideBeforePubGet implements ZfaProcessManager {
     Map<String, String>? environment,
     bool includeParentEnvironment = true,
     bool runInShell = false,
+    Duration? timeout,
   }) {
     _prepare(workingDirectory, arguments);
     return inner.run(
@@ -124,6 +125,7 @@ final class _OverrideBeforePubGet implements ZfaProcessManager {
       environment: environment,
       includeParentEnvironment: includeParentEnvironment,
       runInShell: runInShell,
+      timeout: timeout,
     );
   }
 

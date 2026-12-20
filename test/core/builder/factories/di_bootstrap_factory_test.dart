@@ -118,13 +118,21 @@ void main() {
 
       // The runner's owner identity is host-supplied, defaulting to the
       // generated process-owner capability (#877) — applied ONCE, into
-      // the one owner both lease-holding seams read (#347).
+      // the one owner id both lease-holding seams read (#347). The identity
+      // is a plain string: a private `*Service` implementation emitted in
+      // the bootstrap was a ZFA002 finding (arrrrny/zuraffa_codegen#1179).
       expect(emitted, contains('String? ownerId,'));
-      expect(emitted, contains('_ProcessOwner('));
+      expect(emitted, isNot(contains('_ProcessOwner')));
       expect(
         emitted,
-        contains('ownerId ?? ProcessIdempotencyOwnerProvider().ownerId,'),
+        matches(
+          RegExp(
+            r'final processOwnerId =\s+'
+            r'ownerId \?\? ProcessIdempotencyOwnerProvider\(\)\.ownerId;',
+          ),
+        ),
       );
+      expect(emitted, isNot(contains('owner.ownerId')));
       expect(emitted, isNot(contains('pid.toString()')));
 
       // Recovery durations come from the context clock, so a ZfaVirtualClock
@@ -196,17 +204,65 @@ void main() {
           RegExp(
             r'static Future<void> _teardownModules\(\s*'
             r'List<ZfaModule> startedModules,\s*'
+            r'List<ZfaStoreAdapter> hydratedAdapters,\s*'
             r'Future<void> Function\(\) closeStorage,\s*'
             r'\) async \{\s*'
             r'for \(final startedModule in startedModules\.reversed\) \{',
           ),
         ),
       );
+      // The adapters hydrated before the failure own live handles too: they
+      // are disposed in reverse, each isolated, before the storage lock goes.
       expect(
-        RegExp(r'await _teardownModules\(startedModules, closeStorage\);')
-            .allMatches(emitted),
+        emitted,
+        matches(
+          RegExp(
+            r'for \(final hydratedAdapter in hydratedAdapters\.reversed\) \{\s*'
+            r'try \{\s*'
+            r'await hydratedAdapter\.dispose\(\);\s*'
+            r'\} on Object \{\s*'
+            r'// Isolated: one failing adapter must not skip the rest\.',
+          ),
+        ),
+      );
+      expect(
+        RegExp(
+          r'await _teardownModules\(\s*startedModules,\s*hydratedAdapters,\s*closeStorage,?\s*\)',
+        ).allMatches(emitted),
         hasLength(2),
       );
+      // Declared beside startedModules: a list declared inside the try is out
+      // of the outer catch's scope.
+      expect(
+        emitted,
+        matches(
+          RegExp(
+            r'final startedModules = <ZfaModule>\[\];\s*'
+            r'final hydratedAdapters = <ZfaStoreAdapter>\[\];\s*'
+            r'try \{',
+          ),
+        ),
+      );
+    });
+
+    test('the sync transport is typed Object?, never dynamic (#2515)', () {
+      final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
+
+      expect(parseString(content: emitted).errors, isEmpty);
+      // `Object?` is the same top type without opting the public surface out
+      // of type checking.
+      expect(
+        emitted,
+        contains(
+          'final ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>? '
+          'syncTransport;',
+        ),
+      );
+      expect(
+        emitted,
+        contains('ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>? sync,'),
+      );
+      expect(emitted, isNot(contains('ZorphyEntityBase<dynamic>')));
     });
 
     test('run accepts the caller store so the container never resolves a '
@@ -284,22 +340,32 @@ void main() {
         runParameters,
         contains(
           'void Function(ZfaContainer container, ZfaTaskRegistry registry, '
-          'ZfaTaskRunner runner)? registerTasks',
+          'ZfaTaskRunner runner, Set<String> registeredTaskNames)? '
+          'registerTasks',
         ),
       );
       expect(runParameters, isNot(contains('required void Function')));
       expect(
         emitted,
-        contains('registerTasks?.call(container, taskRegistry, taskRunner);'),
+        matches(
+          RegExp(
+            r'registerTasks\?\.call\(\s*container,\s*taskRegistry,\s*'
+            r'taskRunner,\s*registeredTaskNames,?\s*\)',
+          ),
+        ),
       );
       final container = emitted.indexOf('final container = ZfaContainer(');
-      final hookCall = emitted.indexOf(
-        'registerTasks?.call(container, taskRegistry, taskRunner);',
+      final hookCall = emitted.indexOf('registerTasks?.call(');
+      // #1158: the hook runs BEFORE completeness is verified, so a name it
+      // registers satisfies the check; recovery stays after both.
+      final verify = emitted.indexOf(
+        'verifyTaskRegistryCompleteness(registeredTaskNames);',
       );
       final recovery = emitted.indexOf('switch (recovery)');
       expect(container, isNonNegative);
       expect(hookCall, greaterThan(container));
-      expect(recovery, greaterThan(hookCall));
+      expect(verify, greaterThan(hookCall));
+      expect(recovery, greaterThan(verify));
     });
 
     test('run threads an optional caller-owned SQLite connection into the '
@@ -375,17 +441,22 @@ void main() {
       // capability as the fallback; the task runner and the idempotency store
       // then BOTH read `owner.ownerId`, so a process can never lease under two
       // identities (#347, #877).
-      expect(emitted, contains('_ProcessOwner('));
+      expect(emitted, isNot(contains('_ProcessOwner')));
       expect(
         emitted,
-        contains('ownerId ?? ProcessIdempotencyOwnerProvider().ownerId,'),
+        matches(
+          RegExp(
+            r'final processOwnerId =\s+'
+            r'ownerId \?\? ProcessIdempotencyOwnerProvider\(\)\.ownerId;',
+          ),
+        ),
       );
       final consumers = RegExp(r'ownerId: ([^,\n]+),')
           .allMatches(emitted)
           .map((match) => match.group(1)!.trim())
           .toList();
       expect(consumers, hasLength(2));
-      expect(consumers.every((value) => value == 'owner.ownerId'), isTrue);
+      expect(consumers.every((value) => value == 'processOwnerId'), isTrue);
     });
 
     test('emits empty expectedDurableTaskNames with no durable use cases', () {
@@ -517,12 +588,12 @@ void main() {
           .toList();
       expect(owners, hasLength(2));
       expect(owners[0], owners[1]);
-      expect(owners[0], contains('ownerId'));
+      expect(owners[0], 'processOwnerId');
 
       // The identity comes from the kernel's owner port, and its default is
       // the generated capability's own identity rather than a per-call
       // invention (#877).
-      expect(emitted, contains('implements IdempotencyOwnerService'));
+      expect(emitted, isNot(contains('implements IdempotencyOwnerService')));
       expect(emitted, contains('ProcessIdempotencyOwnerProvider().ownerId'));
     });
   });
@@ -609,8 +680,8 @@ void main() {
       );
     });
 
-    test('dispose releases the sync transport hook, the container adapters '
-        'and then the storage lock (#739)', () {
+    test('dispose releases the sync transport hook, the container and then '
+        'the storage lock (#739, #2515)', () {
       final emitted = const DiBootstrapFactory().emitBootstrap(_twoTaskSpec);
 
       expect(parseString(content: emitted).errors, isEmpty);
@@ -622,25 +693,33 @@ void main() {
         contains('final closeSyncTransport = _closeSyncTransport;'),
       );
       expect(emitted, contains('await closeSyncTransport();'));
-      // The adapters the bootstrap hydrated are disposed here: they own the
-      // broadcast StreamControllers the kernel store never closes.
-      expect(emitted, contains('for (final adapter in _storeAdapters) {'));
-      expect(emitted, contains('await adapter.dispose();'));
-      // Positional initializing formals: a named parameter cannot start with
-      // `_`, so the private-field assignments are positional (zuraffa_codegen#776).
-      expect(emitted, contains('      hydratedAdapters,'));
-      // Order matters: the transport stops before the adapters and the
+      // The container is the ONE owner of the hydrated adapters (and of
+      // anything registered on it later): dispose it, never the adapter list
+      // directly, so an adapter cannot be disposed twice.
+      expect(emitted, contains('await _container.dispose();'));
+      expect(
+        emitted,
+        isNot(contains('for (final adapter in _storeAdapters) {')),
+      );
+      // The adapter list is teardown state, not a bootstrap field: the
+      // container owns the adapters, so the constructor no longer takes them.
+      expect(
+        emitted,
+        contains(
+          '    this._closeSyncTransport,\n'
+          '    this._startedModules, {',
+        ),
+      );
+      expect(emitted, isNot(contains('this._storeAdapters,')));
+      // Order matters: the transport stops before the container and the
       // storage lock it could still be writing through.
       final dispose = emitted.indexOf('Future<void> dispose() async {');
       final transport = emitted.indexOf('await closeSyncTransport();', dispose);
-      final adapters = emitted.indexOf(
-        'for (final adapter in _storeAdapters) {',
-        dispose,
-      );
+      final container = emitted.indexOf('await _container.dispose();', dispose);
       final storage = emitted.indexOf('await _closeStorage();', dispose);
       expect(transport, greaterThan(dispose));
-      expect(adapters, greaterThan(transport));
-      expect(storage, greaterThan(adapters));
+      expect(container, greaterThan(transport));
+      expect(storage, greaterThan(container));
     });
 
     test('the bootstrap derives no boot identity: the process-owner '
@@ -688,6 +767,15 @@ void main() {
       // The container owns its adapters: dispose is idempotent and never
       // throws on one failed adapter.
       expect(emitted, contains('await adapter.dispose();'));
+      // Every accepted adapter joins the disposal list, and dispose walks it
+      // in reverse registration order: the map keeps one adapter per type
+      // name, so without the list a replaced adapter would never be released.
+      expect(emitted, contains('_storeAdapterDisposals.add(adapter);'));
+      expect(emitted, contains('if (identical(previous, adapter)) {'));
+      expect(
+        emitted,
+        contains('for (final adapter in _storeAdapterDisposals.reversed) {'),
+      );
       expect(
         emitted,
         matches(

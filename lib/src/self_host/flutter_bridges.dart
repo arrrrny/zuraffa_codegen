@@ -38,6 +38,7 @@ part 'flutter_bridge_widgets.dart';
 part 'flutter_bridge_screens.dart';
 part 'flutter_bridge_platform.dart';
 part 'flutter_bridge_data.dart';
+part 'flutter_bridge_reactions.dart';
 part 'flutter_bridge_forms.dart';
 part 'flutter_bridge_test_emitters.dart';
 part 'flutter_bridge_shortcuts.dart';

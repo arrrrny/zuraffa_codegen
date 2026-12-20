@@ -55,7 +55,7 @@ extension PersistenceAdapterWriteEmitters on PersistenceFactory {
         '_mutations[identity] = tail;\n'
         'unawaited(tail.whenComplete(() {\n'
         '  if (identical(_mutations[identity], tail)) {\n'
-        '    _mutations.remove(identity);\n'
+        '    unawaited(_mutations.remove(identity));\n'
         '  }\n'
         '}));\n'
         'return result;',

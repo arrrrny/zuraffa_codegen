@@ -22,6 +22,10 @@ void main() {
       CodeBuilderFactory.emit(factory.serializedAllMethod()),
       contains('if (identical(_barrier, tail)) {'),
     );
+    expect(
+      CodeBuilderFactory.emit(factory.serializedMethod()),
+      contains('unawaited(_mutations.remove(identity));'),
+    );
   });
 
   test('the batch and flush arms are emitted', () {

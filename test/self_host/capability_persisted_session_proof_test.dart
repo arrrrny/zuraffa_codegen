@@ -81,7 +81,7 @@ void main() {
 const String _sessionProofScript = r'''
 import 'dart:async';
 
-import 'package:l3_session_proof/src/capabilities/persisted_session_provider.dart';
+import 'package:l3_session_proof/src/data/providers/persisted_session_provider.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 /// One store write the proof releases by hand.

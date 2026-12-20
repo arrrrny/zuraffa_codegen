@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/app/app_composition_factory.dart';
@@ -5,6 +7,8 @@ import 'package:zuraffa_codegen/src/app/app_manifest.dart';
 import 'package:zuraffa_codegen/src/ci/ci_scaffold.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/store_binding_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
+import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 AppManifest _manifest() => AppManifest(
   name: 'demo_app',
@@ -75,6 +79,24 @@ void main() {
         ]),
       );
     });
+
+    test(
+      'the worker entrypoint boots the app headlessly and imports no UI',
+      () {
+        final worker = _files(_manifest())['lib/src/app/demo_app_worker.dart']!;
+
+        expect(worker, startsWith(AppCompositionFactory.generatedHeader));
+        expect(worker, contains('Future<void> main('));
+        expect(worker, contains('final booted = await boot();'));
+        expect(worker, contains('await app.dispose();'));
+        // Pure Dart only: the worker is the background/isolate entrypoint, so
+        // no Flutter or widget library may enter its import graph.
+        expect(worker, contains("import 'dart:async';"));
+        expect(worker, contains("import 'dart:io';"));
+        expect(worker, contains("import 'demo_app.dart';"));
+        expect(worker, isNot(contains('package:flutter/')));
+      },
+    );
 
     test('the bootstrap composes ZuraffaBootstrap and registers the task', () {
       final bootstrap = _files(
@@ -471,6 +493,112 @@ void main() {
         zuraffaMutationGateConstraint,
       );
       expect(devDependencies['mutation_test'], mutationTestConstraint);
+    });
+  });
+
+  group('the emitted kernel surface (issue #1236)', () {
+    Map<String, String> filesFor({
+      String? coreVersion,
+      Set<String> declaredDependencies = const <String>{},
+    }) => {
+      for (final operation
+          in const AppCompositionFactory()
+              .emit(
+                _manifest(),
+                coreVersion: coreVersion,
+                declaredDependencies: declaredDependencies,
+              )
+              .operations)
+        operation.path: operation.content!,
+    };
+
+    test('every proof.v2 header names the core version it targets', () {
+      final files = filesFor(coreVersion: '8.0.0-dev.52');
+      final headers = <String>[
+        for (final entry in files.entries)
+          for (final line in entry.value.split('\n'))
+            if (line.startsWith('// proof.v2 |')) '${entry.key}: $line',
+      ];
+
+      expect(headers, isNotEmpty);
+      for (final header in headers) {
+        expect(header, contains('source:zuraffa_core@8.0.0-dev.52'));
+      }
+    });
+
+    test('without a target the header keeps the hosted layer line', () {
+      final files = filesFor();
+      final headers = <String>[
+        for (final entry in files.entries)
+          for (final line in entry.value.split('\n'))
+            if (line.startsWith('// proof.v2 |')) line,
+      ];
+
+      expect(headers, isNotEmpty);
+      for (final header in headers) {
+        expect(header, contains('source:zuraffa_core@$layerLine'));
+      }
+    });
+
+    test(
+      'a consumer declaring zuraffa_flutter emits no direct zuraffa import',
+      () {
+        final files = filesFor(declaredDependencies: const {'zuraffa_flutter'});
+        final directImport = RegExp(
+          r'''^\s*(?:import|export)\s+['"]package:zuraffa/''',
+          multiLine: true,
+        );
+
+        for (final entry in files.entries) {
+          expect(
+            directImport.hasMatch(entry.value),
+            isFalse,
+            reason: '${entry.key} imports the aggregate zuraffa package',
+          );
+        }
+        expect(
+          files['lib/src/app/demo_app_bootstrap.dart'],
+          contains('package:zuraffa_flutter/zuraffa_flutter.dart'),
+        );
+        final doc = loadYaml(files['pubspec.yaml']!) as YamlMap;
+        final dependencies = doc['dependencies'] as YamlMap;
+        expect(dependencies.containsKey('zuraffa'), isFalse);
+        expect(dependencies.containsKey('zuraffa_core'), isTrue);
+      },
+    );
+  });
+
+  group('the composed app is audit-clean (issue #1177)', () {
+    test('a minimal manifest composes to zero boundary findings', () {
+      // The repro from the issue: the smallest app object, then the same
+      // audit `zfa doctor` runs over lib/.
+      const manifest = AppManifest(
+        name: 'probe_app',
+        persistence: StorePersistence.inMemory,
+        capabilities: [],
+        syncTransport: 'none',
+        cachePolicy: 'none',
+        tasks: [],
+        routes: [],
+        plugins: [],
+      );
+      final project = Directory.systemTemp.createTempSync('zcg_app_audit_');
+      addTearDown(() {
+        if (project.existsSync()) project.deleteSync(recursive: true);
+      });
+      for (final operation
+          in const AppCompositionFactory().emit(manifest).operations) {
+        File('${project.path}/${operation.path}')
+          ..parent.createSync(recursive: true)
+          ..writeAsStringSync(operation.content!);
+      }
+
+      final violations = BoundaryHygieneAuditor(root: project.path).audit();
+
+      expect(
+        violations.map((v) => '${v.code} ${v.path}: ${v.message}'),
+        isEmpty,
+      );
     });
   });
 }

@@ -34,4 +34,17 @@ void main() {
       contains("final detail = failure == null ? '' : ', failure: "),
     );
   });
+
+  /// Issue #1159: the conflict's key, patches and paths are the payload a
+  /// resolution UI needs; counts alone throw them away.
+  test('the entity report retains the tick\'s conflict details', () {
+    final body = CodeBuilderFactory.emit(factory.reportLibrary());
+    expect(
+      body,
+      contains(
+        'List<ZfaSyncConflict<ZorphyEntityBase<Object?>, Object?>> conflicts;',
+      ),
+    );
+    expect(body, contains('this.conflicts = const [],'));
+  });
 }

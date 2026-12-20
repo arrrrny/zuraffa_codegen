@@ -34,7 +34,7 @@ library;
 
 /// One Layer 3 axis of the `zuraffa` facade: the factory family that emits it.
 enum SelfHostAxis {
-  /// The capability providers (`lib/src/capabilities/**`).
+  /// The capability providers (`lib/src/data/providers/**`).
   capability('capability'),
 
   /// The `ZfaStoreAdapter<T>` data sources (`lib/src/persistence/**`).
@@ -46,7 +46,7 @@ enum SelfHostAxis {
   /// The container, the bootstrap and the durable storage seams
   /// (`lib/src/di/**`, `lib/src/infrastructure/durable/**`), plus the
   /// process-owner capability provider the bootstrap leases under
-  /// (`lib/src/capabilities/process_idempotency_owner_provider.dart`, #877).
+  /// (`lib/src/data/providers/process_idempotency_owner_provider.dart`, #877).
   di('di'),
 
   /// The proof harness and world differential gate (`lib/src/testing/**` plus

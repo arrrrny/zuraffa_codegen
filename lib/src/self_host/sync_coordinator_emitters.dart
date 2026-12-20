@@ -307,6 +307,7 @@ extension SyncCoordinatorEmitters on SyncFactory {
               '        name,\n'
               '        ZfaSyncOutcome.conflicted,\n'
               '        delivered: retired,\n'
+              '        conflicts: value.conflicts,\n'
               '      );\n'
               '    }\n'
               '    return ZfaSyncEntityReport(\n'

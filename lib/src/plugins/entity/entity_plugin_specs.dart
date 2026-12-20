@@ -135,4 +135,98 @@ extension _EntityPluginSpecs on EntityPlugin {
       fixHint: 'use null, a bool, a number, a string, a list or a map',
     );
   }
+
+  /// The `ZfaReactionIntentCodec` for the intent family rooted at [root].
+  ///
+  /// The kernel's reaction bus persists an arbitrary intent through a codec
+  /// before a dead-letter replay, so the codec is the one seam a replay
+  /// trusts: it must round-trip the whole family and refuse a wire map whose
+  /// identity is not the one it was persisted under. It delegates to the
+  /// surface zorphy generates for a `@ZorphyIntent` family: the sealed root's
+  /// discriminator dispatch (`fromWire`) and each leaf's `toWire` /
+  /// `intentName`.
+  Class _reactionIntentCodec(EntitySpec root) {
+    final rootName = root.name;
+    final intentParam = Parameter(
+      (p) => p
+        ..name = 'intent'
+        ..type = refer('Object?'),
+    );
+    return Class(
+      (b) => b
+        ..name = '${rootName}ReactionIntentCodec'
+        ..modifier = ClassModifier.final$
+        ..implements.add(refer('ZfaReactionIntentCodec', SpecUrls.zuraffaCore))
+        ..docs.add(
+          '/// The [ZfaReactionIntentCodec] for the [$rootName] intent family.\n'
+          '///\n'
+          '/// A reaction intent crosses the dead-letter boundary as its wire\n'
+          '/// map, so this codec is the seam a replay trusts: [encode] accepts\n'
+          '/// any [$rootName] leaf, and [decode] rebuilds only through the\n'
+          '/// sealed root, refusing a map whose identity does not match the\n'
+          '/// name it was persisted under.',
+        )
+        ..constructors.add(Constructor((c) => c..constant = true))
+        ..methods.addAll([
+          Method(
+            (m) => m
+              ..name = 'intentName'
+              ..annotations.add(refer('override'))
+              ..returns = refer('String')
+              ..requiredParameters.add(intentParam)
+              ..body = Code(
+                'if (intent is! $rootName) {\n'
+                "  throw ArgumentError.value(intent, 'intent', 'is not a $rootName');\n"
+                '}\n'
+                'return intent.intentName;',
+              ),
+          ),
+          Method(
+            (m) => m
+              ..name = 'encode'
+              ..annotations.add(refer('override'))
+              ..returns = refer('Map<String, Object?>')
+              ..requiredParameters.add(intentParam)
+              ..body = Code(
+                'if (intent is! $rootName) {\n'
+                "  throw ArgumentError.value(intent, 'intent', 'is not a $rootName');\n"
+                '}\n'
+                'return intent.toWire();',
+              ),
+          ),
+          Method(
+            (m) => m
+              ..name = 'decode'
+              ..annotations.add(refer('override'))
+              ..returns = refer('Object?')
+              ..requiredParameters.addAll([
+                Parameter(
+                  (p) => p
+                    ..name = 'intentName'
+                    ..type = refer('String'),
+                ),
+                Parameter(
+                  (p) => p
+                    ..name = 'wire'
+                    ..type = refer('Map<String, Object?>'),
+                ),
+              ])
+              ..body = Code(
+                'final decoded = $rootName.fromWire(wire).valueOrNull;\n'
+                'if (decoded == null) {\n'
+                "  throw ArgumentError.value(wire, 'wire', 'is not a $rootName wire map');\n"
+                '}\n'
+                'if (decoded.intentName != intentName) {\n'
+                '  throw ArgumentError.value(\n'
+                '    intentName,\n'
+                "    'intentName',\n"
+                "    'does not match \${decoded.intentName}',\n"
+                '  );\n'
+                '}\n'
+                'return decoded;',
+              ),
+          ),
+        ]),
+    );
+  }
 }

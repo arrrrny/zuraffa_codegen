@@ -142,6 +142,32 @@ void main() {
       );
     });
 
+    /// Issue #1159: two writes must never target one shared temp path, or the
+    /// loser of the race renames the winner's half-written bytes.
+    test('a write never shares its temporary path with a concurrent write', () {
+      for (final path in const [
+        RuntimeFactory.appVersionGatePath,
+        RuntimeFactory.flightRecorderPath,
+      ]) {
+        final source = emitted()[path]!;
+        expect(
+          source,
+          isNot(contains("File('\${file.path}.tmp')")),
+          reason: '$path still writes to a fixed temp path',
+        );
+        expect(
+          source,
+          contains(r"File('${file.path}.$pid-${_tempSeq++}.tmp')"),
+          reason: '$path must make every temp name unique',
+        );
+        expect(
+          source,
+          contains('static int _tempSeq = 0;'),
+          reason: '$path must keep the per-write counter',
+        );
+      }
+    });
+
     test('the market provider applies every update to its dependents', () {
       final source = emitted()[RuntimeFactory.marketContextPath]!;
       expect(source, contains('_apply(next);'));

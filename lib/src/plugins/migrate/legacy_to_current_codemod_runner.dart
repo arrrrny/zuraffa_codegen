@@ -1,7 +1,7 @@
-part of 'v7_to_v8_codemod.dart';
+part of 'legacy_to_current_codemod.dart';
 
 /// The v7 -> v8 codemod.
-final class V7ToV8Codemod {
+final class LegacyToCurrentCodemod {
   /// Creates a codemod.
   ///
   /// [zuraffaMajorVersion] is the major version of the `zuraffa` package the
@@ -9,7 +9,7 @@ final class V7ToV8Codemod {
   /// CLI). When it is `7`, every `package:zuraffa` import is also reported as
   /// `ZFA017`; `null` means the caller cannot resolve it and only the removed
   /// sub-library imports are handled.
-  const V7ToV8Codemod({this.zuraffaMajorVersion});
+  const LegacyToCurrentCodemod({this.zuraffaMajorVersion});
 
   /// The resolved `zuraffa` major version, or `null` when unknown.
   final int? zuraffaMajorVersion;
@@ -33,18 +33,21 @@ final class V7ToV8Codemod {
   /// A source that does not parse is returned unchanged with one `ZFA000`
   /// diagnostic per parser error: a file that does not parse cannot be
   /// proven, so it is never half-rewritten.
-  V7ToV8FileResult migrate({required String path, required String source}) {
+  LegacyToCurrentFileResult migrate({
+    required String path,
+    required String source,
+  }) {
     final parsed = parseString(content: source, throwIfDiagnostics: false);
     final lineInfo = parsed.lineInfo;
     if (parsed.errors.isNotEmpty) {
-      return V7ToV8FileResult(
+      return LegacyToCurrentFileResult(
         path: path,
         input: source,
         output: source,
-        edits: const <V7ToV8Edit>[],
-        diagnostics: _sorted(<V7ToV8Diagnostic>[
+        edits: const <LegacyToCurrentEdit>[],
+        diagnostics: _sorted(<LegacyToCurrentDiagnostic>[
           for (final error in parsed.errors)
-            V7ToV8Diagnostic(
+            LegacyToCurrentDiagnostic(
               rule: BoundaryRule.syntaxError,
               line: lineInfo.getLocation(error.offset).lineNumber,
               column: lineInfo.getLocation(error.offset).columnNumber,
@@ -55,7 +58,7 @@ final class V7ToV8Codemod {
     }
     final receivers = <String>{};
     parsed.unit.accept(_TokenReceiverCollector(receivers));
-    final visitor = _V7ToV8Visitor(
+    final visitor = _LegacyToCurrentVisitor(
       path: path,
       source: source,
       lineInfo: lineInfo,
@@ -65,7 +68,7 @@ final class V7ToV8Codemod {
     parsed.unit.accept(visitor);
     final edits = visitor.finalEdits();
     final diagnostics = _sorted(visitor.diagnostics);
-    return V7ToV8FileResult(
+    return LegacyToCurrentFileResult(
       path: path,
       input: source,
       output: _apply(source, edits),
@@ -75,8 +78,10 @@ final class V7ToV8Codemod {
   }
 
   /// [diagnostics] sorted by position, then deduplicated.
-  static List<V7ToV8Diagnostic> _sorted(List<V7ToV8Diagnostic> diagnostics) {
-    final sorted = List<V7ToV8Diagnostic>.of(diagnostics)
+  static List<LegacyToCurrentDiagnostic> _sorted(
+    List<LegacyToCurrentDiagnostic> diagnostics,
+  ) {
+    final sorted = List<LegacyToCurrentDiagnostic>.of(diagnostics)
       ..sort((a, b) {
         final byLine = a.line.compareTo(b.line);
         if (byLine != 0) return byLine;
@@ -85,7 +90,7 @@ final class V7ToV8Codemod {
         return a.code.compareTo(b.code);
       });
     final seen = <String>{};
-    return <V7ToV8Diagnostic>[
+    return <LegacyToCurrentDiagnostic>[
       for (final diagnostic in sorted)
         if (seen.add(
           '${diagnostic.code}:${diagnostic.line}:${diagnostic.column}:'
@@ -100,9 +105,9 @@ final class V7ToV8Codemod {
   /// Edits are applied from the end so earlier offsets stay valid, and an edit
   /// overlapping one already applied (a nested span) is skipped: the outer
   /// edit owns the region.
-  static String _apply(String source, List<V7ToV8Edit> edits) {
+  static String _apply(String source, List<LegacyToCurrentEdit> edits) {
     if (edits.isEmpty) return source;
-    final unique = <V7ToV8Edit>[];
+    final unique = <LegacyToCurrentEdit>[];
     final seen = <String>{};
     for (final edit in edits) {
       if (seen.add('${edit.offset}:${edit.length}')) unique.add(edit);
@@ -110,7 +115,7 @@ final class V7ToV8Codemod {
     // Keep the outermost span: an edit strictly inside a longer one is dropped
     // here, so the outer edit owns the region (a second migration pass, which
     // the command's drift exit invites, completes the inner rewrite).
-    final outer = <V7ToV8Edit>[
+    final outer = <LegacyToCurrentEdit>[
       for (final edit in unique)
         if (edit.length == 0 ||
             !unique.any(

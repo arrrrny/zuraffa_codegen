@@ -205,6 +205,59 @@ type X implements & A & B { id: ID, name: String }
       expect(x.interfaces, ['A', 'B']);
     });
 
+    test('accepts a leading pipe in a union', () {
+      final schema = SdlParser.parse('''
+type Product { id: ID }
+type Order { id: ID }
+union SearchResult = | Product | Order
+''');
+
+      expect(
+        (schema.getType('SearchResult')! as GraphQLUnionType).possibleTypes,
+        ['Product', 'Order'],
+      );
+    });
+
+    test('rejects a malformed numeric literal with its line', () {
+      expect(
+        // Line 2 carries the malformed literal.
+        () => SdlParser.parse('input Options {\n  take: Float = 1.2.3\n}'),
+        throwsA(
+          isA<SchemaParseError>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains('1.2.3'), contains('line 2')),
+          ),
+        ),
+      );
+    });
+
+    test('rejects truncated SDL naming the unclosed delimiter', () {
+      const cases = {
+        'type Query {\n  id: ID\n': "Unclosed '{' opened at line 1",
+        'type Query {\n  f(a: String\n': "Unclosed '(' opened at line 2",
+        'input Options {\n  tags: [String] = ["a"\n':
+            "Unclosed '[' opened at line 2",
+        'type Query {\n  "desc"\n': "Unclosed '{' opened at line 1",
+        'type Query { f("desc"\n': "Unclosed '(' opened at line 1",
+        'type Query @d(a: String\n': "Unclosed '(' opened at line 1",
+        'directive @d(a: String\n': "Unclosed '(' opened at line 1",
+      };
+      cases.forEach((sdl, message) {
+        expect(
+          () => SdlParser.parse(sdl),
+          throwsA(
+            isA<SchemaParseError>().having(
+              (e) => e.message,
+              'message',
+              message,
+            ),
+          ),
+          reason: sdl,
+        );
+      });
+    });
+
     test('ignores directives and descriptions on members', () {
       final schema = SdlParser.parse('''
 "query root"

@@ -5,27 +5,28 @@ extension XrayTestClientEmitter on XraySeamFactory {
   // lib/src/xray/xray_test_client.dart
   // ---------------------------------------------------------------------------
 
-  String _testClient(String appName, String coreVersion) => _emit(
-    appName,
-    coreVersion,
-    Library((lib) {
-      lib
-        ..directives.addAll([
-          Directive.import('dart:async'),
-          Directive.import('dart:convert'),
-          Directive.import('package:vm_service/vm_service.dart'),
-          Directive.import('package:zuraffa/zuraffa.dart'),
-        ])
-        ..body.addAll([
-          _transportInterface(),
-          _inProcessTransport(),
-          _vmServiceTransport(),
-          _probeSetClass(),
-          _clientClass(),
-          _decodeAnswer(),
-        ]);
-    }),
-  );
+  String _testClient(String appName, String coreVersion, String kernelImport) =>
+      _emit(
+        appName,
+        coreVersion,
+        Library((lib) {
+          lib
+            ..directives.addAll([
+              Directive.import('dart:async'),
+              Directive.import('dart:convert'),
+              Directive.import('package:vm_service/vm_service.dart'),
+              Directive.import(kernelImport),
+            ])
+            ..body.addAll([
+              _transportInterface(),
+              _inProcessTransport(),
+              _vmServiceTransport(),
+              _probeSetClass(),
+              _clientClass(),
+              _decodeAnswer(),
+            ]);
+        }),
+      );
 
   Class _transportInterface() => Class((c) {
     c

@@ -13,8 +13,9 @@ import 'package:test/test.dart';
 ///
 ///  * a per-file run sweeps EXACTLY that file, judged by the manifest's own
 ///    `<commands>` block;
-///  * duplicate mutant rows collapse into one survivor;
-///  * a rerun files nothing for a survivor that already has an open record;
+///  * the survivors are filed by the shared gate, and only with
+///    `--file-issues`;
+///  * `--dry-run` forwards to the gate and files nothing;
 ///  * a sweep that writes no report exits 1 instead of reading as clean.
 void main() {
   late Directory root;
@@ -84,6 +85,7 @@ exit 0
     // failure rows: one duplicated mutant in lib/a.dart and one in lib/b.dart.
     write('bin/dart', r'''#!/usr/bin/env bash
 set -euo pipefail
+printf '%s\n' "$*" >> "$(dirname "$0")/../dart-args.txt"
 [ "${1:-}" = run ] && [ "${2:-}" = mutation_test ] || exit 0
 shift 2
 out=''
@@ -254,43 +256,6 @@ esac
     expect(read('gate-args.txt'), contains('--scope'));
   });
 
-  test('duplicate rows collapse and a rerun files nothing new', () {
-    seedFixture();
-
-    final first = runScript([
-      '--manifest',
-      'mutation-scope-catalog.xml',
-      '--file-issues',
-      '--out',
-      'out',
-    ]);
-    expect(first.exitCode, 0, reason: '${first.stdout}\n${first.stderr}');
-
-    final survivors = read('out/survivors.tsv').trim().split('\n');
-    expect(
-      survivors,
-      hasLength(2),
-      reason: 'lib/a.dart:1 appears twice in the report, lib/b.dart:2 once',
-    );
-
-    final titles = read('gh-state/created-titles.txt').trim().split('\n');
-    expect(titles, hasLength(2));
-
-    final second = runScript([
-      '--manifest',
-      'mutation-scope-catalog.xml',
-      '--file-issues',
-      '--out',
-      'out2',
-    ]);
-    expect(second.exitCode, 0);
-    expect(
-      read('gh-state/created-titles.txt').trim().split('\n'),
-      hasLength(2),
-      reason: 'both survivors already have an open record',
-    );
-  });
-
   test('a sweep with no report is a failure, never a clean run', () {
     seedFixture();
 
@@ -328,68 +293,6 @@ esac
     expect(result.stderr, contains('<commands>'));
   });
 
-  test('an error verdict (timeout, uncovered) is a survivor too', () {
-    seedFixture();
-
-    final result = runScript(
-      ['--manifest', 'mutation-scope-catalog.xml', '--out', 'out'],
-      env: {'WITH_ERRORS': '1'},
-    );
-    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-
-    final survivors = read('out/survivors.tsv').trim().split('\n');
-    expect(
-      survivors,
-      hasLength(2),
-      reason: 'a timeout and an uncovered line are both not killed',
-    );
-
-    final bodies = Directory('${root.path}/out')
-        .listSync()
-        .whereType<File>()
-        .where((file) => file.path.endsWith('.md'))
-        .map((file) => file.readAsStringSync())
-        .join('\n');
-    expect(bodies, contains('**timeout**'));
-    expect(bodies, contains('**not covered by tests**'));
-  });
-
-  test('a failed issue listing refuses to file instead of duplicating', () {
-    seedFixture();
-
-    final result = runScript(
-      [
-        '--manifest',
-        'mutation-scope-catalog.xml',
-        '--file-issues',
-        '--out',
-        'out',
-      ],
-      env: {'GH_LIST_FAILS': '1'},
-    );
-    expect(result.exitCode, 2, reason: '${result.stdout}\n${result.stderr}');
-    expect(result.stderr, contains('cannot list'));
-    expect(exists('gh-state/created-titles.txt'), isFalse);
-  });
-
-  test('--dry-run prints what it would file and files nothing', () {
-    seedFixture();
-
-    final result = runScript([
-      '--manifest',
-      'mutation-scope-catalog.xml',
-      '--file-issues',
-      '--dry-run',
-      '--out',
-      'out',
-    ]);
-    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-    expect(result.stdout, contains('would file:'));
-    expect(result.stdout, contains('mutation survivor: lib/a.dart:1'));
-    expect(result.stdout, contains('mutation survivor: lib/b.dart:2'));
-    expect(exists('gh-state/created-titles.txt'), isFalse);
-  });
-
   test('every committed manifest is well-formed XML for the shard step', () {
     // The nightly lane generates a shard by parsing the committed manifest with
     // ElementTree. A `--` inside an XML comment is invalid XML, which killed
@@ -403,8 +306,9 @@ esac
           .map((file) => file.uri.pathSegments.last)
           .where((name) => RegExp(r'^mutation-.*\.xml$').hasMatch(name)),
       // Tracked on purpose (.gitignore whitelists it, .pubignore ships it,
-      // scripts/mutation_ratchet.sh refuses to delete it) and parsed by the
-      // same shard step, so it carries the same well-formedness guarantee.
+      // and the ratchet workflow restores it after the sweep deletes
+      // mutation-out/) and parsed by the same shard step, so it carries the
+      // same well-formedness guarantee.
       'mutation-out/shard-scope.xml',
     ]..sort();
     expect(manifests, isNotEmpty, reason: 'no mutation manifest at the root');
@@ -425,5 +329,85 @@ esac
       }
       expect(failure, isNull);
     }
+  });
+
+  test('the survivors are filed by the shared gate, not by this script', () {
+    seedFixture();
+
+    final result = runScript([
+      '--manifest',
+      'mutation-scope-catalog.xml',
+      '--file-issues',
+      '--out',
+      'out',
+    ]);
+
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    final calls = read('dart-args.txt');
+    // The whole lane — extraction, marker, dedupe, label, gh calls — belongs to
+    // `zmutation_gate issues`; this script's job is to hand it the report.
+    expect(
+      calls,
+      contains('run zuraffa_mutation_gate:zmutation_gate issues --report'),
+    );
+    expect(calls, contains('out/mutation-test.xunit.xml'));
+    expect(calls, contains('--label mutation-survivor'));
+  });
+
+  test('--dry-run forwards to the gate and files nothing', () {
+    seedFixture();
+
+    final result = runScript([
+      '--manifest',
+      'mutation-scope-catalog.xml',
+      '--dry-run',
+      '--out',
+      'out',
+    ]);
+
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    final calls = read('dart-args.txt');
+    // --dry-run stays a real mode: the gate prints what it would file, so the
+    // script forwards the flag instead of falling into the not-filed branch.
+    expect(
+      calls,
+      contains('run zuraffa_mutation_gate:zmutation_gate issues --report'),
+    );
+    expect(calls, contains('--dry-run'));
+    expect(result.stdout, isNot(contains('pass --file-issues')));
+    expect(exists('gh-state/created-titles.txt'), isFalse);
+  });
+
+  test('--dry-run wins over --file-issues and never asks for it', () {
+    seedFixture();
+
+    final result = runScript([
+      '--manifest',
+      'mutation-scope-catalog.xml',
+      '--dry-run',
+      '--file-issues',
+      '--out',
+      'out',
+    ]);
+
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    expect(read('dart-args.txt'), contains('--dry-run'));
+    expect(result.stdout, isNot(contains('pass --file-issues')));
+    expect(exists('gh-state/created-titles.txt'), isFalse);
+  });
+
+  test('without --file-issues nothing is filed and the report is named', () {
+    seedFixture();
+
+    final result = runScript([
+      '--manifest',
+      'mutation-scope-catalog.xml',
+      '--out',
+      'out',
+    ]);
+
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    expect(read('dart-args.txt'), isNot(contains('issues')));
+    expect(result.stdout, contains('not filed'));
   });
 }

@@ -30,7 +30,6 @@ final class _SdlReader {
 
   final List<_Token> _tokens;
   int _index;
-  int _line = 1;
 
   GraphQLSchema parse() {
     final roots = <String, String>{};
@@ -39,7 +38,6 @@ final class _SdlReader {
       _skipDescription();
       if (_atEnd) break;
       final token = _peek;
-      _line = token.line;
       if (token.kind != _TokenKind.name) {
         _fail("Expected a definition, got '${token.value}'");
       }
@@ -84,8 +82,9 @@ final class _SdlReader {
   // ---------------------------------------------------------------- schema
 
   void _parseSchemaHeader(Map<String, String> roots) {
-    _expectPunctuation('{');
+    final openedAt = _expectOpen('{');
     while (!_checkPunctuation('}')) {
+      _expectNotAtEnd('{', openedAt);
       final key = _expectName();
       _expectPunctuation(':');
       final value = _expectName();
@@ -110,9 +109,10 @@ final class _SdlReader {
       }
     }
     _skipDirectives();
-    _expectPunctuation('{');
+    final openedAt = _expectOpen('{');
     while (!_checkPunctuation('}')) {
       _skipDescription();
+      _expectNotAtEnd('{', openedAt);
       def.fields.add(_parseField());
     }
     _expectPunctuation('}');
@@ -124,9 +124,10 @@ final class _SdlReader {
     final name = _expectName();
     final args = <_RawInput>[];
     if (_checkPunctuation('(')) {
-      _advance();
+      final openedAt = _expectOpen('(');
       while (!_checkPunctuation(')')) {
         _skipDescription();
+        _expectNotAtEnd('(', openedAt);
         args.add(_parseInputValue());
       }
       _expectPunctuation(')');
@@ -147,7 +148,7 @@ final class _SdlReader {
     _skipDirectives();
     if (_checkPunctuation('=')) {
       _advance();
-      _checkPunctuation('|');
+      if (_checkPunctuation('|')) _advance();
       def.unionMembers.add(_expectName());
       while (_checkPunctuation('|')) {
         _advance();
@@ -161,9 +162,10 @@ final class _SdlReader {
   _RawDef _parseEnum() {
     final def = _RawDef(_DefKind.enum_, _expectName());
     _skipDirectives();
-    _expectPunctuation('{');
+    final openedAt = _expectOpen('{');
     while (!_checkPunctuation('}')) {
       _skipDescription();
+      _expectNotAtEnd('{', openedAt);
       def.enumValues.add(_expectName());
       _skipDirectives();
     }
@@ -175,9 +177,10 @@ final class _SdlReader {
   _RawDef _parseInput() {
     final def = _RawDef(_DefKind.input, _expectName());
     _skipDirectives();
-    _expectPunctuation('{');
+    final openedAt = _expectOpen('{');
     while (!_checkPunctuation('}')) {
       _skipDescription();
+      _expectNotAtEnd('{', openedAt);
       def.inputFields.add(_parseInputValue());
     }
     _expectPunctuation('}');
@@ -223,8 +226,13 @@ final class _SdlReader {
         _advance();
         return token.value;
       case _TokenKind.number:
+        final parsed =
+            int.tryParse(token.value) ?? double.tryParse(token.value);
+        if (parsed == null) {
+          _fail("Malformed numeric literal '${token.value}'");
+        }
         _advance();
-        return int.tryParse(token.value) ?? double.parse(token.value);
+        return parsed;
       case _TokenKind.name:
         _advance();
         return switch (token.value) {
@@ -234,17 +242,21 @@ final class _SdlReader {
           _ => token.value,
         };
       case _TokenKind.punctuation when token.value == '[':
+        final openedAt = token.line;
         _advance();
         final values = <Object?>[];
         while (!_checkPunctuation(']')) {
+          _expectNotAtEnd('[', openedAt);
           values.add(_parseValue());
         }
         _expectPunctuation(']');
         return values;
       case _TokenKind.punctuation when token.value == '{':
+        final openedAt = token.line;
         _advance();
         final values = <String, Object?>{};
         while (!_checkPunctuation('}')) {
+          _expectNotAtEnd('{', openedAt);
           final key = _expectName();
           _expectPunctuation(':');
           values[key] = _parseValue();
@@ -402,40 +414,7 @@ final class _SdlReader {
     return type;
   }
 
-  // --------------------------------------------------------------- tokens
-
-  bool get _atEnd => _peek.kind == _TokenKind.eof;
-
-  _Token get _peek => _tokens[_index];
-
-  _Token _advance() => _tokens[_index++];
-
-  bool _checkPunctuation(String value) =>
-      _peek.kind == _TokenKind.punctuation && _peek.value == value;
-
-  bool _checkName(String value) =>
-      _peek.kind == _TokenKind.name && _peek.value == value;
-
-  String _expectName() {
-    final token = _peek;
-    if (token.kind != _TokenKind.name) {
-      _fail("Expected a name, got '${token.value}'");
-    }
-    _advance();
-    return token.value;
-  }
-
-  void _expectPunctuation(String value) {
-    if (!_checkPunctuation(value)) {
-      _fail("Expected '$value', got '${_peek.value}'");
-    }
-    _advance();
-  }
-
-  /// Skips a leading description string, if one is present.
-  void _skipDescription() {
-    if (_peek.kind == _TokenKind.string) _advance();
-  }
+  // ------------------------------------------------------------ directives
 
   void _skipDirectives() => _readDirectives();
 
@@ -445,8 +424,9 @@ final class _SdlReader {
       final name = _expectName();
       String? reason;
       if (_checkPunctuation('(')) {
-        _advance();
+        final openedAt = _expectOpen('(');
         while (!_checkPunctuation(')')) {
+          _expectNotAtEnd('(', openedAt);
           final argName = _expectName();
           _expectPunctuation(':');
           final value = _parseValue();
@@ -465,9 +445,10 @@ final class _SdlReader {
     _expectPunctuation('@');
     _expectName();
     if (_checkPunctuation('(')) {
-      _advance();
+      final openedAt = _expectOpen('(');
       while (!_checkPunctuation(')')) {
         _skipDescription();
+        _expectNotAtEnd('(', openedAt);
         _parseInputValue();
       }
       _expectPunctuation(')');
@@ -482,9 +463,5 @@ final class _SdlReader {
         _expectName();
       }
     }
-  }
-
-  Never _fail(String message) {
-    throw SchemaParseError('$message (line $_line)');
   }
 }

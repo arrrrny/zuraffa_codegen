@@ -26,11 +26,36 @@ library;
 
 import 'package:pub_semver/pub_semver.dart';
 
+import 'spec_library.dart';
+
 /// The production barrel of the kernel (umbrella over runtime + durable).
 const String kernelRuntimeBarrelUrl = 'package:zuraffa_core/zuraffa_core.dart';
 
 /// The test-only proof barrel of the kernel.
 const String kernelTestingBarrelUrl = 'package:zuraffa_core/testing.dart';
+
+/// The aggregate Layer 3 facade barrel.
+const String zuraffaBarrelUrl = SpecUrls.zuraffa;
+
+/// The Flutter facade barrel, which re-exports [zuraffaBarrelUrl].
+///
+/// A consumer app that declares `zuraffa_flutter` already depends on this
+/// package, so generated app files import it instead of the aggregate
+/// `zuraffa` package the ecosystem manifest check bans from production
+/// dependencies (zuraffa_codegen#1236).
+const String zuraffaFlutterBarrelUrl = SpecUrls.zuraffaFlutter;
+
+/// The kernel barrel a generated app file imports for the packages the
+/// consumer declares: the Flutter facade when it declares `zuraffa_flutter`,
+/// the aggregate facade otherwise.
+///
+/// The aggregate `zuraffa` package is a manifest-check violation as a
+/// production dependency, but a pure-Dart app has no Flutter facade to import
+/// from, so the direct barrel stays its only option.
+String kernelBarrelFor(Set<String> declaredDependencies) =>
+    declaredDependencies.contains('zuraffa_flutter')
+    ? zuraffaFlutterBarrelUrl
+    : zuraffaBarrelUrl;
 
 /// The first kernel release that keeps the proof machinery in
 /// [kernelTestingBarrelUrl] only (kernel #294/#302).
@@ -61,6 +86,34 @@ bool proofMachineryLivesInTesting(String coreVersion) {
 /// the generated bootstrap and `zuraffa_core/durable.dart` fail to compile with
 /// `'ZfaModule' is imported from both ...` — one type, one declaration.
 final Version kernelModuleContract = Version(8, 0, 0, pre: 'dev.34');
+
+/// The last kernel release that predates the OS-tier background scheduler
+/// port (`ZfaBackgroundSchedulerPort`, zuraffa_core#412).
+///
+/// The port merged into the kernel's master after this release, and every
+/// later release is cut from that master, so the gate compares against the
+/// last release WITHOUT it instead of guessing the next release's number.
+final Version kernelBackgroundSchedulerAbsentThrough = Version(
+  8,
+  0,
+  0,
+  pre: 'dev.51',
+);
+
+/// Whether [coreVersion]'s kernel declares `ZfaBackgroundSchedulerPort`.
+///
+/// An unparsable version answers `false`, the same degradation
+/// [kernelShipsModuleContract] makes: an unknown target keeps the shape that
+/// already shipped instead of naming a type the kernel may not declare.
+bool kernelShipsBackgroundSchedulerPort(String coreVersion) {
+  final Version parsed;
+  try {
+    parsed = Version.parse(coreVersion.trim());
+  } on FormatException {
+    return false;
+  }
+  return parsed > kernelBackgroundSchedulerAbsentThrough;
+}
 
 /// Whether [coreVersion]'s kernel declares the module lifecycle contract.
 ///

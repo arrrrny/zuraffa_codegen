@@ -1,6 +1,6 @@
 name: zuraffa_codegen
 description: The hand-written Zuraffa v8 code generator — reads zuraffa_core descriptors and emits 100% code_builder output for zuraffa, zuraffa_flutter and every plugin. Dev-time only.
-version: 8.0.0-dev.51
+version: 8.0.0-dev.52
 repository: https://github.com/arrrrny/zuraffa_codegen
 homepage: https://github.com/arrrrny/zuraffa_codegen
 issue_tracker: https://github.com/arrrrny/zuraffa_codegen/issues
@@ -34,7 +34,12 @@ dependencies:
   # compile against.
   # The floor is still dev.18 — that is what first carried the seams the
   # emitted code names — but the pin tracks the fleet's published line.
-  zuraffa_core: ^8.0.0-dev.51
+  # dev.52 is the first published kernel carrying `ZfaBackgroundSchedulerPort`
+  # (zuraffa_core#412), the port the emitted `ZuraffaBootstrap.run` now takes
+  # (#1166/#1175). The `zuraffa` facade has no dev.52 release yet, so the facade
+  # lock deliberately holds at dev.51 until it publishes — recorded in
+  # `_heldFacadeVersions` of test/release/facade_lock_line_test.dart.
+  zuraffa_core: ^8.0.0-dev.52
   analyzer: ^14.7.0
   code_builder: ^4.12.0
   crypto: ^3.0.0
@@ -74,20 +79,16 @@ dev_dependencies:
   # The shared merge gate: `scripts/mutation_gate.sh` is an adapter over it, so
   # zorphy, zuraffa_core and zuraffa_codegen run one model, one engine and one
   # generated-output policy instead of three forks.
-  zuraffa_mutation_gate: ^0.12.2
+  zuraffa_mutation_gate: ^0.16.0
   lints: ^6.1.0
   # The compiles-clean gates (AGENTS.md rule 4) analyze emitted output against
   # the real `zuraffa` API, so the Layer 3 runtime is a test-time fixture only —
   # never a `dependencies` entry (test/no_zuraffa_import_test.dart holds that
   # line). Hosted, because a git source cannot be published.
-  #
-  # Deliberate hold: this generator releases before the facade in the release
-  # train, so the lock stays on the last published facade
-  # (_heldFacadeVersions in test/release/facade_lock_line_test.dart records it).
-  zuraffa: ^8.0.0-dev.49
+  zuraffa: ^8.0.0-dev.51
   # The GraphQL runtime the generated operations/datasources target, resolved
   # by the GraphQL compiles-clean gate. Test-time only, like `zuraffa`.
-  zuraffa_graphql: ^8.0.0-dev.49
+  zuraffa_graphql: ^8.0.0-dev.51
   test: ^1.32.0
   build_runner: ^2.16.1
   build_test: ^3.0.0

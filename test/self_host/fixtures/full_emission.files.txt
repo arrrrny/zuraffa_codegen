@@ -1,12 +1,12 @@
-lib/src/capabilities/in_memory_session_provider.dart
-lib/src/capabilities/map_i18n_provider.dart
-lib/src/capabilities/persisted_session_provider.dart
-lib/src/capabilities/process_idempotency_owner_provider.dart
-lib/src/capabilities/seeded_random_id_provider.dart
-lib/src/capabilities/sha256_crypto_hash_provider.dart
-lib/src/capabilities/system_clock_provider.dart
-lib/src/capabilities/uuid_random_id_provider.dart
-lib/src/capabilities/virtual_clock_provider.dart
+lib/src/data/providers/in_memory_session_provider.dart
+lib/src/data/providers/map_i18n_provider.dart
+lib/src/data/providers/persisted_session_provider.dart
+lib/src/data/providers/process_idempotency_owner_provider.dart
+lib/src/data/providers/seeded_random_id_provider.dart
+lib/src/data/providers/sha256_crypto_hash_provider.dart
+lib/src/data/providers/system_clock_provider.dart
+lib/src/data/providers/uuid_random_id_provider.dart
+lib/src/data/providers/virtual_clock_provider.dart
 lib/src/di/zfa_container.dart
 lib/src/di/zuraffa_bootstrap.dart
 lib/src/infrastructure/durable/jsonl_durable_storage.dart
@@ -17,6 +17,7 @@ lib/src/link/socket_zfa_link.dart
 lib/src/persistence/file_wal_store_datasource.dart
 lib/src/persistence/in_memory_store_datasource.dart
 lib/src/persistence/persistent_rows.dart
+lib/src/persistence/persistent_store_adapter.dart
 lib/src/persistence/sqlite_store_datasource.dart
 lib/src/runtime/zfa_app_version_gate_provider.dart
 lib/src/runtime/zfa_compute_pool_provider.dart
@@ -38,6 +39,7 @@ lib/src/testing/fault_injecting_task_storage.dart
 lib/src/testing/lease_stealer.dart
 lib/src/testing/refresh_cycle_proof.dart
 lib/src/testing/world_differential_gate.dart
+lib/src/testing/xray_matchers.dart
 lib/src/testing/zfa_proof_harness.dart
 lib/src/version.dart
 lib/zuraffa.dart

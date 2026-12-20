@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 import 'src/cli/process_manager.dart';
 import 'src/core/errors/zfa_misuse_error.dart';
@@ -17,6 +18,7 @@ import 'src/core/errors/zfa_misuse_error.dart';
 part 'tdd_verify_models.dart';
 part 'tdd_verify_audit.dart';
 part 'tdd_verify_branch.dart';
+part 'tdd_verify_test_graph.dart';
 
 /// Composable command-line modifiers.
 typedef Modifiers = ({bool quick, bool deep, bool branch, bool noTasks});
@@ -120,7 +122,7 @@ String? _profileMutation(String profile) {
 /// unterminated quote keeps the remainder as the final token.
 List<String> _tokenize(String command) {
   final args = <String>[];
-  final buf = StringBuffer();
+  final current = <String>[];
   var quote = '';
   var started = false;
   for (final ch in command.split('')) {
@@ -128,23 +130,23 @@ List<String> _tokenize(String command) {
       if (ch == quote) {
         quote = '';
       } else {
-        buf.write(ch);
+        current.add(ch);
       }
     } else if (ch == '"' || ch == "'") {
       quote = ch;
       started = true;
     } else if (ch == ' ' || ch == '\t' || ch == '\n') {
       if (started) {
-        args.add(buf.toString());
-        buf.clear();
+        args.add(current.join());
+        current.clear();
         started = false;
       }
     } else {
-      buf.write(ch);
+      current.add(ch);
       started = true;
     }
   }
-  if (started) args.add(buf.toString());
+  if (started) args.add(current.join());
   return args;
 }
 
@@ -156,12 +158,24 @@ bool _isSource(String path) =>
 // --- branch audit ------------------------------------------------------------
 
 /// Test-first classification for one changed `lib/` source on a branch.
+///
+/// Credits assertion evidence only: `expect` / `expectLater` / `fail` (and the
+/// mockito `verify` / `verifyNever`) calls, plus `assert` statements. A bare
+/// `test` / `testWidgets` wrapper is a scaffold, never an assertion, so an
+/// empty `test('does nothing', () {})` block cannot classify as proven.
 bool dartTestAsserts(String source) {
+  const assertionCalls = {
+    'expect',
+    'expectLater',
+    'fail',
+    'verify',
+    'verifyNever',
+  };
   final unit = parseString(content: source, throwIfDiagnostics: false).unit;
   var found = false;
   void walk(AstNode node) {
     if (node is MethodInvocation &&
-        ['expect', 'test', 'testWidgets'].contains(node.methodName.name)) {
+        assertionCalls.contains(node.methodName.name)) {
       found = true;
     }
     if (node is AssertStatement) found = true;

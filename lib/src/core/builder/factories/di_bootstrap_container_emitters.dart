@@ -2,7 +2,8 @@ part of 'di_bootstrap_factory.dart';
 
 extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
   /// The typed locator: a registry, a lazily-built store, the durable outbox
-  /// storage handle, the reaction bus and the per-entity adapter/outbox maps.
+  /// storage handle, the reaction bus, the per-entity adapter/outbox maps and
+  /// the adapter disposal list.
   ///
   /// [ZfaSingletonPolicy] decides whether `store` is built up front (`eager`)
   /// or on first `requireStore` resolve (`lazy`); when lazy, it starts `null`
@@ -42,6 +43,15 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
             )
             ..assignment = const Code(
               '<String, ZfaStoreAdapter<ZorphyEntityBase<Object?>>>{}',
+            ),
+        ),
+        Field(
+          (f) => f
+            ..name = '_storeAdapterDisposals'
+            ..modifier = FieldModifier.final$
+            ..type = refer('List<ZfaStoreAdapter<ZorphyEntityBase<Object?>>>')
+            ..assignment = const Code(
+              '<ZfaStoreAdapter<ZorphyEntityBase<Object?>>>[]',
             ),
         ),
         Field(
@@ -242,6 +252,11 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
 
   /// `registerStoreAdapter` keeps ONE adapter per entity type on the container,
   /// keyed by the descriptor's stable `typeName` (AOT-safe: no `runtimeType`).
+  ///
+  /// Every adapter it accepts is also appended to the disposal list: the map
+  /// overwrites a second adapter registered under the same type name, and the
+  /// overwritten one owns live handles too, so the disposal list is what keeps
+  /// it reachable for `dispose()`.
   Method _registerStoreAdapterMethod() => Method(
     (m) => m
       ..name = 'registerStoreAdapter'
@@ -252,7 +267,12 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
       )
       ..requiredParameters.add(_param('adapter', 'ZfaStoreAdapter<T>'))
       ..body = const Code(
-        '_storeAdapters[adapter.descriptor.typeName] = adapter;',
+        'final previous = _storeAdapters[adapter.descriptor.typeName];\n'
+        'if (identical(previous, adapter)) {\n'
+        '  return;\n'
+        '}\n'
+        '_storeAdapters[adapter.descriptor.typeName] = adapter;\n'
+        '_storeAdapterDisposals.add(adapter);',
       ),
   );
 
@@ -326,8 +346,11 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
   /// Releases this scope's registered adapters and bindings.
   ///
   /// Idempotent and never throwing: an adapter that fails to dispose does not
-  /// skip the rest. An ancestor scope is untouched, so a profile child is
-  /// disposed before the root it resolves through.
+  /// skip the rest. The disposal list is walked in reverse registration order
+  /// (the same LIFO guarantee the failure teardown gives), so an adapter a
+  /// later registration replaced is released after its replacement. An
+  /// ancestor scope is untouched, so a profile child is disposed before the
+  /// root it resolves through.
   Method _disposeContainerMethod() => Method(
     (m) => m
       ..name = 'dispose'
@@ -336,7 +359,9 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
       ..docs.add(
         '/// Releases the resources this scope registered, then clears it.\n'
         '///\n'
-        '/// Idempotent, and one failing adapter does not skip the rest. An\n'
+        '/// Idempotent, and one failing adapter does not skip the rest. Every\n'
+        '/// registered adapter is disposed, including one a later\n'
+        '/// registration replaced, in reverse registration order. An\n'
         '/// ancestor scope is untouched.',
       )
       ..body = const Code(
@@ -344,13 +369,14 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
         '  return;\n'
         '}\n'
         '_disposed = true;\n'
-        'for (final adapter in _storeAdapters.values) {\n'
+        'for (final adapter in _storeAdapterDisposals.reversed) {\n'
         '  try {\n'
         '    await adapter.dispose();\n'
         '  } on Object {\n'
         '    // Isolated: one failing adapter must not skip the rest.\n'
         '  }\n'
         '}\n'
+        '_storeAdapterDisposals.clear();\n'
         '_storeAdapters.clear();\n'
         '_syncOutboxes.clear();\n'
         '_services.clear();',
@@ -366,12 +392,18 @@ extension _DiBootstrapContainerEmitters on DiBootstrapFactory {
 
   /// The `T` type parameter every container registration/resolve method
   /// carries, bounded by [bound].
-  TypeReference _entityTypeParameter({String bound = 'ZorphyEntityBase'}) =>
-      TypeReference(
-        (t) => t
-          ..symbol = 'T'
-          ..bound = refer(bound),
-      );
+  ///
+  /// The default is `ZorphyEntityBase<Object?>`, the bound
+  /// `ZfaStoreAdapter<T>` itself declares: a raw `ZorphyEntityBase` reads as
+  /// `ZorphyEntityBase<dynamic>` and is not strict-raw-type clean
+  /// (zuraffa_codegen#1225).
+  TypeReference _entityTypeParameter({
+    String bound = 'ZorphyEntityBase<Object?>',
+  }) => TypeReference(
+    (t) => t
+      ..symbol = 'T'
+      ..bound = refer(bound),
+  );
 
   /// The principal-key type parameter `K` of the sync-outbox methods.
   TypeReference _keyTypeParameter() => TypeReference((t) => t..symbol = 'K');

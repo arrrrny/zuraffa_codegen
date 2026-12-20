@@ -15,6 +15,7 @@ Code _taskBody({
   required Map<String, String> injected,
   required bool lineage,
   DurableInvocation? retryPolicy,
+  UseCaseDurableGuardSpec? durableGuard,
 }) {
   return Code.scope((a) {
     final retryPolicyRef = refer('ZfaTaskRetryPolicy', SpecUrls.zuraffaCore);
@@ -32,6 +33,7 @@ Code _taskBody({
           typeImports,
           injected: injected,
           identityFields: identityFields,
+          durableGuard: durableGuard,
         ),
     ].join('\n');
     return '''
@@ -63,6 +65,7 @@ String _durablePhase(
   Map<String, String> typeImports, {
   required Map<String, String> injected,
   required List<String> identityFields,
+  UseCaseDurableGuardSpec? durableGuard,
 }) {
   final inRef = refer(phase.inputType, typeImports[phase.inputType]);
   final outRef = refer(phase.outputType, typeImports[phase.outputType]);
@@ -74,6 +77,7 @@ String _durablePhase(
     phase,
     typeImports: typeImports,
     resolved: resolved,
+    durableGuard: durableGuard,
   );
   final compensate = phase.compensateMethod == null
       ? ''
@@ -120,11 +124,18 @@ String _executeExpression(
   DurablePhase phase, {
   required Map<String, String> typeImports,
   required PhaseCall resolved,
+  UseCaseDurableGuardSpec? durableGuard,
 }) {
   final service = phase.serviceField;
   final method = phase.executeMethod;
   final fanOut = phase.fanOut;
   if (fanOut != null) {
+    if (durableGuard != null) {
+      throw ZfaMisuseError(
+        'phase "${phase.name}" fans out and declares a durable guard',
+        fixHint: 'a guarded phase is one port call; split the fan-out out',
+      );
+    }
     return _fanOutExecute(a, phase, fanOut, typeImports: typeImports);
   }
   final arguments = [
@@ -150,15 +161,13 @@ String _executeExpression(
               ${a(failureRef)}.from(error, stackTrace),
             );
           }''';
+  final String attempt;
   if (!phase.memoized) {
-    return '''(stepInput, runtime) async {
-          try {
-            return await $call;$catches
-        }''';
-  }
-
-  return '''(stepInput, runtime) async {
-          try {
+    attempt = '''try {
+            return await $call;$catches''';
+  } else {
+    attempt =
+        '''try {
             final value = await runtime.memoize<${a(outRef)}>(
               key: runtime.idempotencyKey('memo'),
               toWire: (value) => value.toWire(),
@@ -174,7 +183,92 @@ String _executeExpression(
                 );
               },
             );
-            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.ok(value);$catches
+            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.ok(value);$catches''';
+  }
+  if (durableGuard == null) {
+    return '''(stepInput, runtime) async {
+          $attempt
+        }''';
+  }
+  // The guard's action and outer closure each own their closing brace, so
+  // [attempt] deliberately stops after the last catch clause.
+  return _guardedExecute(
+    a,
+    phase,
+    durableGuard,
+    attempt,
+    outRef: outRef,
+    failureRef: failureRef,
+    resultRef: resultRef,
+    wireMode: wireMode,
+  );
+}
+
+/// The pre-call WAL + idempotency barrier around one phase [attempt]
+/// (zuraffa_codegen#1167).
+///
+/// [attempt] is the phase's own try/catch block, answering
+/// `Result<Output, AppFailure>`; it runs as the idempotency store's action, so
+/// a committed request replays its answer instead of repeating the effect.
+/// The journal record is appended BEFORE the barrier and marked committed
+/// after it on success (and, when declared, on a terminal failure).
+String _guardedExecute(
+  String Function(Reference) a,
+  DurablePhase phase,
+  UseCaseDurableGuardSpec guard,
+  String attempt, {
+  required Reference outRef,
+  required Reference failureRef,
+  required Reference resultRef,
+  required Reference wireMode,
+}) {
+  final wal = dependencyFieldName('ZfaWalJournal');
+  final idempotency = dependencyFieldName('ZfaIdempotencyStore');
+  final replayPolicy = refer('ZfaReplayPolicy', SpecUrls.zuraffaCore);
+  final template = guard.idempotencyKeyTemplate?.trim();
+  final requestId = template == null || template.isEmpty
+      ? 'runtime.idempotencyKey()'
+      : template;
+  final journal = guard.journalFirst
+      ? '''final journal = await $wal.appendWire(
+              intentName: ${literalString(phase.inputType)},
+              wirePayload: stepInput.toWire(),
+              replaySafe: ${guard.replayPolicy == UseCaseReplayPolicy.safe},
+            );'''
+      : '';
+  final commitCondition = guard.commitOnTerminalFailure
+      ? 'outcome.isOk || !(outcome.errorOrNull?.isRetryable ?? true)'
+      : 'outcome.isOk';
+  final commit = guard.journalFirst
+      ? '''if ($commitCondition) {
+              await $wal.markCommitted(journal.recordId);
+            }'''
+      : '';
+  return '''(stepInput, runtime) async {
+          try {
+            $journal
+            final outcome = await $idempotency.executeOnce<${a(outRef)}>(
+              requestId: $requestId,
+              context: runtime.context,
+              encode: (value) => value.toWire(),
+              decode: (wire) => ${a(outRef)}.fromWire(
+                wire,
+                mode: ${a(wireMode)}.strict,
+              ).getOrThrow(),
+              replayPolicy: ${a(replayPolicy)}.${guard.replayPolicy.kernelName},
+              action: (_) async {
+                $attempt
+              },
+            );
+            $commit
+            return outcome;
+          } on ${a(failureRef)} catch (failure) {
+            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(failure);
+          } on Object catch (error, stackTrace) {
+            return ${a(resultRef)}<${a(outRef)}, ${a(failureRef)}>.err(
+              ${a(failureRef)}.from(error, stackTrace),
+            );
+          }
         }''';
 }
 

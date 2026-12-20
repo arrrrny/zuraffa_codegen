@@ -36,6 +36,12 @@ void main() {
       },
     );
 
+    test('each tab branch builds from its own resolved state', () {
+      final source = emit();
+      expect(source, contains('List<ZfaRouteState> branchStates'));
+      expect(source, contains('branchStates[branch]'));
+    });
+
     test(
       'the app router exposes the RouterConfig the delegate mounts through',
       () {
@@ -49,6 +55,10 @@ void main() {
         expect(source, contains('final ZfaNavigationPort navigationPort;'));
       },
     );
+
+    test('the provider never throws on a malformed initial location', () {
+      expect(emit(), contains('Uri.tryParse(initialLocation) ?? Uri()'));
+    });
 
     test('parses clean', () {
       expect(

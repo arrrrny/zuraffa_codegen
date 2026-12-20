@@ -51,6 +51,13 @@ Library _appVersionGateLibrary() => _library(
           ),
         ),
         _field('file', _type('File')),
+        Field(
+          (f) => f
+            ..name = '_tempSeq'
+            ..type = refer('int')
+            ..static = true
+            ..assignment = Code('0'),
+        ),
       ],
       methods: [
         _method(
@@ -86,7 +93,7 @@ return null;
           required: [_param('policy', _zfa('ZfaAppVersionPolicy'))],
           body: Code(r'''
 file.parent.createSync(recursive: true);
-final temp = File('${file.path}.tmp');
+final temp = File('${file.path}.$pid-${_tempSeq++}.tmp');
 temp.writeAsStringSync(jsonEncode(policy.toWire()));
 temp.renameSync(file.path);'''),
         ),
@@ -129,7 +136,17 @@ Library _flightRecorderLibrary() => _library(
           ]);
         }),
       ],
-      fields: [_field('file', _type('File')), _field('maxBytes', refer('int'))],
+      fields: [
+        _field('file', _type('File')),
+        _field('maxBytes', refer('int')),
+        Field(
+          (f) => f
+            ..name = '_tempSeq'
+            ..type = refer('int')
+            ..static = true
+            ..assignment = Code('0'),
+        ),
+      ],
       methods: [
         _method(
           'read',
@@ -170,7 +187,7 @@ total += bytes;
 }
 final content = kept.reversed.join('\n');
 file.parent.createSync(recursive: true);
-final temp = File('${file.path}.tmp');
+final temp = File('${file.path}.$pid-${_tempSeq++}.tmp');
 temp.writeAsStringSync(content.isEmpty ? '' : '$content\n');
 temp.renameSync(file.path);'''),
         ),

@@ -334,15 +334,16 @@ void main() {
             .toList();
         expect(owners, hasLength(2));
         expect(owners[0], owners[1]);
-        expect(owners[0], contains('ownerId'));
+        expect(owners[0], 'processOwnerId');
 
-        // The identity comes from the kernel's owner port.
-        expect(source, contains('_ProcessOwner('));
+        // The identity comes from the kernel's owner port as a plain string:
+        // a private owner-service class here was a ZFA002 finding (#1179).
+        expect(source, isNot(contains('_ProcessOwner')));
         expect(
           source,
-          contains('ownerId ?? ProcessIdempotencyOwnerProvider().ownerId,'),
+          contains('ownerId ?? ProcessIdempotencyOwnerProvider().ownerId'),
         );
-        expect(source, contains('implements IdempotencyOwnerService'));
+        expect(source, isNot(contains('implements IdempotencyOwnerService')));
       });
 
       test('the durable surfaces are public final fields on the bootstrap', () {
@@ -396,13 +397,14 @@ void main() {
               r'try \{\s+await closeSyncTransport\(\);\s+'
               r'\} on Object \{\s+'
               r'// Isolated: a transport that fails to close must not skip\s+'
-              r'// the container adapters or the storage lock\.\s+'
+              r'// the container or the storage lock\.\s+'
               r'\}\s+\}\s+'
-              r'for \(final adapter in _storeAdapters\) \{\s+'
-              r'try \{\s+await adapter\.dispose\(\);\s+'
+              r'try \{\s+await _container\.dispose\(\);\s+'
               r'\} on Object \{\s+'
-              r'// Isolated: one failing adapter must not skip the rest\.\s+'
-              r'\}\s+\}\s+'
+              r'// Isolated: a failing container must not skip the task runner\s+'
+              r'// or the storage lock\.\s+'
+              r'\}\s+'
+              r'taskRunner\.dispose\(\);\s+'
               r'await _closeStorage\(\);',
             ),
           ),
@@ -494,6 +496,9 @@ final class ZfaContainer {
   final Map<String, ZfaStoreAdapter<ZorphyEntityBase<Object?>>> _storeAdapters =
       <String, ZfaStoreAdapter<ZorphyEntityBase<Object?>>>{};
 
+  final List<ZfaStoreAdapter<ZorphyEntityBase<Object?>>>
+  _storeAdapterDisposals = <ZfaStoreAdapter<ZorphyEntityBase<Object?>>>[];
+
   final Map<String, ZfaSyncOutbox<ZorphyEntityBase<Object?>, Object?>>
   _syncOutboxes = <String, ZfaSyncOutbox<ZorphyEntityBase<Object?>, Object?>>{};
 
@@ -563,15 +568,20 @@ final class ZfaContainer {
   }
 
   /// Registers [adapter] as the ONE adapter for its entity type.
-  void registerStoreAdapter<T extends ZorphyEntityBase>(
+  void registerStoreAdapter<T extends ZorphyEntityBase<Object?>>(
     ZfaStoreAdapter<T> adapter,
   ) {
+    final previous = _storeAdapters[adapter.descriptor.typeName];
+    if (identical(previous, adapter)) {
+      return;
+    }
     _storeAdapters[adapter.descriptor.typeName] = adapter;
+    _storeAdapterDisposals.add(adapter);
   }
 
   /// The adapter registered for [descriptor]'s entity type, or `null`
   /// when nothing registered one yet.
-  ZfaStoreAdapter<T>? storeAdapter<T extends ZorphyEntityBase>(
+  ZfaStoreAdapter<T>? storeAdapter<T extends ZorphyEntityBase<Object?>>(
     ZorphyEntityDescriptor<T> descriptor,
   ) {
     final adapter = _storeAdapters[descriptor.typeName];
@@ -604,20 +614,23 @@ final class ZfaContainer {
 
   /// Releases the resources this scope registered, then clears it.
   ///
-  /// Idempotent, and one failing adapter does not skip the rest. An
+  /// Idempotent, and one failing adapter does not skip the rest. Every
+  /// registered adapter is disposed, including one a later
+  /// registration replaced, in reverse registration order. An
   /// ancestor scope is untouched.
   Future<void> dispose() async {
     if (_disposed) {
       return;
     }
     _disposed = true;
-    for (final adapter in _storeAdapters.values) {
+    for (final adapter in _storeAdapterDisposals.reversed) {
       try {
         await adapter.dispose();
       } on Object {
         // Isolated: one failing adapter must not skip the rest.
       }
     }
+    _storeAdapterDisposals.clear();
     _storeAdapters.clear();
     _syncOutboxes.clear();
     _services.clear();
@@ -648,7 +661,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/durable.dart';
 import 'package:zuraffa_core/runtime.dart';
 
-import '../capabilities/process_idempotency_owner_provider.dart'
+import '../data/providers/process_idempotency_owner_provider.dart'
     show ProcessIdempotencyOwnerProvider;
 import '../infrastructure/durable/jsonl_durable_storage.dart';
 import '../infrastructure/durable/sqlite_durable_storage.dart';
@@ -660,7 +673,6 @@ final class ZuraffaBootstrap {
     ZfaTypeRegistry registry,
     this._closeStorage,
     this._closeSyncTransport,
-    this._storeAdapters,
     this._startedModules, {
     required this.taskStorage,
     required this.idempotencyStorage,
@@ -711,15 +723,13 @@ final class ZuraffaBootstrap {
 
   final Future<void> Function()? _closeSyncTransport;
 
-  final List<ZfaStoreAdapter> _storeAdapters;
-
   bool _disposed = false;
 
   final List<ZfaTaskResumeOutcome> startupTaskRecoveryResults;
 
   final ZfaStartupReport startupReport;
 
-  final ZfaSyncTransport<ZorphyEntityBase<dynamic>, dynamic>? syncTransport;
+  final ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>? syncTransport;
 
   final CachePolicy? cachePolicy;
 
@@ -739,7 +749,7 @@ final class ZuraffaBootstrap {
     int resumeConcurrency = 4,
     Duration perTaskDeadline = const Duration(minutes: 5),
     ZfaContext Function()? context,
-    ZfaSyncTransport<ZorphyEntityBase<dynamic>, dynamic>? sync,
+    ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>? sync,
     Future<void> Function()? closeSyncTransport,
     CachePolicy? cache,
     List<ZfaStoreAdapter> storeAdapters = const <ZfaStoreAdapter>[],
@@ -749,11 +759,15 @@ final class ZuraffaBootstrap {
       ZfaContainer container,
       ZfaTaskRegistry registry,
       ZfaTaskRunner runner,
+      Set<String> registeredTaskNames,
     )?
     registerTasks,
     String sqliteDatabasePath = 'zuraffa_durable.db',
     Database? sqliteDatabase,
     String? ownerId,
+    ZfaConnectivityService? connectivity,
+    TelemetryInstrumentation? telemetry,
+    ZfaTaskRetryPolicy retryPolicy = const ZfaTaskRetryPolicy.noRetry(),
     Duration idempotencyTtl = const Duration(milliseconds: 86400000),
   }) async {
     final effectiveContext = context?.call() ?? ZfaContext.root();
@@ -815,19 +829,22 @@ final class ZuraffaBootstrap {
       );
     }
     final startedModules = <ZfaModule>[];
+    final hydratedAdapters = <ZfaStoreAdapter>[];
     try {
-      final owner = _ProcessOwner(
-        ownerId ?? ProcessIdempotencyOwnerProvider().ownerId,
-      );
+      final processOwnerId =
+          ownerId ?? ProcessIdempotencyOwnerProvider().ownerId;
       final taskRegistry = ZfaTaskRegistry();
       final taskRunner = ZfaTaskRunner(
         storage: taskStorage,
         registry: taskRegistry,
-        ownerId: owner.ownerId,
+        ownerId: processOwnerId,
+        connectivity: connectivity,
+        telemetry: telemetry,
+        retryPolicy: retryPolicy,
       );
       final idempotencyStore = ZfaIdempotencyStore(
         storage: idempotencyStorage,
-        ownerId: owner.ownerId,
+        ownerId: processOwnerId,
       );
       final intentRegistry = ZfaIntentRegistry();
       final walJournal = ZfaWalJournal(journalStorage, intentRegistry);
@@ -837,10 +854,8 @@ final class ZuraffaBootstrap {
         journal: walJournal,
       );
       final registeredTaskNames = <String>{};
-      verifyTaskRegistryCompleteness(registeredTaskNames);
       registerUseCases?.call(supervisor);
       var hydratedEntities = 0;
-      final hydratedAdapters = <ZfaStoreAdapter>[];
       for (final adapter in storeAdapters) {
         final loaded = await adapter.load();
         if (loaded.isErr) {
@@ -872,11 +887,21 @@ final class ZuraffaBootstrap {
           }
         } on Object catch (error, stackTrace) {
           final failure = AppFailure.from(error, stackTrace);
-          await _teardownModules(startedModules, closeStorage);
+          await _teardownModules(
+            startedModules,
+            hydratedAdapters,
+            closeStorage,
+          );
           return Err<ZuraffaBootstrap, AppFailure>(failure);
         }
       }
-      registerTasks?.call(container, taskRegistry, taskRunner);
+      registerTasks?.call(
+        container,
+        taskRegistry,
+        taskRunner,
+        registeredTaskNames,
+      );
+      verifyTaskRegistryCompleteness(registeredTaskNames);
       switch (recovery) {
         case RecoverOnStartupPolicy():
           final walRecovery = await supervisor.recover(effectiveContext);
@@ -1005,7 +1030,6 @@ final class ZuraffaBootstrap {
           registry,
           closeStorage,
           closeSyncTransport,
-          hydratedAdapters,
           startedModules,
           taskStorage: taskStorage,
           idempotencyStorage: idempotencyStorage,
@@ -1024,7 +1048,7 @@ final class ZuraffaBootstrap {
         ),
       );
     } on Object catch (error, stackTrace) {
-      await _teardownModules(startedModules, closeStorage);
+      await _teardownModules(startedModules, hydratedAdapters, closeStorage);
       return Err<ZuraffaBootstrap, AppFailure>(
         AppFailure.from(error, stackTrace),
       );
@@ -1188,9 +1212,11 @@ final class ZuraffaBootstrap {
   }
 
   /// Stops every started module in reverse order, isolating a failing
-  /// stop, then releases the single-owner storage lock.
+  /// stop, disposes the hydrated adapters in reverse order, then
+  /// releases the single-owner storage lock.
   static Future<void> _teardownModules(
     List<ZfaModule> startedModules,
+    List<ZfaStoreAdapter> hydratedAdapters,
     Future<void> Function() closeStorage,
   ) async {
     for (final startedModule in startedModules.reversed) {
@@ -1198,6 +1224,13 @@ final class ZuraffaBootstrap {
         await startedModule.stop();
       } on Object {
         // Isolated: one failing stop must not skip the rest.
+      }
+    }
+    for (final hydratedAdapter in hydratedAdapters.reversed) {
+      try {
+        await hydratedAdapter.dispose();
+      } on Object {
+        // Isolated: one failing adapter must not skip the rest.
       }
     }
     await closeStorage();
@@ -1221,16 +1254,16 @@ final class ZuraffaBootstrap {
         await closeSyncTransport();
       } on Object {
         // Isolated: a transport that fails to close must not skip
-        // the container adapters or the storage lock.
+        // the container or the storage lock.
       }
     }
-    for (final adapter in _storeAdapters) {
-      try {
-        await adapter.dispose();
-      } on Object {
-        // Isolated: one failing adapter must not skip the rest.
-      }
+    try {
+      await _container.dispose();
+    } on Object {
+      // Isolated: a failing container must not skip the task runner
+      // or the storage lock.
     }
+    taskRunner.dispose();
     await _closeStorage();
   }
 }
@@ -1255,14 +1288,6 @@ abstract class ZfaModule {
   }
 
   Future<void> stop() async {}
-}
-
-/// The identity this process leases durable work under.
-final class _ProcessOwner implements IdempotencyOwnerService {
-  const _ProcessOwner(this.ownerId);
-
-  @override
-  final String ownerId;
 }
 
 /// What one [ZuraffaBootstrap.run] recovered, in typed rows.

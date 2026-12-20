@@ -5,6 +5,8 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_navigation_port.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_navigation_support.dart';
 
+import '../support/untyped_catch.dart';
+
 /// The `ZfaNavigationPort` half of the emitted router delegate (issue #769).
 void main() {
   String emit() => CodeBuilderFactory.emit(
@@ -47,13 +49,14 @@ void main() {
       );
     });
 
-    test('go onto a mounted shell rebuilds the stack above it', () {
+    test('navigation into a mounted shell brings it to the front', () {
       final source = emit();
-      expect(source, contains('if (mode == _NavigationMode.go) {'));
+      expect(source, isNot(contains('if (mode == _NavigationMode.go) {')));
       expect(
         source,
         contains('_stack.removeRange(existing + 1, _stack.length);'),
       );
+      expect(source, contains('_stack[existing] = redirected;'));
     });
 
     test('a missing path parameter answers a typed failure', () {
@@ -75,8 +78,63 @@ void main() {
       expect(source, contains('String? profileId'));
     });
 
-    test('selecting a tab keeps the current path parameters', () {
-      expect(emit(), contains('currentState.pathParameters,'));
+    test('selecting a tab defers to the guarded switch', () {
+      final source = emit();
+      expect(
+        source,
+        contains('unawaited(_selectTabGuarded(destination, clamped));'),
+      );
+    });
+
+    test('the tab index is re-derived from the redirected state', () {
+      final source = emit();
+      expect(
+        source,
+        contains(
+          '_currentTab = _tabIndexFor(redirected) ?? match.tabIndex ?? 0;',
+        ),
+      );
+    });
+
+    test('re-checks disposal after every awaited redirect', () {
+      final source = emit();
+      expect(
+        source,
+        contains('final redirected = await _redirect(configuration);'),
+      );
+      expect(source, contains('redirected.copyWith('));
+      expect(source, contains('ingress: configuration.ingress,'));
+      expect(
+        source,
+        isNot(contains('_commit(await _redirect(configuration));')),
+      );
+      expect(source, contains('final state = _stateFor('));
+      expect(source, contains('final redirected = await _redirect(state);'));
+      expect(
+        source,
+        isNot(contains('_commit(await _redirect(_resolve(uri.toString())));')),
+      );
+      final guarded = RegExp(r'if \(_disposed\) \{\n\s+return')
+          .allMatches(source)
+          .length;
+      expect(guarded, greaterThanOrEqualTo(3));
+    });
+
+    test('replays every parked link and parks a deep link until ready', () {
+      final source = emit();
+      expect(source, contains('while (!_disposed) {'));
+      expect(source, contains('await setNewRoutePath(next);'));
+      expect(source, contains('_commit(_resolve(_deepLinks.park(parked)));'));
+    });
+
+    test('a deep link keeps its ingress and source URI', () {
+      final source = emit();
+      expect(source, contains('ingress: ZfaRouteIngress.deepLink,'));
+      expect(source, contains('sourceUri: location,'));
+      expect(
+        source,
+        contains('no destination matches the deep link: \$location'),
+      );
     });
 
     test('parses clean in a delegate-shaped class', () {
@@ -84,6 +142,10 @@ void main() {
         parseString(content: emit(), throwIfDiagnostics: false).errors,
         isEmpty,
       );
+    });
+
+    test('emits no untyped catch clause', () {
+      expectNoUntypedCatch(emit());
     });
   });
 }

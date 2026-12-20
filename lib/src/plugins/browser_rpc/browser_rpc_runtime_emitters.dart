@@ -125,7 +125,7 @@ extension _BrowserRpcRuntimeEmitters on _BrowserRpcEmitter {
               '  return $responseName.ok(await handler(request.arguments));\n'
               '} on $errorName catch (error) {\n'
               '  return $responseName.failed(error);\n'
-              '} catch (error) {\n'
+              '} on Object catch (error) {\n'
               '  return $responseName.failed(${prefix}ExecutionError(\n'
               '    \'handler for "\${request.capability}" threw\',\n'
               '    cause: error,\n'
@@ -328,7 +328,7 @@ extension _BrowserRpcRuntimeEmitters on _BrowserRpcEmitter {
                       "    'request': request.toWire(),\n"
                       '  });\n'
                       '  return $responseName.fromWire(frame);\n'
-                      '} catch (error) {\n'
+                      '} on Object catch (error) {\n'
                       '  return $responseName.failed(${prefix}TransportError(\n'
                       "    'bridge transport failed',\n"
                       '    cause: error,\n'

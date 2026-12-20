@@ -19,7 +19,9 @@ import 'package:zuraffa_codegen/src/mcp/zfa_mcp_server.dart';
 /// notification (a request with no `id`). A server that throws past its own
 /// dispatch answers `-32603 Internal Error` with a null id while the loop keeps
 /// serving. [input] is a raw byte stream (`Stdin`); it is decoded as UTF-8 and
-/// split on newlines before parsing. [xray] is the bridge the X-Ray tools answer
+/// split on newlines before parsing. Malformed UTF-8 bytes are replaced, never
+/// fatal: a peer sending garbage gets a `-32700` parse error and the loop keeps
+/// serving the next request. [xray] is the bridge the X-Ray tools answer
 /// through, and is ignored when an explicit [server] is handed in.
 Future<void> serve({
   Stream<List<int>>? input,
@@ -31,7 +33,7 @@ Future<void> serve({
   final sink = output ?? stdout;
   final theServer = server ?? ZfaMcpServer(xray: xray);
   final lines = stdinStream
-      .transform(utf8.decoder)
+      .transform(const Utf8Decoder(allowMalformed: true))
       .transform(const LineSplitter());
   try {
     await for (final line in lines) {

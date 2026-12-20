@@ -56,6 +56,57 @@ void main() {
       );
     });
 
+    test('onDidRemovePage removes only the page it was handed', () {
+      final source = emit();
+      expect(
+        source,
+        contains(
+          'final top = ValueKey<String>(_pageKey(_stack.length - 1, _stack.last));',
+        ),
+      );
+      expect(source, contains('if (page.key != top) {'));
+      expect(
+        source,
+        isNot(
+          contains(
+            'onDidRemovePage: (page) {\n        if (_stack.length > 1) {',
+          ),
+        ),
+      );
+    });
+
+    test('the tab-shell members run the guard against the raw query', () {
+      final source = emit();
+      expect(
+        source,
+        contains(
+          "final rawQuery = Uri.tryParse(currentState.location)?.query ?? '';",
+        ),
+      );
+      expect(source, contains('final previous = _stack.last;'));
+      expect(
+        source,
+        contains('if (_disposed || !identical(_stack.last, previous)) {'),
+      );
+      expect(source, contains('_states.addError(error, stackTrace);'));
+      expect(
+        source,
+        contains('_currentTab = _tabIndexFor(redirected) ?? index;'),
+      );
+      expect(
+        source,
+        contains('ZfaRouteState _branchState(ZfaTabDestination tab)'),
+      );
+      expect(source, contains('Future<void> _selectTabGuarded('));
+      expect(source, contains('int? _tabIndexFor(ZfaRouteState state)'));
+      expect(
+        source,
+        isNot(
+          contains('.copyWith(queryParameters: currentState.queryParameters)'),
+        ),
+      );
+    });
+
     test('parses clean', () {
       expect(
         parseString(content: emit(), throwIfDiagnostics: false).errors,

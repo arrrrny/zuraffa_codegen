@@ -9,6 +9,8 @@ import 'flutter_navigation_support.dart';
 /// deep-link buffer, the route-information parser and the page.
 List<Spec> flutterNavigationEngineBody() => <Spec>[
   _stateForFunction(),
+  _uriPathFunction(),
+  _uriSegmentsFunction(),
   _routePatternClass(),
   _destinationClass(),
   _tabDestinationClass(),
@@ -20,22 +22,66 @@ List<Spec> flutterNavigationEngineBody() => <Spec>[
 Method _stateForFunction() => Method(
   (m) => m
     ..name = '_stateFor'
-    ..returns = refer('ZfaRouteState')
+    ..returns = navNullable(refer('ZfaRouteState'))
     ..requiredParameters.add(navParam('location', refer('String')))
     ..body = Block.of([
       declareFinal('uri')
-          .assign(refer('Uri').property('parse').call([refer('location')]))
+          .assign(refer('Uri').property('tryParse').call([refer('location')]))
           .statement,
+      const Code('if (uri == null) {\n  return null;\n}'),
       refer('ZfaRouteState')
           .newInstance([], {
             'location': refer('location'),
-            'path': refer('uri').property('path'),
-            'matchedLocation': refer('uri').property('path'),
+            'path': refer('_uriPath').call([refer('uri')]),
+            'matchedLocation': refer('_uriPath').call([refer('uri')]),
             'queryParameters': refer('uri').property('queryParameters'),
           })
           .returned
           .statement,
     ]),
+);
+
+/// `_uriPath`.
+Method _uriPathFunction() => Method(
+  (m) => m
+    ..name = '_uriPath'
+    ..returns = refer('String')
+    ..requiredParameters.add(navParam('uri', refer('Uri')))
+    ..docs.addAll([
+      '/// The route path of [uri]: its path, with a custom-scheme authority',
+      '/// folded in.',
+      '///',
+      '/// `zikzak://product/123` parses `product` as the host, but a custom',
+      '/// scheme names the app, not a server: its route is `/product/123`,',
+      '/// the shape `zik_zak_v8`\'s route table matches. An `http(s)` host is',
+      '/// a real server and stays out of the path.',
+    ])
+    ..body = const Code(
+      'final host = uri.host;\n'
+      "if (host.isEmpty || uri.scheme == 'http' || uri.scheme == 'https') {\n"
+      '  return uri.path;\n'
+      '}\n'
+      "return '/\$host\${uri.path}';\n",
+    ),
+);
+
+/// `_uriSegments`.
+Method _uriSegmentsFunction() => Method(
+  (m) => m
+    ..name = '_uriSegments'
+    ..returns = navType('List', [refer('String')])
+    ..requiredParameters.add(navParam('uri', refer('Uri')))
+    ..docs.addAll([
+      '/// The path segments of [uri], with a custom-scheme authority folded',
+      '/// in: the segment-shape counterpart of [_uriPath].',
+    ])
+    ..body = const Code(
+      'final host = uri.host;\n'
+      "if (host.isEmpty || uri.scheme == 'http' || uri.scheme == 'https') {\n"
+      '  return uri.pathSegments;\n'
+      '}\n'
+      'return <String>[host, ...uri.pathSegments];\n',
+    ),
 );
 
 /// `ZfaRoutePattern`.
@@ -79,9 +125,17 @@ Class _routePatternClass() => Class(
           '/// The parameter values [location] matches, or `null` when it does',
           '/// not match. Matching is exact on the path segments: a registered',
           '/// destination is one location, never a prefix of a deeper one.',
+          '///',
+          '/// A custom-scheme authority is folded into the segments',
+          '/// (`zikzak://product/42` matches `/product/:id`); an `http(s)` host',
+          '/// is a server and is not part of the route.',
         ],
         body: const Code(
-          'final actual = Uri.parse(location).pathSegments;\n'
+          'final uri = Uri.tryParse(location);\n'
+          'if (uri == null) {\n'
+          '  return null;\n'
+          '}\n'
+          'final actual = _uriSegments(uri);\n'
           'if (actual.length != _segments.length) {\n'
           '  return null;\n'
           '}\n'
@@ -273,12 +327,12 @@ Class _deepLinkBufferClass() => Class(
     ..name = 'ZfaDeepLinkBuffer'
     ..modifier = ClassModifier.final$
     ..docs.addAll([
-      '/// FIFO of OS deep links received before the application is ready.',
+      '/// FIFO of route states parked before the application is ready.',
       '///',
-      '/// The delegate parks every non-home location while `isReady()` is',
-      '/// false and replays one per readiness notification afterwards, so a',
-      '/// cold start onto a nested route is not dropped by a router whose',
-      '/// composition is not mounted yet.',
+      '/// The delegate parks every non-home state while `isReady()` is',
+      '/// false and drains the whole FIFO on every readiness notification',
+      '/// afterwards, so a cold start onto a nested route is not dropped by',
+      '/// a router whose composition is not mounted yet.',
     ])
     ..constructors.add(
       Constructor(
@@ -298,16 +352,16 @@ Class _deepLinkBufferClass() => Class(
       ),
       navField(
         '_pending',
-        navType('List', [refer('String')]),
-        assignment: const Code('<String>[]'),
+        navType('List', [refer('ZfaRouteState')]),
+        assignment: const Code('<ZfaRouteState>[]'),
       ),
     ])
     ..methods.addAll([
       navGetter(
         'pending',
-        navType('List', [refer('String')]),
-        const Code('return List<String>.unmodifiable(_pending);'),
-        docs: ['/// The parked locations, oldest first.'],
+        navType('List', [refer('ZfaRouteState')]),
+        const Code('return List<ZfaRouteState>.unmodifiable(_pending);'),
+        docs: ['/// The parked states, oldest first.'],
       ),
       navGetter(
         'hasPending',
@@ -318,21 +372,21 @@ Class _deepLinkBufferClass() => Class(
       navMethod(
         'park',
         returns: refer('String'),
-        required: [navParam('location', refer('String'))],
+        required: [navParam('state', refer('ZfaRouteState'))],
         body: const Code(
-          'if (location != homePath) {\n'
-          '  _pending.add(location);\n'
+          'if (state.location != homePath) {\n'
+          '  _pending.add(state);\n'
           '}\n'
           'return homePath;',
         ),
         docs: [
-          '/// Parks [location] (unless it is [homePath]) and answers the',
+          '/// Parks [state] (unless it is [homePath]) and answers the',
           '/// location to show instead.',
         ],
       ),
       navMethod(
         'take',
-        returns: navNullable(refer('String')),
+        returns: navNullable(refer('ZfaRouteState')),
         body: const Code(
           'if (_pending.isEmpty) {\n'
           '  return null;\n'
@@ -340,7 +394,7 @@ Class _deepLinkBufferClass() => Class(
           'return _pending.removeAt(0);',
         ),
         docs: [
-          '/// Removes and returns the oldest parked link, or `null` when',
+          '/// Removes and returns the oldest parked state, or `null` when',
           '/// none is waiting.',
         ],
       ),
@@ -371,7 +425,10 @@ Class _routeInformationParserClass() => Class(
         required: [navParam('routeInformation', navType('RouteInformation'))],
         override: true,
         async: true,
-        body: const Code('return _stateFor(routeInformation.uri.toString());'),
+        body: const Code(
+          'return _stateFor(routeInformation.uri.toString()) ??\n'
+          "    const ZfaRouteState(location: '/', path: '/', matchedLocation: '/');",
+        ),
       ),
       navMethod(
         'restoreRouteInformation',
@@ -379,7 +436,9 @@ Class _routeInformationParserClass() => Class(
         required: [navParam('configuration', refer('ZfaRouteState'))],
         override: true,
         body: const Code(
-          'return RouteInformation(uri: Uri.parse(configuration.location));',
+          'return RouteInformation(\n'
+          '  uri: Uri.tryParse(configuration.location) ?? Uri(),\n'
+          ');',
         ),
       ),
     ]),

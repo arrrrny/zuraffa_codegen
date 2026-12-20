@@ -131,10 +131,13 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '  );',
       '}',
       'final startedModules = <ZfaModule>[];',
+      // Declared beside `startedModules`: the outer failure catch must dispose
+      // every adapter hydrated before the failure, exactly like the module
+      // teardown, and a list declared inside the `try` is out of its scope.
+      'final hydratedAdapters = <ZfaStoreAdapter>[];',
       'try {',
       ..._runtimeWiringStatements(),
       ..._durableUseCaseStatements(spec),
-      '  verifyTaskRegistryCompleteness(registeredTaskNames);',
       ..._supervisedIntentStatements(spec),
       '  registerUseCases?.call(supervisor);',
       // Hydration happens before the container's store is resolved, so a
@@ -144,7 +147,6 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       // registered onto it. A later `register<Entity>` reuses the adapter instead
       // of building a second handle over the same rows (zuraffa_codegen#393).
       '  var hydratedEntities = 0;',
-      '  final hydratedAdapters = <ZfaStoreAdapter>[];',
       if (hasModuleContract) ...<String>[
         '  for (final adapter in <ZfaStoreAdapter>[',
         '    ...storeAdapters,',
@@ -202,15 +204,23 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
         '      final failure = AppFailure.from(error, stackTrace, failureClassifier);'
       else
         '      final failure = AppFailure.from(error, stackTrace);',
-      '      await _teardownModules(startedModules, closeStorage);',
+      '      await _teardownModules(startedModules, hydratedAdapters, closeStorage);',
       '      return Err<${spec.className}, AppFailure>(failure);',
       '    }',
       '  }',
       // The host registers its durable task hydrators HERE: the container is
       // live, the registry and runner exist, and recovery has not run yet, so
       // a crashed task resumes in THIS boot instead of after run returns
-      // (zuraffa_codegen#782).
-      '  registerTasks?.call(container, taskRegistry, taskRunner);',
+      // (zuraffa_codegen#782). The hook receives the name set, and the
+      // completeness check runs AFTER it, so a host-registered task name is
+      // validated instead of being invisible to the check (#1158).
+      '  registerTasks?.call(',
+      '    container,',
+      '    taskRegistry,',
+      '    taskRunner,',
+      '    registeredTaskNames,',
+      '  );',
+      '  verifyTaskRegistryCompleteness(registeredTaskNames);',
       '  switch (recovery) {',
       '    case RecoverOnStartupPolicy():',
       '      final walRecovery = await supervisor.recover(effectiveContext);',
@@ -360,7 +370,6 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '      registry,',
       '      closeStorage,',
       '      closeSyncTransport,',
-      '      hydratedAdapters,',
       '      startedModules,',
       for (final field in DiBootstrapCoreEmitters._runtimeFields)
         '      ${field.name}: ${field.name},',
@@ -371,10 +380,12 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
       '      syncTransport: sync,',
       '      cachePolicy: cache,',
       if (hasModuleContract) '      failureClassifier: failureClassifier,',
+      if (kernelShipsBackgroundSchedulerPort(coreVersion))
+        '      backgroundScheduler: backgroundScheduler,',
       '    ),',
       '  );',
       '} on Object catch (error, stackTrace) {',
-      '  await _teardownModules(startedModules, closeStorage);',
+      '  await _teardownModules(startedModules, hydratedAdapters, closeStorage);',
       '  return Err<${spec.className}, AppFailure>(',
       if (hasModuleContract)
         '    AppFailure.from(error, stackTrace, failureClassifier),'
@@ -389,24 +400,28 @@ extension _DiBootstrapRunEmitters on DiBootstrapFactory {
   /// supervisor, each built from the single-owner storage opened above.
   ///
   /// ONE owner identity for the process (#347): both lease-holding seams read
-  /// `IdempotencyOwnerService.ownerId` from the same [_processOwnerClass]
-  /// instance, so a host-supplied `ownerId` reaches them together and a
-  /// diagnostic can correlate the two leases. Without one the generated
-  /// process-owner capability supplies the identity (#877), so two processes
-  /// never collide on a bare pid and no host without procfs derives a
-  /// different id than that capability.
+  /// the same `ownerId` string, so a host-supplied `ownerId` reaches them
+  /// together and a diagnostic can correlate the two leases. Without one the
+  /// generated process-owner capability supplies the identity (#877), so two
+  /// processes never collide on a bare pid and no host without procfs derives a
+  /// different id than that capability. The identity is a plain `String`: a
+  /// private `IdempotencyOwnerService` implementation emitted here was a
+  /// `ZFA002` finding on the generated facade (arrrrny/zuraffa_codegen#1179).
   List<String> _runtimeWiringStatements() => <String>[
-    '  final owner = '
-        '_ProcessOwner(ownerId ?? ProcessIdempotencyOwnerProvider().ownerId);',
+    '  final processOwnerId = '
+        'ownerId ?? ProcessIdempotencyOwnerProvider().ownerId;',
     '  final taskRegistry = ZfaTaskRegistry();',
     '  final taskRunner = ZfaTaskRunner(',
     '    storage: taskStorage,',
     '    registry: taskRegistry,',
-    '    ownerId: owner.ownerId,',
+    '    ownerId: processOwnerId,',
+    '    connectivity: connectivity,',
+    '    telemetry: telemetry,',
+    '    retryPolicy: retryPolicy,',
     '  );',
     '  final idempotencyStore = ZfaIdempotencyStore(',
     '    storage: idempotencyStorage,',
-    '    ownerId: owner.ownerId,',
+    '    ownerId: processOwnerId,',
     '  );',
     '  final intentRegistry = ZfaIntentRegistry();',
     '  final walJournal = ZfaWalJournal(journalStorage, intentRegistry);',

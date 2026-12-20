@@ -112,6 +112,24 @@ Library _syncStatusBuilder() {
             assignment: Code('const AsyncSliceLoading()'),
             finalField: false,
           ),
+          _field(
+            '_refreshing',
+            refer('bool'),
+            assignment: Code('false'),
+            finalField: false,
+          ),
+          _field(
+            '_refreshQueued',
+            refer('bool'),
+            assignment: Code('false'),
+            finalField: false,
+          ),
+          _field(
+            '_generation',
+            refer('int'),
+            assignment: Code('0'),
+            finalField: false,
+          ),
         ],
         methods: [
           _method(
@@ -120,6 +138,7 @@ Library _syncStatusBuilder() {
             override: true,
             body: Code('''
 super.initState();
+assert(widget.interval > Duration.zero, 'interval must be greater than zero');
 _stopEnqueued = widget.outbox.onEnqueued(_refresh);
 final worker = widget.worker;
 if (worker != null) {
@@ -136,11 +155,13 @@ _timer = Timer.periodic(widget.interval, (_) => _refresh());
             required: [_param('oldWidget', widgetType)],
             body: Code('''
 super.didUpdateWidget(oldWidget);
+assert(widget.interval > Duration.zero, 'interval must be greater than zero');
 if (identical(oldWidget.outbox, widget.outbox) &&
     identical(oldWidget.worker, widget.worker) &&
     oldWidget.interval == widget.interval) {
   return;
 }
+_generation++;
 _timer?.cancel();
 _timer = null;
 _stopEnqueued?.call();
@@ -163,6 +184,7 @@ _timer = Timer.periodic(widget.interval, (_) => _refresh());
             body: Code('''
 _timer?.cancel();
 _timer = null;
+_generation++;
 _stopEnqueued?.call();
 _stopEnqueued = null;
 _stopConflict?.call();
@@ -175,9 +197,15 @@ super.dispose();
             returns: _type('Future', [refer('void')]),
             async: true,
             body: Code('''
+if (_refreshing) {
+  _refreshQueued = true;
+  return;
+}
+_refreshing = true;
+final generation = _generation;
 try {
   final pending = await widget.outbox.pendingCount;
-  if (!mounted) {
+  if (!mounted || generation != _generation) {
     return;
   }
   setState(() {
@@ -190,12 +218,18 @@ try {
     );
   });
 } on Object catch (error, stack) {
-  if (!mounted) {
+  if (!mounted || generation != _generation) {
     return;
   }
   setState(() {
     _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));
   });
+} finally {
+  _refreshing = false;
+  if (_refreshQueued && mounted) {
+    _refreshQueued = false;
+    unawaited(_refresh());
+  }
 }
 '''),
           ),

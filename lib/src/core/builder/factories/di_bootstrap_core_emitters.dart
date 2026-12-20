@@ -27,7 +27,6 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       // site that names both libraries, not a harmless local shadow.
       if (!kernelShipsModuleContract(coreVersion)) _moduleClass(),
       if (spec.includeContainer) _containerClass(),
-      _processOwnerClass(),
       _startupReportClass(),
     ]);
   });
@@ -62,7 +61,7 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
     final bootstrapSpec = const DiBootstrapSpec(
       includeContainer: false,
       processOwnerImport:
-          '../capabilities/process_idempotency_owner_provider.dart',
+          '../data/providers/process_idempotency_owner_provider.dart',
       jsonlStorageImport:
           '../infrastructure/durable/jsonl_durable_storage.dart',
       sqliteStorageImport:
@@ -266,7 +265,6 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       ..fields.add(
         _finalField('_closeSyncTransport', 'Future<void> Function()?'),
       )
-      ..fields.add(_finalField('_storeAdapters', 'List<ZfaStoreAdapter>'))
       // Oracle Guardrail 3: dispose is idempotent, so a retry and a widget's
       // `State.dispose()` can both call it without double-closing storage.
       ..fields.add(
@@ -285,16 +283,24 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       ..fields.add(_finalField('startupReport', 'ZfaStartupReport'))
       // Spelled out: `strict-raw-types` rejects the bare
       // `ZfaSyncTransport`, and this is the instantiation the raw type means.
+      // `Object?`, not `dynamic`: the pair is the top of the type hierarchy
+      // either way, and `Object?` keeps the public API honest about what it
+      // accepts (issue #2515).
       ..fields.add(
         _finalField(
           'syncTransport',
-          'ZfaSyncTransport<ZorphyEntityBase<dynamic>, dynamic>?',
+          'ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>?',
         ),
       )
       ..fields.add(_finalField('cachePolicy', 'CachePolicy?'))
       ..fields.addAll(<Field>[
         if (kernelShipsModuleContract(coreVersion))
           _finalField('failureClassifier', 'ZfaFailureClassifier<AppFailure>?'),
+        // The OS-tier wakeup seam (#1166, zuraffa_core#412): the host supplies
+        // it to `run`, and the composed root exposes it so a durable use case
+        // or a background runner can reach the same instance.
+        if (kernelShipsBackgroundSchedulerPort(coreVersion))
+          _finalField('backgroundScheduler', 'ZfaBackgroundSchedulerPort?'),
       ])
       ..constructors.add(
         Constructor((c) {
@@ -309,7 +315,6 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
               // `prefer_initializing_formals` (zuraffa_codegen#776).
               _positionalThis('_closeStorage'),
               _positionalThis('_closeSyncTransport'),
-              _positionalThis('_storeAdapters'),
               _positionalThis('_startedModules'),
             ])
             ..optionalParameters.addAll(
@@ -322,6 +327,8 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
               _namedThis('cachePolicy'),
               if (kernelShipsModuleContract(coreVersion))
                 _namedThis('failureClassifier'),
+              if (kernelShipsBackgroundSchedulerPort(coreVersion))
+                _namedThis('backgroundScheduler'),
             ])
             ..initializers.addAll(const <Code>[
               Code('_container = container'),

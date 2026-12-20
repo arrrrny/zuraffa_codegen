@@ -18,6 +18,20 @@
 
 ### Changed
 
+- **The emitted facade's concrete providers live under
+  `lib/src/data/providers/`** (zuraffa_codegen#1179): the capability axis
+  emitted its `*Provider` classes from `lib/src/capabilities/`, and the DI
+  bootstrap and the HTTP-JSON sync transport declared private
+  `IdempotencyOwnerService` / `ClockService` implementations inline. The proof's
+  behavioral axis (`ZFA002`) grades a concrete provider by path, so every one
+  was a finding on the generated `zuraffa` tree. The capability providers move
+  to the `data/providers` segment, the bootstrap leases under one
+  `processOwnerId` string, and the sync transport reuses
+  `SystemClockProvider` (carried by the sync axis when the capability axis does
+  not emit it). Re-emitting drops all 12 `ZFA002` findings; the remaining
+  `ZFA013` (the `HiveCePersistenceDescriptor` switch arm) waits for a
+  `zuraffa_core` release carrying arrrrny/zuraffa_core#427, since the sealed
+  union still declares the leaf.
 - **The app-side X-Ray emitter is decomposed** (zuraffa_codegen#868):
   `lib/src/app/xray_seam_factory.dart` (2,650 lines) is split into focused
   emitters (`xray_probe_emitter.dart`,
@@ -64,6 +78,47 @@
   end-of-test verification requires. The matrix compiles-clean gate now also
   RUNS a two-cell matrix on a trivial `UiScreenDocument` + codec registry, so a
   suite that compiles but cannot render fails the gate.
+
+## [8.0.0-dev.52] - 2026-12-20
+
+### Added
+
+- **`zfa tdd verify --branch` resolves non-mirror test layouts**
+  (zuraffa_codegen#1160, #1168): a source is paired with its test wherever the
+  repository lays the test out, instead of assuming `test/` mirrors
+  `lib/src/`; the resolver is split into its own part.
+- **X-Ray testing matchers and a reaction-intent codec** (#1166): the testing
+  barrel exports the `ext.zuraffa.*` matchers, `ZfaReactionIntentCodec` is
+  emitted for `@ZorphyIntent` families, and the app can opt into the
+  background scheduler, which emits a headless worker.
+- **Pooled streaming, a WAL + idempotency guard and store-freshness use-case
+  templates** (#1167), with the mutation ratchet running from the shared gate.
+
+### Changed
+
+- **The proof check and the TDD evidence audit are gated in CI** (#1180),
+  alongside a dogfooded project memory and v7→v8 migration classes named by
+  role.
+- **Boundary classification is kernel-aware** (#1183): `ZFA006`/`ZFA002`
+  resolve against the kernel's layout instead of a path guess.
+
+### Fixed
+
+- **The SDL parser accepts a leading union pipe, numeric literals and
+  truncated input** (#1189), with the token cursor moved beside the
+  tokenizer.
+- **X-Ray RPCs are bounded and session selection is atomic**, with tolerant
+  stdio decoding (#1190).
+- **Emitted code carries no `dynamic` and no bare catch** (#1188), and every
+  emitted catch clause is typed (#1165).
+- **GraphQL union fields decode through the `__typename` adapter** (#1154).
+- **The navigation emitters are decomposed under the module ceiling**, fixing
+  single pop, post-await disposal, the deep-link contract and tab-shell
+  routing.
+- **Hydrated adapters are disposed on failed startup**, the container on
+  dispose, and `sync` is typed `Object?`.
+- **Release hygiene**: stale allowlist entries and the unused bareCatch
+  allowlist constructor are dropped.
 
 ## [8.0.0-dev.47] - 2026-12-17
 

@@ -18,45 +18,15 @@ extension SyncHttpJsonEmitters on SyncFactory {
         Directive.import('dart:async'),
         Directive.import('dart:convert'),
         Directive.import('package:http/http.dart', as: 'http'),
+        // The default clock is the capability axis' provider: a private
+        // `ClockService` implementation declared here was a ZFA002 finding
+        // on the generated facade (arrrrny/zuraffa_codegen#1179).
+        Directive.import('../data/providers/system_clock_provider.dart'),
         durableImport(),
         runtimeImport(),
         annotationImport(),
       ])
-      ..body.addAll([
-        httpJsonClass(),
-        // The default clock: the transport always reads time through
-        // ClockService, so a test injects a virtual clock instead.
-        Class(
-          (b) => b
-            ..name = '_SystemClock'
-            ..modifier = ClassModifier.final$
-            ..implements.add(refer('ClockService'))
-            ..constructors.add(Constructor((c) => c..constant = true))
-            ..methods.addAll([
-              Method(
-                (m) => m
-                  ..name = 'now'
-                  ..returns = refer('DateTime')
-                  ..annotations.add(refer('override'))
-                  ..body = const Code('return DateTime.now();'),
-              ),
-              Method(
-                (m) => m
-                  ..name = 'sleep'
-                  ..returns = refer('Future<void>')
-                  ..annotations.add(refer('override'))
-                  ..requiredParameters.add(
-                    Parameter(
-                      (p) => p
-                        ..name = 'duration'
-                        ..type = refer('Duration'),
-                    ),
-                  )
-                  ..body = const Code('return Future<void>.delayed(duration);'),
-              ),
-            ]),
-        ),
-      ]),
+      ..body.addAll([httpJsonClass()]),
   );
 
   /// `HttpJsonSyncTransport<T, K>` — REST sync against a JSON endpoint.
@@ -76,8 +46,11 @@ extension SyncHttpJsonEmitters on SyncFactory {
         '/// [{"key": …, "patch": …}]}`; the cursor is sent back as the `cursor`',
         '/// query parameter, and a `410 Gone` answers',
         '/// `SyncCursorRejectedFailure`. A `429` answers `RateLimitFailure`',
-        '/// carrying `Retry-After`, a `401`/`403` answers',
-        '/// `UnauthenticatedFailure`, and every other non-2xx answers',
+        '/// carrying `Retry-After`, a `401` answers `UnauthenticatedFailure`,',
+        '/// a `403` answers `PolicyDeniedFailure` (authorization, not an',
+        '/// expired login), a `408` answers `TimeoutFailure`, and every other',
+        '/// 4xx answers a non-retryable client failure — retrying a `400` or',
+        '/// `422` can never change the answer. Every 5xx answers',
         '/// `NetworkFailure` carrying the status, retry-after and request URI.',
         '///',
         '/// The body shape is the caller\'s, through [encodePatch] and',
@@ -170,7 +143,7 @@ extension SyncHttpJsonEmitters on SyncFactory {
               Code('_client = client ?? http.Client()'),
               Code('_headers = Map<String, String>.unmodifiable(headers)'),
               Code('_timeout = timeout'),
-              Code('_clock = clock ?? const _SystemClock()'),
+              Code('_clock = clock ?? const SystemClockProvider()'),
               Code('_authorize = authorize'),
               Code('_encodeKey = encodeKey'),
               Code('_encodePatch = encodePatch'),

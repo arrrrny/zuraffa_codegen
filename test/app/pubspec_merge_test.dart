@@ -225,4 +225,38 @@ dependencies:
       );
     });
   });
+
+  group('declaredDependencies', () {
+    test('reads production dependencies', () {
+      expect(
+        declaredDependencies('''
+name: mine
+dependencies:
+  zuraffa_flutter: ^8.0.0-dev.51
+'''),
+        contains('zuraffa_flutter'),
+      );
+    });
+
+    test('a dev-only entry is not a declared facade', () {
+      // The Flutter facade under dev_dependencies exports nothing to the
+      // generated lib/ code: selecting it there leaves every file with an
+      // unresolvable import and drops the composed zuraffa line.
+      expect(
+        declaredDependencies('''
+name: mine
+dependencies:
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  zuraffa_flutter: ^8.0.0-dev.51
+'''),
+        isNot(contains('zuraffa_flutter')),
+      );
+    });
+
+    test('an unparsable document declares nothing', () {
+      expect(declaredDependencies('{'), isEmpty);
+    });
+  });
 }

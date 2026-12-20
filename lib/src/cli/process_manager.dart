@@ -24,6 +24,8 @@
 /// process group, never through this seam.
 library;
 
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -101,6 +103,11 @@ final class ZfaProcess {
 /// catches it keeps working.
 abstract interface class ZfaProcessManager {
   /// Runs [executable] to completion and captures its output.
+  ///
+  /// With [timeout] set, a child that has not exited by then is killed
+  /// (SIGTERM, then SIGKILL after a short grace) and a [TimeoutException] is
+  /// thrown. The default `null` waits forever, exactly as before the
+  /// parameter existed.
   Future<ZfaProcessResult> run(
     String executable,
     List<String> arguments, {
@@ -108,6 +115,7 @@ abstract interface class ZfaProcessManager {
     Map<String, String>? environment,
     bool includeParentEnvironment = true,
     bool runInShell = false,
+    Duration? timeout,
   });
 
   /// [run], blocking the calling isolate until the child exits.
@@ -150,6 +158,18 @@ abstract interface class ZfaProcessManager {
 final class LocalZfaProcessManager implements ZfaProcessManager {
   const LocalZfaProcessManager();
 
+  /// The decoder for every child's output, on every path: UTF-8 with malformed
+  /// bytes replaced, never thrown.
+  ///
+  /// `Process.run` decodes with the host's [systemEncoding] by default, so the
+  /// same child answered a different string depending only on whether a
+  /// timeout was passed. Both paths decode explicitly instead, and the answer
+  /// no longer depends on the host locale.
+  static const Encoding _outputEncoding = Utf8Codec(allowMalformed: true);
+
+  /// How long a killed child gets between the polite SIGTERM and SIGKILL.
+  static const Duration _killGrace = Duration(seconds: 2);
+
   @override
   Future<ZfaProcessResult> run(
     String executable,
@@ -158,8 +178,22 @@ final class LocalZfaProcessManager implements ZfaProcessManager {
     Map<String, String>? environment,
     bool includeParentEnvironment = true,
     bool runInShell = false,
+    Duration? timeout,
   }) async {
-    final result = await Process.run(
+    if (timeout == null) {
+      final result = await Process.run(
+        executable,
+        arguments,
+        workingDirectory: workingDirectory,
+        environment: environment,
+        includeParentEnvironment: includeParentEnvironment,
+        runInShell: runInShell,
+        stdoutEncoding: _outputEncoding,
+        stderrEncoding: _outputEncoding,
+      );
+      return _resultOf(result);
+    }
+    final process = await Process.start(
       executable,
       arguments,
       workingDirectory: workingDirectory,
@@ -167,7 +201,27 @@ final class LocalZfaProcessManager implements ZfaProcessManager {
       includeParentEnvironment: includeParentEnvironment,
       runInShell: runInShell,
     );
-    return _resultOf(result);
+    final stdoutFuture = process.stdout
+        .transform(_outputEncoding.decoder)
+        .join();
+    final stderrFuture = process.stderr
+        .transform(_outputEncoding.decoder)
+        .join();
+    final int exitCode;
+    try {
+      exitCode = await process.exitCode.timeout(timeout);
+    } on TimeoutException {
+      await _kill(process);
+      throw TimeoutException(
+        '"$executable" did not exit within ${timeout.inMilliseconds}ms',
+        timeout,
+      );
+    }
+    return ZfaProcessResult(
+      exitCode: exitCode,
+      stdout: await stdoutFuture,
+      stderr: await stderrFuture,
+    );
   }
 
   @override
@@ -243,6 +297,22 @@ final class LocalZfaProcessManager implements ZfaProcessManager {
     final stat = File(path).statSync();
     if (stat.type != FileSystemEntityType.file) return false;
     return Platform.isWindows || stat.mode & 0x49 != 0; // 0o111
+  }
+
+  /// Terminates [process] and waits for it to be reaped.
+  ///
+  /// [Process.kill] alone is SIGTERM (TerminateProcess on Windows), and the
+  /// wait after it is unbounded: a child that traps or ignores SIGTERM would
+  /// keep `exitCode` pending forever and the timeout would never surface as a
+  /// [TimeoutException]. The grace is bounded, then SIGKILL settles it.
+  static Future<void> _kill(Process process) async {
+    process.kill();
+    try {
+      await process.exitCode.timeout(_killGrace);
+    } on TimeoutException {
+      process.kill(ProcessSignal.sigkill);
+      await process.exitCode;
+    }
   }
 
   static ZfaProcessResult _resultOf(ProcessResult result) => ZfaProcessResult(

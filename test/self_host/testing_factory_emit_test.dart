@@ -11,7 +11,7 @@ void main() {
         coreVersion: '8.0.0-dev.34',
       );
 
-      expect(ops, hasLength(11));
+      expect(ops, hasLength(12));
       expect(ops.map((o) => o.path), contains('lib/zuraffa_testing.dart'));
     });
 

@@ -118,11 +118,16 @@ class IntentTestEmitter {
     // passed here. Tolerating the miss keeps the group emitting.
     final rootNode = byName[root];
     final sealedRoot = rootNode != null && dispatches(rootNode);
+    final leaves = <IntentTestTarget>[
+      for (final node in nodes)
+        if (!dispatches(node)) node,
+    ];
     final tests = <Code>[
       if (rootNode != null && rootNode.hasDescriptor)
         _rootContractTest(rootNode),
       for (final node in nodes)
         if (!dispatches(node)) ..._leafTests(node, sealedRoot: sealedRoot),
+      if (rootNode != null) ..._codecTests(rootNode, leaves),
     ];
     return _ref('group').call([literalString(root), _closure(tests)]).statement;
   }
@@ -233,6 +238,64 @@ class IntentTestEmitter {
         ),
       ],
     );
+  }
+
+  /// The reaction-codec rows: the family codec round-trips every leaf and
+  /// refuses both a mismatched identity and a map the root cannot decode.
+  ///
+  /// The codec is what a dead-letter replay trusts, so the rows assert the
+  /// two halves of that trust: the wire a leaf encodes comes back as the same
+  /// leaf, and a persisted name that does not match the wire's identity is an
+  /// error rather than a silently replayed wrong intent.
+  List<Code> _codecTests(IntentTestTarget root, List<IntentTestTarget> leaves) {
+    final codec = refer('${root.name}ReactionIntentCodec');
+    final first = leaves.isEmpty ? null : leaves.first;
+    return [
+      for (final leaf in leaves)
+        _test('the reaction codec round-trips ${leaf.name}', [
+          _declare('codec', codec.call([])),
+          _declare('intent', _mockSingle(leaf.name)),
+          _declare(
+            'wire',
+            _invoke(refer('codec'), 'encode', [refer('intent')]),
+          ),
+          _declare(
+            'decoded',
+            _invoke(refer('codec'), 'decode', [
+              _invoke(refer('codec'), 'intentName', [refer('intent')]),
+              refer('wire'),
+            ]),
+          ),
+          _expect(refer('decoded'), refer('isA<${leaf.name}>').call([])),
+          _expect(
+            _invoke(refer('decoded').asA(refer(leaf.name)), 'toWire'),
+            _matcher('equals').call([refer('wire')]),
+          ),
+        ]),
+      if (first != null)
+        _test('the reaction codec refuses a mismatched intent name', [
+          _declare('codec', codec.call([])),
+          _declare('wire', _invoke(_mockSingle(first.name), 'toWire')),
+          _expect(
+            _closure([
+              _invoke(refer('codec'), 'decode', [
+                literalString('not-${first.effectiveIntentName}'),
+                refer('wire'),
+              ]).statement,
+            ]),
+            _matcher('throwsArgumentError'),
+          ),
+          _expect(
+            _closure([
+              _invoke(refer('codec'), 'decode', [
+                literalString('any'),
+                literalMap(<String, Expression>{}),
+              ]).statement,
+            ]),
+            _matcher('throwsArgumentError'),
+          ),
+        ]),
+    ];
   }
 
   /// `<Name>MockData.single()`.

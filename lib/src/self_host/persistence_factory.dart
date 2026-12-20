@@ -108,6 +108,10 @@ final class PersistenceFactory {
     );
     final files = <String, String>{
       if (persistent) rowsModule: _emitRows(coreVersion),
+      // One shared durable adapter implementation: sqlite and file_wal
+      // differ only by the wrapper class that names them (issue #1197).
+      if (persistent)
+        persistentAdapterModule: emitPersistentAdapterBase(coreVersion),
       for (final mechanism in mechanisms)
         'lib/src/persistence/${_moduleStem(mechanism)}_store_datasource.dart':
             emitAdapter(coreVersion, mechanism),
@@ -157,3 +161,11 @@ const String rowsModule = 'lib/src/persistence/persistent_rows.dart';
 
 /// The sibling import the persistent adapters use for [rowsModule].
 const String rowsImport = 'persistent_rows.dart';
+
+/// The emitted shared durable adapter module, relative to the emitted package
+/// root.
+const String persistentAdapterModule =
+    'lib/src/persistence/persistent_store_adapter.dart';
+
+/// The sibling import a durable adapter uses for [persistentAdapterModule].
+const String persistentAdapterImport = 'persistent_store_adapter.dart';
