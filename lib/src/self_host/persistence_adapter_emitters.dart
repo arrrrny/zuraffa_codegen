@@ -36,7 +36,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
     PersistenceMechanism.fileWal => 'FileWalStoreDataSource',
   };
 
-  /// Emits one `final class <Adapter>StoreDataSource<T extends ZorphyEntityBase>`.
+  /// Emits one `final class <Adapter>StoreDataSource<T extends ZorphyEntityBase<Object?>>`.
   ///
   /// The in-memory mechanism owns its whole implementation. A durable
   /// mechanism is a thin wrapper over [persistentAdapterClass] in
@@ -125,10 +125,15 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
   }
 
   /// The generic entity type parameter every adapter declares.
+  ///
+  /// Bounded `ZorphyEntityBase<Object?>`, exactly the bound
+  /// `ZfaStoreAdapter<T>` declares: the raw `ZorphyEntityBase` reads as
+  /// `ZorphyEntityBase<dynamic>` and is not strict-raw-type clean
+  /// (zuraffa_codegen#1225).
   TypeReference _entityType() => TypeReference(
     (t) => t
       ..symbol = 'T'
-      ..bound = refer('ZorphyEntityBase', zorphyAnnotationUrl),
+      ..bound = refer('ZorphyEntityBase<Object?>', zorphyAnnotationUrl),
   );
 
   /// The fields an adapter holds: the store port and the watch registry

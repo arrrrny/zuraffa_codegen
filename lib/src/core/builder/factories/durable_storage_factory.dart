@@ -107,6 +107,7 @@ final class DurableStorageFactory {
   /// storage class) can union these with its own URIs without emitting the
   /// same import twice.
   static const List<String> importUris = <String>[
+    'dart:async',
     'dart:convert',
     'dart:io',
     'package:zuraffa_core/durable.dart',

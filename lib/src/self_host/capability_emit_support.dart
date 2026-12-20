@@ -22,7 +22,7 @@ List<Method> capabilitySessionMethods({bool persist = false}) => [
               '}\n'
               '_pendingWrites.update(key, (n) => n + 1, ifAbsent: () => 1);\n'
               'final generation = _generation;\n'
-              '_enqueue(() => _persist(store, key, value, generation));'
+              'unawaited(_enqueue(() => _persist(store, key, value, generation)));'
         : '_tokens[key] = value;',
     returnType: 'void',
     params: [(name: 'key', type: 'String'), (name: 'value', type: 'Object?')],
@@ -40,7 +40,7 @@ List<Method> capabilitySessionMethods({bool persist = false}) => [
               '_generation++;\n'
               'if (store != null) {\n'
               '  _failedTombstones.clear();\n'
-              '  _enqueue(() => _clearStore(store, keys));\n'
+              '  unawaited(_enqueue(() => _clearStore(store, keys)));\n'
               '}'
         : '_tokens.clear();',
     returnType: 'void',

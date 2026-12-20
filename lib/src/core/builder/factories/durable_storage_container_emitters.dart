@@ -73,7 +73,7 @@ for (var attempt = 0; attempt < 8; attempt++) {
   // crashed holder: a bare connect proves a listener, not a claimant.
   socket.listen((client) {
     client.write(lockPath);
-    client.close();
+    unawaited(client.close());
   });
   final token = File('\$tokenPrefix\${socket.port}');
   try {

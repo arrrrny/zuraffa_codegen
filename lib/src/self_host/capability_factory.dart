@@ -393,6 +393,7 @@ final class CapabilityFactory {
         provider == CapabilityProvider.virtualClock ||
         provider == CapabilityProvider.clockScheduler ||
         provider == CapabilityProvider.mapI18n ||
+        provider == CapabilityProvider.persistedSession ||
         provider == CapabilityProvider.fileKeyValueStore)
       Directive.import('dart:async'),
     if (provider == CapabilityProvider.processIdempotencyOwner)
