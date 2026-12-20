@@ -132,19 +132,32 @@ void main() {
       expect(source, contains('this.interval = const Duration(seconds: 2)'));
     });
 
-    /// Issue #1159: the progress slice is time-stamped from the kernel's
-    /// clock seam, and overlapping refreshes collapse into one re-run.
-    test('the task progress refresh is single-flight and reads ZfaClock', () {
-      final source = emit('ZfaTaskProgressBuilder');
-      expect(source, contains('final ZfaClock clock;'));
-      expect(source, contains('this.clock = const ZfaSystemClock()'));
-      expect(source, contains('nowMillis: widget.clock.nowMillis,'));
-      expect(source, isNot(contains('DateTime.now()')));
-      expect(source, contains('bool _refreshing = false;'));
-      expect(source, contains('bool _refreshQueued = false;'));
-      expect(source, contains('if (_refreshing) {'));
-      expect(source, contains('unawaited(_refresh());'));
-    });
+    /// Issue #1307: refresh ownership is generation-scoped, so a replacement
+    /// storage is queried immediately and an older read's `finally` cannot
+    /// clear flags the newer generation owns. Issue #1159: the progress slice
+    /// is time-stamped from the kernel's clock seam.
+    test(
+      'the task progress refresh is generation-owned and reads ZfaClock',
+      () {
+        final source = emit('ZfaTaskProgressBuilder');
+        expect(source, contains('final ZfaClock clock;'));
+        expect(source, contains('this.clock = const ZfaSystemClock()'));
+        expect(source, contains('nowMillis: widget.clock.nowMillis,'));
+        expect(source, isNot(contains('DateTime.now()')));
+        expect(source, contains('int? _refreshingGeneration;'));
+        expect(source, contains('int? _queuedGeneration;'));
+        expect(source, contains('if (_refreshingGeneration == generation) {'));
+        expect(source, contains('_queuedGeneration = generation;'));
+        expect(
+          RegExp(r'if \(_refreshingGeneration == generation\) \{')
+              .allMatches(source)
+              .length,
+          greaterThanOrEqualTo(2),
+          reason: 'both the entry check and the finally guard are owner-scoped',
+        );
+        expect(source, contains('unawaited(_refresh());'));
+      },
+    );
 
     /// arrrrny/zuraffa_flutter#77: only a WAITING task with a real due stamp
     /// counts as due. A running task carries no `nextAttemptAtMillis`, and the

@@ -19,14 +19,24 @@ void main() {
       expect(source, contains('final class _ZfaSyncStatusBuilderState<'));
     });
 
-    /// Issue #1159: an overlapping refresh must not stack, and a burst of
-    /// enqueues must collapse into at most one queued re-run.
-    test('the sync status refresh is single-flight and coalesces', () {
+    /// Issue #1307: refresh ownership is generation-scoped, so a replacement
+    /// outbox is queried immediately and an older read's `finally` cannot
+    /// clear flags the newer generation owns. Issue #1159: an overlapping
+    /// refresh must not stack, and a burst of enqueues must collapse into at
+    /// most one queued re-run.
+    test('the sync status refresh is generation-owned and coalesces', () {
       final source = emit('ZfaSyncStatusBuilder');
-      expect(source, contains('bool _refreshing = false;'));
-      expect(source, contains('bool _refreshQueued = false;'));
-      expect(source, contains('if (_refreshing) {'));
-      expect(source, contains('_refreshQueued = true;'));
+      expect(source, contains('int? _refreshingGeneration;'));
+      expect(source, contains('int? _queuedGeneration;'));
+      expect(source, contains('if (_refreshingGeneration == generation) {'));
+      expect(source, contains('_queuedGeneration = generation;'));
+      expect(
+        RegExp(r'if \(_refreshingGeneration == generation\) \{')
+            .allMatches(source)
+            .length,
+        greaterThanOrEqualTo(2),
+        reason: 'both the entry check and the finally guard are owner-scoped',
+      );
       expect(source, contains('unawaited(_refresh());'));
     });
 

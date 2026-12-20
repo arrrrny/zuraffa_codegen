@@ -20,7 +20,10 @@ Library flutterBridgeTestLibrary(WidgetBridgeDescriptor bridge) {
       Directive.import('package:flutter_test/flutter_test.dart'),
       if (_bridgeTestUsesWidgets(widget))
         Directive.import('package:flutter/widgets.dart'),
-      if (widget == 'ZuraffaAppRunner' || widget == 'ZfaReactionListener')
+      if (widget == 'ZuraffaAppRunner' ||
+          widget == 'ZfaReactionListener' ||
+          widget == 'ZfaTaskProgressBuilder' ||
+          widget == 'ZfaSyncStatusBuilder')
         Directive.import(_dartAsync),
       Directive.import('package:zuraffa_flutter/zuraffa_flutter.dart'),
     ],
@@ -36,6 +39,7 @@ test('$widget is exported from the zuraffa_flutter barrel', () {
 $smoke
 ''');
       }),
+      ..._bridgeTestSupport(widget),
     ],
   );
 }
@@ -52,6 +56,8 @@ bool _bridgeTestUsesWidgets(String widget) => const {
   'ZfaConnectivityBanner',
   'ZfaComputeBuilder',
   'ZfaReactionListener',
+  'ZfaTaskProgressBuilder',
+  'ZfaSyncStatusBuilder',
 }.contains(widget);
 
 /// The mount test for [widget], or an empty string when it has none.
@@ -381,5 +387,281 @@ testWidgets('ZfaReactionListener uses an updated context', (tester) async {
   expect(runs, 2);
 });
 ''',
+  'ZfaTaskProgressBuilder' =>
+    '''
+testWidgets(
+  'ZfaTaskProgressBuilder polls a replacement storage before the old read settles',
+  (tester) async {
+    final stalled = Completer<void>();
+    final stalling = _StallingTaskStorage(stalled.future);
+    final replacement = InMemoryTaskStorage();
+    await replacement.upsertTask(
+      const ZfaTaskRecord(
+        taskId: 'task-1',
+        taskName: 'demo',
+        taskVersion: 1,
+        status: ZfaTaskStatus.running,
+        initialWireInput: <String, Object?>{},
+        ownerId: 'owner',
+        leaseExpiresAtMillis: 0,
+      ),
+    );
+    ZfaTaskProgress? progress;
+    Widget app(ZfaTaskStorage storage) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: ZfaTaskProgressBuilder(
+        storage: storage,
+        interval: const Duration(days: 1),
+        builder: (context, value) {
+          if (value case AsyncSliceReady<ZfaTaskProgress>(:final data)) {
+            progress = data;
+          }
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+    await tester.pumpWidget(app(stalling));
+    expect(progress, isNull);
+    await tester.pumpWidget(app(replacement));
+    await tester.pump();
+    expect(
+      progress?.total,
+      1,
+      reason: 'the replacement storage is polled without waiting for the old read',
+    );
+    stalled.complete();
+    await tester.pump();
+    expect(
+      progress?.total,
+      1,
+      reason: 'the stalled read must not overwrite the replacement slice',
+    );
+  },
+);
+
+testWidgets(
+  'ZfaTaskProgressBuilder keeps the replacement generation owning the refresh',
+  (tester) async {
+    final first = Completer<void>();
+    final second = Completer<void>();
+    final older = _StallingTaskStorage(first.future);
+    final newer = _StallingTaskStorage(second.future);
+    Widget app(ZfaTaskStorage storage) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: ZfaTaskProgressBuilder(
+        storage: storage,
+        interval: const Duration(seconds: 1),
+        builder: (context, value) => const SizedBox.shrink(),
+      ),
+    );
+    await tester.pumpWidget(app(older));
+    await tester.pumpWidget(app(newer));
+    expect(newer.reads, 1);
+    await tester.pump(const Duration(seconds: 1));
+    first.complete();
+    await tester.pump();
+    expect(
+      newer.reads,
+      1,
+      reason: 'the older read settling must not start a parallel newer read',
+    );
+    second.complete();
+    await tester.pump();
+    expect(
+      newer.reads,
+      2,
+      reason: 'the queued refresh belongs to the newer generation',
+    );
+  },
+);
+''',
+  'ZfaSyncStatusBuilder' =>
+    '''
+testWidgets(
+  'ZfaSyncStatusBuilder polls a replacement outbox before the old read settles',
+  (tester) async {
+    final stalled = Completer<void>();
+    final stalling = _StallingOutboxStorage(stalled.future);
+    final replacement = InMemoryOutboxStorage();
+    int? pending;
+    Widget app(ZfaOutboxStorage storage) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: ZfaSyncStatusBuilder<_TestEntity, String>(
+        outbox: ZfaSyncOutbox<_TestEntity, String>(
+          storage: storage,
+          codec: const _TestCodec(),
+        ),
+        interval: const Duration(days: 1),
+        builder: (context, value) {
+          if (value case AsyncSliceReady<ZfaSyncStatus>(:final data)) {
+            pending = data.pending;
+          }
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+    await tester.pumpWidget(app(stalling));
+    expect(pending, isNull);
+    await tester.pumpWidget(app(replacement));
+    await tester.pump();
+    expect(
+      pending,
+      0,
+      reason: 'the replacement outbox is polled without waiting for the old read',
+    );
+    stalled.complete();
+    await tester.pump();
+    expect(
+      pending,
+      0,
+      reason: 'the stalled read must not overwrite the replacement slice',
+    );
+  },
+);
+''',
   _ => '',
 };
+
+/// The top-level fakes the refresh-ownership widget tests mount with: Dart has
+/// no local classes, so they are emitted beside `main`, never inside it.
+List<Class> _bridgeTestSupport(String widget) => switch (widget) {
+  'ZfaTaskProgressBuilder' => [_stallingTaskStorage()],
+  'ZfaSyncStatusBuilder' => [
+    _testEntity(),
+    _testCodec(),
+    _stallingOutboxStorage(),
+  ],
+  _ => const [],
+};
+
+/// A [ZfaTaskStorage] whose one read waits on a gate, so a widget test can
+/// hold it in flight across a `didUpdateWidget`.
+Class _stallingTaskStorage() => Class((c) {
+  c.name = '_StallingTaskStorage';
+  c.modifier = ClassModifier.final$;
+  c.implements.add(refer('ZfaTaskStorage'));
+  c.constructors.add(_gateConstructor());
+  c.fields.addAll([_gateField(), _readsField()]);
+  c.methods.addAll([
+    _stallingRead(
+      'listIncompleteTasks',
+      _generic('Future', [
+        _generic('List', [refer('ZfaTaskRecord')]),
+      ]),
+      result: 'const <ZfaTaskRecord>[]',
+    ),
+    _missingMember(),
+  ]);
+});
+
+/// A [ZfaOutboxStorage] whose pending read waits on a gate.
+Class _stallingOutboxStorage() => Class((c) {
+  c.name = '_StallingOutboxStorage';
+  c.modifier = ClassModifier.final$;
+  c.implements.add(refer('ZfaOutboxStorage'));
+  c.constructors.add(_gateConstructor());
+  c.fields.addAll([_gateField(), _readsField()]);
+  c.methods.addAll([
+    _stallingRead(
+      'readPending',
+      _generic('Future', [
+        _generic('List', [refer('ZfaOutboxEntry')]),
+      ]),
+      result: 'const <ZfaOutboxEntry>[]',
+    ),
+    _missingMember(),
+  ]);
+});
+
+/// The entity stand-in [ZfaSyncOutbox] is parameterized with: the status probe
+/// never touches its members, only the type bound.
+Class _testEntity() => Class((c) {
+  c.name = '_TestEntity';
+  c.modifier = ClassModifier.final$;
+  c.implements.add(_generic('ZorphyEntityBase', [refer('String')]));
+  c.constructors.add(
+    Constructor((k) {
+      k.constant = true;
+    }),
+  );
+  c.methods.add(_missingMember());
+});
+
+/// The codec stand-in [ZfaSyncOutbox] requires at construction; the status
+/// probe reads the queue length, never the codec.
+Class _testCodec() => Class((c) {
+  c.name = '_TestCodec';
+  c.modifier = ClassModifier.final$;
+  c.implements.add(
+    _generic('ZfaOutboxCodec', [refer('_TestEntity'), refer('String')]),
+  );
+  c.constructors.add(
+    Constructor((k) {
+      k.constant = true;
+    }),
+  );
+  c.methods.add(_missingMember());
+});
+
+/// The unnamed constructor taking the gate as `this._gate`.
+Constructor _gateConstructor() => Constructor((k) {
+  k.requiredParameters.add(
+    Parameter((p) {
+      p.name = '_gate';
+      p.toThis = true;
+    }),
+  );
+});
+
+/// `final Future<void> _gate;` — the read the test stalls.
+Field _gateField() => Field((f) {
+  f.name = '_gate';
+  f.modifier = FieldModifier.final$;
+  f.type = _generic('Future', [refer('void')]);
+});
+
+/// `int reads = 0;` — how many reads the probe actually started.
+Field _readsField() => Field((f) {
+  f.name = 'reads';
+  f.type = refer('int');
+  f.assignment = Code('0');
+});
+
+/// A read that counts itself, waits on the gate, then answers [result].
+Method _stallingRead(
+  String name,
+  Reference returns, {
+  required String result,
+}) => Method((m) {
+  m.name = name;
+  m.annotations.add(refer('override'));
+  m.returns = returns;
+  m.modifier = MethodModifier.async;
+  m.body = Code('''
+reads++;
+await _gate;
+return $result;
+''');
+});
+
+/// The `noSuchMethod` forwarder an interface fake declares for every member
+/// the probe never calls: the fake implements the interface, not its behavior.
+Method _missingMember() => Method((m) {
+  m.name = 'noSuchMethod';
+  m.annotations.add(refer('override'));
+  m.returns = refer('Never');
+  m.requiredParameters.add(
+    Parameter((p) {
+      p.name = 'invocation';
+      p.type = refer('Invocation');
+    }),
+  );
+  m.body = Code('throw UnimplementedError(invocation.memberName.toString());');
+});
+
+/// A reference to [symbol] parameterized by [types].
+TypeReference _generic(String symbol, List<Reference> types) =>
+    TypeReference((t) {
+      t.symbol = symbol;
+      t.types.addAll(types);
+    });
