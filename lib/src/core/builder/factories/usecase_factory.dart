@@ -230,7 +230,7 @@ abstract final class UseCaseFactory {
       typeImports: typeImports,
     );
     final body = bodyExtension
-        ? _bodyExtensionBody(name)
+        ? _bodyExtensionBody(name, dependencies)
         : switch ((streaming, storeFreshness)) {
             (final UseCaseStreamingSpec spec, _) => _streamingBody(
               name,
@@ -262,8 +262,20 @@ abstract final class UseCaseFactory {
   /// The extension-point body: hand the intent and context to the
   /// consumer-owned function declared in the paired part file
   /// (zuraffa_codegen#1249).
-  static String _bodyExtensionBody(String name) =>
-      '  return ${useCaseBodyFunctionName(name)}(intent, ctx);';
+  ///
+  /// Every injected dependency is touched like [\_stubBody] does: the body
+  /// only delegates, so an untouched private field is an `unused_field`
+  /// warning and `dart analyze --fatal-infos` fails on it.
+  static String _bodyExtensionBody(String name, List<String> dependencies) {
+    final touched = [
+      for (final dependency in dependencies)
+        '  final _ = ${dependencyFieldName(dependency)};',
+    ].join('\n');
+    return [
+      if (touched.isNotEmpty) touched,
+      '  return ${useCaseBodyFunctionName(name)}(intent, ctx);',
+    ].join('\n');
+  }
 
   /// The signposted stub: touch every injected dependency (so no
   /// `unused_field` warning) and throw a typed [UnimplementedError] naming the
@@ -334,7 +346,7 @@ abstract final class UseCaseFactory {
       final scopeInput = index == 0 ? 'intent' : 'step${index - 1}';
       final leading = [
         for (final argument in resolved.arguments)
-          argument.replaceFirst(RegExp(r'\bstepInput\b'), scopeInput),
+          argument.replaceAll(RegExp(r'\bstepInput\b'), scopeInput),
       ];
       final tail = switch (resolved.call) {
         DurablePhaseCall.context => const ['ctx'],

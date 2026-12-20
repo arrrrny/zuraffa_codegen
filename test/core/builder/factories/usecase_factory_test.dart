@@ -315,12 +315,16 @@ void main() {
           outputType: 'ReceiptVerdict',
           intentType: 'VerifyReceiptIntent',
           kind: UseCaseKind.use,
-          dependencies: ['ReceiptPort'],
+          dependencies: ['ReceiptJournal', 'ReceiptPort'],
           bodyExtension: true,
         ),
       );
       expect(out, contains('return verifyReceiptBody(intent, ctx);'));
       expect(out, isNot(contains('UnimplementedError')));
+      // The body only delegates, so every injected dependency must be touched
+      // or `dart analyze --fatal-infos` reports `unused_field` (rule 9).
+      expect(out, contains('final _ = _receiptJournal;'));
+      expect(out, contains('final _ = _receiptPort;'));
     });
 
     test('a sync body-extension use case keeps the sync signature', () {

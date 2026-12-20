@@ -296,6 +296,64 @@ void main() {
     timeout: const Timeout(Duration(minutes: 5)),
   );
 
+  test('a body-extension use case compiles against the real kernel', () async {
+    // zuraffa_codegen#1249: the extension point delegates to the consumer-owned
+    // part, and the generator-owned library still injects the dependency, so
+    // the emitted body must touch it: an unread private field is an
+    // `unused_field` warning and `dart analyze --fatal-infos` fails on it.
+    final coreRoot = zuraffaCorePackageRoot();
+    if (coreRoot == null) {
+      markTestSkipped(
+        'zuraffa_core package root not resolvable from package_config.json',
+      );
+      return;
+    }
+    final app = _consumerPackage(
+      coreRoot,
+      only: const [
+        'NavigateUrlIntent',
+        'BrowserTabDocument',
+        'BrowserEngineDriver',
+      ],
+    );
+    _pubGet(app);
+    _write(
+      app,
+      'spec.navigate_body.json',
+      const JsonEncoder.withIndent('  ').convert(_navigateUrlBodySpec),
+    );
+
+    final make = await _runMake(app, const [
+      '--spec',
+      'spec.navigate_body.json',
+    ], target: 'NavigateUrl');
+    expect(
+      make.exit,
+      0,
+      reason:
+          'zfa make usecase:NavigateUrl failed:\n'
+          '${make.stdout}\n${make.stderr}',
+    );
+
+    final emitted = File(
+      p.join(app.path, 'lib/src/domain/usecases/navigate_url.dart'),
+    ).readAsStringSync();
+    expect(emitted, contains('return navigateUrlBody(intent, ctx);'));
+    expect(emitted, contains('final _ = _browserEngineDriver;'));
+
+    final analyze = Process.runSync(Platform.resolvedExecutable, [
+      'analyze',
+      '--fatal-infos',
+    ], workingDirectory: app.path);
+    expect(
+      analyze.exitCode,
+      0,
+      reason:
+          'the emitted body-extension use case does not compile unchanged:\n'
+          '${analyze.stdout}\n${analyze.stderr}\n--- emitted ---\n$emitted',
+    );
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
   test('zfa make usecase --check accepts the planned slice', () async {
     final coreRoot = zuraffaCorePackageRoot();
     if (coreRoot == null) {
@@ -583,6 +641,17 @@ const Map<String, Object?> _navigateUrlWiredSpec = {
       'executeMethod': 'navigate',
     },
   ],
+};
+
+/// The body-extension spec: the generator-owned class injects a dependency
+/// while the consumer-owned part owns the body (zuraffa_codegen#1249).
+const Map<String, Object?> _navigateUrlBodySpec = {
+  'name': 'NavigateUrl',
+  'intentType': 'NavigateUrlIntent',
+  'outputType': 'BrowserTabDocument',
+  'kind': 'use',
+  'dependencies': ['BrowserEngineDriver'],
+  'bodyExtension': true,
 };
 
 /// The spec issue #504 reproduced: a durable use case whose phase calls the

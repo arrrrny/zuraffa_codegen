@@ -470,6 +470,7 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
           ),
           spec: _testEmitter.emitLibrary(
             useCasePath: spec.resolvedOutputPath,
+            testRoot: spec.resolvedTestRoot,
             packageName: packageName,
             flutter: switch (spec.testRunner) {
               UseCaseTestRunner.auto => flutter,
