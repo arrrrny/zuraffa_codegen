@@ -157,6 +157,50 @@ void main() {
       expect(_findings(root), isEmpty);
     });
 
+    test(
+      'a ZfaModule receiving the contract through a re-export is graded',
+      () {
+        final root = _materializeRootAppFacing();
+        _edit(
+          root,
+          'lib/src/share_module.dart',
+          (_) =>
+              "import 'package:zuraffa_core/zuraffa_core.dart';\n"
+              "import 'package:share_api/share_api.dart';\n\n"
+              'final class ShareModule extends ZfaModule {\n'
+              '  const ShareModule();\n\n'
+              "  @override\n  String get id => 'share';\n"
+              '  SharePlatform get platform => SharePlatform.instance;\n'
+              '}\n',
+        );
+
+        _expectFinding(root, 'does not override stop()');
+      },
+    );
+
+    test('a ZfaModule mentioning unrelated Platform types is not graded', () {
+      final root = _materializeRootAppFacing();
+      _edit(
+        root,
+        'lib/src/share_module.dart',
+        (_) =>
+            "import 'dart:io';\n"
+            "import 'package:flutter/foundation.dart';\n"
+            "import 'package:flutter/services.dart';\n"
+            "import 'package:zuraffa_core/zuraffa_core.dart';\n\n"
+            '// The PlatformException from the last run is handled upstream.\n'
+            'final class ShareModule extends ZfaModule {\n'
+            '  const ShareModule();\n\n'
+            "  @override\n  String get id => 'share';\n"
+            '  TargetPlatform get desktop => TargetPlatform.linux;\n'
+            '  bool get isAndroid => Platform.isAndroid;\n'
+            '  PlatformException? lastError;\n'
+            '}\n',
+      );
+
+      expect(_findings(root), isEmpty);
+    });
+
     test('a drifted audit-root version is reported', () {
       final root = _materializeRootAppFacing();
       _edit(

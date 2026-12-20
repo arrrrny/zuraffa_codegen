@@ -325,14 +325,100 @@ final class FederatedPluginAudit {
   }
 
   /// Whether [source] participates in the workspace's platform contract: it
-  /// imports the platform interface package or names a `Platform`-bearing
-  /// type (`SharePlatform`, `ZuraffaAgentPlatformPort`). Only a module that
-  /// owns the contract has a platform lifecycle to dispose.
-  static bool _ownsPlatform(_Workspace workspace, String source) =>
-      source.contains('${workspace.pluginName}_platform_interface') ||
-      _platformToken.hasMatch(source);
+  /// imports the platform interface package, names one of the contract types
+  /// that package declares (`SharePlatform`, `SharePlatformFailure`), or names
+  /// a v8 platform port (`ZuraffaAgentPlatformPort`). Only a module that owns
+  /// the contract has a platform lifecycle to dispose.
+  static bool _ownsPlatform(_Workspace workspace, String source) {
+    if (_platformImport(workspace).hasMatch(_code(source, keepStrings: true))) {
+      return true;
+    }
+    final code = _code(source);
+    if (_platformPort.hasMatch(code)) return true;
+    return _platformContractNames(workspace)
+        .any((name) => RegExp('\\b${RegExp.escape(name)}\\w*').hasMatch(code));
+  }
 
-  static final RegExp _platformToken = RegExp(r'\b\w*Platform\w*\b');
+  /// The import (or export) of the workspace's platform interface package.
+  static RegExp _platformImport(_Workspace workspace) => RegExp(
+    '^\\s*(?:import|export)\\s+[\'"]package:'
+    '${RegExp.escape(workspace.pluginName)}_platform_interface/',
+    multiLine: true,
+  );
+
+  /// The platform contract type names the interface package itself declares
+  /// (`SharePlatform`, `SharePlatformFailure`, `FakeSharePlatform`), read from
+  /// its own sources. A module naming one of them owns the contract; a module
+  /// naming an unrelated SDK type (`TargetPlatform`, `PlatformException`) does
+  /// not.
+  static Set<String> _platformContractNames(_Workspace workspace) {
+    final directory =
+        workspace.members['${workspace.pluginName}_platform_interface'];
+    if (directory == null) return const {};
+    return {
+      for (final source in _dartSources(p.join(directory, 'lib')))
+        for (final match in _declaredType.allMatches(_code(source)))
+          if (!match.group(1)!.startsWith('_') &&
+              match.group(1)!.contains('Platform'))
+            match.group(1)!,
+    };
+  }
+
+  static final RegExp _declaredType = RegExp(
+    r'\b(?:abstract\s+|base\s+|final\s+|sealed\s+|interface\s+)*'
+    r'(?:class|mixin|enum|typedef|extension\s+type)\s+([A-Za-z_]\w*)',
+  );
+
+  /// A platform contract port (`ZfaPlatformPort`, `ZuraffaAgentPlatformPort`):
+  /// the v8 kernel shape no unrelated SDK type uses.
+  static final RegExp _platformPort = RegExp(r'\b[A-Z]\w*PlatformPort\b');
+
+  /// [source] with comments removed, and string literals blanked unless
+  /// [keepStrings] is set. Contract checks read code, never prose: a comment
+  /// or a message naming `PlatformException` must not count as naming the
+  /// platform contract.
+  static String _code(String source, {bool keepStrings = false}) {
+    final out = StringBuffer();
+    var index = 0;
+    while (index < source.length) {
+      final char = source[index];
+      if (char == '/' && source.startsWith('//', index)) {
+        final end = source.indexOf('\n', index);
+        index = end < 0 ? source.length : end;
+        continue;
+      }
+      if (char == '/' && source.startsWith('/*', index)) {
+        final end = source.indexOf('*/', index + 2);
+        index = end < 0 ? source.length : end + 2;
+        out.write(' ');
+        continue;
+      }
+      if (char == "'" || char == '"') {
+        final start = index;
+        final raw = index > 0 && source[index - 1] == 'r';
+        final triple = source.startsWith(char + char + char, index);
+        final delimiter = triple ? char + char + char : char;
+        var cursor = index + delimiter.length;
+        while (cursor < source.length) {
+          if (!raw && source[cursor] == r'\') {
+            cursor += 2;
+            continue;
+          }
+          if (source.startsWith(delimiter, cursor)) {
+            cursor += delimiter.length;
+            break;
+          }
+          cursor++;
+        }
+        index = cursor > source.length ? source.length : cursor;
+        out.write(keepStrings ? source.substring(start, index) : ' ');
+        continue;
+      }
+      out.write(char);
+      index++;
+    }
+    return out.toString();
+  }
 
   /// Whether [constraint] pins major version [major].
   static bool _pinsMajor(String constraint, int major) {
