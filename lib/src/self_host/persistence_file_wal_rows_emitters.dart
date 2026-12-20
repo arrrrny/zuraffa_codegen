@@ -5,6 +5,7 @@ import 'package:code_builder/code_builder.dart';
 
 import 'package:zuraffa_codegen/src/self_host/persistence_factory.dart';
 part 'persistence_file_wal_rows_methods.dart';
+part 'persistence_file_wal_rows_segments.dart';
 
 extension PersistenceFileWalRowsEmitters on PersistenceFactory {
   /// The real `dart:io` rows driver: one append-only segment per collection,
@@ -34,7 +35,12 @@ extension PersistenceFileWalRowsEmitters on PersistenceFactory {
         '/// The log is append-only between compactions: a segment grows with '
         'the number of writes, not the number of live rows, so [rows] '
         'compacts it automatically once it outgrows [_compactThresholdBytes] '
-        'and carries dead records, and [compact] forces the same rewrite.',
+        'and carries dead records, and [compact] forces the same rewrite.\n'
+        '///\n'
+        '/// A collection is one plain file-name segment: path separators, '
+        '`.`, `..`, NUL and the empty name are rejected. Operations on one '
+        'segment are serialized in this isolate, so a write never lands on a '
+        'segment an in-flight compaction has unlinked.',
       )
       ..fields.addAll([
         Field(
@@ -59,6 +65,32 @@ extension PersistenceFileWalRowsEmitters on PersistenceFactory {
             ..type = refer('int')
             ..assignment = Code('4096'),
         ),
+        Field(
+          (f) => f
+            ..name = '_tails'
+            ..static = true
+            ..modifier = FieldModifier.final$
+            ..type = refer('Map<String, Future<void>>')
+            ..assignment = Code('<String, Future<void>>{}'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_stagingSequence'
+            ..static = true
+            ..type = refer('int')
+            ..docs.add(
+              '/// The next scratch-file sequence number, seeded randomly per '
+              'isolate.\n'
+              '///\n'
+              '/// Static fields initialize per isolate, and isolates of one '
+              'process\n'
+              '/// share [pid], so the seed must not be derivable from the '
+              'wall clock:\n'
+              '/// two isolates seeded from nearby timestamps can reach the '
+              'same name.',
+            )
+            ..assignment = Code('_seedStagingSequence()'),
+        ),
       ])
       ..constructors.add(
         Constructor(
@@ -75,6 +107,9 @@ extension PersistenceFileWalRowsEmitters on PersistenceFactory {
             ),
         ),
       )
-      ..methods.addAll(fileWalRowsMethods()),
+      ..methods.addAll([
+        ...fileWalRowsMethods(),
+        ...fileWalRowsSegmentMethods(),
+      ]),
   );
 }

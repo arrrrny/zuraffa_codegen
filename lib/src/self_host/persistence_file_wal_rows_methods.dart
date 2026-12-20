@@ -16,9 +16,11 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           ),
         )
         ..body = Code(
-          'return List<Map<String, Object?>>.unmodifiable(\n'
-          '  (await _replay(collection)).values,\n'
-          ');',
+          'return _serialized(collection, () async {\n'
+          '  return List<Map<String, Object?>>.unmodifiable(\n'
+          '    (await _replay(collection)).values,\n'
+          '  );\n'
+          '});',
         ),
     ),
     Method(
@@ -44,17 +46,13 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
               ..type = refer('Map<String, Object?>'),
           ),
         ])
-        ..body = refer('_append')
-            .call([
-              refer('collection'),
-              literalMap(
-                {'key': refer('key'), 'row': refer('row')},
-                refer('String'),
-                refer('Object?'),
-              ),
-            ])
-            .awaited
-            .statement,
+        ..body = Code(
+          'return _serialized(collection, () => _append(collection, '
+          '<String, Object?>{\n'
+          "  'key': key,\n"
+          "  'row': row,\n"
+          '}));',
+        ),
     ),
     Method(
       (m) => m
@@ -75,12 +73,14 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           ),
         ])
         ..body = Code(
-          'if (!await _isLive(collection, jsonEncode(key))) return false;\n'
-          'await _append(collection, <String, Object?>{\n'
-          '  \'key\': key,\n'
-          '  \'erased\': true,\n'
-          '});\n'
-          'return true;',
+          'return _serialized(collection, () async {\n'
+          '  if (!await _isLive(collection, jsonEncode(key))) return false;\n'
+          '  await _append(collection, <String, Object?>{\n'
+          "    'key': key,\n"
+          "    'erased': true,\n"
+          '  });\n'
+          '  return true;\n'
+          '});',
         ),
     ),
     Method(
@@ -96,8 +96,9 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           '/// The compaction is a best-effort side effect of this read: '
           'it is skipped when the segment cannot be written (a read-only '
           'directory, a failed swap), because the folded rows are valid '
-          'either way. It is not a substitute for the caller\'s locking '
-          'when several writers share one segment.',
+          'either way. It runs serialized with the other operations of '
+          'this driver in the same isolate; a writer in another process '
+          'still needs its own coordination.',
         )
         ..requiredParameters.add(
           Parameter(
@@ -110,8 +111,8 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           'final (latest, records) = await _fold(collection);\n'
           'final segment = _segment(collection);\n'
           'if (records > latest.length &&\n'
-          '    segment.existsSync() &&\n'
-          '    segment.lengthSync() > _compactThresholdBytes) {\n'
+          '    await segment.exists() &&\n'
+          '    await segment.length() > _compactThresholdBytes) {\n'
           '  try {\n'
           '    await _writeLatest(segment, latest);\n'
           '  } on FileSystemException {\n'
@@ -154,16 +155,19 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           ),
         ])
         ..body = Code(
-          'await Directory(directoryPath).create(recursive: true);\n'
           'final segment = _segment(collection);\n'
-          'if (segment.existsSync() && segment.lengthSync() > 0) {\n'
-          '  final complete = await _completeLength(segment);\n'
-          '  if (complete < segment.lengthSync()) {\n'
-          '    final repaired = await segment.open(mode: FileMode.append);\n'
-          '    try {\n'
-          '      await repaired.truncate(complete);\n'
-          '    } finally {\n'
-          '      await repaired.close();\n'
+          'await Directory(directoryPath).create(recursive: true);\n'
+          'if (await segment.exists()) {\n'
+          '  final length = await segment.length();\n'
+          '  if (length > 0) {\n'
+          '    final complete = await _completeLength(segment);\n'
+          '    if (complete < length) {\n'
+          '      final repaired = await segment.open(mode: FileMode.append);\n'
+          '      try {\n'
+          '        await repaired.truncate(complete);\n'
+          '      } finally {\n'
+          '        await repaired.close();\n'
+          '      }\n'
           '    }\n'
           '  }\n'
           '}\n'
@@ -196,10 +200,56 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           ),
         )
         ..body = Code(
-          'final segment = _segment(collection);\n'
-          'if (!segment.existsSync()) return;\n'
-          'final (latest, _) = await _fold(collection);\n'
-          'await _writeLatest(segment, latest);',
+          'return _serialized(collection, () async {\n'
+          '  final segment = _segment(collection);\n'
+          '  if (!await segment.exists()) return;\n'
+          '  final (latest, _) = await _fold(collection);\n'
+          '  await _writeLatest(segment, latest);\n'
+          '});',
+        ),
+    ),
+    Method(
+      (m) => m
+        ..name = '_serialized'
+        ..types.add(refer('T'))
+        ..returns = refer('Future<T>')
+        ..modifier = MethodModifier.async
+        ..docs.add(
+          '/// Runs [action] after every earlier operation on the same '
+          'segment finished.\n'
+          '///\n'
+          '/// The chain is per collection segment and lives in this '
+          'isolate, so an append, an erase, a fold and the compaction of a '
+          'fold never interleave here. Writers in other processes are '
+          'outside the chain.',
+        )
+        ..requiredParameters.addAll([
+          Parameter(
+            (p) => p
+              ..name = 'collection'
+              ..type = refer('String'),
+          ),
+          Parameter(
+            (p) => p
+              ..name = 'action'
+              ..type = refer('Future<T> Function()'),
+          ),
+        ])
+        ..body = Code(
+          'final key = _segment(collection).absolute.path;\n'
+          'final previous = _tails[key] ?? Future<void>.value();\n'
+          'final turn = Completer<void>();\n'
+          '_tails[key] = turn.future;\n'
+          'try {\n'
+          '  await previous;\n'
+          '  final result = await action();\n'
+          '  return result;\n'
+          '} finally {\n'
+          '  turn.complete();\n'
+          '  _tails.removeWhere(\n'
+          '    (tailKey, tail) => tailKey == key && identical(tail, turn.future),\n'
+          '  );\n'
+          '}',
         ),
     ),
     Method(
@@ -228,14 +278,12 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
         ..body = Code(
           'final latest = <String, Map<String, Object?>>{};\n'
           'final segment = _segment(collection);\n'
-          'if (!segment.existsSync()) return (latest, 0);\n'
-          'final lines = const LineSplitter().convert(\n'
-          '  utf8.decode(await segment.readAsBytes(), allowMalformed: true),\n'
-          ');\n'
+          'if (!await segment.exists()) return (latest, 0);\n'
           'var records = 0;\n'
-          'for (var index = 0; index < lines.length; index++) {\n'
-          '  final line = lines[index];\n'
-          '  if (line.isEmpty) continue;\n'
+          'var lineNumber = 0;\n'
+          'String? pending;\n'
+          'void fold(String line, int number, bool tornTail) {\n'
+          '  if (line.isEmpty) return;\n'
           '  records++;\n'
           '  final Object? record;\n'
           '  try {\n'
@@ -243,17 +291,17 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           '  } on FormatException {\n'
           '    throw WalCorruption(\n'
           '      collection: collection,\n'
-          '      lineNumber: index + 1,\n'
+          '      lineNumber: number,\n'
           '      line: line,\n'
-          '      tornTail: index == lines.length - 1,\n'
+          '      tornTail: tornTail,\n'
           '    );\n'
           '  }\n'
           '  if (record is! Map) {\n'
           '    throw WalCorruption(\n'
           '      collection: collection,\n'
-          '      lineNumber: index + 1,\n'
+          '      lineNumber: number,\n'
           '      line: line,\n'
-          '      tornTail: index == lines.length - 1,\n'
+          '      tornTail: tornTail,\n'
           '    );\n'
           '  }\n'
           '  final slot = jsonEncode(record[\'key\']);\n'
@@ -266,6 +314,18 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           '    latest.remove(slot);\n'
           '  }\n'
           '}\n'
+          'final lines = segment\n'
+          '    .openRead()\n'
+          '    .transform(const Utf8Decoder(allowMalformed: true))\n'
+          '    .transform(const LineSplitter());\n'
+          'await for (final line in lines) {\n'
+          '  lineNumber++;\n'
+          '  final previous = pending;\n'
+          '  if (previous != null) fold(previous, lineNumber - 1, false);\n'
+          '  pending = line;\n'
+          '}\n'
+          'final tail = pending;\n'
+          'if (tail != null) fold(tail, lineNumber, true);\n'
           'return (latest, records);',
         ),
     ),
@@ -276,7 +336,12 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
         ..modifier = MethodModifier.async
         ..docs.add(
           '/// Rewrites [segment] as [latest] alone, swapped in atomically '
-          'through a scratch file and a rename.',
+          'through a scratch file and a rename.\n'
+          '///\n'
+          '/// The scratch name is unique to this isolate and call, so two '
+          'compactions of one segment never share it, and it is removed '
+          'when the swap fails. A scratch file a crashed compaction left '
+          'behind is swept before the next one writes.',
         )
         ..requiredParameters.addAll([
           Parameter(
@@ -291,14 +356,94 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           ),
         ])
         ..body = Code(
-          'final scratch = File(\'\${segment.path}.tmp\');\n'
-          'await scratch.writeAsString(\n'
-          '  latest.isEmpty\n'
-          '      ? \'\'\n'
-          '      : \'\${latest.values.map((record) => jsonEncode(record)).join(\'\\n\')}\\n\',\n'
-          '  flush: true,\n'
+          'await _sweepStaleStaging(segment);\n'
+          'final scratch = File(\n'
+          '  \'\${segment.path}.\$pid.\${_stagingSequence++}.tmp\',\n'
           ');\n'
-          'await scratch.rename(segment.path);',
+          'try {\n'
+          '  await scratch.writeAsString(\n'
+          '    latest.isEmpty\n'
+          '        ? \'\'\n'
+          '        : \'\${latest.values.map((record) => jsonEncode(record)).join(\'\\n\')}\\n\',\n'
+          '    flush: true,\n'
+          '  );\n'
+          '  await scratch.rename(segment.path);\n'
+          '} on Object {\n'
+          '  try {\n'
+          '    if (await scratch.exists()) await scratch.delete();\n'
+          '  } on FileSystemException {\n'
+          '    // The failed swap is the error worth reporting.\n'
+          '  }\n'
+          '  rethrow;\n'
+          '}',
+        ),
+    ),
+    Method(
+      (m) => m
+        ..name = '_seedStagingSequence'
+        ..static = true
+        ..returns = refer('int')
+        ..docs.add(
+          '/// A random starting point for [_stagingSequence].\n'
+          '///\n'
+          '/// Isolates of one process share [pid], and a wall-clock seed '
+          'lets two\n'
+          '/// of them reach the same staging name, so each isolate starts '
+          'at a\n'
+          '/// random point of the sequence instead.',
+        )
+        ..body = Code(
+          'final random = Random();\n'
+          'return random.nextInt(1 << 30) * (1 << 30) +\n'
+          '    random.nextInt(1 << 30);',
+        ),
+    ),
+    Method(
+      (m) => m
+        ..name = '_sweepStaleStaging'
+        ..static = true
+        ..modifier = MethodModifier.async
+        ..returns = refer('Future<void>')
+        ..docs.add(
+          '/// Deletes the staging files of [segment] a crashed compaction '
+          'left behind.\n'
+          '///\n'
+          '/// A staging name is unique per compaction, so no later swap '
+          'reuses it\n'
+          '/// and debris would accumulate one file per crash. A staging '
+          'file\n'
+          '/// older than an hour cannot belong to a live compaction, so it '
+          'is\n'
+          '/// removed best-effort; a fresh one is never touched.',
+        )
+        ..requiredParameters.add(
+          Parameter(
+            (p) => p
+              ..name = 'segment'
+              ..type = refer('File'),
+          ),
+        )
+        ..body = Code(
+          'final cutoff = DateTime.now().subtract(const Duration(hours: 1));\n'
+          'try {\n'
+          '  await for (final entity in segment.parent.list()) {\n'
+          '    if (entity is! File) continue;\n'
+          '    if (!entity.path.startsWith(\'\${segment.path}.\') ||\n'
+          '        !entity.path.endsWith(\'.tmp\')) {\n'
+          '      continue;\n'
+          '    }\n'
+          '    try {\n'
+          '      if ((await entity.stat()).modified.isBefore(cutoff)) {\n'
+          '        await entity.delete();\n'
+          '      }\n'
+          '    } on FileSystemException {\n'
+          '      // Best-effort: a staging file that cannot be removed is\n'
+          '      // no worse than the debris it already is.\n'
+          '    }\n'
+          '  }\n'
+          '} on FileSystemException {\n'
+          '  // Best-effort: an unlistable directory keeps its debris.\n'
+          '}',
         ),
     ),
     Method(
@@ -336,126 +481,6 @@ extension PersistenceFileWalRowsMethods on PersistenceFactory {
           '  await reader.close();\n'
           '}',
         ),
-    ),
-    Method(
-      (m) => m
-        ..name = '_isLive'
-        ..returns = refer('Future<bool>')
-        ..modifier = MethodModifier.async
-        ..docs.add(
-          '/// Whether [slot]\'s newest record is a live row.\n'
-          '///\n'
-          '/// The segment is walked backwards from its tail and the walk '
-          'stops at the key\'s newest record, so erasing a key that was '
-          'just written reads one record, not the whole segment. A line '
-          'that does not decode is skipped rather than thrown, so this '
-          'answers a bool even on a corrupt segment.',
-        )
-        ..requiredParameters.addAll([
-          Parameter(
-            (p) => p
-              ..name = 'collection'
-              ..type = refer('String'),
-          ),
-          Parameter(
-            (p) => p
-              ..name = 'slot'
-              ..type = refer('String'),
-          ),
-        ])
-        ..body = Code(
-          'final segment = _segment(collection);\n'
-          'if (!segment.existsSync()) return false;\n'
-          'var live = false;\n'
-          'await _walkBackwards(segment, (line) {\n'
-          '  final Object? record;\n'
-          '  try {\n'
-          '    record = jsonDecode(line);\n'
-          '  } on FormatException {\n'
-          '    return false;\n'
-          '  }\n'
-          '  if (record is! Map || jsonEncode(record[\'key\']) != slot) {\n'
-          '    return false;\n'
-          '  }\n'
-          '  live = record[\'row\'] is Map;\n'
-          '  return true;\n'
-          '});\n'
-          'return live;',
-        ),
-    ),
-    Method(
-      (m) => m
-        ..name = '_walkBackwards'
-        ..returns = refer('Future<void>')
-        ..modifier = MethodModifier.async
-        ..docs.add(
-          '/// Calls [visit] on [segment]\'s lines from the last to the '
-          'first, stopping as soon as it returns true.\n'
-          '///\n'
-          '/// A line is decoded leniently: bytes that are not valid UTF-8 '
-          'become replacement characters instead of throwing, so the '
-          'visitor decides what to do with an undecodable line.',
-        )
-        ..requiredParameters.addAll([
-          Parameter(
-            (p) => p
-              ..name = 'segment'
-              ..type = refer('File'),
-          ),
-          Parameter(
-            (p) => p
-              ..name = 'visit'
-              ..type = refer('bool Function(String line)'),
-          ),
-        ])
-        ..body = Code(
-          'final reader = await segment.open();\n'
-          'try {\n'
-          '  var end = await reader.length();\n'
-          '  final pending = <int>[];\n'
-          '  while (end > 0) {\n'
-          '    final start = end > _chunkBytes ? end - _chunkBytes : 0;\n'
-          '    await reader.setPosition(start);\n'
-          '    final chunk = await reader.read(end - start);\n'
-          '    for (var index = chunk.length - 1; index >= 0; index--) {\n'
-          '      if (chunk[index] != 0x0A) {\n'
-          '        pending.add(chunk[index]);\n'
-          '        continue;\n'
-          '      }\n'
-          '      if (pending.isEmpty) continue;\n'
-          '      if (visit(\n'
-          '        utf8.decode(pending.reversed.toList(), allowMalformed: true),\n'
-          '      )) {\n'
-          '        return;\n'
-          '      }\n'
-          '      pending.clear();\n'
-          '    }\n'
-          '    end = start;\n'
-          '  }\n'
-          '  if (pending.isNotEmpty) {\n'
-          '    visit(utf8.decode(\n'
-          '      pending.reversed.toList(),\n'
-          '      allowMalformed: true,\n'
-          '    ));\n'
-          '  }\n'
-          '} finally {\n'
-          '  await reader.close();\n'
-          '}',
-        ),
-    ),
-    Method(
-      (m) => m
-        ..name = '_segment'
-        ..returns = refer('File')
-        ..docs.add('/// The segment file [collection] appends to.')
-        ..requiredParameters.add(
-          Parameter(
-            (p) => p
-              ..name = 'collection'
-              ..type = refer('String'),
-          ),
-        )
-        ..body = Code('return File(\'\$directoryPath/\$collection.wal\');'),
     ),
   ];
 }
