@@ -27,6 +27,7 @@ import '../proof/receipt_verifier.dart';
 import 'check_sandbox.dart';
 import 'make_step.dart';
 import 'plugin_from_step.dart';
+import 'type_library_resolver.dart';
 
 /// What one `zfa make` run produced.
 class MakeOutcome {
@@ -82,17 +83,19 @@ Future<MakeOutcome> runMake({
   final registry = zfaDefaultRegistry();
   final diagnostics = <String>[];
 
-  final closure = _withCapabilityClosure(
-    steps,
-    registry: registry,
-    withDeps: withDeps,
-  );
-  final ordered = _order(closure.steps, registry: registry);
-
   final context = GenerationContext.create(
     root: root,
     options: GenerationOptions(dryRun: dryRun),
   );
+  final closure = await _withCapabilityClosure(
+    steps,
+    registry: registry,
+    withDeps: withDeps,
+    root: root,
+  );
+  final ordered = _order(closure.steps, registry: registry);
+  final packageName = GenerationContext.packageNameOf(context.pubspec);
+
   final transaction = GenerationTransaction(
     dryRun: dryRun,
     extensionPlanner: ReceiptWriter.plan,
@@ -117,6 +120,22 @@ Future<MakeOutcome> runMake({
     var plannedOperations = plan.operations;
     var fullyReused = false;
     if (closure.synthesized.contains(step.plugin)) {
+      // A synthesized entity the consumer already declares elsewhere in its
+      // tree is a reference, not a second declaration: skip the step entirely.
+      // When the declaration IS the library this step would write, the step
+      // stays so a half-generated entity still gets its missing paired test
+      // (zuraffa_codegen#1249, #543).
+      final declaredUri = step.plugin == 'entity'
+          ? closure.declaredTypes[step.target]
+          : null;
+      if (declaredUri != null &&
+          !_plansDeclaredLibrary(plannedOperations, declaredUri, packageName)) {
+        diagnostics.add(
+          'reused existing entity:${step.target} declared at $declaredUri '
+          '(--with-deps)',
+        );
+        continue;
+      }
       final existing = _existingCreateTargets(
         plannedOperations,
         context.fileSystem,
@@ -242,13 +261,25 @@ List<String> _planLines(
 /// operator-named one), so the runner can decide from the step's own planned
 /// operations whether a dependency is already satisfied instead of re-planning
 /// it (zuraffa_codegen#540).
-({List<MakeStep> steps, Set<String> synthesized}) _withCapabilityClosure(
+Future<
+  ({
+    List<MakeStep> steps,
+    Set<String> synthesized,
+    Map<String, String> declaredTypes,
+  })
+>
+_withCapabilityClosure(
   List<MakeStep> steps, {
   required PluginRegistry registry,
   required bool withDeps,
-}) {
+  required String root,
+}) async {
   if (!withDeps) {
-    return (steps: steps, synthesized: const <String>{});
+    return (
+      steps: steps,
+      synthesized: const <String>{},
+      declaredTypes: const <String, String>{},
+    );
   }
   final providerByCapability = <Capability, String>{};
   final dependsById = <String, Set<Capability>>{};
@@ -266,6 +297,7 @@ List<String> _planLines(
 
   final byPlugin = {for (final step in steps) step.plugin: step};
   final synthesizedPlugins = <String>{};
+  final declaredTypes = <String, String>{};
   final queue = [...steps];
   while (queue.isNotEmpty) {
     final step = queue.removeLast();
@@ -273,6 +305,16 @@ List<String> _planLines(
       final provider = providerByCapability[capability];
       if (provider == null || byPlugin.containsKey(provider)) continue;
       final target = dependencyTargetFor(providerId: provider, step: step);
+      // The consumer's own tree decides whether the entity dependency is
+      // already satisfied: a type it declares is referenced by the generated
+      // use case, never re-emitted under the generator's default path
+      // (zuraffa_codegen#1249).
+      if (provider == 'entity' && target != null) {
+        final declared = (await TypeLibraryResolver(
+          root: root,
+        ).resolve([target])).imports[target];
+        if (declared != null) declaredTypes[target] = declared;
+      }
       final added = MakeStep(plugin: provider, target: target);
       // Path-shaping keys are the operator's intent for the whole feature
       // directory, so a synthesized sibling lands beside the artifact that
@@ -303,7 +345,31 @@ List<String> _planLines(
       queue.add(byPlugin[provider]!);
     }
   }
-  return (steps: [...byPlugin.values], synthesized: synthesizedPlugins);
+  return (
+    steps: [...byPlugin.values],
+    synthesized: synthesizedPlugins,
+    declaredTypes: declaredTypes,
+  );
+}
+
+/// Whether [operations] write the library [declaredUri] names.
+///
+/// The URI is a `package:` URI of the consumer's own package ([packageName]),
+/// so the library is `lib/<path after the package name>`.
+bool _plansDeclaredLibrary(
+  List<FileOperation> operations,
+  String declaredUri,
+  String? packageName,
+) {
+  if (packageName == null) return false;
+  for (final operation in operations) {
+    if (operation.type != FileOperationType.create) continue;
+    if (!operation.path.startsWith('lib/')) continue;
+    if (declaredUri == 'package:$packageName/${operation.path.substring(4)}') {
+      return true;
+    }
+  }
+  return false;
 }
 
 /// The planned create targets of [operations] that already exist on disk.

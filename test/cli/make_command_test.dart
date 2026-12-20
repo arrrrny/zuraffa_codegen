@@ -120,7 +120,7 @@ void main() {
     });
 
     test(
-      'expands the capability closure and states the target it chose',
+      'the capability closure reuses a declared entity and says where',
       () async {
         seedConsumerPackage(
           temp,
@@ -139,9 +139,7 @@ void main() {
         // declared type; the diagnostic must say so rather than guess a verb.
         expect(
           outcome.diagnostics.join('\n'),
-          contains(
-            'added transitive dependency entity:UpdateProduct (--with-deps)',
-          ),
+          contains('reused existing entity:UpdateProduct declared at'),
         );
       },
     );
@@ -158,12 +156,12 @@ void main() {
       );
       expect(
         outcome.diagnostics.join('\n'),
-        contains('added transitive dependency entity:Product (--with-deps)'),
+        contains('reused existing entity:Product declared at'),
       );
       expect(
         outcome.operations.map((o) => o.path),
-        contains('lib/src/domain/entities/product/product.dart'),
-        reason: 'the closure must build the entity the use case consumes',
+        isNot(contains('lib/src/domain/entities/product/product.dart')),
+        reason: 'the consumer already declares the entity it consumes',
       );
     });
 
@@ -259,6 +257,122 @@ void main() {
           .join('\n');
       expect(emitted, isNot(contains('UpdateProductUseCaseUseCase')));
       expect(emitted, contains('UpdateProductUseCase'));
+    });
+
+    test(
+      'a usecase --spec outputPath/testRoot/testRunner shapes the plan',
+      () async {
+        // zuraffa_codegen#1249: a flat v8 consumer declares its own source and
+        // test layout (lib/src/usecases/, pure-Dart test/) and the make
+        // grammar has to carry it.
+        seedConsumerPackage(
+          temp,
+          types: ['FetchListingIntent', 'Listing', 'ScraperPort'],
+        );
+        final outcome = await runMake(
+          steps: [
+            MakeStep(
+              plugin: 'usecase',
+              target: 'FetchListing',
+              spec: const {
+                'intentType': 'FetchListingIntent',
+                'outputType': 'Listing',
+                'dependencies': ['ScraperPort'],
+                'outputPath': 'lib/src/usecases/fetch_listing.dart',
+                'testRoot': 'test/src',
+                'testRunner': 'dart',
+              },
+            ),
+          ],
+          root: temp.path,
+          dryRun: true,
+        );
+        expect(outcome.exitCode, ExitProtocol.success);
+        final paths = outcome.operations.map((o) => o.path).toList();
+        expect(paths, contains('lib/src/usecases/fetch_listing.dart'));
+        expect(paths, contains('test/src/usecases/fetch_listing_test.dart'));
+      },
+    );
+
+    test('a chained ephemeral usecase spec is accepted', () async {
+      seedConsumerPackage(
+        temp,
+        types: [
+          'ScanBarcodeIntent',
+          'Barcode',
+          'ScanResult',
+          'ScannerPort',
+          'ScanStoreRepository',
+        ],
+      );
+      final outcome = await runMake(
+        steps: [
+          MakeStep(
+            plugin: 'usecase',
+            target: 'ScanBarcode',
+            spec: const {
+              'durable': false,
+              'intentType': 'ScanBarcodeIntent',
+              'outputType': 'ScanResult',
+              'dependencies': ['ScannerPort', 'ScanStoreRepository'],
+              'phases': [
+                {
+                  'name': 'scan',
+                  'inputType': 'ScanBarcodeIntent',
+                  'outputType': 'Barcode',
+                  'serviceField': '_scannerPort',
+                  'executeMethod': 'scan',
+                },
+                {
+                  'name': 'persist',
+                  'inputType': 'Barcode',
+                  'outputType': 'ScanResult',
+                  'serviceField': '_scanStoreRepository',
+                  'executeMethod': 'save',
+                },
+              ],
+            },
+          ),
+        ],
+        root: temp.path,
+        dryRun: true,
+      );
+      expect(outcome.exitCode, ExitProtocol.success);
+      expect(
+        outcome.operations.map((o) => o.path),
+        contains('lib/src/domain/usecases/scan_barcode.dart'),
+      );
+    });
+
+    test('a usecase outputPath that is not a .dart file is exit 2', () async {
+      seedConsumerPackage(
+        temp,
+        types: ['FetchListingIntent', 'Listing', 'FetchListingRepository'],
+      );
+      await expectLater(
+        runMake(
+          steps: [
+            MakeStep(
+              plugin: 'usecase',
+              target: 'FetchListing',
+              spec: const {
+                'intentType': 'FetchListingIntent',
+                'outputType': 'Listing',
+                'outputPath': 'lib/src/usecases/fetch_listing',
+              },
+            ),
+          ],
+          root: temp.path,
+          dryRun: true,
+        ),
+        throwsA(
+          isA<CliUsageException>().having(
+            (e) => e.message,
+            'message',
+            contains('.dart'),
+          ),
+        ),
+      );
     });
 
     test('an explicitly suffixed use case name is not double-suffixed', () async {

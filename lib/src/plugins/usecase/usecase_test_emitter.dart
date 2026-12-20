@@ -54,8 +54,9 @@ class UseCaseTestEmitter {
   ///
   /// AGENTS.md rule 11 pairs `lib/src/<path>.dart` with
   /// `test/<path>_test.dart`, so the scaffold lands exactly where the pairing
-  /// gate looks.
-  String testPathFor(String useCasePath) {
+  /// gate looks. [testRoot] moves the mirror when a consumer declares a
+  /// different test layout (zuraffa_codegen#1249).
+  String testPathFor(String useCasePath, {String testRoot = 'test'}) {
     var relative = useCasePath;
     for (final prefix in const ['lib/src/', 'lib/']) {
       if (relative.startsWith(prefix)) {
@@ -66,7 +67,10 @@ class UseCaseTestEmitter {
     final stem = relative.endsWith('.dart')
         ? relative.substring(0, relative.length - '.dart'.length)
         : relative;
-    return 'test/${stem}_test.dart';
+    final root = testRoot.endsWith('/')
+        ? testRoot.substring(0, testRoot.length - 1)
+        : testRoot;
+    return '$root/${stem}_test.dart';
   }
 
   /// The library emitted for the test paired with [useCasePath].
@@ -76,18 +80,22 @@ class UseCaseTestEmitter {
   /// does. [packageName] is the consumer package name when it is known, so the
   /// use-case import is `package:<name>/<path>`; without it the import is
   /// relative, which needs no pubspec and is always valid from the paired
-  /// test's own location. [flutter] selects the test harness import: a Flutter
-  /// package carries `flutter_test`, not the standalone `test` package, so
-  /// importing `package:test/test.dart` there does not resolve
+  /// test's own location. [testRoot] is the root the paired test is written
+  /// under: the relative import is derived from the same path [testPathFor]
+  /// answers, so a consumer-declared layout keeps the two in agreement
+  /// (zuraffa_codegen#1249). [flutter] selects the test harness import: a
+  /// Flutter package carries `flutter_test`, not the standalone `test`
+  /// package, so importing `package:test/test.dart` there does not resolve
   /// (zuraffa_codegen#495, #518).
   Library emitLibrary({
     required String useCasePath,
     required List<UseCaseTestTarget> useCases,
     Map<String, String> typeImports = const <String, String>{},
     String? packageName,
+    String testRoot = 'test',
     bool flutter = false,
   }) {
-    final testPath = testPathFor(useCasePath);
+    final testPath = testPathFor(useCasePath, testRoot: testRoot);
     final useCaseUri = packageName != null && useCasePath.startsWith('lib/')
         ? 'package:$packageName/${useCasePath.substring('lib/'.length)}'
         : p.url.relative(useCasePath, from: p.url.dirname(testPath));

@@ -68,30 +68,52 @@ void main() {
     },
   );
 
-  test(
-    'expands the capability closure and names the target it chose',
-    () async {
-      seedConsumerPackage(
-        temp,
-        types: [
-          'UpdateProductIntent',
-          'UpdateProduct',
-          'UpdateProductRepository',
-        ],
-      );
-      final outcome = await runMake(
-        steps: [useCaseStep()],
-        root: temp.path,
-        dryRun: true,
-      );
-      expect(
-        outcome.diagnostics.join('\n'),
+  test('a consumer-declared entity is referenced, never re-emitted', () async {
+    // zuraffa_codegen#1249: the usecase's output entity already lives in the
+    // consumer's flat v8 tree, so the closure must not synthesize a second
+    // declaration under lib/src/domain/entities/.
+    seedConsumerPackage(
+      temp,
+      types: [
+        'UpdateProductIntent',
+        'UpdateProduct',
+        'UpdateProductRepository',
+      ],
+      libraryPath: 'lib/src/entities/update_product.dart',
+    );
+    final outcome = await runMake(
+      steps: [useCaseStep()],
+      root: temp.path,
+      dryRun: true,
+    );
+    expect(outcome.exitCode, ExitProtocol.success);
+    expect(
+      outcome.diagnostics.join('\n'),
+      contains(
+        'reused existing entity:UpdateProduct declared at '
+        'package:consumer_app/src/entities/update_product.dart '
+        '(--with-deps)',
+      ),
+    );
+    expect(
+      outcome.diagnostics.join('\n'),
+      isNot(contains('added transitive dependency entity:UpdateProduct')),
+    );
+    expect(
+      outcome.operations.map((o) => o.path),
+      isNot(
+        contains('lib/src/domain/entities/update_product/update_product.dart'),
+      ),
+    );
+    expect(
+      outcome.operations.map((o) => o.path),
+      isNot(
         contains(
-          'added transitive dependency entity:UpdateProduct (--with-deps)',
+          'test/domain/entities/update_product/update_product_test.dart',
         ),
-      );
-    },
-  );
+      ),
+    );
+  });
 
   test('the closure reuses an entity that already exists on disk', () async {
     seedConsumerPackage(
@@ -101,12 +123,12 @@ void main() {
         'UpdateProduct',
         'UpdateProductRepository',
       ],
+      libraryPath: 'lib/src/domain/entities/update_product/update_product.dart',
     );
     final entityPath =
         'lib/src/domain/entities/update_product/update_product.dart';
-    final entityFile = File('${temp.path}/$entityPath')
-      ..createSync(recursive: true)
-      ..writeAsStringSync('// seeded by an earlier generation');
+    final entityFile = File('${temp.path}/$entityPath');
+    final before = entityFile.readAsStringSync();
 
     final outcome = await runMake(steps: [useCaseStep()], root: temp.path);
 
@@ -122,7 +144,7 @@ void main() {
     expect(outcome.operations.map((o) => o.path), isNot(contains(entityPath)));
     expect(
       entityFile.readAsStringSync(),
-      '// seeded by an earlier generation',
+      before,
       reason: 'the existing declaration is never rewritten',
     );
     expect(
@@ -142,13 +164,15 @@ void main() {
       root: temp.path,
       dryRun: true,
     );
+    // The closure targeted Product (the outputType), found it already
+    // declared, and left it alone.
     expect(
       outcome.diagnostics.join('\n'),
-      contains('added transitive dependency entity:Product (--with-deps)'),
+      contains('reused existing entity:Product declared at'),
     );
     expect(
       outcome.operations.map((o) => o.path),
-      contains('lib/src/domain/entities/product/product.dart'),
+      isNot(contains('lib/src/domain/entities/product/product.dart')),
     );
   });
 
@@ -241,12 +265,12 @@ void main() {
       root: temp.path,
     );
     expect(outcome.exitCode, ExitProtocol.success);
-    final entity = File('${temp.path}/lib/src/domain/entities/agent/agent.dart')
-        .readAsStringSync();
+    // Agent is already declared by the consumer, so the closure never
+    // re-emits an entity for it (zuraffa_codegen#1249) and the VPC intent
+    // schema of the state step can never leak into one.
     expect(
-      entity,
-      isNot(contains(r'$LoadAgent')),
-      reason: 'the VPC intent schema belongs to the state step, not entity',
+      outcome.operations.map((o) => o.path),
+      isNot(contains('lib/src/domain/entities/agent/agent.dart')),
     );
   });
 
@@ -355,6 +379,8 @@ void main() {
       // zuraffa_codegen#547: a fully-reused step is a declared no-op, not an
       // empty plan: Gate 1 must not fire, and the plugin's own diagnostics
       // still reach the operator.
+      final entityPath =
+          'lib/src/domain/entities/update_product/update_product.dart';
       seedConsumerPackage(
         temp,
         types: [
@@ -362,12 +388,8 @@ void main() {
           'UpdateProduct',
           'UpdateProductRepository',
         ],
+        libraryPath: entityPath,
       );
-      final entityPath =
-          'lib/src/domain/entities/update_product/update_product.dart';
-      File('${temp.path}/$entityPath')
-        ..createSync(recursive: true)
-        ..writeAsStringSync('// seeded by an earlier generation');
 
       final outcome = await runMake(
         steps: [useCaseStep()],
@@ -710,7 +732,7 @@ void main() {
   });
 
   test(
-    'state:Product --with-deps produces entity + use case + state files',
+    'state:Product --with-deps reuses a declared entity and builds the state',
     () async {
       seedConsumerPackage(
         temp,
@@ -728,13 +750,13 @@ void main() {
       expect(outcome.exitCode, ExitProtocol.success);
       expect(
         outcome.diagnostics.join('\n'),
-        contains('added transitive dependency'),
+        contains('reused existing entity:Product declared at'),
       );
       final paths = outcome.operations.map((o) => o.path).toList();
       expect(
         paths,
-        contains('lib/src/domain/entities/product/product.dart'),
-        reason: 'the closure must build the entity state depends on',
+        isNot(contains('lib/src/domain/entities/product/product.dart')),
+        reason: 'the consumer already declares Product',
       );
       expect(
         paths,

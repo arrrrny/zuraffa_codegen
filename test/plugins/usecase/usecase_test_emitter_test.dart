@@ -15,6 +15,7 @@ String emit({
   List<UseCaseTestTarget> useCases = const [_target],
   Map<String, String> typeImports = const {},
   String? packageName,
+  String testRoot = 'test',
   bool flutter = false,
 }) => CodeBuilderFactory.emit(
   const UseCaseTestEmitter().emitLibrary(
@@ -22,6 +23,7 @@ String emit({
     useCases: useCases,
     typeImports: typeImports,
     packageName: packageName,
+    testRoot: testRoot,
     flutter: flutter,
   ),
 );
@@ -58,6 +60,19 @@ void main() {
         out,
         contains(
           "import '../../../lib/src/domain/usecases/navigate_url.dart';",
+        ),
+      );
+    });
+
+    test('a declared test root moves the relative import with the file', () {
+      // zuraffa_codegen#1249: the import is derived from the same paired path
+      // the file is written to, so a consumer layout one directory deeper
+      // gets one more `../` instead of an import that points a level short.
+      final out = emit(testRoot: 'test/src');
+      expect(
+        out,
+        contains(
+          "import '../../../../lib/src/domain/usecases/navigate_url.dart';",
         ),
       );
     });

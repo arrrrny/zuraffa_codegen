@@ -69,3 +69,15 @@ String useCaseTaskName(String name) {
   }
   return trimmed;
 }
+
+/// The consumer-owned body function a use case with an extension point
+/// delegates to: `VerifyReceipt` -> `verifyReceiptBody`.
+///
+/// The function is declared in the `<stem>.body.dart` part beside the
+/// generator-owned use case library, so the consumer writes the body once and
+/// regeneration never touches it (zuraffa_codegen#1249).
+String useCaseBodyFunctionName(String name) {
+  final task = useCaseTaskName(name);
+  if (task.isEmpty) return 'body';
+  return '${task[0].toLowerCase()}${task.substring(1)}Body';
+}
