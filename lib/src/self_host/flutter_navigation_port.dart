@@ -24,32 +24,46 @@ List<Method> navigationPortMethods() {
         '}\n'
         'final ready = isReady;\n'
         'if (ready != null && !ready()) {\n'
-        '  _commit(_resolve(_deepLinks.park(configuration.location)));\n'
+        '  _commit(_resolve(_deepLinks.park(configuration)));\n'
         '  return;\n'
         '}\n'
         'final redirected = await _redirect(configuration);\n'
         'if (_disposed) {\n'
         '  return;\n'
         '}\n'
-        '_commit(redirected);',
+        '_commit(redirected.copyWith(\n'
+        '  ingress: configuration.ingress,\n'
+        '  sourceUri: configuration.sourceUri,\n'
+        '));',
       ),
     ),
     navMethod(
       '_replayDeepLinks',
-      returns: refer('void'),
+      returns: navType('Future', [refer('void')]),
+      async: true,
       body: const Code(
         'if (_disposed) {\n'
         '  return;\n'
         '}\n'
-        'final ready = isReady;\n'
-        'if (ready != null && !ready()) {\n'
+        'if (_replaying) {\n'
         '  return;\n'
         '}\n'
-        'final next = _deepLinks.take();\n'
-        'if (next == null) {\n'
-        '  return;\n'
-        '}\n'
-        'unawaited(setNewRoutePath(_stateFor(next)));',
+        '_replaying = true;\n'
+        'try {\n'
+        '  while (!_disposed) {\n'
+        '    final ready = isReady;\n'
+        '    if (ready != null && !ready()) {\n'
+        '      return;\n'
+        '    }\n'
+        '    final next = _deepLinks.take();\n'
+        '    if (next == null) {\n'
+        '      return;\n'
+        '    }\n'
+        '    await setNewRoutePath(next);\n'
+        '  }\n'
+        '} finally {\n'
+        '  _replaying = false;\n'
+        '}',
       ),
     ),
     for (final mode in const [
@@ -149,7 +163,13 @@ List<Method> navigationPortMethods() {
         '  final query = queryParameters.isEmpty\n'
         "      ? ''\n"
         "      : '?\${Uri(queryParameters: queryParameters).query}';\n"
-        "  final redirected = await _redirect(_stateFor('\$location\$query'));\n"
+        "  final state = _stateFor('\$location\$query');\n"
+        '  if (state == null) {\n'
+        '    return Result<void, AppFailure>.err(\n'
+        "      AppFailure.unexpected(message: 'malformed route location: \$location'),\n"
+        '    );\n'
+        '  }\n'
+        '  final redirected = await _redirect(state);\n'
         '  if (_disposed) {\n'
         '    return _disposedFailure();\n'
         '  }\n'
@@ -235,6 +255,15 @@ List<Method> navigationPortMethods() {
         '    return Result<void, AppFailure>.err(\n'
         "      NotFoundFailure(message: 'no destination matches the deep link: \$location'),\n"
         '    );\n'
+        '  }\n'
+        '  final ready = isReady;\n'
+        '  if (ready != null && !ready()) {\n'
+        '    final parked = _resolve(location).copyWith(\n'
+        '      ingress: ZfaRouteIngress.deepLink,\n'
+        '      sourceUri: location,\n'
+        '    );\n'
+        '    _commit(_resolve(_deepLinks.park(parked)));\n'
+        '    return Result<void, AppFailure>.ok(null);\n'
         '  }\n'
         '  final redirected = await _redirect(_resolve(location));\n'
         '  if (_disposed) {\n'
@@ -337,28 +366,17 @@ List<Method> navigationPortMethods() {
       '_resolve',
       returns: refer('ZfaRouteState'),
       required: [navParam('location', refer('String'))],
-      body: Block.of([
-        declareFinal('match')
-            .assign(refer('_match').call([refer('location')]))
-            .statement,
-        refer('match')
-            .nullSafeProperty('state')
-            .ifNullThen(
-              refer('_stateFor')
-                  .call([refer('location')])
-                  .property('copyWith')
-                  .call([], {
-                    'path': refer('_uriPath').call([
-                      refer('Uri').property('parse').call([refer('location')]),
-                    ]),
-                    'matchedLocation': refer('_uriPath').call([
-                      refer('Uri').property('parse').call([refer('location')]),
-                    ]),
-                  }),
-            )
-            .returned
-            .statement,
-      ]),
+      body: const Code(
+        'final match = _match(location);\n'
+        'if (match != null) {\n'
+        '  return match.state;\n'
+        '}\n'
+        'final state = _stateFor(location);\n'
+        'if (state == null) {\n'
+        "  return ZfaRouteState(location: location, path: '', matchedLocation: '');\n"
+        '}\n'
+        'return state;',
+      ),
     ),
     navMethod(
       '_redirect',
@@ -423,7 +441,12 @@ List<Method> navigationPortMethods() {
       ],
       body: Block.of([
         declareFinal('uri')
-            .assign(refer('Uri').property('parse').call([refer('location')]))
+            .assign(
+              refer('Uri')
+                  .property('tryParse')
+                  .call([refer('location')])
+                  .ifNullThen(refer('Uri').call([])),
+            )
             .statement,
         refer('ZfaRouteState')
             .newInstance([], {
