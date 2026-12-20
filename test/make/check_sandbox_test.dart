@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -355,6 +356,73 @@ void main() {
       reason: 'an unbounded analyze can hang the check forever',
     );
   });
+
+  test('reports an expired build_runner as a failed check', () async {
+    File('${root.path}/pubspec.yaml').writeAsStringSync(
+      'name: demo\ndev_dependencies:\n  build_runner: ^2.17.1\n',
+    );
+    File('${root.path}/build.yaml').writeAsStringSync('targets:\n');
+    final manager = FakeZfaProcessManager(
+      onRun: (_, _, _) => throw TimeoutException('builder never returned'),
+    );
+
+    final outcome = await runCheckSandbox(
+      root: root.path,
+      operations: [
+        FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+      ],
+      processManager: manager,
+      buildRunnerTimeout: const Duration(seconds: 42),
+    );
+
+    expect(outcome.ok, isFalse);
+    expect(outcome.report, contains('did not finish within 42s'));
+  });
+
+  test('reports an expired analyze as a failed check', () async {
+    final manager = FakeZfaProcessManager(
+      onRun: (_, _, _) => throw TimeoutException('analyzer never returned'),
+    );
+
+    final outcome = await runCheckSandbox(
+      root: root.path,
+      operations: [
+        FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+      ],
+      processManager: manager,
+      analyzeTimeout: const Duration(seconds: 7),
+    );
+
+    expect(outcome.ok, isFalse);
+    expect(outcome.report, contains('did not finish within 7s'));
+  });
+
+  test('reclaims an abandoned sandbox, and only an abandoned one', () async {
+    final sandboxRoot = Directory('${root.path}/.dart_tool/zfa_check_sandbox')
+      ..createSync(recursive: true);
+    final stale = Directory('${sandboxRoot.path}/abandoned_1-2-3')
+      ..createSync();
+    final fresh = Directory('${sandboxRoot.path}/concurrent_4-5-6')
+      ..createSync();
+    // Far enough back that the prune's age cap has certainly passed.
+    Process.runSync('touch', ['-t', '202001010000', stale.path]);
+
+    final outcome = await runCheckSandbox(
+      root: root.path,
+      operations: [
+        FileOperation.create(path: 'lib/a.dart', content: 'void f() {}'),
+      ],
+      processManager: FakeZfaProcessManager.succeeding(),
+    );
+
+    expect(outcome.ok, isTrue);
+    expect(stale.existsSync(), isFalse);
+    expect(
+      fresh.existsSync(),
+      isTrue,
+      reason: "a concurrent run's sandbox is minutes old and must survive",
+    );
+  }, skip: Platform.isWindows ? 'POSIX touch' : null);
 
   test(
     'detects build_runner from parsed dev_dependencies, not raw text',

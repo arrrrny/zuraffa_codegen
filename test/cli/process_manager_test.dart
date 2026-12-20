@@ -255,9 +255,26 @@ void main() {
       );
     });
 
+    test('run closes stdin so a child reading it to EOF finishes', () async {
+      // `cat` copies stdin to stdout and exits on EOF. `Process.run` used to
+      // close stdin for us; a started child keeps it open, so without the
+      // close the no-timeout path waits forever.
+      final result = await const LocalZfaProcessManager().run('/bin/sh', [
+        '-c',
+        'cat; echo done',
+      ]);
+
+      expect(result.exitCode, 0);
+      expect(result.stdout, contains('done'));
+    }, skip: Platform.isWindows ? 'POSIX shell' : null);
+
     test('run returns after the child exits even when a grandchild holds the '
         'pipes open', () async {
       final pidFile = File('${temp.path}/grandchild.pid');
+      addTearDown(() {
+        if (!pidFile.existsSync()) return;
+        Process.runSync('kill', ['-9', pidFile.readAsStringSync().trim()]);
+      });
       final stopwatch = Stopwatch()..start();
 
       // The shell (the direct child) exits at once, but the background
@@ -285,11 +302,18 @@ void main() {
     test(
       'run with a timeout throws promptly when a grandchild holds the pipes',
       () async {
+        final pidFile = File('${temp.path}/grandchild-timeout.pid');
+        addTearDown(() {
+          if (!pidFile.existsSync()) return;
+          Process.runSync('kill', ['-9', pidFile.readAsStringSync().trim()]);
+        });
         final stopwatch = Stopwatch()..start();
         await expectLater(
           const LocalZfaProcessManager().run('/bin/sh', [
             '-c',
-            'sleep 15 & sleep 15',
+            'sleep 15 & echo \$! > "\$1"; sleep 15',
+            'sh',
+            pidFile.path,
           ], timeout: const Duration(milliseconds: 300)),
           throwsA(isA<TimeoutException>()),
         );

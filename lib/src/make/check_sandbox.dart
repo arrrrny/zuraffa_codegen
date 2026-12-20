@@ -2,12 +2,15 @@
 ///
 /// `--check` must never write into the project's `lib/`, yet the only honest
 /// compile verdict is a real `dart analyze`. So the planned files are
-/// materialized into `.dart_tool/zfa_check_sandbox/<digest>/`, the project's
+/// materialized into `.dart_tool/zfa_check_sandbox/<digest>_<nonce>/` (the
+/// digest names the plan, the nonce the run, so concurrent checks never share
+/// a directory), the project's
 /// `lib/` tree and `package_config.json` are copied in beside them (the
 /// config's project entry is `rootUri: "../"`, which resolves to the sandbox
 /// root — so `lib/…` maps exactly as it does in the project), the analyzer runs
 /// over the planned paths only, and the tree is torn down again
-/// (zuraffa_codegen#124, locked rule 4).
+/// (zuraffa_codegen#124, locked rule 4). A sandbox an earlier run left behind
+/// is reclaimed by a later check once it is [_staleSandboxAge] old.
 ///
 /// The `lib/` copy is what makes an app-local import resolvable: a planned use
 /// case names the consumer package's own types, and a sandbox holding only the
@@ -87,6 +90,7 @@ Future<CheckOutcome> runCheckSandbox({
       '${digest}_${_sandboxNonce()}',
     ),
   );
+  _pruneStaleSandboxes(root);
   sandbox.createSync(recursive: true);
 
   try {
@@ -399,3 +403,37 @@ int _sandboxCounter = 0;
 
 String _sandboxNonce() =>
     '$pid-${_sandboxCounter++}-${DateTime.now().microsecondsSinceEpoch}';
+
+/// How long an abandoned sandbox may live before a later check reclaims it.
+///
+/// One run is bounded by the two subprocess timeouts (15 minutes by default),
+/// so an entry this old is a crash's leftover or a `--keep-sandbox` tree, never
+/// a live run.
+const _staleSandboxAge = Duration(hours: 24);
+
+/// Reclaims sandbox directories an earlier run left behind.
+///
+/// The per-run nonce means a crashed run's directory is never reused, so
+/// without this the sandbox root would grow one entry per crash and per
+/// `--keep-sandbox`. Only entries older than [_staleSandboxAge] are removed: a
+/// concurrent check's directory is minutes old at most and must survive.
+void _pruneStaleSandboxes(String root) {
+  final sandboxRoot = Directory(
+    p.join(root, '.dart_tool', 'zfa_check_sandbox'),
+  );
+  if (!sandboxRoot.existsSync()) return;
+  final cutoff = DateTime.now().subtract(_staleSandboxAge);
+  try {
+    for (final entity in sandboxRoot.listSync()) {
+      try {
+        if (entity.statSync().modified.isAfter(cutoff)) continue;
+        entity.deleteSync(recursive: true);
+      } on FileSystemException {
+        // Best effort: a locked entry (or one a concurrent run just removed)
+        // must not fail the check.
+      }
+    }
+  } on FileSystemException {
+    // The sandbox root itself vanished mid-scan: another run pruned it.
+  }
+}
