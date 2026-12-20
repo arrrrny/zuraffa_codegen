@@ -92,6 +92,21 @@ void main() {
     );
   });
 
+  test('a tui step refuses a non-string output directory', () {
+    expect(
+      () => pluginFromStep(
+        MakeStep(
+          plugin: 'tui',
+          target: 'Foo',
+          spec: const {
+            'outputDir': {'dir': 'lib/src/screens'},
+          },
+        ),
+      ),
+      throwsA(isA<CliUsageException>()),
+    );
+  });
+
   test('a presentation-test step is refused while it is unwired', () {
     expect(
       () =>
