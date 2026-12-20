@@ -111,27 +111,61 @@ List<Method> navigationPortSupportMethods() {
     ),
     navMethod(
       '_redirect',
-      returns: navType('Future', [refer('ZfaRouteState')]),
-      required: [navParam('state', refer('ZfaRouteState'))],
+      returns: navType('Future', [
+        navType('Result', [refer('ZfaRouteState'), refer('AppFailure')]),
+      ]),
+      required: [
+        navParam('state', refer('ZfaRouteState')),
+        navParam('callContext', refer('ZfaContext')),
+      ],
       async: true,
+      docs: [
+        '/// Follows every redirect hop from [state], checking each',
+        '/// destination\'s guard and reporting a cycle or the hop ceiling as',
+        '/// a typed failure. [callContext] is the navigation call\'s own',
+        '/// context, so its deadline and cancellation reach the guards.',
+      ],
       body: const Code(
-        'final match = _match(state.location);\n'
-        'if (match == null) {\n'
-        '  final fallback = notFoundPath;\n'
-        '  if (fallback == null || state.location == fallback) {\n'
-        '    return state;\n'
+        'var current = state;\n'
+        'final visited = <String>{state.location};\n'
+        'var hops = 0;\n'
+        'while (true) {\n'
+        '  callContext.throwIfCancelled();\n'
+        '  final match = _match(current.location);\n'
+        '  if (match == null) {\n'
+        '    final fallback = notFoundPath;\n'
+        '    if (fallback == null || current.location == fallback) {\n'
+        '      return Result<ZfaRouteState, AppFailure>.ok(current);\n'
+        '    }\n'
+        '    return Result<ZfaRouteState, AppFailure>.ok(_resolve(fallback));\n'
         '  }\n'
-        '  return _resolve(fallback);\n'
-        '}\n'
-        'final redirect = match.redirect;\n'
-        'if (redirect == null) {\n'
-        '  return match.state;\n'
-        '}\n'
-        'final next = await redirect(match.state, context);\n'
-        'if (next == null) {\n'
-        '  return match.state;\n'
-        '}\n'
-        'return _resolve(next);',
+        '  final redirect = match.redirect;\n'
+        '  if (redirect == null) {\n'
+        '    return Result<ZfaRouteState, AppFailure>.ok(match.state);\n'
+        '  }\n'
+        '  if (hops >= _maxRedirectHops) {\n'
+        '    return Result<ZfaRouteState, AppFailure>.err(\n'
+        '      AppFailure.unexpected(\n'
+        "        message: 'redirect hop limit of \$_maxRedirectHops exceeded'\n"
+        "            ' at \${current.location}',\n"
+        '      ),\n'
+        '    );\n'
+        '  }\n'
+        '  hops++;\n'
+        '  final next = await redirect(match.state, callContext);\n'
+        '  callContext.throwIfCancelled();\n'
+        '  if (next == null) {\n'
+        '    return Result<ZfaRouteState, AppFailure>.ok(match.state);\n'
+        '  }\n'
+        '  if (!visited.add(next)) {\n'
+        '    return Result<ZfaRouteState, AppFailure>.err(\n'
+        '      AppFailure.unexpected(\n'
+        "        message: 'redirect cycle detected at \$next',\n"
+        '      ),\n'
+        '    );\n'
+        '  }\n'
+        '  current = _resolve(next);\n'
+        '}',
       ),
     ),
     navMethod(

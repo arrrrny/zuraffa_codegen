@@ -10,6 +10,7 @@ import 'flutter_navigation_test_routing.dart';
 Library navigationTestLibrary() => Library(
   (b) => b
     ..directives.addAll([
+      Directive.import('dart:async'),
       Directive.import('package:flutter/widgets.dart'),
       Directive.import('package:flutter_test/flutter_test.dart'),
       // `zuraffa_flutter` re-exports the kernel surface the test uses, so a

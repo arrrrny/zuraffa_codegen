@@ -84,14 +84,13 @@ void main() {
         ),
       );
       expect(source, contains('final previous = _stack.last;'));
-      expect(
-        source,
-        contains('if (_disposed || !identical(_stack.last, previous)) {'),
-      );
+      expect(source, contains('final generation = ++_navigationGeneration;'));
+      expect(source, contains('generation != _navigationGeneration ||'));
+      expect(source, contains('!identical(_stack.last, previous)) {'));
       expect(source, contains('_states.addError(error, stackTrace);'));
       expect(
         source,
-        contains('_currentTab = _tabIndexFor(redirected) ?? index;'),
+        contains('_currentTab = _tabIndexFor(redirectedState) ?? index;'),
       );
       expect(
         source,
@@ -105,6 +104,12 @@ void main() {
           contains('.copyWith(queryParameters: currentState.queryParameters)'),
         ),
       );
+    });
+
+    test('the delegate carries the redirect ceiling and generation', () {
+      final source = emit();
+      expect(source, contains('static const int _maxRedirectHops = 8;'));
+      expect(source, contains('int _navigationGeneration = 0;'));
     });
 
     test('parses clean', () {

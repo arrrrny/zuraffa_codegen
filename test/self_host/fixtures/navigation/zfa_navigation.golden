@@ -331,6 +331,16 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
 
   bool _disposed = false;
 
+  /// The monotonic navigation counter: an async redirect that
+  /// finishes after a newer navigation (or a disposal) must not
+  /// mutate the stack.
+  int _navigationGeneration = 0;
+
+  /// The redirect hop ceiling: a chain longer than this is a
+  /// routing configuration error, reported instead of followed
+  /// forever.
+  static const int _maxRedirectHops = 8;
+
   @override
   GlobalKey<NavigatorState>? get navigatorKey {
     return _navigatorKey;
@@ -378,16 +388,30 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
       _commit(_resolve(_deepLinks.park(configuration)));
       return;
     }
-    final redirected = await _redirect(configuration);
-    if (_disposed) {
-      return;
+    final generation = ++_navigationGeneration;
+    try {
+      final redirected = await _redirect(configuration, context);
+      if (_disposed || generation != _navigationGeneration) {
+        return;
+      }
+      redirected.fold(
+        (state) => _commit(
+          state.copyWith(
+            ingress: configuration.ingress,
+            sourceUri: configuration.sourceUri,
+          ),
+        ),
+        (failure) {
+          if (!_states.isClosed) {
+            _states.addError(failure);
+          }
+        },
+      );
+    } on ZfaContextAbortedException catch (aborted) {
+      if (!_states.isClosed) {
+        _states.addError(aborted.failure);
+      }
     }
-    _commit(
-      redirected.copyWith(
-        ingress: configuration.ingress,
-        sourceUri: configuration.sourceUri,
-      ),
-    );
   }
 
   Future<void> _replayDeepLinks() async {
@@ -502,6 +526,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     }
     try {
       context.throwIfCancelled();
+      final generation = ++_navigationGeneration;
       final match = _lookup(name);
       if (match == null) {
         return Result<void, AppFailure>.err(
@@ -523,13 +548,27 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
           AppFailure.unexpected(message: 'malformed route location: $location'),
         );
       }
-      final redirected = await _redirect(state);
+      final redirected = await _redirect(state, context);
       if (_disposed) {
         return _disposedFailure();
       }
-      final shell = _shellOf(redirected);
+      if (generation != _navigationGeneration) {
+        return Result<void, AppFailure>.err(
+          AppFailure.cancelled(message: 'navigation was superseded'),
+        );
+      }
+      final redirectedState = redirected.valueOrNull;
+      if (redirectedState == null) {
+        return Result<void, AppFailure>.err(
+          redirected.errorOrNull ??
+              AppFailure.unexpected(
+                message: 'the redirect produced no route state',
+              ),
+        );
+      }
+      final shell = _shellOf(redirectedState);
       if (shell != null) {
-        _currentTab = _tabIndexFor(redirected) ?? match.tabIndex ?? 0;
+        _currentTab = _tabIndexFor(redirectedState) ?? match.tabIndex ?? 0;
         final existing = _stack.indexWhere((state) => _shellOf(state) == shell);
         if (existing >= 0) {
           // A tab shell is a singleton: its per-tab navigators and tab
@@ -537,7 +576,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
           // cannot be stacked. Bring the mounted shell to the front rather
           // than mutating it behind the routes above it.
           _stack.removeRange(existing + 1, _stack.length);
-          _stack[existing] = redirected;
+          _stack[existing] = redirectedState;
           _notify();
           return Result<void, AppFailure>.ok(null);
         }
@@ -546,11 +585,11 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
         case _NavigationMode.go:
           _stack
             ..clear()
-            ..add(redirected);
+            ..add(redirectedState);
         case _NavigationMode.push:
-          _stack.add(redirected);
+          _stack.add(redirectedState);
         case _NavigationMode.replace:
-          _stack[_stack.length - 1] = redirected;
+          _stack[_stack.length - 1] = redirectedState;
       }
       _notify();
       return Result<void, AppFailure>.ok(null);
@@ -589,6 +628,7 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     }
     try {
       context.throwIfCancelled();
+      final generation = ++_navigationGeneration;
       final location = uri.toString();
       if (_match(location) == null && notFoundPath == null) {
         return Result<void, AppFailure>.err(
@@ -604,12 +644,26 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
         _commit(_resolve(_deepLinks.park(parked)));
         return Result<void, AppFailure>.ok(null);
       }
-      final redirected = await _redirect(_resolve(location));
+      final redirected = await _redirect(_resolve(location), context);
       if (_disposed) {
         return _disposedFailure();
       }
+      if (generation != _navigationGeneration) {
+        return Result<void, AppFailure>.err(
+          AppFailure.cancelled(message: 'navigation was superseded'),
+        );
+      }
+      final redirectedState = redirected.valueOrNull;
+      if (redirectedState == null) {
+        return Result<void, AppFailure>.err(
+          redirected.errorOrNull ??
+              AppFailure.unexpected(
+                message: 'the redirect produced no route state',
+              ),
+        );
+      }
       _commit(
-        redirected.copyWith(
+        redirectedState.copyWith(
           ingress: ZfaRouteIngress.deepLink,
           sourceUri: location,
         ),
@@ -697,24 +751,53 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
     return state;
   }
 
-  Future<ZfaRouteState> _redirect(ZfaRouteState state) async {
-    final match = _match(state.location);
-    if (match == null) {
-      final fallback = notFoundPath;
-      if (fallback == null || state.location == fallback) {
-        return state;
+  /// Follows every redirect hop from [state], checking each
+  /// destination's guard and reporting a cycle or the hop ceiling as
+  /// a typed failure. [callContext] is the navigation call's own
+  /// context, so its deadline and cancellation reach the guards.
+  Future<Result<ZfaRouteState, AppFailure>> _redirect(
+    ZfaRouteState state,
+    ZfaContext callContext,
+  ) async {
+    var current = state;
+    final visited = <String>{state.location};
+    var hops = 0;
+    while (true) {
+      callContext.throwIfCancelled();
+      final match = _match(current.location);
+      if (match == null) {
+        final fallback = notFoundPath;
+        if (fallback == null || current.location == fallback) {
+          return Result<ZfaRouteState, AppFailure>.ok(current);
+        }
+        return Result<ZfaRouteState, AppFailure>.ok(_resolve(fallback));
       }
-      return _resolve(fallback);
+      final redirect = match.redirect;
+      if (redirect == null) {
+        return Result<ZfaRouteState, AppFailure>.ok(match.state);
+      }
+      if (hops >= _maxRedirectHops) {
+        return Result<ZfaRouteState, AppFailure>.err(
+          AppFailure.unexpected(
+            message:
+                'redirect hop limit of $_maxRedirectHops exceeded'
+                ' at ${current.location}',
+          ),
+        );
+      }
+      hops++;
+      final next = await redirect(match.state, callContext);
+      callContext.throwIfCancelled();
+      if (next == null) {
+        return Result<ZfaRouteState, AppFailure>.ok(match.state);
+      }
+      if (!visited.add(next)) {
+        return Result<ZfaRouteState, AppFailure>.err(
+          AppFailure.unexpected(message: 'redirect cycle detected at $next'),
+        );
+      }
+      current = _resolve(next);
     }
-    final redirect = match.redirect;
-    if (redirect == null) {
-      return match.state;
-    }
-    final next = await redirect(match.state, context);
-    if (next == null) {
-      return match.state;
-    }
-    return _resolve(next);
   }
 
   _ResolvedMatch? _match(String location) {
@@ -787,17 +870,31 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
   }
 
   Future<void> _selectTabGuarded(ZfaDestination destination, int index) async {
+    final generation = ++_navigationGeneration;
     final tab = destination.tabs[index];
     final rawQuery = Uri.tryParse(currentState.location)?.query ?? '';
     final query = rawQuery.isEmpty ? '' : '?$rawQuery';
     final previous = _stack.last;
     try {
-      final redirected = await _redirect(_resolve('${tab.path}$query'));
-      if (_disposed || !identical(_stack.last, previous)) {
+      final redirected = await _redirect(
+        _resolve('${tab.path}$query'),
+        context,
+      );
+      if (_disposed ||
+          generation != _navigationGeneration ||
+          !identical(_stack.last, previous)) {
         return;
       }
-      _currentTab = _tabIndexFor(redirected) ?? index;
-      _stack[_stack.length - 1] = redirected;
+      final redirectedState = redirected.valueOrNull;
+      if (redirectedState == null) {
+        final failure = redirected.errorOrNull;
+        if (failure != null && !_states.isClosed) {
+          _states.addError(failure);
+        }
+        return;
+      }
+      _currentTab = _tabIndexFor(redirectedState) ?? index;
+      _stack[_stack.length - 1] = redirectedState;
       _notify();
     } on Object catch (error, stackTrace) {
       if (!_states.isClosed) {

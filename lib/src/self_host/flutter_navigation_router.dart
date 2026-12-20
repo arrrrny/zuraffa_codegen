@@ -120,6 +120,30 @@ Class _routerDelegateClass() {
           assignment: const Code('false'),
           finalField: false,
         ),
+        navField(
+          '_navigationGeneration',
+          refer('int'),
+          assignment: const Code('0'),
+          finalField: false,
+          docs: [
+            '/// The monotonic navigation counter: an async redirect that',
+            '/// finishes after a newer navigation (or a disposal) must not',
+            '/// mutate the stack.',
+          ],
+        ),
+        Field(
+          (f) => f
+            ..name = '_maxRedirectHops'
+            ..static = true
+            ..modifier = FieldModifier.constant
+            ..type = refer('int')
+            ..assignment = const Code('8')
+            ..docs.addAll([
+              '/// The redirect hop ceiling: a chain longer than this is a',
+              '/// routing configuration error, reported instead of followed',
+              '/// forever.',
+            ]),
+        ),
       ])
       ..methods.addAll([
         navGetter(
@@ -425,17 +449,28 @@ List<Method> tabShellMethods() => <Method>[
     ],
     async: true,
     body: const Code(
+      'final generation = ++_navigationGeneration;\n'
       'final tab = destination.tabs[index];\n'
       "final rawQuery = Uri.tryParse(currentState.location)?.query ?? '';\n"
       "final query = rawQuery.isEmpty ? '' : '?\$rawQuery';\n"
       'final previous = _stack.last;\n'
       'try {\n'
-      "  final redirected = await _redirect(_resolve('\${tab.path}\$query'));\n"
-      '  if (_disposed || !identical(_stack.last, previous)) {\n'
+      "  final redirected = await _redirect(_resolve('\${tab.path}\$query'), context);\n"
+      '  if (_disposed ||\n'
+      '      generation != _navigationGeneration ||\n'
+      '      !identical(_stack.last, previous)) {\n'
       '    return;\n'
       '  }\n'
-      '  _currentTab = _tabIndexFor(redirected) ?? index;\n'
-      '  _stack[_stack.length - 1] = redirected;\n'
+      '  final redirectedState = redirected.valueOrNull;\n'
+      '  if (redirectedState == null) {\n'
+      '    final failure = redirected.errorOrNull;\n'
+      '    if (failure != null && !_states.isClosed) {\n'
+      '      _states.addError(failure);\n'
+      '    }\n'
+      '    return;\n'
+      '  }\n'
+      '  _currentTab = _tabIndexFor(redirectedState) ?? index;\n'
+      '  _stack[_stack.length - 1] = redirectedState;\n'
       '  _notify();\n'
       '} on Object catch (error, stackTrace) {\n'
       '  if (!_states.isClosed) {\n'

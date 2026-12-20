@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zuraffa_flutter/zuraffa_flutter.dart';
@@ -435,6 +437,220 @@ void main() {
       await delegate.goNamed('admin', context: ZfaContext.root());
       expect(delegate.currentState.location, '/');
     });
+
+    test('a redirect chain evaluates every destination guard', () async {
+      final guarded = <String>[];
+      ZfaDestination guardedDestination(String path, String? next) =>
+          ZfaDestination(
+            name: path.substring(1),
+            path: path,
+            redirect: (state, context) async {
+              guarded.add(path);
+              return next;
+            },
+            builder: (state) => Text(path),
+          );
+      final delegate = ZfaRouterDelegate(
+        context: ZfaContext.root(),
+        destinations: <ZfaDestination>[
+          home(),
+          guardedDestination('/a', '/b'),
+          guardedDestination('/b', '/c'),
+          guardedDestination('/c', null),
+        ],
+      );
+      addTearDown(delegate.dispose);
+      final result = await delegate.goNamed('a', context: ZfaContext.root());
+      expect(result.isOk, isTrue, reason: '${result.errorOrNull}');
+      expect(guarded, <String>['/a', '/b', '/c']);
+      expect(delegate.currentState.location, '/c');
+    });
+
+    test(
+      'a redirect cycle answers a typed failure instead of hanging',
+      () async {
+        final delegate = ZfaRouterDelegate(
+          context: ZfaContext.root(),
+          destinations: <ZfaDestination>[
+            home(),
+            ZfaDestination(
+              name: 'a',
+              path: '/a',
+              redirect: (state, context) async => '/b',
+              builder: (state) => const Text('a'),
+            ),
+            ZfaDestination(
+              name: 'b',
+              path: '/b',
+              redirect: (state, context) async => '/a',
+              builder: (state) => const Text('b'),
+            ),
+          ],
+        );
+        addTearDown(delegate.dispose);
+        final result = await delegate.goNamed('a', context: ZfaContext.root());
+        expect(result.isOk, isFalse);
+        expect(result.errorOrNull, isA<AppFailure>());
+        expect(result.errorOrNull?.message, contains('cycle'));
+        expect(delegate.currentState.location, '/');
+      },
+    );
+
+    test(
+      'a redirect that never settles answers a typed hop-limit failure',
+      () async {
+        var hop = 0;
+        final delegate = ZfaRouterDelegate(
+          context: ZfaContext.root(),
+          destinations: <ZfaDestination>[
+            home(),
+            ZfaDestination(
+              name: 'spin',
+              path: '/spin',
+              redirect: (state, context) async => '/spin?hop=${hop++}',
+              builder: (state) => const Text('spin'),
+            ),
+          ],
+        );
+        addTearDown(delegate.dispose);
+        final result = await delegate.goNamed(
+          'spin',
+          context: ZfaContext.root(),
+        );
+        expect(result.isOk, isFalse);
+        expect(result.errorOrNull?.message, contains('hop limit'));
+        expect(delegate.currentState.location, '/');
+      },
+    );
+
+    test('a redirect guard receives the navigation call context', () async {
+      ZfaContext? seen;
+      final delegate = ZfaRouterDelegate(
+        context: ZfaContext.root(),
+        destinations: <ZfaDestination>[
+          home(),
+          ZfaDestination(
+            name: 'admin',
+            path: '/admin',
+            redirect: (state, context) async {
+              seen = context;
+              return '/';
+            },
+            builder: (state) => const Text('admin'),
+          ),
+        ],
+      );
+      addTearDown(delegate.dispose);
+      final callContext = ZfaContext.root();
+      await delegate.goNamed('admin', context: callContext);
+      expect(identical(seen, callContext), isTrue);
+    });
+
+    test('a cancelled navigation context aborts the redirect chain', () async {
+      final cancellation = CancellationToken();
+      final callContext = ZfaContext.root(cancellation: cancellation);
+      var hops = 0;
+      final delegate = ZfaRouterDelegate(
+        context: ZfaContext.root(),
+        destinations: <ZfaDestination>[
+          home(),
+          ZfaDestination(
+            name: 'a',
+            path: '/a',
+            redirect: (state, context) async {
+              hops++;
+              cancellation.cancel();
+              return '/b';
+            },
+            builder: (state) => const Text('a'),
+          ),
+          ZfaDestination(
+            name: 'b',
+            path: '/b',
+            redirect: (state, context) async {
+              hops++;
+              return '/';
+            },
+            builder: (state) => const Text('b'),
+          ),
+        ],
+      );
+      addTearDown(delegate.dispose);
+      final result = await delegate.goNamed('a', context: callContext);
+      expect(result.isOk, isFalse);
+      expect(result.errorOrNull, isA<CancelledFailure>());
+      expect(hops, 1);
+      expect(delegate.currentState.location, '/');
+    });
+
+    test(
+      'a superseded redirect neither mutates the stack nor notifies',
+      () async {
+        final gate = Completer<void>();
+        final delegate = ZfaRouterDelegate(
+          context: ZfaContext.root(),
+          destinations: <ZfaDestination>[
+            home(),
+            detail(),
+            ZfaDestination(
+              name: 'slow',
+              path: '/slow',
+              redirect: (state, context) async {
+                await gate.future;
+                return '/products/1';
+              },
+              builder: (state) => const Text('slow'),
+            ),
+          ],
+        );
+        addTearDown(delegate.dispose);
+        var notifications = 0;
+        delegate.addListener(() => notifications++);
+        final slow = delegate.goNamed('slow', context: ZfaContext.root());
+        final fast = await delegate.goNamed(
+          'detail',
+          pathParameters: <String, String>{'id': '2'},
+          context: ZfaContext.root(),
+        );
+        expect(fast.isOk, isTrue, reason: '${fast.errorOrNull}');
+        final before = notifications;
+        gate.complete();
+        final slowResult = await slow;
+        expect(slowResult.isOk, isFalse);
+        expect(delegate.currentState.location, '/products/2');
+        expect(notifications, before);
+      },
+    );
+
+    test(
+      'a redirect finishing after disposal leaves the stack alone',
+      () async {
+        final gate = Completer<void>();
+        final delegate = ZfaRouterDelegate(
+          context: ZfaContext.root(),
+          destinations: <ZfaDestination>[
+            home(),
+            detail(),
+            ZfaDestination(
+              name: 'slow',
+              path: '/slow',
+              redirect: (state, context) async {
+                await gate.future;
+                return '/products/1';
+              },
+              builder: (state) => const Text('slow'),
+            ),
+          ],
+        );
+        final pending = delegate.goNamed('slow', context: ZfaContext.root());
+        await delegate.dispose();
+        final before = delegate.currentState.location;
+        gate.complete();
+        final result = await pending;
+        expect(result.isOk, isFalse);
+        expect(delegate.currentState.location, before);
+      },
+    );
 
     testWidgets('parks a cold-start deep link until the app is ready', (
       tester,
