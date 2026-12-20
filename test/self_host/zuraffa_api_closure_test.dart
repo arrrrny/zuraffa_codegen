@@ -76,9 +76,22 @@ void main() {
       reason: 'ZfaSignalLeakDetector must stay exported from zuraffa.dart',
     );
 
+    // The kernel returned ZfaVirtualClock to the runtime barrel in dev.53
+    // (#421) while keeping it reachable from the testing barrel: it is part of
+    // both namespaces, unlike the proof harnesses below.
+    expect(
+      namespace,
+      contains('ZfaVirtualClock'),
+      reason: 'ZfaVirtualClock is runtime surface since zuraffa_core dev.53',
+    );
+    expect(
+      testingNamespace,
+      contains('ZfaVirtualClock'),
+      reason: 'ZfaVirtualClock must stay exported by zuraffa_testing.dart',
+    );
+
     // Oracle Guardrail 1: test-only harnesses live in the testing barrel only.
     const testOnly = <String>[
-      'ZfaVirtualClock',
       'ZfaProofHarness',
       'ZfaProofSuite',
       'ZfaBoundaryFuzzRunner',
