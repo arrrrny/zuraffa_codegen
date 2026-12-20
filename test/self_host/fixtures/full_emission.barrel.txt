@@ -48,6 +48,7 @@ export 'src/link/socket_zfa_link.dart';
 export 'src/persistence/file_wal_store_datasource.dart';
 export 'src/persistence/in_memory_store_datasource.dart';
 export 'src/persistence/persistent_rows.dart';
+export 'src/persistence/persistent_store_adapter.dart';
 export 'src/persistence/sqlite_store_datasource.dart';
 export 'src/runtime/zfa_app_version_gate_provider.dart';
 export 'src/runtime/zfa_compute_pool_provider.dart';
