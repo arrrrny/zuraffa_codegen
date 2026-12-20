@@ -119,4 +119,125 @@ class User {
       expect(AstModifier.addMethod(source, 'Missing', 'void x() {}'), source);
     });
   });
+
+  group('AstModifier.addMethod on an empty class body', () {
+    test('converts `class Foo;` into a block body before splicing', () {
+      const source = 'class Foo;\n';
+      final out = AstModifier.addMethod(source, 'Foo', 'void m() {}');
+      expect(out, 'class Foo {\n  void m() {}\n}\n');
+    });
+
+    test('is idempotent after the body is converted', () {
+      const source = 'class Foo;\n';
+      final once = AstModifier.addMethod(source, 'Foo', 'void m() {}');
+      expect(AstModifier.addMethod(once, 'Foo', 'void m() {}'), once);
+    });
+
+    test('does not double the space before a shorthand body', () {
+      const source = 'class Foo ;\n';
+      final out = AstModifier.addMethod(source, 'Foo', 'void m() {}');
+      expect(out, 'class Foo {\n  void m() {}\n}\n');
+    });
+  });
+
+  group('AstModifier.addMethod member identity', () {
+    test('a getter and a setter of the same name are distinct', () {
+      const source = 'class A {\n  int get value => 1;\n}\n';
+      final out = AstModifier.addMethod(source, 'A', 'set value(int v) {}');
+      expect(out, contains('set value(int v) {}'));
+    });
+
+    test('re-adding the setter is idempotent', () {
+      const source = 'class A {\n  int get value => 1;\n}\n';
+      final once = AstModifier.addMethod(source, 'A', 'set value(int v) {}');
+      expect(AstModifier.addMethod(once, 'A', 'set value(int other) {}'), once);
+    });
+
+    test('a getter is idempotent against itself', () {
+      const source = 'class A {\n  int get value => 1;\n}\n';
+      expect(AstModifier.addMethod(source, 'A', 'int get value => 2;'), source);
+    });
+
+    test('an operator and a method are distinct identities', () {
+      const source = 'class A {\n  int operator +(int other) => 0;\n}\n';
+      final out = AstModifier.addMethod(
+        source,
+        'A',
+        'int plus(int other) => 0;',
+      );
+      expect(out, contains('int plus(int other) => 0;'));
+      expect(
+        AstModifier.addMethod(out, 'A', 'int operator +(int o) => 1;'),
+        out,
+      );
+    });
+
+    test('a method and a getter of the same name are distinct', () {
+      const source = 'class A {\n  int x() => 1;\n}\n';
+      final out = AstModifier.addMethod(source, 'A', 'int get x => 1;');
+      expect(out, contains('int get x => 1;'));
+    });
+
+    test('recognizes every variable of a multi-variable field', () {
+      const source = 'class A {\n  int a, b;\n}\n';
+      expect(AstModifier.addMethod(source, 'A', 'int a;'), source);
+      expect(AstModifier.addMethod(source, 'A', 'int b;'), source);
+      expect(AstModifier.addMethod(source, 'A', 'int c;'), contains('int c;'));
+    });
+  });
+
+  group('AstModifier directive spacing', () {
+    test('addImport does not lead with a newline on an empty file', () {
+      expect(
+        AstModifier.addImport('', "import 'dart:async';"),
+        "import 'dart:async';\n",
+      );
+    });
+
+    test('addExport does not lead with a newline on an empty file', () {
+      expect(
+        AstModifier.addExport('', "export 'a.dart';"),
+        "export 'a.dart';\n",
+      );
+    });
+
+    test('addImport keeps one blank line after a header', () {
+      const source = '// Copyright 2026.\n\nclass A {}\n';
+      final out = AstModifier.addImport(source, "import 'dart:async';");
+      expect(out, startsWith('// Copyright 2026.\n\nimport'));
+      expect(out, isNot(contains('\n\n\n')));
+    });
+
+    test('addImport does not double the break between adjacent imports', () {
+      const source = "import 'a.dart';\nimport 'b.dart';\n";
+      expect(
+        AstModifier.addImport(source, "import 'c.dart';"),
+        "import 'a.dart';\nimport 'b.dart';\nimport 'c.dart';\n",
+      );
+    });
+
+    test('addExport does not double the break between adjacent exports', () {
+      const source = "export 'a.dart';\nexport 'b.dart';\n";
+      expect(
+        AstModifier.addExport(source, "export 'c.dart';"),
+        "export 'a.dart';\nexport 'b.dart';\nexport 'c.dart';\n",
+      );
+    });
+
+    test('addImport keeps CRLF line endings intact', () {
+      const source = "import 'a.dart';\r\n";
+      expect(
+        AstModifier.addImport(source, "import 'b.dart';"),
+        "import 'a.dart';\r\nimport 'b.dart';\r\n",
+      );
+    });
+
+    test('addExport keeps CRLF line endings intact', () {
+      const source = "export 'a.dart';\r\n";
+      expect(
+        AstModifier.addExport(source, "export 'b.dart';"),
+        "export 'a.dart';\r\nexport 'b.dart';\r\n",
+      );
+    });
+  });
 }

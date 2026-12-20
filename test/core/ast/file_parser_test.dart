@@ -35,4 +35,28 @@ List<int> build(List<int>? values) => [1, ?values];
       expect(unit, isA<CompilationUnit>());
     });
   });
+
+  group('FileParser.parseStrict', () {
+    test('returns the unit for valid source', () {
+      final unit = FileParser.parseStrict('class User {}');
+      expect(unit.declarations.single, isA<ClassDeclaration>());
+    });
+
+    test('throws instead of returning a recovery AST', () {
+      expect(
+        () => FileParser.parseStrict('class { broken'),
+        throwsA(isA<FileParserException>()),
+      );
+    });
+
+    test('the exception carries the parser diagnostics', () {
+      try {
+        FileParser.parseStrict('class { broken');
+        fail('expected a FileParserException');
+      } on FileParserException catch (error) {
+        expect(error.errors, isNotEmpty);
+        expect(error.message, contains('syntax error'));
+      }
+    });
+  });
 }
