@@ -19,6 +19,7 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
             _openMethod(className, backend),
             if (backend == DurableStorageBackend.sqlite) _databaseGetter(),
             _closeMethod(backend),
+            if (backend == DurableStorageBackend.jsonl) _leaveInFlightMethod(),
             ..._taskMethods(),
             _tryAcquireMethod(),
             ..._idempotencyMethods(),
@@ -104,6 +105,11 @@ extension _DurableStorageClassEmitters on DurableStorageFactory {
     // what [close] must observe before the lock can change hands.
     if (backend == DurableStorageBackend.jsonl)
       _mutableField('_inFlight', 'int', '0'),
+    // Wakes [close] once the last in-flight write leaves: a Completer the
+    // decrement completes, so close() awaits a real event instead of
+    // spinning the event loop on zero-duration delays.
+    if (backend == DurableStorageBackend.jsonl)
+      _mutableField('_drained', 'Completer<void>?', null),
     _finalMapField('_tasks', 'String', 'ZfaTaskRecord'),
     _finalMapField('_checkpoints', 'String', 'ZfaTaskCheckpoint'),
     _finalMapField('_idempotency', 'String', 'ZfaIdempotencyRecord'),
@@ -343,6 +349,24 @@ try {
       ..body = const Code('return _db;'),
   );
 
+  /// Leaves the in-flight set and wakes [close]'s drain on the last one.
+  Method _leaveInFlightMethod() => Method(
+    (m) => m
+      ..name = '_leaveInFlight'
+      ..returns = refer('void')
+      ..docs.add(
+        '/// Leaves the in-flight set, completing the drain [close] awaits\n'
+        '/// when the last awaited write finishes.',
+      )
+      ..body = const Code('''
+_inFlight--;
+if (_inFlight > 0) return;
+final drained = _drained;
+_drained = null;
+if (drained != null && !drained.isCompleted) drained.complete();
+'''),
+  );
+
   Method _closeMethod(DurableStorageBackend backend) => Method(
     (m) => m
       ..name = 'close'
@@ -369,8 +393,11 @@ await _writeTail;
 // An in-flight write or rewrite drains BEFORE the lock is released: its
 // awaited file I/O must never land behind the replay of the next owner, and a
 // late rename must never clobber records that owner already wrote (#825).
-while (_inFlight > 0) {
-  await Future<void>.delayed(Duration.zero);
+if (_inFlight > 0) {
+  // Woken by the last _leaveInFlight(), never by a spin: close() must not
+  // burn the event loop while it waits for in-flight I/O.
+  _drained ??= Completer<void>();
+  await _drained!.future;
 }
 try {
   await _lockHandle.unlock();

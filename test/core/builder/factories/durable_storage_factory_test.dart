@@ -256,7 +256,16 @@ void main() {
       final sqlite = DurableStorageFactory.importUrisFor(
         DurableStorageBackend.sqlite,
       );
-      expect(jsonl, DurableStorageFactory.importUris);
+      expect(
+        jsonl,
+        contains('dart:async'),
+        reason: 'the JSONL drain wakes close() through a Completer',
+      );
+      expect(
+        jsonl.toSet().containsAll(DurableStorageFactory.importUris),
+        isTrue,
+        reason: 'no shared import may be dropped by a backend',
+      );
       expect(
         sqlite.toSet().difference(DurableStorageFactory.importUris.toSet()),
         <String>{'package:sqlite3/sqlite3.dart'},
@@ -268,6 +277,7 @@ void main() {
         reason: 'no shared import may be dropped by a backend',
       );
       expect(sqlite, hasLength(DurableStorageFactory.importUris.length + 1));
+      expect(jsonl, hasLength(DurableStorageFactory.importUris.length));
     });
 
     // This acceptance half materializes a sandbox (`pub get`) and runs a
@@ -336,10 +346,50 @@ void main() {
         expect(source, contains("final tokenPrefix = '\$lockPath.owner.';"));
         expect(source, contains('await token.create(exclusive: true);'));
         // A token is reclaimed only when its port cannot prove it is the
-        // claimant, and a live rival is resolved by claim age (oldest wins).
+        // claimant, and a live rival is resolved by claim age (oldest wins);
+        // an equal timestamp is retried with jitter, never decided in one
+        // pass, so a returned owner and a mid-scan rival cannot both win.
         expect(source, contains('await _ownerAnswers(port, lockPath)'));
-        expect(source, contains('(await entity.stat()).modified'));
-        expect(source, contains('!rivalCreated.isAfter(claimCreated)'));
+        expect(source, contains('rivalStat = await entity.stat();'));
+        expect(source, contains('claimStat = await token.stat();'));
+        expect(
+          source,
+          contains(
+            'if (rivalStat.type == FileSystemEntityType.notFound) continue;',
+          ),
+        );
+        expect(
+          source,
+          contains('if (claimStat.type == FileSystemEntityType.notFound) {'),
+        );
+        expect(
+          source,
+          contains('final age = rivalCreated.compareTo(claimCreated);'),
+        );
+        expect(source, contains('if (age < 0) {'));
+        expect(source, contains('retryAfter = Duration('));
+        expect(
+          source,
+          contains('milliseconds: (3 + socket.port % 17) * (attempt + 1),'),
+        );
+        expect(source, contains('await Future<void>.delayed(retryAfter);'));
+        expect(source, contains('if (retryAfter != null) {'));
+        // A rival that vanishes between list() and stat() is skipped, never
+        // an abort, and every scan exit releases the claim.
+        expect(
+          source,
+          contains(
+            '// The rival token vanished between list() and stat(): it was',
+          ),
+        );
+        expect(source, contains('var acquired = false;'));
+        expect(source, contains('if (!acquired) {'));
+        // A probe that destroys its socket early must not surface an
+        // unhandled async error in the owner's zone.
+        expect(source, contains('onError: (Object _) {'));
+        expect(source, contains('client.close().ignore();'));
+        // A stalled listener cannot hang open() forever.
+        expect(source, contains('timeout: const Duration(seconds: 2),'));
         // The arbiter is the ONLY thing that opens a lock handle: a second
         // handle in this process could close and drop the owner's fcntl lock.
         expect(
@@ -535,7 +585,7 @@ void main() {
             .singleWhere((member) => member.name.lexeme == name);
         final methodSource = method.toSource();
         final begin = methodSource.indexOf('_inFlight++');
-        final end = methodSource.indexOf('_inFlight--');
+        final end = methodSource.indexOf('_leaveInFlight();');
         expect(begin, isNonNegative, reason: '$name must count itself in');
         expect(end, greaterThan(begin), reason: '$name must count itself out');
         expect(
@@ -550,12 +600,29 @@ void main() {
         );
       }
 
-      // close() drains before it flushes and releases the lock.
+      // close() drains through a Completer the last decrement completes, not
+      // a zero-duration delay that spins the event loop.
       final close = jsonl.indexOf('Future<void> close(');
-      final drain = jsonl.indexOf('while (_inFlight > 0)', close);
+      final drain = jsonl.indexOf('await _drained!.future;', close);
       final unlock = jsonl.indexOf('_lockHandle.unlock()', close);
       expect(drain, greaterThan(close));
       expect(unlock, greaterThan(drain));
+      expect(jsonl, isNot(contains('while (_inFlight > 0)')));
+      expect(
+        jsonl,
+        isNot(contains('await Future<void>.delayed(Duration.zero);')),
+      );
+      expect(jsonl, contains('Completer<void>? _drained;'));
+      expect(jsonl, contains('_drained ??= Completer<void>();'));
+      final leave = jsonl.indexOf('void _leaveInFlight()');
+      expect(leave, isNonNegative);
+      expect(
+        jsonl.substring(leave),
+        contains(
+          'if (drained != null && !drained.isCompleted) '
+          'drained.complete();',
+        ),
+      );
 
       // The SQLite engine has no awaits between guard and commit, so it
       // carries no drain.
@@ -2547,5 +2614,268 @@ void main() {
       );
     });
   });
+
+  for (final backend in backends) {
+    group('${backend.name} single-owner arbiter', () {
+      String lockPathOf(File file) =>
+          File('${file.path}.lock').absolute.uri.normalizePath().toFilePath();
+
+      List<File> tokensFor(String lockPath) {
+        final prefix = '$lockPath.owner.';
+        final parent = File(lockPath).parent;
+        if (!parent.existsSync()) return <File>[];
+        return parent
+            .listSync()
+            .whereType<File>()
+            .where((entry) => entry.path.startsWith(prefix))
+            .toList();
+      }
+
+      test(
+        'a rival token deleted between list() and stat() neither aborts the '
+        'claim nor leaks it',
+        () async {
+          final dir = await _freshDir('zfa_owner_vanish_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final lockPath = lockPathOf(backingFile);
+          final tokenPrefix = '$lockPath.owner.';
+          // A rival that answers the probe with the lock path and removes its
+          // own token before the claimant's stat() can see it. The delete is
+          // synchronous in the handler, so it happens before the answer is
+          // ever readable: the ordering is deterministic, not a race.
+          final rival = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+          final rivalToken = File('$tokenPrefix${rival.port}');
+          await rivalToken.create();
+          addTearDown(() async {
+            await rival.close();
+            try {
+              await rivalToken.delete();
+            } on FileSystemException {
+              // Already gone.
+            }
+          });
+          rival.listen((client) {
+            try {
+              client.write(lockPath);
+            } on Object {
+              // The probe is already gone.
+            }
+            client.close().ignore();
+            try {
+              rivalToken.deleteSync();
+            } on FileSystemException {
+              // Another claimant reclaimed it first.
+            }
+          });
+
+          final storage = await backend.openStorage(backingFile);
+          // The vanished rival is not an abort: exactly the claimant's token
+          // is left, and the store is usable and closable.
+          expect(tokensFor(lockPath), hasLength(1));
+          await backend.closeStorage(storage);
+        },
+      );
+
+      test(
+        'an abruptly closed probe never surfaces an unhandled socket error',
+        () async {
+          final dir = await _freshDir('zfa_owner_probe_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final storage = await backend.openStorage(backingFile);
+          addTearDown(() => backend.closeStorage(storage));
+          final lockPath = lockPathOf(backingFile);
+          final tokens = tokensFor(lockPath);
+          expect(tokens, hasLength(1));
+          final port = int.parse(
+            tokens.single.path.substring('$lockPath.owner.'.length),
+          );
+          // Connect and destroy before reading the answer: the owner's write
+          // or close then fails. An unhandled async error fails this test;
+          // an owner that guards the accepted client survives.
+          for (var i = 0; i < 25; i++) {
+            final probe = await Socket.connect(
+              InternetAddress.loopbackIPv4,
+              port,
+            );
+            probe.destroy();
+            await Future<void>.delayed(const Duration(milliseconds: 2));
+          }
+          // Give the owner's background close failures time to surface.
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        },
+      );
+
+      // The highest bindable port, so the claimant's OS-assigned port is
+      // always LOWER: that is the direction a port tie-break resolves in the
+      // claimant's favour, the window where two owners used to exist.
+      Future<ServerSocket> bindHighestPort() async {
+        for (var candidate = 65535; candidate > 65525; candidate--) {
+          try {
+            return await ServerSocket.bind(
+              InternetAddress.loopbackIPv4,
+              candidate,
+            );
+          } on SocketException {
+            // Taken on this host: try the next one down.
+          }
+        }
+        throw StateError('no high port could be bound for the rival');
+      }
+
+      test(
+        'a rival that already owns the lock is never displaced by an '
+        'equal-timestamp claimant, whatever the port order',
+        () async {
+          final dir = await _freshDir('zfa_owner_owned_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final lockPath = lockPathOf(backingFile);
+          final tokenPrefix = '$lockPath.owner.';
+          // The rival is ALREADY the returned owner: its token exists and it
+          // answers probes. It never scans again, so it is not a claimant
+          // mid-scan that could still back off.
+          final rival = await bindHighestPort();
+          final rivalToken = File('$tokenPrefix${rival.port}');
+          await rivalToken.create();
+          addTearDown(() async {
+            await rival.close();
+            try {
+              await rivalToken.delete();
+            } on FileSystemException {
+              // Already gone.
+            }
+          });
+          var pinned = false;
+          rival.listen((client) {
+            try {
+              if (!pinned) {
+                final others = Directory(File(lockPath).parent.path)
+                    .listSync()
+                    .whereType<File>()
+                    .where(
+                      (entry) =>
+                          entry.path.startsWith(tokenPrefix) &&
+                          entry.path != rivalToken.path,
+                    )
+                    .toList();
+                if (others.length == 1) {
+                  // The claimant's token exists by now and the scan stats the
+                  // rival AFTER this probe answers: pin the timestamps equal
+                  // to enter the undecidable window exactly once. A retry
+                  // creates a later token, so the pin must not repeat.
+                  rivalToken.setLastModifiedSync(
+                    others.single.lastModifiedSync(),
+                  );
+                  pinned = true;
+                }
+              }
+              client.write(lockPath);
+            } on Object {
+              // The probe is already gone.
+            }
+            client.close().ignore();
+          });
+
+          Object? opened;
+          Object? refused;
+          try {
+            opened = await backend.openStorage(backingFile);
+          } on StorageFailure catch (failure) {
+            refused = failure;
+          }
+          expect(pinned, isTrue, reason: 'the rival answered a probe');
+          // The pre-acquired rival keeps the lock: the claimant backs off
+          // instead of joining it as a second owner.
+          expect(
+            refused,
+            isA<StorageFailure>().having(
+              (failure) => failure.code,
+              'code',
+              'storage.lock_held',
+            ),
+            reason: 'an established owner wins an equal-timestamp tie',
+          );
+          expect(opened, isNull);
+          if (opened != null) {
+            await backend.closeStorage(opened);
+          }
+          await rival.close();
+          try {
+            await rivalToken.delete();
+          } on FileSystemException {
+            // Already gone.
+          }
+        },
+      );
+
+      test(
+        'a tied rival that backs off on the retry lets the claimant acquire',
+        () async {
+          final dir = await _freshDir('zfa_owner_retry_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final lockPath = lockPathOf(backingFile);
+          final tokenPrefix = '$lockPath.owner.';
+          // The rival answers, but on its FIRST probe it pins its timestamp to
+          // the claimant's token (the undecidable window) and on the SECOND it
+          // drops its token and exits. The claimant's retry must then ACQUIRE:
+          // a tie that turned into a permanent refusal, or a retry that
+          // exhausted its attempts, would fail here instead of passing.
+          final rival = await bindHighestPort();
+          final rivalToken = File('$tokenPrefix${rival.port}');
+          await rivalToken.create();
+          addTearDown(() async {
+            await rival.close();
+            try {
+              await rivalToken.delete();
+            } on FileSystemException {
+              // Already gone.
+            }
+          });
+          var probes = 0;
+          var pinned = false;
+          rival.listen((client) {
+            try {
+              if (probes++ == 0) {
+                final others = Directory(File(lockPath).parent.path)
+                    .listSync()
+                    .whereType<File>()
+                    .where(
+                      (entry) =>
+                          entry.path.startsWith(tokenPrefix) &&
+                          entry.path != rivalToken.path,
+                    )
+                    .toList();
+                if (others.length == 1) {
+                  rivalToken.setLastModifiedSync(
+                    others.single.lastModifiedSync(),
+                  );
+                  pinned = true;
+                }
+                client.write(lockPath);
+              } else {
+                try {
+                  rivalToken.deleteSync();
+                } on FileSystemException {
+                  // Already gone.
+                }
+                rival.close().ignore();
+              }
+            } on Object {
+              // The probe is already gone.
+            }
+            client.close().ignore();
+          });
+
+          final storage = await backend.openStorage(backingFile);
+          expect(pinned, isTrue, reason: 'the rival tied with the claimant');
+          expect(
+            probes,
+            greaterThanOrEqualTo(2),
+            reason: 'the claimant retried the tie instead of refusing it',
+          );
+          await backend.closeStorage(storage);
+        },
+      );
+    });
+  }
 }
 ''';

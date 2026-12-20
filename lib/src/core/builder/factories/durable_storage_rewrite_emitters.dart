@@ -34,7 +34,7 @@ try {
   };
   await _file.writeAsString('\${jsonEncode(envelope)}\\n', mode: FileMode.writeOnlyAppend, flush: true);
 } finally {
-  _inFlight--;
+  _leaveInFlight();
 }
 '''
             : _sqliteAppendBody(),
@@ -350,7 +350,7 @@ try {
   await tmp.writeAsString(lines.join('\\n') + (lines.isEmpty ? '' : '\\n'), flush: true);
   await tmp.rename(_file.path);
 } finally {
-  _inFlight--;
+  _leaveInFlight();
 }
 ''';
 
