@@ -69,6 +69,13 @@ void main() {
         contains('if (ValueKey<String>(_pageKey(_stack[index])) != key) {'),
       );
       expect(source, contains('_stack.removeAt(index);'));
+      expect(
+        source,
+        contains(
+          '_navigationGeneration++;\n          _stack.removeAt(index);',
+        ),
+        reason: 'the page removal must supersede an in-flight redirect',
+      );
     });
 
     test('the tab-shell members guard stale async completions', () {

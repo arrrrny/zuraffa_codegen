@@ -1024,6 +1024,10 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
           if (ValueKey<String>(_pageKey(_stack[index])) != key) {
             continue;
           }
+          // Supersede an in-flight redirect: the navigator removed this
+          // page (system back), so a redirect that resolves later must
+          // not commit and undo the removal.
+          _navigationGeneration++;
           _stack.removeAt(index);
           _currentTab = _tabIndexFor(currentState) ?? _currentTab;
           _notify();

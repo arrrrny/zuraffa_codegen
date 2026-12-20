@@ -717,6 +717,62 @@ group('ZfaRouterDelegate', () {
     expect(find.text('profile'), findsOneWidget);
   });
 
+  testWidgets(
+    'a redirect finishing after a navigator page removal does not commit',
+    (tester) async {
+      final gate = Completer<void>();
+      final delegate = ZfaRouterDelegate(
+        context: ZfaContext.root(),
+        destinations: <ZfaDestination>[
+          home(),
+          detail(),
+          ZfaDestination(
+            name: 'slow',
+            path: '/slow',
+            redirect: (state, context) async {
+              await gate.future;
+              return '/products/2';
+            },
+            builder: (state) => const Text('slow'),
+          ),
+        ],
+      );
+      addTearDown(delegate.dispose);
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: ListenableBuilder(
+            listenable: delegate,
+            builder: (context, _) => delegate.build(context),
+          ),
+        ),
+      );
+      final pushed = await delegate.pushNamed(
+        'detail',
+        pathParameters: <String, String>{'id': '1'},
+        context: ZfaContext.root(),
+      );
+      expect(pushed.isOk, isTrue, reason: '\${pushed.errorOrNull}');
+      await tester.pump();
+      expect(delegate.currentState.location, '/products/1');
+      final slow = delegate.goNamed('slow', context: ZfaContext.root());
+      final navigator = tester.widget<Navigator>(find.byType(Navigator).first);
+      navigator.onDidRemovePage!(
+        ZfaPage<Object?>(
+          key: navigator.pages.last.key,
+          child: const SizedBox.shrink(),
+        ),
+      );
+      await tester.pump();
+      expect(delegate.currentState.location, '/');
+      gate.complete();
+      final slowResult = await slow;
+      expect(slowResult.isOk, isFalse);
+      await tester.pump();
+      expect(delegate.currentState.location, '/');
+    },
+  );
+
   test('a redirect finishing after disposal leaves the stack alone', () async {
     final gate = Completer<void>();
     final delegate = ZfaRouterDelegate(
