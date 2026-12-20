@@ -378,7 +378,7 @@ final class FederatedPluginAudit {
   /// or a message naming `PlatformException` must not count as naming the
   /// platform contract.
   static String _code(String source, {bool keepStrings = false}) {
-    final out = StringBuffer();
+    final chunks = <String>[];
     var index = 0;
     while (index < source.length) {
       final char = source[index];
@@ -390,7 +390,7 @@ final class FederatedPluginAudit {
       if (char == '/' && source.startsWith('/*', index)) {
         final end = source.indexOf('*/', index + 2);
         index = end < 0 ? source.length : end + 2;
-        out.write(' ');
+        chunks.add(' ');
         continue;
       }
       if (char == "'" || char == '"') {
@@ -411,13 +411,13 @@ final class FederatedPluginAudit {
           cursor++;
         }
         index = cursor > source.length ? source.length : cursor;
-        out.write(keepStrings ? source.substring(start, index) : ' ');
+        chunks.add(keepStrings ? source.substring(start, index) : ' ');
         continue;
       }
-      out.write(char);
+      chunks.add(char);
       index++;
     }
-    return out.toString();
+    return chunks.join();
   }
 
   /// Whether [constraint] pins major version [major].
