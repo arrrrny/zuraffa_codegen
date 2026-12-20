@@ -535,6 +535,60 @@ void main() {
       },
     );
 
+    test(
+      'a terminal guard exactly at the hop ceiling lands on the terminal state',
+      () async {
+        // _maxRedirectHops is private to the delegate, so the probe reads the
+        // ceiling from the hop-limit failure instead of repeating the constant.
+        var hop = 0;
+        final probe = ZfaRouterDelegate(
+          context: ZfaContext.root(),
+          destinations: <ZfaDestination>[
+            home(),
+            ZfaDestination(
+              name: 'probe',
+              path: '/probe',
+              redirect: (state, context) async => '/probe?hop=${hop++}',
+              builder: (state) => const Text('probe'),
+            ),
+          ],
+        );
+        addTearDown(probe.dispose);
+        final probeResult = await probe.goNamed(
+          'probe',
+          context: ZfaContext.root(),
+        );
+        final ceiling = int.parse(
+          RegExp(r'hop limit of (\d+)')
+              .firstMatch(probeResult.errorOrNull!.message)!
+              .group(1)!,
+        );
+        final delegate = ZfaRouterDelegate(
+          context: ZfaContext.root(),
+          destinations: <ZfaDestination>[
+            home(),
+            for (var index = 0; index < ceiling; index++)
+              ZfaDestination(
+                name: 'r${index}',
+                path: '/r${index}',
+                redirect: (state, context) async =>
+                    index == ceiling - 1 ? '/terminal' : '/r${index + 1}',
+                builder: (state) => Text('/r${index}'),
+              ),
+            ZfaDestination(
+              name: 'terminal',
+              path: '/terminal',
+              builder: (state) => const Text('terminal'),
+            ),
+          ],
+        );
+        addTearDown(delegate.dispose);
+        final result = await delegate.goNamed('r0', context: ZfaContext.root());
+        expect(result.isOk, isTrue, reason: '${result.errorOrNull}');
+        expect(delegate.currentState.location, '/terminal');
+      },
+    );
+
     test('a redirect guard receives the navigation call context', () async {
       ZfaContext? seen;
       final delegate = ZfaRouterDelegate(
