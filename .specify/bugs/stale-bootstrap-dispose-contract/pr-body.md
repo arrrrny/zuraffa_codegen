@@ -21,7 +21,7 @@ PR #1303 (`53585eac`) fixed the zuraffa#2540 disposal findings and added dedicat
 - Previously wrapper-interrupted plugin compile gates: 16/16 passed independently.
 - Format: 0 changed; fatal-infos analysis: no issues.
 - Feature TDD audit: `PASS_WITH_GAPS`, no findings; A1–A4 PROVEN, A5/A6 NOT_APPLICABLE, 6/6 criteria covered.
-- Branch TDD audit at `ff97fa43`: PASS; no `lib/` behavior changes.
+- Branch TDD audit: PASS; no `lib/` behavior changes. It is rerun on every pushed head and the exact result is reported on the PR.
 
 The installed `zfa 8.0.0-dev.56` exposes only `tdd verify`; `tdd plan` and `tdd run` are unavailable. The red→green evidence uses the repository's established manual cycle format, with the deviation recorded in `fix.md`.
 

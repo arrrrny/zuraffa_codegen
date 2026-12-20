@@ -829,6 +829,11 @@ void main() {
       expect(resetForRetry, greaterThan(failureBranch));
       expect(thrown, greaterThan(resetForRetry));
       expect(disposed, greaterThan(thrown));
+      expect(
+        source.indexOf('_disposed = true;'),
+        disposed,
+        reason: 'no eager disposal may precede the successful drain',
+      );
       expect(clearedGuard, greaterThan(disposed));
       expect(clearedAdapters, greaterThan(clearedGuard));
       expect(clearedOutboxes, greaterThan(clearedAdapters));
