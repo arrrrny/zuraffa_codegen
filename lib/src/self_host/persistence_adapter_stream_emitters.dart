@@ -298,8 +298,18 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
     (m) => m
       ..name = 'dispose'
       ..docs.add(
-        '/// Closes the mutation stream and completes every live watchQuery\n'
-        '/// stream; a disposed adapter serves no watchers.',
+        [
+          '/// Closes the mutation stream and completes every live watchQuery',
+          '/// stream; a disposed adapter serves no watchers.',
+          if (mechanism != PersistenceMechanism.inMemory) ...[
+            '///',
+            '/// A mechanism-backed adapter drains its in-flight mutations for',
+            '/// `disposeTimeout` (30 seconds by default). When the chain does',
+            '/// not drain in time, `dispose` throws a [TimeoutException] and',
+            '/// keeps the pending futures, so a later `dispose()` awaits them',
+            '/// again.',
+          ],
+        ].join('\n'),
       )
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async

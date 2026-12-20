@@ -59,6 +59,21 @@ void main() {
     }
   });
 
+  test('every durable mechanism emits the same adapter body', () {
+    String body(PersistenceMechanism mechanism) => factory
+        .emitAdapter('9.9.9', mechanism)
+        .replaceAll(factory.adapterClass(mechanism), '<Adapter>');
+
+    expect(
+      body(PersistenceMechanism.sqlite),
+      body(PersistenceMechanism.fileWal),
+      reason:
+          'the shared durable base is emitted from one representative '
+          'mechanism; a mechanism-specific emitter branch would silently '
+          'leave one wrapper inheriting the other mechanism body',
+    );
+  });
+
   test('the durable implementation is emitted once, in the shared base', () {
     final source = factory.emitPersistentAdapterBase('9.9.9');
     expect(

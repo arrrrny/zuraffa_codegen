@@ -100,4 +100,30 @@ void main() {
       );
     },
   );
+
+  test('the emitted dispose documents its timeout (issue #1197)', () {
+    final durableDocs = factory
+        .disposeMethod(PersistenceMechanism.fileWal)
+        .docs
+        .join('\n');
+    expect(
+      durableDocs,
+      contains('disposeTimeout'),
+      reason: 'a caller must learn the drain bound is configurable',
+    );
+    expect(
+      durableDocs,
+      contains('TimeoutException'),
+      reason: 'a shutdown path must know dispose can throw',
+    );
+    final inMemoryDocs = factory
+        .disposeMethod(PersistenceMechanism.inMemory)
+        .docs
+        .join('\n');
+    expect(
+      inMemoryDocs,
+      isNot(contains('TimeoutException')),
+      reason: 'an in-memory adapter has no mutation chain to drain',
+    );
+  });
 }
