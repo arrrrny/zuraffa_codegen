@@ -179,6 +179,28 @@ void main() {
       );
     });
 
+    test('pop bumps the generation before each stack mutation', () {
+      final source = emit();
+      expect(
+        source,
+        matches(
+          RegExp(
+            r'if \(tab != null && tab\.canPop\(\)\) \{\s+'
+            r'_navigationGeneration\+\+;\s+tab\.pop\(\);',
+          ),
+        ),
+      );
+      expect(
+        source,
+        matches(
+          RegExp(
+            r'if \(_stack\.length > 1\) \{\s+'
+            r'_navigationGeneration\+\+;\s+_stack\.removeLast\(\);',
+          ),
+        ),
+      );
+    });
+
     test('parses clean in a delegate-shaped class', () {
       expect(
         parseString(content: emit(), throwIfDiagnostics: false).errors,
