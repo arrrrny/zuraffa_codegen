@@ -113,15 +113,13 @@ Library _syncStatusBuilder() {
             finalField: false,
           ),
           _field(
-            '_refreshing',
-            refer('bool'),
-            assignment: Code('false'),
+            '_refreshingGeneration',
+            _nullable(refer('int')),
             finalField: false,
           ),
           _field(
-            '_refreshQueued',
-            refer('bool'),
-            assignment: Code('false'),
+            '_queuedGeneration',
+            _nullable(refer('int')),
             finalField: false,
           ),
           _field(
@@ -197,12 +195,13 @@ super.dispose();
             returns: _type('Future', [refer('void')]),
             async: true,
             body: Code('''
-if (_refreshing) {
-  _refreshQueued = true;
+final generation = _generation;
+if (_refreshingGeneration == generation) {
+  _queuedGeneration = generation;
   return;
 }
-_refreshing = true;
-final generation = _generation;
+_refreshingGeneration = generation;
+_queuedGeneration = null;
 try {
   final pending = await widget.outbox.pendingCount;
   if (!mounted || generation != _generation) {
@@ -225,10 +224,12 @@ try {
     _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));
   });
 } finally {
-  _refreshing = false;
-  if (_refreshQueued && mounted) {
-    _refreshQueued = false;
-    unawaited(_refresh());
+  if (_refreshingGeneration == generation) {
+    _refreshingGeneration = null;
+    if (_queuedGeneration == generation && mounted) {
+      _queuedGeneration = null;
+      unawaited(_refresh());
+    }
   }
 }
 '''),

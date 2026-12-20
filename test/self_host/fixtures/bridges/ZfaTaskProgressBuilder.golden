@@ -73,9 +73,9 @@ final class ZfaTaskProgressBuilder extends StatefulWidget {
 final class _ZfaTaskProgressBuilderState extends State<ZfaTaskProgressBuilder> {
   Timer? _timer;
 
-  bool _refreshing = false;
+  int? _refreshingGeneration;
 
-  bool _refreshQueued = false;
+  int? _queuedGeneration;
 
   int _generation = 0;
 
@@ -119,12 +119,13 @@ final class _ZfaTaskProgressBuilderState extends State<ZfaTaskProgressBuilder> {
   }
 
   Future<void> _refresh() async {
-    if (_refreshing) {
-      _refreshQueued = true;
+    final generation = _generation;
+    if (_refreshingGeneration == generation) {
+      _queuedGeneration = generation;
       return;
     }
-    _refreshing = true;
-    final generation = _generation;
+    _refreshingGeneration = generation;
+    _queuedGeneration = null;
     try {
       final records = await widget.storage.listIncompleteTasks();
       if (!mounted || generation != _generation) {
@@ -147,10 +148,12 @@ final class _ZfaTaskProgressBuilderState extends State<ZfaTaskProgressBuilder> {
         _slice = AsyncSlice.failed(failure: AppFailure.from(error, stack));
       });
     } finally {
-      _refreshing = false;
-      if (_refreshQueued && mounted) {
-        _refreshQueued = false;
-        unawaited(_refresh());
+      if (_refreshingGeneration == generation) {
+        _refreshingGeneration = null;
+        if (_queuedGeneration == generation && mounted) {
+          _queuedGeneration = null;
+          unawaited(_refresh());
+        }
       }
     }
   }
