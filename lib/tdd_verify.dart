@@ -77,6 +77,14 @@ String? _profileMutation(String profile) {
   return m?.group(1)?.trim();
 }
 
+/// The aggregate tally a sweep prints, e.g.
+/// `mutants: 3 (2 killed, 0 excluded by proof, 1 survived)`. It summarizes
+/// mutant rows, so it is never a mutant itself.
+final _mutationSummary = RegExp(
+  r'mutants?:\s*\d+\s*\([^)]*\bkilled\b[^)]*\bsurvived\b[^)]*\)',
+  caseSensitive: false,
+);
+
 /// Returns (rows, measured). A tool that yields no parseable score is unmeasured.
 (List<Mutant>, bool) _runMutation(
   String root,
@@ -98,13 +106,19 @@ String? _profileMutation(String profile) {
     final killed = RegExp(r'(\d+)\s+killed').firstMatch(out);
     final survived = RegExp(r'(\d+)\s+survived').firstMatch(out);
     if (killed == null && survived == null) return (const [], false);
+    // A sweep that measured zero mutants has no survivor: the aggregate
+    // summary line itself carries the word "survived".
+    if (int.tryParse(survived?.group(1) ?? '') == 0) return (const [], true);
     final rows = <Mutant>[];
     for (final m in RegExp(
       r'^.*(?:survived|SURVIVED).*$',
       multiLine: true,
     ).allMatches(out)) {
+      final line = m.group(0)!.trim();
+      // The tally is a summary of mutant rows, never a mutant itself.
+      if (line.isEmpty || _mutationSummary.hasMatch(line)) continue;
       rows.add((
-        mutant: m.group(0)!.trim(),
+        mutant: line,
         behavior: 'unmapped',
         survived: true,
         judgment: 'needs triage',
