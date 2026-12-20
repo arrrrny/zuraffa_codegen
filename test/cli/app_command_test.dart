@@ -159,6 +159,70 @@ dependencies:
       expect(Directory(p.join(temp.path, 'lib')).existsSync(), isFalse);
     });
 
+    test('stamps proof.v2 headers from the consumer pubspec.lock', () async {
+      writeManifest();
+      File(p.join(temp.path, 'pubspec.lock')).writeAsStringSync('''
+packages:
+  zuraffa_core:
+    dependency: "direct main"
+    description:
+      name: zuraffa_core
+      sha256: "0000"
+      url: "https://pub.dev"
+    source: hosted
+    version: "8.0.0-dev.52"
+sdks:
+  dart: ">=3.14.0 <4.0.0"
+''');
+
+      expect(await run([]), ExitProtocol.success);
+      final storage = File(
+        p.join(temp.path, 'lib/src/app/jsonl_durable_storage.dart'),
+      ).readAsStringSync();
+      expect(storage, contains('source:zuraffa_core@8.0.0-dev.52'));
+    });
+
+    test('a consumer declaring zuraffa_flutter keeps no direct zuraffa entry '
+        'or import', () async {
+      writeManifest();
+      File(p.join(temp.path, 'pubspec.yaml')).writeAsStringSync('''
+name: mine
+dependencies:
+  flutter:
+    sdk: flutter
+  zuraffa_flutter: ^8.0.0-dev.51
+''');
+
+      expect(await run(['--force']), ExitProtocol.success);
+      final doc = loadYaml(
+        File(p.join(temp.path, 'pubspec.yaml')).readAsStringSync(),
+      ) as YamlMap;
+      final dependencies = doc['dependencies'] as YamlMap;
+
+      expect(dependencies['zuraffa_flutter'], '^8.0.0-dev.51');
+      expect(dependencies.containsKey('zuraffa'), isFalse);
+      final directImport = RegExp(
+        r'''^\s*(?:import|export)\s+['"]package:zuraffa/''',
+        multiLine: true,
+      );
+      final emitted = [
+        for (final dir in ['lib', 'test'])
+          if (Directory(p.join(temp.path, dir)).existsSync())
+            ...Directory(p.join(temp.path, dir))
+                .listSync(recursive: true)
+                .whereType<File>()
+                .where((file) => file.path.endsWith('.dart')),
+      ];
+      expect(emitted, isNotEmpty);
+      for (final file in emitted) {
+        expect(
+          directImport.hasMatch(file.readAsStringSync()),
+          isFalse,
+          reason: file.path,
+        );
+      }
+    });
+
     test('--json prints the plan as one JSON document', () async {
       writeManifest();
 

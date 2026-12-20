@@ -27,6 +27,7 @@ library;
 
 import 'package:code_builder/code_builder.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
+import 'package:zuraffa_codegen/src/core/builder/shared/kernel_barrels.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 part 'xray_wire_helpers.dart';
 part 'xray_probe_emitter.dart';
@@ -68,14 +69,19 @@ final class XraySeamFactory {
 
   /// Plans the X-Ray files for the application named [appName] targeting the
   /// kernel [coreVersion], in sorted path order.
+  ///
+  /// [kernelImport] is the facade barrel every emitted file imports for the
+  /// kernel surface; it is the consumer's declared facade rather than always
+  /// the aggregate `zuraffa` package (zuraffa_codegen#1236).
   List<FileOperation> emit({
     required String appName,
     required String coreVersion,
+    String kernelImport = zuraffaBarrelUrl,
   }) {
     final files = <String, String>{
-      seamPath: _seam(appName, coreVersion),
-      testClientPath: _testClient(appName, coreVersion),
-      testPath: _testSuite(appName, coreVersion),
+      seamPath: _seam(appName, coreVersion, kernelImport),
+      testClientPath: _testClient(appName, coreVersion, kernelImport),
+      testPath: _testSuite(appName, coreVersion, kernelImport),
     };
     final paths = files.keys.toList()..sort();
     return [
@@ -88,51 +94,52 @@ final class XraySeamFactory {
   // lib/src/xray/zfa_xray.dart
   // ---------------------------------------------------------------------------
 
-  String _seam(String appName, String coreVersion) => _emit(
-    appName,
-    coreVersion,
-    Library((lib) {
-      lib
-        ..directives.addAll([
-          Directive.import('dart:async'),
-          Directive.import('dart:convert'),
-          Directive.import('dart:developer', as: 'developer'),
-          Directive.import('package:zuraffa/zuraffa.dart'),
-        ])
-        ..body.addAll([
-          _uiHookClass(),
-          _intentBindingClass(),
-          _streamBindingClass(),
-          _prefixConstant(),
-          _streamStateClass(),
-          _stateClass(),
-          _stateField(),
-          _extensionsRegisteredField(),
-          _install(),
-          _uninstall(),
-          _registerHook(),
-          _clearHook(),
-          _describeProbe(),
-          _queryProbe(),
-          _matchesHelper(),
-          _orderedHelper(),
-          _compareRecordsHelper(),
-          _compareValuesHelper(),
-          _dispatchProbe(),
-          _treeProbe(),
-          _diffProbe(),
-          _openStreamProbe(),
-          _pollStreamProbe(),
-          _cancelStreamProbe(),
-          _navigateProbe(),
-          _requireState(),
-          _decodeRequest(),
-          _stringField(),
-          _failureHelper(),
-          _guardHelper(),
-        ]);
-    }),
-  );
+  String _seam(String appName, String coreVersion, String kernelImport) =>
+      _emit(
+        appName,
+        coreVersion,
+        Library((lib) {
+          lib
+            ..directives.addAll([
+              Directive.import('dart:async'),
+              Directive.import('dart:convert'),
+              Directive.import('dart:developer', as: 'developer'),
+              Directive.import(kernelImport),
+            ])
+            ..body.addAll([
+              _uiHookClass(),
+              _intentBindingClass(),
+              _streamBindingClass(),
+              _prefixConstant(),
+              _streamStateClass(),
+              _stateClass(),
+              _stateField(),
+              _extensionsRegisteredField(),
+              _install(),
+              _uninstall(),
+              _registerHook(),
+              _clearHook(),
+              _describeProbe(),
+              _queryProbe(),
+              _matchesHelper(),
+              _orderedHelper(),
+              _compareRecordsHelper(),
+              _compareValuesHelper(),
+              _dispatchProbe(),
+              _treeProbe(),
+              _diffProbe(),
+              _openStreamProbe(),
+              _pollStreamProbe(),
+              _cancelStreamProbe(),
+              _navigateProbe(),
+              _requireState(),
+              _decodeRequest(),
+              _stringField(),
+              _failureHelper(),
+              _guardHelper(),
+            ]);
+        }),
+      );
 
   /// Every generated probe, ONCE: the `XrayProbeSet` constant naming it, the
   /// `ext.zuraffa.*` extension exposing it, the seam function answering it,

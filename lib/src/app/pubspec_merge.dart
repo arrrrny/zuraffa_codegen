@@ -15,8 +15,36 @@
 ///    preserved as written.
 library;
 
+import 'package:yaml/yaml.dart';
+
 /// The sections whose entries the composition owns.
 const _mergedSections = {'dependencies', 'dev_dependencies'};
+
+/// The package names [existing] declares under `dependencies:` or
+/// `dev_dependencies:`.
+///
+/// `zfa app` reads this before composing: a consumer that already declares
+/// `zuraffa_flutter` gets its kernel barrel from that package instead of a
+/// direct `zuraffa` import (and no `zuraffa` dependency is appended), because
+/// the aggregate package is banned from production dependencies. An
+/// unparsable document declares nothing here; the merge below reports the
+/// real document error.
+Set<String> declaredDependencies(String existing) {
+  final Object? document;
+  try {
+    document = loadYaml(existing);
+  } on YamlException {
+    return const <String>{};
+  }
+  if (document is! YamlMap) return const <String>{};
+  final names = <String>{};
+  for (final section in _mergedSections) {
+    final entries = document[section];
+    if (entries is! YamlMap) continue;
+    names.addAll(entries.keys.map((key) => '$key'));
+  }
+  return names;
+}
 
 /// A top-level mapping key at column 0.
 final _topLevelKey = RegExp(r'^([A-Za-z0-9_-]+):(.*)$');

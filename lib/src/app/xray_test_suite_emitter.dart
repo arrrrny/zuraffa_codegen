@@ -5,39 +5,42 @@ extension XrayTestSuiteEmitter on XraySeamFactory {
   // test/xray/zfa_xray_test.dart
   // ---------------------------------------------------------------------------
 
-  String _testSuite(String appName, String coreVersion) => _emit(
-    appName,
-    coreVersion,
-    Library((lib) {
-      lib
-        ..directives.addAll([
-          Directive.import('dart:async'),
-          Directive.import('dart:convert'),
-          Directive.import('dart:io'),
-          Directive.import('package:test/test.dart'),
-          Directive.import('package:vm_service/vm_service_io.dart'),
-          Directive.import('package:zuraffa/zuraffa.dart'),
-          Directive.import('package:$appName/src/app/$appName.dart'),
-          Directive.import('package:$appName/src/xray/zfa_xray.dart'),
-          Directive.import('package:$appName/src/xray/xray_test_client.dart'),
-        ])
-        ..body.addAll([
-          _fakeNavigationClass(),
-          _fakeUiHookClass(),
-          Method(
-            (m) => m
-              ..name = 'main'
-              ..returns = refer('void')
-              ..body = Code(
-                XraySeamFactory._testSuiteBody.replaceAll(
-                  XraySeamFactory._appNamePlaceholder,
-                  appName,
-                ),
+  String _testSuite(String appName, String coreVersion, String kernelImport) =>
+      _emit(
+        appName,
+        coreVersion,
+        Library((lib) {
+          lib
+            ..directives.addAll([
+              Directive.import('dart:async'),
+              Directive.import('dart:convert'),
+              Directive.import('dart:io'),
+              Directive.import('package:test/test.dart'),
+              Directive.import('package:vm_service/vm_service_io.dart'),
+              Directive.import(kernelImport),
+              Directive.import('package:$appName/src/app/$appName.dart'),
+              Directive.import('package:$appName/src/xray/zfa_xray.dart'),
+              Directive.import(
+                'package:$appName/src/xray/xray_test_client.dart',
               ),
-          ),
-        ]);
-    }),
-  );
+            ])
+            ..body.addAll([
+              _fakeNavigationClass(),
+              _fakeUiHookClass(),
+              Method(
+                (m) => m
+                  ..name = 'main'
+                  ..returns = refer('void')
+                  ..body = Code(
+                    XraySeamFactory._testSuiteBody.replaceAll(
+                      XraySeamFactory._appNamePlaceholder,
+                      appName,
+                    ),
+                  ),
+              ),
+            ]);
+        }),
+      );
 
   Class _fakeNavigationClass() => Class((c) {
     c

@@ -8,6 +8,7 @@ import 'package:zuraffa_codegen/src/ci/ci_scaffold.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/store_binding_factory.dart';
 import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
 import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
+import 'package:zuraffa_codegen/src/version.dart';
 
 AppManifest _manifest() => AppManifest(
   name: 'demo_app',
@@ -493,6 +494,78 @@ void main() {
       );
       expect(devDependencies['mutation_test'], mutationTestConstraint);
     });
+  });
+
+  group('the emitted kernel surface (issue #1236)', () {
+    Map<String, String> filesFor({
+      String? coreVersion,
+      Set<String> declaredDependencies = const <String>{},
+    }) => {
+      for (final operation
+          in const AppCompositionFactory()
+              .emit(
+                _manifest(),
+                coreVersion: coreVersion,
+                declaredDependencies: declaredDependencies,
+              )
+              .operations)
+        operation.path: operation.content!,
+    };
+
+    test('every proof.v2 header names the core version it targets', () {
+      final files = filesFor(coreVersion: '8.0.0-dev.52');
+      final headers = <String>[
+        for (final entry in files.entries)
+          for (final line in entry.value.split('\n'))
+            if (line.startsWith('// proof.v2 |')) '${entry.key}: $line',
+      ];
+
+      expect(headers, isNotEmpty);
+      for (final header in headers) {
+        expect(header, contains('source:zuraffa_core@8.0.0-dev.52'));
+      }
+    });
+
+    test('without a target the header keeps the hosted layer line', () {
+      final files = filesFor();
+      final headers = <String>[
+        for (final entry in files.entries)
+          for (final line in entry.value.split('\n'))
+            if (line.startsWith('// proof.v2 |')) line,
+      ];
+
+      expect(headers, isNotEmpty);
+      for (final header in headers) {
+        expect(header, contains('source:zuraffa_core@$layerLine'));
+      }
+    });
+
+    test(
+      'a consumer declaring zuraffa_flutter emits no direct zuraffa import',
+      () {
+        final files = filesFor(declaredDependencies: const {'zuraffa_flutter'});
+        final directImport = RegExp(
+          r'''^\s*(?:import|export)\s+['"]package:zuraffa/''',
+          multiLine: true,
+        );
+
+        for (final entry in files.entries) {
+          expect(
+            directImport.hasMatch(entry.value),
+            isFalse,
+            reason: '${entry.key} imports the aggregate zuraffa package',
+          );
+        }
+        expect(
+          files['lib/src/app/demo_app_bootstrap.dart'],
+          contains('package:zuraffa_flutter/zuraffa_flutter.dart'),
+        );
+        final doc = loadYaml(files['pubspec.yaml']!) as YamlMap;
+        final dependencies = doc['dependencies'] as YamlMap;
+        expect(dependencies.containsKey('zuraffa'), isFalse);
+        expect(dependencies.containsKey('zuraffa_core'), isTrue);
+      },
+    );
   });
 
   group('the composed app is audit-clean (issue #1177)', () {

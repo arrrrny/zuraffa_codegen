@@ -32,6 +32,30 @@ const String kernelRuntimeBarrelUrl = 'package:zuraffa_core/zuraffa_core.dart';
 /// The test-only proof barrel of the kernel.
 const String kernelTestingBarrelUrl = 'package:zuraffa_core/testing.dart';
 
+/// The aggregate Layer 3 facade barrel.
+const String zuraffaBarrelUrl = 'package:zuraffa/zuraffa.dart';
+
+/// The Flutter facade barrel, which re-exports [zuraffaBarrelUrl].
+///
+/// A consumer app that declares `zuraffa_flutter` already depends on this
+/// package, so generated app files import it instead of the aggregate
+/// `zuraffa` package the ecosystem manifest check bans from production
+/// dependencies (zuraffa_codegen#1236).
+const String zuraffaFlutterBarrelUrl =
+    'package:zuraffa_flutter/zuraffa_flutter.dart';
+
+/// The kernel barrel a generated app file imports for the packages the
+/// consumer declares: the Flutter facade when it declares `zuraffa_flutter`,
+/// the aggregate facade otherwise.
+///
+/// The aggregate `zuraffa` package is a manifest-check violation as a
+/// production dependency, but a pure-Dart app has no Flutter facade to import
+/// from, so the direct barrel stays its only option.
+String kernelBarrelFor(Set<String> declaredDependencies) =>
+    declaredDependencies.contains('zuraffa_flutter')
+    ? zuraffaFlutterBarrelUrl
+    : zuraffaBarrelUrl;
+
 /// The first kernel release that keeps the proof machinery in
 /// [kernelTestingBarrelUrl] only (kernel #294/#302).
 final Version proofMachineryMovedToTesting = Version(8, 0, 0, pre: 'dev.34');
