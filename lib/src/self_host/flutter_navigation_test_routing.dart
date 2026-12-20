@@ -2,8 +2,10 @@
 /// tab shell and the stack transitions above it.
 library;
 
-/// The tab-shell and stack-routing tests, appended to the root suite.
-const String navigationTestRoutingBody = '''
+import 'flutter_navigation_test_routing_support.dart';
+
+/// The tab-shell tests that open the routing suite.
+const String _navigationTestRoutingTabShellBody = '''
 
   testWidgets('the tab shell keeps each tab alive across switches', (
     tester,
@@ -339,5 +341,102 @@ const String navigationTestRoutingBody = '''
     await delegate.dispose();
     await delegate.dispose();
   });
-});
+
+  testWidgets('a tab switch expands the tab path with path parameters', (
+    tester,
+  ) async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      initialLocation: '/org/42/profile',
+      destinations: <ZfaDestination>[
+        ZfaDestination(
+          name: 'org',
+          path: '/org/:id',
+          tabs: <ZfaTabDestination>[
+            ZfaTabDestination(
+              name: 'profile',
+              path: '/org/:id/profile',
+              builder: (state) => Text('profile \${state.pathParameters['id']}'),
+            ),
+            ZfaTabDestination(
+              name: 'settings',
+              path: '/org/:id/settings',
+              builder: (state) =>
+                  Text('settings \${state.pathParameters['id']}'),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(delegate.dispose);
+    final router = ZfaAppRouter(
+      routerDelegate: delegate,
+      routeInformationParser: const ZfaRouteInformationParser(),
+      navigationPort: delegate,
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Router.withConfig(config: router.routerConfig),
+      ),
+    );
+    expect(delegate.currentState.pathParameters['id'], '42');
+    tester
+        .widget<ZfaTabShellNavigator>(find.byType(ZfaTabShellNavigator))
+        .select(1);
+    await tester.pump();
+    expect(delegate.currentState.location, '/org/42/settings');
+    expect(delegate.currentState.pathParameters['id'], '42');
+    expect(delegate.currentTab, 1);
+    expect(find.text('settings 42'), findsOneWidget);
+  });
+
+  testWidgets('a tab switch with a missing parameter keeps the location', (
+    tester,
+  ) async {
+    final delegate = ZfaRouterDelegate(
+      context: ZfaContext.root(),
+      initialLocation: '/org',
+      destinations: <ZfaDestination>[
+        ZfaDestination(
+          name: 'org',
+          path: '/org',
+          tabs: <ZfaTabDestination>[
+            ZfaTabDestination(
+              name: 'profile',
+              path: '/org/:id/profile',
+              builder: (state) => const Text('profile'),
+            ),
+            ZfaTabDestination(
+              name: 'settings',
+              path: '/org/:id/settings',
+              builder: (state) => const Text('settings'),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(delegate.dispose);
+    final router = ZfaAppRouter(
+      routerDelegate: delegate,
+      routeInformationParser: const ZfaRouteInformationParser(),
+      navigationPort: delegate,
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Router.withConfig(config: router.routerConfig),
+      ),
+    );
+    tester
+        .widget<ZfaTabShellNavigator>(find.byType(ZfaTabShellNavigator))
+        .select(1);
+    await tester.pump();
+    expect(delegate.currentState.location, '/org');
+    expect(delegate.currentTab, 0);
+  });
 ''';
+
+/// The tab-shell and stack-routing tests, appended to the root suite.
+const String navigationTestRoutingBody =
+    '$_navigationTestRoutingTabShellBody$navigationTestRoutingSupportBody';

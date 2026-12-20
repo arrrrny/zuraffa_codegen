@@ -44,38 +44,34 @@ void main() {
         source,
         contains('for (var index = 0; index < _stack.length; index++)'),
       );
-      expect(
-        source,
-        contains('ValueKey<String>(_pageKey(index, _stack[index]))'),
-      );
+      expect(source, contains('ValueKey<String>(_pageKey(_stack[index]))'));
       expect(
         source,
         contains(
-          "return '\$index:\${_shellOf(state)?.path ?? state.location}';",
+          "return '\${entry.id}:\${_shellOf(entry.state)?.path ?? entry.state.location}';",
         ),
       );
+      expect(source, contains('final class _StackEntry'));
+      expect(source, contains('final List<_StackEntry> _stack'));
+      expect(
+        source,
+        contains('_stack.add(_StackEntry(_nextStackId++, initial.state));'),
+      );
+      expect(source, isNot(contains('_pageKey(index,')));
     });
 
     test('onDidRemovePage removes only the page it was handed', () {
       final source = emit();
+      expect(source, contains('final key = page.key;'));
+      expect(source, contains('if (key is! ValueKey<String>) {'));
       expect(
         source,
-        contains(
-          'final top = ValueKey<String>(_pageKey(_stack.length - 1, _stack.last));',
-        ),
+        contains('if (ValueKey<String>(_pageKey(_stack[index])) != key) {'),
       );
-      expect(source, contains('if (page.key != top) {'));
-      expect(
-        source,
-        isNot(
-          contains(
-            'onDidRemovePage: (page) {\n        if (_stack.length > 1) {',
-          ),
-        ),
-      );
+      expect(source, contains('_stack.removeAt(index);'));
     });
 
-    test('the tab-shell members run the guard against the raw query', () {
+    test('the tab-shell members guard stale async completions', () {
       final source = emit();
       expect(
         source,
@@ -86,7 +82,8 @@ void main() {
       expect(source, contains('final previous = _stack.last;'));
       expect(source, contains('final generation = ++_navigationGeneration;'));
       expect(source, contains('generation != _navigationGeneration ||'));
-      expect(source, contains('!identical(_stack.last, previous)) {'));
+      expect(source, contains('serial != _selectionSerial ||'));
+      expect(source, contains('!identical(_stack.last, previous)'));
       expect(source, contains('_states.addError(error, stackTrace);'));
       expect(
         source,
@@ -94,15 +91,84 @@ void main() {
       );
       expect(
         source,
-        contains('ZfaRouteState _branchState(ZfaTabDestination tab)'),
+        contains(
+          '_stack[_stack.length - 1] = '
+          '_StackEntry(_stack.last.id, redirectedState);',
+        ),
       );
-      expect(source, contains('Future<void> _selectTabGuarded('));
-      expect(source, contains('int? _tabIndexFor(ZfaRouteState state)'));
       expect(
         source,
-        isNot(
-          contains('.copyWith(queryParameters: currentState.queryParameters)'),
+        contains(
+          'ZfaRouteState _branchState(ZfaRouteState owner, ZfaTabDestination tab)',
         ),
+      );
+      expect(
+        source,
+        contains('_withMatch(owner.location, tab.path, values, from: owner)'),
+      );
+      expect(
+        source,
+        contains(
+          'final expanded = _tabPatterns[tab]!.expand(owner.pathParameters);',
+        ),
+      );
+      expect(source, contains('Future<void> _selectTabGuarded('));
+      expect(source, contains('final serial = ++_selectionSerial;'));
+      expect(source, contains('int? _tabIndexFor(ZfaRouteState state)'));
+    });
+
+    test('the tab switch expands the tab path before resolving it', () {
+      final source = emit();
+      expect(
+        source,
+        contains(
+          'final location = _tabPatterns[tab]!.expand('
+          'currentState.pathParameters);',
+        ),
+      );
+      expect(source, contains('final redirected = await _redirect('));
+      expect(source, contains("_resolve('\$location\$query').state,"));
+      expect(source, contains('        context,'));
+      expect(
+        source,
+        contains(
+          'A missing path parameter is never a literal `:name` segment in',
+        ),
+      );
+      expect(
+        source,
+        contains('the location: keep the current valid location instead.'),
+      );
+    });
+
+    test('the match carries no tab side effect', () {
+      final source = emit();
+      expect(source, isNot(contains('_currentTab = index;')));
+      expect(source, contains('_currentTab = initial.tabIndex ?? 0;'));
+      expect(
+        source,
+        contains('_currentTab = _tabIndexFor(state) ?? _currentTab;'),
+      );
+    });
+
+    test('the route patterns are precomputed once', () {
+      final source = emit();
+      expect(
+        source,
+        contains('_destinationPatterns = <ZfaDestination, ZfaRoutePattern>{'),
+      );
+      expect(
+        source,
+        contains('_tabPatterns = <ZfaTabDestination, ZfaRoutePattern>{'),
+      );
+      expect(
+        source,
+        isNot(contains('ZfaRoutePattern(destination.path).match')),
+      );
+      expect(source, isNot(contains('ZfaRoutePattern(tab.path).match')));
+      expect(
+        source,
+        isNot(contains('ZfaRoutePattern(destination.tabs[index].path)')),
       );
     });
 
@@ -110,6 +176,13 @@ void main() {
       final source = emit();
       expect(source, contains('static const int _maxRedirectHops = 8;'));
       expect(source, contains('int _navigationGeneration = 0;'));
+    });
+
+    test('dispose releases the state stream and stays awaitable', () {
+      final source = emit();
+      expect(source, contains('Future<void> dispose() async {'));
+      expect(source, contains('await _states.close();'));
+      expect(source, contains('super.dispose();'));
     });
 
     test('parses clean', () {

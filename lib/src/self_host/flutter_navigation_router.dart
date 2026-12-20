@@ -4,14 +4,13 @@ library;
 import 'package:code_builder/code_builder.dart';
 
 import 'flutter_navigation_port.dart';
+import 'flutter_navigation_router_support.dart';
 import 'flutter_navigation_support.dart';
 
 /// The delegate and the small match types it returns.
 List<Spec> flutterNavigationRouterBody() => <Spec>[
   _routerDelegateClass(),
-  _navigationModeEnum(),
-  _namedMatchClass(),
-  _resolvedMatchClass(),
+  ...navigationRouterSupportSpecs(),
 ];
 
 Class _routerDelegateClass() {
@@ -45,6 +44,17 @@ Class _routerDelegateClass() {
           ],
         ),
         navField('_destinations', navType('List', [refer('ZfaDestination')])),
+        navField(
+          '_destinationPatterns',
+          navType('Map', [refer('ZfaDestination'), refer('ZfaRoutePattern')]),
+        ),
+        navField(
+          '_tabPatterns',
+          navType('Map', [
+            refer('ZfaTabDestination'),
+            refer('ZfaRoutePattern'),
+          ]),
+        ),
         navField(
           'homePath',
           refer('String'),
@@ -95,8 +105,14 @@ Class _routerDelegateClass() {
         ),
         navField(
           '_stack',
-          navType('List', [refer('ZfaRouteState')]),
-          assignment: const Code('<ZfaRouteState>[]'),
+          navType('List', [refer('_StackEntry')]),
+          assignment: const Code('<_StackEntry>[]'),
+        ),
+        navField(
+          '_nextStackId',
+          refer('int'),
+          assignment: const Code('0'),
+          finalField: false,
         ),
         navField(
           '_states',
@@ -115,9 +131,9 @@ Class _routerDelegateClass() {
           finalField: false,
         ),
         navField(
-          '_disposed',
-          refer('bool'),
-          assignment: const Code('false'),
+          '_selectionSerial',
+          refer('int'),
+          assignment: const Code('0'),
           finalField: false,
         ),
         navField(
@@ -127,8 +143,8 @@ Class _routerDelegateClass() {
           finalField: false,
           docs: [
             '/// The monotonic navigation counter: an async redirect that',
-            '/// finishes after a newer navigation (or a disposal) must not',
-            '/// mutate the stack.',
+            '/// finishes after a newer navigation or disposal must not mutate',
+            '/// the stack.',
           ],
         ),
         Field(
@@ -143,6 +159,12 @@ Class _routerDelegateClass() {
               '/// routing configuration error, reported instead of followed',
               '/// forever.',
             ]),
+        ),
+        navField(
+          '_disposed',
+          refer('bool'),
+          assignment: const Code('false'),
+          finalField: false,
         ),
       ])
       ..methods.addAll([
@@ -161,7 +183,7 @@ Class _routerDelegateClass() {
         navGetter(
           'currentState',
           refer('ZfaRouteState'),
-          const Code('return _stack.last;'),
+          const Code('return _stack.last.state;'),
           override: true,
         ),
         navGetter(
@@ -212,25 +234,30 @@ Class _routerDelegateClass() {
             '  pages: <Page<Object?>>[\n'
             '    for (var index = 0; index < _stack.length; index++)\n'
             '      ZfaPage<void>(\n'
-            '        key: ValueKey<String>(_pageKey(index, _stack[index])),\n'
-            '        child: _buildEntry(_stack[index]),\n'
+            '        key: ValueKey<String>(_pageKey(_stack[index])),\n'
+            '        child: _buildEntry(_stack[index].state),\n'
             '      ),\n'
             '  ],\n'
             '  onDidRemovePage: (page) {\n'
             '    if (_stack.length <= 1) {\n'
             '      return;\n'
             '    }\n'
-            '    // Remove only the page the navigator actually removed: a\n'
-            '    // delegate-side pop already shrank the stack, and removing\n'
-            '    // again here would pop a second route.\n'
-            '    final top = ValueKey<String>(\n'
-            '      _pageKey(_stack.length - 1, _stack.last),\n'
-            '    );\n'
-            '    if (page.key != top) {\n'
+            '    final key = page.key;\n'
+            '    if (key is! ValueKey<String>) {\n'
             '      return;\n'
             '    }\n'
-            '    _stack.removeLast();\n'
-            '    _notify();\n'
+            '    // Remove only the entry the navigator actually removed: a\n'
+            '    // delegate-side pop already shrank the stack, and removing\n'
+            '    // again here would pop a second route.\n'
+            '    for (var index = _stack.length - 1; index >= 0; index--) {\n'
+            '      if (ValueKey<String>(_pageKey(_stack[index])) != key) {\n'
+            '        continue;\n'
+            '      }\n'
+            '      _stack.removeAt(index);\n'
+            '      _currentTab = _tabIndexFor(currentState) ?? _currentTab;\n'
+            '      _notify();\n'
+            '      return;\n'
+            '    }\n'
             '  },\n'
             ');',
           ),
@@ -238,17 +265,15 @@ Class _routerDelegateClass() {
         navMethod(
           '_pageKey',
           returns: refer('String'),
-          required: [
-            navParam('index', refer('int')),
-            navParam('state', refer('ZfaRouteState')),
-          ],
+          required: [navParam('entry', refer('_StackEntry'))],
           docs: [
-            '/// A page key unique per stack entry: the index separates two',
-            '/// entries whose location is the same (a route pushed twice, a',
-            '/// deep link onto a mounted shell).',
+            '/// A page key unique per stack entry, stable for that',
+            '/// entry\'s whole life: the entry\'s id, never its position,',
+            '/// so removing a middle route never renumbers the entries',
+            '/// above it (a renumbered key recreates a live route).',
           ],
           body: const Code(
-            "return '\$index:\${_shellOf(state)?.path ?? state.location}';",
+            "return '\${entry.id}:\${_shellOf(entry.state)?.path ?? entry.state.location}';",
           ),
         ),
         navMethod(
@@ -268,7 +293,7 @@ Class _routerDelegateClass() {
             '  currentIndex: _currentTab,\n'
             '  state: state,\n'
             '  branchStates: <ZfaRouteState>[\n'
-            '    for (final tab in destination.tabs) _branchState(tab),\n'
+            '    for (final tab in destination.tabs) _branchState(state, tab),\n'
             '  ],\n'
             '  navigatorKeys: <String, GlobalKey<NavigatorState>>{\n'
             '    for (final tab in destination.tabs)\n'
@@ -295,6 +320,13 @@ Class _routerDelegateClass() {
             'await _states.close();\n'
             'super.dispose();',
           ),
+          docs: [
+            '/// Releases the state stream and the refresh listener.',
+            '///',
+            '/// [ZfaNavigationPort] declares this `Future<void>` (a host awaits',
+            '/// the teardown), which also satisfies the `void`',
+            '/// [ChangeNotifier.dispose] it overrides.',
+          ],
         ),
       ]),
   );
@@ -336,105 +368,28 @@ Constructor _routerDelegateConstructor(
       const Code(
         '_destinations = List<ZfaDestination>.unmodifiable(destinations)',
       ),
+      const Code(
+        '_destinationPatterns = <ZfaDestination, ZfaRoutePattern>{\n'
+        '  for (final destination in destinations)\n'
+        '    destination: ZfaRoutePattern(destination.path),\n'
+        '}',
+      ),
+      const Code(
+        '_tabPatterns = <ZfaTabDestination, ZfaRoutePattern>{\n'
+        '  for (final destination in destinations)\n'
+        '    for (final tab in destination.tabs) tab: ZfaRoutePattern(tab.path),\n'
+        '}',
+      ),
       const Code('_navigatorKey = navigatorKey ?? GlobalKey<NavigatorState>()'),
       const Code('_deepLinks = ZfaDeepLinkBuffer(homePath: homePath)'),
     ])
     ..body = Block.of([
-      refer('_stack').property('add').call([
-        refer('_resolve')
-            .call([refer('initialLocation').ifNullThen(refer('homePath'))]),
-      ]).statement,
-      refer('refreshListenable')
-          .nullSafeProperty('addListener')
-          .call([refer('_replayDeepLinks')])
-          .statement,
+      const Code('final initial = _resolve(initialLocation ?? homePath);'),
+      const Code('_stack.add(_StackEntry(_nextStackId++, initial.state));'),
+      const Code('_currentTab = initial.tabIndex ?? 0;'),
+      const Code('refreshListenable?.addListener(_replayDeepLinks);'),
     ])
     ..docs.addAll(['/// Creates the delegate.']),
-);
-
-/// `_NavigationMode`.
-
-Enum _navigationModeEnum() => Enum(
-  (b) => b
-    ..name = '_NavigationMode'
-    ..docs.addAll([
-      '/// The navigation modes a [ZfaNavigationPort] call maps to.',
-    ])
-    ..values.addAll([
-      EnumValue((v) => v..name = 'go'),
-      EnumValue((v) => v..name = 'push'),
-      EnumValue((v) => v..name = 'replace'),
-    ]),
-);
-
-/// `_NamedMatch`.
-Class _namedMatchClass() => Class(
-  (b) => b
-    ..name = '_NamedMatch'
-    ..modifier = ClassModifier.final$
-    ..docs.addAll(['/// A named destination resolved from a name.'])
-    ..constructors.add(
-      Constructor(
-        (c) => c
-          ..constant = true
-          ..requiredParameters.addAll([
-            Parameter(
-              (p) => p
-                ..name = 'pattern'
-                ..toThis = true,
-            ),
-            Parameter(
-              (p) => p
-                ..name = 'tabIndex'
-                ..toThis = true,
-            ),
-          ]),
-      ),
-    )
-    ..fields.addAll([
-      navField('pattern', refer('ZfaRoutePattern')),
-      navField('tabIndex', navNullable(refer('int'))),
-    ]),
-);
-
-/// `_ResolvedMatch`.
-Class _resolvedMatchClass() => Class(
-  (b) => b
-    ..name = '_ResolvedMatch'
-    ..modifier = ClassModifier.final$
-    ..docs.addAll([
-      '/// A location resolved to its kernel state and guard redirect.',
-    ])
-    ..constructors.add(
-      Constructor(
-        (c) => c
-          ..constant = true
-          ..requiredParameters.addAll([
-            Parameter(
-              (p) => p
-                ..name = 'state'
-                ..toThis = true,
-            ),
-            Parameter(
-              (p) => p
-                ..name = 'redirect'
-                ..toThis = true,
-            ),
-          ]),
-      ),
-    )
-    ..fields.addAll([
-      navField('state', refer('ZfaRouteState')),
-      navField(
-        'redirect',
-        navNullable(
-          navFunction(navType('Future', [navNullable(refer('String'))]), [
-            refer('ZfaRouteState'),
-            refer('ZfaContext'),
-          ]),
-        ),
-      ),
-    ]),
 );
 
 /// The tab-shell members of [ZfaRouterDelegate]: the guarded tab switch and
@@ -446,18 +401,26 @@ List<Method> tabShellMethods() => <Method>[
     required: [
       navParam('destination', refer('ZfaDestination')),
       navParam('index', refer('int')),
+      navParam('serial', refer('int')),
     ],
     async: true,
     body: const Code(
       'final generation = ++_navigationGeneration;\n'
       'final tab = destination.tabs[index];\n'
+      'final location = _tabPatterns[tab]!.expand(currentState.pathParameters);\n'
+      'if (location == null) {\n'
+      '  // A missing path parameter is never a literal `:name` segment in\n'
+      '  // the location: keep the current valid location instead.\n'
+      '  return;\n'
+      '}\n'
       "final rawQuery = Uri.tryParse(currentState.location)?.query ?? '';\n"
       "final query = rawQuery.isEmpty ? '' : '?\$rawQuery';\n"
       'final previous = _stack.last;\n'
       'try {\n'
-      "  final redirected = await _redirect(_resolve('\${tab.path}\$query'), context);\n"
+      "  final redirected = await _redirect(_resolve('\$location\$query').state, context);\n"
       '  if (_disposed ||\n'
       '      generation != _navigationGeneration ||\n'
+      '      serial != _selectionSerial ||\n'
       '      !identical(_stack.last, previous)) {\n'
       '    return;\n'
       '  }\n'
@@ -470,7 +433,7 @@ List<Method> tabShellMethods() => <Method>[
       '    return;\n'
       '  }\n'
       '  _currentTab = _tabIndexFor(redirectedState) ?? index;\n'
-      '  _stack[_stack.length - 1] = redirectedState;\n'
+      '  _stack[_stack.length - 1] = _StackEntry(_stack.last.id, redirectedState);\n'
       '  _notify();\n'
       '} on Object catch (error, stackTrace) {\n'
       '  if (!_states.isClosed) {\n'
@@ -489,7 +452,7 @@ List<Method> tabShellMethods() => <Method>[
       '  return null;\n'
       '}\n'
       'for (var index = 0; index < destination.tabs.length; index++) {\n'
-      '  if (ZfaRoutePattern(destination.tabs[index].path).match(state.location) != null) {\n'
+      '  if (_tabPatterns[destination.tabs[index]]!.match(state.location) != null) {\n'
       '    return index;\n'
       '  }\n'
       '}\n'
@@ -499,17 +462,27 @@ List<Method> tabShellMethods() => <Method>[
   navMethod(
     '_branchState',
     returns: refer('ZfaRouteState'),
-    required: [navParam('tab', refer('ZfaTabDestination'))],
+    required: [
+      navParam('owner', refer('ZfaRouteState')),
+      navParam('tab', refer('ZfaTabDestination')),
+    ],
     body: const Code(
-      'final values = ZfaRoutePattern(tab.path).match(currentState.location);\n'
+      'final values = _tabPatterns[tab]!.match(owner.location);\n'
       'if (values != null) {\n'
-      '  return _withMatch(currentState.location, tab.path, values);\n'
+      '  return _withMatch(owner.location, tab.path, values, from: owner);\n'
       '}\n'
-      "final query = Uri.tryParse(currentState.location)?.query ?? '';\n"
+      'final expanded = _tabPatterns[tab]!.expand(owner.pathParameters);\n'
+      'if (expanded == null) {\n'
+      '  // A missing path parameter is never a literal `:name` segment in\n'
+      '  // the branch location: hand the builder the real shell state.\n'
+      '  return owner;\n'
+      '}\n'
+      "final query = Uri.tryParse(owner.location)?.query ?? '';\n"
       'return _withMatch(\n'
-      "  query.isEmpty ? tab.path : '\${tab.path}?\$query',\n"
+      "  query.isEmpty ? expanded : '\$expanded?\$query',\n"
       '  tab.path,\n'
-      '  currentState.pathParameters,\n'
+      '  owner.pathParameters,\n'
+      '  from: owner,\n'
       ');',
     ),
   ),
