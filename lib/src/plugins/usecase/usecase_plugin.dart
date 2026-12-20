@@ -14,6 +14,9 @@
 /// generated-only consumer gets generated tests too (zuraffa_codegen#27).
 library;
 
+import 'package:code_builder/code_builder.dart';
+
+import '../../core/builder/code_builder_factory.dart';
 import '../../core/builder/factories/usecase_factory.dart';
 import '../../core/builder/patterns/usecase_patterns.dart';
 import '../../core/builder/shared/naming.dart';
@@ -27,6 +30,23 @@ import '../../core/transaction/file_operation.dart';
 import '../../make/type_library_resolver.dart';
 import '../emitter_support.dart';
 import 'usecase_test_emitter.dart';
+
+/// Which test harness the paired use-case test imports.
+///
+/// [auto] follows the consumer package: a Flutter package gets
+/// `flutter_test`, every other package the standalone `test` package. A
+/// consumer whose `test/` tree is pure Dart can force [dart] even when the app
+/// package itself depends on Flutter (zuraffa_codegen#1249).
+enum UseCaseTestRunner {
+  /// Derive the harness from the consumer package's pubspec.
+  auto,
+
+  /// Always import `package:test/test.dart`.
+  dart,
+
+  /// Always import `package:flutter_test/flutter_test.dart`.
+  flutter,
+}
 
 /// One use case to emit.
 class UseCaseSpec {
@@ -84,6 +104,31 @@ class UseCaseSpec {
   /// The store-freshness template, when declared.
   final UseCaseStoreFreshnessSpec? storeFreshness;
 
+  /// The package-relative path of the emitted use-case library, or `null` for
+  /// `lib/src/domain/usecases/<task>.dart`.
+  ///
+  /// A consumer that keeps its v8 tree flat (`lib/src/usecases/`) declares the
+  /// real path here instead of accepting the generator's default layout
+  /// (zuraffa_codegen#1249).
+  final String? outputPath;
+
+  /// The package-relative root of the paired test, or `null` for `test`.
+  ///
+  /// The test mirrors [outputPath] below this root, minus its `lib/` (or
+  /// `lib/src/`) prefix.
+  final String? testRoot;
+
+  /// The harness the paired test imports.
+  final UseCaseTestRunner testRunner;
+
+  /// Whether the body is delegated to a consumer-owned `part` file.
+  ///
+  /// The extension point for a shape the phase grammar cannot express: the
+  /// generator owns and regenerates the use case library, while the
+  /// `<stem>.body.dart` part beside it is created once and then owned by the
+  /// consumer (zuraffa_codegen#1249).
+  final bool bodyExtension;
+
   /// Creates a use-case spec.
   const UseCaseSpec({
     required this.name,
@@ -98,6 +143,10 @@ class UseCaseSpec {
     this.streaming,
     this.durableGuard,
     this.storeFreshness,
+    this.outputPath,
+    this.testRoot,
+    this.testRunner = UseCaseTestRunner.auto,
+    this.bodyExtension = false,
   });
 
   /// The emitted class name: [name] with exactly one `UseCase` suffix.
@@ -110,6 +159,18 @@ class UseCaseSpec {
   /// The durable task name behind [name]: [resolvedClassName] without its
   /// `UseCase` suffix, and the stem the emitted file is named after.
   String get resolvedTaskName => useCaseTaskName(name);
+
+  /// The library path this use case is written to.
+  String get resolvedOutputPath =>
+      outputPath ??
+      'lib/src/domain/usecases/${snakeCase(resolvedTaskName)}.dart';
+
+  /// The root the paired test is written under, without a trailing slash.
+  String get resolvedTestRoot {
+    final root = testRoot?.trim();
+    if (root == null || root.isEmpty) return 'test';
+    return root.endsWith('/') ? root.substring(0, root.length - 1) : root;
+  }
 
   /// Every reason this spec cannot be emitted, in the order checked.
   ///
@@ -125,38 +186,44 @@ class UseCaseSpec {
         '"$name" is durable but declares no identityFields',
       if (durable && phases.isEmpty)
         '"$name" is durable but declares no phases',
+      ..._pathProblems(),
     ];
     if (!durable && phases.isNotEmpty) {
-      if (kind != UseCaseKind.use) {
-        found.add('"$name" wires a phase but kind "${kind.name}" is not "use"');
-      }
-      if (phases.length != 1) {
+      if (kind != UseCaseKind.use && kind != UseCaseKind.sync) {
         found.add(
-          '"$name" wires ${phases.length} phases; an ephemeral use case '
-          'wires exactly one',
+          '"$name" wires phases but kind "${kind.name}" is not "use" or '
+          '"sync"',
         );
-      } else {
-        final phase = phases.single;
-        if (phase.inputType != intentType) {
+      }
+      // The ephemeral body is a sequential chain: phase 1 consumes the
+      // intent, every later phase consumes the previous phase's output, and
+      // the last one produces the use case output (zuraffa_codegen#1249).
+      for (var index = 0; index < phases.length; index++) {
+        final phase = phases[index];
+        final expectedInput = index == 0
+            ? intentType
+            : phases[index - 1].outputType;
+        if (phase.inputType != expectedInput) {
           found.add(
-            '"$name" has an ephemeral phase whose inputType '
-            '(${phase.inputType}) is not the use case intentType '
-            '($intentType)',
-          );
-        }
-        if (phase.outputType != outputType) {
-          found.add(
-            '"$name" has an ephemeral phase whose outputType '
-            '(${phase.outputType}) is not the use case outputType '
-            '($outputType)',
+            '"$name" has ephemeral phase ${index + 1} "${phase.name}" whose '
+            'inputType (${phase.inputType}) is not '
+            '${index == 0 ? 'the use case intentType' : 'the previous phase outputType'} '
+            '($expectedInput)',
           );
         }
         if (phase.call == DurablePhaseCall.phaseRuntime) {
           found.add(
-            '"$name" has an ephemeral phase with "call": "phaseRuntime", '
-            'which needs the durable runtime',
+            '"$name" has an ephemeral phase "${phase.name}" with '
+            '"call": "phaseRuntime", which needs the durable runtime',
           );
         }
+      }
+      if (phases.last.outputType != outputType) {
+        found.add(
+          '"$name" has a last ephemeral phase whose outputType '
+          '(${phases.last.outputType}) is not the use case outputType '
+          '($outputType)',
+        );
       }
     }
     final templates = [
@@ -218,6 +285,61 @@ class UseCaseSpec {
         '"$name" declares "durableGuard" but is not durable: the guard wraps '
         'checkpointed phases',
       );
+    }
+    if (bodyExtension) {
+      if (durable) {
+        found.add('"$name" declares "bodyExtension" on a durable use case');
+      }
+      if (phases.isNotEmpty) {
+        found.add(
+          '"$name" declares "bodyExtension" and "phases": the extension point '
+          'owns the body',
+        );
+      }
+      if (templates.isNotEmpty) {
+        found.add(
+          '"$name" declares "bodyExtension" and ${templates.join(' and ')}: '
+          'the extension point owns the body',
+        );
+      }
+    }
+    return found;
+  }
+
+  /// Rejects an output/test path that could escape the consumer package.
+  ///
+  /// The CLI grammar validates the same shape, but [UseCaseSpec] is public API:
+  /// a path is joined into a filesystem path by the plugin, so a leading `/`
+  /// or a `..` segment must fail here too.
+  List<String> _pathProblems() {
+    final found = <String>[];
+    for (final (label, value, requireDart) in [
+      ('outputPath', outputPath, true),
+      // A trailing slash on a directory root is normalized, not rejected.
+      ('testRoot', testRoot == null ? null : resolvedTestRoot, false),
+    ]) {
+      if (value == null) continue;
+      final trimmed = value.trim();
+      final segments = trimmed.split(RegExp(r'[/\\]'));
+      if (trimmed.isEmpty ||
+          trimmed.startsWith('/') ||
+          trimmed.startsWith(r'\') ||
+          segments.any(
+            (segment) =>
+                segment.isEmpty ||
+                segment == '.' ||
+                segment == '..' ||
+                RegExp(r'^[A-Za-z]:').hasMatch(segment),
+          )) {
+        found.add(
+          '"$name" has $label "$value", which is not a safe package-relative '
+          'path',
+        );
+        continue;
+      }
+      if (requireDart && !trimmed.endsWith('.dart')) {
+        found.add('"$name" has $label "$value", which does not end with .dart');
+      }
     }
     return found;
   }
@@ -289,8 +411,9 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
         reasons.join('; '),
         fixHint:
             'a durable use case needs non-empty "identityFields" and "phases"; '
-            'an ephemeral use case wires at most one phase that consumes its '
-            'intent and produces its output',
+            'an ephemeral use case wires a chain of phases where the first '
+            'consumes its intent, each later one the previous output, and the '
+            'last produces its output',
       );
     }
 
@@ -299,20 +422,20 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
     // `GenerationTransaction.validate` as a bare "duplicate operation in one
     // batch" — a message that names neither spelling. Fail here instead, where
     // both can be named (zuraffa_codegen#171).
-    final byStem = <String, String>{};
+    final byPath = <String, String>{};
     for (final spec in usecases) {
-      final stem = snakeCase(spec.resolvedTaskName);
-      final previous = byStem[stem];
+      final path = spec.resolvedOutputPath;
+      final previous = byPath[path];
       if (previous != null) {
         throw ZfaMisuseError(
           'use cases "$previous" and "${spec.name}" both resolve to '
-          'lib/src/domain/usecases/$stem.dart (zuraffa_codegen#171)',
+          '$path (zuraffa_codegen#171)',
           fixHint:
               'declare the use case once — the `UseCase` suffix is optional, '
               'so both spellings name the same class, task and file',
         );
       }
-      byStem[stem] = spec.name;
+      byPath[path] = spec.name;
     }
 
     final typeImports = await _resolveTypeImports();
@@ -322,50 +445,37 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
     final operations = <FileOperation>[
       for (final spec in usecases) ...[
         generatedFile(
-          // The file stem is the durable task name, so a spec written with or
-          // without the `UseCase` suffix lands on the same path as its sibling
-          // class (zuraffa_codegen#171).
-          path:
-              'lib/src/domain/usecases/'
-              '${snakeCase(spec.resolvedTaskName)}.dart',
-          spec: spec.durable
-              ? UseCaseFactory.durableUseCase(
-                  name: spec.resolvedClassName,
-                  inputType: spec.intentType,
-                  outputType: spec.outputType,
-                  version: spec.version,
-                  identityFields: spec.identityFields,
-                  dependencies: spec.dependencies,
-                  phases: spec.phases,
-                  typeImports: typeImports,
-                  durableGuard: spec.durableGuard,
-                )
-              : UseCaseFactory.useCase(
-                  name: spec.resolvedClassName,
-                  outputType: spec.outputType,
-                  intentType: spec.intentType,
-                  kind: spec.kind,
-                  dependencies: spec.dependencies,
-                  phases: spec.phases,
-                  typeImports: typeImports,
-                  streaming: spec.streaming,
-                  storeFreshness: spec.storeFreshness,
-                ),
+          // The default file stem is the durable task name, so a spec written
+          // with or without the `UseCase` suffix lands on the same path as its
+          // sibling class (zuraffa_codegen#171); a consumer-declared layout
+          // overrides the whole path (zuraffa_codegen#1249).
+          path: spec.resolvedOutputPath,
+          spec: _library(spec, typeImports: typeImports),
         ),
+        if (spec.bodyExtension &&
+            !context.fileSystem.existsSync(
+              _bodyPartPath(spec.resolvedOutputPath),
+            ))
+          FileOperation.create(
+            path: _bodyPartPath(spec.resolvedOutputPath),
+            content: _bodyScaffold(spec),
+          ),
         // A codegen-mandated delivery is generated output, tests included
         // (zuraffa_codegen#27, #357): the paired scaffold pins the archetype at
         // compile time and leaves one behaviour row to wire.
         generatedFile(
           path: _testEmitter.testPathFor(
-            'lib/src/domain/usecases/'
-            '${snakeCase(spec.resolvedTaskName)}.dart',
+            spec.resolvedOutputPath,
+            testRoot: spec.resolvedTestRoot,
           ),
           spec: _testEmitter.emitLibrary(
-            useCasePath:
-                'lib/src/domain/usecases/'
-                '${snakeCase(spec.resolvedTaskName)}.dart',
+            useCasePath: spec.resolvedOutputPath,
             packageName: packageName,
-            flutter: flutter,
+            flutter: switch (spec.testRunner) {
+              UseCaseTestRunner.auto => flutter,
+              UseCaseTestRunner.dart => false,
+              UseCaseTestRunner.flutter => true,
+            },
             typeImports: typeImports,
             useCases: [
               UseCaseTestTarget(
@@ -381,6 +491,100 @@ class UseCasePlugin extends ZuraffaCodegenPlugin {
       ],
     ];
     return GenerationPlan(operations: operations);
+  }
+
+  /// The generator-owned library for [spec].
+  ///
+  /// With [UseCaseSpec.bodyExtension] the class delegates to a function in the
+  /// paired `<stem>.body.dart` part, so the part is consumer-owned while this
+  /// library is regenerated on every run (zuraffa_codegen#1249).
+  Spec _library(UseCaseSpec spec, {required Map<String, String> typeImports}) {
+    final Spec useCase = spec.durable
+        ? UseCaseFactory.durableUseCase(
+            name: spec.resolvedClassName,
+            inputType: spec.intentType,
+            outputType: spec.outputType,
+            version: spec.version,
+            identityFields: spec.identityFields,
+            dependencies: spec.dependencies,
+            phases: spec.phases,
+            typeImports: typeImports,
+            durableGuard: spec.durableGuard,
+          )
+        : UseCaseFactory.useCase(
+            name: spec.resolvedClassName,
+            outputType: spec.outputType,
+            intentType: spec.intentType,
+            kind: spec.kind,
+            dependencies: spec.dependencies,
+            phases: spec.phases,
+            typeImports: typeImports,
+            streaming: spec.streaming,
+            storeFreshness: spec.storeFreshness,
+            bodyExtension: spec.bodyExtension,
+          );
+    if (!spec.bodyExtension) return useCase;
+    return Library(
+      (b) => b
+        ..directives.add(
+          Directive.part('${_fileStem(spec.resolvedOutputPath)}.body.dart'),
+        )
+        ..body.add(useCase),
+    );
+  }
+
+  /// The consumer-owned scaffold for [spec]'s body part.
+  ///
+  /// Every type is referenced bare: a part file carries no imports of its own,
+  /// it sees the owning library's.
+  String _bodyScaffold(UseCaseSpec spec) {
+    final library = Library(
+      (b) => b
+        ..directives.add(
+          Directive.partOf('${_fileStem(spec.resolvedOutputPath)}.dart'),
+        )
+        ..body.add(
+          Method(
+            (f) => f
+              ..name = useCaseBodyFunctionName(spec.name)
+              ..returns = UseCasePatterns.returnType(spec.outputType, spec.kind)
+              ..requiredParameters.addAll([
+                Parameter(
+                  (p) => p
+                    ..name = 'intent'
+                    ..type = refer(spec.intentType),
+                ),
+                Parameter(
+                  (p) => p
+                    ..name = 'ctx'
+                    ..type = refer('ZfaContext'),
+                ),
+              ])
+              ..body = Code(
+                "throw UnimplementedError('wire the ${spec.intentType} body');",
+              ),
+          ),
+        ),
+    );
+    return '// Consumer-owned body for ${spec.resolvedClassName}.\n'
+        '// zfa make creates this file once and never rewrites it.\n'
+        '${CodeBuilderFactory.emit(library)}';
+  }
+
+  /// The file stem of [path]: `lib/src/usecases/fetch_listing.dart` ->
+  /// `fetch_listing`.
+  static String _fileStem(String path) {
+    final name = path.substring(path.lastIndexOf('/') + 1);
+    return name.endsWith('.dart')
+        ? name.substring(0, name.length - '.dart'.length)
+        : name;
+  }
+
+  /// The body part beside [path]: `<dir>/<stem>.body.dart`.
+  static String _bodyPartPath(String path) {
+    final index = path.lastIndexOf('/');
+    final directory = index < 0 ? '' : path.substring(0, index + 1);
+    return '$directory${_fileStem(path)}.body.dart';
   }
 
   /// Resolves every type the specs name to its library's import URI.

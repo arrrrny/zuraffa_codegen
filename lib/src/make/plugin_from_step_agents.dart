@@ -215,6 +215,10 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
   final durableGuard = _durableGuardSpec(step, spec['durableGuard']);
 
   return UseCaseSpec(
+    outputPath: _useCasePath(step, spec, 'outputPath', requireDart: true),
+    testRoot: _useCasePath(step, spec, 'testRoot'),
+    testRunner: _useCaseTestRunner(step, spec['testRunner']),
+    bodyExtension: _useCaseBool(step, spec, 'bodyExtension'),
     name: _trimmed(spec['name']) ?? target,
     outputType: outputType,
     intentType: intentType,
@@ -230,12 +234,75 @@ UseCaseSpec _useCaseSpec(MakeStep step) {
   );
 }
 
-/// Rejects an ephemeral phase the wired `execute` body could not carry.
+/// A path-shaped use-case option (`outputPath`, `testRoot`), or `null`.
+///
+/// The value is joined into a filesystem path, so it goes through the shared
+/// package-relative validator; [requireDart] additionally demands the
+/// `.dart` suffix of a library path (zuraffa_codegen#1249).
+String? _useCasePath(
+  MakeStep step,
+  Map<String, Object?> spec,
+  String key, {
+  bool requireDart = false,
+}) {
+  final raw = spec[key];
+  if (raw == null) return null;
+  if (raw is! String) {
+    throw CliUsageException(
+      'usecase "${step.label}" has $key that is not a string',
+    );
+  }
+  final path = _relativePath(step, key, raw);
+  if (requireDart && !path.endsWith('.dart')) {
+    throw CliUsageException(
+      'usecase "${step.label}" has $key "$path", which does not end with '
+      '".dart"',
+    );
+  }
+  return path;
+}
+
+/// A boolean use-case option, or `false` when absent.
+bool _useCaseBool(MakeStep step, Map<String, Object?> spec, String key) {
+  final raw = spec[key];
+  if (raw == null) return false;
+  if (raw is! bool) {
+    throw CliUsageException(
+      'usecase "${step.label}" has non-boolean "$key" '
+      '(${raw.runtimeType}): expected true or false',
+    );
+  }
+  return raw;
+}
+
+/// The harness the paired test imports; absent means follow the package.
+UseCaseTestRunner _useCaseTestRunner(MakeStep step, Object? raw) {
+  if (raw == null) return UseCaseTestRunner.auto;
+  if (raw is! String) {
+    throw CliUsageException(
+      'usecase "${step.label}" has a non-string testRunner '
+      '(${raw.runtimeType})',
+    );
+  }
+  return switch (raw.trim()) {
+    'auto' => UseCaseTestRunner.auto,
+    'dart' => UseCaseTestRunner.dart,
+    'flutter' => UseCaseTestRunner.flutter,
+    final unknown => throw CliUsageException(
+      'usecase "${step.label}" has an unknown testRunner "$unknown": '
+      'expected auto, dart or flutter',
+    ),
+  };
+}
+
+/// Rejects an ephemeral phase chain the wired `execute` body could not carry.
 ///
 /// The ephemeral archetype has one `execute(Intent, ZfaContext)` and no
-/// checkpoint graph, so exactly one phase may wire it, the phase must consume
-/// the intent and produce the output, and the call convention must be one the
-/// body can express without a phase runtime (zuraffa_codegen#574).
+/// checkpoint graph. Its body is a sequential chain: phase 1 consumes the
+/// intent, every later phase consumes the previous phase's output, and the
+/// last one produces the use case output. The call convention must be one
+/// the body can express without a phase runtime (zuraffa_codegen#574,
+/// #1249).
 void _checkEphemeralPhase(
   MakeStep step,
   List<DurablePhase> phases,
@@ -243,37 +310,39 @@ void _checkEphemeralPhase(
   String intentType,
   String outputType,
 ) {
-  if (kind != UseCaseKind.use) {
+  if (kind != UseCaseKind.use && kind != UseCaseKind.sync) {
     throw CliUsageException(
       'usecase "${step.label}" sets "durable": false with a phase, but '
-      'kind "${kind.name}" is not "use": only the async archetype can await '
-      'a port call',
+      'kind "${kind.name}" is not "use" or "sync": only the async and '
+      'synchronous archetypes can carry a port call',
     );
   }
-  if (phases.length != 1) {
-    throw CliUsageException(
-      'usecase "${step.label}" sets "durable": false with ${phases.length} '
-      'phases; an ephemeral use case wires exactly one phase',
-    );
+  for (var index = 0; index < phases.length; index++) {
+    final phase = phases[index];
+    final expectedInput = index == 0
+        ? intentType
+        : phases[index - 1].outputType;
+    if (phase.inputType != expectedInput) {
+      throw CliUsageException(
+        'usecase "${step.label}" has ephemeral phase ${index + 1} '
+        '"${phase.name}" whose "inputType" (${phase.inputType}) is not '
+        '${index == 0 ? 'the use case intentType' : 'the previous phase outputType'} '
+        '($expectedInput)',
+      );
+    }
+    if (phase.call == DurablePhaseCall.phaseRuntime) {
+      throw CliUsageException(
+        'usecase "${step.label}" has an ephemeral phase "${phase.name}" with '
+        '"call": "phaseRuntime", which needs the durable runtime; '
+        'use "context" or "requestIdContext"',
+      );
+    }
   }
-  final phase = phases.single;
-  if (phase.inputType != intentType) {
+  if (phases.last.outputType != outputType) {
     throw CliUsageException(
-      'usecase "${step.label}" has an ephemeral phase whose "inputType" '
-      '(${phase.inputType}) is not the use case intentType ($intentType)',
-    );
-  }
-  if (phase.outputType != outputType) {
-    throw CliUsageException(
-      'usecase "${step.label}" has an ephemeral phase whose "outputType" '
-      '(${phase.outputType}) is not the use case outputType ($outputType)',
-    );
-  }
-  if (phase.call == DurablePhaseCall.phaseRuntime) {
-    throw CliUsageException(
-      'usecase "${step.label}" has an ephemeral phase with '
-      '"call": "phaseRuntime", which needs the durable runtime; '
-      'use "context" or "requestIdContext"',
+      'usecase "${step.label}" has a last ephemeral phase whose "outputType" '
+      '(${phases.last.outputType}) is not the use case outputType '
+      '($outputType)',
     );
   }
 }

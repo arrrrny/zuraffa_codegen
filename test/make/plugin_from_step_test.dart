@@ -398,7 +398,39 @@ void main() {
       expect(spec.identityFields, isEmpty);
     });
 
-    test('an ephemeral spec wires at most one phase', () {
+    test('an ephemeral spec chains phases that consume each other', () {
+      // zuraffa_codegen#1249: each phase consumes the previous one's output.
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'usecase',
+          target: 'ScanBarcode',
+          spec: const {
+            'durable': false,
+            'intentType': 'ScanBarcodeIntent',
+            'outputType': 'ScanResult',
+            'phases': [
+              {
+                'name': 'scan',
+                'inputType': 'ScanBarcodeIntent',
+                'outputType': 'Barcode',
+                'serviceField': '_scannerPort',
+                'executeMethod': 'scan',
+              },
+              {
+                'name': 'persist',
+                'inputType': 'Barcode',
+                'outputType': 'ScanResult',
+                'serviceField': '_scanStoreRepository',
+                'executeMethod': 'save',
+              },
+            ],
+          },
+        ),
+      ) as UseCasePlugin;
+      expect(plugin.usecases.single.phases, hasLength(2));
+    });
+
+    test('an ephemeral spec refuses a phase that breaks the chain', () {
       expect(
         () => pluginFromStep(
           MakeStep(
@@ -431,9 +463,37 @@ void main() {
           isA<CliUsageException>().having(
             (e) => e.message,
             'message',
-            contains('one phase'),
+            allOf(contains('second'), contains('inputType')),
           ),
         ),
+      );
+    });
+
+    test('parses the bodyExtension extension point', () {
+      final plugin = pluginFromStep(
+        MakeStep(
+          plugin: 'usecase',
+          target: 'VerifyReceipt',
+          spec: const {
+            'intentType': 'VerifyReceiptIntent',
+            'outputType': 'ReceiptVerdict',
+            'bodyExtension': true,
+          },
+        ),
+      ) as UseCasePlugin;
+      expect(plugin.usecases.single.bodyExtension, isTrue);
+    });
+
+    test('rejects a non-boolean bodyExtension', () {
+      expect(
+        () => pluginFromStep(
+          MakeStep(
+            plugin: 'usecase',
+            target: 'VerifyReceipt',
+            spec: const {'bodyExtension': 'yes'},
+          ),
+        ),
+        throwsA(isA<CliUsageException>()),
       );
     });
 
@@ -479,7 +539,7 @@ void main() {
               'durable': false,
               'intentType': 'ReadNavigationStateIntent',
               'outputType': 'NavigationState',
-              'kind': 'sync',
+              'kind': 'watch',
               'phases': [
                 {
                   'name': 'run',

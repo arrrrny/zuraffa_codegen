@@ -54,8 +54,9 @@ class UseCaseTestEmitter {
   ///
   /// AGENTS.md rule 11 pairs `lib/src/<path>.dart` with
   /// `test/<path>_test.dart`, so the scaffold lands exactly where the pairing
-  /// gate looks.
-  String testPathFor(String useCasePath) {
+  /// gate looks. [testRoot] moves the mirror when a consumer declares a
+  /// different test layout (zuraffa_codegen#1249).
+  String testPathFor(String useCasePath, {String testRoot = 'test'}) {
     var relative = useCasePath;
     for (final prefix in const ['lib/src/', 'lib/']) {
       if (relative.startsWith(prefix)) {
@@ -66,7 +67,10 @@ class UseCaseTestEmitter {
     final stem = relative.endsWith('.dart')
         ? relative.substring(0, relative.length - '.dart'.length)
         : relative;
-    return 'test/${stem}_test.dart';
+    final root = testRoot.endsWith('/')
+        ? testRoot.substring(0, testRoot.length - 1)
+        : testRoot;
+    return '$root/${stem}_test.dart';
   }
 
   /// The library emitted for the test paired with [useCasePath].

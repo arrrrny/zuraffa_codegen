@@ -51,10 +51,11 @@ abstract final class UseCaseFactory {
   /// injected through the constructor; each becomes a private final field.
   ///
   /// [phases] empty keeps the signposted stub body. An ephemeral use case may
-  /// declare exactly one phase, and then [execute] wires that phase's port
-  /// call instead of throwing (zuraffa_codegen#574): the phase's
-  /// `serviceField`/`executeMethod` name the call, `intent` stands in for the
-  /// durable `stepInput`, and `ctx` for the phase runtime.
+  /// declare a chain of phases, and then [execute] wires each phase's port
+  /// call in order instead of throwing (zuraffa_codegen#574, #1249): the
+  /// phase's `serviceField`/`executeMethod` name the call, `intent` stands in
+  /// for the durable `stepInput` in the first phase (the previous phase's
+  /// unwrapped output in every later one), and `ctx` for the phase runtime.
   static Class useCase({
     required String name,
     required String outputType,
@@ -65,12 +66,26 @@ abstract final class UseCaseFactory {
     Map<String, String> typeImports = const <String, String>{},
     UseCaseStreamingSpec? streaming,
     UseCaseStoreFreshnessSpec? storeFreshness,
+    bool bodyExtension = false,
   }) {
     if (streaming != null && storeFreshness != null) {
       throw ZfaMisuseError(
         'a use case declares both "streaming" and "storeFreshness"',
         fixHint: 'declare one template per use case',
       );
+    }
+    if (bodyExtension) {
+      final owned = [
+        if (phases.isNotEmpty) 'phases',
+        if (streaming != null) 'streaming',
+        if (storeFreshness != null) 'storeFreshness',
+      ];
+      if (owned.isNotEmpty) {
+        throw ZfaMisuseError(
+          'a body-extension use case owns its body: drop ${owned.join(' and ')}',
+          fixHint: 'declare the body once, in the spec or in the part file',
+        );
+      }
     }
     final storeField = storeFreshness == null
         ? null
@@ -127,6 +142,7 @@ abstract final class UseCaseFactory {
       typeImports,
       streaming: streaming,
       storeFreshness: storeFreshness,
+      bodyExtension: bodyExtension,
     );
     final methods = <Method>[execute];
     return Class(
@@ -205,6 +221,7 @@ abstract final class UseCaseFactory {
     Map<String, String> typeImports, {
     UseCaseStreamingSpec? streaming,
     UseCaseStoreFreshnessSpec? storeFreshness,
+    bool bodyExtension = false,
   }) {
     final signature = UseCasePatterns.executeMethod(
       outputType,
@@ -212,23 +229,25 @@ abstract final class UseCaseFactory {
       kind,
       typeImports: typeImports,
     );
-    final body = switch ((streaming, storeFreshness)) {
-      (final UseCaseStreamingSpec spec, _) => _streamingBody(
-        name,
-        outputType,
-        kind,
-        dependencies,
-        spec,
-      ),
-      (_, final UseCaseStoreFreshnessSpec spec) => _storeFreshnessBody(
-        outputType,
-        kind,
-        dependencies,
-        spec,
-      ),
-      _ when phases.isEmpty => _stubBody(intentType, dependencies),
-      _ => _wiredBody(kind, dependencies, _singlePhase(phases)),
-    };
+    final body = bodyExtension
+        ? _bodyExtensionBody(name)
+        : switch ((streaming, storeFreshness)) {
+            (final UseCaseStreamingSpec spec, _) => _streamingBody(
+              name,
+              outputType,
+              kind,
+              dependencies,
+              spec,
+            ),
+            (_, final UseCaseStoreFreshnessSpec spec) => _storeFreshnessBody(
+              outputType,
+              kind,
+              dependencies,
+              spec,
+            ),
+            _ when phases.isEmpty => _stubBody(intentType, dependencies),
+            _ => _wiredBody(kind, dependencies, phases),
+          };
     return Method(
       (b) => b
         ..name = signature.name
@@ -239,6 +258,12 @@ abstract final class UseCaseFactory {
         ..body = Code(body),
     );
   }
+
+  /// The extension-point body: hand the intent and context to the
+  /// consumer-owned function declared in the paired part file
+  /// (zuraffa_codegen#1249).
+  static String _bodyExtensionBody(String name) =>
+      '  return ${useCaseBodyFunctionName(name)}(intent, ctx);';
 
   /// The signposted stub: touch every injected dependency (so no
   /// `unused_field` warning) and throw a typed [UnimplementedError] naming the
@@ -257,23 +282,9 @@ abstract final class UseCaseFactory {
     ].join('\n');
   }
 
-  /// The one phase an ephemeral body can wire.
-  ///
-  /// `UseCaseSpec.problems` rejects a multi-phase ephemeral spec on the plugin
-  /// path, but the factory is public API too: fail with a typed diagnostic
-  /// instead of `StateError: Too many elements` (zuraffa_codegen#576).
-  static DurablePhase _singlePhase(List<DurablePhase> phases) {
-    if (phases.length != 1) {
-      throw ZfaMisuseError(
-        'an ephemeral use case wires exactly one phase, got ${phases.length}',
-        fixHint: 'declare one phase, or drop "phases" to emit the stub body',
-      );
-    }
-    return phases.single;
-  }
-
-  /// The wired ephemeral body: call the declared phase's port method and
-  /// unwrap its [Result] into the archetype's plain return (zuraffa_codegen#574).
+  /// The wired ephemeral body: call each declared phase's port method in
+  /// order and unwrap its [Result] into the archetype's plain return
+  /// (zuraffa_codegen#574, #1249).
   ///
   /// The phase call is addressed like the durable one, with `ctx` standing in
   /// for the phase runtime: a `*Repository` phase is context-last, every other
@@ -282,27 +293,29 @@ abstract final class UseCaseFactory {
   /// correlation-only: it is the trace id shared by every call in one trace,
   /// so a port must not treat it as a per-call idempotency key
   /// (zuraffa_codegen#576). Phase `arguments` are evaluated in the ephemeral
-  /// scope: `stepInput` is rewritten to `intent`, and `ctx` is available.
-  /// Every injected dependency the phase does not call is touched, so the
-  /// emitted file has no `unused_field` warning. The phase's method must
-  /// return a `Result<Output, AppFailure>`; a failure is rethrown as its typed
+  /// scope: `stepInput` is `intent` in the first phase and the previous
+  /// phase's unwrapped output afterwards, and `ctx` is available. Every
+  /// injected dependency no phase calls is touched, so the emitted file has
+  /// no `unused_field` warning. Each phase's method must return a
+  /// `Result<Output, AppFailure>`; a failure is rethrown as its typed
   /// [AppFailure], which the archetype's `call` converts back to an `Err`.
   static String _wiredBody(
     UseCaseKind kind,
     List<String> dependencies,
-    DurablePhase phase,
+    List<DurablePhase> phases,
   ) {
-    if (kind != UseCaseKind.use) {
+    if (kind != UseCaseKind.use && kind != UseCaseKind.sync) {
       throw ZfaMisuseError(
-        'an ephemeral use case wires a phase only for kind "use"',
-        fixHint: 'drop the phase, or declare the use case as kind "use"',
+        'an ephemeral use case wires phases only for kind "use" or "sync"',
+        fixHint: 'drop the phases, or declare kind "use" or "sync"',
       );
     }
     final injected = <String, String>{
       for (final dependency in dependencies)
         dependencyFieldName(dependency): dependency,
     };
-    if (!injected.containsKey(phase.serviceField)) {
+    for (final phase in phases) {
+      if (injected.containsKey(phase.serviceField)) continue;
       throw ZfaMisuseError(
         'phase "${phase.name}" calls "${phase.serviceField}", which names no '
         'injected dependency',
@@ -311,42 +324,52 @@ abstract final class UseCaseFactory {
             : 'name one of ${injected.keys.join(', ')} in "serviceField"',
       );
     }
-    final resolved = resolvedPhaseCall(phase, injected, const <String>[]);
-    // Explicit arguments follow the durable phase grammar, where `stepInput`
-    // is the task input; the ephemeral body names it `intent`, so rewrite both
-    // the inferred and the explicit arguments into the ephemeral scope.
-    final leading = [
-      for (final argument in resolved.arguments)
-        argument.replaceFirst('stepInput', 'intent'),
-    ];
-    final tail = switch (resolved.call) {
-      DurablePhaseCall.context => const ['ctx'],
-      DurablePhaseCall.requestIdContext => const [
-        'requestId: ctx.traceId',
-        'context: ctx',
-      ],
-      DurablePhaseCall.phaseRuntime => throw ZfaMisuseError(
-        'phase "${phase.name}" uses the "phaseRuntime" convention, which '
-        'needs the durable runtime',
-        fixHint: 'name "call": "context" or "requestIdContext"',
-      ),
-    };
-    final call =
-        '${phase.serviceField}.${phase.executeMethod}('
-        '${[...leading, ...tail].join(', ')})';
-    // Touch every dependency the phase does not call: an unread private field
-    // is an `unused_field` warning, and `dart analyze --fatal-infos` fails on
-    // it (zuraffa_codegen#576). Same shape as `_stubBody`.
+    final called = {for (final phase in phases) phase.serviceField};
+    final body = <String>[];
+    for (var index = 0; index < phases.length; index++) {
+      final phase = phases[index];
+      final resolved = resolvedPhaseCall(phase, injected, const <String>[]);
+      // The first phase consumes the intent; every later phase consumes the
+      // previous phase's unwrapped value.
+      final scopeInput = index == 0 ? 'intent' : 'step${index - 1}';
+      final leading = [
+        for (final argument in resolved.arguments)
+          argument.replaceFirst(RegExp(r'\bstepInput\b'), scopeInput),
+      ];
+      final tail = switch (resolved.call) {
+        DurablePhaseCall.context => const ['ctx'],
+        DurablePhaseCall.requestIdContext => const [
+          'requestId: ctx.traceId',
+          'context: ctx',
+        ],
+        DurablePhaseCall.phaseRuntime => throw ZfaMisuseError(
+          'phase "${phase.name}" uses the "phaseRuntime" convention, which '
+          'needs the durable runtime',
+          fixHint: 'name "call": "context" or "requestIdContext"',
+        ),
+      };
+      final call =
+          '${phase.serviceField}.${phase.executeMethod}('
+          '${[...leading, ...tail].join(', ')})';
+      final awaited = kind == UseCaseKind.use ? 'await ' : '';
+      body.add('  final outcome$index = $awaited$call;');
+      final fold =
+          'outcome$index.fold((value) => value, (failure) => throw failure)';
+      if (index == phases.length - 1) {
+        body.add('  return $fold;');
+      } else {
+        body.add('  final step$index = $fold;');
+      }
+    }
+    // Touch every dependency no phase calls: an unread private field is an
+    // `unused_field` warning, and `dart analyze --fatal-infos` fails on it
+    // (zuraffa_codegen#576). Same shape as `_stubBody`.
     final untouched = [
       for (final dependency in dependencies)
-        if (dependencyFieldName(dependency) != phase.serviceField)
+        if (!called.contains(dependencyFieldName(dependency)))
           '  final _ = ${dependencyFieldName(dependency)};',
-    ].join('\n');
-    return [
-      if (untouched.isNotEmpty) untouched,
-      '  final outcome = await $call;',
-      '  return outcome.fold((value) => value, (failure) => throw failure);',
-    ].join('\n');
+    ];
+    return [...untouched, ...body].join('\n');
   }
 
   /// The pooled-stream body (zuraffa_codegen#1167).

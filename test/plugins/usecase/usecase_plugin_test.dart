@@ -199,11 +199,50 @@ void main() {
     expect(op.content, isNot(contains('UnimplementedError')));
   });
 
+  test('a chained ephemeral spec is valid and emits every call', () async {
+    // zuraffa_codegen#1249: two sequential port calls in one ephemeral body.
+    final plugin = UseCasePlugin(
+      usecases: const [
+        UseCaseSpec(
+          name: 'ScanBarcode',
+          outputType: 'ScanResult',
+          intentType: 'ScanBarcodeIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['ScannerPort', 'ScanStoreRepository'],
+          phases: [
+            DurablePhase(
+              name: 'scan',
+              inputType: 'ScanBarcodeIntent',
+              outputType: 'Barcode',
+              serviceField: '_scannerPort',
+              executeMethod: 'scan',
+            ),
+            DurablePhase(
+              name: 'persist',
+              inputType: 'Barcode',
+              outputType: 'ScanResult',
+              serviceField: '_scanStoreRepository',
+              executeMethod: 'save',
+            ),
+          ],
+        ),
+      ],
+    );
+    final result = await plugin.validate(
+      PluginContext(generation: context(), capabilities: const {}),
+    );
+    expect(result.isValid, isTrue, reason: result.reasons.join('\n'));
+    final op = (await plugin.plan(context())).operations.first;
+    expect(op.content, contains('_scannerPort.scan('));
+    expect(op.content, contains('_scanStoreRepository.save(step0'));
+  });
+
   test(
-    'a direct two-phase ephemeral spec is a typed misuse, not a StateError',
+    'a broken ephemeral chain is a typed problem, not a StateError',
     () async {
-      // zuraffa_codegen#576: UseCaseSpec is public API, so the ephemeral
-      // invariants cannot live only in the CLI grammar.
+      // zuraffa_codegen#576, #1249: UseCaseSpec is public API, so the chain
+      // invariant cannot live only in the CLI grammar. The second phase
+      // consumes `In`, but the first one produced `Out`.
       const phase = DurablePhase(
         name: 'run',
         inputType: 'In',
@@ -227,17 +266,8 @@ void main() {
         PluginContext(generation: context(), capabilities: const {}),
       );
       expect(result.isValid, isFalse);
-      expect(result.reasons.join('\n'), contains('2 phases'));
-      await expectLater(
-        plugin.plan(context()),
-        throwsA(
-          isA<ZfaMisuseError>().having(
-            (ZfaMisuseError e) => e.message,
-            'message',
-            contains('wires exactly one'),
-          ),
-        ),
-      );
+      expect(result.reasons.join('\n'), contains('In'));
+      await expectLater(plugin.plan(context()), throwsA(isA<ZfaMisuseError>()));
     },
   );
 
@@ -330,6 +360,198 @@ void main() {
       expect(scaffold, isNot(contains('package:flutter_test')));
     },
   );
+
+  test('a spec outputPath moves the use case and its paired test', () async {
+    // zuraffa_codegen#1249: a flat v8 consumer keeps every use case under
+    // lib/src/usecases/, not the generator's lib/src/domain/usecases/ default.
+    final plugin = UseCasePlugin(
+      usecases: const [
+        UseCaseSpec(
+          name: 'FetchListing',
+          outputType: 'Listing',
+          intentType: 'FetchListingIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['ScraperPort'],
+          outputPath: 'lib/src/usecases/fetch_listing.dart',
+        ),
+      ],
+    );
+    final operations = (await plugin.plan(context())).operations;
+    expect(operations.first.path, 'lib/src/usecases/fetch_listing.dart');
+    expect(operations.last.path, 'test/usecases/fetch_listing_test.dart');
+  });
+
+  test('a spec testRoot moves the paired test', () async {
+    final plugin = UseCasePlugin(
+      usecases: const [
+        UseCaseSpec(
+          name: 'FetchListing',
+          outputType: 'Listing',
+          intentType: 'FetchListingIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['ScraperPort'],
+          outputPath: 'lib/src/usecases/fetch_listing.dart',
+          testRoot: 'test/src/',
+        ),
+      ],
+    );
+    final operations = (await plugin.plan(context())).operations;
+    expect(operations.last.path, 'test/src/usecases/fetch_listing_test.dart');
+  });
+
+  test(
+    'testRunner forces the pure Dart harness in a Flutter package',
+    () async {
+      // zuraffa_codegen#1249: a consumer with a pure-Dart test/ gate cannot
+      // commit a flutter_test import even though the app package is Flutter.
+      final fileSystem = InMemoryFileSystem()
+        ..seed(
+          'pubspec.yaml',
+          'name: browser_core\n'
+              'dependencies:\n'
+              '  flutter:\n'
+              '    sdk: flutter\n',
+        );
+      final operations = (await UseCasePlugin(
+        usecases: const [
+          UseCaseSpec(
+            name: 'FetchListing',
+            outputType: 'Listing',
+            intentType: 'FetchListingIntent',
+            kind: UseCaseKind.use,
+            dependencies: ['ScraperPort'],
+            testRunner: UseCaseTestRunner.dart,
+          ),
+        ],
+      ).plan(GenerationContext.create(fileSystem: fileSystem))).operations;
+      final scaffold = operations.last.content!;
+      expect(scaffold, contains("import 'package:test/test.dart';"));
+      expect(scaffold, isNot(contains('package:flutter_test')));
+    },
+  );
+
+  test(
+    'testRunner forces the Flutter harness in a pure Dart package',
+    () async {
+      final fileSystem = InMemoryFileSystem()
+        ..seed('pubspec.yaml', 'name: browser_core\n');
+      final operations = (await UseCasePlugin(
+        usecases: const [
+          UseCaseSpec(
+            name: 'FetchListing',
+            outputType: 'Listing',
+            intentType: 'FetchListingIntent',
+            kind: UseCaseKind.use,
+            dependencies: ['ScraperPort'],
+            testRunner: UseCaseTestRunner.flutter,
+          ),
+        ],
+      ).plan(GenerationContext.create(fileSystem: fileSystem))).operations;
+      final scaffold = operations.last.content!;
+      expect(
+        scaffold,
+        contains("import 'package:flutter_test/flutter_test.dart';"),
+      );
+    },
+  );
+
+  test('an outputPath that is not a .dart file is a typed problem', () async {
+    final plugin = UseCasePlugin(
+      usecases: const [
+        UseCaseSpec(
+          name: 'FetchListing',
+          outputType: 'Listing',
+          intentType: 'FetchListingIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['ScraperPort'],
+          outputPath: 'lib/src/usecases/fetch_listing',
+        ),
+      ],
+    );
+    final result = await plugin.validate(
+      PluginContext(generation: context(), capabilities: const {}),
+    );
+    expect(result.isValid, isFalse);
+    expect(result.reasons.join('\n'), contains('.dart'));
+  });
+
+  test('a bodyExtension spec delegates to a consumer-owned part', () async {
+    // zuraffa_codegen#1249: the shapes the phase grammar cannot express get an
+    // extension point, while the use case file itself stays generator-owned.
+    final plugin = UseCasePlugin(
+      usecases: const [
+        UseCaseSpec(
+          name: 'VerifyReceipt',
+          outputType: 'ReceiptVerdict',
+          intentType: 'VerifyReceiptIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['ReceiptPort'],
+          bodyExtension: true,
+        ),
+      ],
+    );
+    final operations = (await plugin.plan(context())).operations;
+    final useCase = operations.firstWhere(
+      (o) => o.path == 'lib/src/domain/usecases/verify_receipt.dart',
+    );
+    expect(useCase.content, contains("part 'verify_receipt.body.dart';"));
+    expect(useCase.content, contains('return verifyReceiptBody(intent, ctx);'));
+    expect(useCase.content, isNot(contains('UnimplementedError')));
+    final part = operations.firstWhere(
+      (o) => o.path == 'lib/src/domain/usecases/verify_receipt.body.dart',
+    );
+    expect(part.content, contains("part of 'verify_receipt.dart';"));
+    expect(part.content, contains('Future<ReceiptVerdict> verifyReceiptBody('));
+    expect(part.content, contains('ZfaContext ctx'));
+    expect(part.content, contains('throw UnimplementedError('));
+  });
+
+  test('an existing body part is never rewritten', () async {
+    const partPath = 'lib/src/domain/usecases/verify_receipt.body.dart';
+    final fileSystem = InMemoryFileSystem()..seed(partPath, '// mine');
+    final operations = (await UseCasePlugin(
+      usecases: const [
+        UseCaseSpec(
+          name: 'VerifyReceipt',
+          outputType: 'ReceiptVerdict',
+          intentType: 'VerifyReceiptIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['ReceiptPort'],
+          bodyExtension: true,
+        ),
+      ],
+    ).plan(GenerationContext.create(fileSystem: fileSystem))).operations;
+    expect(operations.map((o) => o.path), isNot(contains(partPath)));
+  });
+
+  test('bodyExtension conflicts with a declared body', () async {
+    final plugin = UseCasePlugin(
+      usecases: const [
+        UseCaseSpec(
+          name: 'VerifyReceipt',
+          outputType: 'ReceiptVerdict',
+          intentType: 'VerifyReceiptIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['ReceiptPort'],
+          bodyExtension: true,
+          phases: [
+            DurablePhase(
+              name: 'run',
+              inputType: 'VerifyReceiptIntent',
+              outputType: 'ReceiptVerdict',
+              serviceField: '_receiptPort',
+              executeMethod: 'verify',
+            ),
+          ],
+        ),
+      ],
+    );
+    final result = await plugin.validate(
+      PluginContext(generation: context(), capabilities: const {}),
+    );
+    expect(result.isValid, isFalse);
+    expect(result.reasons.join('\n'), contains('bodyExtension'));
+  });
 
   test('two spellings of one use case fail with a nameable misuse', () async {
     // zuraffa_codegen#171: both spellings now share one file stem, so the pair
@@ -520,6 +742,152 @@ void main() {
   test('an empty use-case list plans no operations', () async {
     final plan = await UseCasePlugin(usecases: const []).plan(context());
     expect(plan.operations, isEmpty);
+  });
+
+  group('the seven Day-Zero consumer shapes are expressible', () {
+    Future<Map<String, String>> plan(UseCaseSpec spec) async {
+      final operations = (await UseCasePlugin(usecases: [spec]).plan(context()))
+          .operations;
+      return {
+        for (final operation in operations)
+          operation.path: operation.content ?? '',
+      };
+    }
+
+    void expectDelegates(Map<String, String> files, String stem) {
+      final library = files['lib/src/domain/usecases/$stem.dart']!;
+      expect(library, contains("part '$stem.body.dart';"));
+      expect(files, contains('lib/src/domain/usecases/$stem.body.dart'));
+    }
+
+    test('FetchListing: one port call', () async {
+      final files = await plan(
+        const UseCaseSpec(
+          name: 'FetchListing',
+          outputType: 'Listing',
+          intentType: 'FetchListingIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['ScraperPort'],
+          phases: [
+            DurablePhase(
+              name: 'fetch',
+              inputType: 'FetchListingIntent',
+              outputType: 'Listing',
+              serviceField: '_scraperPort',
+              executeMethod: 'fetchListing',
+            ),
+          ],
+        ),
+      );
+      expect(
+        files['lib/src/domain/usecases/fetch_listing.dart'],
+        contains('_scraperPort.fetchListing('),
+      );
+    });
+
+    test('ScanBarcode: two sequential port calls', () async {
+      final files = await plan(
+        const UseCaseSpec(
+          name: 'ScanBarcode',
+          outputType: 'ScanResult',
+          intentType: 'ScanBarcodeIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['ScannerPort', 'ScanStoreRepository'],
+          phases: [
+            DurablePhase(
+              name: 'scan',
+              inputType: 'ScanBarcodeIntent',
+              outputType: 'Barcode',
+              serviceField: '_scannerPort',
+              executeMethod: 'scan',
+            ),
+            DurablePhase(
+              name: 'persist',
+              inputType: 'Barcode',
+              outputType: 'ScanResult',
+              serviceField: '_scanStoreRepository',
+              executeMethod: 'save',
+            ),
+          ],
+        ),
+      );
+      final library = files['lib/src/domain/usecases/scan_barcode.dart']!;
+      expect(library, contains('_scannerPort.scan('));
+      expect(library, contains('_scanStoreRepository.save(step0'));
+    });
+
+    test('SmartFilter: synchronous scoring chain', () async {
+      final files = await plan(
+        const UseCaseSpec(
+          name: 'SmartFilter',
+          outputType: 'RankedOffers',
+          intentType: 'SmartFilterIntent',
+          kind: UseCaseKind.sync,
+          dependencies: ['ScoringService'],
+          phases: [
+            DurablePhase(
+              name: 'score',
+              inputType: 'SmartFilterIntent',
+              outputType: 'ScoredOffers',
+              serviceField: '_scoringService',
+              executeMethod: 'score',
+            ),
+            DurablePhase(
+              name: 'rank',
+              inputType: 'ScoredOffers',
+              outputType: 'RankedOffers',
+              serviceField: '_scoringService',
+              executeMethod: 'rank',
+            ),
+          ],
+        ),
+      );
+      final library = files['lib/src/domain/usecases/smart_filter.dart']!;
+      expect(library, isNot(contains('await')));
+      expect(library, contains('_scoringService.rank('));
+    });
+
+    for (final (shape, intent, output, dependencies) in [
+      (
+        'RecordScanTelemetry',
+        'RecordScanTelemetryIntent',
+        'TelemetryAck',
+        ['TelemetryPort'],
+      ),
+      ('CompareOffers', 'CompareOffersIntent', 'OfferQuotes', ['RetailerPort']),
+      (
+        'HydratePrice',
+        'HydratePriceIntent',
+        'PriceSnapshot',
+        ['PriceStore', 'RefreshPricePort'],
+      ),
+      (
+        'VerifyReceipt',
+        'VerifyReceiptIntent',
+        'ReceiptVerdict',
+        ['ReceiptJournal', 'ReceiptPort'],
+      ),
+    ]) {
+      test('$shape: consumer extension point', () async {
+        final files = await plan(
+          UseCaseSpec(
+            name: shape,
+            outputType: output,
+            intentType: intent,
+            kind: UseCaseKind.use,
+            dependencies: dependencies,
+            bodyExtension: true,
+          ),
+        );
+        final stem = shape
+            .replaceAllMapped(
+              RegExp(r'([a-z0-9])([A-Z])'),
+              (m) => '${m[1]}_${m[2]}',
+            )
+            .toLowerCase();
+        expectDelegates(files, stem);
+      });
+    }
   });
 
   test('imports every spec type from the library that declares it', () async {

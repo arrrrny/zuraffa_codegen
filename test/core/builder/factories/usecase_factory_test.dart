@@ -228,31 +228,114 @@ void main() {
       );
     });
 
-    test('a multi-phase ephemeral use case fails with a typed diagnostic', () {
-      const phase = DurablePhase(
-        name: 'run',
-        inputType: 'ReadNavigationStateIntent',
-        outputType: 'NavigationState',
-        serviceField: '_webViewPlatformPort',
-        executeMethod: 'readNavigationState',
-      );
-      expect(
-        () => UseCaseFactory.useCase(
-          name: 'ReadNavigationState',
-          outputType: 'NavigationState',
-          intentType: 'ReadNavigationStateIntent',
+    test('a multi-phase ephemeral use case chains the port calls', () {
+      // zuraffa_codegen#1249: a consumer's real use case calls more than one
+      // port (ScanBarcode scans and then persists). Each phase consumes the
+      // previous phase's unwrapped output through `stepInput`.
+      final out = emit(
+        UseCaseFactory.useCase(
+          name: 'ScanBarcode',
+          outputType: 'ScanResult',
+          intentType: 'ScanBarcodeIntent',
           kind: UseCaseKind.use,
-          dependencies: ['WebViewPlatformPort'],
-          phases: const [phase, phase],
-        ),
-        throwsA(
-          isA<ZfaMisuseError>().having(
-            (ZfaMisuseError e) => e.message,
-            'message',
-            contains('exactly one phase'),
-          ),
+          dependencies: ['ScannerPort', 'ScanStoreRepository'],
+          phases: const [
+            DurablePhase(
+              name: 'scan',
+              inputType: 'ScanBarcodeIntent',
+              outputType: 'Barcode',
+              serviceField: '_scannerPort',
+              executeMethod: 'scan',
+              arguments: [PhaseArgument('stepInput.raw')],
+            ),
+            DurablePhase(
+              name: 'persist',
+              inputType: 'Barcode',
+              outputType: 'ScanResult',
+              serviceField: '_scanStoreRepository',
+              executeMethod: 'save',
+              arguments: [PhaseArgument('stepInput.value')],
+            ),
+          ],
         ),
       );
+      expect(out, contains('_scannerPort.scan('));
+      expect(out, contains('intent.raw,'));
+      expect(out, contains('_scanStoreRepository.save(step0.value, ctx)'));
+      expect(
+        out.indexOf('_scannerPort.scan'),
+        lessThan(out.indexOf('_scanStoreRepository.save')),
+      );
+      expect(out, contains('return outcome1.fold('));
+      expect(out, isNot(contains('stepInput')));
+      // Both dependencies are called, so neither is touched as unused.
+      expect(out, isNot(contains('final _ = _scannerPort;')));
+      expect(out, isNot(contains('final _ = _scanStoreRepository;')));
+    });
+
+    test('a multi-phase sync ephemeral use case chains without await', () {
+      // The pure-CPU shape (SmartFilter): synchronous scoring and ranking.
+      final out = emit(
+        UseCaseFactory.useCase(
+          name: 'SmartFilter',
+          outputType: 'RankedOffers',
+          intentType: 'SmartFilterIntent',
+          kind: UseCaseKind.sync,
+          dependencies: ['ScoringService'],
+          phases: const [
+            DurablePhase(
+              name: 'score',
+              inputType: 'SmartFilterIntent',
+              outputType: 'ScoredOffers',
+              serviceField: '_scoringService',
+              executeMethod: 'score',
+            ),
+            DurablePhase(
+              name: 'rank',
+              inputType: 'ScoredOffers',
+              outputType: 'RankedOffers',
+              serviceField: '_scoringService',
+              executeMethod: 'rank',
+            ),
+          ],
+        ),
+      );
+      expect(out, contains('RankedOffers execute('));
+      expect(out, isNot(contains('await')));
+      expect(out, contains('_scoringService.score('));
+      expect(out, contains('_scoringService.rank('));
+      expect(out, contains('step0,'));
+      expect(out, contains('return outcome1.fold('));
+    });
+
+    test('a body-extension use case delegates to the named function', () {
+      final out = emit(
+        UseCaseFactory.useCase(
+          name: 'VerifyReceipt',
+          outputType: 'ReceiptVerdict',
+          intentType: 'VerifyReceiptIntent',
+          kind: UseCaseKind.use,
+          dependencies: ['ReceiptPort'],
+          bodyExtension: true,
+        ),
+      );
+      expect(out, contains('return verifyReceiptBody(intent, ctx);'));
+      expect(out, isNot(contains('UnimplementedError')));
+    });
+
+    test('a sync body-extension use case keeps the sync signature', () {
+      final out = emit(
+        UseCaseFactory.useCase(
+          name: 'SmartFilter',
+          outputType: 'RankedOffers',
+          intentType: 'SmartFilterIntent',
+          kind: UseCaseKind.sync,
+          dependencies: [],
+          bodyExtension: true,
+        ),
+      );
+      expect(out, contains('RankedOffers execute('));
+      expect(out, contains('return smartFilterBody(intent, ctx);'));
     });
 
     test('a phase naming a field that is not injected fails closed', () {
