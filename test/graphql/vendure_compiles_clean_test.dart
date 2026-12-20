@@ -70,10 +70,10 @@ void main() {
       );
     }
 
-    // A @ZorphyEntity host carrying a union-typed field, for the patch pin in
-    // bin/check.dart: the slice's only union host (SearchResult) is a
-    // @ZorphyValue, so it has no patch class and the documented patch
-    // limitation would be unreachable.
+    // A @ZorphyEntity host carrying a union-typed field exercises the patch
+    // codec in bin/check.dart: the slice's only union host (SearchResult) is a
+    // @ZorphyValue, so it has no patch class and a separate entity host is
+    // required.
     File('${project.path}/lib/graphql/types/union_host.dart')
       ..parent.createSync(recursive: true)
       ..writeAsStringSync('''
@@ -94,12 +94,16 @@ abstract class \$UnionHost {
     File('${project.path}/bin/check.dart')
       ..parent.createSync(recursive: true)
       ..writeAsStringSync('''
+import 'dart:convert';
+
 import 'package:zcg_graphql_compiles/graphql/types/refresh_customer_verification_result.dart';
 import 'package:zcg_graphql_compiles/graphql/types/search_result.dart';
 import 'package:zcg_graphql_compiles/graphql/types/search_result_price.dart';
+import 'package:zcg_graphql_compiles/graphql/types/single_price.dart';
 import 'package:zcg_graphql_compiles/graphql/types/string_operators.dart';
 import 'package:zcg_graphql_compiles/graphql/types/union_host.dart';
 import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/zuraffa_core.dart';
 ${supportsV8Runtime ? "import 'package:zcg_graphql_compiles/graphql/operations/get_countries_operation.dart';" : ''}
 
 void main() {
@@ -198,27 +202,47 @@ ${supportsV8Runtime ? '''
   if (tooDeep.isOk) {
     throw StateError('the recursion guard did not reach the union member');
   }
-  // Known limitation pinned (#1156, arrrrny/zorphy#1182): an @ZorphyEntity
-  // host's PATCH codec does not route a foreign wire type through its codec,
-  // so it cannot decode the union wire map the entity codec accepts.
+  // A foreign wire type uses its own codec on BOTH the entity and patch
+  // (#1156, arrrrny/zorphy#1182, fixed by arrrrny/zorphy#1183).
   final hostWire = <String, Object?>{'id': 'host-1', 'price': priceWire};
-  UnionHost.fromWire(hostWire).getOrThrow();
-  final hostPatch = UnionHostPatch.fromWire(hostWire);
-  var patchPinned = false;
-  hostPatch.fold(
-    (_) {},
-    (error) {
-      patchPinned = error.violations.any(
-        (violation) =>
-            violation.path.endsWith('/price') &&
-            violation.expected.contains('SearchResultPriceGraphqlWire'),
-      );
-    },
-  );
-  if (!patchPinned) {
+  final host = UnionHost.fromWire(hostWire).getOrThrow();
+  final hostPatch = UnionHostPatch.fromWire(hostWire).getOrThrow();
+  final entityPrice = host.price;
+  final patchPrice = hostPatch.price.valueOrNull;
+  if (entityPrice is! SearchResultPriceSinglePrice ||
+      patchPrice is! SearchResultPriceSinglePrice ||
+      entityPrice.singlePrice.value != patchPrice.singlePrice.value ||
+      patchPrice.singlePrice.value.amountMinor != 220 ||
+      patchPrice.singlePrice.value.currencyCode != 'USD') {
     throw StateError(
-      'the patch codec now routes a foreign wire type (remove the pin), or '
-      'fails differently: \$hostPatch (arrrrny/zorphy#1182)',
+      'the entity and patch decoded different foreign wire values: '
+      '\$entityPrice / \$patchPrice (arrrrny/zorphy#1182)',
+    );
+  }
+  final encodedPatch = UnionHostPatch(
+    price: PatchValue.set(
+      SearchResultPriceSinglePrice.fromTrusted(
+        singlePrice: SinglePrice.fromTrusted(
+          value: const ZfaMoney(amountMinor: 221, currencyCode: 'USD'),
+        ),
+      ),
+    ),
+  ).toWire();
+  if (encodedPatch['price'] is! Map<String, Object?>) {
+    throw StateError(
+      'the patch did not encode the foreign wire type as a map: \$encodedPatch',
+    );
+  }
+  final roundTrippedPatch = UnionHostPatch.fromWire(
+    jsonDecode(jsonEncode(encodedPatch)) as Map<String, Object?>,
+  ).getOrThrow();
+  final roundTrippedPrice = roundTrippedPatch.price.valueOrNull;
+  if (roundTrippedPrice is! SearchResultPriceSinglePrice ||
+      roundTrippedPrice.singlePrice.value.amountMinor != 221 ||
+      roundTrippedPrice.singlePrice.value.currencyCode != 'USD') {
+    throw StateError(
+      'the foreign wire type did not survive the patch round-trip: '
+      '\$roundTrippedPrice (arrrrny/zorphy#1182)',
     );
   }
 }
