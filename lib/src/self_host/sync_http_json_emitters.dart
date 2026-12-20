@@ -245,9 +245,17 @@ extension SyncHttpJsonEmitters on SyncFactory {
               "  'accept-encoding',\n"
               "  'accept-language',\n"
               "  'cache-control',\n"
+              "  'content-language',\n"
               "  'content-type',\n"
               "  'idempotency-key',\n"
+              "  'if-match',\n"
+              "  'if-modified-since',\n"
+              "  'if-none-match',\n"
+              "  'pragma',\n"
+              "  'traceparent',\n"
+              "  'tracestate',\n"
               "  'user-agent',\n"
+              "  'x-correlation-id',\n"
               "  'x-request-id',\n"
               '}',
             ),

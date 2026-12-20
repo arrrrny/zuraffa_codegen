@@ -140,10 +140,20 @@ void main() {
         source,
         contains('temp.writeAsStringSync(jsonEncode(policy.toWire()));'),
       );
+      expect(source, contains('temp.renameSync(file.path);'));
+      expect(source, contains('} finally {'));
+      expect(source, contains('temp.deleteSync();'));
+      expect(
+        source,
+        contains('on FileSystemException {'),
+        reason: 'a cleanup failure must never mask the write/rename error',
+      );
     });
 
     /// Issue #1159: two writes must never target one shared temp path, or the
-    /// loser of the race renames the winner's half-written bytes.
+    /// loser of the race renames the winner's half-written bytes. Finding 7:
+    /// the staging name is a short basename in the destination directory, so a
+    /// destination near the 255-byte component limit stays writable.
     test('a write never shares its temporary path with a concurrent write', () {
       for (final path in const [
         RuntimeFactory.appVersionGatePath,
@@ -152,13 +162,13 @@ void main() {
         final source = emitted()[path]!;
         expect(
           source,
-          isNot(contains("File('\${file.path}.tmp')")),
-          reason: '$path still writes to a fixed temp path',
+          isNot(contains(r"File('${file.path}.$pid-${_tempSeq++}.tmp')")),
+          reason: '$path still hangs the temp name off the destination',
         );
         expect(
           source,
-          contains(r"File('${file.path}.$pid-${_tempSeq++}.tmp')"),
-          reason: '$path must make every temp name unique',
+          contains(r"File('${file.parent.path}/.zfa-$pid-${_tempSeq++}.tmp')"),
+          reason: '$path must make every temp name short and unique',
         );
         expect(
           source,

@@ -148,12 +148,11 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
   /// The controller joins [_watches] only from `onListen` (issue #1197): a
   /// stream obtained and never listened to is then garbage the moment the
   /// caller drops it, instead of an entry the registry retains until dispose.
-  /// A mechanism-backed adapter also checks `_disposed`, which is set before
-  /// the mutation chain is drained, not only when `_changes` closes at the end.
+  /// Every adapter checks `_disposed`, which is set before the first await of
+  /// `dispose`, not only when `_changes` closes at its end (zuraffa#2540
+  /// finding 5).
   Method watchQueryMethod(PersistenceMechanism mechanism) {
-    final disposedCheck = mechanism == PersistenceMechanism.inMemory
-        ? '_changes.isClosed'
-        : '_disposed || _changes.isClosed';
+    const disposedCheck = '_disposed || _changes.isClosed';
     // A durable write suspends, so a burst of awaited mutations can outlast the
     // debounce window and the timer would fire between two writes, emitting an
     // intermediate window. A mechanism-backed adapter therefore defers the
@@ -213,6 +212,14 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
           '  return true;\n'
           '}\n'
           '\n'
+          'void emitNow() {\n'
+          '  pending = false;\n'
+          '  final next = watch!.value;\n'
+          '  if (sameAsLast(next)) return;\n'
+          '  last = next;\n'
+          '  controller.add(next);\n'
+          '}\n'
+          '\n'
           'void emit() {\n'
           '  timer?.cancel();\n'
           '  timer = null;\n'
@@ -222,11 +229,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
           '    return;\n'
           '  }\n'
           '$inFlightGuard'
-          '  pending = false;\n'
-          '  final next = watch!.value;\n'
-          '  if (sameAsLast(next)) return;\n'
-          '  last = next;\n'
-          '  controller.add(next);\n'
+          '  emitNow();\n'
           '}\n'
           '\n'
           'void schedule() {\n'
@@ -256,7 +259,7 @@ extension PersistenceAdapterStreamEmitters on PersistenceFactory {
           '    watch = _store.watchQuery(query);\n'
           '    stop = _store.onChange(schedule);\n'
           '    _watches[controller] = detach;\n'
-          '    emit();\n'
+          '    emitNow();\n'
           '  },\n'
           '  onResume: () {\n'
           '    if (pending) emit();\n'

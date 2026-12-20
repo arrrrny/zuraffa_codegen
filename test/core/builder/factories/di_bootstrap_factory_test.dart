@@ -229,13 +229,15 @@ void main() {
         hasLength(2),
       );
       // Declared beside startedModules: a list declared inside the try is out
-      // of the outer catch's scope.
+      // of the outer catch's scope, and so is the runner handle the catch must
+      // dispose (zuraffa#2540 finding 3).
       expect(
         emitted,
         matches(
           RegExp(
             r'final startedModules = <ZfaModule>\[\];\s*'
             r'final hydratedAdapters = <ZfaStoreAdapter>\[\];\s*'
+            r'ZfaTaskRunner\? taskRunnerForTeardown;\s*'
             r'try \{',
           ),
         ),

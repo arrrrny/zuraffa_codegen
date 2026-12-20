@@ -194,13 +194,12 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
             ..type = refer('Future<void>')
             ..assignment = Code('Future<void>.value()'),
         ),
-      if (persistent)
-        Field(
-          (f) => f
-            ..name = '_disposed'
-            ..type = refer('bool')
-            ..assignment = Code('false'),
-        ),
+      Field(
+        (f) => f
+          ..name = '_disposed'
+          ..type = refer('bool')
+          ..assignment = Code('false'),
+      ),
       if (persistent)
         Field(
           (f) => f
@@ -364,7 +363,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
       ..returns = refer('Future<void>')
       ..modifier = MethodModifier.async
       ..body = Code(
-        '${mechanism == PersistenceMechanism.inMemory ? '' : '_disposed = true;\n'}'
+        '_disposed = true;\n'
         'final watches = <StreamController<List<T>>>[..._watches.keys];\n'
         'for (final controller in watches) {\n'
         '  _watches.remove(controller)?.call();\n'

@@ -28,5 +28,69 @@ void main() {
       expect(runner, greaterThan(dispose));
       expect(storage, greaterThan(runner));
     });
+
+    test('a startup failure disposes the constructed task runner', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
+
+      // The handle is declared beside the hydrated adapters (outside the
+      // try) so the outer failure catch can reach a runner the try built
+      // (zuraffa#2540 finding 3).
+      expect(
+        source,
+        contains('final taskRunner = taskRunnerForTeardown = ZfaTaskRunner('),
+      );
+      expect(source, contains('ZfaTaskRunner? taskRunnerForTeardown;'));
+      expect(source, contains('taskRunnerForTeardown?.dispose();'));
+    });
+
+    test('dispose propagates an incomplete container drain', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
+
+      // A container that could not drain every adapter must not have its
+      // storage closed under a still-running accepted write: the failure is
+      // propagated and the container stays retryable (zuraffa#2540 finding 3).
+      expect(
+        source,
+        isNot(
+          contains('// Isolated: a failing container must not skip the task'),
+        ),
+      );
+      expect(source, contains('Object? containerError;'));
+      expect(
+        source,
+        contains('Error.throwWithStackTrace(containerError, containerStack!);'),
+      );
+      final dispose = source.indexOf('Future<void> dispose() async {');
+      final thrown = source.indexOf('Error.throwWithStackTrace', dispose);
+      final storage = source.indexOf('await _closeStorage();', dispose);
+      expect(thrown, greaterThan(dispose));
+      expect(storage, greaterThan(thrown));
+    });
+
+    test('a retried dispose repeats no teardown step', () {
+      final source = const DiBootstrapFactory().emitBootstrap(
+        demoBootstrapSpec,
+      );
+
+      // The in-flight guard makes an overlapping call a no-op, and the
+      // modules / sync transport are released once even when the container
+      // drain fails and the caller retries: a retry cannot stop a module or
+      // close the transport twice.
+      expect(source, contains('bool _disposing = false;'));
+      expect(source, contains('if (_disposed || _disposing) {'));
+      final dispose = source.indexOf('Future<void> dispose() async {');
+      final modules = source.indexOf(
+        'for (final module in _startedModules.reversed) {',
+        dispose,
+      );
+      final cleared = source.indexOf('_startedModules.clear();', dispose);
+      final transport = source.indexOf('_closeSyncTransport = null;', dispose);
+      expect(cleared, greaterThan(modules));
+      expect(transport, greaterThan(cleared));
+    });
   });
 }

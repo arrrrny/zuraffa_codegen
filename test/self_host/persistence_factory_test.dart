@@ -133,6 +133,8 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
   final Map<StreamController<List<T>>, void Function()?> _watches =
       <StreamController<List<T>>, void Function()?>{};
 
+  bool _disposed = false;
+
   @override
   ZorphyEntityDescriptor<T> get descriptor {
     return _descriptor;
@@ -386,6 +388,14 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
       return true;
     }
 
+    void emitNow() {
+      pending = false;
+      final next = watch!.value;
+      if (sameAsLast(next)) return;
+      last = next;
+      controller.add(next);
+    }
+
     void emit() {
       timer?.cancel();
       timer = null;
@@ -394,11 +404,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
         pending = true;
         return;
       }
-      pending = false;
-      final next = watch!.value;
-      if (sameAsLast(next)) return;
-      last = next;
-      controller.add(next);
+      emitNow();
     }
 
     void schedule() {
@@ -421,14 +427,14 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
 
     controller = StreamController<List<T>>(
       onListen: () {
-        if (_changes.isClosed) {
+        if (_disposed || _changes.isClosed) {
           unawaited(controller.close());
           return;
         }
         watch = _store.watchQuery(query);
         stop = _store.onChange(schedule);
         _watches[controller] = detach;
-        emit();
+        emitNow();
       },
       onResume: () {
         if (pending) emit();
@@ -438,7 +444,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
         detach();
       },
     );
-    if (_changes.isClosed) {
+    if (_disposed || _changes.isClosed) {
       unawaited(controller.close());
     }
     return controller.stream;
@@ -447,6 +453,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
   /// Closes the mutation stream and completes every live watchQuery
   /// stream; a disposed adapter serves no watchers.
   Future<void> dispose() async {
+    _disposed = true;
     final watches = <StreamController<List<T>>>[..._watches.keys];
     for (final controller in watches) {
       _watches.remove(controller)?.call();

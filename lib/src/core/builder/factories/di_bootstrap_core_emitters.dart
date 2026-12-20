@@ -262,8 +262,14 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
       ..fields.add(_finalField('_startedModules', 'List<ZfaModule>'))
       ..fields.addAll(allFields.map((f) => _finalField(f.name, f.type)))
       ..fields.add(_finalField('_closeStorage', 'Future<void> Function()'))
+      // Mutable: dispose nulls it after the one close, so a retry after an
+      // incomplete container drain cannot close the transport twice.
       ..fields.add(
-        _finalField('_closeSyncTransport', 'Future<void> Function()?'),
+        Field(
+          (f) => f
+            ..name = '_closeSyncTransport'
+            ..type = refer('Future<void> Function()?'),
+        ),
       )
       // Oracle Guardrail 3: dispose is idempotent, so a retry and a widget's
       // `State.dispose()` can both call it without double-closing storage.
@@ -271,6 +277,17 @@ extension DiBootstrapCoreEmitters on DiBootstrapFactory {
         Field((f) {
           f
             ..name = '_disposed'
+            ..type = refer('bool')
+            ..assignment = literalFalse.code;
+        }),
+      )
+      // In-flight guard: an overlapping dispose returns instead of stopping
+      // the modules and closing the transport a second time. Reset when the
+      // call ends, so a failed container drain stays retryable.
+      ..fields.add(
+        Field((f) {
+          f
+            ..name = '_disposing'
             ..type = refer('bool')
             ..assignment = literalFalse.code;
         }),

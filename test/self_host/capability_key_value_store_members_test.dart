@@ -47,8 +47,20 @@ void main() {
       expect(source, contains('Future<void> _tail = Future<void>.value();'));
       expect(source, contains('_tail.then((_) => _write(key, value))'));
       expect(source, contains('Future<Result<void, AppFailure>> _write('));
-      // A hydrated cache is updated in place instead of dropped.
+      // A write caches only a value that cannot mutate behind the cache: a
+      // collection or object drops the hydrated cache so the next read
+      // replays the persisted bytes instead of answering the caller's
+      // reference (arrrrny/zuraffa#2540 finding 1).
+      expect(source, contains('_cacheValue(key, value);'));
+      expect(source, contains('void _cacheValue('));
+      expect(
+        source,
+        contains(
+          'value == null || value is String || value is num || value is bool',
+        ),
+      );
       expect(source, contains('_cache![key] = value;'));
+      expect(source, contains('_cache = null;'));
       // A warm watch seeds the signal synchronously and skips the hydration;
       // a re-watched key still resyncs its signal from the warm cache.
       expect(source, contains('ZfaSignal<Object?>(this, _cache?[key])'));
