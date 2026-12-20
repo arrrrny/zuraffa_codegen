@@ -114,7 +114,10 @@ void main() {
         isNot(contains('_commit(await _redirect(configuration));')),
       );
       expect(source, contains('final state = _stateFor('));
-      expect(source, contains('final redirected = await _redirect(state, context);'));
+      expect(
+        source,
+        contains('final redirected = await _redirect(state, context);'),
+      );
       expect(
         source,
         isNot(contains('_commit(await _redirect(_resolve(uri.toString())));')),
