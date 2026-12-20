@@ -17,13 +17,13 @@ void main() {
       expect(
         source,
         contains(
-          'final class ZfaStoreQueryBuilder<T extends ZorphyEntityBase>',
+          'final class ZfaStoreQueryBuilder<T extends ZorphyEntityBase<Object?>>',
         ),
       );
       expect(
         source,
         contains(
-          'final class _ZfaStoreQueryBuilderState<T extends ZorphyEntityBase>',
+          'final class _ZfaStoreQueryBuilderState<T extends ZorphyEntityBase<Object?>>',
         ),
       );
     });

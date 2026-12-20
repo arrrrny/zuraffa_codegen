@@ -12,7 +12,10 @@ part of 'flutter_bridges.dart';
 Library _storeQueryBuilder() {
   const widget = 'ZfaStoreQueryBuilder';
   const state = '_ZfaStoreQueryBuilderState';
-  final t = _typeParam('T', bound: _zfa('ZorphyEntityBase'));
+  final t = _typeParam(
+    'T',
+    bound: _zfa('ZorphyEntityBase', [refer('Object?')]),
+  );
   final tRef = refer('T');
   final widgetType = _type(widget, [tRef]);
   final rows = _type('List', [tRef]);
@@ -290,7 +293,7 @@ Library _taskProgressBuilder() {
             override: true,
             body: Code('''
 super.initState();
-_refresh();
+unawaited(_refresh());
 _timer = Timer.periodic(widget.interval, (_) => _refresh());
 '''),
           ),
@@ -308,7 +311,7 @@ if (identical(oldWidget.storage, widget.storage) &&
 }
 _timer?.cancel();
 _timer = Timer.periodic(widget.interval, (_) => _refresh());
-_refresh();
+unawaited(_refresh());
 '''),
           ),
           _method(

@@ -137,7 +137,7 @@ final worker = widget.worker;
 if (worker != null) {
   _stopConflict = worker.onConflict((_) => _refresh());
 }
-_refresh();
+unawaited(_refresh());
 _timer = Timer.periodic(widget.interval, (_) => _refresh());
 '''),
           ),
@@ -164,7 +164,7 @@ final worker = widget.worker;
 if (worker != null) {
   _stopConflict = worker.onConflict((_) => _refresh());
 }
-_refresh();
+unawaited(_refresh());
 _timer = Timer.periodic(widget.interval, (_) => _refresh());
 '''),
           ),

@@ -221,25 +221,53 @@ Library _controlledWidget() {
           '/// parent owns and never disposes it.',
         ],
         constructors: [
+          // Two redirecting constructors over one generative target: an
+          // initializing formal takes the FIELD's nullable type, so
+          // `this.create` / `this.controller` on the public constructors
+          // would widen their required, non-null parameters to nullable
+          // (zuraffa_codegen#1223). The target owns the nullable fields; the
+          // public parameters stay non-null.
           Constructor((cc) {
             cc.name = 'create';
             cc.constant = true;
             cc.optionalParameters.addAll([
-              _key(),
+              _namedParam('key', _nullable(_flutter('Key'))),
               _named('create', _function(cRef, [_flutter('BuildContext')])),
-              _namedToThis('builder'),
+              _named(
+                'builder',
+                _function(_flutter('Widget'), [_flutter('BuildContext'), cRef]),
+              ),
             ]);
-            cc.initializers.add(Code('controller = null, create = create'));
+            cc.initializers.add(
+              Code('this._(key: key, create: create, builder: builder)'),
+            );
           }),
           Constructor((cc) {
             cc.name = 'value';
             cc.constant = true;
             cc.optionalParameters.addAll([
-              _key(),
+              _namedParam('key', _nullable(_flutter('Key'))),
               _named('controller', cRef),
+              _named(
+                'builder',
+                _function(_flutter('Widget'), [_flutter('BuildContext'), cRef]),
+              ),
+            ]);
+            cc.initializers.add(
+              Code(
+                'this._(key: key, controller: controller, builder: builder)',
+              ),
+            );
+          }),
+          Constructor((cc) {
+            cc.name = '_';
+            cc.constant = true;
+            cc.optionalParameters.addAll([
+              _key(),
+              _namedToThis('controller', required: false),
+              _namedToThis('create', required: false),
               _namedToThis('builder'),
             ]);
-            cc.initializers.add(Code('controller = controller, create = null'));
           }),
         ],
         fields: [

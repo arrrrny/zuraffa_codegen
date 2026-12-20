@@ -157,7 +157,7 @@ Library _appRunner() {
   ]);
 
   return _library(
-    [_flutterImport, _zuraffaImport],
+    [_dartAsyncImport, _flutterImport, _zuraffaImport],
     [
       _class(
         widget,
@@ -290,7 +290,7 @@ return scope.container;
             override: true,
             body: Block.of([
               refer('super').property('initState').call([]).statement,
-              refer('_run').call([]).statement,
+              refer('unawaited').call([refer('_run').call([])]).statement,
             ]),
           ),
           _method(

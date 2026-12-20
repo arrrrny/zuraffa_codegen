@@ -18,18 +18,23 @@ final class ControlledWidget<
 >
     extends StatefulWidget {
   const ControlledWidget.create({
-    super.key,
+    Key? key,
     required C Function(BuildContext) create,
-    required this.builder,
-  }) : controller = null,
-       create = create;
+    required Widget Function(BuildContext, C) builder,
+  }) : this._(key: key, create: create, builder: builder);
 
   const ControlledWidget.value({
-    super.key,
+    Key? key,
     required C controller,
+    required Widget Function(BuildContext, C) builder,
+  }) : this._(key: key, controller: controller, builder: builder);
+
+  const ControlledWidget._({
+    super.key,
+    this.controller,
+    this.create,
     required this.builder,
-  }) : controller = controller,
-       create = null;
+  });
 
   final C? controller;
 

@@ -77,7 +77,7 @@ final class _ZfaTaskProgressBuilderState extends State<ZfaTaskProgressBuilder> {
   @override
   void initState() {
     super.initState();
-    _refresh();
+    unawaited(_refresh());
     _timer = Timer.periodic(widget.interval, (_) => _refresh());
   }
 
@@ -91,7 +91,7 @@ final class _ZfaTaskProgressBuilderState extends State<ZfaTaskProgressBuilder> {
     }
     _timer?.cancel();
     _timer = Timer.periodic(widget.interval, (_) => _refresh());
-    _refresh();
+    unawaited(_refresh());
   }
 
   @override

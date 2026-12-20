@@ -78,6 +78,7 @@ void main() {
       'dev_dependencies:\n'
       '  flutter_test:\n'
       '    sdk: flutter\n'
+      '  flutter_lints: ^6.0.0\n'
       'dependency_overrides:\n'
       '  zuraffa_core:\n'
       '    path: ${coreRoot.path}\n',

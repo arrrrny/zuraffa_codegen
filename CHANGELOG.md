@@ -52,6 +52,19 @@
 
 ### Fixed
 
+- **The zuraffa_flutter emission is clean under flutter_lints 6 and the
+  strict analyzer modes** (zuraffa_codegen#1223): `ControlledWidget.create` /
+  `.value` now redirect to one private generative constructor, so
+  `prefer_initializing_formals` is satisfied without widening their required
+  parameters to nullable; `ZfaStoreQueryBuilder` (and its state) bound `T`
+  with `ZorphyEntityBase<Object?>` under `strict-raw-types`; the sync-status,
+  task-progress and app-runner bridges `unawaited(...)` the futures they drop
+  in `initState` / `didUpdateWidget`; and `_NamedMatch` / `_ResolvedMatch` use
+  initializing formals. The bridge compiles-clean gate now grades the emitted
+  facade under flutter_lints 6, the three strict modes, and
+  `unawaited_futures` / `discarded_futures` / `cancel_subscriptions` /
+  `close_sinks`, so the 13 findings are pinned to zero.
+
 - **A release tag names the commit that carries the released version**
   (zuraffa_codegen#1022): `scripts/release.sh` rewrote `pubspec.yaml` and
   `lib/src/version.dart` in the working tree and then tagged HEAD, so
