@@ -682,14 +682,18 @@ typedef FileRowsWriter = Future<void> Function(
 /// so the host wires the append-only JSONL driver without this axis
 /// importing the persistence axis.
 ///
-/// The replayed rows are cached per instance and dropped by this
-/// instance's own writes and by [refresh]; a write from another
-/// instance or process over the same collection is invisible until
-/// [refresh] is called.
+/// The replayed rows are cached per instance: this instance's own
+/// writes update the cache in place, serialized so disk order
+/// matches the cache and the watcher notifications, and [refresh]
+/// drops it; a write from another instance or process over the
+/// same collection is invisible until [refresh] is called.
 ///
 /// [watch] retains at most [_maxWatchers] signals in watch order:
 /// beyond that the least-recently-watched key is evicted and its
-/// signal freezes at the last value published to it.
+/// signal freezes at the last value published to it. A warm
+/// cache seeds the signal synchronously, and re-watching a key
+/// resyncs its signal from the cache; [dispose] releases every
+/// retained signal.
 final class FileKeyValueStoreProvider implements KeyValueStore {
   FileKeyValueStoreProvider({
     required this.rows,
@@ -711,6 +715,10 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
 
   int _revision = 0;
 
+  Future<void> _tail = Future<void>.value();
+
+  bool _disposed = false;
+
   /// The watcher bound: beyond it the least-recently-watched
   /// key is evicted and its signal freezes at its last value.
   static const int _maxWatchers = 64;
@@ -722,7 +730,7 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
       final values = await _values();
       final value = values[key];
       if ((_writes[key] ?? 0) == seen) {
-        _watchers[key]?.value = value;
+        _publish(key, value);
       }
       return Result<Object?, AppFailure>.ok(value);
     } on Object catch (error, stackTrace) {
@@ -738,13 +746,21 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
   }
 
   @override
-  Future<Result<void, AppFailure>> write(String key, Object? value) async {
+  Future<Result<void, AppFailure>> write(String key, Object? value) {
+    final result = _tail.then((_) => _write(key, value));
+    _tail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  Future<Result<void, AppFailure>> _write(String key, Object? value) async {
     try {
       await put(collection, key, <String, Object?>{'key': key, 'value': value});
       _writes[key] = (_writes[key] ?? 0) + 1;
       _revision++;
-      _cache = null;
-      _watchers[key]?.value = value;
+      if (_cache != null) {
+        _cache![key] = value;
+      }
+      _publish(key, value);
       return Result<void, AppFailure>.ok(null);
     } on Object catch (error, stackTrace) {
       return Result<void, AppFailure>.err(
@@ -760,12 +776,18 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
 
   @override
   ZfaSignal<Object?> watch(String key) {
-    final signal = _watchers.remove(key) ?? ZfaSignal<Object?>(this, null);
+    if (_disposed) {
+      throw StateError('FileKeyValueStoreProvider has been disposed');
+    }
+    final existing = _watchers.remove(key);
+    final signal = existing ?? ZfaSignal<Object?>(this, _cache?[key]);
     while (_watchers.length >= _maxWatchers) {
       _watchers.remove(_watchers.keys.first);
     }
     _watchers[key] = signal;
-    unawaited(_hydrate(key));
+    if (_cache == null || existing != null) {
+      unawaited(_hydrate(key));
+    }
     return signal;
   }
 
@@ -776,6 +798,26 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
   void refresh() {
     _revision++;
     _cache = null;
+  }
+
+  /// Releases every retained watcher signal and clears the bound.
+  ///
+  /// Later reads, writes and hydrations never touch a disposed
+  /// signal, and [watch] on a disposed provider throws a
+  /// [StateError].
+  void dispose() {
+    _disposed = true;
+    for (final signal in _watchers.values) {
+      signal.dispose();
+    }
+    _watchers.clear();
+  }
+
+  void _publish(String key, Object? value) {
+    if (_disposed) {
+      return;
+    }
+    _watchers[key]?.value = value;
   }
 
   Future<Map<String, Object?>> _values() async {
@@ -1555,6 +1597,193 @@ Future<void> main() async {
     throw StateError(
       'refresh did not revalidate the cache: ${refreshedRead.valueOrNull}',
     );
+  }
+
+  // A write to a hydrated store updates the cache in place: the next read is a
+  // lookup, not a full rows() replay.
+  var replayCalls = 0;
+  final replayRows = <Map<String, Object?>>[
+    <String, Object?>{'key': 'cached', 'value': 'old'},
+  ];
+  final replayStore = FileKeyValueStoreProvider(
+    rows: (String collection) async {
+      replayCalls++;
+      return replayRows.map(Map<String, Object?>.from).toList();
+    },
+    put: (String collection, Object key, Map<String, Object?> row) async {
+      replayRows
+        ..removeWhere((existing) => existing['key'] == key)
+        ..add(row);
+    },
+  );
+  final warmRead = await replayStore.read('cached');
+  if (warmRead.valueOrNull != 'old') {
+    throw StateError('the warm read returned ${warmRead.valueOrNull}');
+  }
+  final warmWrite = await replayStore.write('cached', 'new');
+  if (warmWrite.isErr) throw StateError('the warm write failed');
+  final afterWarmWrite = await replayStore.read('cached');
+  if (afterWarmWrite.valueOrNull != 'new') {
+    throw StateError('a write did not update the cached row');
+  }
+  if (replayCalls != 1) {
+    throw StateError('a write forced $replayCalls rows() replays');
+  }
+
+  // watch() on a hydrated store seeds the signal synchronously and schedules
+  // no extra read.
+  final warmSignal = replayStore.watch('cached');
+  if (warmSignal.value != 'new') {
+    throw StateError('a warm watch started at ${warmSignal.value}');
+  }
+  await _turn();
+  if (replayCalls != 1) {
+    throw StateError('a warm watch triggered a hydration read');
+  }
+
+  // A re-watch on a warm cache resyncs the reused signal: after refresh() and
+  // a read of another key repopulate the cache, watch(k) must not keep the
+  // pre-refresh value.
+  final rewarmRows = <Map<String, Object?>>[
+    <String, Object?>{'key': 'k', 'value': 'v1'},
+    <String, Object?>{'key': 'other', 'value': 'x'},
+  ];
+  Future<List<Map<String, Object?>>> readRewarm(String collection) async =>
+      rewarmRows.map(Map<String, Object?>.from).toList();
+  Future<void> putRewarm(
+    String collection,
+    Object key,
+    Map<String, Object?> row,
+  ) async {
+    rewarmRows
+      ..removeWhere((existing) => existing['key'] == key)
+      ..add(row);
+  }
+
+  final rewarmWriter = FileKeyValueStoreProvider(
+    rows: readRewarm,
+    put: putRewarm,
+  );
+  final rewarmReader = FileKeyValueStoreProvider(
+    rows: readRewarm,
+    put: putRewarm,
+  );
+  final rewarmSignal = rewarmReader.watch('k');
+  await _turn();
+  if (rewarmSignal.value != 'v1') {
+    throw StateError('the first watch read ${rewarmSignal.value}');
+  }
+  final rewarmWrite = await rewarmWriter.write('k', 'v2');
+  if (rewarmWrite.isErr) {
+    throw StateError('the rewarm write failed');
+  }
+  rewarmReader.refresh();
+  final repopulate = await rewarmReader.read('other');
+  if (repopulate.valueOrNull != 'x') {
+    throw StateError(
+      'the repopulating read returned ${repopulate.valueOrNull}',
+    );
+  }
+  final rewatched = rewarmReader.watch('k');
+  if (!identical(rewatched, rewarmSignal)) {
+    throw StateError('a re-watch minted a new signal instead of reusing it');
+  }
+  await _turn();
+  await _turn();
+  if (rewatched.value != 'v2') {
+    throw StateError(
+      'a re-watch kept the stale value ${rewatched.value} (disk says v2)',
+    );
+  }
+
+  // Concurrent writes serialize: the second put cannot overtake the first, so
+  // disk order, the cache and the watcher agree on the last value.
+  final writeGate = Completer<void>();
+  final putOrder = <Object?>[];
+  final serialRows = <Map<String, Object?>>[];
+  var serialRowsCalls = 0;
+  var putCalls = 0;
+  final serialStore = FileKeyValueStoreProvider(
+    rows: (String collection) async {
+      serialRowsCalls++;
+      return serialRows.map(Map<String, Object?>.from).toList();
+    },
+    put: (String collection, Object key, Map<String, Object?> row) async {
+      putCalls++;
+      if (putCalls == 1) {
+        await writeGate.future;
+      }
+      putOrder.add(row['value']);
+      serialRows
+        ..removeWhere((existing) => existing['key'] == key)
+        ..add(row);
+    },
+  );
+  await serialStore.read('serial');
+  final serialSignal = serialStore.watch('serial');
+  final firstWrite = serialStore.write('serial', 'v1');
+  final secondWrite = serialStore.write('serial', 'v2');
+  writeGate.complete();
+  final firstResult = await firstWrite;
+  final secondResult = await secondWrite;
+  if (firstResult.isErr || secondResult.isErr) {
+    throw StateError('a serialized write failed');
+  }
+  if (putOrder.join(',') != 'v1,v2') {
+    throw StateError('concurrent writes committed out of order: $putOrder');
+  }
+  if (serialRows.single['value'] != 'v2') {
+    throw StateError('the disk kept ${serialRows.single['value']}');
+  }
+  if (serialSignal.value != 'v2') {
+    throw StateError('the watcher kept ${serialSignal.value}');
+  }
+  final serialRead = await serialStore.read('serial');
+  if (serialRead.valueOrNull != 'v2' || serialRowsCalls != 1) {
+    throw StateError(
+      'disk, cache and watcher disagree after concurrent writes: '
+      '${serialRead.valueOrNull} / $serialRowsCalls replays',
+    );
+  }
+
+  // dispose() releases retained watchers: a late hydration cannot publish to
+  // them, and later writes neither throw nor re-create them.
+  final disposeGate = Completer<void>();
+  final disposeStore = FileKeyValueStoreProvider(
+    rows: (String collection) async {
+      await disposeGate.future;
+      return <Map<String, Object?>>[
+        <String, Object?>{'key': 'late', 'value': 'hydrated'},
+      ];
+    },
+    put: (String collection, Object key, Map<String, Object?> row) async {},
+  );
+  final disposedSignal = disposeStore.watch('late');
+  disposeStore.dispose();
+  disposeGate.complete();
+  await _turn();
+  await _turn();
+  var disposeThrew = false;
+  try {
+    disposedSignal.value;
+  } on StateError {
+    disposeThrew = true;
+  }
+  if (!disposeThrew) {
+    throw StateError('dispose left the watcher signal alive');
+  }
+  var watchThrew = false;
+  try {
+    disposeStore.watch('late');
+  } on StateError {
+    watchThrew = true;
+  }
+  if (!watchThrew) {
+    throw StateError('watch on a disposed provider did not throw');
+  }
+  final afterDispose = await disposeStore.write('late', 'written');
+  if (afterDispose.isErr) {
+    throw StateError('a write after dispose failed: $afterDispose');
   }
 
   stdout.writeln('SCHEDULER_PROOF_OK');

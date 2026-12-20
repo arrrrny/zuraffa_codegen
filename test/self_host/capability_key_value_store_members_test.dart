@@ -41,6 +41,22 @@ void main() {
       expect(source, contains('Future<void> _hydrate(String key) async'));
       expect(source, contains('unawaited(_hydrate(key))'));
       expect(source, contains('/// Drops the cached rows'));
+      // Writes are serialized through one tail chain, so disk order matches
+      // the cache and the watcher notifications.
+      expect(source, contains('Future<void> _tail = Future<void>.value();'));
+      expect(source, contains('_tail.then((_) => _write(key, value))'));
+      expect(source, contains('Future<Result<void, AppFailure>> _write('));
+      // A hydrated cache is updated in place instead of dropped.
+      expect(source, contains('_cache![key] = value;'));
+      // A warm watch seeds the signal synchronously and skips the hydration;
+      // a re-watched key still resyncs its signal from the warm cache.
+      expect(source, contains('ZfaSignal<Object?>(this, _cache?[key])'));
+      expect(source, contains('final existing = _watchers.remove(key);'));
+      expect(source, contains('if (_cache == null || existing != null) {'));
+      // The retained watcher signals are releasable.
+      expect(source, contains('void dispose()'));
+      expect(source, contains('signal.dispose();'));
+      expect(source, contains('void _publish('));
     });
 
     test('every family member adds at least one member', () {
