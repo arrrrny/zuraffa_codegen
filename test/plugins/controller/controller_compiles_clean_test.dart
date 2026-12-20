@@ -18,6 +18,10 @@ import '../../support/zuraffa_core_gate.dart';
 /// generator emits, then runs `dart analyze --fatal-infos` with the consuming
 /// app's strict lint set (the `zuraffa_agent` `analysis_options.yaml`: lints
 /// recommended + `avoid_redundant_argument_values` + strict raw types).
+///
+/// It then runs two runtime proofs over the analyzed package: the dispose/leak
+/// proof (#868), and the stale-completion race proof (issue #1219) that drives
+/// two overlapping dispatches on one slice with the older one resolving last.
 void main() {
   test('controller emits Dart dart analyze --fatal-infos accepts under the '
       'consumer lint set', () {
@@ -152,6 +156,30 @@ void main() {
       contains('released:'),
       reason: 'the leak proof did not certify a release:\n${proofRun.stdout}',
     );
+
+    // The race proof: two overlapping dispatches on one slice, the OLDER one
+    // resolving LAST. The emitted guard must drop the stale write and keep
+    // the newer slice state (issue #1219).
+    File('${app.path}/bin/stale_completion_proof.dart')
+      ..parent.createSync()
+      ..writeAsStringSync(_staleCompletionProofSource);
+
+    final staleRun = Process.runSync(
+      Platform.resolvedExecutable,
+      ['run', 'bin/stale_completion_proof.dart'],
+      workingDirectory: app.path,
+      environment: {
+        if (pubCache != null && pubCache.isNotEmpty) 'PUB_CACHE': pubCache,
+      },
+    );
+    expect(
+      staleRun.exitCode,
+      0,
+      reason:
+          'a stale completion overwrote a newer slice state:\n'
+          '${staleRun.stdout}\n${staleRun.stderr}',
+    );
+    expect(staleRun.stdout, contains('stale completion dropped:'));
   });
 }
 
@@ -172,29 +200,40 @@ linter:
 ''';
 
 /// The UI-state sibling the controller imports and patches.
+///
+/// A real value type, not a stub: the stale-completion proof reads the slice
+/// back after two overlapping dispatches, and a `copyWith` that returns
+/// `this` would make every guard look correct (issue #1219).
 const _uiStateSource = '''
 import 'package:zuraffa/zuraffa.dart';
 
 import '../../domain/entities/product/product.dart';
 
 class ProductUiState {
-  const ProductUiState();
+  const ProductUiState({
+    this.activeSlice = const AsyncSlice<Product>.idle(),
+    this.resetSlice = const AsyncSlice<void>.idle(),
+  });
+
+  final AsyncSlice<Product> activeSlice;
+  final AsyncSlice<void> resetSlice;
 
   ProductUiState copyWith({
     AsyncSlice<Product>? activeSlice,
     AsyncSlice<void>? resetSlice,
-  }) => this;
-
-  AsyncSlice<Product> get activeSlice => AsyncSlice<Product>.idle();
-
-  AsyncSlice<void> get resetSlice => AsyncSlice<void>.idle();
+  }) => ProductUiState(
+    activeSlice: activeSlice ?? this.activeSlice,
+    resetSlice: resetSlice ?? this.resetSlice,
+  );
 }
 ''';
 
 /// The entity library the controller imports for `AsyncSlice<Product>`.
 const _entitySource = '''
 class Product {
-  const Product();
+  const Product(this.id);
+
+  final int id;
 }
 ''';
 
@@ -222,16 +261,25 @@ class ResetProductIntent implements ZorphyIntentBase {
 ''';
 
 const _entityUseCaseSource = '''
+import 'dart:async';
+
 import 'package:zuraffa/zuraffa.dart';
 
 import '../entities/product/product.dart';
 import '../intents/product_intents.dart';
 
 class GetProductUseCase {
+  final List<Completer<Result<Product, AppFailure>>> pending =
+      <Completer<Result<Product, AppFailure>>>[];
+
   Future<Result<Product, AppFailure>> call(
     LoadProductIntent intent,
     ZfaContext ctx,
-  ) async => Result<Product, AppFailure>.ok(const Product());
+  ) {
+    final completer = Completer<Result<Product, AppFailure>>();
+    pending.add(completer);
+    return completer.future;
+  }
 }
 ''';
 
@@ -262,6 +310,7 @@ import 'dart:io';
 
 import 'package:zuraffa/zuraffa.dart';
 
+import 'package:zcg_controller_compiles/src/domain/entities/product/product.dart';
 import 'package:zcg_controller_compiles/src/domain/intents/product_intents.dart';
 import 'package:zcg_controller_compiles/src/domain/usecases/get_product_use_case.dart';
 import 'package:zcg_controller_compiles/src/domain/usecases/reset_product_use_case.dart';
@@ -301,14 +350,18 @@ void subscribeAndForget(
 /// in-flight call must settle without a raw `StateError`, and a call issued
 /// after dispose must answer the kernel's typed `controller.disposed` failure.
 Future<void> proveDisposedDispatchGuard() async {
+  final useCase = GetProductUseCase();
   final controller = ProductController(
     const ProductUiState(),
-    GetProductUseCase(),
+    useCase,
     ResetProductUseCase(),
   );
   final ctx = ZfaContext.root();
   final inFlight = controller.dispatch(const LoadProductIntent(), ctx);
   controller.dispose();
+  // The dispatch is parked on the use case: resolve it so the handler resumes
+  // into the disposed guard instead of hanging the proof forever.
+  useCase.pending.single.complete(Result<Product, AppFailure>.ok(const Product(0)));
   try {
     await inFlight;
   } on Object catch (error) {
@@ -369,5 +422,60 @@ Future<void> main() async {
   }
   stdout.writeln('released: 1 watched, 0 retained');
   await proveDisposedDispatchGuard();
+}
+''';
+
+/// The race half of the gate: two dispatches overlap on one slice and the
+/// OLDER one resolves LAST, so its completion is stale. The emitted
+/// generation guard is what keeps the newer slice state (issue #1219).
+const _staleCompletionProofSource = r'''
+import 'dart:io';
+
+import 'package:zuraffa/zuraffa.dart';
+
+import 'package:zcg_controller_compiles/src/domain/entities/product/product.dart';
+import 'package:zcg_controller_compiles/src/domain/intents/product_intents.dart';
+import 'package:zcg_controller_compiles/src/domain/usecases/get_product_use_case.dart';
+import 'package:zcg_controller_compiles/src/domain/usecases/reset_product_use_case.dart';
+import 'package:zcg_controller_compiles/src/presentation/product/product_controller.zfa.dart';
+import 'package:zcg_controller_compiles/src/presentation/product/product_ui_state.zfa.dart';
+
+Future<void> main() async {
+  final useCase = GetProductUseCase();
+  final controller = ProductController(
+    const ProductUiState(),
+    useCase,
+    ResetProductUseCase(),
+  );
+  final ctx = ZfaContext.root();
+  final older = controller.dispatch(const LoadProductIntent(), ctx);
+  final newer = controller.dispatch(const LoadProductIntent(), ctx);
+  if (useCase.pending.length != 2) {
+    stdout.writeln('expected 2 in-flight calls, saw ${useCase.pending.length}');
+    exitCode = 1;
+    return;
+  }
+  // The newer dispatch settles first...
+  useCase.pending[1].complete(Result<Product, AppFailure>.ok(const Product(2)));
+  await newer;
+  final afterNewer = controller.state.value.activeSlice;
+  // ...then the older, slower one resumes: its write is stale.
+  useCase.pending[0].complete(Result<Product, AppFailure>.ok(const Product(1)));
+  await older;
+  final settled = controller.state.value.activeSlice;
+  if (afterNewer is! AsyncSliceReady<Product> || afterNewer.data.id != 2) {
+    stdout.writeln('newer completion did not land first: $afterNewer');
+    exitCode = 1;
+    return;
+  }
+  if (settled is! AsyncSliceReady<Product> || settled.data.id != 2) {
+    stdout.writeln(
+      'stale completion overwrote the newer slice: $settled '
+      '(newer wrote id 2)',
+    );
+    exitCode = 1;
+    return;
+  }
+  stdout.writeln('stale completion dropped: slice kept the newer result (id 2)');
 }
 ''';

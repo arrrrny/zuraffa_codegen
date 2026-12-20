@@ -99,6 +99,18 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
               ..type = refer('bool')
               ..assignment = const Code('false'),
           ),
+          // The per-slice generation counter: overlapping dispatches on one
+          // slice race, and the slower, earlier call resumes last. Each
+          // handler takes the slice's next generation before its await, and
+          // patchSlice drops a write whose generation is no longer current
+          // (issue #1219).
+          Field(
+            (f) => f
+              ..name = '_sliceGenerations'
+              ..type = refer('Map<String, int>')
+              ..modifier = FieldModifier.final$
+              ..assignment = const Code('<String, int>{}'),
+          ),
           for (final intent in feature.intents)
             Field(
               (f) => f
@@ -109,7 +121,9 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
         ])
         ..methods.add(_stateGetter(feature))
         ..methods.add(_dispatchMethod(feature))
+        ..methods.add(_nextSliceGenerationMethod())
         ..methods.add(_patchUiStateMethod(feature))
+        ..methods.add(_patchSliceMethod(feature))
         ..methods.add(_disposeMethod())
         ..methods.addAll([
           for (final intent in feature.intents) _intentHandler(intent),
@@ -235,6 +249,29 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
       ),
   );
 
+  /// Bumps and returns [slice]'s generation.
+  ///
+  /// The key is the slice accessor name, not the intent: two intents that
+  /// write the same slice (a prompt and a cancel on `activeSlice`) must
+  /// invalidate each other's in-flight completions.
+  Method _nextSliceGenerationMethod() => Method(
+    (m) => m
+      ..name = '_nextSliceGeneration'
+      ..returns = refer('int')
+      ..requiredParameters.add(
+        Parameter(
+          (p) => p
+            ..name = 'slice'
+            ..type = refer('String'),
+        ),
+      )
+      ..body = const Code(
+        'final int next = (_sliceGenerations[slice] ?? 0) + 1;\n'
+        '_sliceGenerations[slice] = next;\n'
+        'return next;',
+      ),
+  );
+
   Method _patchUiStateMethod(VpcFeature feature) => Method(
     (m) => m
       ..name = 'patchUiState'
@@ -253,9 +290,50 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
       // An in-flight dispatch can resume here after dispose: writing to the
       // disposed signal would throw, and the catch's own patch would throw
       // again uncaught. Skipping the write keeps the outcome a typed Result.
+      //
+      // The one-argument shape is the emitted controller's public surface
+      // (a consumer's controller test drives it after dispose), so the
+      // stale-completion guard lives in `patchSlice` beside it rather than
+      // changing this signature (issue #1219).
       ..body = const Code(
         'if (_disposed) return;\n'
         '_state.value = patch(_state.value);',
+      ),
+  );
+
+  /// The generation-guarded write the dispatch handlers use.
+  ///
+  /// A newer dispatch on the same slice has bumped the counter, so a resume
+  /// carrying an outdated token is dropped instead of overwriting the newer
+  /// slice state (issue #1219). The disposal guard stays in `patchUiState`.
+  Method _patchSliceMethod(VpcFeature feature) => Method(
+    (m) => m
+      ..name = 'patchSlice'
+      ..returns = refer('void')
+      ..requiredParameters.addAll([
+        Parameter(
+          (p) => p
+            ..name = 'slice'
+            ..type = refer('String'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'generation'
+            ..type = refer('int'),
+        ),
+        Parameter(
+          (p) => p
+            ..name = 'patch'
+            ..type = FunctionType(
+              (f) => f
+                ..returnType = refer(feature.uiStateClass)
+                ..requiredParameters.add(refer(feature.uiStateClass)),
+            ),
+        ),
+      ])
+      ..body = const Code(
+        'if (_sliceGenerations[slice] != generation) return;\n'
+        'patchUiState(patch);',
       ),
   );
 
@@ -298,12 +376,16 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
         ),
       ])
       ..body = Code(
-        'patchUiState((ui) {\n'
+        // The token is taken before the await and carried by every write, so
+        // a completion that resumes after a newer dispatch on the same slice
+        // is dropped instead of overwriting it (issue #1219).
+        "final int generation = _nextSliceGeneration('${intent.slice}');\n"
+        "patchSlice('${intent.slice}', generation, (ui) {\n"
         '  return ui.copyWith(${intent.slice}: AsyncSlice<${intent.resultType}>.loading());\n'
         '});\n'
         'try {\n'
         '  final result = await ${_useCaseField(intent)}.call(intent, ctx);\n'
-        '  patchUiState((ui) {\n'
+        "  patchSlice('${intent.slice}', generation, (ui) {\n"
         '    return ui.copyWith(\n'
         '      ${intent.slice}: result.fold(\n'
         '        (value) => ${_readySlice(intent)},\n'
@@ -320,7 +402,7 @@ class ControllerPlugin extends ZuraffaCodegenPlugin {
         '  return normalized;\n'
         '} on Object catch (error, stackTrace) {\n'
         '  final failure = AppFailure.from(error, stackTrace);\n'
-        '  patchUiState((ui) {\n'
+        "  patchSlice('${intent.slice}', generation, (ui) {\n"
         '    return ui.copyWith(\n'
         '      ${intent.slice}: AsyncSlice<${intent.resultType}>.failed(\n'
         '        failure: failure,\n'
