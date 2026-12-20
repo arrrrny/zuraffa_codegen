@@ -103,6 +103,30 @@ void main() {
       );
     });
 
+    test('the reaction listener covers unmount, async errors and rebuilds', () {
+      final source = emit('ZfaReactionListener');
+      expect(
+        source,
+        contains(
+          "testWidgets('ZfaReactionListener does not call onRun after unmount'",
+        ),
+      );
+      expect(
+        source,
+        contains("testWidgets('ZfaReactionListener reports async errors'"),
+      );
+      expect(
+        source,
+        contains(
+          "testWidgets('ZfaReactionListener does not refire an unchanged intent'",
+        ),
+      );
+      expect(
+        source,
+        contains("testWidgets('ZfaReactionListener uses an updated context'"),
+      );
+    });
+
     test('the app runner imports dart:async for its boot Completer', () {
       final source = emit('ZuraffaAppRunner');
       expect(source, contains("import 'dart:async';"));

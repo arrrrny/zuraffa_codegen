@@ -1,0 +1,7 @@
+{
+  "package": {
+    "name": "zuraffa_codegen",
+    "mode": "zfa.package_mode",
+    "plugins": []
+  }
+}

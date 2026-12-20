@@ -1,0 +1,29 @@
+{
+  "version": "8.0",
+  "package": "zuraffa_codegen",
+  "mode": "zfa.package_mode",
+  "domain_root": "lib/src",
+  "workflow": [
+    "zfa make",
+    "zfa build",
+    "zfa proof check",
+    "zfa tdd verify --branch"
+  ],
+  "generated_zones": [
+    "**/*.zfa.dart",
+    "**/*.zorphy.dart",
+    "**/*.g.dart"
+  ],
+  "manual_zones": [
+    "lib/src",
+    "bin",
+    "tool",
+    "scripts",
+    "test"
+  ],
+  "notes": [
+    "zuraffa_codegen is the hand-written v8 generator (Layer 2); it consumes zuraffa_core descriptors and emits zuraffa, zuraffa_flutter and plugin code.",
+    "Generated parts are builder output and are regenerated, never hand-edited.",
+    "The mutation scope and its weights live in mutation-scope.xml and mutation-weights.txt."
+  ]
+}

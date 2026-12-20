@@ -19,6 +19,7 @@ void main() {
         '_send',
         '_dispatch',
         '_rejectCleartextCredentials',
+        '_carriesCredentials',
         '_statusFailure',
         '_retryAfter',
         '_parseHttpDate',

@@ -1,6 +1,9 @@
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/graphql/codegen/graphql_slice_generator.dart';
+import 'package:zuraffa_codegen/src/graphql/document/graphql_document.dart';
 import 'package:zuraffa_codegen/src/graphql/sdl/sdl_parser.dart';
+import 'package:zuraffa_codegen/src/plugins/emitter_support.dart';
+import 'package:zuraffa_codegen/src/proof/boundary_hygiene_auditor.dart';
 
 void main() {
   test('imports only the member types the emitted contract names', () {
@@ -20,5 +23,57 @@ input Filter { q: String }
     expect(filter.content, contains(r'abstract class $Filter'));
     // ... but the entity never names it, so it must not import it.
     expect(product.content, isNot(contains("import './filter.dart';")));
+  });
+
+  test('every generated slice file carries the canonical GENERATED header', () {
+    final schema = SdlParser.parse(r'''
+type Query { product(filter: Filter): Product }
+type Product { id: ID!, status: Status }
+input Filter { q: String }
+enum Status { ACTIVE INACTIVE }
+''');
+    final files = GraphqlSliceGenerator(schema: schema).generate(
+      GraphqlSliceConfig(
+        documents: [
+          GraphqlDocumentParser.parse(
+            'query GetProduct { product { id status } }',
+          ),
+        ],
+      ),
+    );
+
+    expect(files, isNotEmpty);
+    for (final file in files) {
+      expect(file.content, startsWith(generatedFileHeader), reason: file.path);
+    }
+  });
+
+  test('generated wire decoders are exempt from the ZFA004 purity rule', () {
+    final schema = SdlParser.parse(r'''
+type Query { activeOrder: ActiveOrderResult }
+union ActiveOrderResult = Order | NoActiveOrderError
+type Order { id: ID! }
+type NoActiveOrderError { message: String! }
+''');
+    final files = GraphqlSliceGenerator(schema: schema)
+        .generate(const GraphqlSliceConfig(typeNames: {'ActiveOrderResult'}));
+    final union = files.firstWhere(
+      (file) => file.path == 'types/active_order_result.dart',
+    );
+
+    // The file really is the generated wire plumbing the issue reports ...
+    expect(union.content, contains('.fromWire('));
+    expect(union.content, contains('.fromTrusted('));
+
+    // ... and at a consumer's domain path it must not be graded as
+    // hand-written: ZFA004 is the purity rule from the issue.
+    final findings = const BoundaryHygieneAuditor().auditSource(
+      source: union.content,
+      filePath: 'lib/src/domain/entities/types/active_order_result.dart',
+    );
+    expect(
+      findings.where((violation) => violation.rule == BoundaryRule.purity),
+      isEmpty,
+    );
   });
 }

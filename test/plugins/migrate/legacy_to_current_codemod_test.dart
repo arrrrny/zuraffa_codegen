@@ -1,23 +1,23 @@
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/plugins/migrate/v7_to_v8_codemod.dart';
+import 'package:zuraffa_codegen/src/plugins/migrate/legacy_to_current_codemod.dart';
 
-/// `V7ToV8Codemod` mechanically migrates v7 `zuraffa` code onto v8 and
+/// `LegacyToCurrentCodemod` mechanically migrates v7 `zuraffa` code onto v8 and
 /// reports what no mechanical rewrite can express (arrrrny/zuraffa_codegen#741).
 void main() {
-  const codemod = V7ToV8Codemod();
+  const codemod = LegacyToCurrentCodemod();
 
-  V7ToV8FileResult migrate(String source, {int? zuraffaMajorVersion}) {
+  LegacyToCurrentFileResult migrate(String source, {int? zuraffaMajorVersion}) {
     final engine = zuraffaMajorVersion == null
         ? codemod
-        : V7ToV8Codemod(zuraffaMajorVersion: zuraffaMajorVersion);
+        : LegacyToCurrentCodemod(zuraffaMajorVersion: zuraffaMajorVersion);
     return engine.migrate(path: 'lib/app/download.dart', source: source);
   }
 
-  List<String> codes(V7ToV8FileResult result) => [
+  List<String> codes(LegacyToCurrentFileResult result) => [
     for (final diagnostic in result.diagnostics) diagnostic.code,
   ];
 
-  group('V7ToV8Codemod', () {
+  group('LegacyToCurrentCodemod', () {
     test('a clean v8 file is returned byte-for-byte unchanged', () {
       const source = '''
 import 'package:zuraffa/zuraffa.dart';

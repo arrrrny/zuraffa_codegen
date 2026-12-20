@@ -61,22 +61,40 @@ final class AppCompositionFactory {
   /// machinery into `package:zuraffa_core/testing.dart` (kernel #294/#302), so
   /// the smoke test — which drives `ZfaVirtualClock` — must import that barrel
   /// there and must not import it below there.
-  AppComposition emit(AppManifest manifest, {String? coreVersion}) {
+  ///
+  /// [declaredDependencies] is what the consumer's pubspec already declares.
+  /// A consumer declaring `zuraffa_flutter` imports the kernel surface
+  /// through that facade instead of the aggregate `zuraffa` package, which
+  /// the ecosystem manifest check bans from production dependencies
+  /// (zuraffa_codegen#1236).
+  AppComposition emit(
+    AppManifest manifest, {
+    String? coreVersion,
+    Set<String> declaredDependencies = const <String>{},
+  }) {
     final target = coreVersion ?? layerLine;
+    final kernelImport = kernelBarrelFor(declaredDependencies);
     final storage = const DurableStorageFactory();
     final files = <String, String>{
       'lib/src/app/${manifest.name}_bootstrap.dart': _bootstrap(
         manifest,
         target,
+        kernelImport,
       ),
       'lib/src/app/jsonl_durable_storage.dart': storage.emitJsonlDurableStorage(
         coreVersion: target,
       ),
       'lib/src/app/sqlite_durable_storage.dart': storage
           .emitSqliteDurableStorage(coreVersion: target),
-      'lib/src/app/${manifest.name}.dart': _barrel(manifest),
+      'lib/src/app/${manifest.name}.dart': _barrel(manifest, kernelImport),
       'lib/src/app/${manifest.name}_worker.dart': _worker(manifest),
-      'pubspec.yaml': _pubspec(manifest, target),
+      'pubspec.yaml': _pubspec(
+        manifest,
+        target,
+        declaresZuraffaFlutter: declaredDependencies.contains(
+          'zuraffa_flutter',
+        ),
+      ),
       'test/app_smoke_test.dart': _smokeTest(manifest, target),
       // Day-1 automation (issue #760): the app-profile zci caller set.
       for (final file in ciScaffoldFiles(CiProfile.app))
@@ -84,6 +102,7 @@ final class AppCompositionFactory {
       for (final operation in const XraySeamFactory().emit(
         appName: manifest.name,
         coreVersion: target,
+        kernelImport: kernelImport,
       ))
         operation.path: operation.content!,
     };
@@ -99,14 +118,19 @@ final class AppCompositionFactory {
   /// The bootstrap library, emitted for [coreVersion]: the kernel's module
   /// contract replaces the generated one from `8.0.0-dev.34` on, so the target
   /// kernel decides which shape is correct (zuraffa_core#291).
-  String _bootstrap(AppManifest manifest, String coreVersion) {
+  String _bootstrap(
+    AppManifest manifest,
+    String coreVersion,
+    String kernelImport,
+  ) {
     final spec = DiBootstrapSpec(
       // One ZfaContainer type: the bootstrap imports the kernel's from the
-      // zuraffa barrel instead of declaring a second local class, so a
+      // facade barrel instead of declaring a second local class, so a
       // generated DI registration that takes the kernel type accepts
       // `bootstrap.container` (arrrrny/zuraffa#2437).
       includeContainer: false,
-      containerImport: 'package:zuraffa/zuraffa.dart',
+      containerImport: kernelImport,
+      processOwnerImport: kernelImport,
       jsonlStorageImport: 'jsonl_durable_storage.dart',
       sqliteStorageImport: 'sqlite_durable_storage.dart',
       durableUseCases: [
@@ -138,7 +162,7 @@ final class AppCompositionFactory {
     return '$generatedHeader\n\n$source';
   }
 
-  String _barrel(AppManifest manifest) {
+  String _barrel(AppManifest manifest, String kernelImport) {
     final library = Library((b) {
       b
         ..docs.add(
@@ -151,10 +175,7 @@ final class AppCompositionFactory {
         ..directives.addAll([
           // The generated bootstrap declares the application's own
           // `ZuraffaBootstrap`; hiding the kernel's keeps one name in scope.
-          Directive.import(
-            'package:zuraffa/zuraffa.dart',
-            hide: const ['ZuraffaBootstrap'],
-          ),
+          Directive.import(kernelImport, hide: const ['ZuraffaBootstrap']),
           Directive.import('${manifest.name}_bootstrap.dart'),
           Directive.export('${manifest.name}_bootstrap.dart'),
         ])
@@ -238,9 +259,9 @@ final class AppCompositionFactory {
                     ..named = true
                     // Spelled out: `strict-raw-types` rejects the bare
                     // `ZfaSyncTransport`, and this is the instantiation the
-                    // raw type means.
+                    // raw type means. `Object?` over `dynamic` (#2515).
                     ..type = refer(
-                      'ZfaSyncTransport<ZorphyEntityBase<dynamic>, dynamic>?',
+                      'ZfaSyncTransport<ZorphyEntityBase<Object?>, Object?>?',
                     ),
                 ),
                 Parameter(
@@ -390,7 +411,11 @@ final class AppCompositionFactory {
     return "'$escaped'";
   }
 
-  String _pubspec(AppManifest manifest, String coreVersion) {
+  String _pubspec(
+    AppManifest manifest,
+    String coreVersion, {
+    required bool declaresZuraffaFlutter,
+  }) {
     final ciDevDeps = [
       for (final entry in ciDevDependencies.entries)
         '  ${entry.key}: ${entry.value}',
@@ -402,8 +427,7 @@ version: 0.1.0
 environment:
   sdk: $emittedSdkConstraint
 dependencies:
-  zuraffa: ^$layerLine
-  zuraffa_core: ^$coreVersion
+${declaresZuraffaFlutter ? '' : '  zuraffa: ^$layerLine\n'}  zuraffa_core: ^$coreVersion
   sqlite3: ^3.0.0
   zorphy_annotation: $packageZorphyAnnotationConstraint
   # The emitted X-Ray test client's live transport speaks the VM service

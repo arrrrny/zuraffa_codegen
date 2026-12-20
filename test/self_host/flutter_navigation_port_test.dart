@@ -5,6 +5,8 @@ import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_navigation_port.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_navigation_support.dart';
 
+import '../support/untyped_catch.dart';
+
 /// The `ZfaNavigationPort` half of the emitted router delegate (issue #769).
 void main() {
   String emit() => CodeBuilderFactory.emit(
@@ -105,11 +107,14 @@ void main() {
         contains('if (_disposed || generation != _navigationGeneration) {'),
       );
       expect(source, contains('redirected.fold('));
+      expect(source, contains('state.copyWith('));
+      expect(source, contains('ingress: configuration.ingress,'));
       expect(
         source,
         isNot(contains('_commit(await _redirect(configuration));')),
       );
-      expect(source, contains('final redirected = await _redirect(_stateFor('));
+      expect(source, contains('final state = _stateFor('));
+      expect(source, contains('final redirected = await _redirect(state, context);'));
       expect(
         source,
         isNot(contains('_commit(await _redirect(_resolve(uri.toString())));')),
@@ -138,6 +143,13 @@ void main() {
       expect(source, contains('redirect hop limit of'));
     });
 
+    test('replays every parked link and parks a deep link until ready', () {
+      final source = emit();
+      expect(source, contains('while (!_disposed) {'));
+      expect(source, contains('await setNewRoutePath(next);'));
+      expect(source, contains('_commit(_resolve(_deepLinks.park(parked)));'));
+    });
+
     test('a deep link keeps its ingress and source URI', () {
       final source = emit();
       expect(source, contains('ingress: ZfaRouteIngress.deepLink,'));
@@ -153,6 +165,10 @@ void main() {
         parseString(content: emit(), throwIfDiagnostics: false).errors,
         isEmpty,
       );
+    });
+
+    test('emits no untyped catch clause', () {
+      expectNoUntypedCatch(emit());
     });
   });
 }

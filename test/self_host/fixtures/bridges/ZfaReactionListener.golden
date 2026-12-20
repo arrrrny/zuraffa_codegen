@@ -39,6 +39,8 @@ final class ZfaReactionListener extends StatefulWidget {
 final class _ZfaReactionListenerState extends State<ZfaReactionListener> {
   ZfaEffect? _effect;
 
+  Object? _lastIntent;
+
   @override
   void initState() {
     super.initState();
@@ -50,7 +52,8 @@ final class _ZfaReactionListenerState extends State<ZfaReactionListener> {
     super.didUpdateWidget(oldWidget);
     if (identical(oldWidget.bus, widget.bus) &&
         identical(oldWidget.intents, widget.intents) &&
-        identical(oldWidget.handler, widget.handler)) {
+        identical(oldWidget.handler, widget.handler) &&
+        identical(oldWidget.context, widget.context)) {
       return;
     }
     _effect?.dispose();
@@ -64,22 +67,38 @@ final class _ZfaReactionListenerState extends State<ZfaReactionListener> {
     super.dispose();
   }
 
+  Future<void> _runIntent(Object? intent) async {
+    try {
+      final result = await widget.bus.run(
+        intent,
+        widget.context ?? ZfaContext.root(),
+        handler: widget.handler,
+      );
+      if (!mounted) {
+        return;
+      }
+      widget.onRun?.call(result);
+    } on Object catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'zuraffa_flutter',
+          context: ErrorDescription(
+            'while running a ZfaReactionListener intent',
+          ),
+        ),
+      );
+    }
+  }
+
   void _onIntent() {
     final intent = widget.intents.value;
-    if (intent == null) {
+    if (intent == null || intent == _lastIntent) {
       return;
     }
-    unawaited(
-      widget.bus
-          .run(
-            intent,
-            widget.context ?? ZfaContext.root(),
-            handler: widget.handler,
-          )
-          .then((result) {
-            widget.onRun?.call(result);
-          }),
-    );
+    _lastIntent = intent;
+    unawaited(_runIntent(intent));
   }
 
   @override

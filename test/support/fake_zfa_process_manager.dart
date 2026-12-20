@@ -10,6 +10,7 @@ typedef ZfaInvocation = ({
   Map<String, String>? environment,
   bool includeParentEnvironment,
   bool runInShell,
+  Duration? timeout,
 });
 
 /// Answers one [FakeZfaProcessManager] call.
@@ -92,6 +93,7 @@ final class FakeZfaProcessManager implements ZfaProcessManager {
     Map<String, String>? environment,
     bool includeParentEnvironment = true,
     bool runInShell = false,
+    Duration? timeout,
   }) async {
     invocations.add((
       executable: executable,
@@ -102,6 +104,7 @@ final class FakeZfaProcessManager implements ZfaProcessManager {
           : Map<String, String>.unmodifiable(environment),
       includeParentEnvironment: includeParentEnvironment,
       runInShell: runInShell,
+      timeout: timeout,
     ));
     final handler = onRun;
     if (handler == null) {
@@ -128,6 +131,7 @@ final class FakeZfaProcessManager implements ZfaProcessManager {
           : Map<String, String>.unmodifiable(environment),
       includeParentEnvironment: includeParentEnvironment,
       runInShell: runInShell,
+      timeout: null,
     ));
     final handler = onRunSync ?? onRun;
     if (handler == null) {
@@ -159,6 +163,7 @@ final class FakeZfaProcessManager implements ZfaProcessManager {
           : Map<String, String>.unmodifiable(environment),
       includeParentEnvironment: includeParentEnvironment,
       runInShell: runInShell,
+      timeout: null,
     ));
     final handler = onStart;
     if (handler == null) {

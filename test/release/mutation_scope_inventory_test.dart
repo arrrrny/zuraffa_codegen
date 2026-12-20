@@ -130,7 +130,11 @@ Set<String> resolveManifestEntry(String entry, Iterable<String> candidates) {
 /// library is already exempt under #184 and the sweep grades none of it.
 /// Entry count 74 -> 75 (the 77 above was lowered to 74 by ratchet
 /// promotions since), the same survivor backlog.
-const int mutationBacklogBudget = 75;
+///
+/// Then back to 72 by the mutation ratchet (this PR, `mutation-ratchet/auto`):
+/// three files were promoted from `mutation-scope-exempt.txt` into
+/// `mutation-scope.xml`, so entry count 75 -> 72.
+const int mutationBacklogBudget = 72;
 
 /// Scoped `lib/src/cli/**` files that carry no mutable body: export barrels.
 ///

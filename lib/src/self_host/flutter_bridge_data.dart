@@ -97,9 +97,68 @@ _subscribe();
             body: Code('''
 super.didUpdateWidget(oldWidget);
 if (!identical(oldWidget.adapter, widget.adapter) ||
-    !identical(oldWidget.where, widget.where)) {
+    !_sameWhere(oldWidget.where, widget.where)) {
   _subscribe();
 }
+'''),
+          ),
+          _method(
+            '_sameWhere',
+            returns: refer('bool'),
+            required: [
+              _param('a', _nullable(_zfa('ZorphyFilter', [tRef]))),
+              _param('b', _nullable(_zfa('ZorphyFilter', [tRef]))),
+            ],
+            body: Code('''
+if (identical(a, b)) {
+  return true;
+}
+if (a == null || b == null) {
+  return false;
+}
+return _wireEquals(a.toWire(), b.toWire());
+'''),
+          ),
+          _method(
+            '_wireEquals',
+            returns: refer('bool'),
+            required: [
+              _param('a', _nullable(refer('Object'))),
+              _param('b', _nullable(refer('Object'))),
+            ],
+            body: Code('''
+if (identical(a, b)) {
+  return true;
+}
+if (a is Map<Object?, Object?> && b is Map<Object?, Object?>) {
+  if (a.length != b.length) {
+    return false;
+  }
+  for (final key in a.keys) {
+    if (!b.containsKey(key) || !_wireEquals(a[key], b[key])) {
+      return false;
+    }
+  }
+  return true;
+}
+if (a is List<Object?> && b is List<Object?>) {
+  if (a.length != b.length) {
+    return false;
+  }
+  for (var index = 0; index < a.length; index++) {
+    if (!_wireEquals(a[index], b[index])) {
+      return false;
+    }
+  }
+  return true;
+}
+if (a is Set<Object?> && b is Set<Object?>) {
+  if (a.length != b.length) {
+    return false;
+  }
+  return a.every(b.contains);
+}
+return a == b;
 '''),
           ),
           _method(
@@ -208,7 +267,9 @@ Library _taskProgressBuilder() {
             refer('int'),
             Code(
               'return records.where((record) => '
-              '(record.nextAttemptAtMillis ?? 0) <= nowMillis).length;',
+              'record.status == ZfaTaskStatus.waiting && '
+              'record.nextAttemptAtMillis != null && '
+              'record.nextAttemptAtMillis! <= nowMillis).length;',
             ),
           ),
           _getter(
@@ -277,6 +338,12 @@ Library _taskProgressBuilder() {
             finalField: false,
           ),
           _field(
+            '_generation',
+            refer('int'),
+            assignment: Code('0'),
+            finalField: false,
+          ),
+          _field(
             '_slice',
             slice,
             assignment: Code('const AsyncSliceLoading()'),
@@ -290,6 +357,7 @@ Library _taskProgressBuilder() {
             override: true,
             body: Code('''
 super.initState();
+assert(widget.interval > Duration.zero, 'interval must be greater than zero');
 _refresh();
 _timer = Timer.periodic(widget.interval, (_) => _refresh());
 '''),
@@ -301,11 +369,13 @@ _timer = Timer.periodic(widget.interval, (_) => _refresh());
             required: [_param('oldWidget', widgetType)],
             body: Code('''
 super.didUpdateWidget(oldWidget);
+assert(widget.interval > Duration.zero, 'interval must be greater than zero');
 if (identical(oldWidget.storage, widget.storage) &&
     identical(oldWidget.clock, widget.clock) &&
     oldWidget.interval == widget.interval) {
   return;
 }
+_generation++;
 _timer?.cancel();
 _timer = Timer.periodic(widget.interval, (_) => _refresh());
 _refresh();
@@ -318,6 +388,7 @@ _refresh();
             body: Code('''
 _timer?.cancel();
 _timer = null;
+_generation++;
 super.dispose();
 '''),
           ),
@@ -331,9 +402,10 @@ if (_refreshing) {
   return;
 }
 _refreshing = true;
+final generation = _generation;
 try {
   final records = await widget.storage.listIncompleteTasks();
-  if (!mounted) {
+  if (!mounted || generation != _generation) {
     return;
   }
   setState(() {
@@ -346,7 +418,7 @@ try {
     );
   });
 } on Object catch (error, stack) {
-  if (!mounted) {
+  if (!mounted || generation != _generation) {
     return;
   }
   setState(() {

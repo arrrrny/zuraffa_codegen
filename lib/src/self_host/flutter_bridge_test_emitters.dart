@@ -20,7 +20,8 @@ Library flutterBridgeTestLibrary(WidgetBridgeDescriptor bridge) {
       Directive.import('package:flutter_test/flutter_test.dart'),
       if (_bridgeTestUsesWidgets(widget))
         Directive.import('package:flutter/widgets.dart'),
-      if (widget == 'ZuraffaAppRunner') Directive.import(_dartAsync),
+      if (widget == 'ZuraffaAppRunner' || widget == 'ZfaReactionListener')
+        Directive.import(_dartAsync),
       Directive.import('package:zuraffa_flutter/zuraffa_flutter.dart'),
     ],
     [
@@ -50,6 +51,7 @@ bool _bridgeTestUsesWidgets(String widget) => const {
   'ZfaMarketScope',
   'ZfaConnectivityBanner',
   'ZfaComputeBuilder',
+  'ZfaReactionListener',
 }.contains(widget);
 
 /// The mount test for [widget], or an empty string when it has none.
@@ -272,6 +274,111 @@ testWidgets('ZfaConnectivityBanner follows the link state', (tester) async {
   service.update(ZfaConnectivityState.wifi);
   await tester.pump();
   expect(find.text('Offline'), findsNothing);
+});
+''',
+  'ZfaReactionListener' =>
+    '''
+testWidgets('ZfaReactionListener does not call onRun after unmount', (
+  tester,
+) async {
+  final gate = Completer<Result<Object?, AppFailure>>();
+  final intents = ZfaSignal<Object?>(Object(), 'intent');
+  var onRunCalls = 0;
+  await tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: ZfaReactionListener(
+        bus: ZfaReactionBus(),
+        intents: intents,
+        handler: (intent, context) => gate.future,
+        onRun: (result) => onRunCalls++,
+        child: const SizedBox.shrink(),
+      ),
+    ),
+  );
+  await tester.pumpWidget(const SizedBox.shrink());
+  gate.complete(const Ok<Object?, AppFailure>(null));
+  await tester.pump();
+  expect(onRunCalls, 0);
+});
+
+testWidgets('ZfaReactionListener reports async errors', (tester) async {
+  final intents = ZfaSignal<Object?>(Object(), 'intent');
+  await tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: ZfaReactionListener(
+        bus: ZfaReactionBus(),
+        intents: intents,
+        handler: (intent, context) async =>
+            const Ok<Object?, AppFailure>(null),
+        onRun: (result) => throw StateError('onRun failed'),
+        child: const SizedBox.shrink(),
+      ),
+    ),
+  );
+  await tester.pump();
+  expect(tester.takeException(), isStateError);
+});
+
+testWidgets('ZfaReactionListener does not refire an unchanged intent', (
+  tester,
+) async {
+  var runs = 0;
+  final bus = ZfaReactionBus();
+  final intents = ZfaSignal<Object?>(Object(), 'intent');
+  Widget app() => Directionality(
+    textDirection: TextDirection.ltr,
+    child: ZfaReactionListener(
+      bus: bus,
+      intents: intents,
+      handler: (intent, context) async {
+        runs++;
+        return const Ok<Object?, AppFailure>(null);
+      },
+      child: const SizedBox.shrink(),
+    ),
+  );
+  await tester.pumpWidget(app());
+  await tester.pump();
+  expect(runs, 1);
+  await tester.pumpWidget(app());
+  await tester.pump();
+  expect(runs, 1);
+});
+
+testWidgets('ZfaReactionListener uses an updated context', (tester) async {
+  ZfaContext? seen;
+  var runs = 0;
+  final bus = ZfaReactionBus();
+  final intents = ZfaSignal<Object?>(Object(), 'first');
+  Widget app(ZfaContext context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: ZfaReactionListener(
+      bus: bus,
+      intents: intents,
+      context: context,
+      handler: (intent, runContext) async {
+        seen = runContext;
+        runs++;
+        return const Ok<Object?, AppFailure>(null);
+      },
+      child: const SizedBox.shrink(),
+    ),
+  );
+  final first = ZfaContext.root();
+  final second = ZfaContext.root();
+  await tester.pumpWidget(app(first));
+  await tester.pump();
+  expect(seen, same(first));
+  expect(runs, 1);
+  await tester.pumpWidget(app(second));
+  await tester.pump();
+  expect(runs, 1, reason: 'a context-only rebuild must not refire the intent');
+  intents.value = 'second';
+  await tester.pump();
+  expect(seen, same(second));
+  expect(runs, 2);
 });
 ''',
   _ => '',

@@ -2,8 +2,11 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/cli/process_manager.dart';
 import 'package:zuraffa_codegen/src/core/errors/zfa_misuse_error.dart';
 import 'package:zuraffa_codegen/tdd_verify.dart';
+
+import 'support/fake_zfa_process_manager.dart';
 
 /// Golden test: the auditor is deterministic — same fixture in, byte-identical
 /// `verification.md` out. The fixture is copied into a temp workspace with no
@@ -85,6 +88,182 @@ void main() {
     expect(dartTestAsserts('void main() { expect(1, 1); }'), isTrue);
     expect(dartTestAsserts("void main() { print('expect'); }"), isFalse);
     expect(dartTestAsserts('void main() { assert(true); }'), isTrue);
+  });
+
+  test('dartTestAsserts credits assertions, never a bare test wrapper', () {
+    expect(dartTestAsserts("void main() { test('empty', () {}); }"), isFalse);
+    expect(
+      dartTestAsserts("void main() { testWidgets('empty', (t) async {}); }"),
+      isFalse,
+    );
+    expect(
+      dartTestAsserts("void main() { test('x', () { expect(1, 1); }); }"),
+      isTrue,
+    );
+    expect(
+      dartTestAsserts(
+        "void main() { test('x', () async { await expectLater(1, 1); }); }",
+      ),
+      isTrue,
+    );
+    expect(
+      dartTestAsserts("void main() { test('x', () { fail('boom'); }); }"),
+      isTrue,
+    );
+  });
+
+  test('a quoted {files} expansion stays one mutation argument', () {
+    final fake = FakeZfaProcessManager(
+      onRun: (executable, arguments, workingDirectory) {
+        if (executable == 'git') {
+          if (arguments.first == 'log' && arguments.contains('--name-status')) {
+            return const ZfaProcessResult(
+              exitCode: 0,
+              stdout: 'M\tlib/a.dart\nM\tlib/b.dart\n',
+            );
+          }
+          if (arguments.first == 'log') {
+            return const ZfaProcessResult(
+              exitCode: 0,
+              stdout: 'abc1234\nabc1233\n',
+            );
+          }
+        }
+        return const ZfaProcessResult(exitCode: 0);
+      },
+    );
+
+    runAudit(
+      repoRoot: ws.path,
+      featureDir: featureDir,
+      modifiers: (quick: false, deep: false, branch: false, noTasks: false),
+      verifiedAtOverride: 'deadbeef',
+      writeReport: false,
+      writeTasks: false,
+      processManager: fake,
+    );
+
+    expect(
+      fake.commands,
+      contains(
+        equals([
+          'dart',
+          'run',
+          'mutation_test',
+          '--mutate',
+          'lib/a.dart lib/b.dart',
+        ]),
+      ),
+    );
+  });
+
+  test('a zero-mutant sweep records no phantom surviving mutant', () {
+    final fake = _mutationFake(
+      'mutants: 0 (0 killed, 0 excluded by proof, 0 survived)\n'
+      'mutation_gate: pass\n',
+    );
+
+    final r = runAudit(
+      repoRoot: ws.path,
+      featureDir: featureDir,
+      modifiers: (quick: false, deep: false, branch: false, noTasks: false),
+      verifiedAtOverride: 'deadbeef',
+      writeReport: true,
+      writeTasks: false,
+      processManager: fake,
+    );
+
+    expect(r.mutants, isEmpty);
+    expect(
+      r.findings.where((f) => f.text.startsWith('surviving mutant')),
+      isEmpty,
+    );
+    final report = File(p.join(featureDir, 'tdd/verification.md'))
+        .readAsStringSync();
+    expect(report, contains('mutants_survived: 0'));
+    expect(report, isNot(contains('Survived: Yes')));
+    expect(report, isNot(contains('surviving mutant')));
+  });
+
+  test('a summary with survivors keeps the per-mutant rows, never the '
+      'summary line', () {
+    final fake = _mutationFake(
+      'mutants: 2 (1 killed, 0 excluded by proof, 1 survived)\n'
+      'survivor  lib/a.dart: 1\n'
+      'survived  lib/a.dart:10:5 [BinaryOperator] replaced >= with >\n'
+      'mutation_gate: FAIL\n',
+    );
+
+    final r = runAudit(
+      repoRoot: ws.path,
+      featureDir: featureDir,
+      modifiers: (quick: false, deep: false, branch: false, noTasks: false),
+      verifiedAtOverride: 'deadbeef',
+      writeReport: true,
+      writeTasks: false,
+      processManager: fake,
+    );
+
+    expect(r.mutants, hasLength(1));
+    expect(r.mutants.single.mutant, contains('replaced >= with >'));
+    expect(r.mutants.single.mutant, isNot(contains('mutants: 2')));
+    expect(r.mutants.single.survived, isTrue);
+    final report = File(p.join(featureDir, 'tdd/verification.md'))
+        .readAsStringSync();
+    expect(report, contains('mutants_survived: 1'));
+    expect(report, contains('surviving mutant: survived  lib/a.dart:10:5'));
+    expect(report, isNot(contains('| mutants: 2')));
+  });
+
+  test('a tally-only sweep with survivors keeps a row derived from the '
+      'tally', () {
+    final fake = _mutationFake(
+      'mutants: 2 (1 killed, 0 excluded by proof, 1 survived)\n'
+      'mutation_gate: FAIL\n',
+    );
+
+    final r = runAudit(
+      repoRoot: ws.path,
+      featureDir: featureDir,
+      modifiers: (quick: false, deep: false, branch: false, noTasks: false),
+      verifiedAtOverride: 'deadbeef',
+      writeReport: true,
+      writeTasks: false,
+      processManager: fake,
+    );
+
+    expect(r.mutationMeasured, isTrue);
+    expect(r.mutants, hasLength(1));
+    expect(r.mutants.single.mutant, contains('1 survived mutant(s)'));
+    expect(r.mutants.single.survived, isTrue);
+    expect(
+      r.findings.where((f) => f.text.startsWith('surviving mutant')),
+      isNotEmpty,
+    );
+    final report = File(p.join(featureDir, 'tdd/verification.md'))
+        .readAsStringSync();
+    expect(report, contains('mutants_survived: 1'));
+  });
+
+  test('the tally is filtered whichever order its counts are printed in', () {
+    final fake = _mutationFake(
+      'mutants: 2 (1 survived, 1 killed)\n'
+      'survived  lib/a.dart:10:5 [BinaryOperator] replaced >= with >\n',
+    );
+
+    final r = runAudit(
+      repoRoot: ws.path,
+      featureDir: featureDir,
+      modifiers: (quick: false, deep: false, branch: false, noTasks: false),
+      verifiedAtOverride: 'deadbeef',
+      writeReport: false,
+      writeTasks: false,
+      processManager: fake,
+    );
+
+    expect(r.mutants, hasLength(1));
+    expect(r.mutants.single.mutant, contains('replaced >= with >'));
+    expect(r.mutants.single.mutant, isNot(contains('mutants: 2')));
   });
 
   test('dartTestAsserts treats a non-Dart artifact as evidence-less, never '
@@ -709,3 +888,26 @@ void _write(Directory repo, String path, String body) {
     ..parent.createSync(recursive: true)
     ..writeAsStringSync(body);
 }
+
+/// A process manager whose git calls report one touched source file and whose
+/// mutation command answers [output], so a test can pin how a sweep summary is
+/// parsed.
+FakeZfaProcessManager _mutationFake(String output) => FakeZfaProcessManager(
+  onRun: (executable, arguments, workingDirectory) {
+    if (executable == 'git') {
+      if (arguments.first == 'log' && arguments.contains('--name-status')) {
+        return const ZfaProcessResult(exitCode: 0, stdout: 'M\tlib/a.dart\n');
+      }
+      if (arguments.first == 'log') {
+        return const ZfaProcessResult(
+          exitCode: 0,
+          stdout: 'abc1234\nabc1233\n',
+        );
+      }
+    }
+    if (executable == 'dart') {
+      return ZfaProcessResult(exitCode: 0, stdout: output);
+    }
+    return const ZfaProcessResult(exitCode: 0);
+  },
+);

@@ -18,45 +18,15 @@ extension SyncHttpJsonEmitters on SyncFactory {
         Directive.import('dart:async'),
         Directive.import('dart:convert'),
         Directive.import('package:http/http.dart', as: 'http'),
+        // The default clock is the capability axis' provider: a private
+        // `ClockService` implementation declared here was a ZFA002 finding
+        // on the generated facade (arrrrny/zuraffa_codegen#1179).
+        Directive.import('../data/providers/system_clock_provider.dart'),
         durableImport(),
         runtimeImport(),
         annotationImport(),
       ])
-      ..body.addAll([
-        httpJsonClass(),
-        // The default clock: the transport always reads time through
-        // ClockService, so a test injects a virtual clock instead.
-        Class(
-          (b) => b
-            ..name = '_SystemClock'
-            ..modifier = ClassModifier.final$
-            ..implements.add(refer('ClockService'))
-            ..constructors.add(Constructor((c) => c..constant = true))
-            ..methods.addAll([
-              Method(
-                (m) => m
-                  ..name = 'now'
-                  ..returns = refer('DateTime')
-                  ..annotations.add(refer('override'))
-                  ..body = const Code('return DateTime.now();'),
-              ),
-              Method(
-                (m) => m
-                  ..name = 'sleep'
-                  ..returns = refer('Future<void>')
-                  ..annotations.add(refer('override'))
-                  ..requiredParameters.add(
-                    Parameter(
-                      (p) => p
-                        ..name = 'duration'
-                        ..type = refer('Duration'),
-                    ),
-                  )
-                  ..body = const Code('return Future<void>.delayed(duration);'),
-              ),
-            ]),
-        ),
-      ]),
+      ..body.addAll([httpJsonClass()]),
   );
 
   /// `HttpJsonSyncTransport<T, K>` — REST sync against a JSON endpoint.
@@ -173,7 +143,7 @@ extension SyncHttpJsonEmitters on SyncFactory {
               Code('_client = client ?? http.Client()'),
               Code('_headers = Map<String, String>.unmodifiable(headers)'),
               Code('_timeout = timeout'),
-              Code('_clock = clock ?? const _SystemClock()'),
+              Code('_clock = clock ?? const SystemClockProvider()'),
               Code('_authorize = authorize'),
               Code('_encodeKey = encodeKey'),
               Code('_encodePatch = encodePatch'),
@@ -242,6 +212,46 @@ extension SyncHttpJsonEmitters on SyncFactory {
             ..modifier = FieldModifier.final$
             ..type = refer('ZorphyPatch<T> Function(Object? json)'),
         ),
+        // Compiled once: a per-call RegExp pays the pattern compile on
+        // every Retry-After parse.
+        Field(
+          (f) => f
+            ..name = '_httpDatePattern'
+            ..static = true
+            ..modifier = FieldModifier.final$
+            ..type = refer('RegExp')
+            ..assignment = const Code(
+              'RegExp(\n'
+              "  r'^[A-Za-z]{3},\\s*(\\d{1,2})\\s+([A-Za-z]{3})\\s+(\\d{4})\\s+'\n"
+              "  r'(\\d{2}):(\\d{2}):(\\d{2})\\s+GMT\$',\n"
+              ')',
+            ),
+        ),
+        // The header names that never carry a credential. Every OTHER
+        // name is treated as one: a denylist of credential names can
+        // never be complete (`X-Token`, `Private-Token`, `X-Goog-Api-Key`,
+        // …), and refusing a cleartext request or disabling redirects on
+        // a benign header is far cheaper than replaying a secret to
+        // another origin.
+        Field(
+          (f) => f
+            ..name = '_benignHeaders'
+            ..static = true
+            ..modifier = FieldModifier.constant
+            ..type = refer('Set<String>')
+            ..assignment = const Code(
+              '<String>{\n'
+              "  'accept',\n"
+              "  'accept-encoding',\n"
+              "  'accept-language',\n"
+              "  'cache-control',\n"
+              "  'content-type',\n"
+              "  'idempotency-key',\n"
+              "  'user-agent',\n"
+              "  'x-request-id',\n"
+              '}',
+            ),
+        ),
       ])
       ..methods.addAll([
         Method(
@@ -262,9 +272,9 @@ extension SyncHttpJsonEmitters on SyncFactory {
               'final target = cursor == null\n'
               '    ? _endpoint\n'
               '    : _endpoint.replace(\n'
-              '        queryParameters: <String, String>{\n'
-              '          ..._endpoint.queryParameters,\n'
-              '          \'cursor\': cursor,\n'
+              '        queryParameters: <String, Object>{\n'
+              '          ..._endpoint.queryParametersAll,\n'
+              '          \'cursor\': <String>[cursor],\n'
               '        },\n'
               '      );\n'
               'final http.Response response;\n'
@@ -363,6 +373,15 @@ extension SyncHttpJsonEmitters on SyncFactory {
               '      ),\n'
               '    );\n'
               '  }\n'
+              '  if (patches.containsKey(decodedKey)) {\n'
+              '    return Err<ZfaSyncPull<T, K>, AppFailure>(\n'
+              '      AppFailure.boundaryViolation(\n'
+              '        message: \'sync pull entry repeats a key\',\n'
+              '        violations: const <FieldViolation>[],\n'
+              '        code: \'sync.pull.duplicate\',\n'
+              '      ),\n'
+              '    );\n'
+              '  }\n'
               '  patches[decodedKey] = patch;\n'
               '}\n'
               'return Ok<ZfaSyncPull<T, K>, AppFailure>(\n'
@@ -393,13 +412,34 @@ extension SyncHttpJsonEmitters on SyncFactory {
               ),
             )
             ..body = Code(
-              'final body = <Map<String, Object?>>[\n'
-              '  for (final entry in patches.entries)\n'
-              '    <String, Object?>{\n'
-              '      \'key\': _encodeKey(entry.key),\n'
-              '      \'patch\': _encodePatch(entry.value),\n'
-              '    },\n'
-              '];\n'
+              'final body = <Map<String, Object?>>[];\n'
+              'for (final entry in patches.entries) {\n'
+              '  final Object? encodedKey;\n'
+              '  try {\n'
+              '    encodedKey = _encodeKey(entry.key);\n'
+              '  } on Object catch (error) {\n'
+              '    return Err<void, AppFailure>(\n'
+              '      AppFailure.boundaryViolation(\n'
+              '        message: \'sync push key could not be encoded: \$error\',\n'
+              '        violations: const <FieldViolation>[],\n'
+              '        code: \'sync.push.key\',\n'
+              '      ),\n'
+              '    );\n'
+              '  }\n'
+              '  final Object? encodedPatch;\n'
+              '  try {\n'
+              '    encodedPatch = _encodePatch(entry.value);\n'
+              '  } on Object catch (error) {\n'
+              '    return Err<void, AppFailure>(\n'
+              '      AppFailure.boundaryViolation(\n'
+              '        message: \'sync push patch could not be encoded: \$error\',\n'
+              '        violations: const <FieldViolation>[],\n'
+              '        code: \'sync.push.patch\',\n'
+              '      ),\n'
+              '    );\n'
+              '  }\n'
+              '  body.add(<String, Object?>{\'key\': encodedKey, \'patch\': encodedPatch});\n'
+              '}\n'
               'final http.Response response;\n'
               'try {\n'
               '  response = await _send(\n'

@@ -6,6 +6,8 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:zuraffa_codegen/src/core/transaction/file_operation.dart';
+import 'package:zuraffa_codegen/src/self_host/capability_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/sync_factory.dart';
 
 import '../support/zuraffa_core_gate.dart';
@@ -304,7 +306,17 @@ void main() {
       // Kept on failure for post-mortem; deleted when the gate passed.
     });
 
-    for (final op in ops) {
+    // The HTTP-JSON transport's default clock is the capability axis'
+    // SystemClockProvider (#1179): the sync axis carries that provider, so
+    // the compiles-clean package must contain it too.
+    final packageFiles = <FileOperation>[
+      ...ops,
+      ...const CapabilityFactory().emit(
+        coreVersion: coreVersion,
+        providers: const <CapabilityProvider>[CapabilityProvider.systemClock],
+      ),
+    ];
+    for (final op in packageFiles) {
       final file = File('${temp.path}/${op.path}');
       await file.parent.create(recursive: true);
       await file.writeAsString(op.content!);
@@ -406,7 +418,12 @@ void main() {
 
       // A redirect is followed only when the request carries no credentials:
       // the default client copies configured headers onto the redirect target.
-      expect(source, contains('request.followRedirects = headers.isEmpty;'));
+      // A benign header is not a credential, and a URL userInfo is one.
+      expect(
+        source,
+        contains('request.followRedirects = !_carriesCredentials(headers);'),
+      );
+      expect(source, contains('_endpoint.userInfo.isNotEmpty'));
       // Credential-bearing requests to an http:// endpoint are rejected
       // before dispatch; unauthenticated HTTP stays allowed.
       expect(source, contains('_rejectCleartextCredentials(headers);'));
@@ -1419,6 +1436,213 @@ void main() {
       expect(client.requested, hasLength(1));
       await transport.close();
     });
+
+    test('an unknown header name counts as a credential', () async {
+      final cleartext = FakeClient();
+      final refused = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('http://example.test/'),
+        'sync',
+        client: cleartext,
+        headers: const <String, String>{'x-token': 'secret'},
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final pull = await refused.remotePatches();
+      expect(
+        (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure.code,
+        'sync.transport.cleartext',
+        reason: 'a denylist would let X-Token through',
+      );
+      expect(cleartext.requested, isEmpty);
+      await refused.close();
+
+      final secure = FakeClient();
+      final redirecting = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('https://example.test/'),
+        'sync',
+        client: secure,
+        headers: const <String, String>{'x-token': 'secret'},
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      await redirecting.remotePatches();
+      expect(
+        secure.followedRedirects,
+        <bool>[false],
+        reason: 'an unknown header must disable redirects',
+      );
+      await redirecting.close();
+    });
+
+    test('a benign header keeps cleartext allowed and redirects on', () async {
+      final cleartext = FakeClient();
+      final transport = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('http://example.test/'),
+        'sync',
+        client: cleartext,
+        headers: const <String, String>{'Accept': 'application/json'},
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final pull = await transport.remotePatches();
+      expect(
+        pull is Ok<ZfaSyncPull<Doc, String>, AppFailure>,
+        isTrue,
+        reason: 'a benign header is not a credential, in any casing',
+      );
+      expect(cleartext.requested, hasLength(1));
+      expect(cleartext.followedRedirects, <bool>[true]);
+      await transport.close();
+    });
+
+    test('an empty-valued header carries no credential', () async {
+      final client = FakeClient();
+      final transport = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('http://example.test/'),
+        'sync',
+        client: client,
+        headers: const <String, String>{'authorization': ''},
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final pull = await transport.remotePatches();
+      expect(pull is Ok<ZfaSyncPull<Doc, String>, AppFailure>, isTrue);
+      await transport.close();
+    });
+
+    test('a repeated pull key is a boundary failure', () async {
+      final client = FakeClient(
+        onGet: () async => http.Response(
+          jsonEncode(<String, Object?>{
+            'entries': <Object?>[
+              <String, Object?>{
+                'key': 'doc-1',
+                'patch': <String, Object?>{'title': 'first'},
+              },
+              <String, Object?>{
+                'key': 'doc-1',
+                'patch': <String, Object?>{'title': 'second'},
+              },
+            ],
+          }),
+          200,
+        ),
+      );
+      final transport = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('https://example.test/'),
+        'sync',
+        client: client,
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final pull = await transport.remotePatches();
+      expect(
+        (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure.code,
+        'sync.pull.duplicate',
+        reason: 'a repeated key must not silently overwrite the first patch',
+      );
+      await transport.close();
+    });
+
+    test('an impossible HTTP-date is dropped, never rolled over', () async {
+      for (final value in <String>[
+        'Wed, 31 Feb 2026 10:00:00 GMT',
+        'Wed, 21 Oct 2015 25:00:00 GMT',
+      ]) {
+        final client = FakeClient(
+          onGet: () async => http.Response(
+            'slow down',
+            429,
+            headers: <String, String>{'retry-after': value},
+          ),
+        );
+        final transport = HttpJsonSyncTransport<Doc, String>(
+          Uri.parse('https://example.test/'),
+          'sync',
+          client: client,
+          encodeKey: (key) => key,
+          encodePatch: (patch) => patch.toWire(),
+          decodePatch: (json) =>
+              DocPatch(Map<String, Object?>.from(json as Map)),
+        );
+        final pull = await transport.remotePatches();
+        final failure =
+            (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure;
+        expect(
+          (failure as RateLimitFailure).retryAfter,
+          isNull,
+          reason: '$value is not a date the header meant',
+        );
+        await transport.close();
+      }
+    });
+
+    test('the cursor merge keeps repeated query parameters', () async {
+      final client = FakeClient();
+      final transport = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('https://example.test/api/'),
+        'sync?tag=a&tag=b',
+        client: client,
+        encodeKey: (key) => key,
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      await transport.remotePatches(cursor: 'c1');
+      final query = client.requested.single.queryParametersAll;
+      expect(query['tag'], <String>['a', 'b']);
+      expect(query['cursor'], <String>['c1']);
+      await transport.close();
+    });
+
+    test('a throwing push encoder is a typed failure, not a throw', () async {
+      final client = FakeClient();
+      final keyThrows = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('https://example.test/'),
+        'sync',
+        client: client,
+        encodeKey: (key) => throw StateError('bad key'),
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final keyOutcome = await keyThrows.push(<String, ZorphyPatch<Doc>>{
+        'doc-1': const DocPatch(<String, Object?>{'title': 'mine'}),
+      }, idempotencyKey: 'k1');
+      expect(
+        (keyOutcome as Err<void, AppFailure>).failure.code,
+        'sync.push.key',
+      );
+      await keyThrows.close();
+
+      final patchThrows = HttpJsonSyncTransport<Doc, String>(
+        Uri.parse('https://example.test/'),
+        'sync',
+        client: client,
+        encodeKey: (key) => key,
+        encodePatch: (patch) => throw StateError('bad patch'),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final patchOutcome = await patchThrows.push(<String, ZorphyPatch<Doc>>{
+        'doc-1': const DocPatch(<String, Object?>{'title': 'mine'}),
+      }, idempotencyKey: 'k1');
+      expect(
+        (patchOutcome as Err<void, AppFailure>).failure.code,
+        'sync.push.patch',
+      );
+      await patchThrows.close();
+    });
   });
 
   group('GraphQLSyncTransport', () {
@@ -1617,6 +1841,65 @@ void main() {
           reason: 'a thrown decodePatch must not escape remotePatches');
       expect(
         (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure.code,
+        'sync.graphql.patch',
+      );
+    });
+
+    test('a repeated syncPull key is a boundary failure', () async {
+      final transport = GraphQLSyncTransport<Doc, String>(
+        (document, variables) async => <String, Object?>{
+          'syncPull': <String, Object?>{
+            'entries': <Object?>[
+              <String, Object?>{
+                'key': 'doc-1',
+                'patch': <String, Object?>{'title': 'first'},
+              },
+              <String, Object?>{
+                'key': 'doc-1',
+                'patch': <String, Object?>{'title': 'second'},
+              },
+            ],
+          },
+        },
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final pull = await transport.remotePatches();
+      expect(
+        (pull as Err<ZfaSyncPull<Doc, String>, AppFailure>).failure.code,
+        'sync.graphql.duplicate',
+        reason: 'a repeated key must not silently overwrite the first patch',
+      );
+    });
+
+    test('a throwing push encoder is a typed failure, not a throw', () async {
+      final keyThrows = GraphQLSyncTransport<Doc, String>(
+        (document, variables) async => <String, Object?>{'syncPush': true},
+        encodeKey: (key) => throw StateError('bad key'),
+        encodePatch: (patch) => patch.toWire(),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final keyOutcome = await keyThrows.push(<String, ZorphyPatch<Doc>>{
+        'doc-1': const DocPatch(<String, Object?>{'title': 'mine'}),
+      }, idempotencyKey: 'k1');
+      expect(
+        (keyOutcome as Err<void, AppFailure>).failure.code,
+        'sync.graphql.key',
+      );
+
+      final patchThrows = GraphQLSyncTransport<Doc, String>(
+        (document, variables) async => <String, Object?>{'syncPush': true},
+        encodePatch: (patch) => throw StateError('bad patch'),
+        decodePatch: (json) =>
+            DocPatch(Map<String, Object?>.from(json as Map)),
+      );
+      final patchOutcome = await patchThrows.push(<String, ZorphyPatch<Doc>>{
+        'doc-1': const DocPatch(<String, Object?>{'title': 'mine'}),
+      }, idempotencyKey: 'k1');
+      expect(
+        (patchOutcome as Err<void, AppFailure>).failure.code,
         'sync.graphql.patch',
       );
     });

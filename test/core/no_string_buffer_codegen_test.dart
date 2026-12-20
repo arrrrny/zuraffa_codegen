@@ -23,12 +23,9 @@ import '../support/file_matchers.dart';
 /// Because the walk reads the AST, prose that merely documents the rule
 /// (comments, doc comments) is never mistaken for a usage.
 ///
-/// **The one documented exemption** is `lib/tdd_verify.dart`: it is the
-/// hand-written developer tool that shells out to `dart test`/`dart analyze`
-/// and tokenizes a command line. It emits no Zuraffa code — it is the gate
-/// runner, not a generator — so its single `StringBuffer` (argv tokenizing) is
-/// out of the rule's scope by construction. Every other file under `lib/`
-/// and `bin/` is held to the rule.
+/// **No exemption.** Every file under `lib/` and `bin/` is held to the rule,
+/// the hand-written gate runner `lib/tdd_verify.dart` included: it tokenizes a
+/// command line with plain lists, never a `StringBuffer` (zuraffa_codegen#1192).
 void main() {
   test('CodeBuilderFactory.emit never produces a StringBuffer', () {
     final classSpec = CodeBuilderFactory.buildClass(
@@ -68,7 +65,6 @@ void main() {
       if (!root.existsSync()) continue;
       for (final entity in root.listSync(recursive: true)) {
         if (entity is! File || !entity.path.endsWith('.dart')) continue;
-        if (_isExempt(entity.path)) continue;
         offenders.addAll(_stringBufferOffenders(entity));
       }
     }
@@ -168,12 +164,6 @@ class Documented {
     );
   });
 }
-
-/// Paths exempt from the rule, documented above: the gate runner itself.
-const _exemptPaths = <String>{'lib/tdd_verify.dart'};
-
-bool _isExempt(String path) =>
-    _exemptPaths.contains(path.replaceAll('\\', '/'));
 
 List<String> _stringBufferOffenders(File file) {
   final offenders = <String>[];

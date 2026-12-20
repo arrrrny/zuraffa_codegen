@@ -77,6 +77,16 @@ String? _profileMutation(String profile) {
   return m?.group(1)?.trim();
 }
 
+/// The aggregate tally a sweep prints, e.g.
+/// `mutants: 3 (2 killed, 0 excluded by proof, 1 survived)`. It summarizes
+/// mutant rows, so it is never a mutant itself. The counts may appear in
+/// either order (`1 survived, 1 killed`), so each is matched by lookahead
+/// instead of by position.
+final _mutationSummary = RegExp(
+  r'mutants?:\s*\d+\s*\((?=[^)]*\bkilled\b)(?=[^)]*\bsurvived\b)[^)]*\)',
+  caseSensitive: false,
+);
+
 /// Returns (rows, measured). A tool that yields no parseable score is unmeasured.
 (List<Mutant>, bool) _runMutation(
   String root,
@@ -98,13 +108,30 @@ String? _profileMutation(String profile) {
     final killed = RegExp(r'(\d+)\s+killed').firstMatch(out);
     final survived = RegExp(r'(\d+)\s+survived').firstMatch(out);
     if (killed == null && survived == null) return (const [], false);
+    final survivedCount = int.tryParse(survived?.group(1) ?? '');
+    // A sweep that measured zero mutants has no survivor: the aggregate
+    // summary line itself carries the word "survived".
+    if (survivedCount == 0) return (const [], true);
     final rows = <Mutant>[];
     for (final m in RegExp(
       r'^.*(?:survived|SURVIVED).*$',
       multiLine: true,
     ).allMatches(out)) {
+      final line = m.group(0)!.trim();
+      // The tally is a summary of mutant rows, never a mutant itself.
+      if (line.isEmpty || _mutationSummary.hasMatch(line)) continue;
       rows.add((
-        mutant: m.group(0)!.trim(),
+        mutant: line,
+        behavior: 'unmapped',
+        survived: true,
+        judgment: 'needs triage',
+      ));
+    }
+    // A tally-only output names survivors without any per-mutant line; keep
+    // one row derived from the tally so the survivor is never dropped.
+    if (rows.isEmpty && (survivedCount ?? 0) > 0) {
+      rows.add((
+        mutant: 'mutation summary reports $survivedCount survived mutant(s)',
         behavior: 'unmapped',
         survived: true,
         judgment: 'needs triage',
@@ -122,7 +149,7 @@ String? _profileMutation(String profile) {
 /// unterminated quote keeps the remainder as the final token.
 List<String> _tokenize(String command) {
   final args = <String>[];
-  final buf = StringBuffer();
+  final current = <String>[];
   var quote = '';
   var started = false;
   for (final ch in command.split('')) {
@@ -130,23 +157,23 @@ List<String> _tokenize(String command) {
       if (ch == quote) {
         quote = '';
       } else {
-        buf.write(ch);
+        current.add(ch);
       }
     } else if (ch == '"' || ch == "'") {
       quote = ch;
       started = true;
     } else if (ch == ' ' || ch == '\t' || ch == '\n') {
       if (started) {
-        args.add(buf.toString());
-        buf.clear();
+        args.add(current.join());
+        current.clear();
         started = false;
       }
     } else {
-      buf.write(ch);
+      current.add(ch);
       started = true;
     }
   }
-  if (started) args.add(buf.toString());
+  if (started) args.add(current.join());
   return args;
 }
 
@@ -158,12 +185,24 @@ bool _isSource(String path) =>
 // --- branch audit ------------------------------------------------------------
 
 /// Test-first classification for one changed `lib/` source on a branch.
+///
+/// Credits assertion evidence only: `expect` / `expectLater` / `fail` (and the
+/// mockito `verify` / `verifyNever`) calls, plus `assert` statements. A bare
+/// `test` / `testWidgets` wrapper is a scaffold, never an assertion, so an
+/// empty `test('does nothing', () {})` block cannot classify as proven.
 bool dartTestAsserts(String source) {
+  const assertionCalls = {
+    'expect',
+    'expectLater',
+    'fail',
+    'verify',
+    'verifyNever',
+  };
   final unit = parseString(content: source, throwIfDiagnostics: false).unit;
   var found = false;
   void walk(AstNode node) {
     if (node is MethodInvocation &&
-        ['expect', 'test', 'testWidgets'].contains(node.methodName.name)) {
+        assertionCalls.contains(node.methodName.name)) {
       found = true;
     }
     if (node is AssertStatement) found = true;

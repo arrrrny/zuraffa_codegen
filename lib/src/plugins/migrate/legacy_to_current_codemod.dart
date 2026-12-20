@@ -31,16 +31,16 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
 
 import '../../proof/boundary_hygiene_auditor.dart';
-import 'v7_to_v8_models.dart';
+import 'legacy_to_current_models.dart';
 
-export 'v7_to_v8_models.dart';
+export 'legacy_to_current_models.dart';
 
-part 'v7_to_v8_rewrites.dart';
-part 'v7_to_v8_codemod_runner.dart';
+part 'legacy_to_current_rewrites.dart';
+part 'legacy_to_current_codemod_runner.dart';
 
 /// The single-pass rewriting visitor.
-final class _V7ToV8Visitor extends RecursiveAstVisitor<void> {
-  _V7ToV8Visitor({
+final class _LegacyToCurrentVisitor extends RecursiveAstVisitor<void> {
+  _LegacyToCurrentVisitor({
     required this.path,
     required this.source,
     required this.lineInfo,
@@ -54,8 +54,9 @@ final class _V7ToV8Visitor extends RecursiveAstVisitor<void> {
   final Set<String> tokenReceivers;
   final int? zuraffaMajorVersion;
 
-  final List<V7ToV8Edit> _edits = <V7ToV8Edit>[];
-  final List<V7ToV8Diagnostic> diagnostics = <V7ToV8Diagnostic>[];
+  final List<LegacyToCurrentEdit> _edits = <LegacyToCurrentEdit>[];
+  final List<LegacyToCurrentDiagnostic> diagnostics =
+      <LegacyToCurrentDiagnostic>[];
 
   ImportDirective? _providerImport;
   ImportDirective? _getItImport;
@@ -68,8 +69,8 @@ final class _V7ToV8Visitor extends RecursiveAstVisitor<void> {
   int _importInsertOffset = 0;
 
   /// The edits plus the import bookkeeping computed after the traversal.
-  List<V7ToV8Edit> finalEdits() {
-    final edits = List<V7ToV8Edit>.of(_edits);
+  List<LegacyToCurrentEdit> finalEdits() {
+    final edits = List<LegacyToCurrentEdit>.of(_edits);
     final getItImport = _getItImport;
     if (getItImport != null && _getItSites > _getItMigrated) {
       _diagnose(
@@ -80,7 +81,7 @@ final class _V7ToV8Visitor extends RecursiveAstVisitor<void> {
     }
     if (getItImport != null && _getItSites == _getItMigrated) {
       edits.add(
-        V7ToV8Edit(
+        LegacyToCurrentEdit(
           offset: getItImport.offset,
           length: getItImport.length,
           replacement: '',
@@ -117,7 +118,7 @@ final class _V7ToV8Visitor extends RecursiveAstVisitor<void> {
         residualProviderSymbols.isEmpty) {
       final keep = _usesZfaScope && !_hasZfaFlutterImport;
       edits.add(
-        V7ToV8Edit(
+        LegacyToCurrentEdit(
           offset: providerImport.offset,
           length: providerImport.length,
           replacement: keep
@@ -131,7 +132,7 @@ final class _V7ToV8Visitor extends RecursiveAstVisitor<void> {
       );
     } else if (_usesZfaScope && !_hasZfaFlutterImport) {
       edits.add(
-        V7ToV8Edit(
+        LegacyToCurrentEdit(
           offset: _importInsertOffset,
           length: 0,
           replacement:
@@ -154,7 +155,7 @@ final class _V7ToV8Visitor extends RecursiveAstVisitor<void> {
   /// provider import alive. An unparseable result keeps it too — nothing can
   /// be proven gone from a file that does not parse.
   List<String> _residualProviderSymbols() {
-    final migrated = V7ToV8Codemod._apply(source, _edits);
+    final migrated = LegacyToCurrentCodemod._apply(source, _edits);
     final parsed = parseString(content: migrated, throwIfDiagnostics: false);
     if (parsed.errors.isNotEmpty) return const <String>['<unparseable source>'];
     final collector = _ProviderSymbolCollector();
@@ -165,7 +166,7 @@ final class _V7ToV8Visitor extends RecursiveAstVisitor<void> {
   void _diagnose(BoundaryRule rule, int offset, String message) {
     final location = lineInfo.getLocation(offset);
     diagnostics.add(
-      V7ToV8Diagnostic(
+      LegacyToCurrentDiagnostic(
         rule: rule,
         line: location.lineNumber,
         column: location.columnNumber,
@@ -198,7 +199,7 @@ final class _V7ToV8Visitor extends RecursiveAstVisitor<void> {
       _hasZfaFlutterImport = true;
     }
     if (uri != null) {
-      final rewritten = V7ToV8Codemod.importRewrites[uri];
+      final rewritten = LegacyToCurrentCodemod.importRewrites[uri];
       if (rewritten != null) {
         _rewrite(
           node.uri,

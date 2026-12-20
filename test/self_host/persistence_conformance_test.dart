@@ -621,6 +621,67 @@ void main() {
     );
   });
 
+  test('an unlistened watchQuery on a disposed adapter completes at once', () async {
+    final adapter = InMemoryStoreDataSource<Widget>(freshStore(), descriptor);
+    final stream = adapter.watchQuery(adapter.query());
+    await adapter.dispose();
+    expect(
+      await stream.toList(),
+      isEmpty,
+      reason: 'a disposed adapter serves an already-closed stream',
+    );
+  });
+
+  test('dispose drains a slow _persist instead of truncating it at 1s', () async {
+    final dir = Directory.systemTemp.createTempSync('zfa_slow_persist_');
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    final rows = BlockingRows(FileWalRows(directoryPath: dir.path));
+    final adapter = FileWalStoreDataSource<Widget>(
+      freshStore(),
+      descriptor,
+      rows: rows,
+    );
+    final upserting = adapter.upsert(widgetEntity(0));
+    await rows.putStarted.future;
+    var disposeReturned = false;
+    final disposing = adapter.dispose().whenComplete(() {
+      disposeReturned = true;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    expect(
+      disposeReturned,
+      isFalse,
+      reason:
+          'dispose returned while _persist() was still running: the 1s bound '
+          'truncated the mutation chain and discarded its only reference',
+    );
+    rows.releasePut.complete();
+    await disposing;
+    await upserting;
+    expect(rows.putCompleted, isTrue);
+  });
+
+  test('dispose reports an undrained chain instead of discarding it', () async {
+    final dir = Directory.systemTemp.createTempSync('zfa_dispose_report_');
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    final rows = BlockingRows(FileWalRows(directoryPath: dir.path));
+    final adapter = FileWalStoreDataSource<Widget>(
+      freshStore(),
+      descriptor,
+      rows: rows,
+      disposeTimeout: const Duration(milliseconds: 100),
+    );
+    final upserting = adapter.upsert(widgetEntity(0));
+    await rows.putStarted.future;
+    await expectLater(adapter.dispose(), throwsA(isA<TimeoutException>()));
+    rows.releasePut.complete();
+    await upserting;
+  });
+
   test('a stub adapter that answers Ok without writing fails the suite', () async {
     final failures = <({String description, Object error})>[];
     final pending = <Future<void>>[];
@@ -974,5 +1035,36 @@ final class FailingRows implements PersistentStoreRows {
     _signalLater();
     return _inner.erase(collection, key);
   }
+}
+
+/// A rows driver that holds every write until the test releases it, so a
+/// disposal racing an in-flight durable write is observable without a clock.
+final class BlockingRows implements PersistentStoreRows {
+  BlockingRows(this._inner);
+
+  final PersistentStoreRows _inner;
+  final Completer<void> putStarted = Completer<void>();
+  final Completer<void> releasePut = Completer<void>();
+  bool putCompleted = false;
+
+  @override
+  Future<List<Map<String, Object?>>> rows(String collection) =>
+      _inner.rows(collection);
+
+  @override
+  Future<void> put(
+    String collection,
+    Object key,
+    Map<String, Object?> row,
+  ) async {
+    if (!putStarted.isCompleted) putStarted.complete();
+    await releasePut.future;
+    await _inner.put(collection, key, row);
+    putCompleted = true;
+  }
+
+  @override
+  Future<bool> erase(String collection, Object key) =>
+      _inner.erase(collection, key);
 }
 ''';

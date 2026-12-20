@@ -30,6 +30,30 @@ Directory _materialize({FederatedPluginSpec spec = _spec}) {
   return root;
 }
 
+/// Writes the emitted workspace with its app-facing package at the audit
+/// root instead of `packages/<name>` — the fleet federated layout
+/// (`zuraffa_agent`: root package + platform family under `packages/`).
+Directory _materializeRootAppFacing() {
+  final root = _materialize();
+  final app = Directory(p.join(root.path, 'packages', 'share'));
+  for (final name in ['lib', 'test']) {
+    Directory(p.join(app.path, name)).renameSync(p.join(root.path, name));
+  }
+  File(p.join(app.path, 'api.txt')).renameSync(p.join(root.path, 'api.txt'));
+
+  final appPubspec = File(p.join(app.path, 'pubspec.yaml')).readAsStringSync();
+  final workspaceBlock = File(p.join(root.path, 'pubspec.yaml'))
+      .readAsLinesSync()
+      .skipWhile((line) => line != 'workspace:')
+      .takeWhile((line) => line == 'workspace:' || line.startsWith('  '))
+      .where((line) => line != '  - packages/share')
+      .join('\n');
+  File(p.join(root.path, 'pubspec.yaml'))
+      .writeAsStringSync('${appPubspec.trimRight()}\n$workspaceBlock\n');
+  app.deleteSync(recursive: true);
+  return root;
+}
+
 List<String> _findings(Directory root) => [
   for (final finding in FederatedPluginAudit(root: root.path).findings())
     '${finding.path}|${finding.message}',
@@ -79,6 +103,60 @@ void main() {
     test('a missing app-facing package is reported', () {
       final root = _materialize();
       File(p.join(root.path, 'packages', 'share', 'pubspec.yaml')).deleteSync();
+
+      _expectFinding(root, 'has no app-facing package named "share"');
+    });
+
+    test('an app-facing package at the audit root is clean', () {
+      expect(_findings(_materializeRootAppFacing()), isEmpty);
+    });
+
+    test('an unendorsed implementation at the audit root is reported', () {
+      final root = _materializeRootAppFacing();
+      _edit(
+        root,
+        'pubspec.yaml',
+        (source) =>
+            source.replaceFirst('        default_package: share_android\n', ''),
+      );
+
+      _expectFinding(root, 'endorses "nothing" instead of "share_android"');
+    });
+
+    test('a ZfaModule at the audit root without stop() is reported', () {
+      final root = _materializeRootAppFacing();
+      _edit(
+        root,
+        'lib/src/share_module.dart',
+        (_) =>
+            "import 'package:zuraffa_core/zuraffa_core.dart';\n\n"
+            'final class ShareModule extends ZfaModule {\n'
+            '  const ShareModule();\n\n'
+            "  @override\n  String get id => 'share';\n"
+            '}\n',
+      );
+
+      _expectFinding(root, 'does not override stop()');
+    });
+
+    test('a drifted audit-root version is reported', () {
+      final root = _materializeRootAppFacing();
+      _edit(
+        root,
+        'pubspec.yaml',
+        (source) => source.replaceFirst('version: 0.1.0', 'version: 0.2.0'),
+      );
+
+      _expectFinding(root, 'not in lockstep');
+    });
+
+    test('a root package not named after the plugin still reports', () {
+      final root = _materializeRootAppFacing();
+      _edit(
+        root,
+        'pubspec.yaml',
+        (source) => source.replaceFirst('name: share\n', 'name: share_agent\n'),
+      );
 
       _expectFinding(root, 'has no app-facing package named "share"');
     });

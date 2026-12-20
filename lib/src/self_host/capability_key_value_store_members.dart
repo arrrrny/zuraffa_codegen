@@ -110,6 +110,18 @@ extension CapabilityKeyValueStoreMembers on ClassBuilder {
         ),
         Field(
           (f) => f
+            ..name = '_tail'
+            ..type = refer('Future<void>')
+            ..assignment = Code('Future<void>.value()'),
+        ),
+        Field(
+          (f) => f
+            ..name = '_disposed'
+            ..type = refer('bool')
+            ..assignment = Code('false'),
+        ),
+        Field(
+          (f) => f
             ..name = '_maxWatchers'
             ..docs.add(
               '/// The watcher bound: beyond it the least-recently-watched\n'
@@ -157,7 +169,7 @@ extension CapabilityKeyValueStoreMembers on ClassBuilder {
               '  final values = await _values();\n'
               '  final value = values[key];\n'
               '  if ((_writes[key] ?? 0) == seen) {\n'
-              '    _watchers[key]?.value = value;\n'
+              '    _publish(key, value);\n'
               '  }\n'
               '  return Result<Object?, AppFailure>.ok(value);\n'
               '} on Object catch (error, stackTrace) {\n'
@@ -175,6 +187,17 @@ extension CapabilityKeyValueStoreMembers on ClassBuilder {
         ),
         capabilityMethod(
           'write',
+          'final result = _tail.then((_) => _write(key, value));\n'
+              '_tail = result.then<void>((_) {}, onError: (Object _) {});\n'
+              'return result;',
+          returnType: 'Future<Result<void, AppFailure>>',
+          params: [
+            (name: 'key', type: 'String'),
+            (name: 'value', type: 'Object?'),
+          ],
+        ),
+        capabilityMethod(
+          '_write',
           'try {\n'
               '  await put(collection, key, <String, Object?>{\n'
               "    'key': key,\n"
@@ -182,8 +205,10 @@ extension CapabilityKeyValueStoreMembers on ClassBuilder {
               '  });\n'
               '  _writes[key] = (_writes[key] ?? 0) + 1;\n'
               '  _revision++;\n'
-              '  _cache = null;\n'
-              '  _watchers[key]?.value = value;\n'
+              '  if (_cache != null) {\n'
+              '    _cache![key] = value;\n'
+              '  }\n'
+              '  _publish(key, value);\n'
               '  return Result<void, AppFailure>.ok(null);\n'
               '} on Object catch (error, stackTrace) {\n'
               '  return Result<void, AppFailure>.err(\n'
@@ -199,17 +224,23 @@ extension CapabilityKeyValueStoreMembers on ClassBuilder {
             (name: 'key', type: 'String'),
             (name: 'value', type: 'Object?'),
           ],
+          override: false,
           modifier: MethodModifier.async,
         ),
         capabilityMethod(
           'watch',
-          'final signal =\n'
-              '    _watchers.remove(key) ?? ZfaSignal<Object?>(this, null);\n'
+          'if (_disposed) {\n'
+              "  throw StateError('FileKeyValueStoreProvider has been disposed');\n"
+              '}\n'
+              'final existing = _watchers.remove(key);\n'
+              'final signal = existing ?? ZfaSignal<Object?>(this, _cache?[key]);\n'
               'while (_watchers.length >= _maxWatchers) {\n'
               '  _watchers.remove(_watchers.keys.first);\n'
               '}\n'
               '_watchers[key] = signal;\n'
-              'unawaited(_hydrate(key));\n'
+              'if (_cache == null || existing != null) {\n'
+              '  unawaited(_hydrate(key));\n'
+              '}\n'
               'return signal;',
           returnType: 'ZfaSignal<Object?>',
           params: [(name: 'key', type: 'String')],
@@ -226,6 +257,36 @@ extension CapabilityKeyValueStoreMembers on ClassBuilder {
             '/// Call it when another provider instance or process may have',
             '/// appended to the same collection.',
           ],
+        ),
+        capabilityMethod(
+          'dispose',
+          '_disposed = true;\n'
+              'for (final signal in _watchers.values) {\n'
+              '  signal.dispose();\n'
+              '}\n'
+              '_watchers.clear();',
+          returnType: 'void',
+          override: false,
+          docs: [
+            '/// Releases every retained watcher signal and clears the bound.',
+            '///',
+            '/// Later reads, writes and hydrations never touch a disposed',
+            '/// signal, and [watch] on a disposed provider throws a',
+            '/// [StateError].',
+          ],
+        ),
+        capabilityMethod(
+          '_publish',
+          'if (_disposed) {\n'
+              '  return;\n'
+              '}\n'
+              '_watchers[key]?.value = value;',
+          returnType: 'void',
+          params: [
+            (name: 'key', type: 'String'),
+            (name: 'value', type: 'Object?'),
+          ],
+          override: false,
         ),
         capabilityMethod(
           '_values',

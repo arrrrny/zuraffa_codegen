@@ -30,15 +30,62 @@ void main() {
         source,
         contains('final class ${factory.adapterClass(mechanism)}'),
       );
-      expect(source, contains('ZfaStoreAdapter<T>'));
-      if (mechanism != PersistenceMechanism.inMemory) {
+      if (mechanism == PersistenceMechanism.inMemory) {
+        expect(source, contains('ZfaStoreAdapter<T>'));
+      } else {
+        // Issue #1197: the durable body is emitted once in the shared base,
+        // and a mechanism file is a thin wrapper naming the backend.
+        expect(
+          source,
+          contains('extends PersistentStoreDataSource<T>'),
+          reason: mechanism.name,
+        );
         expect(
           source,
           contains('persistent_rows.dart'),
           reason: mechanism.name,
         );
+        expect(
+          source,
+          contains('persistent_store_adapter.dart'),
+          reason: mechanism.name,
+        );
+        expect(
+          source,
+          isNot(contains('_serialized(')),
+          reason: '${mechanism.name} must not carry its own durable body',
+        );
       }
     }
+  });
+
+  test('every durable mechanism emits the same adapter body', () {
+    String body(PersistenceMechanism mechanism) => factory
+        .emitAdapter('9.9.9', mechanism)
+        .replaceAll(factory.adapterClass(mechanism), '<Adapter>');
+
+    expect(
+      body(PersistenceMechanism.sqlite),
+      body(PersistenceMechanism.fileWal),
+      reason:
+          'the shared durable base is emitted from one representative '
+          'mechanism; a mechanism-specific emitter branch would silently '
+          'leave one wrapper inheriting the other mechanism body',
+    );
+  });
+
+  test('the durable implementation is emitted once, in the shared base', () {
+    final source = factory.emitPersistentAdapterBase('9.9.9');
+    expect(
+      source,
+      contains('T extends ZorphyEntityBase<Object?>'),
+      reason: 'the adapter bound must be explicit, never raw (#1225)',
+    );
+    expect(source, isNot(contains('ZorphyEntityBase>')));
+    expect(source, contains('implements ZfaStoreAdapter<T>'));
+    expect(source, contains('Future<void> dispose() async {'));
+    expect(source, contains('Future<R> _serialized<R>('));
+    expect(source, contains('persistent_rows.dart'));
   });
 
   test('adapterMethods carries every member, persistence members included', () {
@@ -95,12 +142,67 @@ void main() {
     expect(factory.descriptorGetter().name, 'descriptor');
     expect(factory.readMethod().name, 'read');
     expect(factory.readAllMethod().name, 'readAll');
-    expect(factory.decodeMethod().name, 'decode');
+    expect(factory.disposeMethod(PersistenceMechanism.fileWal).name, 'dispose');
+    expect(factory.notifyMethod().name, '_notify');
     expect(factory.upsertMethod(PersistenceMechanism.sqlite).name, 'upsert');
     expect(factory.patchMethod(PersistenceMechanism.sqlite).name, 'patch');
     expect(
       factory.compareAndSetMethod(PersistenceMechanism.sqlite).name,
       'compareAndSet',
+    );
+  });
+  test(
+    'dispose drains the chain through a configurable timeout (issue #1197)',
+    () {
+      final source = factory
+          .disposeMethod(PersistenceMechanism.fileWal)
+          .body
+          .toString();
+      expect(
+        source,
+        contains('.timeout(_disposeTimeout)'),
+        reason: 'the mutation drain timeout must be configurable',
+      );
+      expect(
+        source,
+        contains('on TimeoutException'),
+        reason: 'an undrained chain must be reported, never silently dropped',
+      );
+      expect(source, contains('throw TimeoutException('));
+      expect(
+        RegExp(r'const Duration\(seconds: 1\)').allMatches(source).length,
+        1,
+        reason:
+            'only the watch-controller close stays bounded at 1s (a paused '
+            'subscription defers its done event); the mutation drain no longer '
+            'truncates at 1s',
+      );
+    },
+  );
+
+  test('the emitted dispose documents its timeout (issue #1197)', () {
+    final durableDocs = factory
+        .disposeMethod(PersistenceMechanism.fileWal)
+        .docs
+        .join('\n');
+    expect(
+      durableDocs,
+      contains('disposeTimeout'),
+      reason: 'a caller must learn the drain bound is configurable',
+    );
+    expect(
+      durableDocs,
+      contains('TimeoutException'),
+      reason: 'a shutdown path must know dispose can throw',
+    );
+    final inMemoryDocs = factory
+        .disposeMethod(PersistenceMechanism.inMemory)
+        .docs
+        .join('\n');
+    expect(
+      inMemoryDocs,
+      isNot(contains('TimeoutException')),
+      reason: 'an in-memory adapter has no mutation chain to drain',
     );
   });
 }

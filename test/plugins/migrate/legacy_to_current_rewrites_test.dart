@@ -1,8 +1,8 @@
 import 'package:test/test.dart';
-import 'package:zuraffa_codegen/src/plugins/migrate/v7_to_v8_codemod.dart';
+import 'package:zuraffa_codegen/src/plugins/migrate/legacy_to_current_codemod.dart';
 
 /// The rewrite half of the v7 -> v8 codemod
-/// (`lib/src/plugins/migrate/v7_to_v8_rewrites.dart`,
+/// (`lib/src/plugins/migrate/legacy_to_current_rewrites.dart`,
 /// arrrrny/zuraffa_codegen#741).
 ///
 /// It is a `part` of the codemod library, so its behaviour is proven through
@@ -10,10 +10,12 @@ import 'package:zuraffa_codegen/src/plugins/migrate/v7_to_v8_codemod.dart';
 /// (the token-receiver scan, the GetIt read rewrite, or the provider node
 /// migration) to produce its result.
 void main() {
-  const codemod = V7ToV8Codemod();
+  const codemod = LegacyToCurrentCodemod();
 
-  V7ToV8FileResult migrate(String source, {int? major}) =>
-      (major == null ? codemod : V7ToV8Codemod(zuraffaMajorVersion: major))
+  LegacyToCurrentFileResult migrate(String source, {int? major}) =>
+      (major == null
+              ? codemod
+              : LegacyToCurrentCodemod(zuraffaMajorVersion: major))
           .migrate(path: 'lib/src/app/screen.dart', source: source);
 
   group('the v7 -> v8 rewrites', () {

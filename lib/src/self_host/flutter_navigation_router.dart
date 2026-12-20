@@ -88,6 +88,12 @@ Class _routerDelegateClass() {
         navField('_navigatorKey', navigatorKey),
         navField('_deepLinks', refer('ZfaDeepLinkBuffer')),
         navField(
+          '_replaying',
+          refer('bool'),
+          assignment: const Code('false'),
+          finalField: false,
+        ),
+        navField(
           '_stack',
           navType('List', [refer('ZfaRouteState')]),
           assignment: const Code('<ZfaRouteState>[]'),
@@ -445,7 +451,7 @@ List<Method> tabShellMethods() => <Method>[
     body: const Code(
       'final generation = ++_navigationGeneration;\n'
       'final tab = destination.tabs[index];\n'
-      'final rawQuery = Uri.parse(currentState.location).query;\n'
+      "final rawQuery = Uri.tryParse(currentState.location)?.query ?? '';\n"
       "final query = rawQuery.isEmpty ? '' : '?\$rawQuery';\n"
       'final previous = _stack.last;\n'
       'try {\n'
@@ -466,7 +472,7 @@ List<Method> tabShellMethods() => <Method>[
       '  _currentTab = _tabIndexFor(redirectedState) ?? index;\n'
       '  _stack[_stack.length - 1] = redirectedState;\n'
       '  _notify();\n'
-      '} catch (error, stackTrace) {\n'
+      '} on Object catch (error, stackTrace) {\n'
       '  if (!_states.isClosed) {\n'
       '    _states.addError(error, stackTrace);\n'
       '  }\n'
@@ -499,7 +505,7 @@ List<Method> tabShellMethods() => <Method>[
       'if (values != null) {\n'
       '  return _withMatch(currentState.location, tab.path, values);\n'
       '}\n'
-      'final query = Uri.parse(currentState.location).query;\n'
+      "final query = Uri.tryParse(currentState.location)?.query ?? '';\n"
       'return _withMatch(\n'
       "  query.isEmpty ? tab.path : '\${tab.path}?\$query',\n"
       '  tab.path,\n'

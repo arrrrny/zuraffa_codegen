@@ -20,7 +20,7 @@ import 'package:zuraffa_codegen/src/cli/cli_runner.dart';
 import 'package:zuraffa_codegen/src/cli/exit_protocol.dart';
 import 'package:zuraffa_codegen/src/cli/path_shadow.dart';
 import 'package:zuraffa_codegen/src/commands/ci_health.dart';
-import 'package:zuraffa_codegen/src/migration/v7_symbol_migration.dart';
+import 'package:zuraffa_codegen/src/migration/legacy_symbol_migration.dart';
 import 'package:zuraffa_codegen/src/proof/proof_chain_runner.dart';
 import 'package:zuraffa_codegen/src/skew/skew_contract.dart';
 
@@ -78,7 +78,7 @@ Future<int> runDoctorChecks(
   // reported with its exact v8 replacement. It is a warning by default so
   // an in-progress migration does not turn a clean tree red; --strict makes
   // it part of the verdict, like every other strict-only escalation.
-  final migrationFindings = const V7MigrationScanner().scanDirectory(base);
+  final migrationFindings = const LegacyMigrationScanner().scanDirectory(base);
   if (migrationFindings.isNotEmpty) {
     context.stdout.writeln('v7 -> v8 migration findings:');
     for (final finding in migrationFindings) {

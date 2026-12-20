@@ -25,6 +25,7 @@ void main() {
           'lib/src/persistence/file_wal_store_datasource.dart',
           'lib/src/persistence/in_memory_store_datasource.dart',
           'lib/src/persistence/persistent_rows.dart',
+          'lib/src/persistence/persistent_store_adapter.dart',
           'lib/src/persistence/sqlite_store_datasource.dart',
         ]);
       },
@@ -64,6 +65,16 @@ void main() {
         // The rows seam is not an adapter: it is the driver contract the three
         // mechanism-backed adapters write through (issue #192).
         if (op.path.endsWith('persistent_rows.dart')) continue;
+        if (_isDurableWrapper(op.path)) {
+          // Issue #1197: a mechanism file is a thin wrapper over the shared
+          // durable base, which is where the kernel interface is implemented.
+          expect(
+            content,
+            contains('extends PersistentStoreDataSource<T>'),
+            reason: '${op.path} must extend the shared durable adapter',
+          );
+          continue;
+        }
         expect(
           content,
           contains('implements ZfaStoreAdapter<T>'),
@@ -106,7 +117,7 @@ import 'package:zorphy_annotation/zorphy_annotation.dart';
 import 'package:zuraffa_core/zuraffa_core.dart';
 
 /// Persistent `InMemoryStoreDataSource<T>` adapter (Layer 3 / ZCG-011).
-final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
+final class InMemoryStoreDataSource<T extends ZorphyEntityBase<Object?>>
     implements ZfaStoreAdapter<T> {
   InMemoryStoreDataSource(ZfaStore store, ZorphyEntityDescriptor<T> descriptor)
     : _store = store,
@@ -429,8 +440,6 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
     );
     if (_changes.isClosed) {
       unawaited(controller.close());
-    } else {
-      _watches[controller] = null;
     }
     return controller.stream;
   }
@@ -466,7 +475,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
       final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
       for (final op in ops) {
         final content = op.content!;
-        if (_isPersistentAdapter(op.path)) {
+        if (_isDurableImplementation(op.path)) {
           expect(
             content,
             contains('Future<Result<List<T>, AppFailure>> _decodeAll('),
@@ -502,7 +511,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         '(mutation gate: doc strings are judged too)', () {
       final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
       for (final op in ops) {
-        if (!_isPersistentAdapter(op.path)) continue;
+        if (!_isDurableImplementation(op.path)) continue;
         expect(
           op.content,
           contains('schema-migration and strict boundary seam'),
@@ -525,7 +534,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         'snapshot (issue #192)', () {
       final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
       for (final op in ops) {
-        if (!_isPersistentAdapter(op.path)) continue;
+        if (!_isDurableImplementation(op.path)) continue;
         final content = op.content!;
         expect(
           content,
@@ -563,7 +572,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         '(issue #192)', () {
       final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
       for (final op in ops) {
-        if (!_isPersistentAdapter(op.path)) continue;
+        if (!_isDurableImplementation(op.path)) continue;
         final content = op.content!;
         expect(
           content,
@@ -680,7 +689,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         'mechanism-backed ones flush exactly what it applied', () {
       final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
       for (final op in ops) {
-        if (op.path.endsWith('persistent_rows.dart')) continue;
+        if (!_carriesAdapterSurface(op.path)) continue;
         final content = op.content!;
         expect(
           content,
@@ -709,7 +718,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         );
       }
       for (final op in ops) {
-        if (!_isPersistentAdapter(op.path)) continue;
+        if (!_isDurableImplementation(op.path)) continue;
         // The report the commit returns is the persistable unit: a delete
         // entry leaves no entity behind, so it erases the row it names.
         expect(
@@ -751,7 +760,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         'no suspension point before its write', () {
       final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
       for (final op in ops) {
-        if (op.path.endsWith('persistent_rows.dart')) continue;
+        if (!_carriesAdapterSurface(op.path)) continue;
         final content = op.content!;
         expect(
           content,
@@ -778,7 +787,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
               '${op.path} must refuse a replacement keyed elsewhere, the '
               'kernel contract',
         );
-        if (_isPersistentAdapter(op.path)) {
+        if (_isDurableImplementation(op.path)) {
           expect(
             content,
             contains('_serialized(key, () async {'),
@@ -825,7 +834,7 @@ final class InMemoryStoreDataSource<T extends ZorphyEntityBase>
         '(issue #192)', () {
       final ops = const PersistenceFactory().emit(coreVersion: '8.0.0-dev.3');
       for (final op in ops) {
-        if (op.path.endsWith('persistent_rows.dart')) continue;
+        if (!_carriesAdapterSurface(op.path)) continue;
         final content = op.content!;
         expect(
           content,
@@ -1909,11 +1918,21 @@ Future<void> watcherFailureIsolated() async {
   });
 }
 
-/// Whether [path] is one of the three mechanism-backed persistence adapters
-/// (the `in_memory` adapter and the rows seam are not).
-bool _isPersistentAdapter(String path) =>
+/// Whether [path] carries the durable adapter implementation: the shared base
+/// every durable mechanism extends (issue #1197).
+bool _isDurableImplementation(String path) =>
+    path.endsWith('persistent_store_adapter.dart');
+
+/// Whether [path] is a mechanism wrapper over the shared durable base.
+bool _isDurableWrapper(String path) =>
     path.endsWith('_store_datasource.dart') &&
     !path.endsWith('in_memory_store_datasource.dart');
+
+/// Whether [path] carries the adapter surface itself (the in-memory adapter or
+/// the shared durable base), rather than being a mechanism wrapper.
+bool _carriesAdapterSurface(String path) =>
+    path.endsWith('in_memory_store_datasource.dart') ||
+    path.endsWith('persistent_store_adapter.dart');
 
 /// Resolves the `zuraffa_core` package root from this package's resolved
 /// `package_config.json`, or `null` when it cannot be found.

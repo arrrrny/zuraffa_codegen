@@ -116,6 +116,7 @@ final class VmServiceXrayConnection implements XrayVmConnection {
   VmServiceXrayConnection({
     required String dartUri,
     this.connectTimeout = const Duration(seconds: 10),
+    this.rpcTimeout = const Duration(seconds: 15),
     @visibleForTesting vm.VmService? service,
   }) : dartUri = dartUri.trim() {
     final seeded = service;
@@ -131,30 +132,75 @@ final class VmServiceXrayConnection implements XrayVmConnection {
   /// How long the first RPC may take to open the connection.
   final Duration connectTimeout;
 
+  /// How long one RPC (`getVM`, `getIsolate`, `evaluate`) may take before the
+  /// VM is treated as wedged: a paused or suspended app answers nothing, and
+  /// an unbounded wait would wedge the MCP server loop forever.
+  final Duration rpcTimeout;
+
   vm.VmService? _service;
   String? _isolateId;
   List<XrayVmLibrary>? _libraries;
+  vm.VmService? _inspectedFrom;
   Future<vm.VmService>? _connecting;
 
   @override
   Future<List<XrayVmLibrary>> libraries() async => (await _inspect()).libraries;
 
-  /// Connects, picks the app isolate and returns it with its libraries.
+  /// Connects, picks the app isolate and returns it with its libraries and the
+  /// service that owns it.
   ///
-  /// The isolate id is the selection's return value, never a field the caller
-  /// re-reads after an await: a disconnect can forget the connection between
-  /// the selection and the read, and a re-read would then report no isolate
-  /// for a selection that just succeeded.
-  Future<({List<XrayVmLibrary> libraries, String isolateId})> _inspect() async {
-    final cachedLibraries = _libraries;
-    final cachedIsolateId = _isolateId;
-    if (cachedLibraries != null && cachedIsolateId != null) {
-      return (libraries: cachedLibraries, isolateId: cachedIsolateId);
+  /// The selection is returned together with its service, never left as
+  /// fields a caller re-reads after an await: a disconnect can forget the
+  /// connection between the selection and the read, and a re-read would then
+  /// pair the old isolate id with a newly attached service.
+  Future<
+    ({vm.VmService service, List<XrayVmLibrary> libraries, String isolateId})
+  >
+  _inspect() async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final service = await _attach();
+      final cachedLibraries = _libraries;
+      final cachedIsolateId = _isolateId;
+      if (identical(_inspectedFrom, service) &&
+          cachedLibraries != null &&
+          cachedIsolateId != null) {
+        return (
+          service: service,
+          libraries: cachedLibraries,
+          isolateId: cachedIsolateId,
+        );
+      }
+      final selected = await _select(service);
+      // The socket can die while the selection's RPCs are in flight. The
+      // isolate id belongs to `service`, so never cache it when a reconnect
+      // already replaced that service: re-resolve against what is attached.
+      if (!identical(_service, service)) continue;
+      _inspectedFrom = service;
+      _isolateId = selected.isolateId;
+      _libraries = selected.libraries;
+      return (
+        service: service,
+        libraries: selected.libraries,
+        isolateId: selected.isolateId,
+      );
     }
-    final service = await _attach();
+    throw ZfaMisuseError(
+      'the VM service at ${_webSocketUri()} kept disconnecting while '
+      'selecting an isolate',
+      fixHint:
+          'the inspected app keeps restarting — check its logs, then retry',
+    );
+  }
+
+  /// Resolves the app isolate and its libraries on [service].
+  Future<({List<XrayVmLibrary> libraries, String isolateId})> _select(
+    vm.VmService service,
+  ) async {
     final vm.VM info;
     try {
-      info = await service.getVM();
+      info = await service.getVM().timeout(rpcTimeout);
+    } on TimeoutException {
+      throw _rpcTimedOut('getVM');
     } on vm.RPCError catch (error) {
       // The app restarted/was killed mid-call — the VM answered with an
       // RPCError instead of a VM. Render it as a misuse error so it never
@@ -178,6 +224,7 @@ final class VmServiceXrayConnection implements XrayVmConnection {
     }
     final isolates = info.isolates ?? const <vm.IsolateRef>[];
     if (isolates.isEmpty) {
+      _invalidate();
       throw ZfaMisuseError(
         'the VM at ${_webSocketUri()} reports no isolates to inspect',
         fixHint: 'start the app with the VM service enabled, then retry',
@@ -189,7 +236,9 @@ final class VmServiceXrayConnection implements XrayVmConnection {
       if (isolateId == null) continue;
       final vm.Isolate isolate;
       try {
-        isolate = await service.getIsolate(isolateId);
+        isolate = await service.getIsolate(isolateId).timeout(rpcTimeout);
+      } on TimeoutException {
+        throw _rpcTimedOut('getIsolate');
       } on vm.RPCError {
         // Service/system isolates refuse getIsolate — not the app isolate.
         continue;
@@ -211,7 +260,7 @@ final class VmServiceXrayConnection implements XrayVmConnection {
     }
     final selected = best;
     if (selected == null) {
-      _isolateId = null;
+      _invalidate();
       throw ZfaMisuseError(
         'the VM at ${_webSocketUri()} exposes no app isolate library to '
         'inspect',
@@ -220,21 +269,31 @@ final class VmServiceXrayConnection implements XrayVmConnection {
             'loaded in a JIT isolate',
       );
     }
-    _isolateId = selected.isolateId;
-    _libraries = selected.libraries;
     return (libraries: selected.libraries, isolateId: selected.isolateId);
   }
+
+  /// The bounded-RPC failure for [method]: a wedged VM is a misuse, not a hang.
+  ZfaMisuseError _rpcTimedOut(String method) => ZfaMisuseError(
+    'the VM at ${_webSocketUri()} did not answer $method within '
+    '${rpcTimeout.inMilliseconds}ms',
+    fixHint:
+        'the app may be paused at a breakpoint or suspended — resume it in '
+        'the debugger (or restart the debug session), then retry',
+  );
 
   @override
   Future<String> evaluateString({
     required XrayVmLibrary library,
     required String expression,
   }) async {
-    final isolateId = _isolateId ?? (await _inspect()).isolateId;
-    final service = await _attach();
+    final inspected = await _inspect();
     final vm.Response response;
     try {
-      response = await service.evaluate(isolateId, library.id, expression);
+      response = await inspected.service
+          .evaluate(inspected.isolateId, library.id, expression)
+          .timeout(rpcTimeout);
+    } on TimeoutException {
+      throw _rpcTimedOut('evaluate');
     } on vm.RPCError catch (error) {
       throw ZfaMisuseError(
         '${library.uri} refused the X-Ray probe: '
@@ -275,8 +334,7 @@ final class VmServiceXrayConnection implements XrayVmConnection {
   Future<void> close() async {
     final service = _service;
     _service = null;
-    _isolateId = null;
-    _libraries = null;
+    _invalidate();
     try {
       await service?.dispose();
     } on Object {
@@ -290,9 +348,11 @@ final class VmServiceXrayConnection implements XrayVmConnection {
   /// every later RPC fails on the dead socket forever, so the state is
   /// cleared on `onDone` and the next call re-attaches from [dartUri].
   void _watch(vm.VmService service) {
-    service.onDone.then(
-      (_) => _forget(service),
-      onError: (Object _) => _forget(service),
+    unawaited(
+      service.onDone.then(
+        (_) => _forget(service),
+        onError: (Object _) => _forget(service),
+      ),
     );
   }
 
@@ -301,8 +361,15 @@ final class VmServiceXrayConnection implements XrayVmConnection {
     // service) must not be undone by a late onDone of the old one.
     if (!identical(_service, service)) return;
     _service = null;
+    _invalidate();
+  }
+
+  /// Drops everything resolved from the service that is no longer attached:
+  /// an isolate id cached from a closed session must never outlive it.
+  void _invalidate() {
     _isolateId = null;
     _libraries = null;
+    _inspectedFrom = null;
   }
 
   Future<vm.VmService> _attach() {

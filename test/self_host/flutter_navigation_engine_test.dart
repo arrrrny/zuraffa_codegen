@@ -28,14 +28,14 @@ void main() {
       ]) {
         expect(source, contains('final class $type'), reason: type);
       }
-      expect(source, contains('ZfaRouteState _stateFor(String location)'));
+      expect(source, contains('ZfaRouteState? _stateFor(String location)'));
     });
 
     test('the pattern expands parameters and the buffer parks deep links', () {
       final source = emit();
       expect(source, contains('String? expand('));
       expect(source, contains('String park('));
-      expect(source, contains('String? take('));
+      expect(source, contains('ZfaRouteState? take('));
     });
 
     test('a custom-scheme authority folds into the route path', () {
@@ -44,10 +44,9 @@ void main() {
       expect(source, contains('List<String> _uriSegments(Uri uri)'));
       expect(source, contains("uri.scheme == 'http'"));
       expect(source, contains("uri.scheme == 'https'"));
-      expect(
-        source,
-        contains('final actual = _uriSegments(Uri.parse(location));'),
-      );
+      expect(source, contains('final uri = Uri.tryParse(location);'));
+      expect(source, contains('final actual = _uriSegments(uri);'));
+      expect(source, isNot(contains('_uriSegments(Uri.parse(location))')));
     });
 
     test('a missing path parameter expands to null, never to ":name"', () {

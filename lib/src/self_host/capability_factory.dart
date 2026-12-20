@@ -2,18 +2,18 @@
 ///
 /// [CapabilityFactory] emits the twelve `Service -> Provider`
 /// implementations for Layer 3 (`package:zuraffa`):
-/// - `lib/src/capabilities/system_clock_provider.dart`
-/// - `lib/src/capabilities/virtual_clock_provider.dart`
-/// - `lib/src/capabilities/uuid_random_id_provider.dart`
-/// - `lib/src/capabilities/seeded_random_id_provider.dart`
-/// - `lib/src/capabilities/sha256_crypto_hash_provider.dart`
-/// - `lib/src/capabilities/map_i18n_provider.dart`
-/// - `lib/src/capabilities/in_memory_session_provider.dart`
-/// - `lib/src/capabilities/persisted_session_provider.dart`
-/// - `lib/src/capabilities/process_idempotency_owner_provider.dart`
-/// - `lib/src/capabilities/clock_scheduler_provider.dart`
-/// - `lib/src/capabilities/in_memory_key_value_store_provider.dart`
-/// - `lib/src/capabilities/file_key_value_store_provider.dart`
+/// - `lib/src/data/providers/system_clock_provider.dart`
+/// - `lib/src/data/providers/virtual_clock_provider.dart`
+/// - `lib/src/data/providers/uuid_random_id_provider.dart`
+/// - `lib/src/data/providers/seeded_random_id_provider.dart`
+/// - `lib/src/data/providers/sha256_crypto_hash_provider.dart`
+/// - `lib/src/data/providers/map_i18n_provider.dart`
+/// - `lib/src/data/providers/in_memory_session_provider.dart`
+/// - `lib/src/data/providers/persisted_session_provider.dart`
+/// - `lib/src/data/providers/process_idempotency_owner_provider.dart`
+/// - `lib/src/data/providers/clock_scheduler_provider.dart`
+/// - `lib/src/data/providers/in_memory_key_value_store_provider.dart`
+/// - `lib/src/data/providers/file_key_value_store_provider.dart`
 ///
 /// Each provider is a `final class` implementing its Layer 1 service interface
 /// (`ClockService`, `RandomIdService`, `CryptoHashService`, `I18nService`,
@@ -203,7 +203,7 @@ final class CapabilityFactory {
   }) {
     final files = <String, String>{
       for (final provider in providers)
-        'lib/src/capabilities/${_moduleStem(provider)}.dart': _emitProvider(
+        'lib/src/data/providers/${_moduleStem(provider)}.dart': _emitProvider(
           coreVersion,
           provider,
         ),
@@ -350,14 +350,18 @@ final class CapabilityFactory {
           '/// so the host wires the append-only JSONL driver without this axis\n'
           '/// importing the persistence axis.\n'
           '///\n'
-          '/// The replayed rows are cached per instance and dropped by this\n'
-          '/// instance\'s own writes and by [refresh]; a write from another\n'
-          '/// instance or process over the same collection is invisible until\n'
-          '/// [refresh] is called.\n'
+          '/// The replayed rows are cached per instance: this instance\'s own\n'
+          '/// writes update the cache in place, serialized so disk order\n'
+          '/// matches the cache and the watcher notifications, and [refresh]\n'
+          '/// drops it; a write from another instance or process over the\n'
+          '/// same collection is invisible until [refresh] is called.\n'
           '///\n'
           '/// [watch] retains at most [_maxWatchers] signals in watch order:\n'
           '/// beyond that the least-recently-watched key is evicted and its\n'
-          '/// signal freezes at the last value published to it.',
+          '/// signal freezes at the last value published to it. A warm\n'
+          '/// cache seeds the signal synchronously, and re-watching a key\n'
+          '/// resyncs its signal from the cache; [dispose] releases every\n'
+          '/// retained signal.',
     _ => '',
   };
 
@@ -393,6 +397,7 @@ final class CapabilityFactory {
         provider == CapabilityProvider.virtualClock ||
         provider == CapabilityProvider.clockScheduler ||
         provider == CapabilityProvider.mapI18n ||
+        provider == CapabilityProvider.persistedSession ||
         provider == CapabilityProvider.fileKeyValueStore)
       Directive.import('dart:async'),
     if (provider == CapabilityProvider.processIdempotencyOwner)
