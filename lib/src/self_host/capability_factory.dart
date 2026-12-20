@@ -359,7 +359,8 @@ final class CapabilityFactory {
           '/// [watch] retains at most [_maxWatchers] signals in watch order:\n'
           '/// beyond that the least-recently-watched key is evicted and its\n'
           '/// signal freezes at the last value published to it. A warm\n'
-          '/// cache seeds the signal synchronously; [dispose] releases every\n'
+          '/// cache seeds the signal synchronously, and re-watching a key\n'
+          '/// resyncs its signal from the cache; [dispose] releases every\n'
           '/// retained signal.',
     _ => '',
   };

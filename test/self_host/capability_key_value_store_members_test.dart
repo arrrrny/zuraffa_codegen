@@ -48,9 +48,11 @@ void main() {
       expect(source, contains('Future<Result<void, AppFailure>> _write('));
       // A hydrated cache is updated in place instead of dropped.
       expect(source, contains('_cache![key] = value;'));
-      // A warm watch seeds the signal synchronously and skips the hydration.
+      // A warm watch seeds the signal synchronously and skips the hydration;
+      // a re-watched key still resyncs its signal from the warm cache.
       expect(source, contains('ZfaSignal<Object?>(this, _cache?[key])'));
-      expect(source, contains('if (_cache == null) {'));
+      expect(source, contains('final existing = _watchers.remove(key);'));
+      expect(source, contains('if (_cache == null || existing != null) {'));
       // The retained watcher signals are releasable.
       expect(source, contains('void dispose()'));
       expect(source, contains('signal.dispose();'));

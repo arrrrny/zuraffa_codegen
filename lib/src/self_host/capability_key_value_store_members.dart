@@ -232,13 +232,13 @@ extension CapabilityKeyValueStoreMembers on ClassBuilder {
           'if (_disposed) {\n'
               "  throw StateError('FileKeyValueStoreProvider has been disposed');\n"
               '}\n'
-              'final signal =\n'
-              '    _watchers.remove(key) ?? ZfaSignal<Object?>(this, _cache?[key]);\n'
+              'final existing = _watchers.remove(key);\n'
+              'final signal = existing ?? ZfaSignal<Object?>(this, _cache?[key]);\n'
               'while (_watchers.length >= _maxWatchers) {\n'
               '  _watchers.remove(_watchers.keys.first);\n'
               '}\n'
               '_watchers[key] = signal;\n'
-              'if (_cache == null) {\n'
+              'if (_cache == null || existing != null) {\n'
               '  unawaited(_hydrate(key));\n'
               '}\n'
               'return signal;',

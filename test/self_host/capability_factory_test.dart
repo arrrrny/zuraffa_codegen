@@ -677,7 +677,8 @@ typedef FileRowsWriter = Future<void> Function(
 /// [watch] retains at most [_maxWatchers] signals in watch order:
 /// beyond that the least-recently-watched key is evicted and its
 /// signal freezes at the last value published to it. A warm
-/// cache seeds the signal synchronously; [dispose] releases every
+/// cache seeds the signal synchronously, and re-watching a key
+/// resyncs its signal from the cache; [dispose] releases every
 /// retained signal.
 final class FileKeyValueStoreProvider implements KeyValueStore {
   FileKeyValueStoreProvider({
@@ -764,13 +765,13 @@ final class FileKeyValueStoreProvider implements KeyValueStore {
     if (_disposed) {
       throw StateError('FileKeyValueStoreProvider has been disposed');
     }
-    final signal =
-        _watchers.remove(key) ?? ZfaSignal<Object?>(this, _cache?[key]);
+    final existing = _watchers.remove(key);
+    final signal = existing ?? ZfaSignal<Object?>(this, _cache?[key]);
     while (_watchers.length >= _maxWatchers) {
       _watchers.remove(_watchers.keys.first);
     }
     _watchers[key] = signal;
-    if (_cache == null) {
+    if (_cache == null || existing != null) {
       unawaited(_hydrate(key));
     }
     return signal;
@@ -1622,6 +1623,61 @@ Future<void> main() async {
   await _turn();
   if (replayCalls != 1) {
     throw StateError('a warm watch triggered a hydration read');
+  }
+
+  // A re-watch on a warm cache resyncs the reused signal: after refresh() and
+  // a read of another key repopulate the cache, watch(k) must not keep the
+  // pre-refresh value.
+  final rewarmRows = <Map<String, Object?>>[
+    <String, Object?>{'key': 'k', 'value': 'v1'},
+    <String, Object?>{'key': 'other', 'value': 'x'},
+  ];
+  Future<List<Map<String, Object?>>> readRewarm(String collection) async =>
+      rewarmRows.map(Map<String, Object?>.from).toList();
+  Future<void> putRewarm(
+    String collection,
+    Object key,
+    Map<String, Object?> row,
+  ) async {
+    rewarmRows
+      ..removeWhere((existing) => existing['key'] == key)
+      ..add(row);
+  }
+
+  final rewarmWriter = FileKeyValueStoreProvider(
+    rows: readRewarm,
+    put: putRewarm,
+  );
+  final rewarmReader = FileKeyValueStoreProvider(
+    rows: readRewarm,
+    put: putRewarm,
+  );
+  final rewarmSignal = rewarmReader.watch('k');
+  await _turn();
+  if (rewarmSignal.value != 'v1') {
+    throw StateError('the first watch read ${rewarmSignal.value}');
+  }
+  final rewarmWrite = await rewarmWriter.write('k', 'v2');
+  if (rewarmWrite.isErr) {
+    throw StateError('the rewarm write failed');
+  }
+  rewarmReader.refresh();
+  final repopulate = await rewarmReader.read('other');
+  if (repopulate.valueOrNull != 'x') {
+    throw StateError(
+      'the repopulating read returned ${repopulate.valueOrNull}',
+    );
+  }
+  final rewatched = rewarmReader.watch('k');
+  if (!identical(rewatched, rewarmSignal)) {
+    throw StateError('a re-watch minted a new signal instead of reusing it');
+  }
+  await _turn();
+  await _turn();
+  if (rewatched.value != 'v2') {
+    throw StateError(
+      'a re-watch kept the stale value ${rewatched.value} (disk says v2)',
+    );
   }
 
   // Concurrent writes serialize: the second put cannot overtake the first, so
