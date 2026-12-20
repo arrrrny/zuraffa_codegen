@@ -36,7 +36,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
     PersistenceMechanism.fileWal => 'FileWalStoreDataSource',
   };
 
-  /// Emits one `final class <Adapter>StoreDataSource<T extends ZorphyEntityBase>`.
+  /// Emits one `final class <Adapter>StoreDataSource<T extends ZorphyEntityBase<Object?>>`.
   ///
   /// The in-memory mechanism owns its whole implementation. A durable
   /// mechanism is a thin wrapper over [persistentAdapterClass] in
