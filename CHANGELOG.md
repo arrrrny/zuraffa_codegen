@@ -1,3 +1,20 @@
+## [8.0.0-dev.54] - 2026-12-20
+
+### Fixed
+
+- **The durable storage emitters harden the single-owner arbiter and the
+  JSONL close drain** (zuraffa_codegen#1215): two claimants whose token
+  timestamps land in the same filesystem tick now break the tie by port,
+  ascending, so exactly one acquires the lock instead of both backing off; a
+  rival token that vanishes between `list()` and `stat()` is skipped instead
+  of sorting as the oldest claim (Dart reports it as `notFound` with an epoch
+  `modified` time, which outranked a live claimant), while our own vanished
+  token refuses the claim; probe disconnects can no longer surface an
+  unhandled `SocketException` in the owner's zone; `Socket.connect` is bounded
+  at 2 seconds; and `JsonlDurableStorage.close()` awaits a `_drained`
+  completer completed by `_leaveInFlight()` when the last in-flight write
+  finishes, instead of spinning on `Future.delayed(Duration.zero)`.
+
 ## [8.0.0-dev.53] - 2026-12-20
 
 ### Changed
