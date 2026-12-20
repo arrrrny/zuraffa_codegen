@@ -605,6 +605,16 @@ void main() {
 
       expect(violations.map((v) => v.code), containsAll(additiveCodes));
     });
+
+    test('ZFA013 still applies in builder output', () {
+      final violations = auditAt(
+        'lib/src/i18n/strings_en.g.dart',
+        '// GENERATED CODE - DO NOT MODIFY BY HAND\n'
+            'const descriptor = ZfaPersistenceDescriptor.hiveCe();\n',
+      );
+
+      expect(violations.map((v) => v.code), contains('ZFA013'));
+    });
   });
 
   group('the tree audit surfaces every additive rule', () {
