@@ -397,7 +397,15 @@ final class _Workspace {
 
   static _Workspace? discover(String root) {
     final declared = _workspaceMembers(root);
-    final members = declared.isNotEmpty ? declared : _directoryMembers(root);
+    final members = Map<String, String>.of(
+      declared.isNotEmpty ? declared : _directoryMembers(root),
+    );
+    // The workspace root is a package like any other, but `pub` rejects it as
+    // a `workspace:` entry ("workspace members must be subdirectories"), so
+    // it can only ever be a member by discovery. Include it whenever its
+    // pubspec is readable so member-scoped audits see it too.
+    final rootName = _readPubspec(p.join(root, 'pubspec.yaml'))?['name'];
+    if (rootName is String) members.putIfAbsent(rootName, () => root);
     if (members.isEmpty) return null;
     final interfaces =
         members.keys

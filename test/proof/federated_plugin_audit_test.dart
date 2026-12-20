@@ -161,6 +161,21 @@ void main() {
       _expectFinding(root, 'has no app-facing package named "share"');
     });
 
+    test('the workspace root package is a member and is audited', () {
+      final root = _materialize();
+      _edit(
+        root,
+        'pubspec.yaml',
+        (source) =>
+            '${source.trimRight()}\n'
+            'dependency_overrides:\n'
+            '  share_platform_interface:\n'
+            '    path: packages/share_platform_interface\n',
+      );
+
+      _expectFinding(root, 'commits dependency_overrides');
+    });
+
     test('an auxiliary member is not audited as a platform implementation', () {
       final root = _materialize();
       final auxiliary = Directory(
