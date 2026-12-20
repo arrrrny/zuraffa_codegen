@@ -327,12 +327,12 @@ Class _deepLinkBufferClass() => Class(
     ..name = 'ZfaDeepLinkBuffer'
     ..modifier = ClassModifier.final$
     ..docs.addAll([
-      '/// FIFO of OS deep links received before the application is ready.',
+      '/// FIFO of route states parked before the application is ready.',
       '///',
-      '/// The delegate parks every non-home location while `isReady()` is',
-      '/// false and replays one per readiness notification afterwards, so a',
-      '/// cold start onto a nested route is not dropped by a router whose',
-      '/// composition is not mounted yet.',
+      '/// The delegate parks every non-home state while `isReady()` is',
+      '/// false and drains the whole FIFO on every readiness notification',
+      '/// afterwards, so a cold start onto a nested route is not dropped by',
+      '/// a router whose composition is not mounted yet.',
     ])
     ..constructors.add(
       Constructor(
@@ -352,16 +352,16 @@ Class _deepLinkBufferClass() => Class(
       ),
       navField(
         '_pending',
-        navType('List', [refer('String')]),
-        assignment: const Code('<String>[]'),
+        navType('List', [refer('ZfaRouteState')]),
+        assignment: const Code('<ZfaRouteState>[]'),
       ),
     ])
     ..methods.addAll([
       navGetter(
         'pending',
-        navType('List', [refer('String')]),
-        const Code('return List<String>.unmodifiable(_pending);'),
-        docs: ['/// The parked locations, oldest first.'],
+        navType('List', [refer('ZfaRouteState')]),
+        const Code('return List<ZfaRouteState>.unmodifiable(_pending);'),
+        docs: ['/// The parked states, oldest first.'],
       ),
       navGetter(
         'hasPending',
@@ -372,21 +372,21 @@ Class _deepLinkBufferClass() => Class(
       navMethod(
         'park',
         returns: refer('String'),
-        required: [navParam('location', refer('String'))],
+        required: [navParam('state', refer('ZfaRouteState'))],
         body: const Code(
-          'if (location != homePath) {\n'
-          '  _pending.add(location);\n'
+          'if (state.location != homePath) {\n'
+          '  _pending.add(state);\n'
           '}\n'
           'return homePath;',
         ),
         docs: [
-          '/// Parks [location] (unless it is [homePath]) and answers the',
+          '/// Parks [state] (unless it is [homePath]) and answers the',
           '/// location to show instead.',
         ],
       ),
       navMethod(
         'take',
-        returns: navNullable(refer('String')),
+        returns: navNullable(refer('ZfaRouteState')),
         body: const Code(
           'if (_pending.isEmpty) {\n'
           '  return null;\n'
@@ -394,7 +394,7 @@ Class _deepLinkBufferClass() => Class(
           'return _pending.removeAt(0);',
         ),
         docs: [
-          '/// Removes and returns the oldest parked link, or `null` when',
+          '/// Removes and returns the oldest parked state, or `null` when',
           '/// none is waiting.',
         ],
       ),

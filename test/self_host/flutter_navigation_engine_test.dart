@@ -35,7 +35,7 @@ void main() {
       final source = emit();
       expect(source, contains('String? expand('));
       expect(source, contains('String park('));
-      expect(source, contains('String? take('));
+      expect(source, contains('ZfaRouteState? take('));
     });
 
     test('a custom-scheme authority folds into the route path', () {

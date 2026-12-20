@@ -88,6 +88,12 @@ Class _routerDelegateClass() {
         navField('_navigatorKey', navigatorKey),
         navField('_deepLinks', refer('ZfaDeepLinkBuffer')),
         navField(
+          '_replaying',
+          refer('bool'),
+          assignment: const Code('false'),
+          finalField: false,
+        ),
+        navField(
           '_stack',
           navType('List', [refer('ZfaRouteState')]),
           assignment: const Code('<ZfaRouteState>[]'),

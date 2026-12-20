@@ -100,7 +100,8 @@ void main() {
         source,
         contains('final redirected = await _redirect(configuration);'),
       );
-      expect(source, contains('_commit(redirected);'));
+      expect(source, contains('redirected.copyWith('));
+      expect(source, contains('ingress: configuration.ingress,'));
       expect(
         source,
         isNot(contains('_commit(await _redirect(configuration));')),
@@ -120,8 +121,8 @@ void main() {
     test('replays every parked link and parks a deep link until ready', () {
       final source = emit();
       expect(source, contains('while (!_disposed) {'));
-      expect(source, contains('await setNewRoutePath(state);'));
-      expect(source, contains('_commit(_resolve(_deepLinks.park(location)));'));
+      expect(source, contains('await setNewRoutePath(next);'));
+      expect(source, contains('_commit(_resolve(_deepLinks.park(parked)));'));
     });
 
     test('a deep link keeps its ingress and source URI', () {

@@ -169,15 +169,24 @@ group('ZfaRouteInformationParser', () {
 });
 
 group('ZfaDeepLinkBuffer', () {
-  test('parks non-home links and replays them FIFO', () {
+  ZfaRouteState stateFor(String location) => ZfaRouteState(
+    location: location,
+    path: location,
+    matchedLocation: location,
+  );
+
+  test('parks non-home states and replays them FIFO', () {
     final buffer = ZfaDeepLinkBuffer(homePath: '/');
-    expect(buffer.park('/a'), '/');
-    expect(buffer.park('/'), '/');
-    expect(buffer.park('/b'), '/');
-    expect(buffer.pending, <String>['/a', '/b']);
+    expect(buffer.park(stateFor('/a')), '/');
+    expect(buffer.park(stateFor('/')), '/');
+    expect(buffer.park(stateFor('/b')), '/');
+    expect(
+      buffer.pending.map((state) => state.location),
+      <String>['/a', '/b'],
+    );
     expect(buffer.hasPending, isTrue);
-    expect(buffer.take(), '/a');
-    expect(buffer.take(), '/b');
+    expect(buffer.take()?.location, '/a');
+    expect(buffer.take()?.location, '/b');
     expect(buffer.take(), isNull);
     expect(buffer.hasPending, isFalse);
   });
@@ -405,6 +414,8 @@ group('ZfaRouterDelegate', () {
     refresh.trigger();
     await tester.pump();
     expect(delegate.currentState.location, '/products/7');
+    expect(delegate.currentState.ingress, ZfaRouteIngress.deepLink);
+    expect(delegate.currentState.sourceUri, '/products/7');
   });
 
   test('a malformed initial location never throws', () {
@@ -415,6 +426,14 @@ group('ZfaRouterDelegate', () {
     );
     addTearDown(delegate.dispose);
     expect(delegate.currentState.location, 'http://[::1');
+    expect(
+      () => ZfaAppRouter(
+        routerDelegate: delegate,
+        routeInformationParser: const ZfaRouteInformationParser(),
+        navigationPort: delegate,
+      ),
+      returnsNormally,
+    );
   });
 
   test('a redirect that disposes the delegate stops a go', () async {
