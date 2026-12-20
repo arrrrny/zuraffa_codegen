@@ -282,6 +282,7 @@ testWidgets('ZfaReactionListener skips onRun after unmount', (tester) async {
   final bus = ZfaReactionBus();
   final intents = ZfaSignal<Object?>(Object(), null);
   final pending = Completer<Result<Object?, AppFailure>>();
+  final started = Completer<void>();
   final reported = <Result<ZfaReactionRun, AppFailure>>[];
   await tester.pumpWidget(
     Directionality(
@@ -289,13 +290,19 @@ testWidgets('ZfaReactionListener skips onRun after unmount', (tester) async {
       child: ZfaReactionListener(
         bus: bus,
         intents: intents,
-        handler: (intent, context) => pending.future,
+        handler: (intent, context) {
+          started.complete();
+          return pending.future;
+        },
         onRun: reported.add,
         child: const SizedBox.shrink(),
       ),
     ),
   );
   intents.value = 'dispatch';
+  // The run must be in flight before the unmount: without this the test
+  // passes vacuously when the handler never ran at all.
+  await started.future;
   await tester.pumpWidget(const SizedBox.shrink());
   pending.complete(const Result<Object?, AppFailure>.ok(null));
   await tester.pump();
@@ -350,7 +357,9 @@ testWidgets('ZfaReactionListener does not re-fire an unchanged intent', (
   expect(runs, 1);
 });
 
-testWidgets('ZfaReactionListener uses an updated context', (tester) async {
+testWidgets(
+  'ZfaReactionListener dispatches with the updated context',
+  (tester) async {
   final bus = ZfaReactionBus();
   final intents = ZfaSignal<Object?>(Object(), null);
   final seen = <ZfaContext>[];
@@ -378,10 +387,15 @@ testWidgets('ZfaReactionListener uses an updated context', (tester) async {
   intents.value = 'one';
   await tester.pump();
   expect(seen.single, same(first));
+  // _onIntent reads widget.context live, so the next dispatch uses `second`
+  // with or without the didUpdateWidget identity check (the _lastIntent
+  // guard suppresses the recreated effect's immediate re-run): that check is
+  // a churn guard, documented as defensive in the bridge emitter.
   await tester.pumpWidget(app(second));
   intents.value = 'two';
   await tester.pump();
   expect(seen.last, same(second));
+  expect(seen, hasLength(2));
 });
 ''',
   _ => '',

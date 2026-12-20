@@ -50,6 +50,9 @@ final class _ZfaReactionListenerState extends State<ZfaReactionListener> {
   @override
   void didUpdateWidget(ZfaReactionListener oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // Re-creating the effect only re-subscribes it to widget.intents: _onIntent
+    // reads the other widget fields live, so their identity checks are a churn
+    // guard, not a correctness gate.
     if (identical(oldWidget.bus, widget.bus) &&
         identical(oldWidget.intents, widget.intents) &&
         identical(oldWidget.handler, widget.handler) &&
