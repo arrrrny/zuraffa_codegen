@@ -97,6 +97,7 @@ for (var attempt = 0; attempt < 8; attempt++) {
     continue;
   }
   var refused = false;
+  Duration? retryAfter;
   var acquired = false;
   try {
     await for (final entity in File(lockPath).parent.list()) {
@@ -114,7 +115,8 @@ for (var attempt = 0; attempt < 8; attempt++) {
         continue;
       }
       // A live rival. The OLDEST claim wins, so a simultaneous claim resolves
-      // to exactly one owner instead of every claimant backing off at once.
+      // to exactly one owner; an equal timestamp is retried with a fresh
+      // token instead of being decided in one pass.
       final FileStat rivalStat;
       try {
         rivalStat = await entity.stat();
@@ -142,16 +144,29 @@ for (var attempt = 0; attempt < 8; attempt++) {
       }
       final rivalCreated = rivalStat.modified;
       final claimCreated = claimStat.modified;
-      // Equal timestamps (one filesystem tick) break by port, ascending, so
-      // exactly one of two simultaneous claimants wins instead of both
-      // backing off.
       final age = rivalCreated.compareTo(claimCreated);
-      if (age < 0 || (age == 0 && port < socket.port)) {
+      if (age < 0) {
+        // The rival's claim predates ours: whether it is still scanning or
+        // the owner that already returned, it outranks this attempt.
         refused = true;
         break;
       }
+      if (age == 0) {
+        // One filesystem tick cannot be decided in one pass: the rival may
+        // be mid-scan (both claimants must back off) or the owner that
+        // already returned (only this one must). Retry after a jittered
+        // pause with a fresh token: its later timestamp tells the two
+        // apart on the next scan, where a surviving rival is older.
+        // The pause grows with the attempt: a fixed 3-19 ms jitter can be
+        // shorter than a coarse filesystem mtime tick, repeating the tie
+        // until the attempt budget is exhausted.
+        retryAfter = Duration(
+          milliseconds: (3 + socket.port % 17) * (attempt + 1),
+        );
+        break;
+      }
     }
-    acquired = !refused;
+    acquired = !refused && retryAfter == null;
   } finally {
     if (!acquired) {
       // Every path out of the scan releases this claim, so a rival that
@@ -163,6 +178,11 @@ for (var attempt = 0; attempt < 8; attempt++) {
       }
       await socket.close();
     }
+  }
+  if (retryAfter != null) {
+    // Jitter by port: claimants that tied must not retry in lockstep.
+    await Future<void>.delayed(retryAfter);
+    continue;
   }
   if (acquired) return socket;
   break;
