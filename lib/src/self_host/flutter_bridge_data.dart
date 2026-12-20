@@ -97,9 +97,68 @@ _subscribe();
             body: Code('''
 super.didUpdateWidget(oldWidget);
 if (!identical(oldWidget.adapter, widget.adapter) ||
-    !identical(oldWidget.where, widget.where)) {
+    !_sameWhere(oldWidget.where, widget.where)) {
   _subscribe();
 }
+'''),
+          ),
+          _method(
+            '_sameWhere',
+            returns: refer('bool'),
+            required: [
+              _param('a', _nullable(_zfa('ZorphyFilter', [tRef]))),
+              _param('b', _nullable(_zfa('ZorphyFilter', [tRef]))),
+            ],
+            body: Code('''
+if (identical(a, b)) {
+  return true;
+}
+if (a == null || b == null) {
+  return false;
+}
+return _wireEquals(a.toWire(), b.toWire());
+'''),
+          ),
+          _method(
+            '_wireEquals',
+            returns: refer('bool'),
+            required: [
+              _param('a', _nullable(refer('Object'))),
+              _param('b', _nullable(refer('Object'))),
+            ],
+            body: Code('''
+if (identical(a, b)) {
+  return true;
+}
+if (a is Map<Object?, Object?> && b is Map<Object?, Object?>) {
+  if (a.length != b.length) {
+    return false;
+  }
+  for (final key in a.keys) {
+    if (!b.containsKey(key) || !_wireEquals(a[key], b[key])) {
+      return false;
+    }
+  }
+  return true;
+}
+if (a is List<Object?> && b is List<Object?>) {
+  if (a.length != b.length) {
+    return false;
+  }
+  for (var index = 0; index < a.length; index++) {
+    if (!_wireEquals(a[index], b[index])) {
+      return false;
+    }
+  }
+  return true;
+}
+if (a is Set<Object?> && b is Set<Object?>) {
+  if (a.length != b.length) {
+    return false;
+  }
+  return a.every(b.contains);
+}
+return a == b;
 '''),
           ),
           _method(

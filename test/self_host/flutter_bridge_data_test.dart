@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 import 'package:zuraffa_codegen/src/core/builder/code_builder_factory.dart';
 import 'package:zuraffa_codegen/src/self_host/flutter_bridges.dart';
@@ -26,6 +28,87 @@ void main() {
           'final class _ZfaStoreQueryBuilderState<T extends ZorphyEntityBase>',
         ),
       );
+    });
+
+    /// Issue zuraffa_flutter#76: an inline `where: Filter(...)` is a NEW
+    /// instance on every parent rebuild, so an identity comparison tears the
+    /// watch down and flashes `AsyncSliceLoading()`. `ZorphyFilter` carries no
+    /// value `==`, so the bridge compares the canonical wire form instead.
+    test('the store query compares where by wire value, not identity', () {
+      final source = emit('ZfaStoreQueryBuilder');
+      expect(
+        source,
+        isNot(contains('!identical(oldWidget.where, widget.where)')),
+      );
+      expect(source, contains('!_sameWhere(oldWidget.where, widget.where)'));
+      expect(source, contains('bool _sameWhere('));
+      expect(source, contains('_wireEquals(a.toWire(), b.toWire())'));
+      expect(source, contains('a is Set<Object?> && b is Set<Object?>'));
+    });
+
+    /// The source assertions above pin the emitted text, never the helper's
+    /// semantics: a `_wireEquals` that dropped its length check or compared
+    /// maps by identity would still pass them. Extract the emitted helper and
+    /// execute it with every case it exists for.
+    test('the emitted _wireEquals compares wire values semantically', () async {
+      final helper = _extractFunction(
+        emit('ZfaStoreQueryBuilder'),
+        'bool _wireEquals(',
+      );
+      final workspace = await Directory.systemTemp.createTemp(
+        'zcg_wire_equals_',
+      );
+      addTearDown(() {
+        if (workspace.existsSync()) workspace.deleteSync(recursive: true);
+      });
+      final probe = File('${workspace.path}/wire_equals_probe.dart')
+        ..writeAsStringSync('''
+$helper
+
+void main() {
+  void check(bool actual, String label) {
+    if (!actual) {
+      throw StateError('failed: \$label');
+    }
+  }
+
+  check(_wireEquals(null, null), 'null equals null');
+  check(!_wireEquals(null, 1), 'null differs from a value');
+  check(_wireEquals(1, 1), 'scalars compare by value');
+  check(!_wireEquals(1, 2), 'different scalars differ');
+
+  check(
+    _wireEquals(
+      {'a': 1, 'nested': {'b': [1, 2]}},
+      {'a': 1, 'nested': {'b': [1, 2]}},
+    ),
+    'equal nested maps',
+  );
+  check(!_wireEquals({'a': 1}, {'a': 2}), 'map values are compared');
+  check(!_wireEquals({'a': 1}, {'a': 1, 'b': 2}), 'map length is checked');
+  check(!_wireEquals({'a': 1}, {'b': 1}), 'map keys are checked');
+
+  check(_wireEquals([1, [2, 3]], [1, [2, 3]]), 'equal nested lists');
+  check(!_wireEquals([1, 2], [1, 3]), 'list values are compared');
+  check(!_wireEquals([1, 2], [2, 1]), 'list order matters');
+  check(!_wireEquals([1], [1, 2]), 'list length is checked');
+
+  check(_wireEquals({1, 2}, {2, 1}), 'sets compare by membership');
+  check(!_wireEquals({1, 2}, {1, 3}), 'set values are compared');
+  check(!_wireEquals({1}, {1, 2}), 'set length is checked');
+
+  print('ok');
+}
+''');
+      final run = await Process.run(Platform.resolvedExecutable, [probe.path]);
+      expect(
+        run.exitCode,
+        0,
+        reason:
+            'the emitted _wireEquals failed its probe:\n'
+            'STDOUT:\n${run.stdout}\nSTDERR:\n${run.stderr}',
+      );
+      expect(run.stdout, contains('ok'));
     });
 
     test('the task progress model and builder expose the phase state', () {
@@ -102,4 +185,24 @@ void main() {
       expect(source, contains("'interval must be greater than zero'"));
     });
   });
+}
+
+/// Cuts one declared function out of emitted source, from its signature to
+/// the brace that closes it, so a probe can execute the exact emitted text.
+String _extractFunction(String source, String signature) {
+  final start = source.indexOf(signature);
+  expect(start, isNot(-1), reason: 'emitted source declares no $signature');
+  var depth = 0;
+  for (var index = start; index < source.length; index++) {
+    final char = source[index];
+    if (char == '{') {
+      depth++;
+    } else if (char == '}') {
+      depth--;
+      if (depth == 0) {
+        return source.substring(start, index + 1);
+      }
+    }
+  }
+  fail('unbalanced braces in $signature');
 }
