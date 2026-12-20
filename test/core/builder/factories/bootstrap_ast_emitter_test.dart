@@ -52,9 +52,8 @@ void main() {
           '    );',
         ),
       );
-      // One owner for the process, read through the kernel port and
-      // supplied by the host: the runner never invents a per-call identity
-      // (#347).
+      // One owner for the process, supplied by the host: the runner never
+      // invents a per-call identity (#347).
       expect(code, isNot(contains('implements IdempotencyOwnerService')));
       expect(code, contains('final owner = ownerId ?? pid.toString();'));
       // The constructor receives that same runner (as a `this.` parameter)

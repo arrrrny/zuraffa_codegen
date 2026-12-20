@@ -345,11 +345,11 @@ final class BootstrapAstEmitter {
   /// Mirrors the storage backends' own `open` seam. A file-backed backend
   /// requires the `File` it persists to; the in-memory backend opens nothing.
   ///
-  /// [ownerId] is the identity the bootstrap's durable seams lease under,
-  /// read through the kernel's `IdempotencyOwnerService`. The host supplies
-  /// it when a stable replica identity matters (a crashed process's successor
-  /// resumes inside the old lease only when it presents the same owner); it
-  /// defaults to this process's `pid`, never to a per-operation trace id.
+  /// [ownerId] is the identity the bootstrap's durable seams lease under.
+  /// The host supplies it when a stable replica identity matters (a crashed
+  /// process's successor resumes inside the old lease only when it presents
+  /// the same owner); it defaults to this process's `pid`, never to a
+  /// per-operation trace id.
   ///
   /// Every registered task is a required FACTORY `UseCase Function(ZfaTaskRunner
   /// runner)`. The bootstrap mints the runner first and builds each use case on
