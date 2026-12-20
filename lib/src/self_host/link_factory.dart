@@ -74,6 +74,8 @@ final class LinkFactory {
 
   /// The directives the emitted file imports, in deterministic order.
   List<Directive> _imports(ZfaLinkDescriptor transport) => [
+    if (transport != ZfaLinkDescriptor.inProcess)
+      Directive.import('dart:async'),
     if (transport == ZfaLinkDescriptor.isolate)
       Directive.import('dart:isolate'),
     if (transport == ZfaLinkDescriptor.socket) Directive.import('dart:io'),
@@ -110,7 +112,11 @@ final class LinkFactory {
                   ..type = refer('core.$delegate<T>'),
               ),
             ])
-            ..methods.addAll([_patchesGetter(), _sendMethod(), _closeMethod()]);
+            ..methods.addAll([
+              _patchesGetter(transport),
+              _sendMethod(),
+              _closeMethod(),
+            ]);
         }),
       );
     });
@@ -184,15 +190,77 @@ final class LinkFactory {
               'backpressure: backpressure)',
       };
 
-  /// The `patches` getter — the delegate's incoming stream.
-  Method _patchesGetter() => Method(
+  /// The `patches` getter.
+  ///
+  /// The in-process transport is a local loopback: the delegate's stream is
+  /// returned as is. A boundary transport (isolate, socket) forwards frames
+  /// that arrive from ANOTHER isolate or process, so the adapter binds that
+  /// stream to `_context`: a context already aborted (cancelled, past its
+  /// deadline, out of budget) answers an empty stream, and a context aborted
+  /// later cancels the delegate subscription and closes the stream instead of
+  /// forwarding one more frame (issue #2522). The abort itself stays with
+  /// [send], which raises the kernel's typed failure, and with the context a
+  /// caller already holds; pause and resume are forwarded so the delegate's
+  /// backpressure policy still sees a slow consumer.
+  Method _patchesGetter(ZfaLinkDescriptor transport) => Method(
     (m) => m
       ..name = 'patches'
       ..type = MethodType.getter
       ..returns = refer('Stream<ZorphyPatch<T>>')
       ..annotations.add(refer('override'))
-      ..body = Code('return _delegate.patches;'),
+      ..body = Code(
+        transport == ZfaLinkDescriptor.inProcess
+            ? 'return _delegate.patches;'
+            : _cancellablePatchesBody,
+      ),
   );
+
+  /// The `patches` body a boundary transport emits: bridge the delegate's
+  /// single-subscription stream through one controller that also observes
+  /// `_context`.
+  ///
+  /// `onCancel` cannot be withdrawn (the token's `addCancelListener` is
+  /// internal to the kernel), so the registered callback holds the stream
+  /// only through the mutable [release] slot: [finish] empties that slot as
+  /// soon as the stream is done or cancelled, leaving the long-lived token
+  /// with a callback that references no subscription, controller or consumer
+  /// listener.
+  static const String _cancellablePatchesBody =
+      'if (_context.abortFailure != null) {\n'
+      '  return Stream<ZorphyPatch<T>>.empty();\n'
+      '}\n'
+      'late final StreamSubscription<ZorphyPatch<T>> subscription;\n'
+      'late final StreamController<ZorphyPatch<T>> controller;\n'
+      'void Function()? release;\n'
+      'void finish() {\n'
+      '  final current = release;\n'
+      '  release = null;\n'
+      '  current?.call();\n'
+      '}\n'
+      'controller = StreamController<ZorphyPatch<T>>(\n'
+      '  onListen: () {\n'
+      '    release = () {\n'
+      '      unawaited(subscription.cancel());\n'
+      '      unawaited(controller.close());\n'
+      '    };\n'
+      '    subscription = _delegate.patches.listen(\n'
+      '      (patch) {\n'
+      '        if (_context.abortFailure != null) {\n'
+      '          finish();\n'
+      '          return;\n'
+      '        }\n'
+      '        controller.add(patch);\n'
+      '      },\n'
+      '      onError: controller.addError,\n'
+      '      onDone: finish,\n'
+      '    );\n'
+      '    unawaited(_context.cancellation.onCancel.whenComplete(finish));\n'
+      '  },\n'
+      '  onPause: () => subscription.pause(),\n'
+      '  onResume: () => subscription.resume(),\n'
+      '  onCancel: finish,\n'
+      ');\n'
+      'return controller.stream;';
 
   /// The `send` method — enforces cancellation/deadline/budget, then forwards.
   Method _sendMethod() => Method(

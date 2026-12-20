@@ -15,7 +15,10 @@ List<Method> capabilitySessionMethods({bool persist = false}) => [
   capabilityMethod(
     'write',
     persist
-        ? 'final store = _store;\n'
+        ? 'if (_disposed) {\n'
+              '  return;\n'
+              '}\n'
+              'final store = _store;\n'
               'if (store == null) {\n'
               '  _tokens[key] = value;\n'
               '  return;\n'
@@ -30,7 +33,10 @@ List<Method> capabilitySessionMethods({bool persist = false}) => [
   capabilityMethod(
     'clear',
     persist
-        ? 'final store = _store;\n'
+        ? 'if (_disposed) {\n'
+              '  return;\n'
+              '}\n'
+              'final store = _store;\n'
               'final keys = <String>{\n'
               '  ..._tokens.keys,\n'
               '  ..._pendingWrites.keys,\n'

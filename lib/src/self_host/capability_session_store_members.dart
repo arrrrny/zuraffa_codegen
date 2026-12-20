@@ -260,6 +260,28 @@ return 'other';''',
               '/// The first store rejection since it was last taken.',
             ),
         ),
+        Field(
+          (f) => f
+            ..name = '_disposal'
+            ..type = refer('Future<void>?')
+            ..docs.add(
+              '/// The one drain [dispose] started; every later call reuses it.',
+            ),
+        ),
+        Field(
+          (f) => f
+            ..name = '_disposed'
+            ..type = refer('bool')
+            ..assignment = Code('false')
+            ..docs.addAll([
+              '/// Whether [dispose] released this provider.',
+              '///',
+              '/// Set before the drain starts, so a mutation issued while',
+              '/// the drain awaits the queue is already refused: [write],',
+              '/// [clear] and [hydrate] are no-ops from then on and cannot',
+              '/// repopulate the snapshot or extend the drained queue.',
+            ]),
+        ),
       ])
       ..constructors.add(
         Constructor(
@@ -317,8 +339,62 @@ return 'other';''',
           ],
         ),
         capabilityMethod(
+          'failedTombstones',
+          'return Set<String>.unmodifiable(_failedTombstones);',
+          returnType: 'Set<String>',
+          getter: true,
+          override: false,
+          docs: [
+            '/// The keys whose tombstones the store rejected, still',
+            '/// pending retry.',
+            '///',
+            '/// A read-only snapshot: the next [clear] retries them and',
+            '/// drops each key from this view once its tombstone lands.',
+            '/// [dispose] empties it with the rest of the retained state.',
+          ],
+        ),
+        capabilityMethod(
+          'dispose',
+          '_disposed = true;\n'
+              'return _disposal ??= _drain();',
+          returnType: 'Future<void>',
+          override: false,
+          docs: [
+            '/// Drains the store queue and releases the provider state.',
+            '///',
+            '/// Idempotent: the first call starts the drain and every',
+            '/// later call returns the same future. The drain waits for',
+            '/// every mutation queued so far to settle, then clears the',
+            '/// snapshot, the pending writes, the retained tombstones and',
+            '/// the recorded failure.',
+            '///',
+            '/// Terminal: [write], [clear] and [hydrate] become no-ops',
+            '/// once it is called, so a late mutation can neither',
+            '/// repopulate the released snapshot nor append work the',
+            '/// cached drain will never await.',
+          ],
+        ),
+        capabilityMethod(
+          '_drain',
+          'await _queue;\n'
+              '_tokens.clear();\n'
+              '_pendingWrites.clear();\n'
+              '_failedTombstones.clear();\n'
+              '_failure = null;',
+          returnType: 'Future<void>',
+          override: false,
+          modifier: MethodModifier.async,
+          docs: [
+            '/// The one drain [dispose] runs: settle the queue, then drop',
+            '/// the state the provider no longer serves.',
+          ],
+        ),
+        capabilityMethod(
           'hydrate',
-          'final store = _store;\n'
+          'if (_disposed) {\n'
+              '  return Future<void>.value();\n'
+              '}\n'
+              'final store = _store;\n'
               'if (store == null) {\n'
               '  return Future<void>.value();\n'
               '}\n'
