@@ -321,8 +321,8 @@ Class _routerDelegateClass() {
             '}\n'
             '_disposed = true;\n'
             'refreshListenable?.removeListener(_replayDeepLinks);\n'
-            'await _states.close();\n'
-            'super.dispose();',
+            'super.dispose();\n'
+            'await _states.close();',
           ),
           docs: [
             '/// Releases the state stream and the refresh listener.',

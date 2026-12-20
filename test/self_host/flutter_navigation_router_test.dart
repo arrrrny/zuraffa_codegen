@@ -208,6 +208,32 @@ void main() {
       expect(source, contains('super.dispose();'));
     });
 
+    test('dispose calls super.dispose() synchronously before awaiting', () {
+      final source = emit();
+      final body = source.substring(
+        source.indexOf('Future<void> dispose() async {'),
+      );
+      final superAt = body.indexOf('super.dispose();');
+      final closeAt = body.indexOf('await _states.close();');
+      expect(
+        superAt,
+        isNonNegative,
+        reason: 'dispose must call super.dispose()',
+      );
+      expect(
+        closeAt,
+        isNonNegative,
+        reason: 'dispose must close the state stream',
+      );
+      expect(
+        superAt,
+        lessThan(closeAt),
+        reason:
+            'ChangeNotifier invariants must hold synchronously: call '
+            'super.dispose() before awaiting _states.close()',
+      );
+    });
+
     test('parses clean', () {
       expect(
         parseString(content: emit(), throwIfDiagnostics: false).errors,
