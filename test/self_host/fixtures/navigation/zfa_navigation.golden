@@ -514,10 +514,12 @@ final class ZfaRouterDelegate extends RouterDelegate<ZfaRouteState>
       context.throwIfCancelled();
       final tab = _activeTabNavigator();
       if (tab != null && tab.canPop()) {
+        _navigationGeneration++;
         tab.pop();
         return Result<void, AppFailure>.ok(null);
       }
       if (_stack.length > 1) {
+        _navigationGeneration++;
         _stack.removeLast();
         _currentTab = _tabIndexFor(currentState) ?? _currentTab;
         _notify();
