@@ -49,8 +49,7 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
     final spec = Library((lib) {
       lib.directives.addAll([
         if (!persistent) Directive.import('dart:async'),
-        if (persistent) Directive.import(rowsImport),
-        Directive.import(zuraffaCoreUrl),
+        if (!persistent) Directive.import(zuraffaCoreUrl),
         Directive.import(zorphyAnnotationUrl),
         if (persistent) Directive.import(persistentAdapterImport),
       ]);
@@ -258,20 +257,21 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
     );
   }
 
-  /// The constructor of a durable wrapper: it forwards every argument to
-  /// [persistentAdapterClass] and declares nothing of its own.
+  /// The constructor of a durable wrapper: every parameter is a super formal
+  /// forwarding to [persistentAdapterClass], so the wrapper declares nothing
+  /// of its own and carries no forwarding initializer (issue #1281).
   Constructor _wrapperConstructor() => Constructor(
     (c) => c
       ..requiredParameters.addAll([
         Parameter(
           (p) => p
             ..name = 'store'
-            ..type = refer('ZfaStore', zuraffaCoreUrl),
+            ..toSuper = true,
         ),
         Parameter(
           (p) => p
             ..name = 'descriptor'
-            ..type = refer('ZorphyEntityDescriptor<T>', zorphyAnnotationUrl),
+            ..toSuper = true,
         ),
       ])
       ..optionalParameters.addAll([
@@ -280,21 +280,16 @@ extension PersistenceAdapterEmitters on PersistenceFactory {
             ..name = 'rows'
             ..named = true
             ..required = true
-            ..type = refer('PersistentStoreRows', rowsImport),
+            ..toSuper = true,
         ),
         Parameter(
           (p) => p
             ..name = 'disposeTimeout'
             ..named = true
-            ..type = refer('Duration')
+            ..toSuper = true
             ..defaultTo = const Code(disposeTimeoutDefault),
         ),
-      ])
-      ..initializers.add(
-        const Code(
-          'super(store, descriptor, rows: rows, disposeTimeout: disposeTimeout)',
-        ),
-      ),
+      ]),
   );
 
   /// The adapter's member set for [mechanism]: the kernel port methods plus

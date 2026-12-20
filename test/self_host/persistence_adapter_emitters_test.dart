@@ -42,8 +42,10 @@ void main() {
         );
         expect(
           source,
-          contains('persistent_rows.dart'),
-          reason: mechanism.name,
+          isNot(contains('persistent_rows.dart')),
+          reason:
+              '${mechanism.name}: a super formal carries no type, so the '
+              'wrapper must not import the rows type it never names (#1281)',
         );
         expect(
           source,
@@ -72,6 +74,53 @@ void main() {
           'mechanism; a mechanism-specific emitter branch would silently '
           'leave one wrapper inheriting the other mechanism body',
     );
+  });
+
+  test('the durable wrapper forwards with super parameters (issue #1281)', () {
+    for (final mechanism in [
+      PersistenceMechanism.sqlite,
+      PersistenceMechanism.fileWal,
+    ]) {
+      final source = factory.emitAdapter('9.9.9', mechanism);
+      expect(
+        source,
+        contains('super.store'),
+        reason:
+            '${mechanism.name}: the store is a positional super formal, not a '
+            'typed ordinary parameter',
+      );
+      expect(
+        source,
+        contains('super.descriptor'),
+        reason:
+            '${mechanism.name}: the descriptor is a positional super formal',
+      );
+      expect(
+        source,
+        contains('required super.rows'),
+        reason: '${mechanism.name}: rows is a required named super formal',
+      );
+      expect(
+        source,
+        contains('super.disposeTimeout = const Duration(seconds: 30)'),
+        reason:
+            '${mechanism.name}: disposeTimeout is an optional super formal '
+            'keeping the existing default',
+      );
+      expect(
+        source,
+        isNot(contains('ZfaStore super.store')),
+        reason:
+            '${mechanism.name}: a super formal cannot carry a type annotation',
+      );
+      expect(
+        source,
+        isNot(contains('super(store')),
+        reason:
+            '${mechanism.name}: the explicit forwarding initializer is '
+            'redundant once every parameter is a super formal',
+      );
+    }
   });
 
   test('the durable implementation is emitted once, in the shared base', () {
