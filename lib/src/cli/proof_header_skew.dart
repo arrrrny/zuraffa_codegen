@@ -170,6 +170,15 @@ String? _headerVersion(List<String> lines) {
   return null;
 }
 
+/// The `zuraffa_core` version [root]'s `pubspec.lock` resolves, or `null`
+/// when the lock is absent, unreadable or does not name the kernel.
+///
+/// Shared by the skew gate and by `zfa app`, which stamps its `proof.v2`
+/// headers with the kernel the consumer actually resolved instead of a
+/// baked constant (zuraffa_codegen#1236).
+String? lockedCoreVersion(String root) =>
+    _lockedCoreVersion(File(p.join(root, 'pubspec.lock')));
+
 /// The `zuraffa_core` version [lockFile] resolves, or `null` when unreadable.
 String? _lockedCoreVersion(File lockFile) {
   if (!lockFile.existsSync()) return null;

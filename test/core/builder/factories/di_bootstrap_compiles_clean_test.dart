@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/usecase_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/di_bootstrap_factory.dart';
 import 'package:zuraffa_codegen/src/core/builder/factories/durable_storage_factory.dart';
@@ -503,21 +504,27 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
 
   /// The emitted artifacts a real application receives beside its bootstrap:
   /// the durable use case and both file-backed storage backends.
-  Map<String, String> emittedPackageFiles() => <String, String>{
-    'lib/support.dart': fixtureSupport,
-    'lib/checkout_usecase.g.dart': useCase,
-    // The bootstrap opens both file-backed backends by relative import,
-    // exactly as a real app receives them from DurableStorageFactory.
-    'lib/jsonl_durable_storage.dart': const DurableStorageFactory().emit(
-      DurableStorageBackend.jsonl,
-      coreVersion: 'unversioned',
-    ),
-    'lib/sqlite_durable_storage.dart': const DurableStorageFactory().emit(
-      DurableStorageBackend.sqlite,
-      coreVersion: 'unversioned',
-    ),
-    'lib/bootstrap.g.dart': bootstrap,
-  };
+  Map<String, String> emittedPackageFiles({String? coreVersion}) =>
+      <String, String>{
+        'lib/support.dart': fixtureSupport,
+        'lib/checkout_usecase.g.dart': useCase,
+        // The bootstrap opens both file-backed backends by relative import,
+        // exactly as a real app receives them from DurableStorageFactory.
+        'lib/jsonl_durable_storage.dart': const DurableStorageFactory().emit(
+          DurableStorageBackend.jsonl,
+          coreVersion: 'unversioned',
+        ),
+        'lib/sqlite_durable_storage.dart': const DurableStorageFactory().emit(
+          DurableStorageBackend.sqlite,
+          coreVersion: 'unversioned',
+        ),
+        'lib/bootstrap.g.dart': coreVersion == null
+            ? bootstrap
+            : const DiBootstrapFactory().emitBootstrap(
+                bootstrapSpec,
+                coreVersion: coreVersion,
+              ),
+      };
 
   test(
     'the emitted bootstrap analyzes clean against real zuraffa_core',
@@ -525,6 +532,96 @@ Future<Result<List<T>, AppFailure>> probeHydrate<T extends ZorphyEntityBase>(
       await analyzeEmitted(emittedPackageFiles());
     },
   );
+
+  test('the bootstrap targeting the resolved kernel analyzes clean and wires '
+      'the background scheduler port (#1175)', () async {
+    // The kernel pin is what this proves: `ZfaBackgroundSchedulerPort`
+    // exists only from 8.0.0-dev.52 (zuraffa_core#412), and the package
+    // override below makes the analyzer read the kernel this package
+    // resolves. The default emission stays on `layerLine` (the hosted
+    // facade line), which predates the port, so the pinned-kernel shape is
+    // unchanged.
+    final kernelVersion = _packageVersion(coreRoot);
+    final files = emittedPackageFiles(coreVersion: kernelVersion);
+    final emitted = files['lib/bootstrap.g.dart']!;
+    expect(
+      emitted,
+      contains('ZfaBackgroundSchedulerPort? backgroundScheduler'),
+      reason: 'the run parameter must be emitted for $kernelVersion',
+    );
+    expect(
+      emitted,
+      contains('final ZfaBackgroundSchedulerPort? backgroundScheduler;'),
+      reason: 'the composed root must expose the port for $kernelVersion',
+    );
+
+    final temp = await analyzeEmitted(files);
+    await runDriver(temp, r'''
+import 'dart:io';
+
+import 'package:zcg_di_compiles_fixture/bootstrap.g.dart';
+import 'package:zcg_di_compiles_fixture/support.dart';
+import 'package:zorphy_annotation/zorphy_annotation.dart';
+import 'package:zuraffa_core/durable.dart';
+import 'package:zuraffa_core/runtime.dart';
+
+final class _NullScheduler implements ZfaBackgroundSchedulerPort {
+  @override
+  Future<Result<void, AppFailure>> schedulePeriodic(
+    ZfaBackgroundSchedule schedule,
+    ZfaContext context,
+  ) async => const Ok<void, AppFailure>(null);
+
+  @override
+  Future<Result<void, AppFailure>> scheduleOneOff(
+    ZfaBackgroundSchedule schedule,
+    ZfaContext context,
+  ) async => const Ok<void, AppFailure>(null);
+
+  @override
+  Future<Result<void, AppFailure>> cancel(
+    String taskId,
+    ZfaContext context,
+  ) async => const Ok<void, AppFailure>(null);
+
+  @override
+  Future<Result<void, AppFailure>> cancelAll(ZfaContext context) async =>
+      const Ok<void, AppFailure>(null);
+
+  @override
+  Future<Result<List<ZfaBackgroundSchedule>, AppFailure>> listScheduled(
+    ZfaContext context,
+  ) async => const Ok<List<ZfaBackgroundSchedule>, AppFailure>(
+    <ZfaBackgroundSchedule>[],
+  );
+}
+
+Future<void> main() async {
+  final scheduler = _NullScheduler();
+  final result = await ZuraffaBootstrap.run(
+    descriptors: const <ZorphyEntityDescriptor>[],
+    persistence: ZfaPersistenceDescriptor.inMemory(),
+    inventory: RecordingInventoryService(),
+    syncCatalogUseCase: CountingSyncCatalogUseCase(),
+    backgroundScheduler: scheduler,
+  );
+  if (result.isErr) {
+    stderr.writeln('run failed: ${result.errorOrNull}');
+    exitCode = 1;
+    return;
+  }
+  final bootstrap = result.valueOrNull!;
+  if (!identical(bootstrap.backgroundScheduler, scheduler)) {
+    stderr.writeln('the host scheduler did not reach the composed root');
+    exitCode = 1;
+    await bootstrap.dispose();
+    return;
+  }
+  await bootstrap.dispose();
+  stdout.writeln('BACKGROUND_SCHEDULER_OK');
+}
+''', marker: 'BACKGROUND_SCHEDULER_OK');
+  });
 
   test(
     'an in-memory-only emission analyzes clean: no unused dart:io',
@@ -1397,6 +1494,14 @@ Future<void> main() async {
 }
 ''', marker: 'MODULES_OK');
   }, timeout: const Timeout(Duration(minutes: 5)));
+}
+
+/// The `version:` the package rooted at [root] declares.
+String _packageVersion(Directory root) {
+  final doc = loadYaml(
+    File(p.join(root.path, 'pubspec.yaml')).readAsStringSync(),
+  ) as YamlMap;
+  return doc['version'] as String;
 }
 
 /// Resolves the `zuraffa_core` package root from this package's resolved
