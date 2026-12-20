@@ -2,7 +2,7 @@
 feature: update-vendure-patch-codec-gate
 verdict: PASS_WITH_GAPS
 standard: tdd-test-quality-rubric.md
-verified_at: 8ff8e314
+verified_at: 5fb79d2c
 behaviors: 4
 proven: 3
 likely: 0

@@ -70,10 +70,10 @@ void main() {
       );
     }
 
-    // A @ZorphyEntity host carrying a union-typed field, for the patch pin in
-    // bin/check.dart: the slice's only union host (SearchResult) is a
-    // @ZorphyValue, so it has no patch class and the documented patch
-    // limitation would be unreachable.
+    // A @ZorphyEntity host carrying a union-typed field exercises the patch
+    // codec in bin/check.dart: the slice's only union host (SearchResult) is a
+    // @ZorphyValue, so it has no patch class and a separate entity host is
+    // required.
     File('${project.path}/lib/graphql/types/union_host.dart')
       ..parent.createSync(recursive: true)
       ..writeAsStringSync('''

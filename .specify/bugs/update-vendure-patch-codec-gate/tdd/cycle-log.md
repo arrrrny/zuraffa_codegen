@@ -16,7 +16,7 @@ Append only. Newest last. Every entry's `red` block records evidence before the 
 - red: the pre-change focused command failed with `Expected: <0> Actual: <255>` because the old pin rejected `BoundaryOk<UnionHostPatch>`; evidence is recorded in Baseline above.
 - green: `dart test -j 2 test/graphql/vendure_compiles_clean_test.dart --plain-name 'the Vendure slice generates, compiles and decodes'` -> `00:55 +1: All tests passed!` (`/tmp/zuraffa-codegen-1291-green-attempt2.log`).
 - refactor: removed the unused outer `dart:convert` import; the generated check retains its own import. Analyzer -> `No issues found!`.
-- commit: pending.
+- commit: `7feca907d73c66f800036e653c96564dc1762061` (test and TDD evidence); review-documentation follow-up pending.
 
 ## Cycle 2: A2 patch foreign-wire JSON round-trip
 
@@ -24,7 +24,7 @@ Append only. Newest last. Every entry's `red` block records evidence before the 
 - red: the pre-change focused command in Baseline failed before these positive round-trip assertions could pass; the old block explicitly threw when the patch returned `BoundaryOk` instead of the required violation.
 - green: the same focused command -> `00:55 +1: All tests passed!` (`/tmp/zuraffa-codegen-1291-green-attempt2.log`). The first attempt exposed only a missing generated-fixture `dart:convert` import, corrected before this green run.
 - refactor: none; assertions remain nested-value checks rather than a bare `isOk`.
-- commit: pending.
+- commit: `7feca907d73c66f800036e653c96564dc1762061` (test and TDD evidence); review-documentation follow-up pending.
 
 ## Cycle 3: A3 focused emitted-consumer gate
 
@@ -32,7 +32,7 @@ Append only. Newest last. Every entry's `red` block records evidence before the 
 - red: Baseline records the same command failing in 53 seconds with `BoundaryOk<UnionHostPatch>` before the test correction.
 - green: `00:55 +1: All tests passed!` (`/tmp/zuraffa-codegen-1291-green-attempt2.log`).
 - refactor: `dart format --output=none --set-exit-if-changed test/graphql/vendure_compiles_clean_test.dart` -> 0 changed; `dart analyze --fatal-infos test/graphql/vendure_compiles_clean_test.dart` -> `No issues found!`.
-- commit: pending.
+- commit: `7feca907d73c66f800036e653c96564dc1762061` (test and TDD evidence); review-documentation follow-up pending.
 
 ## Cycle 4: A4 full Vendure compile/analyze characterization
 
@@ -40,4 +40,4 @@ Append only. Newest last. Every entry's `red` block records evidence before the 
 - red: not applicable; this is a characterization baseline for behavior that must not change, not a new behavior.
 - green: `dart test -j 2 test/graphql/vendure_compiles_clean_test.dart` -> `02:03 +2: All tests passed!`; the full SDL compile/analyze case passed at `00:56 +1` (`/tmp/zuraffa-codegen-1291-full-vendure.log`).
 - refactor: none planned; no production source changes.
-- commit: pending.
+- commit: `7feca907d73c66f800036e653c96564dc1762061` (test and TDD evidence); review-documentation follow-up pending.
