@@ -27,6 +27,11 @@ jobs:
     # analyze, test. The conformance scans (dependency boundary, code_builder
     # purity, role naming, AOT spawn) run as part of `dart test`.
     runs-on: ubuntu-latest
+    # The 503-file suite at -j 2 measured >45m on a shared host and was still
+    # progressing when the cap killed it (#1258). local_ci's engine caps a step
+    # at 45m unless the job declares its own budget: with timeout-minutes the
+    # step takes what is left of the job instead.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

@@ -306,4 +306,48 @@ exit 0
       isFalse,
     );
   });
+
+  test('the verify job declares a step budget the suite fits in', () {
+    final verify = job(active(read('.github/workflows/ci.yaml')), 'verify');
+    final declared = RegExp(
+      r'^\s+timeout-minutes:\s*(\d+)\s*$',
+      multiLine: true,
+    ).firstMatch(verify);
+    expect(
+      declared,
+      isNotNull,
+      reason:
+          'without timeout-minutes the engine caps every step at 45m and '
+          'kills the coverage suite mid-run (issue #1258)',
+    );
+    // The 503-file suite at -j 2 measured >45m while still progressing at the
+    // kill; 90m is the doubled budget the issue's retry ladder uses.
+    expect(int.parse(declared!.group(1)!), greaterThanOrEqualTo(90));
+  });
+
+  test('the local adapter declares the gate budget gate-run.sh reads', () {
+    final header = RegExp(
+      r'^# *gate-timeout: *(\d+)',
+      multiLine: true,
+    ).firstMatch(read('scripts/local_ci.sh'));
+    expect(
+      header,
+      isNotNull,
+      reason:
+          'gate-run.sh falls back to a guessed budget without it and '
+          'prints the budget UNDECLARED (issue #1258)',
+    );
+    final verify = job(active(read('.github/workflows/ci.yaml')), 'verify');
+    final minutes = int.parse(
+      RegExp(
+        r'^\s+timeout-minutes:\s*(\d+)\s*$',
+        multiLine: true,
+      ).firstMatch(verify)!.group(1)!,
+    );
+    expect(
+      int.parse(header!.group(1)!),
+      greaterThan(minutes * 60),
+      reason: 'the outer gate budget must outlast the verify job it wraps',
+    );
+  });
 }
