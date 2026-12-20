@@ -1,3 +1,4 @@
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/widgets.dart';
 import 'package:zuraffa/zuraffa.dart';
 
@@ -110,8 +111,24 @@ final class ZfaSignalBuilderState<T> extends State<ZfaSignalBuilder<T>> {
       return;
     }
     if (_started) {
-      setState(() {});
+      _rebuild();
     }
     _started = true;
+  }
+
+  void _rebuild() {
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      // A signal written while the tree is building must not call setState
+      // synchronously: the framework answers
+      // "setState() or markNeedsBuild() called during build". Defer one frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          setState(() {});
+        }
+      });
+      return;
+    }
+    setState(() {});
   }
 }

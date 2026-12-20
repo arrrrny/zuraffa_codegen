@@ -282,6 +282,12 @@ return scope.container;
             _nullable(_type('Future', [refer('void')])),
             finalField: false,
           ),
+          _field(
+            '_retrying',
+            refer('bool'),
+            assignment: Code('false'),
+            finalField: false,
+          ),
         ],
         methods: [
           _method(
@@ -330,6 +336,32 @@ try {
 '''),
           ),
           _method(
+            '_disposeBootstrap',
+            returns: _type('Future', [refer('void')]),
+            required: [_param('bootstrap', _zfa('ZuraffaBootstrap'))],
+            body: Code('''
+return bootstrap.dispose().catchError((Object error, StackTrace stack) {
+  FlutterError.reportError(
+    FlutterErrorDetails(
+      exception: error,
+      stack: stack,
+      library: 'zuraffa_flutter',
+      context: ErrorDescription(
+        'while disposing the ZuraffaAppRunner bootstrap',
+      ),
+    ),
+  );
+});
+'''),
+            docs: [
+              '/// Disposes [bootstrap] without leaking a failure into the zone.',
+              '///',
+              '/// The returned future never completes with an error: a throwing',
+              '/// dispose is reported through [FlutterError.reportError]',
+              '/// instead of becoming an unhandled asynchronous error.',
+            ],
+          ),
+          _method(
             'dispose',
             returns: refer('void'),
             override: true,
@@ -338,7 +370,7 @@ _generation++;
 final bootstrap = _bootstrap;
 _bootstrap = null;
 if (bootstrap != null) {
-  _pendingDispose = bootstrap.dispose();
+  _pendingDispose = _disposeBootstrap(bootstrap);
 }
 super.dispose();
 '''),
@@ -348,24 +380,32 @@ super.dispose();
             returns: _type('Future', [refer('void')]),
             async: true,
             body: Code('''
-final bootstrap = _bootstrap;
-_bootstrap = null;
-_generation++;
-if (bootstrap != null) {
-  _pendingDispose = bootstrap.dispose();
-}
-final pending = _pendingDispose;
-_pendingDispose = null;
-if (pending != null) {
-  await pending;
-}
-if (!mounted) {
+if (_retrying) {
   return;
 }
-setState(() {
-  _result = null;
-});
-await _run();
+_retrying = true;
+try {
+  final bootstrap = _bootstrap;
+  _bootstrap = null;
+  _generation++;
+  if (bootstrap != null) {
+    _pendingDispose = _disposeBootstrap(bootstrap);
+  }
+  final pending = _pendingDispose;
+  _pendingDispose = null;
+  if (pending != null) {
+    await pending;
+  }
+  if (!mounted) {
+    return;
+  }
+  setState(() {
+    _result = null;
+  });
+  await _run();
+} finally {
+  _retrying = false;
+}
 '''),
           ),
           _method(

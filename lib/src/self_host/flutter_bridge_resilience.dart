@@ -293,7 +293,10 @@ Library _computeBuilder() {
           '///',
           '/// Runs [work] over [input] on [pool] and rebuilds [builder] with the',
           '/// resulting snapshot; [zfaContext] carries the ambient execution',
-          '/// context so the pool can observe cancellation.',
+          '/// context so the pool can observe cancellation. Each run derives a',
+          '/// child of it (or a fresh root when it is absent), and that child is',
+          '/// cancelled when the run is superseded or the widget unmounts, so',
+          '/// stale work stops consuming pool slots.',
         ],
         constructors: [
           Constructor((c) {
@@ -341,6 +344,7 @@ Library _computeBuilder() {
             _nullable(_type('Future', [outcome])),
             finalField: false,
           ),
+          _field('_context', _nullable(_zfa('ZfaContext')), finalField: false),
         ],
         methods: [
           _method(
@@ -373,15 +377,37 @@ setState(() {
 '''),
           ),
           _method(
+            '_cancel',
+            returns: refer('void'),
+            body: Code('''
+final context = _context;
+_context = null;
+context?.cancellation.cancel('ZfaComputeBuilder superseded the run');
+'''),
+          ),
+          _method(
             '_run',
             returns: _type('Future', [outcome]),
-            body: Code(
-              'return widget.pool.run(\n'
-              '  widget.input,\n'
-              '  widget.work,\n'
-              '  context: widget.zfaContext,\n'
-              ');',
-            ),
+            body: Code('''
+_cancel();
+final parent = widget.zfaContext;
+final context = parent == null ? ZfaContext.root() : parent.child();
+_context = context;
+return widget.pool.run(
+  widget.input,
+  widget.work,
+  context: context,
+);
+'''),
+          ),
+          _method(
+            'dispose',
+            returns: refer('void'),
+            override: true,
+            body: Code('''
+_cancel();
+super.dispose();
+'''),
           ),
           _method(
             'build',

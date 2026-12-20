@@ -11,7 +11,7 @@ Library _signalBuilder() {
   final widgetType = _type(widget, [t]);
 
   return _library(
-    [_flutterImport, _zuraffaImport],
+    [_flutterImport, _flutterSchedulerImport, _zuraffaImport],
     [
       _class(
         widget,
@@ -180,10 +180,15 @@ if (!mounted) {
   return;
 }
 if (_started) {
-  setState(() {});
+  _rebuild();
 }
 _started = true;
 '''),
+          ),
+          _rebuild(
+            'A signal written while the tree is building must not call setState\n'
+            '  // synchronously: the framework answers\n'
+            '  // "setState() or markNeedsBuild() called during build". Defer one frame.',
           ),
         ],
       ),
@@ -201,7 +206,7 @@ Library _controlledWidget() {
   final widgetType = _type(widget, [cRef]);
 
   return _library(
-    [_cleanViewImport, _flutterImport, _zuraffaImport],
+    [_cleanViewImport, _flutterImport, _flutterSchedulerImport, _zuraffaImport],
     [
       _class(
         widget,
@@ -432,10 +437,15 @@ if (!mounted) {
   return;
 }
 if (_started) {
-  setState(() {});
+  _rebuild();
 }
 _started = true;
 '''),
+          ),
+          _rebuild(
+            'A controller signal written while the tree is building must not call\n'
+            '  // setState synchronously: the framework answers\n'
+            '  // "setState() or markNeedsBuild() called during build". Defer one frame.',
           ),
         ],
       ),
