@@ -346,8 +346,9 @@ void main() {
         expect(source, contains("final tokenPrefix = '\$lockPath.owner.';"));
         expect(source, contains('await token.create(exclusive: true);'));
         // A token is reclaimed only when its port cannot prove it is the
-        // claimant, and a live rival is resolved by claim age (oldest wins),
-        // with equal timestamps broken by port so exactly one claimant wins.
+        // claimant, and a live rival is resolved by claim age (oldest wins);
+        // an equal timestamp is retried with jitter, never decided in one
+        // pass, so a returned owner and a mid-scan rival cannot both win.
         expect(source, contains('await _ownerAnswers(port, lockPath)'));
         expect(source, contains('rivalStat = await entity.stat();'));
         expect(source, contains('claimStat = await token.stat();'));
@@ -365,10 +366,15 @@ void main() {
           source,
           contains('final age = rivalCreated.compareTo(claimCreated);'),
         );
+        expect(source, contains('if (age < 0) {'));
         expect(
           source,
-          contains('if (age < 0 || (age == 0 && port < socket.port)) {'),
+          contains(
+            'retryAfter = Duration(milliseconds: 3 + socket.port % 17);',
+          ),
         );
+        expect(source, contains('await Future<void>.delayed(retryAfter);'));
+        expect(source, contains('if (retryAfter != null) {'));
         // A rival that vanishes between list() and stat() is skipped, never
         // an abort, and every scan exit releases the claim.
         expect(
@@ -2700,30 +2706,49 @@ void main() {
         },
       );
 
-      test(
-        'equal token timestamps break the tie by port, ascending, so exactly '
-        'one claimant wins',
-        () async {
-          // The claimant's port is assigned by the OS, so the direction of
-          // the tie is read from the filesystem mid-probe and the rule is
-          // asserted in whichever direction it lands: the lower port wins.
-          // A few rounds make a non-discriminating direction unlikely.
-          for (var round = 0; round < 8; round++) {
-            final dir = await _freshDir(
-              'zfa_owner_tie_${backend.name}_$round',
-            );
-            final backingFile = await backend.createBackingFile(dir);
-            final lockPath = lockPathOf(backingFile);
-            final tokenPrefix = '$lockPath.owner.';
-            final rival = await ServerSocket.bind(
+      // The highest bindable port, so the claimant's OS-assigned port is
+      // always LOWER: that is the direction a port tie-break resolves in the
+      // claimant's favour, the window where two owners used to exist.
+      Future<ServerSocket> bindHighestPort() async {
+        for (var candidate = 65535; candidate > 65525; candidate--) {
+          try {
+            return await ServerSocket.bind(
               InternetAddress.loopbackIPv4,
-              0,
+              candidate,
             );
-            final rivalToken = File('$tokenPrefix${rival.port}');
-            await rivalToken.create();
-            int? claimantPort;
-            rival.listen((client) {
-              try {
+          } on SocketException {
+            // Taken on this host: try the next one down.
+          }
+        }
+        throw StateError('no high port could be bound for the rival');
+      }
+
+      test(
+        'a rival that already owns the lock is never displaced by an '
+        'equal-timestamp claimant, whatever the port order',
+        () async {
+          final dir = await _freshDir('zfa_owner_owned_${backend.name}_');
+          final backingFile = await backend.createBackingFile(dir);
+          final lockPath = lockPathOf(backingFile);
+          final tokenPrefix = '$lockPath.owner.';
+          // The rival is ALREADY the returned owner: its token exists and it
+          // answers probes. It never scans again, so it is not a claimant
+          // mid-scan that could still back off.
+          final rival = await bindHighestPort();
+          final rivalToken = File('$tokenPrefix${rival.port}');
+          await rivalToken.create();
+          addTearDown(() async {
+            await rival.close();
+            try {
+              await rivalToken.delete();
+            } on FileSystemException {
+              // Already gone.
+            }
+          });
+          var pinned = false;
+          rival.listen((client) {
+            try {
+              if (!pinned) {
                 final others = Directory(File(lockPath).parent.path)
                     .listSync()
                     .whereType<File>()
@@ -2734,54 +2759,51 @@ void main() {
                     )
                     .toList();
                 if (others.length == 1) {
-                  claimantPort = int.tryParse(
-                    others.single.path.substring(tokenPrefix.length),
-                  );
-                  // Equal timestamps: only the port can break the tie now.
+                  // The claimant's token exists by now and the scan stats the
+                  // rival AFTER this probe answers: pin the timestamps equal
+                  // to enter the undecidable window exactly once. A retry
+                  // creates a later token, so the pin must not repeat.
                   rivalToken.setLastModifiedSync(
                     others.single.lastModifiedSync(),
                   );
+                  pinned = true;
                 }
-                client.write(lockPath);
-              } on Object {
-                // The probe is already gone.
               }
-              client.close().ignore();
-            });
-            Object? opened;
-            Object? refused;
-            try {
-              opened = await backend.openStorage(backingFile);
-            } on StorageFailure catch (failure) {
-              refused = failure;
+              client.write(lockPath);
+            } on Object {
+              // The probe is already gone.
             }
-            expect(claimantPort, isNotNull, reason: 'the rival answered a probe');
-            final claimantWins = claimantPort! < rival.port;
-            if (claimantWins) {
-              expect(
-                opened,
-                isNotNull,
-                reason: 'the lower port wins an equal-timestamp tie',
-              );
-              await backend.closeStorage(opened!);
-            } else {
-              expect(
-                refused,
-                isA<StorageFailure>().having(
-                  (failure) => failure.code,
-                  'code',
-                  'storage.lock_held',
-                ),
-                reason: 'the higher port backs off',
-              );
-              expect(opened, isNull);
-            }
-            await rival.close();
-            try {
-              await rivalToken.delete();
-            } on FileSystemException {
-              // Already gone.
-            }
+            client.close().ignore();
+          });
+
+          Object? opened;
+          Object? refused;
+          try {
+            opened = await backend.openStorage(backingFile);
+          } on StorageFailure catch (failure) {
+            refused = failure;
+          }
+          expect(pinned, isTrue, reason: 'the rival answered a probe');
+          // The pre-acquired rival keeps the lock: the claimant backs off
+          // instead of joining it as a second owner.
+          expect(
+            refused,
+            isA<StorageFailure>().having(
+              (failure) => failure.code,
+              'code',
+              'storage.lock_held',
+            ),
+            reason: 'an established owner wins an equal-timestamp tie',
+          );
+          expect(opened, isNull);
+          if (opened != null) {
+            await backend.closeStorage(opened);
+          }
+          await rival.close();
+          try {
+            await rivalToken.delete();
+          } on FileSystemException {
+            // Already gone.
           }
         },
       );

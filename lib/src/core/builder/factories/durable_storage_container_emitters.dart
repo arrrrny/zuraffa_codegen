@@ -97,6 +97,7 @@ for (var attempt = 0; attempt < 8; attempt++) {
     continue;
   }
   var refused = false;
+  Duration? retryAfter;
   var acquired = false;
   try {
     await for (final entity in File(lockPath).parent.list()) {
@@ -142,16 +143,24 @@ for (var attempt = 0; attempt < 8; attempt++) {
       }
       final rivalCreated = rivalStat.modified;
       final claimCreated = claimStat.modified;
-      // Equal timestamps (one filesystem tick) break by port, ascending, so
-      // exactly one of two simultaneous claimants wins instead of both
-      // backing off.
       final age = rivalCreated.compareTo(claimCreated);
-      if (age < 0 || (age == 0 && port < socket.port)) {
+      if (age < 0) {
+        // The rival's claim predates ours: whether it is still scanning or
+        // the owner that already returned, it outranks this attempt.
         refused = true;
         break;
       }
+      if (age == 0) {
+        // One filesystem tick cannot be decided in one pass: the rival may
+        // be mid-scan (both claimants must back off) or the owner that
+        // already returned (only this one must). Retry after a jittered
+        // pause with a fresh token: its later timestamp tells the two
+        // apart on the next scan, where a surviving rival is older.
+        retryAfter = Duration(milliseconds: 3 + socket.port % 17);
+        break;
+      }
     }
-    acquired = !refused;
+    acquired = !refused && retryAfter == null;
   } finally {
     if (!acquired) {
       // Every path out of the scan releases this claim, so a rival that
@@ -163,6 +172,11 @@ for (var attempt = 0; attempt < 8; attempt++) {
       }
       await socket.close();
     }
+  }
+  if (retryAfter != null) {
+    // Jitter by port: claimants that tied must not retry in lockstep.
+    await Future<void>.delayed(retryAfter);
+    continue;
   }
   if (acquired) return socket;
   break;
