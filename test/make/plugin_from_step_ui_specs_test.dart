@@ -1,9 +1,12 @@
 import 'package:test/test.dart';
 
+import 'package:zuraffa_codegen/src/cli/zfa_command.dart'
+    show CliUsageException;
 import 'package:zuraffa_codegen/src/make/make_step.dart';
 import 'package:zuraffa_codegen/src/make/plugin_from_step.dart';
 import 'package:zuraffa_codegen/src/plugins/dynamic_ui/dynamic_ui_plugin.dart';
 import 'package:zuraffa_codegen/src/plugins/route/route_plugin.dart';
+import 'package:zuraffa_codegen/src/plugins/tui/tui_plugin.dart';
 
 /// Pairing test for the UI specs and routes (AGENTS.md rule 11): the route
 /// tree, its tabs and guards, and the dynamic-UI / presentation-test specs.
@@ -48,6 +51,45 @@ void main() {
 
     expect(plugin.spec!.screenId, 'home');
     expect(plugin.spec!.title, 'Home');
+  });
+
+  test('a tui step parses its widgets and output directory', () {
+    final plugin = pluginFromStep(
+      MakeStep(
+        plugin: 'tui',
+        target: 'OperatorConsole',
+        spec: const {
+          'widgets': ['table', 'text'],
+          'outputDir': 'lib/src/screens',
+        },
+      ),
+    ) as TuiPlugin;
+
+    expect(plugin.screen.name, 'OperatorConsole');
+    expect(plugin.screen.widgets, ['table', 'text']);
+    expect(plugin.screenPath, 'lib/src/screens/operator_console_screen.dart');
+  });
+
+  test('a tui step defaults its output directory to lib/src/tui', () {
+    final plugin = pluginFromStep(
+      MakeStep(plugin: 'tui', target: 'OperatorConsole'),
+    ) as TuiPlugin;
+
+    expect(plugin.screen.widgets, isEmpty);
+    expect(plugin.screenPath, 'lib/src/tui/operator_console_screen.dart');
+  });
+
+  test('a tui step refuses an unsafe output directory', () {
+    expect(
+      () => pluginFromStep(
+        MakeStep(
+          plugin: 'tui',
+          target: 'Foo',
+          spec: const {'outputDir': '../outside'},
+        ),
+      ),
+      throwsA(isA<CliUsageException>()),
+    );
   });
 
   test('a presentation-test step is refused while it is unwired', () {

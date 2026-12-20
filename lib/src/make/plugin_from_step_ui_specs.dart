@@ -463,3 +463,19 @@ String _kebab(String name) => snakeCase(name).replaceAll('_', '-');
 /// branches (each `implements` a node by name) that share the root's output
 /// path unless they override it. A `value` root emits `@ZorphyValue` with its
 /// `discriminator` / `explicitSubTypes` instead of `@ZorphyEntity` (#306).
+
+/// The `zuraffa_tui` screen one `tui:` step declares.
+///
+/// The target names the screen; `widgets` is the widget contract id list the
+/// emitted screen composes, and `outputDir` moves the scaffold out of
+/// `lib/src/tui` when the consumer keeps its screens elsewhere (#1252).
+TuiScreen _tuiScreen(MakeStep step) {
+  final rawOutputDir = step.spec['outputDir'];
+  return TuiScreen(
+    name: _requireTarget(step),
+    widgets: _stringList(step.spec['widgets']),
+    outputDir: rawOutputDir == null
+        ? TuiScreen.defaultOutputDir
+        : _relativePath(step, 'outputDir', '$rawOutputDir'),
+  );
+}

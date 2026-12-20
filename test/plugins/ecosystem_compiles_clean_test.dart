@@ -25,7 +25,10 @@ import '../support/zuraffa_core_gate.dart';
 /// `package:zuraffa_tui`, which is not a resolved dependency of this pure-Dart
 /// package, so the analyzer would report an unresolved import rather than a
 /// defect under test (the same reason the router emitter is excluded from
-/// `compiles_clean_test.dart`). The five emitters covered here are pure Dart:
+/// `compiles_clean_test.dart`). Its own gate,
+/// `test/plugins/tui/tui_compiles_clean_test.dart`, resolves `zuraffa_tui` as
+/// a hosted fixture dependency instead (issue #1252). The five emitters
+/// covered here are pure Dart:
 /// `PackagePlugin` now emits a self-contained library too (its v7 marker
 /// interfaces retired, issue #272); the whole set is analyzed against the
 /// facade this generator emits over the resolved kernel.

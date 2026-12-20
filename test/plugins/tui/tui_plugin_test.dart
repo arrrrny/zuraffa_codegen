@@ -21,6 +21,57 @@ void main() {
       expect(parseString(content: source).errors, isEmpty);
     });
 
+    test('emits the spec widgets as a const list', () {
+      final source = TuiPlugin(
+        screen: const TuiScreen(
+          name: 'OperatorConsole',
+          widgets: ['table', 'text'],
+        ),
+      ).emit();
+      expect(
+        source,
+        contains("List<String> widgets() => const ['table', 'text'];"),
+      );
+      expect(parseString(content: source).errors, isEmpty);
+    });
+
+    test('emits an empty const list when the spec names no widgets', () {
+      final source = TuiPlugin(screen: const TuiScreen(name: 'Dashboard'))
+          .emit();
+      expect(source, contains('List<String> widgets() => const [];'));
+      expect(parseString(content: source).errors, isEmpty);
+    });
+
+    test('emits a mountable zuraffa_tui Screen', () {
+      final source = TuiPlugin(screen: const TuiScreen(name: 'Dashboard'))
+          .emit();
+      // `Screen` is the documented screen base zuraffa_tui exports, so the
+      // emitted class is a nocterm.Component a TuiApp can mount.
+      expect(source, contains('extends Screen'));
+      expect(source, contains('const DashboardScreen({super.key});'));
+      expect(source, contains('Column build(Object? context)'));
+      expect(parseString(content: source).errors, isEmpty);
+    });
+
+    test('the screen path defaults to lib/src/tui', () {
+      expect(
+        TuiPlugin(screen: const TuiScreen(name: 'Dashboard')).screenPath,
+        'lib/src/tui/dashboard_screen.dart',
+      );
+    });
+
+    test('the screen path follows the spec output directory', () {
+      expect(
+        TuiPlugin(
+          screen: const TuiScreen(
+            name: 'OperatorConsole',
+            outputDir: 'lib/src/screens',
+          ),
+        ).screenPath,
+        'lib/src/screens/operator_console_screen.dart',
+      );
+    });
+
     test('provides the ui capability', () {
       final plugin = TuiPlugin(screen: const TuiScreen(name: 'S'));
       expect(plugin.id, 'tui');
