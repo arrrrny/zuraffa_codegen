@@ -152,9 +152,12 @@ extension SyncHttpJsonSupportEmitters on SyncFactory {
         ..docs.addAll([
           '/// Whether [headers] or the endpoint itself carries a credential.',
           '///',
-          '/// The endpoint\'s `userInfo` is a credential wherever it appears,',
-          '/// and a header is one when its name is in',
-          '/// [_credentialHeaders], case-insensitively.',
+          '/// The endpoint\'s `userInfo` is a credential wherever it appears.',
+          '/// A header is one unless its name is a known benign name',
+          '/// ([_benignHeaders], case-insensitively) with a non-empty value:',
+          '/// a denylist of credential names can never be complete',
+          '/// (`X-Token`, `Private-Token`, `X-Goog-Api-Key`, …), so an',
+          '/// unknown name is treated as a credential.',
         ])
         ..requiredParameters.add(
           Parameter(
@@ -165,8 +168,10 @@ extension SyncHttpJsonSupportEmitters on SyncFactory {
         )
         ..body = Code(
           'if (_endpoint.userInfo.isNotEmpty) return true;\n'
-          'return headers.keys.any(\n'
-          '  (name) => _credentialHeaders.contains(name.toLowerCase()),\n'
+          'return headers.entries.any(\n'
+          '  (entry) =>\n'
+          '      entry.value.trim().isNotEmpty &&\n'
+          '      !_benignHeaders.contains(entry.key.toLowerCase()),\n'
           ');',
         ),
     ),

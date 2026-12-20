@@ -33,13 +33,20 @@ void main() {
 
   test('the HTTP-JSON module narrows the cleartext refusal to credentials', () {
     final body = CodeBuilderFactory.emit(factory.httpJsonLibrary());
-    expect(body, contains('static const Set<String> _credentialHeaders'));
-    expect(body, contains("'authorization',"));
-    expect(body, contains("'proxy-authorization',"));
-    expect(body, contains("'cookie',"));
-    expect(body, contains("'x-api-key',"));
+    // An allowlist, not a denylist: an unknown header name is a credential.
+    expect(body, contains('static const Set<String> _benignHeaders'));
+    expect(body, isNot(contains('_credentialHeaders')));
+    expect(body, contains("'accept',"));
+    expect(body, contains("'content-type',"));
+    expect(body, contains("'idempotency-key',"));
+    expect(body, contains("'user-agent',"));
+    expect(body, contains("'x-request-id',"));
     expect(body, contains('_endpoint.userInfo.isNotEmpty'));
-    expect(body, contains('_credentialHeaders.contains(name.toLowerCase())'));
+    expect(body, contains('entry.value.trim().isNotEmpty'));
+    expect(
+      body,
+      contains('!_benignHeaders.contains(entry.key.toLowerCase())'),
+    );
     expect(
       body,
       contains('request.followRedirects = !_carriesCredentials(headers);'),

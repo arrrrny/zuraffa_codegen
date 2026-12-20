@@ -227,23 +227,28 @@ extension SyncHttpJsonEmitters on SyncFactory {
               ')',
             ),
         ),
-        // The header names that carry a credential. Benign headers
-        // (accept, x-request-id) are not on it, so they neither block a
-        // cleartext endpoint nor turn redirects off.
+        // The header names that never carry a credential. Every OTHER
+        // name is treated as one: a denylist of credential names can
+        // never be complete (`X-Token`, `Private-Token`, `X-Goog-Api-Key`,
+        // …), and refusing a cleartext request or disabling redirects on
+        // a benign header is far cheaper than replaying a secret to
+        // another origin.
         Field(
           (f) => f
-            ..name = '_credentialHeaders'
+            ..name = '_benignHeaders'
             ..static = true
             ..modifier = FieldModifier.constant
             ..type = refer('Set<String>')
             ..assignment = const Code(
               '<String>{\n'
-              "  'authorization',\n"
-              "  'proxy-authorization',\n"
-              "  'cookie',\n"
-              "  'x-api-key',\n"
-              "  'api-key',\n"
-              "  'x-auth-token',\n"
+              "  'accept',\n"
+              "  'accept-encoding',\n"
+              "  'accept-language',\n"
+              "  'cache-control',\n"
+              "  'content-type',\n"
+              "  'idempotency-key',\n"
+              "  'user-agent',\n"
+              "  'x-request-id',\n"
               '}',
             ),
         ),
